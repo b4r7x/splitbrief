@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - Opening a different saved run shows the end of its transcript with diffs collapsed and no false new-event count.
 - Codex receives screenshots attached to planning replies, queued messages, and corrections when you continue a run.
 - On Linux, SPLITBRIEF warns when Claude Code's sandbox packages are missing and shows how to install them. The run can still start.

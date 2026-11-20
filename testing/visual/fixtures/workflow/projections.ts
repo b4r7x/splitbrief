@@ -3675,8 +3675,13 @@ const consultGuardQuestionProjection: WorkflowFixtureProjection = {
     questions: [
       {
         id: 'ask-user',
-        type: 'input',
+        type: 'choice',
         text: 'SPLITBRIEF asked the planner to fix T901, but the rewritten brief changes its criteria: adds C4 (“Fit output in 60 columns”). How should T901 proceed?',
+        options: [
+          'Keep the original criteria and checks. Fix the implementation.',
+          'Keep the original brief. Identify the exact blocker before editing.',
+        ],
+        default: 'Keep the original criteria and checks. Fix the implementation.',
       },
     ],
   },

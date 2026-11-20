@@ -83,13 +83,14 @@ async function applyGuardQuestion(
   input: { task: Task; action: RewriteAction | SplitAction; reason: string },
 ): Promise<ConsultApplyOutcome> {
   const { task, action, reason } = input;
+  const defaultChoice = 'Keep the original criteria and checks. Fix the implementation.';
   return applyAskUser(ctx, task, {
     action: 'ask-user',
     diagnosis: action.diagnosis,
     question: `SPLITBRIEF asked the planner to fix ${task.id}, but ${reason}. How should ${task.id} proceed?`,
-    whyOnlyUserCanAnswer: `The planner's answer cannot keep every criterion of ${task.id}, and only you can decide how to cover them.`,
-    choices: null,
-    default: null,
+    whyOnlyUserCanAnswer: 'Your answer directs the next BUILD attempt on the original brief.',
+    choices: [defaultChoice, 'Keep the original brief. Identify the exact blocker before editing.'],
+    default: defaultChoice,
   });
 }
 

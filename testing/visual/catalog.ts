@@ -3048,7 +3048,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       surface: screenSurface('workflow'),
       checkpoint: {
         id: 'consult-guard-question',
-        title: 'The held rewrite question names the added criterion, with no rewrite row',
+        title: 'The guard names the added criterion and offers two choices for the original brief',
         kind: 'question',
         marker: 'adds C4',
       },

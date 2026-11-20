@@ -8,6 +8,7 @@ import type { Task } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
+import { briefCorrections } from '../../../core/state/lineage.js';
 import { loadState, saveState } from '../../../core/state/persistence.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { sessionDir, SESSION_LOG_FILE } from '../../../core/paths.js';
@@ -17,13 +18,21 @@ import { makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import {
+  disposeWctxIsolations,
   makeBusRecorder,
   makeCallbacks,
+  makeImplementer,
+  makePlanner,
+  makeWctx,
   TEST_SINKS,
 } from '#testing/helpers/orchestrator-factories.js';
+import { cannotConsult, consultCallAnswering } from '#testing/helpers/typed-planner.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { makeConfig } from '#testing/helpers/validation-fixtures.js';
 import { getChangedFilesSnapshot } from '../approval/file-snapshots/capture.js';
+import type { RetryOptions } from '../../implementers/types.js';
+import { handleRetryAndEscalation } from '../escalation/handle.js';
+import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { createValidator } from '../validation/run.js';
 import { refreshAndPersistCode } from '../task/refresh-code.js';
 import type { OrchestratorCallbacks } from '../types.js';
@@ -36,13 +45,18 @@ import {
 } from '#testing/helpers/user-message.js';
 
 const dirs: string[] = [];
-afterEach(() => {
+afterEach(async () => {
+  await disposeWctxIsolations();
   for (const dir of dirs.splice(0)) cleanupTempDir(dir);
 });
 
 const BASE_GREET = 'export const greet = "base";\n';
 const ATTEMPT_GREET = 'export const greet = "attempt";\n';
 const CONTEXT = 'export const context = true;\n';
+const GUARD_DEFAULT = 'Keep the original criteria and checks. Fix the implementation.';
+const GUARD_ALTERNATIVE = 'Keep the original brief. Identify the exact blocker before editing.';
+const EXISTING_INSTRUCTION = 'Keep the named export.';
+const RETRY_FAILURE = 'The greeting still fails its check.';
 
 function setupRepo(dirsToClean: string[]): { projectDir: string; sessionId: string } {
   const projectDir = createTempDir('consult-apply');
@@ -372,45 +386,7 @@ describe('applyConsultAnswer', () => {
     });
   });
 
-  it('asks the operator when a rewrite changes criteria and fails without an answer', async () => {
-    const { projectDir, sessionId } = setupRepo(dirs);
-    const task = makeTask({
-      id: 'T003',
-      suggestedFiles: ['src/greet.ts'],
-      criteria: ['C1', 'C2'],
-      status: 'failed',
-    });
-    const onPlannerReply = vi.fn().mockResolvedValue(undefined);
-    const { ctx, states } = contextFor(projectDir, sessionId, task, undefined, {
-      onPlannerReply,
-    });
-    const attempt = await getChangedFilesSnapshot(projectDir);
-    writeFileSync(join(projectDir, 'src/greet.ts'), ATTEMPT_GREET);
-
-    const result = await applyConsultAnswer(
-      ctx,
-      task,
-      rewrite(makeTaskSpec({ id: 'T003', criteria: ['C2'], suggestedFiles: ['src/greet.ts'] })),
-      attempt,
-    );
-
-    expect(onPlannerReply).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        text: expect.stringContaining('SPLITBRIEF asked the planner to fix T003'),
-        questions: [expect.objectContaining({ text: expect.stringContaining('C1') })],
-        answered: false,
-      }),
-    );
-    expect(result).toEqual({
-      action: 'unanswered',
-      question: expect.stringContaining('SPLITBRIEF asked the planner to fix T003'),
-    });
-    // The guard asks before anything applies: the attempt's write is still on disk.
-    expect(readFileSync(join(projectDir, 'src/greet.ts'), 'utf-8')).toBe(ATTEMPT_GREET);
-    expect(states).toHaveLength(0);
-  });
-
-  it("asks the operator in the planner's words when a fix-task rewrite changes criteria", async () => {
+  it('uses the guard default when a fix-task rewrite changes criteria', async () => {
     const { projectDir, sessionId } = setupRepo(dirs);
     const task = makeTask({
       id: 'T003',
@@ -440,46 +416,11 @@ describe('applyConsultAnswer', () => {
       }),
     );
     expect(result).toEqual({
-      action: 'unanswered',
-      question: expect.stringContaining('SPLITBRIEF asked the planner to fix T003'),
+      action: 'guidance',
+      instructions: GUARD_DEFAULT,
+      context: null,
     });
-    expect(states).toHaveLength(0);
-  });
-
-  it('asks the operator when a split drops a criterion and fails without an answer', async () => {
-    const { projectDir, sessionId } = setupRepo(dirs);
-    const task = makeTask({
-      id: 'T003',
-      suggestedFiles: ['src/greet.ts'],
-      criteria: ['C1', 'C2'],
-      status: 'failed',
-    });
-    const onPlannerReply = vi.fn().mockResolvedValue(undefined);
-    const { ctx, states } = contextFor(projectDir, sessionId, task, undefined, {
-      onPlannerReply,
-    });
-    const attempt = await getChangedFilesSnapshot(projectDir);
-
-    const result = await applyConsultAnswer(
-      ctx,
-      task,
-      split([
-        makeTaskSpec({ id: 'T003', criteria: ['C1'], suggestedFiles: ['src/a.ts'] }),
-        makeTaskSpec({ id: 'T004', criteria: ['C3'], suggestedFiles: ['src/b.ts'] }),
-      ]),
-      attempt,
-    );
-
-    expect(onPlannerReply).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        questions: [expect.objectContaining({ text: expect.stringContaining('C2') })],
-      }),
-    );
-    expect(result).toEqual({
-      action: 'unanswered',
-      question: expect.stringContaining('SPLITBRIEF asked the planner to fix T003'),
-    });
-    expect(states).toHaveLength(0);
+    expect(states.at(-1)?.tasks).toEqual([task]);
   });
 
   it('a rewrite that repairs a check command under the same id is applied', async () => {
@@ -518,55 +459,6 @@ describe('applyConsultAnswer', () => {
     if (result.action !== 'rewrite-task') throw new Error(`expected rewrite, got ${result.action}`);
     expect(result.task.checks).toEqual([{ id: 'K1', kind: 'cmd', value: 'npm run greet-test' }]);
     expect(states).toHaveLength(1);
-  });
-
-  it('asks the operator when a rewrite drops a required check and fails without an answer', async () => {
-    const { projectDir, sessionId } = setupRepo(dirs);
-    const task = makeTask({
-      id: 'T003',
-      suggestedFiles: ['src/greet.ts'],
-      criteria: ['C1'],
-      checks: [{ id: 'K1', kind: 'test', value: 'src/greet.test.ts' }],
-      status: 'failed',
-    });
-    const plan: Plan = {
-      summary: 'Fix the greeting',
-      decisions: [],
-      criteria: [{ id: 'C1', text: 'A greeting is returned', checkIds: ['K1'] }],
-      checks: [{ id: 'K1', kind: 'test', value: 'src/greet.test.ts' }],
-      validation: null,
-    };
-    const onPlannerReply = vi.fn().mockResolvedValue(undefined);
-    const { ctx, states } = contextFor(projectDir, sessionId, task, plan, { onPlannerReply });
-    const attempt = await getChangedFilesSnapshot(projectDir);
-    writeFileSync(join(projectDir, 'src/greet.ts'), ATTEMPT_GREET);
-
-    const result = await applyConsultAnswer(
-      ctx,
-      task,
-      rewrite(
-        makeTaskSpec({
-          id: 'T003',
-          criteria: ['C1'],
-          checks: [],
-          suggestedFiles: ['src/greet.ts'],
-        }),
-      ),
-      attempt,
-    );
-
-    expect(onPlannerReply).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        questions: [expect.objectContaining({ text: expect.stringContaining('K1') })],
-      }),
-    );
-    expect(result).toEqual({
-      action: 'unanswered',
-      question: expect.stringContaining('SPLITBRIEF asked the planner to fix T003'),
-    });
-    // The guard asks before anything applies: the attempt's write is still on disk.
-    expect(readFileSync(join(projectDir, 'src/greet.ts'), 'utf-8')).toBe(ATTEMPT_GREET);
-    expect(states).toHaveLength(0);
   });
 
   it("rewrite-task keeps the attempt's files, replaces the task and publishes task_replaced", async () => {
@@ -729,6 +621,7 @@ describe('the criteria guard question', () => {
       suggestedFiles: ['src/greet.ts'],
       criteria: ['C1', 'C2'],
       checks: K1,
+      revision: 2,
       status: 'failed',
     });
   }
@@ -786,12 +679,13 @@ describe('the criteria guard question', () => {
       splitInto({ criteria: ['C1'], checks: [] }, { criteria: ['C2'], checks: [] }),
       'the new briefs together drop the checks their criteria require: K1 (src/greet.test.ts)',
     ],
-  ])('names what %s changes, with no Dropped criteria line', async (_change, answer, reason) => {
+  ])('guard offers a contract-preserving default for %s', async (_change, answer, reason) => {
     const { projectDir, sessionId } = setupRepo(dirs);
     const task = guardedTask();
     const onPlannerReply = vi.fn().mockResolvedValue(undefined);
     const { ctx, states } = contextFor(projectDir, sessionId, task, plan, { onPlannerReply });
     const attempt = await getChangedFilesSnapshot(projectDir);
+    writeFileSync(join(projectDir, 'src/greet.ts'), ATTEMPT_GREET);
     const question = `SPLITBRIEF asked the planner to fix T003, but ${reason}. How should T003 proceed?`;
 
     const result = await applyConsultAnswer(ctx, task, answer, attempt);
@@ -799,15 +693,194 @@ describe('the criteria guard question', () => {
     expect(onPlannerReply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         text: question,
-        questions: [expect.objectContaining({ id: 'ask-user', type: 'input', text: question })],
+        questions: [
+          {
+            id: 'ask-user',
+            type: 'choice',
+            text: question,
+            options: [GUARD_DEFAULT, GUARD_ALTERNATIVE],
+            default: GUARD_DEFAULT,
+          },
+        ],
         answered: false,
       }),
     );
-    if (result.action !== 'unanswered')
-      throw new Error(`expected unanswered, got ${result.action}`);
-    expect(result.question).toBe(question);
-    expect(result.question).not.toContain('Dropped criteria');
-    expect(states).toHaveLength(0);
+    expect(result).toEqual({ action: 'guidance', instructions: GUARD_DEFAULT, context: null });
+    expect(states.at(-1)?.tasks).toEqual([task]);
+    expect(readFileSync(join(projectDir, 'src/greet.ts'), 'utf8')).toBe(ATTEMPT_GREET);
+  });
+
+  async function runGuardRetry(onPlannerReply: OrchestratorCallbacks['onPlannerReply']) {
+    const { projectDir, sessionId } = setupRepo(dirs);
+    const ref = { projectDir, sessionId };
+    const task = guardedTask();
+    const { ctx, events } = contextFor(projectDir, sessionId, task, plan, { onPlannerReply });
+    const currentState = transition(
+      { ...ctx.state, phase: 'validating-task' },
+      { type: 'RECORD_CORRECTION', taskId: task.id, text: EXISTING_INSTRUCTION },
+    );
+    saveState(ref, currentState);
+    const taskStartSnapshot = await captureWorkspaceSnapshot(projectDir, ref);
+    const greetPath = join(projectDir, 'src/greet.ts');
+    writeFileSync(greetPath, ATTEMPT_GREET);
+    const prompts: string[] = [];
+    const planner = makePlanner({
+      typedCall: consultCallAnswering((prompt) => {
+        prompts.push(prompt);
+        return prompts.length === 1 ? rewriteWith(['C1', 'C2'], []) : cannotConsult(RETRY_FAILURE);
+      }),
+    });
+    const retry = vi.fn(async ({ projectDir: workspace }: RetryOptions) => {
+      expect(readFileSync(join(workspace, 'src/greet.ts'), 'utf8')).toBe(ATTEMPT_GREET);
+      expect(readFileSync(join(workspace, 'src/context.ts'), 'utf8')).toBe(CONTEXT);
+      return { success: false, output: '', error: RETRY_FAILURE, usage: null };
+    });
+    const outcome = await handleRetryAndEscalation({
+      wctx: makeWctx({
+        ...ref,
+        bus: ctx.bus,
+        callbacks: ctx.callbacks,
+        planner,
+        implementer: makeImplementer({ retry }),
+      }),
+      task,
+      initialError: 'The greeting needs repair.',
+      currentState,
+      taskStartSnapshot,
+      dependsOnFiles: [],
+      onConsult: () => {},
+    });
+    return { outcome, events, prompts, retry, task, ref, greetPath };
+  }
+
+  it.each(['Enter', 'headless', 'Decide for me'])(
+    '%s records the guard default once',
+    async (mode) => {
+      const reply = vi.fn<NonNullable<OrchestratorCallbacks['onPlannerReply']>>(
+        async ({ questions }) => {
+          const question = questions[0];
+          if (typeof question?.default !== 'string') return undefined;
+          if (mode === 'Enter') return plainUserMessage(question.default);
+          return {
+            message: plainUserMessage(`1. ${question.text}\n${question.default}`),
+            qa: [{ question: question.text, answer: question.default }],
+            decideForMe: true,
+          };
+        },
+      );
+      const { outcome, events, retry, task, ref, greetPath } = await runGuardRetry(
+        mode === 'headless' ? undefined : reply,
+      );
+
+      expect(retry).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          task: expect.objectContaining({
+            id: task.id,
+            revision: task.revision,
+            criteria: task.criteria,
+            checks: task.checks,
+          }),
+          error: expect.stringContaining(GUARD_DEFAULT),
+          continuation: expect.objectContaining({
+            steer: expect.stringContaining(EXISTING_INSTRUCTION),
+          }),
+        }),
+      );
+      expect(reply).toHaveBeenCalledTimes(mode === 'headless' ? 0 : 1);
+      expect(events.filter((event) => event.type === 'user_message')).toEqual([
+        expect.objectContaining({
+          text:
+            mode === 'Decide for me'
+              ? expect.stringContaining(`How should ${task.id} proceed?\n${GUARD_DEFAULT}`)
+              : GUARD_DEFAULT,
+          qa: [{ question: expect.stringContaining('drops the checks'), answer: GUARD_DEFAULT }],
+        }),
+      ]);
+      const saved = loadState(ref);
+      if (saved === null) throw new Error('the run saved no state');
+      expect(saved.decideForMe).toBe(mode === 'Decide for me' ? true : undefined);
+      expect(saved.tasks).toEqual(outcome.state.tasks);
+      expect(saved.tasks).toMatchObject([
+        { id: task.id, revision: task.revision, criteria: task.criteria, checks: task.checks },
+      ]);
+      expect(briefCorrections(saved, task.id)).toEqual([
+        EXISTING_INSTRUCTION,
+        expect.stringContaining(`Answer: ${GUARD_DEFAULT}`),
+      ]);
+      expect(readFileSync(greetPath, 'utf8')).toBe(ATTEMPT_GREET);
+    },
+  );
+
+  it.each([
+    ['the other guard choice', GUARD_ALTERNATIVE],
+    ['a typed reply', 'Check where the named export is loaded.'],
+  ])('%s survives a later consult', async (_mode, answer) => {
+    const { events, prompts, retry, task, ref } = await runGuardRetry(async () =>
+      plainUserMessage(answer),
+    );
+    expect(retry).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        error: expect.stringContaining(answer),
+      }),
+    );
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain(EXISTING_INSTRUCTION);
+    expect(prompts[1]).toContain(`Answer: ${answer}`);
+    expect(events.filter((event) => event.type === 'user_message')).toEqual([
+      expect.objectContaining({
+        text: answer,
+        qa: [{ question: expect.stringContaining('drops the checks'), answer }],
+      }),
+    ]);
+    const saved = loadState(ref);
+    if (saved === null) throw new Error('the run saved no state');
+    expect(briefCorrections(saved, task.id)).toEqual([
+      EXISTING_INSTRUCTION,
+      expect.stringContaining(`Answer: ${answer}`),
+    ]);
+  });
+
+  it('stopping while the guard waits records no invented answer', async () => {
+    const { projectDir, sessionId } = setupRepo(dirs);
+    const task = guardedTask();
+    const controller = new AbortController();
+    const reason = new Error('Stop while waiting for the operator');
+    const onPlannerReply = vi.fn(() => {
+      controller.abort(reason);
+      return new Promise<never>(() => {});
+    });
+    const { ctx, states, events } = contextFor(projectDir, sessionId, task, plan, {
+      onPlannerReply,
+    });
+
+    await expect(
+      applyConsultAnswer(
+        { ...ctx, signal: controller.signal },
+        task,
+        rewriteWith(['C1'], K1),
+        EMPTY_SNAPSHOT,
+      ),
+    ).rejects.toBe(reason);
+    expect(onPlannerReply).toHaveBeenCalledTimes(1);
+    expect(states).toEqual([]);
+    expect(events.filter((event) => event.type === 'user_message')).toEqual([]);
+    const saved = loadState({ projectDir, sessionId });
+    if (saved === null) throw new Error('the run saved no state');
+    expect(briefCorrections(saved, task.id)).toEqual([]);
+  });
+
+  it('a failed retry of the original brief follows normal recovery', async () => {
+    const { outcome, events, prompts, task } = await runGuardRetry(async () =>
+      plainUserMessage(GUARD_ALTERNATIVE),
+    );
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain(RETRY_FAILURE);
+    expect(outcome.result).toMatchObject({ completed: false, attempts: 1 });
+    expect(outcome.state.tasks).toMatchObject([
+      { id: task.id, revision: task.revision, status: 'failed' },
+    ]);
+    expect(outcome.state.pendingRecovery).toMatchObject({ reason: 'retry-exhausted' });
+    expect(events.filter((event) => event.type === 'task_completed')).toEqual([]);
   });
 
   it('applies a rewrite that lists the same criteria in another order', async () => {

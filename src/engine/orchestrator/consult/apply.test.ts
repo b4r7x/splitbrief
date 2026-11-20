@@ -12,7 +12,7 @@ import { PlanSchema } from '../../../core/schemas/plan.js';
 import { createValidator } from '../validation/run.js';
 import { applyConsultAnswer } from './apply.js';
 
-it('quotes the criteria the planner would remove and add to the brief', async () => {
+it('the default and both quoted criterion descriptions reach the question', async () => {
   const task = makeTask({ criteria: ['C1'] });
   const proposal = makePlanProposal({
     criteria: [
@@ -22,35 +22,41 @@ it('quotes the criteria the planner would remove and add to the brief', async ()
   });
   const plan = PlanSchema.parse(proposal);
   const snapshot = { head: '', files: [], dirtyFileContents: {} };
-  const result = await applyConsultAnswer(
-    {
-      projectDir: '/project',
-      workspaceDir: '/project',
-      sessionId: 'consult',
-      taskStartSnapshot: snapshot,
-      bus: makeBusRecorder().bus,
-      config: makeConfig(),
-      validator: createValidator(),
-      callbacks: makeCallbacks({ onPlannerReply: async () => undefined }).callbacks,
-      sinks: TEST_SINKS,
-      state: makeWorkflowState({ phase: 'escalating', plan, tasks: [task] }),
-    },
-    task,
-    {
-      answer: {
-        action: 'rewrite-task',
-        diagnosis: 'Change the archive rules.',
-        task: makeTaskSpec({ criteria: ['C4'] }),
+  const stop = new Error('Stop after reading the question');
+  const { bus, events } = makeBusRecorder();
+  await expect(
+    applyConsultAnswer(
+      {
+        projectDir: '/project',
+        workspaceDir: '/project',
+        sessionId: 'consult',
+        taskStartSnapshot: snapshot,
+        bus,
+        config: makeConfig(),
+        validator: createValidator(),
+        callbacks: makeCallbacks({
+          onPlannerReply: async () => {
+            throw stop;
+          },
+        }).callbacks,
+        sinks: TEST_SINKS,
+        state: makeWorkflowState({ phase: 'escalating', plan, tasks: [task] }),
       },
-    },
-    snapshot,
-  );
-  expect(result).toMatchObject({
-    action: 'unanswered',
-    question: expect.stringContaining('brief'),
-  });
-  if (result.action === 'unanswered') {
-    expect(result.question).toContain('Keep archived entries.');
-    expect(result.question).toContain('Delete archived entries.');
-  }
+      task,
+      {
+        answer: {
+          action: 'rewrite-task',
+          diagnosis: 'Change the archive rules.',
+          task: makeTaskSpec({ criteria: ['C4'] }),
+        },
+      },
+      snapshot,
+    ),
+  ).rejects.toBe(stop);
+
+  const asked = events.find((event) => event.type === 'planner_questions_asked');
+  const question = asked?.questions[0];
+  expect(question?.text).toContain('C1 (“Keep archived entries.”)');
+  expect(question?.text).toContain('C4 (“Delete archived entries.”)');
+  expect(question?.default).toBe('Keep the original criteria and checks. Fix the implementation.');
 });
