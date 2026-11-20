@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { Command } from 'commander';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { freezeProbeDeadlines } from '#testing/helpers/fake-timers.js';
+import { createTestGitRepo } from '#testing/helpers/git.js';
 import { stubSignInHome } from '#testing/helpers/sign-in-home.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import {
@@ -113,6 +114,7 @@ const hostPlatform = process.platform;
 
 beforeEach(() => {
   originalExitCode = process.exitCode;
+  process.exitCode = undefined;
   tmp = createTempDir('doctor-command-test');
   shimDir = createTempDir('doctor-command-shim');
   // OpenCode and Kilo seats read their own config, so they read an empty one, never the tester's.
@@ -432,6 +434,39 @@ describe('readiness diagnostic states', () => {
 });
 
 describe('doctor command', () => {
+  describe.each([
+    { format: 'text', args: [] },
+    { format: 'JSON', args: ['--json'] },
+  ])('readiness in $format', ({ args }) => {
+    it.each([
+      { status: 'ready', label: 'ready', code: 0 },
+      { status: 'ready-with-warnings', label: 'ready with warnings', code: 0 },
+      { status: 'blocked', label: 'blocked', code: 1 },
+    ])('doctor without a probe keeps the $status exit code', async ({ status, label, code }) => {
+      if (status !== 'blocked') {
+        createTestGitRepo(tmp);
+        const config = validConfigYaml();
+        writeConfig(tmp, status === 'ready' ? config.replace('npm test', 'echo ready') : config);
+      }
+      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const writes = captureStdout();
+
+      await runDoctor(['--project', tmp, ...args]);
+
+      if (args.includes('--json')) {
+        expect(JSON.parse(writes.join(''))).toMatchObject({
+          type: 'readiness_report',
+          report: { status },
+        });
+        expect(consoleSpy.mock.calls).toEqual([]);
+      } else {
+        expect(consoleSpy.mock.calls.flat().join('\n')).toContain(`Run readiness: ${label} (`);
+        expect(writes.join('')).toBe('');
+      }
+      expect(process.exitCode ?? 0).toBe(code);
+    });
+  });
+
   it.each([{ args: [] }, { args: ['--json'] }])(
     'prints empty-folder blockers once with $args and exits 1',
     ({ args }) => {
@@ -1926,6 +1961,19 @@ describe('custom runner consent preflight', () => {
 });
 
 describe('doctor --probe-seat', () => {
+  const commandCodeConfig =
+    'version: 3\nplanner:\n  kind: cli\n  tool: command-code\nimplementer:\n  kind: cli\n  tool: command-code\n';
+  const NO_CREDITS = 'Insufficient balance: the account has no credits.';
+  const TERMINAL_ERROR = 'Model refused the request';
+  const nonzeroChild = {
+    tool: 'claude-code',
+    exitStatus: 1,
+    stdout: '',
+    stderr: NO_CREDITS,
+    class: 'account',
+    firstError: NO_CREDITS,
+  };
+
   function captureLogged(): string[] {
     const logged: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
@@ -1934,143 +1982,162 @@ describe('doctor --probe-seat', () => {
     return logged;
   }
 
-  it('records one paid call and prints its class and first error line', async () => {
-    initGitRepo(tmp);
-    writeConfig(tmp);
-    const logged = captureLogged();
-    const calls: Array<{ projectDir: string; seat: string }> = [];
-    const probeSeatCall: SeatProbeCall = async (input) => {
-      calls.push({ projectDir: input.projectDir, seat: input.seat });
-      return {
-        seat: input.seat,
-        tool: 'claude-code',
-        stdout: '',
-        stderr: 'Insufficient balance: the account has no credits.\n',
-        exitStatus: 1,
-        signal: null,
-        timedOut: false,
-        outputExceeded: false,
-      };
-    };
-
-    await runDoctor(
-      ['--project', tmp, '--probe-seat', 'plan'],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      probeSeatCall,
-    );
-
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.seat).toBe('plan');
-    const output = logged.join('\n');
-    expect(output).toContain('Seat probe PLAN: account');
-    expect(output).toContain('Insufficient balance: the account has no credits.');
-
+  function readProbeRecord(): unknown {
     const probesDir = join(tmp, SPLITBRIEF_DIR, 'probes');
     const files = readdirSync(probesDir);
     expect(files).toHaveLength(1);
-    const record = JSON.parse(readFileSync(join(probesDir, files[0] ?? ''), 'utf8')) as {
-      class: string;
-      tool: string;
-      seat: string;
-      exitStatus: number;
-      stderr: string;
-    };
-    expect(record).toMatchObject({
-      class: 'account',
-      tool: 'claude-code',
-      seat: 'plan',
-      exitStatus: 1,
-    });
-    expect(record.stderr).toContain('Insufficient balance');
-  });
+    return JSON.parse(readFileSync(join(probesDir, files[0] ?? ''), 'utf8'));
+  }
 
-  it('passes a call whose stream ends in a completed result', async () => {
-    initGitRepo(tmp);
-    writeConfig(tmp);
-    const logged = captureLogged();
-    const stdout = readFileSync(
-      join(
-        import.meta.dirname,
-        '../../../../testing/fixtures/antigravity/stream-json-1.3.1.ndjson',
-      ),
-      'utf8',
-    );
-    const probeSeatCall: SeatProbeCall = async (input) => ({
-      seat: input.seat,
-      tool: 'antigravity',
-      stdout,
-      stderr: '',
-      exitStatus: 0,
-      signal: null,
-      timedOut: false,
-      outputExceeded: false,
-    });
+  describe.each([
+    { format: 'text', args: [] },
+    { format: '--json', args: ['--json'] },
+  ])('with $format', ({ args }) => {
+    it.each([
+      { seat: 'plan', ...nonzeroChild },
+      {
+        seat: 'build',
+        tool: 'antigravity',
+        exitStatus: 0,
+        stdout: [
+          JSON.stringify({
+            event: 'init',
+            conversation_id: 'c1',
+            init: { tools: ['browser_get_network_request'] },
+          }),
+          JSON.stringify({
+            event: 'result',
+            result: { conversation_id: 'c1', status: 'ERROR', error: TERMINAL_ERROR },
+          }),
+        ].join('\n'),
+        stderr: '',
+        class: 'other',
+        firstError: TERMINAL_ERROR,
+      },
+      { seat: 'review', ...nonzeroChild },
+    ])(
+      '$seat failed probe exits 1 and keeps its classified record',
+      async ({ seat, class: verdict, firstError, ...capture }) => {
+        createTestGitRepo(tmp);
+        writeConfig(tmp);
+        const logged = captureLogged();
+        const writes = captureStdout();
+        const probeSeatCall = vi.fn<SeatProbeCall>(async (input) => ({
+          seat: input.seat,
+          ...capture,
+          signal: null,
+          timedOut: false,
+          outputExceeded: false,
+        }));
 
-    await runDoctor(
-      ['--project', tmp, '--probe-seat', 'build'],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      probeSeatCall,
-    );
+        await runDoctor(
+          ['--project', tmp, '--probe-seat', seat, ...args],
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          probeSeatCall,
+        );
 
-    expect(logged).toEqual(['Seat probe BUILD: passed']);
-    const probesDir = join(tmp, SPLITBRIEF_DIR, 'probes');
-    const record = JSON.parse(
-      readFileSync(join(probesDir, readdirSync(probesDir)[0] ?? ''), 'utf8'),
-    ) as { class: string };
-    expect(record.class).toBe('passed');
-  });
-
-  it('classifies a failed result by its own error, not by the stream frames', async () => {
-    initGitRepo(tmp);
-    writeConfig(tmp);
-    const logged = captureLogged();
-    const stdout = [
-      JSON.stringify({
-        event: 'init',
-        conversation_id: 'c1',
-        init: { tools: ['browser_get_network_request'] },
-      }),
-      JSON.stringify({
-        event: 'result',
-        result: { conversation_id: 'c1', status: 'ERROR', error: 'Model refused the request' },
-      }),
-    ].join('\n');
-    const probeSeatCall: SeatProbeCall = async (input) => ({
-      seat: input.seat,
-      tool: 'antigravity',
-      stdout,
-      stderr: '',
-      exitStatus: 0,
-      signal: null,
-      timedOut: false,
-      outputExceeded: false,
-    });
-
-    await runDoctor(
-      ['--project', tmp, '--probe-seat', 'build'],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      probeSeatCall,
+        expect(probeSeatCall).toHaveBeenCalledExactlyOnceWith({
+          seat,
+          projectDir: expect.any(String),
+        });
+        expect(logged).toEqual([
+          `Seat probe ${seat.toUpperCase()}: ${verdict}`,
+          `First error: ${firstError}`,
+        ]);
+        expect(writes.join('')).toBe('');
+        expect(readProbeRecord()).toMatchObject({ seat, class: verdict, ...capture });
+        expect(process.exitCode).toBe(1);
+      },
     );
 
-    expect(logged).toEqual(['Seat probe BUILD: other', 'First error: Model refused the request']);
+    it('a passed probe exits 0', async () => {
+      createTestGitRepo(tmp);
+      writeConfig(tmp);
+      const logged = captureLogged();
+      const writes = captureStdout();
+      const stdout = readFileSync(
+        join(
+          import.meta.dirname,
+          '../../../../testing/fixtures/antigravity/stream-json-1.3.1.ndjson',
+        ),
+        'utf8',
+      );
+      const probeSeatCall: SeatProbeCall = async ({ seat }) => ({
+        seat,
+        tool: 'antigravity',
+        stdout,
+        stderr: '',
+        exitStatus: 0,
+        signal: null,
+        timedOut: false,
+        outputExceeded: false,
+      });
+
+      await runDoctor(
+        ['--project', tmp, '--probe-seat', 'build', ...args],
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        probeSeatCall,
+      );
+
+      expect(logged).toEqual(['Seat probe BUILD: passed']);
+      expect(writes.join('')).toBe('');
+      expect(readProbeRecord()).toMatchObject({ class: 'passed', exitStatus: 0 });
+      expect(process.exitCode ?? 0).toBe(0);
+    });
+
+    it.each(['start', 'save'] as const)('a probe that cannot %s exits 1', async (phase) => {
+      createTestGitRepo(tmp);
+      const probesDir = join(tmp, SPLITBRIEF_DIR, 'probes');
+      if (phase === 'start') {
+        writeConfig(tmp, `${validConfigYaml()}\nreviewer: none\n`);
+      } else {
+        writeConfig(tmp, commandCodeConfig);
+        await stubSignInHome(join(tmp, 'home'), []);
+        writeFakeNodeCli(
+          shimDir,
+          CLI_TOOL_CATALOG['command-code'].command,
+          "console.log(JSON.stringify({ type: 'result', subtype: 'success', finalText: 'ok' }));",
+        );
+        writeFileSync(probesDir, 'a file blocks this directory');
+      }
+      const seat = phase === 'start' ? 'review' : 'plan';
+
+      const result = spawnSync(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          'src/cli.ts',
+          'doctor',
+          '--project',
+          tmp,
+          '--probe-seat',
+          seat,
+          ...args,
+        ],
+        { encoding: 'utf8' },
+      );
+
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain(
+        phase === 'start'
+          ? 'REVIEW is set to None; no seat to probe.'
+          : join(SPLITBRIEF_DIR, 'probes'),
+      );
+      expect(result.status).toBe(1);
+    });
   });
 
   // macOS hands out its temp folder as a link: /var/folders/... is /private/var/folders/...
   it('removes the temp folder of the seat call when the system temp folder is a link', async () => {
     initGitRepo(tmp);
-    writeConfig(
-      tmp,
-      'version: 3\nplanner:\n  kind: cli\n  tool: command-code\nimplementer:\n  kind: cli\n  tool: command-code\n',
-    );
+    writeConfig(tmp, commandCodeConfig);
     await stubSignInHome(join(tmp, 'home'), []);
     writeFakeNodeCli(
       shimDir,

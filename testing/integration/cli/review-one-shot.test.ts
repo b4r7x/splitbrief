@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { Command } from 'commander';
 import YAML from 'yaml';
 import {
@@ -32,6 +33,7 @@ import {
 } from '../../../src/core/paths.js';
 import { AUTOMATIC_MODEL } from '../../../src/core/providers/automatic-model.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
+import type { ReviewVerdict } from '../../../src/core/schemas/review/verdict.js';
 import { registerReviewCommand } from '../../../src/cli/commands/review.js';
 import { resolveBareCommandOnPath } from '../../../src/lib/process/command-path.js';
 
@@ -46,7 +48,7 @@ vi.mock('../../../src/engine/runners/probe-availability.js', () => ({
 }));
 
 // The typed answer the review seat returns; the command renders review.md from it.
-const REVIEW_TEXT = JSON.stringify({
+const REVIEW_VERDICT: ReviewVerdict = {
   tasks: [],
   criteria: [],
   findings: [
@@ -63,6 +65,11 @@ const REVIEW_TEXT = JSON.stringify({
       criterionId: null,
     },
   ],
+};
+const REVIEW_TEXT = JSON.stringify(REVIEW_VERDICT);
+const BLOCKING_REVIEW_TEXT = JSON.stringify({
+  ...REVIEW_VERDICT,
+  findings: REVIEW_VERDICT.findings.map((finding) => ({ ...finding, severity: 'blocking' })),
 });
 
 const CHANGED_LINE = 'the-line-the-reviewer-must-see';
@@ -101,12 +108,13 @@ function writeConfig(dir: string, overrides: Record<string, unknown> = {}): void
  * so this run installs no fake `claude` and would fail if preparation still
  * enumerated the planner or the implementer.
  */
-function inlineShellReviewer(): Record<string, unknown> {
+function inlineShellReviewer(answer = REVIEW_TEXT, status = 0): Record<string, unknown> {
   const child = [
     "const fs = require('node:fs');",
     "const prompt = fs.readFileSync(0, 'utf-8');",
     `fs.appendFileSync(${JSON.stringify(runLogPath)}, JSON.stringify({ args: [], prompt }) + '\\n');`,
-    `process.stdout.write(${JSON.stringify(REVIEW_TEXT)});`,
+    `process.stdout.write(${JSON.stringify(answer)});`,
+    `process.exitCode = ${status};`,
   ].join('\n');
   return {
     kind: 'shell',
@@ -284,8 +292,11 @@ async function runReview(
     return true;
   });
   let exitCode = 0;
+  const originalExitCode = process.exitCode;
+  process.exitCode = undefined;
   try {
     await program.parseAsync(['node', 'splitbrief', 'review', ...args]);
+    exitCode = Number(process.exitCode ?? 0);
   } catch (err) {
     const failure = err as { exitCode?: number; message?: string };
     exitCode = typeof failure.exitCode === 'number' ? failure.exitCode : 1;
@@ -293,8 +304,9 @@ async function runReview(
   } finally {
     console.log = originalLog;
     process.stdout.write = originalWrite;
+    process.exitCode = originalExitCode;
   }
-  return { stdout: chunks.join(''), exitCode };
+  return { stdout: stripVTControlCharacters(chunks.join('')), exitCode };
 }
 
 beforeEach(() => {
@@ -349,14 +361,108 @@ describe('CLI integration: splitbrief review', () => {
     expect(readRunLog()).toHaveLength(0);
   });
 
-  it('prints nothing to review on a clean tree and exits 0', async () => {
-    writeConfig(tmp);
+  it('a clean tree exits 0 without calling REVIEW', async () => {
+    writeConfig(tmp, { reviewer: inlineShellReviewer() });
 
-    const { stdout, exitCode } = await runReview(['--project', tmp]);
+    const { stdout, exitCode } = await runReview(['--project', tmp, '--allow-repo-runners']);
 
     expect(exitCode).toBe(0);
     expect(stdout).toContain('nothing to review');
     expect(readRunLog()).toHaveLength(0);
+  });
+
+  it.each([
+    { input: 'working tree', args: [], subject: 'the working tree' },
+    { input: '--base', args: ['--base', 'HEAD'], subject: 'changes since HEAD' },
+  ])(
+    'a blocking verdict exits 2 after writing and printing the review ($input)',
+    async ({ args, subject }) => {
+      writeConfig(tmp, { reviewer: inlineShellReviewer(BLOCKING_REVIEW_TEXT) });
+      writeFileSync(join(tmp, 'init.txt'), CHANGED_LINE);
+
+      const { stdout, exitCode } = await runReview([
+        '--project',
+        tmp,
+        '--allow-repo-runners',
+        ...args,
+      ]);
+
+      expect(stdout).toContain(`Reviewing ${subject}`);
+      expect(readRunLog()[0]?.prompt).toContain(CHANGED_LINE);
+      expect(stdout).toContain('Verdict: fail');
+      expect(stdout).toContain('  critical: the changed line has no test.');
+      const reviewsRoot = join(SPLITBRIEF_DIR, REVIEWS_DIR);
+      const stamps = readdirSync(join(tmp, reviewsRoot));
+      expect(stamps).toHaveLength(1);
+      const relativeDir = join(reviewsRoot, stamps[0] ?? '');
+      expect(stdout.trimEnd().split('\n').at(-1)).toBe(join(relativeDir, REVIEW_FILE));
+      expect(readFileSync(join(tmp, relativeDir, REVIEW_FILE), 'utf8')).toMatch(
+        /### Verdict\n\nfail[\s\S]*the changed line has no test\./,
+      );
+      expect(
+        JSON.parse(readFileSync(join(tmp, relativeDir, REVIEW_JSON_FILE), 'utf8')),
+      ).toMatchObject({
+        outcome: 'fail',
+        verdict: JSON.parse(BLOCKING_REVIEW_TEXT),
+      });
+      expect(exitCode).toBe(2);
+    },
+  );
+
+  it('pass exits 0 through an explicit REVIEW seat', async () => {
+    const answer = JSON.stringify({ ...REVIEW_VERDICT, findings: [] });
+    writeConfig(tmp, { reviewer: inlineShellReviewer(answer) });
+    writeFileSync(join(tmp, 'init.txt'), CHANGED_LINE);
+
+    const { stdout, exitCode } = await runReview(['--project', tmp, '--allow-repo-runners']);
+
+    expect(stdout).toMatch(/^Verdict: pass$/m);
+    expect(readRunLog()).toHaveLength(1);
+    expect(exitCode).toBe(0);
+  });
+
+  it.each([
+    {
+      scenario: 'process fails',
+      answer: REVIEW_TEXT,
+      status: 7,
+      calls: 1,
+      error: /exit(?:ed)?(?: with)? code 7|exit 7/i,
+    },
+    {
+      scenario: 'repair is exhausted',
+      answer: 'no verdict',
+      status: 0,
+      calls: 2,
+      error: /after 2 attempts/,
+    },
+  ])(
+    'a reviewer call with no usable verdict exits 1 ($scenario)',
+    async ({ answer, status, calls, error }) => {
+      writeConfig(tmp, { reviewer: inlineShellReviewer(answer, status) });
+      writeFileSync(join(tmp, 'init.txt'), CHANGED_LINE);
+
+      const { stdout, exitCode } = await runReview(['--project', tmp, '--allow-repo-runners']);
+
+      expect(readRunLog()).toHaveLength(calls);
+      expect(stdout).toMatch(error);
+      expect(stdout).not.toMatch(/Verdict:|### Verdict/);
+      expect(existsSync(join(tmp, SPLITBRIEF_DIR, REVIEWS_DIR))).toBe(false);
+      expect(exitCode).toBe(1);
+    },
+  );
+
+  it('failure to write the review record exits 1', async () => {
+    writeConfig(tmp, { reviewer: inlineShellReviewer(BLOCKING_REVIEW_TEXT) });
+    writeFileSync(join(tmp, 'init.txt'), CHANGED_LINE);
+    writeFileSync(join(tmp, SPLITBRIEF_DIR, REVIEWS_DIR), 'a file blocks this directory');
+
+    const { stdout, exitCode } = await runReview(['--project', tmp, '--allow-repo-runners']);
+
+    expect(readRunLog()).toHaveLength(1);
+    expect(stdout).toContain(REVIEWS_DIR);
+    expect(stdout).not.toMatch(/Verdict:|### Verdict/);
+    expect(exitCode).toBe(1);
   });
 
   it('refuses under REVIEW None when no --reviewer names a seat', async () => {
@@ -385,7 +491,7 @@ describe('CLI integration: splitbrief review', () => {
     expect(stdout).toContain('pass_with_notes');
   });
 
-  it('reviews the working tree in one read-only call, without a session', async () => {
+  it('pass_with_notes exits 0 through inherited PLAN in one read-only call, without a session', async () => {
     writeConfig(tmp);
     writeFileSync(join(tmp, 'init.txt'), `init\n${CHANGED_LINE}\n`, 'utf-8');
     installFakeClaude();

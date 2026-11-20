@@ -310,8 +310,9 @@ splitbrief review --project ../service-a
 
 ### Exit codes
 
-- `0` — the review ran (whatever its verdict), or the tree was clean and the command printed `nothing to review`.
-- `1` — not a git repo, invalid config, blocked runner admission, or a failed reviewer call.
+- `0` for `pass`, `pass_with_notes`, or `nothing to review`.
+- `1` if the command cannot run the review, get a usable verdict, or save the review.
+- `2` for `fail`. The command saves the review and prints its findings before exiting.
 
 ### Files affected
 
@@ -394,8 +395,8 @@ splitbrief doctor --probe-seat build
 
 ### Exit codes
 
-- `0` — ready or ready with warnings. With `--probe-seat`: the call ran, whatever its result, so a failed call also exits `0`.
-- `1` — blocked by a hard local precondition such as no git repo, invalid config or missing config. With `--json`, the report is still written to stdout before exit. With `--probe-seat`: a seat value other than `plan`, `build` or `review`, a seat that is not a `cli` runner, `review` while REVIEW is None, or an error before the call starts, such as a missing config or executable.
+- `0` for ready or ready with warnings. With `--probe-seat`, the probe passed and its record was saved.
+- `1` for blocked readiness. With `--json`, the command writes the readiness report before exiting. With `--probe-seat`, the probe failed, could not start, or could not save its record.
 
 ### Files affected
 
@@ -411,7 +412,7 @@ splitbrief doctor --probe-seat build
 - **Only the probe runs:** the readiness report and the preparation preflights do not run, so a readiness blocker does not stop the probe. `--json` has no effect on it.
 - **Output:** one line, `Seat probe <seat>: <class>`. The class is `passed` when the call completed with exit status `0`; otherwise it is the failure class, and a second line prints `First error: <line>`.
 - **Record:** the probe appends one JSON line to `.splitbrief/probes/<tool>-<date>.jsonl` (file mode `0600`). It holds the time, seat, tool, class, exit status, the time-limit and output-limit flags, and the stdout and stderr with the seat's credential values removed.
-- **Exit codes:** `0` whenever the call ran, also when it failed. `1` for a bad seat value, a seat that is not a `cli` runner (`api`, `shell` or `agent`), or an error before the call starts, such as a missing config or executable.
+- **Exit codes.** A saved `passed` probe exits `0`. A failed probe exits `1`, as do errors starting the call or saving its record.
 
 ### JSON output (`doctor --json`)
 

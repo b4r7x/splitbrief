@@ -283,7 +283,7 @@ async function requestVerdict(
   });
 }
 
-function writeReviewRecord(run: ReviewRun, verdict: ReviewVerdict): void {
+function writeReviewRecord(run: ReviewRun, verdict: ReviewVerdict): ReviewOutcome {
   const outcome = deriveReviewOutcome(verdict, ONE_SHOT_SCOPE, new Map());
   const record: ReviewRecord = {
     cycle: 0,
@@ -302,6 +302,7 @@ function writeReviewRecord(run: ReviewRun, verdict: ReviewVerdict): void {
   confinedWriteFile(run.projectDir, relativePath, markdown);
   process.stdout.write(sanitizeTerminalDisplayText(markdown, { preserveLineBreaks: true }));
   printReview(outcome, relativePath, plainTheme());
+  return outcome;
 }
 
 async function runReview(opts: ReviewOpts, deps: ReviewCommandDeps): Promise<void> {
@@ -321,7 +322,8 @@ async function runReview(opts: ReviewOpts, deps: ReviewCommandDeps): Promise<voi
   const run = { projectDir, opts, stamp, relativeDir: join(SPLITBRIEF_DIR, REVIEWS_DIR, stamp) };
   const prepared = await prepareReviewer(run, deps, seat);
   const verdict = await requestVerdict(run, diff, prepared);
-  writeReviewRecord(run, verdict);
+  const outcome = writeReviewRecord(run, verdict);
+  if (outcome.kind === 'fail') process.exitCode = 2;
 }
 
 export function registerReviewCommand(program: Command, deps: ReviewCommandDeps = {}): void {

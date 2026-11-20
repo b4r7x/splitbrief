@@ -59,6 +59,7 @@ export function registerDoctorCommand(program: Command, deps: DoctorDeps = {}): 
         });
         console.log(`Seat probe ${CREW_SEAT_LABELS[seat]}: ${result.class}`);
         if (result.firstErrorLine !== null) console.log(`First error: ${result.firstErrorLine}`);
+        if (result.class !== 'passed') process.exitCode = 1;
         return;
       }
       // A run started the way this doctor run was started is what the report
