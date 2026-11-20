@@ -242,7 +242,8 @@ describe('collectReadiness Claude Code sandbox on Linux', () => {
 
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
-    process.env['PATH'] = originalPath;
+    if (originalPath === undefined) delete process.env['PATH'];
+    else process.env['PATH'] = originalPath;
     cleanupTempDir(tempDir);
   });
 
@@ -257,7 +258,7 @@ describe('collectReadiness Claude Code sandbox on Linux', () => {
       (check) => check.id === 'runners.sandbox.claude-code',
     );
 
-  it('blocks a run that calls the claude-code implementer without bwrap and socat', async () => {
+  it('a workflow that calls Claude BUILD carries the sandbox warning', async () => {
     const { report } = await collectReadiness({
       seatImageFact: NO_IMAGE_FACT,
       projectDir: tempDir,
@@ -265,22 +266,22 @@ describe('collectReadiness Claude Code sandbox on Linux', () => {
       roles: ['planner', 'implementer', 'reviewer'],
     });
 
-    expect(sandboxCheck(report)).toMatchObject({ severity: 'blocker' });
+    expect(sandboxCheck(report)).toMatchObject({ severity: 'warning' });
   });
 
-  it.each([[['planner']], [['reviewer']]] as const)(
-    'skips the check for a run that calls only %j',
-    async (roles) => {
-      const { report } = await collectReadiness({
-        seatImageFact: NO_IMAGE_FACT,
-        projectDir: tempDir,
-        config: claudeImplementer(),
-        roles,
-      });
+  it.each([
+    { workflow: 'spec', roles: ['planner'] },
+    { workflow: 'one-shot review', roles: ['reviewer'] },
+  ] as const)('spec and one-shot review omit the BUILD check ($workflow)', async ({ roles }) => {
+    const { report } = await collectReadiness({
+      seatImageFact: NO_IMAGE_FACT,
+      projectDir: tempDir,
+      config: claudeImplementer(),
+      roles,
+    });
 
-      expect(sandboxCheck(report)).toBeUndefined();
-    },
-  );
+    expect(sandboxCheck(report)).toBeUndefined();
+  });
 });
 
 describe('preparation readiness projection', () => {

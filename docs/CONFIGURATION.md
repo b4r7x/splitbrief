@@ -711,7 +711,7 @@ SPLITBRIEF does not isolate these things:
 - **Network.** A check can open any connection.
 - **Other processes.** A check can see and signal the other processes of your user.
 
-The seats are a different case. The `claude-code` implementer runs its shell commands in Claude Code's own sandbox, and the seat stops when that sandbox cannot start. [PLANNERS-AND-IMPLEMENTERS.md §Posture, trust, and auth](./PLANNERS-AND-IMPLEMENTERS.md#posture-trust-and-auth) gives the isolation of each seat. The plan card shows each gate command before the build. It shows the command, not the code it runs: an unchanged `npm test` still runs the test files this run wrote.
+Claude Code BUILD uses Claude Code's OS sandbox for shell commands when it can start. On Linux, if `bwrap` or `socat` is missing, SPLITBRIEF warns and the run can start. Shell commands Claude Code permits can then run without its OS sandbox. [PLANNERS-AND-IMPLEMENTERS.md §Posture, trust, and auth](./PLANNERS-AND-IMPLEMENTERS.md#posture-trust-and-auth) gives the isolation of each seat. The plan card shows each gate command before the build. It shows the command, not the code it runs: an unchanged `npm test` still runs the test files this run wrote.
 
 **See also:** [WORKFLOW.md](./WORKFLOW.md) (where validation sits in the loop).
 

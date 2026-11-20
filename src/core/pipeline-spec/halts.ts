@@ -74,9 +74,7 @@ export const HALT_SIGNATURES = {
     'unknown option',
     'unknown flag',
     'unrecognized argument',
-    // Claude Code's refusal under `sandbox.failIfUnavailable`, which the implementer seat sets.
-    // Without it Claude Code prints `⚠ Sandbox disabled: sandbox is enabled but …` and runs on,
-    // so that reason must not match.
+    // Claude Code refuses to launch when its effective settings require a working sandbox.
     'sandbox required but unavailable',
     // GitHub Copilot CLI when no prompt reached it on stdin.
     'provide a prompt with -p or via standard in',

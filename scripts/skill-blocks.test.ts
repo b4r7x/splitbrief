@@ -206,6 +206,33 @@ describe('skill-blocks', () => {
     }
   });
 
+  it.each(['splitbrief', 'splitbrief-run', 'splitbrief-review'])(
+    'ships both Claude Code BUILD recipes with optional sandbox startup in %s',
+    (skill) => {
+      const recipes = readFileSync(
+        new URL(`../skills/${skill}/references/tool-recipes.md`, import.meta.url),
+        'utf8',
+      );
+      const claude = recipes.split('<!-- generated: recipe:claude-code -->')[1] ?? '';
+      const build = (claude.split('<!-- /generated -->')[0] ?? '')
+        .split('\n')
+        .filter((line) => line.startsWith('- implementer'));
+      expect(build).toEqual([
+        expect.stringContaining('--model $M --effort $E'),
+        expect.not.stringMatching(/--(?:model|effort)\b/u),
+      ]);
+      for (const line of build) {
+        const json = line.match(/--settings [^{]*(\{.+\})/u)?.[1];
+        const settings: unknown = JSON.parse(json ?? 'null');
+        expect(settings).toMatchObject({
+          sandbox: { enabled: true, allowUnsandboxedCommands: false },
+          permissions: { blockReadsOutsideWorkingDirectories: true },
+        });
+        expect(settings).not.toHaveProperty('sandbox.failIfUnavailable');
+      }
+    },
+  );
+
   it('spawns the codex reviewer without --ephemeral, so it can start sub-agents', () => {
     const reviewers = (renderBlock('recipe:codex') ?? '')
       .split('\n')

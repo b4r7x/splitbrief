@@ -318,32 +318,48 @@ describe('collectArgVectorPreflightChecks — every emitted argv branch', () => 
     ]);
   });
 
-  const implementerChecks = (helpText: string) =>
+  const implementerChecks = (helpText: string, installedVersion?: string) =>
     preflightWithVectors({
       config: makeConfig({
         implementer: { kind: 'cli', tool: 'claude-code', model: 'sonnet', effort: 'high' },
       }),
       projectDir: '/project',
       roles: ['implementer'],
+      ...(installedVersion !== undefined && {
+        installedVersions: { 'claude-code': installedVersion },
+      }),
       runHelp: async () => helpText,
     });
 
-  it('emits --effort and the sandbox settings on the Claude Code implementer argv', async () => {
-    const { checks, vectors } = await implementerChecks(
-      claudeHelp(
-        '  --effort <level>               Effort level for the session',
-        '  --settings <file-or-json>      Path to a settings JSON file or a JSON string',
-      ),
-    );
+  it.each([
+    { version: '2.1.256', permissions: undefined },
+    { version: '2.1.257', permissions: { blockReadsOutsideWorkingDirectories: true } },
+  ])(
+    'BUILD requests the sandbox without requiring startup support ($version)',
+    async ({ version, permissions }) => {
+      const { checks, vectors } = await implementerChecks(
+        claudeHelp(
+          '  --effort <level>               Effort level for the session',
+          '  --settings <file-or-json>      Path to a settings JSON file or a JSON string',
+        ),
+        version,
+      );
 
-    expect(checks[0]).toMatchObject({
-      id: 'runners.cli.claude-code.arg-vector.implementer',
-      severity: 'ok',
-    });
-    expect(vectors.map((argv) => argv.join(' '))).toEqual([
-      '-p --output-format stream-json --verbose --include-partial-messages --model sonnet --effort high --permission-mode acceptEdits --settings {"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false},"permissions":{"blockReadsOutsideWorkingDirectories":true}}',
-    ]);
-  });
+      expect(checks[0]).toMatchObject({
+        id: 'runners.cli.claude-code.arg-vector.implementer',
+        severity: 'ok',
+      });
+      expect(vectors).toHaveLength(1);
+      const argv = vectors[0] ?? [];
+      expect(argv.slice(0, -1).join(' ')).toBe(
+        '-p --output-format stream-json --verbose --include-partial-messages --model sonnet --effort high --permission-mode acceptEdits --settings',
+      );
+      expect(JSON.parse(argv.at(-1) ?? '')).toStrictEqual({
+        sandbox: { enabled: true, allowUnsandboxedCommands: false },
+        ...(permissions !== undefined && { permissions }),
+      });
+    },
+  );
 
   it('blocks a Claude Code implementer whose binary cannot take the sandbox settings', async () => {
     const { checks } = await implementerChecks(

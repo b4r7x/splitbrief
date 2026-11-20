@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- On Linux, SPLITBRIEF warns when Claude Code's sandbox packages are missing and shows how to install them. The run can still start.
 - When `/steer` is refused during a stop, the warning appears with the command ready to retry.
 - Short recovery panels keep the question in view as you scroll through the actions. Page Up and Page Down let you read a question that spans several screens.
 - The command palette finds abbreviations across words in command descriptions and hides custom actions that name unknown commands.

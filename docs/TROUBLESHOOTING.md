@@ -632,18 +632,18 @@ A provider that `did not answer in time` did not send its model list in one minu
 
 ### Symptom: the run halted with "Tool recipe rejected by Claude Code CLI" and `sandbox required but unavailable`
 
-**Likely cause:** The sandbox of the Claude Code implementer cannot start. The Claude Code implementer runs its shell commands in Claude Code's own sandbox, and SPLITBRIEF sets `sandbox.failIfUnavailable` to `true`. A sandbox that cannot start therefore stops the seat at startup; the seat never runs its commands without the sandbox. Claude Code prints this on stderr:
+**Likely cause.** Your Claude Code settings require a working sandbox, and the sandbox could not start. When `sandbox.failIfUnavailable` is true, Claude Code can refuse to launch and print this error:
 
 ```text
 Error: sandbox required but unavailable: <reason>
   sandbox.failIfUnavailable is set — refusing to start without a working sandbox.
 ```
 
-On Linux and WSL2 without `bubblewrap` or `socat`, `<reason>` reads `sandbox is enabled but dependencies are missing: … · install missing tools (e.g. apt install bubblewrap socat) …`. On WSL1 it reads `sandbox is enabled but WSL1 is not supported (requires WSL2)`. SPLITBRIEF halts the brief on the `sandbox required but unavailable` line and spends no retries.
+On Linux and WSL2, the error can name a missing `bwrap` or `socat`. On WSL1, it can say the sandbox requires WSL2. SPLITBRIEF halts the brief when Claude Code refuses to start.
 
-Readiness finds the usual cause before the run starts. On Linux, when an implementer profile is `cli` `claude-code`, the check `runners.sandbox.claude-code` looks for `bwrap` and `socat` on the absolute `PATH` entries, as the seat does, and names each missing program: `Claude Code sandbox cannot start: socat is not on PATH.` It is a blocker when that profile is the default implementer, and a warning for any other profile. `splitbrief spec` and `splitbrief review` call no implementer, so they skip the check. The check does not start the sandbox, so a `bwrap` that AppArmor refuses passes readiness and still reaches the startup halt.
+On Linux, readiness warns about missing programs for any Claude Code BUILD profile. For example, it may show `Claude Code sandbox cannot start: socat is not on PATH.` The run can start with this warning. `splitbrief spec` and `splitbrief review` skip the BUILD check. Readiness checks for the programs on PATH, so check AppArmor separately if both programs are present and the sandbox still fails.
 
-Without `failIfUnavailable`, Claude Code prints `⚠ Sandbox disabled: <reason>` and runs the commands without the sandbox. SPLITBRIEF no longer lets the implementer run that way. That warning line never halts the brief.
+By default, Claude Code can print `⚠ Sandbox disabled: <reason>` and keep running. Bash still follows Claude Code's normal permissions. A permitted command runs without the OS sandbox. If Claude Code refuses the command, read the command's permission message as well as the sandbox warning.
 
 A related case does not halt at startup. When SPLITBRIEF itself runs inside another sandbox on macOS, for example from a sandboxed agent session, Claude Code starts, but every shell command of the implementer fails with exit 71 (`sandbox_apply: Operation not permitted`). The implementer then cannot run its own checks.
 

@@ -111,10 +111,9 @@ export function plannerBaseArgs(opts: ClaudePlannerBuild): string[] {
 }
 
 /**
- * The implementer's shell runs in Claude Code's own sandbox: writes stay in the working
- * directory and Claude's session temp, and a blocked command is never retried unsandboxed.
- * `failIfUnavailable: true` makes a sandbox that cannot start stop the seat at startup
- * instead of running its commands unconfined; readiness names the missing dependency first.
+ * With a running sandbox, writes stay in the working directory and Claude's session temp.
+ * Claude Code cannot retry blocked commands outside that sandbox. If the sandbox is unavailable,
+ * commands follow Claude Code's normal permissions by default.
  * `blockReadsOutsideWorkingDirectories` fences the file tools' reads, and the sandbox's reads
  * under home directories, to the working directory, and the run's global skills with it.
  */
@@ -128,7 +127,6 @@ export function sandboxSettings(input: {
   return JSON.stringify({
     sandbox: {
       enabled: true,
-      failIfUnavailable: true,
       allowUnsandboxedCommands: false,
       ...(readable.length > 0 && {
         filesystem: {

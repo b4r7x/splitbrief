@@ -19,7 +19,7 @@ import type { Attachment } from '../../../../core/schemas/attachment.js';
 import type { RunningCall } from '../../../calls/steering.js';
 
 const IMPLEMENTER_SANDBOX = {
-  sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false },
+  sandbox: { enabled: true, allowUnsandboxedCommands: false },
   permissions: { blockReadsOutsideWorkingDirectories: true },
 };
 const IMPLEMENTER_SETTINGS = ['--settings', JSON.stringify(IMPLEMENTER_SANDBOX)] as const;
@@ -366,15 +366,18 @@ describe('Claude Code role adapters', () => {
     ).toEqual({ valid: false, conflicts: ['--allowedTools'] });
   });
 
-  it('runs the implementer in the strict native sandbox and records it in the raw contract', () => {
+  it('BUILD requests the sandbox without requiring startup support', () => {
     const args = claudeCodeImplementerAdapter.buildArgs({
       model: undefined,
       projectDir: '/project',
       configuredArgs: [],
     });
-    expect(args.slice(-2)).toEqual([...IMPLEMENTER_SETTINGS]);
+    expect(args[0]).toBe('-p');
+    expect(args.slice(-4, -1)).toEqual(['--permission-mode', 'acceptEdits', '--settings']);
     expect(JSON.parse(args.at(-1) ?? '')).toEqual(IMPLEMENTER_SANDBOX);
-    expect(CLI_CONFORMANCE_CANDIDATES[1]?.rawContract.rawInvocation.slice(-4)).toEqual([
+    const conformance = CLI_CONFORMANCE_CANDIDATES[1]?.rawContract.rawInvocation;
+    expect(conformance?.[0]).toBe('-p');
+    expect(conformance?.slice(-4)).toEqual([
       '--permission-mode',
       'acceptEdits',
       ...IMPLEMENTER_SETTINGS,

@@ -73,7 +73,7 @@ The TUI shows planner and implementer working together as a conversation flow wi
 ## Quick start
 
 Needs **Node.js 22 or 24**, **macOS, Linux or inside WSL**, and a **git** repository with at least one commit to work in.
-On Linux and WSL2, a Claude Code implementer also needs `bubblewrap` and `socat` for its sandbox (`sudo apt-get install bubblewrap socat`).
+On Linux and WSL2, install `bubblewrap` and `socat` to sandbox Claude Code BUILD commands (`sudo apt-get install bubblewrap socat`). If either package is missing, SPLITBRIEF warns and lets the run start.
 
 Install from npm:
 

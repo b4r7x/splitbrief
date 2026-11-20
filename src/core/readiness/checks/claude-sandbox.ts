@@ -1,7 +1,6 @@
 import { resolveBareCommandOnPath } from '../../../lib/process/command-path.js';
 import { absolutePathEntries } from '../../../lib/process/spawn/child-env.js';
 import { resolveImplementerProfiles } from '../../config/accessors/implementer-profiles.js';
-import { CREW_SEAT_LABELS } from '../../crew/identity.js';
 import type { Config } from '../../schemas/config.js';
 import type { ReadinessCheck } from '../types.js';
 
@@ -24,12 +23,6 @@ export function isOnSeatPath(
   return seatPath !== '' && resolveBareCommandOnPath(program, projectDir, seatPath) !== null;
 }
 
-/**
- * The claude-code implementer runs its shell commands in Claude Code's sandbox with
- * `failIfUnavailable: true`, so on Linux a missing `bwrap` or `socat` stops the seat at
- * startup. Readiness names the missing program before the run pays for planning. Like
- * availability, it blocks only when the default implementer profile is that seat.
- */
 export function buildClaudeSandboxChecks(
   config: Config,
   host: Readonly<{ platform: NodeJS.Platform; isOnPath: (program: string) => boolean }>,
@@ -42,10 +35,10 @@ export function buildClaudeSandboxChecks(
     // The runner checks already report a broken profile setting.
     return [];
   }
-  const claudeProfiles = profiles.filter(
+  const hasClaudeBuild = profiles.some(
     (profile) => profile.config.kind === 'cli' && profile.config.tool === 'claude-code',
   );
-  if (claudeProfiles.length === 0) return [];
+  if (!hasClaudeBuild) return [];
   const missing = LINUX_SANDBOX_PROGRAMS.filter((program) => !host.isOnPath(program));
   const metadata = { tool: 'claude-code', required: [...LINUX_SANDBOX_PROGRAMS], missing };
   if (missing.length === 0) {
@@ -58,15 +51,13 @@ export function buildClaudeSandboxChecks(
       },
     ];
   }
-  const severity = claudeProfiles.some((profile) => profile.isDefault) ? 'blocker' : 'warning';
   return [
     {
       id: 'runners.sandbox.claude-code',
-      severity,
+      severity: 'warning',
       summary: `Claude Code sandbox cannot start: ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not on PATH.`,
-      details: [`${CREW_SEAT_LABELS.build} runs commands in the Claude Code sandbox.`],
+      details: ['Commands Claude Code permits can run without its OS sandbox.'],
       fix: SANDBOX_FIX,
-      ...(severity === 'blocker' && { nextAction: 'prepare-runner' as const }),
       metadata,
     },
   ];

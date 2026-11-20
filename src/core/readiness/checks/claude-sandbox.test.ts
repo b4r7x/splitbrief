@@ -34,71 +34,69 @@ function linuxHost(onPath: readonly string[]) {
 }
 
 describe('buildClaudeSandboxChecks', () => {
-  it('blocks a claude-code default implementer on Linux and names each missing program', () => {
-    const [check] = buildClaudeSandboxChecks(claudeImplementerConfig(), linuxHost([]));
+  it.each([
+    { onPath: ['socat'], missing: ['bwrap'], summary: 'bwrap is not on PATH.' },
+    { onPath: ['bwrap'], missing: ['socat'], summary: 'socat is not on PATH.' },
+    { onPath: [], missing: ['bwrap', 'socat'], summary: 'bwrap and socat are not on PATH.' },
+  ])(
+    'warns the default BUILD profile about exactly the missing programs ($missing)',
+    ({ onPath, missing, summary }) => {
+      const [check] = buildClaudeSandboxChecks(claudeImplementerConfig(), linuxHost(onPath));
 
-    expect(check).toMatchObject({
-      id: 'runners.sandbox.claude-code',
-      severity: 'blocker',
-      summary: 'Claude Code sandbox cannot start: bwrap and socat are not on PATH.',
-      nextAction: 'prepare-runner',
-      metadata: { missing: ['bwrap', 'socat'] },
-    });
-    expect(check?.fix).toContain('apt-get install bubblewrap socat');
-    expect(check?.fix).toContain('AppArmor');
-  });
+      expect(check).toMatchObject({
+        id: 'runners.sandbox.claude-code',
+        severity: 'warning',
+        summary: `Claude Code sandbox cannot start: ${summary}`,
+        details: ['Commands Claude Code permits can run without its OS sandbox.'],
+        metadata: { tool: 'claude-code', required: ['bwrap', 'socat'], missing },
+      });
+      expect(check?.fix).toContain('apt-get install bubblewrap socat');
+      expect(check?.fix).toContain('AppArmor');
+      expect(check).not.toHaveProperty('nextAction');
+    },
+  );
 
-  it('names only the program that is missing', () => {
-    const [check] = buildClaudeSandboxChecks(claudeImplementerConfig(), linuxHost(['bwrap']));
-
-    expect(check?.summary).toBe('Claude Code sandbox cannot start: socat is not on PATH.');
-  });
-
-  it('passes when bwrap and socat are on PATH', () => {
+  it('reports both programs present', () => {
     const [check] = buildClaudeSandboxChecks(
       claudeImplementerConfig(),
       linuxHost(['bwrap', 'socat']),
     );
 
-    expect(check).toMatchObject({ id: 'runners.sandbox.claude-code', severity: 'ok' });
-  });
-
-  it('says nothing on macOS, where sandbox-exec is built in', () => {
-    expect(
-      buildClaudeSandboxChecks(claudeImplementerConfig(), {
-        platform: 'darwin',
-        isOnPath: () => false,
-      }),
-    ).toEqual([]);
-  });
-
-  it('says nothing when claude-code holds only the planner seat, which runs no sandbox', () => {
-    const config = makeConfig({
-      planner: { kind: 'cli', tool: 'claude-code' },
-      implementer: {
-        kind: 'api',
-        provider: 'ollama',
-        model: 'qwen3-coder:30b',
-        apiBase: 'http://localhost:11434/v1',
-      },
+    expect(check).toEqual({
+      id: 'runners.sandbox.claude-code',
+      severity: 'ok',
+      summary: 'Claude Code sandbox programs bwrap and socat are on PATH.',
+      metadata: { tool: 'claude-code', required: ['bwrap', 'socat'], missing: [] },
     });
-
-    expect(buildClaudeSandboxChecks(config, linuxHost([]))).toEqual([]);
   });
 
-  it('keeps a non-default claude-code implementer profile advisory', () => {
+  const claude = { kind: 'cli', tool: 'claude-code' } as const;
+  const codex = { kind: 'cli', tool: 'codex' } as const;
+  it.each([
+    { name: 'macOS', platform: 'darwin', config: claudeImplementerConfig() },
+    {
+      name: 'Claude only on PLAN/REVIEW',
+      platform: 'linux',
+      config: makeConfig({ planner: claude, reviewer: claude, implementer: codex }),
+    },
+    {
+      name: 'non-Claude BUILD',
+      platform: 'linux',
+      config: makeConfig({ planner: codex, reviewer: 'none', implementer: codex }),
+    },
+  ] satisfies Array<{
+    name: string;
+    platform: NodeJS.Platform;
+    config: ReturnType<typeof makeConfig>;
+  }>)('skips a host or seat that does not need the Linux check ($name)', ({ platform, config }) => {
+    expect(buildClaudeSandboxChecks(config, { platform, isOnPath: () => false })).toEqual([]);
+  });
+
+  it('keeps a spare profile advisory', () => {
     const config = makeConfig({
       implementerProfiles: {
         default: 'primary',
-        profiles: {
-          primary: {
-            kind: 'api',
-            provider: 'ollama',
-            model: 'a',
-            apiBase: 'http://localhost:11434/v1',
-          },
-          spare: { kind: 'cli', tool: 'claude-code' },
-        },
+        profiles: { primary: codex, spare: claude },
       },
     });
 
