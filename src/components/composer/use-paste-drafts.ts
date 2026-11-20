@@ -11,7 +11,7 @@ import type { Attachment } from '../../core/schemas/attachment.js';
 import type { DraftDocument } from '../../core/schemas/draft-document.js';
 import { expandEditOverAtoms } from '../input/atoms.js';
 import { resolveInputEdit } from '../input/atoms.js';
-import type { InputRange } from '../input/atoms.js';
+import type { InputEdit } from '../input/atoms.js';
 import type { InputAtom } from '../input/atoms.js';
 
 const PASTE_LINE_THRESHOLD = 4;
@@ -185,7 +185,7 @@ interface PasteDrafts {
   document: DraftDocument;
   view: DraftView;
   /** True when the edit emptied the box and the held draft came back in its place. */
-  applyEdit: (edit: InputRange) => boolean;
+  applyEdit: (edit: Omit<InputEdit, 'caret'>) => boolean;
   setText: (value: string) => boolean;
   /** A whole new draft — recall, restore, clear. Its markers belong to the draft they came from. */
   replaceDocument: (document: DraftDocument) => void;
@@ -238,9 +238,9 @@ export function usePasteDrafts(options?: {
   const foldIdRef = useRef(0);
   const view = buildDraftView(state.document, state.folds);
 
-  const applyEdit = (edit: InputRange) => {
+  const applyEdit: PasteDrafts['applyEdit'] = (edit) => {
     const inserted = Array.from(edit.text).length;
-    const lineCount = pasteLineCount(edit.text);
+    const lineCount = edit.kind === 'newline' ? 0 : pasteLineCount(edit.text);
     const foldId = lineCount >= PASTE_LINE_THRESHOLD ? `paste-${foldIdRef.current++}` : undefined;
     const current = currentState.current;
     const currentView = buildDraftView(current.document, current.folds);
@@ -264,7 +264,10 @@ export function usePasteDrafts(options?: {
     view,
     applyEdit,
     setText: (value) =>
-      applyEdit(expandEditOverAtoms(view.atoms, resolveInputEdit(view.text, value, value.length))),
+      applyEdit({
+        ...expandEditOverAtoms(view.atoms, resolveInputEdit(view.text, value, value.length)),
+        kind: 'text',
+      }),
     replaceDocument: (document) => {
       updateState({ document, folds: [] });
     },

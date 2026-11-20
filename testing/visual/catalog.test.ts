@@ -757,6 +757,23 @@ describe('visual catalog', () => {
     }
   });
 
+  it('captures both lines of the planner answer at the multiline checkpoint', async () => {
+    const scenario = findVisualScenario('workflow-question-input');
+    const checkpoint = scenario?.checkpoints.find(
+      (value) => value.id === 'question-input-multiline',
+    );
+    const size = scenario?.viewports[0];
+    if (!scenario || !checkpoint || !size) throw new Error('Missing multiline question checkpoint');
+    const handle = await mountGalleryScenario({ scenario, checkpoint, viewport: size });
+    try {
+      const frame = stripAnsiStyles(await handle.waitForCheckpoint());
+      expect(frame).toContain('Review the current diff');
+      expect(frame).toContain('Keep the public API.');
+    } finally {
+      await handle.unmount();
+    }
+  });
+
   it.each([
     [
       'spent-b2-replay-t001-activity',

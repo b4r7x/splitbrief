@@ -142,6 +142,8 @@ describe('e2e: the run screen at rest when its project folder goes away', {
           child.write('\r');
           await expect.poll(screen, { timeout: 30_000 }).not.toContain(SIDEBAR_TITLE);
           expect(existsSync(movedDir)).toBe(false);
+          child.write('\n');
+          await expect.poll(screen).toContain('Only /commands here');
           child.write(CORRECTION);
           await expect.poll(screen, { timeout: 30_000 }).toContain('Only /commands here');
           expect(await screen()).not.toContain(CORRECTION);

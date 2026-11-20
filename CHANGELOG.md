@@ -22,6 +22,7 @@
 
 - On Linux, SPLITBRIEF warns when Claude Code's sandbox packages are missing and shows how to install them. The run can still start.
 - A standalone `review` exits `2` after saving and printing a blocking verdict and exits `1` if it cannot complete. A failed `doctor --probe-seat` exits `1`.
+- Insert a line break in a draft or planner answer with Ctrl+J, Alt+Enter, or a backslash followed by Enter.
 - When `/steer` is refused during a stop, the warning appears with the command ready to retry.
 - Short recovery panels keep the question in view as you scroll through the actions. Page Up and Page Down let you read a question that spans several screens.
 - The command palette finds abbreviations across words in command descriptions and hides custom actions that name unknown commands.

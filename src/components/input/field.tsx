@@ -36,6 +36,35 @@ function parseDroppedImagePath(input: string): string | null {
 
 const NO_ATOMS: readonly InputAtom[] = [];
 
+type InputKeyBindings = {
+  shortcut?: (input: string, key: Key) => boolean;
+} & (
+  | { submitOnEnter: true; submit?: never; newline?: never }
+  | { submitOnEnter?: false; submit?: (key: Key) => boolean; newline?: (key: Key) => boolean }
+);
+
+function resolveEnterAction(
+  input: string,
+  key: Key,
+  value: string,
+  caret: number,
+  bindings: InputKeyBindings | undefined,
+): 'submit' | { start: number; text: string } | undefined {
+  if (bindings?.submitOnEnter) {
+    if (/^\n+$/.test(input)) return { start: caret, text: input };
+    if (key.ctrl && input === 'j') return { start: caret, text: '\n' };
+    if (!key.return) return undefined;
+    if (key.shift || key.meta) return { start: caret, text: '\n' };
+    if (!key.ctrl && !key.super && !key.hyper && value[caret - 1] === '\\') {
+      return { start: caret - 1, text: '\n' };
+    }
+    return 'submit';
+  }
+  if (bindings?.submit?.(key) ?? (key.return && key.ctrl)) return 'submit';
+  if (bindings?.newline?.(key) ?? key.return) return { start: caret, text: '\n' };
+  return undefined;
+}
+
 interface MultilineInputProps extends ControlledMultilineInputProps {
   onChange: (value: string, edit: InputEdit) => void;
   onSubmit?: (value: string) => void;
@@ -53,15 +82,12 @@ interface MultilineInputProps extends ControlledMultilineInputProps {
    */
   resetKey?: string | number | undefined;
   onCursorChange?: ((index: number) => void) | undefined;
-  keyBindings?: {
-    submit?: (key: Key) => boolean;
-    newline?: (key: Key) => boolean;
-    shortcut?: (input: string, key: Key) => boolean;
-  };
+  keyBindings?: InputKeyBindings;
   onShortcut?: () => void;
   focus?: boolean;
   isActive?: boolean;
   shouldHandleInput?: ((input: string, key: Key) => boolean) | undefined;
+  shouldStart?: ((text: string) => boolean) | undefined;
   onBoundaryNavigate?: ((direction: 'up' | 'down') => void) | undefined;
 }
 
@@ -82,6 +108,7 @@ export function MultilineInput({
   focus = true,
   isActive = focus,
   shouldHandleInput,
+  shouldStart,
   onBoundaryNavigate,
   ...controlledProps
 }: MultilineInputProps) {
@@ -119,13 +146,15 @@ export function MultilineInput({
 
   // One door out of every editing branch: the branch proposes a string, this turns it back into the
   // range it really changed, grows that range over any atom it touched, and reports both.
-  const commit = (nextValue: string, nextCursor: number) => {
+  const commit = (nextValue: string, nextCursor: number, kind: InputEdit['kind'] = 'text') => {
     const currentValue = valueRef.current;
     const currentCursor = cursorRef.current;
     const edit: InputEdit = {
       ...expandEditOverAtoms(atomList, resolveInputEdit(currentValue, nextValue, nextCursor)),
+      kind,
       caret: currentCursor,
     };
+    if (currentValue === '' && edit.text && shouldStart?.(edit.text) === false) return;
     const merged = currentValue.slice(0, edit.start) + edit.text + currentValue.slice(edit.end);
     const caret = edit.start + edit.text.length;
     const nextCursorIndex = snapCaretOutOfAtoms(
@@ -166,7 +195,7 @@ export function MultilineInput({
     return () => {
       stdin.off('paste', handlePaste);
     };
-  }, [stdin, isActive, value, cursorIndex, onPaste, onFileDrop]);
+  }, [stdin, isActive, value, cursorIndex, onPaste, onFileDrop, shouldStart]);
 
   const handleInput = (input: string, key: Key) => {
     const currentValue = valueRef.current;
@@ -184,16 +213,17 @@ export function MultilineInput({
     if (key.pageUp || key.pageDown) return;
     if (key.home || key.end) return;
 
-    const submitKey = keyBindings?.submit ?? ((k: Key) => k.return && k.ctrl);
-    const newlineKey = keyBindings?.newline ?? ((k: Key) => k.return);
-
-    if (submitKey(key)) {
+    const enterAction = resolveEnterAction(input, key, currentValue, currentCursor, keyBindings);
+    if (enterAction === 'submit') {
       onSubmit?.(currentValue);
       return;
-    } else if (newlineKey(key)) {
+    }
+    if (enterAction !== undefined) {
+      const { start, text } = enterAction;
       commit(
-        currentValue.slice(0, currentCursor) + '\n' + currentValue.slice(currentCursor),
-        currentCursor + 1,
+        currentValue.slice(0, start) + text + currentValue.slice(currentCursor),
+        start + text.length,
+        'newline',
       );
       return;
     }

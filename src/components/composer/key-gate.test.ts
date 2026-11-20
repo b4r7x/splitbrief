@@ -8,8 +8,6 @@ const STATE: ComposerKeyState = {
   runActive: true,
   hasTab: true,
   completionOpen: false,
-  commandsOnly: false,
-  draftEmpty: true,
 };
 
 describe('gateComposerKey', () => {
@@ -41,13 +39,6 @@ describe('gateComposerKey', () => {
       key: makeKey({ return: true, ctrl: true }),
       state: { mode: 'question' as const },
       expected: 'input',
-    },
-    {
-      name: 'ctrl+⏎ sends now before the commands-only refusal',
-      input: '',
-      key: makeKey({ return: true, ctrl: true }),
-      state: { commandsOnly: true },
-      expected: 'send-now',
     },
     {
       name: 'Tab goes to the screen',
@@ -85,38 +76,10 @@ describe('gateComposerKey', () => {
       expected: 'paste-image',
     },
     {
-      name: 'ctrl+v pastes an image before the commands-only refusal',
-      input: 'v',
-      key: makeKey({ ctrl: true }),
-      state: { commandsOnly: true },
-      expected: 'paste-image',
-    },
-    {
-      name: 'a letter is refused on an empty commands-only draft',
-      input: 'a',
-      key: makeKey(),
-      state: { commandsOnly: true },
-      expected: 'commands-only',
-    },
-    {
-      name: 'a slash opens a command on an empty commands-only draft',
-      input: '/',
-      key: makeKey(),
-      state: { commandsOnly: true },
-      expected: 'input',
-    },
-    {
-      name: 'a letter after the first character of a commands-only draft is input',
-      input: 'a',
-      key: makeKey(),
-      state: { commandsOnly: true, draftEmpty: false },
-      expected: 'input',
-    },
-    {
-      name: 'an arrow is input on an empty commands-only draft',
+      name: 'an arrow goes to the input',
       input: '',
       key: makeKey({ upArrow: true }),
-      state: { commandsOnly: true },
+      state: {},
       expected: 'input',
     },
     { name: 'a letter is input', input: 'a', key: makeKey(), state: {}, expected: 'input' },

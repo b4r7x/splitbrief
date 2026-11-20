@@ -274,12 +274,20 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'home-draft-long',
       title: 'Home · a draft longer than one row',
       surface: screenSurface('home'),
-      checkpoint: {
-        id: 'ready',
-        title: 'Wrapped draft with a hard-wrapped path',
-        kind: 'ready',
-        marker: 'label printer.',
-      },
+      checkpoint: [
+        {
+          id: 'ready',
+          title: 'Wrapped draft with a hard-wrapped path',
+          kind: 'ready',
+          marker: 'label printer.',
+        },
+        {
+          id: 'home-draft-multiline',
+          title: 'Two lines in the draft before starting',
+          kind: 'ready',
+          marker: 'Keep the label printer.',
+        },
+      ],
       elements: [
         { id: 'header', title: 'Home header' },
         { id: 'composer', title: 'Feature composer' },
@@ -2918,12 +2926,20 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       title: 'Workflow · answer inside the question',
       surface: screenSurface('workflow'),
       viewports: WIDE_VIEWPORTS,
-      checkpoint: {
-        id: 'question-input',
-        title: 'Inline answer and separate instruction',
-        kind: 'question',
-        marker: 'Question 1 of 2',
-      },
+      checkpoint: [
+        {
+          id: 'question-input',
+          title: 'Inline answer and separate instruction',
+          kind: 'question',
+          marker: 'Question 1 of 2',
+        },
+        {
+          id: 'question-input-multiline',
+          title: 'Two lines in the answer before sending',
+          kind: 'question',
+          marker: 'Keep the public API.',
+        },
+      ],
       elements: [
         { id: 'question-panel', title: 'Question panel' },
         { id: 'composer', title: 'Workflow composer' },

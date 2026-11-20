@@ -245,6 +245,11 @@ function ComposerInput({
   const showCommandSuggestions = command.showSuggestions;
   const showReferenceSuggestions = reference.showSuggestions && !showCommandSuggestions;
   const completionOpen = showCommandSuggestions || showReferenceSuggestions;
+  const acceptCompletion = showCommandSuggestions
+    ? command.acceptReturn
+    : showReferenceSuggestions
+      ? reference.acceptReturn
+      : undefined;
 
   const { supportsImages, canAttachImage, handleFileDrop } = useAttachImage({
     config,
@@ -258,7 +263,7 @@ function ComposerInput({
 
   const insertPastedText = (text: string, at: number): number => {
     noteEdit();
-    draft.applyEdit({ start: at, end: at, text });
+    draft.applyEdit({ start: at, end: at, text, kind: 'text' });
     setCaretSeed({
       epoch: inputEpoch + 1,
       index: caretRef.current < at ? caretRef.current : caretRef.current + text.length,
@@ -398,7 +403,7 @@ function ComposerInput({
                 caretRef.current = index;
               }}
               onChange={handleChange}
-              onSubmit={submit}
+              onSubmit={acceptCompletion ?? submit}
               onPaste={(text, at) => {
                 if (!supportsImages || commandsOnly === true) return false;
                 imagePaste.enqueue(at, text);
@@ -414,15 +419,21 @@ function ComposerInput({
                   runActive: lifecycleRunning || parked,
                   hasTab: onTab !== undefined,
                   completionOpen,
-                  commandsOnly: commandsOnly === true,
-                  draftEmpty: textDraftEmpty,
                 });
-                if (action === 'send-now') sendNow();
+                if (action === 'send-now') (acceptCompletion ?? sendNow)();
                 else if (action === 'tab') onTab?.();
                 else if (action === 'paste-image') imagePaste.pasteImage();
-                else if (action === 'commands-only') feedbackStore.setInfo(COMMANDS_ONLY_NOTICE);
                 return action === 'input';
               }}
+              shouldStart={
+                commandsOnly
+                  ? (text) => {
+                      if (text.startsWith('/')) return true;
+                      feedbackStore.setInfo(COMMANDS_ONLY_NOTICE);
+                      return false;
+                    }
+                  : undefined
+              }
               placeholder={placeholderForMode({
                 mode,
                 stopping,
@@ -433,8 +444,7 @@ function ComposerInput({
               maxRows={maxRows}
               onVisibleRowsChange={setVisibleRows}
               keyBindings={{
-                submit: (key: { return: boolean; shift: boolean }) => key.return && !key.shift,
-                newline: (key: { return: boolean; shift: boolean }) => key.return && key.shift,
+                submitOnEnter: true,
                 ...(onEditShortcut ? { shortcut: isEditShortcut } : {}),
               }}
               {...(onEditShortcut ? { onShortcut: onEditShortcut } : {})}

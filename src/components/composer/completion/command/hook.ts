@@ -40,6 +40,7 @@ interface UseCommandCompletionResult {
   selectedIndex: number;
   showSuggestions: boolean;
   inputKey: number;
+  acceptReturn: () => void;
 }
 
 interface LatestCommandState {
@@ -172,7 +173,7 @@ export function useCommandCompletion({
       argPrefix,
     });
 
-  const { inputKey, bumpInputKey } = useCompletionNavigation({
+  const { inputKey, bumpInputKey, acceptReturn } = useCompletionNavigation({
     isActive: showSuggestions,
     latestRef,
     hasItems: (l) => l.filtered.length > 0 || l.fuzzyMatch !== null,
@@ -197,5 +198,12 @@ export function useCommandCompletion({
     onEscape: () => setValue(''),
   });
 
-  return { filtered, fuzzyMatch, selectedIndex: effectiveSelectedIndex, showSuggestions, inputKey };
+  return {
+    filtered,
+    fuzzyMatch,
+    selectedIndex: effectiveSelectedIndex,
+    showSuggestions,
+    inputKey,
+    acceptReturn,
+  };
 }

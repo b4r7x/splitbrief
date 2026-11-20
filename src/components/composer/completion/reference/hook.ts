@@ -28,6 +28,7 @@ interface UseReferenceCompletionResult {
   selectedIndex: number;
   showSuggestions: boolean;
   inputKey: number;
+  acceptReturn: () => void;
 }
 
 interface ReferenceToken {
@@ -107,7 +108,7 @@ export function useReferenceCompletion({
       filtered,
     });
 
-  const { inputKey, bumpInputKey } = useCompletionNavigation({
+  const { inputKey, bumpInputKey, acceptReturn } = useCompletionNavigation({
     isActive: showSuggestions,
     latestRef,
     hasItems: (l) => !!l.token && l.filtered.length > 0,
@@ -129,5 +130,6 @@ export function useReferenceCompletion({
     selectedIndex: effectiveSelectedIndex,
     showSuggestions,
     inputKey,
+    acceptReturn,
   };
 }

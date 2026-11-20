@@ -2595,6 +2595,40 @@ describe('Composer commands-only input', () => {
     expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('z');
   });
 
+  it.each([
+    ['LF', '\n'],
+    ['two LF', '\n\n'],
+    ['three LF', '\n\n\n'],
+    ['encoded Ctrl+J', '\x1b[106;5u'],
+    ['Alt+Enter', '\x1b\r'],
+    ['encoded Shift+Enter', '\x1b[13;2u'],
+    ['backslash', '\\'],
+    ['bracketed paste starting with LF', '\x1b[200~\n/help\x1b[201~'],
+    ['bracketed paste starting with a letter', '\x1b[200~words\x1b[201~'],
+  ])('refuses %s and the next letter in an empty commands-only composer', async (_name, bytes) => {
+    const ui = mountThroughFilteredStdin(
+      <Composer
+        commands={[]}
+        currentScreen="workflow"
+        mode="normal"
+        hint=""
+        commandsOnly
+        onRuntimeCommand={() => {}}
+      />,
+    );
+    await ui.settled();
+    ui.pressBytes(bytes);
+    await ui.settled();
+    const firstAttempt = composerLiveStore.get().text;
+    feedbackStore.reset();
+    ui.pressBytes('z');
+    await ui.settled();
+
+    expect(feedbackStore.get().message).toBe(COMMANDS_ONLY_NOTICE);
+    expect(firstAttempt).toBe('');
+    expect(composerLiveStore.get().text).toBe('');
+  });
+
   it('takes a slash and every letter typed after it', async () => {
     const ui = renderCommandsOnly();
     await flushEffects();

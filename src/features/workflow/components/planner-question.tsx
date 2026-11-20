@@ -230,10 +230,7 @@ export function PlannerQuestion({
               maxRows={answerRows}
               focus={writing && !disabled}
               isActive={writing && !disabled}
-              keyBindings={{
-                submit: (key) => key.return && !key.shift,
-                newline: (key) => key.return && key.shift,
-              }}
+              keyBindings={{ submitOnEnter: true }}
               shouldHandleInput={(_input, key) => {
                 if (Date.now() - questionPromptStore.get().openedAt < PROMPT_TYPEAHEAD_GRACE_MS)
                   return false;

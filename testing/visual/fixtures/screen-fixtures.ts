@@ -1346,7 +1346,11 @@ function createLongDraftFixture(): FixtureLifecycle {
   return {
     setup: async (context) => {
       await home.setup(context);
-      composerDraftStore.request(LONG_COMPOSER_DRAFT);
+      composerDraftStore.request(
+        context.checkpoint.id === 'home-draft-multiline'
+          ? 'Update the scanner view.\nKeep the label printer.'
+          : LONG_COMPOSER_DRAFT,
+      );
     },
     teardown: home.teardown,
   };

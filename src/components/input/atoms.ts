@@ -12,6 +12,7 @@ export interface InputRange {
 }
 
 export interface InputEdit extends InputRange {
+  kind: 'text' | 'newline';
   /** Where the caret stood when the input event arrived. */
   caret: number;
 }

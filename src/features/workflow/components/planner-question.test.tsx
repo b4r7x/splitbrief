@@ -9,11 +9,13 @@ import { plainUserMessage, type UserMessageInput } from '../../../core/types/use
 import type { ClarificationQuestion, PlannerReplyAnswer } from '../../../core/schemas/question.js';
 import { attachmentsStore } from '../../../stores/workflow/attachments.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
-import { afterAll, afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
+import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { questionOptions, questionPromptStore as store } from '../../../stores/prompts/question.js';
 import { QUESTION_ANSWER_ROWS } from '../prompt-rows/question.js';
+import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../lib/terminal/typeahead-grace.js';
 import { PlannerQuestion } from './planner-question.js';
 
 const originalForceColor = vi.hoisted(() => {
@@ -82,6 +84,97 @@ const sixChoices: ClarificationQuestion = {
   text: 'Which seat?',
   options: ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'],
 };
+
+describe('Planner question keys through filtered stdin', () => {
+  function mountQuestion(onAnswer: (answer: string) => void, disabled = false) {
+    vi.spyOn(Date, 'now').mockReturnValue(1000 + PROMPT_TYPEAHEAD_GRACE_MS);
+    return renderThroughFilteredStdin(
+      <PlannerQuestion
+        width={80}
+        height={12}
+        disabled={disabled}
+        onAnswer={onAnswer}
+        onCompose={() => {}}
+        onDecide={() => {}}
+        onPrevious={() => {}}
+      />,
+    );
+  }
+
+  it.each([
+    ['LF (legacy Ctrl+J)', ['\n'], '', '', '\n'],
+    ['two LF in one write', ['\n\n'], '', '', '\n\n'],
+    ['two LF in separate writes', ['\n', '\n'], '', '', '\n\n'],
+    ['three LF in one write', ['\n\n\n'], '', '', '\n\n\n'],
+    ['encoded Ctrl+J', ['\x1b[106;5u'], '', '', '\n'],
+    ['Option+Enter', ['\x1b\r'], '', '', '\n'],
+    ['encoded Shift+Enter', ['\x1b[13;2u'], '', '', '\n'],
+    ['backslash + CR', ['\r'], '\\', '', '\n'],
+    ['two backslashes + CR', ['\r'], '\\\\', '\\', '\n'],
+  ] as const)(
+    'inserts %s at the caret without submitting the planner write field',
+    async (_encoding, writes, typed, kept, breaks) => {
+      vi.spyOn(Date, 'now').mockReturnValue(1000);
+      store.setQuestions([{ id: 'scope', type: 'input', text: 'Which files?' }]);
+      const onAnswer = vi.fn();
+      const ui = mountQuestion(onAnswer);
+      try {
+        await ui.settled();
+        ui.pressBytes(`ab${typed}cd`);
+        await ui.settled();
+        ui.pressBytes('\x1b[D\x1b[D');
+        await ui.settled();
+        for (const bytes of writes) {
+          ui.pressBytes(bytes);
+          await ui.settled();
+        }
+        expect(onAnswer).not.toHaveBeenCalled();
+        const expected = `ab${kept}${breaks}cd`;
+        expect(store.get().drafts[0]?.text).toBe(expected);
+
+        ui.pressBytes('\r');
+        await ui.settled();
+        expect(onAnswer).toHaveBeenCalledExactlyOnceWith(expected);
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+
+  it('Enter selects a focused question row', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
+    store.setQuestions([sixChoices]);
+    const onAnswer = vi.fn();
+    const ui = mountQuestion(onAnswer);
+    try {
+      await ui.settled();
+      ui.pressBytes('\r');
+      await ui.settled();
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('First');
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('keeps a disabled planner write field from editing or sending', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
+    store.setQuestions([{ id: 'scope', type: 'input', text: 'Which files?' }]);
+    store.setFocus('answer', 'ab\\');
+    const onAnswer = vi.fn();
+    const ui = mountQuestion(onAnswer, true);
+    try {
+      await ui.settled();
+      for (const input of ['cd', '\n', '\n\n', '\x1b\r', '\r']) {
+        ui.pressBytes(input);
+        await ui.settled();
+      }
+      expect(store.get().drafts[0]?.text).toBe('ab\\');
+      expect(onAnswer).not.toHaveBeenCalled();
+    } finally {
+      ui.unmount();
+    }
+  });
+});
 
 function markLines(frame: string): string[] {
   return stripAnsiStyles(frame)

@@ -14,21 +14,21 @@ interface UseCompletionNavigationOptions<TSnapshot> {
 
 export function useCompletionNavigation<TSnapshot>(
   options: UseCompletionNavigationOptions<TSnapshot>,
-): { inputKey: number; bumpInputKey: () => void } {
+): { inputKey: number; bumpInputKey: () => void; acceptReturn: () => void } {
   const [inputKey, setInputKey] = useState(0);
   const bumpInputKey = () => setInputKey((k) => k + 1);
+  const acceptReturn = () => {
+    const latest = options.latestRef.current;
+    if (!options.isActive || !latest) return;
+    if (options.onReturn) options.onReturn(latest);
+    else if (options.hasItems(latest)) options.onSelect(latest);
+  };
   useInput(
     (_input, key) => {
       const latest = options.latestRef.current;
       if (!latest) return;
       if (key.escape) {
         options.onEscape(latest);
-        return;
-      }
-      // Enter owners (e.g. the command menu) decide for themselves what an empty list means, so they
-      // run before the items guard — that lets an unmatched slash line still reach the dispatcher.
-      if (key.return && options.onReturn) {
-        options.onReturn(latest);
         return;
       }
       if (!options.hasItems(latest)) return;
@@ -42,14 +42,9 @@ export function useCompletionNavigation<TSnapshot>(
       }
       if (key.tab) {
         (options.onTab ?? options.onSelect)(latest);
-        return;
-      }
-      if (key.return) {
-        options.onSelect(latest);
-        return;
       }
     },
     { isActive: options.isActive },
   );
-  return { inputKey, bumpInputKey };
+  return { inputKey, bumpInputKey, acceptReturn };
 }

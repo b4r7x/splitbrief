@@ -1,8 +1,17 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Box, Text } from 'ink';
-import type { Key } from 'ink';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_RENDER_VIEWPORT, flushEffects, renderFeature } from '#testing/helpers/ink.js';
+import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { COMMANDS } from '#testing/helpers/composer.js';
+import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { resetAllStores } from '#testing/helpers/stores.js';
+import type { InputMode } from '../../core/navigation/types.js';
+import { composerLiveStore } from '../../stores/ui/composer-live.js';
+import { completionStore } from '../../stores/ui/completion.js';
+import { configStore } from '../../stores/project/config.js';
+import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
+import { Composer } from '../composer/view.js';
 import { MultilineInput } from './field.js';
 import type { InputEdit } from './atoms.js';
 import type { InputAtom } from './atoms.js';
@@ -22,11 +31,7 @@ const SHIFT_ENTER = '\x1b[13;2u';
 
 interface HarnessProps {
   onFileDrop?: (path: string) => void;
-  keyBindings?: {
-    submit?: (key: Key) => boolean;
-    newline?: (key: Key) => boolean;
-    shortcut?: (input: string, key: Key) => boolean;
-  };
+  keyBindings?: ComponentProps<typeof MultilineInput>['keyBindings'];
   onShortcut?: () => void;
   onSubmit?: (value: string) => void;
 }
@@ -51,10 +56,299 @@ function Harness({ onFileDrop, keyBindings, onShortcut, onSubmit }: HarnessProps
   );
 }
 
-const COMPOSER_KEY_BINDINGS = {
-  submit: (key: Key) => key.return && !key.shift,
-  newline: (key: Key) => key.return && key.shift,
-};
+const COMPOSER_KEY_BINDINGS = { submitOnEnter: true } as const;
+
+const composerSurfaces = [
+  ['Home', 'home', 'normal', false],
+  ['live normal composer', 'workflow', 'normal', true],
+  ['live question composer', 'workflow', 'question', true],
+  ['live review composer', 'workflow', 'review', true],
+  ['writable composer at rest', 'workflow', 'normal', false],
+] as const;
+
+function mountComposer({
+  currentScreen = 'home',
+  mode = 'normal',
+  running = false,
+  disabled = false,
+  commandsOnly = false,
+  files = [],
+}: {
+  currentScreen?: 'home' | 'workflow';
+  mode?: InputMode;
+  running?: boolean;
+  disabled?: boolean;
+  commandsOnly?: boolean;
+  files?: string[];
+} = {}) {
+  resetAllStores();
+  if (running) lifecycleStore.__testReset({ status: 'running' });
+  if (files.length > 0) configStore.__testReset({ projectDir: '/tmp/composer-project' });
+  const onSubmit = vi.fn<(text: string) => void>();
+  const onSendNow = vi.fn<(text: string) => boolean>(() => true);
+  const onRuntimeCommand = vi.fn<(text: string) => void>();
+  const ui = renderThroughFilteredStdin(
+    <Box flexDirection="column" height={20} justifyContent="flex-end">
+      <Composer
+        currentScreen={currentScreen}
+        mode={mode}
+        disabled={disabled}
+        commandsOnly={commandsOnly}
+        commands={COMMANDS}
+        hint=""
+        listProjectFiles={async () => files}
+        onSubmit={({ message }) => onSubmit(message.text)}
+        onSendNow={({ message }) => onSendNow(message.text)}
+        onRuntimeCommand={onRuntimeCommand}
+      />
+    </Box>,
+  );
+  return { ...ui, onSubmit, onSendNow, onRuntimeCommand };
+}
+
+describe('Composer multiline keys through filtered stdin', () => {
+  let ui: ReturnType<typeof mountComposer>;
+  afterEach(() => ui.unmount());
+
+  it.each(
+    composerSurfaces.flatMap(([surface, currentScreen, mode, running]) =>
+      [1, 2, 3, 5].flatMap((count) => {
+        const together = { delivery: 'one write', writes: ['\n'.repeat(count)] };
+        const separate = { delivery: 'separate writes', writes: Array<string>(count).fill('\n') };
+        return (count === 1 ? [together] : [together, separate]).map((input) => ({
+          ...input,
+          count,
+          surface,
+          currentScreen,
+          mode,
+          running,
+        }));
+      }),
+    ),
+  )('edits $count typed LF in $delivery on $surface one break at a time', async (test) => {
+    ui = mountComposer(test);
+    await ui.settled();
+    ui.pressBytes('abcd');
+    await ui.settled();
+    ui.pressBytes(LEFT + LEFT);
+    await ui.settled();
+    for (const bytes of test.writes) {
+      ui.pressBytes(bytes);
+      await ui.settled();
+    }
+
+    const frame = stripAnsiStyles(ui.lastFrame() ?? '');
+    const rows = frame.split('\n');
+    const prefixRow = rows.findIndex((row) => /\bab\b/u.test(row));
+    expect.soft(frame).not.toContain('[Pasted #');
+    expect.soft(prefixRow).toBeGreaterThanOrEqual(0);
+    expect.soft(rows.findIndex((row) => /\bcd\b/u.test(row)) - prefixRow).toBe(test.count);
+    expect.soft(composerLiveStore.get().text).toBe(`ab${'\n'.repeat(test.count)}cd`);
+    expect(ui.onSubmit).not.toHaveBeenCalled();
+    expect(ui.onSendNow).not.toHaveBeenCalled();
+
+    ui.pressBytes('\x7f');
+    await ui.settled();
+    const afterBackspace = `ab${'\n'.repeat(test.count - 1)}cd`;
+    expect(composerLiveStore.get().text).toBe(afterBackspace);
+    ui.pressBytes('\r');
+    await ui.settled();
+    expect(ui.onSubmit).toHaveBeenCalledExactlyOnceWith(afterBackspace);
+  });
+
+  it.each([
+    ['text and breaks', 'one\ntwo\nthree\nfour'],
+    ['line breaks alone', '\n\n\n'],
+  ])(
+    'folds a four-line bracketed paste containing %s and deletes it in one Backspace',
+    async (_, text) => {
+      ui = mountComposer();
+      await ui.settled();
+      ui.pressBytes('abcd');
+      await ui.settled();
+      ui.pressBytes(LEFT + LEFT);
+      await ui.settled();
+      ui.pressBytes(`\x1b[200~${text}\x1b[201~`);
+      await ui.settled();
+
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('[Pasted #1 +4 lines]');
+      expect(composerLiveStore.get().text).toBe(`ab${text}cd`);
+      ui.pressBytes('\x7f');
+      await ui.settled();
+      expect(composerLiveStore.get().text).toBe('abcd');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('[Pasted #');
+    },
+  );
+
+  it.each(
+    composerSurfaces.flatMap(([surface, currentScreen, mode, running]) =>
+      (
+        [
+          ['LF (legacy Ctrl+J)', ['\n'], '', '', '\n'],
+          ['two LF in one write', ['\n\n'], '', '', '\n\n'],
+          ['two LF in separate writes', ['\n', '\n'], '', '', '\n\n'],
+          ['encoded Ctrl+J', ['\x1b[106;5u'], '', '', '\n'],
+          ['Option+Enter', ['\x1b\r'], '', '', '\n'],
+          ['encoded Shift+Enter', [SHIFT_ENTER], '', '', '\n'],
+          ['backslash + CR', ['\r'], '\\', '', '\n'],
+          ['two backslashes + CR', ['\r'], '\\\\', '\\', '\n'],
+        ] as const
+      ).map(([encoding, writes, typed, kept, breaks]) => ({
+        encoding,
+        writes,
+        initial: `ab${typed}cd`,
+        expected: `ab${kept}${breaks}cd`,
+        surface,
+        currentScreen,
+        mode,
+        running,
+      })),
+    ),
+  )('inserts $encoding at the caret without submitting $surface', async (test) => {
+    ui = mountComposer(test);
+    await ui.settled();
+    ui.pressBytes(test.initial);
+    await ui.settled();
+    ui.pressBytes(LEFT + LEFT);
+    await ui.settled();
+    for (const bytes of test.writes) {
+      ui.pressBytes(bytes);
+      await ui.settled();
+    }
+
+    expect(ui.onSubmit).not.toHaveBeenCalled();
+    expect(ui.onSendNow).not.toHaveBeenCalled();
+    expect(composerLiveStore.get().text).toBe(test.expected);
+    ui.pressBytes('\r');
+    await ui.settled();
+    expect(ui.onSubmit).toHaveBeenCalledExactlyOnceWith(test.expected);
+  });
+
+  it('plain CR submits once with a backslash away from the caret', async () => {
+    ui = mountComposer();
+    await ui.settled();
+    ui.pressBytes('ab\\cd');
+    await ui.settled();
+    ui.pressBytes('\r');
+    await ui.settled();
+    expect(ui.onSubmit).toHaveBeenCalledExactlyOnceWith('ab\\cd');
+  });
+
+  it('encoded Shift+Enter inserts once', async () => {
+    ui = mountComposer();
+    await ui.settled();
+    ui.pressBytes('ab');
+    await ui.settled();
+    ui.pressBytes(SHIFT_ENTER);
+    await ui.settled();
+    expect(composerLiveStore.get().text).toBe('ab\n');
+    expect(ui.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('CRLF paste stays one break', async () => {
+    ui = mountComposer();
+    await ui.settled();
+    ui.pressBytes('\x1b[200~ab\r\ncd\x1b[201~');
+    await ui.settled();
+    expect(composerLiveStore.get().text).toBe('ab\ncd');
+    expect(ui.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+Enter still sends now', async () => {
+    ui = mountComposer({ currentScreen: 'workflow', running: true });
+    await ui.settled();
+    ui.pressBytes('ab\\');
+    await ui.settled();
+    ui.pressBytes('\x1b[13;5u');
+    await ui.settled();
+    expect(ui.onSendNow).toHaveBeenCalledExactlyOnceWith('ab\\');
+    expect(ui.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { encoding: 'Option+Enter', bytes: '\x1b\r', before: '/he', after: '/he\n' },
+    { encoding: 'encoded Shift+Enter', bytes: SHIFT_ENTER, before: '/he', after: '/he\n' },
+    { encoding: 'backslash + CR', bytes: '\r', before: '/he\\', after: '/he\n' },
+    { encoding: 'three LF', bytes: '\n\n\n', before: '/he', after: '/he\n\n\n' },
+  ])(
+    'inserts $encoding at the caret without submitting Home with a suggestion open',
+    async ({ bytes, before, after }) => {
+      ui = mountComposer();
+      await ui.settled();
+      ui.pressBytes(before);
+      await ui.settled();
+      expect(completionStore.get().open).toBe(true);
+      ui.pressBytes(bytes);
+      await ui.settled();
+      expect(ui.onRuntimeCommand).not.toHaveBeenCalled();
+      expect(ui.onSubmit).not.toHaveBeenCalled();
+      expect(composerLiveStore.get().text).toBe(after);
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('[Pasted #');
+    },
+  );
+
+  it('inserts three LF bytes with a reference suggestion open', async () => {
+    ui = mountComposer({ files: ['src/parser.ts'] });
+    await ui.settled();
+    ui.pressBytes('@src');
+    await ui.settled();
+    expect(ui.lastFrame()).toContain('src/parser.ts');
+    expect(completionStore.get().open).toBe(true);
+    ui.pressBytes('\n\n\n');
+    await ui.settled();
+    expect(composerLiveStore.get().text).toBe('@src\n\n\n');
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('[Pasted #');
+    expect(ui.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('edits three typed LF inside a populated commands-only draft', async () => {
+    ui = mountComposer({ commandsOnly: true });
+    await ui.settled();
+    ui.pressBytes('/seatcd');
+    await ui.settled();
+    ui.pressBytes(LEFT + LEFT);
+    await ui.settled();
+    ui.pressBytes('\n\n\n');
+    await ui.settled();
+    expect.soft(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('[Pasted #');
+    expect(composerLiveStore.get().text).toBe('/seat\n\n\ncd');
+    ui.pressBytes('\x7f');
+    await ui.settled();
+    expect(composerLiveStore.get().text).toBe('/seat\n\ncd');
+  });
+
+  it('ignores a run of other control bytes in a submit-on-Enter composer', async () => {
+    ui = mountComposer();
+    await ui.settled();
+    ui.pressBytes('ab');
+    await ui.settled();
+    ui.pressBytes('\x07\x07');
+    await ui.settled();
+    expect(composerLiveStore.get().text).toBe('ab');
+    expect(ui.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('keeps a disabled composer from editing or sending', async () => {
+    ui = mountComposer({ currentScreen: 'workflow', running: true, disabled: true });
+    await ui.settled();
+    for (const input of [
+      'ab',
+      '\n',
+      '\n\n\n',
+      '\x1b[106;5u',
+      '\x1b\r',
+      SHIFT_ENTER,
+      '\r',
+      '\x1b[13;5u',
+    ]) {
+      ui.pressBytes(input);
+      await ui.settled();
+    }
+    expect(composerLiveStore.get().text).toBe('');
+    expect(ui.onSubmit).not.toHaveBeenCalled();
+    expect(ui.onSendNow).not.toHaveBeenCalled();
+  });
+});
 
 describe('MultilineInput modifier chords', () => {
   let unmount: (() => void) | undefined;

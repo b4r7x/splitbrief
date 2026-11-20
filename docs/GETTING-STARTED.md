@@ -115,6 +115,8 @@ Here is what happens, step by step:
 
 Use `/quit` or `Ctrl-Q` to exit. State is on disk. Resume later with `splitbrief resume`. Press `Ctrl+K` inside the TUI at any time to open the command palette — a searchable list of all slash commands.
 
+In the composer or a planner answer field, press `Ctrl+J` or `Alt+Enter` (`Option+Enter` on macOS) to insert a line break. You can also type `\` and press `Enter` to replace that backslash with a line break. `Shift+Enter` inserts a line break when your terminal reports it as a separate key. Press `Enter` to send the text.
+
 ---
 
 ## 5. The two-role model

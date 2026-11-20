@@ -69,6 +69,7 @@ import {
 } from '../../../../src/engine/orchestrator/session-lifecycle/shutdown.js';
 import { overlayStore } from '../../../../src/stores/ui/overlay.js';
 import { openApprovalPrompt } from '../../../../src/stores/prompts/approval.js';
+import { questionPromptStore } from '../../../../src/stores/prompts/question.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../../src/lib/terminal/typeahead-grace.js';
 import {
   WORKFLOW_FIXTURE_TASK_ID,
@@ -122,11 +123,31 @@ const PLAN_CARD_STEER_DRAFT = '/st';
 const END_USAGE_REFUSAL = '/end takes no argument. Usage: /end';
 const STEER_ROW_DESCRIPTION = 'Send a correction now; a running call stops first';
 const STEER_ROW_START = 'Send a correction now';
+const QUESTION_ANSWER_LINES = ['Review the current diff', 'Keep the public API.'] as const;
 
 function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureFactory {
   const base = createWorkflowFixtureFactory(projection);
   if (projection.scenarioId === 'workflow-start-readiness-details') {
     return () => ({ ...base(), afterMount: (write) => write.press('\x01') });
+  }
+  if (projection.scenarioId === 'workflow-question-input') {
+    return () => {
+      const fixture = base();
+      let multiline = false;
+      return {
+        ...fixture,
+        setup: (context) => {
+          multiline = context.checkpoint.id === 'question-input-multiline';
+          return fixture.setup(context);
+        },
+        afterMount: async (write) => {
+          await fixture.afterMount?.(write);
+          if (multiline) {
+            questionPromptStore.setFocus('answer', QUESTION_ANSWER_LINES.join('\n'));
+          }
+        },
+      };
+    };
   }
   if (projection.scenarioId === 'workflow-crew-wide-review-none') {
     return () => {
@@ -1802,6 +1823,10 @@ const checkpointPredicates = [
   [checkpointId('question-overflow'), includesAll('Question 2 of 3')],
   [checkpointId('question-default'), includesAll('Question 1 of 1', 'Write your own answer…')],
   [checkpointId('question-input'), includesAll('Question 1 of 2', 'Review the current diff')],
+  [
+    checkpointId('question-input-multiline'),
+    includesAll('Question 1 of 2', ...QUESTION_ANSWER_LINES),
+  ],
   [checkpointId('planner-reply'), includesAll('Reply to the planner…', 'Waiting for your answer')],
   // The transcript pins the tail, so the block's last row is the width-stable marker.
   [checkpointId('question-answered'), includesAll('Simplify/clean up existing code')],

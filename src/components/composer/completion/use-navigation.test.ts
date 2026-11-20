@@ -1,7 +1,7 @@
 import { createElement, useRef } from 'react';
-import { Text } from 'ink';
 import { describe, expect, it, vi } from 'vitest';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
+import { MultilineInput } from '../../input/field.js';
 import { useCompletionNavigation } from './use-navigation.js';
 
 const ENTER = '\r';
@@ -19,7 +19,7 @@ function Harness(props: {
 }) {
   const latestRef = useRef<Snapshot | null>({ hasItems: props.hasItems });
   latestRef.current = { hasItems: props.hasItems };
-  useCompletionNavigation<Snapshot>({
+  const { acceptReturn } = useCompletionNavigation<Snapshot>({
     isActive: true,
     latestRef,
     hasItems: (l) => l.hasItems,
@@ -28,7 +28,14 @@ function Harness(props: {
     onEscape: () => {},
     ...(props.onReturn ? { onReturn: props.onReturn } : {}),
   });
-  return createElement(Text, null, 'x');
+  return createElement(MultilineInput, {
+    value: '',
+    columns: 16,
+    rows: 1,
+    onChange: () => {},
+    onSubmit: acceptReturn,
+    keyBindings: { submitOnEnter: true },
+  });
 }
 
 describe('useCompletionNavigation', () => {
