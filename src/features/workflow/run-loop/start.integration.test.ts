@@ -15,6 +15,7 @@ import { plainUserMessage } from '../../../core/types/user-input.js';
 import { createProcessScope } from '../../../lib/process/registry.js';
 import { installDiagnosticSink } from '../../../lib/warn.js';
 import { configStore } from '../../../stores/project/config.js';
+import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
 import { eventsStore } from '../../../stores/workflow/events/state.js';
 import type { PrepareExecutionFn, RunWorkflowFn } from '../hooks/use-run-loop.js';
 import {
@@ -158,6 +159,26 @@ describe('runTuiWorkflow', () => {
       setInlineResume,
     };
   }
+
+  it('clears conversation scroll before a fresh live run enters the engine', async () => {
+    conversationScrollStore.scrollUp({ renderableCount: 8, totalHeight: 30, maxOffset: 20 });
+    conversationScrollStore.toggleActivityBatch('old-activity');
+    conversationScrollStore.toggleDiff('old-diff');
+    const atEngine = vi.fn(() => conversationScrollStore.get());
+    const loop = start(async () => {
+      atEngine();
+    });
+
+    await loop.run;
+
+    expect(atEngine).toHaveReturnedWith({
+      scrollOffset: 0,
+      renderableCountAtScroll: 0,
+      heightAtScroll: 0,
+      expandedActivityBatches: new Set(),
+      expandedDiffs: new Set(),
+    });
+  });
 
   it('hands a run that returns at rest to the screen once, after the engine', async () => {
     const loop = start(async () => {});

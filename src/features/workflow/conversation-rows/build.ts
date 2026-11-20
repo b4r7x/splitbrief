@@ -2,7 +2,6 @@ import { formatRecordedSeatChangeIdentities } from '../display/recorded-seat-ide
 import { CREW_SEAT_ROLES } from '../../../core/crew/seats.js';
 import { seatForRunningCall } from '../../../core/runners/seat-roles.js';
 import type { CrewSeatId } from '../../../core/crew/identity.js';
-import { diffEventKey } from '../../../core/sections/events.js';
 import type { Section } from '../../../core/sections/types.js';
 import type { EngineEvent } from '../../../engine/events/types.js';
 import type {
@@ -170,17 +169,18 @@ function buildConversationRowsProjectionWithContext(
       );
       continue;
     }
+    const diffKey = diffToggleKey(step, ctx.width, inputs.runRef);
+    const diffExpanded = diffKey !== null && inputs.expandedDiffs.has(diffKey);
     if (step.kind === 'recovery') {
       const block = recoveryRowBlock(
         `event-${step.recovery.firstIndex}-recovery`,
         step.recovery,
         ctx.width,
-        step.recovery.prompted !== undefined &&
-          inputs.expandedDiffs.has(diffEventKey(step.recovery.prompted, step.recovery.firstIndex)),
+        diffExpanded,
       );
       if (block === null) continue;
       appendBlock(block);
-      latestDiffKey = diffToggleKey(step, ctx.width) ?? latestDiffKey;
+      latestDiffKey = diffKey ?? latestDiffKey;
       continue;
     }
     const { event, globalIndex } = step;
@@ -203,7 +203,7 @@ function buildConversationRowsProjectionWithContext(
     const expanded =
       event.type === 'warning' && event.checkout !== undefined
         ? inputs.expandedActivityBatches.has(checkoutFoldKey(globalIndex))
-        : inputs.expandedDiffs.has(diffEventKey(event, globalIndex));
+        : diffExpanded;
     const blockKey: EventBlockCacheKey = {
       width: ctx.width,
       viewportRows: ctx.viewportRows,
@@ -229,7 +229,7 @@ function buildConversationRowsProjectionWithContext(
       if (cacheable) rememberEventRowBlock(event, blockKey, block);
     }
     if (block === null) continue;
-    latestDiffKey = diffToggleKey(step, ctx.width) ?? latestDiffKey;
+    latestDiffKey = diffKey ?? latestDiffKey;
     if (step.historicalTaskHeader === true) {
       const historical = withoutActiveRow(block);
       block = {

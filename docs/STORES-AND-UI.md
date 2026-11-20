@@ -400,7 +400,7 @@ A fold hides rows of the transcript behind one row. This rule applies to every s
 - Every fold row comes from `foldRow`. Its kind is `activity-more`, and its key is `<foldKey>-hidden`. A block that has a fold states the key of its fold row as `foldRowKey` (`ConversationRowBlock`). `materializeConversationRowsWindow` adds the key hint to the fold row of the last such block (`withFoldHint`). The hint comes from the shortcut registry (`getShortcutKey('activity')`), never from a literal.
 - `buildConversationRowActions` (`conversation-rows/row-actions/build.ts`) registers the `foldRowKey` of each block as `{ type: 'toggle-activity-batch', key }`. It registers the tail blocks after the sections, so `findLatestConversationRowAction` returns the lowest fold.
 - The key, the command and the click all call `toggleFoldedRows(key)` (`conversation-rows/toggle-folded-rows.ts`). A fold in the run's own events keeps the view where it is. A tail block that opens puts its header on the first row of the view when its rows do not fit, and it closes onto the last row.
-- The fold state lives in `conversationScrollStore.expandedActivityBatches`. The store is not reset when a session is selected, so a fold key names its run (`closedBlockKey(sessionId)`).
+- The fold state lives in `conversationScrollStore.expandedActivityBatches`. Opening a different run clears its scroll position and folds; refreshing the same run keeps both. A fold key names its run (`closedBlockKey(sessionId)`).
 
 ---
 

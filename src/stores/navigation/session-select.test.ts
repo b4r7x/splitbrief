@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeSession } from '#testing/helpers/factories/session.js';
+import { resetAllStores } from '#testing/helpers/stores.js';
 
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { createInitialState } from '../../core/state/machine.js';
+import { openOwnedRun } from '../../cli/commands/continue/resume.js';
 import {
   clearActiveReceipt,
   readActive,
@@ -27,6 +30,7 @@ import { overlayStore } from '../ui/overlay.js';
 import { hydrateFromState } from '../workflow/actions/hydrate.js';
 import { loadEvents } from '../workflow/actions/load.js';
 import { resetWorkflow } from '../workflow/actions/reset.js';
+import { conversationScrollStore } from '../workflow/conversation-scroll.js';
 import { eventsStore } from '../workflow/events/state.js';
 import { lifecycleStore } from '../workflow/lifecycle/state.js';
 import { runViewStore } from '../workflow/run-view.js';
@@ -159,9 +163,25 @@ function countWrites(): () => number {
   return () => writes;
 }
 
+function scrollAndExpand() {
+  conversationScrollStore.scrollUp({ renderableCount: 8, totalHeight: 30, maxOffset: 20, step: 4 });
+  conversationScrollStore.toggleActivityBatch('activity-a');
+  conversationScrollStore.toggleDiff('diff-a');
+  return conversationScrollStore.get();
+}
+
+const emptyScroll = {
+  scrollOffset: 0,
+  renderableCountAtScroll: 0,
+  heightAtScroll: 0,
+  expandedActivityBatches: new Set(),
+  expandedDiffs: new Set(),
+};
+
 beforeEach(() => {
   tmp = createTempDir('session-select-test');
   resetWorkflow();
+  conversationScrollStore.reset();
   overlayStore.reset();
   routerStore.reset();
   sessionSelectStore.reset();
@@ -181,6 +201,92 @@ afterEach(() => {
 });
 
 describe('handleSessionSelect', () => {
+  it.each([
+    {
+      state: {
+        phase: 'implementing',
+        interruptedStep: {
+          step: { kind: 'planner', call: 'tasks' },
+          source: 'user',
+          cut: 'boundary',
+          at: '2026-08-04T00:00:00.000Z',
+        },
+      },
+      status: { kind: 'open', stop: { on: { kind: 'paused' } } },
+    },
+    {
+      state: {
+        phase: 'escalating',
+        tasks: [makeTask({ id: 'T001', status: 'failed' })],
+        pendingRecovery: makeRecoveryIssue(),
+      },
+      status: { kind: 'open', stop: { on: { kind: 'halt' } } },
+    },
+    {
+      state: { phase: 'complete', reviewStatus: 'passed' },
+      status: { kind: 'closed' },
+    },
+  ] satisfies { state: Partial<WorkflowState>; status: object }[])(
+    'opening B clears A’s offset, anchors, activity folds and diffs ($state.phase)',
+    async ({ state, status }) => {
+      const a = makeSession({ id: 'sess-a', feature: 'run A' });
+      const b = makeSession({ id: 'sess-b', feature: 'run B' });
+      saveState(
+        { projectDir: tmp, sessionId: b.id },
+        { ...createInitialState(b.feature), ...state },
+      );
+      const deps = sessionSelectDeps({
+        readRunHistory: async (record) => publishRun(record.ref.sessionId),
+      });
+
+      scrollAndExpand();
+      await handleSessionSelect(a, tmp, deps);
+      expect.soft(conversationScrollStore.get()).toEqual(emptyScroll);
+
+      conversationScrollStore.reset();
+      scrollAndExpand();
+      await handleSessionSelect(b, tmp, deps);
+      expect(routerStore.get()).toMatchObject({
+        run: { ref: { sessionId: b.id }, status },
+        execution: { kind: 'at-rest' },
+      });
+      expect(conversationScrollStore.get()).toEqual(emptyScroll);
+    },
+  );
+
+  it('interactive resume opens an owned run with a fresh conversation', async () => {
+    const record = makeRunRecord({
+      ref: { projectDir: tmp, sessionId: 'sess-owned' },
+      status: { kind: 'running' },
+      owner: { kind: 'live', pid: process.pid + 1 },
+    });
+    const streams = [process.stdin, process.stdout].map((stream) => ({
+      stream,
+      tty: Object.getOwnPropertyDescriptor(stream, 'isTTY'),
+    }));
+    vi.stubEnv('CI', undefined);
+    try {
+      for (const { stream } of streams) {
+        Object.defineProperty(stream, 'isTTY', { configurable: true, value: true });
+      }
+      const renderApp = vi.fn(async () => {});
+      scrollAndExpand();
+
+      expect(await openOwnedRun(record, { projectDir: tmp }, renderApp)).toBe(true);
+
+      expect(renderApp).toHaveBeenCalledOnce();
+      expect(routerStore.get()).toMatchObject({ run: record, execution: { kind: 'at-rest' } });
+      expect(conversationScrollStore.get()).toEqual(emptyScroll);
+    } finally {
+      for (const { stream, tty } of streams) {
+        if (tty === undefined) Reflect.deleteProperty(stream, 'isTTY');
+        else Object.defineProperty(stream, 'isTTY', tty);
+      }
+      vi.unstubAllEnvs();
+      resetAllStores();
+    }
+  });
+
   it('replays the run and opens it at rest, whatever the run did', async () => {
     overlayStore.open('sessions');
     const session = makeSession({ id: 'sess-open', feature: 'add auth', status: 'open' });
@@ -302,6 +408,38 @@ describe('handleSessionSelect', () => {
 });
 
 describe('handleSessionSelect with a history read in flight', () => {
+  it('a stale or failed open cannot clear the visible run', async () => {
+    const a = makeSession({ id: 'sess-a', feature: 'run A' });
+    const b = makeSession({ id: 'sess-b', feature: 'run B' });
+    const c = makeSession({ id: 'sess-c', feature: 'run C' });
+    const history = heldHistory();
+    const failed = Promise.withResolvers<() => void>();
+    const deps = sessionSelectDeps({
+      readRunHistory: (record) =>
+        record.ref.sessionId === c.id ? failed.promise : history.readRunHistory(record),
+    });
+    const selectA = handleSessionSelect(a, tmp, deps);
+    const selectB = handleSessionSelect(b, tmp, deps);
+    history.finish(b.id, publishRun(b.feature));
+    await selectB;
+    const scroll = scrollAndExpand();
+    history.finish(a.id, publishRun(a.feature));
+    await selectA;
+    expect(conversationScrollStore.get()).toBe(scroll);
+
+    const selectC = handleSessionSelect(c, tmp, deps);
+    expect.soft(conversationScrollStore.get()).toBe(scroll);
+    failed.reject(new Error('read failed'));
+    await expect(selectC).rejects.toThrow('read failed');
+    expect(conversationScrollStore.get()).toBe(scroll);
+
+    const refreshB = handleSessionSelect(b, tmp, deps);
+    history.finish(b.id, publishRun(b.feature));
+    await refreshB;
+    expect(routerStore.get()).toMatchObject({ run: { ref: { sessionId: b.id } } });
+    expect(conversationScrollStore.get()).toBe(scroll);
+  });
+
   it('publishes the newer run once and drops the older replay that lands after it', async () => {
     const history = heldHistory();
     const deps = sessionSelectDeps({ readRunHistory: history.readRunHistory });

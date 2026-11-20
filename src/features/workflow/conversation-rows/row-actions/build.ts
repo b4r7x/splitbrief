@@ -1,4 +1,5 @@
 import { diffEventKey } from '../../../../core/sections/events.js';
+import type { SessionRef } from '../../../../core/types/session-ref.js';
 import type {
   ConversationRowBlock,
   ConversationRowInputs,
@@ -37,11 +38,12 @@ export function findLatestConversationRowAction(
 export function diffToggleKey(
   step: Extract<TranscriptWalkStep, { kind: 'recovery' | 'event' }>,
   width: number,
+  runRef: SessionRef | undefined,
 ): string | null {
   if (step.kind === 'recovery') {
     const { recovery } = step;
     return recovery.prompted !== undefined && (recovery.diagnostics?.length ?? 0) > 0
-      ? diffEventKey(recovery.prompted, recovery.firstIndex)
+      ? diffEventKey(recovery.prompted, recovery.firstIndex, runRef)
       : null;
   }
   const { event, globalIndex } = step;
@@ -49,7 +51,7 @@ export function diffToggleKey(
     (event.type === 'implementer_generate_done' && (event.diff ?? '') !== '') ||
     (event.type === 'implementer_generate_failed' &&
       implementerFailureCard(event, width, false).expandable);
-  return expandable ? diffEventKey(event, globalIndex) : null;
+  return expandable ? diffEventKey(event, globalIndex, runRef) : null;
 }
 
 // Maps each actionable transcript row key to its expand/collapse action so a click on the row can
@@ -112,7 +114,7 @@ export function buildConversationRowActions(
       actions.set(foldRowKey(key), { type: 'toggle-activity-batch', key });
       continue;
     }
-    const key = diffToggleKey(step, ctx.width);
+    const key = diffToggleKey(step, ctx.width, inputs.runRef);
     if (step.kind === 'recovery') {
       if (key !== null) {
         const block = recoveryRowBlock(

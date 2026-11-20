@@ -54,6 +54,10 @@ export type RouteData =
   | ({ screen: 'workflow' } & WorkflowPayload)
   | ({ screen: 'setup' } & SetupPayload);
 
+export function routeRunRef(route: RouteData) {
+  return route.screen === 'workflow' ? route.run.ref : undefined;
+}
+
 const transitions: Record<Screen, Screen[]> = {
   home: ['workflow', 'setup'],
   workflow: ['workflow', 'home'],

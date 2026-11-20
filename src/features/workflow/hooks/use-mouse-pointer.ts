@@ -1,4 +1,4 @@
-import { routerStore } from '../../../stores/navigation/router.js';
+import { routeRunRef, routerStore } from '../../../stores/navigation/router.js';
 import { routeClosedAtRest } from '../at-rest.js';
 import type { MouseAction, MouseEvent } from '../../../lib/terminal/filtered-stdin/types.js';
 import { clickAt } from '../../../lib/terminal/mouse-zones.js';
@@ -88,13 +88,15 @@ function handleHover(sgrX: number, sgrY: number): void {
 function drawnConversationRowKey(windowIndex: number): string | undefined {
   const snapshot = readConversationScrollSnapshot();
   const scroll = conversationScrollStore.get();
+  const route = routerStore.get();
   const computed = computeConversationRowScroll({
+    runRef: routeRunRef(route),
     sections: getSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
     cols: snapshot.conversationWidth,
     viewportHeight: snapshot.transcriptViewportHeight,
-    closed: routeClosedAtRest(routerStore.get()),
+    closed: routeClosedAtRest(route),
     streaming: streamingOutputStore.get(),
     rawScrollOffset: scroll.scrollOffset,
     renderableCountAtScroll: scroll.renderableCountAtScroll,

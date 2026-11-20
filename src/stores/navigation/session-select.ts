@@ -16,6 +16,7 @@ import { skillsStore } from '../project/skills.js';
 import { feedbackStore } from '../ui/feedback.js';
 import { overlayStore } from '../ui/overlay.js';
 import { resetWorkflowControls } from '../workflow/actions/reset.js';
+import { conversationScrollStore } from '../workflow/conversation-scroll.js';
 import {
   CHECKING_TOOLS_STAGE,
   preparationStore,
@@ -246,18 +247,18 @@ export async function showRunAtRest(record: RunRecord, deps: SessionSelectDeps):
   if (!routerStore.isCurrentSelection(generation)) return;
   const current = routerStore.get();
   if (current.screen === 'workflow' && current.execution.kind === 'local') return;
+  const sameRun =
+    current.screen === 'workflow' &&
+    current.run.ref.projectDir === record.ref.projectDir &&
+    current.run.ref.sessionId === record.ref.sessionId;
   if (deps.readRunHistory) resetWorkflowControls();
+  if (!sameRun) conversationScrollStore.reset();
   publish();
   // Continuing the run carries the skills it saved, never the last run's selection.
   if (record.hydration.kind === 'loaded') {
     skillsStore.setSelected(new Set(record.hydration.state.selectedSkills ?? []));
   }
-  const observing =
-    current.screen === 'workflow' &&
-    current.run.ref.projectDir === record.ref.projectDir &&
-    current.run.ref.sessionId === record.ref.sessionId
-      ? current.execution.observing
-      : undefined;
+  const observing = sameRun ? current.execution.observing : undefined;
   routerStore.navigate({
     to: 'workflow',
     run: record,

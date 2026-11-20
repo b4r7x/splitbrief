@@ -1057,7 +1057,7 @@ describe('WorkflowScreen showing a run at rest', () => {
   });
 
   it('gives the ctrl+d row of help the row model that the screen built beside the sidebar, before and after a typed key', async () => {
-    openRun();
+    const { ref } = openRun();
     const diff = '+ export const total = 1;';
     const diffReads = makeDiffReadCounter();
     const done = diffReads.done(diff, FIXED_TS);
@@ -1075,12 +1075,12 @@ describe('WorkflowScreen showing a run at rest', () => {
     });
 
     diffReads.reset();
-    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0));
+    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0, ref));
     expect(diffReads.count()).toBe(0);
 
     ui.stdin.write('/');
     await vi.waitFor(() => expect(frame()).toMatch(/> \/ +\|/));
-    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0));
+    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0, ref));
     expect(diffReads.count()).toBe(0);
 
     ui.unmount();

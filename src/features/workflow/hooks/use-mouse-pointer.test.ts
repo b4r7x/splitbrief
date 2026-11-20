@@ -6,7 +6,8 @@ import {
   handleWorkflowMousePress,
 } from './use-mouse-pointer.js';
 import type { MouseEvent } from '../../../lib/terminal/filtered-stdin/types.js';
-import { routerStore } from '../../../stores/navigation/router.js';
+import { diffEventKey } from '../../../core/sections/events.js';
+import { routeRunRef, routerStore } from '../../../stores/navigation/router.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { controlsStore } from '../../../stores/ui/controls.js';
 import { reviewStore } from '../../../stores/workflow/review.js';
@@ -115,6 +116,7 @@ function transcriptViewportRows() {
   const snapshot = readConversationScrollSnapshot();
   const scroll = conversationScrollStore.get();
   return computeConversationRowScroll({
+    runRef: routeRunRef(routerStore.get()),
     sections: getSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
@@ -131,6 +133,7 @@ function transcriptRows() {
   const snapshot = readConversationScrollSnapshot();
   const scroll = conversationScrollStore.get();
   return computeConversationRowScroll({
+    runRef: routeRunRef(routerStore.get()),
     sections: getSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
@@ -439,8 +442,8 @@ describe('workflow pointer handling', () => {
     dispatchWorkflowPointer(pointerEvent('press', x, y));
 
     expect(hoverStore.get()).toBe(windowIndex);
-    expect(conversationScrollStore.get().expandedDiffs.has('implementer_generate_done:0')).toBe(
-      true,
+    expect(conversationScrollStore.get().expandedDiffs).toEqual(
+      new Set([diffEventKey({ type: 'implementer_generate_done' }, 0, WORKFLOW_ROUTE.run.ref)]),
     );
   });
 
@@ -507,8 +510,8 @@ describe('workflow pointer handling', () => {
       pointerEvent('press', snapshot.contentRect.left, snapshot.contentRect.top + windowIndex),
     );
 
-    expect(conversationScrollStore.get().expandedDiffs.has('implementer_generate_done:0')).toBe(
-      true,
+    expect(conversationScrollStore.get().expandedDiffs).toEqual(
+      new Set([diffEventKey({ type: 'implementer_generate_done' }, 0, WORKFLOW_ROUTE.run.ref)]),
     );
   });
 

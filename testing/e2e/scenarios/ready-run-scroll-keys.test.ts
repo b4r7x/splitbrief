@@ -2,11 +2,96 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, it, vi } from 'vitest';
+import { appendEngineEvent } from '../../../src/core/sessions/log/writer.js';
+import { saveState } from '../../../src/core/state/persistence.js';
+import type { SessionRef } from '../../../src/core/types/session-ref.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
+import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
+import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { mountShowDiffEditor } from '#testing/helpers/show-diff-editor.js';
+import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 
 const SHIFT_UP = '\x1b[1;2A';
 const SHIFT_DOWN = '\x1b[1;2B';
+
+function seedTranscript(ref: SessionRef, name: string) {
+  for (let index = 0; index < 40; index += 1) {
+    appendEngineEvent(ref, {
+      type: 'user_message',
+      phase: 'implementing',
+      ts: 1_000 + index,
+      text: `${name} replay message ${index + 1}`,
+    });
+  }
+  appendEngineEvent(
+    ref,
+    makeImplementerGenerate({ ts: 1_040, file: `${name}-tail.ts`, diff: `+ ${name} diff details` }),
+  );
+}
+
+it('opens another saved run at its tail with its own collapsed diffs', async () => {
+  const fixture = await mountShowDiffEditor({
+    editor: 'cursor',
+    exitCode: 0,
+    fullscreen: true,
+    viewport: { cols: 100, rows: 30 },
+  });
+  const { child, projectDir, sessionId, screen, waitForText } = fixture;
+  const openSessions = async (count: number) => {
+    child.write('/sessions');
+    await waitForText('Browse past sessions');
+    child.write(PTY_SUBMIT_INPUT);
+    await waitForText(`Sessions · ${count}`);
+  };
+
+  try {
+    seedTranscript({ projectDir, sessionId }, 'first');
+    await waitForText('Describe your feature');
+    await openSessions(1);
+    child.write(PTY_SUBMIT_INPUT);
+    await waitForText('Ready to apply');
+    await waitForText('first-tail.ts');
+    child.write('\x04');
+    await waitForText('first diff details');
+    child.write('\x1b[H');
+    await waitForText('first replay message 1');
+
+    const next = { projectDir, sessionId: '2026-10-14-saved-second' };
+    saveState(
+      next,
+      makeWorkflowState({
+        feature: 'Saved second run',
+        phase: 'final-review',
+        interruptedStep: {
+          step: { kind: 'review', cycle: 0 },
+          source: 'user',
+          cut: 'mid-step',
+          at: '2026-10-14T00:00:00.000Z',
+        },
+      }),
+    );
+    seedTranscript(next, 'second');
+    appendEngineEvent(next, {
+      type: 'user_message',
+      phase: 'final-review',
+      ts: 1_041,
+      text: 'Second run final transcript line',
+    });
+    await openSessions(2);
+    child.write('saved second');
+    await waitForText('saved second');
+    child.write(PTY_SUBMIT_INPUT);
+    await waitForText('Stopped at the review');
+
+    const frame = screen();
+    expect.soft(frame).toContain('Second run final transcript line');
+    expect.soft(frame).toMatch(/second-tail\.ts .*ctrl\+d/u);
+    expect.soft(frame).not.toContain('second diff details');
+    expect.soft(frame).not.toMatch(/lines? below|↓ \d+ new events?/u);
+  } finally {
+    await fixture.unmount();
+  }
+});
 
 it('shift+up/down scrolls a ready run without moving the Apply / Show diff / Discard cursor', async () => {
   const fixture = await mountShowDiffEditor({

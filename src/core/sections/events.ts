@@ -2,6 +2,7 @@ import { phaseStage } from '../phases/rail.js';
 import type { Phase, TaskCompletionMethod } from '../schemas/enums.js';
 import type { ReviewFindingCounts } from '../schemas/review/verdict.js';
 import type { CheckStatus } from '../schemas/task.js';
+import type { SessionRef } from '../types/session-ref.js';
 
 export interface SectionableEvent {
   type: string;
@@ -135,11 +136,16 @@ export function isReviewStartedEvent<TEvent extends SectionableEvent>(
   return event.type === 'review_started';
 }
 
-// The diff's stable identity is its global render index, not its timestamp: publishers stamp events
-// with `Date.now()`, so two diffs produced in the same millisecond would collide on a type+ts key and
-// expand/collapse together. The global index is unique per rendered event and survives appends.
-export function diffEventKey(event: SectionableEvent, globalIndex: number): string {
-  return `${event.type}:${globalIndex}`;
+// The global render index survives appends and distinguishes events with identical timestamps.
+export function diffEventKey(
+  event: SectionableEvent,
+  globalIndex: number,
+  runRef?: SessionRef,
+): string {
+  const eventKey = `${event.type}:${globalIndex}`;
+  return runRef === undefined
+    ? eventKey
+    : `${JSON.stringify([runRef.projectDir, runRef.sessionId])}:${eventKey}`;
 }
 
 // A review opens at its start or at the first check it runs: the plan checks run in the review

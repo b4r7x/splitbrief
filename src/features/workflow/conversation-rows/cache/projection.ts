@@ -16,6 +16,7 @@ interface StreamingProjectionKey {
 }
 
 interface ProjectionCacheEntry {
+  runRef: ConversationRowInputs['runRef'];
   closed: boolean | undefined;
   sections: Section<EngineEvent>[];
   expandedDiffs: Set<string>;
@@ -49,6 +50,7 @@ export function getConversationRowsProjection(
     input;
   const projection = buildConversationRowsProjection(input);
   cache = {
+    runRef: input.runRef,
     closed: input.closed,
     sections,
     expandedDiffs,
@@ -105,6 +107,8 @@ export function getConversationRowsWindowProjection(
 // is equivalent to comparing the state itself.
 function isProjectionCacheHit(entry: ProjectionCacheEntry, input: ConversationRowInputs): boolean {
   return (
+    entry.runRef?.projectDir === input.runRef?.projectDir &&
+    entry.runRef?.sessionId === input.runRef?.sessionId &&
     entry.sections === input.sections &&
     entry.expandedDiffs === input.expandedDiffs &&
     entry.expandedActivityBatches === input.expandedActivityBatches &&

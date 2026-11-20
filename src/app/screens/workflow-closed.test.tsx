@@ -305,6 +305,8 @@ describe('the workflow screen showing a closed run', () => {
     // A session of its own: the screen keeps the typed key as the draft of the session, and the next
     // mount of that session shows the draft.
     showClosedRun({ summary: makeSummary(), sessionId: '2026-09-14-diff-guard' });
+    const route = routerStore.get();
+    if (route.screen !== 'workflow') throw new Error('Expected a closed run');
     const diff = '+ export const total = 1;';
     const diffReads = makeDiffReadCounter();
     const done = diffReads.done(diff, 1);
@@ -318,12 +320,12 @@ describe('the workflow screen showing a closed run', () => {
     });
 
     diffReads.reset();
-    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0));
+    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0, route.run.ref));
     expect(diffReads.count()).toBe(0);
 
     ui.stdin.write('/');
     await vi.waitFor(() => expect(frame()).toMatch(/> \/ +\|/));
-    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0));
+    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0, route.run.ref));
     expect(diffReads.count()).toBe(0);
 
     ui.unmount();

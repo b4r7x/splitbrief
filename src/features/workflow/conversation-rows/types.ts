@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Section } from '../../../core/sections/types.js';
+import type { SessionRef } from '../../../core/types/session-ref.js';
 import type { EngineEvent } from '../../../engine/events/types.js';
 import type { StreamingOutputState } from '../../../stores/workflow/streaming-output.js';
 import type { TextTone } from '../../../core/theme/tone-color.js';
@@ -97,6 +98,7 @@ export interface ConversationRowScrollComputation {
 }
 
 export interface ConversationRowInputs {
+  runRef?: SessionRef | undefined;
   closed?: boolean | undefined;
   sections: Section<EngineEvent>[];
   expandedDiffs: Set<string>;

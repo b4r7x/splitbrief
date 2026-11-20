@@ -20,7 +20,7 @@ import {
 } from './rect.js';
 import { inputHeightStore } from '../../../stores/ui/input-height.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
-import { routerStore } from '../../../stores/navigation/router.js';
+import { routeRunRef, routerStore } from '../../../stores/navigation/router.js';
 import { getSections } from '../../../stores/workflow/actions/sections.js';
 import { controlsStore } from '../../../stores/ui/controls.js';
 import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
@@ -280,6 +280,7 @@ export function readConversationHoverSnapshot(): ConversationHoverSnapshot {
 export function readConversationScrollSnapshot(): ConversationScrollSnapshot {
   const layout = readConversationLayoutSnapshot();
   const scroll = conversationScrollStore.get();
+  const route = routerStore.get();
   const {
     maxOffset,
     renderableCount,
@@ -287,6 +288,7 @@ export function readConversationScrollSnapshot(): ConversationScrollSnapshot {
     totalDynamicHeight,
     viewportHeight: scrollViewportHeight,
   } = computeConversationRowScroll({
+    runRef: routeRunRef(route),
     sections: getSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
@@ -295,7 +297,7 @@ export function readConversationScrollSnapshot(): ConversationScrollSnapshot {
     rawScrollOffset: scroll.scrollOffset,
     renderableCountAtScroll: scroll.renderableCountAtScroll,
     heightAtScroll: scroll.heightAtScroll,
-    closed: routeClosedAtRest(routerStore.get()),
+    closed: routeClosedAtRest(route),
     streaming: streamingOutputStore.get(),
     tail: readTranscriptTail(),
   });

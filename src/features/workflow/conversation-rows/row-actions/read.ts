@@ -1,4 +1,4 @@
-import { routerStore } from '../../../../stores/navigation/router.js';
+import { routeRunRef, routerStore } from '../../../../stores/navigation/router.js';
 import { routeClosedAtRest } from '../../at-rest.js';
 import { getSections } from '../../../../stores/workflow/actions/sections.js';
 import { conversationScrollStore } from '../../../../stores/workflow/conversation-scroll.js';
@@ -12,13 +12,15 @@ import type { ConversationRowInputs } from '../types.js';
 function readConversationRowInputs(): ConversationRowInputs {
   const snapshot = readConversationScrollSnapshot();
   const scroll = conversationScrollStore.get();
+  const route = routerStore.get();
   return {
+    runRef: routeRunRef(route),
     sections: getSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
     cols: snapshot.conversationWidth,
     viewportHeight: snapshot.transcriptViewportHeight,
-    closed: routeClosedAtRest(routerStore.get()),
+    closed: routeClosedAtRest(route),
     streaming: streamingOutputStore.get(),
   };
 }

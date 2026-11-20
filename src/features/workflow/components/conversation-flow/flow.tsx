@@ -20,7 +20,7 @@ import { queuedBriefs } from '../../conversation-rows/queued-briefs.js';
 import { rowLeadingCells } from '../../conversation-rows/row-format/markers.js';
 import { ConversationRowView } from './row-view.js';
 import { ConversationTranscriptRows } from './hover-rows.js';
-import { routerStore } from '../../../../stores/navigation/router.js';
+import { routeRunRef, routerStore } from '../../../../stores/navigation/router.js';
 import { routeBriefMark, routeClosedAtRest } from '../../at-rest.js';
 
 interface ConversationFlowProps {
@@ -73,6 +73,7 @@ export function ConversationFlow({
     pendingApproval: approval.status === 'pending',
   });
   const isRunning = display.animate;
+  const runRef = routerStore.use(routeRunRef);
   const restMark = routerStore.use(routeBriefMark);
   const closedAtRest = routerStore.use(routeClosedAtRest);
   const sections = useSections();
@@ -88,6 +89,7 @@ export function ConversationFlow({
     closed: closedAtRest,
   });
   const view = conversationViewportWindow({
+    runRef,
     closed: closedAtRest,
     height,
     pendingTasks,
