@@ -131,7 +131,7 @@ If you query session JSONL files programmatically:
 
 ## Headless mode (--json flag)
 
-New `--json` flag on workflow commands. Disables the Ink TUI, emits an NDJSON `EngineEvent` stream on stdout (one JSON document per line, parseable by `jq` or any NDJSON consumer), approves the plan card unattended, writes an `input_required` record and exits non-zero on a planner question, refuses a write to a protected path because no one is there to confirm it, and emits recovery before exiting non-zero.
+New `--json` flag on workflow commands. Disables the Ink TUI, emits an NDJSON `EngineEvent` stream on stdout (one JSON document per line, parseable by `jq` or any NDJSON consumer), approves the plan card unattended, answers each planner question with its default (a question without a usable default writes an `input_required` record and exits non-zero), refuses a write to a protected path because no one is there to confirm it, and emits recovery before exiting non-zero.
 
 Exit codes:
 - `0` — workflow completed successfully (`workflow_complete` emitted).

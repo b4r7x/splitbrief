@@ -4,7 +4,9 @@ import type { Config } from '../../core/schemas/config.js';
 import { allBriefsSkipped } from '../../core/schemas/task.js';
 import { deriveRunStatus } from '../../core/sessions/run/status.js';
 import type { SkillMeta } from '../../core/skills/types.js';
+import { canAnswerPlanningRoundWithDefaults } from '../../core/state/planning-conversation.js';
 import type { SeatDownPolicy } from '../../core/types/config-options.js';
+import { plainUserMessage } from '../../core/types/user-input.js';
 import { boundEngineEventForConsumer } from '../../engine/events/bound.js';
 import type { Implementer } from '../../engine/implementers/types.js';
 import { runWorkflow } from '../../engine/orchestrator/run/workflow.js';
@@ -118,6 +120,8 @@ async function runPass(
     savedState: run.savedState,
     callbacks: {
       onApprovalNeeded: async (_type, _input) => ({ approved: true, unattended: true }),
+      onPlannerReply: async (conversation) =>
+        canAnswerPlanningRoundWithDefaults(conversation) ? plainUserMessage('') : undefined,
       onComplete: () => undefined,
     },
   });

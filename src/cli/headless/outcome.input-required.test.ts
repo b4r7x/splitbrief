@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../../core/state/machine.js';
 import type { ClarificationQuestion } from '../../core/schemas/question.js';
+import { questionsText } from '../../core/state/planning-conversation.js';
 import { HeadlessJsonRecordSchema } from '../../engine/events/public-json.js';
 import { buildReviewInputTooLargeRecoveryIssue } from '../../engine/orchestrator/recovery/builders/review-input.js';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { emitRecoveryAndFailIfPending } from './outcome.js';
 
 describe('headless planner input required', () => {
@@ -39,6 +41,71 @@ describe('headless planner input required', () => {
       type: 'input_required',
       message: 'Which module should change? (auth / CLI)',
       questions: [question],
+    });
+  });
+
+  it('legacy question without a usable default keeps its resume command', () => {
+    const legacyQuestions: ClarificationQuestion[] = [
+      { ...question, default: 'storage' },
+      { id: 'limit', type: 'input', text: 'What is the limit?' },
+      { id: 'label', type: 'input', text: 'What is the label?', default: ' ' },
+    ];
+    for (const question of legacyQuestions) {
+      const state = {
+        ...createInitialState('Refactor the module'),
+        pendingPlannerConversation: {
+          call: 'plan' as const,
+          text: questionsText([question]),
+          questions: [question],
+          answers: [],
+          answered: false,
+        },
+      };
+      const writeRecord = vi.fn();
+      expect(() =>
+        emitRecoveryAndFailIfPending({
+          reviewNone: false,
+          state,
+          sessionId: 'legacy-plan',
+          writeRecord,
+        }),
+      ).toThrow('Continue with: splitbrief continue legacy-plan');
+      expect(HeadlessJsonRecordSchema.parse(writeRecord.mock.calls[0]?.[0])).toMatchObject({
+        type: 'input_required',
+        call: 'plan',
+        questions: [question],
+        resumeCommand: 'splitbrief continue legacy-plan',
+      });
+    }
+  });
+
+  it('pending recovery wins over a defaultable round', () => {
+    const pendingRecovery = makeRecoveryIssue();
+    const state = {
+      ...createInitialState('Refactor the module'),
+      pendingPlannerConversation: {
+        call: 'plan' as const,
+        text: questionsText([question]),
+        questions: [question],
+        answers: [],
+        answered: false,
+      },
+      pendingRecovery,
+    };
+    const writeRecord = vi.fn();
+    expect(() =>
+      emitRecoveryAndFailIfPending({
+        reviewNone: false,
+        state,
+        sessionId: 'halted-plan',
+        writeRecord,
+      }),
+    ).toThrow(pendingRecovery.message);
+    expect(writeRecord).toHaveBeenCalledOnce();
+    expect(HeadlessJsonRecordSchema.parse(writeRecord.mock.calls[0]?.[0])).toMatchObject({
+      type: 'recovery_required',
+      sessionId: 'halted-plan',
+      reason: pendingRecovery.reason,
     });
   });
 });

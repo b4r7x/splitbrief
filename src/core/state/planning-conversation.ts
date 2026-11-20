@@ -1,4 +1,4 @@
-import type { ClarificationQuestion } from '../schemas/question.js';
+import { type ClarificationQuestion, questionDefault } from '../schemas/question.js';
 import type { PlannerConversation, WorkflowState } from '../schemas/workflow/state.js';
 
 /** One question on one line with what it offers: `<text> (a / b)`, `<text> (yes / no)`. */
@@ -27,6 +27,21 @@ export function isSessionConversation(conversation: PlannerConversation): boolea
     conversation.call === 'plan' &&
     conversation.questions.length > 0 &&
     conversation.text === questionsText(conversation.questions)
+  );
+}
+
+export function canAnswerPlanningRoundWithDefaults(conversation: PlannerConversation): boolean {
+  return (
+    !conversation.answered &&
+    isSessionConversation(conversation) &&
+    conversation.questions.every((question) => {
+      const answer = questionDefault(question);
+      return (
+        answer !== undefined &&
+        answer.trim() !== '' &&
+        (question.type !== 'choice' || question.options.includes(answer))
+      );
+    })
   );
 }
 

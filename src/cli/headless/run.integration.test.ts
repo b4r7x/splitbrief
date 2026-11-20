@@ -32,6 +32,7 @@ import { emitRecoveryAndFailIfPending } from './outcome.js';
 import { saveSummary } from '../../core/sessions/io.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
+import type { PlanResult } from '../../core/schemas/plan.js';
 import type { Task } from '../../core/schemas/task.js';
 import type { RecoveryIssue } from '../../core/schemas/recovery/schemas.js';
 import type { Implementer } from '../../engine/implementers/types.js';
@@ -649,6 +650,236 @@ describe('runHeadless — with a reviewer configured', () => {
       seat: 'review',
     });
   }, 30_000);
+});
+
+describe('headless PLAN defaults', () => {
+  const moduleQuestion = 'Which module should change?';
+  const greetingQuestion = 'What greeting should it use?';
+  const qa = [
+    { question: moduleQuestion, answer: 'src/hello.ts' },
+    { question: greetingQuestion, answer: 'Hello, world!' },
+  ];
+  const answer =
+    '1. Which module should change?\nsrc/hello.ts\n\n2. What greeting should it use?\nHello, world!';
+  const round: PlanResult = {
+    kind: 'questions',
+    questions: [
+      {
+        id: 'module',
+        text: moduleQuestion,
+        choices: ['src/other.ts', 'src/hello.ts'],
+        default: 'src/hello.ts',
+      },
+      { id: 'greeting', text: greetingQuestion, choices: null, default: 'Hello, world!' },
+    ],
+  };
+  let projectDir: string;
+  let stdout: string[];
+  const sessionId = 'headless-plan-defaults';
+
+  beforeEach(() => {
+    projectDir = createHeadlessGitProject('headless-plan-defaults');
+    writeConfig(
+      projectDir,
+      makeConfig({
+        reviewer: 'none',
+        workflow: { approve: 'none', isolation: 'none' },
+        validation: { testCommand: 'true', endChecks: false },
+      }),
+    );
+    ensureSessionDir(projectDir, sessionId);
+    stdout = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  });
+
+  afterEach(async () => {
+    await settleTrackedWorkflows();
+    vi.restoreAllMocks();
+    cleanupTempDir(projectDir);
+  });
+
+  function records() {
+    return stdout
+      .join('')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
+  }
+
+  function start(typedCall: Planner['typedCall'], plain = false, worker = makeImplementer()) {
+    return runHeadless({
+      prepared: preparedHeadlessExecution({
+        projectDir,
+        sessionId,
+        feature: 'Change the greeting',
+      }),
+      plain,
+      _planner: makePlanner({ typedCall }),
+      _implementer: worker,
+    });
+  }
+
+  it.each(['--json', '--plain'])('start %s takes both PLAN defaults in order', async (mode) => {
+    const prompts: string[] = [];
+    const plan = planFromTasks([makeTask()]);
+    const typedCall = typedCallAnswering((prompt) => {
+      prompts.push(prompt);
+      return prompts.length === 1 ? round : plan;
+    });
+
+    await start(typedCall, mode === '--plain');
+
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain(`User:\n${answer}`);
+    expect(loadState({ projectDir, sessionId })).toMatchObject({
+      phase: 'complete',
+      plan: { summary: plan.summary },
+      userAnswers: [{ answer }],
+    });
+    expect(loadState({ projectDir, sessionId })?.decideForMe).toBeUndefined();
+    if (mode === '--json') {
+      expect(records()).toContainEqual(
+        expect.objectContaining({
+          type: 'event',
+          data: expect.objectContaining({ type: 'user_message', qa }),
+        }),
+      );
+    }
+  });
+
+  it('headless answers round two and halts on round three', async () => {
+    const prompts: string[] = [];
+    const typedCall = typedCallAnswering((prompt) => {
+      prompts.push(prompt);
+      const number = prompts.length;
+      return {
+        kind: 'questions',
+        questions: [
+          {
+            id: `round-${number}`,
+            text: `Round ${number}?`,
+            choices: null,
+            default: `answer ${number}`,
+          },
+        ],
+      };
+    });
+
+    await expect(start(typedCall)).rejects.toMatchObject({
+      exitCode: 1,
+      message: expect.stringContaining('plan-questions-exhausted'),
+    });
+
+    expect(prompts).toHaveLength(3);
+    expect(prompts[1]).toContain('User:\n1. Round 1?\nanswer 1');
+    expect(prompts[2]).toContain('User:\n1. Round 2?\nanswer 2');
+    const state = loadState({ projectDir, sessionId });
+    expect(state?.pendingRecovery).toMatchObject({
+      reason: 'plan-questions-exhausted',
+      details: ['Round 3?'],
+    });
+    expect(state?.pendingPlannerConversation?.answers.map(({ answer }) => answer)).toEqual([
+      '1. Round 1?\nanswer 1',
+      '1. Round 2?\nanswer 2',
+    ]);
+    expect(
+      records().flatMap((record) =>
+        record.type === 'event' && record.data.type === 'user_message'
+          ? (record.data.qa ?? [])
+          : [],
+      ),
+    ).toEqual([
+      { question: 'Round 1?', answer: 'answer 1' },
+      { question: 'Round 2?', answer: 'answer 2' },
+    ]);
+  });
+
+  it('failed PLAN call after defaults preserves the answered round and reports the seat failure', async () => {
+    const prompts: string[] = [];
+    const ref = { projectDir, sessionId };
+    const savedWhileCalling: (WorkflowState | null)[] = [];
+    const typedCall = typedCallAnswering((prompt) => {
+      prompts.push(prompt);
+      if (prompts.length === 1) return round;
+      savedWhileCalling.push(loadState(ref));
+      throw new Error('Planner process refused the call');
+    });
+
+    await expect(start(typedCall)).rejects.toMatchObject({
+      exitCode: 1,
+      message: expect.stringContaining('Planner process refused the call'),
+    });
+
+    expect(prompts[1]).toContain(`User:\n${answer}`);
+    const answered = { pendingPlannerConversation: { answered: true, answers: [{ answer }] } };
+    expect(savedWhileCalling[0]).toMatchObject(answered);
+    expect(loadState(ref)).toMatchObject({
+      ...answered,
+      pendingRecovery: { reason: 'planner-call-failed', seat: 'plan' },
+    });
+    const output = records();
+    const reply = output.findIndex(
+      (record) =>
+        record.type === 'event' &&
+        record.data.type === 'user_message' &&
+        record.data.text === answer,
+    );
+    const failure = output.findIndex((record) => record.type === 'recovery_required');
+    expect(output[reply]).toMatchObject({ data: { qa } });
+    expect(output[failure]).toMatchObject({ reason: 'planner-call-failed' });
+    expect(failure).toBeGreaterThan(reply);
+  });
+
+  it('consult without a default still needs the operator', async () => {
+    const question = 'Which value must the greeting contain?';
+    const consult = vi.fn(() => ({
+      answer: {
+        action: 'ask-user' as const,
+        diagnosis: 'The brief lacks the required greeting',
+        question,
+        whyOnlyUserCanAnswer: 'The greeting belongs to the user.',
+        choices: null,
+        default: null,
+      },
+    }));
+    const worker = vi
+      .fn()
+      .mockResolvedValueOnce({ success: false, output: '', error: 'Greeting missing' })
+      .mockResolvedValue({ success: true, output: 'code', usage: null });
+    const typedCall = typedCallPlanAndReview(
+      () => planFromTasks([makeTask()]),
+      passingReviewVerdict,
+      consult,
+    );
+
+    await expect(
+      start(
+        typedCall,
+        false,
+        makeImplementer({
+          implement: worker,
+          retry: worker,
+        }),
+      ),
+    ).rejects.toMatchObject({
+      exitCode: 1,
+      message: expect.stringContaining(`Question: ${question}`),
+    });
+
+    expect(consult).toHaveBeenCalledOnce();
+    expect(worker).toHaveBeenCalledOnce();
+    expect(records()).toContainEqual(
+      expect.objectContaining({
+        type: 'recovery_required',
+        reason: 'retry-exhausted',
+        question,
+      }),
+    );
+  });
 });
 
 describe('runHeadless — the run\u2019s terminal outcome sets the exit code', () => {

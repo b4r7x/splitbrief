@@ -205,7 +205,7 @@ Implementation: `runPlanApproval` via `callbacks.onApprovalNeeded`.
 
 A planning-session turn answers either `{ kind: 'questions' }` or `{ kind: 'plan' }` (`PlanResultSchema`). Each question of a round carries a default, and a session takes at most 2 rounds (`MAX_QUESTION_ROUNDS`); a third round halts the run with `plan-questions-exhausted`. An empty `⏎` takes the defaults. After **Decide for me** (`decideForMe`) the run asks no more questions: every later question takes its default.
 
-The questions are persisted in `state.pendingPlannerConversation` before waiting, and the answers before the next planner call. The answers go back on the same native planner session when the tool has one. Stopping leaves the round pending; recorded answers are not asked again. Headless runs emit `input_required` and exit non-zero instead of answering. See [WORKFLOW.md](./WORKFLOW.md#clarification-questions).
+The questions are persisted in `state.pendingPlannerConversation` before waiting, and the answers before the next planner call. The answers go back on the same native planner session when the tool has one. Stopping leaves the round pending; recorded answers are not asked again. Headless runs take the defaults for new and saved planning rounds when every question has a usable default. A saved round that needs your reply stays open. In JSON mode the command emits `input_required` with the command to continue. See [WORKFLOW.md](./WORKFLOW.md#clarification-questions).
 
 ---
 
@@ -284,7 +284,7 @@ Gating callbacks (`onApprovalNeeded`, `onPlannerReply`, `onContinuationNeeded`, 
 
 ## Headless mode
 
-`splitbrief start --json "feature"` runs the workflow without the Ink TUI. Workflow host callbacks are stubbed: the plan card is approved unattended (it confirms none of the plan's protected writes), planner questions stop the run with `input_required`, and continuations answer empty. A write to a protected path is denied with `APPROVAL_REQUIRED`; no other write asks. Events stream as NDJSON on stdout via the stdout JSON sink (`createStdoutJsonSink`) — one JSON record per line, parseable by `jq` or any NDJSON consumer. An engine event arrives as `{ "type": "event", "data": <event> }`; other record types (`input_required`, `ready_to_apply`, `warning`, `error` and more) report the run's outcome (`HeadlessJsonRecordSchema`). The headless driver calls `runWorkflow({ headless: true })`. Intended for CI, logging pipelines, and programmatic integration. See [MIGRATION.md §Headless mode](./MIGRATION.md).
+`splitbrief start --json "feature"` runs the workflow without the Ink TUI. Workflow host callbacks are stubbed: the plan card is approved unattended (it confirms none of the plan's protected writes), planning questions take their defaults, and continuations answer empty. A write to a protected path is denied with `APPROVAL_REQUIRED`; no other write asks. Events stream as NDJSON on stdout via the stdout JSON sink (`createStdoutJsonSink`) — one JSON record per line, parseable by `jq` or any NDJSON consumer. An engine event arrives as `{ "type": "event", "data": <event> }`; other record types (`input_required`, `ready_to_apply`, `warning`, `error` and more) report the run's outcome (`HeadlessJsonRecordSchema`). The headless driver calls `runWorkflow({ headless: true })`. Intended for CI, logging pipelines, and programmatic integration. See [MIGRATION.md §Headless mode](./MIGRATION.md).
 
 ## Hooks (workflow)
 

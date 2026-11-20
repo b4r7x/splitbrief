@@ -57,6 +57,12 @@ import { atRestResumePolicy } from '../../../features/workflow/resume/policy.js'
 import { configStore } from '../../../stores/project/config.js';
 import { continueRunInPlace } from '../../../stores/navigation/session-select.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
+import { preparedHeadlessExecution } from '#testing/helpers/headless-project.js';
+import { makeImplementer, makePlanner } from '#testing/helpers/orchestrator-factories.js';
+import { planFromTasks, typedCallAnswering } from '#testing/helpers/typed-planner.js';
+import type { ClarificationQuestion } from '../../../core/schemas/question.js';
+import { questionsText } from '../../../core/state/planning-conversation.js';
+import { runHeadless } from '../../headless/run.js';
 
 vi.mock(
   '../../../engine/orchestrator/approval/file-snapshots/entry/write.js',
@@ -480,6 +486,89 @@ describe('continueCommand', () => {
     expect(readdirSync(join(projectDir, SPLITBRIEF_DIR, 'sessions'))).toEqual([sessionId]);
     expect(headlessRuns[0]).toMatchObject({ sessionId, state: { phase: 'implementing' } });
   });
+
+  it.each(['--json', '--plain'])(
+    'continue %s answers an existing saved PLAN round once',
+    async (mode) => {
+      const projectDir = realpathSync(makeTmpProject());
+      createTestGitRepo(projectDir);
+      const sessionId = 'continue-saved-plan';
+      const ref = { projectDir, sessionId };
+      const question: ClarificationQuestion = {
+        id: 'greeting',
+        type: 'input',
+        text: 'What greeting?',
+        default: 'Hello, world!',
+      };
+      const text = questionsText([question]);
+      const answer = '1. What greeting?\nHello, world!';
+      saveState(
+        ref,
+        makeWorkflowState({
+          phase: 'planning',
+          pendingPlannerConversation: {
+            call: 'plan',
+            text,
+            questions: [question],
+            answers: [],
+            answered: false,
+          },
+        }),
+      );
+      writeConfig(
+        projectDir,
+        makeConfig({
+          reviewer: 'none',
+          workflow: { approve: 'none', isolation: 'none' },
+          validation: { testCommand: 'true', endChecks: false },
+        }),
+      );
+      const prompts: string[] = [];
+      const planner = makePlanner({
+        typedCall: typedCallAnswering((prompt) => {
+          prompts.push(prompt);
+          return planFromTasks([makeTask()]);
+        }),
+      });
+      const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      try {
+        await continueFromCli(
+          [sessionId, '--project', projectDir, mode],
+          createDeps({
+            prepareExecution: async (input) => {
+              if (!('existingSession' in input)) throw new Error('expected resume preparation');
+              return {
+                kind: 'prepared',
+                execution: preparedHeadlessExecution({
+                  ...input.existingSession,
+                  feature: input.feature,
+                  resumeState: input.resumeState,
+                }),
+              };
+            },
+            runHeadless: (options) =>
+              runHeadless({
+                ...options,
+                _planner: planner,
+                _implementer: makeImplementer(),
+              }),
+          }),
+        );
+      } finally {
+        stdout.mockRestore();
+        stderr.mockRestore();
+      }
+
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0]).toContain(`User:\n${answer}`);
+      expect(loadState(ref)).toMatchObject({
+        phase: 'complete',
+        userAnswers: [{ reply: text, answer }],
+      });
+      expect(readdirSync(join(projectDir, SPLITBRIEF_DIR, 'sessions'))).toEqual([sessionId]);
+    },
+  );
 
   it('refuses an interactive continue without a terminal before its recovery action writes', async () => {
     const projectDir = makeTmpProject();

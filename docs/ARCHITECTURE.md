@@ -243,7 +243,7 @@ Adding a new EngineEvent variant without adding it to this switch is a compile e
 
 ### Headless mode
 
-`splitbrief start --json` skips Ink, replaces `tuiSink` with `createStdoutJsonSink`, and stubs workflow host callbacks non-interactively. Each event reaches stdout as `{ "type": "event", "data": <event> }`, so a consumer selects `.type == "event"` and reads `.data.type`. `--plain` uses `createStdoutTextSink` instead. In both modes the plan card is approved unattended (it confirms none of the plan's protected writes), planner questions stop the run (with an `input_required` record under `--json`), and recovery exits non-zero. A write to a protected path is denied with `APPROVAL_REQUIRED`. `createJsonlSink` still writes the normal structured `session.jsonl` log.
+`splitbrief start --json` skips Ink, replaces `tuiSink` with `createStdoutJsonSink`, and stubs workflow host callbacks non-interactively. Each event reaches stdout as `{ "type": "event", "data": <event> }`, so a consumer selects `.type == "event"` and reads `.data.type`. `--plain` uses `createStdoutTextSink` instead. In both modes the plan card is approved unattended (it confirms none of the plan's protected writes). Both modes take the defaults for planning rounds. JSON output includes each question and chosen answer. A saved round that needs a reply exits non-zero and emits `input_required` under `--json`. Recovery exits non-zero. A write to a protected path is denied with `APPROVAL_REQUIRED`. `createJsonlSink` still writes the normal structured `session.jsonl` log.
 
 ---
 

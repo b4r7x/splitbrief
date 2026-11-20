@@ -12,7 +12,10 @@ import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import { sessionStatusWord } from '../../core/sessions/display.js';
 import { readSession } from '../../core/sessions/io.js';
 import { isAnsweredApplyRecovery, deriveRunStatus } from '../../core/sessions/run/status.js';
-import { questionLine } from '../../core/state/planning-conversation.js';
+import {
+  canAnswerPlanningRoundWithDefaults,
+  questionLine,
+} from '../../core/state/planning-conversation.js';
 import { writeHeadlessJsonRecord } from '../../engine/events/public-json.js';
 import { cliError } from '../errors.js';
 import { applyCommand, discardCommand, readyToApplyMessage } from '../sessions/resolve.js';
@@ -46,7 +49,8 @@ export function emitRecoveryAndFailIfPending({
   if (
     conversation !== undefined &&
     !conversation.answered &&
-    state?.pendingRecovery === undefined
+    state?.pendingRecovery === undefined &&
+    !canAnswerPlanningRoundWithDefaults(conversation)
   ) {
     const resumeCommand = continueRunCommand(sessionId);
     const message = conversation.text.trim() || conversation.questions.map(questionLine).join('\n');

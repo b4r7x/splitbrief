@@ -75,7 +75,7 @@ The maintainer watches live with `tmux attach -r -t sb`. A read-only attach neve
 | Recovery panel | the title line (`Needs you · <cause>` or `Seat down · <cause>`) and the file list | press the action's letter, or `⏎` on the highlighted row; at a task halt, typed free text retries the brief with that text as the implementer's correction; `w` (switch seat) opens the halted seat's picker on the offered tool, where tool and model are chosen |
 | Stop sheet | — | `esc` opens it, `esc` again stops resumably, `ctrl+c` twice quits after the stop settles |
 
-Headless: `$SB start --plain "<sentence>" @tasks.md`. The plan card is approved unattended (`workflow.approve: none` skips it), a planner question ends the run with `input_required`, and `kill -INT <pid>` parks the run cleanly (exit 0, status `open · stopped`).
+Headless: `$SB start --plain "<sentence>" @tasks.md`. The plan card is approved unattended (`workflow.approve: none` skips it). Headless planning uses the default answers. A saved round that needs your reply prints the command to continue. `kill -INT <pid>` parks the run cleanly (exit 0, status `open · stopped`).
 
 ## 3. Watching a run
 
