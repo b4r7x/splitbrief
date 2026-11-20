@@ -53,6 +53,10 @@ function schemaArgs(schema: CliSchemaInput | undefined): string[] {
   return ['--output-schema', schema.path];
 }
 
+function imageArgs(imagePaths: readonly string[] | undefined): string[] {
+  return (imagePaths ?? []).flatMap((path) => ['--image', path]);
+}
+
 /**
  * REQ-017 read-only planner vector for Codex 0.147.0. Sandbox and approval are
  * GLOBAL flags in v0.147 and must precede `exec`; `exec resume` does not accept
@@ -69,6 +73,7 @@ export function plannerBaseArgs(input: CodexPlannerBuildInput): string[] {
       'never',
       'exec',
       'resume',
+      ...imageArgs(input.imagePaths),
       ...(input.model === undefined ? [] : ['--model', input.model]),
       '--ignore-user-config',
       '--ignore-rules',
@@ -87,7 +92,7 @@ export function plannerBaseArgs(input: CodexPlannerBuildInput): string[] {
     '--ask-for-approval',
     'never',
     'exec',
-    ...(input.imagePaths ?? []).flatMap((path) => ['--image', path]),
+    ...imageArgs(input.imagePaths),
     '--ignore-user-config',
     '--ignore-rules',
     '--json',
@@ -112,7 +117,7 @@ export function implementerBaseArgs(input: CodexImplementerBuildInput): string[]
     '--ask-for-approval',
     'never',
     'exec',
-    ...(input.imagePaths ?? []).flatMap((path) => ['--image', path]),
+    ...imageArgs(input.imagePaths),
     '--ignore-user-config',
     '--json',
     '--skip-git-repo-check',

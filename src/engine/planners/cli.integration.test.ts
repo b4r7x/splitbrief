@@ -12,7 +12,9 @@ import {
   trustedShimGate,
   writeCommandShim,
   writeFakeCli,
+  writeFakeNodeCli,
 } from '#testing/helpers/command-shim.js';
+import type { Attachment } from '../../core/schemas/attachment.js';
 import { probeActivitySnapshot, subscribeProbeActivity } from '../probe-activity.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
@@ -26,7 +28,7 @@ import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { cliToolCheckError } from '../runners/seat-gates.js';
 import { TASKS_FILE } from '../../core/paths.js';
 import type { RunnerCallEvent } from '../calls/types.js';
-import type { PlannerFactoryOptions } from './types.js';
+import type { PlannerCallbacks, PlannerFactoryOptions } from './types.js';
 import { callPlanner } from '#testing/helpers/planner-call.js';
 import { z } from 'zod';
 import { requestTyped } from '../runners/typed-output.js';
@@ -316,6 +318,163 @@ describe('createCliPlanner', () => {
     const secondArgv = readArgv(argvFile);
     expect(secondArgv).toContain('codex-thread-1');
     expect(secondArgv).not.toContain('splitbrief-session');
+  });
+
+  it("Codex receives the new turn's images on the saved native thread", async () => {
+    const capture = join(shimDir, 'image-calls.jsonl');
+    const images: Attachment[] = ['first.png', 'new screenshot.png', 'after expiry.png'].map(
+      (name) => ({
+        id: name,
+        kind: 'image',
+        path: join(shimDir, name),
+        mimeType: 'image/png',
+        sizeBytes: 1,
+      }),
+    );
+    const [first, next, afterExpiry] = images;
+    if (!first || !next || !afterExpiry) throw new Error('Missing image fixture');
+    for (const image of images) writeFileSync(image.path, 'x');
+    writeFakeNodeCli(
+      shimDir,
+      'codex',
+      `const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const stdin = readFileSync(0, 'utf8');
+appendFileSync(${JSON.stringify(capture)}, JSON.stringify({ args, stdin }) + '\\n');
+const resume = args[args.indexOf('exec') + 1] === 'resume';
+const thread = resume ? args.at(-2) : stdin === 'First call' ? 'codex-reported' : 'codex-new';
+if (stdin === 'Expired call') {
+  console.error('no rollout found for thread id ' + thread);
+  process.exit(1);
+}
+console.log(JSON.stringify({ type: 'thread.started', thread_id: thread }));
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'Planned.' } }));
+console.log(${JSON.stringify(CODEX_TURN_COMPLETED)});`,
+    );
+    const planner = createCliPlanner(makeConfig({ planner: { kind: 'cli', tool: 'codex' } }));
+    const reported: string[] = [];
+    const expired: string[] = [];
+    const callbacks: PlannerCallbacks = {
+      onOutput: vi.fn(),
+      onSessionId: (id) => reported.push(id),
+      onSessionExpired: (id) => expired.push(id),
+    };
+    const invoke = (prompt: string, image: Attachment) =>
+      planner
+        .typedCall({ projectDir, seat: 'planner', callbacks, images: [image] })
+        .invoke({ prompt });
+
+    await expect(invoke('First call', first)).resolves.toMatchObject({
+      status: 'completed',
+      nativeSessionId: 'codex-reported',
+    });
+    await expect(invoke('Second call', next)).resolves.toMatchObject({
+      status: 'completed',
+      nativeSessionId: 'codex-reported',
+    });
+    await expect(invoke('Expired call', next)).rejects.toMatchObject({
+      kind: 'session-resume-expired',
+    });
+    await expect(invoke('Fresh retry', afterExpiry)).resolves.toMatchObject({
+      status: 'completed',
+      nativeSessionId: 'codex-new',
+    });
+    expect(reported).toEqual(['codex-reported', 'codex-reported', 'codex-new']);
+    expect(expired).toEqual(['codex-reported']);
+
+    const calls = readFileSync(capture, 'utf8')
+      .trimEnd()
+      .split('\n')
+      .map((line) =>
+        z.object({ args: z.array(z.string()), stdin: z.string() }).parse(JSON.parse(line)),
+      );
+    expect(
+      calls.map(({ args, stdin }) => ({
+        stdin,
+        command: args.slice(args.indexOf('exec'), args.indexOf('--ignore-user-config')),
+        operands: args.slice(-2),
+      })),
+    ).toEqual([
+      {
+        stdin: 'First call',
+        command: ['exec', '--image', first.path],
+        operands: [projectDir, '-'],
+      },
+      {
+        stdin: 'Second call',
+        command: ['exec', 'resume', '--image', next.path],
+        operands: ['codex-reported', '-'],
+      },
+      {
+        stdin: 'Expired call',
+        command: ['exec', 'resume', '--image', next.path],
+        operands: ['codex-reported', '-'],
+      },
+      {
+        stdin: 'Fresh retry',
+        command: ['exec', '--image', afterExpiry.path],
+        operands: [projectDir, '-'],
+      },
+    ]);
+  });
+
+  it('Codex image-read failure reaches the caller', async () => {
+    const image: Attachment = {
+      id: 'unreadable',
+      kind: 'image',
+      path: join(shimDir, 'unreadable screenshot.png'),
+      mimeType: 'image/png',
+      sizeBytes: 1,
+    };
+    writeFakeNodeCli(
+      shimDir,
+      'codex',
+      `const { readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+readFileSync(0, 'utf8');
+const index = args.indexOf('--image');
+const path = args[index + 1];
+if (index === -1 || path !== ${JSON.stringify(image.path)}) throw new Error('Expected the image path');
+try {
+  readFileSync(path);
+} catch {
+  console.error('Could not read image: ' + path);
+  process.exitCode = 2;
+}
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: '{"summary":"Image read."}' } }));
+console.log(${JSON.stringify(CODEX_TURN_COMPLETED)});`,
+    );
+    const planner = createCliPlanner(makeConfig({ planner: { kind: 'cli', tool: 'codex' } }));
+    const events: RunnerCallEvent[] = [];
+
+    await expect(
+      requestTyped({
+        prompt: 'Read the screenshot.',
+        call: planner.typedCall({
+          projectDir,
+          seat: 'planner',
+          callbacks: { onOutput: vi.fn(), onCallEvent: (event) => events.push(event) },
+          images: [image],
+        }),
+        schema: z.object({ summary: z.string() }),
+        jsonSchema: {
+          type: 'object',
+          properties: { summary: { type: 'string' } },
+          required: ['summary'],
+          additionalProperties: false,
+        },
+        schemaName: 'image_summary',
+      }),
+    ).rejects.toMatchObject({
+      kind: 'runner-call-failed',
+      data: {
+        error: {
+          code: 'non-zero-exit',
+          message: expect.stringContaining(`Could not read image: ${image.path}`),
+        },
+      },
+    });
+    expect(events).not.toContainEqual(expect.objectContaining({ type: 'call_completed' }));
   });
 
   // Codex 0.157.1 writes no rollout for an `--ephemeral` exec, and `exec resume` of that
