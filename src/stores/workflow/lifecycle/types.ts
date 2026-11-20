@@ -2,6 +2,7 @@ import type { BriefClockState } from '../../../core/brief-clock.js';
 import type { CrewSeatId } from '../../../core/crew/identity.js';
 import type { RunnerKind, Phase } from '../../../core/schemas/enums.js';
 import type { PlannerCall } from '../../../core/schemas/run-step.js';
+import type { EngineEventOf } from '../../../engine/events/types.js';
 
 type LifecycleStatus = 'idle' | 'running' | 'interrupted' | 'paused' | 'complete' | 'cancelled';
 
@@ -24,6 +25,7 @@ interface LifecycleBase {
   briefClock?: BriefClockState | null;
   /** The planner call the phase is on, when the engine named one: a phase can hold two. */
   plannerCall?: PlannerCall | null;
+  plannerTurn?: EngineEventOf<'planner_status'>['turn'];
   /**
    * Where the byline clock of that call starts: the moment it opened, or, for the first call since
    * the run started or resumed, that start — the preparation before it was the call's too.

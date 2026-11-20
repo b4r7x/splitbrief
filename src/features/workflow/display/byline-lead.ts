@@ -100,12 +100,15 @@ export function deriveBylineLead(input: BylineLeadInput): BylineLead {
     liveStatus !== null && liveStatus.stageStart > 0
       ? formatElapsedClock(now - liveStatus.stageStart - liveStatus.waitedMs)
       : '';
+  const waitingForResponse =
+    lifecycle.plannerTurn !== 'repair' &&
+    activeOperation?.apiRuntimeStatus?.phase === 'waiting-first-response';
   const liveLead: ConversationRowSegment[] =
     liveStatus === null
       ? []
       : [
           { text: `${frame} `, tone: stateTone('running') },
-          ...(activeOperation?.apiRuntimeStatus?.phase === 'waiting-first-response'
+          ...(waitingForResponse
             ? ([
                 { text: 'Waiting for response', tone: 'textDim' },
               ] satisfies ConversationRowSegment[])

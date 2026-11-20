@@ -13,6 +13,8 @@ export const PlannerEventSchemas = [
     duration: z.number().optional(),
     summary: z.string().optional(),
     call: PlannerCallSchema.optional(),
+    /** A done status with a turn settles that turn and leaves its plan call open. */
+    turn: z.enum(['open', 'answers', 'repair']).optional(),
   }),
   phaseEvent('planner_text').extend({
     text: z.string(),

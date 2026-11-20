@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
@@ -9,9 +10,13 @@ import { createJsonlSink } from '../../../src/engine/events/sinks/jsonl.js';
 import { createApiPlanner } from '../../../src/engine/planners/api.js';
 import { runPlanningPhase } from '../../../src/engine/orchestrator/planning/run.js';
 import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
+import { InputFooter } from '../../../src/features/workflow/components/input-footer.js';
+import { addEvent } from '../../../src/stores/workflow/actions/event.js';
+import { configStore } from '../../../src/stores/project/config.js';
 import { createCassetteReplayer, loadCassette } from '#testing/helpers/cassette/replayer.js';
 import { buildConversationRows } from '#testing/helpers/event-rows.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
+import { renderFeature } from '#testing/helpers/ink.js';
 import {
   makeBusRecorder,
   makeCallbacks,
@@ -34,12 +39,45 @@ it('shows a repaired plan passing its checks after one send-back, including afte
     await withTempDir('e2e-plan-send-back', async (projectDir) => {
       const sessionId = 'plan-send-back';
       const ref = { projectDir, sessionId };
+      configStore.__testReset({ config, projectDir });
       ensureSessionDir(projectDir, sessionId);
       writeFileSync(join(projectDir, 'README'), '# SPLITBRIEF\n\nA small fixture project.\n');
       const { bus, events: liveEvents } = makeBusRecorder();
       bus.subscribe(createJsonlSink(ref));
+      const dispatched = Promise.withResolvers<void>();
+      const streaming = Promise.withResolvers<void>();
+      const firstChunk = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      let repairing = false;
+      bus.subscribe((event) => {
+        addEvent(event);
+        if (event.type === 'planner_status' && event.turn === 'repair') repairing = true;
+        if (!repairing || event.type !== 'runner_call_runtime_status') return;
+        if (event.runtimeStatus.phase === 'waiting-first-response') dispatched.resolve();
+        if (event.runtimeStatus.phase === 'streaming') streaming.resolve();
+      });
+      const replayFetch = globalThis.fetch;
+      globalThis.fetch = async (...args) => {
+        const response = await replayFetch(...args);
+        if (!repairing) return response;
+        const body = await response.text();
+        const firstEventEnd = body.indexOf('\n\n') + 2;
+        const encoder = new TextEncoder();
+        return new Response(
+          new ReadableStream({
+            async start(controller) {
+              await firstChunk.promise;
+              controller.enqueue(encoder.encode(body.slice(0, firstEventEnd)));
+              await finish.promise;
+              controller.enqueue(encoder.encode(body.slice(firstEventEnd)));
+              controller.close();
+            },
+          }),
+          { status: response.status, headers: response.headers },
+        );
+      };
       const feature = 'fix typo in README';
-      const result = await runPlanningPhase({
+      const run = runPlanningPhase({
         wctx: {
           ...ref,
           config,
@@ -52,6 +90,24 @@ it('shows a repaired plan passing its checks after one send-back, including afte
         feature,
         planner: createApiPlanner(config),
       });
+      const footer = () => {
+        const ui = renderFeature(createElement(InputFooter, { width: 100 }));
+        const frame = ui.lastFrame();
+        ui.unmount();
+        return frame;
+      };
+      try {
+        await Promise.race([dispatched.promise, run]);
+        expect(footer()).toContain('Repairing the plan…');
+        firstChunk.resolve();
+        await Promise.race([streaming.promise, run]);
+        expect(footer()).toContain('Repairing the plan…');
+      } finally {
+        firstChunk.resolve();
+        finish.resolve();
+        await run;
+      }
+      const result = await run;
       replayer.assertReplayComplete();
       expect(
         result.disposition,

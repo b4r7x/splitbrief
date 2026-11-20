@@ -2705,6 +2705,21 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-plan-repairing',
+      title: 'Workflow · repairing the plan',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'plan-repairing',
+        title: 'Planner repairs the plan',
+        kind: 'planning',
+        marker: 'Repairing the plan…',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-plan-repaired',
       title: 'Workflow · revised plan passes its checks',
       surface: screenSurface('workflow'),

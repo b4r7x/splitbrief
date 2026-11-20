@@ -20,7 +20,11 @@ import {
   planRepairTurn,
 } from '../../spec/prompts/plan-session.js';
 import { withContinuationLoop, type ContinuationLoopBodyArgs } from '../continuation/loop.js';
-import { createBusTextHandler, publishRunnerCallEvent } from '../publish/runner.js';
+import {
+  createBusTextHandler,
+  publishPlannerStatus,
+  publishRunnerCallEvent,
+} from '../publish/runner.js';
 import { askPlannerSession } from '../planner-session.js';
 import { imagesFromMessages } from '../queue/prompt.js';
 import { transitionAndSave } from '../state-ops/transition.js';
@@ -185,7 +189,16 @@ export async function askTurn(
     onStateChange: (next) => {
       shared.state = next;
     },
-    body: (args) => callPlanner(input, shared, call, args),
+    body: async (args) => {
+      publishPlannerStatus(bus, shared.state, 'running', { call: 'plan', turn: turn.kind });
+      try {
+        return await callPlanner(input, shared, call, args);
+      } finally {
+        if (turn.kind === 'repair') {
+          publishPlannerStatus(bus, shared.state, 'done', { call: 'plan', turn: turn.kind });
+        }
+      }
+    },
   });
   // `onStateChange` already moved `shared.state` with the loop, and the call may have moved it since:
   // an expired thread resets the session it names, and an answer saves the handle it returned.

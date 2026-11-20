@@ -24,7 +24,7 @@ export function markLifecycleCancellationRequested(
 
 export function markLifecycleInterrupted(state: LifecycleState): LifecycleState {
   if (state.status !== 'running') return state;
-  return { ...state, status: 'interrupted', retry: null };
+  return { ...state, status: 'interrupted', retry: null, plannerTurn: undefined };
 }
 
 export function markLifecyclePaused(state: LifecycleState, ts: number): LifecycleState {
@@ -35,6 +35,7 @@ export function markLifecyclePaused(state: LifecycleState, ts: number): Lifecycl
     interruptParked: false,
     stall: null,
     retry: null,
+    plannerTurn: undefined,
     durationMs: state.durationMs ?? durationFromStart(state.startedAt, ts),
   };
 }

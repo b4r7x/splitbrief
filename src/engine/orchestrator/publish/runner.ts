@@ -68,6 +68,7 @@ export function publishPlannerStatus(
     tool?: string;
     model?: string;
     call?: PlannerCall;
+    turn?: EngineEventOf<'planner_status'>['turn'];
   },
 ): void {
   const tool = extra?.tool ?? state.plannerTool;
@@ -83,6 +84,7 @@ export function publishPlannerStatus(
     ...(tool !== undefined && { tool }),
     ...(model !== undefined && { model }),
     ...(extra?.call !== undefined && { call: extra.call }),
+    ...(extra?.turn !== undefined && { turn: extra.turn }),
   });
 }
 

@@ -10088,6 +10088,23 @@ const projections = [
   { ...planCardProjection, scenarioId: scenarioId('workflow-plan-card-over-approve') },
   planCardConfirmWordsProjection,
   {
+    ...planningProjection,
+    scenarioId: scenarioId('workflow-plan-repairing'),
+    events: [
+      ...planningProjection.events,
+      {
+        type: 'planner_status',
+        ts: FIXED_TS + 100,
+        phase: 'planning',
+        status: 'running',
+        tool: 'claude-code',
+        model: BASE_PLANNER.model,
+        call: 'plan',
+        turn: 'repair',
+      },
+    ],
+  },
+  {
     ...planCompiledProjection,
     scenarioId: scenarioId('workflow-plan-repaired'),
     events: [

@@ -72,6 +72,7 @@ export function deriveLiveStatus(input: {
   /** The run pass has REVIEW None: its final-review phase is the recheck of the merged result. */
   reviewNone: boolean;
   plannerCall: PlannerCall | null;
+  plannerTurn?: LifecycleState['plannerTurn'];
   plannerCallStartedTs: number | null;
   suiteStage: RunningSuiteStage | null;
   activeOperation?: ActiveOperation | null;
@@ -124,7 +125,12 @@ export function deriveLiveStatus(input: {
         ? [{ text: activeVerb('escalating', null, input.plannerCall), tone: CREW_SEAT_ROLES.plan }]
         : input.phase === 'escalating'
           ? [{ text: WAITING_FOR_CONSULT, tone: 'textDim' as const }]
-          : [{ text: activeVerb(input.phase, null, input.plannerCall), tone: stageTone }];
+          : [
+              {
+                text: activeVerb(input.phase, null, input.plannerCall, input.plannerTurn),
+                tone: stageTone,
+              },
+            ];
   if (activeStage.stage === 'build' && input.briefClock !== null) {
     return {
       parts,

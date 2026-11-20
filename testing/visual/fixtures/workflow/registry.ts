@@ -1781,6 +1781,11 @@ const checkpointPredicates = [
     },
   ],
   [
+    checkpointId('plan-repairing'),
+    (context) =>
+      includesAll()(context) && excludesAll('The revised plan passes its checks.')(context),
+  ],
+  [
     checkpointId('plan-repaired'),
     (context) => includesAll()(context) && excludesAll('Warning', 'The plan failed')(context),
   ],

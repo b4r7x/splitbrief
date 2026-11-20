@@ -1,6 +1,7 @@
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { PlannerCall } from '../../../core/schemas/run-step.js';
 import { SOFT_SEP } from '../../../core/separators.js';
+import type { LifecycleState } from '../../../stores/workflow/lifecycle/types.js';
 import type {
   ActiveOperation,
   RunningSuiteStage,
@@ -38,12 +39,12 @@ const NONE_RECHECK_ACTIVITY: ReviewActivityParts = {
   suffix: [{ text: 'Checking the merged result', tone: 'textDim' }],
 };
 
-// The plan stage is one planning session. Only an older run's briefs call has its own verb.
 // A gate that rewrites its document after a change request uses that call's verb outside the gate.
 export function activeVerb(
   phase: Phase,
   reviewerLabel: string | null,
   plannerCall: PlannerCall | null,
+  plannerTurn?: LifecycleState['plannerTurn'],
 ): string {
   switch (phase) {
     case 'researching':
@@ -59,12 +60,15 @@ export function activeVerb(
       return 'Checking constitution…';
     case 'planning':
       if (plannerCall === 'tasks') return 'Compiling briefs…';
+      if (plannerCall === 'plan' && plannerTurn === 'repair') return 'Repairing the plan…';
       return 'Planning…';
     case 'reviewing-plan':
-      if (plannerCall !== null) return activeVerb('planning', reviewerLabel, plannerCall);
+      if (plannerCall !== null)
+        return activeVerb('planning', reviewerLabel, plannerCall, plannerTurn);
       return 'Reviewing plan…';
     case 'reviewing-briefs':
-      if (plannerCall !== null) return activeVerb('planning', reviewerLabel, plannerCall);
+      if (plannerCall !== null)
+        return activeVerb('planning', reviewerLabel, plannerCall, plannerTurn);
       return 'Reviewing briefs…';
     case 'analyzing':
       return 'Analyzing…';

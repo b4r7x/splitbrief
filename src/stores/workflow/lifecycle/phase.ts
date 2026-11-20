@@ -78,23 +78,28 @@ function updateRunClocks(state: LifecycleState, event: EngineEvent): LifecycleSt
   return { ...state, lastRunnerEventTs, briefClock };
 }
 
-// The status event is the whole truth about the call: a running status names the call it opens,
-// and one that names none — a gate, a side call, a done — means no document call is running.
 function updatePlannerCall(state: LifecycleState, event: EngineEvent): LifecycleState {
   if (event.type !== 'planner_status') return state;
+  if (event.status === 'done' && event.turn !== undefined) {
+    return state.plannerTurn === event.turn ? { ...state, plannerTurn: undefined } : state;
+  }
   const plannerCall = event.status === 'running' ? (event.call ?? null) : null;
-  if (plannerCall === (state.plannerCall ?? null)) return state;
-  if (plannerCall === null) return { ...state, plannerCall };
+  const plannerTurn = plannerCall === 'plan' ? event.turn : undefined;
+  if (plannerCall === (state.plannerCall ?? null)) {
+    return plannerTurn === state.plannerTurn ? state : { ...state, plannerTurn };
+  }
+  if (plannerCall === null) return { ...state, plannerCall, plannerTurn };
   if ((state.plannerCallStartedTs ?? null) === null) {
     return {
       ...state,
       plannerCall,
+      plannerTurn,
       plannerCallStartedTs: state.resumedAt ?? state.startedAt ?? event.ts,
     };
   }
   // A call that follows another starts the byline clock again, and the waits the stage spent
   // before it go with the call they were spent in.
-  return { ...state, plannerCall, plannerCallStartedTs: event.ts, waitedMs: {} };
+  return { ...state, plannerCall, plannerTurn, plannerCallStartedTs: event.ts, waitedMs: {} };
 }
 
 /** `phaseChanged` is the run view's own fold of the same event: the view owns the phase. */
@@ -144,6 +149,10 @@ function updatePhaseOnly(
       ts: event.ts,
       reason: event.reason ?? 'workflow_cancelled',
     });
+  }
+
+  if (event.type === 'recovery_prompted' && state.plannerTurn !== undefined) {
+    return { ...applyPhaseChange(state, phaseChanged, event.ts), plannerTurn: undefined };
   }
 
   // Attach clients have no keypress path of their own — the bus event is their only interrupt
@@ -236,7 +245,7 @@ function applyPhaseChange(
     });
   }
   if (state.status === 'running' || state.status === 'interrupted' || state.status === 'paused') {
-    return { ...state, stall: null, retry: null };
+    return { ...state, stall: null, retry: null, plannerTurn: undefined };
   }
   return state;
 }

@@ -281,6 +281,78 @@ describe('InputFooter', () => {
     terminalSizeStore.reset();
   });
 
+  it('keeps the repair label through API dispatch and streaming, until the run stops', () => {
+    terminalSizeStore.__testReset({ cols: 120, rows: 24, isSmall: false });
+    runViewStore.__testReset();
+    let now = 1_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    onTestFinished(() => {
+      clock.mockRestore();
+      terminalSizeStore.reset();
+    });
+    const started = makeRunnerCallStarted({
+      phase: 'planning',
+      role: 'planner',
+      backendKind: 'api',
+    });
+    const runtime = (phase: 'waiting-first-response' | 'streaming') =>
+      addEvent({
+        ...started,
+        type: 'runner_call_runtime_status',
+        runtimeStatus: { phase, loadState: 'unknown' },
+      });
+    const footer = () => {
+      const ui = renderFeature(<InputFooter />);
+      const row = stripAnsiStyles(ui.lastFrame() ?? '');
+      ui.unmount();
+      return row;
+    };
+    const turn = (kind: 'open' | 'answers' | 'repair') =>
+      addEvent(makePlannerStatus({ phase: 'planning', call: 'plan', turn: kind }));
+
+    turn('open');
+    addEvent(started);
+    runtime('waiting-first-response');
+    expect(footer()).toContain('Waiting for response');
+    // A fresh physical dispatch within the open turn can be a typed-output retry.
+    addEvent(makeRunnerCallStarted({ ...started, callId: 'typed-output-retry' }));
+    addEvent({
+      ...started,
+      callId: 'typed-output-retry',
+      type: 'runner_call_runtime_status',
+      runtimeStatus: { phase: 'waiting-first-response', loadState: 'unknown' },
+    });
+    expect(footer()).toContain('Waiting for response');
+
+    operationsStore.__testReset();
+    turn('repair');
+    expect(footer()).toContain('Repairing the plan…');
+    addEvent(started);
+    runtime('waiting-first-response');
+    expect(footer()).toContain('Repairing the plan…');
+    expect(footer()).not.toContain('Waiting for response');
+    runtime('streaming');
+    expect(footer()).toContain('Repairing the plan…');
+    turn('answers');
+    runtime('waiting-first-response');
+    expect(footer()).toContain('Waiting for response');
+
+    markWorkflowPaused(11_000);
+    expect(footer()).not.toContain('Repairing the plan…');
+    markWorkflowResumed(51_000);
+    now = 61_000;
+    turn('repair');
+    expect(footer()).toContain('Repairing the plan… 0:10');
+    addEvent({
+      type: 'workflow_cancelled',
+      phase: 'planning',
+      ts: Date.now(),
+      reason: 'user_cancelled',
+    });
+    expect(footer()).toContain('Stopped by you');
+    expect(footer()).not.toMatch(/Repairing the plan|Waiting for response/);
+  });
+
   it('leads with the animated live status instead of the stage marker while running', () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 24, isSmall: false });
     runViewStore.__testReset({ phase: 'researching' });

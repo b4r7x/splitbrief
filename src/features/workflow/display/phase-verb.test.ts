@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PHASES } from '../../../core/schemas/enums.js';
 import { taskId } from '../../../core/schemas/task.js';
+import { EngineEventSchema } from '../../../engine/events/schema.js';
 import { addEvent } from '../../../stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
+import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import { operationsStore } from '../../../stores/workflow/operations/state.js';
 import { makeRunnerCallStarted } from '#testing/helpers/events/runner-call.js';
 import {
@@ -164,9 +166,40 @@ describe('activeVerb', () => {
     }
   });
 
-  it('says one verb for the planning session and names an old chain briefs call', () => {
-    expect(activeVerb('planning', null, 'plan')).toBe('Planning…');
-    expect(activeVerb('planning', null, 'tasks')).toBe('Compiling briefs…');
+  it.each([
+    {
+      name: 'ordinary',
+      next: { status: 'running', call: 'plan', turn: 'open' },
+      verb: 'Planning…',
+    },
+    { name: 'repair', next: null, verb: 'Repairing the plan…' },
+    { name: 'old log', next: { status: 'running', call: 'plan' }, verb: 'Planning…' },
+    { name: 'legacy tasks', next: { status: 'running', call: 'tasks' }, verb: 'Compiling briefs…' },
+    { name: 'settled', next: { status: 'done', call: 'plan' }, verb: 'Planning…' },
+  ] as const)('shows $name plan activity', ({ next, verb }) => {
+    resetWorkflow();
+    const repair = {
+      type: 'planner_status',
+      ts: 1,
+      phase: 'planning',
+      status: 'running',
+      call: 'plan',
+      turn: 'repair',
+    } as const;
+    try {
+      addEvent(repair);
+      if (next !== null)
+        addEvent(
+          EngineEventSchema.parse({ type: 'planner_status', ts: 2, phase: 'planning', ...next }),
+        );
+      const { plannerCall, plannerTurn } = lifecycleStore.get();
+      expect(activeVerb('planning', null, plannerCall ?? null, plannerTurn)).toBe(verb);
+      expect(plannerTurn ?? null).toBe(
+        next === null ? 'repair' : 'turn' in next ? next.turn : null,
+      );
+    } finally {
+      resetWorkflow();
+    }
   });
 
   it('says only that it is planning until the engine names the call', () => {

@@ -102,6 +102,7 @@ export function InputFooter({
           reviewerLabel: reviewerSeat === '' ? null : reviewerSeat,
           reviewNone: runView.reviewNone,
           plannerCall: lifecycle.plannerCall ?? null,
+          plannerTurn: lifecycle.plannerTurn,
           plannerCallStartedTs: lifecycle.plannerCallStartedTs ?? null,
           suiteStage: selectRunningSuite(operations),
           activeOperation: operations.active,

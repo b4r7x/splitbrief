@@ -1,8 +1,8 @@
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import { sessionConversation } from '../../../core/state/planning-conversation.js';
 import { resumeStep } from '../../../core/sessions/run/status.js';
-import { publishPlannerStatus } from '../publish/runner.js';
 import { publishInfo } from '../publish/notice.js';
+import { publishPlannerStatus } from '../publish/runner.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import { handlePlanningFailure } from './failure.js';
 import { runPlanSession } from './plan-session.js';
@@ -76,8 +76,6 @@ export async function runPlanningSession(
         shared.state.phase === 'idle' ? { type: 'START' } : { type: 'BEGIN_PLANNING' },
       );
     }
-    publishPlannerStatus(bus, shared.state, 'running', { call: 'plan' });
-
     const turnText = await planTurnText({
       wctx,
       planner,
@@ -101,6 +99,8 @@ export async function runPlanningSession(
       ask: (turn) => askTurn(input, shared, turn),
       answer: (questions, round) => answerRound(input, shared, questions, round),
       check: (plan) => checkFullPlan(wctx, plan),
+    }).finally(() => {
+      publishPlannerStatus(bus, shared.state, 'done', { call: 'plan' });
     });
     if (outcome.kind === 'plan' && outcome.checksRepaired) {
       publishInfo({
