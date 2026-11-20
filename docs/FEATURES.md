@@ -288,7 +288,7 @@ A run from an older release keeps the files it wrote (`research.md`, `spec.md`, 
 
 **What it does.** The one approval before the build. The card shows `plan.md` and four rows: **Approve plan and start the build** (`y`), **Request changes** (`c`), **Edit plan.json** (`e`), **End run** (`q`). A correction goes to the planning session, which answers with a new plan; the card shows again. Approving the card confirms the plan's protected operations in advance (`plan.md` lists them as, for example, `- T002: write package.json` under `## Protected operations`), so that write does not ask again during the build; a line above the rows names them (`Approving also confirms: write package.json`) whatever part of `plan.md` is in view. The line names each operation once, even when two checks run one command. On a terminal too short for that list and a row of the plan, the line counts them instead (`Approving also confirms 2 protected operations`). Approving never overrides a failed check.
 
-**How to use.** On by default. `workflow.approve: none` skips the card; a headless run approves it unattended, which confirms nothing in advance. See [APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#the-plan-card).
+**How to use.** On by default. `workflow.approve: none` skips the card. A headless run approves it unattended and confirms listed protected writes only with `--allow-protected-writes`. See [APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#the-plan-card).
 
 ### Editing plan.json
 
@@ -375,7 +375,7 @@ Older files can name retired actions; `RETIRED_RECOVERY_ACTIONS` reads `revise-s
 
 **What it does.** A write to a protected path asks before it reaches the project, and no other write does. The protected paths are dependency manifests and lockfiles (`package_change`), CI configuration and env and key files (`sensitive_change`), and `.git` and `.splitbrief` (`destructive`). A brief's files are suggestions: an unplanned ordinary file is recorded as touched, not suggested, and does not ask. A confirmation holds for that path for the rest of the run, and approving a plan card that lists the write confirms it in advance. `--yolo` is removed. The retired `approval.enabled` key loads with one notice and is ignored. There are no sticky grants, no `.splitbrief/approvals.json`, no `/approval` command, no `splitbrief approval` command, and no tier overrides (`approval.tiers` loads with one notice and is ignored). There is no check for shell commands or network access; SPLITBRIEF does not sandbox either.
 
-**How to use.** Nothing to configure. Answer the prompt with Confirm (and an optional reason) or deny it; a denial discards only the denied file. A headless run has no reply channel, so a protected write fails closed with `APPROVAL_REQUIRED`.
+**How to use.** Nothing to configure. Answer the prompt with Confirm (and an optional reason) or deny it; a denial discards only the denied file. Use `--allow-protected-writes` to confirm the exact protected writes listed on a plan when a headless run approves it. An unconfirmed protected write fails with `APPROVAL_REQUIRED`.
 
 **Events.** `approval_prompted`, `approval_granted`, `approval_rejected`. Confirmations and rejections are also written to the evidence ledger with a reason string.
 
@@ -741,7 +741,7 @@ hooks:
 
 ### `splitbrief start --json`
 
-**What it does.** Skips Ink, emits a readiness report first, replaces the TUI sink with NDJSON-on-stdout, and stubs workflow host callbacks: the plan card is approved unattended (it confirms no protected operation in advance). The run answers planning rounds with their defaults and emits the chosen pairs in `user_message`. A saved round that needs your reply emits `input_required` and exits non-zero. Recovery exits non-zero. A write to a protected path fails closed with `APPROVAL_REQUIRED`. The normal `session.jsonl` log is still written for the run.
+**What it does.** Skips Ink, emits a readiness report first, replaces the TUI sink with NDJSON-on-stdout, and stubs workflow host callbacks: the plan card is approved unattended. The run answers planning rounds with their defaults and emits the chosen pairs in `user_message`. A saved round that needs your reply emits `input_required` and exits non-zero. Recovery exits non-zero. An unconfirmed protected write fails with `APPROVAL_REQUIRED`. The normal `session.jsonl` log is still written for the run.
 
 **How to use.**
 
@@ -753,7 +753,7 @@ splitbrief start --json --allow-hooks "add lint rule for empty catch" > events.n
 
 **Behavior differences.**
 
-- A protected write fails fast. Set `workflow.approve: none` to skip the plan card instead of approving it.
+- Pass `--allow-protected-writes` to confirm listed protected writes at plan approval. Set `workflow.approve: none` to skip the card and issue no confirmations.
 - All other behavior matches an interactive run.
 
 The first line is `{ type: "readiness_report", report: ... }`. After that, `createStdoutJsonSink` emits one JSON record per line; each engine event arrives as `{ type: "event", data: ... }`.

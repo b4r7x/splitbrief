@@ -195,7 +195,7 @@ On validation failure:
 User-facing pauses where the workflow waits for explicit input.
 
 - **Plan card** — after the plan passes its checks, before `implementing`. Active with `workflow.approve: plan` (the default); `approve: none` skips it. Rows: approve (also confirms the protected writes the plan lists), request changes (the planning session revises the plan, then the card opens again), edit `plan.json` (re-validated; an invalid edit is not applied), end run (`CLOSE_RUN`).
-- **Protected-path confirmation** — during the build, a write to a protected path asks once per path per run, unless the approved plan listed it.
+- **Protected-path confirmation** — during the build, a write to a protected path asks once per path per run, unless the run already has a confirmation for that exact write.
 
 Implementation: `runPlanApproval` via `callbacks.onApprovalNeeded`.
 
@@ -284,7 +284,7 @@ Gating callbacks (`onApprovalNeeded`, `onPlannerReply`, `onContinuationNeeded`, 
 
 ## Headless mode
 
-`splitbrief start --json "feature"` runs the workflow without the Ink TUI. Workflow host callbacks are stubbed: the plan card is approved unattended (it confirms none of the plan's protected writes), planning questions take their defaults, and continuations answer empty. A write to a protected path is denied with `APPROVAL_REQUIRED`; no other write asks. Events stream as NDJSON on stdout via the stdout JSON sink (`createStdoutJsonSink`) — one JSON record per line, parseable by `jq` or any NDJSON consumer. An engine event arrives as `{ "type": "event", "data": <event> }`; other record types (`input_required`, `ready_to_apply`, `warning`, `error` and more) report the run's outcome (`HeadlessJsonRecordSchema`). The headless driver calls `runWorkflow({ headless: true })`. Intended for CI, logging pipelines, and programmatic integration. See [MIGRATION.md §Headless mode](./MIGRATION.md).
+`splitbrief start --json "feature"` runs the workflow without the Ink TUI. Workflow host callbacks are stubbed: the plan card is approved unattended, planning questions take their defaults, and continuations answer empty. With `--allow-protected-writes`, plan approval confirms the exact protected writes the plan lists. An unconfirmed protected write fails with `APPROVAL_REQUIRED`. Events stream as NDJSON on stdout via the stdout JSON sink (`createStdoutJsonSink`) — one JSON record per line, parseable by `jq` or any NDJSON consumer. An engine event arrives as `{ "type": "event", "data": <event> }`; other record types (`input_required`, `ready_to_apply`, `warning`, `error` and more) report the run's outcome (`HeadlessJsonRecordSchema`). The headless driver calls `runWorkflow({ headless: true })`. Intended for CI, logging pipelines, and programmatic integration. See [MIGRATION.md §Headless mode](./MIGRATION.md).
 
 ## Hooks (workflow)
 

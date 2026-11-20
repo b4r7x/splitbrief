@@ -41,6 +41,7 @@ export interface WorkflowOpts {
   allowHooks?: boolean;
   allowRepoRunners?: boolean;
   allowUnverifiedAuth?: boolean;
+  allowProtectedWrites?: boolean;
   json?: boolean;
   plain?: boolean;
   skills?: string[];

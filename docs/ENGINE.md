@@ -215,7 +215,7 @@ Two separate communication mechanisms serve different purposes.
 - `onTieredApproval(request)` — a declared implementer write to a protected path needs confirmation
 - `onComplete(summary)` — workflow finished
 
-In **interactive mode**, the TUI fulfills callbacks by switching input mode (e.g., showing an approval prompt) and resolving the promise when the user acts. In **headless mode**, the plan card is approved unattended (it confirms none of the plan's protected writes). The planning reply callback takes the defaults for eligible rounds. A saved round that needs a reply exits non-zero and emits `input_required` in JSON mode. Recovery exits non-zero, and a protected write is denied with `APPROVAL_REQUIRED`.
+In **interactive mode**, the TUI fulfills callbacks by switching input mode (e.g., showing an approval prompt) and resolving the promise when the user acts. In **headless mode**, the plan card is approved unattended. With `--allow-protected-writes`, `runPlanApproval` records confirmations for the exact protected writes on that plan. The planning reply callback takes the defaults for eligible rounds. A saved round that needs a reply exits non-zero and emits `input_required` in JSON mode. Recovery exits non-zero. An unconfirmed protected write is denied with `APPROVAL_REQUIRED`.
 
 The split exists because events and callbacks solve different problems. Events push state outward (anyone can listen). Callbacks pull decisions inward (the workflow needs an answer before it can proceed). Merging them would mean either every event blocks until consumed, or every callback becomes lossy.
 

@@ -171,6 +171,11 @@ export function addWorkflowOptions(cmd: Command): Command {
       'Allow headless start when compatible CLI authentication is unverified',
       false,
     )
+    .option(
+      '--allow-protected-writes',
+      'Confirm listed protected writes when a headless run approves its plan',
+      false,
+    )
     .option('--json', 'Headless mode: emit public NDJSON records to stdout, skip TUI render', false)
     .option(
       '--plain',

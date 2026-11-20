@@ -21,13 +21,14 @@ export type TieredApprovalResponse =
   | { decision: 'confirm'; phrase: string; reason: string };
 
 export type ApprovalReviewResult =
-  | {
+  | ({
       approved: true;
       action?: undefined;
       comment?: undefined;
-      /** Nobody looked at what was approved (headless); it confirms no protected operation. */
-      unattended?: true | undefined;
-    }
+    } & (
+      | { unattended?: undefined; allowProtectedWrites?: undefined }
+      | { unattended: true; allowProtectedWrites?: true | undefined }
+    ))
   | { approved: false; action: 'edit'; comment?: string | undefined }
   | {
       approved: false;

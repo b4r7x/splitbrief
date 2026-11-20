@@ -54,6 +54,7 @@ export interface RunHeadlessOptions {
   onSeatDown?: SeatDownPolicy | undefined;
   /** `--allow-unverified-auth`: admit a swapped-in seat on unverified auth as the first run did. */
   allowUnverifiedAuth?: boolean | undefined;
+  allowProtectedWrites?: boolean | undefined;
   _planner?: Planner | undefined;
   _implementer?: Implementer | undefined;
   /** Tests: the preparation the seat swap drives, so no real engine is needed. */
@@ -119,7 +120,12 @@ async function runPass(
     _implementer: options._implementer,
     savedState: run.savedState,
     callbacks: {
-      onApprovalNeeded: async (_type, _input) => ({ approved: true, unattended: true }),
+      onApprovalNeeded: async (type) => ({
+        approved: true,
+        unattended: true,
+        ...(type === 'plan' &&
+          options.allowProtectedWrites === true && { allowProtectedWrites: true }),
+      }),
       onPlannerReply: async (conversation) =>
         canAnswerPlanningRoundWithDefaults(conversation) ? plainUserMessage('') : undefined,
       onComplete: () => undefined,

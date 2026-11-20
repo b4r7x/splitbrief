@@ -1053,9 +1053,9 @@ Check the terminal that started the run. If it is stuck, stop the original proce
 
 **Fix:**
 1. If the session is resumable, continue it with an interactive TUI: `splitbrief continue <session-id>`.
-2. For a write you expect, let the plan list it as a protected operation and approve the plan card interactively. The approval confirms the write for the whole run, so you can stop the run and `continue` it headlessly without a prompt. An unattended approval confirms nothing.
+2. For a write you expect, let the plan list it as a protected operation and approve the plan card interactively. The approval confirms the write for the whole run, so you can stop the run and `continue` it headlessly without a prompt. In a headless run, pass `--allow-protected-writes` to confirm the writes the plan lists when the run approves its plan.
 
-**Prevention:** Run work that changes manifests, lockfiles or CI configuration interactively.
+**Prevention:** Let the plan list writes to manifests, lockfiles or CI configuration, and pass `--allow-protected-writes` in CI.
 
 **See also:** [docs/CONFIGURATION.md](./CONFIGURATION.md) §approval, [docs/WORKFLOW.md](./WORKFLOW.md).
 

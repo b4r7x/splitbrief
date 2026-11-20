@@ -22,7 +22,7 @@ graph TD
     JSON -->|no| Interactive["setupWorkflow() → initStoresForTuiMount() → renderApp()"]
 ```
 
-**`--json`** runs the workflow headless via `runHeadless()`. Events stream as NDJSON to stdout. The plan card is approved unattended, and an unattended approval confirms none of the plan's protected writes. A write to a protected path (dependency manifests and lockfiles, `.git`, `.splitbrief`, CI configuration, env and key files) always asks, and no other write does, so a headless run denies a protected write with `APPROVAL_REQUIRED`. **`--plain`** is the same headless run with the text rendering of that stream (`phase:`, `task <id>:`, `review:`, `done:`); the two cannot share stdout, so passing both exits `2`.
+**`--json`** runs the workflow headless via `runHeadless()`. Events stream as NDJSON to stdout. The plan card is approved unattended. With `--allow-protected-writes`, plan approval saves a confirmation for each exact protected write the plan lists. An unconfirmed write to a protected path, such as a dependency manifest, CI configuration or env file, fails with `APPROVAL_REQUIRED`. **`--plain`** is the same headless run with the text rendering of that stream (`phase:`, `task <id>:`, `review:`, `done:`); the two cannot share stdout, so passing both exits `2`.
 
 **Interactive** (the default) is the path most users take. It calls `setupWorkflow()` to resolve the project directory, check for a git repo, and create a default config if none exists. If no config exists and no CLI overrides were provided, it returns `needsSetup: true` and the router opens the setup screen instead of the workflow.
 

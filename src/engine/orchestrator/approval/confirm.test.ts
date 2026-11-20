@@ -10,6 +10,27 @@ function makePlan(checks: Plan['checks']): Plan {
 }
 
 describe('planConfirmations', () => {
+  it('the headless plan grant contains each listed protected write once', () => {
+    const paths = ['package.json', 'package-lock.json', '.github/workflows/ci.yml', '.env.local'];
+    const first = makeTask({
+      protectedOperations: paths.map((path) => ({ path, operation: 'write' })),
+    });
+    const second = makeTask({
+      id: 'T002',
+      protectedOperations: [{ path: 'package.json', operation: 'write' }],
+    });
+    const plan = makePlan([{ id: 'K1', kind: 'cmd', value: 'npm run lint' }]);
+
+    expect(planConfirmations([first, second], projectDir, plan, 'protected-writes')).toEqual(
+      [
+        { actionClass: 'package_change', actionDescription: 'write package.json' },
+        { actionClass: 'package_change', actionDescription: 'write package-lock.json' },
+        { actionClass: 'sensitive_change', actionDescription: 'write .github/workflows/ci.yml' },
+        { actionClass: 'sensitive_change', actionDescription: 'write .env.local' },
+      ].map((receipt) => ({ ...receipt, tier: 'confirm', reason: 'listed on the approved plan' })),
+    );
+  });
+
   it('lists a run-level npm run check from plan.checks', () => {
     const plan = makePlan([{ id: 'R1', kind: 'cmd', value: 'npm run typecheck' }]);
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { Command } from 'commander';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
@@ -58,6 +59,13 @@ import { cliDetectionsFor, rememberDetectedTools } from '#testing/helpers/factor
 import { makeAttemptBrief } from '#testing/helpers/factories/attempt-brief.js';
 import { writeCursorRefusalShim } from '#testing/helpers/cursor-refusal.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { createTestGitRepo } from '#testing/helpers/git.js';
+import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
+import { makeBaseConfig } from '#testing/helpers/factories/implementer-base.js';
+import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
+import { evidenceLedgerPath, readEvidenceLedger } from '../../core/evidence/ledger-storage.js';
+import { createImplementerBase } from '../../engine/implementers/pipeline/run.js';
+import { defaultStartDeps, registerStartCommand } from '../commands/start/register.js';
 
 // The two terminal guards read state and session after the run; skipping the run
 // itself is what makes them reachable without driving a whole workflow.
@@ -2446,5 +2454,203 @@ describe('runHeadless — the seat-down policy and the record', () => {
 
     expect(error).toMatchObject({ exitCode: 2 });
     expect(error.message).toContain('fallback');
+  });
+});
+
+const MANIFEST = 'package.json';
+const LOCKFILE = 'package-lock.json';
+const BEFORE_WRITE = '{"version":"1.0.0"}';
+const AFTER_WRITE = '{"version":"1.0.1"}';
+const MANIFEST_RECEIPT = {
+  tier: 'confirm',
+  actionClass: 'package_change',
+  actionDescription: 'write package.json',
+};
+
+describe('headless protected writes', () => {
+  afterEach(async () => {
+    await settleTrackedWorkflows();
+    for (const dir of dirs) cleanupTempDir(dir);
+    dirs = [];
+  });
+
+  async function startWithWrite({
+    workspace = 'checkout',
+    mode = '--json',
+    writer = 'direct',
+    optIn = true,
+    file = MANIFEST,
+    approve = 'plan',
+    failLedger = false,
+  }: {
+    workspace?: 'checkout' | 'staged-copy';
+    mode?: '--json' | '--plain';
+    writer?: 'direct' | 'extracted';
+    optIn?: boolean;
+    file?: string;
+    approve?: 'plan' | 'none';
+    failLedger?: boolean;
+  } = {}) {
+    const projectDir = createTempDir('headless-protected-write');
+    dirs.push(projectDir);
+    const sessionId = 'protected-write';
+    const ref = { projectDir, sessionId };
+    const feature = 'Update the package version';
+    createTestGitRepo(projectDir, { [MANIFEST]: BEFORE_WRITE, [LOCKFILE]: BEFORE_WRITE });
+    writeConfig(
+      projectDir,
+      makeConfig({
+        reviewer: 'none',
+        workflow: { approve, isolation: workspace === 'checkout' ? 'none' : workspace },
+        validation: { endChecks: false, testCommand: 'true' },
+      }),
+    );
+    const proposal = makePlanProposal({
+      tasks: [
+        makeTaskSpec({
+          suggestedFiles: [MANIFEST],
+          protectedOperations: [{ operation: 'write', path: MANIFEST }],
+          checks: [{ id: 'K1', kind: 'cmd', value: 'node --version' }],
+        }),
+      ],
+    });
+    ensureSessionDir(projectDir, sessionId);
+    if (failLedger) symlinkSync(join(projectDir, 'missing-ledger'), evidenceLedgerPath(ref));
+    const planner = makePlanner({ typedCall: typedCallAnswering(() => proposal) });
+    const direct = vi.fn<Implementer['implement']>(async ({ projectDir: buildDir }) => {
+      writeFileSync(join(buildDir, file), AFTER_WRITE);
+      return { success: true, output: 'wrote the version' };
+    });
+    const extract = vi.fn(async () =>
+      makeRunnerCallResult({
+        status: 'completed',
+        text: `\`\`\`json\n${AFTER_WRITE}\n\`\`\``,
+      }),
+    );
+    const implementer =
+      writer === 'direct'
+        ? makeImplementer({ implement: direct })
+        : createImplementerBase(makeBaseConfig({ invoke: extract }));
+    const program = new Command().exitOverride();
+    registerStartCommand(program, {
+      ...defaultStartDeps,
+      prepareExecution: async () => ({
+        kind: 'prepared',
+        execution: preparedHeadlessExecution({ ...ref, feature }),
+      }),
+      runHeadless: (options) =>
+        runHeadless({ ...options, _planner: planner, _implementer: implementer }),
+    });
+    const chunks: string[] = [];
+    const capture = (chunk: unknown) => {
+      chunks.push(String(chunk));
+      return true;
+    };
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(capture);
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(capture);
+    let rejection: unknown;
+    try {
+      await program.parseAsync(
+        [
+          'start',
+          feature,
+          '--project',
+          projectDir,
+          mode,
+          ...(optIn ? ['--allow-protected-writes'] : []),
+        ],
+        { from: 'user' },
+      );
+    } catch (err) {
+      rejection = err;
+    } finally {
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+    return {
+      ref,
+      rejection,
+      state: loadState(ref),
+      evidence: readEvidenceLedger(ref),
+      output: chunks.join(''),
+      writes: writer === 'direct' ? direct.mock.calls.length : extract.mock.calls.length,
+    };
+  }
+
+  it.each([
+    { workspace: 'checkout', mode: '--plain', writer: 'direct' },
+    { workspace: 'checkout', mode: '--json', writer: 'extracted' },
+    { workspace: 'staged-copy', mode: '--plain', writer: 'extracted' },
+    { workspace: 'staged-copy', mode: '--json', writer: 'direct' },
+  ] as const)('listed write with opt-in succeeds in $workspace under $mode', async (testCase) => {
+    const { ref, state, evidence, rejection, output, writes } = await startWithWrite(testCase);
+
+    expect(rejection).toBeUndefined();
+    expect(writes).toBe(1);
+    expect(evidence?.approvals).toEqual([expect.objectContaining(MANIFEST_RECEIPT)]);
+    expect(state).toMatchObject({ phase: 'complete', workspace: { kind: testCase.workspace } });
+    const buildDir = state?.workspace?.path ?? ref.projectDir;
+    expect(readFileSync(join(buildDir, MANIFEST), 'utf8')).toBe(AFTER_WRITE);
+    if (testCase.workspace === 'staged-copy') {
+      expect(readFileSync(join(ref.projectDir, MANIFEST), 'utf8')).toBe(BEFORE_WRITE);
+      expect(output).toContain(
+        testCase.mode === '--json' ? '"type":"ready_to_apply"' : 'is ready to apply',
+      );
+    } else {
+      expect(output).toContain(
+        testCase.mode === '--json' ? '"type":"task_completed"' : 'done: 1 tasks',
+      );
+    }
+  });
+
+  for (const { name, options, grants } of [
+    {
+      name: 'a sibling path remains denied with opt-in',
+      options: { file: LOCKFILE },
+      grants: [expect.objectContaining(MANIFEST_RECEIPT)],
+    },
+    {
+      name: 'the default still denies a listed write',
+      options: { file: MANIFEST, optIn: false },
+      grants: [],
+    },
+    {
+      name: 'skipping the card issues no grants',
+      options: { file: MANIFEST, approve: 'none' },
+      grants: [],
+    },
+  ] as const) {
+    it(name, async () => {
+      const { ref, state, evidence, rejection, writes } = await startWithWrite(options);
+
+      expect(rejection).toMatchObject({
+        exitCode: 1,
+        message: expect.stringContaining('approval-denied'),
+      });
+      expect(writes).toBe(1);
+      expect(state?.pendingRecovery).toMatchObject({
+        files: [options.file],
+        facts: { denialReason: 'APPROVAL_REQUIRED' },
+      });
+      expect(evidence?.approvals ?? []).toEqual(grants);
+      expect(readFileSync(join(ref.projectDir, options.file), 'utf8')).toBe(BEFORE_WRITE);
+      expect(readFileSync(join(ref.projectDir, MANIFEST), 'utf8')).toBe(BEFORE_WRITE);
+    });
+  }
+
+  it('an unsaved receipt leaves the protected write denied', async () => {
+    const { ref, state, evidence, rejection, output, writes } = await startWithWrite({
+      failLedger: true,
+      writer: 'extracted',
+    });
+
+    expect(output).toContain('Could not save the run evidence');
+    expect(output).toContain('refusing to write through symlink');
+    expect(rejection).toMatchObject({ exitCode: 1 });
+    expect(output).toContain(`APPROVAL_REQUIRED (${MANIFEST})`);
+    expect(state?.phase).toBe('implementing');
+    expect(writes).toBe(1);
+    expect(evidence?.approvals ?? []).toEqual([]);
+    expect(readFileSync(join(ref.projectDir, MANIFEST), 'utf8')).toBe(BEFORE_WRITE);
   });
 });

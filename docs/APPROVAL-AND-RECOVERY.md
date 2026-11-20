@@ -25,7 +25,7 @@ The card shows `plan.md` and offers four rows: **Approve plan and start the buil
 
 **Approving confirms the plan's protected writes.** Each task may list `protectedOperations` (`{ path, operation: 'write' }`). Approving the card turns each listed write into the same match the write gate uses (`planConfirmations`, through `protectedWriteClass`, which runs `classifyAction` over `write <path>` and keeps only a protected class; a plan that lists a path whose write asks for nothing fails the `unprotected-operation` check) and records it in the run's evidence-ledger approvals (`persistApprovalEvidence`). When the build later writes that path, the gate finds the confirmation and does not ask again. A write the plan did not list still asks. The card shows the list near its top under `## Protected operations` as `- T002: write package.json`, and a line above the rows says `Approving also confirms: write package.json`; with `approve: none` no card opens, and each listed write asks when it happens.
 
-**Headless approval is unattended.** A headless run approves the card with `{ approved: true, unattended: true }`. An unattended approval records no confirmation, so a protected write in a headless build is denied with `APPROVAL_REQUIRED`.
+**Headless approval is unattended.** Use `--allow-protected-writes` with `--json` or `--plain` to record a confirmation for each exact protected write listed on the plan. The flag confirms only writes when the run approves the plan card. Resume or continue at the card to issue the confirmations. A BUILD resume uses the saved confirmations. Skipping the card with `workflow.approve: none` issues none. An unconfirmed protected write fails with `APPROVAL_REQUIRED`.
 
 **The approval is recorded.** An approved card publishes `plan_approved` in `reviewing-plan`, before the run moves on; End run publishes `plan_rejected`; a correction or a valid edit publishes `plan_regenerated`. The approval is a row of `session.jsonl`, so a run at rest replays it. The transcript draws no row for it: the header rail already marks the Plan stage as passed. An answer that arrives after the run was stopped publishes no approval.
 
@@ -62,7 +62,7 @@ The protected patterns are matched against the written path, never against the t
 
 **One confirmation per path per run.** A confirmed path and operation stays confirmed for that run. `confirmedEarlierInRun()` reads the run's `evidence.json`, including operations confirmed on the plan card. `gateAttemptChanges()` uses `gateChangedFiles()` for each changed file. It restores denied files and keeps the attempt's other accepted changes.
 
-A failed restore stops the attempt. An extracted-code writer also uses `approveWrite` before its write. Without `onTieredApproval`, a protected write is denied with `APPROVAL_REQUIRED`.
+A failed restore stops the attempt. An extracted-code writer also uses `approveWrite` before its write. Without `onTieredApproval`, a protected write without a saved confirmation is denied with `APPROVAL_REQUIRED`.
 
 ---
 

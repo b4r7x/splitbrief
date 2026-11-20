@@ -57,5 +57,6 @@ export async function runHeadlessStart(
     ...(selectedSkills !== undefined && { selectedSkills }),
     ...(opts.onSeatDown !== undefined && { onSeatDown: opts.onSeatDown }),
     ...(opts.allowUnverifiedAuth === true && { allowUnverifiedAuth: true }),
+    ...(opts.allowProtectedWrites === true && { allowProtectedWrites: true }),
   });
 }

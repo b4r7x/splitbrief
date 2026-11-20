@@ -47,7 +47,7 @@ function npmScriptConfirmations(
 /**
  * The protected writes an approved plan lists, as the confirmations `confirmedEarlierInRun` reads:
  * the same ActionClass and `write <path>` the write gate asks about. The plan's run-level checks
- * join the task checks, so an approved `npm run` check on the plan is confirmed too. Each
+ * join the task checks, so a person who approves the plan also confirms its `npm run` checks. Each
  * operation is listed once, in first-seen order, even when two checks run one command or two
  * tasks declare one write.
  */
@@ -55,6 +55,7 @@ export function planConfirmations(
   tasks: readonly Task[],
   projectDir: string,
   plan?: Plan,
+  scope: 'all' | 'protected-writes' = 'all',
 ): NonNullable<GateDecision['confirmApprovals']> {
   const protectedWrites = tasks.flatMap((task) =>
     (task.protectedOperations ?? []).flatMap((operation) => {
@@ -73,7 +74,7 @@ export function planConfirmations(
   );
   const confirmations = [
     ...protectedWrites,
-    ...npmScriptConfirmations(checkRegistry({ tasks, plan }).values()),
+    ...(scope === 'all' ? npmScriptConfirmations(checkRegistry({ tasks, plan }).values()) : []),
   ];
   return confirmations.filter(
     (confirmation, index) =>

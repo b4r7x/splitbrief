@@ -317,7 +317,7 @@ approval_granted
 
 A confirmation holds for that path for the rest of the run. A plan that lists the write under its protected operations is confirmed when you approve the plan card, so the build does not ask again. There are no sticky grants and no `splitbrief approval` command.
 
-**Variations:** A `--json` or `--plain` run has no reply channel, so a protected write fails closed there with `APPROVAL_REQUIRED`, even when the plan lists it: an unattended approval confirms nothing. Run that change interactively.
+**Variations:** A `--json` or `--plain` run has no reply channel. Pass `--allow-protected-writes` to confirm the protected writes the plan lists when the run approves its plan; any other protected write fails closed with `APPROVAL_REQUIRED`.
 
 **See also:** [docs/APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#protected-path-confirmation), recipe 25.
 

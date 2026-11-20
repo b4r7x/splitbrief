@@ -52,11 +52,8 @@ export async function runPlanApproval(
 
     if (correction === '') {
       try {
-        const confirmations = planConfirmations(
-          current.tasks,
-          wctx.workspaceDir ?? projectDir,
-          current.plan,
-        );
+        const workspaceDir = wctx.workspaceDir ?? projectDir;
+        const confirmations = planConfirmations(current.tasks, workspaceDir, current.plan);
         bus.publish({ type: 'plan_card_opened', ts: Date.now(), phase: current.phase });
         const result = await wctx.callbacks.onApprovalNeeded(
           'plan',
@@ -66,13 +63,18 @@ export async function runPlanApproval(
         if (signal?.aborted)
           return { disposition: 'terminal', state: current, outcome: 'cancelled' };
         if (result.approved) {
-          if (result.unattended !== true) {
-            persistApprovalEvidence({
-              wctx,
-              state: current,
-              decision: { allow: true, confirmApprovals: confirmations },
-            });
+          let confirmApprovals = confirmations;
+          if (result.unattended === true) {
+            confirmApprovals =
+              result.allowProtectedWrites === true
+                ? planConfirmations(current.tasks, workspaceDir, current.plan, 'protected-writes')
+                : [];
           }
+          persistApprovalEvidence({
+            wctx,
+            state: current,
+            decision: { allow: true, confirmApprovals },
+          });
           bus.publish({ type: 'plan_approved', ts: Date.now(), phase: current.phase });
           break;
         }

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- CI can use `--allow-protected-writes` to approve the exact protected writes listed on the plan. Unconfirmed protected writes still halt the run.
+
 ### Changed
 
 - Headless runs use the planner's default answers during planning. JSON output shows each question and its chosen answer.

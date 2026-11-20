@@ -762,7 +762,7 @@ workflow: {
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `approve` | enum | `plan` | `plan`: the plan card waits for your approval before the build starts. `none`: the plan goes straight to the build. The retired values `all`, `spec` and `default` load as `plan` with one notice (§16). Approving the plan never overrides a failed plan check, and a write to a protected path still asks during the build under either value. |
+| `approve` | enum | `plan` | `plan`: the plan card waits for your approval before the build starts. `none`: the plan goes straight to the build. The retired values `all`, `spec` and `default` load as `plan` with one notice (§16). Approving the plan never overrides a failed plan check. An unconfirmed protected write still asks during the build. |
 | `review` | `end` \| `task` | `end` | `end`: each brief runs its own checks, except a `render` check. A consult `verify` runs only the checks it names, and on a fix brief the failed checks that brief answers. With `validation.end_checks: false`, a fix brief does not run the reviewer checks it answers. The final review runs the project gate that the plan names (`validation.end_checks`). The first reviewer check with new failures stops the list, and the reviewer turns its failures into fix work. `task`: each task runs its own checks and its due checks, then its review. A task review runs no project gate. The final review then runs the project gate that the plan names. Settings label **Review cadence**. `review` has no effect while REVIEW is None. |
 | `maxRetries` (`max_retries`) | retired | absent | Loads with one notice and changes nothing: `workflow.max_retries was retired and is ignored: the planner decides every retry. Delete workflow.max_retries.` A failed attempt goes straight to the planner's consult, and no count stops the consults. |
 | `git.commitStrategy` | retired | absent | Legacy `none` loads with no notice and is removed from the loaded config; `checkpoint` and `per-task` are rejected. Omit the field. |
@@ -773,7 +773,7 @@ workflow: {
 | `compactionFormat` | enum | `auto` | Summary format for transcript compaction: `auto` selects structured JSON for `api` planners, freeform text for `cli`, `shell`, and `agent`; `freeform` preserves legacy markdown/text summaries; `structured` requires Zod-validated JSON and falls back to freeform text if validation fails. |
 | `mode`, `speckit`, `brief_review`, `task_review`, `max_retries` | retired | absent | Each loads with one notice and changes nothing (§16). Delete them. |
 
-`resolveApproveLevel()` picks the level from the config, else `plan`; a run saves the level it ran with in `state.approve` only as a record. There is no CLI flag for it: `--approve` was removed. A headless run (`--json`, `--plain`) approves the plan card unattended; set `approve: none` to skip the card.
+`resolveApproveLevel()` picks the level from the config, else `plan`; a run saves the level it ran with in `state.approve` only as a record. There is no CLI flag for it: `--approve` was removed. A headless run (`--json`, `--plain`) approves the plan card unattended. Use `--allow-protected-writes` to confirm the exact protected writes the plan lists at approval. `approve: none` skips the card and issues no confirmations.
 
 ### Implementer isolation
 
@@ -948,7 +948,7 @@ Supported glob patterns: exact match (`src/config.ts`), recursive directory (`sr
 
 Note: `allowedPaths` only affects the action *class* (`write_in_scope` vs `write_out_of_scope`). Neither class asks.
 
-**The rule is fixed.** A write to a protected path — `destructive` (`.git`, `.splitbrief`), `sensitive_change` (CI configuration, env and key files) or `package_change` (manifests and lockfiles) — asks, and no other write does. `approval.enabled` is a retired key that loads with one notice and is ignored. `--yolo` is a removed flag. A confirmation holds for the same path for the rest of the run, and approving a plan that lists the write under its protected operations confirms it in advance. There are no sticky grants and no tier overrides: `approval.tiers` is a retired key that loads with one notice and is ignored. There is no tier for validation, shell commands, or network access; SPLITBRIEF does not sandbox those. See [APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#protected-path-confirmation).
+**The rule is fixed.** A write to a protected path — `destructive` (`.git`, `.splitbrief`), `sensitive_change` (CI configuration, env and key files) or `package_change` (manifests and lockfiles) — asks, and no other write does. `approval.enabled` is a retired key that loads with one notice and is ignored. `--yolo` is a removed flag. A confirmation holds for the same path for the rest of the run. When you approve the card, the run confirms the protected writes it lists. Headless approval requires `--allow-protected-writes` to issue those confirmations. There are no sticky grants and no tier overrides: `approval.tiers` is a retired key that loads with one notice and is ignored. There is no tier for validation, shell commands, or network access; SPLITBRIEF does not sandbox those. See [APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#protected-path-confirmation).
 
 YAML — strict:
 

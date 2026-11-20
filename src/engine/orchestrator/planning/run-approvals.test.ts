@@ -2,6 +2,7 @@ import { plainUserMessage } from '../../../core/types/user-input.js';
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createInitialState } from '../../../core/state/machine.js';
+import { readEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeCallbacks } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -33,6 +34,66 @@ function runTurn(opts: OwnedRunOpts = {}) {
 }
 
 describe('runPlanningPhase — the plan card', () => {
+  for (const { name, decision, approvals } of [
+    {
+      name: 'interactive approval still confirms its listed checks and writes',
+      decision: { approved: true },
+      approvals: [
+        { tier: 'confirm', actionClass: 'package_change', actionDescription: 'write package.json' },
+        { tier: 'confirm', actionClass: 'validation', actionDescription: 'npm run lint' },
+      ],
+    },
+    {
+      name: 'unattended approval without opt-in records neither',
+      decision: { approved: true, unattended: true },
+      approvals: [],
+    },
+    {
+      name: 'unattended approval with opt-in confirms its writes',
+      decision: { approved: true, unattended: true, allowProtectedWrites: true },
+      approvals: [
+        { tier: 'confirm', actionClass: 'package_change', actionDescription: 'write package.json' },
+      ],
+    },
+  ] as const) {
+    it(name, async () => {
+      const typed = scriptedTypedCall([
+        makePlanProposal({
+          checks: [{ id: 'R1', kind: 'cmd', value: 'npm run lint' }],
+          tasks: [
+            makeTaskSpec({
+              suggestedFiles: ['package.json'],
+              protectedOperations: [{ path: 'package.json', operation: 'write' }],
+              checks: [{ id: 'K1', kind: 'cmd', value: 'node --version' }],
+            }),
+          ],
+        }),
+      ]);
+      const onApprovalNeeded = vi.fn().mockResolvedValue(decision);
+      const { callbacks } = makeCallbacks({ onApprovalNeeded });
+
+      const { result, projectDir, sessionId } = await runTurn({
+        planner: makePassingPlanner({ typedCall: typed.typedCall }),
+        callbacks,
+        config: makeConfig({ workflow: manual() }),
+      });
+
+      expect(result.disposition).toBe('ready-for-tasks');
+      expect(onApprovalNeeded).toHaveBeenCalledWith('plan', expect.stringMatching(/plan\.md$/), [
+        'write package.json',
+        'npm run lint',
+      ]);
+      const receipts = readEvidenceLedger({ projectDir, sessionId })?.approvals ?? [];
+      expect(
+        receipts.map(({ tier, actionClass, actionDescription }) => ({
+          tier,
+          actionClass,
+          actionDescription,
+        })),
+      ).toEqual(approvals);
+    });
+  }
+
   it('reaches implementing without user interaction when the run asks no approval', async () => {
     const { callbacks } = makeCallbacks();
     const typedCall = typedCallFromTasks([makePassingTask('T099')]);
