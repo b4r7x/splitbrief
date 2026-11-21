@@ -1,3 +1,4 @@
+import { registerClipboardProject } from '../../../core/attachments/clipboard-retention.js';
 import type { Command } from 'commander';
 import { addWorkflowOptions } from '../../options/workflow.js';
 import { resolveSkillSelection } from '../../options/skills.js';
@@ -64,6 +65,7 @@ async function startCommand({
   }
 
   const projectDir = await canonicalizeProjectDir(opts);
+  await registerClipboardProject(projectDir);
   const skillSelection =
     opts.skills === undefined ? undefined : await resolveSkillSelection(projectDir, opts.skills);
 

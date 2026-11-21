@@ -127,6 +127,11 @@ export function resolveRenderAttachment(
   return image;
 }
 
+export function resolveAttachmentPath(path: string, projectDir: string): string {
+  const expanded = path.startsWith('~/') ? join(homedir(), path.slice(2)) : path;
+  return isAbsolute(expanded) ? normalize(expanded) : resolve(projectDir, expanded);
+}
+
 function inspectInputFile(opts: ResolveAttachmentOpts): InspectInputFileResult {
   const value = 'input' in opts ? opts.input.trim() : opts.path;
   const quoted =
@@ -137,8 +142,7 @@ function inspectInputFile(opts: ResolveAttachmentOpts): InspectInputFileResult {
   const input = quoted ? value.slice(1, -1) : value;
   if (!input) return { ok: false, reason: 'not-found' };
 
-  const expanded = input.startsWith('~/') ? join(homedir(), input.slice(2)) : input;
-  const inputPath = isAbsolute(expanded) ? normalize(expanded) : resolve(opts.projectDir, expanded);
+  const inputPath = resolveAttachmentPath(input, opts.projectDir);
   try {
     const stat = statSync(inputPath);
     if (!stat.isFile()) return { ok: false, reason: 'not-a-file' };

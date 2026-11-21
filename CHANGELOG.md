@@ -38,6 +38,8 @@
 - The BUILD picker saves your selection when the config omits the implementer. Incomplete implementer settings explain how to choose a CLI tool, set up an API endpoint, or use the default.
 - For Claude Code, Codex, OpenCode, Cursor, Command Code, and Antigravity, SPLITBRIEF avoids sending a second copy of `AGENTS.md` when the workspace file matches the selected root instructions. When the file changes or goes missing, full planning prompts include the selected instructions if they fit in the remaining skill budget.
 - First-time setup proposes a different tool for REVIEW when a ready alternative to BUILD can review. With one ready tool, REVIEW follows PLAN.
+- Quitting frees disk space used by discarded clipboard images while keeping images used by saved drafts, history, and runs.
+- History recalls older prompts that start with JSON followed by an instruction. Clipboard cleanup waits when saved history is incomplete or its format is unclear.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.

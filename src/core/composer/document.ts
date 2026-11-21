@@ -1,4 +1,5 @@
 import { error, matches } from '../../utils/error.js';
+import { sanitizePasteBody } from '../../lib/terminal/filtered-stdin/paste.js';
 import type { Attachment } from '../schemas/attachment.js';
 import {
   type DraftDocument,
@@ -24,6 +25,15 @@ export const draftError = {
 
 export function createDraftDocument(text: string): DraftDocument {
   return normalizeDraftDocument({ version: 1, parts: [{ kind: 'text', text }] });
+}
+
+export function normalizeRestoredDraft(document: DraftDocument): DraftDocument {
+  return normalizeDraftDocument({
+    version: 1,
+    parts: document.parts.map((part) =>
+      part.kind === 'text' ? { ...part, text: sanitizePasteBody(part.text) } : part,
+    ),
+  });
 }
 
 export function normalizeDraftDocument(document: DraftDocument): DraftDocument {

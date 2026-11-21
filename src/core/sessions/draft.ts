@@ -6,8 +6,7 @@ import {
   confinedUnlinkSync,
   confinedWriteFile,
 } from '../../lib/fs/confined.js';
-import { sanitizePasteBody } from '../../lib/terminal/filtered-stdin/paste.js';
-import { draftLength, normalizeDraftDocument } from '../composer/document.js';
+import { draftLength, normalizeRestoredDraft } from '../composer/document.js';
 import { sessionDir } from '../paths.js';
 import { DraftDocumentSchema, type DraftDocument } from '../schemas/draft-document.js';
 import type { SessionRef } from '../types/session-ref.js';
@@ -34,12 +33,7 @@ export function readSessionDraft(ref: SessionRef): DraftDocument | null {
   const document = DraftDocumentSchema.parse(parsed);
   // A reopened run sends its restored draft as the steer on a bare ⏎, so key bytes an earlier
   // build saved as text do not come back: the draft keeps only what a paste may carry.
-  return normalizeDraftDocument({
-    version: 1,
-    parts: document.parts.map((part) =>
-      part.kind === 'text' ? { ...part, text: sanitizePasteBody(part.text) } : part,
-    ),
-  });
+  return normalizeRestoredDraft(document);
 }
 
 /**

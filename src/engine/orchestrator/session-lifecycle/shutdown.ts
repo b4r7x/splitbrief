@@ -32,7 +32,7 @@ export type WithShutdownHandlersOpts = {
   getCurrentTask: () => Pick<Task, 'suggestedFiles' | 'action'> | undefined;
 };
 
-export async function shutdownWorkflow(opts: WithShutdownHandlersOpts): Promise<void> {
+export async function shutdownWorkflow(opts: WithShutdownHandlersOpts): Promise<false | undefined> {
   const { projectDir, sessionId } = opts;
   const trackedState = opts.getTrackedState();
   await killAllProcesses();
@@ -43,11 +43,13 @@ export async function shutdownWorkflow(opts: WithShutdownHandlersOpts): Promise<
       // The error says what happened to which file; a prefix would claim a failed save over a
       // state that was saved.
       warnStderr(toErrorMessage(err), 'feedback');
+      return false;
     }
   }
+  return undefined;
 }
 
-let activeWorkflowShutdown: (() => Promise<void>) | undefined;
+let activeWorkflowShutdown: (() => Promise<false | undefined>) | undefined;
 let activeApplyRun: Promise<void> | undefined;
 const activeApplyListeners = new Set<() => void>();
 
@@ -81,23 +83,25 @@ export function onActiveApplyChange(listener: () => void): () => void {
   };
 }
 
-export async function awaitActiveWorkflowShutdown(): Promise<void> {
+export async function awaitActiveWorkflowShutdown(): Promise<false | undefined> {
   await activeApplyRun;
-  await activeWorkflowShutdown?.();
+  return activeWorkflowShutdown?.();
 }
 
 export async function withShutdownHandlers(
   opts: WithShutdownHandlersOpts,
   fn: () => Promise<void>,
 ): Promise<{ cancelled: boolean }> {
-  let pending: Promise<void> | undefined;
+  let pending: ReturnType<typeof shutdownWorkflow> | undefined;
   const shutdown = () => {
     pending ??= shutdownWorkflow(opts);
     return pending;
   };
   activeWorkflowShutdown = shutdown;
   try {
-    return await withSignalHandlers(shutdown, fn);
+    return await withSignalHandlers(async () => {
+      await shutdown();
+    }, fn);
   } finally {
     if (activeWorkflowShutdown === shutdown) activeWorkflowShutdown = undefined;
   }

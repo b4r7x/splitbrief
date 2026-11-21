@@ -19,7 +19,10 @@ const lifecycleMocks = vi.hoisted(() => ({
   stopToolStages: vi.fn<() => void>(),
   killAllProcesses: vi.fn<() => Promise<void>>(),
   awaitToolStages: vi.fn<() => Promise<void>>(),
-  awaitActiveWorkflowShutdown: vi.fn<() => Promise<void>>(),
+  awaitActiveWorkflowShutdown:
+    vi.fn<
+      typeof import('../../engine/orchestrator/session-lifecycle/shutdown.js').awaitActiveWorkflowShutdown
+    >(),
 }));
 
 vi.mock('../bootstrap/init.js', () => ({ teardownStores: lifecycleMocks.teardownStores }));

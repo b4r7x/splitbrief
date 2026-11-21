@@ -133,7 +133,13 @@ export function spawnCli(opts: {
   return new Promise((settle) => {
     const child = spawn(process.execPath, [...opts.args], {
       cwd: REPO_ROOT,
-      env: { ...process.env, XDG_STATE_HOME: opts.stateHome },
+      env: {
+        ...process.env,
+        XDG_STATE_HOME: opts.stateHome,
+        ...(process.env.SPLITBRIEF_REAL_CLI_E2E === '1' && {
+          SPLITBRIEF_CLIPBOARD_HOME: opts.stateHome,
+        }),
+      },
       stdio: 'pipe',
       // Detached so one signal to the group reaches the CLI and every child that
       // shares its group. Runner tools start in groups of their own that the watchdog ends later.

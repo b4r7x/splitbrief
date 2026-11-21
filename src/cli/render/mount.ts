@@ -105,7 +105,7 @@ function renderInline(appElement: AppElement, mount: TuiMount): Instance {
   return instance;
 }
 
-async function mountInlineFallback(appElement: AppElement, mount: TuiMount): Promise<void> {
+async function mountInlineFallback(appElement: AppElement, mount: TuiMount): Promise<unknown> {
   const { input } = mount;
   input.stdin = prepareInlineFallbackAfterFullscreenFailure({
     clearTerminalHandover: () => setActiveTerminalHandover(undefined),
@@ -116,13 +116,14 @@ async function mountInlineFallback(appElement: AppElement, mount: TuiMount): Pro
   const instance = renderInline(appElement, mount);
   unmountWhenSignalled(instance, mount.unmountSignal);
   try {
-    await instance.waitUntilExit();
+    return await instance.waitUntilExit();
   } catch (err) {
     if (!isBrokenOutputError(err)) throw err;
+    return undefined;
   }
 }
 
-async function mountFullscreen(appElement: AppElement, mount: TuiMount): Promise<void> {
+async function mountFullscreen(appElement: AppElement, mount: TuiMount): Promise<unknown> {
   const { output, input } = mount;
   const fullscreenStdin = input.stdin;
   let ink: ReturnType<typeof withFullScreen>;
@@ -162,24 +163,24 @@ async function mountFullscreen(appElement: AppElement, mount: TuiMount): Promise
   } catch (err) {
     if (isBrokenOutputError(err)) return;
     warnError('Fullscreen init failed, falling back to inline mode', err);
-    await mountInlineFallback(appElement, mount);
-    return;
+    return mountInlineFallback(appElement, mount);
   }
   unmountWhenSignalled(ink.instance, mount.unmountSignal, input.selection?.suspend);
   try {
-    await ink.waitUntilExit();
+    const [, result] = await Promise.all([ink.waitUntilExit(), ink.instance.waitUntilExit()]);
+    return result;
   } catch (err) {
     if (!isBrokenOutputError(err)) throw err;
+    return undefined;
   }
 }
 
 /** Mounts the app and settles once Ink exits. A fullscreen start that fails mounts it inline. */
-export async function mountTui(appElement: AppElement, mount: TuiMount): Promise<void> {
+export async function mountTui(appElement: AppElement, mount: TuiMount): Promise<unknown> {
   if (mount.fullscreen) {
-    await mountFullscreen(appElement, mount);
-    return;
+    return mountFullscreen(appElement, mount);
   }
   const instance = renderInline(appElement, mount);
   unmountWhenSignalled(instance, mount.unmountSignal);
-  await instance.waitUntilExit();
+  return instance.waitUntilExit();
 }

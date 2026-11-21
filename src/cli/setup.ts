@@ -38,12 +38,10 @@ export async function canonicalizeProjectDir(opts: {
   // repo-root invocation look like a subdirectory.
   const canonical = existsSync(resolved) ? realpathSync(resolved) : resolved;
   const toplevel = await getRepoToplevel(resolved);
-  if (toplevel === null) {
-    setProjectRoot(canonical);
-    return canonical;
-  }
+  const projectDir = toplevel ?? canonical;
+  setProjectRoot(projectDir);
+  if (toplevel === null) return projectDir;
 
-  setProjectRoot(toplevel);
   initLogger(toplevel);
   if (toplevel === canonical) return toplevel;
 

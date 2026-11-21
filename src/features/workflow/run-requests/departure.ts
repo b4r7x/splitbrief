@@ -14,7 +14,12 @@ import {
   discardPendingSessionDrafts,
   nameDraftsNotRemoved,
 } from '../../../stores/ui/session-drafts.js';
-import { departureStore, type Departure } from '../../../stores/workflow/departure.js';
+import {
+  departureStore,
+  type Departure,
+  type DepartureOutcome,
+  type ExitTui,
+} from '../../../stores/workflow/departure.js';
 import { stopStore } from '../../../stores/workflow/stop.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
 import { runHandlers, stopWaitingForStop, writeRunRequests } from './registry.js';
@@ -37,6 +42,7 @@ function leftOrigin(origin: RouteData): boolean {
  * included, holds again.
  */
 function leave(departure: Departure | null): void {
+  let outcome: DepartureOutcome = 'orderly-quit';
   try {
     flushSessionDrafts();
   } catch (err) {
@@ -45,6 +51,7 @@ function leave(departure: Departure | null): void {
       return;
     }
     discardPendingSessionDrafts();
+    outcome = 'interrupted';
   }
   // A quit names an old draft it could not remove before its screen unmounts; a home lands first.
   if (departure?.kind === 'quit') {
@@ -65,7 +72,7 @@ function leave(departure: Departure | null): void {
     }
   }
   try {
-    departure?.run();
+    departure?.run(outcome);
   } catch (err) {
     feedbackStore.setError(toErrorMessage(err));
   }
@@ -93,7 +100,7 @@ function departAfterApply(apply: Promise<void>, origin: RouteData): void {
   });
 }
 
-function requestDeparture(kind: Departure['kind'], run: () => void): void {
+function requestDeparture(kind: Departure['kind'], run: ExitTui): void {
   const waiting = departureStore.get() !== null;
   if (!departureStore.queue({ kind, run })) return;
   const origin = routerStore.get();
@@ -134,6 +141,6 @@ export function requestLeaveSession(): void {
   });
 }
 
-export function requestQuit(exit: () => void): void {
+export function requestQuit(exit: ExitTui): void {
   requestDeparture('quit', exit);
 }

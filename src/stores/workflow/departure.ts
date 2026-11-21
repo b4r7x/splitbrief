@@ -1,11 +1,13 @@
 import { createStore, storeBase } from '../create.js';
 
 export type DepartureKind = 'home' | 'quit';
+export type DepartureOutcome = 'orderly-quit' | 'interrupted';
+export type ExitTui = (outcome?: DepartureOutcome) => void;
 
 /** Where the screen goes once the work that holds it settles, and the call that takes it there. */
 export interface Departure {
   kind: DepartureKind;
-  run: () => void;
+  run: ExitTui;
 }
 
 const store = createStore<Departure | null>(null);

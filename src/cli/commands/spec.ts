@@ -1,3 +1,4 @@
+import { registerClipboardProject } from '../../core/attachments/clipboard-retention.js';
 import type { Command } from 'commander';
 import { plainUserMessage } from '../../core/types/user-input.js';
 import chalk from 'chalk';
@@ -111,6 +112,7 @@ async function prepareSpec(
 ): Promise<PreparedSpec> {
   const projectDir = await canonicalizeProjectDir(opts);
   await assertGitRepo(projectDir);
+  await registerClipboardProject(projectDir);
   const overrides = workflowOptsToCLIOverrides(opts);
   const initialInvocation = await ensureHeadlessConfig({
     projectDir,

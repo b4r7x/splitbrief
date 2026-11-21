@@ -1,3 +1,4 @@
+import type { ExitTui } from '../stores/workflow/departure.js';
 import { useInput, type Key } from 'ink';
 import { overlayStore } from '../stores/ui/overlay.js';
 import { routerStore } from '../stores/navigation/router.js';
@@ -59,11 +60,11 @@ const defaultAppKeyDeps: AppKeyDeps = {
 };
 
 interface UseAppKeysOptions {
-  exit: () => void;
+  exit: ExitTui;
   deps?: AppKeyDeps | undefined;
 }
 
-function applyAction(action: AppKeyAction, exit: () => void, deps: AppKeyDeps) {
+function applyAction(action: AppKeyAction, exit: ExitTui, deps: AppKeyDeps) {
   switch (action.type) {
     case 'none':
       return;

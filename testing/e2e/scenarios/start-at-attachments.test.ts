@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -12,7 +13,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachmentFailureText } from '../../../src/core/attachments/failure.js';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { configPath } from '../../../src/core/config/load/document.js';
-import { PLAN_JSON_FILE, sessionDir, sessionsRoot } from '../../../src/core/paths.js';
+import {
+  PLAN_JSON_FILE,
+  sessionDir,
+  sessionsRoot,
+  SPLITBRIEF_DIR,
+} from '../../../src/core/paths.js';
+import { spawnCli } from '../helpers/live-cli-harness.js';
+import { sha256Hex } from '../../../src/utils/sha256.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import {
@@ -79,6 +87,127 @@ afterEach(() => {
 });
 
 describe('e2e: start @file attachments', () => {
+  it.each(['plain', 'json'] as const)(
+    'a protected clipboard path works from another checkout — --%s',
+    async (mode) => {
+      const firstProject = realpathSync(fixture.tmpDir);
+      const secondProject = realpathSync(fixture.projectDir);
+      const kept = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1X8AAAAASUVORK5CYII=',
+        'base64',
+      );
+      const discarded = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+        'base64',
+      );
+      const paths = [kept, discarded].map((bytes) =>
+        join(trustHome.home, SPLITBRIEF_DIR, 'clipboard', sha256Hex(bytes) + '.png'),
+      );
+      const [keptPath, orphanPath] = paths;
+      if (keptPath === undefined || orphanPath === undefined)
+        throw new Error('Expected two clipboard paths');
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+import cp from 'node:child_process';
+import { mkdirSync, symlinkSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { PassThrough } from 'node:stream';
+Object.defineProperty(process, 'platform', { value: 'darwin' });
+const bytes = ${JSON.stringify([kept, discarded].map((image) => image.toString('base64')))};
+const exec = cp.execFile;
+cp.execFile = (command, args, options, callback) => {
+  if (command !== '/usr/bin/osascript') return exec(command, args, options, callback);
+  const stdin = new PassThrough();
+  stdin.resume();
+  stdin.on('finish', () => callback(null, bytes.shift(), ''));
+  return { stdin };
+};
+syncBuiltinESMExports();
+const { registerClipboardProject } = await import('./dist/core/attachments/clipboard-retention.js');
+const { readClipboardImage } = await import('./dist/core/attachments/clipboard-image.js');
+const { createTuiCleanup } = await import('./dist/cli/render/process-lifecycle.js');
+const { writeSessionDraft } = await import('./dist/core/sessions/draft.js');
+const { sessionDir } = await import('./dist/core/paths.js');
+const projectDir = ${JSON.stringify(secondProject)};
+await registerClipboardProject(projectDir);
+await registerClipboardProject(${JSON.stringify(firstProject)});
+const image = await readClipboardImage({ signal: new AbortController().signal });
+const orphan = await readClipboardImage({ signal: new AbortController().signal });
+if (!image.ok || !orphan.ok) throw new Error('Could not stage the fixture clipboard');
+const ref = { projectDir, sessionId: 'saved-reference' };
+mkdirSync(sessionDir(ref.projectDir, ref.sessionId), { recursive: true });
+symlinkSync(image.path, projectDir + "/.splitbrief/Sam's.png");
+writeSessionDraft(ref, { version: 1, parts: [{ kind: 'text', text: "Use @.splitbrief/Sam's.png" }] });
+await createTuiCleanup({ restore() {} })('orderly-quit');
+`,
+        ],
+        { stdio: 'pipe' },
+      );
+      expect(readFileSync(keptPath)).toEqual(kept);
+      expect(existsSync(orphanPath), 'discarded clipboard image survived orderly exit').toBe(false);
+
+      const path = realpathSync(keptPath);
+      const run = await spawnCli({
+        args: [
+          'dist/cli.js',
+          'start',
+          'smoke',
+          `@${path}`,
+          `--${mode}`,
+          '--allow-repo-runners',
+          '--project',
+          secondProject,
+        ],
+        stateHome: fixture.stateHome,
+        timeoutMs: 60_000,
+      });
+      expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
+      if (mode === 'plain') {
+        expect(run.stdout.split('\n')).toContain(`attached files: ${path} (image)`);
+      } else {
+        const events = run.stdout
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            type: 'event',
+            data: expect.objectContaining({
+              type: 'user_message',
+              attachedInputs: [{ kind: 'image', path }],
+            }),
+          }),
+        );
+      }
+    },
+  );
+
+  it('reaps stale claims when headless start refuses an attachment', async () => {
+    const claims = join(trustHome.home, SPLITBRIEF_DIR, 'clipboard-retention', 'owners');
+    for (const description of ['first headless run', 'second headless run']) {
+      const run = await spawnCli({
+        args: [
+          'dist/cli.js',
+          'start',
+          description,
+          '@missing.png',
+          '--plain',
+          '--project',
+          fixture.projectDir,
+        ],
+        stateHome: fixture.stateHome,
+        timeoutMs: 60_000,
+      });
+      expect(run.exitCode, run.stderr).toBe(2);
+      expect(run.stderr).toContain('@missing.png: file not found.');
+      expect(readdirSync(claims).filter((name) => name.endsWith('.sqlite'))).toHaveLength(1);
+    }
+  });
+
   it('reports a retired codebase setting and plans with the attached text', async () => {
     appendFileSync(configPath(fixture.projectDir), '\ncodebase:\n  enabled: true\n');
     const path = join(fixture.tmpDir, 'outside-notes.md');

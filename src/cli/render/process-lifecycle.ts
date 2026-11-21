@@ -1,3 +1,5 @@
+import { pruneClipboardImages } from '../../core/attachments/clipboard-retention.js';
+import type { DepartureOutcome } from '../../stores/workflow/departure.js';
 import { awaitActiveWorkflowShutdown } from '../../engine/orchestrator/session-lifecycle/shutdown.js';
 import { getDefaultDetectionService } from '../../engine/detection/service/create.js';
 import { awaitToolStages, stopToolStages } from '../../engine/runners/cli-tools/probe/stage.js';
@@ -17,48 +19,46 @@ import { closeTuiInput } from './stdin.js';
 import type { EditorOutput, TuiInput } from './types.js';
 
 type CleanupStep = () => void | Promise<void>;
+type TuiCleanup = (outcome?: DepartureOutcome, exitStillOrderly?: () => boolean) => Promise<void>;
 
 interface CleanupFailure {
   error: unknown;
 }
 
-async function settleCleanupStep(step: CleanupStep): Promise<CleanupFailure | undefined> {
+async function settleCleanupStep(
+  step: CleanupStep | (() => false | undefined | Promise<false | undefined>),
+): Promise<CleanupFailure | undefined> {
   try {
-    await step();
-    return undefined;
+    const result = await step();
+    return result === false
+      ? { error: new Error('Shutdown did not finish saving state') }
+      : undefined;
   } catch (error) {
     return { error };
   }
 }
 
-async function runCleanupStep(step: CleanupStep): Promise<void> {
-  // Ancillary cleanup is best-effort, but every step must run before cleanup completes.
-  await settleCleanupStep(step);
-}
-
-/** Stops tool work and returns any process reaping failure after cleanup. */
-async function stopToolWork(): Promise<CleanupFailure | undefined> {
-  const detectionShutdown = runCleanupStep(() => getDefaultDetectionService().shutdown());
-  await runCleanupStep(stopToolStages);
-  await detectionShutdown;
+async function stopToolWork() {
+  const detectionShutdown = settleCleanupStep(() => getDefaultDetectionService().shutdown());
+  const stageStop = await settleCleanupStep(stopToolStages);
+  const detection = await detectionShutdown;
   const reaping = await settleCleanupStep(killAllProcesses);
   // A stage can remove its sign-in copy only after its process ends.
-  await runCleanupStep(awaitToolStages);
-  await runCleanupStep(awaitActiveWorkflowShutdown);
-  return reaping;
+  const stages = await settleCleanupStep(awaitToolStages);
+  const workflow = await settleCleanupStep(awaitActiveWorkflowShutdown);
+  return { reaping, failed: [stageStop, detection, reaping, stages, workflow].some(Boolean) };
 }
 
-// A process group that survives reaping is reported to the caller, but it must not cost the user
-// the remaining owners: the terminal is restored first, then the failure is surfaced.
-async function cleanupTuiProcess(restore: CleanupStep): Promise<void> {
-  await runCleanupStep(teardownStores);
-  await runCleanupStep(() => {
+async function cleanupTuiProcess(restore: CleanupStep): Promise<boolean> {
+  const stores = await settleCleanupStep(teardownStores);
+  const preparation = await settleCleanupStep(() => {
     const current = preparationStore.get();
     if (current.kind !== 'idle') preparationStore.cancel(current.attempt);
   });
-  const reaping = await stopToolWork();
-  await runCleanupStep(restore);
-  if (reaping !== undefined) throw reaping.error;
+  const tools = await stopToolWork();
+  const terminal = await settleCleanupStep(restore);
+  if (tools.reaping !== undefined) throw tools.reaping.error;
+  return !stores && !preparation && !tools.failed && !terminal;
 }
 
 export function reportStopFailure(error: unknown): void {
@@ -80,7 +80,7 @@ export function installProcessStop(exit: (code: number) => void): () => boolean 
       handle: createTerminationHandler({
         cleanup: async () => {
           stopping = true;
-          const reaping = await stopToolWork();
+          const { reaping } = await stopToolWork();
           if (reaping !== undefined) throw reaping.error;
         },
         reportCleanupFailure: reportStopFailure,
@@ -92,10 +92,16 @@ export function installProcessStop(exit: (code: number) => void): () => boolean 
   return () => stopping;
 }
 
-export function createTuiCleanup(deps: { restore: CleanupStep }): () => Promise<void> {
+export function createTuiCleanup(deps: { restore: CleanupStep }): TuiCleanup {
   let pending: Promise<void> | undefined;
-  return () => {
-    pending ??= cleanupTuiProcess(deps.restore);
+  let interrupted = false;
+  return (outcome = 'interrupted', exitStillOrderly = () => true) => {
+    if (outcome === 'interrupted') interrupted = true;
+    pending ??= cleanupTuiProcess(deps.restore).then(async (clean) => {
+      if (clean && !interrupted && exitStillOrderly()) {
+        await pruneClipboardImages(() => !interrupted && exitStillOrderly());
+      }
+    });
     return pending;
   };
 }
@@ -143,7 +149,7 @@ export function createTerminalCleanup(
   fullscreen: boolean,
   input: TuiInput,
   output: EditorOutput,
-): () => Promise<void> {
+): TuiCleanup {
   const teardown: TerminalTeardown = {
     fullscreen,
     input,
@@ -168,10 +174,10 @@ export function createTerminalCleanup(
   const cleanupTui = createTuiCleanup({
     restore: () => restoreTuiTerminal(teardown, releaseDiagnosticSink),
   });
-  return () => {
+  return (outcome, exitStillOrderly) => {
     teardown.tearingDown = true;
     input.selection?.suspend();
-    return cleanupTui();
+    return cleanupTui(outcome, exitStillOrderly);
   };
 }
 

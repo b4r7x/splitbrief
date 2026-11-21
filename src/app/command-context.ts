@@ -1,3 +1,4 @@
+import type { ExitTui } from '../stores/workflow/departure.js';
 import { useRef } from 'react';
 import { createRuntimeCommands } from '../core/runtime/commands/registry.js';
 import { executeRuntimeCommand } from '../core/runtime/commands/dispatch.js';
@@ -143,7 +144,7 @@ export function buildCommandContext({
   exit,
   workflow,
 }: {
-  exit: () => void;
+  exit: ExitTui;
   workflow: WorkflowCommandPorts;
 }): RuntimeCommandContext {
   const route = routerStore.get();
@@ -227,7 +228,7 @@ export function useRuntimeCommands({
   phase,
   createContext,
 }: {
-  exit: () => void;
+  exit: ExitTui;
   phase: Phase;
   /** A supplied context replaces the production one outright; the registry is unchanged. */
   createContext?: (() => RuntimeCommandContext) | undefined;

@@ -52,12 +52,13 @@ export async function initStores(projectDir: string, opts: WorkflowOpts = {}): P
   await loadDiscovery(projectDir);
 }
 
-export function teardownStores(): void {
-  teardownProjectState();
+export function teardownStores(): false | undefined {
+  const history = teardownProjectState();
   teardownDiscovery();
+  return history;
 }
 
-let historyPersistenceTeardown: (() => void) | null = null;
+let historyPersistenceTeardown: ReturnType<typeof installHistoryPersistence> | null = null;
 
 export function loadProjectState(projectDir: string, opts: WorkflowOpts): void {
   loadProjectDisplayState(projectDir, opts);
@@ -74,7 +75,8 @@ function loadProjectDisplayState(projectDir: string, opts: WorkflowOpts): void {
   controlsStore.setSidebar(prefs.sidebarVisible);
 }
 
-export function teardownProjectState(): void {
-  historyPersistenceTeardown?.();
+export function teardownProjectState(): false | undefined {
+  const teardown = historyPersistenceTeardown;
   historyPersistenceTeardown = null;
+  return teardown?.();
 }

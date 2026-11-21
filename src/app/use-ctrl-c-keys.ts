@@ -1,3 +1,4 @@
+import type { ExitTui } from '../stores/workflow/departure.js';
 import { useEffect, useRef } from 'react';
 import { useInput, useStdin } from 'ink';
 import { stopInProgress, stopStore, stoppedOrStopping } from '../stores/workflow/stop.js';
@@ -14,7 +15,7 @@ import type { AppKeyDeps } from './keys.js';
 
 interface UseCtrlCKeysOptions {
   route: RouteData;
-  exit: () => void;
+  exit: ExitTui;
   deps: Pick<AppKeyDeps, 'requestQuit' | 'requestStopNow'>;
 }
 
@@ -22,16 +23,16 @@ interface UseCtrlCKeysOptions {
  * Ctrl+C stops a live run, clears an idle draft, or arms quit on an empty prompt.
  * Returns the exit that runs once.
  */
-export function useCtrlCKeys({ route, exit, deps }: UseCtrlCKeysOptions): () => void {
+export function useCtrlCKeys({ route, exit, deps }: UseCtrlCKeysOptions): ExitTui {
   const { stdin } = useStdin();
   const quitUntil = useRef(0);
   const copyRevision = useRef(0);
   const quitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const exited = useRef(false);
-  const exitOnce = () => {
+  const exitOnce: ExitTui = (outcome) => {
     if (!exited.current) {
       exited.current = true;
-      exit();
+      exit(outcome);
     }
   };
   const clearQuitHint = () => {

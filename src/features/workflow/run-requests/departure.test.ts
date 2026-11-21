@@ -48,7 +48,7 @@ describe('requestQuit', () => {
 
     requestQuit(exit);
 
-    expect(exit).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledExactlyOnceWith('orderly-quit');
   });
 
   it('waits for the run to park before leaving', () => {
@@ -112,7 +112,7 @@ describe('departure with an unsent draft that cannot be saved', () => {
     expect(eventsStore.get().events).toEqual([]);
 
     requestQuit(exit);
-    expect(exit).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledExactlyOnceWith('interrupted');
     expect(loadSessionDraft(ref())).toEqual(createDraftDocument(''));
     expect(draftRefusalStore.get()).toBeNull();
   });

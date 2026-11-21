@@ -1,6 +1,5 @@
-import { constants } from 'node:fs';
-import { mkdir, open, readFile, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { constants, type BigIntStats } from 'node:fs';
+import { lstat, mkdir, open, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   readClipboardImageData,
@@ -10,7 +9,9 @@ import { SECURE_DIR_MODE, SECURE_FILE_MODE } from '../../lib/fs/secure.js';
 import { assertWritablePathConfined } from '../../lib/fs/confinement.js';
 import { hasErrnoCode } from '../../utils/errno.js';
 import { sha256Hex } from '../../utils/sha256.js';
-import { SPLITBRIEF_DIR } from '../paths.js';
+import { clipboardHome } from './clipboard-home.js';
+import { CLIPBOARD_DIR } from './clipboard-references.js';
+import { recordClipboardImage } from './clipboard-retention.js';
 import { MAX_ATTACHMENT_BYTES } from '../schemas/attachment.js';
 
 export type ClipboardImageResult =
@@ -18,9 +19,10 @@ export type ClipboardImageResult =
   | { ok: false; reason: ClipboardImageReadFailureReason };
 
 async function saveImage(bytes: Buffer, signal: AbortSignal): Promise<string> {
-  const root = homedir();
+  const root = clipboardHome();
   const digest = sha256Hex(bytes);
-  const relativePath = join(SPLITBRIEF_DIR, 'clipboard', `${digest}.png`);
+  const name = `${digest}.png`;
+  const relativePath = join(CLIPBOARD_DIR, name);
   const path = join(root, relativePath);
   assertWritablePathConfined(relativePath, root);
   await mkdir(dirname(path), { recursive: true, mode: SECURE_DIR_MODE });
@@ -39,14 +41,25 @@ async function saveImage(bytes: Buffer, signal: AbortSignal): Promise<string> {
     }
     throw error;
   }
+  let written: BigIntStats;
   try {
-    await file.writeFile(bytes);
+    await file.writeFile(bytes, { signal });
+    written = await file.stat({ bigint: true });
   } catch (error) {
-    await rm(path, { force: true });
+    const created = await file.stat({ bigint: true });
+    const current = await lstat(path, { bigint: true }).catch((statError: unknown) => {
+      if (hasErrnoCode(statError, 'ENOENT')) return undefined;
+      throw statError;
+    });
+    if (current?.dev === created.dev && current.ino === created.ino) {
+      assertWritablePathConfined(relativePath, root);
+      await rm(path, { force: true });
+    }
     throw error;
   } finally {
     await file.close();
   }
+  recordClipboardImage(root, name, written);
   return path;
 }
 

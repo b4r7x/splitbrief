@@ -1,8 +1,10 @@
 import type { ExecFileException, ExecFileOptionsWithStringEncoding } from 'node:child_process';
-import { lstat, readFile, readdir } from 'node:fs/promises';
+import { lstat, readFile, readdir, mkdir, writeFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { sha256Hex } from '../../utils/sha256.js';
+import { registerClipboardProject } from './clipboard-retention.js';
 import { readClipboardImage } from './clipboard-image.js';
 
 const clipboard = vi.hoisted(() => ({ home: '', output: '', delay: 0 }));
@@ -73,6 +75,30 @@ describe('clipboard image storage', () => {
     const second = await readClipboardImage({ signal: new AbortController().signal });
     expect(second).toEqual(first);
     expect(await readdir(join(clipboard.home, '.splitbrief', 'clipboard'))).toHaveLength(1);
+  });
+
+  it('reuses identical bytes without adopting a pre-upgrade PNG', async () => {
+    const root = await realpath(clipboard.home);
+    const clipboardDir = join(root, '.splitbrief', 'clipboard');
+    const evidence = join(root, '.splitbrief', 'clipboard-retention', 'images');
+    await mkdir(clipboardDir, { recursive: true });
+    const name = sha256Hex(PNG) + '.png';
+    const path = join(clipboardDir, name);
+    await writeFile(path, PNG);
+    await registerClipboardProject(root);
+
+    const reused = await readClipboardImage({ signal: new AbortController().signal });
+    expect(reused).toMatchObject({ ok: true });
+    if (!reused.ok) throw new Error(reused.reason);
+    expect(await realpath(reused.path)).toBe(path);
+    expect(await readFile(path)).toEqual(PNG);
+
+    clipboard.output = Buffer.concat([PNG, Buffer.from('separate image')]).toString('base64');
+    expect(await readClipboardImage({ signal: new AbortController().signal })).toMatchObject({
+      ok: true,
+    });
+    expect(await readdir(evidence)).toHaveLength(1);
+    expect(await readdir(evidence)).not.toContain(name);
   });
 
   it.each([

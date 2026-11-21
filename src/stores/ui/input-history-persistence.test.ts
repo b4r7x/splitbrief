@@ -116,6 +116,48 @@ describe('loadHistoryFromDisk', () => {
     expect(entries[0]).toBe('same');
     expect(entries.at(-1)).toBe(`older-${MAX_INPUT_HISTORY - 2}`);
   });
+
+  it('A1 recalls the same drafts as HEAD for the review probes', async () => {
+    const entries = [createDraftDocument('A saved prompt')];
+    const current = JSON.stringify({ version: 1, entries });
+    const reversed = JSON.stringify({ entries, version: 1 });
+    const entriesPrompt = '{"entries":["alpha","beta"]}';
+    const manifest = '{"name":"demo","version":"1.0.0"}';
+    const instruction = manifest + ' bump to 2.0';
+    const invalidSnippet = '{"name":"demo",} remove the trailing comma';
+    const older = 'fix login bug';
+    const legacy = (...prompts: string[]) => prompts.map(createDraftDocument);
+    const probes: readonly [string, DraftDocument[]][] = [
+      ['{"version"', legacy('{"version"')],
+      ['{"version":1,"entries":', []],
+      ['{"entries":[],"version":2}', legacy('{"entries":[],"version":2}')],
+      ['{"version":2,"entries":[]}', []],
+      [reversed, legacy(reversed)],
+      [
+        '{"format":"history","version":1,"entries":[',
+        legacy('{"format":"history","version":1,"entries":['),
+      ],
+      ['{"format":"history",', legacy('{"format":"history",')],
+      [entriesPrompt + '\n' + older, legacy(entriesPrompt, older)],
+      [manifest, legacy(manifest)],
+      [instruction + '\n' + older, legacy(instruction, older)],
+      [invalidSnippet + '\n' + older, legacy(invalidSnippet, older)],
+      ['{"version":"1.0.0","entries":["app.js"]} update the entry point\n' + older, []],
+      [current.slice(0, -1) + ',"extra":{"path":"example.png"}}', entries],
+    ];
+    const { installHistoryPersistence, inputHistoryStore, loadHistoryFromDisk } =
+      await loadModules();
+    for (const [content, expected] of probes) {
+      seedHistoryFile(content);
+      expect.soft(loadHistoryFromDisk(), content).toEqual(expected);
+      const dispose = installHistoryPersistence();
+      try {
+        expect.soft(inputHistoryStore.get().entries, content).toEqual(expected);
+      } finally {
+        dispose();
+      }
+    }
+  });
 });
 
 describe('installHistoryPersistence', () => {

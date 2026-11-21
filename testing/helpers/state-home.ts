@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll } from 'vitest';
 import './scrub-credentials.js';
+import { useTrustHome as isolateCommandHome } from './trust-home.js';
 import { cleanupTempDir, createdTempDirs, sandboxProjectDirs } from './temp-dir.js';
 
 // Run isolation resolves its worktrees under the user state directory
@@ -16,12 +17,19 @@ import { cleanupTempDir, createdTempDirs, sandboxProjectDirs } from './temp-dir.
 const stateHome = join(tmpdir(), `splitbrief-test-state-${randomUUID()}`);
 process.env.XDG_STATE_HOME = stateHome;
 
+// Test commands must never register throwaway checkouts in the operator's clipboard index.
+const commandHome =
+  process.env.SPLITBRIEF_REAL_CLI_E2E === '1'
+    ? undefined
+    : isolateCommandHome('splitbrief-test-home');
+
 // A tsx child lists the shared disk cache folder of the temp folder at start and scans that list
 // for each module it loads, so a large cache makes each start take seconds. Every child that
 // inherits the test environment compiles in memory instead.
 process.env.TSX_DISABLE_CACHE = '1';
 
 afterAll(async () => {
+  commandHome?.restore();
   cleanupTempDir(stateHome);
   // Imported only now: a static import here would load the module graph before
   // a test file's `vi.mock` of `node:fs` applies.

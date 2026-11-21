@@ -32,13 +32,14 @@ const ink = vi.hoisted(() => {
     const unmounted = new Promise<void>((resolve) => {
       unmount = resolve;
     });
+    let exit: Promise<void> | undefined;
     return {
       instance: {
         unmount,
         rerender: () => {},
         cleanup: () => {},
         clear: () => {},
-        waitUntilExit: () => mountScript?.waitUntilExit(unmounted) ?? Promise.resolve(),
+        waitUntilExit: () => (exit ??= mountScript?.waitUntilExit(unmounted) ?? Promise.resolve()),
       },
       start: () => mountScript?.start() ?? Promise.resolve(),
     };

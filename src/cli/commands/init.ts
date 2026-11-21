@@ -1,3 +1,4 @@
+import { registerClipboardProject } from '../../core/attachments/clipboard-retention.js';
 import type { Command } from 'commander';
 import { createElement } from 'react';
 import { existsSync } from 'node:fs';
@@ -50,6 +51,7 @@ async function initProject(opts: InitOpts, deps: InitDeps): Promise<void> {
 
   assertInteractiveTty('use --yes to save a detected ready crew without the picker');
 
+  await registerClipboardProject(projectDir);
   await deps.initStores(projectDir);
   routerStore.init({ screen: 'setup', onComplete: 'home' });
   await deps.renderApp(createElement(App), { fullscreen: true });

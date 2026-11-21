@@ -5,6 +5,7 @@ import type { DraftDocument, DraftPart } from '../schemas/draft-document.js';
 import type { UserMessageInput } from '../types/user-input.js';
 import { isRuntimeCommandLine } from '../runtime/commands/lookup.js';
 import { normalizeDraftDocument } from './document.js';
+import { atPathReferences } from './at-path.js';
 
 export type DraftSubmission =
   | { ok: true; document: DraftDocument; message: UserMessageInput; plannerContext: string }
@@ -30,13 +31,10 @@ export function prepareDraftSubmission(
   for (const [index, part] of normalized.parts.entries()) {
     if (part.kind === 'text') {
       let cursor = 0;
-      for (const match of part.text.matchAll(/@("([^"]*)"|'([^']*)'|(?:\\[\s\S]|[^\s])+)/g)) {
-        const startsDocument = index === 0 && match.index === 0;
-        if (!startsDocument && !/\s/.test(part.text.charAt(match.index - 1))) continue;
-        const typedPath = match[0].slice(1);
-        const quoted = match[2] !== undefined || match[3] !== undefined;
-        const explicit = typedPath.includes('/') || quoted;
-        const path = quoted ? typedPath.slice(1, -1) : typedPath.replace(/\\([\s\S])/g, '$1');
+      for (const { path, typedPath, explicit, start, end } of atPathReferences(
+        part.text,
+        index === 0,
+      )) {
         const result = resolveInputFile({ path, projectDir: opts.projectDir });
         if (!result.ok) {
           if (!explicit && result.reason === 'not-found') continue;
@@ -46,10 +44,10 @@ export function prepareDraftSubmission(
           attachedTextBlocks.push(formatAttachedText(typedPath, result.content));
         } else {
           if (!opts.supportsImages) return { ok: false, reason: 'no-vision', path: typedPath };
-          parts.push({ kind: 'text', text: part.text.slice(cursor, match.index) });
+          parts.push({ kind: 'text', text: part.text.slice(cursor, start) });
           parts.push({ kind: 'image', attachment: result.attachment });
           images.push(result.attachment);
-          cursor = match.index + match[0].length;
+          cursor = end;
         }
         attachedInputs.push({ kind: result.kind, path: result.path });
       }

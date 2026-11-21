@@ -1,3 +1,4 @@
+import type { DepartureOutcome } from '../../stores/workflow/departure.js';
 import type { createElement } from 'react';
 import { warnError } from '../../lib/warn.js';
 import { detectKittyKeyboardFlags } from '../../lib/terminal/kitty-keyboard.js';
@@ -156,13 +157,24 @@ export async function renderApp(
   const input = openTuiInput(fullscreen, modes);
   const output = createEditorOutput(process.stdout);
   const cleanup = createTerminalCleanup(fullscreen, input, output);
-  const listeners = installProcessListeners(cleanup, deps.exit);
+  const listeners = installProcessListeners(() => cleanup('interrupted'), deps.exit);
+  const exitStillOrderly = () => !unmountSignal?.aborted && listeners.completion === undefined;
+  let outcome: DepartureOutcome = 'interrupted';
 
   try {
-    await mountTui(appElement, { fullscreen, kittyKeyboard, output, input, unmountSignal });
+    const result = await mountTui(appElement, {
+      fullscreen,
+      kittyKeyboard,
+      output,
+      input,
+      unmountSignal,
+    });
+    if (result === 'orderly-quit' && exitStillOrderly()) outcome = result;
   } finally {
     removeProcessListeners(listeners);
-    await cleanup().finally(() => releaseTerminationSignals(listeners.settleTerminationSignal));
+    await cleanup(outcome, exitStillOrderly).finally(() =>
+      releaseTerminationSignals(listeners.settleTerminationSignal),
+    );
     releaseSlowProbeLines();
   }
   if (listeners.completion !== undefined) await listeners.completion;

@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -15,11 +16,15 @@ import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, describe, expect, it, type TestContext, vi } from 'vitest';
 import { CONFIRM_PHRASE } from '../../../src/core/approval/types.js';
 import { attachmentFailureText } from '../../../src/core/attachments/failure.js';
+import { createDraftDocument } from '../../../src/core/composer/document.js';
 import { inlineRunnerCommand } from '../../../src/core/config/custom-commands/schema.js';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { SPLITBRIEF_DIR, sessionsRoot } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
+import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import { sha256Hex } from '../../../src/utils/sha256.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { prepareCustomRunnerAdmission } from '../../../src/engine/runners/custom/admission.js';
 import { inlineRunnerSecurityPosture } from '../../../src/engine/runners/custom/posture.js';
@@ -32,6 +37,7 @@ import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import {
   createStopContinueFixture,
+  PLAN_ANSWER,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
 import { wholeFrames } from '../helpers/whole-frames.js';
@@ -137,7 +143,7 @@ afterEach(() => {
 });
 
 async function runComposerScenario(
-  draft: string,
+  draft: string | undefined,
   observe: (visible: () => string, write: (keys: string) => void) => Promise<void>,
 ): Promise<void> {
   const viewport = { cols: 200, rows: 40 };
@@ -176,19 +182,30 @@ async function runComposerScenario(
         didExit = true;
         exited.resolve(event);
       });
-      const dataListener = child.onData(frames.feed);
+      let lastOutput = '';
+      const dataListener = child.onData((data) => {
+        lastOutput = (lastOutput + data).slice(-8192);
+        frames.feed(data);
+      });
       try {
-        await vi.waitFor(() => expect(screen()).toContain('Describe your feature'), {
-          timeout: 20_000,
-        });
-        child.write(draft);
-        await vi.waitFor(() => {
-          const visible = screen();
-          expect(visible).toContain('› smoke');
-          expect(visible).toContain('@');
-          expect(visible).toContain(draft.slice(draft.lastIndexOf('/') + 1));
-        });
-        child.write(PTY_SUBMIT_INPUT);
+        await Promise.race([
+          vi.waitFor(() => expect(screen()).toContain('Describe your feature'), {
+            timeout: 20_000,
+          }),
+          exited.promise.then(({ exitCode }) => {
+            throw new Error(`Composer exited before Home opened (${exitCode})\n${lastOutput}`);
+          }),
+        ]);
+        if (draft !== undefined) {
+          child.write(draft);
+          await vi.waitFor(() => {
+            const visible = screen();
+            expect(visible).toContain('› smoke');
+            expect(visible).toContain('@');
+            expect(visible).toContain(draft.slice(draft.lastIndexOf('/') + 1));
+          });
+          child.write(PTY_SUBMIT_INPUT);
+        }
         await observe(screen, (keys) => child.write(keys));
 
         child.write('\x11');
@@ -209,6 +226,194 @@ async function runComposerScenario(
 }
 
 describe('e2e: composer attachments', () => {
+  it.each([
+    'pasted image',
+    'legacy text migration',
+    'legacy JSON prompt',
+    'legacy JSON instruction',
+    'truncated history',
+  ] as const)(
+    'discarded clipboard images are reclaimed and a recalled image still reaches the planner — %s',
+    async (kind) => {
+      const home = environment.HOME ?? '';
+      const bin = join(fixture.tmpDir, 'bin');
+      const clipboard = join(fixture.tmpDir, 'clipboard');
+      const pngs = [
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1X8AAAAASUVORK5CYII=',
+          'base64',
+        ),
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+          'base64',
+        ),
+      ];
+      const paths = pngs.map((png) =>
+        join(home, SPLITBRIEF_DIR, 'clipboard', sha256Hex(png) + '.png'),
+      );
+      const [discarded, kept] = paths;
+      if (!discarded || !kept) throw new Error('The clipboard needs two images');
+      appendFileSync(
+        offlinePath,
+        `
+import cp from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { PassThrough } from 'node:stream';
+Object.defineProperty(process, 'platform', { value: 'darwin' });
+const exec = cp.execFile;
+cp.execFile = function(file, args, options, callback) {
+  if (file !== '/usr/bin/osascript') return exec(file, args, options, callback);
+  const output = readFileSync(${JSON.stringify(clipboard)}, 'utf8');
+  const stdin = new PassThrough();
+  stdin.resume();
+  stdin.on('finish', () => callback(null, output, ''));
+  return { stdin };
+};
+syncBuiltinESMExports();
+`,
+      );
+      mkdirSync(join(home, '.codex'), { recursive: true });
+      writeFileSync(join(home, '.codex', 'auth.json'), '{"fixture":true}\n');
+      writeFakeNodeCli(
+        bin,
+        'codex',
+        `
+const fs = require('node:fs');
+const argv = process.argv.slice(2);
+if (argv[0] === '--version') {
+  console.log('codex ${CLI_TOOL_CATALOG.codex.compatibility.testedVersion}');
+  process.exit(0);
+}
+if (argv[0] === 'login' && argv[1] === 'status') {
+  console.log('Logged in using ChatGPT');
+  process.exit(0);
+}
+fs.readFileSync(0, 'utf8');
+const image = argv[argv.indexOf('--image') + 1];
+fs.writeFileSync(${JSON.stringify(promptsPath)}, JSON.stringify({ image, bytes: fs.readFileSync(image).toString('base64') }));
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: ${JSON.stringify(JSON.stringify(PLAN_ANSWER))} } }));
+console.log(JSON.stringify({ type: 'turn.completed' }));
+`,
+      );
+      const config = loadConfig(fixture.projectDir).config;
+      const runner = {
+        kind: 'cli',
+        tool: 'codex',
+        model: 'gpt-5-codex',
+        contextLength: 200_000,
+      } as const;
+      writeConfig(fixture.projectDir, {
+        ...config,
+        planner: runner,
+        implementer: runner,
+        reviewer: 'none',
+      });
+      const restorePath = activateSafeCliShimPath(bin);
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('USERPROFILE', home);
+      try {
+        const tools = await detectAvailableCliTools({
+          projectDir: fixture.projectDir,
+          tools: ['codex'],
+        });
+        expect(tools[0]?.diagnostic.state).toBe('ready');
+        await rememberDetectedTools(fixture.projectDir, tools);
+
+        const submit = async (screen: () => string, write: (keys: string) => void) => {
+          write(PTY_SUBMIT_INPUT);
+          await expect
+            .poll(screen, { timeout: 20_000 })
+            .toContain('Approve plan and start the build');
+          expect(JSON.parse(readFileSync(promptsPath, 'utf8'))).toEqual({
+            image: realpathSync(kept),
+            bytes: pngs[1]?.toString('base64'),
+          });
+        };
+
+        const legacyPrompt = "smoke @Sam's.png";
+        const jsonPrompt =
+          kind === 'legacy JSON prompt'
+            ? '{"entries":["alpha","beta"]}'
+            : kind === 'legacy JSON instruction'
+              ? '{"name":"demo","version":"1.0.0"} bump to 2.0'
+              : undefined;
+        const history = join(home, SPLITBRIEF_DIR, 'history');
+        const historyHeader = '{"version":1,"entries":[';
+        await runComposerScenario(undefined, async (screen, write) => {
+          writeFileSync(clipboard, pngs[0]?.toString('base64') ?? '');
+          write('\x16');
+          await expect.poll(screen, { timeout: 20_000 }).toContain('[image #1]');
+          write('\x7f');
+          await expect.poll(screen, { timeout: 20_000 }).not.toContain('[image #1]');
+          writeFileSync(clipboard, pngs[1]?.toString('base64') ?? '');
+          write('smoke ');
+          await expect.poll(screen, { timeout: 20_000 }).toContain('smoke');
+          write('\x16');
+          await expect.poll(screen, { timeout: 20_000 }).toContain('smoke [image #1]');
+          if (kind !== 'pasted image') {
+            write('\x7f');
+            await expect.poll(screen, { timeout: 20_000 }).not.toContain('[image #1]');
+            symlinkSync(kept, join(fixture.projectDir, "Sam's.png"));
+            const lines = jsonPrompt ? [jsonPrompt, legacyPrompt] : [legacyPrompt];
+            writeFileSync(
+              history,
+              kind === 'truncated history' ? historyHeader : lines.join('\n') + '\u001b[0m\n',
+            );
+          } else {
+            await submit(screen, write);
+          }
+        });
+        expect(existsSync(discarded), 'discarded image after orderly exit').toBe(
+          kind !== 'pasted image',
+        );
+        expect(existsSync(kept), 'clipboard image referenced by history was removed').toBe(true);
+
+        if (kind === 'truncated history') {
+          writeFileSync(
+            history,
+            JSON.stringify({ version: 1, entries: [createDraftDocument(legacyPrompt)] }),
+          );
+        }
+        await runComposerScenario(undefined, async (screen, write) => {
+          write('\x1b[A');
+          if (jsonPrompt) {
+            await expect.poll(screen, { timeout: 4_000 }).toContain(jsonPrompt);
+            write('\x1b[A');
+          }
+          await expect
+            .poll(screen, { timeout: 20_000 })
+            .toContain(kind === 'pasted image' ? 'smoke [image #1]' : legacyPrompt);
+          await submit(screen, write);
+          const sessionId = readActive(fixture.projectDir);
+          if (sessionId === null) throw new Error('Recalled image did not start a run');
+          const replay = await readRunEvents({ projectDir: fixture.projectDir, sessionId });
+          expect(replay.events.find((event) => event.type === 'user_message')).toMatchObject({
+            attachedInputs: [{ kind: 'image', path: realpathSync(kept) }],
+          });
+          write('/end');
+          await expect.poll(screen, { timeout: 20_000 }).toContain('› /end');
+          write(PTY_SUBMIT_INPUT);
+          await expect.poll(screen, { timeout: 20_000 }).toContain('Run closed');
+          write('/scroll top');
+          await expect.poll(screen, { timeout: 20_000 }).toContain('› /scroll top');
+          write(PTY_SUBMIT_INPUT);
+          await expect.poll(screen, { timeout: 20_000 }).toContain('Attached files · 1');
+        });
+        if (kind === 'legacy text migration') {
+          expect(JSON.parse(readFileSync(history, 'utf8'))).toMatchObject({ version: 1 });
+          expect(existsSync(discarded), 'cleanup ran on the migration exit').toBe(true);
+          await runComposerScenario(undefined, async () => {});
+          expect(existsSync(discarded), 'cleanup skipped the next clean exit').toBe(false);
+          expect(readFileSync(kept)).toEqual(pngs[1]);
+        }
+      } finally {
+        vi.unstubAllEnvs();
+        restorePath();
+      }
+    },
+  );
+
   it('keeps the draft and attachment after allocation fails and starts exactly one session on Enter', async () => {
     const sessions = sessionsRoot(fixture.projectDir);
     // A dangling link leaves the session list empty but prevents mkdir on every supported OS.

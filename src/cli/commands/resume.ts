@@ -1,3 +1,4 @@
+import { registerClipboardProject } from '../../core/attachments/clipboard-retention.js';
 import type { Command } from 'commander';
 import { addWorkflowOptions } from '../options/workflow.js';
 import { canonicalizeProjectDir } from '../setup.js';
@@ -74,6 +75,7 @@ export function registerResumeCommand(
       .description('Resume the most recent run or select one by id or alias'),
   ).action(async (sessionInput: string | undefined, opts: WorkflowOpts) => {
     const projectDir = await canonicalizeProjectDir(opts);
+    await registerClipboardProject(projectDir);
     await resumeCommand({ ...opts, projectDir }, deps, sessionInput);
   });
 }
