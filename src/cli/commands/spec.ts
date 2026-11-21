@@ -47,6 +47,7 @@ import { loadRememberedCatalog } from '../bootstrap/discovery.js';
 import { resolveSpecMetadata } from '../../engine/providers/model/display-names.js';
 import { resolveEffectiveConfig } from '../../core/config/runtime/effective-config.js';
 import { workflowOptsToCLIOverrides } from '../../core/config/runtime/overrides/from-options.js';
+import type { WorkflowOpts } from '../../core/types/config-options.js';
 import type { ArtifactApprovalReview } from '../../engine/runners/types.js';
 import { createCustomRunnerRuntime } from '../../engine/runners/custom/runtime.js';
 import {
@@ -54,7 +55,11 @@ import {
   promptCustomRunnerDisclosure,
   promptForLine,
 } from '../custom-runner-prompts.js';
-import { ALLOW_REPO_RUNNERS_HELP } from '../options/workflow.js';
+import {
+  addRunnerOptions,
+  ALLOW_REPO_RUNNERS_HELP,
+  allowUnverifiedAuthOption,
+} from '../options/workflow.js';
 import { prepareExecution } from '../../engine/runners/prepare-execution/prepare.js';
 import {
   releasePreparedExecutionOwnership,
@@ -63,12 +68,6 @@ import {
 } from '../../engine/runners/prepare-execution/prepared.js';
 import type { Config } from '../../core/schemas/config.js';
 import { cliPreparationPolicy, preparedExecutionOrThrow } from '../preparation.js';
-
-type SpecOpts = {
-  project?: string;
-  allowHooks: boolean;
-  allowRepoRunners: boolean;
-};
 
 function sessionFailure(outcome: Exclude<PlanSessionOutcome, { kind: 'plan' }>): Error {
   switch (outcome.kind) {
@@ -105,23 +104,29 @@ type PreparedSpec = Readonly<{
   execution: PreparedExecution;
 }>;
 
-async function prepareSpec(feature: string, opts: SpecOpts, deps: SpecDeps): Promise<PreparedSpec> {
+async function prepareSpec(
+  feature: string,
+  opts: WorkflowOpts,
+  deps: SpecDeps,
+): Promise<PreparedSpec> {
   const projectDir = await canonicalizeProjectDir(opts);
   await assertGitRepo(projectDir);
+  const overrides = workflowOptsToCLIOverrides(opts);
   const initialInvocation = await ensureHeadlessConfig({
     projectDir,
-    overrides: workflowOptsToCLIOverrides(opts),
+    overrides,
+    validateCrew: 'persisted',
   });
 
   const loaded = loadConfigOrExit(projectDir);
   await ensureHooksTrusted({
     projectDir,
     hooks: loaded.config.hooks,
-    allowHooks: opts.allowHooks,
+    allowHooks: opts.allowHooks ?? false,
   });
   const { config, warnings } = resolveEffectiveConfig({
     base: initialInvocation?.config ?? loaded.config,
-    ...(initialInvocation === undefined && { overrides: workflowOptsToCLIOverrides(opts) }),
+    ...(initialInvocation === undefined && { overrides }),
     loaderDiagnostics: loaded.loaderDiagnostics,
   });
   await loadRememberedCatalog(projectDir);
@@ -132,7 +137,7 @@ async function prepareSpec(feature: string, opts: SpecOpts, deps: SpecDeps): Pro
       projectDir,
       feature,
       effectiveConfig: config,
-      configWarnings: warnings,
+      configWarnings: [...(initialInvocation?.warnings ?? []), ...warnings],
       policy: cliPreparationPolicy({
         purpose: 'spec',
         interaction,
@@ -151,7 +156,7 @@ async function prepareSpec(feature: string, opts: SpecOpts, deps: SpecDeps): Pro
 
 async function createSpecPlanner(
   spec: PreparedSpec,
-  opts: SpecOpts,
+  opts: WorkflowOpts,
   deps: SpecDeps,
 ): Promise<Planner> {
   const { projectDir, interaction, execution } = spec;
@@ -165,7 +170,7 @@ async function createSpecPlanner(
         : Promise.resolve({ approved: true as const }),
     admission: {
       interaction,
-      allowRepoRunners: opts.allowRepoRunners,
+      allowRepoRunners: opts.allowRepoRunners ?? false,
       ...(interaction === 'interactive'
         ? { onTieredApproval: (request) => deps.promptCustomRunnerDisclosure({ request }) }
         : {}),
@@ -270,7 +275,7 @@ function printSpecResult(projectDir: string, sessionId: string, taskCount: numbe
   console.log(`  ${paint(theme.textDim, `${sessionPath}/${TASKS_FILE}`)} (${taskCount} tasks)`);
 }
 
-async function runSpec(feature: string, opts: SpecOpts, deps: SpecDeps): Promise<void> {
+async function runSpec(feature: string, opts: WorkflowOpts, deps: SpecDeps): Promise<void> {
   const spec = await prepareSpec(feature, opts, deps);
   let taskCount: number;
   try {
@@ -301,11 +306,18 @@ export function registerSpecCommand(program: Command, deps: SpecCommandDeps = {}
     promptCustomRunnerArtifactApproval:
       deps.promptCustomRunnerArtifactApproval ?? promptCustomRunnerArtifactApproval,
   };
-  program
+  const command = program
     .command('spec <feature>')
     .description('Plan a feature and write its plan and Task Briefs (no implementation)')
     .option('--project <dir>', 'Project directory (default: cwd)')
     .option('--allow-hooks', 'Trust hook config without prompting (use in CI)', false)
     .option('--allow-repo-runners', ALLOW_REPO_RUNNERS_HELP, false)
-    .action((feature: string, opts: SpecOpts) => runSpec(feature, opts, resolved));
+    .addOption(
+      allowUnverifiedAuthOption(
+        'Allow headless planning when compatible CLI authentication is unverified',
+      ),
+    );
+  addRunnerOptions(command).action((feature: string, opts: WorkflowOpts) =>
+    runSpec(feature, opts, resolved),
+  );
 }

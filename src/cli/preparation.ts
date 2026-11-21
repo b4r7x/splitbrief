@@ -1,5 +1,5 @@
 import {
-  notAppliedWarnings,
+  preparationWarnings,
   formatReadinessBlockers,
   readinessBlockerPointer,
 } from '../core/readiness/format.js';
@@ -21,7 +21,7 @@ import { cliError } from './errors.js';
  * The thrown pointer tells the reader to resolve the blockers above it, so the report is always
  * printed first. The stdout contract decides where: a `'structured'` stdout (`--json`, `--plain`)
  * stays machine-readable, so its report goes to stderr. A command that starts no run names the
- * `seat` it calls, and its stderr states the flags and settings that seat does not apply.
+ * `seat` it calls and prints its preparation warnings on stderr.
  */
 export function preparedExecutionOrThrow<
   Execution extends Readonly<{ report: ReadinessReport }> = PreparedExecution,
@@ -33,7 +33,7 @@ export function preparedExecutionOrThrow<
   switch (outcome.kind) {
     case 'prepared':
       if (seat !== undefined) {
-        for (const line of notAppliedWarnings(outcome.execution.report, seat).flat()) {
+        for (const line of preparationWarnings(outcome.execution.report, seat).flat()) {
           warnStderr(line, 'feedback');
         }
       }

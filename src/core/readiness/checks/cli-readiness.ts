@@ -14,7 +14,7 @@ import {
   type CliReadinessResult,
   type ReadinessDiagnosticStateId,
 } from '../../schemas/readiness.js';
-import { CODEX_KEYRING_SIGN_IN } from '../cli-remediation.js';
+import { cliUnverifiedAuthNotice, CODEX_KEYRING_SIGN_IN } from '../cli-remediation.js';
 import type { ReadinessCheck, RunnerReadinessCauseId } from '../types.js';
 import { assertNever } from '../../../utils/type-guards.js';
 
@@ -238,9 +238,8 @@ function cliReadinessSummary(
     case 'unverified':
       if (result.compatibility === 'timeout') return `${name} version check timed out.`;
       if (!versionConfirmed(result)) return `${name} version could not be confirmed as compatible.`;
-      return result.auth === 'timeout'
-        ? `${name} sign-in check timed out.`
-        : `${name} sign-in status is unknown.`;
+      return cliUnverifiedAuthNotice(result.tool, result.auth === 'timeout' ? 'timeout' : 'unknown')
+        .message;
     default:
       return assertNever(result);
   }

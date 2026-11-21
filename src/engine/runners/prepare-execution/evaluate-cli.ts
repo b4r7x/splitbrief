@@ -3,9 +3,12 @@ import {
   runnerRoleForSlot,
 } from '../../../core/config/accessors/runner-config.js';
 import { formatSlotLabel } from '../../../core/crew/identity.js';
-import type { RunnerEvidence } from '../../../core/discovery/runner-evidence.js';
+import { isUnverifiedAuth, type RunnerEvidence } from '../../../core/discovery/runner-evidence.js';
 import { routeSignInCheck } from '../../../core/readiness/checks/cli-readiness.js';
-import { UNVERIFIED_AUTH_FIX } from '../../../core/readiness/cli-remediation.js';
+import {
+  cliUnverifiedAuthNotice,
+  UNVERIFIED_AUTH_FIX,
+} from '../../../core/readiness/cli-remediation.js';
 import { CLI_TOOL_CATALOG, defaultCliAuthChannel } from '../../../core/runners/cli-tool/catalog.js';
 import { type RouteAuthState, routeAuthState } from '../../../core/runners/route-auth.js';
 import { READINESS_DIAGNOSTIC_STATE_IDS } from '../../../core/schemas/readiness.js';
@@ -125,10 +128,12 @@ export async function evaluateCli(
     evidence = await detect();
     throwIfAborted(context.signal);
     admission = admit(evidence);
-    warnings.push({
-      code: 'readiness_probe_retried',
-      message: `${CLI_TOOL_CATALOG[candidate.runner.tool].displayName} reported no sign-in at first and confirmed it on a second check.`,
-    });
+    if (evidence.auth === 'verified') {
+      warnings.push({
+        code: 'readiness_probe_retried',
+        message: `${CLI_TOOL_CATALOG[candidate.runner.tool].displayName} reported no sign-in at first and confirmed it on a second check.`,
+      });
+    }
   }
   // The fresh list costs a tool call, so it is read only when the route waits on it and the gate
   // would admit the seat were the route callable: a seat refused on another fact never reads it.
@@ -181,6 +186,14 @@ export async function evaluateCli(
         },
       },
     };
+  }
+  if (
+    context.policy.purpose === 'spec' &&
+    context.policy.unverifiedAuth === 'disclosed' &&
+    isUnverifiedAuth(evidence.auth)
+  ) {
+    const { cause, message } = cliUnverifiedAuthNotice(candidate.runner.tool, evidence.auth);
+    warnings.push({ code: cause, message });
   }
   // The seat starts, but every call on a route with no credential is refused: the seat reads
   // ready with warnings, and the warning code names the readiness route check it restates.

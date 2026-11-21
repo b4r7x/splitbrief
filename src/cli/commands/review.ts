@@ -65,7 +65,7 @@ import {
 import { cliError, withCliErrors } from '../errors.js';
 import { parseSeatSpecOption, type SeatSpec } from '../options/seat-spec.js';
 import { parseGitRefOption } from '../options/parsers.js';
-import { ALLOW_REPO_RUNNERS_HELP } from '../options/workflow.js';
+import { ALLOW_REPO_RUNNERS_HELP, allowUnverifiedAuthOption } from '../options/workflow.js';
 import {
   assertGitRepo,
   canonicalizeProjectDir,
@@ -349,10 +349,10 @@ export function registerReviewCommand(program: Command, deps: ReviewCommandDeps 
     )
     .option('--project <dir>', 'Project directory (default: cwd)')
     .option('--allow-repo-runners', ALLOW_REPO_RUNNERS_HELP, false)
-    .option(
-      '--allow-unverified-auth',
-      'Allow a headless review when compatible CLI authentication is unverified',
-      false,
+    .addOption(
+      allowUnverifiedAuthOption(
+        'Allow a headless review when compatible CLI authentication is unverified',
+      ),
     )
     .action((opts: ReviewOpts) => runReview(opts, deps));
 }

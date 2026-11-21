@@ -51,12 +51,12 @@ export function valueTakingFlags(program: Command): ReadonlySet<string> {
   return flags;
 }
 
-export function addWorkflowOptions(cmd: Command): Command {
+export function addRunnerOptions(cmd: Command): Command {
   const hideCustomCommands = !isCustomCommandAuthoringEnabled();
   // At 80 columns the widest term (37) leaves descriptions 39 — one short of commander's
   // default minWidthToWrap of 40, below which it emits every description unwrapped and the
   // terminal breaks them mid-word. 32, not 39, so a term up to 44 columns still wraps.
-  cmd
+  return cmd
     .configureHelp({ minWidthToWrap: 32 })
     .option('--model <model>', 'Override implementer model (alias for --implementer-model)')
     .option('--provider <provider>', 'Override implementer provider (alias for --implementer)')
@@ -152,10 +152,6 @@ export function addWorkflowOptions(cmd: Command): Command {
       'Reviewer context length',
       parsePositiveIntegerOption,
     )
-    .option('--project <dir>', 'Project directory (default: cwd)')
-    .option('--no-fullscreen', 'Disable fullscreen alternate screen buffer')
-    .option('--no-mouse', 'Disable mouse tracking')
-    .option('--hover', 'Enable hover highlight (opt-in; requires mouse + fullscreen)', false)
     .option(
       '--planner-effort <level>',
       "Planner effort hint: off, none, minimal, low, medium, high, xhigh, max, ultra. The seat's tool accepts a subset and reports what it rejects; dropped with a warning on seats that cannot send it.",
@@ -163,13 +159,25 @@ export function addWorkflowOptions(cmd: Command): Command {
     .option(
       '--reviewer-effort <level>',
       "Reviewer effort hint: off, none, minimal, low, medium, high, xhigh, max, ultra. The seat's tool accepts a subset and reports what it rejects; dropped with a warning on seats that cannot send it.",
-    )
+    );
+}
+
+export function allowUnverifiedAuthOption(description: string): Option {
+  return new Option('--allow-unverified-auth', description).default(false);
+}
+
+export function addWorkflowOptions(cmd: Command): Command {
+  addRunnerOptions(cmd)
+    .option('--project <dir>', 'Project directory (default: cwd)')
+    .option('--no-fullscreen', 'Disable fullscreen alternate screen buffer')
+    .option('--no-mouse', 'Disable mouse tracking')
+    .option('--hover', 'Enable hover highlight (opt-in; requires mouse + fullscreen)', false)
     .option('--allow-hooks', 'Trust hook config without prompting (use in CI)', false)
     .option('--allow-repo-runners', ALLOW_REPO_RUNNERS_HELP, false)
-    .option(
-      '--allow-unverified-auth',
-      'Allow headless start when compatible CLI authentication is unverified',
-      false,
+    .addOption(
+      allowUnverifiedAuthOption(
+        'Allow headless start when compatible CLI authentication is unverified',
+      ),
     )
     .option(
       '--allow-protected-writes',

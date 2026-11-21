@@ -164,11 +164,8 @@ export function createStartReadinessRecord(
   });
 }
 
-/**
- * The warnings that name a flag or a setting SPLITBRIEF does not apply, each as its lines. A `seat`
- * keeps the settings of that seat only; a flag or a config notice holds for every seat.
- */
-export function notAppliedWarnings(
+/** Config notices, unapplied settings and, for a standalone seat, its sign-in warning. */
+export function preparationWarnings(
   report: ReadinessReport,
   seat?: 'planner' | 'reviewer' | undefined,
 ): string[][] {
@@ -177,7 +174,14 @@ export function notAppliedWarnings(
     .filter(
       (check) =>
         check.severity === 'warning' &&
-        (check.id === CONFIG_WARNING_CHECK_ID || isSettingNotAppliedCheck(check, seat)),
+        (check.id === CONFIG_WARNING_CHECK_ID ||
+          isSettingNotAppliedCheck(check, seat) ||
+          (seat !== undefined &&
+            check.metadata?.role === seat &&
+            Array.isArray(check.metadata.warnings) &&
+            check.metadata.warnings.some(
+              (code) => code === 'auth-unknown' || code === 'auth-timeout',
+            ))),
     )
     .map((check) =>
       readinessCheckLines({ ...check, remediation: readinessCheckRemediation(check) }),

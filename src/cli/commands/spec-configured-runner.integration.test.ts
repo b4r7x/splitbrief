@@ -12,8 +12,14 @@ import {
 import { join } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
+import {
+  activateCompatibleCliShim,
+  installCompatibleCliShim,
+} from '#testing/helpers/compatible-cli-shim.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
+import { makePlanner } from '#testing/helpers/orchestrator-factories.js';
+import { typedCallAnswering } from '#testing/helpers/typed-planner.js';
 import { CONFIRM_PHRASE } from '../../core/approval/types.js';
 import { CONFIG_FILE, PLAN_JSON_FILE, SPLITBRIEF_DIR } from '../../core/paths.js';
 import { ConfigSchema, type Config } from '../../core/schemas/config.js';
@@ -52,6 +58,21 @@ function sessionsRoot(): string {
 function writeConfig(config: Config): void {
   mkdirSync(join(tmp, SPLITBRIEF_DIR), { recursive: true });
   writeFileSync(join(tmp, SPLITBRIEF_DIR, CONFIG_FILE), JSON.stringify(config, null, 2));
+}
+
+function runSpecWithAuthOptIn(deps?: Parameters<typeof registerSpecCommand>[1]): Promise<unknown> {
+  const program = new Command();
+  program.exitOverride();
+  registerSpecCommand(program, deps);
+  return program.parseAsync([
+    'node',
+    'splitbrief',
+    'spec',
+    '--project',
+    tmp,
+    '--allow-unverified-auth',
+    'plan a status endpoint',
+  ]);
 }
 
 const configuredPlan = makePlanProposal({
@@ -98,6 +119,84 @@ function configuredDirectPlannerConfig(markerEnv: string): Config {
 }
 
 describe('spec command', () => {
+  it('unverified-auth permission grants neither hooks nor repo runner trust', async () => {
+    setStdinIsTTY(false);
+    const home = createTempDir('spec-auth-trust-home');
+    const markerEnv = `SPEC_AUTH_MARKER_${process.pid}`;
+    const markerPath = join(home, 'child-calls');
+    const originalHome = process.env.HOME;
+    const originalMarker = process.env[markerEnv];
+    const planner = configuredDirectPlannerConfig(markerEnv);
+    const createPlanner = vi.fn(async () => {
+      throw new Error('Untrusted planner reached execution');
+    });
+    try {
+      process.env.HOME = home;
+      process.env[markerEnv] = markerPath;
+      writeConfig(
+        ConfigSchema.parse({
+          ...planner,
+          hooks: { pre_planning: [{ command: 'true' }] },
+        }),
+      );
+
+      await expect(runSpecWithAuthOptIn({ createPlanner })).rejects.toMatchObject({
+        message: expect.stringContaining('Re-run with --allow-hooks'),
+      });
+      writeConfig(planner);
+      await expect(runSpecWithAuthOptIn({ createPlanner })).rejects.toMatchObject({
+        kind: 'cli-error',
+      });
+
+      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('--allow-repo-runners'));
+      expect(createPlanner).not.toHaveBeenCalled();
+      expect(existsSync(markerPath)).toBe(false);
+      expect(existsSync(sessionsRoot())).toBe(false);
+      expect(existsSync(join(home, SPLITBRIEF_DIR, 'trust'))).toBe(false);
+    } finally {
+      if (originalHome === undefined) delete process.env.HOME;
+      else process.env.HOME = originalHome;
+      if (originalMarker === undefined) delete process.env[markerEnv];
+      else process.env[markerEnv] = originalMarker;
+      cleanupTempDir(home);
+    }
+  });
+
+  it('planner failure after opt-in reports failure without printing Planning complete', async () => {
+    setStdinIsTTY(false);
+    writeConfig(makeConfig());
+    const shimDir = createTempDir('spec-auth-failure-shim');
+    const restore = activateCompatibleCliShim(
+      installCompatibleCliShim({
+        directory: shimDir,
+        tool: 'claude-code',
+        authProbe: 'unverified',
+      }),
+    );
+    const typedCall = typedCallAnswering(() => {
+      throw new Error('Planner could not produce a plan');
+    });
+    try {
+      await expect(
+        runSpecWithAuthOptIn({
+          createPlanner: async () => makePlanner({ typedCall }),
+        }),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining('Planner could not produce a plan'),
+      });
+      expect(typedCall).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ seat: 'planner' }),
+      );
+      expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('Planning complete.'));
+      expect(
+        readdirSync(sessionsRoot(), { withFileTypes: true }).filter((entry) => entry.isDirectory()),
+      ).toEqual([]);
+    } finally {
+      restore();
+      cleanupTempDir(shimDir);
+    }
+  });
+
   it('runs a real configured child after one interactive confirmation and reuses its receipt', {
     timeout: 60_000,
   }, async () => {

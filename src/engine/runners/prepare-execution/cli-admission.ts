@@ -2,6 +2,7 @@ import type { RunnerEvidence } from '../../../core/discovery/runner-evidence.js'
 import {
   cliReadinessRemediation,
   cliAuthRemediation,
+  cliUnverifiedAuthNotice,
   CODEX_KEYRING_SIGN_IN,
   codexKeyringSignInFix,
   UNVERIFIED_AUTH_FIX,
@@ -93,17 +94,7 @@ export function cliAdmissionProblem({
           return assertNever(reason);
       }
     case 'authentication-unverified':
-      return reason.fact === 'timeout'
-        ? {
-            message: `${name} sign-in check timed out.`,
-            cause: 'auth-timeout',
-            fix: UNVERIFIED_AUTH_FIX,
-          }
-        : {
-            message: `${name} sign-in status is unknown.`,
-            cause: 'auth-unknown',
-            fix: UNVERIFIED_AUTH_FIX,
-          };
+      return { ...cliUnverifiedAuthNotice(tool, reason.fact), fix: UNVERIFIED_AUTH_FIX };
     case 'installation':
     case 'executable':
       if (reason.fact === 'missing') {

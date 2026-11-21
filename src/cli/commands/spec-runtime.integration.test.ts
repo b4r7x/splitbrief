@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
-import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   activateCompatibleCliShim,
@@ -9,13 +16,20 @@ import {
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { makePlanner } from '#testing/helpers/orchestrator-factories.js';
-import { SPLITBRIEF_DIR } from '../../core/paths.js';
+import { loadConfig, writeConfig } from '../../core/config/load/io.js';
+import { configPath } from '../../core/config/load/document.js';
+import { PLAN_FILE, PLAN_JSON_FILE, SPLITBRIEF_DIR, TASKS_FILE } from '../../core/paths.js';
+import { CLI_TOOL_CATALOG } from '../../core/runners/cli-tool/catalog.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
 import {
   createPlannerArtifactAttemptId,
   PlannerArtifactSemanticIdSchema,
 } from '../../core/schemas/planner-artifact.js';
 import type { Config } from '../../core/schemas/config.js';
+import type { AuthFact } from '../../core/discovery/runner-evidence.js';
 import type { Planner } from '../../engine/planners/types.js';
+import { detectRunnerEvidence } from '../../engine/detection/runner-evidence/detect.js';
+import { prepareExecution } from '../../engine/runners/prepare-execution/prepare.js';
 import type {
   ArtifactApprovalReview,
   CustomRunnerRuntimePort,
@@ -23,6 +37,12 @@ import type {
 import { registerSpecCommand } from './spec.js';
 
 const createPlannerMock = vi.fn<(config: Config) => Promise<Planner>>();
+const authCases = [
+  { auth: 'unknown', warning: 'Claude Code CLI sign-in status is unknown.' },
+  { auth: 'timeout', warning: 'Claude Code CLI sign-in check timed out.' },
+] as const;
+const planOverride = ['--planner', 'claude-code'];
+const unusedSeatOverrides = ['--implementer', 'claude-code', '--reviewer', 'claude-code'];
 
 let tmp: string;
 let shimDir: string;
@@ -66,7 +86,227 @@ function sessionsRoot(): string {
   return join(tmp, SPLITBRIEF_DIR, 'sessions');
 }
 
+function installUnverifiedShim(): void {
+  installCompatibleCliShim({ directory: shimDir, tool: 'claude-code', authProbe: 'unverified' });
+}
+
+function prepareWithAuth(auth: AuthFact, initialAuth = auth): typeof prepareExecution {
+  return (input) => {
+    let nextAuth = initialAuth;
+    return prepareExecution({
+      ...input,
+      deps: {
+        detectRunnerEvidence: async (options) => {
+          const currentAuth = nextAuth;
+          nextAuth = auth;
+          return { ...(await detectRunnerEvidence(options)), auth: currentAuth };
+        },
+      },
+    });
+  };
+}
+
+function runSpec(
+  flags: string[] = [],
+  prepare: typeof prepareExecution = prepareExecution,
+): Promise<unknown> {
+  const program = new Command();
+  program.exitOverride();
+  registerSpecCommand(program, { createPlanner: createPlannerMock, prepareExecution: prepare });
+  return program.parseAsync([
+    'node',
+    'splitbrief',
+    'spec',
+    '--project',
+    tmp,
+    ...flags,
+    'add health endpoint',
+  ]);
+}
+
+function assertPlanArtifacts(): void {
+  const sessions = readdirSync(sessionsRoot(), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  expect(sessions).toHaveLength(1);
+  const [id] = sessions;
+  if (id === undefined) throw new Error('spec did not write a session');
+  for (const file of [PLAN_JSON_FILE, PLAN_FILE, TASKS_FILE]) {
+    expect(existsSync(join(sessionsRoot(), id, file)), file).toBe(true);
+  }
+}
+
 describe('spec command', () => {
+  describe.each(['fresh', 'configured'])('in a %s repo', (repo) => {
+    beforeEach(() => {
+      installCompatibleCliShim({ directory: shimDir, tool: 'codex' });
+      installUnverifiedShim();
+      if (repo === 'configured') {
+        writeConfig(tmp, makeConfig({ planner: { kind: 'cli', tool: 'codex' } }));
+      }
+    });
+
+    it.each(authCases)(
+      'piped spec with $auth auth takes the advertised opt-in',
+      async ({ auth, warning }) => {
+        setStdinIsTTY(false);
+        const planner = makePlanner();
+        createPlannerMock.mockResolvedValue(planner);
+        const prepare = auth === 'timeout' ? prepareWithAuth(auth) : prepareExecution;
+        const flags = [...planOverride, ...unusedSeatOverrides];
+
+        await expect(runSpec(flags, prepare)).rejects.toMatchObject({ kind: 'cli-error' });
+        expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining(warning));
+        expect(consoleSpy).toHaveBeenCalledWith(
+          expect.stringContaining('pass --allow-unverified-auth'),
+        );
+        expect(planner.typedCall).not.toHaveBeenCalled();
+        expect(existsSync(sessionsRoot())).toBe(false);
+
+        await runSpec([...flags, '--allow-unverified-auth'], prepare);
+
+        expect(createPlannerMock.mock.calls.map(([config]) => config.planner)).toMatchObject([
+          { kind: 'cli', tool: 'claude-code' },
+        ]);
+        expect(planner.typedCall).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ seat: 'planner' }),
+        );
+        expect(consoleSpy).toHaveBeenCalledWith('\nPlanning complete.');
+        expect(loadConfig(tmp).config.planner).toMatchObject({ kind: 'cli', tool: 'codex' });
+        assertPlanArtifacts();
+      },
+    );
+
+    it.each(
+      authCases.flatMap((testCase) =>
+        [false, true].flatMap((optIn) =>
+          [false, true].map((retry) => ({ ...testCase, optIn, retry })),
+        ),
+      ),
+    )(
+      'terminal spec warns once before calling PLAN with $auth auth (retry: $retry, opt-in: $optIn)',
+      async ({ auth, warning, optIn, retry }) => {
+        setStdinIsTTY(true);
+        const planner = makePlanner();
+        createPlannerMock.mockResolvedValue(planner);
+        const flags = optIn ? [...planOverride, '--allow-unverified-auth'] : planOverride;
+        const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+        try {
+          const prepare = retry
+            ? prepareWithAuth(auth, 'missing')
+            : auth === 'timeout'
+              ? prepareWithAuth(auth)
+              : prepareExecution;
+          await runSpec(flags, prepare);
+          const signInWrites = stderr.mock.calls.flatMap(([line], index) =>
+            String(line).includes('sign-in')
+              ? [{ line: String(line), order: stderr.mock.invocationCallOrder[index] }]
+              : [],
+          );
+          expect(signInWrites.map(({ line }) => line)).toEqual([expect.stringContaining(warning)]);
+          expect(signInWrites[0]?.line).not.toContain('confirmed it on a second check');
+          const [firstPlanCall] = vi.mocked(planner.typedCall).mock.invocationCallOrder;
+          if (firstPlanCall === undefined) throw new Error('spec did not call PLAN');
+          expect(signInWrites[0]?.order).toBeLessThan(firstPlanCall);
+        } finally {
+          stderr.mockRestore();
+        }
+        expect(consoleSpy).toHaveBeenCalledWith('\nPlanning complete.');
+        assertPlanArtifacts();
+      },
+    );
+
+    it.each(['verified', 'not-required'] as const)(
+      'terminal spec with %s auth and unavailable BUILD and REVIEW needs no warning',
+      async (auth) => {
+        setStdinIsTTY(true);
+        const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+        try {
+          await runSpec(
+            unusedSeatOverrides,
+            auth === 'not-required' ? prepareWithAuth(auth) : prepareExecution,
+          );
+          expect(stderr.mock.calls.map(([line]) => String(line)).join('')).not.toMatch(
+            /sign-in (status is unknown|check timed out)/,
+          );
+        } finally {
+          stderr.mockRestore();
+        }
+        expect(consoleSpy).toHaveBeenCalledWith('\nPlanning complete.');
+        assertPlanArtifacts();
+      },
+    );
+  });
+
+  it('fresh spec needs a ready crew to save even with the opt-in', async () => {
+    setStdinIsTTY(false);
+    installUnverifiedShim();
+    await expect(runSpec([...planOverride, '--allow-unverified-auth'])).rejects.toMatchObject({
+      kind: 'cli-error',
+      message: expect.stringContaining('No config found and no ready crew is available.'),
+    });
+    expect(createPlannerMock).not.toHaveBeenCalled();
+    expect(existsSync(configPath(tmp))).toBe(false);
+  });
+
+  it('verified headless spec needs no override', async () => {
+    setStdinIsTTY(false);
+    writeConfig(tmp, makeConfig());
+
+    await runSpec();
+
+    expect(consoleSpy).toHaveBeenCalledWith('\nPlanning complete.');
+    assertPlanArtifacts();
+  });
+
+  it.each([
+    ['signed-out', 'is not signed in'],
+    ['missing', 'is not installed'],
+    ['incompatible', 'version is not compatible'],
+    ['version timeout', 'version check timed out'],
+  ] as const)('%s CLI stays blocked with the flag', async (failure, message) => {
+    setStdinIsTTY(false);
+    writeConfig(tmp, makeConfig());
+    const executable = join(shimDir, 'claude');
+    if (failure === 'signed-out') {
+      const shim = readFileSync(executable, 'utf8').replace(
+        "printf 'authenticated\\n'",
+        "printf 'not signed in\\n'",
+      );
+      writeFileSync(executable, shim);
+    } else if (failure === 'missing') {
+      rmSync(executable);
+    } else if (failure === 'incompatible') {
+      installCompatibleCliShim({ directory: shimDir, tool: 'claude-code', version: '0.1.0' });
+    }
+    const prepare: typeof prepareExecution = (input) =>
+      failure !== 'version timeout'
+        ? prepareExecution(input)
+        : prepareExecution({
+            ...input,
+            deps: {
+              detectRunnerEvidence: async (options) => {
+                const evidence = await detectRunnerEvidence(options);
+                return {
+                  ...evidence,
+                  compatibility: {
+                    kind: 'timeout',
+                    installedVersion: null,
+                    testedVersion: CLI_TOOL_CATALOG['claude-code'].compatibility.testedVersion,
+                  },
+                };
+              },
+            },
+          });
+
+    await expect(runSpec(['--allow-unverified-auth'], prepare)).rejects.toMatchObject({
+      kind: 'cli-error',
+    });
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining(message));
+    expect(createPlannerMock).not.toHaveBeenCalled();
+    expect(existsSync(sessionsRoot())).toBe(false);
+  });
+
   it('spec prepares only its configured planner before session creation', async () => {
     setStdinIsTTY(false);
     let gates: readonly unknown[] = [];

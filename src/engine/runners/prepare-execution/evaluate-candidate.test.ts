@@ -337,6 +337,32 @@ describe('evaluateCandidate retries a transient session denial', () => {
     );
   });
 
+  it.each(['unknown', 'timeout', 'not-required'] as const)(
+    'admits a retry with %s auth without confirming sign-in',
+    async (auth) => {
+      stubHome();
+      const { config, candidate } = plannerSeat('gpt-6-mini');
+      const detect = vi
+        .fn<PrepareExecutionDependencies['detectRunnerEvidence']>(async ({ context }) =>
+          evidence(context, auth),
+        )
+        .mockImplementationOnce(async ({ context }) => evidence(context, 'missing'));
+      const base = preparationContext(config, detect);
+
+      vi.useFakeTimers();
+      const result = await settleUnderFakeTimers(
+        evaluateCandidate(candidate, {
+          ...base,
+          policy: { ...base.policy, unverifiedAuth: 'allowed' },
+        }),
+      );
+
+      expect(result.kind).toBe('admitted');
+      expect(result.check.severity).toBe('ok');
+      expect(result.check.metadata).not.toHaveProperty('warnings');
+    },
+  );
+
   it('blocks when the second probe agrees, and gives the sign-in action', async () => {
     stubHome();
     const { config, candidate } = plannerSeat('gpt-6-mini');
@@ -355,6 +381,47 @@ describe('evaluateCandidate retries a transient session denial', () => {
     expect(result.check.fix).toBe(
       'SPLITBRIEF looks for the OpenAI Codex CLI session in its session files. Sign in to OpenAI Codex CLI, then run `splitbrief doctor` again.',
     );
+  });
+
+  it('blocks when policy denies sign-in on the second probe', async () => {
+    stubHome();
+    const { config, candidate } = plannerSeat('gpt-6-mini');
+    const detect = vi
+      .fn<PrepareExecutionDependencies['detectRunnerEvidence']>(async ({ context }) =>
+        evidence(context, 'policy-denied'),
+      )
+      .mockImplementationOnce(async ({ context }) => evidence(context, 'missing'));
+
+    vi.useFakeTimers();
+    const result = await settleUnderFakeTimers(
+      evaluateCandidate(candidate, preparationContext(config, detect)),
+    );
+
+    expect(result.kind).toBe('blocked');
+    expect(result.check).toMatchObject({
+      severity: 'blocker',
+      diagnosticState: 'auth-policy-denied',
+    });
+  });
+
+  it('cancels preparation when aborted during the second probe', async () => {
+    stubHome();
+    const { config, candidate } = plannerSeat('gpt-6-mini');
+    const controller = new AbortController();
+    const detect = vi
+      .fn<PrepareExecutionDependencies['detectRunnerEvidence']>(async ({ context }) => {
+        controller.abort();
+        return evidence(context, 'verified');
+      })
+      .mockImplementationOnce(async ({ context }) => evidence(context, 'missing'));
+
+    vi.useFakeTimers();
+    const result = evaluateCandidate(candidate, {
+      ...preparationContext(config, detect),
+      signal: controller.signal,
+    });
+
+    await expect(settleUnderFakeTimers(result)).rejects.toMatchObject({ name: 'AbortError' });
   });
 
   it('blocks a Codex sign-in kept in the system keyring, and names how to move it', async () => {

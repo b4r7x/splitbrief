@@ -87,6 +87,7 @@ export async function ensureHeadlessConfig(input: {
   projectDir: string;
   overrides?: CLIOverrides | undefined;
   reconfigure?: boolean | undefined;
+  validateCrew?: 'persisted' | 'effective';
 }): Promise<EffectiveConfigResult | undefined> {
   const { projectDir, overrides = {} } = input;
   const snapshot = readConfigDocument(projectDir);
@@ -106,10 +107,11 @@ export async function ensureHeadlessConfig(input: {
   });
   const detected = selectDefaultCrew(detection);
   const { persisted, effective, warnings } = selectInitialCrew({ detected, overrides });
+  const configToCheck = input.validateCrew === 'persisted' ? persisted : effective;
   // A tool that stores no credential is ready on a route its model list serves, read as start reads it.
   const { catalogs } = await readConfiguredCliRoutes({
     projectDir,
-    config: effective,
+    config: configToCheck,
     cliReadiness: detection.cliTools.map(({ tool, diagnostic, providerAuth }) => ({
       tool,
       status: diagnostic.state,
@@ -118,7 +120,7 @@ export async function ensureHeadlessConfig(input: {
     routeCatalogs: new Map(),
   });
   const [unavailable] = await checkCrewAvailability({
-    config: effective,
+    config: configToCheck,
     detection: {
       ...detection,
       cliCatalog: (tool) => catalogs.find((catalog) => catalog.tool === tool),

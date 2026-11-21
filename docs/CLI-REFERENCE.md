@@ -209,7 +209,7 @@ The planning session is the same one `splitbrief start` runs ([WORKFLOW.md](./WO
 ### Usage
 
 ```
-splitbrief spec <feature> [--project <dir>] [--allow-hooks] [--allow-repo-runners]
+splitbrief spec <feature> [--project <dir>] [--allow-hooks] [--allow-repo-runners] [--allow-unverified-auth] [runner options]
 ```
 
 ### Options
@@ -219,6 +219,9 @@ splitbrief spec <feature> [--project <dir>] [--allow-hooks] [--allow-repo-runner
 | `--project <dir>` | path | cwd | Project directory. |
 | `--allow-hooks` | boolean | `false` | Trust the hook config without prompting (CI). |
 | `--allow-repo-runners` | boolean | `false` | Grant this run the planner runner command the project config declares. |
+| `--allow-unverified-auth` | boolean | `false` | Let headless planning proceed when a compatible CLI's sign-in could not be confirmed. |
+
+`spec` accepts the planner, implementer and reviewer overrides listed in the [start options](#options), including `--model` and `--provider` for the implementer. These overrides apply to the current invocation and leave an existing project config untouched. Only the planner runs. The implementer settings inform the plan.
 
 ### Examples
 
@@ -251,6 +254,7 @@ splitbrief spec --allow-hooks "tighten zod schemas"
 
 ### Behavior notes
 
+- If a compatible planner's sign-in status is unknown or its sign-in check times out, `spec` prints a warning before planning in a terminal. With piped input, pass `--allow-unverified-auth` to proceed.
 - The line printed before planning starts names the feature and the planner: `Planning feature: <feature> (planner: <name>)`.
 - The planner's stream is not echoed: its answer is typed JSON.
 - A network failure or a server error on the planner call retries the same call up to 10 times. The first wait is 2s, each wait doubles, and no wait is longer than 60s. A `retry-after` from the provider sets the wait instead. Each retry prints one line: `Network or server failure · retry <n> of 10 in <wait>`.
@@ -810,7 +814,7 @@ Commands in this section share stable `stateId` / `state` identifiers and copyab
 | `--project <dir>` | most | cwd | Project directory. |
 | `--allow-hooks` | `start`, `resume`, `continue`, `spec` | `false` | Skip the hook-trust prompt. CI flag. |
 | `--allow-repo-runners` | `start`, `resume`, `continue`, `spec`, `review` | `false` | Trust repo-local shell/agent runner execution from project config. Separate from hook trust. |
-| `--allow-unverified-auth` | `start`, `resume`, `continue`, `review` | `false` | Let a headless run proceed with unverified CLI authentication. No effect on interactive runs, which disclose and prompt. |
+| `--allow-unverified-auth` | `start`, `resume`, `continue`, `spec`, `review` | `false` | Let a headless command proceed when a compatible CLI's sign-in could not be confirmed. |
 | `--allow-protected-writes` | `start`, `resume`, `continue` | `false` | Confirm the exact protected writes listed on the plan when a headless run approves its plan card. |
 | `--plain` | `start`, `resume`, `continue` | `false` | Plain-line headless stream — `phase:`, `task:`, `reviewer checks:`, `reviewer check …:`, `review:` and `done:` lines. Refuses to run alongside `--json` (exit `2`). |
 | `--json` | `start`, `resume`, `continue`, `doctor` | `false` | Public NDJSON record stream for workflow commands; a single JSON object for `doctor`. Workflow events are wrapped as `{ "type": "event", "data": ... }`. For `continue`, applies only when the target run is open; a closed run is refused before anything streams. |

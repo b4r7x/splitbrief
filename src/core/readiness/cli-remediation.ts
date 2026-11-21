@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { CliReadinessState, CliReadinessStateSchema } from '../discovery/detection/tool.js';
+import type { UnverifiedAuthFact } from '../discovery/runner-evidence.js';
 import {
   cliAuthChannelPlatformSupported,
   cliAuthChannelHostStateAccess,
@@ -85,6 +86,16 @@ export function cliAuthRemediation(tool: CliReadinessFacts['tool'], recheck: Cli
 
 export const UNVERIFIED_AUTH_FIX =
   'Run SPLITBRIEF in a terminal to review the sign-in warning, or pass --allow-unverified-auth to start without confirming sign-in.';
+
+export function cliUnverifiedAuthNotice(
+  tool: CliReadinessFacts['tool'],
+  auth: UnverifiedAuthFact,
+): { cause: 'auth-timeout' | 'auth-unknown'; message: string } {
+  const name = CLI_TOOL_CATALOG[tool].displayName;
+  return auth === 'timeout'
+    ? { cause: 'auth-timeout', message: `${name} sign-in check timed out.` }
+    : { cause: 'auth-unknown', message: `${name} sign-in status is unknown.` };
+}
 
 /** A Codex sign-in kept in the system keyring, the headline wherever that state shows. */
 export const CODEX_KEYRING_SIGN_IN = `${CLI_TOOL_CATALOG.codex.displayName} keeps its sign-in in the system keyring, which a run cannot reach.`;

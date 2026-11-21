@@ -1,7 +1,7 @@
 import { resolveApproveLevel } from '../../../../core/config/runtime/resolve.js';
 import { sessionDir } from '../../../../core/paths.js';
 import {
-  notAppliedWarnings,
+  preparationWarnings,
   startReadinessWarnings,
   createStartReadinessRecord,
 } from '../../../../core/readiness/format.js';
@@ -62,7 +62,7 @@ export function enterRunState(input: RunStateInput): WorkflowState {
       ...(initializedSessions?.has(sessionPath) && { inProcess: true }),
       ...(input.resumeCause !== undefined && { cause: input.resumeCause }),
     });
-    for (const lines of notAppliedWarnings(prepared.report)) {
+    for (const lines of preparationWarnings(prepared.report)) {
       const message = lines.join('\n');
       if (toldWarnings.has(message)) continue;
       toldWarnings.add(message);
