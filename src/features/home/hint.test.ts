@@ -33,21 +33,29 @@ describe('deriveHomeComposerHint', () => {
     expect(deriveHomeComposerHint({ ...AT_REST, canFocus: true }).homeHint).toBe(HOME_HINT);
   });
 
-  it('keeps the failed check and the list keys while the recent sessions have focus', () => {
-    expect(
-      deriveHomeComposerHint({
-        ...AT_REST,
-        canFocus: true,
-        sessionsActive: true,
-        hintNotice: true,
-        toolCheck: 'failed',
-      }),
-    ).toEqual({
-      homeHint: RECENT_SESSIONS_HINT,
-      homeNotice: undefined,
-      standingNotice: { message: 'Tool check failed · open /settings to retry', severity: 'error' },
-    });
-  });
+  it.each([
+    ['failed', 'composer', false, HOME_HINT, 'Tool check failed', 'error'],
+    ['not-run', 'composer', false, HOME_HINT, 'Tools not checked', 'warning'],
+    ['failed', 'recent sessions', true, RECENT_SESSIONS_HINT, 'Tool check failed', 'error'],
+    ['not-run', 'recent sessions', true, RECENT_SESSIONS_HINT, 'Tools not checked', 'warning'],
+  ] as const)(
+    'names the direct retry for %s with %s focused',
+    (toolCheck, _focus, sessionsActive, homeHint, title, severity) => {
+      expect(
+        deriveHomeComposerHint({
+          ...AT_REST,
+          canFocus: true,
+          sessionsActive,
+          hintNotice: true,
+          toolCheck,
+        }),
+      ).toEqual({
+        homeHint,
+        homeNotice: undefined,
+        standingNotice: { message: `${title} · /refresh to retry`, severity },
+      });
+    },
+  );
 
   it('keeps a tool check that shows in its box off the hint line', () => {
     expect(deriveHomeComposerHint({ ...AT_REST, toolCheck: 'cold' })).toEqual({
@@ -57,33 +65,32 @@ describe('deriveHomeComposerHint', () => {
     });
   });
 
-  it('stands a failed first check in the notice slot as an error and one that did not run as a warning', () => {
-    expect(deriveHomeComposerHint({ ...AT_REST, toolCheck: 'failed' })).toEqual({
+  it.each([
+    ['cold', '⠋', '⠋ Checking your tools…'],
+    ['warm', '⠙', '⠙ Refreshing your tools…'],
+  ] as const)(
+    'spins the frame before the title of a %s check',
+    (toolCheck, refreshFrame, homeNotice) => {
+      expect(
+        deriveHomeComposerHint({
+          ...AT_REST,
+          canFocus: true,
+          hintNotice: true,
+          toolCheck,
+          refreshFrame,
+        }),
+      ).toEqual({
+        homeHint: HOME_HINT,
+        homeNotice,
+        standingNotice: undefined,
+      });
+    },
+  );
+
+  it('shows the usual Home hints after a successful check', () => {
+    expect(deriveHomeComposerHint({ ...AT_REST, hintNotice: true })).toEqual({
       homeHint: DEFAULT_HOME_HINT,
       homeNotice: undefined,
-      standingNotice: { message: 'Tool check failed · open /settings to retry', severity: 'error' },
-    });
-    expect(deriveHomeComposerHint({ ...AT_REST, toolCheck: 'not-run' }).standingNotice).toEqual({
-      message: 'Tools not checked · open /settings to retry',
-      severity: 'warning',
-    });
-  });
-
-  it('spins the frame before the title of a cold or a warm check', () => {
-    expect(
-      deriveHomeComposerHint({ ...AT_REST, hintNotice: true, toolCheck: 'cold' }).homeNotice,
-    ).toBe('⠋ Checking your tools…');
-    expect(
-      deriveHomeComposerHint({
-        ...AT_REST,
-        canFocus: true,
-        hintNotice: true,
-        toolCheck: 'warm',
-        refreshFrame: '⠙',
-      }),
-    ).toEqual({
-      homeHint: HOME_HINT,
-      homeNotice: '⠙ Refreshing your tools…',
       standingNotice: undefined,
     });
   });

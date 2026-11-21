@@ -30,7 +30,7 @@ interface HomeComposerHint {
   standingNotice: NoticeMessage | undefined;
 }
 
-const RETRY = `${SOFT_SEP}open /settings to retry`;
+const RETRY = `${SOFT_SEP}/refresh to retry`;
 
 export function deriveHomeComposerHint({
   interactionBlocked,

@@ -622,7 +622,7 @@ describe('HomeScreen', () => {
 
       const ui = renderHome();
       await flushEffects();
-      const text = `${title} · open /settings to retry`;
+      const text = `${title} · /refresh to retry`;
       const { notice, composerTop } = noticeOnComposer(ui.lastFrame() ?? '');
       expect(notice).toEqual(framedNotice([text], lead, getTerminalCellWidth(text) + 6));
       expect(composerTop).toBe(`╭${'─'.repeat(106)}╮`);
@@ -648,7 +648,7 @@ describe('HomeScreen', () => {
       const ui = renderHome();
       try {
         await flushEffects();
-        const text = `${title} · open /settings to retry`;
+        const text = `${title} · /refresh to retry`;
         const { notice } = noticeOnComposer(ui.lastFrame() ?? '');
         expect(notice).toEqual(framedNotice([text], lead, getTerminalCellWidth(text) + 6));
         expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('detecting tools…');
@@ -677,7 +677,7 @@ describe('HomeScreen', () => {
 
     feedbackStore.setError(null);
     await flushEffects();
-    const text = 'Tool check failed · open /settings to retry';
+    const text = 'Tool check failed · /refresh to retry';
     expect(noticeOnComposer(ui.lastFrame() ?? '').notice).toEqual(
       framedNotice([text], '✗ ', getTerminalCellWidth(text) + 6),
     );
@@ -691,7 +691,7 @@ describe('HomeScreen', () => {
     const ui = renderHome();
     await flushEffects();
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
-    expect(frame).toContain('Tool check failed · open /settings to retry');
+    expect(frame).toContain('Tool check failed · /refresh to retry');
     expect(frame).not.toContain('drop an image');
     ui.unmount();
   });
