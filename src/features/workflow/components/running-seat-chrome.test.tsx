@@ -195,7 +195,7 @@ describe('running seat chrome', () => {
     await flushEffects();
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
     ui.unmount();
-    expect(frame).toContain('REVIEW 3.5 Sonnet');
+    expect(frame).toContain('REVIEW Claude 3.5 Sonnet');
     expect(frame).not.toContain('Codex');
   });
 

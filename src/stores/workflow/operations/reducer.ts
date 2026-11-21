@@ -2,6 +2,7 @@ import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js
 import {
   cancelRunningOperations,
   operationStatusFromFailure,
+  recordOperationModel,
   replaceOperation,
   startRunnerOperation,
   terminalizeKnownOperation,
@@ -173,6 +174,8 @@ function updateRunningOperations(state: OperationsState, event: EngineEvent): Op
       return event.seat === 'reviewer' ? { ...state, reviewerAnswerRefused: true } : state;
     case 'runner_call_started':
       return startRunnerOperation(closeStatusFallbacks(state, event.ts), event);
+    case 'runner_call_session_id':
+      return recordOperationModel(state, event);
     case 'runner_call_runtime_status':
       return updateKnownOperation(state, event.callId, (operation) =>
         operation.status === 'running' && operation.apiRuntimeStatus?.phase !== 'finished'

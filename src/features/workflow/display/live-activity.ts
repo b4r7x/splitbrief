@@ -98,8 +98,10 @@ export function deriveLiveStatus(input: {
     const parts = reviewActivitySpans(
       reviewActivityParts(
         input.activeOperation,
-        formatRecordedSeatIdentity({ ...input.activeOperation, role: 'reviewer' }) ??
-          input.reviewerLabel,
+        formatRecordedSeatIdentity(
+          { ...input.activeOperation, role: 'reviewer' },
+          input.activeOperation.modelReport,
+        ) ?? input.reviewerLabel,
         input.reviewNone,
       ),
     );

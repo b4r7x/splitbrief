@@ -1,13 +1,7 @@
 import type { Config } from '../../../core/schemas/config.js';
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { CrewSeatId, formatSeatIdentity } from '../../../core/crew/identity.js';
-import {
-  idsOf,
-  isSeatIdentity,
-  sameSeatIds,
-  seatIdsOf,
-  type SeatIds,
-} from '../../../core/crew/seat-ids.js';
+import { idsOf, sameSeatIds, seatIdsOf, type SeatIds } from '../../../core/crew/seat-ids.js';
 import { CREW_SEAT_ROLES } from '../../../core/crew/seats.js';
 import { seatForRunningCall } from '../../../core/runners/seat-roles.js';
 import { resolveImplementerProfiles } from '../../../core/config/accessors/implementer-profiles.js';
@@ -16,19 +10,51 @@ import {
   resolveReviewerRunner,
 } from '../../../core/config/accessors/reviewer-runner.js';
 import type { SeatIdentity } from '../../../core/providers/seat-identity.js';
-import { recordedSeatIdentityInput } from './recorded-seat-identity.js';
+import { recordedSeatIdentityInput, resolveRunningSeatLabel } from './recorded-seat-identity.js';
 import type { RunnerConfig } from '../../../core/config/accessors/runner-config.js';
-import type { SeatResolvedModel } from '../../../core/run-view/reduce.js';
-import { formatModelName } from '../../../core/providers/model-display.js';
-import { resolveCliModel } from '../../../core/providers/automatic-model.js';
-import { recordedSeatTool } from '../../../engine/providers/model/display-names.js';
+import type { RunView } from '../../../core/run-view/reduce.js';
 import type { ActiveOperation } from '../../../stores/workflow/operations/state.js';
 import { isStatusFallback } from '../../../stores/workflow/operations/planner-status.js';
 import type { LifecycleState } from '../../../stores/workflow/lifecycle/types.js';
 import { selectRunningBrief, type RunBriefs } from '../../../core/run-view/briefs.js';
 import { assertNever } from '../../../utils/type-guards.js';
 
-export type RunningSeats = Partial<Record<CrewSeatId, Parameters<typeof formatSeatIdentity>[0]>>;
+type SeatLabel = Parameters<typeof formatSeatIdentity>[0];
+
+export type RunningSeats = Partial<Record<CrewSeatId, SeatLabel>> & {
+  activeCall?: { seat: CrewSeatId; modelReport: ActiveOperation['modelReport'] };
+};
+
+export interface SeatLabelInput {
+  running: RunningSeats;
+  displayNames: Partial<Record<CrewSeatId, string>>;
+  resolvedModels: RunView['resolvedModels'];
+}
+
+export function crewSeatIdentity(
+  input: SeatLabelInput,
+  id: CrewSeatId,
+  saved: RunnerConfig,
+): SeatLabel;
+export function crewSeatIdentity(
+  input: SeatLabelInput,
+  id: CrewSeatId,
+  saved: RunnerConfig | undefined,
+): RunningSeats[CrewSeatId];
+export function crewSeatIdentity(
+  input: SeatLabelInput,
+  id: CrewSeatId,
+  saved: RunnerConfig | undefined,
+): RunningSeats[CrewSeatId] {
+  const call = input.running.activeCall;
+  return resolveRunningSeatLabel({
+    configured:
+      saved === undefined ? undefined : { seat: saved, displayName: input.displayNames[id] },
+    active: input.running[id],
+    role: CREW_SEAT_ROLES[id],
+    report: call?.seat === id ? call.modelReport : input.resolvedModels[id],
+  });
+}
 
 type SeatRecord = Readonly<{ runnerName?: string | undefined } & Omit<SeatIds, 'tool'>>;
 
@@ -84,11 +110,7 @@ function seatOverride(
   });
   if (runningIdentity === null) return undefined;
 
-  const runningSeat = idsOf(runningIdentity.seat);
-  const isSame =
-    (isSeatIdentity(runningSeat, savedSeat) || isSeatIdentity(savedSeat, runningSeat)) &&
-    (savedSeat.model === undefined || sameSeatIds(savedSeat, runningSeat));
-  return isSame ? undefined : runningIdentity;
+  return sameSeatIds(idsOf(runningIdentity.seat), savedSeat) ? undefined : runningIdentity;
 }
 
 /**
@@ -159,30 +181,16 @@ export function deriveRunningSeats(input: {
               ? idsOf(plan.seat)
               : seatIdsOf(config.planner),
         );
+  const activeCall =
+    call?.runnerName !== undefined &&
+    callSeatId !== null &&
+    (callSeatId !== 'review' || savedReviewer !== undefined || review !== undefined)
+      ? { seat: callSeatId, modelReport: call.modelReport }
+      : undefined;
   return {
     ...(plan !== undefined && { plan }),
     ...(build !== undefined && { build }),
     ...(review !== undefined && { review }),
+    ...(activeCall !== undefined && { activeCall }),
   };
-}
-
-/**
- * The model id the seat's last call ran, when the seat shown saves another value: a Claude Code
- * alias such as `opus`, or `auto`, names no id until its call reports one. A call made on a tool
- * or a model the seat no longer saves names nothing. The Claude runner names its calls `claude`,
- * its command, not its id. A shell or agent call reads by its kind word, never by its command.
- */
-export function resolvedSeatModel(
-  shown: RunnerConfig | SeatIds,
-  record: SeatResolvedModel | undefined,
-): string | undefined {
-  if (record?.runnerName === undefined) return undefined;
-  const { tool, model } = idsOf(shown);
-  const saved = resolveCliModel(model, tool);
-  return recordedSeatTool({ tool: record.runnerName, kind: record.backendKind }) === tool &&
-    resolveCliModel(record.model, tool) === saved &&
-    (saved === undefined ||
-      formatModelName(record.resolvedModel, tool) !== formatModelName(saved, tool))
-    ? record.resolvedModel
-    : undefined;
 }

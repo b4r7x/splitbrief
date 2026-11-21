@@ -1,18 +1,13 @@
-import {
-  type CrewSeatId,
-  CREW_LABEL_WIDTH,
-  formatSeatIdentity,
-} from '../../../core/crew/identity.js';
+import { CREW_LABEL_WIDTH, formatSeatIdentity } from '../../../core/crew/identity.js';
 import { wrapSeatIdentity, cutSeatIdentity } from '../../../core/crew/seat-line/wrap.js';
 import { type CrewSeat, crewSeatWord } from '../../../core/crew/seats.js';
 import type { TaskListView, WorkflowTask } from '../../../core/run-view/briefs.js';
 import { SOFT_SEP } from '../../../core/separators.js';
-import type { SeatResolvedModel } from '../../../core/run-view/reduce.js';
 import { truncateTerminalDisplayText } from '../../../utils/display-text/truncate.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { seatIdentityPieces } from '../closed/copy/crew-line.js';
 import type { RecordedCrew } from '../closed/view-model.js';
-import { type RunningSeats, resolvedSeatModel } from '../display/running-seats.js';
+import { crewSeatIdentity, type SeatLabelInput } from '../display/running-seats.js';
 import { getSidebarFooterBudget, getSidebarTaskListRows, getSidebarTaskWindow } from './rect.js';
 
 // Bar, marker, and the space after it — the cells a task row paints before its title.
@@ -69,12 +64,9 @@ interface SeatRows {
   rows: string[];
 }
 
-interface SidebarViewInput {
+interface SidebarViewInput extends SeatLabelInput {
   view: TaskListView;
   seats: readonly CrewSeat[];
-  displayNames: Partial<Record<CrewSeatId, string>>;
-  running: RunningSeats;
-  resolvedModels: Partial<Record<CrewSeatId, SeatResolvedModel>>;
   /** The crew the run's record names (`recordedCrew`); without it the crew is today's. */
   recordedCrew: RecordedCrew | undefined;
   width: number;
@@ -82,51 +74,27 @@ interface SidebarViewInput {
   height: number | undefined;
 }
 
-export function deriveSidebarView({
-  view,
-  seats,
-  displayNames,
-  running,
-  resolvedModels,
-  recordedCrew,
-  width,
-  height,
-}: SidebarViewInput) {
+export function deriveSidebarView(input: SidebarViewInput) {
+  const { view, seats, recordedCrew, width, height } = input;
   const tasks = view.items;
   const innerWidth = Math.max(0, width - 4);
   const identityWidth = innerWidth - CREW_LABEL_WIDTH;
-  const crewRows = (
-    toRows: (
-      pieces: readonly string[],
-      /** The model id the seat's call ran, when its saved value does not name it. */
-      resolved?: string | undefined,
-    ) => string[],
-  ): SeatRows[] =>
-    seats.map((seat) => {
-      const runningSeat = running[seat.id];
-      return {
-        seat,
-        rows:
-          recordedCrew !== undefined
-            ? toRows(seatIdentityPieces(recordedCrew[seat.id]))
-            : runningSeat !== undefined
-              ? toRows(
-                  [formatSeatIdentity(runningSeat)],
-                  resolvedSeatModel(runningSeat.seat, resolvedModels[seat.id]),
-                )
-              : seat.id === 'review' && seat.source !== 'configured'
-                ? [crewSeatWord(seat)]
-                : toRows(
-                    [
-                      formatSeatIdentity({
-                        seat: seat.runner,
-                        displayName: displayNames[seat.id],
-                      }),
-                    ],
-                    resolvedSeatModel(seat.runner, resolvedModels[seat.id]),
-                  ),
-      };
-    });
+  const crew = seats.map((seat) => {
+    if (recordedCrew !== undefined) {
+      return { seat, pieces: seatIdentityPieces(recordedCrew[seat.id]) };
+    }
+    const saved = seat.id === 'review' && seat.source !== 'configured' ? undefined : seat.runner;
+    const shown = crewSeatIdentity(input, seat.id, saved);
+    return {
+      seat,
+      pieces: shown === undefined ? undefined : [formatSeatIdentity(shown)],
+    };
+  });
+  const crewRows = (toRows: (pieces: readonly string[]) => string[]): SeatRows[] =>
+    crew.map(({ seat, pieces }) => ({
+      seat,
+      rows: pieces === undefined ? [crewSeatWord(seat)] : toRows(pieces),
+    }));
   const countFooterRows = (crew: readonly SeatRows[]): number =>
     crew.reduce((total, { rows }) => total + rows.length, 0);
   const fits = (crew: readonly SeatRows[]): boolean =>
@@ -135,13 +103,7 @@ export function deriveSidebarView({
     pieces.length === 1
       ? wrapSeatIdentity(pieces.join(''), identityWidth)
       : packPieces(pieces, identityWidth);
-  const resolvedSeatRows = crewRows((pieces, resolved) => [
-    ...wrapRows(pieces),
-    ...(resolved === undefined ? [] : [cutSeatIdentity(resolved, identityWidth)]),
-  ]);
-  const wrappedSeatRows = fits(resolvedSeatRows) ? resolvedSeatRows : crewRows(wrapRows);
-  // With the list already at zero rows, a crew that overruns the bottom border first gives up the
-  // resolved model rows, then gives each seat the one row its cut identity takes.
+  const wrappedSeatRows = crewRows(wrapRows);
   const seatRows = fits(wrappedSeatRows)
     ? wrappedSeatRows
     : crewRows((pieces) => [cutSeatIdentity(pieces.join(' '), identityWidth)]);

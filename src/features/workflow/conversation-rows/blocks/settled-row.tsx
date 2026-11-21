@@ -3,16 +3,21 @@ import { taskTargetParts } from '../../../../core/run-view/brief-labels.js';
 import { isPlannerCannotDetail } from '../../../../core/recovery/causes.js';
 import { stageSummaryRow } from '../../components/conversation-flow/stage-summary.js';
 import { settledTaskStartedEvent } from '../transcript-walk/walk.js';
-import type { SettledTranscriptSection } from '../transcript-walk/types.js';
+import type { RunnerModelReport, SettledTranscriptSection } from '../transcript-walk/types.js';
 import type { ConversationRow, ConversationRowBlock } from '../types.js';
 import { taskStartedCrewRowBlock } from './task-started.js';
 
 export interface SettledRowBlockOptions {
   section: SettledTranscriptSection;
   width: number;
+  modelReport?: RunnerModelReport | undefined;
 }
 
-export function settledRowBlock({ section, width }: SettledRowBlockOptions): ConversationRowBlock {
+export function settledRowBlock({
+  section,
+  width,
+  modelReport,
+}: SettledRowBlockOptions): ConversationRowBlock {
   const key = `settled-${section.startIndex}`;
   const started = section.type === 'completed-task' ? settledTaskStartedEvent(section) : undefined;
   const target = started === undefined ? undefined : taskTargetParts(started);
@@ -60,6 +65,7 @@ export function settledRowBlock({ section, width }: SettledRowBlockOptions): Con
           keyPrefix: `event-${section.startIndex + section.items.indexOf(started)}-${started.type}`,
           event: started,
           width,
+          modelReport,
         });
   const rows = [row, ...(crew?.createRows(0, crew.rowCount) ?? [])];
 

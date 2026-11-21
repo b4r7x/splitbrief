@@ -9984,8 +9984,7 @@ const reviewBaseRejectedProjection: WorkflowFixtureProjection = {
 };
 
 /**
- * Two Claude Code seats saved as aliases, after a call of each named the model it runs: the
- * planner's call before the build, and the running brief's call.
+ * A Claude Code planner on Auto and a named BUILD profile, after both calls report a model.
  */
 function claudeResolvedCrewProjection(): WorkflowFixtureProjection {
   const plannerCall = {
@@ -9994,7 +9993,7 @@ function claudeResolvedCrewProjection(): WorkflowFixtureProjection {
     role: 'planner',
     backendKind: 'cli',
     runnerName: 'claude',
-    model: 'opus',
+    model: 'auto',
   } as const;
   const buildSeat = {
     backendKind: 'cli',
@@ -10013,11 +10012,19 @@ function claudeResolvedCrewProjection(): WorkflowFixtureProjection {
             ...plannerCall,
             sequence: 1,
             nativeSessionId: 'visual-plan-session',
-            resolvedModel: 'claude-opus-5-5',
+            resolvedModel: 'claude-fable-5-1',
           },
         ];
       case 'task_started':
-        return [{ ...event, tool: 'claude-code', model: 'sonnet', axes: [] }];
+        return [
+          {
+            ...event,
+            tool: 'claude-code',
+            model: 'sonnet',
+            axes: [],
+            implementerProfile: 'worker',
+          },
+        ];
       case 'runner_call_started':
         return [
           { ...event, ...buildSeat },
@@ -10031,7 +10038,7 @@ function claudeResolvedCrewProjection(): WorkflowFixtureProjection {
             ...buildSeat,
             sequence: event.sequence,
             nativeSessionId: 'visual-build-session',
-            resolvedModel: 'claude-sonnet-5-5',
+            resolvedModel: 'claude-sonnet-4-6',
           },
         ];
       case 'runner_call_activity':
@@ -10044,8 +10051,14 @@ function claudeResolvedCrewProjection(): WorkflowFixtureProjection {
     ...implementationProjection,
     scenarioId: scenarioId('workflow-crew-claude-resolved'),
     config: {
-      planner: { kind: 'cli', tool: 'claude-code', model: 'opus', effort: 'high' },
-      implementer: { kind: 'cli', tool: 'claude-code', model: 'sonnet' },
+      planner: { kind: 'cli', tool: 'claude-code', model: 'auto', effort: 'high' },
+      implementerProfiles: {
+        default: 'default',
+        profiles: {
+          default: { kind: 'cli', tool: 'claude-code' },
+          worker: { kind: 'cli', tool: 'claude-code', model: 'sonnet' },
+        },
+      },
       reviewer: { kind: 'cli', tool: 'codex', model: 'gpt-6.1-sol', effort: 'high' },
     },
     events,

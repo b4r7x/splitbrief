@@ -18,6 +18,7 @@ import type {
   RunnerActivityLedgerItem,
 } from '../../display/runner-activity/types.js';
 import type { ConversationRowTone, ConversationRowSegment } from '../types.js';
+import type { RunnerModelReport } from '../transcript-walk/types.js';
 import { activityLabelTone, toneToConversationTone } from './tone.js';
 
 export const COLLAPSED_ACTIVITY_BATCH_ITEM_COUNT = 3;
@@ -82,6 +83,7 @@ export function buildActivityBatchViewModel(input: {
   events: readonly RunnerActivityEvent[];
   batchKey: string;
   expanded?: boolean;
+  modelReport?: RunnerModelReport | undefined;
 }): ActivityBatchViewModel {
   const expanded = input.expanded === true;
   const events = input.events.filter(
@@ -117,7 +119,10 @@ export function buildActivityBatchViewModel(input: {
     headerRunner:
       latest === undefined
         ? null
-        : formatRecordedSeatIdentity({ ...latest, role: runnerActivityModelRole(latest.role) }),
+        : formatRecordedSeatIdentity(
+            { ...latest, role: runnerActivityModelRole(latest.role) },
+            input.modelReport,
+          ),
     interrupted: stops > 0,
     tone: activityBatchTone(events),
     renderableUnits: projection.headerCount,

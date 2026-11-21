@@ -12,23 +12,28 @@ import { formatDuration } from '../../../../utils/format/time.js';
 import { formatRecordedSeatIdentity } from '../../display/recorded-seat-identity.js';
 import type { ConversationRowSegment, ConversationRowTone } from '../types.js';
 import { separatedSegments } from './full-suite.js';
+import type { RunnerModelReport } from '../transcript-walk/types.js';
 
 // The value's own facts, one label each. A label can carry the separator inside it — the tool and
 // its model are one label — so callers that lay the value out themselves need the parts, not the
 // joined string, or a wrap cannot tell one label's ` · ` from another's.
 export function formatTaskStartedParts(
   event: Extract<EngineEvent, { type: 'task_started' }>,
+  modelReport?: RunnerModelReport,
 ): ConversationRowSegment[] {
   const parts: ConversationRowSegment[] = [
     { text: `${event.file} (${event.action})`, tone: 'textDim' },
   ];
-  const identity = formatRecordedSeatIdentity({
-    runnerName: event.tool,
-    model: event.model,
-    axes: event.axes,
-    backendKind: event.backendKind,
-    role: CREW_SEAT_ROLES.build,
-  });
+  const identity = formatRecordedSeatIdentity(
+    {
+      runnerName: event.tool,
+      model: event.model,
+      axes: event.axes,
+      backendKind: event.backendKind,
+      role: CREW_SEAT_ROLES.build,
+    },
+    modelReport,
+  );
   if (identity !== null) parts.push({ text: identity, tone: CREW_SEAT_ROLES.build });
   if (event.currentCodeContextMode && event.currentCodeContextMode !== 'none') {
     parts.push({ text: `code ${event.currentCodeContextMode}`, tone: 'textDim' });

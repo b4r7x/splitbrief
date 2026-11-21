@@ -58,7 +58,10 @@ function activityLine(
   const identity =
     operation === null
       ? null
-      : formatRecordedSeatIdentity({ ...operation, role: runnerActivityModelRole(operation.role) });
+      : formatRecordedSeatIdentity(
+          { ...operation, role: runnerActivityModelRole(operation.role) },
+          operation.modelReport,
+        );
   if (input.runView.phase === 'final-review' || operation?.role === 'review') {
     const parts = reviewActivityParts(operation, identity, input.runView.reviewNone);
     return activityResult(

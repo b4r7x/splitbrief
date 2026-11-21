@@ -1505,6 +1505,46 @@ describe('workflow visual fixtures', () => {
     },
   );
 
+  it('uses the same resolved BUILD model in the header, sidebar, progress, activity and brief', async () => {
+    const scenario = findVisualScenario('workflow-crew-claude-resolved');
+    const checkpoint = scenario?.checkpoints[0];
+    if (!scenario || !checkpoint) throw new Error('Missing resolved Claude crew scenario');
+    const ui = await mountGalleryScenario({
+      scenario,
+      checkpoint,
+      viewport: viewport({ cols: 160, rows: 45 }),
+    });
+    try {
+      const frame = stripTerminalControls(await ui.waitForCheckpoint(), {
+        preserveLineBreaks: true,
+      });
+      const lines = frame.split('\n');
+      const label = 'Claude Code CLI · Sonnet 4.6';
+      const sidebar = lines
+        .map((line) => line.trimStart())
+        .filter((line) => line.startsWith('│'))
+        .map((line) => line.slice(0, line.indexOf('│', 1) + 1));
+      expect({
+        header: lines[0],
+        sidebar: sidebar.find((line) => line.includes('BUILD')),
+        progress: lines.find((line) => line.includes('working on T901')),
+        activity: lines.find((line) => line.includes('BUILD activity')),
+        brief: lines.find((_line, index) =>
+          lines[index - 1]?.includes('Project deterministic workflow activity'),
+        ),
+      }).toEqual({
+        header: expect.stringContaining('BUILD Sonnet 4.6'),
+        sidebar: expect.stringContaining(label),
+        progress: expect.stringContaining(label),
+        activity: expect.stringContaining(`[${label}]`),
+        brief: expect.stringContaining(label),
+      });
+      expect(frame).not.toContain('Sonnet 5.5');
+    } finally {
+      await ui.unmount();
+    }
+  });
+
   it.each(WIDE_VIEWPORTS)(
     'shows the shell resolved model when the sidebar is visible at $cols x $rows',
     async (renderViewport) => {
@@ -1525,8 +1565,8 @@ describe('workflow visual fixtures', () => {
           const lines = frame.split('\n');
           const buildIndex = lines.findIndex((line) => line.includes('BUILD   Custom Shell'));
           expect(buildIndex).toBeGreaterThanOrEqual(0);
-          expect(lines[buildIndex]).not.toContain('claude-sonnet-5-5');
-          expect(lines[buildIndex + 1]).toContain('claude-sonnet-5-5');
+          expect(lines[buildIndex]).toContain('Custom Shell · Sonnet 5.5');
+          expect(frame).not.toContain('claude-sonnet-5-5');
         }
       } finally {
         await ui.unmount();

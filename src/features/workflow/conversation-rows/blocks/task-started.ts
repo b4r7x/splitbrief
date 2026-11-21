@@ -9,6 +9,7 @@ import { sanitizeRowDisplayText } from '../row-format/text.js';
 import { wrapPathAware } from '../../../../utils/display-text/wrap.js';
 import { wrapWidthFor } from '../row-format/markers.js';
 import { compositeBlock, wrappedSegmentsBlock } from './compose.js';
+import type { RunnerModelReport } from '../transcript-walk/types.js';
 
 // A break before a separator opens the continuation on that separator, and a break inside the gap
 // before the path opens it on a space — `· sonnet` on its own row reads as a new bullet, not as the
@@ -40,9 +41,12 @@ function unusedSpacePlaceholder(text: string): string | null {
 // what fits, so the row says the same thing the sidebar and the editor say.
 export function taskStartedMetadata(
   event: EngineEventOf<'task_started'>,
-  precedingCrew?: string,
+  {
+    precedingCrew,
+    modelReport,
+  }: { precedingCrew?: string | undefined; modelReport?: RunnerModelReport | undefined },
 ): readonly ConversationRowSegment[] {
-  const [, ...rest] = formatTaskStartedParts(event);
+  const [, ...rest] = formatTaskStartedParts(event, modelReport);
   return [
     {
       text: taskTargetLabel({
@@ -63,9 +67,10 @@ export function taskStartedCrewRowBlock(input: {
   keyPrefix: string;
   event: EngineEventOf<'task_started'>;
   precedingCrew?: string | undefined;
+  modelReport?: RunnerModelReport | undefined;
   width: number;
 }): ConversationRowBlock | null {
-  const [, ...metadata] = taskStartedMetadata(input.event, input.precedingCrew);
+  const [, ...metadata] = taskStartedMetadata(input.event, input);
   return compositeBlock(
     input.keyPrefix,
     metadata.map((segment, index) =>

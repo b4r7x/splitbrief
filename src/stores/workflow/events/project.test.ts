@@ -49,6 +49,27 @@ describe('projectEventForTuiEventLog', () => {
     });
   });
 
+  it('keeps the model report without the native session ID', () => {
+    const context = {
+      ts: 1_100,
+      phase: 'implementing',
+      callId: 'call-1',
+      taskId: taskId('T001'),
+      role: 'implementer',
+      backendKind: 'cli',
+      sequence: 1,
+    } as const;
+    const event = {
+      ...context,
+      type: 'runner_call_session_id',
+      nativeSessionId: 'native-session-1',
+      runnerName: 'claude',
+      model: 'sonnet',
+      resolvedModel: 'claude-sonnet-4-6',
+    } as const;
+    expect(projectEventForTuiEventLog(event)).toEqual({ ...event, nativeSessionId: '' });
+  });
+
   it('keeps the end of a finished call without its session, usage or runner', () => {
     expect(
       projectEventForTuiEventLog(

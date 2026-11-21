@@ -9,14 +9,8 @@ export function projectEventForTuiEventLog(event: EngineEvent): EngineEvent | nu
     // The transcript reads only that the call finished; an error ends it through its terminal activity.
     case 'runner_call_completed':
       return {
+        ...transcriptCallContext(event),
         type: 'runner_call_completed',
-        ts: event.ts,
-        phase: event.phase,
-        ...(event.taskId !== undefined && { taskId: event.taskId }),
-        callId: event.callId,
-        role: event.role,
-        backendKind: event.backendKind,
-        sequence: event.sequence,
         status: event.status,
         error: null,
         partial: false,
@@ -25,11 +19,24 @@ export function projectEventForTuiEventLog(event: EngineEvent): EngineEvent | nu
         durationMs: event.durationMs,
         nativeSessionId: null,
       };
+    case 'runner_call_session_id': {
+      const resolvedModel = cleanOptionalTuiEventLogText(event.resolvedModel);
+      if (resolvedModel === undefined) return null;
+      const runnerName = cleanOptionalTuiEventLogText(event.runnerName);
+      const model = cleanOptionalTuiEventLogText(event.model);
+      return {
+        ...transcriptCallContext(event),
+        type: event.type,
+        ...(runnerName !== undefined && { runnerName: runnerName.text }),
+        ...(model !== undefined && { model: model.text }),
+        nativeSessionId: '',
+        resolvedModel: resolvedModel.text,
+      };
+    }
     case 'runner_call_started':
     case 'runner_call_runtime_status':
     case 'runner_call_text_delta':
     case 'runner_call_tool_use':
-    case 'runner_call_session_id':
     case 'runner_call_warning':
     case 'runner_call_error':
     case 'runner_call_stalled':
@@ -62,6 +69,20 @@ export function projectEventForTuiEventLog(event: EngineEvent): EngineEvent | nu
     default:
       return event;
   }
+}
+
+function transcriptCallContext(
+  event: EngineEventOf<'runner_call_session_id' | 'runner_call_completed'>,
+) {
+  return {
+    ts: event.ts,
+    phase: event.phase,
+    ...(event.taskId !== undefined && { taskId: event.taskId }),
+    callId: event.callId,
+    role: event.role,
+    backendKind: event.backendKind,
+    sequence: event.sequence,
+  };
 }
 
 function projectRunnerActivityForTuiEventLog(

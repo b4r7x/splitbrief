@@ -1,11 +1,13 @@
 import type { EngineEvent } from '../../../engine/events/types.js';
+import type { OpenCallModels } from './model-reports.js';
 import { createStore, storeBase } from '../../create.js';
 
 export interface EventsState {
   events: EngineEvent[];
+  openCalls: OpenCallModels;
 }
 
-const initial: EventsState = { events: [] };
+const initial: EventsState = { events: [], openCalls: new Map() };
 
 const store = createStore<EventsState>(initial);
 

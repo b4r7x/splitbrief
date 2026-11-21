@@ -69,6 +69,31 @@ export function updateKnownOperation(
   return replaceOperation(state, update(operation));
 }
 
+export function recordOperationModel(
+  state: OperationsState,
+  event: EngineEventOf<'runner_call_session_id'>,
+): OperationsState {
+  const operation = state.byCallId.get(event.callId);
+  const resolvedModel = cleanOptionalOperationText(event.resolvedModel);
+  if (operation?.status !== 'running' || resolvedModel === undefined) return state;
+  const next = {
+    ...operation,
+    modelReport: {
+      resolvedModel,
+      runnerName: cleanOptionalOperationText(event.runnerName),
+      model: cleanOptionalOperationText(event.model),
+      backendKind: event.backendKind,
+    },
+  };
+  const byCallId = new Map(state.byCallId);
+  byCallId.set(event.callId, next);
+  return {
+    ...state,
+    byCallId,
+    active: state.active?.callId === event.callId ? next : state.active,
+  };
+}
+
 export function cancelRunningOperations(
   state: OperationsState,
   cancellation: OperationCancellation,

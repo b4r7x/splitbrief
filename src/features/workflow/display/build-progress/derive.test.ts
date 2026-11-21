@@ -24,8 +24,106 @@ import { makeRetry, makeTaskComplete, makeTaskStart } from '#testing/helpers/eve
 import { taskId } from '../../../../core/schemas/task.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { operationsStore } from '../../../../stores/workflow/operations/state.js';
+import {
+  makeRunnerCallCompleted,
+  makeRunnerCallStarted,
+} from '#testing/helpers/events/runner-call.js';
+import type { EngineEventOf } from '../../../../engine/events/types.js';
 
 const NOW = 1_000_000;
+
+describe('progress model reports', () => {
+  it.each(['planner', 'implementer', 'review', 'summary', 'compaction', 'escalation'] as const)(
+    'uses the %s report across overlapping calls and ignores late reports for progress on another call',
+    (role) => {
+      resetWorkflow();
+      addEvent({ type: 'workflow_started', ts: NOW - 10, phase: 'implementing', feature: 'test' });
+      const call = {
+        phase: 'implementing',
+        role,
+        runnerName: 'claude',
+        model: 'auto',
+        backendKind: 'cli',
+      } as const;
+      const start = (callId: string, ts: number) =>
+        addEvent(makeRunnerCallStarted({ ...call, callId, ts }));
+      const report = (callId: string, resolvedModel: string, ts: number) =>
+        addEvent({
+          type: 'runner_call_session_id',
+          ...call,
+          callId,
+          resolvedModel,
+          ts,
+          sequence: ts,
+          nativeSessionId: callId,
+        } satisfies EngineEventOf<'runner_call_session_id'>);
+      const identity = () =>
+        deriveBuildProgress(
+          input({
+            lifecycle: lifecycleStore.get(),
+            operations: operationsStore.get(),
+            runView: runViewStore.get(),
+          }),
+        ).activityIdentity?.identity.text;
+
+      start('first', NOW - 9);
+      expect(identity()).toBe('Claude Code CLI · auto');
+      report('first', 'claude-sonnet-4-6', NOW - 8);
+      expect(identity()).toBe('Claude Code CLI · Sonnet 4.6');
+      start('second', NOW - 7);
+      expect(identity()).toBe('Claude Code CLI · auto');
+      report('first', 'claude-fable-5-1', NOW - 6);
+      expect(identity()).toBe('Claude Code CLI · auto');
+      report('second', 'claude-sonnet-4-6', NOW - 5);
+      expect(identity()).toBe('Claude Code CLI · Sonnet 4.6');
+      addEvent(makeRunnerCallCompleted({ ...call, callId: 'second', ts: NOW - 4 }));
+      expect(identity()).toBe('Claude Code CLI · Fable 5.1');
+    },
+  );
+
+  it('keeps a compaction model independent of an overlapping BUILD crew report', () => {
+    resetWorkflow();
+    addEvent({ type: 'workflow_started', ts: NOW - 10, phase: 'implementing', feature: 'test' });
+    const build = {
+      phase: 'implementing',
+      role: 'implementer',
+      runnerName: 'claude',
+      model: 'auto',
+      backendKind: 'cli',
+      callId: 'build',
+    } as const;
+    const compaction = { ...build, role: 'compaction', callId: 'compaction' } as const;
+    addEvent(makeRunnerCallStarted({ ...build, ts: NOW - 9 }));
+    addEvent({
+      ...build,
+      type: 'runner_call_session_id',
+      resolvedModel: 'claude-sonnet-4-6',
+      nativeSessionId: 'build',
+      sequence: 1,
+      ts: NOW - 8,
+    });
+    addEvent(makeRunnerCallStarted({ ...compaction, ts: NOW - 7 }));
+    addEvent({
+      ...compaction,
+      type: 'runner_call_session_id',
+      resolvedModel: 'claude-fable-5-1',
+      nativeSessionId: 'compaction',
+      sequence: 2,
+      ts: NOW - 6,
+    });
+    const view = runViewStore.get();
+    expect(view.resolvedModels).toMatchObject({ build: { resolvedModel: 'claude-sonnet-4-6' } });
+    expect(
+      deriveBuildProgress(
+        input({
+          lifecycle: lifecycleStore.get(),
+          operations: operationsStore.get(),
+          runView: view,
+        }),
+      ).activityIdentity?.identity.text,
+    ).toBe('Claude Code CLI · Fable 5.1');
+  });
+});
 
 it.each([
   ['shell', 'Custom Shell'],

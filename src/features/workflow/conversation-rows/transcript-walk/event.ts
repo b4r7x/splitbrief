@@ -2,9 +2,13 @@ import { WORKFLOW_CANCEL_REASON_USER } from '../../../../engine/events/workflow-
 import { isSettledSection } from '../../../../core/sections/types.js';
 import { WORKSPACE_KEPT_CODE } from '../../../../core/sessions/workspace-notice.js';
 import type { EngineEvent } from '../../../../engine/events/types.js';
+import {
+  retainedActivityModel,
+  sameHeader,
+} from '../../../../stores/workflow/events/model-reports.js';
 import { COLLAPSED_ACTIVITY_BATCH_ITEM_COUNT } from '../activity/batch-model.js';
 import { isTranscriptRowlessEvent } from '../event-rows/visibility.js';
-import { joinsRecovery, restatesHalt, sameHeader } from './recovery-folds.js';
+import { joinsRecovery, restatesHalt } from './recovery-folds.js';
 import type {
   RecoveryFold,
   RunnerActivityEvent,
@@ -21,13 +25,17 @@ export function* flush(
   open = false,
 ): Generator<TranscriptWalkStep> {
   const { activityBatch, recovery, checkRun, settledContext } = walk;
-  if (activityBatch !== null)
+  if (activityBatch !== null) {
+    const modelReport =
+      retainedActivityModel(activityBatch.lastEvent) ?? reads.callModels.get(activityBatch.callId);
     yield {
       kind: 'activity-batch',
       batch: activityBatch,
       callEnded: reads.endedActivity.has(activityBatch.lastEvent),
+      ...(modelReport !== undefined && { modelReport }),
       ...settledContext,
     };
+  }
   if (recovery !== null) yield { kind: 'recovery', recovery, ...settledContext };
   yield* walk.afterRecovery;
   const [firstCheck] = checkRun;
@@ -93,11 +101,14 @@ export function* walkEvent(
     walk.openHeader = event;
   }
   walk.lastRowEvent = event;
+  const modelReport =
+    event.type === 'task_started' ? reads.briefCalls.get(event)?.report : undefined;
   yield {
     kind: 'event',
     event,
     globalIndex,
     ...walk.settledContext,
+    ...(modelReport !== undefined && { modelReport }),
     ...(reads.switches.has(event) && { causeInRecovery: true }),
     ...(event.type === 'task_started' &&
       scope.latestHeaders.get(event.taskId) !== event && { historicalTaskHeader: true }),

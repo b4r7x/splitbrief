@@ -1,5 +1,6 @@
 import type { EngineEvent } from '../../../../engine/events/types.js';
 import type { ConversationRowBlock } from '../types.js';
+import type { RunnerModelReport } from '../transcript-walk/types.js';
 
 export interface EventBlockCacheKey {
   width: number;
@@ -11,6 +12,7 @@ export interface EventBlockCacheKey {
 }
 
 interface ActivityBatchCacheKey {
+  modelReport?: RunnerModelReport | undefined;
   switched?: string | undefined;
   batchKey: string;
   count: number;
@@ -88,6 +90,7 @@ function sameEventKey(a: EventBlockCacheKey, b: EventBlockCacheKey): boolean {
 function sameBatchKey(a: ActivityBatchCacheKey, b: ActivityBatchCacheKey): boolean {
   return (
     a.switched === b.switched &&
+    a.modelReport === b.modelReport &&
     a.batchKey === b.batchKey &&
     a.count === b.count &&
     a.width === b.width &&

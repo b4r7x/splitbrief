@@ -81,6 +81,37 @@ it('names the active reviewer from its recorded identity after the configured se
   resetWorkflow();
 });
 
+it('uses the reported model in the active reviewer byline', () => {
+  resetWorkflow();
+  try {
+    const started = makeRunnerCallStarted({
+      phase: 'final-review',
+      role: 'review',
+      runnerName: 'claude',
+      model: 'sonnet',
+    });
+    addEvent(started);
+    addEvent({
+      ...started,
+      type: 'runner_call_session_id',
+      ts: started.ts + 1,
+      sequence: started.sequence + 1,
+      nativeSessionId: 'review-session',
+      resolvedModel: 'claude-sonnet-4-6',
+    });
+    const byline = deriveLiveStatus({
+      ...base,
+      phase: 'final-review',
+      activeOperation: operationsStore.get().active,
+    });
+    expect(byline?.parts.map((part) => part.text).join('')).toBe(
+      'Review · Claude Code CLI · Sonnet 4.6 · reviewing changes',
+    );
+  } finally {
+    resetWorkflow();
+  }
+});
+
 it('leads the review byline with the render scenario and its own clock', () => {
   const status = deriveLiveStatus({
     ...base,

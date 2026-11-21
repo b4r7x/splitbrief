@@ -45,7 +45,7 @@ import { isTranscriptRowlessEvent } from './visibility.js';
 import { WORKFLOW_CANCEL_REASON_USER } from '../../../../engine/events/workflow-cancel.js';
 import { formatResetAt } from '../../../../core/recovery/reset-clock.js';
 import { stopPoint } from '../../display/step-words.js';
-import type { SettledTranscriptSection } from '../transcript-walk/types.js';
+import type { RunnerModelReport, SettledTranscriptSection } from '../transcript-walk/types.js';
 import { queueCopy } from '../../queue-copy.js';
 import { formatRejectRunMessage } from '../../../../core/runtime/commands/messages.js';
 import { recoveryActionFailedRowBlock } from './recovery.js';
@@ -64,6 +64,7 @@ export function eventRowBlock(options: {
   settledSection?: SettledTranscriptSection | undefined;
   causeInRecovery?: boolean | undefined;
   precedingCrew?: string | undefined;
+  modelReport?: RunnerModelReport | undefined;
 }): ConversationRowBlock | null {
   const { event, globalIndex, ctx, expanded } = options;
   const keyPrefix = `event-${globalIndex}-${event.type}`;
@@ -133,13 +134,14 @@ export function eventRowBlock(options: {
           keyPrefix,
           event,
           width: ctx.width,
+          modelReport: options.modelReport,
         });
       }
       return taskStartedRowBlock({
         keyPrefix,
         taskId: event.taskId,
         title: event.title,
-        metadata: taskStartedMetadata(event, options.precedingCrew),
+        metadata: taskStartedMetadata(event, options),
         width: ctx.width,
       });
     case 'run_rejected':

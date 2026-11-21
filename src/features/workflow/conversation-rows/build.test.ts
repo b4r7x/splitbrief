@@ -1,7 +1,7 @@
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { addEvent } from '../../../stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
-import { mergeEventLog } from '../../../stores/workflow/events/merge.js';
+import { foldEventLog, MAX_EVENTS, mergeEventLog } from '../../../stores/workflow/events/merge.js';
 import { eventsStore } from '../../../stores/workflow/events/state.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createElement, Fragment } from 'react';
@@ -55,6 +55,234 @@ import { makeTask } from '#testing/helpers/factories/task.js';
 
 const streaming: StreamingOutputState = { taskId: null, lines: [], active: false };
 const CODEX_LABEL = 'OpenAI Codex CLI';
+
+describe.each(['live append', 'bulk replay'] as const)('model evidence through %s', (mode) => {
+  const retainState = (events: EngineEvent[]) => {
+    if (mode === 'bulk replay') return foldEventLog(events);
+    resetWorkflow();
+    for (const item of events) addEvent(item);
+    return eventsStore.get();
+  };
+  const retain = (events: EngineEvent[]) => {
+    const { events: retained } = retainState(events);
+    expect(retained.length).toBeLessThanOrEqual(MAX_EVENTS);
+    return retained;
+  };
+  const rowsOf = (events: EngineEvent[]) =>
+    buildConversationRows({
+      sections: groupEventsIntoSections(retain(events)),
+      expandedDiffs: new Set(),
+      expandedActivityBatches: new Set(),
+      cols: 160,
+      viewportHeight: 45,
+      streaming,
+    }).rows;
+  const brief = makeTaskStart({ ts: 1, tool: 'claude-code', model: 'auto', axes: [] });
+  const startOf = (role: EngineEventOf<'runner_call_started'>['role'], callId = 'first') =>
+    makeRunnerCallStarted({
+      callId,
+      role,
+      ts: callId === 'first' ? 2 : 6,
+      runnerName: 'claude',
+      model: 'auto',
+      ...(role === 'implementer' && { taskId: brief.taskId }),
+    });
+  const reportOf = (
+    start: EngineEventOf<'runner_call_started'>,
+    resolvedModel = 'claude-sonnet-4-6',
+    ts = 3,
+  ): EngineEventOf<'runner_call_session_id'> => ({
+    ...start,
+    type: 'runner_call_session_id',
+    ts,
+    resolvedModel,
+    nativeSessionId: start.callId,
+  });
+  const activityOf = (start: EngineEventOf<'runner_call_started'>, index: number) =>
+    makeRunnerCallActivity({
+      ...start,
+      type: 'runner_call_activity',
+      ts: 10 + index,
+      activityId: `${start.callId}:${index}`,
+      kind: 'read',
+      label: 'reading src/test.ts',
+    });
+  const activityText = (rows: ConversationRow[]) =>
+    rows.filter((row) => row.kind === 'activity').map(rowText);
+  const filler: EngineEvent = {
+    type: 'debug',
+    ts: 20,
+    phase: 'implementing',
+    message: 'diagnostic',
+  };
+
+  it.each(['planner', 'implementer', 'review', 'summary', 'compaction', 'escalation'] as const)(
+    'keeps a %s activity model below, at and beyond the cap',
+    (role) => {
+      const start = startOf(role);
+      const activity = activityOf(start, 0);
+      const report = reportOf(start);
+      const history = [brief, start, report, activity];
+      const retainedStart = role === 'implementer' ? 1 : 0;
+      const atCap = [
+        ...history,
+        ...Array<EngineEvent>(MAX_EVENTS - 3 - retainedStart).fill(filler),
+      ];
+      const beyond = [
+        ...atCap,
+        activityOf(start, MAX_EVENTS),
+        activityOf(start, MAX_EVENTS + 1),
+        activityOf(start, MAX_EVENTS + 2),
+      ];
+      for (const events of [history, atCap, beyond]) {
+        expect(activityText(rowsOf(events))).toEqual([
+          expect.stringContaining('[Claude Code CLI · Sonnet 4.6]'),
+        ]);
+      }
+    },
+  );
+
+  const quiet = Array<EngineEvent>(MAX_EVENTS).fill(filler);
+
+  it.each(['planner', 'implementer', 'review', 'summary', 'compaction', 'escalation'] as const)(
+    'names the model for the first %s activity after a quiet interval',
+    (role) => {
+      const start = startOf(role);
+      const activity = activityOf(start, 0);
+      const history = [start, reportOf(start)];
+      for (const count of [0, MAX_EVENTS - 3, MAX_EVENTS - 1, MAX_EVENTS]) {
+        expect
+          .soft(activityText(rowsOf([...history, ...quiet.slice(0, count), activity])))
+          .toEqual([expect.stringContaining('[Claude Code CLI · Sonnet 4.6]')]);
+      }
+    },
+  );
+
+  it('uses the latest report after the earlier activity and both reports are evicted', () => {
+    const start = startOf('compaction');
+    expect(
+      activityText(
+        rowsOf([
+          start,
+          reportOf(start),
+          activityOf(start, 0),
+          ...quiet,
+          reportOf(start, 'claude-fable-5-1', 21),
+          ...quiet,
+          activityOf(start, 1),
+        ]),
+      ),
+    ).toEqual([expect.stringContaining('[Claude Code CLI · Fable 5.1]')]);
+  });
+
+  it('keeps independent reports for overlapping calls through a quiet interval', () => {
+    const first = startOf('compaction');
+    const second = startOf('summary', 'second');
+    expect(
+      activityText(
+        rowsOf([
+          first,
+          reportOf(first),
+          activityOf(first, 0),
+          second,
+          reportOf(second, 'claude-fable-5-1', 7),
+          ...quiet,
+          activityOf(second, 1),
+          activityOf(first, 2),
+        ]),
+      ),
+    ).toEqual([
+      expect.stringContaining('[Claude Code CLI · Fable 5.1]'),
+      expect.stringContaining('[Claude Code CLI · Sonnet 4.6]'),
+    ]);
+  });
+
+  it.each(['completion', 'interruption'] as const)(
+    'releases the report without rows after %s and keeps it on existing rows',
+    (boundary) => {
+      const start = startOf('compaction');
+      const end: EngineEvent =
+        boundary === 'completion'
+          ? makeRunnerCallCompleted({
+              ...start,
+              type: 'runner_call_completed',
+              ts: 30,
+              endedAt: 30,
+            })
+          : { type: 'turn_interrupted', ts: 30, phase: start.phase, source: 'user' };
+      const history = [start, reportOf(start), ...quiet, activityOf(start, 0), end];
+      expect
+        .soft(activityText(rowsOf(history)))
+        .toEqual([expect.stringContaining('[Claude Code CLI · Sonnet 4.6]')]);
+      const reported = [start, reportOf(start)];
+      expect(retainState(reported).openCalls.get(start.callId)?.report?.resolvedModel).toBe(
+        'claude-sonnet-4-6',
+      );
+      expect.soft(retainState([...reported, end]).openCalls.has(start.callId)).toBe(false);
+      expect.soft(retainState(history).openCalls.has(start.callId)).toBe(false);
+      const again = { ...start, ts: 31 };
+      expect
+        .soft(activityText(rowsOf([...history, ...quiet, again, activityOf(again, 1)])))
+        .toEqual([expect.stringContaining('[Claude Code CLI · auto]')]);
+    },
+  );
+
+  it.each(['active', 'settled'] as const)(
+    'keeps the model on a retained %s brief after eviction',
+    (state) => {
+      const start = startOf('implementer');
+      const history: EngineEvent[] = [
+        brief,
+        start,
+        reportOf(start),
+        ...quiet,
+        activityOf(start, 0),
+        ...(state === 'settled' ? [makeTaskComplete({ ts: 15 })] : []),
+      ];
+      expect
+        .soft(activityText(rowsOf(history)))
+        .toEqual([expect.stringContaining('[Claude Code CLI · Sonnet 4.6]')]);
+      const retained = rowsOf([...history, ...quiet]);
+      expect(
+        retained
+          .filter((row) => row.kind !== 'activity')
+          .map(rowText)
+          .join('\n'),
+      ).toContain('Claude Code CLI · Sonnet 4.6');
+    },
+  );
+
+  it.each(['with', 'without'] as const)(
+    'keeps earlier activity and scopes the brief to a retry %s its own report',
+    (mode) => {
+      const first = startOf('implementer');
+      const retry = startOf('implementer', 'retry');
+      const rows = rowsOf([
+        brief,
+        first,
+        reportOf(first),
+        activityOf(first, 0),
+        retry,
+        ...(mode === 'with' ? [reportOf(retry, 'claude-fable-5-1', 7)] : []),
+        reportOf(first, 'claude-sonnet-4-6', 9),
+        ...quiet,
+        activityOf(first, 1),
+        activityOf(retry, 2),
+        ...Array<EngineEvent>(10).fill(filler),
+      ]);
+      const retryModel = mode === 'with' ? 'Fable 5.1' : 'auto';
+      expect(activityText(rows)[0]).toContain('[Claude Code CLI · Sonnet 4.6]');
+      expect(activityText(rows)[1]).toContain(`[Claude Code CLI · ${retryModel}]`);
+      expect(
+        rows
+          .filter((row) => row.kind !== 'activity')
+          .map(rowText)
+          .join('\n'),
+      ).toContain(`Claude Code CLI · ${retryModel}`);
+    },
+  );
+});
+
 describe('automatic recovery from the spent-balance smoke', () => {
   const events: EngineEvent[] = [
     {

@@ -1,6 +1,7 @@
 import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
 import { endsBaseCommand, suiteCommandKey } from '../operations/state.js';
-import { projectEventForTuiEventLog } from './project.js';
+import { foldModelEvidence, type OpenCallModels } from './model-reports.js';
+import type { EventsState } from './state.js';
 
 export const MAX_EVENTS = 10_000;
 export const MAX_MERGED_TEXT_LENGTH = 500_000;
@@ -136,29 +137,59 @@ export function mergeEvent(events: EngineEvent[], event: EngineEvent): EngineEve
     return next;
   }
   if (events.length >= MAX_EVENTS) {
-    const evictionIndex = firstEvictableEventIndex(events);
-    const kept =
-      evictionIndex < 0
-        ? events.slice(1)
-        : [...events.slice(0, evictionIndex), ...events.slice(evictionIndex + 1)];
-    return [...kept, event];
+    const evictionIndex = Math.max(0, firstEvictableEventIndex(events));
+    const next = events.slice();
+    next.splice(evictionIndex, 1);
+    next.push(event);
+    return next;
   }
   return [...events, event];
+}
+
+export function appendTranscriptEvent(state: EventsState, source: EngineEvent): EventsState {
+  let events = state.events;
+  const { openCalls, event } = foldModelEvidence(
+    {
+      log: events,
+      replace(index, row) {
+        if (events === state.events) events = events.slice();
+        events[index] = row;
+      },
+    },
+    state.openCalls,
+    source,
+  );
+  if (event !== null) events = mergeEvent(events, event);
+  return events === state.events && openCalls === state.openCalls ? state : { events, openCalls };
+}
+
+export function mergeEventLog(events: EngineEvent[]): EngineEvent[] {
+  return foldEventLog(events).events;
 }
 
 // The batch form of mergeEvent uses the same projection, command and text merges, and eviction
 // order. It marks survivors in place and materializes once, so a 50k-event log costs one pass
 // rather than one whole-array copy per event past the cap.
-export function mergeEventLog(events: EngineEvent[]): EngineEvent[] {
+export function foldEventLog(events: EngineEvent[]): EventsState {
   const log: EngineEvent[] = [];
   const dropped: boolean[] = [];
   const runningCommands = new Map<string, number>();
+  let openCalls: OpenCallModels = new Map();
   let live = 0;
   let evictable = 0;
   let oldest = 0;
 
+  const rows = {
+    log,
+    dropped,
+    replace(index: number, row: EngineEvent) {
+      log[index] = row;
+    },
+  };
   for (const event of events) {
-    const projected = projectEventForTuiEventLog(event);
+    const folded = foldModelEvidence(rows, openCalls, event);
+    openCalls = folded.openCalls;
+    const projected = folded.event;
     if (projected === null) continue;
     const ended = commandsEndedBy(projected);
     if (ended !== null) settleStoppedCommands(log, ended, runningCommands);
@@ -200,7 +231,7 @@ export function mergeEventLog(events: EngineEvent[]): EngineEvent[] {
     live += 1;
   }
 
-  return log.filter((_, index) => dropped[index] !== true);
+  return { events: log.filter((_, index) => dropped[index] !== true), openCalls };
 }
 
 // A run reopened at rest shows the calls its process left open as interrupted, read off its log

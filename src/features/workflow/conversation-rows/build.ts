@@ -41,7 +41,7 @@ import { isRunnerCallTranscriptRowSuppressed } from './runner-call-classificatio
 import { rowsBlock, sectionSpacerBlock } from './blocks/compose.js';
 import { segmentedRow } from './row-format/rows.js';
 import { sectionsWithoutReplayMarkers, walkTranscript } from './transcript-walk/walk.js';
-import type { RunnerActivityBatch, SettledTranscriptSection } from './transcript-walk/types.js';
+import type { SettledTranscriptSection, TranscriptWalkStep } from './transcript-walk/types.js';
 
 import { settledQueueMessages } from './event-rows/queue.js';
 
@@ -115,11 +115,12 @@ function buildConversationRowsProjectionWithContext(
 
   const switchedActivity = new Map<CrewSeatId, string>();
   let switchedBuild: string | undefined;
-  const flushActivityBatch = (
-    batch: RunnerActivityBatch,
-    settledSection: SettledTranscriptSection | undefined,
-    callEnded: boolean,
-  ): void => {
+  const flushActivityBatch = ({
+    batch,
+    modelReport,
+    callEnded,
+    settledSection,
+  }: Extract<TranscriptWalkStep, { kind: 'activity-batch' }>): void => {
     const batchKey = activityBatchKey(batch.firstIndex, batch.callId);
     const events = [...batch.events];
     const expanded = inputs.expandedActivityBatches.has(batchKey);
@@ -133,10 +134,11 @@ function buildConversationRowsProjectionWithContext(
       expanded,
       settled: settledSection !== undefined || callEnded,
       switched,
+      modelReport,
     };
     let block = getCachedActivityBatchBlock(batch.lastEvent, key);
     if (block === undefined) {
-      const model = buildActivityBatchViewModel({ events, batchKey, expanded });
+      const model = buildActivityBatchViewModel({ events, batchKey, expanded, modelReport });
       block = runnerActivityBatchRowBlock({
         model: model.headerRunner === switched ? { ...model, headerRunner: null } : model,
         width: ctx.width,
@@ -168,7 +170,7 @@ function buildConversationRowsProjectionWithContext(
     if (step.kind === 'settled') {
       appendBlock(
         settledStage(step.section),
-        settledRowBlock({ section: step.section, width: ctx.width }),
+        settledRowBlock({ section: step.section, width: ctx.width, modelReport: step.modelReport }),
         undefined,
         true,
       );
@@ -179,7 +181,7 @@ function buildConversationRowsProjectionWithContext(
       continue;
     }
     if (step.kind === 'activity-batch') {
-      flushActivityBatch(step.batch, step.settledSection, step.callEnded);
+      flushActivityBatch(step);
       continue;
     }
     if (step.kind === 'check-group') {
@@ -259,6 +261,7 @@ function buildConversationRowsProjectionWithContext(
         settledSection: step.settledSection,
         causeInRecovery: step.causeInRecovery,
         precedingCrew,
+        modelReport: step.modelReport,
       });
       if (step.settledSection !== undefined && block !== null) block = withoutActiveRow(block);
       if (cacheable) rememberEventRowBlock(event, blockKey, block);

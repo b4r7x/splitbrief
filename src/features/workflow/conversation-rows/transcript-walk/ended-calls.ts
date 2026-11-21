@@ -5,6 +5,7 @@ import {
   PLANNER_SESSION_REFUSED_CODE,
 } from '../../../../core/sessions/planner-reissue.js';
 import type { EngineEvent, EngineEventOf } from '../../../../engine/events/types.js';
+import { isTerminalCallActivity } from '../../../../stores/workflow/events/model-reports.js';
 import type { RunnerActivityEvent } from './types.js';
 
 export function retriedImplementerAttempts(
@@ -45,7 +46,7 @@ export function reissuedPlannerCallDiagnostics(
       if (event.type === 'runner_call_activity') {
         if (event.stage === 'warning')
           warnings.set(event.callId, [...(warnings.get(event.callId) ?? []), event]);
-        if (isCallError(event)) failed = event;
+        if (isTerminalCallActivity(event)) failed = event;
         else if (event.callId !== failed?.callId) failed = undefined;
       } else if (
         event.type === 'debug' &&
@@ -135,7 +136,7 @@ export function endedImplementerAttempts(
           if (isProcessWentAwayMark(event)) end(undefined);
           break;
         case 'runner_call_activity':
-          if (event.role === 'implementer' && isCallError(event)) end(event.taskId);
+          if (event.role === 'implementer' && isTerminalCallActivity(event)) end(event.taskId);
           break;
       }
     }
@@ -162,7 +163,7 @@ export function endedCallActivity(sections: readonly Section<EngineEvent>[]): Se
           const activity = open.get(event.callId);
           if (activity === undefined) open.set(event.callId, [event]);
           else activity.push(event);
-          if (isCallError(event)) end(event.callId);
+          if (isTerminalCallActivity(event)) end(event.callId);
           break;
         }
         case 'runner_call_completed':
@@ -177,9 +178,4 @@ export function endedCallActivity(sections: readonly Section<EngineEvent>[]): Se
     }
   }
   return ended;
-}
-
-/** A call's error is its terminal activity; an error-severity warning leaves the call running. */
-function isCallError(activity: RunnerActivityEvent): boolean {
-  return activity.kind === 'error' && activity.stage !== 'warning';
 }

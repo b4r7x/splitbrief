@@ -8,6 +8,7 @@ import type {
 } from '../types.js';
 import { activityBatchKey } from '../activity/batch-key.js';
 import { buildActivityBatchViewModel } from '../activity/batch-model.js';
+import type { RunnerModelReport } from '../transcript-walk/types.js';
 import { eventRowBlock } from '../event-rows/dispatch.js';
 import { implementerFailureCard } from '../event-rows/execution.js';
 import { recoveryRowBlock } from '../event-rows/recovery.js';
@@ -75,12 +76,16 @@ export function buildConversationRowActions(
       actions.set(block.foldRowKey, { type: 'toggle-activity-batch', key });
   };
 
-  const flushActivityBatch = (batch: RunnerActivityBatch): void => {
+  const flushActivityBatch = (
+    batch: RunnerActivityBatch,
+    modelReport?: RunnerModelReport,
+  ): void => {
     const batchKey = activityBatchKey(batch.firstIndex, batch.callId);
     const model = buildActivityBatchViewModel({
       events: [...batch.events],
       batchKey,
       expanded: inputs.expandedActivityBatches.has(batchKey),
+      modelReport,
     });
     if (model.expandableKey === null) return;
     const block = runnerActivityBatchRowBlock({ model, width: ctx.width });
@@ -91,7 +96,7 @@ export function buildConversationRowActions(
     if (step.kind === 'settled' || step.kind === 'settled-end' || step.kind === 'review-heading')
       continue;
     if (step.kind === 'activity-batch') {
-      flushActivityBatch(step.batch);
+      flushActivityBatch(step.batch, step.modelReport);
       continue;
     }
     if (step.kind === 'check-group') {

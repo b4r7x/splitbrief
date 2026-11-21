@@ -2,8 +2,7 @@ import type { EngineEvent } from '../../../engine/events/types.js';
 import { lifecycleStore, _lifecycleInternal } from '../lifecycle/state.js';
 import { updatePhase, updateQueueDepth, updateStall } from '../lifecycle/phase.js';
 import type { LifecycleState } from '../lifecycle/types.js';
-import { mergeEvent } from '../events/merge.js';
-import { projectEventForTuiEventLog } from '../events/project.js';
+import { appendTranscriptEvent } from '../events/merge.js';
 import { _eventsInternal } from '../events/state.js';
 import { _operationsInternal } from '../operations/state.js';
 import { updateOperations } from '../operations/reducer.js';
@@ -19,10 +18,7 @@ export function addEvent(event: EngineEvent): void {
 
   if (lifecycleStore.get().cancelled && !acceptsEventAfterCancellation(event)) return;
 
-  const eventForLog = projectEventForTuiEventLog(event);
-  if (eventForLog !== null) {
-    _eventsInternal.set((s) => ({ ...s, events: mergeEvent(s.events, eventForLog) }));
-  }
+  _eventsInternal.set((state) => appendTranscriptEvent(state, event));
 
   _lifecycleInternal.set((s) => reduceLifecycle(s, event, view.phase !== previousView.phase));
 

@@ -75,6 +75,7 @@ export interface RunView {
   /** The latest run pass has REVIEW None, so no seat reviews what it runs. */
   readonly reviewNone: boolean;
   readonly passSeats: SeatIdentity | null;
+  readonly seatCallIds: Readonly<Partial<Record<CrewSeatId, string>>>;
   readonly resolvedModels: Readonly<Partial<Record<CrewSeatId, SeatResolvedModel>>>;
   /**
    * The step after the last brief, as the saved state names it: only the state knows the
@@ -100,6 +101,7 @@ export const EMPTY_RUN_VIEW: RunView = {
   apply: null,
   reviewNone: false,
   passSeats: null,
+  seatCallIds: {},
   resolvedModels: {},
   afterLastBrief: { kind: 'review', cycle: 0 },
 };
@@ -210,14 +212,20 @@ function reduceSeatIdentity(view: RunView, event: RunViewEvent): RunView {
   }
   if (isRunnerCallStarted(event)) {
     const seat = seatForRunningCall(event);
-    if (seat === null || view.resolvedModels[seat] === undefined) return view;
+    if (seat === null || view.seatCallIds[seat] === event.callId) return view;
     const resolvedModels = { ...view.resolvedModels };
     delete resolvedModels[seat];
-    return { ...view, resolvedModels };
+    return {
+      ...view,
+      seatCallIds: { ...view.seatCallIds, [seat]: event.callId },
+      resolvedModels,
+    };
   }
   if (!isRunnerModel(event) || event.resolvedModel === undefined) return view;
   const seat = seatForRunningCall(event);
   if (seat === null) return view;
+  const currentCallId = view.seatCallIds[seat];
+  if (currentCallId !== undefined && currentCallId !== event.callId) return view;
   const { runnerName, model, resolvedModel, backendKind } = event;
   return {
     ...view,

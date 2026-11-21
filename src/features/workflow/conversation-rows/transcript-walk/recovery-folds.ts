@@ -172,20 +172,6 @@ export function automaticRecoveryFolds(sections: readonly Section<EngineEvent>[]
   return { hidden, switches, recoveries };
 }
 
-// A restart the recovery made on the same worker restates the header; one on another seat or
-// profile is news the reader needs.
-export function sameHeader(
-  open: EngineEventOf<'task_started'>,
-  next: EngineEventOf<'task_started'>,
-): boolean {
-  return (
-    open.taskId === next.taskId &&
-    open.tool === next.tool &&
-    open.model === next.model &&
-    open.implementerProfile === next.implementerProfile
-  );
-}
-
 export function joinsRecovery(recovery: RecoveryFold, event: EngineEvent): boolean {
   if (recovery.resolved !== undefined) return false;
   switch (event.type) {

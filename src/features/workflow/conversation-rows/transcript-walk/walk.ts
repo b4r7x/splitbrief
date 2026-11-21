@@ -2,6 +2,12 @@ import { isInfrastructurePhaseEvent } from '../../../../core/phases/of-event.js'
 import { type Section, isSettledSection } from '../../../../core/sections/types.js';
 import type { EngineEventOf, EngineEvent } from '../../../../engine/events/types.js';
 import {
+  type BriefCall,
+  briefCallAfter,
+  retainedBriefCall,
+  sameHeader,
+} from '../../../../stores/workflow/events/model-reports.js';
+import {
   endedImplementerAttempts,
   endedCallActivity,
   retriedImplementerAttempts,
@@ -9,9 +15,10 @@ import {
   heldConsultAnswers,
 } from './ended-calls.js';
 import { flush, walkEvent } from './event.js';
-import { automaticRecoveryFolds, sameHeader } from './recovery-folds.js';
+import { automaticRecoveryFolds } from './recovery-folds.js';
 import { answeredResumes, carriedOnSeatChanges, keptWorkspaceNotice } from './resumes.js';
 import type {
+  RunnerModelReport,
   SettledTranscriptSection,
   TranscriptWalk,
   TranscriptWalkReads,
@@ -114,7 +121,38 @@ function walkReads(
     ]),
     workspaceNotice: keptWorkspaceNotice(sections),
     endedActivity: endedCallActivity(sections),
+    ...transcriptModelReports(transcript),
   };
+}
+
+function transcriptModelReports(sections: readonly Section<EngineEvent>[]) {
+  const callModels = new Map<string, RunnerModelReport>();
+  const briefCalls = new Map<EngineEventOf<'task_started'>, BriefCall>();
+  const headers = new Map<string, EngineEventOf<'task_started'>>();
+  for (const section of sections) {
+    for (const event of section.items) {
+      if (event.type === 'runner_call_session_id' && event.resolvedModel !== undefined)
+        callModels.set(event.callId, event);
+      if (event.type === 'task_started') {
+        const header = headers.get(event.taskId);
+        if (header === undefined || !sameHeader(header, event)) {
+          headers.set(event.taskId, event);
+          const retained = retainedBriefCall(event);
+          if (retained !== undefined) briefCalls.set(event, retained);
+        }
+      } else if (
+        (event.type === 'runner_call_started' || event.type === 'runner_call_session_id') &&
+        event.role === 'implementer' &&
+        event.taskId !== undefined
+      ) {
+        const header = headers.get(event.taskId);
+        if (header === undefined) continue;
+        const next = briefCallAfter(briefCalls.get(header), event);
+        if (next !== undefined) briefCalls.set(header, next);
+      }
+    }
+  }
+  return { callModels, briefCalls };
 }
 
 function walkSection(section: Section<EngineEvent>): WalkSection {
@@ -153,7 +191,8 @@ function* enterSection(
       items: section.items,
     };
   } else if (isSettledSection(section)) {
-    yield { kind: 'settled', section };
+    const modelReport = started === undefined ? undefined : reads.briefCalls.get(started)?.report;
+    yield { kind: 'settled', section, ...(modelReport !== undefined && { modelReport }) };
   }
 }
 

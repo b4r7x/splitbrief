@@ -43,13 +43,13 @@ export type TurnInterruptedEvent = {
 export type RunFailedEvent = { type: 'run_failed'; message: string };
 /** The seats a run pass holds: `reviewerSeat` is present when REVIEW is None for that pass. */
 export type WorkflowConfigEvent = { type: 'workflow_config' } & SeatIdentity;
-export type RunnerCallStartedEvent = {
-  type: 'runner_call_started';
+type SeatCall = {
+  callId: string;
   role: (typeof RUNNER_CALL_ROLES)[number];
 };
-export type RunnerModelEvent = {
+export type RunnerCallStartedEvent = SeatCall & { type: 'runner_call_started' };
+export type RunnerModelEvent = SeatCall & {
   type: 'runner_call_session_id';
-  role: (typeof RUNNER_CALL_ROLES)[number];
   runnerName?: string | undefined;
   model?: string | undefined;
   backendKind: RunnerKind;

@@ -1,4 +1,5 @@
 import { isProcessWentAwayMark } from '../../../core/phases/of-event.js';
+import type { SeatResolvedModel } from '../../../core/run-view/reduce.js';
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
 import { createStore, storeBase } from '../../create.js';
@@ -49,6 +50,7 @@ interface OperationBase {
   label: string;
   runnerName?: string;
   model?: string;
+  modelReport?: SeatResolvedModel;
   axes?: readonly string[];
   attempt?: number;
   startedAt: number;

@@ -268,8 +268,8 @@ describe.each(SEATS)('a $kind seat reads one name on every surface', (seat) => {
         halted: false,
         cutCallParked: false,
         passSeats: null,
-      }),
-    ).toEqual({});
+      }).build,
+    ).toBeUndefined();
   });
 });
 

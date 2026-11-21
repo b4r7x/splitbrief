@@ -72,11 +72,8 @@ export function InputFooter({
   const reviewerSeat = isReviewNone(reviewer)
     ? reviewer.mark
     : reviewer
-      ? formatSeatIdentity({
-          seat: reviewer,
-          displayName: displayNames.review ?? displayNames.plan,
-        })
-      : '';
+      ? formatSeatIdentity({ seat: reviewer, displayName: displayNames.review })
+      : null;
 
   // Re-entering a run at rest checks its tools first. That wait belongs on this row — the run
   // itself stays on screen, the composer beside it stays live, and the word is the request's own.
@@ -101,7 +98,7 @@ export function InputFooter({
           phaseFirstSeen: runView.phaseFirstSeen,
           waitedMs: lifecycle.waitedMs ?? {},
           resumedAt: lifecycle.resumedAt ?? null,
-          reviewerLabel: reviewerSeat === '' ? null : reviewerSeat,
+          reviewerLabel: reviewerSeat,
           reviewNone: runView.reviewNone,
           plannerCall: lifecycle.plannerCall ?? null,
           plannerTurn: lifecycle.plannerTurn,

@@ -1,5 +1,5 @@
 import type { EngineEvent } from '../../../engine/events/types.js';
-import { mergeEventLog } from '../events/merge.js';
+import { foldEventLog } from '../events/merge.js';
 import { _eventsInternal } from '../events/state.js';
 import { _lifecycleInternal, lifecycleStore } from '../lifecycle/state.js';
 import { updateOperations } from '../operations/reducer.js';
@@ -22,7 +22,7 @@ export function loadEvents(events: EngineEvent[]): void {
     view = next;
   }
 
-  _eventsInternal.set((state) => ({ ...state, events: mergeEventLog(events) }));
+  _eventsInternal.set(foldEventLog(events));
   _lifecycleInternal.set(lifecycle);
   _operationsInternal.set((state) => events.reduce(updateOperations, state));
   _runViewInternal.set(view);

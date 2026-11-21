@@ -723,6 +723,28 @@ describe('HomeScreen', () => {
     ui.unmount();
   });
 
+  it('names the shell reviewer model on the compact crew line', async () => {
+    configStore.__testReset({
+      projectDir,
+      config: makeConfig({
+        planner: { kind: 'cli', tool: 'claude-code', model: 'opus' },
+        implementer: { kind: 'shell', command: './build.sh', model: 'haiku' },
+        reviewer: { kind: 'shell', command: './review.sh', model: 'sonnet' },
+      }),
+    });
+    terminalSizeStore.__testReset({ cols: 60, rows: 18, isSmall: true });
+
+    const ui = renderHome();
+    try {
+      await flushEffects();
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain(
+        'PLAN Opus 5.5 · BUILD Haiku · REVIEW Sonnet',
+      );
+    } finally {
+      ui.unmount();
+    }
+  });
+
   it('renders slash suggestions with the docked input', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 34, isSmall: false });
 

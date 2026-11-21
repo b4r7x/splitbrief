@@ -2,12 +2,17 @@ import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { getChromeContentWidth, selectRailFormAndLine } from '../layout/chrome-rows.js';
 import { resolveImplementerProfiles } from '../../../core/config/accessors/implementer-profiles.js';
 import { collapsedReviewSeat } from '../../../core/crew/seats.js';
-import type { RunnerConfig } from '../../../core/config/accessors/runner-config.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { RunRecord } from '../../../core/sessions/run/record.js';
-import { isReviewNone, type REVIEW_NONE, type CrewSeatId } from '../../../core/crew/identity.js';
 import {
-  formatCollapsedSeatSpans,
+  formatSeatToolWord,
+  formatSeatModelIdentity,
+  isReviewNone,
+  type REVIEW_NONE,
+  type CrewSeatId,
+} from '../../../core/crew/identity.js';
+import {
+  formatCollapsedSeatSpansFromIdentities,
   packSeatRows,
   seatLineText,
   type SeatLineSpan,
@@ -15,21 +20,16 @@ import {
 import { idsOf, isSeatIdentity, type SeatIds } from '../../../core/crew/seat-ids.js';
 import type { RunHalt } from '../../../core/run-view/halt.js';
 import { formatResetNote } from '../../../core/recovery/reset-clock.js';
-import type { RunningSeats } from './running-seats.js';
+import { crewSeatIdentity, type SeatLabelInput } from './running-seats.js';
 import { crewLine } from '../closed/copy/crew-line.js';
 import { recordedCrew, type RecordedCrew } from '../closed/view-model.js';
 
+type SeatLabel = Parameters<typeof formatSeatModelIdentity>[0];
+
 export interface HeaderSeats {
-  planner: RunnerConfig | SeatIds;
-  build: RunnerConfig | SeatIds;
-  reviewer: RunnerConfig | SeatIds | typeof REVIEW_NONE | undefined;
-  displayNames: Readonly<{
-    planner?: string | undefined;
-    plan?: string | undefined;
-    build?: string | undefined;
-    reviewer?: string | undefined;
-    review?: string | undefined;
-  }>;
+  plan: SeatLabel;
+  build: SeatLabel;
+  review: SeatLabel | typeof REVIEW_NONE | undefined;
   notes?: Partial<Record<CrewSeatId, string>> | undefined;
 }
 
@@ -65,48 +65,48 @@ function seatResetNotes(
  * the seat a call runs on stands over the saved one.
  */
 export function headerSeats(
-  input: Readonly<{
-    config: Config | null;
-    running: RunningSeats;
-    displayNames: Partial<Record<CrewSeatId, string>>;
-    halt: RunHalt | null;
-    ranOn: SeatIds | null;
-  }>,
+  input: SeatLabelInput &
+    Readonly<{
+      config: Config | null;
+      halt: RunHalt | null;
+      ranOn: SeatIds | null;
+    }>,
 ): HeaderSeats | null {
-  const { config, running, displayNames, halt, ranOn } = input;
+  const { config, halt, ranOn } = input;
   if (!config) return null;
-  const planDisplay = running.plan !== undefined ? running.plan.displayName : displayNames.plan;
-  const buildDisplay = running.build !== undefined ? running.build.displayName : displayNames.build;
-  const reviewDisplay =
-    running.review !== undefined ? running.review.displayName : displayNames.review;
-  const seats = {
-    planner: running.plan?.seat ?? config.planner,
-    build: running.build?.seat ?? resolveImplementerProfiles(config).defaultProfile.config,
-    reviewer: running.review?.seat ?? collapsedReviewSeat(config),
-  };
+  const plan = crewSeatIdentity(input, 'plan', config.planner);
+  const build = crewSeatIdentity(
+    input,
+    'build',
+    resolveImplementerProfiles(config).defaultProfile.config,
+  );
+  const savedReview = collapsedReviewSeat(config);
+  const review = isReviewNone(savedReview)
+    ? savedReview
+    : crewSeatIdentity(input, 'review', savedReview);
   const notes = seatResetNotes(halt, ranOn, {
-    plan: idsOf(seats.planner),
-    build: idsOf(seats.build),
-    review: idsOf(
-      seats.reviewer === undefined || isReviewNone(seats.reviewer) ? seats.planner : seats.reviewer,
-    ),
+    plan: idsOf(plan.seat),
+    build: idsOf(build.seat),
+    review: idsOf(review === undefined || isReviewNone(review) ? plan.seat : review.seat),
   });
-  return {
-    ...seats,
-    displayNames: {
-      ...(planDisplay !== undefined && { planner: planDisplay, plan: planDisplay }),
-      ...(buildDisplay !== undefined && { build: buildDisplay }),
-      ...(reviewDisplay !== undefined && { reviewer: reviewDisplay, review: reviewDisplay }),
-    },
-    ...(notes !== undefined && { notes }),
-  };
+  return { plan, build, review, notes };
 }
 
 /** The two whole crew lines a header can name beside its rail. */
 function headerSeatLines(seats: HeaderSeats): HeaderSeatLines {
+  const line = (format: (seat: SeatLabel) => string) =>
+    formatCollapsedSeatSpansFromIdentities({
+      plan: format(seats.plan),
+      build: format(seats.build),
+      review:
+        seats.review === undefined || isReviewNone(seats.review)
+          ? (seats.review ?? null)
+          : format(seats.review),
+      notes: seats.notes,
+    });
   return {
-    model: formatCollapsedSeatSpans({ ...seats, line: 'model' }),
-    tool: formatCollapsedSeatSpans({ ...seats, line: 'tool' }),
+    model: line(formatSeatModelIdentity),
+    tool: line(formatSeatToolWord),
   };
 }
 

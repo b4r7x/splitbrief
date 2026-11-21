@@ -18,7 +18,7 @@ import { configStore } from '../../../src/stores/project/config.js';
 import { flushSessionDrafts, saveSessionDraft } from '../../../src/stores/ui/session-drafts.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
+import { flushEffects, renderFeature, type RenderViewport } from '#testing/helpers/ink.js';
 import { prepareWorkflowExecution } from '#testing/helpers/workflow-screen.js';
 import type { StopContinueFixture } from './stop-continue-fixture.js';
 
@@ -61,7 +61,7 @@ export async function openHaltedRun(
     heading: string;
     cliOutput?: Readonly<{ stdout: string; stderr: string }>;
     draft?: string | undefined;
-    viewport?: typeof VIEWPORT | undefined;
+    viewport?: (RenderViewport & { readonly isSmall?: boolean }) | undefined;
     runWorkflow?: RunWorkflowFn | undefined;
     prepare?:
       | ((input: Readonly<{ ref: SessionRef; state: WorkflowState }>) => Promise<PreparedExecution>)
@@ -90,7 +90,10 @@ export async function openHaltedRun(
   const { config } = loadConfig(projectDir);
   configStore.load(projectDir);
   const viewport = options.viewport ?? VIEWPORT;
-  terminalSizeStore.__testReset(viewport);
+  terminalSizeStore.__testReset({
+    ...viewport,
+    isSmall: viewport.isSmall ?? VIEWPORT.isSmall,
+  });
   await hydrateRun(record);
   const prepared =
     options.prepare === undefined

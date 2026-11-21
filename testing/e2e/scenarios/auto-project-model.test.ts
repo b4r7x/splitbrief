@@ -9,6 +9,7 @@ import { loadSeatSwapContext } from '../../../src/engine/orchestrator/recovery/s
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import type { RunnerConfig } from '../../../src/core/config/accessors/runner-config.js';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -16,7 +17,7 @@ import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { readSeatIdentities } from '../../../src/core/state/seats/record.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
-import { resolvedSeatModel } from '../../../src/features/workflow/display/running-seats.js';
+import { resolveRunningSeatLabel } from '../../../src/features/workflow/display/recorded-seat-identity.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
 import { runViewStore } from '../../../src/stores/workflow/run-view.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
@@ -129,6 +130,14 @@ function sessionRef(projectDir: string) {
   return { projectDir: realpathSync(projectDir), sessionId };
 }
 
+function displayedBuildModel(seat: RunnerConfig): string | undefined {
+  return resolveRunningSeatLabel({
+    configured: { seat },
+    role: 'implementer',
+    report: runViewStore.get().resolvedModels.build,
+  })?.resolvedModel;
+}
+
 it.each([
   { isolation: 'worktree', command: 'start' },
   { isolation: 'none', command: 'start' },
@@ -224,7 +233,7 @@ it('a call that reports no model leaves the selection automatic', async () => {
 
   await hydrateRun(readRunRecord(ref, false));
 
-  expect(resolvedSeatModel(AUTO_SEAT, runViewStore.get().resolvedModels.build)).toBeUndefined();
+  expect(displayedBuildModel(AUTO_SEAT)).toBeUndefined();
   expect(readSeatIdentities(ref)?.build).toBe('OpenCode CLI · auto');
 });
 
@@ -361,7 +370,7 @@ process.stdin.once('data', () => {
     const stopped = await running;
     expect(stopped.exitCode, stopped.stderr).toBe(130);
     const ref = sessionRef(projectDir);
-    const model = () => resolvedSeatModel(claude, runViewStore.get().resolvedModels.build);
+    const model = () => displayedBuildModel(claude);
     await hydrateRun(readRunRecord(ref, false));
     expect(model()).toBe(reported);
 
@@ -464,7 +473,7 @@ console.log(JSON.stringify({ event: 'result', result: {
     expect(JSON.parse(readFileSync(argvLog, 'utf8'))).not.toContain('--model');
     expect(readSeatIdentities(ref)?.ids?.build).toMatchObject({ model: 'auto' });
     await hydrateRun(readRunRecord(ref, false));
-    expect(resolvedSeatModel(seat, runViewStore.get().resolvedModels.build)).toBeUndefined();
+    expect(displayedBuildModel(seat)).toBeUndefined();
   },
   CASE_TIMEOUT,
 );

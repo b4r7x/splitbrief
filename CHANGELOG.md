@@ -53,6 +53,8 @@
 - BUILD profile routing uses the configured model's window or an automatic estimate.
 - OpenCode 2 warns when an automatic seat can't send a variant and points to the model setting for that seat or BUILD profile.
 - Readiness shows the Antigravity host model and its settings path when the model appears in the catalog.
+- The workflow shows the reported model's display name across the crew, byline, progress, and transcript when there is room. Named BUILD profiles and compaction calls show the models they use. The crew and byline follow the call that is still running. Activity keeps its model name after a long gap.
+- The compact Home crew line and run header show the reviewer's own model when there is room.
 - Opening a different saved run shows the end of its transcript with diffs collapsed and no false new-event count.
 - Codex receives screenshots attached to planning replies, queued messages, and corrections when you continue a run.
 - Ctrl+C clears your focused draft on Home or in a run at rest. With the prompt empty, press Ctrl+C twice to quit. A paste cancels the quit confirmation even if the clipboard takes a moment to respond.

@@ -242,7 +242,7 @@ describe('deriveSidebarView — the crew rows', () => {
       },
     } satisfies Partial<Record<'plan' | 'build', SeatResolvedModel>>;
 
-    it('omits resolved ids that name the displayed seat models', () => {
+    it('shows the model once when the resolved id names the configured model', () => {
       const bare = derive({ tasks: plan(1), height: undefined, config: aliasCrew });
       const resolved = derive({
         tasks: plan(1),
@@ -254,7 +254,7 @@ describe('deriveSidebarView — the crew rows', () => {
       expect(seatRowsOf(resolved)).toEqual(seatRowsOf(bare));
     });
 
-    it('drops the resolved rows before it cuts the identities when the crew runs short of rows', () => {
+    it('keeps the resolved model within the seat identity in a short footer', () => {
       const config = {
         ...aliasCrew,
         planner: { ...aliasCrew.planner, model: 'auto' },
@@ -264,11 +264,31 @@ describe('deriveSidebarView — the crew rows', () => {
       };
       const input = { tasks: plan(1), config };
       const wide = derive({ ...input, height: undefined, resolvedModels: automatic });
-      const bare = derive({ ...input, height: 8 });
       const resolved = derive({ ...input, height: 8, resolvedModels: automatic });
 
-      expect(seatRowsOf(wide)[0]).toContain('claude-fable-5-1');
-      expect(seatRowsOf(resolved)).toEqual(seatRowsOf(bare));
+      expect(seatRowsOf(wide)[0]).toEqual(['Claude Code CLI', 'Fable 5.1 · high']);
+      expect(seatRowsOf(resolved)).toEqual(seatRowsOf(wide));
+    });
+
+    it('cuts the resolved identity to one row in a short footer', () => {
+      const config: Config = {
+        ...openCodeBuild,
+        planner: { kind: 'cli', tool: 'claude-code', model: 'auto', effort: 'high' },
+      };
+      const input = {
+        tasks: plan(1),
+        config,
+        width: 34,
+        resolvedModels: {
+          plan: { ...resolvedModels.plan, model: 'auto', resolvedModel: 'claude-fable-5-1' },
+        },
+      };
+
+      expect(seatRowsOf(derive({ ...input, height: undefined }))[0]).toEqual([
+        'Claude Code CLI',
+        'Fable 5.1 · high',
+      ]);
+      expect(seatRowsOf(derive({ ...input, height: 7 }))[0]).toEqual(['Claude Code CLI']);
     });
   });
 });

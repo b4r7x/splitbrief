@@ -60,6 +60,8 @@ const TRANSCRIPT_ROWLESS_EVENT_TYPES = [
   'clarifications_collected',
   'clarification_answered',
   'runner_call_stalled',
+  'runner_call_started',
+  'runner_call_session_id',
   'runner_call_stall_cleared',
   'runner_call_runtime_status',
   'runner_call_heartbeat',

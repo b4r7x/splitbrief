@@ -1,8 +1,10 @@
 import type { ReviewStage, Section } from '../../../../core/sections/types.js';
 import type { EngineEventOf, EngineEvent } from '../../../../engine/events/types.js';
+import type { BriefCall } from '../../../../stores/workflow/events/model-reports.js';
 
 export type RunnerActivityEvent = EngineEventOf<'runner_call_activity'>;
 export type CheckEvent = EngineEventOf<'full_suite'>;
+export type RunnerModelReport = EngineEventOf<'runner_call_session_id'>;
 
 export interface RunnerActivityBatch {
   callId: string;
@@ -39,11 +41,16 @@ export type SettledTranscriptSection = Extract<
 >;
 
 export type TranscriptWalkStep =
-  | { kind: 'settled'; section: SettledTranscriptSection }
+  | { kind: 'settled'; section: SettledTranscriptSection; modelReport?: RunnerModelReport }
   | { kind: 'review-heading'; startIndex: number; review: ReviewStage; items: EngineEvent[] }
   | { kind: 'settled-end'; section: SettledTranscriptSection }
   | ((
-      | { kind: 'activity-batch'; batch: RunnerActivityBatch; callEnded: boolean }
+      | {
+          kind: 'activity-batch';
+          batch: RunnerActivityBatch;
+          callEnded: boolean;
+          modelReport?: RunnerModelReport;
+        }
       | { kind: 'check-group'; firstIndex: number; checks: CheckEvent[]; open: boolean }
       | { kind: 'recovery'; recovery: RecoveryFold }
       | {
@@ -52,6 +59,7 @@ export type TranscriptWalkStep =
           globalIndex: number;
           causeInRecovery?: boolean;
           historicalTaskHeader?: true;
+          modelReport?: RunnerModelReport;
         }
     ) & { settledSection?: SettledTranscriptSection });
 
@@ -82,6 +90,8 @@ export interface TranscriptWalkReads {
   readonly workspaceNotice: EngineEventOf<'warning'> | undefined;
   /** The activity of each call that has ended. */
   readonly endedActivity: ReadonlySet<EngineEvent>;
+  readonly callModels: ReadonlyMap<string, RunnerModelReport>;
+  readonly briefCalls: ReadonlyMap<EngineEvent, BriefCall>;
 }
 
 /** One section as its events read it. */

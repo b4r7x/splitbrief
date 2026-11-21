@@ -15,7 +15,6 @@ import { createRecoveryBus } from '../../../../src/engine/orchestrator/recovery/
 import { saveState } from '../../../../src/core/state/persistence.js';
 import { writeEvidenceLedger } from '../../../../src/core/evidence/ledger-storage.js';
 import { WORKFLOW_STATE_VERSION } from '../../../../src/core/schemas/workflow/state.js';
-import { getWorkflowSidebarWidth } from '../../../../src/features/workflow/layout/rect.js';
 import {
   RAIL_SHORT_LABEL,
   railConnectorString,
@@ -1247,19 +1246,7 @@ const checkpointPredicates = [
   ],
   [checkpointId('build-brief-check-seat-change'), includesAll('T901 check K2')],
   [checkpointId('implementation-shell-seat'), includesAll('Custom Shell')],
-  [
-    checkpointId('implementation-shell-seat-resolved'),
-    (context) =>
-      includesAll(
-        'Custom Shell',
-        ...(getWorkflowSidebarWidth({
-          cols: context.viewport.cols,
-          sidebarVisible: true,
-        }) > 0
-          ? ['claude-sonnet-5-5']
-          : []),
-      )(context),
-  ],
+  [checkpointId('implementation-shell-seat-resolved'), includesAll('Custom Shell · Sonnet 5.5')],
   [
     checkpointId('build-fix-consult'),
     includesAll('PLAN → T904', 'Claude Code CLI', 'answering the consult on T904'),

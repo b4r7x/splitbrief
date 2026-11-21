@@ -20,24 +20,27 @@ export function useHeaderSeatLines(): HeaderSeatLines {
   const config = configStore.use((s) => s.config);
   const running = useRunningSeats();
   const displayNames = useCrewDisplayNames(config);
+  const resolvedModels = runViewStore.use((s) => s.resolvedModels);
   const halt = runViewStore.use((s) => s.halt);
   const phase = runViewStore.use((s) => s.phase);
   const ranOn = useHaltRanOn();
   const route = routerStore.use((s) => s);
   return displayedSeatLines(
     displayedCrewRecord(route, phase),
-    headerSeats({ config, running, displayNames, halt, ranOn }),
+    headerSeats({ config, running, displayNames, resolvedModels, halt, ranOn }),
   );
 }
 
 /** Today's seats read from the stores, for `readHeaderSeatLines`. */
 function readHeaderSeats(): HeaderSeats | null {
   const config = configStore.get().config;
+  const { halt, resolvedModels } = runViewStore.get();
   return headerSeats({
     config,
     running: readRunningSeats(),
     displayNames: readCrewDisplayNames(config),
-    halt: runViewStore.get().halt,
+    resolvedModels,
+    halt,
     ranOn: readHaltRanOn(),
   });
 }

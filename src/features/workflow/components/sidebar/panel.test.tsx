@@ -1180,7 +1180,7 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
     ui.unmount();
   });
 
-  it('keeps the resolved id when a later frame of the call names no model', async () => {
+  it('keeps the resolved name when a later frame of the call names no model', async () => {
     configStore.__testReset({
       projectDir: '/tmp/project',
       config: aliasCrew({ tool: 'claude-code', model: 'opus' }),
@@ -1191,42 +1191,39 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
     addEvent({ ...sessionEvent('opus'), sequence: 2, nativeSessionId: 'native-plan-2' });
     await tick();
 
-    expect(seatRows(ui.lastFrame() ?? '', 'PLAN').at(-1)).toBe('claude-fable-5-1');
+    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual(['PLAN    Claude Code CLI · Fable 5.1']);
     ui.unmount();
   });
 
-  it('shows the model id an automatic Claude Code seat ran, whose call names no model', async () => {
+  it('shows the reported model name for a Claude Code seat set to Auto', async () => {
     configStore.__testReset({
       projectDir: '/tmp/project',
       config: aliasCrew({ tool: 'claude-code', model: 'auto' }),
     });
     const ui = await renderCrew();
-    const before = seatRows(ui.lastFrame() ?? '', 'PLAN');
     const { model: _model, ...event } = sessionEvent('auto', 'claude-fable-5-1');
 
     addEvent(event);
     await tick();
 
-    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual([...before, 'claude-fable-5-1']);
+    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual(['PLAN    Claude Code CLI · Fable 5.1']);
     ui.unmount();
   });
 
-  it('shows the model id a Claude Code planner call reported under its command name', async () => {
+  it('shows the model name a Claude Code planner call reported under its command name', async () => {
     configStore.__testReset({
       projectDir: '/tmp/project',
       config: aliasCrew({ tool: 'claude-code', model: 'opus' }),
     });
     const ui = await renderCrew();
-    const before = seatRows(ui.lastFrame() ?? '', 'PLAN');
-
     addEvent(sessionEvent('opus', 'claude-fable-5-1', 'claude'));
     await tick();
 
-    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual([...before, 'claude-fable-5-1']);
+    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual(['PLAN    Claude Code CLI · Fable 5.1']);
     ui.unmount();
   });
 
-  it('shows no resolved row while a fallback call of another tool runs on its default model', async () => {
+  it('shows the default model while a fallback call uses another tool', async () => {
     configStore.__testReset({
       projectDir: '/tmp/project',
       config: aliasCrew({ tool: 'claude-code', model: 'auto' }),
@@ -1247,7 +1244,7 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
     addEvent(claudeSession);
     addEvent(makeRunnerCallCompleted({ ...planCall, callId: 'call-plan', runnerName: 'claude' }));
     await tick();
-    expect(seatRows(ui.lastFrame() ?? '', 'PLAN').at(-1)).toBe('claude-fable-5-1');
+    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual(['PLAN    Claude Code CLI · Fable 5.1']);
 
     addEvent(makeRunnerCallStarted({ ...planCall, callId: 'call-plan-2', runnerName: 'codex' }));
     await tick();
@@ -1256,7 +1253,7 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
     ui.unmount();
   });
 
-  it('shows no resolved row once the seat is saved on another tool', async () => {
+  it('shows the configured model once the seat is saved on another tool', async () => {
     configStore.__testReset({
       projectDir: '/tmp/project',
       config: aliasCrew({ tool: 'claude-code', model: 'auto' }),
@@ -1265,7 +1262,7 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
     const { model: _model, ...claudeSession } = sessionEvent('auto', 'claude-fable-5-1', 'claude');
     addEvent(claudeSession);
     await tick();
-    expect(seatRows(ui.lastFrame() ?? '', 'PLAN').at(-1)).toBe('claude-fable-5-1');
+    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual(['PLAN    Claude Code CLI · Fable 5.1']);
 
     configStore.__testReset({
       projectDir: '/tmp/project',
@@ -1279,7 +1276,7 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
     ui.unmount();
   });
 
-  it('drops a resolved row before it cuts the seat identities when the crew runs short of rows', async () => {
+  it('keeps the resolved name in the model row when the crew fills the footer', async () => {
     configStore.__testReset({
       projectDir: '/tmp/project',
       config: makeConfig({
@@ -1302,7 +1299,7 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
     expect(before[0]).toEqual(['PLAN    Claude Code CLI', 'Opus 5.5 · high']);
     expect(
       ['PLAN', 'BUILD', 'REVIEW'].map((label) => seatRows(ui.lastFrame() ?? '', label)),
-    ).toEqual(before);
+    ).toEqual([['PLAN    Claude Code CLI', 'Fable 5.1 · high'], ...before.slice(1)]);
     ui.unmount();
   });
 
@@ -1313,7 +1310,7 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
       'claude-opus-5-5',
       sessionEvent('claude-opus-5-5', 'claude-opus-5-5'),
     ],
-  ])('shows no resolved row when %s', async (_name, model, event) => {
+  ])('shows the configured model once when %s', async (_name, model, event) => {
     configStore.__testReset({
       projectDir: '/tmp/project',
       config: aliasCrew({ tool: 'claude-code', model }),
@@ -1329,28 +1326,24 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
   });
 
   it.each([
-    ['shell', './claude-wrapper.sh'],
-    ['agent', 'claude'],
-  ] as const)(
-    'shows the model id a %s seat with the command %s reported on its own row',
-    async (kind, command) => {
-      configStore.__testReset({
-        projectDir: '/tmp/project',
-        config: makeConfig({
-          planner: { kind, command },
-        }),
-      });
-      const ui = await renderCrew();
-      const before = seatRows(ui.lastFrame() ?? '', 'PLAN');
-      const { model: _model, ...event } = sessionEvent('auto', 'claude-opus-5-5', command);
+    ['shell', './claude-wrapper.sh', 'Custom Shell'],
+    ['agent', 'claude', 'Agent'],
+  ] as const)('shows the model name a %s seat reported through %s', async (kind, command, name) => {
+    configStore.__testReset({
+      projectDir: '/tmp/project',
+      config: makeConfig({
+        planner: { kind, command },
+      }),
+    });
+    const ui = await renderCrew();
+    const { model: _model, ...event } = sessionEvent('auto', 'claude-opus-5-5', command);
 
-      addEvent({ ...event, backendKind: kind });
-      await tick();
+    addEvent({ ...event, backendKind: kind });
+    await tick();
 
-      expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual([...before, 'claude-opus-5-5']);
-      ui.unmount();
-    },
-  );
+    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual([`PLAN    ${name} · Opus 5.5`]);
+    ui.unmount();
+  });
 
   it('shows no resolved row on a Claude Code seat for a call that a shell seat made with the command claude', async () => {
     configStore.__testReset({

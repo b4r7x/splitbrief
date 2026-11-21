@@ -52,10 +52,11 @@ function fold(events: readonly { type: string; ts: number }[]): RunView {
 
 describe('reduceRunView reported models', () => {
   const roles = { planner: 'plan', implementer: 'build', review: 'review' } as const;
-  const report = (role: keyof typeof roles, resolvedModel?: string) => ({
+  const report = (role: keyof typeof roles, callId: string, resolvedModel?: string) => ({
     type: 'runner_call_session_id',
     ts: 1000,
     role,
+    callId,
     runnerName: 'claude-code',
     backendKind: 'cli',
     resolvedModel,
@@ -65,26 +66,47 @@ describe('reduceRunView reported models', () => {
     'clears the previous %s model on call start and keeps a report within the new call',
     (role) => {
       const previous = fold([
-        report('planner', 'plan-a'),
-        report('implementer', 'build-a'),
-        report('review', 'review-a'),
+        report('planner', 'plan-first', 'plan-a'),
+        report('implementer', 'build-first', 'build-a'),
+        report('review', 'review-first', 'review-a'),
       ]);
       const seat = roles[role];
-      const nextCall = { type: 'runner_call_started', ts: 2000, role };
+      const nextCall = { type: 'runner_call_started', ts: 2000, role, callId: 'next' };
       const current = reduceRunView(previous, nextCall);
       const otherReports = { ...previous.resolvedModels };
       delete otherReports[seat];
       expect(current.resolvedModels).toEqual(otherReports);
 
-      expect(reduceRunView(current, report(role))).toBe(current);
-      const reported = reduceRunView(current, report(role, 'model-b'));
+      expect(reduceRunView(current, report(role, nextCall.callId))).toBe(current);
+      const reported = reduceRunView(current, report(role, nextCall.callId, 'model-b'));
       expect(reported.resolvedModels).toEqual({
         ...otherReports,
         [seat]: { runnerName: 'claude-code', backendKind: 'cli', resolvedModel: 'model-b' },
       });
-      expect(reduceRunView(reported, report(role))).toBe(reported);
+      expect(reduceRunView(reported, report(role, nextCall.callId))).toBe(reported);
     },
   );
+});
+
+it('clears the previous model when another call starts on the same seat', () => {
+  const call = { role: 'implementer', runnerName: 'claude', backendKind: 'cli', model: 'sonnet' };
+  const first = { ...call, type: 'runner_call_started', ts: 1_000, callId: 'first' };
+  const report = {
+    ...first,
+    type: 'runner_call_session_id',
+    ts: 2_000,
+    resolvedModel: 'claude-sonnet-4-6',
+  };
+  const second = { ...first, ts: 3_000, callId: 'second' };
+  const lateReport = { ...report, ts: 4_000 };
+  const nextReport = { ...report, ts: 5_000, callId: 'second', resolvedModel: 'claude-sonnet-5-5' };
+
+  expect(fold([first, report]).resolvedModels.build?.resolvedModel).toBe('claude-sonnet-4-6');
+  expect(fold([first, report, second]).resolvedModels.build).toBeUndefined();
+  expect(fold([first, report, second, lateReport]).resolvedModels.build).toBeUndefined();
+  expect(
+    fold([first, report, second, nextReport, lateReport]).resolvedModels.build?.resolvedModel,
+  ).toBe('claude-sonnet-5-5');
 });
 
 describe('reduceRunView seat wait', () => {

@@ -31,6 +31,20 @@ function requireSection<T extends Section['type']>(
 }
 
 describe('groupEventsIntoSections', () => {
+  it('keeps a model report without treating it as planning activity', () => {
+    const report = { type: 'runner_call_session_id', ts: 1_100, phase: 'planning' } as const;
+    const events: SectionableEvent[] = [
+      { type: 'workflow_started', ts: 1_000, phase: 'implementing' },
+      report,
+      makeTaskStart({ ts: 1_200 }),
+    ];
+
+    expect(groupEventsIntoSections(events).map((section) => section.type)).toEqual([
+      'events',
+      'active-task',
+    ]);
+  });
+
   it.each(['final', 'task'] as const)(
     'settles an unfinished %s review at resume while a reviewer check runs',
     (scope) => {

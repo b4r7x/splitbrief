@@ -135,7 +135,7 @@ export function formatCollapsedSeatRows(
   }
   const plannerName = input.displayNames?.planner ?? input.displayNames?.plan;
   const buildName = input.displayNames?.build;
-  const reviewerName = input.displayNames?.reviewer ?? input.displayNames?.review ?? plannerName;
+  const reviewerName = input.displayNames?.reviewer ?? input.displayNames?.review;
   const planWord = formatShortSeatIdentity({ seat: input.planner, displayName: plannerName });
   const buildWord = formatShortSeatIdentity({ seat: input.build, displayName: buildName });
   const reviewWord =

@@ -35,7 +35,11 @@ export function settledStageSummary<TEvent extends SectionableEvent>(
   counts: ReviewCounts,
   resumed = false,
 ): StageSummary | null {
-  const stages = items.map((event) => (event.phase === undefined ? null : phaseStage(event.phase)));
+  const stages = items.map((event) =>
+    event.phase === undefined || event.type === 'runner_call_session_id'
+      ? null
+      : phaseStage(event.phase),
+  );
   const completed = items.findLast(isReviewCompletedEvent);
   const reviewStarted = items.findLast(isReviewStartedEvent);
   const verdict =
@@ -53,7 +57,7 @@ export function settledStageSummary<TEvent extends SectionableEvent>(
   let firstTs: number | undefined;
   let lastTs: number | undefined;
   for (const event of items) {
-    if (event.ts === undefined) continue;
+    if (event.ts === undefined || event.type === 'runner_call_session_id') continue;
     firstTs ??= event.ts;
     lastTs = event.ts;
   }

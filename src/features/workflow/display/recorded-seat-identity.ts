@@ -1,11 +1,18 @@
-import { formatSeatIdentity } from '../../../core/crew/identity.js';
-import type { SeatIds } from '../../../core/crew/seat-ids.js';
+import { compactSeatModelName, formatSeatIdentity } from '../../../core/crew/identity.js';
+import { idsOf, type SeatIds } from '../../../core/crew/seat-ids.js';
+import { resolveCliModel } from '../../../core/providers/automatic-model.js';
+import type { RunnerModelEvent } from '../../../core/run-view/events.js';
 import type { ActiveRunnerRole } from '../../../core/runners/seat-roles.js';
 import {
   recordedSeatIdentityInput as buildRecordedSeatIdentityInput,
+  recordedSeatTool,
+  resolveModelDisplayName,
   resolveSeatChangeIdentities,
 } from '../../../engine/providers/model/display-names.js';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
+
+type ModelReport = Pick<RunnerModelEvent, 'runnerName' | 'model' | 'backendKind' | 'resolvedModel'>;
+type SeatLabel = Parameters<typeof formatSeatIdentity>[0];
 
 export function recordedSeatIdentityInput(
   input: Readonly<{
@@ -15,7 +22,7 @@ export function recordedSeatIdentityInput(
     backendKind?: SeatIds['kind'];
     role: ActiveRunnerRole;
   }>,
-): Parameters<typeof formatSeatIdentity>[0] | null {
+): SeatLabel | null {
   if (input.runnerName === undefined) return null;
   return buildRecordedSeatIdentityInput({
     seat: {
@@ -31,9 +38,55 @@ export function recordedSeatIdentityInput(
 
 export function formatRecordedSeatIdentity(
   input: Parameters<typeof recordedSeatIdentityInput>[0],
+  report?: ModelReport | undefined,
 ): string | null {
-  const identity = recordedSeatIdentityInput(input);
-  return identity === null ? null : formatSeatIdentity(identity);
+  const identity = resolveRunningSeatLabel({
+    active: recordedSeatIdentityInput(input) ?? undefined,
+    role: input.role,
+    report,
+  });
+  return identity === undefined ? null : formatSeatIdentity(identity);
+}
+
+export function resolveRunningSeatLabel({
+  configured,
+  active,
+  role,
+  report,
+}: {
+  configured?: SeatLabel | undefined;
+  active?: SeatLabel | undefined;
+  role: ActiveRunnerRole;
+  report?: ModelReport | undefined;
+}): SeatLabel | undefined {
+  const identity = active ?? configured;
+  if (
+    identity === undefined ||
+    report?.runnerName === undefined ||
+    report.resolvedModel === undefined
+  ) {
+    return identity;
+  }
+  const { tool, model, kind } = idsOf(identity.seat);
+  const shownKind = identity.kind ?? kind;
+  if (
+    (shownKind !== undefined && shownKind !== report.backendKind) ||
+    recordedSeatTool({ tool: report.runnerName, kind: report.backendKind }) !== tool ||
+    resolveCliModel(report.model, tool) !== resolveCliModel(model, tool)
+  ) {
+    return identity;
+  }
+  const resolvedModel = report.resolvedModel;
+  const displayName = resolveModelDisplayName({
+    providerId: tool,
+    model: resolvedModel,
+    role,
+    kind: shownKind,
+    cache: modelCacheStore,
+  });
+  return displayName === undefined
+    ? identity
+    : { ...identity, resolvedModel, displayName: compactSeatModelName(displayName) };
 }
 
 export function formatRecordedSeatChangeIdentities(

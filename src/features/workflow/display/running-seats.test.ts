@@ -154,8 +154,7 @@ describe('deriveRunningSeats', () => {
       backendKind: 'cli',
     });
 
-    const derived = derive({ active, config });
-    expect(derived).toEqual({});
+    expect(derive({ active, config }).plan).toBeUndefined();
   });
 
   it('returns no override for a completed operation', () => {
@@ -172,7 +171,7 @@ describe('deriveRunningSeats', () => {
     expect(derived).toEqual({});
   });
 
-  it('returns no override when the saved seat has no model', () => {
+  it('keeps the concrete running model when the saved seat has no model', () => {
     const config = makeTestConfig({
       planner: { kind: 'cli', tool: 'claude-code' },
     });
@@ -184,7 +183,7 @@ describe('deriveRunningSeats', () => {
     });
 
     const derived = derive({ active, config });
-    expect(derived).toEqual({});
+    expect(derived.plan?.seat).toMatchObject({ tool: 'claude-code', model: 'claude-3-5-sonnet' });
   });
 
   it('returns no override for an inherited reviewer running on the planner', () => {
@@ -390,7 +389,7 @@ describe('deriveRunningSeats', () => {
       backendKind: seat.kind,
     });
 
-    expect(derive({ active, config })).toEqual({});
+    expect(derive({ active, config }).build).toBeUndefined();
   });
 
   it.each([
@@ -418,9 +417,9 @@ describe('deriveRunningSeats', () => {
     const config = makeTestConfig({ planner: { kind: 'shell', command: './plan.sh' } });
     const active = makeOperation({ runnerName: './plan.sh', axes: [], backendKind: 'shell' });
 
-    expect(derive({ active, config, lifecycle: { status: 'running' }, phase: 'planning' })).toEqual(
-      {},
-    );
+    expect(
+      derive({ active, config, lifecycle: { status: 'running' }, phase: 'planning' }).plan,
+    ).toBeUndefined();
   });
 
   it('keeps = PLAN while a shell planner that holds the review seat runs a review call', () => {

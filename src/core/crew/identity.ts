@@ -143,15 +143,23 @@ function formatIdentity(
   );
 }
 
-export function formatSeatIdentity(input: {
+type SeatIdentityInput = {
   seat: RunnerConfig | SeatIds;
   displayName?: string | undefined;
   kind?: RunnerKind | undefined;
-}): string {
+  resolvedModel?: string | undefined;
+};
+
+function seatModelIds(ids: SeatIds, resolvedModel: string | undefined): SeatIds {
+  return resolvedModel === undefined ? ids : { ...ids, model: resolvedModel };
+}
+
+export function formatSeatIdentity(input: SeatIdentityInput): string {
   const { seat, displayName, kind } = input;
   const ids = idsOf(seat);
   const resolvedKind = kind ?? runnerKindOf(seat);
-  return formatIdentity(ids, modelWord(ids, displayName, resolvedKind), resolvedKind);
+  const modelIds = seatModelIds(ids, input.resolvedModel);
+  return formatIdentity(ids, modelWord(modelIds, displayName, resolvedKind), resolvedKind);
 }
 
 export function formatSeatChangeIdentities(
@@ -192,25 +200,33 @@ export function formatSeatChangeIdentities(
  * provider, joined by a space because the middle dot already parts the seats on the line.
  * An automatic model names no seat, so the form names the tool of the long form instead.
  */
-export function formatShortSeatIdentity(input: {
-  seat: RunnerConfig | SeatIds;
-  displayName?: string | undefined;
-  kind?: RunnerKind | undefined;
-}): string {
-  const { seat, displayName } = input;
-  const ids = idsOf(seat);
+export function formatShortSeatIdentity(input: SeatIdentityInput): string {
+  return formatModelIdentity(input, compactSeatModelName);
+}
+
+export function formatSeatModelIdentity(input: SeatIdentityInput): string {
+  return formatModelIdentity(input, sanitizeTerminalDisplayText);
+}
+
+function formatModelIdentity(
+  input: SeatIdentityInput,
+  formatName: (name: string) => string,
+): string {
+  const { seat, displayName, resolvedModel } = input;
+  const ids = seatModelIds(idsOf(seat), resolvedModel);
   const kind = input.kind ?? runnerKindOf(seat);
   const model = modelIdOf(ids, kind);
   if (model === undefined || model === AUTOMATIC_MODEL) {
     return sanitizeTerminalDisplayText(toolWord(ids, kind));
   }
-  const words = sanitizeTerminalDisplayText(modelName(ids, displayName, kind))
-    .split(' ')
-    .filter(Boolean);
-  const stripped = words[0] === CLAUDE_BRAND ? words.slice(1) : words;
-  const rest = stripped.length === 0 ? words : stripped;
+  const name = formatName(modelName(ids, displayName, kind));
   const provider = providerWord(ids, kind);
-  return [...rest, ...(provider === undefined ? [] : [provider])].join(' ');
+  return provider === undefined ? name : `${name} ${provider}`;
+}
+
+export function compactSeatModelName(name: string): string {
+  const words = sanitizeTerminalDisplayText(name).split(' ').filter(Boolean);
+  return (words[0] === CLAUDE_BRAND && words.length > 1 ? words.slice(1) : words).join(' ');
 }
 
 /**
