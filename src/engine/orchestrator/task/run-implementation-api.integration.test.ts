@@ -155,7 +155,6 @@ it.each(['queue', 'seed', 'parked'] as const)(
       state,
       taskStartSnapshot: workspace.snapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     };
     try {
       const first = await runImplementation(options);
@@ -250,7 +249,6 @@ it('applies real API bundles to one workspace on the first attempt, the next one
     state: makeImplState([task]),
     taskStartSnapshot,
     setTrackedState: vi.fn(),
-    recordApprovalDenial: vi.fn(),
   };
   const first = await runImplementation(options);
   expect(first.implResult.applyResult).toMatchObject({

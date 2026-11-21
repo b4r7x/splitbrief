@@ -126,7 +126,6 @@ async function runAttempt(
     state,
     taskStartSnapshot: await getChangedFilesSnapshot(wctx.projectDir),
     setTrackedState: vi.fn(),
-    recordApprovalDenial: vi.fn(),
   });
   return { implState, ledger: readEvidenceLedger(wctx) };
 }
@@ -429,7 +428,6 @@ describe('a partial apply in the checkout mode', () => {
       state,
       taskStartSnapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
     expect(implState.workspace.projectDir).toBe(projectDir);
     expect(readFileSync(join(projectDir, ANCHOR), 'utf-8')).toBe(LANDED);
@@ -502,7 +500,6 @@ describe('a partial apply in the checkout mode', () => {
       state,
       taskStartSnapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     const halted = await handleFailedImplementation({

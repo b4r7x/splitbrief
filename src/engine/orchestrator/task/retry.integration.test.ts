@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeConfig } from '#testing/helpers/factories/config.js';
+import { makeConfig, makeNoValidationConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplStateWithMetadata as implementingState } from '#testing/helpers/factories/workflow-state.js';
 import {
@@ -16,6 +16,7 @@ import {
   setupTaskProject as setupProject,
 } from '#testing/helpers/orchestrator-task-context.js';
 import {
+  cannotConsult,
   consultCallAnswering,
   guidanceConsult,
   scriptedTypedCall,
@@ -35,6 +36,27 @@ import { error } from '../../../utils/error.js';
 import { applyRecoveryAction } from '../recovery/actions/apply.js';
 import { requestConsult } from '../consult/request.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
+import { createRunIsolation } from '../isolation/create.js';
+import { persistApprovalEvidence } from '../evidence/decisions.js';
+import { planConfirmations } from '../approval/confirm.js';
+import type { ImplementerOptions } from '../../implementers/types.js';
+import { sessionError } from '../../../core/sessions/errors.js';
+import { cliToolCheckError } from '../../runners/seat-gates.js';
+import { withAttemptRestoreScope } from './restore-scope.js';
+import { sessionDir } from '../../../core/paths.js';
+import { plainUserMessage } from '../../../core/types/user-input.js';
+import * as commandRunner from '../../../lib/process/spawn/run-command.js';
+import { processError } from '../../../lib/process/errors.js';
+import { WORKFLOW_CANCEL_REASON_USER } from '../../events/workflow-cancel.js';
+import { enqueueUserMessage } from '../queue/enqueue.js';
+import { transitionAndSave } from '../state-ops/transition.js';
+import { parkStoppedRun } from '../state-ops/halts.js';
+import {
+  CONFIRM_PHRASE,
+  type TieredApprovalRequest,
+  type TieredApprovalResponse,
+} from '../../../core/approval/types.js';
+import { runSingleTask } from './step.js';
 import { retryAndRecord } from './retry.js';
 import { handleTaskPlannerCallFailure } from './planner-failure.js';
 
@@ -867,4 +889,518 @@ describe('retryAndRecord — a planner out of quota on the consult', () => {
     const published = events.find((event) => event.type === 'error');
     expect(published?.type === 'error' && published.message).toContain('codex login');
   });
+});
+
+describe('retry attempt outcomes', () => {
+  it.each(['worktree', 'staged-copy', 'none'] as const)(
+    '%s: denying all retry writes keeps the earlier attempt and raises approval-denied',
+    async (strategy) => {
+      const ref = setupProject({
+        'package.json': '{"name":"original"}',
+        'notes.txt': 'original notes',
+      });
+      const task = makeTask({ suggestedFiles: ['earlier.ts', 'package.json'] });
+      const config = makeConfig({
+        approval: { feedRejectionsToPlanner: true },
+        workflow: { isolation: strategy, review: 'task' },
+      });
+      const isolation = createRunIsolation({ ...ref, strategy, onFallback: () => {} });
+      try {
+        const workspace = await isolation.open({ config });
+        const { bus, events } = makeBusRecorder();
+        const { callbacks } = makeCallbacks({
+          onTieredApproval: async () => {
+            writeFileSync(join(ref.projectDir, 'notes.txt'), 'unrelated user edit');
+            return { decision: 'deny', reason: 'keep the original settings' };
+          },
+        });
+        const retry = vi.fn(async ({ projectDir }: ImplementerOptions) => {
+          writeFileSync(join(projectDir, 'package.json'), '{"name":"denied"}');
+          return { success: true, output: 'wrote settings' };
+        });
+        let consults = 0;
+        const wctx = makeWorkflowContext({
+          ...ref,
+          workspaceDir: workspace.projectDir,
+          config,
+          isolation,
+          callbacks,
+          bus,
+          implementer: makeImplementer({ retry }),
+          planner: makePlanner({
+            typedCall: consultCallAnswering(() =>
+              ++consults === 1 ? guidanceConsult() : cannotConsult(),
+            ),
+          }),
+        });
+        const taskStartSnapshot = await captureWorkspaceSnapshot(workspace.projectDir, ref);
+        await withAttemptRestoreScope({
+          ref,
+          dir: workspace.projectDir,
+          taskStartSnapshot,
+          run: async () =>
+            writeFileSync(join(workspace.projectDir, 'earlier.ts'), 'earlier attempt bytes'),
+        });
+        const state = transition(
+          transition(implementingState([task]), { type: 'START_TASK', taskId: task.id }),
+          { type: 'TASK_SENT' },
+        );
+        const result = await retryAndRecord({
+          wctx,
+          task,
+          state,
+          taskStartSnapshot,
+          initialError: 'first check failed',
+          taskBreakdowns: [],
+          setTrackedState: vi.fn(),
+        });
+
+        expect({
+          reason: loadState(ref)?.pendingRecovery?.reason,
+          earlier: existsSync(join(workspace.projectDir, 'earlier.ts'))
+            ? readFileSync(join(workspace.projectDir, 'earlier.ts'), 'utf8')
+            : 'missing',
+          protectedFile: readFileSync(join(workspace.projectDir, 'package.json'), 'utf8'),
+          notes: readFileSync(join(ref.projectDir, 'notes.txt'), 'utf8'),
+        }).toEqual({
+          reason: 'approval-denied',
+          earlier: 'earlier attempt bytes',
+          protectedFile: '{"name":"original"}',
+          notes: 'unrelated user edit',
+        });
+        expect(result.state.pendingRecovery?.recommendedAction).toBe('retry-same-worker');
+        expect(readEvidenceLedger(ref)?.rejections).toEqual([
+          expect.objectContaining({ actionDescription: 'write package.json' }),
+        ]);
+        expect(consults).toBe(1);
+        if (strategy === 'none') {
+          const backup = join(sessionDir(ref.projectDir, ref.sessionId), 'reverted');
+          const stamp = readdirSync(backup)[0];
+          if (stamp === undefined) throw new Error('Missing checkout backup.');
+          expect(readFileSync(join(backup, stamp, 'package.json'), 'utf8')).toBe(
+            '{"name":"denied"}',
+          );
+        }
+        expect(events).not.toContainEqual(
+          expect.objectContaining({
+            type: 'error',
+            safety: { category: 'recovery', code: 'retry_exhausted' },
+          }),
+        );
+      } finally {
+        await isolation.dispose();
+      }
+    },
+  );
+
+  it.each(['first', 'guided', 'correction', 'stop at prompt', 'stop mid-call'] as const)(
+    'a checkout stopped on %s asks about its protected write on Continue',
+    async (attempt) => {
+      const ref = setupProject({ 'package.json': '{"name":"original"}' });
+      const task = makeTask({
+        suggestedFiles: ['work.ts', 'package.json'],
+        checks: [{ id: 'K1', kind: 'cmd', value: 'tsc --noEmit' }],
+      });
+      const { bus } = makeBusRecorder();
+      const stop = new AbortController();
+      const duringCall = attempt === 'stop mid-call';
+      const duringPrompt = attempt === 'stop at prompt';
+      const firstAttempt = attempt === 'first' || duringCall || duringPrompt;
+      const approveOnContinue = !duringCall && !duringPrompt;
+      let continuing = false;
+      const ask = vi.fn(async () => {
+        if (continuing && approveOnContinue) {
+          return {
+            decision: 'confirm',
+            phrase: CONFIRM_PHRASE,
+            reason: 'reviewed on Continue',
+          } as const;
+        }
+        if (duringPrompt && !continuing) stop.abort();
+        return {
+          decision: 'deny',
+          reason: continuing ? 'keep the original' : WORKFLOW_CANCEL_REASON_USER,
+        } as const;
+      });
+      const implement = vi.fn(async ({ projectDir }: ImplementerOptions) => {
+        if (!continuing && firstAttempt) {
+          writeFileSync(join(projectDir, 'package.json'), '{"name":"protected"}');
+          if (duringPrompt) writeFileSync(join(projectDir, 'work.ts'), 'kept before Stop');
+          if (duringCall) {
+            stop.abort();
+            throw new DOMException('Stopped', 'AbortError');
+          }
+        } else {
+          writeFileSync(join(projectDir, 'work.ts'), continuing ? 'resumed' : 'earlier');
+        }
+        return { success: true, output: 'BUILD edit' };
+      });
+      const retry = vi.fn(async ({ projectDir }: ImplementerOptions) => {
+        writeFileSync(join(projectDir, 'package.json'), '{"name":"protected"}');
+        return { success: true, output: 'BUILD retry edit' };
+      });
+      const config = makeNoValidationConfig({ workflow: { isolation: 'none', review: 'task' } });
+      const checks = vi.spyOn(commandRunner, 'runCommand').mockImplementation(async () => {
+        if (continuing && duringPrompt) {
+          expect(readFileSync(join(ref.projectDir, 'package.json'), 'utf8')).toBe(
+            '{"name":"original"}',
+          );
+        }
+        if (!continuing && attempt === 'guided') {
+          throw processError.exitCode({
+            command: 'tsc',
+            code: 2,
+            stderr: 'first check failed',
+            output: '',
+          });
+        }
+        if (!continuing && attempt === 'correction') {
+          const state = loadState(ref);
+          if (state === null) throw new Error('Missing state during checks.');
+          enqueueUserMessage({
+            ...ref,
+            state,
+            bus,
+            phase: state.phase,
+            message: plainUserMessage('Preserve the original settings.'),
+            reviewNone: false,
+          });
+        }
+        return { stdout: '', stderr: '', code: 0 };
+      });
+      try {
+        const wctx = makeWorkflowContext({
+          ...ref,
+          bus,
+          config,
+          callbacks: makeCallbacks({ onTieredApproval: ask }).callbacks,
+          implementer: makeImplementer({
+            implement,
+            retry,
+            capabilities: { writesFiles: 'direct' },
+          }),
+          planner: makePlanner({ typedCall: consultCallAnswering(() => guidanceConsult()) }),
+          signal: stop.signal,
+        });
+        onTestFinished(() => wctx.isolation.dispose());
+        const input = {
+          wctx,
+          task,
+          index: 0,
+          totalTasks: 1,
+          taskBreakdowns: [],
+          setTrackedState: vi.fn(),
+          setCurrentTask: vi.fn(),
+        };
+        const cut = await runSingleTask({ ...input, state: implementingState([task]) });
+        const parked = stop.signal.aborted
+          ? await parkStoppedRun({ ...ref, bus }, cut, false)
+          : cut;
+        expect(parked.pendingRecovery).toBeUndefined();
+        expect(parked.interruptedStep).toMatchObject({
+          source: 'user',
+          step: { kind: 'brief', taskId: task.id },
+        });
+        expect(loadState(ref)?.interruptedStep).toEqual(parked.interruptedStep);
+        expect(parked.lineages?.T001?.attemptFailures?.map(({ attempt }) => attempt) ?? []).toEqual(
+          attempt === 'guided' ? [1] : [],
+        );
+        expect(readEvidenceLedger(ref)?.rejections ?? []).toEqual([]);
+        const initialPrompts = duringCall ? 0 : 1;
+        expect(ask).toHaveBeenCalledTimes(initialPrompts);
+        expect(checks).toHaveBeenCalledTimes(firstAttempt ? 0 : 1);
+        expect(retry).toHaveBeenCalledTimes(firstAttempt ? 0 : 1);
+        expect(readFileSync(join(ref.projectDir, 'package.json'), 'utf8')).toBe(
+          '{"name":"protected"}',
+        );
+
+        continuing = true;
+        await wctx.isolation.dispose();
+        const reopened = createRunIsolation({ ...ref, strategy: 'none', onFallback: () => {} });
+        onTestFinished(() => reopened.dispose());
+        const resumed = transitionAndSave(ref, parked, { type: 'RESUME_STEP' });
+        const finished = await runSingleTask({
+          ...input,
+          state: resumed,
+          wctx: { ...wctx, isolation: reopened, signal: undefined },
+        });
+        expect(ask).toHaveBeenCalledTimes(initialPrompts + 1);
+        expect(ask).toHaveBeenLastCalledWith(
+          expect.objectContaining({ actionDescription: 'write package.json' }),
+        );
+        const evidence = readEvidenceLedger(ref);
+        expect(readFileSync(join(ref.projectDir, 'package.json'), 'utf8')).toBe(
+          approveOnContinue ? '{"name":"protected"}' : '{"name":"original"}',
+        );
+        if (approveOnContinue) {
+          expect(evidence?.approvals).toContainEqual(
+            expect.objectContaining({ actionDescription: 'write package.json' }),
+          );
+          expect(finished.tasks[0]?.status).toBe('done');
+          expect(readFileSync(join(ref.projectDir, 'work.ts'), 'utf8')).toBe('resumed');
+        } else {
+          expect(evidence?.rejections).toContainEqual(
+            expect.objectContaining({ actionDescription: 'write package.json' }),
+          );
+          if (duringPrompt) {
+            expect(finished.tasks[0]?.status).toBe('done');
+            expect(checks).toHaveBeenCalledTimes(1);
+          } else {
+            expect(finished.pendingRecovery?.reason).toBe('approval-denied');
+            expect(checks).not.toHaveBeenCalled();
+          }
+        }
+      } finally {
+        checks.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ['first', 'cancel', false],
+    ['first', 'stop', true],
+    ['guided', 'cancel', true],
+    ['guided', 'stop', false],
+    ['correction', 'cancel', false],
+    ['correction', 'stop', true],
+  ] as const)(
+    'checkout preserves each %s attempt decision across %s and another Stop (concurrent edit: %s)',
+    async (attempt, stopKind, concurrentEdit) => {
+      const files: [string, ...string[]] = [
+        '.env',
+        'go.mod',
+        'package.json',
+        'pnpm-lock.yaml',
+        'work.ts',
+        'yarn.lock',
+      ];
+      const ref = setupProject(Object.fromEntries(files.map((file) => [file, 'original'])));
+      const task = makeTask({
+        suggestedFiles: files,
+        protectedOperations: [{ path: 'go.mod', operation: 'write' }],
+        checks: [{ id: 'K1', kind: 'cmd', value: 'tsc --noEmit' }],
+      });
+      const initialState = implementingState([task]);
+      const { bus } = makeBusRecorder();
+      const config = makeNoValidationConfig({ workflow: { isolation: 'none', review: 'task' } });
+      persistApprovalEvidence({
+        wctx: { ...ref, bus },
+        state: initialState,
+        decision: { allow: true, confirmApprovals: planConfirmations([task], ref.projectDir) },
+      });
+      const read = (file: string) => readFileSync(join(ref.projectDir, file), 'utf8');
+      const approvals = () =>
+        readEvidenceLedger(ref)?.approvals?.map((row) => row.actionDescription) ?? [];
+      const rejections = () =>
+        readEvidenceLedger(ref)?.rejections?.map((row) => row.actionDescription) ?? [];
+      const confirm = { decision: 'confirm', phrase: CONFIRM_PHRASE, reason: 'reviewed' } as const;
+      const cancel = { decision: 'deny', reason: WORKFLOW_CANCEL_REASON_USER } as const;
+      const writeAll = (projectDir: string) => {
+        for (const file of files) writeFileSync(join(projectDir, file), 'BUILD bytes');
+        return { success: true, output: 'BUILD edit' };
+      };
+      let entry = 0;
+      const stop = new AbortController();
+      const ask = vi.fn(
+        async ({ actionDescription }: TieredApprovalRequest): Promise<TieredApprovalResponse> => {
+          if (entry === 0) {
+            if (actionDescription === 'write .env') {
+              if (concurrentEdit) writeFileSync(join(ref.projectDir, '.env'), 'operator bytes');
+              return { decision: 'deny', reason: 'keep settings' };
+            }
+            if (actionDescription === 'write package.json') {
+              expect.soft(rejections()).toEqual(['write .env']);
+              return confirm;
+            }
+            expect.soft(approvals()).toEqual(['write go.mod', 'write package.json']);
+            if (stopKind === 'stop') stop.abort();
+            return cancel;
+          }
+          if (entry === 1 && actionDescription === 'write yarn.lock') return cancel;
+          return confirm;
+        },
+      );
+      const implement = vi.fn(async ({ projectDir }: ImplementerOptions) => {
+        if (entry === 0 && attempt === 'first') return writeAll(projectDir);
+        return { success: true, output: 'BUILD kept the files' };
+      });
+      const retry = vi.fn(async ({ projectDir }: ImplementerOptions) => writeAll(projectDir));
+      const checks = vi.spyOn(commandRunner, 'runCommand').mockImplementation(async () => {
+        if (entry === 0 && attempt === 'guided') {
+          throw processError.exitCode({ command: 'tsc', code: 2, stderr: 'red', output: '' });
+        }
+        if (entry === 0 && attempt === 'correction') {
+          const state = loadState(ref);
+          if (state === null) throw new Error('Missing state during checks.');
+          enqueueUserMessage({
+            ...ref,
+            state,
+            bus,
+            phase: state.phase,
+            message: plainUserMessage('Fix the settings.'),
+            reviewNone: false,
+          });
+        }
+        return { stdout: '', stderr: '', code: 0 };
+      });
+      const wctx = makeWorkflowContext({
+        ...ref,
+        config,
+        bus,
+        callbacks: makeCallbacks({ onTieredApproval: ask }).callbacks,
+        implementer: makeImplementer({ implement, retry, capabilities: { writesFiles: 'direct' } }),
+        planner: makePlanner({ typedCall: consultCallAnswering(() => guidanceConsult()) }),
+      });
+      const run = async (state: typeof initialState, signal?: AbortSignal) => {
+        ask.mockClear();
+        const isolation = createRunIsolation({ ...ref, strategy: 'none', onFallback: () => {} });
+        try {
+          const result = await runSingleTask({
+            wctx: { ...wctx, isolation, signal },
+            task,
+            state,
+            index: 0,
+            totalTasks: 1,
+            taskBreakdowns: [],
+            setTrackedState: vi.fn(),
+            setCurrentTask: vi.fn(),
+          });
+          return signal?.aborted ? await parkStoppedRun({ ...ref, bus }, result, false) : result;
+        } finally {
+          await isolation.dispose();
+        }
+      };
+      const prompts = () => ask.mock.calls.map(([request]) => request.actionDescription);
+      try {
+        let state = await run(initialState, stop.signal);
+        expect(prompts()).toEqual(['write .env', 'write package.json', 'write pnpm-lock.yaml']);
+        expect.soft(read('.env')).toBe(concurrentEdit ? 'operator bytes' : 'original');
+        expect.soft(rejections()).toEqual(['write .env']);
+        expect.soft(approvals()).toEqual(['write go.mod', 'write package.json']);
+        expect(read('pnpm-lock.yaml')).toBe('BUILD bytes');
+        expect(read('yarn.lock')).toBe('BUILD bytes');
+        expect(retry).toHaveBeenCalledTimes(attempt === 'first' ? 0 : 1);
+
+        entry = 1;
+        state = await run(transitionAndSave(ref, state, { type: 'RESUME_STEP' }));
+        expect.soft(prompts()).toEqual(['write pnpm-lock.yaml', 'write yarn.lock']);
+        expect
+          .soft(approvals())
+          .toEqual(['write go.mod', 'write package.json', 'write pnpm-lock.yaml']);
+        expect(state.pendingRecovery).toBeUndefined();
+        expect(state.interruptedStep?.step).toMatchObject({ kind: 'brief', taskId: task.id });
+
+        entry = 2;
+        state = await run(transitionAndSave(ref, state, { type: 'RESUME_STEP' }));
+        expect.soft(prompts()).toEqual(['write yarn.lock']);
+        expect
+          .soft(approvals())
+          .toEqual([
+            'write go.mod',
+            'write package.json',
+            'write pnpm-lock.yaml',
+            'write yarn.lock',
+          ]);
+        expect.soft(rejections()).toEqual(['write .env']);
+        expect.soft(read('.env')).toBe(concurrentEdit ? 'operator bytes' : 'original');
+        if (!concurrentEdit) {
+          const reverted = join(sessionDir(ref.projectDir, ref.sessionId), 'reverted');
+          const backups = existsSync(reverted)
+            ? readdirSync(reverted).map((stamp) => join(reverted, stamp, '.env'))
+            : [];
+          expect
+            .soft(backups.filter(existsSync).map((path) => readFileSync(path, 'utf8')))
+            .toEqual(['BUILD bytes']);
+        }
+        expect(state.tasks[0]?.status).toBe('done');
+        for (const file of files.slice(1)) expect(read(file)).toBe('BUILD bytes');
+      } finally {
+        checks.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ['sign-out', new Error('Unauthenticated: please log in'), 'runner-unauthenticated'],
+    ['usage limit', new Error("You've hit your usage limit"), 'runner-usage-limit'],
+    [
+      'admission failure',
+      cliToolCheckError.failed('claude-code', {
+        message: 'Claude Code no longer passes the runner check.',
+        fix: 'Repair the installation.',
+      }),
+      'runner-check-failed',
+    ],
+    ['generic failure', new Error('BUILD stopped unexpectedly'), 'retry-exhausted'],
+  ] as const)(
+    'a classified BUILD recheck throw names the effective BUILD tool and switch target: %s',
+    async (_name, failure, reason) => {
+      const ref = setupProject();
+      await rememberDetectedTools(
+        ref.projectDir,
+        cliDetectionsFor('ready', ['claude-code', 'codex']),
+      );
+      const task = makeTask();
+      const state = transition(
+        transition(implementingState([task]), { type: 'START_TASK', taskId: task.id }),
+        { type: 'TASK_SENT' },
+      );
+      const wctx = makeWorkflowContext({
+        ...ref,
+        config: makeConfig({
+          planner: { kind: 'cli', tool: 'codex' },
+          implementer: { kind: 'cli', tool: 'claude-code' },
+        }),
+        planner: makePlanner({ typedCall: consultCallAnswering(() => guidanceConsult()) }),
+        implementer: makeImplementer({ retry: vi.fn().mockRejectedValue(failure) }),
+      });
+      await retryAndRecord({
+        wctx,
+        task,
+        state,
+        initialError: 'first check failed',
+        taskStartSnapshot: await captureWorkspaceSnapshot(wctx.workspaceDir, wctx),
+        taskBreakdowns: [],
+        setTrackedState: vi.fn(),
+      });
+      expect(loadState(ref)?.pendingRecovery).toMatchObject(
+        reason === 'retry-exhausted'
+          ? { reason }
+          : {
+              reason,
+              seat: 'build',
+              facts: { tool: 'Claude Code CLI' },
+              switchSeat: {
+                seat: 'build',
+                candidates: expect.arrayContaining([expect.objectContaining({ tool: 'codex' })]),
+              },
+            },
+      );
+    },
+  );
+});
+
+it('a state-save failure propagates', async () => {
+  const task = makeTask();
+  const state = transition(
+    transition(implementingState([task]), { type: 'START_TASK', taskId: task.id }),
+    { type: 'TASK_SENT' },
+  );
+  const failure = sessionError.fileNotSaved('state.json', new Error('disk full'));
+  const wctx = makeWorkflowContext({
+    planner: makePlanner({ typedCall: consultCallAnswering(() => guidanceConsult()) }),
+    implementer: makeImplementer({ retry: vi.fn().mockRejectedValue(failure) }),
+  });
+  await expect(
+    retryAndRecord({
+      wctx,
+      task,
+      state,
+      initialError: 'first check failed',
+      taskStartSnapshot: await captureWorkspaceSnapshot(wctx.workspaceDir, wctx),
+      taskBreakdowns: [],
+      setTrackedState: vi.fn(),
+    }),
+  ).rejects.toBe(failure);
+  expect(loadState(wctx)?.pendingRecovery).toBeUndefined();
 });

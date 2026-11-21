@@ -101,7 +101,7 @@ export async function handleTaskPlannerCallFailure(
       phase: recoveryBaseState.phase,
       task,
     });
-  } else if (diagnosis.failure === 'call-failed' && !isConsultError(err)) {
+  } else if (!isConsultError(err)) {
     issue = buildRetryExhaustedRecoveryIssue({
       task,
       phase: recoveryBaseState.phase,

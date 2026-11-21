@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Config } from '../../../core/schemas/config.js';
@@ -26,7 +28,11 @@ import {
 } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { setupGitSessionProject } from '#testing/helpers/git-session.js';
-import { consultCallAnswering, guidanceConsult } from '#testing/helpers/typed-planner.js';
+import {
+  cannotConsult,
+  consultCallAnswering,
+  guidanceConsult,
+} from '#testing/helpers/typed-planner.js';
 import { runHeldCorrection } from './held-correction.js';
 import { handleRetryAndEscalation } from './handle.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
@@ -214,7 +220,7 @@ describe('runHeldCorrection — corrections during checks', () => {
     expect(events.filter((event) => event.type === 'queue_drained')).toEqual([]);
   });
 
-  it('runs one more answer attempt after green held-correction checks receive a message', async () => {
+  it('a correction during passing correction checks reaches BUILD once without booking failure', async () => {
     const ref = setupProject();
     const task = makeTask({
       id: 'T001',
@@ -266,6 +272,7 @@ describe('runHeldCorrection — corrections during checks', () => {
     expect(outcome.result).toMatchObject({ completed: true, method: 'local', attempts: 0 });
     expect(outcome.state.tasks[0]?.status).toBe('done');
     expect(outcome.state.lineages?.T001).toMatchObject({ attempts: 3, consultRecords: [] });
+    expect(outcome.state.lineages?.T001?.attemptFailures ?? []).toEqual([]);
     expect(events.filter((event) => event.type === 'task_completed')).toHaveLength(1);
     expect(outcome.state.messageQueue[0]?.deliveredTo?.implementer).toBeDefined();
   });
@@ -581,4 +588,102 @@ describe('handleRetryAndEscalation — cuts and timeouts in the consult loop', (
     expect(state.pendingRecovery).toBeUndefined();
     expect(result).toMatchObject({ completed: true, method: 'consulted' });
   });
+});
+
+it('a correction during passing guided checks reaches BUILD once without booking failure, and a subsequent real red counts once', async () => {
+  const ref = setupProject();
+  const file = 'greet.ts';
+  const task = makeTask({
+    suggestedFiles: [file],
+    checks: [{ id: 'K1', kind: 'cmd', value: 'node --version' }],
+  });
+  const sent = transition(makeImplState([task]), { type: 'TASK_SENT' });
+  const currentState = transition(sent, {
+    type: 'COUNT_ATTEMPT',
+    taskId: task.id,
+    failure: 'first red',
+  });
+  const { bus } = makeBusRecorder();
+  const guidance = 'Keep the original export.';
+  const answer = 'Rename the alias.';
+  const failure = 'BUILD could not apply the requested name.';
+  const retry = vi
+    .fn<Implementer['retry']>()
+    .mockImplementationOnce(async ({ projectDir }) => {
+      writeFileSync(join(projectDir, file), 'export const greet = 1;');
+      return { success: true, output: 'guided edit' };
+    })
+    .mockImplementationOnce(async () => {
+      const state = loadState(ref);
+      if (state === null) throw new Error('Missing state during BUILD.');
+      enqueueUserMessage({
+        ...ref,
+        bus,
+        state,
+        message: plainUserMessage('Keep the return type.'),
+        phase: state.phase,
+        reviewNone: false,
+      });
+      return { success: true, output: 'applied correction' };
+    });
+  const implement = vi.fn<Implementer['implement']>().mockResolvedValue({
+    success: false,
+    output: '',
+    error: failure,
+  });
+  vi.spyOn(commandRunner, 'runCommand').mockImplementation(async () => {
+    const state = loadState(ref);
+    if (state === null) throw new Error('Missing state during checks.');
+    enqueueUserMessage({
+      ...ref,
+      bus,
+      state,
+      message: plainUserMessage(answer),
+      phase: state.phase,
+      reviewNone: false,
+    });
+    return { stdout: 'ok', stderr: '', code: 0 };
+  });
+  const consultPrompts: string[] = [];
+  const planner = makePlanner({
+    typedCall: consultCallAnswering((prompt) => {
+      consultPrompts.push(prompt);
+      return consultPrompts.length === 1 ? guidanceConsult(guidance) : cannotConsult();
+    }),
+  });
+  const outcome = await handleRetryAndEscalation({
+    wctx: makeWctx({
+      ...ref,
+      bus,
+      planner,
+      implementer: makeImplementer({ retry, implement }),
+      config: makeNoValidationConfig({ workflow: { review: 'task' } }),
+    }),
+    task,
+    currentState,
+    initialError: 'first red',
+    taskStartSnapshot: await captureWorkspaceSnapshot(ref.projectDir, ref),
+    onConsult: vi.fn(),
+  });
+
+  expect(retry).toHaveBeenCalledTimes(2);
+  expect(retry.mock.calls[1]?.[0].continuation).toMatchObject({
+    guidance,
+    steer: expect.stringContaining(answer),
+  });
+  expect(implement.mock.calls[0]?.[0].continuation).toMatchObject({
+    guidance,
+    steer: expect.stringContaining('Keep the return type.'),
+  });
+  expect(outcome.state.lineages?.T001?.attempts).toBe(3);
+  expect(
+    outcome.state.lineages?.T001?.attemptFailures?.map(({ attempt, line }) => [attempt, line]),
+  ).toEqual([
+    [1, 'first red'],
+    [3, failure],
+  ]);
+  expect(outcome.state.pendingRecovery?.details).toContain('Attempts: 3');
+  expect(consultPrompts).toHaveLength(2);
+  expect(consultPrompts[1]).toContain(failure);
+  expect(consultPrompts[1]).not.toContain(CORRECTION_AFTER_CHECKS);
 });

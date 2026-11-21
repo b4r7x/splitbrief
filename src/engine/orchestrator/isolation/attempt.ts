@@ -1,10 +1,19 @@
+import { join, relative } from 'node:path';
+import { z } from 'zod';
 import { sessionDir } from '../../../core/paths.js';
+import { ChangedFilesSnapshotSchema } from '../../../core/schemas/workflow/changed-files.js';
+import { TaskIdSchema, type Task } from '../../../core/schemas/task.js';
+import { readSessionFileConfined } from '../../../core/sessions/confinement.js';
+import type { SessionRef } from '../../../core/types/session-ref.js';
+import { assertPathConfined } from '../../../lib/fs/confinement.js';
+import { writeConfinedSecureFileAsync } from '../../../lib/fs/secure.js';
+import { protectedWriteClass } from '../approval/action-classifier.js';
 import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
 import { briefKeptFiles } from '../kept-work.js';
 import { prepareWorktreeAcquisition } from './acquisition.js';
 import { trackOperation } from './dispose.js';
-import { captureWorkspaceSnapshot } from './entry-snapshot.js';
-import { assertWorkspaceIdentity, open, saveRecord } from './open.js';
+import { captureWorkspaceSnapshot, restorableFiles } from './entry-snapshot.js';
+import { open, saveRecord } from './open.js';
 import { readWorkspaceRecord, retentionError } from './retention.js';
 import {
   assertAttemptDir,
@@ -14,6 +23,40 @@ import {
   settledCleanup,
 } from './revert.js';
 import type { AttemptWorkspace, RunIsolation, RunIsolationState } from './types.js';
+
+const CHECKOUT_APPROVAL_FILE = 'checkout-approval.json';
+const CheckoutApprovalSchema = z
+  .object({
+    taskId: TaskIdSchema,
+    revision: z.number().int().positive(),
+    snapshot: ChangedFilesSnapshotSchema.extend({ restoreFiles: z.array(z.string()) }),
+  })
+  .nullable();
+
+export async function pendingCheckoutApproval(ref: SessionRef, task: Task) {
+  const content = await readSessionFileConfined(
+    sessionDir(ref.projectDir, ref.sessionId),
+    CHECKOUT_APPROVAL_FILE,
+  );
+  if (content === null) return undefined;
+  const record = CheckoutApprovalSchema.parse(JSON.parse(content));
+  if (record?.taskId !== task.id || record.revision !== (task.revision ?? 1)) return undefined;
+  for (const file of record.snapshot.restoreFiles) assertPathConfined(file, ref.projectDir);
+  return record.snapshot;
+}
+
+function writeCheckoutApproval(ref: SessionRef, record: z.infer<typeof CheckoutApprovalSchema>) {
+  const path = join(sessionDir(ref.projectDir, ref.sessionId), CHECKOUT_APPROVAL_FILE);
+  return writeConfinedSecureFileAsync(
+    ref.projectDir,
+    relative(ref.projectDir, path),
+    `${JSON.stringify(record)}\n`,
+  );
+}
+
+export function clearPendingCheckoutApproval(ref: SessionRef): Promise<void> {
+  return writeCheckoutApproval(ref, null);
+}
 
 export function acquire(
   state: RunIsolationState,
@@ -30,6 +73,8 @@ async function acquireWorkspace(
   input: Parameters<RunIsolation['acquire']>[0],
 ): Promise<AttemptWorkspace> {
   const { projectDir, sessionId, warningPublisher } = state.opts;
+  const ref = { projectDir, sessionId };
+  const { task } = input.brief;
   const opened = await open(state, { config: input.config });
   const dir = opened.projectDir;
   const inCheckout = opened.kind === 'checkout';
@@ -43,6 +88,8 @@ async function acquireWorkspace(
   if (retained !== null && input.resume !== true)
     await revertAttempt(state, dir, retained.snapshot, input.brief);
   const resumed = retained !== null && input.resume === true;
+  const pendingApproval =
+    inCheckout && input.resume === true ? await pendingCheckoutApproval(ref, task) : undefined;
   const targetBaseline = inCheckout
     ? undefined
     : (
@@ -56,12 +103,8 @@ async function acquireWorkspace(
       ).targetBaseline;
   const snapshot = resumed
     ? retained.snapshot
-    : await captureWorkspaceSnapshot(
-        dir,
-        { projectDir, sessionId },
-        undefined,
-        state.pinned ? null : projectDir,
-      );
+    : (pendingApproval ??
+      (await captureWorkspaceSnapshot(dir, ref, undefined, state.pinned ? null : projectDir)));
   const sandboxEnv = resumed
     ? await state.sandboxEnvs.resumedEnv(dir, input.role, input.config)
     : await state.sandboxEnvs.workspaceEnv(
@@ -79,7 +122,10 @@ async function acquireWorkspace(
     snapshot,
     targetBaseline,
     changeDetection: 'file-hashes',
-    changedFiles: () => getChangedFilesSinceSnapshot(dir, snapshot),
+    changedFiles: () =>
+      pendingApproval === undefined
+        ? getChangedFilesSinceSnapshot(dir, snapshot)
+        : restorableFiles(dir, pendingApproval),
     cleanup: () => {
       if (state.disposed || preserved || state.ownedWorkspace !== workspace) return;
       queueCleanup(state, dir, snapshot, input.brief);
@@ -93,6 +139,9 @@ async function acquireWorkspace(
       if (state.disposed || state.ownedWorkspace !== workspace) throw retentionError.unavailable();
       await settledCleanup(state);
       const { restoredFiles, savedTo } = await restoreAttempt(state, dir, snapshot, files);
+      if (inCheckout && snapshot.restoreFiles !== undefined) {
+        snapshot.restoreFiles = snapshot.restoreFiles.filter((file) => !files.includes(file));
+      }
       const kept = await briefKeptFiles(dir, input.brief.taskStartSnapshot);
       return { restoredFiles, savedTo, briefKept: kept?.length };
     },
@@ -100,17 +149,28 @@ async function acquireWorkspace(
       if (state.disposed || state.ownedWorkspace !== workspace)
         return Promise.reject(retentionError.unavailable());
       preserved = true;
-      // A stopped call's partial stays in the checkout as it is; there is no record to keep.
-      if (inCheckout) return Promise.resolve();
       return trackOperation(
         state,
         (async () => {
           try {
-            await assertWorkspaceIdentity(state, dir);
+            await assertAttemptDir(state, dir);
             if (state.disposed || state.ownedWorkspace !== workspace)
               throw retentionError.unavailable();
-            snapshot.restoreFiles ??= await getChangedFilesSinceSnapshot(dir, snapshot);
-            await saveRecord(state, workspace, true);
+            if (inCheckout) {
+              const restoreFiles = snapshot.restoreFiles ?? [];
+              if (restoreFiles.some((path) => protectedWriteClass(path, dir) !== null)) {
+                await writeCheckoutApproval(ref, {
+                  taskId: task.id,
+                  revision: task.revision ?? 1,
+                  snapshot: { ...snapshot, restoreFiles },
+                });
+              } else if (pendingApproval !== undefined) {
+                await clearPendingCheckoutApproval(ref);
+              }
+            } else {
+              snapshot.restoreFiles ??= await getChangedFilesSinceSnapshot(dir, snapshot);
+              await saveRecord(state, workspace, true);
+            }
           } catch (cause) {
             const failure = retentionError.failed(dir, cause);
             warningPublisher?.(failure.message);

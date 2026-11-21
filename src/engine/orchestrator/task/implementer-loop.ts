@@ -1,4 +1,4 @@
-import { briefContinuation, changedDeclaredFiles, changedDeclaredFilesNote } from '../kept-work.js';
+import { briefContinuation, changedDeclaredFiles } from '../kept-work.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { lineageAttemptsOf } from '../../../core/state/lineage.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
@@ -69,6 +69,7 @@ async function runAttempt(
   // The brief restarts on its own prompt. What the cut attempt already
   // wrote is still on disk, so it is named rather than re-derived.
   recordCorrection(input, shared, steerInput);
+  delete shared.approvals.stop;
   const { wctx, task, workspace } = input;
   const { projectDir, sessionId, config } = wctx;
   const call = implementerCall(input, shared, signal, recordOutput);
@@ -93,11 +94,11 @@ async function runAttempt(
             input.setTrackedState(next);
           },
         },
-        async (attemptSignal) =>
-          implementerSeatAttempt(
-            await produce(input, shared, { call, partial }, attemptSignal),
-            `Implementer call for ${task.id} failed`,
-          ),
+        async (attemptSignal) => {
+          const value = await produce(input, shared, { call, partial }, attemptSignal);
+          if (shared.approvals.stop !== undefined) return { ok: true, value };
+          return implementerSeatAttempt(value, `Implementer call for ${task.id} failed`);
+        },
       ),
   });
   return attempt.value;
@@ -150,7 +151,8 @@ function implementerCall(
     changeDetection: workspace.changeDetection,
     phase: shared.state.phase,
     lineageAttempt: lineageAttemptsOf(shared.state, task) + 1,
-    approveWrite: (file) => approveWrite(input, shared, file),
+    approveWrite: (file) =>
+      approveWrite({ wctx, task, state: shared.state, approvals: shared.approvals, file, signal }),
   };
 }
 
@@ -183,45 +185,30 @@ async function produce(
   const { call, partial } = prepared;
   await settleMidCallDeliveries({ projectDir, sessionId });
   absorbCorrections(input, shared);
-  const correction = buildCorrectionInput(shared.state, task, wctx);
-  const changed = await changedDeclaredFiles(workspace.projectDir, task, taskStartSnapshot);
-  const continuation = briefContinuation({
-    changed,
-    partial,
-    steer: correction.continuation?.steer,
-  });
-  const guidance = unfinishedGuidance(shared.state, task);
-  const resumed = guidance === undefined ? continuation : { ...continuation, guidance };
-  // A fix task may already have its code on disk when none of its findings needs a change,
-  // and a cut attempt may find its kept work complete: either call may change nothing.
-  const allowNoChange = task.fix !== undefined || continuation?.kept !== undefined;
-  const firstCall: ImplementerOptions = {
-    ...call,
-    ...correction,
-    signal: attemptSignal,
-    ...creationOwnership(input, shared),
-    ...(resumed !== undefined && { continuation: resumed }),
-    ...(allowNoChange && { allowNoChange }),
+  const invoke = async (followup: boolean): Promise<ImplementerResult> => {
+    const changed = await changedDeclaredFiles(workspace.projectDir, task, taskStartSnapshot);
+    const correction = buildCorrectionInput(shared.state, task, wctx);
+    const continuation = briefContinuation({
+      changed,
+      partial,
+      steer: correction.continuation?.steer,
+    });
+    const guidance = unfinishedGuidance(shared.state, task);
+    return wctx.implementer.implement({
+      ...call,
+      images: correction.images,
+      signal: attemptSignal,
+      ...creationOwnership(input, shared),
+      ...((continuation !== undefined || guidance !== undefined) && {
+        continuation: { ...continuation, ...(guidance !== undefined && { guidance }) },
+      }),
+      allowNoChange: followup || task.fix !== undefined || continuation?.kept !== undefined,
+    });
   };
   return runWithCorrectionPasses({
     ref: { projectDir, sessionId },
-    first: () => wctx.implementer.implement(firstCall),
-    pass: async () => {
-      const correction = buildCorrectionInput(shared.state, task, wctx);
-      return wctx.implementer.implement({
-        ...call,
-        ...correction,
-        signal: attemptSignal,
-        ...creationOwnership(input, shared),
-        continuation: {
-          ...correction.continuation,
-          ...changedDeclaredFilesNote(
-            await changedDeclaredFiles(workspace.projectDir, task, taskStartSnapshot),
-          ),
-        },
-        allowNoChange: true,
-      });
-    },
+    first: () => invoke(false),
+    pass: () => invoke(true),
     absorb: () => absorbCorrections(input, shared),
     signal: attemptSignal,
     application: {

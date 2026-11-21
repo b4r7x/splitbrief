@@ -70,7 +70,6 @@ describe('isolated implementation entry', () => {
       state: makeImplState([task]),
       taskStartSnapshot: snapshot,
       setTrackedState: () => {},
-      recordApprovalDenial: () => {},
     });
 
     expect(implementer.implement).toHaveBeenCalledTimes(1);
@@ -111,7 +110,6 @@ describe('isolated implementation entry', () => {
       state: makeImplState([task]),
       taskStartSnapshot: snapshot,
       setTrackedState: () => {},
-      recordApprovalDenial: () => {},
     });
     expect(implementer.implement).toHaveBeenCalledTimes(1);
     expect(result.workspace.projectDir).not.toBe(projectDir);

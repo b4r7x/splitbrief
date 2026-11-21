@@ -7,7 +7,7 @@ import type { AttemptWorkspace } from '../isolation/types.js';
 import { createImplementerTextHandler } from '../publish/runner.js';
 import { createStreamingFeed, noopStreamingSink } from './streaming-feed.js';
 import type { StreamingSink } from './streaming-feed.js';
-import type { GateChangedFilesDenial } from '../approval/gate-files.js';
+import type { PreWriteApprovals } from './gates/write.js';
 import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { settleThrownCall } from '../isolation/thrown-call.js';
@@ -18,8 +18,7 @@ export type RunImplementationResult = {
   state: WorkflowState;
   implResult: ImplementerResult;
   workspace: AttemptWorkspace;
-  preApplyApprovalDenied: boolean;
-  preApplyApprovedFiles: string[];
+  approvals: PreWriteApprovals;
 };
 
 export async function runImplementation(opts: {
@@ -28,7 +27,6 @@ export async function runImplementation(opts: {
   state: WorkflowState;
   taskStartSnapshot: ChangedFilesSnapshot;
   setTrackedState: (s: WorkflowState) => void;
-  recordApprovalDenial: (decision: GateChangedFilesDenial, message: string) => void;
   streamingSink?: StreamingSink | undefined;
 }): Promise<RunImplementationResult> {
   const { wctx, task } = opts;
@@ -45,8 +43,7 @@ export async function runImplementation(opts: {
   const shared: ImplementerLoopState = {
     state: rebaseOnPersistedWorkflowState({ projectDir, sessionId }, opts.state),
     recordedCorrection: undefined,
-    preApplyApprovalDenied: false,
-    preApplyApprovedFiles: [],
+    approvals: { approvedFiles: [] },
   };
   recordCorrection(opts, shared, seed?.steer);
   const workspace: AttemptWorkspace = await wctx.isolation.acquire({
@@ -71,7 +68,6 @@ export async function runImplementation(opts: {
         task,
         taskStartSnapshot: opts.taskStartSnapshot,
         setTrackedState: opts.setTrackedState,
-        recordApprovalDenial: opts.recordApprovalDenial,
         textHandler,
         workspace,
         streamingFeed,
@@ -99,7 +95,6 @@ export async function runImplementation(opts: {
     state,
     implResult: loop.value,
     workspace,
-    preApplyApprovalDenied: shared.preApplyApprovalDenied,
-    preApplyApprovedFiles: shared.preApplyApprovedFiles,
+    approvals: shared.approvals,
   };
 }

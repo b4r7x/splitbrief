@@ -15,7 +15,6 @@ import { retentionError } from '../isolation/retention.js';
 import { isResumableWorkspaceStop } from '../isolation/thrown-call.js';
 import { publishError } from '../publish/notice.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
-import { recordApprovalDenial } from './gates/attempt.js';
 import { retryAndRecord } from './retry.js';
 import { runImplementation, type RunImplementationResult } from './run-implementation.js';
 
@@ -26,6 +25,7 @@ type ImplementationStepOptions = {
   taskStartSnapshot: ChangedFilesSnapshot;
   taskBreakdowns: BriefExecution[];
   setTrackedState: (s: WorkflowState) => void;
+  onTaskAcceptedFiles?: ((files: string[]) => void) | undefined;
 };
 
 /** What a halt says for the tool when the runner reported no words of its own. */
@@ -41,10 +41,6 @@ export async function handleFailedImplementation(
   const { wctx, task, implState, taskStartSnapshot, taskBreakdowns, setTrackedState } = opts;
   let state = opts.state;
 
-  if (implState.preApplyApprovalDenied) {
-    implState.workspace.cleanup();
-    return state;
-  }
   const applyResult = implState.implResult.applyResult;
   if (
     applyResult?.status === 'partial' ||
@@ -84,6 +80,7 @@ export async function handleFailedImplementation(
   const retry = await retryAndRecord({
     wctx,
     task,
+    onTaskAcceptedFiles: opts.onTaskAcceptedFiles,
     initialError: implState.implResult.error ?? 'Implementation failed to produce valid code',
     ...(outcome !== undefined && {
       initialFailure: {
@@ -115,7 +112,7 @@ export async function handleFailedImplementation(
 type ImplementationStep =
   | { outcome: 'stopped'; state: WorkflowState }
   | { outcome: 'failed'; state: WorkflowState }
-  | { outcome: 'succeeded'; state: WorkflowState; implState: RunImplementationResult };
+  | { outcome: 'gate'; state: WorkflowState; implState: RunImplementationResult };
 
 /**
  * The first implementer call of a brief and what its result asks for. A call that throws is a
@@ -135,8 +132,6 @@ export async function runImplementationStep(
       state,
       taskStartSnapshot,
       setTrackedState,
-      recordApprovalDenial: (decision, message) =>
-        recordApprovalDenial({ wctx, state, task, denials: decision.denials, message }),
       streamingSink: wctx.streamingSink,
     });
   } catch (err) {
@@ -159,6 +154,7 @@ export async function runImplementationStep(
       wctx,
       task,
       initialError: toErrorMessage(err),
+      onTaskAcceptedFiles: opts.onTaskAcceptedFiles,
       state,
       taskStartSnapshot,
       taskBreakdowns,
@@ -178,7 +174,6 @@ export async function runImplementationStep(
   ) {
     if (
       isResumableWorkspaceStop(wctx.signal) &&
-      !implState.preApplyApprovalDenied &&
       (implState.implResult.success || implState.implResult.outcome === 'user-abort')
     ) {
       await implState.workspace.retain?.();
@@ -186,9 +181,9 @@ export async function runImplementationStep(
     return { outcome: 'stopped', state };
   }
 
-  if (!implState.implResult.success) {
+  if (!implState.implResult.success && implState.approvals.stop === undefined) {
     const failedState = await handleFailedImplementation({ ...opts, state, implState });
     return { outcome: 'failed', state: failedState };
   }
-  return { outcome: 'succeeded', state, implState };
+  return { outcome: 'gate', state, implState };
 }

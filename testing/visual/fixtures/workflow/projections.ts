@@ -140,6 +140,7 @@ import {
   plannerHaltRow,
 } from '../../../../src/engine/orchestrator/recovery/planner-call-failure.js';
 import { consultFailureLabel } from '../../../../src/engine/orchestrator/task/retry.js';
+import { buildApprovalDeniedRecoveryIssue } from '../../../../src/engine/orchestrator/recovery/builders/approval.js';
 import { publishWarning } from '../../../../src/engine/orchestrator/publish/notice.js';
 import {
   publishSeatAnswerRefused,
@@ -3039,6 +3040,16 @@ const approvalConfirmOverDraftProjection: WorkflowFixtureProjection = {
   events: approvalConfirmProjection.events,
 };
 
+const approvalConfirmPackageProjection: WorkflowFixtureProjection = {
+  ...approvalConfirmProjection,
+  scenarioId: scenarioId('workflow-approval-confirm-package'),
+  approval: {
+    actionClass: 'package_change',
+    actionDescription: 'write package.json',
+    answer: WORKFLOW_FIXTURE_TEXT.reviewAnswer,
+  },
+};
+
 const approvalConfirmSecretProjection: WorkflowFixtureProjection = {
   ...approvalConfirmProjection,
   scenarioId: scenarioId('workflow-approval-confirm-secret'),
@@ -3942,6 +3953,69 @@ const usageLimitRecoveryProjection: WorkflowFixtureProjection = {
   get resumeState() {
     return haltedResumeState(usageLimitRecoveryIssue());
   },
+};
+
+const SIGNED_OUT_BUILD = { kind: 'cli', tool: 'claude-code' } as const;
+const BUILD_SIGN_OUT_WORDS = 'Not logged in.';
+
+function buildRetrySignedOutIssue(): RecoveryIssue {
+  return buildSeatDownIssue({
+    id: 'rec_visual_build_retry_signed_out',
+    seat: 'build',
+    runner: SIGNED_OUT_BUILD,
+    classification: { class: 'account', cause: 'auth' },
+    words: BUILD_SIGN_OUT_WORDS,
+    task: HALTED_TASK,
+    phase: 'escalating',
+    attempts: 2,
+    seatSwap: {
+      seat: 'build',
+      currentTool: 'claude-code',
+      detectedTools: [{ tool: 'codex', ready: true }],
+    },
+    createdAt: new Date(FIXED_TS).toISOString(),
+  });
+}
+
+const buildRetrySignedOutProjection: WorkflowFixtureProjection = {
+  ...usageLimitRecoveryProjection,
+  scenarioId: scenarioId('workflow-recovery-build-retry-signed-out'),
+  config: { implementer: SIGNED_OUT_BUILD },
+  get events() {
+    const issue = buildRetrySignedOutIssue();
+    return publishedEvents(FIXED_TS + 100, (bus) =>
+      publishError({
+        bus,
+        phase: issue.phase,
+        message: runnerHaltRow(
+          issue,
+          getRunnerCatalogDisplayName(SIGNED_OUT_BUILD),
+          BUILD_SIGN_OUT_WORDS,
+        ),
+      }),
+    );
+  },
+  get resumeState() {
+    return haltedResumeState(buildRetrySignedOutIssue());
+  },
+};
+
+const buildRetryApprovalDenied = buildApprovalDeniedRecoveryIssue({
+  id: 'rec_visual_build_retry_approval_denied',
+  task: HALTED_TASK,
+  phase: 'escalating',
+  deniedFiles: ['package.json'],
+  denialReason: 'Keep the existing dependencies',
+  createdAt: new Date(FIXED_TS).toISOString(),
+});
+
+const buildRetryApprovalDeniedProjection: WorkflowFixtureProjection = {
+  scenarioId: scenarioId('workflow-recovery-build-retry-approval-denied'),
+  feature: WORKFLOW_FEATURE,
+  inputMode: 'question',
+  sidebarVisible: false,
+  events: [],
+  resumeState: haltedResumeState(buildRetryApprovalDenied),
 };
 
 const OPENCODE_BALANCE_SEAT = {
@@ -9860,6 +9934,8 @@ const projections = [
   claudeResolvedCrewProjection(),
   balanceSpentRecoveryProjection,
   cursorRefusalRecoveryProjection,
+  buildRetrySignedOutProjection,
+  buildRetryApprovalDeniedProjection,
   modelRefusalProjection('workflow-recovery-route-signed-out', ROUTE_SIGNED_OUT_AUTH),
   modelRefusalProjection('workflow-recovery-model-not-listed', MODEL_NOT_LISTED_AUTH),
   modelRefusalProjection('workflow-recovery-model-refused', MODEL_REFUSED_AUTH),
@@ -10125,6 +10201,7 @@ const projections = [
   reviewProjection,
   reviewSubagentRowProjection,
   approvalConfirmProjection,
+  approvalConfirmPackageProjection,
   approvalDraftDeletedProjection,
   approvalConfirmOverDraftProjection,
   approvalWordsStayProjection,

@@ -10,7 +10,7 @@ import { recordRejectionEvidence, recordApprovalEvidence } from './approval.js';
 import { loadOrCreateLedger, warnEvidenceNotSaved } from './ledger.js';
 
 export function persistRejectionEvidence(opts: {
-  wctx: WorkflowContext;
+  wctx: Pick<WorkflowContext, 'projectDir' | 'sessionId'>;
   state: WorkflowState;
   reason: string;
   actionClass: ActionClass;
@@ -54,7 +54,7 @@ export function persistReviewEvidence(opts: {
 }
 
 export function persistApprovalEvidence(opts: {
-  wctx: Pick<WorkflowContext, 'projectDir' | 'sessionId' | 'config' | 'bus'>;
+  wctx: Pick<WorkflowContext, 'projectDir' | 'sessionId' | 'bus'>;
   state: WorkflowState;
   decision: GateDecision;
   taskId?: TaskId | undefined;

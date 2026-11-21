@@ -12,6 +12,7 @@ import type {
 import type { RunnerFailureOutcomeState } from '../../runners/errors.js';
 import type { ChangeDetectionKind } from '../../change-detection.js';
 import type { WorkflowContext, WorkflowPersistenceContext } from '../types.js';
+import type { PreWriteApprovals } from '../task/gates/write.js';
 import type { IsolationRole } from '../isolation/types.js';
 import type { BundleApplyResult } from '../../implementers/file-bundle/contract.js';
 import { HAND_BACK_MAX_CHARS } from '../../../core/pipeline-spec/ladder.js';
@@ -35,6 +36,7 @@ export type RetryResult =
       model?: string | undefined;
     }
   | ({ completed: false; method: 'failed'; attempts: number } & RetryFailureDetail)
+  | { completed: false; method: 'stopped'; attempts: number }
   /** A pre_validation hook denied the gate: the task is skipped and the ladder ends. */
   | {
       completed: false;
@@ -157,6 +159,12 @@ export type RetryInvokeArgs = {
   continuation?: ImplementerOptions['continuation'];
   /** Receives the call's output, the partial a stop of this call continues on. */
   recordOutput?: ((text: string) => void) | undefined;
+  writeGate?:
+    | {
+        approvals: PreWriteApprovals;
+        approveWrite: NonNullable<ImplementerOptions['approveWrite']>;
+      }
+    | undefined;
   seat: RetrySeatTarget;
 };
 

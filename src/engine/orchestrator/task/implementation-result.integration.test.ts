@@ -57,8 +57,7 @@ function implState(implResult: ImplementerResult): RunImplementationResult {
       revert: async () => ({ restoredFiles: [], keptPaths: [] }),
       discard: async () => ({ restoredFiles: [] }),
     },
-    preApplyApprovalDenied: false,
-    preApplyApprovedFiles: [],
+    approvals: { approvedFiles: [] },
   };
 }
 

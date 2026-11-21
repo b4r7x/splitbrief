@@ -298,7 +298,6 @@ async function runDirectWriterImplementation(
     state,
     taskStartSnapshot,
     setTrackedState: () => {},
-    recordApprovalDenial: () => {},
   });
 }
 

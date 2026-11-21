@@ -50,24 +50,20 @@ export function consultHandedBackToLoop(state: WorkflowState, task: Task): boole
 }
 
 /**
- * The ladder of a brief whose first attempt failed, in its BUILD call or on validation: the attempt
- * counts on the lineage, and `continueLadder` runs from it. Either way the attempt's files stay for
- * the consult and the next attempt.
+ * Counts the first BUILD call before a consult or a held correction. The attempt's files stay for
+ * the next call.
  */
 export async function retryAndRecord(
   opts: RetryAndRecordOptions,
 ): Promise<{ state: WorkflowState; completed: boolean }> {
   const { wctx, task, initialError } = opts;
-  // The attempt that reached the ladder counts on the lineage before the retry it
-  // earned: one implementer call, one attempt, whether it failed on validation or
-  // on its own output.
   const state: WorkflowState =
     wctx.signal?.aborted === true
       ? opts.state
       : transitionAndSave(wctx, opts.state, {
           type: 'COUNT_ATTEMPT',
           taskId: task.id,
-          failure: initialError,
+          ...(opts.initialAnswer === undefined && { failure: initialError }),
         });
   return continueLadder({ ...opts, state });
 }
@@ -82,10 +78,11 @@ export async function continueLadder(
   opts: RetryAndRecordOptions,
 ): Promise<{ state: WorkflowState; completed: boolean }> {
   const { wctx, taskStartSnapshot } = opts;
-  const retry = await escalateAndRecord(opts);
+  const { stopped, ...retry } = await escalateAndRecord(opts);
   const recovery = retry.state.pendingRecovery;
   if (
     !retry.completed &&
+    !stopped &&
     recovery !== undefined &&
     haltOf(recovery.reason) === 'needs-you' &&
     recovery.facts?.apiApplyIncomplete !== true
@@ -101,7 +98,7 @@ export async function continueLadder(
 /** Runs the ladder from the counted first attempt and records how the brief ended. */
 async function escalateAndRecord(
   opts: RetryAndRecordOptions,
-): Promise<{ state: WorkflowState; completed: boolean }> {
+): Promise<{ state: WorkflowState; completed: boolean; stopped?: true }> {
   const { wctx, task, initialError, taskBreakdowns, setTrackedState } = opts;
   let state = opts.state;
   let result: Awaited<ReturnType<typeof handleRetryAndEscalation>>['result'];
@@ -132,6 +129,7 @@ async function escalateAndRecord(
   }
   let nextState = state;
   setTrackedState(nextState);
+  if (result.method === 'stopped') return { state: nextState, completed: false, stopped: true };
   if (result.completed || result.method === 'skipped') {
     recordRoutedBrief({
       wctx,
@@ -184,6 +182,7 @@ async function escalateAndRecord(
     await recordFailedTask(opts, nextState, result.attempts);
     return { state: nextState, completed: false };
   }
+  opts.onTaskAcceptedFiles?.(result.changedFiles ?? []);
   const escalated = classifyTaskCompletionMethod(result.method) === 'escalated';
   const status: TaskStatus = escalated ? 'escalated' : 'done';
   await persistTaskEvidence({

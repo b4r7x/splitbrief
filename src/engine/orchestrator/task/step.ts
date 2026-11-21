@@ -9,7 +9,7 @@ import { transitionAndSave } from '../state-ops/transition.js';
 import { refreshAndPersistCode } from './refresh-code.js';
 import { acceptLocalAttempt } from './commit.js';
 import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
-import { gateTaskAttempt } from './gates/attempt.js';
+import { gatePendingCheckoutApproval, gateTaskAttempt } from './gates/attempt.js';
 import { retryAndRecord, consultHandedBackToLoop, continueLadder } from './retry.js';
 import { recordSteerCorrection } from '../queue/build-corrections.js';
 import { runPreTaskHooksAndPublish } from './start.js';
@@ -105,6 +105,12 @@ export async function runSingleTask(opts: RunSingleTaskOptions): Promise<Workflo
 
   if (wctx.signal?.aborted) return state;
 
+  const checkoutStop = await gatePendingCheckoutApproval({ wctx, task, state, taskStartSnapshot });
+  if (checkoutStop !== undefined) {
+    setTrackedState(checkoutStop);
+    return checkoutStop;
+  }
+
   // A brief parked at its consult runs that consult again, on the files its ended attempt left: it
   // asks the question it was asked, and it reads the words typed to continue as a correction.
   const parked = wctx.continuation?.takeConsult(task.id);
@@ -117,6 +123,7 @@ export async function runSingleTask(opts: RunSingleTaskOptions): Promise<Workflo
       wctx,
       task,
       initialError: parked.question.failingOutput,
+      onTaskAcceptedFiles: opts.onTaskAcceptedFiles,
       initialBlocked: parked.question.report,
       unfinishedCalls: parked.question.unfinishedCalls,
       state,
@@ -134,6 +141,7 @@ export async function runSingleTask(opts: RunSingleTaskOptions): Promise<Workflo
     taskStartSnapshot,
     taskBreakdowns,
     setTrackedState,
+    onTaskAcceptedFiles: opts.onTaskAcceptedFiles,
   });
   if (implemented.outcome === 'stopped') return implemented.state;
   if (implemented.outcome === 'failed') return rerunReplacedTask(opts, implemented.state, task);
@@ -145,10 +153,12 @@ export async function runSingleTask(opts: RunSingleTaskOptions): Promise<Workflo
     task,
     state,
     workspace: implState.workspace,
-    preApprovedFiles: implState.preApplyApprovedFiles,
-    setTrackedState,
+    approvals: implState.approvals,
   });
-  if (gateStop !== undefined) return gateStop;
+  if (gateStop !== undefined) {
+    setTrackedState(gateStop);
+    return gateStop;
+  }
 
   const taskChangedFiles = await getChangedFilesSinceSnapshot(wctx.workspaceDir, taskStartSnapshot);
 
@@ -222,6 +232,7 @@ export async function runSingleTask(opts: RunSingleTaskOptions): Promise<Workflo
     taskBreakdowns,
     setTrackedState,
     initialChangedFiles: taskChangedFiles,
+    onTaskAcceptedFiles: opts.onTaskAcceptedFiles,
   });
   return rerunReplacedTask(opts, retry.state, task);
 }

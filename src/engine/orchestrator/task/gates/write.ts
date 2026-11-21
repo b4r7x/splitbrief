@@ -1,34 +1,42 @@
-import { gateChangedFiles } from '../../approval/gate-files.js';
-import { persistApprovalEvidence } from '../../evidence/decisions.js';
-import type { ImplementerLoopInput, ImplementerLoopState } from '../types.js';
+import type { Task } from '../../../../core/schemas/task.js';
+import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
+import { gateChangedFiles, type GateChangedFilesDenial } from '../../approval/gate-files.js';
+import type { WorkflowContext } from '../../types.js';
 
-export async function approveWrite(
-  input: ImplementerLoopInput,
-  shared: ImplementerLoopState,
-  file: string,
-): Promise<{ allow: boolean; reason?: string | undefined }> {
-  const { wctx, task } = input;
-  const { projectDir, sessionId, callbacks } = wctx;
+export type PreWriteApprovals = {
+  approvedFiles: string[];
+  stop?: { outcome: 'cancelled' } | { outcome: 'denied'; decision: GateChangedFilesDenial };
+};
+
+export async function approveWrite(opts: {
+  wctx: Pick<WorkflowContext, 'projectDir' | 'sessionId' | 'bus' | 'callbacks'>;
+  state: WorkflowState;
+  task: Task;
+  approvals: PreWriteApprovals;
+  file: string;
+  signal: AbortSignal;
+}): Promise<{ allow: boolean; reason?: string | undefined }> {
+  const { wctx, state, task, approvals, file, signal } = opts;
+  const { projectDir, sessionId, callbacks, bus } = wctx;
   const decision = await gateChangedFiles({
     changedFiles: [file],
+    state,
     projectDir,
     sessionId,
-    phase: shared.state.phase,
     taskId: task.id,
-    bus: wctx.bus,
+    bus,
     callbacks,
+    signal,
   });
-  if (decision.cancelled) return { allow: false, reason: decision.reason };
-  if (!decision.allow) {
-    shared.preApplyApprovalDenied = true;
-    const files = decision.changedFiles.join(', ');
-    input.recordApprovalDenial(
-      decision,
-      `Task changed files blocked by approval gate: ${decision.reason ?? 'denied'} (${files})`,
-    );
-    return { allow: false, reason: decision.reason ?? 'write denied by approval gate' };
+  if (signal.aborted) return { allow: false };
+  if (decision.allow) {
+    approvals.approvedFiles.push(...decision.changedFiles);
+    return { allow: true };
   }
-  shared.preApplyApprovedFiles.push(...decision.changedFiles);
-  persistApprovalEvidence({ wctx, state: shared.state, decision, taskId: task.id });
-  return { allow: true };
+  if (decision.cancelled) {
+    approvals.stop = { outcome: 'cancelled' };
+    return { allow: false, reason: decision.reason };
+  }
+  approvals.stop = { outcome: 'denied', decision };
+  return { allow: false, reason: decision.reason ?? 'write denied by approval gate' };
 }

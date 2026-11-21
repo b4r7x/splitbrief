@@ -1,6 +1,11 @@
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { Config } from '../../../core/schemas/config.js';
-import type { Implementer, ImplementerOptions, RetryOptions } from '../../implementers/types.js';
+import type {
+  Implementer,
+  ImplementerOptions,
+  ImplementerResult,
+  RetryOptions,
+} from '../../implementers/types.js';
 import type { LanguageContext } from '../../spec/prompts/language-context.js';
 import type { ProjectContext } from '../../../core/state/types.js';
 import { lineageAttemptsOf } from '../../../core/state/lineage.js';
@@ -17,6 +22,55 @@ import type { RetryInvokeArgs, RetryInvokeResult } from './types.js';
 import { createImplementerTextHandler } from '../publish/runner.js';
 import type { SteeringPort } from '../../calls/steering.js';
 import { settleMidCallDeliveries } from '../queue/mid-call.js';
+import { unfinishedGuidance } from './consult-guidance.js';
+import { cliToolCheckError, cliToolCheckWords } from '../../runners/seat-gates.js';
+import {
+  failureStateFromCode,
+  thrownSeatFailure,
+  typedRunnerCallError,
+} from '../../implementers/pipeline/call-result.js';
+import { sessionError } from '../../../core/sessions/errors.js';
+import { isAbortError } from '../../../utils/abort.js';
+import { recoveryBuilderForRunnerOutcome } from '../recovery/builders/runner-outcome.js';
+
+async function invokeBuild(
+  call: () => Promise<ImplementerResult>,
+  signal: AbortSignal,
+): Promise<ImplementerResult> {
+  try {
+    return await call();
+  } catch (err) {
+    if (signal.aborted || isAbortError(err) || sessionError.isLocalSaveFailure(err)) throw err;
+    if (cliToolCheckError.isFailed(err)) {
+      const signedOut = err.data.cause === 'unauthenticated';
+      return {
+        success: false,
+        output: '',
+        error: signedOut ? err.message : cliToolCheckWords(err),
+        outcome: signedOut ? 'unauthenticated' : 'runner-check-failed',
+      };
+    }
+    const { words, classification } = thrownSeatFailure(err);
+    const transportError = typedRunnerCallError(err);
+    const coded = transportError === undefined ? null : failureStateFromCode(transportError.code);
+    const outcome =
+      classification.class === 'account'
+        ? classification.cause === 'auth'
+          ? 'unauthenticated'
+          : 'usage-limit'
+        : classification.class === 'rate-limited'
+          ? 'usage-limit'
+          : coded;
+    if (
+      outcome === null ||
+      (outcome !== 'unauthenticated' &&
+        outcome !== 'usage-limit' &&
+        recoveryBuilderForRunnerOutcome(outcome) === undefined)
+    )
+      throw err;
+    return { success: false, output: '', error: words, outcome, transportError };
+  }
+}
 
 export function makeImplementerRetryInvoker(opts: {
   context: ProjectContext;
@@ -43,6 +97,7 @@ export function makeImplementerRetryInvoker(opts: {
     deliversAnswer,
     continuation,
     recordOutput,
+    writeGate,
     seat,
   }) => {
     const effectiveConfig = opts.config ?? config;
@@ -74,7 +129,6 @@ export function makeImplementerRetryInvoker(opts: {
     const produce = async (attemptSignal: AbortSignal): Promise<SeatAttempt<RetryInvokeResult>> => {
       await settleMidCallDeliveries(seat.ref);
       absorb();
-      const correction = buildCorrectionInput(state, task, imageContext);
       const call: ImplementerOptions = {
         task,
         ...(opts.steering !== undefined && { steering: opts.steering }),
@@ -91,30 +145,51 @@ export function makeImplementerRetryInvoker(opts: {
         fileIgnoreProjectDir,
         changeDetection,
         plan: state.plan,
-        ...correction,
-        ...((continuation !== undefined || correction.continuation !== undefined) && {
-          continuation: { ...continuation, ...correction.continuation },
-        }),
-        allowNoChange:
-          task.fix !== undefined || deliversAnswer === true || continuation?.kept !== undefined,
-        ...creationOwnership(),
+        approveWrite: writeGate?.approveWrite,
+      };
+      const currentCall = (followup: boolean): ImplementerOptions => {
+        const { continuation: correction, images } = buildCorrectionInput(
+          state,
+          task,
+          imageContext,
+        );
+        const guidance =
+          followup || deliversAnswer === true ? unfinishedGuidance(state, task) : undefined;
+        return {
+          ...call,
+          images,
+          ...((continuation !== undefined ||
+            correction !== undefined ||
+            guidance !== undefined) && {
+            continuation: {
+              ...continuation,
+              ...correction,
+              ...(guidance !== undefined && { guidance }),
+            },
+          }),
+          allowNoChange:
+            followup ||
+            task.fix !== undefined ||
+            deliversAnswer === true ||
+            continuation?.kept !== undefined,
+          ...creationOwnership(),
+        };
       };
       const result = await runWithCorrectionPasses({
         ref: seat.ref,
         first: () =>
-          effectiveImplementer.retry({
-            ...call,
-            error: lastError,
-            attempt: attempts,
-            kind: opts.kind,
-          }),
+          invokeBuild(
+            () =>
+              effectiveImplementer.retry({
+                ...currentCall(false),
+                error: lastError,
+                attempt: attempts,
+                kind: opts.kind,
+              }),
+            attemptSignal,
+          ),
         pass: () =>
-          effectiveImplementer.implement({
-            ...call,
-            ...creationOwnership(),
-            ...buildCorrectionInput(state, task, imageContext),
-            allowNoChange: true,
-          }),
+          invokeBuild(() => effectiveImplementer.implement(currentCall(true)), attemptSignal),
         absorb,
         signal: attemptSignal,
         application: {
@@ -124,10 +199,9 @@ export function makeImplementerRetryInvoker(opts: {
           workspacePath: projectDir,
         },
       });
-      return implementerSeatAttempt(
-        { ...result, runner: effectiveConfig.implementer },
-        `The ${opts.kind} retry failed`,
-      );
+      const value = { ...result, runner: effectiveConfig.implementer };
+      if (writeGate?.approvals.stop !== undefined) return { ok: true, value };
+      return implementerSeatAttempt(value, `The ${opts.kind} retry failed`);
     };
 
     const attempt = await runSeatCall(

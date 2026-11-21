@@ -23,7 +23,7 @@ import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
-import { passingVerdict } from '#testing/helpers/typed-planner.js';
+import { cannotConsult, passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -57,12 +57,45 @@ function readLog(projectDir: string, sessionId: string) {
 }
 
 it.each([
-  { changesFiles: true, correction: 'QUEUE_CHECK_CORRECTION_CHANGE_THE_MARKER' },
-  { changesFiles: false, correction: 'QUEUE_CHECK_CORRECTION_KEEP_THE_PUBLIC_API_UNCHANGED' },
+  {
+    name: 'answers a message during checks with file changes',
+    changesFiles: true,
+    laterRed: false,
+    correction: 'QUEUE_CHECK_CORRECTION_CHANGE_THE_MARKER',
+  },
+  {
+    name: 'answers a message during checks without file changes',
+    changesFiles: false,
+    laterRed: false,
+    correction: 'QUEUE_CHECK_CORRECTION_KEEP_THE_PUBLIC_API_UNCHANGED',
+  },
+  {
+    name: 'a correction delivered after a passing check is absent from failed-attempt history',
+    changesFiles: true,
+    laterRed: true,
+    correction: 'QUEUE_CHECK_CORRECTION_KEEP_THE_ALIAS',
+  },
 ])(
-  'answers a message during checks with file changes: $changesFiles',
-  async ({ changesFiles, correction }) => {
-    const target = createStopContinueFixture(() => '', { isolation: 'none' });
+  'checking the BUILD message queue and later consult history: $name',
+  async ({ changesFiles, laterRed, correction }) => {
+    const consultPrompt = (tmpDir: string) => join(tmpDir, 'consult-prompt');
+    const target = createStopContinueFixture(() => '', {
+      isolation: 'none',
+      ...(laterRed && {
+        consult: (tmpDir: string) => `(prompt) => {
+          if (!/^# Consult on a failing task$/m.test(prompt)) return undefined;
+          writeFileSync(${JSON.stringify(consultPrompt(tmpDir))}, prompt);
+          return ${JSON.stringify(JSON.stringify(cannotConsult('The later check needs operator input.')))};
+        }`,
+      }),
+    });
+    if (laterRed) {
+      const planner = join(target.projectDir, 'tools', 'planner.mjs');
+      writeFileSync(
+        planner,
+        `import { writeFileSync } from 'node:fs';\n${readFileSync(planner, 'utf8')}`,
+      );
+    }
     const home = useTrustHome('e2e-check-correction-home');
     let restorePath: (() => void) | undefined;
     const received = join(target.tmpDir, 'received.jsonl');
@@ -117,6 +150,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 const checks = ${JSON.stringify(checks)};
 const buildCalls = readFileSync(${JSON.stringify(received)}, 'utf8').trim().split('\\n').length;
 appendFileSync(checks, JSON.stringify({ buildCalls }) + '\\n');
+if (${laterRed} && buildCalls === 2) {
+  console.error('The renamed alias failed its check.');
+  process.exit(1);
+}
 if (buildCalls === 1) {
   const release = ${JSON.stringify(release)};
   writeFileSync(${JSON.stringify(started)}, '');
@@ -224,6 +261,19 @@ process.stdout.write(${JSON.stringify(JSON.stringify(passingVerdict({ kind: 'tas
             expect(readFileSync(checks, 'utf8').trim().split('\n')).toHaveLength(1);
             expect(readFileSync(received, 'utf8').trim().split('\n')).toHaveLength(1);
             writeFileSync(release, '');
+            if (laterRed) {
+              await expect
+                .poll(() => loadState(ref)?.pendingRecovery?.reason, WAIT)
+                .toBe('retry-exhausted');
+              const prompt = readFileSync(consultPrompt(target.tmpDir), 'utf8');
+              expect(prompt).toContain('The renamed alias failed its check.');
+              expect(prompt).not.toContain('The operator sent a correction while the checks ran.');
+              expect(loadState(ref)?.lineages?.T001?.attemptFailures).toMatchObject([
+                { attempt: 2, taskId: 'T001' },
+              ]);
+              expect(readFileSync(received, 'utf8').trim().split('\n')).toHaveLength(2);
+              return;
+            }
             await expect
               .poll(
                 () =>

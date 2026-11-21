@@ -95,7 +95,7 @@ describe('a correction during first-attempt checks', { timeout: 60_000 }, () => 
   });
 
   it.each([true, false])(
-    'checks again after a correction with file changes: %s',
+    'a correction during passing first checks reaches BUILD once without booking failure (changes files: %s)',
     async (changesFiles) => {
       const ref = setupTaskProject();
       const task = makeTask({
@@ -182,6 +182,7 @@ describe('a correction during first-attempt checks', { timeout: 60_000 }, () => 
       expect(result.tasks[0]?.status).toBe('done');
       expect(result.currentTaskIndex).toBe(1);
       expect(result.lineages?.T001).toMatchObject({ attempts: 2, consultRecords: [] });
+      expect(result.lineages?.T001?.attemptFailures ?? []).toEqual([]);
       expect(events).toContainEqual(
         expect.objectContaining({
           type: 'queue_drained',

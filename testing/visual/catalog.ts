@@ -2443,6 +2443,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-approval-confirm-package',
+      title: 'Workflow · package manifest confirmation',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'approval-confirm',
+        title: 'Package manifest confirmation',
+        kind: 'review',
+        marker: 'Change a package manifest',
+      },
+      elements: [{ id: 'approval-panel', title: 'Confirm panel' }],
+    }),
+    defineScenario({
       id: 'workflow-approval-confirm-over-draft',
       title: 'Workflow · confirm gate that opens over a typed correction',
       surface: screenSurface('workflow'),
@@ -4865,6 +4877,34 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         { id: 'question-panel', title: 'Recovery menu panel' },
         { id: 'composer', title: 'Workflow composer' },
       ],
+    }),
+    defineScenario({
+      id: 'workflow-recovery-build-retry-signed-out',
+      title: 'Workflow · BUILD signs out during a retry',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'recovery',
+        title: 'BUILD sign-out recovery menu',
+        kind: 'question',
+        marker: 'Seat down · Signed out of Claude Code CLI',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'question-panel', title: 'Recovery menu panel' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
+      id: 'workflow-recovery-build-retry-approval-denied',
+      title: 'Workflow · protected write denied during a BUILD retry',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'recovery-short',
+        title: 'Approval denial recovery menu',
+        kind: 'question',
+        marker: 'Try again',
+      },
+      elements: [{ id: 'question-panel', title: 'Recovery menu panel' }],
     }),
     defineScenario({
       id: 'workflow-recovery-route-signed-out',

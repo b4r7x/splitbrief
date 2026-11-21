@@ -5,6 +5,8 @@ import { settleThrownCall } from '../isolation/thrown-call.js';
 import type { AttemptWorkspace } from '../isolation/types.js';
 import { briefContinuation, changedDeclaredFiles } from '../kept-work.js';
 import { recordSteerCorrection } from '../queue/build-corrections.js';
+import { approveWrite, type PreWriteApprovals } from '../task/gates/write.js';
+import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { withAttemptRestoreScope } from '../task/restore-scope.js';
 import type { RetryInvokeResult, RetryStepOpts } from './types.js';
 
@@ -15,11 +17,12 @@ import type { RetryInvokeResult, RetryStepOpts } from './types.js';
 export async function invokeRetryAttempt(
   opts: RetryStepOpts,
   workspace: AttemptWorkspace,
-): Promise<{ state: WorkflowState; value: RetryInvokeResult }> {
+): Promise<{ state: WorkflowState; value: RetryInvokeResult; approvals: PreWriteApprovals }> {
   const { ctx, task, lastError, invokeRetry } = opts;
   let state = opts.state;
+  const approvals: PreWriteApprovals = { approvedFiles: [] };
   try {
-    return await withContinuationLoop<RetryInvokeResult>({
+    const loop = await withContinuationLoop<RetryInvokeResult>({
       ctx: {
         projectDir: workspace.projectDir,
         sessionId: ctx.sessionId,
@@ -35,6 +38,7 @@ export async function invokeRetryAttempt(
         state = next;
       },
       body: async ({ signal, partial, steerInput, recordOutput }) => {
+        delete approvals.stop;
         if (steerInput !== undefined) {
           state = recordSteerCorrection({ ...ctx, state, taskId: task.id, message: steerInput });
         }
@@ -68,11 +72,24 @@ export async function invokeRetryAttempt(
               deliversAnswer: opts.deliversAnswer,
               ...(continuation !== undefined && { continuation }),
               recordOutput,
+              writeGate: {
+                approvals,
+                approveWrite: (file) =>
+                  approveWrite({
+                    wctx: ctx,
+                    task,
+                    state: rebaseOnPersistedWorkflowState(ctx, state),
+                    approvals,
+                    file,
+                    signal,
+                  }),
+              },
               seat: { ref: ctx, state },
             }),
         });
       },
     });
+    return { ...loop, approvals };
   } catch (err) {
     await settleThrownCall(workspace, ctx.signal, err);
     throw err;

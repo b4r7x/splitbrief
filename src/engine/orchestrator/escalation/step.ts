@@ -3,8 +3,7 @@ import { readImplementerReport, type ImplementerReport } from '../../../core/sch
 import { transitionAndSave } from '../state-ops/transition.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { refreshAndPersistCode } from '../task/refresh-code.js';
-import { gateAttemptChanges } from '../task/gates/attempt.js';
-import { persistRetryApprovalEvidence, recordRetryDenial } from './retry-evidence.js';
+import { gateTaskAttempt } from '../task/gates/attempt.js';
 import { validateAndCommitRetry } from './validate-and-commit.js';
 import { invokeRetryAttempt } from './invoke.js';
 import { boundedHandBack, failedRetry } from './types.js';
@@ -103,6 +102,25 @@ async function runRetryStepAttempt(
     return { state, task, lastError, attempts: state.attempt, result: failedRetry(state.attempt) };
   }
 
+  if (retryResult.success || loop.approvals.stop !== undefined) {
+    const stopped = await gateTaskAttempt({
+      wctx: ctx,
+      task,
+      state,
+      workspace,
+      approvals: loop.approvals,
+      runner: retryResult.runner,
+    });
+    if (stopped !== undefined) {
+      return {
+        state: stopped,
+        task,
+        lastError,
+        attempts,
+        result: { completed: false, method: 'stopped', attempts },
+      };
+    }
+  }
   if (!retryResult.success) {
     const handBack = boundedHandBack(retryResult.output);
     const blocked = blockedReportOf(retryResult);
@@ -123,60 +141,6 @@ async function runRetryStepAttempt(
       }),
       ...(blocked !== undefined && { blocked }),
     };
-  }
-  if (ctx.signal?.aborted) {
-    workspace.cleanup();
-    return {
-      state,
-      task,
-      lastError,
-      attempts,
-      result: failedRetry(attempts),
-    };
-  }
-  const gate = await gateAttemptChanges({
-    wctx: ctx,
-    task,
-    phase: state.phase,
-    workspace,
-    preApprovedFiles: [],
-    onApproved: (decision) => persistRetryApprovalEvidence(ctx, state, task, decision),
-  });
-  if (gate.outcome === 'aborted' || gate.outcome === 'cancelled') {
-    return {
-      state,
-      task,
-      lastError,
-      attempts: state.attempt,
-      result: failedRetry(state.attempt),
-    };
-  }
-  if (gate.outcome === 'denied') {
-    const message = recordRetryDenial({
-      ctx,
-      state,
-      task,
-      denial: gate.denial,
-      subject: 'Retry',
-      blocked: true,
-    });
-    return {
-      state,
-      task,
-      lastError: message,
-      attempts,
-      result: failedRetry(attempts, { lastError: message }),
-    };
-  }
-  if (gate.denial !== undefined) {
-    recordRetryDenial({
-      ctx,
-      state,
-      task,
-      denial: gate.denial,
-      subject: 'Retry',
-      blocked: false,
-    });
   }
   const report = doneReportOf(retryResult);
   if (report !== undefined) {

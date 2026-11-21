@@ -110,6 +110,7 @@ export async function runHeldCorrection(
     lastFailure = outcome.lastFailure;
     answer = outcome.answer;
     attemptSnapshot = outcome.attemptSnapshot ?? attemptSnapshot;
+    if (outcome.result?.method === 'stopped') return outcome;
     // An attempt whose failure halts the ladder is not a used attempt.
     if (lastFailure !== undefined && haltsLadder(lastFailure.outcome)) {
       return { ...outcome, state };
@@ -120,7 +121,7 @@ export async function runHeldCorrection(
       {
         type: 'COUNT_ATTEMPT',
         taskId: task.id,
-        ...(outcome.result === undefined && { failure: lastError }),
+        ...(outcome.result === undefined && outcome.answer === undefined && { failure: lastError }),
       },
       { expectedRevision: state.stateRevision },
     );

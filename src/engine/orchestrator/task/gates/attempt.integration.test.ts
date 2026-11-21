@@ -7,7 +7,11 @@ import {
   makeImplementer,
   makePlanner,
 } from '#testing/helpers/orchestrator-factories.js';
-import { consultCallAnswering, guidanceConsult } from '#testing/helpers/typed-planner.js';
+import {
+  cannotConsult,
+  consultCallAnswering,
+  guidanceConsult,
+} from '#testing/helpers/typed-planner.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeImplStateWithMetadata as implementingState } from '#testing/helpers/factories/workflow-state.js';
@@ -21,6 +25,8 @@ import {
 import { makeOpenAiSseResponse } from '#testing/helpers/faux/openai-sse.js';
 import { withLocalCatalog } from '#testing/helpers/faux/local-catalog.js';
 import { CONFIRM_PHRASE } from '../../../../core/approval/types.js';
+import { WORKFLOW_CANCEL_REASON_USER } from '../../../events/workflow-cancel.js';
+import type { OrchestratorCallbacks } from '../../types.js';
 import type { Config } from '../../../../core/schemas/config.js';
 import type { Task } from '../../../../core/schemas/task.js';
 import { readEvidenceLedger } from '../../../../core/evidence/ledger-storage.js';
@@ -177,6 +183,8 @@ async function runInWorkspace(opts: {
   /** The brief check: it reads the workspace it runs in and passes or fails. */
   check: (projectDir: string) => boolean;
   approve?: boolean;
+  onApproval?: OrchestratorCallbacks['onTieredApproval'];
+  seededFiles?: Record<string, string>;
 }) {
   const task: Task = {
     ...opts.task,
@@ -186,7 +194,7 @@ async function runInWorkspace(opts: {
     if (opts.check(options?.cwd ?? '')) return { stdout: '', stderr: '', code: 0 };
     throw processError.exitCode({ command: 'tsc', code: 2, stderr: 'hello is 0', output: '' });
   });
-  const { projectDir, sessionId } = setupTaskProject({ [SECRET]: ORIGINAL });
+  const { projectDir, sessionId } = setupTaskProject({ [SECRET]: ORIGINAL, ...opts.seededFiles });
   const isolation = createRunIsolation({
     projectDir,
     sessionId,
@@ -199,14 +207,15 @@ async function runInWorkspace(opts: {
   mkdirSync(join(workspaceDir, 'src'), { recursive: true });
   writeFileSync(join(workspaceDir, EARLIER), EARLIER_TEXT);
 
-  const onTieredApproval = vi
-    .fn()
-    .mockResolvedValue(
-      opts.approve === true
-        ? { decision: 'confirm', phrase: CONFIRM_PHRASE, reason: 'needed' }
-        : { decision: 'deny', reason: 'no' },
-    );
+  const onTieredApproval = vi.fn<NonNullable<OrchestratorCallbacks['onTieredApproval']>>(
+    opts.onApproval ??
+      (async () =>
+        opts.approve === true
+          ? { decision: 'confirm', phrase: CONFIRM_PHRASE, reason: 'needed' }
+          : { decision: 'deny', reason: 'no' }),
+  );
   const { callbacks } = makeCallbacks({ onTieredApproval });
+  let consults = 0;
   const state = await runSingleTask({
     wctx: makeTaskWorkflowContext({
       projectDir,
@@ -214,7 +223,11 @@ async function runInWorkspace(opts: {
       workspaceDir,
       callbacks,
       implementer: opts.implementer,
-      planner: makePlanner({ typedCall: consultCallAnswering(() => guidanceConsult()) }),
+      planner: makePlanner({
+        typedCall: consultCallAnswering(() =>
+          ++consults === 1 ? guidanceConsult() : cannotConsult(),
+        ),
+      }),
       config: opts.config,
       isolation,
     }),
@@ -272,59 +285,131 @@ describe('gateAttemptChanges', () => {
     },
   );
 
-  it.each(['cli', 'api'] as const)(
-    "%s: a retry's protected write is gated after the write and restored before its validation",
+  it('direct writer gates the observed changes after the call', { timeout: 60_000 }, async () => {
+    let runDir = '';
+    const implement = vi.fn<Implementer['implement']>(async ({ projectDir }) => {
+      mkdirSync(join(projectDir, 'src'), { recursive: true });
+      writeFileSync(join(projectDir, HELLO), 'export const hello = 0;\n');
+      return { success: true, output: 'first pass' };
+    });
+    const retry = vi.fn<Implementer['retry']>(async ({ projectDir }) => {
+      runDir = projectDir;
+      writeBoth(projectDir);
+      return { success: true, output: 'retry' };
+    });
+    const seen: string[] = [];
+    const run = await runInWorkspace({
+      task: helloTask,
+      config: makeConfig(BASE_CONFIG),
+      implementer: makeImplementer({ implement, retry, capabilities: { writesFiles: 'direct' } }),
+      check: (projectDir) => {
+        seen.push(read(projectDir, SECRET));
+        return seen.length > 1;
+      },
+      onApproval: async () => {
+        expect(read(runDir, SECRET)).toBe(LEAKED);
+        return { decision: 'deny', reason: 'keep settings' };
+      },
+    });
+    expect(run.onTieredApproval).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([ORIGINAL, ORIGINAL]);
+    expect(read(run.workspaceDir, HELLO)).toBe(HELLO_TEXT);
+    expect(read(run.workspaceDir, EARLIER)).toBe(EARLIER_TEXT);
+    expect(run.state.tasks[0]?.status).toBe('done');
+  });
+
+  it.each([
+    ['shell', 'allow'],
+    ['shell', 'deny'],
+    ['shell', 'cancel'],
+    ['api', 'allow'],
+    ['api', 'deny'],
+    ['api', 'cancel'],
+  ] as const)(
+    '%s retry asks while the protected path still has its old bytes: %s',
     { timeout: 60_000 },
-    async (name) => {
-      let calls = 0;
-      const attemptFiles = () => {
-        calls += 1;
-        return calls === 1
-          ? [{ path: HELLO, action: 'create', content: 'export const hello = 0;\n' }]
-          : [
-              { path: HELLO, action: 'modify', content: HELLO_TEXT },
-              { path: SECRET, action: 'modify', content: LEAKED },
-            ];
-      };
-      const config = makeConfig(BASE_CONFIG);
-      let implementer: Implementer;
+    async (name, answer) => {
+      const later = '.env.test';
+      const transport = TRANSPORTS.find((entry) => entry.name === name);
+      if (transport === undefined) throw new Error('missing test transport');
+      const { config, implementer } = transport.build();
       if (name === 'api') {
         vi.stubGlobal(
           'fetch',
-          vi.fn(withLocalCatalog(['qwen2.5-coder:7b'], () => bundleResponse(attemptFiles()))),
+          vi.fn(
+            withLocalCatalog(['qwen2.5-coder:7b'], () =>
+              bundleResponse([
+                { path: SECRET, action: 'modify', content: LEAKED },
+                { path: later, action: 'modify', content: LEAKED },
+              ]),
+            ),
+          ),
         );
-        implementer = createApiImplementer(config);
-      } else {
-        const write = async ({ projectDir }: ImplementerOptions) => {
-          for (const file of attemptFiles()) {
-            mkdirSync(join(projectDir, 'src'), { recursive: true });
-            writeFileSync(join(projectDir, file.path), file.content);
+      }
+      let runDir = '';
+      const stagedRetry = vi.fn<Implementer['retry']>(async (opts) => {
+        runDir = opts.projectDir;
+        return implementer.retry(opts);
+      });
+      const seen: Array<[string, string]> = [];
+      let checks = 0;
+      const run = await runInWorkspace({
+        task: makeTask({
+          action: 'modify',
+          suggestedFiles: name === 'shell' ? [SECRET] : [SECRET, later],
+        }),
+        config,
+        implementer: {
+          ...implementer,
+          retry: stagedRetry,
+          implement: async () => ({ success: true, output: 'first pass' }),
+        },
+        seededFiles: { [later]: ORIGINAL },
+        check: () => ++checks > 1,
+        onApproval: async ({ actionDescription }) => {
+          const file = actionDescription.replace('write ', '');
+          seen.push([file, read(runDir, file)]);
+          if (answer === 'allow' || (name === 'api' && file === SECRET && answer === 'deny')) {
+            return { decision: 'confirm', phrase: CONFIRM_PHRASE, reason: 'needed' };
           }
           return {
-            success: true as const,
-            output: 'ok',
-            usage: { inputTokens: 1, outputTokens: 1 },
+            decision: 'deny',
+            reason: answer === 'cancel' ? WORKFLOW_CANCEL_REASON_USER : 'keep the original',
           };
-        };
-        implementer = makeImplementer({
-          capabilities: { writesFiles: 'direct' },
-          implement: vi.fn().mockImplementation(write),
-          retry: vi.fn().mockImplementation(write),
-        });
+        },
+      });
+
+      const promptPaths = name === 'api' && answer !== 'cancel' ? [SECRET, later] : [SECRET];
+      expect(seen).toEqual(promptPaths.map((file) => [file, ORIGINAL]));
+      expect(run.onTieredApproval).toHaveBeenCalledTimes(promptPaths.length);
+      expect(stagedRetry).toHaveBeenCalledTimes(1);
+      expect(read(run.workspaceDir, SECRET)).toBe(
+        answer === 'allow' ? (name === 'shell' ? LEAKED.trimEnd() : LEAKED) : ORIGINAL,
+      );
+      expect(checks).toBe(answer === 'allow' ? 2 : 1);
+      if (answer === 'allow') expect(run.state.tasks[0]?.status).toBe('done');
+      if (answer === 'deny') {
+        expect(run.state.pendingRecovery?.reason).toBe('approval-denied');
+        if (name === 'api') {
+          const result = await stagedRetry.mock.results[0]?.value;
+          expect(result?.applyResult).toMatchObject({
+            status: 'rejected',
+            code: 'denied',
+            applied: [],
+          });
+          expect(readEvidenceLedger(run)?.tasks[0]?.apiApply).toMatchObject({
+            status: 'rejected',
+            code: 'denied',
+            candidatePaths: [SECRET, later],
+            applied: [],
+          });
+          expect(read(run.workspaceDir, later)).toBe(ORIGINAL);
+        }
       }
-      const seen: string[] = [];
-      const check = (projectDir: string) => {
-        seen.push(read(projectDir, SECRET));
-        return seen.length > 1;
-      };
-
-      const run = await runInWorkspace({ task: helloTask, config, implementer, check });
-
-      expect(run.onTieredApproval).toHaveBeenCalledTimes(1);
-      expect(seen).toEqual([ORIGINAL, ORIGINAL]);
-      expect(read(run.workspaceDir, HELLO)).toBe(HELLO_TEXT);
-      expect(read(run.workspaceDir, EARLIER)).toBe(EARLIER_TEXT);
-      expect(run.state.tasks[0]?.status).toBe('done');
+      if (answer === 'cancel') {
+        expect(run.state.pendingRecovery).toBeUndefined();
+        expect(run.state.interruptedStep?.step).toMatchObject({ kind: 'brief', taskId: 'T001' });
+      }
     },
   );
 
@@ -393,10 +478,9 @@ describe('gateAttemptChanges', () => {
         isolation,
       }),
       task,
-      phase: 'implementing',
+      state: implementingState([task]),
       workspace,
       preApprovedFiles: [],
-      onApproved: vi.fn(),
     });
 
     expect(onTieredApproval).toHaveBeenCalledWith(
@@ -449,7 +533,7 @@ describe('gateAttemptChanges', () => {
           config: makeConfig(BASE_CONFIG),
         }),
         task: makeTask({ id: 'T001', action: 'modify', suggestedFiles: [SECRET] }),
-        phase: 'implementing',
+        state: implementingState([]),
         workspace: {
           projectDir,
           sandboxEnv: {},
@@ -461,7 +545,6 @@ describe('gateAttemptChanges', () => {
           discard: () => Promise.reject(failure),
         },
         preApprovedFiles: [],
-        onApproved: vi.fn(),
       }),
     ).rejects.toBe(failure);
     expect(cleanup).toHaveBeenCalledWith();
@@ -485,7 +568,6 @@ describe('gateAttemptChanges', () => {
     writeFileSync(join(projectDir, SECRET), LEAKED);
     writeFileSync(join(projectDir, HELLO), 'export const hello = "operator";\n');
     const onTieredApproval = vi.fn();
-    const onApproved = vi.fn();
 
     const gate = await gateAttemptChanges({
       wctx: makeTaskWorkflowContext({
@@ -497,15 +579,13 @@ describe('gateAttemptChanges', () => {
         callbacks: makeCallbacks({ onTieredApproval }).callbacks,
       }),
       task: helloTask,
-      phase: 'implementing',
+      state: implementingState([helloTask]),
       workspace,
       preApprovedFiles: [],
-      onApproved,
     });
 
     expect(gate).toEqual({ outcome: 'allow', approvedFiles: [] });
     expect(onTieredApproval).not.toHaveBeenCalled();
-    expect(onApproved).not.toHaveBeenCalled();
     expect(readFileSync(join(projectDir, SECRET), 'utf8')).toBe(LEAKED);
   });
 });

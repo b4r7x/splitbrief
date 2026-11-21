@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeNoValidationConfig } from '#testing/helpers/factories/config.js';
-import { makeBusRecorder, makePlanner, makeWctx } from '#testing/helpers/orchestrator-factories.js';
+import {
+  makeBusRecorder,
+  makeImplementer,
+  makePlanner,
+  makeWctx,
+} from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { setupGitSessionProject } from '#testing/helpers/git-session.js';
 import { consultCallAnswering, guidanceConsult } from '#testing/helpers/typed-planner.js';
@@ -16,6 +22,10 @@ import { loadState } from '../../../core/state/persistence.js';
 import { createImplementerBase } from '../../implementers/pipeline/run.js';
 import { createChangeDetector } from '../../change-detection.js';
 import { enqueueUserMessage } from '../queue/enqueue.js';
+import type { ImplementerOptions } from '../../implementers/types.js';
+import { sha256Hex } from '../../../utils/sha256.js';
+import { statePath } from '../../../core/state/file.js';
+import { WorkflowStateSchema } from '../../../core/schemas/workflow/state.js';
 import { runTaskLoop } from './loop.js';
 
 let dirs: string[] = [];
@@ -298,4 +308,117 @@ describe('a guided retry that carries a queued correction', { timeout: 90_000 },
     expect(prompts[1]).toContain('Keep the exported name.');
     expect(prompts[1]).not.toContain('discarded');
   });
+});
+
+describe('split child acceptance', { timeout: 60_000 }, () => {
+  it.each(['guided retry', 'consult verify', 'first pass'] as const)(
+    'a split child accepted after %s absorbs its booked paths',
+    async (acceptance) => {
+      const ref = setupGitSessionProject({
+        prefix: 'split-baseline',
+        sessionId: 'sess-split-baseline',
+      });
+      dirs.push(ref.projectDir);
+      const parentFile = 'parent.ts';
+      const childFile = 'child.ts';
+      const siblingFile = 'sibling.ts';
+      const userFile = 'notes.txt';
+      const bookedText = acceptance === 'guided retry' ? 'improved child' : childFile;
+      const check = { id: 'K1', kind: 'cmd', value: 'tsc --noEmit' } as const;
+      const parent = makeTask({ suggestedFiles: [parentFile], criteria: ['C1'], checks: [check] });
+      const { bus } = makeBusRecorder();
+      let green = false;
+      let consults = 0;
+      const write = async ({ task, projectDir }: ImplementerOptions) => {
+        writeFileSync(join(projectDir, task.suggestedFiles[0]), task.suggestedFiles[0]);
+        if (task.suggestedFiles[0] === childFile && acceptance === 'first pass') green = true;
+        return { success: true, output: 'written' };
+      };
+      vi.spyOn(commandRunner, 'runCommand').mockImplementation(async () => {
+        if (green) return { stdout: '', stderr: '', code: 0 };
+        throw processError.exitCode({
+          command: 'tsc',
+          code: 2,
+          stderr: 'check failed',
+          output: '',
+        });
+      });
+      const planner = makePlanner({
+        typedCall: consultCallAnswering(() => {
+          if (++consults === 1) {
+            writeFileSync(join(ref.projectDir, userFile), 'unrelated user edit');
+            return {
+              answer: {
+                diagnosis: 'Separate the two jobs.',
+                action: 'split-task',
+                tasks: [
+                  makeTaskSpec({
+                    id: 'T100',
+                    criteria: ['C1'],
+                    checks: [check],
+                    suggestedFiles: [childFile],
+                  }),
+                  makeTaskSpec({
+                    id: 'T101',
+                    criteria: ['C1'],
+                    checks: [],
+                    suggestedFiles: [siblingFile],
+                    dependsOn: ['T100'],
+                  }),
+                ],
+              },
+            };
+          }
+          if (consults > 2) throw new Error('Unexpected extra consult');
+          green = true;
+          return acceptance === 'consult verify'
+            ? {
+                answer: {
+                  diagnosis: 'The check needs another run.',
+                  action: 'verify',
+                  checkIds: ['K1'],
+                  reason: 'Run it again.',
+                },
+              }
+            : guidanceConsult();
+        }),
+      });
+      const result = await runTaskLoop({
+        wctx: makeWctx({
+          ...ref,
+          bus,
+          planner,
+          config: makeNoValidationConfig({ workflow: { isolation: 'none', review: 'task' } }),
+          implementer: makeImplementer({
+            implement: vi.fn(write),
+            retry: vi.fn(async ({ projectDir }) => {
+              writeFileSync(join(projectDir, childFile), bookedText);
+              return { success: true, output: 'changed child' };
+            }),
+          }),
+          sinks: {
+            setQueueHandler: () => {},
+            setAbortHandler: () => {},
+            consumeBoundaryPause: () => 'pause',
+          },
+        }),
+        initialState: makeImplState([parent]),
+        setTrackedState: vi.fn(),
+        setCurrentTask: vi.fn(),
+      });
+
+      const saved = WorkflowStateSchema.parse(JSON.parse(readFileSync(statePath(ref), 'utf8')));
+      expect(result.status).toBe('paused');
+      expect(saved.tasks.map(({ suggestedFiles, status }) => [suggestedFiles, status])).toEqual([
+        [[childFile], 'done'],
+        [[siblingFile], 'pending'],
+      ]);
+      expect(saved.changedFilesBaseline?.fingerprints).toMatchObject({
+        [childFile]: sha256Hex(bookedText),
+      });
+      expect(saved.changedFilesBaseline?.fingerprints).not.toHaveProperty([parentFile]);
+      expect(saved.changedFilesBaseline?.fingerprints).not.toHaveProperty([siblingFile]);
+      expect(saved.changedFilesBaseline?.fingerprints).not.toHaveProperty([userFile]);
+    },
+  );
 });

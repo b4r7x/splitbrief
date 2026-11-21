@@ -5,7 +5,7 @@ import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/change
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
 import type { ImplementerOptions } from '../../implementers/types.js';
-import type { GateChangedFilesDenial } from '../approval/gate-files.js';
+import type { PreWriteApprovals } from './gates/write.js';
 import type { ContinuationSeed } from '../continuation/holder.js';
 import type { BlockedReport, RetryAttemptFailure } from '../escalation/types.js';
 import type { AttemptWorkspace } from '../isolation/types.js';
@@ -18,7 +18,6 @@ export type ImplementerLoopInput = {
   task: Task;
   taskStartSnapshot: ChangedFilesSnapshot;
   setTrackedState: (s: WorkflowState) => void;
-  recordApprovalDenial: (decision: GateChangedFilesDenial, message: string) => void;
   textHandler: ImplementerOptions['onOutput'];
   workspace: AttemptWorkspace;
   streamingFeed: StreamingFeed;
@@ -34,8 +33,7 @@ export type ImplementerLoopState = {
   state: WorkflowState;
   /** The steer the brief recorded last: the same message is not recorded twice. */
   recordedCorrection: UserMessageInput | undefined;
-  preApplyApprovalDenied: boolean;
-  preApplyApprovedFiles: string[];
+  approvals: PreWriteApprovals;
 };
 
 export type RetryAndRecordOptions = {
@@ -45,6 +43,7 @@ export type RetryAndRecordOptions = {
   state: WorkflowState;
   taskStartSnapshot: ChangedFilesSnapshot;
   initialChangedFiles?: string[] | undefined;
+  onTaskAcceptedFiles?: ((files: string[]) => void) | undefined;
   /** How the first attempt ended, when it ended on a machine outcome. */
   initialFailure?: RetryAttemptFailure | undefined;
   /** The first attempt's blocked report, when it stopped asking for a decision. */

@@ -596,7 +596,6 @@ describe('runRetryStep', () => {
         state: makeImplState([task]),
         taskStartSnapshot,
         setTrackedState: vi.fn(),
-        recordApprovalDenial: vi.fn(),
       });
       first.workspace?.cleanup();
       await runRetryStep({
@@ -1053,7 +1052,7 @@ describe('runRetryStep — a failed attempt keeps its story', () => {
 });
 
 describe('runRetryStep — gate denial', () => {
-  it('attempt-denied package change is restored before returning a failed retry without recovery', async () => {
+  it('attempt-denied package change is restored before returning approval-denied recovery', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makeTask({ id: 'T030', suggestedFiles: ['src/main.ts'] });
     const state = makeImplState([task]);
@@ -1109,14 +1108,11 @@ describe('runRetryStep — gate denial', () => {
       },
     });
 
-    expect(outcome.result).toEqual({
-      completed: false,
-      method: 'failed',
-      attempts: 1,
-      lastError:
-        "Retry changed files blocked by approval gate: package change denied. SPLITBRIEF discarded this attempt's writes to package.json. Retry from the current files; do not try to recover the rejected writes.",
+    expect(outcome.result).toEqual({ completed: false, method: 'stopped', attempts: 1 });
+    expect(loadState({ projectDir, sessionId })?.pendingRecovery).toMatchObject({
+      reason: 'approval-denied',
+      seat: 'build',
     });
-    expect(loadState({ projectDir, sessionId })?.pendingRecovery).toBeUndefined();
     expect(formatChangedFiles).not.toHaveBeenCalled();
     expect(retryWorkspaceDirs.map((dir) => existsSync(join(dir, 'package.json')))).toEqual([false]);
     expect(existsSync(join(projectDir, 'package.json'))).toBe(false);
@@ -1125,7 +1121,7 @@ describe('runRetryStep — gate denial', () => {
         (event) =>
           event.type === 'error' &&
           event.message ===
-            "Retry changed files blocked by approval gate: package change denied. SPLITBRIEF discarded this attempt's writes to package.json.",
+            "Task changed files blocked by approval gate: package change denied. SPLITBRIEF discarded this attempt's writes to package.json.",
       ),
     ).toMatchObject([{ briefKept: 0 }]);
   });

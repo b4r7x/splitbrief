@@ -146,7 +146,6 @@ export async function runTaskLoop(opts: RunTaskLoopOptions): Promise<TaskLoopRes
       setTrackedState,
       baseline: changedFilesBaseline,
       taskIndex: i,
-      refreshedTask,
       taskAcceptedFiles,
       taskBreakdowns,
     });

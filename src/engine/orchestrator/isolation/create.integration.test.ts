@@ -35,6 +35,7 @@ import { createRunnerSandboxEnv } from '../../runners/sandbox/env.js';
 import { sandboxCredentialValues } from '../../runners/sandbox/credential-values.js';
 import { makeNoValidationConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
+import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeAttemptBrief } from '#testing/helpers/factories/attempt-brief.js';
 import { makeCallbacks, makeWctx } from '#testing/helpers/orchestrator-factories.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
@@ -867,10 +868,9 @@ describe('createRunIsolation', () => {
           }),
         }),
         task,
-        phase: 'implementing',
+        state: makeImplState([task]),
         workspace: ws,
         preApprovedFiles: [],
-        onApproved: () => {},
       });
       expect(outcome.outcome).toBe('denied');
 
@@ -2398,10 +2398,9 @@ describe('the attempt revert row', () => {
             config: makeNoValidationConfig({ approval: { feedRejectionsToPlanner: false } }),
           }),
           task,
-          phase: 'implementing',
+          state: makeImplState([task]),
           workspace: attempt,
           preApprovedFiles: ['src/a.ts'],
-          onApproved: () => {},
         });
 
         expect(readFileSync(join(attempt.projectDir, 'src', 'a.ts'), 'utf8')).toBe('two\n');

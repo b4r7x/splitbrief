@@ -28,6 +28,7 @@ import { loadState, saveState } from '../../../core/state/persistence.js';
 import { readEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { recordedApiCreatedPaths } from '../evidence/target-writes.js';
 import { makeImplementerRetryInvoker } from '../escalation/make-implementer-retry-invoker.js';
+import { consultAttemptError } from '../escalation/consult-guidance.js';
 import { buildLanguageContext } from '../../spec/prompts/language-context.js';
 
 import { transitionAndSave } from '../state-ops/transition.js';
@@ -240,7 +241,6 @@ async function runIsolatedDirectScenario(approval: 'approved' | 'rejected'): Pro
     state,
     taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
     setTrackedState: vi.fn(),
-    recordApprovalDenial: vi.fn(),
   });
 
   expect(implementation.implResult.success).toBe(true);
@@ -263,10 +263,9 @@ async function runIsolatedDirectScenario(approval: 'approved' | 'rejected'): Pro
   const gate = await gateAttemptChanges({
     wctx,
     task,
-    phase: implementation.state.phase,
+    state: implementation.state,
     workspace,
-    preApprovedFiles: implementation.preApplyApprovedFiles,
-    onApproved: vi.fn(),
+    preApprovedFiles: implementation.approvals.approvedFiles,
   });
 
   expect(gate.outcome).toBe(approval === 'approved' ? 'allow' : 'denied');
@@ -314,11 +313,12 @@ describe('runImplementation configured custom contracts', () => {
           state: makeImplState([task]),
           taskStartSnapshot,
           setTrackedState: vi.fn(),
-          recordApprovalDenial: vi.fn(),
         });
         expect(onTieredApproval).toHaveBeenCalledTimes(1);
-        expect(result.preApplyApprovalDenied).toBe(approval === 'rejected');
-        expect(result.preApplyApprovedFiles).toEqual(approval === 'approved' ? ['.env.local'] : []);
+        expect(result.approvals.stop?.outcome).toBe(approval === 'rejected' ? 'denied' : undefined);
+        expect(result.approvals.approvedFiles).toEqual(
+          approval === 'approved' ? ['.env.local'] : [],
+        );
         expect(existsSync(join(projectDir, '.env.local'))).toBe(false);
         expect(existsSync(join(result.workspace.projectDir, '.env.local'))).toBe(
           approval === 'approved',
@@ -328,10 +328,9 @@ describe('runImplementation configured custom contracts', () => {
           const gate = await gateAttemptChanges({
             wctx,
             task,
-            phase: result.state.phase,
+            state: result.state,
             workspace: result.workspace,
-            preApprovedFiles: result.preApplyApprovedFiles,
-            onApproved: vi.fn(),
+            preApprovedFiles: result.approvals.approvedFiles,
           });
           expect(gate).toMatchObject({ outcome: 'allow', approvedFiles: ['.env.local'] });
           expect(readFileSync(join(result.workspace.projectDir, '.env.local'), 'utf8')).toContain(
@@ -378,7 +377,6 @@ describe('runImplementation configured custom contracts', () => {
         state: makeImplState([task]),
         taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
         setTrackedState: vi.fn(),
-        recordApprovalDenial: vi.fn(),
       });
 
       expect(result.workspace).toBeDefined();
@@ -449,7 +447,6 @@ describe('runImplementation configured custom contracts', () => {
       state,
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     expect(result.implResult.success).toBe(true);
@@ -530,7 +527,6 @@ describe('runImplementation workspace continuation', () => {
       state,
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     await isolation.dispose();
@@ -585,7 +581,6 @@ describe('runImplementation seat trouble', () => {
       state,
       taskStartSnapshot,
       setTrackedState: (next) => tracked.push(next),
-      recordApprovalDenial: vi.fn(),
     });
     let settled = false;
     void pending.then(
@@ -647,7 +642,6 @@ describe('runImplementation seat trouble', () => {
       state,
       taskStartSnapshot,
       setTrackedState: () => {},
-      recordApprovalDenial: vi.fn(),
     });
     let settled = false;
     void pending.then(
@@ -719,7 +713,6 @@ describe('runImplementation seat trouble', () => {
       setTrackedState: (next) => {
         tracked = next;
       },
-      recordApprovalDenial: vi.fn(),
     });
     let settled = false;
     void pending.then(
@@ -834,7 +827,6 @@ describe('runImplementation correction at a stop', () => {
           state,
           taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
           setTrackedState: vi.fn(),
-          recordApprovalDenial: vi.fn(),
         });
         expect(calls).toHaveLength(4);
         expect(continuation).toHaveBeenCalledTimes(1);
@@ -882,7 +874,6 @@ describe('runImplementation correction at a stop', () => {
       state: makeImplState([task]),
       taskStartSnapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
     let settled = false;
     void pending.then(
@@ -938,7 +929,6 @@ describe('runImplementation correction at a stop', () => {
         state: makeImplState([task]),
         taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
         setTrackedState: vi.fn(),
-        recordApprovalDenial: vi.fn(),
       }),
     ).rejects.toThrow();
 
@@ -1107,11 +1097,81 @@ describe('runImplementation planner guidance after a stop', () => {
       state,
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     const continuation = vi.mocked(implementer.implement).mock.calls[0]?.[0].continuation;
     expect(continuation?.guidance).toBe(expected);
+  });
+
+  it('carries the consult guidance and kept work into a correction sent during the guided retry', async () => {
+    const { projectDir } = setupProject('guided-retry-followup');
+    const ref = { projectDir, sessionId: 'guided-retry-followup' };
+    ensureSessionDir(projectDir, ref.sessionId);
+    const file = 'src/parse.ts';
+    const task = makeTask({ id: 'T051', suggestedFiles: [file] });
+    const state = makeImplState([task], {
+      lineages: {
+        T051: {
+          attempts: 1,
+          dispatchedRevision: {},
+          replacedParents: [],
+          consultRecords: [guidanceRecord(task)],
+        },
+      },
+    });
+    saveState(ref, state);
+    const { bus } = makeBusRecorder();
+    const continuation = {
+      partial: 'I found the existing parser.',
+      kept: [file],
+      extra: `Files kept in the checkout: ${file}`,
+    };
+    const steer = 'Preserve the public signature.';
+    const retry = vi.fn<Implementer['retry']>(async () => {
+      enqueueUserMessage({
+        ...ref,
+        state,
+        bus,
+        message: plainUserMessage(steer),
+        phase: state.phase,
+        reviewNone: false,
+      });
+      return { success: true, output: 'guided edit' };
+    });
+    const implementer = makeImplementer({ retry });
+    const wctx = makeWctx({ ...ref, implementer, bus });
+    const invoke = makeImplementerRetryInvoker({
+      context: wctx.context,
+      kind: 'consult',
+      sessionId: ref.sessionId,
+      languageContext: buildLanguageContext('typescript'),
+      phase: state.phase,
+    });
+    const guidance = `${instructions}\n\n${context}`;
+    await invoke({
+      task,
+      lastError: consultAttemptError({
+        lastError: 'The first check failed.',
+        instructions: guidance,
+      }),
+      attempts: 2,
+      projectDir,
+      implementer,
+      config: wctx.config,
+      continuation,
+      seat: { ref: wctx, state },
+    });
+
+    expect(retry.mock.calls[0]?.[0]).toMatchObject({
+      error: expect.stringContaining(guidance),
+      continuation,
+    });
+    expect(retry.mock.calls[0]?.[0].continuation?.guidance).toBeUndefined();
+    expect(vi.mocked(implementer.implement).mock.calls[0]?.[0].continuation).toMatchObject({
+      ...continuation,
+      guidance,
+      steer: expect.stringContaining(steer),
+    });
   });
 });
 
@@ -1172,7 +1232,6 @@ describe('runImplementation continuation note', () => {
       state: makeImplState([task]),
       taskStartSnapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
     return vi.mocked(implementer.implement).mock.calls[0]?.[0].continuation;
   }
@@ -1222,7 +1281,6 @@ describe('runImplementation continuation note', () => {
       state: makeImplState([task]),
       taskStartSnapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     expect(vi.mocked(implementer.implement).mock.calls[0]?.[0].continuation).toEqual({
@@ -1308,7 +1366,6 @@ describe('runImplementation continuation note', () => {
       state: makeImplState([task]),
       taskStartSnapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     const call = vi.mocked(implementer.implement).mock.calls[0]?.[0];
@@ -1350,7 +1407,6 @@ describe('runImplementation plan context', () => {
       state,
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     expect(prompts).toHaveLength(1);
@@ -1430,7 +1486,6 @@ describe('runImplementation live preview', () => {
       state: makeImplState([task]),
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
       streamingSink: sink,
     });
 
@@ -1511,7 +1566,6 @@ describe('runImplementation fix tasks', () => {
       state: makeImplState([task]),
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     expect(result.implResult.success).toBe(true);
@@ -1603,7 +1657,6 @@ describe.each(['implementation', 'retry-invoker'] as const)(
                 state,
                 taskStartSnapshot: snapshot,
                 setTrackedState: vi.fn(),
-                recordApprovalDenial: vi.fn(),
               })
             : undefined;
         const workspace = run?.workspace ?? initialWorkspace;
@@ -1777,7 +1830,6 @@ describe.each(['implementation', 'retry-invoker'] as const)(
             state: current,
             taskStartSnapshot,
             setTrackedState: vi.fn(),
-            recordApprovalDenial: vi.fn(),
           });
           await result.workspace.retain?.();
           return result.implResult;
@@ -1894,7 +1946,6 @@ describe('runImplementation corrections against the persisted head', () => {
       state,
       taskStartSnapshot: snapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     expect(implementer.implement).toHaveBeenCalledTimes(2);
@@ -1982,7 +2033,6 @@ describe('runImplementation corrections against the persisted head', () => {
         state: stale,
         taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
         setTrackedState: vi.fn(),
-        recordApprovalDenial: vi.fn(),
       });
 
       for (const saved of [result.state, loadState({ projectDir, sessionId })]) {
@@ -2028,7 +2078,6 @@ describe('runImplementation corrections against the persisted head', () => {
       state,
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     const steer = vi.mocked(implementer.implement).mock.calls[0]?.[0].continuation?.steer ?? '';
@@ -2066,7 +2115,6 @@ describe('runImplementation corrections against the persisted head', () => {
         state,
         taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
         setTrackedState: vi.fn(),
-        recordApprovalDenial: vi.fn(),
       }),
     ).rejects.toThrow();
 
@@ -2110,7 +2158,6 @@ describe('runImplementation corrections against the persisted head', () => {
       state,
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     expect(cleared).toBe(true);
@@ -2201,7 +2248,6 @@ describe('BUILD steering wiring', () => {
       state,
       taskStartSnapshot: workspace.snapshot,
       setTrackedState: () => {},
-      recordApprovalDenial: () => {},
     });
     await acquired.promise;
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -2292,7 +2338,6 @@ describe('runImplementation step and dispose order', () => {
       state,
       taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
     });
 
     expect(log).toEqual([
@@ -2386,7 +2431,6 @@ describe('runImplementation step and dispose order', () => {
       state: makeImplState([task]),
       taskStartSnapshot: snapshot,
       setTrackedState: vi.fn(),
-      recordApprovalDenial: vi.fn(),
       streamingSink: sink,
     }).then(
       () => 'returned',

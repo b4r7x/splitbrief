@@ -1636,9 +1636,9 @@ describe('the plan card', () => {
     const asked: string[] = [];
     const gated = await gateChangedFiles({
       changedFiles: ['package.json'],
+      state: run.result.state,
       projectDir: run.projectDir,
       sessionId: run.sessionId,
-      phase: 'implementing',
       taskId: task.id,
       bus: makeBusRecorder().bus,
       callbacks: makeCallbacks({

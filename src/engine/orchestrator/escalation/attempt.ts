@@ -132,10 +132,12 @@ export async function runConsultAttempt(
   absorbOutcome(ladder, outcome);
   ladder.attempts = outcome.attempts;
   ladder.answer = outcome.answer;
+  if (outcome.result?.method === 'stopped') return { state: ladder.state, result: outcome.result };
   ladder.state = transitionAndSave(ctx, ladder.state, {
     type: 'COUNT_ATTEMPT',
     taskId: ladder.task.id,
-    ...(outcome.result === undefined && { failure: ladder.lastError }),
+    ...(outcome.result === undefined &&
+      outcome.answer === undefined && { failure: ladder.lastError }),
   });
   recordNoProgressCut(ctx, ladder.task, ladder.state, outcome.lastFailure);
   if (outcome.result) return { state: ladder.state, result: outcome.result };
