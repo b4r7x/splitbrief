@@ -1,5 +1,16 @@
 import { plainUserMessage } from '../../core/types/user-input.js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  consumeBoundaryPause,
+  requestBoundaryPause,
+} from '../../features/workflow/run-requests/boundary.js';
+import { requestQuit } from '../../features/workflow/run-requests/departure.js';
+import {
+  clearAllHandlers,
+  createAbortHandlerScope,
+} from '../../features/workflow/run-requests/registry.js';
+import { requestStopNow } from '../../features/workflow/run-requests/stop-resume.js';
+import { departureStore } from './departure.js';
 import * as stopModule from './stop.js';
 import { stopStore, type StopIntent, type StopPhase } from './stop.js';
 
@@ -43,16 +54,6 @@ describe('stopStore', () => {
     expect(stopStore.get()).toMatchObject({ intent: 'stop-now', seatChange: false });
   });
 
-  it('walks requested → terminating → forcing → ended', () => {
-    stopStore.request('quit');
-    stopStore.markTerminating();
-    expect(stopStore.get().phase).toBe('terminating');
-    stopStore.markForcing();
-    expect(stopStore.get().phase).toBe('forcing');
-    stopStore.end();
-    expect(stopStore.get()).toMatchObject({ intent: 'quit', phase: 'ended', parked: null });
-  });
-
   it('a boundary pause parks on the brief it stopped after and resumes into the next one', () => {
     const resolve = vi.fn();
 
@@ -87,25 +88,60 @@ describe('stopStore', () => {
   });
 });
 
+describe('live stop requests', () => {
+  afterEach(() => {
+    clearAllHandlers();
+    departureStore.reset();
+    stopStore.reset();
+  });
+
+  it('lets the active turn finish when a pause is requested at the brief boundary', () => {
+    const abort = vi.fn();
+    createAbortHandlerScope()(abort);
+
+    requestBoundaryPause();
+
+    const stop = stopStore.get();
+    expect(stop).toMatchObject({ intent: 'pause-after-brief', phase: 'requested' });
+    expect(stopModule.stopInProgress(stop)).toBe(false);
+    expect(consumeBoundaryPause()).toBe('pause');
+    expect(abort).not.toHaveBeenCalled();
+  });
+
+  it('queues quit after Stop now and exits only after the run parks', () => {
+    const abort = vi.fn();
+    const exit = vi.fn();
+    createAbortHandlerScope()(abort);
+
+    expect(requestStopNow()).toBe(true);
+    expect(abort).toHaveBeenCalledTimes(1);
+    stopStore.markSettling();
+    requestQuit(exit);
+
+    expect(stopStore.get()).toMatchObject({ intent: 'stop-now', phase: 'settling' });
+    expect(departureStore.get()?.kind).toBe('quit');
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(exit).not.toHaveBeenCalled();
+
+    stopStore.park('mid-brief', null, null);
+
+    expect(departureStore.get()).toBeNull();
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('stopInProgress', () => {
-  const INTENTS: readonly StopIntent[] = [
-    'none',
-    'stop-now',
-    'pause-after-brief',
-    'end-run',
-    'quit',
-  ];
+  const INTENTS: readonly StopIntent[] = ['none', 'stop-now', 'pause-after-brief', 'end-run'];
   const PHASES: readonly StopPhase[] = [
     'idle',
     'requested',
     'terminating',
-    'forcing',
     'settling',
     'parked',
     'ended',
     'failed',
   ];
-  const STOP_INTENTS: readonly StopIntent[] = ['stop-now', 'end-run', 'quit'];
+  const STOP_INTENTS: readonly StopIntent[] = ['stop-now', 'end-run'];
   const SETTLED_PHASES: readonly StopPhase[] = ['parked', 'ended', 'failed'];
   const CASES: [string, StopIntent, StopPhase][] = INTENTS.flatMap((intent) =>
     PHASES.map((phase): [string, StopIntent, StopPhase] => [`${intent} ${phase}`, intent, phase]),

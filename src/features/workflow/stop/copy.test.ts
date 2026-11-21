@@ -10,6 +10,7 @@ import type { StepRef } from '../../../core/schemas/run-step.js';
 import type { Summary } from '../../../core/schemas/summary.js';
 import { taskId } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import { stopStore } from '../../../stores/workflow/stop.js';
 import { buildInputFooterByline } from '../input-footer-byline.js';
 import { stopByline, type StopBylineInput } from './copy.js';
 
@@ -34,6 +35,7 @@ function input(overrides: Partial<StopBylineInput> = {}): StopBylineInput {
 }
 
 const PARKED_HINT = '⏎ to continue · esc home · ctrl+k commands · /sessions · /help';
+const STOPPING_HINT = 'esc back after stop · ctrl+c quit after stop';
 
 it('keeps a check seat word and separators distinct during a requested pause', () => {
   expect(
@@ -104,18 +106,52 @@ describe('stopByline', () => {
     expect(stopByline(input())).toBeNull();
   });
 
-  it('names the brief it is stopping and how long it has waited', () => {
-    expect(stopByline(input({ intent: 'stop-now', phase: 'terminating' }))).toEqual({
-      tone: 'warning',
-      hint: 'esc back after stop · ctrl+c quit after stop',
-      parts: [
-        { text: 'Stopping', tone: 'warning' },
-        { text: ' T002', tone: 'text' },
-        { text: ' · ', tone: 'textDim' },
-        { text: 'Waiting for processes to exit', tone: 'textDim' },
-      ],
-      clock: '0:03',
-    });
+  it.each([
+    [
+      'terminating',
+      'stop-now',
+      stopStore.markTerminating,
+      'Stopping T002 · Waiting for processes to exit',
+      STOPPING_HINT,
+      '0:03',
+    ],
+    [
+      'cleanup',
+      'stop-now',
+      stopStore.markSettling,
+      'Stopping T002 · Finishing cleanup and saving',
+      STOPPING_HINT,
+      '0:03',
+    ],
+    [
+      'parked',
+      'stop-now',
+      () => stopStore.park('mid-brief', 'T002', () => {}),
+      'Stopped at T002',
+      PARKED_HINT,
+      undefined,
+    ],
+    ['ended', 'end-run', stopStore.end, null, undefined, undefined],
+    [
+      'failed',
+      'stop-now',
+      () => stopStore.fail('Disk full'),
+      'Stop failed · Disk full',
+      '/stop to retry',
+      undefined,
+    ],
+  ] as const)('shows %s for a reachable stop', (_stage, request, transition, lead, hint, clock) => {
+    stopStore.request(request);
+    try {
+      transition();
+      const { intent, phase, parked, error } = stopStore.get();
+      const byline = stopByline(input({ intent, phase, parked, error }));
+      expect(byline?.parts.map((part) => part.text).join('') ?? null).toBe(lead);
+      expect(byline?.hint).toBe(hint);
+      expect(byline?.clock).toBe(clock);
+    } finally {
+      stopStore.reset();
+    }
   });
 
   it('formats the stopping lead clock as h:mm:ss when over an hour', () => {
@@ -123,7 +159,7 @@ describe('stopByline', () => {
       stopByline(input({ intent: 'stop-now', phase: 'terminating', elapsedMs: 10_314_000 })),
     ).toEqual({
       tone: 'warning',
-      hint: 'esc back after stop · ctrl+c quit after stop',
+      hint: STOPPING_HINT,
       parts: [
         { text: 'Stopping', tone: 'warning' },
         { text: ' T002', tone: 'text' },
@@ -132,15 +168,6 @@ describe('stopByline', () => {
       ],
       clock: '2:51:54',
     });
-  });
-
-  it('says it is forcing once the grace is spent', () => {
-    expect(stopByline(input({ intent: 'stop-now', phase: 'forcing' }))?.parts).toEqual([
-      { text: 'Stopping', tone: 'warning' },
-      { text: ' T002', tone: 'text' },
-      { text: ' · ', tone: 'textDim' },
-      { text: 'Forcing remaining processes to exit', tone: 'textDim' },
-    ]);
   });
 
   it('reports a boundary pause as a finish rather than a termination', () => {
@@ -170,7 +197,6 @@ describe('stopByline', () => {
   it.each([
     ['terminating', 'Stopping the review · Waiting for processes to exit'],
     ['settling', 'Stopping the review · Finishing cleanup and saving'],
-    ['forcing', 'Stopping the review · Forcing remaining processes to exit'],
   ] as const)(
     'names the review, not the passed brief, in a %s stop of the final review',
     (phase, lead) => {
@@ -184,7 +210,7 @@ describe('stopByline', () => {
         }),
       );
       expect(byline?.parts.map((part) => part.text).join('')).toBe(lead);
-      expect(byline?.clock).toBe(phase === 'forcing' ? undefined : '0:03');
+      expect(byline?.clock).toBe('0:03');
     },
   );
 
@@ -192,7 +218,6 @@ describe('stopByline', () => {
   it.each([
     ['terminating', 'Stopping Apply · Waiting for processes to exit'],
     ['settling', 'Stopping Apply · Finishing cleanup and saving'],
-    ['forcing', 'Stopping Apply · Forcing remaining processes to exit'],
   ] as const)(
     'names Apply, not the review, in a %s stop of a REVIEW None recheck',
     (phase, lead) => {
@@ -592,14 +617,6 @@ describe('stopByline', () => {
       'Ending run · Waiting for processes to exit',
     );
     expect(byline?.clock).toBe('2:51:54');
-  });
-
-  it('says it is saving the session on the way out', () => {
-    expect(stopByline(input({ intent: 'quit', phase: 'terminating' }))).toEqual({
-      tone: 'warning',
-      hint: 'Stopping processes and saving session',
-      parts: [{ text: 'Quitting', tone: 'warning' }],
-    });
   });
 });
 

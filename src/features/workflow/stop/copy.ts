@@ -205,10 +205,6 @@ export function stopByline(input: StopBylineInput): StopByline | null {
   // End run closed the run: the closed run's own byline speaks for it.
   if (input.phase === 'ended') return null;
 
-  if (input.intent === 'quit') {
-    return byline(stopLeadParts('Quitting', tone), 'Stopping processes and saving session');
-  }
-
   // A boundary pause kills nothing: the brief runs to its end, so the byline reports the finish
   // rather than a termination that is not happening.
   if (input.intent === 'pause-after-brief') {
@@ -226,9 +222,6 @@ export function stopByline(input: StopBylineInput): StopByline | null {
 
   const state = input.intent === 'end-run' ? 'Ending run' : 'Stopping';
   const cause = input.intent === 'end-run' ? '' : ` ${name}`;
-  if (input.phase === 'forcing') {
-    return byline(stopLeadParts(state, tone, cause, 'Forcing remaining processes to exit'), '');
-  }
   const progress =
     input.phase === 'terminating'
       ? 'Waiting for processes to exit'

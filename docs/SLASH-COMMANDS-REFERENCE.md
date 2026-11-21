@@ -103,7 +103,7 @@ Commands that open an overlay or change which screen is active. `category: 'navi
 - **Args**: none.
 - **Shortcut**: `Ctrl+Q`. `Ctrl+C` can also quit after confirmation. A press while stopping or applying requests quit after the work finishes. See [Global keys](#global-any-screen).
 - **Example**: `/quit`
-- **Behavior**: Routes through `requestQuit`, which waits for the run to park or end before calling the `exit` callback, so the session is saved rather than truncated; the byline reads `Quitting · Stopping processes and saving session` while it waits. No confirmation prompt — use `/home` if you only want to leave the workflow screen, or `esc` for the stop sheet if you want to stop the run without exiting.
+- **Behavior**: During a stop, `/quit` queues the exit. The byline keeps the current stop message. It shows `Waiting for processes to exit` during termination and `Finishing cleanup and saving` during cleanup. SPLITBRIEF exits when the run is parked or ended. If cleanup fails, SPLITBRIEF stays open and shows `/stop to retry`. The command runs without confirmation. Use `/home` to return home. While a run is active, use `Esc` to open the stop menu.
 - **See also**: `/home`, `/end`.
 
 ---

@@ -5,12 +5,11 @@ import type { UserMessageInput } from '../../core/types/user-input.js';
 import { lifecycleStore } from './lifecycle/state.js';
 import { runViewStore } from './run-view.js';
 
-export type StopIntent = 'none' | 'stop-now' | 'pause-after-brief' | 'end-run' | 'quit';
+export type StopIntent = 'none' | 'stop-now' | 'pause-after-brief' | 'end-run';
 export type StopPhase =
   | 'idle'
   | 'requested'
   | 'terminating'
-  | 'forcing'
   | 'settling'
   | 'parked'
   | 'ended'
@@ -49,8 +48,8 @@ const initial: StopState = {
 };
 const store = createStore<StopState>(initial);
 
-// A pause after this brief waits at the boundary a seat change waits on; a stop, an End run or a
-// quit takes the run down before it, and the seat is read again when the run re-enters.
+// A pause after this brief keeps a pending seat change for the same boundary. Stop now and End run
+// clear it. The run reads its seats again when it re-enters.
 function request(intent: Exclude<StopIntent, 'none'>): void {
   store.set((s) => ({
     intent,
@@ -95,8 +94,8 @@ export function parksCutCall({ phase, parked }: StopState): boolean {
 }
 
 /**
- * A stop, an End run or a quit was asked for and has not parked, ended or failed yet: a Resume and
- * a steer are refused until it settles. A pause after the brief stops nothing, so it is no stop.
+ * Resume and steering wait until Stop now or End run parks, ends or fails.
+ * A pause after the brief lets the current turn finish.
  */
 export function stopInProgress({ intent, phase }: StopState): boolean {
   if (intent === 'none' || intent === 'pause-after-brief') return false;
@@ -129,10 +128,6 @@ function markSettling(): void {
 
 function markTerminating(): void {
   store.set((s) => ({ ...s, phase: 'terminating' }));
-}
-
-function markForcing(): void {
-  store.set((s) => ({ ...s, phase: 'forcing' }));
 }
 
 function park(
@@ -169,7 +164,6 @@ export const stopStore = {
   markTerminating,
   markSettling,
   fail,
-  markForcing,
   park,
   resume,
   end,

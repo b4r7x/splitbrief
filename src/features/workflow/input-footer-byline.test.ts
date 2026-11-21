@@ -374,12 +374,6 @@ describe('the stop byline through the footer', () => {
     expect(stopLine(running)).toContain('esc back after stop · ctrl+c quit after stop');
   });
 
-  it('says it is forcing once the grace is spent', () => {
-    expect(stopLine({ ...running, phase: 'forcing' })).toContain(
-      'Stopping T002 · Forcing remaining processes to exit',
-    );
-  });
-
   it('names the run, not the brief, while the run is ending', () => {
     expect(stopLine({ ...running, intent: 'end-run' })).toContain(
       'Ending run · Waiting for processes to exit 0:04',
@@ -440,12 +434,6 @@ describe('the stop byline through the footer', () => {
 
     expect(fullByline(byline)).toBe(`${glyph('statusPending')} ${line}`);
     expect(byline[0]).toEqual({ text: `${glyph('statusPending')} `, tone: stopped.tone });
-  });
-
-  it('says the session is being saved on the way out', () => {
-    expect(stopLine({ ...running, intent: 'quit' })).toContain(
-      'Quitting · Stopping processes and saving session',
-    );
   });
 });
 

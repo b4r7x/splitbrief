@@ -165,6 +165,7 @@ type Tui = Readonly<{
   screen: () => string;
   write: (keys: string) => void;
   foregroundAt: (phrase: string, offset?: number) => TerminalForeground;
+  exit: Promise<PtyExitEvent>;
 }>;
 
 async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>): Promise<void> {
@@ -226,6 +227,7 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
           write: (keys) => child.write(keys),
           foregroundAt: (phrase, offset) =>
             readForegroundAtText(terminal.buffer.active, phrase, offset),
+          exit: exit.promise,
         });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
@@ -321,6 +323,27 @@ describe('e2e: a stop that settles under text typed in the composer', {
       expect(run.reviewCalls()).toBe(1);
       expect(screen()).toMatch(/▌ PLAN/);
     });
+  });
+
+  it('shows the documented stop message after /quit and exits after the stop', async () => {
+    const status = 'Waiting for processes to exit';
+    await whileReviewStops(trustHome.home, async ({ screen, write, exit }, run) => {
+      await expect.poll(screen, PAINT).toContain(status);
+      write('/quit');
+      await expect.poll(screen, PAINT).toContain('▌ /quit');
+      write(ENTER);
+      await expect.poll(screen, PAINT).not.toContain('› /quit');
+      expect(screen()).toContain(status);
+      run.release();
+      await expect(exit).resolves.toMatchObject({ exitCode: 0 });
+    });
+
+    const reference = readFileSync(
+      new URL('../../../docs/SLASH-COMMANDS-REFERENCE.md', import.meta.url),
+      'utf8',
+    );
+    const quitEntry = reference.split('### `/quit`')[1]?.split('\n### ')[0];
+    expect(quitEntry).toContain(status);
   });
 
   it('keeps the sentence and the sheet closed when the stop fails, and the byline names the failure', async () => {

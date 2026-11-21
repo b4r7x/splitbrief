@@ -3,6 +3,7 @@ import { CREW_SEAT_LABELS, formatSeatCandidateIdentity } from '../../../../core/
 import { taskId } from '../../../../core/schemas/task.js';
 import { arrowSep } from '../../../../core/separators.js';
 import type { ClarificationQuestion } from '../../../../core/schemas/question.js';
+import { engineEventFromLogEntry } from '../../../../engine/events/replay.js';
 import { parseEngineEvent } from '../../../../engine/events/schema.js';
 import type { EngineEvent, EngineEventOf } from '../../../../engine/events/types.js';
 import type { StreamingOutputState } from '../../../../stores/workflow/streaming-output.js';
@@ -23,6 +24,44 @@ import { rowLeadingCells } from '../row-format/markers.js';
 import type { ConversationRow } from '../types.js';
 
 const streaming: StreamingOutputState = { taskId: null, lines: [], active: false };
+
+it('replays a stored artifact row', () => {
+  const path = '.splitbrief/sessions/demo/research.md';
+  const event = engineEventFromLogEntry({
+    kind: 'event',
+    ts: '2026-08-10T10:00:00.000Z',
+    type: 'artifact_written',
+    phase: 'researching',
+    data: {
+      filename: 'research.md',
+      path: `/repo/${path}`,
+      lineCount: 15,
+      excerpt: ['Project overview'],
+      omittedCount: 0,
+      omittedUnit: 'section',
+    },
+  });
+  if (event === null) throw new Error('Expected a replayed artifact event');
+
+  configStore.__testReset({ projectDir: '/repo' });
+  try {
+    const rows = eventRows({
+      event,
+      globalIndex: 0,
+      expanded: false,
+      ctx: { width: 120, viewportRows: 24, streaming },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.segments).toContainEqual({ text: 'Research', tone: 'planner', bold: true });
+    expect(rows[0]?.segments).toContainEqual({
+      text: path,
+      tone: 'reviewFile',
+      href: `file:///repo/${path}`,
+    });
+  } finally {
+    configStore.__testReset();
+  }
+});
 
 it.each([60, 120])('shows the repaired plan pass through the transcript at %i columns', (width) => {
   const rows = eventRows({
