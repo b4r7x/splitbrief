@@ -23,7 +23,7 @@ import {
   type PreparationViewState,
   preparationView,
 } from './preparation.js';
-import { atRestExecution, routerStore } from './router.js';
+import { atRestExecution, isOpenRunAtRest, routerStore, type RouteData } from './router.js';
 import { configStore } from '../project/config.js';
 
 interface SessionSelectState {
@@ -180,6 +180,17 @@ export function retrySessionPreparation(): Promise<void> {
   }
   if (!lastRequest) return Promise.resolve();
   return beginPreparation(lastRequest);
+}
+
+export function canRepairSessionPreparation(route: RouteData): boolean {
+  const ref = lastRequest?.record.ref;
+  return (
+    ref !== undefined &&
+    route.screen === 'workflow' &&
+    isOpenRunAtRest(route) &&
+    route.run.ref.projectDir === ref.projectDir &&
+    route.run.ref.sessionId === ref.sessionId
+  );
 }
 
 export function cancelSessionPreparation(options: { restoreOrigin?: boolean } = {}): void {

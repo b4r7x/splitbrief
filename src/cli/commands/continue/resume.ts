@@ -1,11 +1,20 @@
 import { createElement } from 'react';
+import { panelModel } from '../../../components/preparation-problem.js';
+import { openApprovalPrompt } from '../../../stores/prompts/approval.js';
+import {
+  type EffectiveConfigResult,
+  resolveEffectiveConfig,
+} from '../../../core/config/runtime/effective-config.js';
+import { pickDefaultProfileName } from '../../../core/config/accessors/implementer-profiles.js';
+import { loadConfig } from '../../../core/config/load/io.js';
+import { workflowOptsToCLIOverrides } from '../../../core/config/runtime/overrides/from-options.js';
 import { App, type AppProps } from '../../../app/root.js';
 import { sessionSelectDeps } from '../../../app/prepare-resume.js';
 import { bootstrapObserverStores, initStores } from '../../bootstrap/init.js';
 import { loadRememberedCatalog } from '../../bootstrap/discovery.js';
 import { oneLineDisplayText } from '../../../utils/display-text/sanitize.js';
 import { routerStore } from '../../../stores/navigation/router.js';
-import { showRunAtRest } from '../../../stores/navigation/session-select.js';
+import { continueRunInPlace, showRunAtRest } from '../../../stores/navigation/session-select.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
 import type { RunRecord } from '../../../core/sessions/run/record.js';
 import { sessionError } from '../../../core/sessions/errors.js';
@@ -37,6 +46,10 @@ import { cliPreparationPolicy, preparedExecutionOrThrow } from '../../preparatio
 import { prepareExecution } from '../../../engine/runners/prepare-execution/prepare.js';
 import { briefPosition } from '../../../core/state/selectors.js';
 import { configStore } from '../../../stores/project/config.js';
+import { CREW_SEAT_LABELS } from '../../../core/crew/identity.js';
+import { configWithSwitchedSeat } from '../../../engine/orchestrator/recovery/seat/switch/config.js';
+import { configError } from '../../../core/config/errors.js';
+import type { SwitchedSeat } from './types.js';
 
 export type ResumeTailDeps = Pick<
   ContinueDeps,
@@ -154,8 +167,7 @@ export async function resumeSavedSession(args: {
   sessionId: string;
   state: WorkflowState;
   opts: WorkflowOpts & { plain?: boolean | undefined };
-  /** The run config a `switch-seat` recovery action produced; otherwise resolved from opts. */
-  config?: Config | undefined;
+  seatSwitch?: Pick<SwitchedSeat, 'seat' | 'profile' | 'candidate'> | undefined;
   deps?: ResumeTailDeps | undefined;
 }): Promise<void> {
   const { projectDir, sessionId, opts } = args;
@@ -167,31 +179,100 @@ export async function resumeSavedSession(args: {
   await ensureHeadlessHooksTrusted(projectDir, opts);
   const { state } = args;
 
-  const resolved = resolveRunConfig({ projectDir, opts });
-  const config = args.config ?? resolved.config;
+  const resolveResumeConfig = (): EffectiveConfigResult & { options: WorkflowOpts } => {
+    if (args.seatSwitch === undefined) {
+      return { ...resolveRunConfig({ projectDir, opts }), options: opts };
+    }
+    const { seat, profile, candidate } = args.seatSwitch;
+    const withRecoverySelection = (base: Config): Config => {
+      const config = configWithSwitchedSeat(base, seat, candidate, profile);
+      if (config === null) {
+        const target =
+          seat === 'build' && profile !== undefined
+            ? `BUILD profile "${profile}"`
+            : CREW_SEAT_LABELS[seat];
+        throw configError.invalidOverride(
+          'switch-seat',
+          candidate.tool,
+          `Could not configure ${target}.`,
+        );
+      }
+      return config;
+    };
+    if (seat !== 'build') {
+      const current = resolveRunConfig({ projectDir, opts });
+      return { ...current, config: withRecoverySelection(current.config), options: opts };
+    }
+
+    const { config: saved, loaderDiagnostics } = loadConfig(projectDir);
+    const base = withRecoverySelection(saved);
+    const profiles = saved.implementerProfiles;
+    let options: WorkflowOpts = opts;
+    if (
+      profile === undefined ||
+      profiles === undefined ||
+      profile === pickDefaultProfileName(profiles)
+    ) {
+      const {
+        implementer,
+        provider,
+        model: _model,
+        implementerModel: _implementerModel,
+        implementerCommand,
+        implementerArgs,
+        implementerOutputFormat,
+        ...compatible
+      } = opts;
+      const tool = implementer ?? provider;
+      const targetsSwitchedTool =
+        tool === undefined ? implementerCommand === undefined : tool === candidate.tool;
+      options = {
+        ...compatible,
+        ...(targetsSwitchedTool && implementerArgs !== undefined && { implementerArgs }),
+        ...(targetsSwitchedTool &&
+          implementerOutputFormat !== undefined && { implementerOutputFormat }),
+      };
+    }
+    return {
+      ...resolveEffectiveConfig({
+        base,
+        overrides: workflowOptsToCLIOverrides(options),
+        loaderDiagnostics,
+      }),
+      options,
+    };
+  };
+  const resolved = resolveResumeConfig();
   const ref = { projectDir, sessionId };
   await loadRememberedCatalog(projectDir);
-  reportSeatChanges(ref, config);
+  reportSeatChanges(ref, resolved.config);
   const selectedSkills = await resolveSelectedSkills(projectDir, opts.skills);
   const headless = opts.json === true || opts.plain === true;
   const interaction = headless ? 'headless' : 'interactive';
 
-  const prepareResume = async (mode: 'interactive' | 'headless') =>
-    preparedExecutionOrThrow(
-      await deps.prepareExecution({
-        existingSession: ref,
-        feature: state.feature,
-        effectiveConfig: config,
-        configWarnings: resolved.warnings,
-        policy: cliPreparationPolicy({ purpose: 'resume', interaction: mode, opts }),
-        signal: new AbortController().signal,
-        resumeState: state,
+  const prepareResume = (
+    current: EffectiveConfigResult,
+    signal: AbortSignal,
+    onTieredApproval?: typeof openApprovalPrompt,
+  ) =>
+    deps.prepareExecution({
+      existingSession: ref,
+      feature: state.feature,
+      effectiveConfig: current.config,
+      configWarnings: current.warnings,
+      policy: cliPreparationPolicy({
+        purpose: 'resume',
+        interaction,
+        opts,
+        ...(onTieredApproval !== undefined && { onTieredApproval }),
       }),
-      mode === 'headless' ? 'structured' : 'prose',
-    );
+      signal,
+      resumeState: state,
+    });
+  const initial = () => prepareResume(resolved, new AbortController().signal);
 
   if (interaction === 'headless') {
-    const execution = await prepareResume(interaction);
+    const execution = preparedExecutionOrThrow(await initial(), 'structured');
     await deps.runHeadless({
       prepared: execution,
       ...(opts.plain === true && { plain: true }),
@@ -208,22 +289,44 @@ export async function resumeSavedSession(args: {
     `Resuming: ${oneLineDisplayText(state.feature)}${brief === undefined ? '' : ` (task ${brief.position}/${brief.total})`}`,
   );
   const renderOptions = await deps.setupWorkflow({ ...opts, project: projectDir });
-  await deps.initStores(projectDir, opts);
+  await deps.initStores(projectDir, resolved.options);
   skillsStore.setSelected(new Set(state.selectedSkills ?? []));
-  const execution = await prepareResume(interaction);
-  const record = readRunRecord(ref, configStore.reviewNone());
-  // The run keeps the history it already wrote: replayed before the screen mounts, appended to by
-  // the live bus from there.
-  await hydrateRun(record);
-  routerStore.init({
-    screen: 'workflow',
-    run: record,
-    execution: {
-      kind: 'local',
-      prepared: execution,
-      ...(selectedSkills !== undefined && { selectedSkills }),
-    },
-  });
+  const outcome = await initial();
+  if (outcome.kind === 'blocked' && panelModel(outcome)?.isolationRepair) {
+    const record = readRunRecord(ref, configStore.reviewNone());
+    await showRunAtRest(record, sessionSelectDeps);
+    let first = true;
+    await continueRunInPlace({
+      record,
+      state,
+      deps: {
+        ...sessionSelectDeps,
+        loadResumeSkills: async () => selectedSkills,
+        prepareResume: async (_input, signal) => {
+          if (first) {
+            first = false;
+            return outcome;
+          }
+          return prepareResume(resolveResumeConfig(), signal, openApprovalPrompt);
+        },
+      },
+    });
+  } else {
+    const execution = preparedExecutionOrThrow(outcome, 'prose');
+    const record = readRunRecord(ref, configStore.reviewNone());
+    // The run keeps the history it already wrote: replayed before the screen mounts, appended to by
+    // the live bus from there.
+    await hydrateRun(record);
+    routerStore.init({
+      screen: 'workflow',
+      run: record,
+      execution: {
+        kind: 'local',
+        prepared: execution,
+        ...(selectedSkills !== undefined && { selectedSkills }),
+      },
+    });
+  }
 
   await deps.renderApp(createElement(App), {
     fullscreen: renderOptions.useFullscreen,

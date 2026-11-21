@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { modelCacheStore } from '../../../src/stores/discovery/model-cache/state.js';
 import type { RouteData } from '../../../src/stores/navigation/router.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
+import { continueRunInPlace } from '../../../src/stores/navigation/session-select.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { resolveEffectiveConfig } from '../../../src/core/config/runtime/effective-config.js';
 import { writeConfig } from '../../../src/core/config/load/io.js';
@@ -951,15 +952,6 @@ function createSetupStartingFixture(): FixtureLifecycle {
  * built by the readiness builders themselves, so the copy in the capture is the copy an operator
  * really reads rather than a fixture's paraphrase of it.
  */
-function submitSettledCheck(outcome: PreparationOutcome): void {
-  preparationStore.submit({
-    origin: 'continue',
-    stage: CHECKING_TOOLS_STAGE,
-    prepare: () => Promise.resolve(outcome),
-    onPrepared: () => {},
-  });
-}
-
 const TRUST_BOUNDARY_CHECK: ReadinessCheck = {
   id: 'runners.planner.trust-boundary',
   severity: 'warning',
@@ -1098,31 +1090,23 @@ function createHomePreparationRunnerTrustFixture(executableChanged: boolean): Fi
   };
 }
 
-/**
- * The readiness blocker that recommends the checkout. The check comes from the real
- * `buildIsolationChecks` against a throwaway workspace manifest, so the panel shows the summary
- * and the fix line an operator really reads, and the report is filed in the `repo` section with
- * the `fix-config` next action `collect.ts` and `status.ts` produce.
- */
-function createHomePreparationIsolationBlockedFixture(): FixtureLifecycle {
-  return homePreparationProblem(() => {
-    const manifestDir = join(VISUAL_FIXTURE_WORK_DIR, 'isolation-workspace-manifest');
-    mkdirSync(manifestDir, { recursive: true });
-    writeFileSync(
-      join(manifestDir, 'package.json'),
-      JSON.stringify({
-        name: 'isolation-workspace-fixture',
-        private: true,
-        workspaces: ['packages/*'],
-      }),
-    );
-    const checks = buildIsolationChecks(manifestDir, undefined);
-    rmSync(manifestDir, { recursive: true, force: true });
-    return {
-      kind: 'blocked',
-      report: preparationReport(checks, { section: { id: 'repo', title: 'Repository' } }),
-    };
-  });
+function isolationBlockedPreparation(): PreparationOutcome {
+  const manifestDir = join(VISUAL_FIXTURE_WORK_DIR, 'isolation-workspace-manifest');
+  mkdirSync(manifestDir, { recursive: true });
+  writeFileSync(
+    join(manifestDir, 'package.json'),
+    JSON.stringify({
+      name: 'isolation-workspace-fixture',
+      private: true,
+      workspaces: ['packages/*'],
+    }),
+  );
+  const checks = buildIsolationChecks(manifestDir, undefined);
+  rmSync(manifestDir, { recursive: true, force: true });
+  return {
+    kind: 'blocked',
+    report: preparationReport(checks, { section: { id: 'repo', title: 'Repository' } }),
+  };
 }
 
 /** A repository with no commits: the blocker and its fix line come from `buildRepoChecks`. */
@@ -1221,16 +1205,16 @@ function createWorkflowContinueRunnerTrustFixture(): FixtureLifecycle {
   };
 }
 
-/**
- * Continuing a run whose repo-local planner command needs the grant this process does not hold. The
- * check is the real preparation blocker, so the capture shows the fix line an operator reads.
- */
-function createWorkflowContinueRepoRunnerBlockedFixture(): FixtureLifecycle {
+function createWorkflowContinueBlockedFixture(
+  sessionId: string,
+  outcome: () => PreparationOutcome,
+  queued = false,
+): FixtureLifecycle {
   const state = { ...createInitialState(CONTINUING_FEATURE), phase: 'planning' as const };
   const workflow = createRouteFixture(() => ({
     screen: 'workflow',
     run: makeRunRecord({
-      ref: { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: 'visual-repo-runner-blocked' },
+      ref: { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId },
       feature: CONTINUING_FEATURE,
       hydration: { kind: 'loaded', state },
       status: {
@@ -1250,20 +1234,43 @@ function createWorkflowContinueRepoRunnerBlockedFixture(): FixtureLifecycle {
         ts: VISUAL_FIXTURE_EPOCH,
         text: CONTINUING_FEATURE,
       });
-      submitSettledCheck({
-        kind: 'blocked',
-        report: preparationReport([
-          blockedCheck(
-            { role: 'planner' },
-            'shell',
-            REPO_LOCAL_RUNNER_REFUSAL.reason,
-            REPO_LOCAL_RUNNER_FIX.resume,
-          ),
-        ]),
+      if (queued) {
+        addEvent({
+          type: 'message_queued',
+          phase: 'planning',
+          ts: VISUAL_FIXTURE_EPOCH,
+          id: 'queued-follow-up',
+        });
+      }
+      const route = routerStore.get();
+      if (route.screen !== 'workflow') throw new Error('Expected the saved run on screen.');
+      await continueRunInPlace({
+        record: route.run,
+        state,
+        deps: {
+          applying: () => false,
+          loadResumeState: () => ({ kind: 'loaded', state }),
+          prepareResume: async () => outcome(),
+          hydrateRun: async () => {},
+        },
       });
     },
     teardown: workflow.teardown,
   };
+}
+
+function createWorkflowContinueRepoRunnerBlockedFixture(): FixtureLifecycle {
+  return createWorkflowContinueBlockedFixture('visual-repo-runner-blocked', () => ({
+    kind: 'blocked',
+    report: preparationReport([
+      blockedCheck(
+        { role: 'planner' },
+        'shell',
+        REPO_LOCAL_RUNNER_REFUSAL.reason,
+        REPO_LOCAL_RUNNER_FIX.resume,
+      ),
+    ]),
+  }));
 }
 
 function createCopyTargetCompletionFixture(): FixtureLifecycle {
@@ -1753,7 +1760,10 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
         }).filter((check) => check.id === 'runners.reviewer.effort-not-applied'),
       ),
   ],
-  [scenarioId('home-preparation-isolation-blocked'), createHomePreparationIsolationBlockedFixture],
+  [
+    scenarioId('home-preparation-isolation-blocked'),
+    () => homePreparationProblem(isolationBlockedPreparation),
+  ],
   [scenarioId('home-preparation-no-commits'), createHomePreparationNoCommitsFixture],
   [
     scenarioId('home-preparation-runner-trust'),
@@ -1859,12 +1869,28 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
     scenarioId('workflow-continue-repo-runner-blocked'),
     createWorkflowContinueRepoRunnerBlockedFixture,
   ],
+  [
+    scenarioId('workflow-continue-isolation-blocked'),
+    () =>
+      createWorkflowContinueBlockedFixture(
+        'visual-isolation-blocked',
+        isolationBlockedPreparation,
+        true,
+      ),
+  ],
   [scenarioId('workflow-continue-runner-trust'), createWorkflowContinueRunnerTrustFixture],
   [scenarioId('workflow-command-argument'), createCopyTargetCompletionFixture],
   [scenarioId('workflow-copy-target-completion'), createCopyTargetCompletionFixture],
   [scenarioId('workflow-removed-command'), createRemovedCommandFixture],
   [scenarioId('setup-initial'), () => createSetupFixture()],
   [scenarioId('setup-preparation-blocked'), createSetupPreparationBlockedFixture],
+  [
+    scenarioId('setup-preparation-isolation-blocked'),
+    () => ({
+      ...createSetupStartingFixture(),
+      prepareExecution: async () => isolationBlockedPreparation(),
+    }),
+  ],
   [scenarioId('setup-saved'), () => createSetupFixture('saved')],
   [scenarioId('setup-saved-ignore-rule'), () => createSetupFixture('saved-ignore-rule')],
   [scenarioId('setup-unavailable-seat'), () => createSetupFixture('unavailable')],

@@ -438,6 +438,26 @@ describe('doctor command', () => {
     { format: 'text', args: [] },
     { format: 'JSON', args: ['--json'] },
   ])('readiness in $format', ({ args }) => {
+    it(`doctor ${args.includes('--json') ? 'JSON' : 'text'} reports manual isolation choices without writing`, async () => {
+      createTestGitRepo(tmp, { 'package.json': '{"workspaces":["packages/*"]}' });
+      const path = writeConfig(tmp);
+      const before = readFileSync(path, 'utf8');
+      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const writes = captureStdout();
+
+      await runDoctor(['--project', tmp, ...args]);
+
+      const output = args.includes('--json')
+        ? writes.join('')
+        : consoleSpy.mock.calls.flat().join('\n');
+      expect(output).toContain('The project links workspace packages');
+      expect(output).toContain('workflow.isolation: none');
+      expect(output).toContain('workflow.isolation: worktree');
+      expect(output).not.toMatch(/Alt\+[CW]/u);
+      expect(process.exitCode).toBe(1);
+      expect(readFileSync(path, 'utf8')).toBe(before);
+    });
+
     it.each([
       { status: 'ready', label: 'ready', code: 0 },
       { status: 'ready-with-warnings', label: 'ready with warnings', code: 0 },

@@ -17,7 +17,9 @@ import type { CliToolDetection, ProviderDetection } from '../../core/discovery/d
 import type { ReadinessCheck, ReadinessReport } from '../../core/readiness/types.js';
 import type { AttachedInput } from '../../core/schemas/attachment.js';
 import { loadConfig } from '../../core/config/load/io.js';
-import { configPath } from '../../core/config/load/document.js';
+import { buildIsolationChecks } from '../../core/readiness/checks/isolation.js';
+import { aggregateReadinessStatus, countReadinessChecks } from '../../core/readiness/status.js';
+import { configPath, readConfigDocument } from '../../core/config/load/document.js';
 import { CONFIG_FILE, sessionDir, SPLITBRIEF_DIR } from '../../core/paths.js';
 import { computeCrewPresets } from '../../core/crew/presets.js';
 import { readActive } from '../../core/sessions/active-pointer.js';
@@ -1758,6 +1760,81 @@ describe('SetupScreen', () => {
       await vi.waitFor(() => expect(routerStore.get().screen).toBe('home'));
       expect(readFileSync(ignorePath, 'utf8')).toBe('.splitbrief/\n');
       ui.unmount();
+    });
+  });
+
+  it.each([
+    ['none', '\u001bc'],
+    ['worktree', '\u001bw'],
+  ] as const)('one key saves %s from blocked Setup', async (choice, key) => {
+    await withTempDir('setup-isolation', async (projectDir) => {
+      writeFileSync(join(projectDir, 'package.json'), '{"workspaces":["packages/*"]}');
+      configStore.load(projectDir);
+      freshDiscovery(beginDiscovery(), 1);
+      const feature = 'Keep the original Setup request';
+      const plannerContext = 'Keep its planner context';
+      const attachedInputs: AttachedInput[] = [
+        { path: join(projectDir, 'notes.md'), kind: 'text' },
+      ];
+      routerStore.init({
+        screen: 'setup',
+        onComplete: 'workflow',
+        feature,
+        plannerContext,
+        attachedInputs,
+        allowRepoRunners: true,
+      });
+      const savedChoice = () =>
+        readConfigDocument(projectDir).document.getIn(['workflow', 'isolation']);
+      const prepare = vi.fn(async (input: PrepareExecutionInput): Promise<PreparationOutcome> => {
+        const checks = buildIsolationChecks(
+          projectDir,
+          savedChoice() === undefined ? undefined : input.effectiveConfig.workflow.isolation,
+        );
+        const counts = countReadinessChecks(checks);
+        const report = {
+          ...prioritizedReport(),
+          projectDir,
+          status: aggregateReadinessStatus(counts),
+          counts,
+          sections: [{ id: 'repo', title: 'Repository', checks }],
+        };
+        return report.status === 'blocked'
+          ? { kind: 'blocked', report }
+          : {
+              kind: 'failed',
+              report,
+              error: new Error('Stopped at the test runner boundary.'),
+            };
+      });
+      const viewport = { cols: 60, rows: 18 };
+      terminalSizeStore.__testReset({ ...viewport, isSmall: false });
+      const ui = renderFeature(<SetupScreen prepare={prepare} />, viewport);
+      try {
+        await flushEffects();
+        await continueSetup(ui);
+        await vi.waitFor(() =>
+          expect(ui.lastFrame()).toContain('The project links workspace packages'),
+        );
+        expect(ui.lastFrame()).toContain('Alt+C use your checkout');
+        expect(ui.lastFrame()).toContain('Alt+W keep the worktree');
+        expect(savedChoice()).toBeUndefined();
+        ui.stdin.write(key);
+        await vi.waitFor(() => expect(savedChoice()).toBe(choice));
+        await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
+        for (const [input] of prepare.mock.calls) {
+          expect(input).toMatchObject({
+            feature,
+            plannerContext,
+            attachedInputs,
+            policy: { allowRepoRunners: true },
+          });
+        }
+        expect(prepare.mock.calls[1]?.[0].effectiveConfig.workflow.isolation).toBe(choice);
+        expect(routerStore.get().screen).toBe('setup');
+      } finally {
+        ui.unmount();
+      }
     });
   });
 

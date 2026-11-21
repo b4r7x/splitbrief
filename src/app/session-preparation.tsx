@@ -3,8 +3,11 @@ import { usePreparationKeys } from '../features/start-preparation/use-preparatio
 import { panelModel } from '../components/preparation-problem.js';
 import {
   cancelSessionPreparation,
+  canRepairSessionPreparation,
+  retrySessionPreparation,
   sessionSelectStore,
 } from '../stores/navigation/session-select.js';
+import { routerStore } from '../stores/navigation/router.js';
 import { approvalPromptStore, closeApprovalPrompt } from '../stores/prompts/approval.js';
 import { overlayStore, selectHasOverlay } from '../stores/ui/overlay.js';
 import { PreparationGate } from './preparation-gate.js';
@@ -35,6 +38,8 @@ export function SessionPreparation() {
   usePreparationKeys({
     active: !takesPage && (state.kind === 'preparing' || problem !== null),
     problem,
+    retryIsolation: retrySessionPreparation,
+    canRepair: () => canRepairSessionPreparation(routerStore.get()),
     onCancel: () => cancelSessionPreparation(),
   });
 

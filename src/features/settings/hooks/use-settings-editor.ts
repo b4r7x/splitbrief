@@ -1,19 +1,12 @@
-import { applyEdits, getConfigValue } from '../../../core/config/accessors/values.js';
-import { configError } from '../../../core/config/errors.js';
+import { getConfigValue } from '../../../core/config/accessors/values.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { SettingDef } from '../../../core/settings/catalog.js';
 import { useFilterableList, type PageSize } from '../../../hooks/use-filterable-list.js';
 import { isTextEntryInput } from '../../../lib/terminal/text-entry.js';
-import { configStore } from '../../../stores/project/config.js';
-import {
-  reportConfigSaveFailure,
-  formatConfigSaveSuccess,
-} from '../../../stores/project/save-feedback.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
-import { keepsPreparedSettings } from '../../../stores/workflow/stop.js';
-import { toErrorMessage } from '../../../utils/format/errors.js';
 import type { SettingsItem } from '../items.js';
-import { settingSaveSubject, settingChangeWords, matchesFilter } from '../presentation.js';
+import { matchesFilter } from '../presentation.js';
+import { saveSetting } from '../save-setting.js';
 import { useEditBuffer } from './use-edit-buffer.js';
 
 export type CrewSettingsItem = Extract<SettingsItem, { kind: 'crew' }>;
@@ -43,12 +36,6 @@ interface SettingsEditorState {
   activate: (index: number) => void;
 }
 
-function getCurrentConfig(): Config {
-  const current = configStore.get().config;
-  if (current === null) throw configError.loadNotCalled('updating settings');
-  return current;
-}
-
 /** A read-only row refuses its key and names why only where the help does not show it. */
 function refuseLocked(def: SettingDef, config: Config, showDescription: boolean): boolean {
   const reason = def.lockedBy?.(config);
@@ -59,29 +46,6 @@ function refuseLocked(def: SettingDef, config: Config, showDescription: boolean)
 function cyclesInPlace(item: SettingsItem): boolean {
   if (item.kind !== 'setting') return false;
   return item.def.kind === 'boolean' || item.def.kind === 'enum';
-}
-
-// configStore.save is async with revision conflict detection, so each edit must
-// read the config only after the previous save has settled or it computes from a
-// stale snapshot and the save is rejected as a conflict.
-let saveQueue: Promise<void> = Promise.resolve();
-
-function enqueueSave(task: () => Promise<void>): void {
-  saveQueue = saveQueue.then(task).catch((err: unknown) => {
-    feedbackStore.setError(toErrorMessage(err));
-  });
-}
-
-async function saveSetting(def: SettingDef, value: unknown): Promise<void> {
-  const current = getCurrentConfig();
-  const result = await configStore.save(applyEdits(current, { [def.id]: value }));
-  if (reportConfigSaveFailure(result)) return;
-  const subject = settingSaveSubject(def, value, current);
-  feedbackStore.setInfo(
-    keepsPreparedSettings()
-      ? settingChangeWords(subject)
-      : formatConfigSaveSuccess(subject, result),
-  );
 }
 
 export function useSettingsEditor({
@@ -101,23 +65,22 @@ export function useSettingsEditor({
 
   const editor = useEditBuffer({
     onCommit: (def, value) => {
-      enqueueSave(() => saveSetting(def, value));
+      void saveSetting(def, () => ({ value }));
     },
   });
 
   const toggleSetting = (def: SettingDef) => {
-    enqueueSave(async () => {
-      const currentConfig = getCurrentConfig();
+    void saveSetting(def, (currentConfig) => {
       if (refuseLocked(def, currentConfig, showDescription)) return;
-      if (def.kind === 'boolean') {
-        await saveSetting(def, !getValue(def, currentConfig));
-      } else if (def.kind === 'enum' && def.options) {
+      if (def.kind === 'boolean') return { value: !getValue(def, currentConfig) };
+      if (def.kind === 'enum' && def.options) {
         const firstOption = def.options[0];
         const current = String(getValue(def, currentConfig) ?? firstOption ?? '');
         const idx = def.options.indexOf(current);
         const next = def.options[(idx + 1) % def.options.length];
-        if (next !== undefined) await saveSetting(def, next);
+        if (next !== undefined) return { value: next };
       }
+      return undefined;
     });
   };
 

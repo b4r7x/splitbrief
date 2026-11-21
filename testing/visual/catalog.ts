@@ -467,17 +467,15 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       },
       elements: [{ id: 'preparation-panel', title: 'Preparation problem panel' }],
     }),
-    // The readiness blocker that recommends the checkout: its summary and fix line come from
-    // `buildIsolationChecks`, not from this catalog.
     defineScenario({
       id: 'home-preparation-isolation-blocked',
       title: 'Home · preparation blocked by workspace links',
       surface: screenSurface('home'),
       checkpoint: {
         id: 'failure',
-        title: 'Workspace links recommend the checkout',
+        title: 'Isolation choices are visible',
         kind: 'failure',
-        marker: 'The project links workspace packages',
+        marker: 'Alt+W keep the worktree',
       },
       elements: [{ id: 'preparation-notice', title: 'Preparation notice above the composer' }],
     }),
@@ -6357,6 +6355,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       elements: [{ id: 'preparation-notice', title: 'Preparation notice above the composer' }],
     }),
     defineScenario({
+      id: 'workflow-continue-isolation-blocked',
+      title: 'Workflow · preparation blocked by workspace links',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'failure',
+        title: 'Isolation choices are visible',
+        kind: 'failure',
+        marker: 'Alt+W keep the worktree',
+      },
+      elements: [{ id: 'preparation-notice', title: 'Preparation notice above the composer' }],
+    }),
+    defineScenario({
       id: 'workflow-continue-runner-trust',
       title: 'Workflow · a continue waiting on the runner trust panel',
       surface: screenSurface('workflow'),
@@ -7126,6 +7136,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         title: 'Preparation blocker shown in Setup',
         kind: 'failure',
         marker: 'ctrl+d details',
+      },
+      elements: [{ id: 'setup-panel', title: 'Setup panel' }],
+    }),
+    defineScenario({
+      id: 'setup-preparation-isolation-blocked',
+      title: 'Setup · preparation blocked by workspace links',
+      surface: screenSurface('setup'),
+      checkpoint: {
+        id: 'failure',
+        title: 'Isolation choices are visible',
+        kind: 'failure',
+        marker: 'Alt+W keep the worktree',
       },
       elements: [{ id: 'setup-panel', title: 'Setup panel' }],
     }),

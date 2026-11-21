@@ -1,3 +1,13 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
+import { resetAllStores } from '#testing/helpers/stores.js';
+import { buildIsolationChecks } from '../../../core/readiness/checks/isolation.js';
+import { readConfigDocument } from '../../../core/config/load/document.js';
+import { saveState } from '../../../core/state/persistence.js';
+import { configStore } from '../../../stores/project/config.js';
+import { routerStore } from '../../../stores/navigation/router.js';
+import type { PreparationOutcome } from '../../../engine/runners/prepare-execution/prepared.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { createInitialState } from '../../../core/state/machine.js';
@@ -67,7 +77,6 @@ describe('resume seat-change notice', () => {
         await expect(
           resumeSavedSession({
             ...ref,
-            config,
             state: createInitialState('catalog label'),
             opts: { plain: true },
             deps: {
@@ -197,7 +206,7 @@ describe('resume seat-change notice', () => {
   });
 });
 
-describe('headless resume on a blocked run', () => {
+describe('resume on a blocked run', () => {
   const remediation =
     'Use a system-installed command, or continue the run from the command line with `splitbrief continue --allow-repo-runners`.';
 
@@ -225,6 +234,124 @@ describe('headless resume on a blocked run', () => {
       metadata: {},
     };
   }
+
+  it('reports an unrelated TTY continue blocker before mounting Ink', async () => {
+    await withTempDir('resume-unrelated-blocker', async (projectDir) => {
+      writeConfig(projectDir, makeConfig());
+      const output = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const renderApp = vi.fn(async () => {});
+      try {
+        await expect(
+          resumeSavedSession({
+            projectDir,
+            sessionId: 'blocked-run',
+            state: createInitialState('Keep this request'),
+            opts: {},
+            deps: {
+              prepareExecution: async () => ({
+                kind: 'blocked',
+                report: blockedReport(projectDir),
+              }),
+              initStores: async () => {},
+              runHeadless: async () => {
+                throw new Error('A TTY uses Ink.');
+              },
+              setupWorkflow: async () => ({
+                projectDir,
+                useFullscreen: false,
+                useMouse: false,
+                useHover: false,
+              }),
+              renderApp,
+            },
+          }),
+        ).rejects.toThrow('Run readiness blocked');
+        expect(output.mock.calls.flat().join('\n')).toContain(remediation);
+        expect(renderApp).not.toHaveBeenCalled();
+      } finally {
+        output.mockRestore();
+      }
+    });
+  });
+
+  it.each([
+    ['continue', 'none', '\u001bc'],
+    ['continue (worktree)', 'worktree', '\u001bw'],
+  ] as const)('keeps the isolation choice reachable for a TTY %s', async (_case, choice, key) => {
+    await withTempDir('resume-isolation', async (projectDir) => {
+      resetAllStores();
+      writeConfig(projectDir, makeConfig());
+      writeFileSync(join(projectDir, 'package.json'), '{"workspaces":["packages/*"]}');
+      const ref = { projectDir, sessionId: 'workspace-saved-run' };
+      const state = createInitialState('Keep this request');
+      saveState(ref, state);
+      const savedChoice = () =>
+        readConfigDocument(projectDir).document.getIn(['workflow', 'isolation']);
+      const prepare = vi.fn(async (input: PrepareExecutionInput): Promise<PreparationOutcome> => {
+        if (savedChoice() !== undefined) return { kind: 'aborted' };
+        return {
+          kind: 'blocked',
+          report: {
+            ...blockedReport(projectDir),
+            sections: [
+              {
+                id: 'repo',
+                title: 'Repository',
+                checks: buildIsolationChecks(projectDir, input.effectiveConfig.workflow.isolation),
+              },
+            ],
+          },
+        };
+      });
+      try {
+        await resumeSavedSession({
+          ...ref,
+          state,
+          opts: { allowHooks: true, allowRepoRunners: true },
+          deps: {
+            prepareExecution: prepare,
+            initStores: async () => {
+              configStore.load(projectDir);
+            },
+            runHeadless: async () => {
+              throw new Error('A TTY uses Ink.');
+            },
+            setupWorkflow: async () => ({
+              projectDir,
+              useFullscreen: false,
+              useMouse: false,
+              useHover: false,
+            }),
+            renderApp: async (app) => {
+              const ui = renderFeature(app, { cols: 90, rows: 25 });
+              try {
+                await vi.waitFor(() => expect(ui.lastFrame()).toContain('Alt+C use your checkout'));
+                await flushEffects();
+                expect(routerStore.get()).toMatchObject({
+                  run: { ref },
+                  execution: { kind: 'at-rest' },
+                });
+                ui.stdin.write(key);
+                await vi.waitFor(() => expect(savedChoice()).toBe(choice));
+                await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
+              } finally {
+                ui.unmount();
+              }
+            },
+          },
+        });
+        expect(prepare.mock.calls[1]?.[0]).toMatchObject({
+          feature: state.feature,
+          existingSession: ref,
+          resumeState: state,
+          effectiveConfig: { workflow: { isolation: choice } },
+          policy: { allowHooks: true, allowRepoRunners: true },
+        });
+      } finally {
+        resetAllStores();
+      }
+    });
+  });
 
   it.each([{ plain: true }, { json: true }])(
     'prints the blocker and its fix on stderr before the error (%o)',

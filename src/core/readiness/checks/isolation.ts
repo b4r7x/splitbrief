@@ -9,6 +9,17 @@ import type { ReadinessCheck } from '../types.js';
 
 const CARGO_WORKSPACE_RE = /^\[workspace\]/m;
 
+const ISOLATION_REPAIR_IDS = {
+  workspaceLinks: 'isolation.workspace-links',
+  pythonEditable: 'isolation.python-editable',
+  buildCache: 'isolation.build-cache',
+};
+const isolationRepairIds = new Set(Object.values(ISOLATION_REPAIR_IDS));
+
+export function isIsolationRepairBlocker(check: ReadinessCheck): boolean {
+  return check.severity === 'blocker' && isolationRepairIds.has(check.id);
+}
+
 const CHECKOUT_SETTING = 'Set `workflow.isolation: none` in .splitbrief/config.yaml';
 const CHECKOUT_FIX = `${CHECKOUT_SETTING} to run in your checkout (recommended for this stack), or \`workflow.isolation: worktree\` to keep the worktree.`;
 
@@ -36,7 +47,7 @@ export function buildIsolationChecks(
   }
   if (workspaceLinks) {
     checks.push({
-      id: 'isolation.workspace-links',
+      id: ISOLATION_REPAIR_IDS.workspaceLinks,
       severity: 'warning',
       summary: 'The project links workspace packages through node_modules.',
       details: [
@@ -73,7 +84,7 @@ export function buildIsolationChecks(
   }
   if (pythonEditable) {
     checks.push({
-      id: 'isolation.python-editable',
+      id: ISOLATION_REPAIR_IDS.pythonEditable,
       severity: 'warning',
       summary: 'The project has a Python editable install in a venv under it.',
       details: [
@@ -91,7 +102,7 @@ export function buildIsolationChecks(
       CARGO_WORKSPACE_RE.test(readFileSync(cargoPath, 'utf8')))
   ) {
     checks.push({
-      id: 'isolation.build-cache',
+      id: ISOLATION_REPAIR_IDS.buildCache,
       severity: 'warning',
       summary: 'The project builds through a workspace rooted in the checkout.',
       details: ['The Go workspace or the Cargo build cache is tied to the checkout.'],

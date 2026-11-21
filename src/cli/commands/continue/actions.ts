@@ -63,15 +63,16 @@ async function applyClaimedRecoveryAction(
     ...(args.action.candidate !== undefined && { candidate: args.action.candidate }),
   });
   if (!result.ok) throw cliError(result.message, 1);
+  const { switchedSeat, switchedConfig, implementerProfile } = result;
   return {
     state: result.state,
-    config: result.switchedConfig ?? config,
-    ...(result.switchedSeat !== undefined &&
-      result.switchedConfig !== undefined && {
+    config: switchedConfig ?? config,
+    ...(switchedSeat !== undefined &&
+      switchedConfig !== undefined && {
         seatSwitch: {
-          seat: result.switchedSeat.seat,
-          ...(result.implementerProfile !== undefined && { profile: result.implementerProfile }),
-          config: result.switchedConfig,
+          ...switchedSeat,
+          profile: implementerProfile,
+          runner: seatRunnerValue(switchedConfig, switchedSeat.seat, implementerProfile),
         },
       }),
   };
@@ -150,7 +151,7 @@ export async function restoreBackupAction(args: RecoveryActionInput): Promise<Re
     json: args.opts.json === true,
   });
   if (next === undefined) return undefined;
-  return { state: next, config: answered.config };
+  return { state: next };
 }
 
 /**
@@ -164,13 +165,8 @@ export async function recordSwitchedSeat(
   switched: SwitchedSeat,
   expectedRevision: string,
 ): Promise<void> {
-  const { seat, profile } = switched;
-  const written = await recordSeatOfRecord(
-    projectDir,
-    { seat, profile },
-    seatRunnerValue(switched.config, seat, profile),
-    expectedRevision,
-  );
+  const { seat, profile, runner } = switched;
+  const written = await recordSeatOfRecord(projectDir, { seat, profile }, runner, expectedRevision);
   if (written === 'saved') {
     console.warn(`${CREW_SEAT_LABELS[seat]} seat recorded in ${CONFIG_RELATIVE_PATH}`);
   }

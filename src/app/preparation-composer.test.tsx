@@ -1,3 +1,10 @@
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { configPath, readConfigDocument } from '../core/config/load/document.js';
+import { loadConfig, writeConfig } from '../core/config/load/io.js';
+import { buildIsolationChecks } from '../core/readiness/checks/isolation.js';
+import type { Config } from '../core/schemas/config.js';
+import type { WorkflowState } from '../core/schemas/workflow/state.js';
+import { completionStore } from '../stores/ui/completion.js';
 import { addEvent } from '../stores/workflow/actions/event.js';
 import { conversationScrollStore } from '../stores/workflow/conversation-scroll.js';
 import { tmpdir } from 'node:os';
@@ -5,6 +12,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { useLayoutEffect } from 'react';
+import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
+import { hydrateFromState } from '../stores/workflow/actions/hydrate.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
@@ -26,7 +36,11 @@ import { terminalSizeStore } from '../stores/ui/terminal-size.js';
 import { configStore } from '../stores/project/config.js';
 import { preparationStore } from '../stores/navigation/preparation.js';
 import { routerStore } from '../stores/navigation/router.js';
-import { continueRunInPlace, type SessionSelectDeps } from '../stores/navigation/session-select.js';
+import {
+  continueRunInPlace,
+  showRunAtRest,
+  type SessionSelectDeps,
+} from '../stores/navigation/session-select.js';
 import type { WorkflowScreenDeps } from '../features/workflow/hooks/workflow-screen/use-model.js';
 import { Router } from './router.js';
 import { HomeScreen, type HomeScreenDeps } from './screens/home.js';
@@ -335,7 +349,7 @@ describe('a resume checking its tools', () => {
     const pending = Promise.withResolvers<PreparationOutcome>();
     let signal: AbortSignal | undefined;
     const ui = renderFeature(<WorkflowRoute deps={workflowDeps} />, { cols: 100, rows: 30 });
-    await tick(20);
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain('esc home · ctrl+k commands'));
     const atRestRows = frameRows(ui);
 
     const selection = continueRunInPlace({
@@ -346,8 +360,8 @@ describe('a resume checking its tools', () => {
         return pending.promise;
       }),
     });
-    await vi.waitFor(() => expect(preparationStore.get().kind).toBe('checking'));
-    await tick(20);
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain('esc cancel'));
+    expect(preparationStore.get().kind).toBe('checking');
 
     const checkingRows = frameRows(ui);
     expect(ui.lastFrame()).not.toContain(FULLSCREEN_PANEL_TITLE);
@@ -374,12 +388,13 @@ describe('a resume checking its tools', () => {
 
     ui.stdin.write(ESC);
     await vi.waitFor(() => expect(signal?.aborted).toBe(true));
-    await tick(20);
+    await vi.waitFor(() =>
+      expect(frameRows(ui)[legendRow]).toContain('esc home · ctrl+k commands'),
+    );
     expect(preparationStore.get()).toEqual({ kind: 'idle' });
     expect(routerStore.get()).toBe(exactRoute);
     expect(ui.lastFrame()).toContain('and keep the parser');
     expect(frameRows(ui).length).toBe(atRestRows.length);
-    expect(frameRows(ui)[legendRow]).toContain('esc home · ctrl+k commands');
 
     pending.resolve({ kind: 'aborted' });
     await selection;
@@ -526,5 +541,535 @@ describe('a runner trust gate on the continuation page', () => {
       feedback: { message: null, severity: 'info' },
     });
     ui.unmount();
+  });
+});
+
+describe('the isolation choice beside a request', () => {
+  const isolationPath = ['workflow', 'isolation'];
+  const checkoutKey = '\u001bc';
+  const readChoice = () => readConfigDocument(projectDir).document.getIn(isolationPath);
+
+  function workspace() {
+    writeFileSync(join(projectDir, 'package.json'), '{"workspaces":["packages/*"]}');
+    writeConfig(projectDir, makeConfig());
+    appendFileSync(configPath(projectDir), '\n# Keep the operator comment.\n');
+    configStore.load(projectDir, { planner: { model: 'invocation-model' } });
+  }
+
+  function scan(config: Config, remaining = false): PreparationOutcome {
+    const choice = readConfigDocument(projectDir).document.hasIn(isolationPath)
+      ? config.workflow.isolation
+      : undefined;
+    const checks = buildIsolationChecks(projectDir, choice);
+    if (remaining)
+      checks.push({
+        id: 'repo.no-commits',
+        severity: 'blocker',
+        summary: 'Make the first commit.',
+      });
+    const base = blockedReport();
+    const blockers = checks.filter((check) => check.severity === 'blocker').length;
+    const report: ReadinessReport = {
+      ...base,
+      projectDir,
+      status: blockers > 0 ? 'blocked' : checks.length > 0 ? 'ready-with-warnings' : 'ready',
+      counts: { ...base.counts, blocker: blockers, warning: checks.length - blockers },
+      sections: [{ id: 'repo', title: 'Repository', checks }],
+    };
+    return blockers > 0
+      ? { kind: 'blocked', report }
+      : {
+          kind: 'failed',
+          report,
+          error: new Error('Stopped at the test runner boundary.'),
+        };
+  }
+
+  async function blockedHome(
+    prepare: (input: PrepareExecutionInput) => Promise<PreparationOutcome>,
+  ) {
+    const ui = renderHome(prepare);
+    await flushEffects();
+    ui.stdin.write(DRAFT);
+    await vi.waitFor(() => expect(composerLiveStore.get().text).toBe(DRAFT));
+    ui.stdin.write(ENTER);
+    await vi.waitFor(() =>
+      expect(ui.lastFrame()).toContain('The project links workspace packages'),
+    );
+    await flushEffects();
+    return ui;
+  }
+
+  const choices = [
+    ['none', checkoutKey],
+    ['worktree', '\u001bw'],
+  ] as const;
+
+  it('accepts the repair key when the blocked notice first appears', async () => {
+    workspace();
+    const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
+    let send: ((key: string) => void) | undefined;
+    function HomeAndCommitInput() {
+      const kind = preparationStore.use((state) => state.kind);
+      useLayoutEffect(() => {
+        if (kind === 'blocked') send?.(checkoutKey);
+      }, [kind]);
+      return <HomeScreen commands={[]} onRuntimeCommand={() => {}} deps={homeDeps(prepare)} />;
+    }
+    const ui = renderFeature(<HomeAndCommitInput />);
+    send = ui.stdin.write;
+    try {
+      await flushEffects();
+      send(DRAFT);
+      await vi.waitFor(() => expect(composerLiveStore.get().text).toBe(DRAFT));
+      send(ENTER);
+      await vi.waitFor(() => expect(readChoice()).toBe('none'));
+      await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it.each(choices)('one key saves %s from the blocked Home request', async (choice, key) => {
+    workspace();
+    const before = readConfigDocument(projectDir).document.getIn(['planner', 'model']);
+    terminalSizeStore.__testReset({ cols: 60, rows: 18, isSmall: false });
+    const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
+    const ui = await blockedHome(prepare);
+    try {
+      expect(ui.lastFrame()).toContain('Alt+C use your checkout');
+      expect(ui.lastFrame()).toContain('Alt+W keep the worktree');
+      ui.stdin.write(TYPED_AFTER_SUBMIT);
+      await vi.waitFor(() => expect(composerLiveStore.get().text).toBe(DRAFT + TYPED_AFTER_SUBMIT));
+      ui.stdin.write(key);
+      await vi.waitFor(() => expect(readChoice()).toBe(choice));
+      await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
+      expect(preparationStore.get()).toMatchObject({
+        kind: 'failed',
+        report: { status: choice === 'none' ? 'ready' : 'ready-with-warnings' },
+      });
+      expect(prepare.mock.calls.map(([input]) => input.feature)).toEqual([DRAFT, DRAFT]);
+      expect(prepare.mock.calls[1]?.[0].effectiveConfig.planner).toMatchObject({
+        model: 'invocation-model',
+      });
+      expect(readConfigDocument(projectDir).document.getIn(['planner', 'model'])).toBe(before);
+      expect(composerLiveStore.get().text).toBe(DRAFT + TYPED_AFTER_SUBMIT);
+      expect(readFileSync(configPath(projectDir), 'utf8')).toContain(
+        '# Keep the operator comment.',
+      );
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it.each(choices)('one key saves %s for the blocked continuation', async (choice, key) => {
+    workspace();
+    const record = { ...AT_REST_RUN, ref: { ...AT_REST_RUN.ref, projectDir } };
+    routerStore.init({ screen: 'workflow', run: record, execution: { kind: 'at-rest' } });
+    const prepareResume = vi.fn<SessionSelectDeps['prepareResume']>(async () => {
+      return scan(loadConfig(projectDir).config);
+    });
+    const deps: SessionSelectDeps = {
+      applying: () => false,
+      loadResumeState: () => ({ kind: 'loaded', state: RESUME_STATE }),
+      prepareResume,
+      hydrateRun: async () => {},
+    };
+    const viewport = { cols: 60, rows: 18 };
+    terminalSizeStore.__testReset({ ...viewport, isSmall: false });
+    const ui = renderFeature(<WorkflowRoute deps={{ sessionSelect: deps }} />, viewport);
+    try {
+      await continueRunInPlace({ record, state: RESUME_STATE, deps });
+      await vi.waitFor(() =>
+        expect(ui.lastFrame()).toContain('The project links workspace packages'),
+      );
+      expect(ui.lastFrame()).toContain('Alt+C use your checkout');
+      expect(ui.lastFrame()).toContain('Alt+W keep the worktree');
+      await flushEffects();
+      ui.stdin.write(key);
+      await vi.waitFor(() => expect(readChoice()).toBe(choice));
+      await vi.waitFor(() => expect(prepareResume).toHaveBeenCalledTimes(2));
+      expect(prepareResume.mock.calls.map(([input]) => input.ref)).toEqual([
+        record.ref,
+        record.ref,
+      ]);
+      expect(routerStore.get()).toMatchObject({
+        run: { ref: record.ref },
+        execution: { kind: 'at-rest' },
+      });
+      expect(preparationStore.get()).toMatchObject({
+        kind: 'failed',
+        report: { status: choice === 'none' ? 'ready' : 'ready-with-warnings' },
+      });
+      expect(composerLiveStore.get().text).toBe('');
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it.each([
+    'render alone',
+    'ordinary typing',
+    'Enter retry',
+    'Escape',
+    'Details open',
+    'completion open',
+    'another overlay',
+    'a superseded attempt',
+  ] as const)('does not save isolation on %s', async (action) => {
+    workspace();
+    const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
+    const save = vi.spyOn(configStore, 'save');
+    const ui = await blockedHome(prepare);
+    try {
+      switch (action) {
+        case 'ordinary typing':
+          ui.stdin.write('c');
+          await vi.waitFor(() => expect(composerLiveStore.get().text).toBe(DRAFT + 'c'));
+          ui.stdin.write('w');
+          await vi.waitFor(() => expect(composerLiveStore.get().text).toBe(DRAFT + 'cw'));
+          break;
+        case 'Enter retry':
+          ui.stdin.write(ENTER);
+          await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
+          break;
+        case 'Escape':
+          ui.stdin.write(ESC);
+          await vi.waitFor(() => expect(preparationStore.get().kind).toBe('idle'));
+          ui.stdin.write(checkoutKey);
+          break;
+        case 'Details open':
+          ui.stdin.write('\u0004');
+          await vi.waitFor(() => expect(overlayStore.get().active).toBe('preparation-details'));
+          ui.stdin.write(checkoutKey);
+          break;
+        case 'completion open':
+          completionStore.setOpen(true);
+          ui.stdin.write(checkoutKey);
+          break;
+        case 'another overlay':
+          overlayStore.open('help');
+          ui.stdin.write(checkoutKey);
+          break;
+        case 'a superseded attempt': {
+          const attempt = preparationStore.submit({
+            origin: 'start',
+            stage: CHECKING,
+            prepare: async () => ({ kind: 'aborted' }),
+            onPrepared: () => {},
+          });
+          ui.stdin.write(checkoutKey);
+          await attempt.promise;
+          break;
+        }
+        case 'render alone':
+          break;
+      }
+      await flushEffects();
+      expect(readChoice()).toBeUndefined();
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      ui.unmount();
+      save.mockRestore();
+    }
+  });
+
+  it.each(['a live run', 'a closed run'] as const)(
+    'does not save isolation on %s',
+    async (status) => {
+      workspace();
+      const ref = { projectDir, sessionId: 'still-on-screen' };
+      const record = { ...AT_REST_RUN, ref };
+      const deps: SessionSelectDeps = {
+        applying: () => false,
+        loadResumeState: () => ({ kind: 'loaded', state: RESUME_STATE }),
+        prepareResume: async () => scan(loadConfig(projectDir).config),
+        hydrateRun: async () => {},
+      };
+      routerStore.init({ screen: 'workflow', run: record, execution: { kind: 'at-rest' } });
+      const save = vi.spyOn(configStore, 'save');
+      const ui = renderFeature(<WorkflowRoute deps={{ sessionSelect: deps }} />);
+      try {
+        await continueRunInPlace({ record, state: RESUME_STATE, deps });
+        await vi.waitFor(() =>
+          expect(ui.lastFrame()).toContain('The project links workspace packages'),
+        );
+        await flushEffects();
+        if (status === 'a live run') {
+          routerStore.updateRun({ run: { ...record, owner: { kind: 'live', pid: process.pid } } });
+        } else {
+          routerStore.updateRun({ run: { ...record, status: { kind: 'closed', as: 'ended' } } });
+        }
+        await flushEffects();
+        ui.stdin.write(checkoutKey);
+        await flushEffects();
+        expect(readChoice()).toBeUndefined();
+        expect(save).not.toHaveBeenCalled();
+      } finally {
+        ui.unmount();
+        save.mockRestore();
+      }
+    },
+  );
+
+  const refreshedStates = [
+    { configured: undefined, location: 'unchanged' },
+    { configured: undefined, location: 'reloaded' },
+    { configured: undefined, location: 'on disk' },
+    ...(['none', 'worktree', 'staged-copy'] as const).flatMap((configured) =>
+      (['reloaded', 'on disk'] as const).map((location) => ({ configured, location })),
+    ),
+  ] as const;
+
+  it.each(
+    choices.flatMap(([pressed, key]) =>
+      refreshedStates.map((state) => ({ ...state, pressed, key })),
+    ),
+  )(
+    'uses the $pressed key with isolation $configured and config $location',
+    async ({ pressed, key, configured, location }) => {
+      workspace();
+      const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
+      const ui = await blockedHome(prepare);
+      const save = vi.spyOn(configStore, 'save');
+      try {
+        if (configured !== undefined) {
+          const { document } = readConfigDocument(projectDir);
+          document.setIn(isolationPath, configured);
+          writeFileSync(configPath(projectDir), document.toString());
+        }
+        if (location !== 'unchanged') appendFileSync(configPath(projectDir), '# Other edit.\n');
+        if (location === 'reloaded') configStore.reloadIfChanged();
+
+        ui.stdin.write(key);
+        if (location === 'on disk' && configured === undefined) {
+          await vi.waitFor(() => expect(ui.lastFrame()).toContain('Config changed on disk.'));
+          expect(readChoice()).toBeUndefined();
+          expect(prepare).toHaveBeenCalledOnce();
+          await flushEffects();
+          ui.stdin.write(key);
+        }
+        await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
+        expect(readChoice()).toBe(configured ?? pressed);
+        expect(prepare.mock.calls[1]?.[0]).toMatchObject({
+          feature: DRAFT,
+          effectiveConfig: {
+            workflow: { isolation: configured ?? pressed },
+            planner: { model: 'invocation-model' },
+          },
+        });
+        expect(save).toHaveBeenCalledTimes(
+          configured !== undefined ? 0 : location === 'on disk' ? 2 : 1,
+        );
+        if (location !== 'unchanged') {
+          expect(readFileSync(configPath(projectDir), 'utf8')).toContain('# Other edit.');
+        }
+        expect(ui.lastFrame()).not.toContain('Alt+C use your checkout');
+        expect(composerLiveStore.get().text).toBe(DRAFT);
+      } finally {
+        ui.unmount();
+        save.mockRestore();
+      }
+    },
+  );
+
+  async function blockedContinuation(
+    state: WorkflowState = RESUME_STATE,
+    viewport = { cols: 100, rows: 25 },
+  ) {
+    workspace();
+    const record = { ...AT_REST_RUN, ref: { ...AT_REST_RUN.ref, projectDir } };
+    routerStore.init({ screen: 'workflow', run: record, execution: { kind: 'at-rest' } });
+    hydrateFromState(state, false);
+    terminalSizeStore.__testReset({ ...viewport, isSmall: false });
+    const prepareResume = vi.fn<SessionSelectDeps['prepareResume']>(async () =>
+      scan(loadConfig(projectDir).config),
+    );
+    const deps: SessionSelectDeps = {
+      applying: () => false,
+      loadResumeState: () => ({ kind: 'loaded', state }),
+      prepareResume,
+      hydrateRun: async () => {},
+    };
+    const ui = renderFeature(
+      <WorkflowRoute
+        deps={{
+          sessionSelect: deps,
+          runWorkflow: () => Promise.withResolvers<never>().promise,
+        }}
+      />,
+      viewport,
+    );
+    await flushEffects();
+    const before = frameRows(ui);
+    await continueRunInPlace({ record, state, deps });
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain('Alt+C use your checkout'));
+    await flushEffects();
+    return { ui, record, deps, prepareResume, before };
+  }
+
+  const runTransitions = [
+    'eligible',
+    'live owner',
+    'stale owner',
+    'running status',
+    'local execution',
+    'closure',
+    'dismissal',
+    'another selection',
+  ] as const;
+
+  it.each(
+    choices.flatMap(([choice, key]) =>
+      runTransitions.map((runState) => ({ choice, key, runState })),
+    ),
+  )(
+    'offers and dispatches $choice only for an eligible continuation ($runState)',
+    async ({ choice, key, runState }) => {
+      const { ui, record, deps, prepareResume } = await blockedContinuation();
+      const save = vi.spyOn(configStore, 'save');
+      try {
+        switch (runState) {
+          case 'eligible':
+            break;
+          case 'live owner':
+          case 'stale owner':
+            routerStore.updateRun({
+              run: {
+                ...record,
+                owner: { kind: runState === 'live owner' ? 'live' : 'stale', pid: -1 },
+              },
+            });
+            break;
+          case 'running status':
+            routerStore.updateRun({ run: { ...record, status: { kind: 'running' } } });
+            break;
+          case 'local execution':
+            routerStore.updateRun({
+              run: record,
+              execution: {
+                kind: 'local',
+                prepared: makePreparedExecution({
+                  ...record.ref,
+                  feature: RESUME_STATE.feature,
+                  config: makeConfig(),
+                }),
+              },
+            });
+            break;
+          case 'closure':
+            routerStore.updateRun({ run: { ...record, status: { kind: 'closed', as: 'ended' } } });
+            break;
+          case 'dismissal':
+            ui.stdin.write(ESC);
+            break;
+          case 'another selection':
+            await showRunAtRest(
+              { ...record, ref: { ...record.ref, sessionId: 'another-saved-run' } },
+              deps,
+            );
+            break;
+        }
+        await flushEffects();
+        const labels = ['Alt+C use your checkout', 'Alt+W keep the worktree'];
+        const shownBeforeInput = labels.map((label) => ui.lastFrame()?.includes(label) ?? false);
+        ui.stdin.write(key);
+        if (runState === 'eligible') {
+          await vi.waitFor(() => expect(prepareResume).toHaveBeenCalledTimes(2));
+          expect(readChoice()).toBe(choice);
+          expect(save).toHaveBeenCalledOnce();
+          expect(shownBeforeInput).toEqual([true, true]);
+        } else {
+          await flushEffects();
+          expect(readChoice()).toBeUndefined();
+          expect(save).not.toHaveBeenCalled();
+          expect(prepareResume).toHaveBeenCalledOnce();
+          expect(shownBeforeInput).toEqual([false, false]);
+        }
+      } finally {
+        ui.unmount();
+        save.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    { cols: 60, count: 0, repairQueue: '', ordinaryQueue: '' },
+    { cols: 60, count: 1, repairQueue: '', ordinaryQueue: '1 queued for PLAN' },
+    { cols: 60, count: 12, repairQueue: '', ordinaryQueue: '12 queued for PLAN' },
+    { cols: 66, count: 1, repairQueue: '1 queued', ordinaryQueue: '1 queued for PLAN' },
+    { cols: 90, count: 12, repairQueue: '12 queued for PLAN', ordinaryQueue: '12 queued for PLAN' },
+  ])(
+    'fits both choices and the queue at $cols columns with $count messages',
+    async ({ cols, count, repairQueue, ordinaryQueue }) => {
+      const state = {
+        ...createInitialState(RESUME_STATE.feature, new Date('2026-08-04T00:00:00Z')),
+        phase: 'planning' as const,
+      };
+      const queuedState = {
+        ...state,
+        messageQueue: Array.from({ length: count }, (_, index) => ({
+          id: String(index),
+          text: 'Follow up',
+          displayText: 'Follow up',
+          queuedAt: state.startedAt,
+          phase: 'planning' as const,
+          deliveredViaNative: false,
+          nativeDeliveryState: 'pending' as const,
+          images: [],
+          attachedInputs: [],
+        })),
+      };
+      const { ui, before } = await blockedContinuation(queuedState, { cols, rows: 25 });
+      try {
+        const repair = frameRows(ui).find((row) => row.includes('Alt+C use your checkout'));
+        const ordinary = before.find((row) => row.includes('queued'));
+        expect(repair).toContain('Alt+C use your checkout · Alt+W keep the worktree');
+        expect(repair?.match(/\d+ queued(?: for PLAN)?/u)?.[0] ?? '').toBe(repairQueue);
+        expect(ordinary?.match(/\d+ queued(?: for PLAN)?/u)?.[0] ?? '').toBe(ordinaryQueue);
+        expect(before.join('\n')).not.toMatch(/Alt\+[CW]/u);
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+
+  it('keeps recovery available after a concurrent disk edit', async () => {
+    workspace();
+    const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
+    const ui = await blockedHome(prepare);
+    try {
+      appendFileSync(configPath(projectDir), '# Concurrent edit.\n');
+      ui.stdin.write(checkoutKey);
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('Config changed on disk.'));
+      expect(readChoice()).toBeUndefined();
+      expect(prepare).toHaveBeenCalledOnce();
+      expect(readFileSync(configPath(projectDir), 'utf8')).toContain('# Concurrent edit.');
+      expect(ui.lastFrame()).toContain('Alt+C use your checkout');
+      ui.stdin.write(checkoutKey);
+      await vi.waitFor(() => expect(readChoice()).toBe('none'));
+      expect(readFileSync(configPath(projectDir), 'utf8')).toContain('# Concurrent edit.');
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('a saved isolation choice still reports the remaining blocker', async () => {
+    workspace();
+    const prepare = vi.fn(async (input: PrepareExecutionInput) =>
+      scan(input.effectiveConfig, true),
+    );
+    const ui = await blockedHome(prepare);
+    try {
+      ui.stdin.write(checkoutKey);
+      await vi.waitFor(() => expect(readChoice()).toBe('none'));
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('Make the first commit.'));
+      expect(ui.lastFrame()).not.toContain('Alt+C use your checkout');
+      expect(prepare).toHaveBeenCalledTimes(2);
+      expect(routerStore.get().screen).toBe('home');
+      expect(composerLiveStore.get().text).toBe(DRAFT);
+    } finally {
+      ui.unmount();
+    }
   });
 });

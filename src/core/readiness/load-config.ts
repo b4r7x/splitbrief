@@ -1,7 +1,11 @@
 import { toErrorMessage } from '../../utils/format/errors.js';
 import { getIsolationStrategy } from '../config/accessors/values.js';
 import { configErrorDiagnosticState } from '../config/errors.js';
-import { readConfigDocument, type ConfigDocumentSnapshot } from '../config/load/document.js';
+import {
+  hasConfiguredIsolation,
+  readConfigDocument,
+  type ConfigDocumentSnapshot,
+} from '../config/load/document.js';
 import { loadConfig } from '../config/load/io.js';
 import { resolveEffectiveConfig } from '../config/runtime/effective-config.js';
 import { workflowOptsToCLIOverrides } from '../config/runtime/overrides/from-options.js';
@@ -76,5 +80,5 @@ function configuredIsolation(
   config: Config,
   document: ConfigDocumentSnapshot['document'],
 ): IsolationStrategy | undefined {
-  return document.hasIn(['workflow', 'isolation']) ? getIsolationStrategy(config) : undefined;
+  return hasConfiguredIsolation(document) ? getIsolationStrategy(config) : undefined;
 }

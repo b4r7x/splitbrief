@@ -1,6 +1,9 @@
+import { isIsolationRepairBlocker } from '../core/readiness/checks/isolation.js';
+import type { IsolationStrategy } from '../core/schemas/enums.js';
 import type { NoticeMessage } from './notice.js';
 import { readinessCheckRemediation } from '../core/readiness/json.js';
-import type { ReadinessReport, ReadinessCheck } from '../core/readiness/types.js';
+import { flattenReadinessChecks } from '../core/readiness/status.js';
+import type { ReadinessCheck } from '../core/readiness/types.js';
 import { sessionPreparationError } from '../core/sessions/errors.js';
 import { SOFT_SEP } from '../core/separators.js';
 import { glyph } from '../lib/glyphs.js';
@@ -9,12 +12,14 @@ import { sanitizeTerminalDiagnosticText } from '../utils/display-text/diagnostic
 import { sanitizeTerminalDisplayText } from '../utils/display-text/sanitize.js';
 import { getTerminalCellWidth } from '../utils/display-text/width.js';
 
-function checksOf(report: ReadinessReport | undefined, severity: ReadinessCheck['severity']) {
-  if (!report) return [];
-  return report.sections
-    .flatMap((section) => section.checks)
-    .filter((check) => check.severity === severity);
-}
+export const ISOLATION_REPAIR_CHOICES = [
+  { key: 'c', value: 'none', label: 'Alt+C use your checkout' },
+  { key: 'w', value: 'worktree', label: 'Alt+W keep the worktree' },
+] as const satisfies readonly { key: string; value: IsolationStrategy; label: string }[];
+
+export const ISOLATION_REPAIR_HINT = ISOLATION_REPAIR_CHOICES.map((choice) => choice.label).join(
+  SOFT_SEP,
+);
 
 export interface PreparationProblem {
   failed: boolean;
@@ -23,6 +28,7 @@ export interface PreparationProblem {
   reason?: string | undefined;
   diagnostic?: string | undefined;
   settings: boolean;
+  isolationRepair: boolean;
   blockers: readonly ReadinessCheck[];
   warnings: readonly ReadinessCheck[];
   details: readonly string[];
@@ -35,15 +41,19 @@ export interface PreparationProblem {
  */
 export function panelModel(state: PreparationViewState): PreparationProblem | null {
   if (state.kind !== 'blocked' && state.kind !== 'failed') return null;
-  const blockers = checksOf(state.report, 'blocker');
-  const warnings = checksOf(state.report, 'warning');
-  const settings = blockers.some((check) => check.nextAction === 'fix-config');
+  const checks = state.report ? flattenReadinessChecks(state.report.sections) : [];
+  const blockers = checks.filter((check) => check.severity === 'blocker');
+  const warnings = checks.filter((check) => check.severity === 'warning');
+  const settings = blockers.some(
+    (check) => check.nextAction === 'fix-config' && !isIsolationRepairBlocker(check),
+  );
   if (state.kind === 'failed') {
     const failure = state.error;
     const session = sessionPreparationError.isIo(failure) ? failure.data : undefined;
     const cause = sanitizeTerminalDiagnosticText(session?.title ?? failure.message).trim();
     return {
       failed: true,
+      isolationRepair: false,
       settings,
       cause: cause || 'Tool preparation failed.',
       reason: session?.reason,
@@ -61,9 +71,11 @@ export function panelModel(state: PreparationViewState): PreparationProblem | nu
       details: [],
     };
   }
+  const isolationRepair = checks.some(isIsolationRepairBlocker);
   const [lead, ...rest] = blockers;
   return {
     failed: false,
+    isolationRepair,
     settings,
     cause:
       lead === undefined
@@ -96,6 +108,7 @@ export function preparationHint(
 ): string {
   return fitHint(
     [
+      ...(model.isolationRepair ? [ISOLATION_REPAIR_HINT] : []),
       input === 'composer' ? '⏎ try again' : 'r retry',
       'ctrl+d details',
       ...(model.settings ? [input === 'composer' ? '/settings' : 's settings'] : []),

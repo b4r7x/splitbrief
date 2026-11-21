@@ -1,3 +1,8 @@
+import {
+  panelModel,
+  preparationHint,
+  preparationNotice,
+} from '../../components/preparation-problem.js';
 import { Text } from 'ink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
@@ -102,6 +107,64 @@ function renderPanel(
 describe('StartPreparationPanel', () => {
   beforeEach(() => resetAllStores());
   afterEach(() => resetAllStores());
+
+  const isolationBlocker: ReadinessCheck = {
+    id: 'isolation.workspace-links',
+    severity: 'blocker',
+    summary: 'The project links workspace packages through node_modules. Run in your checkout.',
+    fix: 'Set `workflow.isolation: none` or `workflow.isolation: worktree`.',
+    nextAction: 'fix-config',
+  };
+  const otherBlocker: ReadinessCheck = {
+    ...check('config.other', 'blocker'),
+    nextAction: 'fix-config',
+  };
+
+  it.each([
+    ['one isolation blocker', [isolationBlocker], true, false],
+    [
+      'several isolation blockers',
+      [isolationBlocker, { ...isolationBlocker, id: 'isolation.build-cache' }],
+      true,
+      false,
+    ],
+    ['a different blocker first', [otherBlocker, isolationBlocker], true, false],
+    ['another config blocker alone', [otherBlocker], false, false],
+    ['a failed preparation with a report', [isolationBlocker], false, true],
+  ] as const)(
+    'shows exactly the isolation choices warranted by %s',
+    async (_case, checks, offer, failed) => {
+      const readiness = report([...checks]);
+      const state = failed
+        ? {
+            kind: 'failed' as const,
+            report: readiness,
+            error: new Error('Could not allocate a run.'),
+          }
+        : { kind: 'blocked' as const, report: readiness };
+      const problem = panelModel(state);
+      if (problem === null) throw new Error('Expected a preparation problem');
+      expect(preparationNotice(problem).message).toContain(
+        state.kind === 'failed' ? state.error.message : checks[0].summary,
+      );
+      for (const width of [50, 100]) {
+        const hint = preparationHint(problem, width, 'composer');
+        expect(hint.match(/Alt\+C use your checkout/gu) ?? []).toHaveLength(offer ? 1 : 0);
+        expect(hint.match(/Alt\+W keep the worktree/gu) ?? []).toHaveLength(offer ? 1 : 0);
+      }
+      const ui = renderPanel({ state }, { cols: 60, rows: 18 });
+      try {
+        await flushEffects();
+        if (checks.some((check) => check === isolationBlocker)) {
+          expect(ui.lastFrame()).toContain('`workflow.isolation: worktree`');
+        } else {
+          expect(ui.lastFrame()).toContain(otherBlocker.fix);
+        }
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
 
   it('shows the file diagnostic in the open details panel and closes on Escape', async () => {
     const onBack = vi.fn();

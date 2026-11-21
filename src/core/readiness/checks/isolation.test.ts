@@ -2,6 +2,9 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { panelModel, preparationHint } from '../../../components/preparation-problem.js';
+import { countReadinessChecks } from '../status.js';
+import type { ReadinessCheck } from '../types.js';
 import { buildIsolationChecks } from './isolation.js';
 
 describe('buildIsolationChecks', () => {
@@ -20,6 +23,104 @@ describe('buildIsolationChecks', () => {
     mkdirSync(join(full, '..'), { recursive: true });
     writeFileSync(full, content);
   }
+
+  function repairHint(checks: ReadinessCheck[]): string {
+    const problem = panelModel({
+      kind: 'blocked',
+      report: {
+        generatedAt: '2026-11-20T00:00:00Z',
+        projectDir,
+        status: 'blocked',
+        counts: countReadinessChecks(checks),
+        nextAction: { kind: 'fix-config', label: 'Fix config', reason: 'Improve isolation.' },
+        sections: [{ id: 'repo', title: 'Repository', checks }],
+        metadata: {},
+      },
+    });
+    if (problem === null) throw new Error('Expected a preparation problem');
+    return preparationHint(problem, 100, 'composer');
+  }
+
+  it.each([
+    [
+      'array workspaces',
+      'isolation.workspace-links',
+      {
+        'package.json': '{"workspaces":["packages/*"]}',
+      },
+    ],
+    [
+      'object workspaces',
+      'isolation.workspace-links',
+      {
+        'package.json': '{"workspaces":{"packages":["packages/*"]}}',
+      },
+    ],
+    [
+      'pnpm packages',
+      'isolation.workspace-links',
+      {
+        'pnpm-workspace.yaml': 'packages: [packages/*]',
+      },
+    ],
+    [
+      'Python __editable__',
+      'isolation.python-editable',
+      {
+        '.venv/pyvenv.cfg': '',
+        '.venv/lib/python3.12/site-packages/__editable__.app.pth': '/project',
+      },
+    ],
+    [
+      'Python .egg-link',
+      'isolation.python-editable',
+      {
+        '.venv/pyvenv.cfg': '',
+        '.venv/lib/python3.12/site-packages/app.egg-link': '/project',
+      },
+    ],
+    ['go.work', 'isolation.build-cache', { 'go.work': 'go 1.22' }],
+    [
+      'Cargo workspace with target',
+      'isolation.build-cache',
+      {
+        'Cargo.toml': '[workspace]\nmembers = ["crates/*"]',
+        'target/example': '',
+      },
+    ],
+  ] as const)('offers an explicit isolation repair for %s', (_stack, id, files) => {
+    for (const [path, bytes] of Object.entries(files)) write(path, bytes);
+    const checks = buildIsolationChecks(projectDir, undefined);
+    expect(checks).toEqual([
+      expect.objectContaining({
+        id,
+        severity: 'blocker',
+        summary: expect.stringContaining('Run in your checkout.'),
+        fix: expect.stringContaining('workflow.isolation: worktree'),
+      }),
+    ]);
+    expect(repairHint(checks)).toContain('Alt+C use your checkout');
+    expect(repairHint(checks)).toContain('Alt+W keep the worktree');
+  });
+
+  it.each([
+    ['none', 'none', false],
+    ['worktree', 'worktree', true],
+    ['staged-copy', 'staged-copy', true],
+    ['an ordinary project', undefined, false],
+  ] as const)('offers no repair for %s', (_case, isolation, warns) => {
+    write(
+      'package.json',
+      isolation === undefined ? '{"name":"app"}' : '{"workspaces":["packages/*"]}',
+    );
+    const checks = buildIsolationChecks(projectDir, isolation);
+    expect(checks).toEqual(
+      warns
+        ? [expect.objectContaining({ id: 'isolation.workspace-links', severity: 'warning' })]
+        : [],
+    );
+    expect(repairHint(checks)).not.toMatch(/Alt\+[CW]/u);
+  });
 
   it('warns for a monorepo fixture with workspace links', () => {
     write('package.json', JSON.stringify({ name: 'mono', workspaces: ['packages/*'] }));

@@ -1,3 +1,4 @@
+import { panelModel, preparationHint } from '../../components/preparation-problem.js';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { chmodSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -554,8 +555,12 @@ describe('collectReadiness git posture', () => {
     });
   });
 
-  it('reports a failed isolation check when pnpm workspace YAML is invalid', async () => {
-    writeFileSync(join(tempDir, 'pnpm-workspace.yaml'), 'packages: [\n');
+  it.each([
+    ['invalid pnpm workspace YAML', false, 'line 2'],
+    ['an unreadable pnpm workspace', true, 'illegal operation on a directory'],
+  ] as const)('offers no repair for %s', async (_case, unreadable, diagnostic) => {
+    if (unreadable) mkdirSync(join(tempDir, 'pnpm-workspace.yaml'));
+    else writeFileSync(join(tempDir, 'pnpm-workspace.yaml'), 'packages: [\n');
 
     const { report } = await collectReadiness({
       seatImageFact: NO_IMAGE_FACT,
@@ -565,21 +570,10 @@ describe('collectReadiness git posture', () => {
     const repo = report.sections.find((section) => section.id === 'repo');
     const failure = repo?.checks.find((check) => check.id === 'isolation.check-failed');
     expect(failure).toMatchObject({ severity: 'warning' });
-    expect(failure?.details?.join('\n')).toContain('line 2');
-  });
-
-  it('reports a failed isolation check when the pnpm workspace file cannot be read', async () => {
-    mkdirSync(join(tempDir, 'pnpm-workspace.yaml'));
-
-    const { report } = await collectReadiness({
-      seatImageFact: NO_IMAGE_FACT,
-      projectDir: tempDir,
-    });
-
-    const repo = report.sections.find((section) => section.id === 'repo');
-    const failure = repo?.checks.find((check) => check.id === 'isolation.check-failed');
-    expect(failure).toMatchObject({ severity: 'warning' });
-    expect(failure?.details?.join('\n')).toContain('illegal operation on a directory');
+    expect(failure?.details?.join('\n')).toContain(diagnostic);
+    const problem = panelModel({ kind: 'blocked', report });
+    if (problem === null) throw new Error('Expected a preparation problem');
+    expect(preparationHint(problem, 100, 'composer')).not.toMatch(/Alt\+[CW]/u);
   });
 
   it('warns when the repository is on a detached HEAD', async () => {

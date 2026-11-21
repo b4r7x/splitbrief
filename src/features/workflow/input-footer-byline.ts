@@ -1,4 +1,9 @@
 import { MARK_SLOT_CELLS } from '../../components/row-leading.js';
+import {
+  ISOLATION_REPAIR_HINT,
+  preparationHint,
+  type PreparationProblem,
+} from '../../components/preparation-problem.js';
 import { SOFT_SEP } from '../../core/separators.js';
 import { glyph } from '../../lib/glyphs.js';
 import { sanitizeTerminalDisplayText } from '../../utils/display-text/sanitize.js';
@@ -160,11 +165,32 @@ export function fitInputFooterByline(
     hintText: string | null;
     /** The byline of a run at rest, when no stop leads the row. */
     recordByline: readonly ConversationRowSegment[] | undefined;
+    preparation?: PreparationProblem | null;
     queued: Readonly<{ byline: string; shortByline: string }> | null;
     worktreeName: string | undefined;
   }>,
 ): readonly ConversationRowSegment[] {
-  const { recordByline, queued } = input;
+  const { preparation, queued } = input;
+  const repair = preparation?.isolationRepair === true;
+  const hintWidth = getChromeContentWidth(input.cols) - MARK_SLOT_CELLS;
+  const repairQueue =
+    repair && queued !== null
+      ? [queued.byline, queued.shortByline].find(
+          (text) => bylineCells(ISOLATION_REPAIR_HINT + SOFT_SEP + text) <= hintWidth,
+        )
+      : undefined;
+  const recordByline = preparation
+    ? ([
+        {
+          text: preparationHint(
+            preparation,
+            hintWidth - (repairQueue === undefined ? 0 : bylineCells(SOFT_SEP + repairQueue)),
+            'composer',
+          ),
+          tone: 'textDim',
+        },
+      ] satisfies ConversationRowSegment[])
+    : input.recordByline;
   const atRest = recordByline !== undefined;
   const lead = atRest
     ? ([
@@ -176,7 +202,7 @@ export function fitInputFooterByline(
     // Raw width in; the builder owns the framed text measure.
     cols: Math.max(1, input.cols),
     lead:
-      atRest && queued !== null
+      atRest && queued !== null && !repair
         ? segmentsForRowText(
             lead,
             truncateTerminalDisplayText(
@@ -188,11 +214,12 @@ export function fitInputFooterByline(
         : lead,
     leadClock: atRest ? undefined : input.leadClock,
     hintText: atRest ? null : input.hintText,
-    queuedText: queued?.byline ?? null,
+    queuedText: (repair ? repairQueue : queued?.byline) ?? null,
     worktreeLabel:
       !atRest && input.worktreeName ? sanitizeTerminalDisplayText(input.worktreeName) : null,
   };
   const byline = buildInputFooterByline(bylineInput);
-  if (queued === null || byline.some((part) => part.text === queued.byline)) return byline;
+  if (repair || queued === null || byline.some((part) => part.text === queued.byline))
+    return byline;
   return buildInputFooterByline({ ...bylineInput, queuedText: queued.shortByline });
 }

@@ -16,7 +16,11 @@ import { inputHeightStore } from '../../stores/ui/input-height.js';
 import { detectionStore } from '../../stores/discovery/detection.js';
 import { overlayStore, selectHasOverlay } from '../../stores/ui/overlay.js';
 import { routerStore } from '../../stores/navigation/router.js';
-import { preparationStore, selectCheckingStage } from '../../stores/navigation/preparation.js';
+import {
+  preparationStore,
+  preparationView,
+  selectCheckingStage,
+} from '../../stores/navigation/preparation.js';
 import { sessionsStore } from '../../stores/project/sessions.js';
 import { configStore } from '../../stores/project/config.js';
 import { composerLiveStore } from '../../stores/ui/composer-live.js';
@@ -59,6 +63,14 @@ export interface HomeScreenDeps {
   prepareExecution: typeof prepareExecution;
   sessionSelect: SessionSelectDeps;
 }
+
+export const commandStartRecovery = new Map<
+  number,
+  {
+    retry: () => Promise<void>;
+    cancel: () => void;
+  }
+>();
 
 interface HomeScreenProps {
   commands: RuntimeCommandDef[];
@@ -123,11 +135,15 @@ export function HomeScreen({
     },
   });
   const [sessionsFocused, setSessionsFocused] = useState(false);
-  const preparationState = startPreparation.state;
+  const currentAttempt = preparationStore.use((state) => state);
+  const command =
+    currentAttempt.kind === 'idle' ? undefined : commandStartRecovery.get(currentAttempt.attempt);
+  const preparationState =
+    command === undefined ? startPreparation.state : preparationView(currentAttempt);
   const isPreparing = preparationState.kind === 'preparing';
   // The word is the submitted request's, not this screen's — a check launched by the CLI before
   // the mount is the same wait, and Home is the screen it lands on.
-  const checkingStage = preparationStore.use(selectCheckingStage);
+  const checkingStage = selectCheckingStage(currentAttempt);
   const problem = panelModel(preparationState);
   const showPreparationPanel = approvalPending;
   const {
@@ -189,7 +205,8 @@ export function HomeScreen({
   usePreparationKeys({
     active: !sessionsActive && !approvalPending && (isPreparing || problem !== null),
     problem,
-    onCancel: () => startPreparation.cancel(closeApprovalPrompt),
+    retryIsolation: command?.retry ?? startPreparation.retry,
+    onCancel: command?.cancel ?? (() => startPreparation.cancel(closeApprovalPrompt)),
   });
 
   const { homeHint, homeNotice, standingNotice } = deriveHomeComposerHint({
@@ -281,6 +298,7 @@ export function HomeScreen({
                 disabled={interactionBlocked || sessionsActive}
                 submitKeepsDraft
                 onSubmit={onStartWorkflow}
+                onEmptySubmit={command && (() => observePreparationCleanup(command.retry()))}
                 onRuntimeCommand={onRuntimeCommand}
                 commands={commands}
                 mode="normal"

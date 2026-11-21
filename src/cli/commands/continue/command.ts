@@ -144,7 +144,7 @@ export async function continueCommand(
     sessionId,
     state: resumed.state,
     opts,
-    config: resumed.config,
+    seatSwitch: resumed.seatSwitch,
     deps,
   });
 }

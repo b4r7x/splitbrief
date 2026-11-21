@@ -16,6 +16,15 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { continueCommand } from './command.js';
 import { applyPendingRecoveryAction } from './actions.js';
 import type { ContinueDeps } from './command.js';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
+import {
+  readActiveRunner,
+  updateActiveRunner,
+} from '../../../core/config/accessors/active-runner.js';
+import { readConfigDocument } from '../../../core/config/load/document.js';
+import { buildIsolationChecks } from '../../../core/readiness/checks/isolation.js';
+import { workflowOptsToCLIOverrides } from '../../../core/config/runtime/overrides/from-options.js';
+import type { PreparationOutcome } from '../../../engine/runners/prepare-execution/prepared.js';
 import { writeConfig } from '../../../core/config/load/io.js';
 import { routerStore } from '../../../stores/navigation/router.js';
 import { skillsStore } from '../../../stores/project/skills.js';
@@ -55,6 +64,8 @@ import { testCliSeats } from '#testing/helpers/runner-gate.js';
 import type { AppProps } from '../../../app/root.js';
 import { atRestResumePolicy } from '../../../features/workflow/resume/policy.js';
 import { configStore } from '../../../stores/project/config.js';
+import { saveSetting } from '../../../features/settings/save-setting.js';
+import { SETTINGS_DEFS } from '../../../core/settings/catalog.js';
 import { continueRunInPlace } from '../../../stores/navigation/session-select.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
 import { preparedHeadlessExecution } from '#testing/helpers/headless-project.js';
@@ -599,6 +610,222 @@ describe('continueCommand', () => {
     expect(readFileSync(statePath, 'utf8')).toBe(before);
     expect(renderRuns).toHaveLength(0);
     expect(headlessRuns).toHaveLength(0);
+  });
+
+  it.each([
+    { action: 'plain', stage: 'after isolation', edit: 'REVIEW' },
+    { action: 'plain', stage: 'after Settings', edit: 'REVIEW' },
+    { action: 'retry', stage: 'after isolation', edit: 'REVIEW' },
+    { action: 'retry', stage: 'after Settings', edit: 'REVIEW' },
+    { action: 'switch-seat', stage: 'after isolation', edit: 'REVIEW' },
+    { action: 'switch-seat', stage: 'after Settings', edit: 'REVIEW' },
+    { action: 'switch-seat', stage: 'after isolation', edit: 'BUILD' },
+    { action: 'switch-seat', stage: 'after Settings', edit: 'BUILD' },
+    { action: 'switch-seat', stage: 'after isolation', edit: 'BUILD with --implementer codex' },
+    { action: 'switch-seat', stage: 'after Settings', edit: 'BUILD with --implementer codex' },
+  ] as const)('uses fresh runner settings for $action $stage (edits $edit)', async (test) => {
+    const { action, stage, edit } = test;
+    const projectDir = makeTmpProject();
+    const ref = { projectDir, sessionId: 'workspace-runner-retry' };
+    const feature = 'Keep the same saved request';
+    const switching = action === 'switch-seat';
+    const fixRunner = stage === 'after Settings';
+    const tuneBuild = edit !== 'REVIEW';
+    const displaced = edit === 'BUILD with --implementer codex';
+    const model = 'claude-sonnet-4-6';
+    const budget = 8192;
+    const invocationBudget = displaced && fixRunner ? 16384 : undefined;
+    const profile = tuneBuild ? 'default' : 'small';
+    const switchSpec = tuneBuild
+      ? `switch-seat:claude-code:${model}@high`
+      : 'switch-seat:claude-code';
+    writeConfig(
+      projectDir,
+      makeConfig({
+        planner: { kind: 'cli', tool: 'claude-code' },
+        reviewer: { kind: 'cli', tool: 'claude-code', model: 'old-review' },
+        implementer: { kind: 'cli', tool: 'codex' },
+        ...(!tuneBuild && {
+          implementerProfiles: {
+            default: 'primary',
+            profiles: {
+              primary: { kind: 'cli', tool: 'codex' },
+              small: { kind: 'cli', tool: 'opencode' },
+            },
+          },
+        }),
+      }),
+    );
+    writeFileSync(join(projectDir, 'package.json'), '{"workspaces":["packages/*"]}');
+    const state: WorkflowState = {
+      ...createInitialState(feature),
+      ...RUN_CREW,
+      phase: 'implementing',
+      tasks: [makeTask({ id: 'T001' })],
+      ...(action !== 'plain' && {
+        pendingRecovery: makeRecoveryIssue(
+          switching
+            ? {
+                reason: 'runner-usage-limit',
+                seat: 'build',
+                selectedImplementerProfile: profile,
+                availableActions: ['retry-same-worker', 'switch-seat', 'end-run'],
+                recommendedAction: 'switch-seat',
+                switchSeat: { seat: 'build', candidates: [{ tool: 'claude-code' }] },
+              }
+            : { selectedImplementerProfile: 'primary' },
+        ),
+      }),
+    };
+    saveState(ref, state);
+
+    const opts = {
+      plannerModel: 'invocation-plan',
+      allowHooks: true,
+      allowRepoRunners: true,
+      ...(displaced && { implementer: 'codex' as const, implementerArgs: ['--codex-only'] }),
+      ...(invocationBudget !== undefined && { implementerContextLength: invocationBudget }),
+    };
+    const configFile = join(projectDir, SPLITBRIEF_DIR, CONFIG_FILE);
+    const saveBudget = async () => {
+      const def = SETTINGS_DEFS.find(({ id }) => id === 'implementer.contextLength');
+      if (def === undefined) throw new Error('Expected the Prompt budget setting.');
+      expect(await saveSetting(def, () => ({ value: budget }))).toMatchObject({ kind: 'saved' });
+      expect(readConfigDocument(projectDir).document.getIn(['implementer', 'context_length'])).toBe(
+        budget,
+      );
+    };
+    const prepare = vi.fn(async (input: PrepareExecutionInput): Promise<PreparationOutcome> => {
+      const config = input.effectiveConfig;
+      const checks = buildIsolationChecks(projectDir, config.workflow.isolation);
+      if (checks.some((check) => check.severity === 'blocker')) {
+        return {
+          kind: 'blocked',
+          report: {
+            ...readyReport(projectDir),
+            status: 'blocked',
+            counts: { ok: 0, info: 0, warning: 0, blocker: 1 },
+            sections: [{ id: 'repo', title: 'Repository', checks }],
+          },
+        };
+      }
+      const reviewer = readActiveRunner({ config, role: 'reviewer' });
+      if (fixRunner && (reviewer.kind !== 'cli' || reviewer.model !== 'corrected-review')) {
+        return {
+          kind: 'blocked',
+          report: {
+            ...readyReport(projectDir),
+            status: 'blocked',
+            counts: { ok: 0, info: 0, warning: 0, blocker: 1 },
+            sections: [
+              {
+                id: 'runners',
+                title: 'Runners',
+                checks: [
+                  {
+                    id: 'runners.preparation.reviewer',
+                    severity: 'blocker',
+                    summary: 'Choose the corrected REVIEW model.',
+                  },
+                ],
+              },
+            ],
+          },
+        };
+      }
+      return { kind: 'failed', error: new Error('Reached the runner boundary.') };
+    });
+
+    await continueCommand(
+      ref.sessionId,
+      {
+        ...opts,
+        projectDir,
+        ...(action !== 'plain' && {
+          action: parseContinueActionOption(switching ? switchSpec : 'retry'),
+        }),
+      },
+      createDeps({
+        prepareExecution: prepare,
+        initStores: async (dir, options) =>
+          configStore.load(dir, workflowOptsToCLIOverrides(options ?? {})),
+        renderApp: async (app) => {
+          const ui = renderFeature(app, { cols: 90, rows: 25 });
+          try {
+            await vi.waitFor(() => expect(ui.lastFrame()).toContain('Alt+C use your checkout'));
+            await flushEffects();
+            const { document } = readConfigDocument(projectDir);
+            document.setIn(['reviewer', 'model'], 'updated-review');
+            if (displaced) document.setIn(['implementer', 'idle_warn_ms'], 60_000);
+            if (switching && !tuneBuild) {
+              // A later file edit must not erase the recovery-selected profile for this invocation.
+              document.setIn(['implementer_profiles', 'profiles', 'small', 'tool'], 'opencode');
+            }
+            writeFileSync(configFile, document.toString());
+            configStore.reloadIfChanged();
+            if (tuneBuild && !fixRunner) await saveBudget();
+            ui.stdin.write('\u001bc');
+            await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
+            if (fixRunner) {
+              await vi.waitFor(() =>
+                expect(ui.lastFrame()).toContain('Choose the corrected REVIEW model.'),
+              );
+              const { config } = configStore.get();
+              if (config === null) throw new Error('Expected the current Settings config.');
+              const updated = updateActiveRunner({
+                config,
+                role: 'reviewer',
+                updater: (runner) => {
+                  if (runner.kind !== 'cli') throw new Error('Expected the CLI reviewer.');
+                  return { ...runner, model: 'corrected-review' };
+                },
+              });
+              expect(await configStore.save(updated)).toMatchObject({ kind: 'saved' });
+              if (tuneBuild) await saveBudget();
+              ui.stdin.write('\r');
+              await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(3));
+            }
+          } finally {
+            ui.unmount();
+          }
+        },
+      }),
+    );
+
+    const call = prepare.mock.calls[fixRunner ? 2 : 1]?.[0];
+    expect(call).toMatchObject({
+      feature,
+      existingSession: ref,
+      resumeState: { feature },
+      effectiveConfig: {
+        planner: { model: 'invocation-plan' },
+        reviewer: { model: fixRunner ? 'corrected-review' : 'updated-review' },
+        implementer: tuneBuild
+          ? {
+              tool: 'claude-code',
+              model,
+              effort: 'high',
+              contextLength: invocationBudget ?? budget,
+              ...(displaced && { idleWarnMs: 60_000 }),
+            }
+          : { tool: 'codex' },
+        ...(!tuneBuild && {
+          implementerProfiles: {
+            profiles: {
+              primary: { tool: 'codex' },
+              small: { tool: switching ? 'claude-code' : 'opencode' },
+            },
+          },
+        }),
+        workflow: { isolation: 'none' },
+      },
+      policy: { allowRepoRunners: true, allowHooks: true },
+    });
+    if (displaced) expect(call?.effectiveConfig.implementer).not.toHaveProperty('args');
+    expect(call?.resumeState?.pendingRecovery).toBeUndefined();
+    expect(call?.resumeState?.retryProfile).toEqual(
+      action === 'plain' ? undefined : { profile: switching ? profile : 'primary', taskId: 'T001' },
+    );
   });
 
   it('applies skip/retry/switch-seat headlessly', async () => {

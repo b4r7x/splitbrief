@@ -1,5 +1,12 @@
+import { join } from 'node:path';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
+import { readConfigDocument } from '../../../core/config/load/document.js';
+import { writeConfig } from '../../../core/config/load/io.js';
+import { buildIsolationChecks } from '../../../core/readiness/checks/isolation.js';
+import type { PrepareExecutionInput } from '../../../engine/runners/prepare-execution/prepare.js';
+import { configStore } from '../../../stores/project/config.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { realpathSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { writeLiveSession, writeSessionLockfile } from '#testing/helpers/start-command.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
@@ -181,6 +188,76 @@ describe('runInteractiveStart', () => {
     discoveryGate.resolve();
     await run;
   }, 20_000);
+
+  it.each([
+    ['start', 'none', '\u001bc'],
+    ['start (worktree)', 'worktree', '\u001bw'],
+  ] as const)('keeps the isolation choice reachable for a TTY %s', async (_case, choice, key) => {
+    writeConfig(tmp, makeConfig());
+    configStore.load(tmp);
+    writeFileSync(join(tmp, 'package.json'), '{"workspaces":["packages/*"]}');
+    vi.spyOn(setupModule, 'setupWorkflow').mockResolvedValue({
+      projectDir: tmp,
+      useFullscreen: false,
+      useMouse: false,
+      useHover: false,
+    });
+    const savedChoice = () => readConfigDocument(tmp).document.getIn(['workflow', 'isolation']);
+    const launch = vi.fn(async (_input: PrepareExecutionInput): Promise<PreparationOutcome> => {
+      if (savedChoice() !== undefined) return { kind: 'aborted' };
+      return {
+        kind: 'blocked',
+        report: {
+          ...blockedReport(tmp),
+          sections: [
+            { id: 'repo', title: 'Repository', checks: buildIsolationChecks(tmp, undefined) },
+          ],
+        },
+      };
+    });
+    const renderApp: StartDeps['renderApp'] = async (app, options) => {
+      const ui = renderFeature(app, { cols: 90, rows: 25 });
+      const restored = Promise.withResolvers<void>();
+      options.unmountSignal?.addEventListener('abort', () => restored.resolve(), { once: true });
+      try {
+        const shown = await Promise.race([
+          vi
+            .waitFor(() => expect(ui.lastFrame()).toContain('Alt+W keep the worktree'))
+            .then(() => true),
+          restored.promise.then(() => false),
+        ]);
+        expect(shown, 'Ink restored the terminal before showing the choice').toBe(true);
+        await flushEffects();
+        ui.stdin.write(key);
+        await vi.waitFor(() => expect(savedChoice()).toBe(choice));
+        await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+      } finally {
+        ui.unmount();
+      }
+    };
+    await runInteractiveStart(
+      makeDispatch({
+        feature: 'ship it',
+        enrichedFeature: 'ship it with resolved inputs',
+        plannerContext: 'Use the original context',
+        opts: { project: tmp, allowRepoRunners: true, allowHooks: true },
+        deps: {
+          runHeadless: vi.fn(),
+          initStores: async () => {},
+          renderApp,
+          prepareExecution: launch,
+        },
+      }),
+    );
+    for (const [input] of launch.mock.calls) {
+      expect(input).toMatchObject({
+        feature: 'ship it with resolved inputs',
+        plannerContext: 'Use the original context',
+        policy: { allowRepoRunners: true, allowHooks: true },
+      });
+    }
+    expect(launch.mock.calls[1]?.[0].effectiveConfig.workflow.isolation).toBe(choice);
+  });
 
   it('unmounts the TUI before a readiness blocker reaches the terminal (T-037)', async () => {
     vi.spyOn(setupModule, 'setupWorkflow').mockResolvedValue({

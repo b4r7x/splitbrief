@@ -32,6 +32,10 @@ export type ConfigDocumentSnapshot = Readonly<{
   revision: ExpectedConfigRevision;
 }>;
 
+export function hasConfiguredIsolation(document: ConfigDocumentSnapshot['document']): boolean {
+  return document.hasIn(['workflow', 'isolation']);
+}
+
 export interface ConfigDocumentEdit {
   path: readonly string[];
   value: unknown;

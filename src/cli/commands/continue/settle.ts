@@ -71,7 +71,7 @@ export async function settleRequestedApply(args: {
     reviewNone: resolveReviewCadence(config) === 'none',
   });
   if (next === undefined) return undefined;
-  return { state: next, config };
+  return { state: next };
 }
 
 export async function settleReadyRun(
