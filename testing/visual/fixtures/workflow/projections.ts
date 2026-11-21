@@ -476,6 +476,28 @@ const planningProjection: WorkflowFixtureProjection = {
 const OUTSIDE_COMPOSER_FILE =
   '/Users/me/notes/product-planning/archive/receiving-workflow/brief.md';
 
+const planningQueuedProjection: WorkflowFixtureProjection = {
+  ...planningProjection,
+  scenarioId: scenarioId('workflow-planning-queued-before-steering'),
+  events: [
+    ...planningProjection.events,
+    {
+      type: 'user_message',
+      ts: FIXED_TS + 80,
+      phase: 'planning',
+      text: 'Keep the public API and add the retry check.',
+    },
+    {
+      type: 'message_queued',
+      ts: FIXED_TS + 81,
+      phase: 'planning',
+      id: 'visual-plan-message',
+      seat: 'plan',
+      preview: 'Keep the public API and add the retry check.',
+    },
+  ],
+};
+
 const startAttachedFilesProjection: WorkflowFixtureProjection = {
   ...planningProjection,
   scenarioId: scenarioId('workflow-start-attached-files'),
@@ -9764,6 +9786,7 @@ const projections = [
   checksRunningProjection,
   idleProjection,
   planningProjection,
+  planningQueuedProjection,
   startAttachedFilesProjection,
   composerOutsideFileProjection,
   { ...planningProjection, scenarioId: scenarioId('workflow-composer-long-draft') },

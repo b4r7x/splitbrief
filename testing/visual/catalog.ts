@@ -753,6 +753,22 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-planning-queued-before-steering',
+      title: 'Workflow · PLAN message queued during a call',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'planning',
+        title: 'PLAN will read the queued message at its next call',
+        kind: 'planning',
+        marker: '1 queued for PLAN',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'Queued message' },
+        { id: 'composer', title: 'Workflow composer and queued count' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-start-attached-files',
       title: 'Workflow · start with attached files',
       surface: screenSurface('workflow'),

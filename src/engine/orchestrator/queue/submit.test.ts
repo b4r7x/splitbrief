@@ -22,10 +22,13 @@ import { settleMidCallDeliveries } from './mid-call.js';
 import { formatDrainedMessages } from './prompt.js';
 import { clearPendingQueue } from './clear.js';
 import { drainQueue, drainQueueForReview } from './drain.js';
+import { drainAndFormat } from '../planning/queue-drain.js';
+import * as nativeInjection from './native-injection.js';
 
 let dirs: string[] = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   resetLoggerForTests();
   for (const d of dirs) cleanupTempDir(d);
   dirs = [];
@@ -103,6 +106,9 @@ describe('mid-call delivery', () => {
       const task = makeTask();
       let state: WorkflowState = { ...makeResearchingState(), phase, tasks: [task] };
       const { bus, events } = makeBusRecorder();
+      const checkDispatch =
+        outcome === 'delivered' ? seat === 'plan' : outcome === 'deferred' && seat !== 'plan';
+      const dispatch = checkDispatch ? vi.spyOn(nativeInjection, 'dispatchNativeInjection') : null;
       const injectUserTurn = vi.fn(async () => ({ status: 'delivered' as const, usage: null }));
       const steering = createSteeringPort();
       const send = vi.fn(async () => outcome);
@@ -139,6 +145,7 @@ describe('mid-call delivery', () => {
       expect(injectUserTurn).toHaveBeenCalledTimes(
         outcome === 'deferred' && seat === 'plan' ? 1 : 0,
       );
+      if (dispatch !== null) expect(dispatch).not.toHaveBeenCalled();
 
       if (outcome === 'delivered') {
         expect(message.deliveredMidCall).toBe(true);
@@ -332,6 +339,57 @@ describe('mid-call delivery', () => {
     expect(settledBeforeInjection).toBe(true);
     expect(state.messageQueue[0]?.deliveredViaNative).toBe(true);
     expect(state.messageQueue[0]?.deliveredMidCall).toBeUndefined();
+  });
+
+  it('a deferred PLAN offer on a busy session stays pending for the next prompt', async () => {
+    const ref = setupProject(dirs);
+    const correction = attachedMessage(ref.projectDir);
+    let state = makeResearchingState();
+    const { bus, events } = makeBusRecorder();
+    const steering = createSteeringPort();
+    const send = vi.fn(async () => 'deferred' as const);
+    steering.attach({ role: 'planner', callId: 'active-plan', taskId: null, send });
+    const injectUserTurn = vi.fn(async () => ({
+      status: 'not-delivered' as const,
+      reason: 'not-ready' as const,
+    }));
+    const serialize = createWriteSequencer();
+    const handler = createQueueHandler({
+      ...ref,
+      config: makeConfig(),
+      planner: makePlanner({ injectUserTurn }),
+      steering,
+      serialize,
+      bus,
+      getState: () => state,
+      setState: (next) => {
+        state = next;
+      },
+    });
+    await expect(handler(correction, state.phase)).resolves.toMatchObject({ status: 'accepted' });
+    await settleMidCallDeliveries(ref);
+    await serialize(() => {});
+
+    const persisted = loadState(ref);
+    const queued = persisted?.messageQueue[0];
+    if (persisted == null || queued === undefined) throw new Error('Expected saved PLAN message');
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: queued.id }));
+    expect(injectUserTurn).toHaveBeenCalledOnce();
+    expect(queued).toMatchObject({
+      ...correction,
+      nativeDeliveryState: 'pending',
+      deliveredViaNative: false,
+    });
+    expect(
+      events.filter(({ type }) => type === 'message_injected_native' || type === 'queue_drained'),
+    ).toEqual([]);
+
+    const next = await drainAndFormat(ref.projectDir, ref.sessionId, persisted, bus);
+    expect(next.messages).toEqual([queued]);
+    expect(next.prefix).toContain(correction.text);
+    expect(events.filter(({ type }) => type === 'queue_drained')).toEqual([
+      expect.objectContaining({ seat: 'plan', ids: [queued.id], count: 1 }),
+    ]);
   });
 
   it('keeps a message delivered mid-call to REVIEW as history when clearing', async () => {

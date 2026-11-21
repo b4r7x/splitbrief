@@ -1,4 +1,6 @@
+import { once } from 'node:events';
 import { error } from '../../../utils/error.js';
+import { throwIfAborted } from '../../../utils/abort.js';
 import type { Planner, PlannerCallbacks, PlannerUserTurnResult } from '../types.js';
 import type { EffortLevel } from '../../../core/schemas/enums.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
@@ -174,18 +176,30 @@ export function createClaudeCodePlanner(opts: ClaudeCodePlannerOptions): Planner
   const session = createSessionResumeState();
   session.capture(initialSessionId ?? null);
   const seat: ClaudeCodePlannerSeat = { options: opts, resolvedModel, runnerConfig, session };
+  let sessionInFlight: AbortSignal | undefined;
+
+  async function runOnSession<T>(invoke: () => Promise<T>): Promise<T> {
+    const release = new AbortController();
+    sessionInFlight = release.signal;
+    try {
+      return await invoke();
+    } finally {
+      sessionInFlight = undefined;
+      release.abort();
+    }
+  }
 
   return createPlannerBase({
     async invokePlan({ prompt, projectDir, callbacks, callContext, images, signal, schema }) {
-      return invokeOnSession(
-        seat,
-        prompt,
-        projectDir,
-        callbacks,
-        callContext,
-        images,
-        signal,
-        schema,
+      while (true) {
+        throwIfAborted(signal);
+        const owner = sessionInFlight;
+        if (owner === undefined) break;
+        const wake = signal === undefined ? owner : AbortSignal.any([owner, signal]);
+        await once(wake, 'abort');
+      }
+      return runOnSession(() =>
+        invokeOnSession(seat, prompt, projectDir, callbacks, callContext, images, signal, schema),
       );
     },
 
@@ -209,57 +223,63 @@ export function createClaudeCodePlanner(opts: ClaudeCodePlannerOptions): Planner
 
     async injectUserTurn(injection): Promise<PlannerUserTurnResult> {
       const sessionId = session.getResumeId();
-      if (!sessionId) return { status: 'not-delivered', reason: 'not-ready' };
-      const callbackBuffer = createRunnerAttemptCallbackBuffer({
-        onOutput: () => {},
-        onCallEvent: injection.callbacks?.onCallEvent,
-      });
-      let flushCallbacks = true;
-      let resumeConfirmed = false;
-      let mismatchedId: string | undefined;
-      try {
-        const env = await createRunnerSandboxEnv(injection.projectDir, runnerConfig, 'planner');
-        const result = await invokeClaudePlanner({
-          prompt: injection.text,
-          projectDir: injection.projectDir,
-          sessionId,
-          callbacks: {
-            ...callbackBuffer.callbacks,
-            onSessionId: (id) => {
-              if (id !== sessionId) mismatchedId = id;
-            },
-            onSessionInit: (id) => {
-              if (id !== sessionId) mismatchedId = id;
-              if (id === sessionId && mismatchedId === undefined) {
-                resumeConfirmed = true;
-                callbackBuffer.flush();
-              }
-            },
-          },
-          callContext: injection.callContext ?? createPlannerCallContext(identityConfig, 'planner'),
-          ...claudeRunnerPrep(seat, { env, signal: injection.signal }),
+      if (sessionInFlight !== undefined || !sessionId)
+        return { status: 'not-delivered', reason: 'not-ready' };
+      return runOnSession(async () => {
+        const callbackBuffer = createRunnerAttemptCallbackBuffer({
+          onOutput: () => {},
+          onCallEvent: injection.callbacks?.onCallEvent,
         });
-        const returnedSessionId = mismatchedId ?? result.nativeSessionId ?? sessionId;
-        if (returnedSessionId !== null && returnedSessionId !== sessionId) {
-          flushCallbacks = false;
-          throw sessionResumeMismatchError(sessionId, returnedSessionId);
+        let flushCallbacks = true;
+        let resumeConfirmed = false;
+        let mismatchedId: string | undefined;
+        try {
+          const env = await createRunnerSandboxEnv(injection.projectDir, runnerConfig, 'planner');
+          const result = await invokeClaudePlanner({
+            prompt: injection.text,
+            projectDir: injection.projectDir,
+            sessionId,
+            callbacks: {
+              ...callbackBuffer.callbacks,
+              onSessionId: (id) => {
+                if (id !== sessionId) mismatchedId = id;
+              },
+              onSessionInit: (id) => {
+                if (id !== sessionId) mismatchedId = id;
+                if (id === sessionId && mismatchedId === undefined) {
+                  resumeConfirmed = true;
+                  callbackBuffer.flush();
+                }
+              },
+            },
+            callContext:
+              injection.callContext ?? createPlannerCallContext(identityConfig, 'planner'),
+            ...claudeRunnerPrep(seat, { env, signal: injection.signal }),
+          });
+          const returnedSessionId = mismatchedId ?? result.nativeSessionId ?? sessionId;
+          if (returnedSessionId !== null && returnedSessionId !== sessionId) {
+            flushCallbacks = false;
+            throw sessionResumeMismatchError(sessionId, returnedSessionId);
+          }
+          session.capture(returnedSessionId);
+          callbackBuffer.flush();
+          return { status: 'delivered' };
+        } catch (caught) {
+          const err =
+            mismatchedId !== undefined
+              ? sessionResumeMismatchError(sessionId, mismatchedId)
+              : caught;
+          if (resumeConfirmed && isSessionExpiredError(err)) {
+            throw error(
+              'session-resume-failed',
+              'The confirmed Claude session failed; continue this step to retry.',
+              { cause: err },
+            );
+          }
+          if (flushCallbacks && !isSessionExpiredError(err)) callbackBuffer.flush();
+          throw err;
         }
-        session.capture(returnedSessionId);
-        callbackBuffer.flush();
-        return { status: 'delivered' };
-      } catch (caught) {
-        const err =
-          mismatchedId !== undefined ? sessionResumeMismatchError(sessionId, mismatchedId) : caught;
-        if (resumeConfirmed && isSessionExpiredError(err)) {
-          throw error(
-            'session-resume-failed',
-            'The confirmed Claude session failed; continue this step to retry.',
-            { cause: err },
-          );
-        }
-        if (flushCallbacks && !isSessionExpiredError(err)) callbackBuffer.flush();
-        throw err;
-      }
+      });
     },
 
     capabilities: CONVERSATIONAL_CAPS,

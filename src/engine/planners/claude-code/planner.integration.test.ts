@@ -1,11 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { writeFileSync, chmodSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import type { CliExecutableIdentity } from '../../../core/discovery/detection/executable.js';
 import { defaultCliAuthChannel } from '../../../core/runners/cli-tool/catalog.js';
 import { cliAuthChannelHostStateAccess } from '../../../core/runners/cli-tool/auth-channels.js';
 import { createClaudeCodePlanner } from './planner.js';
-import { writeCommandShim, writeFakeCli } from '#testing/helpers/command-shim.js';
+import {
+  trustedShimGate,
+  writeCommandShim,
+  writeFakeCli,
+  writeFakeNodeCli,
+} from '#testing/helpers/command-shim.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { versionedCli } from '#testing/helpers/versioned-cli.js';
 import type { RunnerCallEvent } from '../../calls/types.js';
@@ -15,6 +21,22 @@ import { callPlanner } from '#testing/helpers/planner-call.js';
 import { diagnosePlannerCallFailure } from '../../orchestrator/recovery/planner-call-failure.js';
 import { probeActivitySnapshot, subscribeProbeActivity } from '../../probe-activity.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { attachedMessage } from '#testing/helpers/user-message.js';
+import { makeResearchingState, setupProject } from '#testing/helpers/queue.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
+import { z } from 'zod';
+import { createSteeringPort, type SteeringPort } from '../../calls/steering.js';
+import * as sandbox from '../../runners/sandbox/env.js';
+import { createQueueHandler } from '../../orchestrator/queue/submit.js';
+import { settleMidCallDeliveries } from '../../orchestrator/queue/mid-call.js';
+import { drainAndFormat } from '../../orchestrator/planning/queue-drain.js';
+import { createWriteSequencer } from '../../../utils/serial-executor.js';
+import { loadState, saveState } from '../../../core/state/persistence.js';
+import { dispatchNativeInjection } from '../../orchestrator/queue/native-injection.js';
+import type { PlannerCallEventCallbacks } from '../types.js';
+import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
+import { plainUserMessage } from '../../../core/types/user-input.js';
 
 let shimDir: string;
 let projectDir: string;
@@ -802,6 +824,461 @@ const wait = setInterval(() => {
       expect(injectionEvents.filter((event) => event.type === 'call_started')).toHaveLength(1);
     },
   );
+});
+
+const ClaudeProcessRecord = z.object({
+  event: z.enum(['entry', 'exit']),
+  args: z.array(z.string()),
+  sessionId: z.string(),
+  prompt: z.string(),
+});
+
+function controlledClaude() {
+  const log = join(shimDir, 'calls.jsonl');
+  const release = (prompt: string) => join(shimDir, `${prompt}-release`);
+  writeFakeNodeCli(
+    shimDir,
+    'claude',
+    `
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const resume = args.indexOf('--resume');
+const sessionId = resume === -1 ? 'fresh-session' : args[resume + 1];
+const emit = (frame) => console.log(JSON.stringify(frame));
+function run(prompt) {
+  const record = (event) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ event, args, sessionId, prompt }) + '\\n');
+  record('entry');
+  process.on('exit', () => record('exit'));
+  process.once('SIGTERM', () => process.exit(0));
+  if (prompt === 'failure') {
+    process.exitCode = 7;
+    return;
+  }
+  if (prompt === 'expiry') {
+    console.error('No conversation found with session ID: ' + sessionId);
+    process.exitCode = 1;
+    return;
+  }
+  const returnedId = prompt === 'mismatch' ? 'other-session' : sessionId;
+  emit({ type: 'system', subtype: 'init', session_id: returnedId });
+  const finish = () => emit({ type: 'result', session_id: returnedId, result: 'done' });
+  if (prompt !== 'hold' && prompt !== 'hold next') {
+    finish();
+    return;
+  }
+  const timer = setInterval(() => {
+    if (!fs.existsSync(${JSON.stringify(shimDir)} + '/' + prompt + '-release')) return;
+    clearInterval(timer);
+    finish();
+  }, 10);
+}
+if (args.includes('--input-format')) {
+  const lines = require('node:readline').createInterface({ input: process.stdin });
+  lines.once('line', (line) => {
+    lines.close();
+    process.stdin.pause();
+    run(JSON.parse(line).message.content);
+  });
+} else {
+  run(fs.readFileSync(0, 'utf8'));
+}
+`,
+  );
+  const records = () =>
+    existsSync(log)
+      ? readFileSync(log, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => ClaudeProcessRecord.parse(JSON.parse(line)))
+      : [];
+  const gate = trustedShimGate({ dir: shimDir, tool: 'claude-code' });
+  return {
+    planner: (installedVersion = '2.1.295', initialSessionId = 'sess-old') =>
+      createClaudeCodePlanner({
+        cliSeat: admittedCliSeat({ ...gate, installedVersion }),
+        initialSessionId,
+        timeout: 10_000,
+      }),
+    entered: () => records().filter(({ event }) => event === 'entry'),
+    release: (prompt = 'hold') => writeFileSync(release(prompt), ''),
+    peak: (sessionId: string) => {
+      let active = 0;
+      let peak = 0;
+      for (const record of records()) {
+        if (record.sessionId !== sessionId) continue;
+        active += record.event === 'entry' ? 1 : -1;
+        peak = Math.max(peak, active);
+      }
+      return peak;
+    },
+  };
+}
+
+describe('Claude PLAN session ownership', () => {
+  it.each([
+    { version: '2.1.295', steerable: false },
+    { version: '2.1.296', steerable: true },
+  ])(
+    'a live resumed PLAN call refuses a second native resume before steering attaches ($version)',
+    async ({ version, steerable }) => {
+      const claude = controlledClaude();
+      const planner = claude.planner(version);
+      const port = createSteeringPort();
+      const steeringAttached = Promise.withResolvers<() => void>();
+      let detached = false;
+      const steering: SteeringPort = {
+        current: port.current,
+        attach(call) {
+          steeringAttached.resolve(() => {
+            if (!detached) port.attach(call);
+          });
+          return () => {
+            detached = true;
+          };
+        },
+      };
+      const first = callPlanner(planner, {
+        projectDir,
+        prompt: 'hold',
+        callbacks: { onOutput: () => {}, steering },
+      });
+      try {
+        await expect.poll(claude.entered).toHaveLength(1);
+        const firstArgs = claude.entered()[0]?.args ?? [];
+        expect(firstArgs).toEqual(expect.arrayContaining(['--resume', 'sess-old']));
+        expect(firstArgs.includes('--replay-user-messages')).toBe(steerable);
+        expect(steering.current()).toBeNull();
+        const outcome = await planner.injectUserTurn?.({ projectDir, text: 'second user turn' });
+        expect({ outcome, peak: claude.peak('sess-old'), calls: claude.entered() }).toEqual({
+          outcome: { status: 'not-delivered', reason: 'not-ready' },
+          peak: 1,
+          calls: [expect.objectContaining({ prompt: 'hold', sessionId: 'sess-old' })],
+        });
+        if (steerable) {
+          const attach = await steeringAttached.promise;
+          attach();
+          expect(steering.current()?.role).toBe('planner');
+        }
+      } finally {
+        claude.release();
+        await first;
+      }
+      await expect(
+        planner.injectUserTurn?.({ projectDir, text: 'turn between PLAN calls' }),
+      ).resolves.toEqual({ status: 'delivered' });
+      expect(claude.peak('sess-old')).toBe(1);
+    },
+  );
+
+  it('claims the session before sandbox preparation finishes', async () => {
+    const claude = controlledClaude();
+    const planner = claude.planner();
+    const env = Promise.withResolvers<NodeJS.ProcessEnv>();
+    vi.spyOn(sandbox, 'createRunnerSandboxEnv').mockReturnValueOnce(env.promise);
+    const first = callPlanner(planner, { projectDir, callbacks: { onOutput: () => {} } });
+    try {
+      await expect(
+        planner.injectUserTurn?.({ projectDir, text: 'sent during preparation' }),
+      ).resolves.toEqual({ status: 'not-delivered', reason: 'not-ready' });
+      expect(claude.entered()).toEqual([]);
+    } finally {
+      env.resolve(process.env);
+      await first;
+    }
+  });
+
+  it('a deferred PLAN offer on a busy session stays pending for the next prompt', async () => {
+    const dirs: string[] = [];
+    const ref = setupProject(dirs);
+    const correction = attachedMessage(ref.projectDir);
+    const claude = controlledClaude();
+    const planner = claude.planner();
+    const serialize = createWriteSequencer();
+    const steering = createSteeringPort();
+    const send = vi.fn(async () => 'deferred' as const);
+    steering.attach({ role: 'planner', callId: 'deferred-plan', taskId: null, send });
+    const { bus, events } = makeBusRecorder();
+    let state = makeResearchingState();
+    const submit = createQueueHandler({
+      ...ref,
+      config: makeConfig(),
+      planner,
+      bus,
+      steering,
+      serialize,
+      getState: () => state,
+      setState: (next) => {
+        state = next;
+      },
+    });
+    const first = callPlanner(planner, {
+      projectDir: ref.projectDir,
+      prompt: 'hold',
+      callbacks: { onOutput: () => {} },
+    });
+    try {
+      try {
+        await expect.poll(claude.entered).toHaveLength(1);
+        await expect(submit(correction, state.phase)).resolves.toMatchObject({
+          status: 'accepted',
+        });
+        await settleMidCallDeliveries(ref);
+        await serialize(() => {});
+
+        const queued = loadState(ref)?.messageQueue[0];
+        if (queued === undefined) throw new Error('Expected a persisted PLAN message');
+        expect(send).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: queued.id }));
+        expect({
+          peak: claude.peak('sess-old'),
+          calls: claude.entered().map(({ prompt }) => prompt),
+          delivered: events.filter(
+            ({ type }) => type === 'message_injected_native' || type === 'queue_drained',
+          ),
+          queued,
+        }).toEqual({
+          peak: 1,
+          calls: ['hold'],
+          delivered: [],
+          queued: expect.objectContaining({
+            ...correction,
+            deliveredViaNative: false,
+            nativeDeliveryState: 'pending',
+          }),
+        });
+      } finally {
+        claude.release();
+        await first;
+      }
+      const cold = loadState(ref);
+      if (cold === null) throw new Error('Expected persisted run state');
+      const next = await drainAndFormat(ref.projectDir, ref.sessionId, cold, bus);
+      expect(next.messages.map(({ id }) => id)).toEqual([cold.messageQueue[0]?.id]);
+      expect(next.prefix).toContain(correction.text);
+      await callPlanner(planner, {
+        projectDir: ref.projectDir,
+        prompt: next.prefix,
+        callbacks: { onOutput: () => {} },
+      });
+      expect(claude.entered().map(({ prompt }) => prompt)).toEqual(['hold', next.prefix]);
+      expect(claude.peak('sess-old')).toBe(1);
+      expect(
+        (await drainAndFormat(ref.projectDir, ref.sessionId, next.state, bus)).messages,
+      ).toEqual([]);
+      expect(loadState(ref)?.messageQueue[0]?.drainedAt).toBeDefined();
+      expect(events.filter(({ type }) => type === 'queue_drained')).toHaveLength(1);
+    } finally {
+      for (const dir of dirs) cleanupTempDir(dir);
+    }
+  });
+
+  it.each(['native', 'regular'] as const)(
+    'a waiting PLAN call can stop while a $0 owner keeps the session',
+    async (owner) => {
+      const claude = controlledClaude();
+      const planner = claude.planner();
+      const controller = new AbortController();
+      const racing = new AbortController();
+      const reason = new Error('steer the waiting call');
+      const onCallEvent: NonNullable<PlannerCallEventCallbacks['onCallEvent']> = (event) => {
+        if (event.type === 'call_completed') queueMicrotask(() => racing.abort(reason));
+      };
+      const regular = (prompt: string, signal?: AbortSignal) =>
+        callPlanner(planner, { projectDir, prompt, callbacks: { onOutput: () => {}, signal } });
+      const first =
+        owner === 'native'
+          ? planner.injectUserTurn?.({ projectDir, text: 'hold', callbacks: { onCallEvent } })
+          : callPlanner(planner, {
+              projectDir,
+              prompt: 'hold',
+              callbacks: { onOutput: () => {}, onCallEvent },
+            });
+      const calls: (Promise<unknown> | undefined)[] = [first];
+      const outcome = (call: Promise<unknown>) => {
+        let rejection: unknown;
+        calls.push(
+          call.catch((err: unknown) => {
+            rejection = err;
+          }),
+        );
+        return () => rejection;
+      };
+      try {
+        await expect.poll(claude.entered).toHaveLength(1);
+        calls.push(regular('hold next'));
+        const after = regular('later regular turn', new AbortController().signal);
+        calls.push(after);
+        const atRelease = outcome(regular('cancelled at release', racing.signal));
+        const preAborted = outcome(regular('already cancelled', AbortSignal.abort(reason)));
+        const inWait = outcome(regular('cancelled while waiting', controller.signal));
+        controller.abort(reason);
+        await setImmediate();
+        expect({ preAborted: preAborted(), inWait: inWait() }).toEqual({
+          preAborted: reason,
+          inWait: reason,
+        });
+        await expect(
+          planner.injectUserTurn?.({ projectDir, text: 'native while first owns session' }),
+        ).resolves.toEqual({ status: 'not-delivered', reason: 'not-ready' });
+        expect(claude.entered().map(({ prompt }) => prompt)).toEqual(['hold']);
+
+        claude.release();
+        await first;
+        await expect.poll(claude.entered).toHaveLength(2);
+        expect(atRelease()).toBe(reason);
+        await expect(
+          planner.injectUserTurn?.({ projectDir, text: 'native while second owns session' }),
+        ).resolves.toEqual({ status: 'not-delivered', reason: 'not-ready' });
+        claude.release('hold next');
+        await expect(after).resolves.toMatchObject({ text: 'done' });
+        expect(claude.entered()).toMatchObject(
+          ['hold', 'hold next', 'later regular turn'].map((prompt) => ({
+            prompt,
+            sessionId: 'sess-old',
+            args: expect.arrayContaining(['--resume', 'sess-old']),
+          })),
+        );
+        expect(claude.peak('sess-old')).toBe(1);
+      } finally {
+        claude.release();
+        claude.release('hold next');
+        await Promise.allSettled(calls);
+      }
+    },
+  );
+
+  it('accepts a new PLAN call after an idle call is cancelled', async () => {
+    const claude = controlledClaude();
+    const planner = claude.planner();
+    const reason = new Error('cancelled before admission');
+    await expect(
+      callPlanner(planner, {
+        projectDir,
+        callbacks: { onOutput: () => {}, signal: AbortSignal.abort(reason) },
+      }),
+    ).rejects.toBe(reason);
+    await expect(
+      callPlanner(planner, { projectDir, callbacks: { onOutput: () => {} } }),
+    ).resolves.toMatchObject({ text: 'done' });
+    expect(claude.entered().map(({ prompt }) => prompt)).toEqual(['test-feature']);
+  });
+
+  it('idle supported PLAN resumes Claude once for a queued turn', async () => {
+    const dirs: string[] = [];
+    try {
+      const ref = setupProject(dirs);
+      const claude = controlledClaude();
+      const planner = claude.planner();
+      const text = 'please continue';
+      const message = {
+        ...plainUserMessage(text),
+        id: 'msg-1',
+        queuedAt: new Date().toISOString(),
+        phase: 'researching',
+        deliveredViaNative: false,
+        nativeDeliveryState: 'pending',
+      } satisfies QueuedMessage;
+      let state: ReturnType<typeof makeResearchingState> = {
+        ...makeResearchingState(),
+        messageQueue: [message],
+      };
+      saveState(ref, state);
+      const { bus } = makeBusRecorder();
+      const dispatch = () =>
+        dispatchNativeInjection({
+          ...ref,
+          message,
+          planner,
+          bus,
+          getState: () => state,
+          setState: (next) => {
+            state = next;
+          },
+        });
+      await expect(dispatch()).resolves.toEqual({ status: 'delivered' });
+      await expect(dispatch()).resolves.toEqual({
+        status: 'not-delivered',
+        reason: 'already-owned',
+      });
+      expect(claude.entered()).toMatchObject([
+        {
+          args: expect.arrayContaining(['--resume', 'sess-old']),
+          prompt: text,
+          sessionId: 'sess-old',
+        },
+      ]);
+    } finally {
+      for (const dir of dirs) cleanupTempDir(dir);
+    }
+  });
+
+  it('a different planner session remains independent', async () => {
+    const claude = controlledClaude();
+    const planner = claude.planner();
+    const other = claude.planner('2.1.295', 'sess-independent');
+    const first = planner.injectUserTurn?.({ projectDir, text: 'hold' });
+    try {
+      await expect.poll(claude.entered).toHaveLength(1);
+      await expect(other.injectUserTurn?.({ projectDir, text: 'other turn' })).resolves.toEqual({
+        status: 'delivered',
+      });
+      await expect(
+        planner.review('one-shot review', projectDir, { onOutput: () => {} }),
+      ).resolves.toEqual({
+        text: 'done',
+      });
+      expect(claude.entered()).toMatchObject([
+        { prompt: 'hold', sessionId: 'sess-old' },
+        { prompt: 'other turn', sessionId: 'sess-independent' },
+        { prompt: 'one-shot review', args: expect.not.arrayContaining(['--resume']) },
+      ]);
+    } finally {
+      claude.release();
+      await first;
+    }
+  });
+
+  it.each([
+    { failure: 'failure', error: { kind: 'runner-call-failed' } },
+    { failure: 'abort', error: { name: 'AbortError' } },
+    { failure: 'expiry', error: { kind: 'session-resume-expired' } },
+    { failure: 'mismatch', error: { kind: 'session-resume-mismatch' } },
+    { failure: 'throw', error: { message: 'sandbox preparation failed' } },
+  ])('$failure releases session ownership', async ({ failure, error }) => {
+    const claude = controlledClaude();
+    const planner = claude.planner();
+    const controller = new AbortController();
+    if (failure === 'throw') {
+      vi.spyOn(sandbox, 'createRunnerSandboxEnv').mockRejectedValueOnce(
+        new Error('sandbox preparation failed'),
+      );
+    }
+    const failed = planner.injectUserTurn?.({
+      projectDir,
+      text: failure === 'abort' ? 'hold' : failure,
+      signal: controller.signal,
+    });
+    const rejected = expect(failed).rejects.toMatchObject(error);
+    if (failure === 'abort') {
+      try {
+        await expect.poll(claude.entered).toHaveLength(1);
+      } finally {
+        controller.abort();
+        await rejected;
+      }
+    } else {
+      await rejected;
+    }
+
+    await expect(planner.injectUserTurn?.({ projectDir, text: 'after failure' })).resolves.toEqual({
+      status: 'delivered',
+    });
+    expect(claude.entered().map(({ prompt }) => prompt)).toEqual(
+      failure === 'throw'
+        ? ['after failure']
+        : [failure === 'abort' ? 'hold' : failure, 'after failure'],
+    );
+  });
 });
 
 describe('createClaudeCodePlanner typed calls', () => {

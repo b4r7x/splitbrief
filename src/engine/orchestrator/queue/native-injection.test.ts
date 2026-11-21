@@ -22,6 +22,9 @@ import { createClaudeCodePlanner } from '../../planners/claude-code/planner.js';
 import { withPlannerCallPublishing } from '../run/call-publishing.js';
 import { drainAndFormat } from '../planning/queue-drain.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { clearPendingQueue } from './clear.js';
+import { attachedMessage } from '#testing/helpers/user-message.js';
+import { makePlanner } from '#testing/helpers/orchestrator-factories.js';
 
 const message: QueuedMessage = {
   id: 'msg-1',
@@ -95,63 +98,71 @@ describe('dispatchNativeInjection', () => {
     });
   });
 
-  it('keeps a correction pending for the next prompt when a fresh Claude seat has no native session', async () => {
-    const shimDir = createTempDir('native-injection-claude-shim');
-    dirs.push(shimDir);
-    const marker = join(shimDir, 'spawned');
-    const shimPath = join(shimDir, 'claude');
-    writeFileSync(shimPath, ['#!/bin/bash', `touch '${marker}'`, ''].join('\n'), 'utf8');
-    chmodSync(shimPath, 0o755);
+  it.each(['missing session', 'unsupported'] as const)(
+    'an unsupported planner or missing session keeps the words pending (%s)',
+    async (kind) => {
+      const shimDir = createTempDir('native-injection-claude-shim');
+      dirs.push(shimDir);
+      const marker = join(shimDir, 'spawned');
+      const shimPath = join(shimDir, 'claude');
+      writeFileSync(shimPath, ['#!/bin/bash', `touch '${marker}'`, ''].join('\n'), 'utf8');
+      chmodSync(shimPath, 0o755);
 
-    const events: EngineEvent[] = [];
-    const bus = createEventBus();
-    bus.subscribe((event) => events.push(event));
-    const { projectDir, sessionId } = setupProject(dirs);
-    const correction: QueuedMessage = {
-      ...message,
-      ...plainUserMessage('use JWT instead'),
-      phase: 'researching',
-    };
-    let state: WorkflowState = { ...makeResearchingState(), messageQueue: [correction] };
-    const planner = withPlannerCallPublishing(
-      createClaudeCodePlanner({
-        cliSeat: admittedCliSeat(trustedShimGate({ dir: shimDir, tool: 'claude-code' })),
-      }),
-      { bus, getPhase: () => state.phase },
-    );
+      const events: EngineEvent[] = [];
+      const bus = createEventBus();
+      bus.subscribe((event) => events.push(event));
+      const { projectDir, sessionId } = setupProject(dirs);
+      const correction: QueuedMessage = {
+        ...message,
+        ...plainUserMessage('use JWT instead'),
+        phase: 'researching',
+      };
+      let state: WorkflowState = { ...makeResearchingState(), messageQueue: [correction] };
+      saveState({ projectDir, sessionId }, state);
+      const claude = withPlannerCallPublishing(
+        createClaudeCodePlanner({
+          cliSeat: admittedCliSeat(trustedShimGate({ dir: shimDir, tool: 'claude-code' })),
+        }),
+        { bus, getPhase: () => state.phase },
+      );
+      const planner = kind === 'unsupported' ? makePlanner() : claude;
 
-    const result = await dispatchNativeInjection({
-      message: correction,
-      planner,
-      projectDir,
-      sessionId,
-      getState: () => state,
-      setState: (next) => {
-        state = next;
-      },
-      bus,
-    });
+      const result = await dispatchNativeInjection({
+        message: correction,
+        planner,
+        projectDir,
+        sessionId,
+        getState: () => state,
+        setState: (next) => {
+          state = next;
+        },
+        bus,
+      });
 
-    expect(result).toEqual({ status: 'not-delivered', reason: 'not-ready' });
-    expect(existsSync(marker)).toBe(false);
-    expect(loadState({ projectDir, sessionId })?.messageQueue).toEqual([correction]);
-    expect(events.some((event) => event.type.startsWith('runner_call_'))).toBe(false);
-    expect(events.some((event) => event.type === 'message_injected_native')).toBe(false);
+      expect(result).toEqual({
+        status: 'not-delivered',
+        reason: kind === 'unsupported' ? 'unsupported' : 'not-ready',
+      });
+      expect(existsSync(marker)).toBe(false);
+      expect(loadState({ projectDir, sessionId })?.messageQueue).toEqual([correction]);
+      expect(events.some((event) => event.type.startsWith('runner_call_'))).toBe(false);
+      expect(events.some((event) => event.type === 'message_injected_native')).toBe(false);
 
-    const next = await drainAndFormat(projectDir, sessionId, state, bus);
-    expect(next.prefix).toContain('use JWT instead');
-    expect(next.state.messageQueue[0]?.drainedAt).toBeDefined();
-    expect(events.filter((event) => event.type === 'queue_drained')).toHaveLength(1);
-  });
+      const next = await drainAndFormat(projectDir, sessionId, state, bus);
+      expect(next.prefix).toContain('use JWT instead');
+      expect(next.state.messageQueue[0]?.drainedAt).toBeDefined();
+      expect(events.filter((event) => event.type === 'queue_drained')).toHaveLength(1);
+    },
+  );
 
-  it('acknowledges a delivered turn exactly once', async () => {
-    const { planner: faux } = fauxPlanner();
+  it('idle supported PLAN delivers natively once', async () => {
+    const { planner } = fauxPlanner();
+    planner.injectUserTurn = async () => ({ status: 'delivered' });
     const events: EngineEvent[] = [];
     const bus = createEventBus();
     bus.subscribe((event) => events.push(event));
     const { projectDir, sessionId } = setupProject(dirs);
     let state: WorkflowState = { ...makeResearchingState(), messageQueue: [message] };
-    const planner = withPlannerCallPublishing(faux, { bus, getPhase: () => state.phase });
     const dispatch = () =>
       dispatchNativeInjection({
         message,
@@ -167,7 +178,6 @@ describe('dispatchNativeInjection', () => {
 
     await expect(dispatch()).resolves.toEqual({ status: 'delivered' });
     await expect(dispatch()).resolves.toEqual({ status: 'not-delivered', reason: 'already-owned' });
-
     expect(loadState({ projectDir, sessionId })?.messageQueue[0]?.nativeDeliveryState).toBe(
       'delivered',
     );
@@ -343,7 +353,7 @@ describe('dispatchNativeInjection', () => {
     expect(events.some((event) => event.type === 'message_injected_native')).toBe(false);
   });
 
-  it('does not mark delivery when the queued message was cleared during injection', async () => {
+  it('clear during delivery does not resurrect the message', async () => {
     const { planner } = fauxPlanner();
     const events: EngineEvent[] = [];
     const bus = createEventBus();
@@ -351,12 +361,15 @@ describe('dispatchNativeInjection', () => {
     const { projectDir, sessionId } = setupProject(dirs);
     let state: WorkflowState = { ...makeResearchingState(), messageQueue: [message] };
 
+    const offered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
     planner.injectUserTurn = async () => {
-      saveState({ projectDir, sessionId }, { ...state, messageQueue: [] });
+      offered.resolve();
+      await finish.promise;
       return { status: 'delivered' };
     };
 
-    const result = await dispatchNativeInjection({
+    const delivery = dispatchNativeInjection({
       message,
       planner,
       projectDir,
@@ -368,9 +381,53 @@ describe('dispatchNativeInjection', () => {
       bus,
     });
 
-    expect(result).toEqual({ status: 'not-delivered', reason: 'cleared' });
-
+    try {
+      await offered.promise;
+      expect(loadState({ projectDir, sessionId })?.messageQueue[0]?.nativeDeliveryState).toBe(
+        'injecting',
+      );
+      const cleared = clearPendingQueue({ projectDir, sessionId, state, bus });
+      expect(cleared.count).toBe(1);
+      expect(loadState({ projectDir, sessionId })?.messageQueue).toEqual([]);
+    } finally {
+      finish.resolve();
+      await expect(delivery).resolves.toEqual({ status: 'not-delivered', reason: 'cleared' });
+    }
+    expect(loadState({ projectDir, sessionId })?.messageQueue).toEqual([]);
     expect(events.some((event) => event.type === 'message_injected_native')).toBe(false);
+  });
+
+  it('cold resume drains a pending message exactly once', async () => {
+    const ref = setupProject(dirs);
+    const pending = { ...message, ...attachedMessage(ref.projectDir) };
+    const history = {
+      ...message,
+      id: 'history',
+      text: 'already read',
+      deliveredViaNative: true,
+      nativeDeliveryState: 'delivered' as const,
+    };
+    saveState(ref, { ...makeResearchingState(), messageQueue: [history, pending] });
+    const events: EngineEvent[] = [];
+    const bus = createEventBus();
+    bus.subscribe((event) => events.push(event));
+    const resume = async () => {
+      const state = loadState(ref);
+      if (!state) throw new Error('Expected saved PLAN messages');
+      return drainAndFormat(ref.projectDir, ref.sessionId, state, bus);
+    };
+
+    const first = await resume();
+    expect(first.messages).toEqual([pending]);
+    expect(first.prefix).toContain(pending.text);
+    expect((await resume()).messages).toEqual([]);
+    expect(loadState(ref)?.messageQueue).toEqual([
+      expect.objectContaining(history),
+      expect.objectContaining({ id: pending.id, drainedAt: expect.any(String) }),
+    ]);
+    expect(events.filter((event) => event.type === 'queue_drained')).toEqual([
+      expect.objectContaining({ seat: 'plan', ids: [pending.id], count: 1 }),
+    ]);
   });
 
   it('does not erase persisted rewindPending or rewind phase when injection completes after a rewind', async () => {
