@@ -206,6 +206,7 @@ export type SkillToggleResult =
   | { status: 'unavailable'; message: string };
 
 export interface CommandGuardContext {
+  screen: Screen;
   phase: Phase;
   plannerSupportsImages: boolean;
   /** The screen shows a run read back from disk that is not closed: it can be continued or ended. */
@@ -235,6 +236,7 @@ interface RuntimeCommandBase {
   name: string;
   label?: string;
   description: string;
+  descriptionByScreen?: Partial<Record<Screen, string>>;
   shortcut?: string | null;
   validScreens: readonly Screen[];
   category: CommandCategory;
@@ -244,7 +246,7 @@ interface RuntimeCommandBase {
 }
 
 export type RuntimeCommandDef =
-  | (RuntimeCommandBase & { kind: 'noarg'; handler: () => CommandHandlerResult })
+  | (RuntimeCommandBase & { kind: 'noarg'; handler: (screen: Screen) => CommandHandlerResult })
   | (RuntimeCommandBase & {
       kind: 'arg';
       args: CommandArgSpec;

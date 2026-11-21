@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { RuntimeCommandDef } from './types.js';
 import { executeRuntimeCommand as dispatchRuntimeCommand } from './dispatch.js';
-import { noop, runCommandInTest } from '#testing/helpers/runtime-commands.js';
+import { createRuntimeCommands } from './registry.js';
+import { makeCtx, noop, runCommandInTest } from '#testing/helpers/runtime-commands.js';
 
 const steer: RuntimeCommandDef = {
   kind: 'arg',
@@ -22,6 +23,69 @@ const end: RuntimeCommandDef = {
   validScreens: ['workflow'],
   handler: () => undefined,
 };
+
+describe('command aliases', () => {
+  it.each([
+    { spelling: '/ExIt', screen: 'home', operation: 'quit' },
+    { spelling: '/MoDeL', screen: 'home', operation: 'settings seat:plan' },
+    { spelling: '/mOdEl   BuIlD  ', screen: 'home', operation: 'implementer-picker' },
+    { spelling: '/NeW', screen: 'workflow', operation: 'home' },
+  ] as const)(
+    'routes $spelling on $screen through $operation',
+    async ({ spelling, screen, operation }) => {
+      const effects: string[] = [];
+      const commands = createRuntimeCommands(
+        makeCtx({
+          quit: () => {
+            effects.push('quit');
+          },
+          navigate: (to) => {
+            effects.push(to);
+          },
+          openOverlay: (overlay, focus) => {
+            effects.push(focus === undefined ? overlay : `${overlay} ${focus}`);
+          },
+        }),
+      );
+      const onError = vi.fn();
+
+      await runCommandInTest({ commands, raw: spelling, screen, onError });
+
+      expect(effects).toEqual([operation]);
+      expect(onError).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { raw: '/ExIt now', screen: 'home', reason: '/quit takes no argument. Usage: /quit' },
+    { raw: '/NeW now', screen: 'workflow', reason: '/home takes no argument. Usage: /home' },
+    {
+      raw: '/MoDeL unknown',
+      screen: 'home',
+      reason: 'Unknown seat: unknown. Valid: plan, build, review',
+    },
+    { raw: '/NeW', screen: 'home', reason: '/home is only available on the workflow screen.' },
+    { raw: '/NeW', screen: 'setup', reason: '/home is only available on the workflow screen.' },
+  ] as const)(
+    'keeps the canonical refusal for $raw on $screen',
+    async ({ raw, screen, reason }) => {
+      const unexpectedEffect = vi.fn();
+      const commands = createRuntimeCommands(
+        makeCtx({
+          quit: unexpectedEffect,
+          navigate: unexpectedEffect,
+          openOverlay: unexpectedEffect,
+        }),
+      );
+      const onError = vi.fn();
+
+      await runCommandInTest({ commands, raw, screen, onError });
+
+      expect(onError).toHaveBeenCalledExactlyOnceWith(reason, raw, 'refused');
+      expect(unexpectedEffect).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe('executeRuntimeCommand', () => {
   it.each([

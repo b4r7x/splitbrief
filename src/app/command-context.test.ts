@@ -38,6 +38,7 @@ import {
   setResumeHandler,
 } from '../features/workflow/run-requests/registry.js';
 import { executeRuntimeCommand } from '../core/runtime/commands/dispatch.js';
+import { createRuntimeCommands } from '../core/runtime/commands/registry.js';
 import { workflowCommands } from '../core/runtime/commands/defs/workflow.js';
 import { activityBatchKey } from '../features/workflow/conversation-rows/activity/batch-key.js';
 import { readConversationRowActions } from '../features/workflow/conversation-rows/row-actions/read.js';
@@ -121,6 +122,28 @@ function seedExpandableActivityBatch(): string {
 }
 
 describe('buildCommandContext', () => {
+  it('routes /new on an observer workflow screen through /home', async () => {
+    routerStore.init({
+      screen: 'workflow',
+      run: makeRunRecord({ status: { kind: 'running' } }),
+      execution: { kind: 'at-rest', observing: true },
+    });
+    const onError = vi.fn();
+
+    await executeRuntimeCommand(createRuntimeCommands(build()), '/new', {
+      screen: 'workflow',
+      phase: 'implementing',
+      plannerSupportsImages: false,
+      openRunAtRest: false,
+      applyUnfinished: false,
+      applying: false,
+      onError,
+    });
+
+    expect(routerStore.get().screen).toBe('home');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('prepares a steer argument once and passes the full message to the continuation', () => {
     projectDir = createTempDir('command-steer');
     const path = `${projectDir}/context.txt`;
@@ -640,7 +663,7 @@ describe('useRuntimeCommands', () => {
     await flushEffects();
     expect(stripAnsiStyles(ui.lastFrame())).not.toContain('a.ts');
 
-    await command.handler();
+    await command.handler('workflow');
     await expect.poll(() => stripAnsiStyles(ui.lastFrame())).toContain('a.ts');
     expect(conversationScrollStore.get().expandedActivityBatches).toEqual(new Set([key]));
 
@@ -1257,25 +1280,28 @@ describe('useRuntimeCommands while Apply writes the run at rest', () => {
     ui.unmount();
   });
 
-  it('queues /home behind Apply and goes home once Apply applies the run', async () => {
-    const ui = await startApply();
+  it.each(['/home', '/new'])(
+    'routes %s on the workflow screen through queued departure during Apply',
+    async (command) => {
+      const ui = await startApply();
 
-    model?.handleRuntimeCommand('/home', 'workflow');
-    await tick();
-    expect(departureStore.get()?.kind).toBe('home');
-    expect(routerStore.get().screen).toBe('workflow');
+      model?.handleRuntimeCommand(command, 'workflow');
+      await tick();
+      expect(departureStore.get()?.kind).toBe('home');
+      expect(routerStore.get().screen).toBe('workflow');
 
-    await settle(
-      { status: 'applied', files: ['a.txt'] },
-      {
-        ...readyState(),
-        applied: { at, backupId: 'backup-1', files: ['a.txt'] },
-        closed: { at, as: 'applied' },
-      },
-    );
-    expect(routerStore.get().screen).toBe('home');
-    ui.unmount();
-  });
+      await settle(
+        { status: 'applied', files: ['a.txt'] },
+        {
+          ...readyState(),
+          applied: { at, backupId: 'backup-1', files: ['a.txt'] },
+          closed: { at, as: 'applied' },
+        },
+      );
+      expect(routerStore.get().screen).toBe('home');
+      ui.unmount();
+    },
+  );
 
   it('drops a queued /home and shows the halt when Apply stops part way', async () => {
     const ui = await startApply();

@@ -4,7 +4,11 @@ import type { Session } from '../../core/schemas/session.js';
 import { sessionStatusWord } from '../../core/sessions/display.js';
 import type { SkillMeta } from '../../core/skills/types.js';
 import type { Screen } from '../../core/navigation/types.js';
-import { findRuntimeCommand, splitRuntimeCommandLine } from '../../core/runtime/commands/lookup.js';
+import {
+  findRuntimeCommand,
+  runtimeCommandDescription,
+  splitRuntimeCommandLine,
+} from '../../core/runtime/commands/lookup.js';
 import type { CommandGuardContext, RuntimeCommandDef } from '../../core/runtime/commands/types.js';
 import { plannerSupportsImages } from '../../engine/providers/capabilities.js';
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
@@ -55,9 +59,9 @@ export function buildPaletteSources({
   return {
     commandItems: buildCommandItems({
       commands,
-      screen,
       onRuntimeCommand,
       guardContext: {
+        screen,
         phase,
         plannerSupportsImages: plannerSupportsImages(config, modelCacheStore),
         openRunAtRest: isOpenRunAtRest(routerStore.get()),
@@ -95,12 +99,10 @@ function runAction(raw: string, onRuntimeCommand: (raw: string) => unknown): Pal
 
 export function buildCommandItems({
   commands,
-  screen,
   onRuntimeCommand,
   guardContext,
 }: {
   commands: RuntimeCommandDef[];
-  screen: Screen;
   onRuntimeCommand: (raw: string) => unknown;
   guardContext: CommandGuardContext;
 }): PaletteCommandItem[] {
@@ -108,12 +110,12 @@ export function buildCommandItems({
 
   for (const command of commands) {
     if (command.hidden) continue;
-    if (!command.validScreens.includes(screen)) continue;
+    if (!command.validScreens.includes(guardContext.screen)) continue;
     if (command.guard?.(guardContext) !== undefined) continue;
 
     items.push({
       label: command.name,
-      description: command.description,
+      description: runtimeCommandDescription(command, guardContext.screen),
       hint: commandHint(command),
       shortcut: command.shortcut ?? null,
       category: command.category,

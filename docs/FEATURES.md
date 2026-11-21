@@ -407,7 +407,7 @@ The summary of a closed run shows a `Scope` row with the counts, such as `1 erro
 
 ### Slash commands palette
 
-**What it does.** Runtime commands use slash names (for example, `/help`), but the same registry backs composer `/` input and the command palette. Type `/` to open the inline picker. It lists the commands whose names start with the typed word, and `⏎` runs the highlighted row. A typed line runs only on an exact command name, ignoring case; there are no aliases. An unknown name runs nothing: the error suggests a close name (`Did you mean /help?`). The command palette ranks commands by fuzzy match. Every one of the 21 commands carries exactly one of five categories — Navigate, Crew, Workflow, View, Input & output. The palette shows category headings when its list has at least 12 rows. Help shows them when its list has at least 13. Commands that take an argument prefill `/<name> ` in the composer instead of running bare, so no row errors on Enter. A draft you had typed stays: it comes back in the composer once you send or clear that command.
+**What it does.** Runtime commands use slash names (for example, `/help`), but the same registry backs composer `/` input and the command palette. Type `/` to open the inline picker. It lists the commands whose names start with the typed word, and `⏎` runs the highlighted row. A typed command matches the full name or alias, ignoring case. `/exit` runs `/quit`, `/model` runs `/crew`, and `/new` runs `/home`. Each alias follows the same argument and screen rules as its command. An unknown name runs nothing: the error suggests a close name (`Did you mean /help?`). The command palette ranks commands by fuzzy match. Every one of the 21 commands carries exactly one of five categories — Navigate, Crew, Workflow, View, Input & output. The palette shows category headings when its list has at least 12 rows. Help shows them when its list has at least 13. Commands that take an argument prefill `/<name> ` in the composer instead of running bare, so no row errors on Enter. A draft you had typed stays: it comes back in the composer once you send or clear that command.
 
 **Navigate**
 
@@ -434,7 +434,7 @@ The summary of a closed run shows a `Scope` row with the counts, such as `1 erro
 |---|---|
 | `/queue [show\|clear]` | Show or clear the message queue |
 | `/run <accept\|reject>` | Accept or reject what this run wrote (rejection needs `/run reject confirm`) |
-| `/resume` | Continue a paused or stopped run |
+| `/resume` | Open Sessions on Home. Continue a paused or stopped run on the workflow screen. |
 | `/steer <correction>` | Send a correction now; a running call stops first. The correction takes `@file` references. Over a waiting plan card, request changes with it. Over a waiting planner question, answer the round with it. Over a waiting recovery panel, send it as the typed correction. |
 | `/end` | Close the run, saving unapplied changes |
 | `/stop` | Open the inline session-options menu (Stop now, Pause after this brief, End run) |

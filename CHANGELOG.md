@@ -23,6 +23,7 @@
 
 - Retrying BUILD after signing in keeps the files BUILD wrote before it stopped.
 - Claude Code seat pickers show the account models from `CLAUDE_CONFIG_DIR` when it is set.
+- On Home, `/resume` opens Sessions so you can choose a run. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.
 - Command seats pause for sign-in when a sign-in refusal follows a long error log.
 - Built-in tools that print a coloured sign-in refusal now pause the affected seat. Headless runs show the tool's sign-in message at the halt and when you reopen it.
 - Readiness JSON recognizes HTTP 429 rate limits while keeping CLI versions such as `2.0.429` as ordinary version text.

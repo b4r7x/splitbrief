@@ -9,9 +9,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createElement } from 'react';
 import { type ApplyRun, withApplyRun } from '#testing/helpers/apply-run.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
+import { makeSummary } from '#testing/helpers/factories/summary.js';
+import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { makeWorkflowState, RUN_CREW } from '#testing/helpers/factories/workflow-state.js';
@@ -25,7 +29,8 @@ import type { RunStatus } from '../core/sessions/run/status.js';
 import { transition } from '../core/state/machine.js';
 import { loadState, saveState } from '../core/state/persistence.js';
 import { captureReviewedCandidate } from '../engine/orchestrator/apply/states.js';
-import { plainUserMessage } from '../core/types/user-input.js';
+import { plainUserMessage, type UserMessageInput } from '../core/types/user-input.js';
+import type { PreparedExecution } from '../engine/runners/prepare-execution/prepared.js';
 import { createEventBus } from '../engine/events/bus.js';
 import type { EngineEventOf } from '../engine/events/types.js';
 import {
@@ -42,7 +47,12 @@ import { openRunBylineParts } from '../features/workflow/closed/open-byline.js';
 import { stopPoint } from '../features/workflow/display/step-words.js';
 import { configStore } from '../stores/project/config.js';
 import { routerStore } from '../stores/navigation/router.js';
-import { buildCommandContext } from './command-context.js';
+import { buildCommandContext, useRuntimeCommands } from './command-context.js';
+import { feedbackStore } from '../stores/ui/feedback.js';
+import { stopStore } from '../stores/workflow/stop.js';
+import { useInputMode } from '../features/workflow/hooks/use-input-mode.js';
+import { useRunContinue } from '../features/workflow/hooks/use-run-continue.js';
+import { useRunLoop, type RunWorkflowFn } from '../features/workflow/hooks/use-run-loop.js';
 
 vi.mock('../engine/snapshots/run/lifecycle.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../engine/snapshots/run/lifecycle.js')>();
@@ -108,6 +118,94 @@ afterEach(() => {
   resetAllStores();
   vi.mocked(lifecycle.acceptRunSnapshot).mockClear();
   vi.mocked(lifecycle.rejectRunSnapshot).mockClear();
+});
+
+describe('commands while this process holds a workflow', () => {
+  function LocalPass({ prepared, engine }: { prepared: PreparedExecution; engine: RunWorkflowFn }) {
+    const inputMode = useInputMode();
+    const continuation = useRunContinue({ prepared, inputMode });
+    useRunLoop({ prepared, inputMode, continuation, runWorkflow: engine });
+    return null;
+  }
+
+  async function mountLocalPass(parked: boolean) {
+    const projectDir = createTempDir('command-local-pass');
+    const config = makeConfig();
+    const feature = 'Run a local brief';
+    const prepared = makePreparedExecution({ projectDir, sessionId: 'local', feature, config });
+    configStore.__testReset({ projectDir, config });
+    routerStore.init({
+      screen: 'workflow',
+      run: makeRunRecord({ ref: prepared.session.ref, status: { kind: 'running' } }),
+      execution: { kind: 'local', prepared },
+    });
+    const started = Promise.withResolvers<AbortSignal | undefined>();
+    const continued = Promise.withResolvers<UserMessageInput | undefined>();
+    const finish = Promise.withResolvers<void>();
+    const engine: RunWorkflowFn = async ({ signal, callbacks }) => {
+      started.resolve(signal);
+      if (parked) {
+        const pending = callbacks?.onContinuationNeeded?.('', 'mid-step', []);
+        await Promise.race([Promise.resolve(pending).then(continued.resolve), finish.promise]);
+      }
+      await finish.promise;
+      return makeSummary({ feature });
+    };
+    const command = Promise.withResolvers<ReturnType<typeof useRuntimeCommands>>();
+    function Harness() {
+      const route = routerStore.use((state) => state);
+      command.resolve(useRuntimeCommands({ exit: () => {}, phase: 'implementing' }));
+      return route.screen === 'workflow' ? createElement(LocalPass, { prepared, engine }) : null;
+    }
+    const ui = renderFeature(createElement(Harness));
+    onTestFinished(() => {
+      ui.unmount();
+      finish.resolve();
+      cleanupTempDir(projectDir);
+    });
+    const [signal, model] = await Promise.all([started.promise, command.promise]);
+    return { signal, model, continued: continued.promise };
+  }
+
+  it('routes /new on a live local workflow through /home and aborts its pass', async () => {
+    const { signal, model } = await mountLocalPass(false);
+    expect(signal?.aborted).toBe(false);
+
+    model.handleRuntimeCommand('/new', 'workflow', 'row');
+    await flushEffects();
+
+    expect(routerStore.get().screen).toBe('home');
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('routes /resume through the park held by the local pass', async () => {
+    const { signal, model, continued } = await mountLocalPass(true);
+    expect(stopStore.get()).toMatchObject({ phase: 'parked', parked: { kind: 'mid-brief' } });
+
+    model.handleRuntimeCommand('/resume', 'workflow', 'row');
+    await tick();
+
+    expect(stopStore.get().parked).toBeNull();
+    await expect(continued).resolves.toEqual(plainUserMessage(''));
+    expect(routerStore.get()).toMatchObject({
+      screen: 'workflow',
+      execution: { kind: 'local' },
+    });
+    expect(signal?.aborted).toBe(false);
+  });
+
+  it('refuses /resume while the local pass is still running', async () => {
+    const { signal, model } = await mountLocalPass(false);
+
+    model.handleRuntimeCommand('/resume', 'workflow', 'row');
+    await tick();
+
+    expect(feedbackStore.get()).toMatchObject({
+      severity: 'warning',
+      message: 'Nothing to resume: the run has not stopped.',
+    });
+    expect(signal?.aborted).toBe(false);
+  });
 });
 
 describe('/run on a run with a workspace', () => {

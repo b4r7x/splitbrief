@@ -83,6 +83,7 @@ describe('createRuntimeCommands registry shape', () => {
 
     expect(
       image?.guard?.({
+        screen: 'home',
         phase: 'idle',
         plannerSupportsImages: false,
         openRunAtRest: false,
@@ -92,6 +93,7 @@ describe('createRuntimeCommands registry shape', () => {
     ).toBeTypeOf('string');
     expect(
       image?.guard?.({
+        screen: 'home',
         phase: 'idle',
         plannerSupportsImages: true,
         openRunAtRest: false,

@@ -323,16 +323,14 @@ describe('a command name typed in the palette', () => {
     screen: Screen,
     phase: CommandGuardContext['phase'],
     rest: Partial<CommandGuardContext> = {},
-  ) => ({
+  ): CommandGuardContext => ({
     screen,
-    guardContext: {
-      phase,
-      plannerSupportsImages: true,
-      openRunAtRest: false,
-      applyUnfinished: false,
-      applying: false,
-      ...rest,
-    },
+    phase,
+    plannerSupportsImages: true,
+    openRunAtRest: false,
+    applyUnfinished: false,
+    applying: false,
+    ...rest,
   });
   const screens = {
     home: at('home', 'idle'),
@@ -342,6 +340,16 @@ describe('a command name typed in the palette', () => {
     'closed run': at('workflow', 'complete'),
   };
   const commands = createRuntimeCommands(makeCtx());
+
+  it('routes /resume on Home through the command list shared by the palette and Help', () => {
+    const items = buildCommandItems({
+      commands,
+      onRuntimeCommand: noop,
+      guardContext: screens.home,
+    });
+    expect(items.filter((item) => item.label === '/resume')).toHaveLength(1);
+  });
+
   // Rows of the other sources whose own text holds command names.
   const others = {
     skillItems: [
@@ -363,10 +371,9 @@ describe('a command name typed in the palette', () => {
     customItems: [{ id: 'C1', label: 'Deploy', description: 'help copy usage', action: noop }],
   };
 
-  for (const [screenName, { screen, guardContext }] of Object.entries(screens)) {
+  for (const [screenName, guardContext] of Object.entries(screens)) {
     const items = buildCommandItems({
       commands,
-      screen,
       onRuntimeCommand: noop,
       guardContext,
     });
@@ -433,12 +440,10 @@ describe('a command name typed in the palette', () => {
     ['skfrst', '/skills'],
     ['skillsseat', '/skills'],
   ])('finds %s in the description of %s', (query, label) => {
-    const { screen, guardContext } = screens.home;
     const commandItems = buildCommandItems({
       commands,
-      screen,
       onRuntimeCommand: noop,
-      guardContext,
+      guardContext: screens.home,
     });
     const results = buildPaletteResults(makeInputs({ query, commandItems }));
     expect(results.map((result) => result.label)).toContain(label);
@@ -449,9 +454,8 @@ describe('a command name typed in the palette', () => {
     (mruIds) => {
       const items = buildCommandItems({
         commands,
-        screen: 'workflow',
         onRuntimeCommand: noop,
-        guardContext: screens['workflow live'].guardContext,
+        guardContext: screens['workflow live'],
       });
       expect(
         buildPaletteResults({ query: 'crew review', commandItems: items, ...others, mruIds })[0]

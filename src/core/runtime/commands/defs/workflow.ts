@@ -33,15 +33,17 @@ export function workflowCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[
       name: '/resume',
       label: 'resume',
       description: 'Continue a paused or stopped run',
+      descriptionByScreen: { home: 'Open Sessions to choose a run' },
       category: 'workflow',
-      validScreens: ['workflow'],
+      validScreens: ['home', 'workflow'],
       guard: (c) => {
+        if (c.screen === 'home') return undefined;
         if (c.applying) return APPLY_RUNNING_REFUSAL;
         return c.openRunAtRest || isRunLivePhase(c.phase)
           ? undefined
           : 'No run to resume in this phase';
       },
-      handler: () => ctx.resumeRun(),
+      handler: (screen) => (screen === 'home' ? ctx.openOverlay('sessions') : ctx.resumeRun()),
     },
     {
       kind: 'arg',

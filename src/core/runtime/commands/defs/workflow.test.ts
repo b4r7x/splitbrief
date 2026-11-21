@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { workflowCommands } from './workflow.js';
-import { makeCtx } from '#testing/helpers/runtime-commands.js';
+import { executeRuntimeCommand } from '../dispatch.js';
+import { makeCtx, runCommandInTest } from '#testing/helpers/runtime-commands.js';
 
 function command(name: string, overrides: Parameters<typeof makeCtx>[0] = {}) {
   const found = workflowCommands(makeCtx(overrides)).find((cmd) => cmd.name === name);
@@ -15,11 +16,97 @@ function argCommand(name: string, overrides: Parameters<typeof makeCtx>[0] = {})
 }
 
 describe('/resume', () => {
+  it('routes /resume on Home through Sessions while idle', async () => {
+    const openOverlay = vi.fn();
+    const resumeRun = vi.fn();
+    const onError = vi.fn();
+
+    await runCommandInTest({
+      commands: workflowCommands(makeCtx({ openOverlay, resumeRun })),
+      raw: '/resume',
+      screen: 'home',
+      onError,
+    });
+
+    expect(openOverlay).toHaveBeenCalledExactlyOnceWith('sessions');
+    expect(resumeRun).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      screen: 'workflow',
+      state: 'saved run at rest',
+      phase: 'idle',
+      openRunAtRest: true,
+      applying: false,
+      reason: undefined,
+    },
+    {
+      screen: 'workflow',
+      state: 'closed',
+      phase: 'complete',
+      openRunAtRest: false,
+      applying: false,
+      reason: 'No run to resume in this phase',
+    },
+    {
+      screen: 'workflow',
+      state: 'applying',
+      phase: 'complete',
+      openRunAtRest: true,
+      applying: true,
+      reason: 'Apply is still writing to your checkout.',
+    },
+    {
+      screen: 'setup',
+      state: 'idle',
+      phase: 'idle',
+      openRunAtRest: false,
+      applying: false,
+      reason: '/resume is only available',
+    },
+  ] as const)(
+    'routes /resume on $screen through the canonical resume checks when $state',
+    async ({ screen, state, phase, openRunAtRest, applying, reason }) => {
+      const openOverlay = vi.fn();
+      const resumeRun = vi.fn();
+      const onError = vi.fn();
+
+      await executeRuntimeCommand(
+        workflowCommands(makeCtx({ openOverlay, resumeRun })),
+        '/resume',
+        {
+          screen,
+          phase,
+          plannerSupportsImages: true,
+          openRunAtRest,
+          applyUnfinished: false,
+          applying,
+          onError,
+        },
+      );
+
+      expect(openOverlay).not.toHaveBeenCalled();
+      expect(resumeRun).toHaveBeenCalledTimes(state === 'saved run at rest' ? 1 : 0);
+      if (reason === undefined) {
+        expect(onError).not.toHaveBeenCalled();
+      } else {
+        expect(onError).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining(reason),
+          '/resume',
+          'refused',
+        );
+      }
+    },
+  );
+
   it('is offered only while a run is live', () => {
     const resume = command('/resume');
 
     expect(
       resume.guard?.({
+        screen: 'workflow',
         phase: 'implementing',
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -29,6 +116,7 @@ describe('/resume', () => {
     ).toBeUndefined();
     expect(
       resume.guard?.({
+        screen: 'workflow',
         phase: 'idle',
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -43,6 +131,7 @@ describe('/resume', () => {
 
     expect(
       resume.guard?.({
+        screen: 'workflow',
         phase: 'reviewing-spec',
         plannerSupportsImages: true,
         openRunAtRest: true,
@@ -52,6 +141,7 @@ describe('/resume', () => {
     ).toBeUndefined();
     expect(
       resume.guard?.({
+        screen: 'workflow',
         phase: 'reviewing-spec',
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -66,6 +156,7 @@ describe('/resume', () => {
     (phase) => {
       expect(
         command('/resume').guard?.({
+          screen: 'workflow',
           phase,
           plannerSupportsImages: true,
           openRunAtRest: false,
@@ -80,7 +171,9 @@ describe('/resume', () => {
     const resumeRun = vi.fn(() => undefined);
     const errors: string[] = [];
 
-    await command('/resume', { resumeRun, setFeedbackError: (m) => errors.push(m) }).handler();
+    await command('/resume', { resumeRun, setFeedbackError: (m) => errors.push(m) }).handler(
+      'workflow',
+    );
 
     expect(resumeRun).toHaveBeenCalledTimes(1);
     expect(errors).toEqual([]);
@@ -89,7 +182,9 @@ describe('/resume', () => {
   it.each(['Nothing to resume.', 'Finish stopping before resuming.'])(
     'refuses with the reason that the run gives: %s',
     async (reason) => {
-      expect(await command('/resume', { resumeRun: () => reason }).handler()).toBe(reason);
+      expect(await command('/resume', { resumeRun: () => reason }).handler('workflow')).toBe(
+        reason,
+      );
     },
   );
 });
@@ -100,6 +195,7 @@ describe('/steer', () => {
 
     expect(
       steer.guard?.({
+        screen: 'workflow',
         phase: 'implementing',
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -109,6 +205,7 @@ describe('/steer', () => {
     ).toBeUndefined();
     expect(
       steer.guard?.({
+        screen: 'workflow',
         phase: 'reviewing-plan',
         plannerSupportsImages: true,
         openRunAtRest: true,
@@ -118,6 +215,7 @@ describe('/steer', () => {
     ).toBeUndefined();
     expect(
       steer.guard?.({
+        screen: 'workflow',
         phase: 'idle',
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -177,6 +275,7 @@ describe('/steer', () => {
   ] as const)('guards a steer in %s with %s', (phase, refusal) => {
     expect(
       argCommand('/steer').guard?.({
+        screen: 'workflow',
         phase,
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -198,6 +297,7 @@ describe('/end', () => {
 
     expect(
       end.guard?.({
+        screen: 'workflow',
         phase: 'implementing',
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -207,6 +307,7 @@ describe('/end', () => {
     ).toBeUndefined();
     expect(
       end.guard?.({
+        screen: 'workflow',
         phase: 'complete',
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -221,6 +322,7 @@ describe('/end', () => {
 
     expect(
       end.guard?.({
+        screen: 'workflow',
         phase: 'reviewing-spec',
         plannerSupportsImages: true,
         openRunAtRest: true,
@@ -230,6 +332,7 @@ describe('/end', () => {
     ).toBeUndefined();
     expect(
       end.guard?.({
+        screen: 'workflow',
         phase: 'reviewing-spec',
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -258,6 +361,7 @@ describe('/end', () => {
   ] as const)('guards an end in %s with %s', (phase, refusal) => {
     expect(
       command('/end').guard?.({
+        screen: 'workflow',
         phase,
         plannerSupportsImages: true,
         openRunAtRest: false,
@@ -270,6 +374,7 @@ describe('/end', () => {
   it('is not offered on a run at rest whose Apply did not finish', () => {
     expect(
       command('/end').guard?.({
+        screen: 'workflow',
         phase: 'complete',
         plannerSupportsImages: true,
         openRunAtRest: true,
@@ -282,12 +387,14 @@ describe('/end', () => {
   it('ends the run through the end port', async () => {
     const endRun = vi.fn(() => true);
 
-    await command('/end', { endRun }).handler();
+    await command('/end', { endRun }).handler('workflow');
 
     expect(endRun).toHaveBeenCalledTimes(1);
   });
 
   it('says so when there is no run to end', async () => {
-    expect(await command('/end', { endRun: () => false }).handler()).toBe('No active run to end.');
+    expect(await command('/end', { endRun: () => false }).handler('workflow')).toBe(
+      'No active run to end.',
+    );
   });
 });

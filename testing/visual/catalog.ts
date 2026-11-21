@@ -194,6 +194,21 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         { id: 'composer', title: 'Feature composer' },
       ],
     }),
+    defineScenario({
+      id: 'home-resume-completion',
+      title: 'Home · /resume completion',
+      surface: screenSurface('home'),
+      checkpoint: {
+        id: 'ready',
+        title: 'Resume command row',
+        kind: 'ready',
+        marker: 'Open Sessions',
+      },
+      elements: [
+        { id: 'composer', title: 'Feature composer' },
+        { id: 'completion', title: 'Command completion' },
+      ],
+    }),
     // The draft replaces the shared home placeholder, so this scenario waits on the open menu's
     // own footer instead of reusing the `Describe your feature…` marker.
     defineScenario({
@@ -7357,6 +7372,15 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         },
       ],
     }),
+    ...overlayGroup({
+      overlay: 'help',
+      underlyingScreen: 'home',
+      panelTitle: 'Help panel',
+      checkpointTitle: 'Resume command row',
+      scenarios: [
+        { id: 'home-resume-help', title: 'Home · /resume in Help', marker: 'Open Sessions' },
+      ],
+    }),
     defineScenario({
       id: 'overlay-help-legacy-settings',
       title: 'Overlay · help with Settings on a legacy terminal',
@@ -7370,45 +7394,60 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
       elements: [{ id: 'overlay-panel', title: 'Help panel' }],
     }),
   ],
-  'command-palette': overlayGroup({
-    overlay: 'command-palette',
-    underlyingScreen: 'workflow',
-    panelTitle: 'Command palette panel',
-    checkpointTitle: 'Command palette ready',
-    scenarios: [
-      {
-        id: 'overlay-command-palette',
-        title: 'Overlay · command palette',
-        marker: 'Type a command…',
-      },
-      {
-        id: 'overlay-command-palette-session-task',
-        title: 'Overlay · command palette session row of a task written on several lines',
-        marker: 'Add generated JSON',
-      },
-      {
-        id: 'overlay-command-palette-typed-name',
-        title: 'Overlay · command palette with a command name typed after /copy was used',
-        marker: 'Browse past sessions',
-      },
-      {
-        id: 'overlay-command-palette-typed-name-no-skills',
-        title: 'Overlay · command palette with sessions typed and no skills installed',
-        marker: 'Browse past sessions',
-      },
-      {
-        id: 'overlay-command-palette-typed-skill',
-        title:
-          'Overlay · command palette with a skill name typed after a session of that word was opened',
-        marker: 'Skill · verify',
-      },
-      {
-        id: 'overlay-command-palette-typed-activity',
-        title: 'Overlay · command palette with /activity typed on the workflow screen',
-        marker: 'Expand',
-      },
-    ],
-  }),
+  'command-palette': [
+    ...overlayGroup({
+      overlay: 'command-palette',
+      underlyingScreen: 'home',
+      panelTitle: 'Command palette panel',
+      checkpointTitle: 'Resume command row',
+      scenarios: [
+        {
+          id: 'home-resume-palette',
+          title: 'Home · /resume in the command palette',
+          marker: 'Open Sessions',
+        },
+      ],
+    }),
+    ...overlayGroup({
+      overlay: 'command-palette',
+      underlyingScreen: 'workflow',
+      panelTitle: 'Command palette panel',
+      checkpointTitle: 'Command palette ready',
+      scenarios: [
+        {
+          id: 'overlay-command-palette',
+          title: 'Overlay · command palette',
+          marker: 'Type a command…',
+        },
+        {
+          id: 'overlay-command-palette-session-task',
+          title: 'Overlay · command palette session row of a task written on several lines',
+          marker: 'Add generated JSON',
+        },
+        {
+          id: 'overlay-command-palette-typed-name',
+          title: 'Overlay · command palette with a command name typed after /copy was used',
+          marker: 'Browse past sessions',
+        },
+        {
+          id: 'overlay-command-palette-typed-name-no-skills',
+          title: 'Overlay · command palette with sessions typed and no skills installed',
+          marker: 'Browse past sessions',
+        },
+        {
+          id: 'overlay-command-palette-typed-skill',
+          title:
+            'Overlay · command palette with a skill name typed after a session of that word was opened',
+          marker: 'Skill · verify',
+        },
+        {
+          id: 'overlay-command-palette-typed-activity',
+          title: 'Overlay · command palette with /activity typed on the workflow screen',
+          marker: 'Expand',
+        },
+      ],
+    }),
+  ],
   skills: overlayGroup({
     overlay: 'skills',
     underlyingScreen: 'home',

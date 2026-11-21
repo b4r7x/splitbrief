@@ -51,6 +51,23 @@ function orderedSteps(section: string, steps: readonly string[]): void {
 }
 
 describe('required-step', () => {
+  it('keeps aliases in command lookup and shares the canonical command rules', () => {
+    const commands = sectionSlice('## 2. New slash command');
+    expect(commands).toContain('Add an alias to `lookup.ts`');
+    expect(commands).toContain('same arguments, valid screens, guard and handler');
+  });
+
+  it('lists the three command aliases in the feature guide', () => {
+    const features = readFileSync(
+      join(import.meta.dirname, '..', '..', 'docs', 'FEATURES.md'),
+      'utf8',
+    );
+    expect(features).toContain(
+      '`/exit` runs `/quit`, `/model` runs `/crew`, and `/new` runs `/home`.',
+    );
+    expect(features).not.toContain('there are no aliases');
+  });
+
   it('directs new halt reasons to the span formatter and keeps the text projection', () => {
     const recovery = sectionSlice('## 16. New halt reason');
     expect(recovery).toContain('Give the reason its headline in `formatRecoveryHeadlineSpans()`');

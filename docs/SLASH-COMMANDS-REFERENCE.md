@@ -10,7 +10,7 @@ Type `/` in the TUI to open the command picker. The picker lists the commands wh
 
 Dispatch resolves a typed line in three steps:
 
-1. Exact match on `name`, ignoring case (`findRuntimeCommand`). There are no aliases and no prefix match.
+1. SPLITBRIEF matches the full command name, ignoring case. `/exit` runs `/quit`, `/model` runs `/crew`, and `/new` runs `/home`. Each alias takes the same arguments and works on the same screens as its command.
 2. If no exact match, a removed name gets a pointer to its replacement (`removedCommandPointer`) instead of `Unknown command`.
 3. Otherwise `suggestRuntimeCommand` may suggest a close command in the error message — it does not auto-execute. Example: `/hepl` can suggest `/help`.
 
@@ -153,14 +153,14 @@ Commands that act on the active run: stop, resume or end the run, manage the que
 
 ### `/resume`
 
-- **Purpose**: Continue a run — one parked by the stop sheet (`Stop now` at a brief, `Pause after this brief` at the boundary) or one left at rest on disk.
-- **Screens**: `workflow`.
-- **Phase guard**: `isRunLivePhase(phase)` — a call in progress, a waiting plan card (`reviewing-plan`) or a brief's checks (`validating-task`) — or an open run at rest on the screen in any phase, a gate it waits at included (`isOpenRunAtRest`). Elsewhere the feedback line reads `"No run to resume in this phase"`.
+- **Purpose**: Open Sessions from Home or continue the run on the workflow screen.
+- **Screens**: `home`, `workflow`.
+- **Phase guard**: On Home, `/resume` is always available. On the workflow screen, it is available in `isRunLivePhase(phase)` — a call in progress, a waiting plan card (`reviewing-plan`) or a brief's checks (`validating-task`) — or when an open run is at rest (`isOpenRunAtRest`). Apply blocks it while it writes. A closed run shows `No run to resume in this phase`.
 - **Args**: none. A line with words after `/resume` is refused with `/resume takes no argument. Usage: /resume`, and the line stays in the composer.
 - **Example**: `/resume`
-- **Behavior**: Calls `ctx.resumeRun()` through `continueRun`. A park held by this process continues in place. After another process releases the run, you can continue its saved step. A run at rest re-enters its saved step; a closed run is refused. A refusal shows its one reason on the feedback line, such as `Finish stopping before resuming.` while a stop is in progress, or `Nothing to resume: the run has not stopped.` while a call runs, a waiting plan card or a brief's checks hold the run, or a question or a recovery panel waits, and the line stays in the composer. The call that runs goes on. `/resume` takes no words: a correction to the step uses `/steer <text>`. Bare Enter continues an open run at rest and a run parked in this process. Ready workspace runs instead offer [the result menu](./FEATURES.md#run-result-menu).
+- **Behavior**: On Home, opens Sessions. Select a run to open it. On the workflow screen, a park held by this process continues in place. After another process releases the run, you can continue its saved step. A run at rest re-enters its saved step. A refusal shows its one reason on the feedback line, such as `Finish stopping before resuming.` while a stop is in progress, or `Nothing to resume: the run has not stopped.` while a call runs, a waiting plan card or a brief's checks hold the run, or a question or a recovery panel waits, and the line stays in the composer. The call that runs goes on. `/resume` takes no words: a correction to the step uses `/steer <text>`. Bare Enter continues an open run at rest and a run parked in this process. Ready workspace runs instead offer [the result menu](./FEATURES.md#run-result-menu).
 - **Implementation**: the park itself is `stopStore`.
-- **See also**: `/end`, `/quit`.
+- **See also**: `/sessions`, `/end`, `/quit`.
 
 ### `/end`
 
@@ -458,7 +458,7 @@ Alphabetical, for fast lookup.
 - [`/queue`](#queue-showclear) — inspect or clear messages awaiting first delivery to any seat.
 - [`/quit`](#quit) — exit the application.
 - [`/refresh`](#refresh) — re-run tool detection.
-- [`/resume`](#resume) — continue a paused or stopped run.
+- [`/resume`](#resume) — open Sessions from Home or continue the current run.
 - [`/run`](#run-acceptreject) — accept or roll back what this run wrote.
 - [`/scroll`](#scroll-topbottompage-uppage-down) — move the workflow conversation by command.
 - [`/sessions`](#sessions) — browse past sessions.

@@ -5,8 +5,10 @@ import type {
   RuntimeCommandDef,
 } from '../../../../core/runtime/commands/types.js';
 import {
+  findRuntimeCommand,
   isRuntimeCommandLine,
   rankClosedOptions,
+  runtimeCommandDescription,
   suggestRuntimeCommand,
 } from '../../../../core/runtime/commands/lookup.js';
 import { plannerSupportsImages } from '../../../../engine/providers/capabilities.js';
@@ -36,7 +38,7 @@ interface UseCommandCompletionOptions {
 
 interface UseCommandCompletionResult {
   filtered: CommandCompletionRow[];
-  fuzzyMatch: RuntimeCommandDef | null;
+  fuzzyMatch: CommandCompletionRow | null;
   selectedIndex: number;
   showSuggestions: boolean;
   inputKey: number;
@@ -49,7 +51,7 @@ interface LatestCommandState {
   selectionKey: string;
   itemCount: number;
   filtered: CommandCompletionRow[];
-  fuzzyMatch: RuntimeCommandDef | null;
+  fuzzyMatch: CommandCompletionRow | null;
   argPrefix: string | null;
 }
 
@@ -58,7 +60,7 @@ interface SelectionKeyInput {
   phase: Phase;
   query: string;
   filtered: CommandCompletionRow[];
-  fuzzyMatch: RuntimeCommandDef | null;
+  fuzzyMatch: CommandCompletionRow | null;
 }
 
 function buildCommandSelectionKey(input: SelectionKeyInput): string {
@@ -88,6 +90,7 @@ export function useCommandCompletion({
   const openRunAtRest = routerStore.use(isOpenRunAtRest);
   const applyUnfinished = routerStore.use(isApplyUnfinishedAtRest);
   const guardContext: CommandGuardContext = {
+    screen: currentScreen,
     phase,
     plannerSupportsImages: plannerSupportsImages(config, modelCacheStore),
     openRunAtRest,
@@ -110,11 +113,11 @@ export function useCommandCompletion({
   // for `noarg` commands, and when no option matches the typed token, so it never swallows Enter
   // for a line the composer must submit raw to dispatch. A `multi` set keeps completing past the
   // second token: the last token is the query and everything before it is carried in the prefix.
-  const argCommand = hasArgs
-    ? validCommands.find((cmd) => cmd.name.toLowerCase() === query)
-    : undefined;
+  const exactCommand = findRuntimeCommand(validCommands, query);
   const argSpec =
-    argCommand?.kind === 'arg' && argCommand.args.kind === 'closed' ? argCommand.args : null;
+    hasArgs && exactCommand?.kind === 'arg' && exactCommand.args.kind === 'closed'
+      ? exactCommand.args
+      : null;
   const tailSplit = /^([\s\S]*\s)?(\S*)$/.exec(argTail);
   const argToken = argSpec?.multi === true ? (tailSplit?.[2] ?? '') : argTail;
   const argHead = argSpec?.multi === true ? (tailSplit?.[1] ?? '') : '';
@@ -136,25 +139,34 @@ export function useCommandCompletion({
         )
       : null;
   const argRows = argOptions !== null && argOptions.length > 0 ? argOptions : null;
+  const exactAlias = exactCommand !== null && exactCommand.name.toLowerCase() !== query;
   const showSuggestions =
-    commandMode && !suppressed && !disabled && !draftHasImage && (!hasArgs || argRows !== null);
+    commandMode &&
+    !suppressed &&
+    !disabled &&
+    !draftHasImage &&
+    (hasArgs ? argRows !== null : !exactAlias);
   const argPrefix = argRows === null ? null : `${commandToken} ${argHead}`;
   const matchQuery = argRows === null ? query : argToken.toLowerCase();
+  const completionRow = (command: RuntimeCommandDef): CommandCompletionRow => ({
+    name: command.name,
+    description: runtimeCommandDescription(command, currentScreen),
+  });
   const filtered = showSuggestions
     ? (argRows ??
       validCommands
         .filter((cmd) => cmd.name.toLowerCase().startsWith(query))
         .map((cmd) => ({
-          name: cmd.name,
-          description: cmd.description,
+          ...completionRow(cmd),
           trailing: cmd.shortcut ?? null,
         })))
     : [];
 
-  const fuzzyMatch =
+  const suggestedCommand =
     showSuggestions && argRows === null && filtered.length === 0
       ? suggestRuntimeCommand(validCommands, query)
       : null;
+  const fuzzyMatch = suggestedCommand === null ? null : completionRow(suggestedCommand);
   const selectionKey = buildCommandSelectionKey({
     currentScreen,
     phase,

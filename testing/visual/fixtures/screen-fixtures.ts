@@ -1773,6 +1773,13 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
     scenarioId('home-preparation-runner-trust-changed'),
     () => createHomePreparationRunnerTrustFixture(true),
   ],
+  [
+    scenarioId('home-resume-completion'),
+    () => ({
+      ...createHomeFixture(),
+      afterMount: (write) => write.press('/resume'),
+    }),
+  ],
   [scenarioId('home-skills-completion'), createSkillsCompletionFixture],
   [scenarioId('home-palette-prefill-draft'), () => createPalettePrefillFixture(false)],
   [scenarioId('home-palette-prefill-cleared'), () => createPalettePrefillFixture(true)],

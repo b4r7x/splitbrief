@@ -2573,6 +2573,14 @@ const createEditorProjectGoneFixture: FixtureFactory = () => ({
 
 export const overlayFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('home-preparation-failed-details'), () => createHomePreparationFailedFixture(true)],
+  [scenarioId('home-resume-help'), () => createOverlayFixture({ overlay: 'help' })],
+  [
+    scenarioId('home-resume-palette'),
+    () => ({
+      ...createOverlayFixture({ overlay: 'command-palette' }),
+      afterMount: (write) => write.press('resume'),
+    }),
+  ],
   [scenarioId('overlay-help'), createHelpFixture],
   [scenarioId('overlay-help-legacy-settings'), () => createOverlayFixture({ overlay: 'help' })],
   [scenarioId('overlay-help-details'), createHelpDetailsFixture],

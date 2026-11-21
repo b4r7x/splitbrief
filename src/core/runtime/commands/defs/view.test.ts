@@ -21,7 +21,7 @@ describe('viewCommands /tasks', () => {
       setFeedbackMessage: (msg) => wideMessages.push(msg),
     });
 
-    tasksCommand(wide).handler();
+    tasksCommand(wide).handler('workflow');
 
     expect(visible).toBe(true);
     expect(wideMessages).toEqual(['Brief list shown']);
@@ -43,7 +43,7 @@ describe('viewCommands /tasks', () => {
       setFeedbackError: (msg) => narrowErrors.push(msg),
     });
 
-    tasksCommand(narrow).handler();
+    tasksCommand(narrow).handler('workflow');
 
     expect(narrowMessages).toEqual([
       'Briefs: T001 passed, T002 running, T003 escalated, T004 queued',
@@ -60,7 +60,7 @@ describe('viewCommands /tasks', () => {
       },
     });
 
-    tasksCommand(ctx).handler();
+    tasksCommand(ctx).handler('workflow');
 
     expect(visible).toBe(true);
   });
@@ -76,7 +76,7 @@ describe('viewCommands /tasks', () => {
       setFeedbackMessage: (msg) => messages.push(msg),
     });
 
-    tasksCommand(ctx).handler();
+    tasksCommand(ctx).handler('workflow');
 
     expect(messages).toEqual(['No briefs planned yet']);
   });

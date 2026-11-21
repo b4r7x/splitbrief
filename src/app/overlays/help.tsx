@@ -62,6 +62,7 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
   const applyUnfinished = routerStore.use(isApplyUnfinishedAtRest);
 
   const guardContext: CommandGuardContext = {
+    screen: currentScreen,
     phase,
     plannerSupportsImages: plannerSupportsImages(config, modelCacheStore),
     openRunAtRest,
@@ -70,7 +71,6 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
   };
   const commandItems = buildCommandItems({
     commands,
-    screen: currentScreen,
     onRuntimeCommand: () => {},
     guardContext,
   });

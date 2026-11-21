@@ -1,6 +1,4 @@
-import type { Phase } from '../../schemas/enums.js';
-import type { Screen } from '../../navigation/types.js';
-import type { RuntimeCommandDef } from './types.js';
+import type { CommandGuardContext, RuntimeCommandDef } from './types.js';
 import {
   findRuntimeCommand,
   removedCommandPointer,
@@ -9,13 +7,7 @@ import {
 } from './lookup.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
 
-interface CommandExecutionOptions {
-  screen: Screen;
-  phase: Phase;
-  plannerSupportsImages: boolean;
-  openRunAtRest: boolean;
-  applyUnfinished: boolean;
-  applying: boolean;
+interface CommandExecutionOptions extends CommandGuardContext {
   /**
    * Called once for a command that does not run or that fails, with the reason (also the message of
    * an error that the handler throws), the line as typed, and whether the command was refused or
@@ -55,13 +47,7 @@ export async function executeRuntimeCommand(
     );
     return;
   }
-  const blocked = cmd.guard?.({
-    phase: options.phase,
-    plannerSupportsImages: options.plannerSupportsImages,
-    openRunAtRest: options.openRunAtRest,
-    applyUnfinished: options.applyUnfinished,
-    applying: options.applying,
-  });
+  const blocked = cmd.guard?.(options);
   if (blocked !== undefined) {
     options.onError(blocked, raw, 'refused');
     return;
@@ -72,7 +58,9 @@ export async function executeRuntimeCommand(
   }
   let refusal: unknown;
   try {
-    refusal = await (cmd.kind === 'arg' ? cmd.handler(typed || undefined) : cmd.handler());
+    refusal = await (cmd.kind === 'arg'
+      ? cmd.handler(typed || undefined)
+      : cmd.handler(options.screen));
   } catch (err) {
     options.onError(toErrorMessage(err), raw, 'failed');
     return;

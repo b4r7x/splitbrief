@@ -1,5 +1,12 @@
 import { Fzf } from 'fzf';
+import type { Screen } from '../../navigation/types.js';
 import { REMOVED_COMMANDS, type RuntimeCommandDef } from './types.js';
+
+const COMMAND_ALIASES = new Map([
+  ['/exit', '/quit'],
+  ['/model', '/crew'],
+  ['/new', '/home'],
+]);
 
 export function isRuntimeCommandLine(text: string): boolean {
   return /^\/[^/\s]*(?:\s|$)/.test(text);
@@ -15,7 +22,12 @@ export function findRuntimeCommand(
   name: string,
 ): RuntimeCommandDef | null {
   const lower = name.toLowerCase();
-  return commands.find((command) => command.name.toLowerCase() === lower) ?? null;
+  const canonical = COMMAND_ALIASES.get(lower) ?? lower;
+  return commands.find((command) => command.name.toLowerCase() === canonical) ?? null;
+}
+
+export function runtimeCommandDescription(command: RuntimeCommandDef, screen: Screen): string {
+  return command.descriptionByScreen?.[screen] ?? command.description;
 }
 
 export function removedCommandPointer(name: string): string | undefined {

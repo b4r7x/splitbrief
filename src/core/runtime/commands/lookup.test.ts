@@ -54,6 +54,14 @@ const COMMANDS: RuntimeCommandDef[] = [
     validScreens: ['home'],
     handler: () => {},
   },
+  {
+    kind: 'noarg',
+    name: '/home',
+    description: '',
+    category: 'navigate',
+    validScreens: ['workflow'],
+    handler: () => {},
+  },
 ];
 
 describe('findRuntimeCommand', () => {
@@ -63,6 +71,15 @@ describe('findRuntimeCommand', () => {
 
   it('resolves a command typed in another case', () => {
     expect(findRuntimeCommand(COMMANDS, '/Crew')?.name).toBe('/crew');
+  });
+
+  it.each([
+    ['/ExIt', 'home', '/quit'],
+    ['/MoDeL', 'home', '/crew'],
+    ['/NeW', 'workflow', '/home'],
+  ])('routes %s on %s through %s', (spelling, _screen, canonical) => {
+    expect(findRuntimeCommand(COMMANDS, spelling)).toBe(findRuntimeCommand(COMMANDS, canonical));
+    expect(findRuntimeCommand(COMMANDS, `${spelling}s`)).toBeNull();
   });
 
   it('returns null for a name no command answers to', () => {
