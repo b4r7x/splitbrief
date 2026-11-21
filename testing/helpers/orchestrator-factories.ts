@@ -156,7 +156,6 @@ export function makePlanner(overrides?: Partial<Planner>): Planner {
 
   return {
     isAvailable: vi.fn().mockResolvedValue(true),
-    getVersion: vi.fn().mockResolvedValue('1.0'),
     review: vi.fn().mockResolvedValue({ text: '### Verdict\npass\n', usage: null }),
     summarize: vi.fn().mockResolvedValue({ text: '', usage: null }),
     // The reviewer mock answers `review_answer` with a passing verdict built from the
@@ -189,7 +188,6 @@ export function makeImplementer(overrides?: Partial<Implementer>): Implementer {
       usage: { inputTokens: 50, outputTokens: 25 },
     }),
     isAvailable: vi.fn().mockResolvedValue(true),
-    getVersion: vi.fn().mockResolvedValue('1.0'),
     ...overrides,
   };
 }

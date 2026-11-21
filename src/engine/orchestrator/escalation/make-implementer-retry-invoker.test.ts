@@ -134,54 +134,50 @@ describe('makeImplementerRetryInvoker', () => {
   });
 
   it.each(['correction', 'consult'] as const)(
-    'classifies %s output using the selected implementer, including profile overrides',
+    "classifies %s output using the invocation's current BUILD runner",
     async (kind) => {
+      const ref = setupProject(directories);
+      const { bus, events } = makeBusRecorder();
+      const task = makeTask();
+      const seat = { ref: { ...ref, bus }, state: makeImplState([task]) };
+      const invoker = makeImplementerRetryInvoker({
+        context: defaultContext,
+        kind,
+        sessionId: ref.sessionId,
+        languageContext: buildLanguageContext('python'),
+        phase: 'implementing',
+      });
+
       for (const writesFiles of ['direct', 'extracted-code'] as const) {
-        for (const override of [false, true]) {
-          const ref = setupProject(directories);
-          const { bus, events } = makeBusRecorder();
-          const selected = makeImplementer({
-            capabilities: { writesFiles },
-            retry: async ({ onOutput }) => {
-              onOutput('# Load config', { messageStart: true });
-              return { success: true, output: 'fixed' };
-            },
-          });
-          const invoker = makeImplementerRetryInvoker({
-            context: defaultContext,
-            kind,
-            sessionId: ref.sessionId,
-            languageContext: buildLanguageContext('python'),
+        const implementer = makeImplementer({
+          capabilities: { writesFiles },
+          retry: async ({ onOutput }) => {
+            onOutput('# Load config', { messageStart: true });
+            return { success: true, output: 'fixed' };
+          },
+        });
+        await invoker({
+          task,
+          lastError: 'validation failed',
+          attempts: 1,
+          projectDir: ref.projectDir,
+          config: makeConfig(),
+          implementer,
+          fileIgnoreProjectDir: '/project',
+          seat,
+        });
+
+        expect(events.splice(0).filter((event) => event.type === 'planner_text')).toEqual([
+          {
+            type: 'planner_text',
+            ts: expect.any(Number),
             phase: 'implementing',
-            ...(override ? { implementer: selected } : {}),
-          });
-
-          await invoker({
-            task: makeTask(),
-            lastError: 'validation failed',
-            attempts: 1,
-            projectDir: ref.projectDir,
-            config: makeConfig(),
-            implementer: override ? makeImplementer() : selected,
-            fileIgnoreProjectDir: '/project',
-            seat: {
-              ref: { ...ref, bus },
-              state: makeImplState([makeTask()]),
-            },
-          });
-
-          expect(events.filter((event) => event.type === 'planner_text')).toEqual([
-            {
-              type: 'planner_text',
-              ts: expect.any(Number),
-              phase: 'implementing',
-              role: 'implementer',
-              content: writesFiles === 'direct' ? 'markdown' : 'plain',
-              text: '# Load config',
-              ...(writesFiles === 'direct' ? { messageStart: true } : {}),
-            },
-          ]);
-        }
+            role: 'implementer',
+            content: writesFiles === 'direct' ? 'markdown' : 'plain',
+            text: '# Load config',
+            ...(writesFiles === 'direct' ? { messageStart: true } : {}),
+          },
+        ]);
       }
     },
   );
@@ -251,7 +247,7 @@ describe('makeImplementerRetryInvoker', () => {
     },
   );
 
-  it('waits out a near reset holding the BUILD profile the retry runs on', async () => {
+  it("uses the invocation's current BUILD runner and config for a changed profile", async () => {
     const ref = setupProject(directories);
     const task = makeTask();
     const state = makeImplState([task]);
@@ -278,6 +274,17 @@ describe('makeImplementerRetryInvoker', () => {
       sessionId: ref.sessionId,
       languageContext: buildLanguageContext('typescript'),
       phase: 'implementing',
+    });
+
+    const smallConfig = makeConfig({ implementer: { kind: 'cli', tool: 'codex' } });
+    await invoker({
+      task,
+      lastError: 'correct the first attempt',
+      attempts: 0,
+      projectDir: ref.projectDir,
+      implementer: makeImplementer(),
+      config: smallConfig,
+      seat: { ref: { ...ref, bus: createEventBus(), implementerProfile: 'small' }, state },
     });
 
     vi.useFakeTimers();
@@ -311,9 +318,10 @@ describe('makeImplementerRetryInvoker', () => {
     } finally {
       vi.useRealTimers();
     }
-    await pending;
+    const result = await pending;
 
     expect(retry).toHaveBeenCalledTimes(2);
+    expect(result.runner).toBe(config.implementer);
     expect(wait?.holds).toEqual({ tool: 'claude-code', kind: 'cli', profile: 'big' });
   });
 
@@ -619,42 +627,74 @@ describe('makeImplementerRetryInvoker', () => {
     });
   });
 
-  it('routes to the override implementer and config when provided', async () => {
-    const ref = setupProject(directories);
-    const argImpl = makeRecordingImplementer();
-    const override = makeRecordingImplementer();
-    const overrideConfig = makeConfig({ implementer: { model: 'override-model' } });
+  it.each([
+    ['an ordinary retry', 'consult', 'success'],
+    ['a held correction', 'correction', 'success'],
+    ['a rejected retry', 'consult', 'rejected'],
+    ['a cancelled retry', 'consult', 'cancelled'],
+  ] as const)(
+    "uses the invocation's current BUILD runner and config for %s",
+    async (_path, kind, outcome) => {
+      const ref = setupProject(directories);
+      const task = makeTask();
+      const seat = { ref: { ...ref, bus: createEventBus() }, state: makeImplState([task]) };
+      const first = makeRecordingImplementer();
+      const controller = new AbortController();
+      const cancelled = new DOMException('Retry stopped', 'AbortError');
+      const retry = vi.fn(async (_call: RetryOptions) => {
+        if (outcome === 'cancelled') {
+          controller.abort(cancelled);
+          throw cancelled;
+        }
+        if (outcome === 'rejected') return { success: false, output: '', error: 'Invalid edit' };
+        return { success: true, output: 'fixed' };
+      });
+      const invoker = makeImplementerRetryInvoker({
+        context: defaultContext,
+        kind,
+        sessionId: ref.sessionId,
+        languageContext: buildLanguageContext('typescript'),
+        phase: 'implementing',
+      });
+      const args = { task, attempts: 1, lastError: 'Keep the public signature', seat };
+      await invoker({
+        ...args,
+        projectDir: ref.projectDir,
+        implementer: first.implementer,
+        config: makeConfig(),
+      });
 
-    const invoker = makeImplementerRetryInvoker({
-      context: defaultContext,
-      kind: 'correction',
-      sessionId: ref.sessionId,
-      languageContext: buildLanguageContext('typescript'),
-      phase: 'implementing',
-      implementer: override.implementer,
-      config: overrideConfig,
-    });
+      const config = makeConfig({ implementer: { kind: 'cli', tool: 'codex', model: 'fixture' } });
+      const deliversAnswer = kind === 'correction';
+      const projectDir = deliversAnswer ? ref.projectDir : '/staged';
+      const pending = invoker({
+        ...args,
+        projectDir,
+        config,
+        implementer: makeImplementer({ retry }),
+        signal: controller.signal,
+        deliversAnswer,
+      });
 
-    const result = await invoker({
-      task: makeTask(),
-      lastError: 'boom',
-      attempts: 1,
-      projectDir: '/staged',
-      config: makeConfig({ implementer: { model: 'arg-model' } }),
-      implementer: argImpl.implementer,
-      fileIgnoreProjectDir: '/project',
-      seat: {
-        ref: { ...ref, bus: createEventBus() },
-        state: makeImplState([makeTask()]),
-      },
-    });
-
-    expect(result.runner).toEqual(overrideConfig.implementer);
-    expect(argImpl.getReceived()).toBeUndefined();
-    expect(override.getReceived()?.config.implementer.model).toBe('override-model');
-    expect(override.getReceived()?.kind).toBe('correction');
-    expect(override.getReceived()?.allowNoChange).toBe(false);
-  });
+      if (outcome === 'cancelled') {
+        await expect(pending).rejects.toBe(cancelled);
+      } else {
+        const result = await pending;
+        expect(result.runner).toBe(config.implementer);
+        expect(result.success).toBe(outcome === 'success');
+        expect(result.error).toBe(outcome === 'rejected' ? 'Invalid edit' : undefined);
+      }
+      expect(retry).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          kind,
+          projectDir,
+          signal: controller.signal,
+          allowNoChange: deliversAnswer,
+        }),
+      );
+      expect(retry.mock.calls[0]?.[0].config).toBe(config);
+    },
+  );
 
   it.each([true, false])(
     'uses the effective retry seat image fact (vision=%s) for its correction pass',
@@ -701,7 +741,16 @@ describe('makeImplementerRetryInvoker', () => {
         sessionId: ref.sessionId,
         languageContext: buildLanguageContext('typescript'),
         phase: 'implementing',
-        config,
+      });
+
+      await invoker({
+        task,
+        lastError: 'previous correction',
+        attempts: 1,
+        projectDir: ref.projectDir,
+        implementer: makeImplementer(),
+        config: makeConfig({ implementer: { kind: 'cli', tool: 'codex' } }),
+        seat: { ref: { ...ref, bus }, state },
       });
 
       const result = await invoker({
@@ -710,7 +759,7 @@ describe('makeImplementerRetryInvoker', () => {
         attempts: 2,
         projectDir: ref.projectDir,
         implementer,
-        config: makeConfig({ implementer: { kind: 'cli', tool: 'codex', model: 'fixture' } }),
+        config,
         createdByThisTask: ['src/owned.ts'],
         seat: {
           ref: {
@@ -740,6 +789,7 @@ describe('makeImplementerRetryInvoker', () => {
       );
       expect(pass).toMatchObject({
         task,
+        config,
         onOutput: retry.mock.calls[0]?.[0].onOutput,
         allowNoChange: true,
         createdByThisTask: [],

@@ -25,7 +25,7 @@ async function observeResume(input: {
   const unavailableCall = (): never => {
     throw new Error('Unexpected call while observing the resumed attempt');
   };
-  const runner = { isAvailable: async () => true, getVersion: async () => '1.0' };
+  const runner = { isAvailable: async () => true };
   const planner: Planner = {
     ...runner,
     capabilities: ONE_SHOT_API_CAPS,

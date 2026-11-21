@@ -31,7 +31,7 @@ const SENTINELS: Record<string, string> = {
   'body-order': '`### Current Code` is never sent to a direct writer',
   'closing-line': 'Edit <file>, <second file> directly in the working directory.',
   'suggested-files': 'Suggested files are guidance',
-  'baseline-rule': '`baseline-sha.txt`',
+  'baseline-rule': 'Fingerprint `sha256`, one line per file in `baseline-sha.txt`.',
   timeouts: 'Seat calls have no default deadline',
   'wait-protocol': 'never in the same tool call as the spawn',
   'verdict-rules': 'every task met, every criterion pass, no blocking finding',

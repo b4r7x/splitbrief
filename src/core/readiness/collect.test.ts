@@ -16,6 +16,7 @@ import { createInitialState } from '../state/machine.js';
 import { writeActive } from '../sessions/active-pointer.js';
 import { HEARTBEAT_STALENESS_MS } from '../sessions/lock/status.js';
 import { makeSessionLockfile } from '#testing/helpers/factories/session-lockfile.js';
+import { prepareExecution } from '../../engine/runners/prepare-execution/prepare.js';
 import { applyRunnerPreparationChecks, collectReadiness } from './collect.js';
 import { initConfig } from '../config/load/io.js';
 import { createDefaultConfig } from '../config/load/defaults.js';
@@ -202,31 +203,103 @@ describe('collectReadiness runner availability wiring', () => {
     });
   });
 
-  it('merges headless admission checks when interaction and probeRunnerAdmission are provided', async () => {
-    const { report } = await collectReadiness({
-      seatImageFact: NO_IMAGE_FACT,
-      projectDir: tempDir,
-      config: makeConfig(),
-      interaction: 'headless',
-      probeRunnerAdmission: async () => [
-        {
-          id: 'runners.preparation.planner',
-          severity: 'blocker',
-          summary: 'Planner could not be admitted.',
-          fix: 'Pass --allow-unverified-auth to start anyway.',
+  it.each([
+    ['interactive start', 'new-workflow', 'interactive'],
+    ['headless start', 'new-workflow', 'headless'],
+    ['spec', 'spec', 'headless'],
+    ['resume', 'resume', 'interactive'],
+  ] as const)(
+    'readiness uses the real preparation checks for %s',
+    async (_entry, purpose, interaction) => {
+      scriptedGit.repo = { isRepo: true, branch: 'main' };
+      const config = makeConfig({
+        planner: { kind: 'shell', command: join(tempDir, 'missing-planner') },
+        implementerProfiles: {
+          default: 'main',
+          profiles: {
+            main: {
+              kind: 'api',
+              provider: 'ollama',
+              model: 'main',
+              apiBase: 'http://localhost:11434/v1',
+            },
+            alternate: {
+              kind: 'api',
+              provider: 'lm-studio',
+              model: 'alternate',
+              apiBase: 'http://localhost:1234/v1',
+            },
+          },
         },
-      ],
-    });
+        validation: { testCommand: 'true', endChecks: false },
+        workflow: { approve: 'plan' },
+      });
+      writeConfigYaml(tempDir, config);
+      const policy = {
+        interaction,
+        unverifiedAuth: 'denied',
+        allowRepoRunners: true,
+        allowHooks: true,
+      } as const;
+      const result = await prepareExecution({
+        feature: 'Prepare a run',
+        effectiveConfig: config,
+        configWarnings: [],
+        signal: new AbortController().signal,
+        ...(purpose === 'resume'
+          ? {
+              policy: { ...policy, purpose },
+              existingSession: { projectDir: tempDir, sessionId: 'resume' },
+            }
+          : { policy: { ...policy, purpose }, projectDir: tempDir }),
+        deps: {
+          probeRunnerAvailability: async ({ roles }) =>
+            roles?.includes('implementer')
+              ? [
+                  {
+                    slot: { role: 'implementer', profile: 'alternate' },
+                    provider: 'lm-studio',
+                    verdict: { state: 'unavailable', diagnostic: 'connection refused' },
+                  },
+                ]
+              : [],
+        },
+      });
 
-    const checks = flattenReadinessChecks(report.sections);
-    expect(checks).toContainEqual(
-      expect.objectContaining({
-        id: 'runners.preparation.planner',
+      expect(result.kind).toBe('blocked');
+      if (result.kind !== 'blocked')
+        throw new Error(`Expected blocked preparation, got ${result.kind}`);
+      const checks = flattenReadinessChecks(result.report.sections);
+      expect(checks.find(({ id }) => id === 'runners.preparation.planner')).toMatchObject({
         severity: 'blocker',
-        fix: 'Pass --allow-unverified-auth to start anyway.',
-      }),
-    );
-  });
+        details: [
+          'Project config declares a shell runner command that does not exist on this machine.',
+        ],
+      });
+      expect(result.report.status).toBe('blocked');
+      expect(result.report.counts.blocker).toBe(1);
+      expect(checks.find(({ id }) => id === 'validation.end-checks-off')?.severity).toBe('warning');
+      expect(checks.find(({ id }) => id === 'workflow.plan-approval')?.details).toEqual(
+        interaction === 'headless'
+          ? ['Headless runs approve the plan automatically because there is no approval prompt.']
+          : undefined,
+      );
+      const alternate = checks.find(
+        ({ id }) => id === 'runners.availability.implementer.alternate',
+      );
+      if (purpose === 'spec') {
+        expect(alternate).toBeUndefined();
+        expect(checks.some(({ id }) => id.startsWith('runners.preparation.implementer.'))).toBe(
+          false,
+        );
+      } else {
+        expect(alternate).toMatchObject({
+          severity: 'warning',
+          metadata: { availability: 'unavailable' },
+        });
+      }
+    },
+  );
 });
 
 describe('collectReadiness Claude Code sandbox on Linux', () => {

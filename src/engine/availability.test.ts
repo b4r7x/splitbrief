@@ -25,7 +25,6 @@ describe('createCommandExistsAvailability', () => {
     const availability = createCommandExistsAvailability(script);
 
     expect(await availability.isAvailable()).toBe(true);
-    expect(await availability.getVersion()).toBeNull();
     expect(existsSync(marker)).toBe(false);
   });
 
@@ -49,7 +48,6 @@ describe('createCommandExistsAvailability', () => {
     const availability = createCommandExistsAvailability(undefined);
 
     expect(await availability.isAvailable()).toBe(false);
-    expect(await availability.getVersion()).toBeNull();
   });
 
   itUnix('resolves a bare command name via PATH', async () => {

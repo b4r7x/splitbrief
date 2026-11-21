@@ -103,7 +103,6 @@ export function transition(
     case 'RESUME_TASK':
     case 'VALIDATION_PASS':
     case 'VALIDATION_FAIL':
-    case 'ESCALATE':
     case 'SKIP_TASK':
     case 'UPDATE_TASK_CODE':
     case 'ALL_DONE':

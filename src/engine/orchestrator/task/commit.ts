@@ -43,7 +43,7 @@ type ValidateCommitOptions = {
 };
 
 /**
- * SCOPE_RULE's suggested set: this brief's declared set plus the files of every
+ * The suggested set is this brief's declared set plus the files of every
  * brief already done. What a task wrote outside that set is what the review
  * names as touched, not suggested.
  */

@@ -33,6 +33,26 @@ function streamingReviewer(): Reviewer {
 }
 
 describe('call publishing', () => {
+  it('publishing preserves availability without exposing getVersion', async () => {
+    const { bus } = makeBusRecorder();
+    const planner = withPlannerCallPublishing(makePlanner(), { bus, getPhase: () => 'planning' });
+
+    await expect(planner.isAvailable()).resolves.toBe(true);
+    expect(planner).not.toHaveProperty('getVersion');
+  });
+
+  it('publishing preserves an unavailable planner and its reason', async () => {
+    const { bus } = makeBusRecorder();
+    const unavailable = makePlanner({
+      isAvailable: async () => false,
+      unavailabilityReason: () => 'The planner is unavailable.',
+    });
+    const planner = withPlannerCallPublishing(unavailable, { bus, getPhase: () => 'planning' });
+
+    await expect(planner.isAvailable()).resolves.toBe(false);
+    expect(planner.unavailabilityReason?.()).toBe('The planner is unavailable.');
+  });
+
   it('uses the review call directory for file activity paths', async () => {
     const { bus, events } = makeBusRecorder();
     const reviewer = withReviewerCallPublishing(

@@ -65,7 +65,6 @@ type FamilyAction = Extract<
       | 'RESUME_TASK'
       | 'VALIDATION_PASS'
       | 'VALIDATION_FAIL'
-      | 'ESCALATE'
       | 'SKIP_TASK'
       | 'UPDATE_TASK_CODE'
       | 'ALL_DONE'
@@ -101,9 +100,6 @@ export function transitionTask(state: WorkflowState, action: FamilyAction): Work
     }
 
     case 'VALIDATION_FAIL':
-      return { ...state, phase: 'escalating' };
-
-    case 'ESCALATE':
       return { ...state, phase: 'escalating' };
 
     case 'SKIP_TASK': {

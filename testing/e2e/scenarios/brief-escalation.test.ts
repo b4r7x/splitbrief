@@ -316,9 +316,9 @@ describe('e2e: brief escalation', { timeout: 240_000 }, () => {
     });
 
     const { events } = await readRunEvents(ref);
-    expect(
-      events.flatMap((event) => (event.type === 'task_escalating' ? [event.taskId] : [])),
-    ).toEqual(['T002']);
+    expect(events.filter((event) => event.type === 'task_escalating')).toMatchObject([
+      { taskId: 'T002', phase: 'escalating' },
+    ]);
     expect(
       events.flatMap((event) =>
         event.type === 'consult_answered'

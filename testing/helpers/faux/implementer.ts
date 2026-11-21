@@ -63,10 +63,6 @@ export function fauxImplementer(opts?: {
     async isAvailable() {
       return true;
     },
-
-    async getVersion() {
-      return '1.0';
-    },
   };
 
   return { implementer, state };

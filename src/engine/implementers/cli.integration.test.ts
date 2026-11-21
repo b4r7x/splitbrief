@@ -972,7 +972,6 @@ describe('createCliImplementer (opencode arg vector)', () => {
     const implementer = createCliImplementer(opencodeImplementer);
 
     expect(await implementer.isAvailable()).toBe(true);
-    expect(await implementer.getVersion()).toBeNull();
     expect(existsSync(markerFile)).toBe(false);
   });
 

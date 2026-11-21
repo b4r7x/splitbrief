@@ -14,7 +14,6 @@ import type {
   PlannerUserTurnOptions,
   PlannerUserTurnResult,
 } from './types.js';
-import { DEFAULT_AVAILABILITY } from '../availability.js';
 import { formatMessagesForCli } from '../streaming/format-messages.js';
 import { createPlannerCallContext } from './call-context.js';
 import { summarize, summarizeStructured } from './summary.js';
@@ -72,7 +71,6 @@ export interface PlannerBaseConfig {
   axes?: readonly string[] | undefined;
   isAvailable: () => Promise<boolean>;
   unavailabilityReason?: () => string | undefined;
-  getVersion?: () => Promise<string | null>;
   capabilities: PlannerCapabilities;
   /** How a typed call reaches this backend; defaults to 'fallback'. */
   typedOutput?: TypedOutputCapability | undefined;
@@ -164,10 +162,8 @@ export function createPlannerBase(config: PlannerBaseConfig): Planner {
       return summarizeStructured(config, messages, opts);
     },
 
-    ...DEFAULT_AVAILABILITY,
     isAvailable: config.isAvailable,
     ...(config.unavailabilityReason && { unavailabilityReason: config.unavailabilityReason }),
-    ...(config.getVersion && { getVersion: config.getVersion }),
     ...(config.injectUserTurn && { injectUserTurn: config.injectUserTurn }),
     ...(config.resolvePlanningContext && {
       resolvePlanningContext: config.resolvePlanningContext,

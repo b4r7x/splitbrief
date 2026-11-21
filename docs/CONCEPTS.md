@@ -15,7 +15,7 @@ The orchestrator in the middle owns the workflow: it runs the planner, persists 
 
 The goal is a change that holds up: the tool that wrote the code never signs it off, and a deterministic pipeline — not the implementer's own opinion — decides whether the task passed. Lower total cost follows from the split; it is a reported outcome, not the promise.
 
-The **pipeline spec** is where that pipeline's countable rules live — the brief grouping rule, the ladder, the bounds, the timeouts, the test check narrowing rule, the halt signatures. The orchestrator imports them and the portable agent skills are rendered from them, so the two cannot drift; `npm run skills:check` fails when they do.
+The **pipeline spec** supplies the brief grouping rule, retry wording, bounds, timeouts and halt signatures. It also supplies the baseline rule and the test check narrowing rule used in the portable agent skills. Run `npm run skills:check` to check the generated text. The orchestrator runs the [consult and retry loop](./WORKFLOW.md#7-escalation-and-recovery).
 
 ---
 

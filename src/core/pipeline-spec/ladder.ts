@@ -1,16 +1,3 @@
-export type LadderRungId = 'recipe-fix' | 'consult';
-
-export type LadderRung = Readonly<{
-  id: LadderRungId;
-  who: 'implementer' | 'planner-then-implementer';
-  consumesRetry?: boolean;
-}>;
-
-export const LADDER: readonly LadderRung[] = [
-  { id: 'recipe-fix', who: 'implementer', consumesRetry: false },
-  { id: 'consult', who: 'planner-then-implementer' },
-];
-
 /** A `correction` retry delivers the operator's correction to an attempt that passed its checks; a `consult` retry delivers the planner's answer to a red. */
 export type RetryKind = 'correction' | 'consult';
 

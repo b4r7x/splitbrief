@@ -1,8 +1,6 @@
 export const AUTOMATIC_MODEL = 'auto';
 
-// Claude Code shipped `default` as its own automatic-selection alias before
-// `auto` existed; configs still carrying it must keep meaning "let the tool
-// choose", never a model literally named `default`.
+// Claude Code uses `default` to select the model configured in the tool.
 const LEGACY_CLAUDE_CODE_AUTOMATIC_MODEL = 'default';
 
 export function normalizeConfiguredModel(

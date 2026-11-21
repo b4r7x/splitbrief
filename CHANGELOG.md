@@ -25,6 +25,7 @@
 - Readiness JSON recognizes HTTP 429 rate limits while keeping CLI versions such as `2.0.429` as ordinary version text.
 - `/copy` suggestions and invalid-target feedback list the two supported targets, `message` and `command`.
 - The `/quit` reference now explains when SPLITBRIEF exits after a stop and how to retry if cleanup fails.
+- The workflow and backend guides describe how failed checks reach a planner consult and how planner backends report availability.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.

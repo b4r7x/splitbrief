@@ -4,7 +4,6 @@ import { delimiter, isAbsolute, join, resolve } from 'node:path';
 
 export const DEFAULT_AVAILABILITY = {
   isAvailable: async (): Promise<boolean> => true,
-  getVersion: async (): Promise<string | null> => null,
 };
 
 async function isExecutable(path: string): Promise<boolean> {
@@ -46,13 +45,11 @@ export function createCommandExistsAvailability(commands: CommandCandidates) {
   if (candidates.length === 0) {
     return {
       isAvailable: async (): Promise<boolean> => false,
-      getVersion: async (): Promise<string | null> => null,
     };
   }
   let cached: Promise<boolean> | undefined;
   const probe = () => (cached ??= commandCandidatesResolve(candidates));
   return {
     isAvailable: () => probe(),
-    getVersion: async (): Promise<string | null> => null,
   };
 }

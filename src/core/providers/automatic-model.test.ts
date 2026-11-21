@@ -28,17 +28,19 @@ describe('normalizeConfiguredModel', () => {
   });
 });
 
-describe('legacy Claude Code "default" alias', () => {
-  it.each(['default', 'DEFAULT', '  default  '])(
-    'treats %j as automatic selection for claude-code only',
-    (input) => {
+describe('Claude Code model selection', () => {
+  it('default selects automatic only for Claude Code', () => {
+    for (const input of ['default', 'DeFaUlT', '  default  ']) {
       expect(normalizeConfiguredModel(input, 'claude-code')).toBe('auto');
       expect(isAutomaticModel(input, 'claude-code')).toBe(true);
       expect(resolveCliModel(input, 'claude-code')).toBeUndefined();
-    },
-  );
+    }
 
-  it('keeps "default" a literal model id for every other tool', () => {
+    expect(normalizeConfiguredModel('  Claude-Sonnet-4-6  ', 'claude-code')).toBe(
+      'Claude-Sonnet-4-6',
+    );
+    expect(isAutomaticModel('Claude-Sonnet-4-6', 'claude-code')).toBe(false);
+    expect(resolveCliModel('Claude-Sonnet-4-6', 'claude-code')).toBe('Claude-Sonnet-4-6');
     expect(normalizeConfiguredModel('default', 'codex')).toBe('default');
     expect(normalizeConfiguredModel('default')).toBe('default');
     expect(isAutomaticModel('default', 'codex')).toBe(false);

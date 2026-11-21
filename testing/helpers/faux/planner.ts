@@ -60,10 +60,6 @@ export function fauxPlanner(opts?: { plans?: FauxPlanScript[] }): {
       return true;
     },
 
-    async getVersion() {
-      return '1.0';
-    },
-
     capabilities: ONE_SHOT_API_CAPS,
   };
 

@@ -260,10 +260,6 @@ export function createApiPlanner(
 
     unavailabilityReason: availability.unavailabilityReason,
 
-    async getVersion() {
-      return model;
-    },
-
     capabilities: ONE_SHOT_API_CAPS,
   });
 }

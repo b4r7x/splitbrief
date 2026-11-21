@@ -73,18 +73,6 @@ export interface CollectReadinessOptions {
   interaction?: 'interactive' | 'headless' | undefined;
   /** The seats the run will call. Omitted, the report covers every seat, as `doctor` does. */
   roles?: readonly ActiveRunnerRole[] | undefined;
-  /**
-   * Optional headless-equivalent runner admission probe for doctor-style
-   * diagnostics. Execution admission performs its own fresh generic runner
-   * preparation.
-   */
-  probeRunnerAdmission?:
-    | ((input: {
-        projectDir: string;
-        config: Config;
-        interaction: 'interactive' | 'headless';
-      }) => Promise<readonly ReadinessCheck[]>)
-    | undefined;
   resumeSession?: SessionRef | undefined;
   /** Names each seat's model by the catalog label the crew surfaces show. */
   seatDisplayName?: SeatDisplayName | undefined;
@@ -185,7 +173,7 @@ export async function collectReadiness(
     }),
   };
 
-  let report = buildReadinessReport(input);
+  const report = buildReadinessReport(input);
   let isolationChecks: ReadinessCheck[];
   try {
     isolationChecks = buildIsolationChecks(options.projectDir, loaded.isolation);
@@ -213,21 +201,6 @@ export async function collectReadiness(
       mergeChecks(report, { id: 'runners', title: 'Runners' }, sandboxChecks);
     }
   }
-  if (loaded.config && options.interaction && options.probeRunnerAdmission) {
-    try {
-      const admissionChecks = await options.probeRunnerAdmission({
-        projectDir: options.projectDir,
-        config: loaded.config,
-        interaction: options.interaction,
-      });
-      if (admissionChecks.length > 0) {
-        report = applyRunnerPreparationChecks(report, admissionChecks);
-      }
-    } catch {
-      // A probe that could not run makes no admission claim.
-    }
-  }
-
   return {
     report,
     config: loaded.config,

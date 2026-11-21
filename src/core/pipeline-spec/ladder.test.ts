@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { framingForAttempt, HAND_BACK_MAX_CHARS, LADDER, RETRY_FRAMINGS } from './ladder.js';
-
-describe('LADDER', () => {
-  it('lists the rungs in escalation order', () => {
-    expect(LADDER.map((rung) => rung.id)).toEqual(['recipe-fix', 'consult']);
-  });
-
-  it('spends no retry on the recipe-fix rung', () => {
-    expect(LADDER[0]).toEqual({ id: 'recipe-fix', who: 'implementer', consumesRetry: false });
-  });
-
-  it('runs the consult rung with the planner before the implementer', () => {
-    expect(LADDER[1]).toEqual({ id: 'consult', who: 'planner-then-implementer' });
-  });
-});
+import { framingForAttempt, HAND_BACK_MAX_CHARS, RETRY_FRAMINGS } from './ladder.js';
 
 describe('framingForAttempt', () => {
   it('returns the framing keyed by attempt', () => {

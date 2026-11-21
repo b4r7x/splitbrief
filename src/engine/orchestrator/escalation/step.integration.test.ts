@@ -675,7 +675,7 @@ describe('runRetryStep', () => {
     expect(retrySignal?.aborted).toBe(true);
   });
 
-  it('intermediate-tier usage-limit failure records the intermediate runner in lastFailure.runner', async () => {
+  it('records the runner that hit a usage limit during a retry', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makeTask({ id: 'T006', suggestedFiles: ['src/intermediate-fail.ts'] });
     const state = makeImplState([task]);
@@ -687,7 +687,7 @@ describe('runRetryStep', () => {
       apiBase: 'http://localhost:11434/v1',
       model: 'qwen-small',
     };
-    const intermediateRunner = {
+    const selectedRunner = {
       kind: 'api' as const,
       provider: 'custom-endpoint' as const,
       service: 'custom-endpoint' as const,
@@ -697,17 +697,24 @@ describe('runRetryStep', () => {
       model: 'x-ai/grok-4-fast',
     };
     const config = makeNoValidationConfig({ implementer: defaultImplementer });
-    const intermediateConfig = { ...config, implementer: intermediateRunner };
+    const selectedConfig = { ...config, implementer: selectedRunner };
     const { callbacks } = makeCallbacks();
     const { bus } = makeBusRecorder();
     const taskStartSnapshot = await getChangedFilesSnapshot(projectDir);
-    const intermediateImplementer = makeImplementer({
+    const selectedImplementer = makeImplementer({
       retry: async () => ({
         success: false,
         output: '',
         error: 'rate limit exceeded',
         outcome: 'usage-limit',
       }),
+    });
+    const invokeRetry = makeImplementerRetryInvoker({
+      context: defaultContext,
+      kind: 'correction',
+      sessionId,
+      languageContext: buildLanguageContext('typescript'),
+      phase: state.phase,
     });
 
     const outcome = await runRetryStep({
@@ -732,24 +739,17 @@ describe('runRetryStep', () => {
       state,
       lastError: 'validation failed',
       attempts: 1,
-      method: 'escalated-intermediate',
+      method: 'local',
       transitionType: 'VALIDATION_PASS',
 
-      retryFailureFallback: 'Intermediate escalation failed',
-      invokeRetry: makeImplementerRetryInvoker({
-        context: defaultContext,
-        kind: 'correction',
-        sessionId,
-        languageContext: buildLanguageContext('typescript'),
-        phase: state.phase,
-        implementer: intermediateImplementer,
-        config: intermediateConfig,
-      }),
+      retryFailureFallback: 'Retry failed',
+      invokeRetry: (args) =>
+        invokeRetry({ ...args, implementer: selectedImplementer, config: selectedConfig }),
     });
 
     expect(outcome.lastFailure).toEqual({
       outcome: 'usage-limit',
-      runner: intermediateRunner,
+      runner: selectedRunner,
     });
   });
 

@@ -37,26 +37,26 @@ describe('retry target provenance', () => {
       sessionId: TARGET_WRITE_SESSION_ID,
       languageContext: buildLanguageContext('typescript'),
       phase: 'implementing',
-      implementer: createImplementerBase(
-        makeBaseConfig({
-          outputContract: 'file-bundle-v1',
-          invoke: async () =>
-            makeRunnerCallResult({
-              status: 'completed',
-              text: JSON.stringify({
-                version: 1,
-                files: [
-                  {
-                    path: TARGET_WRITE_FILE,
-                    action: 'modify',
-                    content: 'operator-and-worker-same',
-                  },
-                ],
-              }),
-            }),
-        }),
-      ),
     });
+    const implementer = createImplementerBase(
+      makeBaseConfig({
+        outputContract: 'file-bundle-v1',
+        invoke: async () =>
+          makeRunnerCallResult({
+            status: 'completed',
+            text: JSON.stringify({
+              version: 1,
+              files: [
+                {
+                  path: TARGET_WRITE_FILE,
+                  action: 'modify',
+                  content: 'operator-and-worker-same',
+                },
+              ],
+            }),
+          }),
+      }),
+    );
 
     await runTargetWriteRetry({
       projectDir,
@@ -64,7 +64,7 @@ describe('retry target provenance', () => {
       workspace,
       taskStartSnapshot: snapshot,
       invokeRetry: async (args) => {
-        const result = await invokeRetry(args);
+        const result = await invokeRetry({ ...args, implementer });
         writeFileSync(join(projectDir, TARGET_WRITE_FILE), 'operator-and-worker-same');
         return result;
       },

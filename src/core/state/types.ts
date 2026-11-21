@@ -38,7 +38,6 @@ export type StateAction =
   | { type: 'RESUME_TASK' }
   | { type: 'VALIDATION_PASS' }
   | { type: 'VALIDATION_FAIL' }
-  | { type: 'ESCALATE' }
   | { type: 'SKIP_TASK'; taskId: TaskId }
   | {
       type: 'UPDATE_TASK_CODE';

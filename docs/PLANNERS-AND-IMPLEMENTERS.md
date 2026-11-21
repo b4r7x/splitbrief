@@ -44,7 +44,7 @@ Entry points express policy differences while sharing this boundary. Interactive
 Every planner implements:
 
 ```typescript
-interface Planner extends RunnerRuntime {          // RunnerRuntime: isAvailable(), getVersion()
+interface Planner extends RunnerRuntime {          // RunnerRuntime: isAvailable()
   typedCall(ctx: TypedCallContext): TypedSeatCall   // the binding requestTyped calls, the consult included
   review(prompt, projectDir, callbacks): Promise<{ text: string }>
   summarize(messages, opts?): Promise<{ text: string }>
@@ -657,7 +657,7 @@ Step by step:
    - `invokePlan` -- your backend-specific call
    - `invokeOneShot` -- the one-shot call for reviews and summaries; can be the same function as `invokePlan`
    - `capabilities` -- declare what your backend supports
-   - `isAvailable` / `getVersion` -- runtime checks
+   - `isAvailable` checks whether the backend can run. Supply `unavailabilityReason` if the backend can explain a failed check.
 
 3. **Create the implementer module** at `src/engine/implementers/<name>.ts`. Export a `create<Name>Implementer()` function that calls `createImplementerBase()` with:
    - `invoke` -- your backend-specific call

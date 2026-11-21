@@ -97,7 +97,6 @@ export function withPlannerCallPublishing(
   const review = planner.review.bind(planner);
   const wrapped: Planner = {
     isAvailable: () => planner.isAvailable(),
-    getVersion: () => planner.getVersion(),
     capabilities: planner.capabilities,
     review: (prompt, projectDir, callbacks) =>
       review(

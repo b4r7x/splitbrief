@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createInitialState, transition } from './machine.js';
+import { canApplyAction } from './phase-actions.js';
 import type { StateAction } from './types.js';
 import {
   getCompletedTaskIds,
@@ -209,7 +210,6 @@ describe('transition', () => {
   it.each([
     ['idle', 'VALIDATION_PASS'],
     ['implementing', 'VALIDATION_FAIL'],
-    ['implementing', 'ESCALATE'],
   ] as const)('rejects %s -> %s outside its phase', (phase, type) => {
     const state: WorkflowState = { ...createInitialState('feat'), phase };
 
@@ -351,13 +351,9 @@ describe('transition', () => {
     );
   });
 
-  it.each([
-    [0, 'escalating', 0],
-    [1, 'escalating', 1],
-    [2, 'escalating', 2],
-  ] as const)(
-    'VALIDATION_FAIL at attempt %i -> %s at attempt %i',
-    (attempt, phase, nextAttempt) => {
+  it.each([0, 1, 2])(
+    'validation failure still enters escalation without a standalone ESCALATE action at attempt %i',
+    (attempt) => {
       const state: WorkflowState = {
         ...createInitialState('feat'),
         phase: 'validating-task',
@@ -368,18 +364,14 @@ describe('transition', () => {
 
       const next = transition(state, { type: 'VALIDATION_FAIL' });
 
-      expect(next.phase).toBe(phase);
-      expect(next.attempt).toBe(nextAttempt);
+      expect(next.phase).toBe('escalating');
+      expect(next.attempt).toBe(attempt);
     },
   );
 
-  it('ESCALATE -> escalating', () => {
-    const state: WorkflowState = {
-      ...createInitialState('feat'),
-      phase: 'validating-task',
-    };
-    const next = transition(state, { type: 'ESCALATE' });
-    expect(next.phase).toBe('escalating');
+  it('allows VALIDATION_FAIL in validating-task without a standalone ESCALATE action', () => {
+    expect(canApplyAction('validating-task', 'VALIDATION_FAIL')).toBe(true);
+    expect(canApplyAction('validating-task', 'ESCALATE' as never)).toBe(false);
   });
 
   it.each(['HINT_SUCCESS', 'HINT_FAIL', 'FULL_SUCCESS'] as const)(

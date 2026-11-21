@@ -1,7 +1,5 @@
 import type { Phase } from '../../../core/schemas/enums.js';
-import type { Config } from '../../../core/schemas/config.js';
 import type {
-  Implementer,
   ImplementerOptions,
   ImplementerResult,
   RetryOptions,
@@ -78,8 +76,6 @@ export function makeImplementerRetryInvoker(opts: {
   languageContext: LanguageContext;
   sessionId: string;
   phase: Phase;
-  implementer?: Implementer | undefined;
-  config?: Config | undefined;
   steering?: SteeringPort | undefined;
 }): (args: RetryInvokeArgs) => Promise<RetryInvokeResult> {
   return async ({
@@ -100,12 +96,10 @@ export function makeImplementerRetryInvoker(opts: {
     writeGate,
     seat,
   }) => {
-    const effectiveConfig = opts.config ?? config;
-    const effectiveImplementer = opts.implementer ?? implementer;
-    const imageContext = { config: effectiveConfig, modelCache: seat.ref.modelCache };
+    const imageContext = { config, modelCache: seat.ref.modelCache };
     const textHandler = createImplementerTextHandler(
       { bus: seat.ref.bus, phase: opts.phase },
-      effectiveImplementer,
+      implementer,
     );
     const onOutput: ImplementerOptions['onOutput'] = (text, outputOpts) => {
       recordOutput?.(text);
@@ -133,7 +127,7 @@ export function makeImplementerRetryInvoker(opts: {
         task,
         ...(opts.steering !== undefined && { steering: opts.steering }),
         projectDir,
-        config: effectiveConfig,
+        config,
         context: opts.context,
         languageContext: opts.languageContext,
         onOutput,
@@ -180,7 +174,7 @@ export function makeImplementerRetryInvoker(opts: {
         first: () =>
           invokeBuild(
             () =>
-              effectiveImplementer.retry({
+              implementer.retry({
                 ...currentCall(false),
                 error: lastError,
                 attempt: attempts,
@@ -188,8 +182,7 @@ export function makeImplementerRetryInvoker(opts: {
               }),
             attemptSignal,
           ),
-        pass: () =>
-          invokeBuild(() => effectiveImplementer.implement(currentCall(true)), attemptSignal),
+        pass: () => invokeBuild(() => implementer.implement(currentCall(true)), attemptSignal),
         absorb,
         signal: attemptSignal,
         application: {
@@ -199,7 +192,7 @@ export function makeImplementerRetryInvoker(opts: {
           workspacePath: projectDir,
         },
       });
-      const value = { ...result, runner: effectiveConfig.implementer };
+      const value = { ...result, runner: config.implementer };
       if (writeGate?.approvals.stop !== undefined) return { ok: true, value };
       return implementerSeatAttempt(value, `The ${opts.kind} retry failed`);
     };
@@ -209,8 +202,8 @@ export function makeImplementerRetryInvoker(opts: {
         ref: seat.ref,
         state,
         seat: 'build',
-        runner: effectiveConfig.implementer,
-        config: effectiveConfig,
+        runner: config.implementer,
+        config,
         profile: seat.ref.implementerProfile,
         ...(signal !== undefined && { signal }),
         onStateChange: (next) => {

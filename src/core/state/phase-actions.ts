@@ -79,12 +79,7 @@ const phaseActions = {
     'QUEUE_TRIAGE',
     'ACCEPT_AS_IS',
   ],
-  'validating-task': [
-    ...VALIDATION_OR_ESCALATION_SHARED_ACTIONS,
-    'RESUME_TASK',
-    'VALIDATION_FAIL',
-    'ESCALATE',
-  ],
+  'validating-task': [...VALIDATION_OR_ESCALATION_SHARED_ACTIONS, 'RESUME_TASK', 'VALIDATION_FAIL'],
   escalating: [...VALIDATION_OR_ESCALATION_SHARED_ACTIONS, 'UPDATE_TASK_CODE'],
   'final-review': [
     'REVIEW_DONE',

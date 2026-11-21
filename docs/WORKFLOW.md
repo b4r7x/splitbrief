@@ -98,7 +98,6 @@ Verified against the `transition()` reducer and the `phaseActions` map.
 | `implementing` | `TASK_SENT` | `validating-task` | — |
 | `validating-task` | `VALIDATION_PASS` | `implementing` | Marks task `done`, advances `currentTaskIndex`, resets `attempt` |
 | `validating-task` | `VALIDATION_FAIL` | `escalating` | Keeps `attempt`. Every red goes to the consult |
-| `validating-task` | `ESCALATE` | `escalating` | — |
 | `implementing` / `validating-task` / `escalating` | `SKIP_TASK` | *(same)* | Marks task `skipped`, advances `currentTaskIndex` |
 | `implementing` / `validating-task` / `escalating` | `RESET_TASK` | `implementing` | Sets task to `pending`, rewinds `currentTaskIndex` to that task's index, resets `attempt`. Tasks after it keep their status. |
 | `implementing` | `ALL_DONE` | `final-review` | — |

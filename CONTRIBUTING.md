@@ -132,7 +132,7 @@ Each skill step follows the engine contract in this table.
 | One planning session, defaults and typed plan | The plan schemas; the planning session and its question, plan and repair loop |
 | Plan admission and Markdown renderings | `checkPlan` and the plan renderings, with the task-format example prompt |
 | One behaviour with its tests and callers | TaskSpec intent/criteria; `sliceRuleText()` |
-| Ordinary files as guidance; protected confirmation | `SCOPE_RULE` and `PROTECTED_PATHS_TEXT` |
+| Ordinary files as guidance; protected confirmation | [`suggestedFiles()`](./scripts/skill-blocks.ts) and [`PROTECTED_PATHS_TEXT`](./src/core/pipeline-spec/scope.ts) |
 | Consult first, with no local retry | The retry ladder; `ConsultAnswerSchema`; `requestConsult` and `applyConsultAnswer` |
 | Code refresh before dispatch and persistent lineage bounds | `refreshCurrentCode`; `BOUNDS` |
 | Proposed decisions and confirmed Plan context | ImplementerReport decisions and `plan.decisions` |

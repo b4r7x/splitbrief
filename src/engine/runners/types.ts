@@ -94,7 +94,6 @@ export type ParsedLine =
 
 export interface RunnerRuntime {
   isAvailable(): Promise<boolean>;
-  getVersion(): Promise<string | null>;
 }
 
 export type CustomRunnerStage = Readonly<{

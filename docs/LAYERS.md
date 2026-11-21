@@ -131,7 +131,7 @@ export async function diffTaskResult(taskId: TaskId) { ... }
 - `core/providers/` — provider catalog, known-models, model-selection logic
 - `core/hooks/` — workflow hook trust grant + sha256 config/file digest
 - `core/tokens/` — estimates used for prompt sizing
-- `core/pipeline-spec/` — the typed pipeline contract: retry ladder, test check narrowing rule, capture limits, halt signatures, brief body order and the brief grouping rule, scope and baseline rules, timeouts. Pure data read by the engine and rendered into `skills/` by `scripts/skill-blocks.ts`
+- `core/pipeline-spec/` holds retry wording, the test check narrowing rule, capture limits, halt signatures, brief body order and grouping, protected-write guidance, baseline rules and timeouts. The engine reads these definitions. `scripts/skill-blocks.ts` renders rules such as baseline and narrowing into skill text.
 - `core/scope/` — the one matcher that decides whether a changed path is inside a brief's declared set
 - `core/validation/stacks/` — the five validation stacks (TypeScript, JavaScript, Python, Go, Rust) and their registry: markers, the test command a planner `test` check runs, test patterns, narrowing, allowed commands
 - `core/recovery/` — how a pending recovery reads and what it offers: the halt of each reason and the actions it allows, the headline, the action labels, the pasteable resume command, the reset clock, the account cause, and the words a saved user-edit conflict from an older run still reads with
@@ -155,7 +155,7 @@ export async function diffTaskResult(taskId: TaskId) { ... }
 - Side-effectful: spawns subprocesses, streams HTTP, writes files
 
 **What lives here:**
-- `engine/orchestrator/` — the main loop and its decomposed modules
+- `engine/orchestrator/` runs the workflow. [`runLadder()`](../src/engine/orchestrator/escalation/ladder.ts) runs the consult and retry loop for a failed brief.
 - `engine/planners/` — four planner backends (cli, api, shell, agent)
 - `engine/implementers/` — mirror for implementers
 - `engine/planners/reviewer.ts` — the reviewer port
