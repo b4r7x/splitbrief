@@ -64,7 +64,7 @@ import { testCliSeats } from '#testing/helpers/runner-gate.js';
 import type { AppProps } from '../../../app/root.js';
 import { atRestResumePolicy } from '../../../features/workflow/resume/policy.js';
 import { configStore } from '../../../stores/project/config.js';
-import { saveSetting } from '../../../features/settings/save-setting.js';
+import { saveSetting } from '../../../stores/project/save-setting.js';
 import { SETTINGS_DEFS } from '../../../core/settings/catalog.js';
 import { continueRunInPlace } from '../../../stores/navigation/session-select.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';

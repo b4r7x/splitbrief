@@ -3,10 +3,10 @@ import type { Config } from '../../../core/schemas/config.js';
 import type { SettingDef } from '../../../core/settings/catalog.js';
 import { useFilterableList, type PageSize } from '../../../hooks/use-filterable-list.js';
 import { isTextEntryInput } from '../../../lib/terminal/text-entry.js';
+import { saveSetting } from '../../../stores/project/save-setting.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import type { SettingsItem } from '../items.js';
 import { matchesFilter } from '../presentation.js';
-import { saveSetting } from '../save-setting.js';
 import { useEditBuffer } from './use-edit-buffer.js';
 
 export type CrewSettingsItem = Extract<SettingsItem, { kind: 'crew' }>;

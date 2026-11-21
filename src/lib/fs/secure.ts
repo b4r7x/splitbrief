@@ -17,6 +17,8 @@ export const fsError = {
       { label, id, reason },
     ),
   isInvalidId: matches('fs-invalid-id'),
+  unexpectedEntryType: (path: string, expected: string) =>
+    error('fs-unexpected-entry-type', `Expected a ${expected} at ${path}`, { path, expected }),
   symlinkWrite: (filePath: string) =>
     error('fs-symlink-write', `refusing to write through symlink: ${filePath}`, { filePath }),
   isSymlinkWrite: matches('fs-symlink-write'),

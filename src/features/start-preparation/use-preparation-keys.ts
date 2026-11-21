@@ -7,9 +7,9 @@ import {
 import { preparationStore } from '../../stores/navigation/preparation.js';
 import { routerStore } from '../../stores/navigation/router.js';
 import { configStore } from '../../stores/project/config.js';
+import { saveIsolationIfUnset } from '../../stores/project/save-setting.js';
 import { completionStore } from '../../stores/ui/completion.js';
 import { overlayStore, selectHasOverlay } from '../../stores/ui/overlay.js';
-import { saveIsolationIfUnset } from '../settings/save-setting.js';
 import { observePreparationCleanup } from './observe-cleanup.js';
 
 export function usePreparationKeys({

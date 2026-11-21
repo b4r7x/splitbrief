@@ -4,15 +4,16 @@ import { hasConfiguredIsolation, readConfigDocument } from '../../core/config/lo
 import type { Config } from '../../core/schemas/config.js';
 import type { IsolationStrategy } from '../../core/schemas/enums.js';
 import { SETTINGS_DEFS, type SettingDef } from '../../core/settings/catalog.js';
-import { configStore, type ConfigSaveResult } from '../../stores/project/config.js';
+import { toErrorMessage } from '../../utils/format/errors.js';
+import { feedbackStore } from '../ui/feedback.js';
+import { keepsPreparedSettings } from '../workflow/stop.js';
+import { configStore, type ConfigSaveResult } from './config.js';
 import {
   formatConfigSaveSuccess,
   reportConfigSaveFailure,
-} from '../../stores/project/save-feedback.js';
-import { feedbackStore } from '../../stores/ui/feedback.js';
-import { keepsPreparedSettings } from '../../stores/workflow/stop.js';
-import { toErrorMessage } from '../../utils/format/errors.js';
-import { settingChangeWords, settingSaveSubject } from './presentation.js';
+  settingChangeWords,
+  settingSaveSubject,
+} from './save-feedback.js';
 
 const isolation = SETTINGS_DEFS.find((def) => def.id === 'workflow.isolation');
 type SettingSaveResult = ConfigSaveResult | { kind: 'already-configured' };

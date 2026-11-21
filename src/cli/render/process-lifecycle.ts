@@ -9,6 +9,7 @@ import { setActiveTerminalHandover } from '../../lib/terminal/editor-handover.js
 import { installDiagnosticSink, warnError } from '../../lib/warn.js';
 import { preparationStore } from '../../stores/navigation/preparation.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
+import { error } from '../../utils/error.js';
 import { teardownStores } from '../bootstrap/init.js';
 import {
   onUnheldTerminationSignal,
@@ -25,14 +26,16 @@ interface CleanupFailure {
   error: unknown;
 }
 
+const shutdownError = {
+  incomplete: () => error('tui-shutdown-incomplete', 'Shutdown did not finish saving state'),
+} as const;
+
 async function settleCleanupStep(
   step: CleanupStep | (() => false | undefined | Promise<false | undefined>),
 ): Promise<CleanupFailure | undefined> {
   try {
     const result = await step();
-    return result === false
-      ? { error: new Error('Shutdown did not finish saving state') }
-      : undefined;
+    return result === false ? { error: shutdownError.incomplete() } : undefined;
   } catch (error) {
     return { error };
   }

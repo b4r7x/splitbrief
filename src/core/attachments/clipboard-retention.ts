@@ -14,13 +14,14 @@ import { setTimeout } from 'node:timers/promises';
 import { z } from 'zod';
 import { assertWritablePathConfined } from '../../lib/fs/confinement.js';
 import { tryClaimDatabaseLock } from '../../lib/fs/ownership-lock.js';
-import { ensureSecureDir, writeSecureFile } from '../../lib/fs/secure.js';
+import { ensureSecureDir, fsError, writeSecureFile } from '../../lib/fs/secure.js';
 import { warnError } from '../../lib/warn.js';
 import { isENOENT } from '../../utils/errno.js';
 import { sha256Hex } from '../../utils/sha256.js';
 import { SPLITBRIEF_DIR } from '../paths.js';
 import { clipboardHome } from './clipboard-home.js';
 import { CLIPBOARD_DIR, unreferencedClipboardImages } from './clipboard-references.js';
+import { clipboardRetentionError } from './clipboard-retention-errors.js';
 
 const RETENTION = join(SPLITBRIEF_DIR, 'clipboard-retention');
 const ADMISSION = join(RETENTION, 'admission.sqlite');
@@ -51,7 +52,7 @@ function imageIdentity(stat: BigIntStats): string {
 function projectIdentity(path: string): string {
   const stat = lstatSync(path, { bigint: true });
   if (!stat.isDirectory() || realpathSync(path) !== path) {
-    throw new Error(`Could not identify the project directory at ${path}`);
+    throw clipboardRetentionError.unidentifiedProject(path);
   }
   return identity(stat);
 }
@@ -60,7 +61,7 @@ function readEntry(home: string, relativePath: string): string | undefined {
   assertWritablePathConfined(relativePath, home);
   const path = join(home, relativePath);
   try {
-    if (!lstatSync(path).isFile()) throw new Error(`Expected a regular file at ${path}`);
+    if (!lstatSync(path).isFile()) throw fsError.unexpectedEntryType(path, 'regular file');
   } catch (error) {
     if (isENOENT(error)) return undefined;
     throw error;
@@ -109,7 +110,7 @@ export async function registerClipboardProject(project: string): Promise<void> {
       const name = randomUUID() + '.sqlite';
       const releaseOwner = tryClaimDatabaseLock(home, join(OWNERS, name));
       if (releaseOwner === null) {
-        throw new Error('Could not claim clipboard access for this invocation');
+        throw clipboardRetentionError.accessClaimFailed();
       }
       // Retain the closure so SQLite holds the claim until the process exits.
       owner = { name, projects: new Set(), release: releaseOwner };
@@ -178,10 +179,10 @@ function readProjects(home: string): string[] {
     .filter((name) => PROJECT_NAME.test(name))
     .map((name) => {
       const contents = readEntry(home, join(PROJECTS, name));
-      if (contents === undefined) throw new Error('A registered clipboard project disappeared');
+      if (contents === undefined) throw clipboardRetentionError.projectDisappeared();
       const saved = ProjectSchema.parse(JSON.parse(contents));
       if (projectIdentity(saved.path) !== saved.identity) {
-        throw new Error(`The registered project at ${saved.path} was replaced`);
+        throw clipboardRetentionError.projectReplaced(saved.path);
       }
       return saved.path;
     });

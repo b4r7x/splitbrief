@@ -72,7 +72,7 @@ import { controlsStore } from '../../../src/stores/ui/controls.js';
 import { markWorkflowPaused } from '../../../src/stores/workflow/actions/pause.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
 import { seatChangeWords } from '../../../src/core/crew/seats.js';
-import { settingChangeWords } from '../../../src/features/settings/presentation.js';
+import { settingChangeWords } from '../../../src/stores/project/save-feedback.js';
 import {
   formatConfigSaveSuccess,
   reportConfigSaveFailure,

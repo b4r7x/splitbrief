@@ -4,6 +4,7 @@ import { access, lstat, open, readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseJsonlLine } from '../../lib/fs/read.js';
+import { fsError } from '../../lib/fs/secure.js';
 import { hasErrnoCode, isENOENT } from '../../utils/errno.js';
 import { atPathReferences } from '../composer/at-path.js';
 import { normalizeRestoredDraft } from '../composer/document.js';
@@ -24,6 +25,7 @@ import { readSessionDraft } from '../sessions/draft.js';
 import { listSessionIds } from '../sessions/orphans.js';
 import { classifyStateVersion, readRawState } from '../state/file.js';
 import type { SessionRef } from '../types/session-ref.js';
+import { clipboardRetentionError } from './clipboard-retention-errors.js';
 import { resolveAttachmentPath } from './resolve.js';
 
 export const CLIPBOARD_DIR = join(SPLITBRIEF_DIR, 'clipboard');
@@ -85,7 +87,7 @@ function createMarker(clipboardDir: string, candidates: Set<string>): Mark {
 
 async function checkDirectory(path: string): Promise<boolean> {
   try {
-    if (!(await lstat(path)).isDirectory()) throw new Error(`Expected a directory at ${path}`);
+    if (!(await lstat(path)).isDirectory()) throw fsError.unexpectedEntryType(path, 'directory');
     return true;
   } catch (error) {
     if (isENOENT(error)) return false;
@@ -111,14 +113,14 @@ async function markArtifacts(
 
   const requireUnchanged = async (path: string, identity: string): Promise<void> => {
     if (artifactIdentity(await lstat(path, { bigint: true })) !== identity)
-      throw new Error(`Session artifact changed at ${path}`);
+      throw clipboardRetentionError.artifactChanged(path);
   };
 
   async function walk(path: string): Promise<void> {
     const stats = await lstat(path, { bigint: true });
     const identity = artifactIdentity(stats);
     if (savedFiles.has(path) && savedFiles.get(path) !== identity)
-      throw new Error(`Saved session data changed at ${path}`);
+      throw clipboardRetentionError.savedDataChanged(path);
     if (stats.isSymbolicLink()) {
       links.set(path, identity);
       return;
@@ -134,21 +136,21 @@ async function markArtifacts(
         );
         try {
           if (artifactIdentity(await file.stat({ bigint: true })) !== identity)
-            throw new Error(`Session artifact changed at ${path}`);
+            throw clipboardRetentionError.artifactChanged(path);
           const bytes = await file.readFile();
           const json = path.endsWith('.json');
           if (isUtf8(bytes)) {
             const text = bytes.toString('utf8');
             await mark(json ? JSON.parse(text) : text, projectDir);
           } else if (json) {
-            throw new Error(`Invalid text in saved session data at ${path}`);
+            throw clipboardRetentionError.invalidSavedText(path);
           }
         } finally {
           await file.close();
         }
       }
     } else {
-      throw new Error(`Could not inspect session entry at ${path}`);
+      throw clipboardRetentionError.uninspectableEntry(path);
     }
     await requireUnchanged(path, identity);
     covered.set(path, { identity, children });
@@ -180,14 +182,14 @@ async function markArtifacts(
       MANAGED_NAME.test(target.slice(clipboard.length + 1))
     ) {
       const stats = await lstat(target, { bigint: true });
-      if (!stats.isFile()) throw new Error(`Expected a regular clipboard image at ${target}`);
+      if (!stats.isFile()) throw fsError.unexpectedEntryType(target, 'regular clipboard image');
       await access(target, constants.R_OK);
       await mark(target, projectDir);
       targets.set(target, artifactIdentity(stats));
     } else {
-      throw new Error(`Could not read linked session artifact at ${path}`);
+      throw clipboardRetentionError.unreadableLink(path);
     }
-    if ((await realpath(path)) !== target) throw new Error(`Session artifact changed at ${path}`);
+    if ((await realpath(path)) !== target) throw clipboardRetentionError.artifactChanged(path);
   }
   for (const [path, identity] of links) await requireUnchanged(path, identity);
   for (const [path, identity] of targets) await recheckTarget(path, identity);
@@ -196,7 +198,7 @@ async function markArtifacts(
 async function savedFileIdentity(path: string): Promise<string | undefined> {
   try {
     const stats = await lstat(path, { bigint: true });
-    if (!stats.isFile()) throw new Error(`Expected a regular session file at ${path}`);
+    if (!stats.isFile()) throw fsError.unexpectedEntryType(path, 'regular session file');
     return artifactIdentity(stats);
   } catch (error) {
     if (isENOENT(error)) return undefined;
@@ -214,11 +216,12 @@ async function markSession(ref: SessionRef, clipboard: string, mark: Mark): Prom
     [logFile, await savedFileIdentity(logFile)],
   ]);
   const state = readRawState(ref);
-  if (state.kind === 'malformed') throw new Error(state.message);
+  if (state.kind === 'malformed')
+    throw clipboardRetentionError.unreadableState(stateFile, state.message);
   if (state.kind === 'present') {
     const version = classifyStateVersion(state.raw.value);
     if (version.kind === 'malformed' || version.kind === 'future-version')
-      throw new Error(version.message);
+      throw clipboardRetentionError.unreadableState(stateFile, version.message);
     await mark(state.raw.value, projectDir);
   }
 
@@ -237,7 +240,7 @@ async function markSession(ref: SessionRef, clipboard: string, mark: Mark): Prom
             : undefined;
         if (parsed?.kind === 'blank') continue;
         if (parsed?.kind !== 'value' || !SessionLogEntrySchema.safeParse(parsed.value).success) {
-          throw new Error('Could not read the complete saved log for ' + directory);
+          throw clipboardRetentionError.incompleteLog(directory);
         }
         await mark(parsed.value, projectDir);
       }
@@ -248,7 +251,7 @@ async function markSession(ref: SessionRef, clipboard: string, mark: Mark): Prom
   }
   for (const [path, identity] of savedFiles) {
     if ((await savedFileIdentity(path)) !== identity)
-      throw new Error(`Saved session data changed at ${path}`);
+      throw clipboardRetentionError.savedDataChanged(path);
   }
   await markArtifacts(directory, projectDir, clipboard, savedFiles, mark);
   await mark(readSessionDraft(ref), projectDir);
@@ -275,7 +278,7 @@ export async function unreferencedClipboardImages(
     if (
       (await readdir(sessions, { withFileTypes: true })).some((entry) => entry.isSymbolicLink())
     ) {
-      throw new Error(`Could not inspect all saved sessions at ${sessions}`);
+      throw clipboardRetentionError.uninspectableSessions(sessions);
     }
     for (const sessionId of listSessionIds(project))
       await markSession({ projectDir: project, sessionId }, clipboard, mark);

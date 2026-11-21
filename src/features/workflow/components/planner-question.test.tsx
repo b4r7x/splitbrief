@@ -638,7 +638,11 @@ it('prepares panel answers once and preserves the batch, draft and images after 
         attachedInputs: [{ kind: 'text', path: realpathSync(path) }],
       },
       qa: [
-        { question: 'Which file?', answer: `use @${path}` },
+        {
+          question: 'Which file?',
+          answer: `use @${path}`,
+          expandedAnswer: `use @${path}\n\n--- @${path} ---\nattached body`,
+        },
         { question: 'Any more?', answer: 'done' },
       ],
     });

@@ -1,5 +1,8 @@
 import { IGNORE_RULE_ADDED } from '../../core/config/load/document.js';
+import type { Config } from '../../core/schemas/config.js';
 import { SOFT_SEP } from '../../core/separators.js';
+import type { SettingDef } from '../../core/settings/catalog.js';
+import { settingValueLabel } from '../../core/settings/presentation.js';
 import { assertNever } from '../../utils/type-guards.js';
 import { fileErrorReason, toErrorMessage } from '../../utils/format/errors.js';
 import { feedbackStore } from '../ui/feedback.js';
@@ -30,6 +33,18 @@ function saveFailureReason(error: Error): string {
   if (fileErrorReason(source) !== undefined) return toErrorMessage(source);
   const { issues } = configErrorLines(source.message);
   return issues.length === 0 ? source.message : issues.join('; ');
+}
+
+/** What a save line names: the row's label and the value saved, with a switch read as on or off. */
+export function settingSaveSubject(def: SettingDef, value: unknown, config: Config): string {
+  const label = def.readLabel?.(config) ?? def.label;
+  const shown = def.kind === 'boolean' ? (value ? 'on' : 'off') : settingValueLabel(def, value);
+  return `${label}${SOFT_SEP}${shown}`;
+}
+
+/** When a save lands while the run keeps the config it prepared: at the next run, or at Resume. */
+export function settingChangeWords(subject: string): string {
+  return `${subject} applies at the next run or Resume`;
 }
 
 /**
