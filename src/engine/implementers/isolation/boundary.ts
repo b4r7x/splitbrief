@@ -1,12 +1,12 @@
 import { realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
+import { cliToolHome, hasCliToolHome } from '../../../core/providers/cli-tool-home.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import {
   GLOBAL_SKILL_SCAN_PATHS,
   PROJECT_SKILL_SCAN_PATHS,
 } from '../../../core/skills/scan-paths.js';
-import { cliToolHome, hasCliToolHome } from '../../runners/host-model-selection.js';
 import { isWithinRoot } from '../../../utils/path/within.js';
 import { resolveFollowingLinks } from './shell/read.js';
 import type { PathAccess } from './shell/types.js';

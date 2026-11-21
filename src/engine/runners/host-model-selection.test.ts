@@ -1,14 +1,35 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import type { DetectedModel } from '../../core/discovery/detection/model.js';
+import { readClaudeCodeModelOptions } from '../../core/providers/claude-code-options.js';
+import { cliToolHome } from '../../core/providers/cli-tool-home.js';
 import { readHostModelSelection } from './host-model-selection.js';
 
 const ANTIGRAVITY_CATALOG: readonly DetectedModel[] = [
   { id: 'gemini-3.8-flash-high', displayName: 'Gemini 3.8 Flash (High)' },
   { id: 'gemini-3.8-pro', displayName: 'Gemini 3.8 Pro' },
 ];
+
+describe('cliToolHome', () => {
+  const home = '/host-home';
+  const configured = '/configured-home';
+
+  it.each([
+    ['claude-code', 'unset', {}, join(home, '.claude')],
+    ['claude-code', 'empty', { CLAUDE_CONFIG_DIR: '' }, ''],
+    ['claude-code', 'configured', { CLAUDE_CONFIG_DIR: configured }, configured],
+    ['codex', 'unset', {}, join(home, '.codex')],
+    ['codex', 'empty', { CODEX_HOME: '' }, join(home, '.codex')],
+    ['codex', 'configured', { CODEX_HOME: configured }, configured],
+    ['copilot', 'unset', {}, join(home, '.copilot')],
+    ['copilot', 'empty', { COPILOT_HOME: '' }, ''],
+    ['copilot', 'configured', { COPILOT_HOME: configured }, configured],
+  ] as const)('resolves the %s home when the variable is %s', (tool, _state, env, expected) => {
+    expect(cliToolHome(tool, env, home)).toBe(expected);
+  });
+});
 
 describe('readHostModelSelection', () => {
   let home: string;
@@ -20,6 +41,7 @@ describe('readHostModelSelection', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     cleanupTempDir(home);
   });
 
@@ -142,6 +164,34 @@ describe('readHostModelSelection', () => {
     });
 
     expect(selection).toEqual({ model: 'claude-fable-5-1', source: path });
+  });
+
+  it('Claude settings and account options use the same override and their respective default locations', async () => {
+    const defaultSettings = write('.claude/settings.json', '{"model":"default-settings-model"}');
+    write('settings.json', '{"model":"wrong-settings-model"}');
+    write('.claude.json', '{"additionalModelOptionsCache":[{"value":"default-account-model"}]}');
+    const overrideSettings = write('other/settings.json', '{"model":"override-settings-model"}');
+    write(
+      'other/.claude.json',
+      '{"additionalModelOptionsCache":[{"value":"override-account-model"}]}',
+    );
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
+
+    const defaultSelection = await readHostModelSelection('claude-code', env);
+    const defaultOptions = readClaudeCodeModelOptions();
+    env.CLAUDE_CONFIG_DIR = join(home, 'other');
+    vi.stubEnv('CLAUDE_CONFIG_DIR', env.CLAUDE_CONFIG_DIR);
+    const overrideSelection = await readHostModelSelection('claude-code', env);
+    const overrideOptions = readClaudeCodeModelOptions();
+
+    expect(defaultSelection).toEqual({ model: 'default-settings-model', source: defaultSettings });
+    expect(defaultOptions).toEqual([{ id: 'default-account-model' }]);
+    expect(overrideSelection).toEqual({
+      model: 'override-settings-model',
+      source: overrideSettings,
+    });
+    expect(overrideOptions).toEqual([{ id: 'override-account-model' }]);
   });
 
   it('reads the codex model under a set CODEX_HOME', async () => {

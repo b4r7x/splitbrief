@@ -1,6 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
+import { CLI_TOOL_HOME_ENV, hasCliToolHome } from '../../../core/providers/cli-tool-home.js';
 import type { CliHostStateAccess } from '../../../core/runners/cli-tool/auth-channels.js';
 import { defaultCliAuthChannel } from '../../../core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
@@ -11,7 +12,6 @@ import { currentProcessScope, type ProcessScope } from '../../../lib/process/reg
 import { SECURE_DIR_MODE } from '../../../lib/fs/secure.js';
 import { createSanitizedChildEnv } from '../../../lib/process/spawn/child-env.js';
 import { error } from '../../../utils/error.js';
-import { hasCliToolHome, CLI_TOOL_HOME_ENV } from '../host-model-selection.js';
 import { sanitizedRuntimePath } from '../cli-executable/resolve.js';
 import { clearBridgedStateUnder, bridgeCliState } from './state/bridge.js';
 import { type RunnerLike, runnerAuthEnvKeys, cliChannelStaging } from './auth-env.js';

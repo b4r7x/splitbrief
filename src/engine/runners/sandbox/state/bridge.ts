@@ -1,8 +1,9 @@
 import { realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
+import { cliToolHome, hasCliToolHome } from '../../../../core/providers/cli-tool-home.js';
 import type { CliToolId } from '../../../../core/runners/cli-tool/types.js';
 import { isENOENT } from '../../../../utils/errno.js';
-import { xdgBaseDir, hasCliToolHome, cliToolHome } from '../../host-model-selection.js';
+import { xdgBaseDir } from '../../host-model-selection.js';
 import { existingPath, stateBridgeFailure, copyReadOnlyStateEntry } from './copy.js';
 import { passthroughStateFile, passthroughStateEntry } from './passthrough.js';
 import {

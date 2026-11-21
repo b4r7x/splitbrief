@@ -1,8 +1,8 @@
 /** Claude Code exposes no model-listing command, so we read its undocumented, per-account,
- * delta-only `~/.claude.json` option cache best-effort — any absence or drift yields no options. */
-import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+ * delta-only `.claude.json` option cache best-effort — any absence or drift yields no options. */
+import { readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { claudeConfigPath } from './cli-tool-home.js';
 
 export interface ClaudeCodeModelOption {
   readonly id: string;
@@ -20,14 +20,7 @@ function nonEmptyString(value: unknown): string | undefined {
   return trimmed === '' ? undefined : trimmed;
 }
 
-export function loadClaudeCodeModelOptions(homeDir: string): readonly ClaudeCodeModelOption[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(join(homeDir, '.claude.json'), 'utf8'));
-  } catch {
-    return [];
-  }
-
+function parseClaudeCodeModelOptions(parsed: unknown): readonly ClaudeCodeModelOption[] {
   if (!isRecord(parsed)) return [];
 
   const cache = parsed.additionalModelOptionsCache;
@@ -52,9 +45,24 @@ export function loadClaudeCodeModelOptions(homeDir: string): readonly ClaudeCode
   return options;
 }
 
-let cached: readonly ClaudeCodeModelOption[] | undefined;
+const NO_OPTIONS: readonly ClaudeCodeModelOption[] = [];
+let cached:
+  | Readonly<{ path: string; revision: string; options: readonly ClaudeCodeModelOption[] }>
+  | undefined;
 
 export function readClaudeCodeModelOptions(): readonly ClaudeCodeModelOption[] {
-  cached ??= loadClaudeCodeModelOptions(homedir());
-  return cached;
+  try {
+    const path = resolve(claudeConfigPath(process.env, '.claude.json'));
+    const { dev, ino, size, mtimeNs, ctimeNs } = statSync(path, { bigint: true });
+    const revision = `${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}`;
+    if (cached?.path === path && cached.revision === revision) return cached.options;
+
+    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    const options = parseClaudeCodeModelOptions(parsed);
+    cached = { path, revision, options };
+    return options;
+  } catch {
+    cached = undefined;
+    return NO_OPTIONS;
+  }
 }
