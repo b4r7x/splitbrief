@@ -9,7 +9,6 @@ import type { RunnerCallEvent } from '../calls/types.js';
 let projectDir: string;
 
 const defaultCapabilities: PlannerCapabilities = {
-  supportsConversationalPlanning: false,
   supportsSessionResume: false,
   supportsEffort: false,
   supportsImages: false,

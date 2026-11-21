@@ -92,7 +92,6 @@ async function call(
         fingerprint: { dev: info.dev, ino: info.ino, size: info.size, mtimeMs: info.mtimeMs },
       },
       args: ['-e', nodeCliScript(`process.stdout.write(${JSON.stringify(output)})`)],
-      promptTransport: selected.adapter.promptTransport,
       environment: {},
       cwd: tmpdir(),
       timeoutMs: 10_000,

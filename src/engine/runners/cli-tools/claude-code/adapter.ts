@@ -1,4 +1,5 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
+import { createVersionProbe } from '../probe/contract.js';
 import { error } from '../../../../utils/error.js';
 import type {
   CliPlannerAdapter,
@@ -12,17 +13,6 @@ import { inputLine, CLAUDE_STEERING } from './steering.js';
 
 export const CLAUDE_COMMAND = 'claude' as const;
 export const CLAUDE_ID = 'claude-code' as const;
-const CLAUDE_PROMPT_TRANSPORT = Object.freeze({ kind: 'stdin' } as const);
-
-function createProbe() {
-  return {
-    version: {
-      command: [CLAUDE_COMMAND, '--version'] as const,
-      cwd: 'neutral' as const,
-      maxOutputBytes: 4_096,
-    },
-  } as const;
-}
 
 function createAdapter(role: 'planner'): CliPlannerAdapter<'claude-code'>;
 function createAdapter(role: 'implementer'): CliImplementerAdapter<'claude-code'>;
@@ -32,7 +22,6 @@ function createAdapter(
   const shared = {
     descriptor: CLI_TOOL_CATALOG[CLAUDE_ID],
     role,
-    promptTransport: CLAUDE_PROMPT_TRANSPORT,
     encodePrompt: ({ invocation, prompt }: { invocation: CliInvocation; prompt: string }) =>
       invocation.args.includes('--input-format')
         ? inputLine(prompt, invocation.images)
@@ -50,7 +39,7 @@ function createAdapter(
       }
       return terminal;
     },
-    probe: createProbe(),
+    probe: createVersionProbe([CLAUDE_COMMAND, '--version']),
   };
 
   if (role === 'planner') {

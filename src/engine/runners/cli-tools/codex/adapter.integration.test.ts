@@ -57,9 +57,7 @@ describe('Codex role adapters', () => {
     );
   });
 
-  it('keeps stdin and terminal contracts explicit for both roles', () => {
-    expect(codexPlannerAdapter.promptTransport).toEqual({ kind: 'stdin' });
-    expect(codexImplementerAdapter.promptTransport).toEqual({ kind: 'stdin' });
+  it('keeps structured terminal contracts explicit for both roles', () => {
     expect(codexPlannerAdapter.outputContract).toEqual({
       kind: 'structured-terminal',
       terminalEvent: 'required',
@@ -486,7 +484,6 @@ describe('Codex stdin prompt transport', () => {
             },
             args,
             baseArgs: args,
-            promptTransport: adapter.promptTransport,
             environment: {},
             cwd: dir,
             timeoutMs: 10_000,

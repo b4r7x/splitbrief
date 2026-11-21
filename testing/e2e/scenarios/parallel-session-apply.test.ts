@@ -97,7 +97,7 @@ function runConfig(script: string, file: string, isolation?: 'none') {
       command: process.execPath,
       args: [script, 'plan', file],
       outputFormat: 'text',
-      capabilities: { supportsConversationalPlanning: false, supportsSessionResume: false },
+      capabilities: { supportsSessionResume: false },
     },
     implementer: {
       kind: 'agent',

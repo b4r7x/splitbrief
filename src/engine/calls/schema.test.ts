@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { stdinPromptTransportCallError } from './prompt-transport.js';
+import { createRunnerCallRecorder } from './recorder/create.js';
+import type { RunnerCallEvent } from './types.js';
 import { RUNNER_CALL_TEXT_CHANNELS } from '../../core/schemas/runner-call.js';
 import {
   RunnerCallEventSchema,
@@ -22,6 +25,44 @@ const terminalFields = {
 } as const;
 
 describe('RunnerCallEventSchema', () => {
+  it('reads and redacts a saved stdin failure', () => {
+    const credential = 'fake-credential-value';
+    const diagnostic = `broken pipe for ${credential}`;
+    const expectedError = {
+      code: 'prompt-transport-error',
+      message:
+        'CLI prompt could not be fully delivered through stdin: broken pipe for ***REDACTED***',
+      promptTransport: { source: 'stdin', stderr: 'broken pipe for ***REDACTED***' },
+    };
+    expect(stdinPromptTransportCallError('CLI', ` ${diagnostic}\n`, [credential])).toEqual(
+      expectedError,
+    );
+
+    const events: RunnerCallEvent[] = [];
+    const recorder = createRunnerCallRecorder({
+      context: { ...context, runnerName: 'fixture' },
+      startedAt: 1,
+      credentialValues: [credential],
+      onEvent: (event) => events.push(event),
+    });
+    const result = recorder.finishFailed({
+      status: 'failed',
+      endedAt: 11,
+      error: stdinPromptTransportCallError('CLI', diagnostic),
+    });
+
+    const saved = JSON.stringify(events.at(-1));
+    expect(saved).not.toContain(credential);
+    expect(RunnerCallEventSchema.parse(JSON.parse(saved))).toMatchObject({
+      type: 'call_error',
+      status: 'failed',
+      error: expectedError,
+    });
+    expect(RunnerCallResultSchema.parse(JSON.parse(JSON.stringify(result))).error).toEqual(
+      expectedError,
+    );
+  });
+
   it('accepts older calls without axes and bounds every recorded axis word', () => {
     const started = { type: 'call_started', ts: 1, ...context };
     expect(RunnerCallEventSchema.parse(started).axes).toBeUndefined();

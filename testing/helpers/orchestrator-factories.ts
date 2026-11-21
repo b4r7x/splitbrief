@@ -165,7 +165,6 @@ export function makePlanner(overrides?: Partial<Planner>): Planner {
       (prompt) => passingReviewVerdict(prompt),
     ),
     capabilities: {
-      supportsConversationalPlanning: false,
       supportsSessionResume: false,
       supportsEffort: false,
       supportsImages: false,

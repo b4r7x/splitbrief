@@ -44,9 +44,7 @@ describe('Claude Code role adapters', () => {
     );
   });
 
-  it('keeps the lossless stdin and structured-terminal contracts explicit', () => {
-    expect(claudeCodePlannerAdapter.promptTransport).toEqual({ kind: 'stdin' });
-    expect(claudeCodeImplementerAdapter.promptTransport).toEqual({ kind: 'stdin' });
+  it('keeps the structured-terminal and version contracts explicit', () => {
     expect(claudeCodePlannerAdapter.outputContract).toEqual({
       kind: 'structured-terminal',
       terminalEvent: 'required',
@@ -905,7 +903,6 @@ describe('Claude steering transport', () => {
           executable: { path: '/claude', fingerprint: { dev: 1, ino: 1, size: 1, mtimeMs: 1 } },
           args: baseArgs,
           baseArgs,
-          promptTransport: { kind: 'stdin' },
           environment: {},
           cwd: dir,
           signal: undefined,
@@ -1084,7 +1081,6 @@ it('opens a Claude steering session with adapter-owned flags and JSON-line stdin
     executable: { path: '/claude', fingerprint: { dev: 1, ino: 1, size: 1, mtimeMs: 1 } },
     args: ['-p', '--label', 'fixture'],
     baseArgs: ['-p'],
-    promptTransport: { kind: 'stdin' as const },
     environment: {},
     cwd: '/project',
     signal: undefined,

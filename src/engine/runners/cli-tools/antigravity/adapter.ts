@@ -1,4 +1,5 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
+import { createVersionProbe } from '../probe/contract.js';
 import { parseAntigravityLine } from './protocol.js';
 import { error } from '../../../../utils/error.js';
 import { CLI_PROJECT_DIR_SENTINEL } from '../candidate-contract.js';
@@ -13,7 +14,6 @@ import { validateCliArgs } from '../validate-args.js';
 
 const ANTIGRAVITY_ID = 'antigravity' as const;
 const ANTIGRAVITY_COMMAND = 'agy' as const;
-const ANTIGRAVITY_PROMPT_TRANSPORT = Object.freeze({ kind: 'stdin' } as const);
 const ANTIGRAVITY_VERSION_ARGS = Object.freeze(['--version'] as const);
 // In stream-json input agy reads the turn from stdin and drops a prompt given by flag.
 const ANTIGRAVITY_INPUT_ARGS = Object.freeze(['--input-format', 'stream-json'] as const);
@@ -100,16 +100,6 @@ function implementerBaseArgs(input: AntigravityImplementerBuildInput): string[] 
   ];
 }
 
-function createProbe() {
-  return {
-    version: {
-      command: [ANTIGRAVITY_COMMAND, ...ANTIGRAVITY_VERSION_ARGS] as const,
-      cwd: 'neutral' as const,
-      maxOutputBytes: 4_096,
-    },
-  } as const;
-}
-
 export function antigravityProtocolEvents(line: string): readonly CliProtocolEvent[] {
   return parseAntigravityLine(line);
 }
@@ -135,7 +125,6 @@ function createPlannerAdapter(): CliPlannerAdapter<'antigravity'> {
     role: 'planner',
     supportsSessionResume: false,
     supportsEffort: CLI_TOOL_CATALOG[ANTIGRAVITY_ID].supportsEffort,
-    promptTransport: ANTIGRAVITY_PROMPT_TRANSPORT,
     encodePrompt,
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
@@ -144,7 +133,7 @@ function createPlannerAdapter(): CliPlannerAdapter<'antigravity'> {
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: antigravityProtocolEvents,
     terminal: antigravityTerminal,
-    probe: createProbe(),
+    probe: createVersionProbe([ANTIGRAVITY_COMMAND, ...ANTIGRAVITY_VERSION_ARGS]),
   };
 }
 
@@ -152,7 +141,6 @@ function createImplementerAdapter(): CliImplementerAdapter<'antigravity'> {
   return {
     descriptor: CLI_TOOL_CATALOG[ANTIGRAVITY_ID],
     role: 'implementer',
-    promptTransport: ANTIGRAVITY_PROMPT_TRANSPORT,
     encodePrompt,
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
@@ -161,7 +149,7 @@ function createImplementerAdapter(): CliImplementerAdapter<'antigravity'> {
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: antigravityProtocolEvents,
     terminal: antigravityTerminal,
-    probe: createProbe(),
+    probe: createVersionProbe([ANTIGRAVITY_COMMAND, ...ANTIGRAVITY_VERSION_ARGS]),
   };
 }
 

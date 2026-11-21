@@ -1,11 +1,11 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
+import { createVersionProbe } from '../probe/contract.js';
 import { plannerBaseArgs, implementerBaseArgs, validateArgs } from './args.js';
 import { codexProtocolEvents, codexTerminal } from './protocol.js';
 import type { CliPlannerAdapter, CliImplementerAdapter } from '../contract.js';
 
 export const CODEX_ID = 'codex' as const;
 export const CODEX_COMMAND = 'codex' as const;
-const CODEX_PROMPT_TRANSPORT = Object.freeze({ kind: 'stdin' } as const);
 // Codex refused a longer turn with input_too_large, captured 2026-10-05.
 const CODEX_PROMPT_LIMIT = Object.freeze({ max: 1_048_576, unit: 'characters' } as const);
 export const CODEX_VERSION_ARGS = Object.freeze(['--version'] as const);
@@ -26,7 +26,6 @@ function createCodexPlannerAdapter(): CliPlannerAdapter<'codex'> {
     supportsSessionResume: true,
     supportsEffort: CLI_TOOL_CATALOG.codex.supportsEffort,
     schemaFile: true,
-    promptTransport: CODEX_PROMPT_TRANSPORT,
     promptLimit: CODEX_PROMPT_LIMIT,
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
@@ -35,13 +34,7 @@ function createCodexPlannerAdapter(): CliPlannerAdapter<'codex'> {
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: codexProtocolEvents,
     terminal: codexTerminal,
-    probe: {
-      version: {
-        command: [CODEX_COMMAND, ...CODEX_VERSION_ARGS],
-        cwd: 'neutral',
-        maxOutputBytes: 4_096,
-      },
-    },
+    probe: createVersionProbe([CODEX_COMMAND, ...CODEX_VERSION_ARGS]),
   };
 }
 
@@ -49,7 +42,6 @@ function createCodexImplementerAdapter(): CliImplementerAdapter<'codex'> {
   return {
     descriptor: CLI_TOOL_CATALOG.codex,
     role: 'implementer',
-    promptTransport: CODEX_PROMPT_TRANSPORT,
     promptLimit: CODEX_PROMPT_LIMIT,
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
@@ -58,13 +50,7 @@ function createCodexImplementerAdapter(): CliImplementerAdapter<'codex'> {
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: codexProtocolEvents,
     terminal: codexTerminal,
-    probe: {
-      version: {
-        command: [CODEX_COMMAND, ...CODEX_VERSION_ARGS],
-        cwd: 'neutral',
-        maxOutputBytes: 4_096,
-      },
-    },
+    probe: createVersionProbe([CODEX_COMMAND, ...CODEX_VERSION_ARGS]),
   };
 }
 

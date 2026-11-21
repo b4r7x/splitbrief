@@ -1,4 +1,5 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
+import { createVersionProbe } from '../probe/contract.js';
 import type { ParsedLine } from '../../types.js';
 import { contractSha256 } from '../../../providers/candidate/contract.js';
 import type { CliImplementerAdapter, CliPlannerAdapter, CliProtocolEvent } from '../contract.js';
@@ -8,7 +9,6 @@ import { isRecord } from '../../../../utils/type-guards.js';
 
 const COPILOT_ID = 'copilot' as const;
 const COPILOT_COMMAND = 'copilot' as const;
-const COPILOT_PROMPT_TRANSPORT = Object.freeze({ kind: 'stdin' } as const);
 const COPILOT_VERSION_ARGS = Object.freeze(['--version'] as const);
 
 const COPILOT_PROTECTED_FLAGS = new Set([
@@ -162,23 +162,12 @@ function implementerBaseArgs(input: CopilotImplementerBuildInput): string[] {
   ];
 }
 
-function createProbe() {
-  return {
-    version: {
-      command: [COPILOT_COMMAND, ...COPILOT_VERSION_ARGS] as const,
-      cwd: 'neutral' as const,
-      maxOutputBytes: 4_096,
-    },
-  } as const;
-}
-
 function createPlannerAdapter(): CliPlannerAdapter<'copilot'> {
   return {
     descriptor: CLI_TOOL_CATALOG.copilot,
     role: 'planner',
     supportsSessionResume: false,
     supportsEffort: CLI_TOOL_CATALOG.copilot.supportsEffort,
-    promptTransport: COPILOT_PROMPT_TRANSPORT,
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -186,7 +175,7 @@ function createPlannerAdapter(): CliPlannerAdapter<'copilot'> {
     outputContract: { kind: 'text-exit', successfulExitCodes: [0] },
     parse: copilotPlannerProtocolEvents,
     terminal,
-    probe: createProbe(),
+    probe: createVersionProbe([COPILOT_COMMAND, ...COPILOT_VERSION_ARGS]),
   };
 }
 
@@ -194,7 +183,6 @@ function createImplementerAdapter(): CliImplementerAdapter<'copilot'> {
   return {
     descriptor: CLI_TOOL_CATALOG.copilot,
     role: 'implementer',
-    promptTransport: COPILOT_PROMPT_TRANSPORT,
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -202,7 +190,7 @@ function createImplementerAdapter(): CliImplementerAdapter<'copilot'> {
     outputContract: { kind: 'text-exit', successfulExitCodes: [0] },
     parse: copilotImplementerProtocolEvents,
     terminal,
-    probe: createProbe(),
+    probe: createVersionProbe([COPILOT_COMMAND, ...COPILOT_VERSION_ARGS]),
   };
 }
 

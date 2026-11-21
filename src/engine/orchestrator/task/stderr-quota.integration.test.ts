@@ -91,7 +91,6 @@ describe('a quota line that arrives during a live call', { timeout: 30_000 }, ()
       invocation: {
         executable: executableIdentity(shimPath),
         args: [],
-        promptTransport: antigravityImplementerAdapter.promptTransport,
         environment: { PATH: process.env.PATH ?? '' },
         cwd: shimDir,
         signal: undefined,

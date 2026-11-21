@@ -529,7 +529,6 @@ function fixtureConfig(isolation?: IsolationStrategy): Config {
       args: ['./tools/planner.mjs'],
       outputFormat: 'text',
       capabilities: {
-        supportsConversationalPlanning: false,
         supportsSessionResume: false,
       },
     },

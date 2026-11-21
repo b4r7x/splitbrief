@@ -1,16 +1,16 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
+import { createVersionProbe } from '../probe/contract.js';
 import { isOpencode2 } from '../../../../core/runners/effort-channel.js';
 import { contractSha256 } from '../../../providers/candidate/contract.js';
 import type { CliImplementerAdapter, CliPlannerAdapter, CliProtocolEvent } from '../contract.js';
 import { validateCliArgs } from '../validate-args.js';
 import { errorLineProtocolEvents, errorLineTerminal } from '../final-group.js';
 import { parseOpencodeLine } from '../../../streaming/parse/opencode.js';
-import type { ParsedLine } from '../../types.js';
+import { parsedLineEvents } from '../parsed-line-events.js';
 import { createOpencodeSteering } from './steering.js';
 
 const OPENCODE_ID = 'opencode' as const;
 const OPENCODE_COMMAND = 'opencode' as const;
-const OPENCODE_PROMPT_TRANSPORT = Object.freeze({ kind: 'stdin' } as const);
 const OPENCODE_VERSION_ARGS = Object.freeze(['--version'] as const);
 
 const OPENCODE_PROTECTED_FLAGS = new Set([
@@ -39,49 +39,13 @@ function validateArgs(input: { invocationArgs: readonly string[]; baseArgs: read
   });
 }
 
-function toProtocolEvents(parsed: ParsedLine): readonly CliProtocolEvent[] {
-  const events: CliProtocolEvent[] = [];
-  if (parsed.sessionId !== undefined) {
-    events.push({ type: 'session', nativeSessionId: parsed.sessionId });
-  }
-  if (parsed.text !== undefined && parsed.text.length > 0) {
-    events.push({
-      type: 'text',
-      channel: parsed.channel ?? 'assistant',
-      text: parsed.text,
-    });
-  }
-  for (const toolUse of parsed.toolUseStart ?? []) {
-    events.push({
-      type: 'tool-use',
-      stage: 'started',
-      id: toolUse.id ?? null,
-      name: toolUse.name,
-      input: { ...toolUse.input },
-    });
-  }
-  for (const toolUse of [...(parsed.toolUse ?? []), ...(parsed.toolUseDone ?? [])]) {
-    events.push({
-      type: 'tool-use',
-      id: toolUse.id ?? null,
-      name: toolUse.name,
-      input: { ...toolUse.input },
-      ...(toolUse.output !== undefined && { output: toolUse.output }),
-    });
-  }
-  for (const warning of parsed.warning ?? []) {
-    events.push({ type: 'warning', code: warning.code, message: warning.message });
-  }
-  return events;
-}
-
 export function opencodeProtocolEvents(line: string): readonly CliProtocolEvent[] {
   const errorEvents = errorLineProtocolEvents({
     line,
     errorCode: 'opencode-error',
     defaultMessage: 'OpenCode reported an error',
   });
-  return errorEvents ?? toProtocolEvents(parseOpencodeLine(line));
+  return errorEvents ?? parsedLineEvents(parseOpencodeLine(line));
 }
 
 function terminal(input: {
@@ -92,16 +56,6 @@ function terminal(input: {
     includeFinalGroupText: true,
     errorCode: 'opencode-error',
   });
-}
-
-function createProbe() {
-  return {
-    version: {
-      command: [OPENCODE_COMMAND, ...OPENCODE_VERSION_ARGS] as const,
-      cwd: 'neutral' as const,
-      maxOutputBytes: 4_096,
-    },
-  } as const;
 }
 
 /**
@@ -147,7 +101,6 @@ function createPlannerAdapter(): CliPlannerAdapter<'opencode'> {
     role: 'planner',
     supportsSessionResume: false,
     supportsEffort: CLI_TOOL_CATALOG.opencode.supportsEffort,
-    promptTransport: OPENCODE_PROMPT_TRANSPORT,
     steering: createOpencodeSteering(opencodeProtocolEvents),
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
@@ -156,7 +109,7 @@ function createPlannerAdapter(): CliPlannerAdapter<'opencode'> {
     outputContract: { kind: 'text-exit', successfulExitCodes: [0] },
     parse: opencodeProtocolEvents,
     terminal,
-    probe: createProbe(),
+    probe: createVersionProbe([OPENCODE_COMMAND, ...OPENCODE_VERSION_ARGS]),
   };
 }
 
@@ -164,7 +117,6 @@ function createImplementerAdapter(): CliImplementerAdapter<'opencode'> {
   return {
     descriptor: CLI_TOOL_CATALOG.opencode,
     role: 'implementer',
-    promptTransport: OPENCODE_PROMPT_TRANSPORT,
     steering: createOpencodeSteering(opencodeProtocolEvents),
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
@@ -173,7 +125,7 @@ function createImplementerAdapter(): CliImplementerAdapter<'opencode'> {
     outputContract: { kind: 'text-exit', successfulExitCodes: [0] },
     parse: opencodeProtocolEvents,
     terminal,
-    probe: createProbe(),
+    probe: createVersionProbe([OPENCODE_COMMAND, ...OPENCODE_VERSION_ARGS]),
   };
 }
 

@@ -95,6 +95,22 @@ function postureCells(posture: string, id: CliToolId): string[] {
     .map((cell) => cell.trim());
 }
 
+it('lists only active planner capabilities and explains who can ask questions', () => {
+  const section = sectionBetween('## Planner capabilities', '## Planner base pipeline');
+  const lines = section.split('\n');
+  const tableStart = lines.findIndex((line) => line.startsWith('| Backend |'));
+  expect(tableStart).toBeGreaterThanOrEqual(0);
+  const [header, ...rows] = lines.slice(tableStart).filter((line) => line.startsWith('|'));
+
+  expect.soft(header).toBe('| Backend | Session resume | Effort | Images | Self-summary |');
+  for (const row of rows) {
+    expect.soft(row.split('|').slice(1, -1), row).toHaveLength(5);
+  }
+  expect.soft(section).not.toContain('`cli` copilot');
+  expect.soft(section).not.toContain('this flag');
+  expect(section).toContain('Every planner can ask questions during planning.');
+});
+
 describe('canonical CLI runner matrix docs', () => {
   it('anchors the matrix to the runtime catalog module', () => {
     expect(DOC).toContain('Runtime source of truth: `CLI_TOOL_CATALOG` and `CLI_TOOL_TRUST`.');

@@ -22,8 +22,6 @@ export interface PlannerFactoryOptions {
 }
 
 export type PlannerCapabilities = {
-  /** Planner can emit inline clarification questions during planning. */
-  supportsConversationalPlanning: boolean;
   /** Backend exposes a session handle that can be reused on resume (e.g. Claude Code --resume). */
   supportsSessionResume: boolean;
   /** Backend honours an effort/reasoning hint (Claude Code prefix, Codex flag, Anthropic thinking, OpenAI reasoning_effort). */
@@ -36,7 +34,6 @@ export type PlannerCapabilities = {
 
 /** Preset for session-based conversational planners (Claude Code). */
 export const CONVERSATIONAL_CAPS: PlannerCapabilities = {
-  supportsConversationalPlanning: true,
   supportsSessionResume: true,
   supportsEffort: true,
   supportsImages: true,
@@ -45,7 +42,6 @@ export const CONVERSATIONAL_CAPS: PlannerCapabilities = {
 
 /** Preset for one-shot API planners (OpenAI-compatible endpoints). */
 export const ONE_SHOT_API_CAPS: PlannerCapabilities = {
-  supportsConversationalPlanning: false,
   supportsSessionResume: false,
   supportsEffort: false,
   supportsImages: false,

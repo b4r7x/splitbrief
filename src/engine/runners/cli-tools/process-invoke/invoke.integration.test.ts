@@ -64,12 +64,7 @@ import {
   CURSOR_MODEL_REFUSAL_FORMS,
 } from '#testing/helpers/cursor-refusal.js';
 import type { RunnerCallContext, RunnerCallEvent, RunnerCallResult } from '../../../calls/types.js';
-import type {
-  CliImplementerAdapter,
-  CliInvocation,
-  CliPromptTransport,
-  CliProtocolEvent,
-} from '../contract.js';
+import type { CliImplementerAdapter, CliInvocation, CliProtocolEvent } from '../contract.js';
 import { invokeProcessCli } from './invoke.js';
 import { runnerCallOutcome, runnerOwnWords } from '../../../implementers/pipeline/call-result.js';
 import { requireCompletedCall } from '../../../planners/require-completed-call.js';
@@ -121,7 +116,6 @@ const failed = {
 } as const satisfies CliProtocolEvent;
 
 function adapter(
-  promptTransport: CliPromptTransport,
   opts: {
     output?: 'structured' | 'text';
     conflicts?: readonly string[];
@@ -140,7 +134,6 @@ function adapter(
   return {
     descriptor: CLI_TOOL_CATALOG.codex,
     role: 'implementer',
-    promptTransport,
     baseArgs: () => [],
     buildArgs: () => [],
     validateArgs:
@@ -196,7 +189,6 @@ function adapter(
 function invocation(opts: {
   args?: readonly string[];
   environment?: Readonly<Record<string, string>>;
-  promptTransport?: CliPromptTransport;
   script: string;
   stdin?: 'script';
   signal?: AbortSignal;
@@ -212,7 +204,6 @@ function invocation(opts: {
         : opts.script,
       ...(opts.args ?? []),
     ],
-    promptTransport: opts.promptTransport ?? { kind: 'stdin' },
     environment: opts.environment ?? {},
     cwd: tmpdir(),
     timeoutMs: opts.timeoutMs ?? 5_000,
@@ -327,7 +318,7 @@ describe('process steering lifecycle boundary', () => {
   itUnix.each(['timeout', 'abort'] as const)('covers %s during transport startup', async (mode) => {
     const controller = new AbortController();
     let startupSignal: AbortSignal | undefined;
-    const selected = adapter({ kind: 'stdin' });
+    const selected = adapter();
     const result = await invokeProcessCli(
       {
         ...selected,
@@ -360,7 +351,7 @@ describe('process steering lifecycle boundary', () => {
   itUnix.each(['completion', 'setup'] as const)(
     'records rejected cleanup after %s as one failure',
     async (mode) => {
-      const selected = adapter({ kind: 'stdin' });
+      const selected = adapter();
       const events: RunnerCallEvent[] = [];
       const port = createSteeringPort();
       let closed = false;
@@ -414,7 +405,7 @@ describe('process steering lifecycle boundary', () => {
   );
 
   itUnix('keeps the answer when the timeout fires during cleanup after the result', async () => {
-    const selected = adapter({ kind: 'stdin' });
+    const selected = adapter();
     let cleanupStarted = false;
     const result = await invokeProcessCli(
       {
@@ -453,7 +444,7 @@ describe('process steering lifecycle boundary', () => {
     script: string,
     opts: Readonly<{ close: () => Promise<void>; signal?: AbortSignal | undefined }>,
   ) {
-    const selected = adapter({ kind: 'stdin' }, { output: 'text' });
+    const selected = adapter({ output: 'text' });
     return invokeProcessCli(
       {
         ...selected,
@@ -542,7 +533,6 @@ function opencodeEnvelopeInvocation(envelope: string) {
   return invocation({
     script: o4DirectEnvelopeExitScript(envelope),
     args: [],
-    promptTransport: opencodeImplementerAdapter.promptTransport,
   });
 }
 
@@ -550,7 +540,7 @@ describe('invokeProcessCli', () => {
   it('transports a multibyte prompt losslessly through stdin', async () => {
     const prompt = `${'🙂漢字'.repeat(12_000)}\nFINAL-SENTINEL-Ω`;
     const stdinResult = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         stdin: 'script',
         script: emitPromptScript(
@@ -566,7 +556,7 @@ describe('invokeProcessCli', () => {
   it('fails when a non-reading child closes before a large stdin prompt is delivered', async () => {
     const promptMarker = 'PROMPT-MUST-NOT-APPEAR-IN-DIAGNOSTICS';
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         stdin: 'script',
         script:
@@ -584,7 +574,7 @@ describe('invokeProcessCli', () => {
 
   it('fails when a child exits 0 with no words before a large stdin prompt is delivered', async () => {
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ stdin: 'script', script: "require('node:fs').closeSync(0);process.exit(0)" }),
       'x'.repeat(8 * 1024 * 1024),
     );
@@ -601,7 +591,7 @@ describe('invokeProcessCli', () => {
     const line =
       'error: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h6m30s.';
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         stdin: 'script',
         script: `process.stderr.write(${JSON.stringify(`${line}\n`)});process.exit(1)`,
@@ -626,11 +616,11 @@ describe('invokeProcessCli', () => {
   it('rejects malformed placeholders and configured argument conflicts before spawn', async () => {
     const missingExecutable = missingExecutableIdentity();
     const placeholder = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ executable: missingExecutable, args: ['prefix-<PROMPT>'], script: '' }),
     );
     const conflict = await run(
-      adapter({ kind: 'stdin' }, { conflicts: ['--output-format'] }),
+      adapter({ conflicts: ['--output-format'] }),
       invocation({ executable: missingExecutable, script: '' }),
     );
 
@@ -642,20 +632,17 @@ describe('invokeProcessCli', () => {
     const markerPath = join(tmpdir(), `splitbrief-prelaunch-${process.pid}.marker`);
     try {
       const throwing = await run(
-        adapter(
-          { kind: 'stdin' },
-          {
-            validateArgs: () => {
-              throw new Error(`validation leaked ${markerPath}`);
-            },
+        adapter({
+          validateArgs: () => {
+            throw new Error(`validation leaked ${markerPath}`);
           },
-        ),
+        }),
         invocation({
           script: `require('node:fs').writeFileSync(${JSON.stringify(markerPath)}, 'spawned')`,
         }),
       );
       const malformed = await run(
-        adapter({ kind: 'stdin' }, { validateArgs: () => ({ valid: 'yes' }) as never }),
+        adapter({ validateArgs: () => ({ valid: 'yes' }) as never }),
         invocation({
           script: `require('node:fs').writeFileSync(${JSON.stringify(markerPath)}, 'spawned')`,
         }),
@@ -691,11 +678,11 @@ describe('invokeProcessCli', () => {
       },
     );
     const setup = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ executable: missingExecutableIdentity(), environment: unreadable, script: '' }),
     );
     const start = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ executable: missingExecutableIdentity(), script: '' }),
       '',
       (event) => {
@@ -716,7 +703,7 @@ describe('invokeProcessCli', () => {
   it('turns an onSpawned exception into a reaped callback-failure result', async () => {
     let spawned = false;
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: 'setInterval(()=>{},1000)' }),
       '',
       undefined,
@@ -741,13 +728,10 @@ describe('invokeProcessCli', () => {
     ['terminal behavior', '--terminal-event'],
   ])('rejects a protected %s conflict from the exact invocation argv', async (_name, flag) => {
     const result = await run(
-      adapter(
-        { kind: 'stdin' },
-        {
-          validateArgs: ({ invocationArgs }) =>
-            invocationArgs.includes(flag) ? { valid: false, conflicts: [flag] } : { valid: true },
-        },
-      ),
+      adapter({
+        validateArgs: ({ invocationArgs }) =>
+          invocationArgs.includes(flag) ? { valid: false, conflicts: [flag] } : { valid: true },
+      }),
       invocation({
         executable: missingExecutableIdentity(),
         args: [flag],
@@ -770,16 +754,13 @@ describe('invokeProcessCli', () => {
       'Describe how --model affects a prompt',
     ];
     const result = await run(
-      adapter(
-        { kind: 'stdin' },
-        {
-          output: 'text',
-          validateArgs: ({ invocationArgs }) =>
-            invocationArgs.includes('--output-format')
-              ? { valid: false, conflicts: ['--output-format'] }
-              : { valid: true },
-        },
-      ),
+      adapter({
+        output: 'text',
+        validateArgs: ({ invocationArgs }) =>
+          invocationArgs.includes('--output-format')
+            ? { valid: false, conflicts: ['--output-format'] }
+            : { valid: true },
+      }),
       invocation({
         args: ['--', ...acceptedArgs],
         script: 'process.stdout.write(JSON.stringify(process.argv.slice(1)))',
@@ -793,11 +774,11 @@ describe('invokeProcessCli', () => {
 
   it('supports structured terminal failures and successful text-by-exit output', async () => {
     const structured = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: "process.stdout.write('ERROR\\n')" }),
     );
     const text = await run(
-      adapter({ kind: 'stdin' }, { output: 'text' }),
+      adapter({ output: 'text' }),
       invocation({ script: "process.stdout.write('plain output');process.exitCode=7" }),
     );
 
@@ -828,7 +809,6 @@ describe('invokeProcessCli', () => {
       codexImplementerAdapter,
       invocation({
         script,
-        promptTransport: codexImplementerAdapter.promptTransport,
       }),
       'fixture prompt',
     );
@@ -924,12 +904,11 @@ describe('invokeProcessCli', () => {
       invocation({
         script: `process.stdout.write(Buffer.from('${encoded}','base64').toString('utf8')+'\\n');process.exitCode=1;`,
         args: [],
-        promptTransport: opencodeImplementerAdapter.promptTransport,
       }),
       'fixture prompt',
     );
     const undiagnosed = await run(
-      adapter({ kind: 'stdin' }, { output: 'text' }),
+      adapter({ output: 'text' }),
       invocation({ script: 'process.exitCode=1' }),
     );
 
@@ -1004,7 +983,6 @@ describe('invokeProcessCli', () => {
         `process.exitCode=${opts.exitCode}`,
       ].join(';'),
       args: [],
-      promptTransport: opencodeImplementerAdapter.promptTransport,
     });
   const warningsOf = (events: readonly RunnerCallEvent[]) =>
     events.flatMap((event) => (event.type === 'call_warning' ? [event.warning] : []));
@@ -1104,7 +1082,7 @@ describe('invokeProcessCli', () => {
     const line =
       'Error: turn/start: turn/start failed: Input exceeds the maximum length of 1048576 characters. (code -32602), data: {"input_error_code":"input_too_large","max_chars":1048576,"actual_chars":1106026}';
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: `process.stderr.write(${JSON.stringify(`${line}\n`)});process.exit(1)`,
       }),
@@ -1141,7 +1119,7 @@ describe('invokeProcessCli', () => {
 
   it("exit 1 with 'Not logged in' on stderr classifies unauthenticated", async () => {
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: "process.stderr.write('Not logged in\\n');process.exit(1)" }),
     );
 
@@ -1161,7 +1139,6 @@ describe('invokeProcessCli', () => {
     const result = await run(
       selected,
       invocation({
-        promptTransport: selected.promptTransport,
         script: `require('node:fs').writeSync(2, ${JSON.stringify(colouredSignIn)});process.exitCode=1`,
       }),
       'Build the brief.',
@@ -1207,7 +1184,7 @@ describe('invokeProcessCli', () => {
 
   it("exit 1 with 'unknown option' on stderr classifies implementer-recipe-invalid", async () => {
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: 'process.stderr.write("error: unknown option \'--yolo\'\\n");process.exit(1)',
       }),
@@ -1227,7 +1204,7 @@ describe('invokeProcessCli', () => {
     const line = `Error: sandbox required but unavailable: ${sandboxReason}`;
     const stderr = `\n${line}\n  sandbox.failIfUnavailable is set — refusing to start without a working sandbox.\n`;
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: `process.stderr.write(${JSON.stringify(stderr)});process.exit(1)`,
       }),
@@ -1242,7 +1219,7 @@ describe('invokeProcessCli', () => {
   it('a later failure after the unavailable-sandbox warning is not a recipe halt', async () => {
     const stderr = `\n⚠ Sandbox disabled: ${sandboxReason}\n  Commands will run WITHOUT sandboxing. Network and filesystem restrictions will NOT be enforced.\n`;
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: `process.stderr.write(${JSON.stringify(stderr)});process.exit(1)`,
       }),
@@ -1259,7 +1236,7 @@ describe('invokeProcessCli', () => {
     const line =
       'error: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h3m48s.';
     const result = await run(
-      adapter({ kind: 'stdin' }, { output: 'text' }),
+      adapter({ output: 'text' }),
       invocation({
         script: `process.stderr.write(${JSON.stringify(`${line}\n`)});process.exit(3)`,
       }),
@@ -1274,7 +1251,7 @@ describe('invokeProcessCli', () => {
 
   it('classifies a usage-limit phrase in the tail of stdout, not only stderr', async () => {
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: "process.stdout.write('TEXT:hit your usage limit\\n');process.exit(1)",
       }),
@@ -1295,7 +1272,7 @@ describe('invokeProcessCli', () => {
     ].join('\n');
 
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: `process.stdout.write(${JSON.stringify(`${transcript}\n`)});process.exit(1)`,
       }),
@@ -1306,11 +1283,11 @@ describe('invokeProcessCli', () => {
 
   it('keeps last-result-wins for restated terminals and fail-closed on contradictory exits', async () => {
     const restated = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: "process.stdout.write('ERROR\\nERROR\\n')" }),
     );
     const contradiction = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: "process.stdout.write('RESULT\\n');process.exitCode=2" }),
     );
 
@@ -1352,7 +1329,7 @@ describe('invokeProcessCli', () => {
   ])(
     'maps $name to a stable terminal outcome',
     async ({ invocation: selected, expectedStatus, expectedCode }) => {
-      const result = await run(adapter({ kind: 'stdin' }), selected);
+      const result = await run(adapter(), selected);
       expect(result.status).toBe(expectedStatus);
       expect(result.error?.code).toBe(expectedCode);
     },
@@ -1368,9 +1345,7 @@ describe('invokeProcessCli', () => {
     ].join(';');
     const events: RunnerCallEvent[] = [];
 
-    const result = await run(adapter({ kind: 'stdin' }), invocation({ script }), '', (event) =>
-      events.push(event),
-    );
+    const result = await run(adapter(), invocation({ script }), '', (event) => events.push(event));
 
     expect(result).toMatchObject({ status: 'completed', text: 'final answer' });
     expect(events.filter((event) => event.type === 'call_text_delta').length).toBeGreaterThan(
@@ -1386,7 +1361,7 @@ describe('invokeProcessCli', () => {
       "process.stdout.write('RESULT:'+Buffer.from('final answer').toString('base64')+'\\n')",
     ].join(';');
 
-    const result = await run(adapter({ kind: 'stdin' }), invocation({ script, timeoutMs: 60_000 }));
+    const result = await run(adapter(), invocation({ script, timeoutMs: 60_000 }));
 
     expect(result).toMatchObject({
       status: 'completed',
@@ -1410,7 +1385,6 @@ describe('invokeProcessCli', () => {
         invocation: {
           executable: executableIdentity(shimPath),
           args: [],
-          promptTransport: claudeCodePlannerAdapter.promptTransport,
           environment: { PATH: process.env.PATH ?? '' },
           cwd: dir,
           timeoutMs: 15_000,
@@ -1435,10 +1409,7 @@ describe('invokeProcessCli', () => {
     ].join(';');
     const answer = Array.from({ length: lineCount }, () => 'a'.repeat(1_023)).join('\n');
 
-    const result = await run(
-      adapter({ kind: 'stdin' }, { output: 'text' }),
-      invocation({ script }),
-    );
+    const result = await run(adapter({ output: 'text' }), invocation({ script }));
 
     expect(result).toMatchObject({ status: 'completed', error: null });
     expect(result.text.length).toBe(answer.length);
@@ -1456,11 +1427,8 @@ describe('invokeProcessCli', () => {
         "process.stdout.write('RESULT:'+Buffer.from('final answer').toString('base64')+'\\n')",
       ].join(';');
 
-      const result = await run(
-        adapter({ kind: 'stdin' }),
-        invocation({ script, timeoutMs: 60_000 }),
-        '',
-        (event) => events.push(event),
+      const result = await run(adapter(), invocation({ script, timeoutMs: 60_000 }), '', (event) =>
+        events.push(event),
       );
 
       expect(result).toMatchObject({ status: 'completed', text: 'final answer', error: null });
@@ -1471,18 +1439,18 @@ describe('invokeProcessCli', () => {
 
   it('distinguishes timeout, user abort, and callback failure', async () => {
     const timeout = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: 'setInterval(()=>{},1000)', timeoutMs: 30 }),
     );
     const controller = new AbortController();
     const abortedPromise = run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: 'setInterval(()=>{},1000)', signal: controller.signal }),
     );
     controller.abort();
     const aborted = await abortedPromise;
     const callback = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: "process.stdout.write('RESULT\\n')" }),
       '',
       (event) => {
@@ -1504,7 +1472,7 @@ describe('invokeProcessCli', () => {
     const successEvents: RunnerCallEvent[] = [];
     outcomes.push({
       result: await run(
-        adapter({ kind: 'stdin' }),
+        adapter(),
         invocation({
           environment,
           script:
@@ -1519,7 +1487,7 @@ describe('invokeProcessCli', () => {
     const failureEvents: RunnerCallEvent[] = [];
     outcomes.push({
       result: await run(
-        adapter({ kind: 'stdin' }),
+        adapter(),
         invocation({
           environment,
           script: "process.stderr.write('fatal debug '+process.env.OPENAI_API_KEY);process.exit(2)",
@@ -1534,7 +1502,7 @@ describe('invokeProcessCli', () => {
     const abortEvents: RunnerCallEvent[] = [];
     outcomes.push({
       result: await run(
-        adapter({ kind: 'stdin' }),
+        adapter(),
         invocation({
           environment,
           signal: abortController.signal,
@@ -1555,7 +1523,7 @@ describe('invokeProcessCli', () => {
     const timeoutMs = 30;
     holdTestDeadlines();
     const timingOut = run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         environment,
         timeoutMs,
@@ -1590,7 +1558,7 @@ describe('invokeProcessCli', () => {
     const credential = 'declared-channel-canary-5f21';
     const codex = CLI_TOOL_CATALOG.codex;
     const declaredChannelAdapter: CliImplementerAdapter = {
-      ...adapter({ kind: 'stdin' }),
+      ...adapter(),
       descriptor: {
         ...codex,
         auth: { ...codex.auth, channels: [{ ...codex.auth.channels[0], env: ['TOOL_LOGIN'] }] },
@@ -1633,7 +1601,7 @@ describe('invokeProcessCli', () => {
           );
           const events: RunnerCallEvent[] = [];
           const result = await run(
-            adapter({ kind: 'stdin' }),
+            adapter(),
             invocation({
               environment: toCliEnvironment(sandboxEnv),
               script:
@@ -1657,12 +1625,12 @@ describe('invokeProcessCli', () => {
 
   it('rejects output after a terminal result and bounds stderr diagnostics', async () => {
     const ordered = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: "process.stdout.write('RESULT\\nTEXT:bGF0ZQ==\\n')" }),
     );
     const diagnosticEvents: RunnerCallEvent[] = [];
     const diagnostics = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: `process.stderr.write('fatal '.repeat(20_000));process.exit(2)` }),
       '',
       (event) => diagnosticEvents.push(event),
@@ -1690,7 +1658,6 @@ describe('invokeProcessCli', () => {
       codexImplementerAdapter,
       invocation({
         script: `process.stdout.write(Buffer.from('${encoded}','base64').toString('utf8')+'\\n');`,
-        promptTransport: codexImplementerAdapter.promptTransport,
       }),
       'fixture prompt',
     );
@@ -1761,10 +1728,7 @@ describe('invokeProcessCli', () => {
       writeFileSync(executablePath, '#!/bin/sh\ntouch "$0.ran"\nexit 0\n', { mode: 0o755 });
       chmodSync(executablePath, 0o755);
 
-      const result = await run(
-        adapter({ kind: 'stdin' }),
-        invocation({ executable: trustedIdentity, script: '' }),
-      );
+      const result = await run(adapter(), invocation({ executable: trustedIdentity, script: '' }));
 
       expect(result).toMatchObject({
         status: 'failed',
@@ -1806,10 +1770,7 @@ describe('invokeProcessCli', () => {
       expect(after.mtimeMs).toBe(before.mtimeMs);
       expect(await revalidateCliExecutableIdentity(trustedIdentity)).toBe('drift');
 
-      const result = await run(
-        adapter({ kind: 'stdin' }),
-        invocation({ executable: trustedIdentity, script: '' }),
-      );
+      const result = await run(adapter(), invocation({ executable: trustedIdentity, script: '' }));
 
       expect(result).toMatchObject({
         status: 'failed',
@@ -1842,7 +1803,7 @@ describe('invokeProcessCli', () => {
 
         cli.pointTo('b');
         const result = await run(
-          adapter({ kind: 'stdin' }),
+          adapter(),
           invocation({ executable: admitted, script: '', environment: { PATH: '/usr/bin:/bin' } }),
           prompt,
         );
@@ -1855,7 +1816,7 @@ describe('invokeProcessCli', () => {
   );
 
   it('names the tool, not the resolved executable path, when a silent runner is killed', async () => {
-    const result = await invokeProcessCli(adapter({ kind: 'stdin' }), {
+    const result = await invokeProcessCli(adapter(), {
       invocation: invocation({ script: 'setTimeout(() => {}, 5_000);' }),
       prompt: '',
       callContext,
@@ -1877,7 +1838,7 @@ describe('invokeProcessCli', () => {
     it('completes a call with no timeout and no idle kill after it falls silent past the warning', async () => {
       const events: RunnerCallEvent[] = [];
       const result = await invokeCliAdapter({
-        adapter: adapter({ kind: 'stdin' }),
+        adapter: adapter(),
         invocation: unbounded("setTimeout(()=>process.stdout.write('RESULT\\n'),600)"),
         prompt: '',
         callContext: reviewContext,
@@ -1894,7 +1855,7 @@ describe('invokeProcessCli', () => {
 
     it('ends a silent call at an explicit timeout', async () => {
       const result = await invokeCliAdapter({
-        adapter: adapter({ kind: 'stdin' }),
+        adapter: adapter(),
         invocation: { ...unbounded('setInterval(()=>{},1000)'), timeoutMs: 100 },
         prompt: '',
         callContext: reviewContext,
@@ -1906,7 +1867,7 @@ describe('invokeProcessCli', () => {
 
     it('ends a silent call at an explicit idle kill', async () => {
       const result = await invokeCliAdapter({
-        adapter: adapter({ kind: 'stdin' }),
+        adapter: adapter(),
         invocation: unbounded('setInterval(()=>{},1000)'),
         prompt: '',
         callContext: reviewContext,
@@ -1927,7 +1888,7 @@ describe('invokeProcessCli', () => {
       'setInterval(()=>{},1000)',
     ].join(';');
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script, signal: controller.signal }),
       '',
       (event) => {
@@ -1952,7 +1913,7 @@ describe('invokeProcessCli', () => {
         const parentScript = `const { spawn } = require('node:child_process'); spawn(process.execPath, ['-e', ${JSON.stringify(childScript)}], { stdio: 'ignore' }); setInterval(() => {}, 1000);`;
         const controller = new AbortController();
         const pending = run(
-          adapter({ kind: 'stdin' }),
+          adapter(),
           invocation({ script: parentScript, signal: controller.signal }),
           'Zażółć gęślą jaźń — 日本語 🧪',
         );
@@ -2003,7 +1964,6 @@ describe('invokeProcessCli antigravity stream-json liveness', () => {
       invocation: {
         executable: executableIdentity(shimPath),
         args: [],
-        promptTransport: antigravityImplementerAdapter.promptTransport,
         environment: { PATH: process.env.PATH ?? '' },
         cwd: dir,
         timeoutMs: 15_000,
@@ -2189,7 +2149,6 @@ describe('invokeProcessCli structured call after its terminal result', () => {
       invocation: {
         executable: executableIdentity(shimPath),
         args: [],
-        promptTransport: antigravityPlannerAdapter.promptTransport,
         environment: { PATH: process.env.PATH ?? '' },
         cwd: dir,
         timeoutMs: opts.timeoutMs,
@@ -2491,7 +2450,6 @@ describe('invokeProcessCli tool-use guard', () => {
         invocation: {
           executable: executableIdentity(shimPath),
           args: [],
-          promptTransport: antigravityImplementerAdapter.promptTransport,
           environment: { PATH: process.env.PATH ?? '' },
           cwd: dir,
           timeoutMs: 20_000,
@@ -2532,7 +2490,6 @@ describe('invokeProcessCli tool-use guard', () => {
         invocation: {
           executable: executableIdentity(shimPath),
           args: [],
-          promptTransport: antigravityImplementerAdapter.promptTransport,
           environment: { PATH: process.env.PATH ?? '' },
           cwd: dir,
           timeoutMs: 15_000,
@@ -2561,7 +2518,6 @@ describe('invokeProcessCli tool-use guard', () => {
         invocation: {
           executable: executableIdentity(shimPath),
           args: [],
-          promptTransport: antigravityImplementerAdapter.promptTransport,
           environment: { PATH: process.env.PATH ?? '' },
           cwd: dir,
           timeoutMs: 15_000,
@@ -2620,7 +2576,6 @@ describe('invokeProcessCli tool-use guard', () => {
           invocation: {
             executable: executableIdentity(shimPath),
             args: [],
-            promptTransport: claudeCodeImplementerAdapter.promptTransport,
             environment: { PATH: process.env.PATH ?? '' },
             cwd: dir,
             timeoutMs: 15_000,
@@ -2670,7 +2625,6 @@ describe('invokeProcessCli structured-terminal halts on stderr', () => {
       invocation: {
         executable: executableIdentity(shimPath),
         args: [],
-        promptTransport: antigravityImplementerAdapter.promptTransport,
         environment: { PATH: process.env.PATH ?? '' },
         cwd: dir,
         timeoutMs: 15_000,
@@ -2808,7 +2762,7 @@ describe('invokeProcessCli reads the stderr of a failed call as its diagnosis', 
   itUnix.each(rows)(
     'halts on %s after %s, in the whole diagnostic',
     async (_name, _end, text, script) => {
-      const result = await run(adapter({ kind: 'stdin' }), invocation({ script: script(text) }));
+      const result = await run(adapter(), invocation({ script: script(text) }));
 
       expect(result).toMatchObject({
         status: 'failed',
@@ -2821,7 +2775,7 @@ describe('invokeProcessCli reads the stderr of a failed call as its diagnosis', 
   it('halts as a sign-out when stderr asks the user to sign in', async () => {
     const text = 'Error: Your session ended. Please sign in again to continue.';
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: `process.stderr.write(${JSON.stringify(`${text}\n`)});process.exit(1)`,
       }),
@@ -2836,7 +2790,7 @@ describe('invokeProcessCli reads the stderr of a failed call as its diagnosis', 
   it('reads stderr when the failed terminal names no halt of its own', async () => {
     holdTestDeadlines();
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: `process.stdout.write('ERROR\\n');process.stderr.write(${JSON.stringify(`${CURSOR_MODEL_REFUSAL}\n`)});process.exit(1)`,
       }),
@@ -2850,7 +2804,7 @@ describe('invokeProcessCli reads the stderr of a failed call as its diagnosis', 
 
   it.each(ACCOUNT_REFUSALS)('does not halt on %s in the last stdout line', async (_name, text) => {
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: `process.stdout.write(${JSON.stringify(`NOISE:${text.replaceAll('\n', ' ')}\n`)});process.exit(1)`,
       }),
@@ -2862,7 +2816,7 @@ describe('invokeProcessCli reads the stderr of a failed call as its diagnosis', 
   it('quotes every stderr line when the refusal is not the first one', async () => {
     const stderr = `warning: --print is deprecated\n${CURSOR_MODEL_REFUSAL_FORMS[1][1]}`;
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({
         script: `process.stderr.write(${JSON.stringify(`${stderr}\n`)});process.exit(1)`,
       }),
@@ -2878,7 +2832,7 @@ describe('invokeProcessCli reads the stderr of a failed call as its diagnosis', 
   it('bounds a very long diagnostic to the recorded message limit', async () => {
     const stderr = `${CURSOR_MODEL_REFUSAL}\n${'trace: frame\n'.repeat(2_000)}`;
     const result = await run(
-      adapter({ kind: 'stdin' }),
+      adapter(),
       invocation({ script: `process.stderr.write(${JSON.stringify(stderr)});process.exit(1)` }),
     );
 
@@ -2921,16 +2875,14 @@ describe('invokeProcessCli on the refusals a stdin prompt meets', () => {
     ];
     writeFileSync(shimPath, `${body.join('\n')}\n`, { mode: 0o755 });
     // The real parser and terminal read the bytes; the arguments are not under test here.
-    const stdinAdapter: CliImplementerAdapter = {
+    const shimAdapter: CliImplementerAdapter = {
       ...selected,
-      promptTransport: { kind: 'stdin' },
       validateArgs: () => ({ valid: true }),
     };
-    return invokeProcessCli(stdinAdapter, {
+    return invokeProcessCli(shimAdapter, {
       invocation: {
         executable: executableIdentity(shimPath),
         args: [],
-        promptTransport: stdinAdapter.promptTransport,
         environment: { PATH: process.env.PATH ?? '' },
         cwd: dir,
         timeoutMs: 15_000,
@@ -3045,7 +2997,6 @@ describe('invokeProcessCli on the refusals a stdin prompt meets', () => {
           invocation: {
             executable: executableIdentity(shimPath),
             args: [],
-            promptTransport: { kind: 'stdin' },
             environment: { PATH: process.env.PATH ?? '' },
             cwd: dir,
             timeoutMs: 15_000,
@@ -3140,7 +3091,6 @@ process.stdin.on('end', () => {
             executable: executableIdentity(executable),
             args: baseArgs,
             baseArgs,
-            promptTransport: selected.promptTransport,
             environment: toCliEnvironment(process.env),
             cwd: dir,
             signal: undefined,
@@ -3223,7 +3173,6 @@ process.stdin.on('end', () => {
             executable: executableIdentity(shim.executable),
             args: baseArgs,
             baseArgs,
-            promptTransport: { kind: 'stdin' },
             environment: toCliEnvironment(process.env),
             cwd: dir,
             images: initialImages ? images : undefined,
@@ -3291,7 +3240,6 @@ process.stdin.on('end', () => {
               executable: executableIdentity(shim.executable),
               args: ['-p'],
               baseArgs: ['-p'],
-              promptTransport: { kind: 'stdin' },
               environment: toCliEnvironment(process.env),
               cwd: dir,
               signal: undefined,
@@ -3356,7 +3304,6 @@ process.stdin.on('end', () => {
           invocation: {
             executable: executableIdentity(shim.executable),
             args: ['-p'],
-            promptTransport: { kind: 'stdin' },
             environment: toCliEnvironment(process.env),
             cwd: dir,
             signal: undefined,
@@ -3406,7 +3353,6 @@ process.stdin.on('end', () => {
           invocation: {
             executable: executableIdentity(shim.executable),
             args: ['-p'],
-            promptTransport: { kind: 'stdin' },
             environment: toCliEnvironment(process.env),
             cwd: dir,
             signal: controller.signal,
@@ -3457,7 +3403,6 @@ process.stdin.on('end', () => {
           invocation: {
             executable: executableIdentity(shim.executable),
             args: ['-p'],
-            promptTransport: { kind: 'stdin' },
             environment: toCliEnvironment(process.env),
             cwd: dir,
             signal: undefined,
@@ -3539,7 +3484,6 @@ describe('OpenCode process steering', () => {
             executable: executableIdentity(shim.executable),
             args: selected.buildArgs(input),
             baseArgs,
-            promptTransport: selected.promptTransport,
             environment: {
               ...toCliEnvironment(process.env),
               HOME: home,
@@ -3872,7 +3816,7 @@ describe('invokeProcessCli step and dispose order', () => {
     const steps: string[] = [];
     const group = observeProcessGroup((signal) => steps.push(`kill:${signal}`));
     const groupGone = () => !group.groupAlive();
-    const base = adapter({ kind: 'stdin' });
+    const base = adapter();
     const parse = (line: string) => {
       steps.push(`line:${line}`);
       return base.parse(line);
@@ -3990,7 +3934,7 @@ describe('invokeProcessCli step and dispose order', () => {
   );
 
   itUnix('a last line that the parser drops does not name the halt of a failed exit', async () => {
-    const result = await invokeProcessCli(adapter({ kind: 'stdin' }), {
+    const result = await invokeProcessCli(adapter(), {
       invocation: invocation({
         script: "process.stdout.write('NOISE:usage limit');process.exitCode=3",
       }),

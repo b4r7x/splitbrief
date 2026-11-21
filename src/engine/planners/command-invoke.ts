@@ -28,7 +28,6 @@ function resolveCapabilities(
   override: { [K in keyof PlannerCapabilities]?: boolean | undefined } | undefined,
 ): PlannerCapabilities {
   return {
-    supportsConversationalPlanning: override?.supportsConversationalPlanning ?? false,
     supportsSessionResume: override?.supportsSessionResume ?? false,
     supportsEffort: override?.supportsEffort ?? false,
     supportsImages: override?.supportsImages ?? false,

@@ -114,7 +114,6 @@ async function runCliPlannerCall(
           executable,
           args: [...baseArgs, ...extraArgs],
           baseArgs,
-          promptTransport: adapter.promptTransport,
           environment: toCliEnvironment(sandboxEnv),
           cwd: projectDir,
           images,

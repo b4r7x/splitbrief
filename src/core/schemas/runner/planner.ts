@@ -22,20 +22,21 @@ import {
   validateFallback,
 } from './refinements.js';
 
-const PlannerCapabilitiesSchema = z.strictObject({
-  supportsConversationalPlanning: z.boolean(),
-  supportsSessionResume: z.boolean(),
-  supportsEffort: z.boolean(),
-  supportsImages: z.boolean(),
-  supportsSelfSummarisation: z.boolean(),
-});
+const PlannerCapabilitiesPartialSchema = z
+  .strictObject({
+    supportsConversationalPlanning: z.boolean(),
+    supportsSessionResume: z.boolean(),
+    supportsEffort: z.boolean(),
+    supportsImages: z.boolean(),
+    supportsSelfSummarisation: z.boolean(),
+  })
+  .partial()
+  .transform(({ supportsConversationalPlanning: _retired, ...capabilities }) => capabilities);
 
 const PlannerCliRunnerFields = {
   ...CliRunnerFields,
   tool: removedCliToolGuard(PLANNER_CLI_TOOL_IDS).pipe(PlannerCliToolIdSchema),
 };
-
-const PlannerCapabilitiesPartialSchema = PlannerCapabilitiesSchema.partial();
 
 const PlannerCapabilitiesField = {
   capabilities: PlannerCapabilitiesPartialSchema.optional(),

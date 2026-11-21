@@ -219,7 +219,6 @@ export async function runCwdCliConformance(
           executable,
           args: baseArgs,
           baseArgs,
-          promptTransport: adapter.promptTransport,
           environment: toCliEnvironment(env),
           cwd: projectDir,
           timeoutMs: options.timeoutMs ?? CWD_TIMEOUT_MS,

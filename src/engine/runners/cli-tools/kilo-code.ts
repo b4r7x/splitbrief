@@ -1,5 +1,6 @@
 import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
-import type { ParsedLine } from '../types.js';
+import { createVersionProbe } from './probe/contract.js';
+import { parsedLineEvents } from './parsed-line-events.js';
 import { parseOpencodeLine } from '../../streaming/parse/opencode.js';
 import { contractSha256 } from '../../providers/candidate/contract.js';
 import type { CliImplementerAdapter, CliPlannerAdapter, CliProtocolEvent } from './contract.js';
@@ -8,7 +9,6 @@ import { validateCliArgs } from './validate-args.js';
 
 const KILO_ID = 'kilo-code' as const;
 const KILO_COMMAND = 'kilo' as const;
-const KILO_PROMPT_TRANSPORT = Object.freeze({ kind: 'stdin' } as const);
 const KILO_VERSION_ARGS = Object.freeze(['--version'] as const);
 
 const KILO_PROTECTED_FLAGS = new Set([
@@ -37,49 +37,13 @@ function validateArgs(input: { invocationArgs: readonly string[]; baseArgs: read
   });
 }
 
-function structuredEvents(parsed: ParsedLine): readonly CliProtocolEvent[] {
-  const events: CliProtocolEvent[] = [];
-  if (parsed.sessionId !== undefined) {
-    events.push({ type: 'session', nativeSessionId: parsed.sessionId });
-  }
-  if (parsed.text !== undefined && parsed.text.length > 0) {
-    events.push({
-      type: 'text',
-      channel: parsed.channel ?? 'assistant',
-      text: parsed.text,
-    });
-  }
-  for (const toolUse of parsed.toolUseStart ?? []) {
-    events.push({
-      type: 'tool-use',
-      stage: 'started',
-      id: toolUse.id ?? null,
-      name: toolUse.name,
-      input: { ...toolUse.input },
-    });
-  }
-  for (const toolUse of [...(parsed.toolUse ?? []), ...(parsed.toolUseDone ?? [])]) {
-    events.push({
-      type: 'tool-use',
-      id: toolUse.id ?? null,
-      name: toolUse.name,
-      input: { ...toolUse.input },
-      ...(toolUse.output !== undefined && { output: toolUse.output }),
-    });
-  }
-  for (const warning of parsed.warning ?? []) {
-    events.push({ type: 'warning', code: warning.code, message: warning.message });
-  }
-  return events;
-}
-
 export function kiloPlannerProtocolEvents(line: string): readonly CliProtocolEvent[] {
   const errorEvents = errorLineProtocolEvents({
     line,
     errorCode: 'kilo-code-error',
     defaultMessage: 'Kilo Code reported an error',
   });
-  return errorEvents ?? structuredEvents(parseOpencodeLine(line));
+  return errorEvents ?? parsedLineEvents(parseOpencodeLine(line));
 }
 
 export function kiloImplementerProtocolEvents(line: string): readonly CliProtocolEvent[] {
@@ -113,23 +77,12 @@ function implementerBaseArgs(input: KiloImplementerBuildInput): string[] {
   ];
 }
 
-function createProbe() {
-  return {
-    version: {
-      command: [KILO_COMMAND, ...KILO_VERSION_ARGS] as const,
-      cwd: 'neutral' as const,
-      maxOutputBytes: 4_096,
-    },
-  } as const;
-}
-
 function createPlannerAdapter(): CliPlannerAdapter<'kilo-code'> {
   return {
     descriptor: CLI_TOOL_CATALOG[KILO_ID],
     role: 'planner',
     supportsSessionResume: false,
     supportsEffort: CLI_TOOL_CATALOG[KILO_ID].supportsEffort,
-    promptTransport: KILO_PROMPT_TRANSPORT,
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -142,7 +95,7 @@ function createPlannerAdapter(): CliPlannerAdapter<'kilo-code'> {
         includeFinalGroupText: true,
         errorCode: 'kilo-code-error',
       }),
-    probe: createProbe(),
+    probe: createVersionProbe([KILO_COMMAND, ...KILO_VERSION_ARGS]),
   };
 }
 
@@ -150,7 +103,6 @@ function createImplementerAdapter(): CliImplementerAdapter<'kilo-code'> {
   return {
     descriptor: CLI_TOOL_CATALOG[KILO_ID],
     role: 'implementer',
-    promptTransport: KILO_PROMPT_TRANSPORT,
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -163,7 +115,7 @@ function createImplementerAdapter(): CliImplementerAdapter<'kilo-code'> {
         includeFinalGroupText: false,
         errorCode: 'kilo-code-error',
       }),
-    probe: createProbe(),
+    probe: createVersionProbe([KILO_COMMAND, ...KILO_VERSION_ARGS]),
   };
 }
 

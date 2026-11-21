@@ -71,7 +71,6 @@ export const CLI_CONFORMANCE_CANDIDATES = [{
   adapter: {
     descriptor: { id: ${JSON.stringify(candidate.id)} },
     role: ${JSON.stringify(role)},
-    promptTransport: { kind: 'stdin' },
     buildArgs: () => ['-e', ${JSON.stringify(nodeCliScript('process.stdout.write("ok")'))}],
     validateArgs: () => ({ valid: true }),
     environment: {},
@@ -123,7 +122,6 @@ export const CLI_CONFORMANCE_CANDIDATES = [{
   adapter: {
     descriptor: { id: ${JSON.stringify(candidate.id)} },
     role: ${JSON.stringify(candidate.role)},
-    promptTransport: { kind: 'stdin' },
     encodePrompt: ${options.encodePrompt ?? 'undefined'},
     buildArgs: ${buildArgs},
     validateArgs: ${validateArgs},

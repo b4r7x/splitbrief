@@ -3,7 +3,6 @@ import type {
   CliImplementerBuildArgsInput,
   CliOutputContract,
   CliPlannerBuildArgsInput,
-  CliPromptTransport,
   CliPromptEncoder,
   CliProtocolEvent,
   CliTerminalInput,
@@ -75,7 +74,6 @@ export type RawCliCandidateContract = z.infer<typeof RawCliCandidateContract>;
 
 type UnregisteredCliAdapterCommon = Readonly<{
   descriptor: Readonly<{ id: string }>;
-  promptTransport: CliPromptTransport;
   encodePrompt?: CliPromptEncoder | undefined;
   validateArgs: (input: {
     invocationArgs: readonly string[];
@@ -106,8 +104,6 @@ function isCompleteCliAdapter(value: unknown): value is UnregisteredCliAdapter {
     isRecord(value.descriptor) &&
     typeof value.descriptor.id === 'string' &&
     (value.role === 'planner' || value.role === 'implementer') &&
-    isRecord(value.promptTransport) &&
-    value.promptTransport.kind === 'stdin' &&
     typeof value.buildArgs === 'function' &&
     typeof value.validateArgs === 'function' &&
     isRecord(value.environment) &&

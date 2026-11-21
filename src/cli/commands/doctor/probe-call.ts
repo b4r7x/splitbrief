@@ -86,7 +86,6 @@ async function captureSeatProbe(
       executable,
       args,
       baseArgs: args,
-      promptTransport: adapter.promptTransport,
       environment: toCliEnvironment(env),
       cwd: workspaceDir,
       timeoutMs: SEAT_PROBE_TIMEOUT_MS,

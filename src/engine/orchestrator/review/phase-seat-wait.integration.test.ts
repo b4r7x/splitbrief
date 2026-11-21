@@ -619,7 +619,6 @@ it.each([
         executable: { path, fingerprint: { dev, ino, size, mtimeMs } },
         args,
         baseArgs: args,
-        promptTransport: row.adapter.promptTransport,
         environment: { PATH: process.env.PATH ?? '' },
         cwd: ref.projectDir,
         images,

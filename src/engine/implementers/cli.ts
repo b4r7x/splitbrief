@@ -143,7 +143,6 @@ export function createCliImplementer(
               executable,
               args: [...baseArgs, ...configuredArgs],
               baseArgs,
-              promptTransport: adapter.promptTransport,
               environment: toCliEnvironment(env),
               cwd: projectDir,
               images: opts.images,

@@ -17,7 +17,7 @@ import type { RunnerCallEvent } from '../../calls/types.js';
 import { toCliEnvironment } from '../invoke-cli-adapter.js';
 import { createRunnerSandboxEnv, createSandboxEnv } from '../sandbox/env.js';
 import { sandboxCredentialValues } from '../sandbox/credential-values.js';
-import type { CliImplementerAdapter, CliInvocation, CliPromptTransport } from './contract.js';
+import type { CliImplementerAdapter, CliInvocation } from './contract.js';
 import { invokeProcessCli } from './process-invoke/invoke.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 
@@ -56,11 +56,10 @@ afterEach(() => {
   dirs = [];
 });
 
-function adapter(promptTransport: CliPromptTransport): CliImplementerAdapter {
+function adapter(): CliImplementerAdapter {
   return {
     descriptor: CLI_TOOL_CATALOG.codex,
     role: 'implementer',
-    promptTransport,
     baseArgs: () => [],
     buildArgs: () => [],
     validateArgs: () => ({ valid: true }),
@@ -116,7 +115,6 @@ function invocation(opts: {
   return {
     executable: executableIdentity(process.execPath),
     args: ['-e', nodeCliScript(opts.script)],
-    promptTransport: { kind: 'stdin' },
     environment: opts.environment ?? {},
     cwd: tmpdir(),
     timeoutMs: opts.timeoutMs ?? 5_000,
@@ -130,7 +128,7 @@ async function run(
   onSpawned?: (process: ChildProcess) => void,
   prompt = '',
 ) {
-  return invokeProcessCli(adapter({ kind: 'stdin' }), {
+  return invokeProcessCli(adapter(), {
     invocation: selectedInvocation,
     prompt,
     callContext,

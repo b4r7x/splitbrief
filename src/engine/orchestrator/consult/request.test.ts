@@ -69,7 +69,6 @@ function consultPlanner(
   return {
     planner: {
       capabilities: {
-        supportsConversationalPlanning: false,
         supportsSessionResume,
         supportsEffort: false,
         supportsImages: false,
@@ -942,7 +941,6 @@ describe('requestConsult', () => {
     let calls = 0;
     const planner: Pick<Planner, 'capabilities' | 'typedCall'> = {
       capabilities: {
-        supportsConversationalPlanning: false,
         supportsSessionResume: true,
         supportsEffort: false,
         supportsImages: false,

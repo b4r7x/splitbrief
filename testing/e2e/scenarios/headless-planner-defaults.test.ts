@@ -1,7 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import YAML from 'yaml';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { CONFIG_FILE, getSplitbriefPath } from '../../../src/core/paths.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
@@ -16,7 +18,7 @@ import {
   MARKER_SOURCE,
 } from '../helpers/stop-continue-fixture.js';
 
-it('CI reads the chosen defaults and reaches BUILD', async () => {
+it('CI reads the chosen defaults and reaches BUILD with an older shell planner config', async () => {
   const qa = [
     { question: 'Which file holds the greeting helper?', answer: GREET_FILE },
     { question: 'What style of greeting should it use?', answer: 'A short greeting' },
@@ -52,6 +54,11 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
   );
 
   try {
+    const configPath = getSplitbriefPath(target.projectDir, CONFIG_FILE);
+    const config = YAML.parseDocument(readFileSync(configPath, 'utf8'));
+    config.setIn(['planner', 'capabilities', 'supportsConversationalPlanning'], false);
+    writeFileSync(configPath, config.toString());
+
     const run = await cli(target, ['start', 'Add a greeting helper'], {
       json: true,
       timeoutMs: 60_000,

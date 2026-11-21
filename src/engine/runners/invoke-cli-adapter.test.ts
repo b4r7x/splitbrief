@@ -43,7 +43,6 @@ function invocation(opts: { script: string; lines: readonly string[] }): CliInvo
       nodeCliScript(opts.script),
       Buffer.from(JSON.stringify(opts.lines), 'utf8').toString('base64'),
     ],
-    promptTransport: { kind: 'stdin' },
     environment: {},
     cwd: tmpdir(),
     timeoutMs: 20_000,

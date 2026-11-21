@@ -1,11 +1,11 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
+import { createVersionProbe } from '../probe/contract.js';
 import { commandCodeProtocolEvents, commandCodeTerminal } from './protocol.js';
 import type { CliPlannerAdapter, CliImplementerAdapter } from '../contract.js';
 import { validateCliArgs } from '../validate-args.js';
 
 export const COMMAND_CODE_ID = 'command-code' as const;
 export const COMMAND_CODE_COMMAND = 'cmd' as const;
-const COMMAND_CODE_PROMPT_TRANSPORT = Object.freeze({ kind: 'stdin' } as const);
 export const COMMAND_CODE_VERSION_ARGS = Object.freeze(['--version', '--no-auto-update'] as const);
 // `cmd -p` stops after 100 turns and `--max-turns` takes only a positive integer, so the
 // largest int32 turns the cap off. A configured `--max-turns` comes later and wins.
@@ -94,23 +94,12 @@ function implementerBaseArgs(input: CommandCodeImplementerBuildInput): string[] 
   ];
 }
 
-function createProbe() {
-  return {
-    version: {
-      command: [COMMAND_CODE_COMMAND, ...COMMAND_CODE_VERSION_ARGS],
-      cwd: 'neutral',
-      maxOutputBytes: 4_096,
-    },
-  } as const;
-}
-
 function createCommandCodePlannerAdapter(): CliPlannerAdapter<'command-code'> {
   return {
     descriptor: CLI_TOOL_CATALOG['command-code'],
     role: 'planner',
     supportsSessionResume: false,
     supportsEffort: CLI_TOOL_CATALOG['command-code'].supportsEffort,
-    promptTransport: COMMAND_CODE_PROMPT_TRANSPORT,
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -118,7 +107,7 @@ function createCommandCodePlannerAdapter(): CliPlannerAdapter<'command-code'> {
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: commandCodeProtocolEvents,
     terminal: commandCodeTerminal,
-    probe: createProbe(),
+    probe: createVersionProbe([COMMAND_CODE_COMMAND, ...COMMAND_CODE_VERSION_ARGS]),
   };
 }
 
@@ -126,7 +115,6 @@ function createCommandCodeImplementerAdapter(): CliImplementerAdapter<'command-c
   return {
     descriptor: CLI_TOOL_CATALOG['command-code'],
     role: 'implementer',
-    promptTransport: COMMAND_CODE_PROMPT_TRANSPORT,
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -134,7 +122,7 @@ function createCommandCodeImplementerAdapter(): CliImplementerAdapter<'command-c
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: commandCodeProtocolEvents,
     terminal: commandCodeTerminal,
-    probe: createProbe(),
+    probe: createVersionProbe([COMMAND_CODE_COMMAND, ...COMMAND_CODE_VERSION_ARGS]),
   };
 }
 

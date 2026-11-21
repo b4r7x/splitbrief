@@ -167,7 +167,6 @@ describe('enqueue', () => {
       const injectUserTurn = vi.fn(async () => ({ status: 'delivered' as const, usage: null }));
       const planner = makePlanner({
         capabilities: {
-          supportsConversationalPlanning: true,
           supportsSessionResume: true,
           supportsEffort: false,
           supportsImages: false,
@@ -313,7 +312,6 @@ describe('enqueue', () => {
     const injectedTurns: Array<{ text: string; dir: string }> = [];
     const planner = makePlanner({
       capabilities: {
-        supportsConversationalPlanning: true,
         supportsSessionResume: true,
         supportsEffort: false,
         supportsImages: false,
@@ -353,7 +351,6 @@ describe('enqueue', () => {
     const { bus, events } = makeBusRecorder();
     const planner = makePlanner({
       capabilities: {
-        supportsConversationalPlanning: false,
         supportsSessionResume: false,
         supportsEffort: false,
         supportsImages: false,
@@ -731,7 +728,6 @@ describe('enqueue', () => {
     let injectionCount = 0;
     const planner = makePlanner({
       capabilities: {
-        supportsConversationalPlanning: true,
         supportsSessionResume: true,
         supportsEffort: false,
         supportsImages: false,

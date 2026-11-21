@@ -72,7 +72,6 @@ function adapter(role: 'planner' | 'implementer') {
   return {
     descriptor: { id: 'example-cli' },
     role,
-    promptTransport: { kind: 'stdin' as const },
     buildArgs: () => [],
     validateArgs: () => ({ valid: true as const }),
     environment: {},
@@ -212,6 +211,20 @@ describe('role-singular CLI contracts and prompt transport', () => {
     expect(RawCliCandidateContract.safeParse({ ...base, promptTransport }).success).toBe(false);
   });
 
+  it('accepts a candidate adapter without a transport discriminator', () => {
+    const rawContract = RawCliCandidateContract.parse(base);
+
+    expect(
+      UnregisteredCliCandidate.safeParse({
+        id: rawContract.id,
+        role: rawContract.role,
+        rawContract,
+        contractSha256: contractSha256(rawContract),
+        adapter: adapter('implementer'),
+      }).success,
+    ).toBe(true);
+  });
+
   it('requires one literal role and a matching canonical hash and adapter', () => {
     const rawContract = RawCliCandidateContract.parse(base);
     const candidate = {
@@ -232,7 +245,7 @@ describe('role-singular CLI contracts and prompt transport', () => {
     expect(
       UnregisteredCliCandidate.safeParse({
         ...candidate,
-        adapter: { ...candidate.adapter, promptTransport: { kind: 'argv' } },
+        adapter: { ...candidate.adapter, validateArgs: undefined },
       }).success,
     ).toBe(false);
   });

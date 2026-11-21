@@ -12,7 +12,7 @@ export type CliArgumentValidation =
  * final-output path, updates, and approval behavior. Each category is
  * adapter-owned; user arguments cannot override it.
  */
-export type CliAuthorityCategory =
+type CliAuthorityCategory =
   | 'role'
   | 'permission'
   | 'sandbox'
@@ -26,7 +26,7 @@ export type CliAuthorityCategory =
   | 'update'
   | 'approval';
 
-export type CliParsedSemanticArg = Readonly<{
+type CliParsedSemanticArg = Readonly<{
   /** The flag as written with any `=value` removed; the full token when no `=`. */
   token: string;
   category: CliAuthorityCategory | null;
@@ -70,7 +70,7 @@ const AUTHORITY_STEMS_BY_CATEGORY: Readonly<Record<CliAuthorityCategory, readonl
 /**
  * Authority short flags with the dominant family reading (`-c` config,
  * `-p` print, `-r` resume, `-y` yes). The dispatch scan rejects every one of
- * them regardless of reading; the category only feeds the role allowlist.
+ * them regardless of reading.
  */
 const AUTHORITY_SHORT_CATEGORIES: Readonly<Record<string, CliAuthorityCategory>> = Object.freeze({
   '-c': 'config',

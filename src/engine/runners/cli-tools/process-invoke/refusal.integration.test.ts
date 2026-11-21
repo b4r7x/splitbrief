@@ -44,7 +44,6 @@ function invoke(
       args: [],
       cwd: dir,
       environment: options.environment ?? {},
-      promptTransport: { kind: 'stdin' },
       signal: undefined,
     },
     prompt: options.unreadPrompt ?? 'Build the brief.',

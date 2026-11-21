@@ -32,7 +32,7 @@ function implementerInput() {
   return { model: undefined, projectDir: '/staged', configuredArgs: [] };
 }
 
-function invocationOf(adapter: CliProcessAdapter, args: readonly string[]): CliInvocation {
+function invocationOf(args: readonly string[]): CliInvocation {
   return {
     executable: {
       path: '/usr/bin/true',
@@ -40,7 +40,6 @@ function invocationOf(adapter: CliProcessAdapter, args: readonly string[]): CliI
     },
     args,
     baseArgs: args,
-    promptTransport: adapter.promptTransport,
     environment: {},
     cwd: '/project',
     signal: undefined,
@@ -67,14 +66,10 @@ const ROLE_ADAPTERS = [
 async function encoded(adapter: CliProcessAdapter, args: readonly string[], prompt: string) {
   return adapter.encodePrompt === undefined
     ? prompt
-    : adapter.encodePrompt({ invocation: invocationOf(adapter, args), prompt });
+    : adapter.encodePrompt({ invocation: invocationOf(args), prompt });
 }
 
 describe('CLI prompt transport', () => {
-  it.each(ROLE_ADAPTERS)('$name sends the prompt on stdin', ({ adapter }) => {
-    expect(adapter.promptTransport).toEqual({ kind: 'stdin' });
-  });
-
   it.each(ROLE_ADAPTERS)(
     '$name delivers a one-megabyte multibyte prompt on stdin, whole',
     async ({ adapter, args }) => {
@@ -82,7 +77,7 @@ describe('CLI prompt transport', () => {
 
       const prepared = await preparePrompt(
         adapter,
-        invocationOf(adapter, invocationArgs),
+        invocationOf(invocationArgs),
         invocationArgs,
         LARGE_PROMPT,
       );

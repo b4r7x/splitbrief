@@ -37,7 +37,6 @@ describe('existing CLI prompt transport contract', () => {
     (row) => {
       const args = buildConformanceAdapterArgs(row, PROMPT_OVERSIZED);
       expect(row.rawContract.promptTransport).toBe('stdin');
-      expect(row.adapter.promptTransport).toEqual({ kind: 'stdin' });
       expect(args.some((arg) => arg.includes(PROMPT_HEAD))).toBe(false);
     },
   );

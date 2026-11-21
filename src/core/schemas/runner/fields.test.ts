@@ -443,7 +443,7 @@ describe('createRunnerConfigSchema', () => {
         kind: 'shell',
         command: './run',
         model: 'local-shell',
-        capabilities: { supportsConversationalPlanning: true },
+        capabilities: { supportsSelfSummarisation: true },
       }).success,
     ).toBe(true);
     expect(
@@ -451,7 +451,7 @@ describe('createRunnerConfigSchema', () => {
         kind: 'agent',
         command: 'my-agent',
         model: 'agent-default',
-        capabilities: { supportsConversationalPlanning: true },
+        capabilities: { supportsSelfSummarisation: true },
       }).success,
     ).toBe(true);
   });

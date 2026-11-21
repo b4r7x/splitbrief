@@ -210,7 +210,7 @@ describe('e2e: fix task repair consult', { timeout: 240_000 }, () => {
         command: 'node',
         args: [reviewerPath],
         outputFormat: 'text',
-        capabilities: { supportsConversationalPlanning: false, supportsSessionResume: false },
+        capabilities: { supportsSessionResume: false },
       },
       implementer: { ...config.implementer, args: [implementerPath] },
       workflow: { ...config.workflow, review: 'task', approve: 'none' },

@@ -75,7 +75,6 @@ export async function invokeClaudePlanner(opts: {
           executable,
           args,
           baseArgs: args.slice(0, args.length - (opts.configuredArgs?.length ?? 0)),
-          promptTransport: adapter.promptTransport,
           environment: toCliEnvironment(opts.env),
           cwd: opts.projectDir,
           images: opts.images,

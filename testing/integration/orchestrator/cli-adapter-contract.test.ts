@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -8,6 +10,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defaultSeatProbeCall } from '../../../src/cli/commands/doctor/probe-call.js';
+import { CONFIG_FILE, getSplitbriefPath } from '../../../src/core/paths.js';
+import { CLI_PROMPT_SENTINEL } from '../../../src/engine/runners/cli-tools/candidate-contract.js';
+import {
+  invokeCandidate,
+  loadCandidateModule,
+} from '../../../src/engine/runners/cli-tools/contract-harness/candidate.js';
+import { CONFORMANCE_PROMPT } from '../../../src/engine/providers/candidate/contract.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLI_TOOL_CATALOG,
@@ -40,6 +51,7 @@ import {
   prependPath,
   writeConflictProbeShim,
   writeContractShim,
+  writeFakeNodeCli,
   type ContractShimMode,
   type ContractShimProfile,
 } from '#testing/helpers/command-shim.js';
@@ -480,6 +492,167 @@ function flagValues(args: readonly string[], flag: string): readonly (string | u
 
 freezeProbeDeadlines();
 
+const promptEntries = [
+  { entry: 'ordinary', prompt: 'Send this once.\nTest characters: café.' },
+  { entry: 'doctor-review', prompt: 'Reply with the word ok.' },
+  { entry: 'candidate', prompt: CONFORMANCE_PROMPT },
+] as const;
+
+async function runPromptEntry(
+  fixture: Fixture,
+  entry: (typeof promptEntries)[number],
+  reject: boolean,
+) {
+  const { projectDir } = fixture;
+  const configuredArgs = reject ? [`--title=x${CLI_PROMPT_SENTINEL}`] : [];
+  if (entry.entry === 'doctor-review') {
+    const path = getSplitbriefPath(projectDir, CONFIG_FILE);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(
+      path,
+      JSON.stringify({
+        version: 3,
+        reviewer: { kind: 'cli', tool: 'antigravity', args: configuredArgs },
+      }),
+    );
+    const call = defaultSeatProbeCall({ projectDir, seat: 'review' });
+    if (reject) {
+      await expect.soft(call).rejects.toMatchObject({ kind: 'prompt-transport-error' });
+    } else {
+      expect(await call).toMatchObject({
+        seat: 'review',
+        tool: 'antigravity',
+        exitStatus: 0,
+      });
+    }
+    return;
+  }
+
+  const executable = fixture.trustedGate.executable;
+  const environment = shimEnvironment();
+  let result: RunnerCallResult;
+  if (entry.entry === 'candidate') {
+    const modulePath = fileURLToPath(
+      new URL('../../../src/engine/runners/cli-tools/antigravity/adapter.ts', import.meta.url),
+    );
+    const candidate = (await loadCandidateModule(modulePath)).find(
+      ({ role }) => role === 'planner',
+    );
+    if (candidate === undefined) throw new Error('Antigravity planner candidate is missing');
+    const adapter = candidate.adapter;
+    result = await invokeCandidate({
+      candidate: reject
+        ? {
+            ...candidate,
+            adapter: {
+              ...adapter,
+              buildArgs: () => configuredArgs,
+              validateArgs: () => ({ valid: true }),
+            },
+          }
+        : candidate,
+      executable,
+      environment,
+      projectDir,
+      role: 'planner',
+    });
+  } else {
+    const adapter = CLI_IMPLEMENTER_ADAPTERS.antigravity;
+    const args = adapter.buildArgs({ model: undefined, projectDir, configuredArgs });
+    result = await invokeCliAdapter({
+      adapter: reject ? { ...adapter, validateArgs: () => ({ valid: true }) } : adapter,
+      invocation: {
+        executable,
+        args,
+        environment,
+        cwd: projectDir,
+        timeoutMs: 5_000,
+        signal: undefined,
+      },
+      prompt: entry.prompt,
+      callContext: {
+        callId: 'stdin-contract',
+        role: 'implementer',
+        backendKind: 'cli',
+        runnerName: 'antigravity',
+      },
+    });
+  }
+  if (reject) {
+    expect.soft(result).toMatchObject({
+      status: 'failed',
+      error: { code: 'prompt-transport-error' },
+    });
+  } else {
+    expect(result).toMatchObject({ status: 'completed', error: null });
+  }
+}
+
+function createPromptFixture(): Fixture {
+  const fixture = createFixture('antigravity');
+  writeFakeNodeCli(
+    fixture.shimDir,
+    CLI_TOOL_CATALOG.antigravity.command,
+    [
+      "const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');",
+      "const { join } = require('node:path');",
+      `const capture = mkdtempSync(${JSON.stringify(join(fixture.captureDir, 'invocation-'))});`,
+      "writeFileSync(join(capture, 'argv.lines'), process.argv.slice(2).join('\\0'));",
+      "writeFileSync(join(capture, 'stdin.txt'), readFileSync(0));",
+      `console.log(${JSON.stringify(SHIM_PROFILES.antigravity.successLines.join('\n'))});`,
+    ].join('\n'),
+  );
+  refreshTrustedGate(fixture);
+  return fixture;
+}
+
+function readPromptCaptures(fixture: Fixture) {
+  return readdirSync(fixture.captureDir).map((invocation) => {
+    const capture = join(fixture.captureDir, invocation);
+    return {
+      argv: readFileSync(join(capture, 'argv.lines'), 'utf8').split('\0'),
+      stdin: readFileSync(join(capture, 'stdin.txt')),
+    };
+  });
+}
+
+it('retains each prompt child, including an argv leak before a clean invocation', () => {
+  const fixture = createPromptFixture();
+  const command = fixture.trustedGate.executable.path;
+  const firstStdin = Buffer.from('first café\n');
+  const secondStdin = Buffer.from('second\n');
+
+  execFileSync(command, ['first café\n'], { input: firstStdin });
+  execFileSync(command, ['--clean'], { input: secondStdin });
+
+  const captures = readPromptCaptures(fixture);
+  expect.soft(captures).toHaveLength(2);
+  expect.soft(captures).toContainEqual({ argv: ['first café\n'], stdin: firstStdin });
+  expect(captures).toContainEqual({ argv: ['--clean'], stdin: secondStdin });
+});
+
+describe.each(promptEntries)('$entry stdin contract', (entry) => {
+  it('encoded prompt reaches stdin once and never argv', async () => {
+    const fixture = createPromptFixture();
+    await runPromptEntry(fixture, entry, false);
+
+    const encoded = `${JSON.stringify({ event: 'user', message: { content: entry.prompt } })}\n`;
+    const captures = readPromptCaptures(fixture);
+    expect.soft(captures).toHaveLength(1);
+    for (const { argv, stdin } of captures) {
+      expect.soft(argv.join('\0')).not.toContain(entry.prompt);
+      expect.soft(argv.join('\0')).not.toContain(JSON.stringify(entry.prompt).slice(1, -1));
+      expect.soft(stdin).toEqual(Buffer.from(encoded));
+    }
+  });
+
+  it('a rejected placeholder starts no child', async () => {
+    const fixture = createPromptFixture();
+    await runPromptEntry(fixture, entry, true);
+    expect(readPromptCaptures(fixture)).toHaveLength(0);
+  });
+});
+
 describe('implementer workspace argv', () => {
   it.each(ADMITTED_IMPLEMENTER_IDS)('%s names no directory but the seat directory', (toolId) => {
     const args = seatArgs(toolId, '/seat');
@@ -538,7 +711,6 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
           projectDir: fixture.projectDir,
           configuredArgs: [],
         }),
-        promptTransport: adapter.promptTransport,
         environment: shimEnvironment(),
         cwd: fixture.projectDir,
         timeoutMs: 5_000,
@@ -624,7 +796,6 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
           projectDir: fixture.projectDir,
           configuredArgs: [],
         }),
-        promptTransport: CLI_IMPLEMENTER_ADAPTERS[toolId].promptTransport,
         environment: shimEnvironment(),
         cwd: fixture.projectDir,
         timeoutMs: 5_000,
@@ -746,7 +917,6 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
             projectDir: fixture.projectDir,
             configuredArgs: [],
           }),
-          promptTransport: adapter.promptTransport,
           environment: shimEnvironment(env),
           cwd: fixture.projectDir,
           timeoutMs: 5_000,
@@ -773,7 +943,6 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
             projectDir: fixture.projectDir,
             configuredArgs: [],
           }),
-          promptTransport: adapter.promptTransport,
           environment: shimEnvironment(env),
           cwd: fixture.projectDir,
           timeoutMs: 5_000,
@@ -821,7 +990,6 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
             projectDir: fixture.projectDir,
             configuredArgs: [],
           }),
-          promptTransport: adapter.promptTransport,
           environment: shimEnvironment(),
           cwd: fixture.projectDir,
           timeoutMs: 5_000,

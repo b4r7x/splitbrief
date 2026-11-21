@@ -29,7 +29,6 @@ function summarizingPlanner({
 > = {}): CompactionPlanner {
   return {
     capabilities: {
-      supportsConversationalPlanning: false,
       supportsSessionResume: false,
       supportsEffort: false,
       supportsImages: false,

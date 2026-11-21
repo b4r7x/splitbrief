@@ -259,7 +259,6 @@ Each `Planner` implementation exposes a `capabilities` struct declaring what it 
 
 ```ts
 type PlannerCapabilities = {
-  supportsConversationalPlanning: boolean;  // declared; the planning session does not read it
   supportsSessionResume: boolean;           // --session-id reuse on resume
   supportsEffort: boolean;                  // effort/reasoning hint support
   supportsImages: boolean;                  // image attachment support

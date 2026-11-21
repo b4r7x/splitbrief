@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  nativeCliProtocolCases,
+  nativeCliTerminalCase,
+} from '#testing/helpers/native-cli-protocol-cases.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import {
   CLI_CONFORMANCE_CANDIDATES,
@@ -40,7 +44,6 @@ describe('OpenCode steering invocation', () => {
         },
         args,
         baseArgs: args.slice(0, -1),
-        promptTransport: adapter.promptTransport,
         environment: { HOME: '/sandbox', EXISTING: 'value' },
         cwd: PROJECT_DIR,
         signal: undefined,
@@ -211,9 +214,8 @@ describe('OpenCode role adapters', () => {
     );
   });
 
-  it('keeps JSON on stdout, the prompt on stdin, process-exit completion, and bounded probes explicit', () => {
+  it('keeps JSON on stdout, process-exit completion, and bounded probes explicit', () => {
     for (const adapter of [opencodePlannerAdapter, opencodeImplementerAdapter]) {
-      expect(adapter.promptTransport).toEqual({ kind: 'stdin' });
       expect(adapter.outputContract).toEqual({
         kind: 'text-exit',
         successfulExitCodes: [0],
@@ -729,3 +731,30 @@ describe('OpenCode JSON envelope adapter', () => {
     });
   });
 });
+
+describe.each([opencodePlannerAdapter, opencodeImplementerAdapter])(
+  'OpenCode $role native protocol projection',
+  (adapter) => {
+    const vendorError = { code: 'opencode-error', message: 'OpenCode reported an error' };
+
+    for (const { name, line, events } of nativeCliProtocolCases(vendorError)) {
+      it(`projects ${name} in protocol order for ${adapter.role}`, () => {
+        expect(adapter.parse(line)).toEqual(events);
+      });
+    }
+
+    it(`keeps final-group text and error identity for ${adapter.role}`, () => {
+      const fixture = nativeCliTerminalCase(vendorError, 'final answer');
+      const terminal = (lines: readonly string[]) =>
+        adapter.terminal({
+          outputContract: adapter.outputContract,
+          events: lines.flatMap(adapter.parse),
+          stderr: '',
+          exitCode: 0,
+          signal: null,
+        });
+      expect(terminal(fixture.lines)).toEqual(fixture.completed);
+      expect(terminal([...fixture.lines, fixture.errorLine])).toEqual(fixture.failed);
+    });
+  },
+);

@@ -1,11 +1,11 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
+import { createVersionProbe } from '../probe/contract.js';
 import type { CliPlannerAdapter, CliImplementerAdapter } from '../contract.js';
 import { cursorProtocolEvents, cursorTerminal } from './protocol.js';
 import { validateCliArgs } from '../validate-args.js';
 
 export const CURSOR_ID = 'cursor' as const;
 export const CURSOR_COMMAND = 'cursor-agent' as const;
-const CURSOR_PROMPT_TRANSPORT = Object.freeze({ kind: 'stdin' } as const);
 export const CURSOR_VERSION_ARGS = Object.freeze(['--version'] as const);
 
 export const CURSOR_PROTECTED_FLAGS = new Set([
@@ -76,23 +76,12 @@ function implementerBaseArgs(input: CursorImplementerBuildInput): string[] {
   ];
 }
 
-function createProbe() {
-  return {
-    version: {
-      command: [CURSOR_COMMAND, ...CURSOR_VERSION_ARGS] as const,
-      cwd: 'neutral' as const,
-      maxOutputBytes: 4_096,
-    },
-  } as const;
-}
-
 function createCursorPlannerAdapter(): CliPlannerAdapter<'cursor'> {
   return {
     descriptor: CLI_TOOL_CATALOG.cursor,
     role: 'planner',
     supportsSessionResume: false,
     supportsEffort: CLI_TOOL_CATALOG.cursor.supportsEffort,
-    promptTransport: CURSOR_PROMPT_TRANSPORT,
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -100,7 +89,7 @@ function createCursorPlannerAdapter(): CliPlannerAdapter<'cursor'> {
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: cursorProtocolEvents,
     terminal: cursorTerminal,
-    probe: createProbe(),
+    probe: createVersionProbe([CURSOR_COMMAND, ...CURSOR_VERSION_ARGS]),
   };
 }
 
@@ -108,7 +97,6 @@ function createCursorImplementerAdapter(): CliImplementerAdapter<'cursor'> {
   return {
     descriptor: CLI_TOOL_CATALOG.cursor,
     role: 'implementer',
-    promptTransport: CURSOR_PROMPT_TRANSPORT,
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -116,7 +104,7 @@ function createCursorImplementerAdapter(): CliImplementerAdapter<'cursor'> {
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: cursorProtocolEvents,
     terminal: cursorTerminal,
-    probe: createProbe(),
+    probe: createVersionProbe([CURSOR_COMMAND, ...CURSOR_VERSION_ARGS]),
   };
 }
 

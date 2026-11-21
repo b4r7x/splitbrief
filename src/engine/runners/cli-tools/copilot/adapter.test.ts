@@ -109,9 +109,8 @@ describe('Copilot role adapters', () => {
     );
   });
 
-  it('keeps stdin, process-exit completion, the version probe, and output limits explicit', () => {
+  it('keeps process-exit completion, the version probe, and output limits explicit', () => {
     for (const adapter of [copilotPlannerAdapter, copilotImplementerAdapter]) {
-      expect(adapter.promptTransport).toEqual({ kind: 'stdin' });
       expect(adapter.outputContract).toEqual({ kind: 'text-exit', successfulExitCodes: [0] });
       expect(adapter.probe.version).toEqual({
         command: ['copilot', '--version'],
@@ -473,7 +472,6 @@ describe('Copilot JSON and text protocol adapters', () => {
           '-e',
           nodeCliScript(`process.stdout.write(${JSON.stringify(`${lines.join('\n')}\n`)})`),
         ],
-        promptTransport: copilotImplementerAdapter.promptTransport,
         environment: {},
         cwd: tmpdir(),
         timeoutMs: 5_000,

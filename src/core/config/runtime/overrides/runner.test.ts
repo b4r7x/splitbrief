@@ -51,7 +51,6 @@ const commonGeneration = {
 };
 
 const plannerCapabilities = {
-  supportsConversationalPlanning: true,
   supportsSessionResume: false,
   supportsEffort: false,
   supportsImages: false,

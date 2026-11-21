@@ -357,7 +357,6 @@ describe('createPlanner', () => {
 
     expect(planner).toBeDefined();
     expect(planner.capabilities).toMatchObject({
-      supportsConversationalPlanning: expect.any(Boolean),
       supportsSessionResume: expect.any(Boolean),
       supportsEffort: expect.any(Boolean),
       supportsImages: expect.any(Boolean),

@@ -87,3 +87,7 @@ export type CliDeclaredProbeContract = Readonly<{
 export type CliProbeContract = Readonly<{
   version: CliProbeCommand;
 }>;
+
+export function createVersionProbe(command: CliProbeCommand['command']): CliProbeContract {
+  return { version: { command, cwd: 'neutral', maxOutputBytes: 4_096 } };
+}

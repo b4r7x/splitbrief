@@ -16,7 +16,6 @@ import { runPlanningPhase } from './run.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 
 const defaultCapabilities: PlannerCapabilities = {
-  supportsConversationalPlanning: false,
   supportsSessionResume: false,
   supportsEffort: false,
   supportsImages: false,

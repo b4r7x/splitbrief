@@ -24,6 +24,57 @@ function hasIssueAtPath(issues: ReturnType<typeof issuesFor>, path: string): boo
   return issues.some((issue) => issue.path.join('.') === path);
 }
 
+describe.each(['shell', 'agent'] as const)(
+  'ConfigSchema %s planner and reviewer capabilities',
+  (kind) => {
+    const runner = { kind, command: './run', model: 'local' };
+
+    it.each([
+      { label: 'true', compatibility: { supportsConversationalPlanning: true } },
+      { label: 'false', compatibility: { supportsConversationalPlanning: false } },
+      { label: 'omitted', compatibility: {} },
+    ])(
+      'loads $label conversational-planning input without an effective flag',
+      ({ compatibility }) => {
+        const capabilities = { supportsSelfSummarisation: true, ...compatibility };
+        const seat = { ...runner, capabilities };
+        const config = ConfigSchema.parse({ ...validConfig, planner: seat, reviewer: seat });
+        const expected = { ...runner, capabilities: { supportsSelfSummarisation: true } };
+        expect.soft(config.planner).toMatchObject(expected);
+        expect
+          .soft(config.planner)
+          .not.toHaveProperty('capabilities.supportsConversationalPlanning');
+        expect.soft(config.reviewer).toMatchObject(expected);
+        expect
+          .soft(config.reviewer)
+          .not.toHaveProperty('capabilities.supportsConversationalPlanning');
+      },
+    );
+
+    it.each(['planner', 'reviewer'] as const)(
+      '%s rejects other unsupported declared capabilities',
+      (seat) => {
+        const input = (capabilities: unknown) => ({
+          ...validConfig,
+          [seat]: { ...runner, capabilities },
+        });
+        for (const capability of ['supportsSessionResume', 'supportsEffort', 'supportsImages']) {
+          expect(
+            hasIssueAtPath(
+              issuesFor(input({ supportsConversationalPlanning: false, [capability]: true })),
+              `${seat}.capabilities.${capability}`,
+            ),
+          ).toBe(true);
+        }
+        expect(ConfigSchema.safeParse(input({ unknownCapability: true })).success).toBe(false);
+        expect(
+          ConfigSchema.safeParse(input({ supportsConversationalPlanning: 'false' })).success,
+        ).toBe(false);
+      },
+    );
+  },
+);
+
 describe('ConfigSchema user config contracts', () => {
   it('parses `reviewer: none`', () => {
     expect(ConfigSchema.parse({ ...validConfig, reviewer: 'none' }).reviewer).toBe('none');

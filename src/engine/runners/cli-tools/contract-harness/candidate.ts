@@ -96,7 +96,6 @@ function processAdapter(
       displayName: contract.id,
       auth: { channels: [{ env: [...contract.auth.env] }] },
     },
-    promptTransport: adapter.promptTransport,
     encodePrompt: adapter.encodePrompt,
     validateArgs: adapter.validateArgs,
     outputContract: adapter.outputContract,
@@ -118,7 +117,6 @@ export async function invokeCandidate(opts: {
   const processInvocation = {
     executable: opts.executable,
     args,
-    promptTransport: adapter.promptTransport,
     environment: toCliEnvironment({ ...opts.environment, ...adapter.environment }),
     cwd: opts.projectDir,
     timeoutMs: INVOCATION_TIMEOUT_MS,

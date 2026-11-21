@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
+import {
+  CLI_TOOL_CATALOG,
+  IMPLEMENTER_CLI_TOOL_IDS,
+} from '../../../core/runners/cli-tool/catalog.js';
 import type {
   CliImplementerAdapter,
   CliOutputContract,
@@ -7,11 +10,14 @@ import type {
   CliProtocolEvent,
 } from './contract.js';
 import type { CliProbeContract } from './probe/contract.js';
-import { claudeCodePlannerAdapter } from './claude-code/adapter.js';
-import { codexImplementerAdapter } from './codex/adapter.js';
-import { admitCliRoleVector, type CliRoleAllowlist } from './contract.js';
+import { CODEX_NATIVE_MODEL_CATALOG_PROBE, codexImplementerAdapter } from './codex/adapter.js';
 import { opencodePlannerAdapter } from './opencode/adapter.js';
-import { parseCliSemanticVector } from './validate-args.js';
+import {
+  CLI_IMPLEMENTER_ADAPTERS,
+  CLI_PLANNER_ADAPTERS,
+  lookupCliReadinessProbe,
+} from './registry.js';
+import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 
 const probe = {
   version: {
@@ -33,7 +39,6 @@ const terminalResult = {
 
 const adapterMembers = {
   descriptor: CLI_TOOL_CATALOG.codex,
-  promptTransport: { kind: 'stdin' },
   validateArgs: () => ({ valid: true as const }),
   environment: {},
   outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
@@ -63,17 +68,7 @@ const wrongDescriptorAdapter = {
   descriptor: CLI_TOOL_CATALOG.opencode,
 };
 
-const plannerAllowlist = {
-  role: 'planner',
-  owned: ['role', 'session', 'prompt', 'output'],
-} as const satisfies CliRoleAllowlist<'planner'>;
-
 describe('CLI adapter contract', () => {
-  it('models the stdin prompt transport', () => {
-    expect(claudeCodePlannerAdapter.promptTransport).toEqual({ kind: 'stdin' });
-    expect(opencodePlannerAdapter.promptTransport).toEqual({ kind: 'stdin' });
-  });
-
   it('distinguishes protocol-terminal output from process-exit text output', () => {
     const contracts = [
       codexImplementerAdapter.outputContract,
@@ -103,7 +98,7 @@ describe('CLI adapter contract', () => {
     expect(implementerAdapter.outputContract.kind).toBe('structured-terminal');
   });
 
-  it('rejects adapters missing terminal, probe, or transport ownership', () => {
+  it('requires terminal, probe, and descriptor ownership', () => {
     const { terminal: _terminal, ...missingTerminal } = plannerAdapter;
     // @ts-expect-error Adapters must declare how a call reaches a terminal result.
     const _plannerWithoutTerminal: CliPlannerAdapter = missingTerminal;
@@ -111,10 +106,6 @@ describe('CLI adapter contract', () => {
     const { probe: _probe, ...missingProbe } = implementerAdapter;
     // @ts-expect-error Adapters must own bounded version and authentication probes.
     const _implementerWithoutProbe: CliImplementerAdapter = missingProbe;
-
-    const { promptTransport: _promptTransport, ...missingTransport } = plannerAdapter;
-    // @ts-expect-error Adapters must choose a lossless prompt transport.
-    const _plannerWithoutTransport: CliPlannerAdapter = missingTransport;
 
     const { descriptor: _descriptor, ...missingDescriptor } = implementerAdapter;
     // @ts-expect-error Adapters must bind to a real catalog descriptor.
@@ -124,94 +115,56 @@ describe('CLI adapter contract', () => {
   });
 });
 
-describe('positive role allowlists (REQ-017, REQ-018)', () => {
-  it('admits vectors whose authority flags stay inside the role allowlist', () => {
-    const verdict = admitCliRoleVector({
-      role: 'planner',
-      vector: parseCliSemanticVector(['--agent', 'plan', '--resume', 's1']),
-      allowlist: plannerAllowlist,
-    });
+const versionCommands = {
+  antigravity: ['agy', '--version'],
+  'claude-code': ['claude', '--version'],
+  codex: ['codex', '--version'],
+  'command-code': ['cmd', '--version', '--no-auto-update'],
+  copilot: ['copilot', '--version'],
+  cursor: ['cursor-agent', '--version'],
+  'kilo-code': ['kilo', '--version'],
+  opencode: ['opencode', '--version'],
+} satisfies Record<CliToolId, string[]>;
 
-    expect(verdict).toEqual({ valid: true });
-  });
+const probeCases = IMPLEMENTER_CLI_TOOL_IDS.flatMap((tool) =>
+  (['planner', 'implementer'] as const).map((role) => ({ tool, role })),
+);
 
-  it('rejects authority flags outside the role allowlist', () => {
-    const verdict = admitCliRoleVector({
-      role: 'planner',
-      vector: parseCliSemanticVector([
-        '--permission-mode',
-        'acceptEdits',
-        '--sandbox',
-        'read-only',
-      ]),
-      allowlist: plannerAllowlist,
-    });
+describe('registry probes', () => {
+  it.each(probeCases)(
+    'registry version probe retains $tool/$role command, cwd and limit',
+    ({ tool, role }) => {
+      const adapter =
+        role === 'planner' ? CLI_PLANNER_ADAPTERS[tool] : CLI_IMPLEMENTER_ADAPTERS[tool];
+      const probe = lookupCliReadinessProbe({ tool, role });
+      expect(probe).toBe(adapter.probe);
+      expect(probe.version).toMatchObject({
+        kind: 'version',
+        command: versionCommands[tool],
+        cwd: 'neutral',
+        maxOutputBytes: 4_096,
+      });
+      if (tool === 'codex') {
+        expect(CODEX_NATIVE_MODEL_CATALOG_PROBE).toEqual({
+          capability: 'debug-models-v2',
+          command: ['codex', 'debug', 'models'],
+          maxOutputBytes: 2 * 1024 * 1024,
+        });
+        expect(probe.catalog).toMatchObject({
+          kind: 'catalog',
+          command: CODEX_NATIVE_MODEL_CATALOG_PROBE.command,
+          cwd: 'neutral',
+          maxOutputBytes: CODEX_NATIVE_MODEL_CATALOG_PROBE.maxOutputBytes,
+        });
+      }
+    },
+  );
 
-    expect(verdict).toEqual({ valid: false, conflicts: ['--permission-mode', '--sandbox'] });
-  });
-
-  it('rejects vectors governed by another role', () => {
-    const verdict = admitCliRoleVector({
-      role: 'implementer',
-      vector: parseCliSemanticVector(['--sandbox', 'workspace-write']),
-      allowlist: plannerAllowlist,
-    });
-
-    expect(verdict).toEqual({ valid: false, conflicts: ['role'] });
-  });
-
-  it('ignores benign flags regardless of the allowlist', () => {
-    const verdict = admitCliRoleVector({
-      role: 'planner',
-      vector: parseCliSemanticVector(['--model', 'gpt-5', '--verbose']),
-      allowlist: plannerAllowlist,
-    });
-
-    expect(verdict).toEqual({ valid: true });
-  });
-
-  it('rejects an mcp-config vector while admitting the allowlisted agent vector', () => {
-    const rejected = admitCliRoleVector({
-      role: 'planner',
-      vector: parseCliSemanticVector(['--mcp-config', 'x.json']),
-      allowlist: plannerAllowlist,
-    });
-    expect(rejected).toEqual({ valid: false, conflicts: ['--mcp-config'] });
-
-    const admitted = admitCliRoleVector({
-      role: 'planner',
-      vector: parseCliSemanticVector(['--agent', 'plan']),
-      allowlist: plannerAllowlist,
-    });
-    expect(admitted).toEqual({ valid: true });
-  });
-
-  it('binds an adapter-declared allowlist to its role', () => {
-    const declared = {
-      ...plannerAdapter,
-      roleAllowlist: plannerAllowlist,
-    } satisfies CliPlannerAdapter<'codex'>;
-
-    expect(
-      admitCliRoleVector({
-        role: 'planner',
-        vector: parseCliSemanticVector(['--sandbox', 'read-only']),
-        allowlist: declared.roleAllowlist,
-      }),
-    ).toEqual({ valid: false, conflicts: ['--sandbox'] });
-
-    const mismatched: CliPlannerAdapter<'codex'> = {
-      ...plannerAdapter,
-      // @ts-expect-error An implementer allowlist cannot ride on a planner adapter.
-      roleAllowlist: { role: 'implementer', owned: ['sandbox'] },
-    };
-
-    expect(
-      admitCliRoleVector({
-        role: 'planner',
-        vector: parseCliSemanticVector(['--sandbox', 'read-only']),
-        allowlist: mismatched.roleAllowlist ?? plannerAllowlist,
-      }),
-    ).toEqual({ valid: false, conflicts: ['role'] });
+  it('stdin adapters expose no transport discriminator', () => {
+    for (const { tool, role } of probeCases) {
+      const adapter =
+        role === 'planner' ? CLI_PLANNER_ADAPTERS[tool] : CLI_IMPLEMENTER_ADAPTERS[tool];
+      expect.soft(adapter, `${tool}/${role}`).not.toHaveProperty('promptTransport');
+    }
   });
 });

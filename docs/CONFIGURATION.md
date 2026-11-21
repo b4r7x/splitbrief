@@ -289,7 +289,7 @@ When the command exits non-zero, SPLITBRIEF reads its stderr and the last line i
 | `args` | string[] | no | Argv. An argument that contains `{prompt}` fails the load: SPLITBRIEF sends the prompt on stdin. |
 | `outputFormat` | enum | no | Same values as `cli` |
 | `env` | string[] | no | Uppercase names of the environment variables the command needs, for example `['MY_AGENT_TOKEN']`. The command runs in its staged runner environment: a private `HOME` and `TMPDIR`, your `PATH` without the project's own directories, the locale and terminal keys, and these names. No other variable of your shell reaches it ([API-KEYS.md §Child environment](./API-KEYS.md#child-environment)). |
-| `capabilities` | partial object | no | **Planner and reviewer only.** Declares optional planner features such as `supportsConversationalPlanning`, `supportsSessionResume`, and `supportsSelfSummarisation` so the orchestrator skips features the wrapper cannot provide. `supportsSessionResume: true`, `supportsEffort: true` and `supportsImages: true` are rejected on `shell`/`agent` planners and reviewers — the command-based adapter has no session-handle contract and no channel to deliver an effort hint or image attachments to the subprocess (use a `cli`/`api` planner or reviewer instead). The value `false` is accepted for each of them. Ignored (and rejected) on `implementer` — implementer write behavior is set via profile `capabilities.writesFiles`. |
+| `capabilities` | partial object | no | **Planner and reviewer only.** Declares optional planner features such as `supportsSessionResume` and `supportsSelfSummarisation` so the orchestrator skips features the wrapper cannot provide. `supportsSessionResume: true`, `supportsEffort: true` and `supportsImages: true` are rejected on `shell`/`agent` planners and reviewers — the command-based adapter has no session-handle contract and no channel to deliver an effort hint or image attachments to the subprocess (use a `cli`/`api` planner or reviewer instead). The value `false` is accepted for each of them. Ignored (and rejected) on `implementer` — implementer write behavior is set via profile `capabilities.writesFiles`. |
 
 ```yaml
 planner:
@@ -298,7 +298,6 @@ planner:
   args: ["--model", "custom"]
   outputFormat: text
   capabilities:
-    supportsConversationalPlanning: false
     supportsSessionResume: false
 ```
 
