@@ -174,6 +174,63 @@ it('quotes the whole refusal during the stdin-incomplete drain', async () => {
   });
 });
 
+it('retains the adjacent reset delivered during refusal drain', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await withTempDir('adjacent-reset-drain', async (dir) => {
+      const ready = join(dir, 'ready');
+      const hold = makeFifo(join(dir, 'hold'));
+      const handshake = stderrHandshake(dir, ['Usage limit reached\r\n', '']);
+      const trap = [
+        'wait "$holder" 2>/dev/null',
+        writeStderr('\x1b[33mRetry-After: 172800\x1b[0m'),
+        'exit 1',
+      ].join('\n');
+      const body = [
+        `/bin/cat ${shellQuoteArg(hold)} </dev/null >/dev/null &`,
+        'holder=$!',
+        `trap ${shellQuoteArg(trap)} TERM`,
+        handshake.body,
+        `printf '%s\\n' "$holder" > ${shellQuoteArg(ready)}`,
+        'wait "$holder"',
+      ].join('\n');
+      try {
+        const pending = invoke(dir, body, {
+          adapter: codexImplementerAdapter,
+          onEvent: handshake.onEvent,
+        });
+        await expireDeadlineAfterFile(ready, pending);
+        const result = await pending;
+        expect(result.error).toMatchObject({
+          code: 'usage-limit',
+          message: 'Usage limit reached\nRetry-After: 172800',
+        });
+      } finally {
+        handshake.close();
+      }
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('reads the adjacent reset on an early child exit', async () => {
+  await withTempDir('adjacent-reset-unread-prompt', async (dir) => {
+    const chunks = ['Usage limit reached\n', 'Retry-After: 172800'];
+    const handshake = stderrHandshake(dir, chunks);
+    try {
+      const result = await invoke(dir, `#!/bin/sh\n${handshake.body}\nexec 0<&-\nexit 1`, {
+        adapter: codexImplementerAdapter,
+        unreadPrompt: 'x'.repeat(2 * 1024 * 1024),
+        onEvent: handshake.onEvent,
+      });
+      expect(result.error).toMatchObject({ code: 'usage-limit', message: chunks.join('') });
+    } finally {
+      handshake.close();
+    }
+  });
+});
+
 it('quotes the refusal when a detached descendant holds stderr open', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {

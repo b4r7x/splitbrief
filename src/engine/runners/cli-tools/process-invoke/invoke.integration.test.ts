@@ -16,6 +16,7 @@ import {
   type SteerMessage,
 } from '../../../calls/steering.js';
 import { formatMessageInput } from '../../../orchestrator/queue/prompt.js';
+import { seatResetWaitDeadline } from '../../../orchestrator/escalation/seat/wait.js';
 import { installClaudeSteeringShim } from '#testing/helpers/claude-steering-shim.js';
 import { prependPath, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import type { ChildProcess } from 'node:child_process';
@@ -75,7 +76,7 @@ import {
 import { copilotImplementerAdapter } from '../copilot/adapter.js';
 import { cursorImplementerAdapter } from '../cursor/adapter.js';
 import { claudeCodeImplementerAdapter, claudeCodePlannerAdapter } from '../claude-code/adapter.js';
-import { codexImplementerAdapter } from '../codex/adapter.js';
+import { codexImplementerAdapter, codexPlannerAdapter } from '../codex/adapter.js';
 import {
   opencodeImplementerAdapter,
   opencodePlannerAdapter,
@@ -94,6 +95,23 @@ const callContext = {
   backendKind: 'cli',
   runnerName: 'fixture',
 } satisfies RunnerCallContext;
+
+const LIMIT_LINE = 'Usage limit reached';
+const RESET_LINE = 'Retry-After: 172800';
+const LIMIT_CLOCK = new Date('2026-11-20T12:00:00Z');
+const LIMIT_RESET = '2026-11-22T12:00:00.000Z';
+const EARLIER_LIMIT = 'HTTP 429 on first attempt\nRetry-After: 5';
+
+function failedCodexStderr(stderr: string, role: RunnerCallContext['role']) {
+  const selected = role === 'implementer' ? codexImplementerAdapter : codexPlannerAdapter;
+  return invokeProcessCli(selected, {
+    invocation: invocation({
+      script: `require('node:fs').writeSync(2, ${JSON.stringify(stderr)}); process.exit(1);`,
+    }),
+    prompt: 'fixture prompt',
+    callContext: { ...callContext, role },
+  });
+}
 
 const completed = {
   type: 'result',
@@ -818,6 +836,127 @@ describe('invokeProcessCli', () => {
       nativeSessionId: '019fd8af-fdab-7f11-a014-29c1de9fe822',
       error: { code: 'codex-turn-failed', message: realMessage },
     });
+  });
+
+  it.each([
+    { seat: 'PLAN', role: 'planner' },
+    { seat: 'BUILD', role: 'implementer' },
+    { seat: 'REVIEW', role: 'review' },
+  ] as const)('uses the next stderr line as the reset for a $seat limit', async ({ role }) => {
+    const message = `${LIMIT_LINE}\n${RESET_LINE}`;
+    const result = await failedCodexStderr(message, role);
+    expect(result.error?.code).toBe('usage-limit');
+    expect.soft(result.error?.message).toBe(message);
+    expect(
+      seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK)?.toISOString(),
+    ).toBe(LIMIT_RESET);
+  });
+
+  it('uses the final usage limit after an earlier retry scrolls out of the tail', async () => {
+    const message = `${LIMIT_LINE}\n${RESET_LINE}`;
+    const diagnostic = `${EARLIER_LIMIT}\n${'progress\n'.repeat(60)}${message}`;
+    const result = await failedCodexStderr(diagnostic, 'implementer');
+    expect.soft(result.error).toEqual({ code: 'usage-limit', message });
+    expect(
+      seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK)?.toISOString(),
+    ).toBe(LIMIT_RESET);
+  });
+
+  it('includes the first line of the 60-line tail and keeps the first usage match', async () => {
+    const message = `${LIMIT_LINE}. ${RESET_LINE}`;
+    const diagnostic = [
+      'HTTP 429 on first attempt. Retry-After: 5',
+      message,
+      ...Array.from({ length: 58 }, () => 'progress'),
+      'Rate limit exceeded. Retry-After: 60',
+    ].join('\n');
+    const result = await failedCodexStderr(diagnostic, 'implementer');
+    expect.soft(result.error).toEqual({ code: 'usage-limit', message });
+    expect(
+      seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK)?.toISOString(),
+    ).toBe(LIMIT_RESET);
+  });
+
+  it.each([
+    { condition: 'missing', tail: '' },
+    { condition: 'invalid', tail: '\nRetry-After: unknown' },
+    { condition: 'separated by a progress line', tail: `\nprogress\n${RESET_LINE}` },
+  ])('ignores the older deadline when the current reset is $condition', async ({ tail }) => {
+    const diagnostic = `${EARLIER_LIMIT}\n${'progress\n'.repeat(60)}${LIMIT_LINE}${tail}`;
+    const result = await failedCodexStderr(diagnostic, 'implementer');
+    expect.soft(result.error).toEqual({ code: 'usage-limit', message: LIMIT_LINE });
+    expect(
+      seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK),
+    ).toBeUndefined();
+  });
+
+  it('passes the numeric reset after vague advice to the seat wait', async () => {
+    const message = `${LIMIT_LINE}. Please try again in a few minutes.\nTry again in 2 hours.`;
+    const result = await failedCodexStderr(message, 'implementer');
+    expect(result.error).toEqual({ code: 'usage-limit', message });
+    expect(
+      seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK)?.toISOString(),
+    ).toBe('2026-11-20T14:00:00.000Z');
+  });
+
+  it("keeps the first line's own reset", async () => {
+    const message = `${LIMIT_LINE}. ${RESET_LINE}`;
+    const result = await failedCodexStderr(`${message}\nRetry-After: 60`, 'implementer');
+    expect.soft(result.error).toMatchObject({ code: 'usage-limit', message });
+    expect(
+      seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK)?.toISOString(),
+    ).toBe(LIMIT_RESET);
+  });
+
+  it('ignores an invalid or nonadjacent reset', async () => {
+    for (const tail of ['', '\nRetry-After: unknown', `\n\n${RESET_LINE}`]) {
+      const result = await failedCodexStderr(LIMIT_LINE + tail, 'implementer');
+      expect(result.error, tail).toMatchObject({ code: 'usage-limit', message: LIMIT_LINE });
+      expect(
+        seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK),
+      ).toBeUndefined();
+    }
+  });
+
+  itUnix('never borrows a reset from stdout', async () => {
+    await withTempDir('stdout-reset', async (dir) => {
+      const gate = outputGate(dir);
+      const selected = observeCliLines({ ...adapter(), parse: () => [completed] }, () =>
+        gate.release(),
+      );
+      const result = await run(
+        selected,
+        invocation({
+          script: `
+const { writeSync } = require('node:fs');
+writeSync(1, ${JSON.stringify(`${RESET_LINE}\n`)});
+require('node:child_process').execFileSync('/bin/sh', ['-c', ${JSON.stringify(gate.wait)}]);
+writeSync(2, ${JSON.stringify(LIMIT_LINE)});
+process.exit(1);
+`,
+        }),
+      );
+      expect(result.error).toMatchObject({ code: 'usage-limit', message: LIMIT_LINE });
+      expect(
+        seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK),
+      ).toBeUndefined();
+    });
+  });
+
+  it('never waits on a sign-out followed by a reset', async () => {
+    const message = 'Error: not logged in';
+    const result = await failedCodexStderr(`${message}\n${RESET_LINE}`, 'implementer');
+    expect(result.error).toMatchObject({ code: 'unauthenticated', message });
+    expect(
+      seatResetWaitDeadline({ message: result.error?.message ?? '' }, LIMIT_CLOCK),
+    ).toBeUndefined();
+  });
+
+  it('keeps the first sign-out diagnostic when a later line classifies the halt', async () => {
+    const message = 'Error: not logged in';
+    const diagnostic = `${message}\n${'progress\n'.repeat(60)}Please run /login`;
+    const result = await failedCodexStderr(diagnostic, 'implementer');
+    expect(result.error).toEqual({ code: 'unauthenticated', message });
   });
 
   it('carries data.message, not the bare exit code', () => {

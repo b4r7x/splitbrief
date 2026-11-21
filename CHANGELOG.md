@@ -42,6 +42,7 @@
 - History recalls older prompts that start with JSON followed by an instruction. Clipboard cleanup waits when saved history is incomplete or its format is unclear.
 - When preparation asks you to choose isolation, press Alt+C to use your checkout or Alt+W to keep the worktree. SPLITBRIEF saves your choice if isolation is still unset and checks the request again with the current runner settings.
 - Continuing after a BUILD seat switch uses the selected tool's saved Prompt budget unless you pass an explicit budget.
+- A CLI usage-limit reset reported on the next line now lets SPLITBRIEF wait and resume at the reported time when there’s no eligible fallback.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.

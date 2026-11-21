@@ -1,6 +1,7 @@
 import {
   type HaltKind,
   HALT_SIGNATURES,
+  HALT_TAIL_LINES,
   classifyHaltSignature,
 } from '../../../../core/pipeline-spec/halts.js';
 import { stripTerminalControls } from '../../../../utils/display-text/sanitize.js';
@@ -14,13 +15,13 @@ import type {
   RunnerCallFailureStatus,
 } from '../../../calls/types.js';
 import { classifySeatFailure } from '../../seat-failure/classify.js';
+import { parseUsageLimitReset } from '../../seat-failure/reset-time.js';
 import type { CliOutputContract } from '../contract.js';
 
 /**
  * A halt phrase in the words of a failed CLI run outranks the bare exit code:
  * the ladder must not spend retries on a signed-out, out-of-quota, unknown-model
- * or malformed-recipe process. The matched line is the diagnostic, so the user
- * reads the tool's own words.
+ * or malformed-recipe process. The diagnostic quotes the tool's own words.
  */
 export const HALT_FAILURES: Readonly<
   Record<HaltKind, { code: string; phrases: readonly string[] }>
@@ -48,14 +49,26 @@ export function haltFailure(
   recognizedCode?: StderrHaltCode,
 ): { code: string; message: string } | null {
   const normalizedStderr = stripTerminalControls(stderr, { preserveLineBreaks: true });
-  const lines = [...normalizedStderr.split('\n'), ...stdoutTail];
+  const stderrLines = normalizedStderr.split('\n');
+  const lines = [...stderrLines, ...stdoutTail];
   const kind = classifyHaltSignature(lines);
   if (kind !== null) {
     const { code, phrases } = HALT_FAILURES[kind];
-    const matched = lines.find((line) =>
-      phrases.some((phrase) => line.toLowerCase().includes(phrase)),
+    const matchStart = kind === 'usage' ? Math.max(0, lines.length - HALT_TAIL_LINES) : 0;
+    const matchIndex = lines.findIndex(
+      (line, index) =>
+        index >= matchStart && phrases.some((phrase) => line.toLowerCase().includes(phrase)),
     );
-    return { code, message: matched?.trim() ?? code };
+    const matched = lines[matchIndex]?.trim();
+    if (matched === undefined) return { code, message: code };
+    const next = stderrLines[matchIndex + 1]?.trim();
+    if (kind === 'usage' && next !== undefined && parseUsageLimitReset(matched) === null) {
+      const reset = parseUsageLimitReset(next);
+      if (reset !== null && Number.isFinite(reset.getTime())) {
+        return { code, message: `${matched}\n${next}` };
+      }
+    }
+    return { code, message: matched };
   }
   const diagnostic = normalizedStderr.trim();
   if (diagnostic.length === 0) return null;

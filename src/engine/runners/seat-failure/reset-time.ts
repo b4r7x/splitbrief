@@ -4,8 +4,8 @@ const TRY_AGAIN_AT =
 const TRY_AGAIN_AT_BARE_CLOCK = /try again at (\d{1,2}):(\d{2})\s?(am|pm)/i;
 const TRY_AGAIN_IN_SECONDS = /try again in ([\d.]+)\s*s(?:econds?)?\b/i;
 const TRY_AGAIN_IN_PARTS =
-  /try again in (?:(\d+) days?)?\s*(?:(\d+) hours?)?\s*(?:(\d+) minutes?)?/i;
-const RESETS_IN_COMPACT = /resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?(?![\w:])/i;
+  /try again in (?:(\d+) days?)?\s*(?:(\d+) hours?)?\s*(?:(\d+) minutes?)?/gi;
+const RESETS_IN_COMPACT = /resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?(?![\w:])/gi;
 const RETRY_AFTER_SECONDS = /retry-after:\s*(\d+(?:\.\d+)?)\s*(?:s(?:ec(?:onds?)?)?)?(?![\w:])/i;
 const RETRY_AFTER_HTTP_DATE =
   /retry-after:\s*([a-z]{3},\s*\d{1,2}\s+[a-z]{3}\s+\d{4}\s+\d{1,2}:\d{2}:\d{2}\s+gmt)/i;
@@ -135,6 +135,13 @@ function nextZonedClock(
   return candidate;
 }
 
+function firstNumericDuration(text: string, pattern: RegExp): RegExpMatchArray | undefined {
+  for (const match of text.matchAll(pattern)) {
+    if ((match[1] ?? match[2] ?? match[3]) !== undefined) return match;
+  }
+  return undefined;
+}
+
 function parseRelative(text: string, now: Date): Date | null {
   const httpDate = RETRY_AFTER_HTTP_DATE.exec(text);
   if (httpDate?.[1] !== undefined) {
@@ -145,17 +152,15 @@ function parseRelative(text: string, now: Date): Date | null {
   if (seconds?.[1] !== undefined) {
     return new Date(now.getTime() + Math.ceil(Number.parseFloat(seconds[1]) * 1000));
   }
-  const compact = RESETS_IN_COMPACT.exec(text);
-  if (compact && (compact[1] ?? compact[2] ?? compact[3]) !== undefined) {
+  const compact = firstNumericDuration(text, RESETS_IN_COMPACT);
+  if (compact !== undefined) {
     const hours = compact[1] === undefined ? 0 : Number.parseInt(compact[1], 10);
     const minutes = compact[2] === undefined ? 0 : Number.parseInt(compact[2], 10);
     const seconds = compact[3] === undefined ? 0 : Number.parseInt(compact[3], 10);
     return new Date(now.getTime() + ((hours * 60 + minutes) * 60 + seconds) * 1000);
   }
-  const parts = TRY_AGAIN_IN_PARTS.exec(text);
-  if (!parts || (parts[1] === undefined && parts[2] === undefined && parts[3] === undefined)) {
-    return null;
-  }
+  const parts = firstNumericDuration(text, TRY_AGAIN_IN_PARTS);
+  if (parts === undefined) return null;
   const days = parts[1] === undefined ? 0 : Number.parseInt(parts[1], 10);
   const hours = parts[2] === undefined ? 0 : Number.parseInt(parts[2], 10);
   const minutes = parts[3] === undefined ? 0 : Number.parseInt(parts[3], 10);

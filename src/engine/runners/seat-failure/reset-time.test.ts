@@ -16,6 +16,48 @@ const CODEX_LIMIT_BARE_CLOCK =
 describe('parseUsageLimitReset', () => {
   const now = new Date('2026-08-07T10:00:00');
 
+  it.each([
+    ['vague advice before days', 'Try again in a few days. Try again in 2 days.', 172800],
+    ['malformed advice before hours', 'Try again in 2 fortnights. Try again in 2 hours.', 7200],
+    ['vague advice before minutes', 'Try again in a few minutes. Try again in 7 minutes.', 420],
+    [
+      'vague advice before a combined duration',
+      'Try again in a while. Try again in 1 day 2 hours 3 minutes.',
+      93780,
+    ],
+    [
+      'vague advice before two valid durations',
+      'Try again in a while. Try again in 2 hours. Try again in 3 hours.',
+      7200,
+    ],
+    [
+      'vague advice before a compact duration',
+      'Resets in ... check later. Resets in 2h6m30s.',
+      7590,
+    ],
+    ['malformed advice before compact minutes', 'Resets in ? Resets in 6m.', 360],
+    ['vague advice before compact seconds', 'Resets in ... check later. Resets in 30s.', 30],
+    ['vague advice before compact hours', 'Resets in ... check later. Resets in 2h.', 7200],
+  ])('uses the first numeric reset for %s', (_state, message, seconds) => {
+    expect(parseUsageLimitReset(message, now)).toEqual(new Date(now.getTime() + seconds * 1000));
+  });
+
+  it.each([
+    ['a duration before vague advice', 'Try again in 7 minutes. Try again in a while.', 420],
+    ['two valid durations', 'Try again in 2 hours. Try again in 3 hours.', 7200],
+    ['a compact duration before vague advice', 'Resets in 2h. Resets in ... check later.', 7200],
+    ['two valid compact durations', 'Resets in 2h. Resets in 3h.', 7200],
+  ])('keeps the first numeric reset for %s', (_state, message, seconds) => {
+    expect(parseUsageLimitReset(message, now)).toEqual(new Date(now.getTime() + seconds * 1000));
+  });
+
+  it.each([
+    ['long advice', 'Try again in a few minutes. Try again in 2 fortnights.'],
+    ['compact advice', 'Resets in a while. Resets in ?'],
+  ])('has no deadline for %s without a numeric duration', (_state, message) => {
+    expect(parseUsageLimitReset(message, now)).toBeNull();
+  });
+
   it('parses the codex absolute reset from the live record', () => {
     const resetsAt = parseUsageLimitReset(CODEX_LIMIT_MESSAGE, now);
     expect(resetsAt).not.toBeNull();
