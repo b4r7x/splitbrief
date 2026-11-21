@@ -67,7 +67,7 @@ describe('semantic visual locators', { timeout: 90_000 }, () => {
     const homeGrid = await createFrameGrid(
       home,
       VIEWPORT,
-      `${ESC}[11;5Hskills: none · /crew to change`,
+      `${ESC}[11;5Hskills: none (/skills) · seats: /crew`,
     );
     const header = resolveElementLocator({
       scenario: home,

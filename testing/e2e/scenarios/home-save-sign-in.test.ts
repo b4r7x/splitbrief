@@ -96,15 +96,7 @@ process.exit(1);`,
         const result = await runWithPtyChild(
           {
             requirement: process.env.SPLITBRIEF_REQUIRE_PTY === '1' ? 'required' : 'optional',
-            argv: [
-              '--import',
-              'tsx',
-              '--import',
-              offlinePath,
-              'src/cli.ts',
-              '--project',
-              projectDir,
-            ],
+            argv: ['--import', offlinePath, 'dist/cli.js', '--project', projectDir],
             spawnOptions: {
               name: 'xterm-256color',
               ...viewport,
@@ -217,7 +209,7 @@ process.exit(1);`,
                 }
                 await shows('printer.');
                 expect(text()).toContain('before start');
-                expect(text()).toContain('/crew to change');
+                expect(text()).toContain('seats: /crew');
               }
             } finally {
               try {

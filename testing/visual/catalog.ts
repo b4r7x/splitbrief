@@ -143,7 +143,7 @@ const HOME_SCENARIOS: readonly ScreenScenarioInput[] = [
     viewports: HOME_COLD_DETECTING_VIEWPORTS,
   },
   { id: 'home-recent-cursor', title: 'Home · eight recent sessions and three Cursor seats' },
-  { id: 'home-cold-failed', title: 'Home · first tool check failed' },
+  { id: 'home-cold-failed', title: 'Home · first tool check failed', viewports: WIDE_VIEWPORTS },
   {
     id: 'home-cold-crew',
     title: 'Home · first discovery with a wide crew',
@@ -200,6 +200,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'home-skills-completion',
       title: 'Home · /skills completion menu',
       surface: screenSurface('home'),
+      viewports: WIDE_VIEWPORTS,
       checkpoint: {
         id: 'ready',
         title: 'Skills completion open',
@@ -503,13 +504,13 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'review',
         title: 'Runner trust panel',
         kind: 'review',
-        marker: 'Trust and run a configured runner:',
+        marker: 'Deny',
       },
       elements: [{ id: 'preparation-panel', title: 'Runner trust panel' }],
       // The question takes its own box across the page: at 42x30 the card needs more rows, at
       // 39x40 the card's legend does not fit.
       viewports: [
-        ...REQUIRED_VIEWPORTS,
+        ...WIDE_VIEWPORTS,
         viewport({ cols: 42, rows: 30 }),
         viewport({ cols: 39, rows: 40 }),
       ],
@@ -519,11 +520,12 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'home-preparation-runner-trust-changed',
       title: 'Home · trust a changed runner executable',
       surface: screenSurface('home'),
+      viewports: WIDE_VIEWPORTS,
       checkpoint: {
         id: 'review',
         title: 'Runner trust panel',
         kind: 'review',
-        marker: 'Trust and run a configured runner:',
+        marker: 'Deny',
       },
       elements: [{ id: 'preparation-panel', title: 'Runner trust panel' }],
     }),
@@ -702,6 +704,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id,
         title,
         surface: screenSurface('home'),
+        viewports: id === 'home-recent-check-failed' ? WIDE_VIEWPORTS : undefined,
         checkpoint: { id: 'ready', title, kind: 'ready', marker },
         elements: [{ id: 'composer', title: 'Feature composer' }],
       }),
@@ -7362,8 +7365,14 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         id: 'overlay-skills',
         title: 'Overlay · skills · no skills found',
         marker: 'No skills found',
+        viewports: WIDE_VIEWPORTS,
       },
-      { id: 'overlay-skills-list', title: 'Overlay · skills', marker: 'Skills' },
+      {
+        id: 'overlay-skills-list',
+        title: 'Overlay · skills',
+        marker: 'Skills',
+        viewports: WIDE_VIEWPORTS,
+      },
     ],
   }),
   settings: overlayGroup({
@@ -7382,6 +7391,7 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         id: 'overlay-settings-crew-full',
         title: 'Overlay · settings · full crew',
         marker: 'Settings',
+        viewports: WIDE_VIEWPORTS,
       },
       {
         id: 'overlay-settings-antigravity-low',

@@ -7,6 +7,7 @@ import { formatAttachmentFailure } from '../../src/core/attachments/failure.js';
 import type { InputFileFailureReason } from '../../src/core/attachments/resolve.js';
 import { configStore } from '../../src/stores/project/config.js';
 import { routerStore } from '../../src/stores/navigation/router.js';
+import { closeApprovalPrompt } from '../../src/stores/prompts/approval.js';
 import { composerLiveStore } from '../../src/stores/ui/composer-live.js';
 import { feedbackStore } from '../../src/stores/ui/feedback.js';
 import { stripTerminalControls } from '../../src/utils/display-text/sanitize.js';
@@ -200,7 +201,14 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['home-starting-slow-long', ['60x18', '68x20', '80x24', '120x40']],
   ['setup-starting-slow-long', ['60x18', '68x20', '80x24', '120x40']],
   ['workflow-continuing-slow-long', ['60x18', '68x20', '80x24', '120x40']],
-  ['home-preparation-runner-trust', ['120x40', '80x24', '60x18', '42x30', '39x40']],
+  ['home-cold-failed', ['120x40', '80x24', '60x18', '160x45']],
+  ['home-recent-check-failed', ['120x40', '80x24', '60x18', '160x45']],
+  ['home-skills-completion', ['120x40', '80x24', '60x18', '160x45']],
+  ['overlay-skills', ['120x40', '80x24', '60x18', '160x45']],
+  ['overlay-skills-list', ['120x40', '80x24', '60x18', '160x45']],
+  ['overlay-settings-crew-full', ['120x40', '80x24', '60x18', '160x45']],
+  ['home-preparation-runner-trust', ['120x40', '80x24', '60x18', '160x45', '42x30', '39x40']],
+  ['home-preparation-runner-trust-changed', ['120x40', '80x24', '60x18', '160x45']],
   ['home-cold-crew', ['120x40', '80x24', '60x18', '200x50']],
   ['home-wide-crew', ['120x40', '80x24', '60x18', '40x18']],
   ['workflow-crew-wide', ['120x40', '80x24', '60x18', '160x45', '200x50']],
@@ -454,6 +462,37 @@ describe('visual catalog', () => {
         sidebarVisible: false,
       }),
     ).toThrow('workflow-planning exceeds the string bound');
+  });
+
+  it.each([
+    ['home-preparation-runner-trust', 'Tool check failed'],
+    ['home-preparation-runner-trust-changed', 'Tools not checked'],
+  ])('keeps the notice under the %s capture fixture', async (id, notice) => {
+    const scenario = findVisualScenario(id);
+    const checkpoint = scenario?.checkpoints[0];
+    if (!scenario || !checkpoint) throw new Error(`Missing capture scenario ${id}`);
+
+    const viewport = scenario.viewports.find((size) => size.cols === 80);
+    if (!viewport) throw new Error(`Missing 80-column viewport for ${id}`);
+
+    const handle = await mountGalleryScenario({ scenario, checkpoint, viewport });
+    try {
+      const frame = await handle.waitForCheckpoint({
+        predicate: ({ output }) => output.includes('Deny'),
+      });
+      expect(stripAnsiStyles(frame)).not.toContain(notice);
+      closeApprovalPrompt();
+      await vi.waitFor(() => {
+        expect(stripAnsiStyles(handle.lastFrame() ?? '')).toContain(
+          `${notice} · /refresh to retry`,
+        );
+      });
+      expect(scenario.viewports.map(formatViewport)).toEqual(
+        expect.arrayContaining(['80x24', '120x40', '160x45']),
+      );
+    } finally {
+      await handle.unmount();
+    }
   });
 
   it('shows a catalog model with the same name in the Settings crew and fallback rows', async () => {

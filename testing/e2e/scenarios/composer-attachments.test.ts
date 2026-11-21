@@ -146,10 +146,8 @@ async function runComposerScenario(
       requirement: process.env.SPLITBRIEF_REQUIRE_PTY === '1' ? 'required' : 'optional',
       argv: [
         '--import',
-        'tsx',
-        '--import',
         offlinePath,
-        'src/cli.ts',
+        'dist/cli.js',
         '--allow-repo-runners',
         '--project',
         fixture.projectDir,
@@ -223,7 +221,7 @@ describe('e2e: composer attachments', () => {
       const cause = 'Could not create the session folder';
       await vi.waitFor(() => expect(screen()).toContain(cause), { timeout: 20_000 });
       const failed = screen();
-      expect(failed).toContain('/crew to change');
+      expect(failed).toContain('seats: /crew');
       expect(failed).toMatch(new RegExp(`✗ ${cause} +[│▐]\\n`));
       expect(failed).toMatch(/→ Check the folder/u);
       expect(failed).toContain('⏎ try again · ctrl+d details');

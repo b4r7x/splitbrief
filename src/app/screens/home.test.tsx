@@ -718,7 +718,7 @@ describe('HomeScreen', () => {
 
     const frame = ui.lastFrame() ?? '';
     expect(frame).toContain('|___/ .__/');
-    expect(frame).toContain('/crew to change');
+    expect(frame).toContain('seats: /crew');
     expect(frame).toContain('Describe your feature…');
     ui.unmount();
   });
@@ -824,7 +824,7 @@ describe('HomeScreen', () => {
 
     const before = ui.lastFrame() ?? '';
     const plannerLine = lineContaining(before, 'Claude Code CLI');
-    const statusLine = lineContaining(before, '/crew to change');
+    const statusLine = lineContaining(before, 'seats: /crew');
 
     await flushEffects();
     ui.stdin.write('/');
@@ -833,7 +833,7 @@ describe('HomeScreen', () => {
     const after = ui.lastFrame() ?? '';
     expect(after).toContain('tab fill');
     expect(lineContaining(after, 'Claude Code CLI')).toBe(plannerLine);
-    expect(lineContaining(after, '/crew to change')).toBe(statusLine);
+    expect(lineContaining(after, 'seats: /crew')).toBe(statusLine);
     ui.unmount();
   });
 
@@ -1104,7 +1104,7 @@ describe('HomeScreen', () => {
       expect(ui.lastFrame()).toContain('The configured planner could not be verified.'),
     );
     const frame = stripAnsiStyles(ui.lastFrame());
-    expect(frame).toContain('/crew to change');
+    expect(frame).toContain('seats: /crew');
     expect(frame).toContain('⚠ The configured planner could not be verified.');
     expect(frame).toContain('Review the configured runner and retry.');
     expect(frame).not.toContain('runners.planner.fresh-evidence');
@@ -2310,7 +2310,7 @@ describe('HomeScreen recent-sessions focus (Ctrl+R navigation)', () => {
     expect(frame).toContain('opencode auth login');
     expect(frame).toContain('label printer.');
     expect(frame.split('\n')[0]?.trim()).toBe('splitbrief');
-    expect(frame).toContain('/crew to change');
+    expect(frame).toContain('seats: /crew');
     expect(frame).toContain('focus feature 7');
     expect(frame).not.toMatch(/\d+ more/);
     ui.unmount();
@@ -2380,7 +2380,7 @@ describe('HomeScreen recent-sessions focus (Ctrl+R navigation)', () => {
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
     expect(acrossNoticeEdges(frame)).toContain(message);
     expect(frame).toContain('Checking your tools…');
-    expect(frame).toContain('/crew to change');
+    expect(frame).toContain('seats: /crew');
     expectWholeFrame(frame, 60, 18);
     ui.unmount();
   });

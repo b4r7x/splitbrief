@@ -34,13 +34,29 @@ describe('deriveHomeComposerHint', () => {
   });
 
   it.each([
-    ['failed', 'composer', false, HOME_HINT, 'Tool check failed', 'error'],
-    ['not-run', 'composer', false, HOME_HINT, 'Tools not checked', 'warning'],
-    ['failed', 'recent sessions', true, RECENT_SESSIONS_HINT, 'Tool check failed', 'error'],
-    ['not-run', 'recent sessions', true, RECENT_SESSIONS_HINT, 'Tools not checked', 'warning'],
+    ['failed', 'composer', false, HOME_HINT, 'Tool check failed', 'error', '/refresh'],
+    ['not-run', 'composer', false, HOME_HINT, 'Tools not checked', 'warning', '/refresh'],
+    [
+      'failed',
+      'recent sessions',
+      true,
+      RECENT_SESSIONS_HINT,
+      'Tool check failed',
+      'error',
+      'esc back, then /refresh',
+    ],
+    [
+      'not-run',
+      'recent sessions',
+      true,
+      RECENT_SESSIONS_HINT,
+      'Tools not checked',
+      'warning',
+      'esc back, then /refresh',
+    ],
   ] as const)(
-    'names the direct retry for %s with %s focused',
-    (toolCheck, _focus, sessionsActive, homeHint, title, severity) => {
+    'names the route to retry for %s with %s focused',
+    (toolCheck, _focus, sessionsActive, homeHint, title, severity, retry) => {
       expect(
         deriveHomeComposerHint({
           ...AT_REST,
@@ -52,7 +68,7 @@ describe('deriveHomeComposerHint', () => {
       ).toEqual({
         homeHint,
         homeNotice: undefined,
-        standingNotice: { message: `${title} · /refresh to retry`, severity },
+        standingNotice: { message: `${title} · ${retry} to retry`, severity },
       });
     },
   );

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { createCropCellGrid } from '../artifacts/crop.js';
 import { findVisualScenario } from '../catalog.js';
 import { viewport } from '../contracts/geometry.js';
@@ -101,7 +102,11 @@ describe.each([
   ['workflow-closed-undone', 'transcript', /Crew.*PLAN/su],
   ['workflow-plan-card-usage-refused', 'approval-panel', /End run/u],
   ['home-recent-cursor', 'header', /PLAN cursor.*BUILD cursor.*REVIEW cursor/su],
-  ['home-recent-check-failed', 'composer', /Tool check failed · \/refresh to retry/u],
+  [
+    'home-recent-check-failed',
+    'composer',
+    /Tool check failed · esc back, then \/refresh to retry/u,
+  ],
   ['home-recent-selection-error', 'composer', /✗ Apply is still writing/su],
   ['home-cold-failed', 'composer', /Tool check failed · \/refresh to retry/u],
   ['home-kilo-routes', 'header', /REVIEW/u],
@@ -120,7 +125,7 @@ describe.each([
       const locator = resolveElementLocator({ scenario, checkpoint, grid, elementId });
       const crop = createCropCellGrid({ frame: grid, locator });
       const text = crop.cells.map((row) => row.map((cell) => cell.grapheme).join('')).join('\n');
-      expect(text).toMatch(expected);
+      expect(id === 'home-recent-check-failed' ? acrossNoticeEdges(text) : text).toMatch(expected);
       if (id === 'workflow-plan-card-usage-refused') {
         expect(stripAnsiStyles(frame)).toContain(
           'Add a greeting module and expose it from the CLI.',

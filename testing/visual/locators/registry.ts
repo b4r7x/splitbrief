@@ -152,7 +152,7 @@ function resolveHomeHeading({ grid }: LocatorContext): CellRect {
 function resolveHomeHeader(context: LocatorContext): CellRect {
   const { cols, rows } = context.grid.identity.provenance.viewport;
   const layout = getHomeLayout({ cols, rows, dockRows: RESTING_DOCK_ROWS, noConfig: false });
-  const end = context.grid.cells.findIndex((row) => gridRowText(row).includes('/crew to change'));
+  const end = context.grid.cells.findIndex((row) => gridRowText(row).includes('seats: /crew'));
   if (end < 0) throw new Error('No Home crew status below the heading');
   return CellRectSchema.parse({
     x: Math.floor((cols - layout.width) / 2),

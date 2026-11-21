@@ -30,8 +30,6 @@ interface HomeComposerHint {
   standingNotice: NoticeMessage | undefined;
 }
 
-const RETRY = `${SOFT_SEP}/refresh to retry`;
-
 export function deriveHomeComposerHint({
   interactionBlocked,
   canFocus,
@@ -43,11 +41,12 @@ export function deriveHomeComposerHint({
   if (interactionBlocked) {
     return { homeHint: undefined, homeNotice: undefined, standingNotice: undefined };
   }
+  const retry = `${SOFT_SEP}${sessionsActive ? 'esc back, then ' : ''}/refresh to retry`;
   const standingNotice: NoticeMessage | undefined =
     toolCheck === 'failed'
-      ? { message: `${TOOL_CHECK_FAILED_TITLE}${RETRY}`, severity: 'error' }
+      ? { message: `${TOOL_CHECK_FAILED_TITLE}${retry}`, severity: 'error' }
       : toolCheck === 'not-run'
-        ? { message: `${TOOLS_NOT_CHECKED_TITLE}${RETRY}`, severity: 'warning' }
+        ? { message: `${TOOLS_NOT_CHECKED_TITLE}${retry}`, severity: 'warning' }
         : undefined;
   if (sessionsActive) {
     return { homeHint: RECENT_SESSIONS_HINT, homeNotice: undefined, standingNotice };

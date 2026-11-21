@@ -6,7 +6,7 @@ import { paint } from '../../../core/theme/paint.js';
 import { CREW_LABEL_WIDTH } from '../../../core/crew/identity.js';
 import { formatCollapsedSeatSpans } from '../../../core/crew/seat-line/collapse.js';
 import { CREW_SEAT_ROLES, deriveCrewSeats } from '../../../core/crew/seats.js';
-import { renderFeature, tick } from '#testing/helpers/ink.js';
+import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
@@ -53,7 +53,7 @@ async function renderBlock(
     <HomeSeatBlock rows={rows} width={width} seatLineRows={seatLineRows} />,
     { cols, rows },
   );
-  await tick(20);
+  await flushEffects();
   const lines = stripAnsiStyles(ui.lastFrame() ?? '')
     .split('\n')
     .filter((line) => line.trim().length > 0);
@@ -122,7 +122,7 @@ describe('HomeSeatBlock', () => {
     expect(lines[1]).toContain('BUILD');
     expect(lines[2]).toContain('REVIEW');
     expect(lines[2]).toContain('= PLAN');
-    expect(lines[3]).toContain('/crew to change');
+    expect(lines[3]).toContain('skills: none (/skills) · seats: /crew');
     expect(lines[3]).not.toMatch(/\b(quick|standard|speckit)\b/);
     for (const line of lines) {
       expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(WIDTH);
@@ -211,7 +211,7 @@ describe('HomeSeatBlock', () => {
     expect(lines[0]).toContain('PLAN');
     expect(lines[0]).toContain('BUILD');
     expect(lines[0]).toContain('REVIEW');
-    expect(lines[1]).toContain('/crew to change');
+    expect(lines[1]).toContain('skills: none (/skills) · seats: /crew');
     unmount();
   });
 
@@ -271,7 +271,7 @@ describe('HomeSeatBlock', () => {
     expect(narrow.lines.map((line) => line.trim())).toEqual([
       'PLAN Claude Code CLI · BUILD Agent',
       'REVIEW OpenAI Codex CLI',
-      'skills: none · /crew to change',
+      'skills: none (/skills) · seats: /crew',
     ]);
     narrow.unmount();
   });
@@ -284,7 +284,7 @@ describe('HomeSeatBlock', () => {
     expect(lines.map((line) => line.trim())).toEqual([
       'PLAN Claude Code CLI',
       'BUILD Qwen2.5 Coder 7B · REVIEW = PLAN',
-      'skills: none · /crew to change',
+      'skills: none (/skills) · seats: /crew',
     ]);
     for (const line of lines) expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(width);
     expect(lines.join('\n')).not.toContain('…');
@@ -294,7 +294,7 @@ describe('HomeSeatBlock', () => {
   it('names no seat on its one row rather than a part of the crew', async () => {
     const { lines, unmount } = await renderBlock(18, 40);
 
-    expect(lines.map((line) => line.trim())).toEqual(['skills: none · /crew to change']);
+    expect(lines.map((line) => line.trim())).toEqual(['skills: none (/skills) · seats: /crew']);
     unmount();
   });
 
@@ -315,7 +315,7 @@ describe('HomeSeatBlock', () => {
     expect(threeRows.lines.map((line) => line.trim())).toEqual([
       'PLAN GPT-6-Astra · BUILD Gemini 3.8 Flash',
       'REVIEW GPT-6.1-Sol',
-      'skills: none · /crew to change',
+      'skills: none (/skills) · seats: /crew',
     ]);
     threeRows.unmount();
   });
@@ -367,17 +367,27 @@ describe('HomeSeatBlock', () => {
     }
   });
 
-  it('keeps the crew hint when the cold status line cannot fit the narrowest body', async () => {
+  it('keeps both labeled commands when the selected skill names do not fit', async () => {
     resetAllStores();
     seed();
-    skillsStore.setSelected(new Set(Array.from({ length: 12 }, (_, i) => `skill-${i}`)));
+    const skills = ['Workflow conventions', 'Terminal layout'].map((name) => ({
+      id: name.toLowerCase().replaceAll(' ', '-'),
+      name,
+      description: '',
+      path: '/tmp/SKILL.md',
+      scope: 'project' as const,
+    }));
+    skillsStore.setAvailable(skills);
+    skillsStore.setSelected(new Set(skills.map(({ id }) => id)));
 
-    const { lines, unmount } = await renderBlock(18, 56);
+    const narrow = await renderBlock(18, 56);
+    expect(narrow.lines[1]?.trim()).toBe('skills: /skills · detecting tools… · seats: /crew');
+    narrow.unmount();
 
-    expect(lines[1]).toContain('/crew to change');
-    expect(getTerminalCellWidth(lines[1] ?? '')).toBeLessThanOrEqual(56);
-    expect(lines[1]).toContain('detecting');
-    expect(lines[1]).not.toContain('12 skills');
-    unmount();
+    const wide = await renderBlock(18, 96);
+    expect(wide.lines[1]?.trim()).toBe(
+      'skills: Workflow conventions, Terminal layout (/skills) · detecting tools… · seats: /crew',
+    );
+    wide.unmount();
   });
 });

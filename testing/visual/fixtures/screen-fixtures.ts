@@ -253,7 +253,7 @@ interface HomeFixtureOptions {
   readonly config?: VisualConfigOverrides;
   readonly cold?: boolean;
   readonly detecting?: boolean;
-  readonly checkFailed?: boolean;
+  readonly checkOutcome?: 'failed' | 'not-run';
   readonly noConfig?: boolean;
 }
 
@@ -266,11 +266,11 @@ export function createHomeFixture(options: HomeFixtureOptions = {}): FixtureLife
       if (options.config !== undefined) seedVisualConfig(options.config);
       if (options.noConfig === true) loadVisualProjectWithoutConfig();
       skillsStore.setSelected(HOME_FIXTURE_SKILLS);
-      if (options.cold !== true) publishFreshDiscovery();
+      if (options.checkOutcome !== undefined) publishColdCheck(options.checkOutcome);
+      else if (options.cold !== true) publishFreshDiscovery();
       if (options.detecting === true) {
         detectionStore.beginRefresh({ contexts: VISUAL_DETECTION_CONTEXTS });
       }
-      if (options.checkFailed === true) publishFailedColdCheck();
       routerStore.init({ screen: 'home' });
     },
     teardown: teardownVisualFixture,
@@ -356,8 +356,7 @@ function publishFreshDiscovery(): void {
   });
 }
 
-// A first tool check that failed: it detected nothing, so it has no tools to merge.
-function publishFailedColdCheck(): void {
+function publishColdCheck(outcome: 'failed' | 'not-run'): void {
   const request = detectionStore.beginRefresh({ contexts: VISUAL_DETECTION_CONTEXTS });
   detectionStore.publish({
     request,
@@ -368,15 +367,23 @@ function publishFailedColdCheck(): void {
       cliModels: [],
       generation: 1,
       outcomes: {
-        readiness: {
-          kind: 'failed',
-          source: 'readiness',
-          contextKey: VISUAL_DETECTION_CONTEXTS.readiness,
-          generation: 1,
-          requestId: request.id,
-          checkedAt: VISUAL_PUBLISHED_AT,
-          error: { kind: 'timeout', message: 'Discovery request timed out.' },
-        },
+        readiness:
+          outcome === 'failed'
+            ? {
+                kind: 'failed',
+                source: 'readiness',
+                contextKey: VISUAL_DETECTION_CONTEXTS.readiness,
+                generation: 1,
+                requestId: request.id,
+                checkedAt: VISUAL_PUBLISHED_AT,
+                error: { kind: 'timeout', message: 'Discovery request timed out.' },
+              }
+            : {
+                kind: 'not-run',
+                source: 'readiness',
+                contextKey: VISUAL_DETECTION_CONTEXTS.readiness,
+                reason: 'offline',
+              },
         modelsDev: {
           kind: 'not-run',
           source: 'models-dev',
@@ -1076,7 +1083,7 @@ function openRunnerTrustPrompt(executableChanged = false): void {
 
 /** A start of a runner the project config declares: the check waits on the trust panel. */
 function createHomePreparationRunnerTrustFixture(executableChanged: boolean): FixtureLifecycle {
-  const home = createHomeFixture();
+  const home = createHomeFixture({ checkOutcome: executableChanged ? 'not-run' : 'failed' });
   return {
     setup: async (context) => {
       await home.setup(context);
@@ -1701,7 +1708,7 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
   ],
   [scenarioId('home-cold'), () => createHomeFixture({ cold: true })],
   [scenarioId('home-cold-detecting'), () => createHomeFixture({ cold: true, detecting: true })],
-  [scenarioId('home-cold-failed'), () => createHomeFixture({ cold: true, checkFailed: true })],
+  [scenarioId('home-cold-failed'), () => createHomeFixture({ checkOutcome: 'failed' })],
   [
     scenarioId('home-cold-crew'),
     () => createHomeFixture({ cold: true, detecting: true, config: VISUAL_WIDE_CREW }),
@@ -1783,7 +1790,7 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('home-recent-sessions'), () => createRecentSessionsFixture()],
   [
     scenarioId('home-recent-check-failed'),
-    () => createRecentSessionsFixture({ cold: true, checkFailed: true }),
+    () => createRecentSessionsFixture({ checkOutcome: 'failed' }),
   ],
   [
     scenarioId('home-recent-selection-error'),

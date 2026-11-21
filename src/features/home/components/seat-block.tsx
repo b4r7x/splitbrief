@@ -23,25 +23,10 @@ import { homeConfigBlockRows } from '../layout.js';
 import { deriveHomeToolCheck } from '../tool-check.js';
 import { MARK_SLOT_CELLS } from '../../../components/row-leading.js';
 
-const CREW_HINT = '/crew to change';
+const CREW_HINT = 'seats: /crew';
+const SKILLS_COMMAND = '/skills';
+const SKILLS_HINT = `skills: ${SKILLS_COMMAND}`;
 const LABEL_GAP = '  ';
-
-function shedToFit(input: {
-  lead: readonly string[];
-  optional: readonly string[];
-  tail?: readonly string[];
-  width: number;
-}): readonly string[] {
-  const tail = input.tail ?? [];
-  const kept = [...input.optional];
-  while (
-    kept.length > 0 &&
-    getTerminalCellWidth([...input.lead, ...kept, ...tail].join(SOFT_SEP)) > input.width
-  ) {
-    kept.shift();
-  }
-  return kept;
-}
 
 // A count says a number and leaves the reader to open a picker to learn what it counts. The names
 // are what every seat is actually carrying, and `none` is a state with a word rather than a zero.
@@ -52,7 +37,7 @@ function selectedSkillsText(skills: {
   const names = skills.available
     .filter((skill) => skills.selected.has(skill.id))
     .map((skill) => skill.name);
-  return names.length === 0 ? 'skills: none' : `skills: ${names.join(', ')}`;
+  return `skills: ${names.length === 0 ? 'none' : names.join(', ')} (${SKILLS_COMMAND})`;
 }
 
 function compactCrew(config: Config) {
@@ -102,18 +87,17 @@ export function HomeSeatBlock({
   // The block is bare text, so it opens two cells inside the composer's column — where the
   // composer's own caret sits — and its lines have that much less of `width` to spend.
   const textWidth = Math.max(1, width - MARK_SLOT_CELLS);
-  // The hint is the point of the row, so it is the last thing to go: drop the
-  // skills count, then the detection notice, until the line fits.
-  const optional = shedToFit({
-    lead: [],
-    optional: [
-      selectedSkillsText(skills),
-      ...(coldDiscovery && !settledCold ? [DETECTING_TOOLS_STATUS] : []),
-    ],
-    tail: [CREW_HINT],
-    width: textWidth,
-  });
-  const status = [...optional, CREW_HINT].join(SOFT_SEP);
+  const summary = selectedSkillsText(skills);
+  const detecting = coldDiscovery && !settledCold ? DETECTING_TOOLS_STATUS : undefined;
+  const status =
+    [
+      [summary, detecting, CREW_HINT],
+      [SKILLS_HINT, detecting, CREW_HINT],
+      [summary, CREW_HINT],
+      [SKILLS_HINT, CREW_HINT],
+    ]
+      .map((parts) => parts.filter(Boolean).join(SOFT_SEP))
+      .find((line) => getTerminalCellWidth(line) <= textWidth) ?? CREW_HINT;
 
   return (
     <Box flexDirection="column" width={width} flexShrink={0} paddingLeft={MARK_SLOT_CELLS}>
