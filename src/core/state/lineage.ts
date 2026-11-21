@@ -26,6 +26,12 @@ export function briefCorrections(state: WorkflowState, taskId: TaskId): readonly
   return state.lineages?.[lineageKeyFor(state, taskId)]?.corrections ?? [];
 }
 
+/** Older standalone corrections have no display text or boundary at the end of an attachment body. */
+export function legacyCorrectionDisplayText(text: string): string {
+  const attachment = text.indexOf('\n\n--- @');
+  return attachment === -1 ? text : text.slice(0, attachment);
+}
+
 /** The attempts a task's lineage has spent; a lineage with no record starts fresh. */
 export function lineageAttemptsOf(
   state: Pick<WorkflowState, 'lineages'>,

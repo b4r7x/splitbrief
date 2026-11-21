@@ -37,6 +37,7 @@ import {
 } from '#testing/helpers/typed-planner.js';
 import { loadState, saveState } from '../../../../core/state/persistence.js';
 import { transition } from '../../../../core/state/machine.js';
+import { briefCorrections } from '../../../../core/state/lineage.js';
 import { blockingKeys, reviewOutcomeOf } from '../../../../core/review/verdict.js';
 import { loadConfig, writeConfig } from '../../../../core/config/load/io.js';
 import { deriveRunStatus } from '../../../../core/sessions/run/status.js';
@@ -47,6 +48,9 @@ import { createSteeringPort } from '../../../calls/steering.js';
 import type { FinalReviewResult } from '../types.js';
 import type { Planner, TypedCallContext } from '../../../planners/types.js';
 import type { ConsultAnswer } from '../../../../core/schemas/consult.js';
+import { applyConsultAnswer } from '../../consult/apply.js';
+import { DECIDE_YOURSELF_ANSWER } from '../../../../core/recovery/decide.js';
+import type { PlannerReplyAnswer } from '../../../../core/schemas/question.js';
 import type { WorkflowContext } from '../../types.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { fixCyclesOf } from '../../../../core/state/selectors.js';
@@ -66,6 +70,9 @@ import { stuckTarget } from '../../../../core/review/stuck.js';
 import { verifyClaimChecks } from '../verify-claims.js';
 import { claimVerification } from '../verify-claims.js';
 import { processError } from '../../../../lib/process/errors.js';
+import { questionPromptStore } from '../../../../stores/prompts/question.js';
+import { requestConsult } from '../../consult/request.js';
+import { followReviewQuestion } from './ask.js';
 
 const evidence = vi.hoisted(() => ({ detectRunnerEvidence: vi.fn() }));
 vi.mock('../../../detection/runner-evidence/detect.js', async (importOriginal) => ({
@@ -94,17 +101,22 @@ function setupProject(): { projectDir: string; sessionId: string } {
 const RUN_BASELINE = { head: null, runStartChangedFiles: [], fingerprints: {} };
 
 /** A planner that answers each consult with the next answer of the script. */
-function consultPlanner(script: readonly ConsultAnswer[]): {
+function consultPlanner(
+  script: readonly ConsultAnswer[],
+  canResume = false,
+): {
   planner: Planner;
   prompts: string[];
 } {
   const answers = [...script];
   const prompts: string[] = [];
+  const base = makePlanner();
   const planner = makePlanner({
+    capabilities: { ...base.capabilities, supportsSessionResume: canResume },
     typedCall: (ctx: TypedCallContext) => ({
       seat: ctx.seat,
       typedOutput: 'fallback',
-      canResume: false,
+      canResume,
       invoke: async ({ prompt }) => {
         prompts.push(prompt);
         const next = answers.shift();
@@ -1240,8 +1252,10 @@ describe('the review that judges a fix cycle', () => {
 
     it('asks the planner once and runs its rewritten fix brief as the next cycle', async () => {
       const { planner, prompts } = consultPlanner([rewrite]);
+      const plannerContext = '--- @scope.md ---\nPreserve the old error type.';
+      const finished = { ...(await firstCycleRan()), plannerContext };
       const result = await follow(
-        triaged(reviewed(await firstCycleRan(), 'fail'), fixTask('T901', 'F1')),
+        triaged(reviewed(finished, 'fail'), fixTask('T901', 'F1')),
         fixTask('T901', 'F1'),
         {
           config: makeNoValidationConfig({ reviewer: { kind: 'cli', tool: 'claude-code' } }),
@@ -1251,6 +1265,9 @@ describe('the review that judges a fix cycle', () => {
       );
       expect(prompts).toHaveLength(1);
       expect(prompts[0]).toContain('F1: Preserve the error');
+      expect(prompts[0]).toContain(
+        `## Original User Request\nThe user wrote this request when starting the run.\n\n\`\`\`\n${result.state.feature}\n\n<user-context>\n${plannerContext}\n</user-context>\n\`\`\``,
+      );
       expect(result).toMatchObject({ next: 'fix' });
       expect(result.state.pendingRecovery).toBeUndefined();
       expect(result.state.pendingTriage).toBeUndefined();
@@ -1651,6 +1668,466 @@ describe('the review that judges a fix cycle', () => {
         'The review asked a question this run has no way to answer.',
       );
     });
+
+    it('stuck consult keeps its choices and scoped default on cold continue', async () => {
+      const ref = setupProject();
+      const question = 'You said "Keep src/b.ts unchanged." May BUILD edit only src/b.ts?';
+      const permission = 'Yes, edit only src/b.ts.';
+      const refusal = 'Keep src/b.ts unchanged.';
+      const { planner, prompts } = consultPlanner([
+        {
+          answer: {
+            diagnosis,
+            action: 'ask-user',
+            question,
+            whyOnlyUserCanAnswer: 'The user restricted the allowed files.',
+            choices: [permission, refusal],
+            default: permission,
+          },
+        },
+      ]);
+      const interrupted = new Error('Simulate interruption after saving the question');
+      const asked = vi.fn(async () => {
+        throw interrupted;
+      });
+      const fixWork = fixTask('T901', 'F1');
+
+      await expect(
+        follow(
+          triaged(reviewed(await firstCycleRan(), 'fail'), fixWork),
+          fixWork,
+          { planner, callbacks: makeCallbacks({ onPlannerReply: asked }).callbacks },
+          ref,
+        ),
+      ).rejects.toBe(interrupted);
+
+      expect(asked).toHaveBeenCalledOnce();
+      expect(asked).toHaveBeenCalledWith(
+        expect.objectContaining({
+          questions: [
+            expect.objectContaining({
+              text: question,
+              type: 'choice',
+              options: [permission, refusal],
+              default: permission,
+            }),
+          ],
+        }),
+      );
+      const saved = loadState(ref);
+      if (saved === null) throw new Error('The review saved no state');
+      expect(saved.pendingTriage?.question).toMatchObject({
+        question,
+        choices: [permission, refusal],
+        default: permission,
+      });
+
+      const callbacks = makeCallbacks().callbacks;
+      const result = await followPendingReview({
+        wctx: makeWctx({ ...ref, callbacks, planner }),
+        state: saved,
+        callbacks,
+        setTrackedState: vi.fn(),
+        candidate: undefined,
+      });
+
+      expect(prompts).toHaveLength(1);
+      expect(result).toMatchObject({ next: 'review' });
+      expect(result?.state.pendingTriage?.question).toBeUndefined();
+      expect(result?.state.pendingTriage?.inputs).toContainEqual(
+        expect.objectContaining({
+          kind: 'answer',
+          text: permission,
+        }),
+      );
+      if (result === undefined) throw new Error('The review did not continue');
+      expect(briefCorrections(result.state, taskId('T002'))).toContain(
+        `Question: ${question}
+Answer: ${permission}`,
+      );
+    });
+
+    const resumeQuestion = 'May BUILD edit only src/b.ts?';
+    const resumeWhy = 'The user restricted the allowed files.';
+    const permission = 'Yes, edit only src/b.ts.';
+    const refusal = 'Keep src/b.ts unchanged.';
+    const choices = [permission, refusal];
+    const pendingQuestion = { question: resumeQuestion, whyOnlyUserCanAnswer: resumeWhy };
+    const reviewAt = '2026-11-20T14:00:00.000Z';
+    const consultAt = new Date('2026-11-20T14:00:01.000Z');
+
+    function savedQuestion(options: {
+      scope: 'scheduled' | 'final';
+      choices: string[] | null;
+      default: string | null;
+      format: 'HEAD' | 'current';
+      mismatch?: 'task' | 'round' | 'question' | 'action';
+    }): WorkflowState {
+      const base = runState('final-review');
+      const scheduled = options.scope === 'scheduled';
+      const reviewedState = scheduled
+        ? taskReviewed({ ...base, phase: 'implementing' }, 'T001')
+        : reviewed(base, 'fail');
+      const review = reviewedState.review;
+      if (review === undefined) throw new Error('The fixture needs a review');
+      const recorded = transition(
+        { ...reviewedState, review: { ...review, at: reviewAt } },
+        {
+          type: 'RECORD_CONSULT',
+          taskId: taskId('T001'),
+          revision: 1,
+          reason: 'no-progress',
+          answer:
+            options.mismatch === 'action'
+              ? cannotFix
+              : {
+                  answer: {
+                    diagnosis,
+                    action: 'ask-user',
+                    ...pendingQuestion,
+                    ...(options.mismatch === 'question' && {
+                      question: 'May BUILD edit src/c.ts?',
+                    }),
+                    choices: options.choices,
+                    default: options.default,
+                  },
+                },
+        },
+        { now: options.mismatch === 'round' ? new Date('2026-11-20T13:59:59.000Z') : consultAt },
+      );
+      const target = recorded.tasks[0];
+      if (target === undefined) throw new Error('The fixture needs a task');
+      return transition(
+        options.mismatch === 'task'
+          ? { ...recorded, tasks: [{ ...target, id: taskId('T002'), parentId: target.id }] }
+          : recorded,
+        {
+          type: 'QUEUE_TRIAGE',
+          inputs: [],
+          question: {
+            ...pendingQuestion,
+            ...(options.format === 'current' &&
+              options.choices !== null && { choices: options.choices }),
+            ...(options.format === 'current' &&
+              options.default !== null && { default: options.default }),
+          },
+        },
+      );
+    }
+
+    const resumeCases: {
+      name: string;
+      scope: 'scheduled' | 'final';
+      format: 'HEAD' | 'current';
+      choices: string[] | null;
+      default: string | null;
+      reply: 'batch' | 'decide' | 'plain' | 'headless' | 'auto';
+      answer?: string;
+    }[] = [
+      {
+        name: 'Enter on the choice default',
+        scope: 'scheduled',
+        format: 'HEAD',
+        choices,
+        default: permission,
+        reply: 'batch',
+        answer: permission,
+      },
+      {
+        name: 'headless choice default',
+        scope: 'final',
+        format: 'HEAD',
+        choices,
+        default: permission,
+        reply: 'headless',
+        answer: permission,
+      },
+      {
+        name: 'explicit permission',
+        scope: 'final',
+        format: 'current',
+        choices,
+        default: null,
+        reply: 'batch',
+        answer: permission,
+      },
+      {
+        name: 'explicit refusal',
+        scope: 'scheduled',
+        format: 'current',
+        choices,
+        default: permission,
+        reply: 'batch',
+        answer: refusal,
+      },
+      {
+        name: 'typed text',
+        scope: 'final',
+        format: 'current',
+        choices: null,
+        default: null,
+        reply: 'batch',
+        answer: 'Edit src/b.ts after checking its callers.',
+      },
+      {
+        name: 'Decide for me',
+        scope: 'final',
+        format: 'HEAD',
+        choices,
+        default: null,
+        reply: 'decide',
+        answer: DECIDE_YOURSELF_ANSWER,
+      },
+      {
+        name: 'plain reply',
+        scope: 'scheduled',
+        format: 'HEAD',
+        choices: null,
+        default: permission,
+        reply: 'plain',
+        answer: refusal,
+      },
+      {
+        name: 'automatic free-text default',
+        scope: 'final',
+        format: 'HEAD',
+        choices: null,
+        default: permission,
+        reply: 'auto',
+        answer: permission,
+      },
+      {
+        name: 'unanswered choice without a default',
+        scope: 'scheduled',
+        format: 'HEAD',
+        choices,
+        default: null,
+        reply: 'headless',
+      },
+    ];
+
+    it.each(resumeCases)('continues a $scope review saved by $format with $name', async (test) => {
+      const ref = setupProject();
+      const queued = savedQuestion(test);
+      saveState(ref, test.reply === 'auto' ? { ...queued, decideForMe: true } : queued);
+      const state = loadState(ref);
+      if (state === null) throw new Error('The review saved no state');
+      const { bus, events } = makeBusRecorder();
+      const answer: PlannerReplyAnswer | ReturnType<typeof plainUserMessage> | undefined =
+        test.answer === undefined || test.reply === 'headless' || test.reply === 'auto'
+          ? undefined
+          : test.reply === 'plain'
+            ? plainUserMessage(test.answer)
+            : {
+                message: plainUserMessage(`1. ${resumeQuestion}\n${test.answer}`),
+                qa: [{ question: resumeQuestion, answer: test.answer }],
+                ...(test.reply === 'decide' && { decideForMe: true }),
+              };
+      const callbacks = makeCallbacks().callbacks;
+      if (answer !== undefined) {
+        callbacks.onPlannerReply = async () => {
+          expect(loadState(ref)?.pendingTriage?.question).toEqual({
+            ...pendingQuestion,
+            ...(test.choices !== null && { choices: test.choices }),
+            ...(test.default !== null && { default: test.default }),
+          });
+          return answer;
+        };
+      }
+      const result = await followPendingReview({
+        wctx: makeWctx({ ...ref, bus, callbacks, planner: consultPlanner([]).planner }),
+        state,
+        callbacks,
+        setTrackedState: () => {},
+        candidate: undefined,
+      });
+      if (result === undefined) throw new Error('The review did not continue');
+
+      if (test.reply !== 'auto') {
+        const question = {
+          id: 'review-ask',
+          text: resumeQuestion,
+          ...(test.choices === null
+            ? { type: 'input' }
+            : { type: 'choice', options: test.choices }),
+          ...(test.default !== null && { default: test.default }),
+        };
+        expect(events.find((event) => event.type === 'planner_questions_asked')).toMatchObject({
+          questions: [question],
+        });
+      }
+      const corrections = briefCorrections(result.state, taskId('T001'));
+      if (test.answer === undefined) {
+        expect(result.next).toBe('stop');
+        expect(result.state.pendingTriage?.question?.question).toBe(resumeQuestion);
+        expect(corrections).toEqual([]);
+        expect(events.find((event) => event.type === 'user_message')).toBeUndefined();
+      } else {
+        expect(result.next).toBe('review');
+        expect(corrections).toEqual([`Question: ${resumeQuestion}\nAnswer: ${test.answer}`]);
+        expect(result.state.pendingTriage?.inputs).toContainEqual(
+          expect.objectContaining({
+            kind: 'answer',
+            text:
+              answer === undefined
+                ? test.answer
+                : 'message' in answer
+                  ? answer.message.text
+                  : answer.text,
+          }),
+        );
+        expect(events.find((event) => event.type === 'user_message')).toMatchObject({
+          qa: [{ question: resumeQuestion, answer: test.answer }],
+        });
+      }
+      expect(result.state.decideForMe).toBe(
+        test.reply === 'decide' || test.reply === 'auto' ? true : undefined,
+      );
+    });
+
+    it.each([
+      { scope: 'scheduled', entry: 'live', kind: 'structured', resumed: false },
+      { scope: 'final', entry: 'live', kind: 'plain', resumed: true },
+      { scope: 'scheduled', entry: 'current', kind: 'plain', resumed: false },
+      { scope: 'final', entry: 'HEAD', kind: 'structured', resumed: true },
+    ] as const)(
+      'saves a $kind attachment refusal for a $scope review from $entry',
+      async ({ scope, entry, kind, resumed }) => {
+        const ref = setupProject();
+        const queued = savedQuestion({
+          scope,
+          choices,
+          default: permission,
+          format: entry === 'HEAD' ? 'HEAD' : 'current',
+        });
+        const state = { ...queued, ...(resumed && { plannerSessionId: 'thread-for-review' }) };
+        saveState(ref, state);
+        const file = join(ref.projectDir, 'scope.md');
+        writeFileSync(file, refusal);
+        const displayText = 'See @scope.md';
+        const text = `${displayText}\n\n--- @scope.md ---\n${refusal}`;
+        const message = {
+          ...plainUserMessage(displayText),
+          text,
+          attachedInputs: [{ path: file, kind: 'text' as const }],
+        };
+        const callbacks = makeCallbacks({
+          onPlannerReply: async ({ questions }) => {
+            if (kind === 'plain') return message;
+            questionPromptStore.setQuestions(questions);
+            return questionPromptStore.answer(message);
+          },
+        }).callbacks;
+        const { bus, events } = makeBusRecorder();
+        const { planner, prompts } = consultPlanner([cannotFix], resumed);
+        const wctx = makeWctx({ ...ref, bus, callbacks, planner });
+        const args = { wctx, state, callbacks, setTrackedState: () => {}, candidate: undefined };
+        const result =
+          entry === 'live'
+            ? await followReviewQuestion({
+                ...args,
+                ask: pendingQuestion,
+                inputs: [],
+                blocking: 1,
+                redInputs: [],
+              })
+            : await followPendingReview(args);
+        expect(result?.next).toBe('review');
+        const saved = loadState(ref);
+        const task = saved?.tasks[0];
+        if (saved === null || task === undefined) throw new Error('The review saved no task');
+        const correction = `Question: ${resumeQuestion}\nAnswer: ${text}`;
+        expect(briefCorrections(saved, task.id)).toEqual([correction]);
+        expect(saved.pendingTriage?.inputs).toContainEqual(
+          expect.objectContaining({
+            kind: 'answer',
+            text: kind === 'plain' ? text : `1. ${resumeQuestion}\n${text}`,
+          }),
+        );
+        const published = events.filter((event) => event.type === 'user_message');
+        expect(published).toHaveLength(1);
+        expect(published[0]).toMatchObject({
+          qa: [{ question: resumeQuestion, answer: displayText }],
+        });
+        expect(JSON.stringify(published)).not.toContain(refusal);
+
+        const consulted = await requestConsult(
+          { ...wctx, state: saved },
+          { task, reason: 'failed', failingOutput: 'The check is still red.' },
+        );
+        expect(consulted).toEqual({ answer: cannotFix });
+        expect(prompts[0]).toContain(
+          resumed ? '# Consult continued' : '# Consult on a failing task',
+        );
+        expect(prompts[0]).toContain(`## Operator Instructions\n`);
+        expect(prompts[0]).toContain(correction);
+
+        const nextQuestion = 'Which change should BUILD try now?';
+        const onPlannerReply = vi.fn(async () => undefined);
+        await applyConsultAnswer(
+          {
+            ...wctx,
+            workspaceDir: ref.projectDir,
+            state: saved,
+            taskStartSnapshot: { head: '', files: [], dirtyFileContents: {} },
+            callbacks: { ...callbacks, onPlannerReply },
+          },
+          task,
+          {
+            answer: {
+              action: 'ask-user',
+              diagnosis: 'The check is still red.',
+              question: nextQuestion,
+              whyOnlyUserCanAnswer: 'The user set the scope.',
+              choices: null,
+              default: null,
+            },
+          },
+          { head: '', files: [], dirtyFileContents: {} },
+        );
+        expect(onPlannerReply).toHaveBeenCalledWith(
+          expect.objectContaining({
+            questions: [
+              expect.objectContaining({
+                text: `Your instructions for ${task.id}:\n- Question: ${resumeQuestion}\n  Answer: ${displayText}\n\n${nextQuestion}`,
+              }),
+            ],
+          }),
+        );
+      },
+    );
+
+    it.each(['task', 'round', 'question', 'action'] as const)(
+      'keeps an ordinary reviewer question when the consult does not match its %s',
+      async (mismatch) => {
+        const ref = setupProject();
+        const state = savedQuestion({
+          scope: 'final',
+          choices,
+          default: permission,
+          format: 'HEAD',
+          mismatch,
+        });
+        saveState(ref, state);
+        const { bus, events } = makeBusRecorder();
+        const callbacks = makeCallbacks({
+          onPlannerReply: async () => plainUserMessage(refusal),
+        }).callbacks;
+        const result = await followPendingReview({
+          wctx: makeWctx({ ...ref, bus, callbacks }),
+          state,
+          callbacks,
+          setTrackedState: () => {},
+          candidate: undefined,
+        });
+        if (result === undefined) throw new Error('The review did not continue');
+        expect(result.next).toBe('review');
+        expect(events.find((event) => event.type === 'planner_questions_asked')).toMatchObject({
+          questions: [{ id: 'review-ask', text: resumeQuestion, type: 'input' }],
+        });
+        expect(briefCorrections(result.state, taskId('T001'))).toEqual([]);
+      },
+    );
 
     it('asks the plan seat when the planner also holds the review seat', async () => {
       const { planner, prompts } = consultPlanner([rewrite]);

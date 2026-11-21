@@ -72,6 +72,13 @@ Use this typed engine contract. Register no render checks despite their presence
 
     One task of this run did not land, and SPLITBRIEF asks you to decide T001's next step from the evidence below.
 
+    ## Original User Request
+    The user wrote this request when starting the run.
+
+    ```
+    <the original user request>
+    ```
+
     ## Plan
     ### Criteria
     - **<C1>**: <what the criterion verifies> — checks: <K1>
@@ -144,9 +151,9 @@ Use this typed engine contract. Register no render checks despite their presence
 
     The workspace rule: `guidance`, `rewrite-task` and `split-task` continue on the workspace as the failed attempt left it. The edits of the attempt stay, also its edits to files of earlier done tasks. A rewrite or a split names in its brief what to keep, change or remove of these edits.
 
-    The operator rule: the Operator Instructions are the user's own decisions for this task. No action undoes one of them. A question that concerns one of them quotes it, and its default keeps it.
+    The scope rule applies to every brief, including review fix briefs. If only the brief limits a test repair, use `rewrite-task` to include the test and the specific source it exercises. Keep its criteria, checks and existing edits. The user's explicit instructions outrank the brief. If the repair conflicts with the user's explicit instruction, ask once with `ask-user`. Quote the instruction and name the specific edit needed. Make permission for that edit the default. Offer keeping the restriction as the other choice. Keep a refusal as an operator instruction and do not ask again about that edit.
 
-    The answer rule: SPLITBRIEF gives the user's answer to an `ask-user` question to the same implementer, as an instruction for its next attempt. An answer or an instruction of the user that asks you to decide is the user's consent to decide that matter yourself. An answer cannot change a seat's tool or model, buy credits, or wait for a limit to reset. Offer only choices that the next attempt can carry out. When the implementer cannot do the task at all, answer `cannot` and name the reason, for example a seat the user must change with `/crew`.
+    The answer rule: SPLITBRIEF gives the user's answer to an `ask-user` question to the same implementer, as an instruction for its next attempt. On a stuck review, the next review reads the answer. An answer or an instruction of the user that asks you to decide is the user's consent to decide that matter yourself. An answer cannot change a seat's tool or model, buy credits, or wait for a limit to reset. Offer only choices that the next attempt can carry out. Change seats in `/crew`.
 
     The criteria rule: a rewrite or a split never drops a criterion id; a split never splits a subtask. Every criterion id the task serves stays with its replacement, or with the union of the split tasks, and each replacement keeps a complete, verifiable brief. The checks rule: a defective check command may be repaired under the same check id, but a rewrite or a split never drops a check id that one of the task's criteria names; removing the requirement it checks needs `ask-user`. A `cmd` check follows the plan check policy, with no shell operator. A package manager runs only its bare `test`, or `npm run <script>` for a script `package.json` defines when the user approved the plan. `make` or `just` runs only one bare `typecheck`, `lint` or `test` target. A test runner, linter or type checker of the project's stack, such as `vitest`, `tsc`, `pytest`, `go` or `cargo`, runs directly with its arguments. `node` runs only as `node --test <test file>` or `node --check <file>`. `npx` runs only as `npx --no-install <stack tool>`. As a `cmd` check, `test -e <file>`, `test -f <file>`, `test -x <file>` and `test -L <file>` check that a file exists, is a regular file, is executable or is a symbolic link; use them to check a file mode or a symbolic link instead of a new test file. SPLITBRIEF refuses any other command, such as `grep` or `node build.js`, and sends the refusal back for one repair. Prefer a `test` check that names a test file. A `test` check's value is one test file path, never a command. The implementer is a coding agent that reads and edits the files itself. SPLITBRIEF sends it the task fields, the plan context and the code of the context files only. Each place it must find costs it time. For each change, name the file, the symbol and the test title. Copy the anchors that the request gives. A line number is a hint only. List in `suggestedFiles` every file the task writes. Split a behaviour when one task needs a wide search or many writes. Each large shared file the task must edit counts as a wide search. As a reference, a task that writes up to about 6 files in about 12 steps finishes well. Each part still verifies on its own.
 

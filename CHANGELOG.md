@@ -69,6 +69,9 @@
 - BUILD retries ask before applying protected writes returned by a tool.
 - Recovery for a BUILD sign-out or usage limit during a retry names the BUILD tool.
 - Corrections sent during passing checks reach BUILD without adding a failed attempt to the consult history. Follow-up corrections keep the planner’s guidance and the context from earlier edits.
+- The planner can include source edits in a test repair and asks once if your instructions require permission. When you continue a stopped review, its pending question keeps its choices and default.
+- The planner keeps instructions from text files you attach to the original request or to an answer during a consult or stuck review.
+- Follow-up consult questions show file references for earlier attachments and include the rest of your queued instructions after you continue a run.
 - When `/steer` is refused during a stop, the warning appears with the command ready to retry.
 - Short recovery panels keep the question in view as you scroll through the actions. Page Up and Page Down let you read a question that spans several screens.
 - The command palette finds abbreviations across words in command descriptions and hides custom actions that name unknown commands.

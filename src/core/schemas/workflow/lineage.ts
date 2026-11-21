@@ -38,6 +38,8 @@ export const LineageRecordSchema = z.object({
   consultRecords: z.preprocess(dropRetiredConsults, z.array(ConsultRecordSchema)).default([]),
   replacedParents: z.array(TaskSchema).default([]),
   corrections: z.array(z.string()).optional(),
+  /** Compact text keyed by its index in corrections. */
+  correctionDisplayTexts: z.record(z.string(), z.string()).optional(),
   correctionImages: z.array(AttachmentSchema).optional(),
   /** The task start of the lineage's first dispatch; kept only while one of its briefs is open. */
   startSnapshot: ChangedFilesSnapshotSchema.optional(),

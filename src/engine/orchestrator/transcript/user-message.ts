@@ -22,13 +22,14 @@ export function recordUserMessage(
     answerIndex?: number;
   } = {},
 ): void {
+  const qa = details.qa?.map(({ question, answer }) => ({ question, answer }));
   const entry: SessionLogMessageEntry = {
     kind: 'message',
     ts: nowIso(),
     role: 'user',
     phase: scope.phase,
     text: message.displayText,
-    ...(details.qa !== undefined && { qa: details.qa }),
+    ...(qa !== undefined && { qa }),
     ...(details.queuedMessage !== undefined && {
       queueMessageId: details.queuedMessage.id,
       queuedAt: details.queuedMessage.queuedAt,
@@ -47,7 +48,7 @@ export function recordUserMessage(
   createSessionLogAppender(scope)(entry);
   publishUserMessage(scope, message.displayText, {
     attachedInputs: message.attachedInputs,
-    ...(details.qa !== undefined && { qa: details.qa }),
+    ...(qa !== undefined && { qa }),
     ...(details.questions !== undefined && { questions: details.questions }),
   });
 }

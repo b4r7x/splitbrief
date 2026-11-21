@@ -288,6 +288,7 @@ function consultContract(): string {
   const prompt = buildConsultPrompt({
     workspaceDir: '<the run workspace>',
     reason: 'failed',
+    originalRequest: '<the original user request>',
     plan: PLACEHOLDER_PLAN,
     task: PLACEHOLDER_TASK,
     revisions: [],

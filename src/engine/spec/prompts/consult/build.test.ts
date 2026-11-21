@@ -62,6 +62,7 @@ function consultInput(overrides: Partial<ConsultPromptInput> = {}): ConsultPromp
   return {
     workspaceDir: '/tmp/run-workspace',
     reason: 'failed',
+    originalRequest: 'Greet people by name.',
     plan,
     task: TASK,
     revisions: [REVISION],
@@ -358,7 +359,6 @@ describe('buildConsultPrompt', () => {
       '- `split-task` — `tasks`: 2 or more complete TaskSpecs that together replace the task.',
     );
     expect(prompt).not.toContain('2 to 4');
-    expect(prompt).toContain('No action undoes one of them.');
     expect(prompt).toContain('This call is read-only');
     expect(prompt).toContain(TASK_CMD_CHECK_RULE);
     expect(prompt).not.toContain(DIRECT_WRITER_TASK_RULE);
@@ -392,26 +392,76 @@ describe('buildConsultPrompt', () => {
     },
   );
 
-  it.each([false, true])(
-    'tells the planner (resumed=%s) that an answer only instructs the next attempt, and to answer cannot',
-    (resumed) => {
-      const prompt = buildConsultPrompt(consultInput({ resumed }));
+  const testOnlyTask: Task = {
+    ...TASK,
+    description: 'Change only src/greet.test.ts.',
+    suggestedFiles: ['src/greet.test.ts'],
+  };
 
+  it.each([
+    { form: 'fresh', kind: 'normal brief', resumed: false, task: testOnlyTask },
+    { form: 'resumed', kind: 'normal brief', resumed: true, task: testOnlyTask },
+    {
+      form: 'fresh',
+      kind: 'review fix brief',
+      resumed: false,
+      task: {
+        ...testOnlyTask,
+        fix: { cycle: 1, findings: [{ id: 'F1', text: 'A red test', acceptance: null }] },
+      },
+    },
+    {
+      form: 'resumed',
+      kind: 'review fix brief',
+      resumed: true,
+      task: {
+        ...testOnlyTask,
+        fix: { cycle: 1, findings: [{ id: 'F1', text: 'A red test', acceptance: null }] },
+      },
+    },
+  ])(
+    '$form consult rewrites a test-only brief with the affected source ($kind)',
+    ({ resumed, task }) => {
+      const prompt = buildConsultPrompt(consultInput({ resumed, task }));
+
+      expect(prompt).toContain('If only the brief limits a test repair');
+      expect(prompt).toContain('use `rewrite-task`');
+      expect(prompt).toContain('the test and the specific source it exercises');
+      expect(prompt).toContain('Keep its criteria, checks and existing edits.');
+      expect(prompt).toContain('Change seats in `/crew`.');
       expect(prompt).toContain('Offer only choices that the next attempt can carry out.');
-      if (!resumed) {
-        expect(prompt).toContain('answer `cannot`');
-        expect(prompt).toContain(
-          "SPLITBRIEF gives the user's answer to an `ask-user` question to the same implementer, as an instruction for its next attempt.",
-        );
-        expect(prompt).toContain(
-          "An answer cannot change a seat's tool or model, buy credits, or wait for a limit to reset.",
-        );
-        expect(prompt).toContain(
-          'When the implementer cannot do the task at all, answer `cannot` and name the reason, for example a seat the user must change with `/crew`.',
-        );
-      }
+      expect(prompt).toContain(
+        "An answer cannot change a seat's tool or model, buy credits, or wait for a limit to reset.",
+      );
+      expect(prompt).not.toContain('a seat the user must change');
     },
   );
+
+  it.each([
+    { form: 'fresh', resumed: false },
+    { form: 'resumed', resumed: true },
+  ])('$form consult asks once about an explicit operator limit', ({ resumed }) => {
+    const restriction = 'Do not edit src/greet.ts.';
+    const prompt = buildConsultPrompt(
+      consultInput({
+        resumed,
+        task: testOnlyTask,
+        operatorInstructions: [restriction],
+      }),
+    );
+
+    expect(prompt).toContain(`\`\`\`
+${restriction}
+\`\`\``);
+    expect(prompt).toContain("If the repair conflicts with the user's explicit instruction");
+    expect(prompt).toContain('ask once with `ask-user`');
+    expect(prompt).toContain('Quote the instruction and name the specific edit needed.');
+    expect(prompt).toContain('Make permission for that edit the default.');
+    expect(prompt).toContain('Offer keeping the restriction as the other choice.');
+    expect(prompt).toContain(
+      'Keep a refusal as an operator instruction and do not ask again about that edit.',
+    );
+  });
 
   it('shows the decisions of a done report with and without a reason', () => {
     const prompt = buildConsultPrompt(
@@ -550,9 +600,7 @@ describe('buildConsultPrompt', () => {
       const prompt = buildConsultPrompt(consultInput({ resumed }));
 
       expect(prompt).toContain(
-        resumed
-          ? 'The workspace rule still holds: guidance, a rewrite and a split continue on the files the failed attempt left.'
-          : 'The workspace rule: `guidance`, `rewrite-task` and `split-task` continue on the workspace as the failed attempt left it.',
+        'The workspace rule: `guidance`, `rewrite-task` and `split-task` continue on the workspace as the failed attempt left it.',
       );
       expect(prompt).toContain(
         'A rewrite or a split names in its brief what to keep, change or remove of these edits.',

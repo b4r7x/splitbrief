@@ -1,15 +1,15 @@
 import { DECIDE_YOURSELF_ANSWER } from '../../../core/recovery/decide.js';
 import {
+  answerQuestion,
   type ClarificationQuestion,
   type PlannerReplyAnswer,
   questionDefault,
 } from '../../../core/schemas/question.js';
 import type { Task } from '../../../core/schemas/task.js';
 import type { PlannerConversation } from '../../../core/schemas/workflow/state.js';
-import { briefCorrections } from '../../../core/state/lineage.js';
 import { type UserMessageInput, plainUserMessage } from '../../../core/types/user-input.js';
 import { askOperator } from '../planning/call-loop.js';
-import { recordBriefCorrection } from '../state-ops/corrections.js';
+import { briefCorrectionDisplayTexts, recordBriefCorrection } from '../state-ops/corrections.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import { recordUserMessage } from '../transcript/user-message.js';
 import type { AskUserAction, ConsultApplyContext, ConsultApplyOutcome } from './types.js';
@@ -34,21 +34,22 @@ function askUserQuestion(
           '',
           action.question,
         ].join('\n');
-  if (action.choices !== null && action.choices.length > 0) {
-    return {
-      id: ASK_USER_QUESTION_ID,
-      type: 'choice',
-      text,
-      options: action.choices,
-      ...(action.default !== null && { default: action.default }),
-    };
-  }
-  return {
-    id: ASK_USER_QUESTION_ID,
-    type: 'input',
-    text,
-    ...(action.default !== null && { default: action.default }),
-  };
+  return consultQuestion(ASK_USER_QUESTION_ID, text, action);
+}
+
+export function consultQuestion(
+  id: string,
+  text: string,
+  action: {
+    choices?: AskUserAction['choices'] | undefined;
+    default?: AskUserAction['default'] | undefined;
+  },
+): ClarificationQuestion {
+  const { choices, default: defaultChoice } = action;
+  const fields = { id, text, ...(typeof defaultChoice === 'string' && { default: defaultChoice }) };
+  return choices && choices.length > 0
+    ? { ...fields, type: 'choice', options: choices }
+    : { ...fields, type: 'input' };
 }
 
 function defaultAnswer(question: ClarificationQuestion): string {
@@ -68,7 +69,18 @@ export function consultReplyAnswer(
     };
   }
   if (reply !== undefined && 'message' in reply) return reply;
-  return { message, qa: [{ question: question.text, answer: message.displayText }] };
+  return { message, qa: [answerQuestion(question.text, message)] };
+}
+
+export function consultAnswerCorrection(
+  qa: PlannerReplyAnswer['qa'],
+): Pick<UserMessageInput, 'text' | 'displayText'> {
+  const format = (answerFor: (pair: PlannerReplyAnswer['qa'][number]) => string) =>
+    qa.map((pair) => `Question: ${pair.question}\nAnswer: ${answerFor(pair)}`).join('\n\n');
+  return {
+    text: format(({ expandedAnswer, answer }) => expandedAnswer ?? answer),
+    displayText: format(({ answer }) => answer),
+  };
 }
 
 /**
@@ -80,7 +92,11 @@ export async function applyAskUser(
   task: Task,
   action: AskUserAction,
 ): Promise<ConsultApplyOutcome> {
-  const question = askUserQuestion(action, task.id, briefCorrections(ctx.state, task.id));
+  const question = askUserQuestion(
+    action,
+    task.id,
+    briefCorrectionDisplayTexts(ctx.state, task.id),
+  );
   const asked: PlannerConversation = {
     call: 'plan',
     text: action.question,
@@ -94,7 +110,7 @@ export async function applyAskUser(
     return { action: 'unanswered', question: action.question };
   const answered = consultReplyAnswer(question, reply);
   // The transcript and the brief's log keep the planner's question; the instructions were context.
-  const qa = answered.qa.map((pair) => ({ question: action.question, answer: pair.answer }));
+  const qa = answered.qa.map((pair) => ({ ...pair, question: action.question }));
   const recorded = transitionAndSave(ctx, asking.state, {
     type: 'SET_PLANNER_CONVERSATION',
     conversation: {
@@ -108,12 +124,7 @@ export async function applyAskUser(
     qa,
     answerIndex: (cleared.userAnswers?.length ?? 0) - 1,
   });
-  const instructed = recordBriefCorrection(
-    ctx,
-    cleared,
-    task.id,
-    qa.map((pair) => `Question: ${pair.question}\nAnswer: ${pair.answer}`).join('\n\n'),
-  );
+  const instructed = recordBriefCorrection(ctx, cleared, task.id, consultAnswerCorrection(qa));
   ctx.onStateChange?.(instructed);
   return { action: 'guidance', instructions: answered.message.text, context: null };
 }

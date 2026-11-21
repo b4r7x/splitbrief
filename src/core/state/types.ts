@@ -123,7 +123,7 @@ export type StateAction =
       answer: ConsultAnswer;
     }
   | { type: 'RECORD_DECISIONS'; taskId: TaskId; decisions: readonly ReportedDecision[] }
-  | { type: 'RECORD_CORRECTION'; taskId: TaskId; text: string }
+  | { type: 'RECORD_CORRECTION'; taskId: TaskId; text: string; displayText?: string }
   | { type: 'COUNT_ATTEMPT'; taskId: TaskId; failure?: string | undefined }
   | { type: 'START_SCHEDULED_REVIEW'; afterTaskId: TaskId }
   | { type: 'CLEAR_SCHEDULED_REVIEW' }

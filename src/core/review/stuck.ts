@@ -67,7 +67,12 @@ export function plannerFixWork(
       return {
         ...reviewer,
         fixTasks: [],
-        ask: { question: answer.question, whyOnlyUserCanAnswer: answer.whyOnlyUserCanAnswer },
+        ask: {
+          question: answer.question,
+          whyOnlyUserCanAnswer: answer.whyOnlyUserCanAnswer,
+          ...(answer.choices !== null && { choices: answer.choices }),
+          ...(answer.default !== null && { default: answer.default }),
+        },
       };
   }
 }

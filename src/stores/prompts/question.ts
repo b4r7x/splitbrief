@@ -1,5 +1,6 @@
 import { createStore, storeBase } from '../create.js';
 import {
+  answerQuestion,
   type ClarificationQuestion,
   type PlannerReplyAnswer,
   questionDefault,
@@ -190,10 +191,7 @@ function answerBatch(
       images: answers.flatMap((answer) => answer.images),
       attachedInputs: answers.flatMap((answer) => answer.attachedInputs),
     },
-    qa: questions.map((question, i) => ({
-      question: question.text,
-      answer: answerAt(i).displayText,
-    })),
+    qa: questions.map((question, i) => answerQuestion(question.text, answerAt(i))),
   };
 }
 

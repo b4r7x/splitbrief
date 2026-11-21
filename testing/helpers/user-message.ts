@@ -3,11 +3,16 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { formatAttachedText, resolveInputFile } from '../../src/core/attachments/resolve.js';
 import { readMessages } from '../../src/core/sessions/log/reader.js';
+import type { TaskId } from '../../src/core/schemas/task.js';
+import type { QueuedMessage } from '../../src/core/schemas/workflow/queue.js';
+import type { WorkflowState } from '../../src/core/schemas/workflow/state.js';
+import { transition } from '../../src/core/state/machine.js';
 import type { SessionRef } from '../../src/core/types/session-ref.js';
 import { plainUserMessage, type UserMessageInput } from '../../src/core/types/user-input.js';
 import { readRunEvents } from '../../src/engine/events/replay.js';
 import type { EngineEvent } from '../../src/engine/events/types.js';
 import { buildResumeContext } from '../../src/engine/orchestrator/transcript/rebuild.js';
+import { formatDrainedMessages } from '../../src/engine/orchestrator/queue/prompt.js';
 
 export function attachedMessage(projectDir: string): UserMessageInput {
   const path = join(projectDir, 'notes.md');
@@ -20,6 +25,29 @@ export function attachedMessage(projectDir: string): UserMessageInput {
     text: `${displayText}\n\n${formatAttachedText(path, file.content)}`,
     attachedInputs: [{ path: file.path, kind: 'text' }],
   };
+}
+
+export function recordHeadQueueBatch(
+  state: WorkflowState,
+  taskId: TaskId,
+  messages: QueuedMessage[],
+  now: Date,
+): WorkflowState {
+  const queued = { ...state, messageQueue: [...state.messageQueue, ...messages] };
+  const drained = transition(
+    queued,
+    { type: 'DRAIN_QUEUE', ids: messages.map(({ id }) => id) },
+    { now },
+  );
+  return transition(
+    drained,
+    {
+      type: 'RECORD_CORRECTION',
+      taskId,
+      text: formatDrainedMessages(messages).trim(),
+    },
+    { now },
+  );
 }
 
 export async function expectCompactMessage(

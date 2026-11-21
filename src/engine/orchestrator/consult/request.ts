@@ -13,6 +13,7 @@ import { publishConsultAnswered } from '../publish/recovery.js';
 import { publishRunnerCallEvent } from '../publish/runner.js';
 import { readWorkspaceSeed } from '../isolation/seed.js';
 import { askPlannerSession, type PlannerSessionTurn } from '../planner-session.js';
+import { plannerFeature } from '../run/planner-callbacks-context.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import {
   checkRegistry,
@@ -64,6 +65,7 @@ function promptInput(
   return {
     workspaceDir: ctx.workspaceDir,
     reason: input.reason,
+    originalRequest: plannerFeature(state.feature, state.plannerContext),
     plan: state.plan,
     task: input.task,
     revisions: lineage?.replacedParents ?? [],

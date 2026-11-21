@@ -57,7 +57,14 @@ export function recordSteerCorrection(
 ): WorkflowState {
   const text = formatMessageInput(opts.message);
   if (!text.trim()) return opts.state;
-  const state = recordBriefCorrection(opts, opts.state, opts.taskId, text, opts.message.images);
+  const correction = { text, displayText: opts.message.displayText };
+  const state = recordBriefCorrection(
+    opts,
+    opts.state,
+    opts.taskId,
+    correction,
+    opts.message.images,
+  );
   publishBuildImagesAsPaths({ ...opts, state, count: opts.message.images.length });
   return state;
 }
@@ -105,8 +112,15 @@ export function absorbBuildCorrectionsById(
     ),
   );
   const text = formatDrainedMessages(delivered).trim();
+  const displayText = formatDrainedMessages(delivered, 'displayText').trim();
   const images = imagesFromMessages(delivered);
-  const state = recordBriefCorrection(opts, drained.state, opts.taskId, text, images);
+  const state = recordBriefCorrection(
+    opts,
+    drained.state,
+    opts.taskId,
+    { text, displayText },
+    images,
+  );
   publishBuildImagesAsPaths({ ...opts, state, count: images.length });
   return {
     state,

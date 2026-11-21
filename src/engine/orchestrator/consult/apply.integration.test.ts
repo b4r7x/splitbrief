@@ -4,13 +4,15 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConsultAnswer } from '../../../core/schemas/consult.js';
 import type { Plan, TaskSpec } from '../../../core/schemas/plan.js';
-import type { Task } from '../../../core/schemas/task.js';
+import { type Task, taskId } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import { queuedUserMessage } from '../../../core/queue/state.js';
 import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
 import { briefCorrections } from '../../../core/state/lineage.js';
 import { loadState, saveState } from '../../../core/state/persistence.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
+import { readMessages } from '../../../core/sessions/log/reader.js';
 import { sessionDir, SESSION_LOG_FILE } from '../../../core/paths.js';
 import { createJsonlSink } from '../../events/sinks/jsonl.js';
 import type { EngineEvent } from '../../events/types.js';
@@ -36,12 +38,17 @@ import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { createValidator } from '../validation/run.js';
 import { refreshAndPersistCode } from '../task/refresh-code.js';
 import type { OrchestratorCallbacks } from '../types.js';
+import { absorbBuildCorrections, recordSteerCorrection } from '../queue/build-corrections.js';
+import { enqueueUserMessage } from '../queue/enqueue.js';
+import { formatDrainedMessages } from '../queue/prompt.js';
 import { applyConsultAnswer } from './apply.js';
+import { questionPromptStore } from '../../../stores/prompts/question.js';
 import type { ConsultApplyContext } from './types.js';
 import {
   attachedMessage,
   expectCompactMessage,
   expectResumedMessage,
+  recordHeadQueueBatch,
 } from '#testing/helpers/user-message.js';
 
 const dirs: string[] = [];
@@ -119,41 +126,61 @@ function split(specs: TaskSpec[]): ConsultAnswer {
 }
 
 describe('applyConsultAnswer', () => {
-  it('delivers an attached file from a structured consult reply and records compact text once', async () => {
-    const projectDir = createTempDir('consult-attached-file');
-    dirs.push(projectDir);
-    const ref = { projectDir, sessionId: 'consult-attached-file' };
-    ensureSessionDir(projectDir, ref.sessionId);
-    const message = attachedMessage(projectDir);
-    const qa = [{ question: 'Which store?', answer: message.displayText }];
-    const task = makeTask({ id: 'T003' });
-    const { ctx, events } = contextFor(projectDir, ref.sessionId, task, undefined, {
-      onPlannerReply: async () => ({ message, qa }),
-    });
-    ctx.bus.subscribe(createJsonlSink(ref));
-    const result = await applyConsultAnswer(
-      ctx,
-      task,
-      {
-        answer: {
-          action: 'ask-user',
-          diagnosis: 'Need context',
-          question: 'Which store?',
-          whyOnlyUserCanAnswer: 'Only the user has the file',
-          choices: null,
-          default: null,
+  it.each(['structured', 'plain'] as const)(
+    'saves the attached answer from a %s consult reply and records compact text once',
+    async (kind) => {
+      const projectDir = createTempDir('consult-attached-file');
+      dirs.push(projectDir);
+      const ref = { projectDir, sessionId: 'consult-attached-file' };
+      ensureSessionDir(projectDir, ref.sessionId);
+      const message = attachedMessage(projectDir);
+      const qa = [{ question: 'Which store?', answer: message.displayText }];
+      const task = makeTask({ id: 'T003' });
+      const { ctx, events } = contextFor(projectDir, ref.sessionId, task, undefined, {
+        onPlannerReply: async ({ questions }) => {
+          if (kind === 'plain') return message;
+          questionPromptStore.setQuestions(questions);
+          return questionPromptStore.answer(message);
         },
-      },
-      EMPTY_SNAPSHOT,
-    );
-    expect(result).toMatchObject({
-      action: 'guidance',
-      instructions: expect.stringContaining('PELICAN-42'),
-    });
-    expect(events.find((event) => event.type === 'user_message')).toMatchObject({ qa });
-    await expectCompactMessage(ref, events, message);
-    await expectResumedMessage(ref, message);
-  });
+      });
+      ctx.bus.subscribe(createJsonlSink(ref));
+      const result = await applyConsultAnswer(
+        ctx,
+        task,
+        {
+          answer: {
+            action: 'ask-user',
+            diagnosis: 'Need context',
+            question: 'Which store?',
+            whyOnlyUserCanAnswer: 'Only the user has the file',
+            choices: null,
+            default: null,
+          },
+        },
+        EMPTY_SNAPSHOT,
+      );
+      expect(result).toMatchObject({
+        action: 'guidance',
+        instructions: expect.stringContaining('PELICAN-42'),
+      });
+      expect(events.find((event) => event.type === 'user_message')).toMatchObject({ qa });
+      const recorded =
+        kind === 'plain'
+          ? message
+          : {
+              ...message,
+              text: `1. Which store?\n${message.text}`,
+              displayText: `1. Which store?\n${message.displayText}`,
+            };
+      await expectCompactMessage(ref, events, recorded);
+      await expectResumedMessage(ref, recorded);
+      const saved = loadState(ref);
+      if (saved === null) throw new Error('The question saved no state');
+      expect(briefCorrections(saved, task.id)).toEqual([
+        `Question: Which store?\nAnswer: ${message.text}`,
+      ]);
+    },
+  );
 
   it('returns the guidance for the next attempt without touching the run', async () => {
     const { projectDir, sessionId } = setupRepo(dirs);
@@ -384,6 +411,304 @@ describe('applyConsultAnswer', () => {
       text: 'redis',
       qa: [{ question: 'Which store?', answer: 'redis' }],
     });
+  });
+
+  const restriction = 'Change only the test.';
+  const permission = 'Yes, change only src/greet.ts and keep the test.';
+  const refusal = 'Keep the restriction. Do not edit src/greet.ts.';
+  const scopeQuestion = `You said "${restriction}" May BUILD edit src/greet.ts and keep the test?`;
+  const scopeAnswer: ConsultAnswer = {
+    answer: {
+      diagnosis: 'The failing test requires a source repair.',
+      action: 'ask-user',
+      question: scopeQuestion,
+      whyOnlyUserCanAnswer: 'It requires changing the explicit scope.',
+      choices: [permission, refusal],
+      default: permission,
+    },
+  };
+
+  it.each([
+    { mode: 'selected choice', panel: true, answer: permission },
+    { mode: 'typed composer reply', panel: false, answer: refusal },
+    { mode: 'Decide for me', panel: true, answer: permission },
+    { mode: 'headless default', panel: false, answer: permission },
+    { mode: 'unanswered question', panel: false, answer: undefined },
+  ])('keeps a prior consult attachment compact for a $mode', async ({ mode, panel, answer }) => {
+    const projectDir = createTempDir('consult-follow-up');
+    dirs.push(projectDir);
+    const ref = { projectDir, sessionId: 'consult-follow-up' };
+    ensureSessionDir(projectDir, ref.sessionId);
+    const task = makeTask({ id: 'T003' });
+    const message = attachedMessage(projectDir);
+    const { ctx, events, states } = contextFor(projectDir, ref.sessionId, task, undefined, {
+      onPlannerReply: async ({ questions }) => {
+        questionPromptStore.setQuestions(questions);
+        return questionPromptStore.answer(message);
+      },
+    });
+    ctx.bus.subscribe(createJsonlSink(ref));
+    await applyConsultAnswer(ctx, task, scopeAnswer, EMPTY_SNAPSHOT);
+    const state = mode === 'selected choice' ? states.at(-1) : loadState(ref);
+    if (!state) throw new Error('The first answer saved no state');
+
+    const question = 'Continue?';
+    const followUp: ConsultAnswer = {
+      answer: {
+        ...scopeAnswer.answer,
+        action: 'ask-user',
+        question,
+        whyOnlyUserCanAnswer: 'Only the user can confirm.',
+        choices: [permission, refusal],
+        default: answer === undefined ? null : permission,
+      },
+    };
+    const pending = [
+      `Your instructions for ${task.id}:`,
+      `- Question: ${scopeQuestion}`,
+      `  Answer: ${message.displayText}`,
+      '',
+      question,
+    ].join('\n');
+    const onPlannerReply: NonNullable<OrchestratorCallbacks['onPlannerReply']> = async ({
+      questions,
+    }) => {
+      if (panel) {
+        questionPromptStore.setQuestions(questions);
+        return mode === 'Decide for me'
+          ? questionPromptStore.decideForMe()
+          : questionPromptStore.answer(plainUserMessage(permission));
+      }
+      return mode === 'typed composer reply' ? plainUserMessage(refusal) : undefined;
+    };
+    const callback = vi.fn(onPlannerReply);
+    const result = await applyConsultAnswer(
+      { ...ctx, state, callbacks: { ...ctx.callbacks, onPlannerReply: callback } },
+      task,
+      followUp,
+      EMPTY_SNAPSHOT,
+    );
+    expect(callback.mock.calls[0]?.[0].questions[0]?.text).toBe(pending);
+    expect(events.filter((event) => event.type === 'planner_questions_asked').at(-1)).toMatchObject(
+      { questions: [{ text: pending }] },
+    );
+
+    const replies = events.filter((event) => event.type === 'user_message');
+    const logged = [];
+    for await (const entry of readMessages(ref)) {
+      if (entry.role === 'user') logged.push(entry);
+    }
+    const saved = loadState(ref);
+    if (saved === null) throw new Error('The follow-up saved no state');
+    const first = `Question: ${scopeQuestion}\nAnswer: ${message.text}`;
+    if (answer === undefined) {
+      expect(result).toEqual({ action: 'unanswered', question });
+      expect(replies).toHaveLength(1);
+      expect(logged).toHaveLength(1);
+      expect(briefCorrections(saved, task.id)).toEqual([first]);
+      return;
+    }
+    expect(result.action).toBe('guidance');
+    const display = panel ? `1. ${pending}\n${answer}` : answer;
+    const qa = [{ question, answer }];
+    expect(replies).toHaveLength(2);
+    expect(replies[1]).toMatchObject({ text: display, qa });
+    expect(logged).toHaveLength(2);
+    expect(logged[1]).toMatchObject({ text: display, qa });
+    expect(briefCorrections(saved, task.id)).toEqual([
+      first,
+      `Question: ${question}\nAnswer: ${answer}`,
+    ]);
+    expect(saved.decideForMe).toBe(mode === 'Decide for me' ? true : undefined);
+  });
+
+  it('shows compact saved and queued corrections in order for a split brief after reloading', async () => {
+    const projectDir = createTempDir('consult-lineage-context');
+    dirs.push(projectDir);
+    const ref = { projectDir, sessionId: 'consult-lineage-context' };
+    ensureSessionDir(projectDir, ref.sessionId);
+    const task = makeTask({ id: 'T004', parentId: taskId('T003') });
+    const { ctx, events } = contextFor(projectDir, ref.sessionId, task);
+    const message = attachedMessage(projectDir);
+    const legacy = transition(ctx.state, {
+      type: 'RECORD_CORRECTION',
+      taskId: task.id,
+      text: `Previous: ${message.text}`,
+    });
+    saveState(ref, legacy);
+    const steered = recordSteerCorrection({ ...ctx, state: legacy, taskId: task.id, message });
+    let queued = steered;
+    for (const input of [message, plainUserMessage('Keep the queue order.')]) {
+      queued = enqueueUserMessage({
+        ...ctx,
+        state: queued,
+        message: input,
+        phase: 'implementing',
+        reviewNone: false,
+      }).state;
+    }
+    expect(absorbBuildCorrections({ ...ctx, state: queued, taskId: task.id }).count).toBe(2);
+    const state = loadState(ref);
+    if (state === null) throw new Error('The brief saved no state');
+    expect(briefCorrections(state, task.id)).toEqual([
+      `Previous: ${message.text}`,
+      message.text,
+      expect.stringContaining(message.text),
+    ]);
+    const result = await applyConsultAnswer({ ...ctx, state }, task, scopeAnswer, EMPTY_SNAPSHOT);
+    expect(result.action).toBe('guidance');
+    const pending = events.find((event) => event.type === 'planner_questions_asked')?.questions[0]
+      ?.text;
+    expect(pending).toBe(
+      [
+        `Your instructions for ${task.id}:`,
+        `- Previous: ${message.displayText}`,
+        `- ${message.displayText}`,
+        '- ---',
+        '  **User messages received while you were working** (2):',
+        '  ',
+        '  1. [user also says during implementing]',
+        `  ${message.displayText}`,
+        '  [/user also says]',
+        '  2. [user also says during implementing]',
+        '  Keep the queue order.',
+        '  [/user also says]',
+        '  ---',
+        '',
+        scopeQuestion,
+      ].join('\n'),
+    );
+  });
+
+  it.each(['HEAD only', 'mixed split', 'ambiguous', 'missing queue entries'] as const)(
+    'resumes a HEAD attachment-first batch with %s history',
+    async (history) => {
+      const projectDir = createTempDir('consult-head-queue');
+      dirs.push(projectDir);
+      const ref = { projectDir, sessionId: 'consult-head-queue' };
+      ensureSessionDir(projectDir, ref.sessionId);
+      const parent = makeTask({ id: 'T003' });
+      const task = history === 'mixed split' ? makeTask({ id: 'T004' }) : parent;
+      const { ctx, events } = contextFor(projectDir, ref.sessionId, parent);
+      const attachment = attachedMessage(projectDir);
+      const instruction = 'Keep the queue order.';
+      const queued = (input = plainUserMessage(instruction)) =>
+        queuedUserMessage(input, 'implementing');
+      const correction = (text: string, displayText?: string) => ({
+        type: 'RECORD_CORRECTION' as const,
+        taskId: parent.id,
+        text,
+        ...(displayText !== undefined && { displayText }),
+      });
+      const at = new Date('2026-11-20T12:00:00Z');
+      let state = ctx.state;
+      const expected: string[] = [];
+      const show = (entry: string) => expected.push(`- ${entry.replaceAll('\n', '\n  ')}`);
+      const showBatch = (messages: Parameters<typeof formatDrainedMessages>[0]) =>
+        show(formatDrainedMessages(messages, 'displayText').trim());
+      const first = [queued(attachment), queued()];
+      state = recordHeadQueueBatch(state, parent.id, first, at);
+      const expanded = formatDrainedMessages(first).trim();
+      expect(briefCorrections(state, parent.id)).toEqual([expanded]);
+      if (history === 'ambiguous') {
+        const second = recordHeadQueueBatch(
+          ctx.state,
+          parent.id,
+          [queued(attachment), queued()],
+          at,
+        );
+        state = { ...state, messageQueue: [...state.messageQueue, ...second.messageQueue] };
+      } else if (history === 'missing queue entries') {
+        state = { ...state, messageQueue: state.messageQueue.slice(0, 1) };
+      }
+      if (history === 'ambiguous' || history === 'missing queue entries') show(expanded);
+      else showBatch(first);
+
+      if (history === 'mixed split') {
+        state = transition(state, correction('Keep both instructions.'));
+        show('Keep both instructions.');
+        state = transition(state, correction(`Earlier: ${attachment.text}`));
+        show(`Earlier: ${attachment.displayText}`);
+        const clarification = {
+          ...queued(attachment),
+          origin: 'clarification' as const,
+          question: 'Which notes should BUILD read?',
+        };
+        const second = [queued(), clarification, queued(), queued(attachment)];
+        state = recordHeadQueueBatch(state, parent.id, second, new Date(at.getTime() + 1));
+        showBatch(second);
+        const third = [queued(plainUserMessage('Check the original greeting.'))];
+        state = recordHeadQueueBatch(state, parent.id, third, at);
+        showBatch(third);
+        state = transition(state, correction(attachment.text, attachment.displayText));
+        show(attachment.displayText);
+        state = transition(state, { type: 'INSERT_TASKS', parentId: parent.id, tasks: [task] });
+        saveState(ref, state);
+        const refreshed = enqueueUserMessage({
+          ...ctx,
+          state,
+          message: attachment,
+          phase: 'implementing',
+          reviewNone: false,
+        }).state;
+        state = absorbBuildCorrections({ ...ctx, state: refreshed, taskId: task.id }).state;
+        showBatch([queued(attachment)]);
+      }
+
+      saveState(ref, state);
+      const resumed = loadState(ref);
+      if (resumed === null) throw new Error('The brief saved no state');
+      expect(resumed.lineages?.[parent.id]?.correctionDisplayTexts?.[0]).toBeUndefined();
+      await applyConsultAnswer({ ...ctx, state: resumed }, task, scopeAnswer, EMPTY_SNAPSHOT);
+      expect(
+        events.find((event) => event.type === 'planner_questions_asked')?.questions[0]?.text,
+      ).toBe([`Your instructions for ${task.id}:`, ...expected, '', scopeQuestion].join('\n'));
+    },
+  );
+
+  it.each([
+    {
+      name: 'Enter records the scoped default once',
+      reply: plainUserMessage(''),
+      answer: permission,
+    },
+    { name: 'headless records the scoped default once', reply: undefined, answer: permission },
+    {
+      name: 'Decide for me records the scoped default once',
+      reply: { message: plainUserMessage(''), qa: [], decideForMe: true as const },
+      answer: permission,
+    },
+    {
+      name: 'a typed refusal keeps the operator restriction',
+      reply: plainUserMessage(refusal),
+      answer: refusal,
+    },
+  ])('$name', async ({ reply, answer }) => {
+    const { projectDir, sessionId } = setupRepo(dirs);
+    const task = makeTask({ id: 'T003' });
+    const { ctx, events } = contextFor(projectDir, sessionId, task, undefined, {
+      onPlannerReply: async () => reply,
+    });
+    const state = transition(ctx.state, {
+      type: 'RECORD_CORRECTION',
+      taskId: task.id,
+      text: restriction,
+    });
+    saveState(ctx, state);
+
+    const result = await applyConsultAnswer({ ...ctx, state }, task, scopeAnswer, EMPTY_SNAPSHOT);
+
+    expect(result).toEqual({ action: 'guidance', instructions: answer, context: null });
+    const saved = loadState(ctx);
+    if (saved === null) throw new Error('The question saved no state');
+    expect(briefCorrections(saved, task.id)).toEqual([
+      restriction,
+      `Question: ${scopeQuestion}
+Answer: ${answer}`,
+    ]);
+    expect(events.filter((event) => event.type === 'user_message')).toMatchObject([
+      { text: answer, qa: [{ question: scopeQuestion, answer }] },
+    ]);
   });
 
   it('uses the guard default when a fix-task rewrite changes criteria', async () => {

@@ -114,7 +114,8 @@ export function saveRecoveryAnswer(
 export function briefWords(taskId: Task['id'], comment: UserMessageInput | undefined): StateStep[] {
   if (comment === undefined) return [];
   const text = formatMessageInput(comment);
-  return text.trim() === '' ? [] : [briefCorrectionStep(taskId, text, comment.images)];
+  const correction = { text, displayText: comment.displayText };
+  return text.trim() === '' ? [] : [briefCorrectionStep(taskId, correction, comment.images)];
 }
 
 export function blockRecoveryAction(

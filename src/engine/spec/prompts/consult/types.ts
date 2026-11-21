@@ -8,6 +8,7 @@ import type { AttemptFailure } from '../../../../core/schemas/workflow/lineage.j
 export type ConsultPromptInput = Readonly<{
   workspaceDir: string;
   reason: ConsultReason;
+  originalRequest: string;
   /** The run's plan: the criteria and checks every task serves. */
   plan: Plan | undefined;
   task: Task;

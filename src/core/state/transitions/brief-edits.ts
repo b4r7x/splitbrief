@@ -4,7 +4,13 @@ import type { WorkflowState } from '../../schemas/workflow/state.js';
 import type { ConsultRecord } from '../../schemas/workflow/consult-record.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import { insertTasksAfter, lineageIdOf } from '../task-insert.js';
-import { decisionLedgerText, keepReplacedStart, lineageKeyFor, withLineage } from '../lineage.js';
+import {
+  decisionLedgerText,
+  keepReplacedStart,
+  legacyCorrectionDisplayText,
+  lineageKeyFor,
+  withLineage,
+} from '../lineage.js';
 import type { MachineAction } from '../types.js';
 import { retryProfilePin } from './seat.js';
 
@@ -155,10 +161,21 @@ export function transitionBriefEdits(
     }
 
     case 'RECORD_CORRECTION':
-      return withLineage(state, lineageKeyFor(state, action.taskId), (lineage) => ({
-        ...lineage,
-        corrections: [...(lineage.corrections ?? []), action.text],
-      }));
+      return withLineage(state, lineageKeyFor(state, action.taskId), (lineage) => {
+        const corrections = lineage.corrections ?? [];
+        return {
+          ...lineage,
+          corrections: [...corrections, action.text],
+          ...(action.displayText !== undefined &&
+            (action.displayText !== action.text ||
+              action.displayText !== legacyCorrectionDisplayText(action.text)) && {
+              correctionDisplayTexts: {
+                ...lineage.correctionDisplayTexts,
+                [corrections.length]: action.displayText,
+              },
+            }),
+        };
+      });
 
     default:
       return assertNever(action);

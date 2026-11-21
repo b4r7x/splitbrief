@@ -47,9 +47,7 @@ export async function runPlanApproval(
       const queued = await drainAndFormat(projectDir, sessionId, current, bus, signal);
       current = queued.state;
       let correction = queued.prefix.trim();
-      let displayCorrection = formatDrainedMessages(
-        queued.messages.map((message) => ({ ...message, text: message.displayText })),
-      ).trim();
+      let displayCorrection = formatDrainedMessages(queued.messages, 'displayText').trim();
 
       if (correction === '') {
         const workspaceDir = wctx.workspaceDir ?? projectDir;

@@ -47,6 +47,11 @@ export const TriageFixTaskSchema = TaskSpecSchema.extend({
   findingIds: z.array(z.string()).min(1),
 });
 
+const ReviewQuestionSchema = z.object({
+  question: z.string(),
+  whyOnlyUserCanAnswer: z.string(),
+});
+
 export const TriageResultSchema = z.object({
   fixTasks: z.array(TriageFixTaskSchema),
   rejected: z.array(
@@ -55,12 +60,10 @@ export const TriageResultSchema = z.object({
       reason: z.string(),
     }),
   ),
-  ask: z
-    .object({
-      question: z.string(),
-      whyOnlyUserCanAnswer: z.string(),
-    })
-    .nullable(),
+  ask: ReviewQuestionSchema.extend({
+    choices: z.array(z.string()).optional(),
+    default: z.string().optional(),
+  }).nullable(),
 });
 export type TriageResult = z.infer<typeof TriageResultSchema>;
 
@@ -93,7 +96,10 @@ const { $schema: _reviewDraftRef, ...reviewVerdictJsonSchema } =
   z.toJSONSchema(ReviewVerdictSchema);
 export const REVIEW_VERDICT_JSON_SCHEMA = reviewVerdictJsonSchema;
 
-export const ReviewAnswerSchema = ReviewVerdictSchema.extend(TriageResultSchema.shape);
+export const ReviewAnswerSchema = ReviewVerdictSchema.extend({
+  ...TriageResultSchema.shape,
+  ask: ReviewQuestionSchema.nullable(),
+});
 export type ReviewAnswer = z.infer<typeof ReviewAnswerSchema>;
 
 const { $schema: _answerDraftRef, ...reviewAnswerJsonSchema } = z.toJSONSchema(ReviewAnswerSchema);

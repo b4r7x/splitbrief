@@ -230,8 +230,8 @@ it('keeps per-answer bodies and metadata in an exact one-shot batch', () => {
       attachedInputs: [...first.attachedInputs, ...second.attachedInputs],
     },
     qa: [
-      { question: 'Which seat?', answer: first.displayText },
-      { question: 'Which files?', answer: second.displayText },
+      { question: 'Which seat?', answer: first.displayText, expandedAnswer: first.text },
+      { question: 'Which files?', answer: second.displayText, expandedAnswer: second.text },
     ],
   };
   expect(store.answer(second)).toEqual(expected);

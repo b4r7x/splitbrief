@@ -23,8 +23,21 @@ import { retryFailureLabel } from '../task/retry.js';
 import { isConsultError, requestConsult } from './request.js';
 import type { ConsultContext } from './types.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
+import { formatAttachedText } from '../../../core/attachments/resolve.js';
+import { error } from '../../../utils/error.js';
 
 const config = makeConfig();
+const originalRequest = 'Make the greeting test pass. Change only the test.';
+const startAttachment = formatAttachedText('scope.md', 'Keep src/greet.ts unchanged.');
+const secondAttachment = formatAttachedText('checks.md', 'Keep the original assertion.');
+function originalRequestSection(context?: string): string {
+  const request = context
+    ? `${originalRequest}\n\n<user-context>\n${context}\n</user-context>`
+    : originalRequest;
+  return `## Original User Request\nThe user wrote this request when starting the run.\n\n\`\`\`\n${request}\n\`\`\``;
+}
+const scopeQuestion = 'May the brief edit src/greet.ts?';
+const refusal = `Question: ${scopeQuestion}\nAnswer: No, keep src/greet.ts unchanged.`;
 const dirs: string[] = [];
 afterEach(() => {
   vi.useRealTimers();
@@ -34,7 +47,7 @@ afterEach(() => {
 type ScriptedConsult = Readonly<{
   text: string;
   nativeSessionId?: string | null;
-  throws?: string;
+  throws?: string | Error;
 }>;
 
 function consultPlanner(
@@ -57,7 +70,9 @@ function consultPlanner(
         prompts.push(prompt);
         const next = script.shift();
         if (next === undefined) throw new Error('the planner was asked once too often');
-        if (next.throws !== undefined) throw new Error(next.throws);
+        if (next.throws !== undefined) {
+          throw typeof next.throws === 'string' ? new Error(next.throws) : next.throws;
+        }
         return makeRunnerCallResult({
           status: 'completed',
           text: next.text,
@@ -126,7 +141,7 @@ function splitAnswer(nativeSessionId: string | null): ScriptedConsult {
 
 function consultState(suggestedFiles?: Task['suggestedFiles']): WorkflowState {
   return {
-    ...transition(createInitialState('greet people'), { type: 'START' }),
+    ...transition(createInitialState(originalRequest), { type: 'START' }),
     phase: 'validating-task',
     tasks: [
       makeTask({
@@ -254,6 +269,20 @@ describe('requestConsult', () => {
       heading: '# Consult on a failing task',
       redelivered: 1,
     },
+    {
+      handle: 'refused',
+      script: [
+        {
+          text: '',
+          throws: error('input-too-large', 'Prompt is too long', {
+            error: { code: 'input-too-large', message: 'Prompt is too long' },
+          }),
+        },
+        guidanceAnswer('Answer', 'native-2'),
+      ],
+      heading: '# Consult on a failing task',
+      redelivered: 1,
+    },
   ])(
     'continue after an answered question, consult sees workspace code ($handle handle)',
     async ({ script, heading, redelivered }) => {
@@ -277,7 +306,7 @@ describe('requestConsult', () => {
       });
       const planned = startedAt({ ...consultState(), tasks: [task] }, startSnapshot);
       let stopped = transition(
-        { ...planned },
+        { ...planned, plannerContext: startAttachment },
         { type: 'SET_PLANNER_SESSION_ID', sessionId: 'native-q' },
       );
       stopped = transition(stopped, {
@@ -287,6 +316,7 @@ describe('requestConsult', () => {
         reason: 'failed',
         answer: JSON.parse(guidanceAnswer('Before the stop', null).text),
       });
+      stopped = transition(stopped, { type: 'RECORD_CORRECTION', taskId: task.id, text: refusal });
       saveState(ref, stopped);
       appendMessage(ref, { role: 'user', phase: 'planning', text: reply });
 
@@ -323,6 +353,14 @@ describe('requestConsult', () => {
       expect('answer' in result).toBe(true);
       const prompt = planner.prompts.at(-1);
       expect(prompt).toContain(heading);
+      if (redelivered > 0) {
+        expect(prompt).toContain(originalRequestSection(startAttachment));
+      } else {
+        expect(prompt).not.toContain(originalRequest);
+        expect(prompt).not.toContain(startAttachment);
+      }
+      expect(prompt).toContain('## Operator Instructions');
+      expect(prompt).toContain(refusal);
       expect(prompt).toContain('+export const greeting = "workspace";');
       expect(prompt).not.toContain('greeting = "checkout"');
       expect(prompt).toContain(`The run workspace is \`${workspaceDir}\`.`);
@@ -351,7 +389,7 @@ describe('requestConsult', () => {
       [guidanceAnswer('First answer', 'native-1'), guidanceAnswer('Second answer', 'native-2')],
       true,
     );
-    const state = consultState();
+    const state = { ...consultState(), plannerContext: startAttachment };
     saveState({ projectDir, sessionId }, state);
     const seen: WorkflowState[] = [];
     const ctx: ConsultContext = {
@@ -373,6 +411,7 @@ describe('requestConsult', () => {
     });
     expect('answer' in first).toBe(true);
     expect(planner.prompts[0]).toContain('# Consult on a failing task');
+    expect(planner.prompts[0]).toContain(originalRequestSection(startAttachment));
     expect(planner.prompts[0]).toContain('first failure');
     const afterFirst = seen.at(-1)!;
     expect(afterFirst.plannerSessionId).toBe('native-1');
@@ -388,6 +427,7 @@ describe('requestConsult', () => {
     expect('answer' in second).toBe(true);
     expect(planner.prompts[1]).toContain('# Consult continued');
     expect(planner.prompts[1]).not.toContain('# Consult on a failing task');
+    expect(planner.prompts[1]).not.toContain(startAttachment);
     expect(planner.prompts[1]).toContain('second failure');
     expect(planner.prompts[1]!.length).toBeLessThan(planner.prompts[0]!.length);
     expect(planner.contexts.map((context) => context.seat)).toEqual(['planner', 'planner']);
@@ -399,41 +439,54 @@ describe('requestConsult', () => {
     expect(events.filter((event) => event.type === 'consult_answered')).toHaveLength(2);
   });
 
-  it('sends the full prompt every time when the tool cannot resume a session', async () => {
-    const { projectDir, sessionId } = setupProject(dirs);
-    const { bus } = makeBusRecorder();
-    const planner = consultPlanner(
-      [guidanceAnswer('First answer', 'native-1'), guidanceAnswer('Second answer', null)],
-      false,
-    );
-    const state = consultState();
-    saveState({ projectDir, sessionId }, state);
-    const seen: WorkflowState[] = [];
-    const ctx: ConsultContext = {
-      projectDir,
-      workspaceDir: projectDir,
-      sessionId,
-      bus,
-      config,
-      planner: planner.planner,
-      state,
-      onStateChange: (next) => seen.push(next),
-    };
-    const task = state.tasks[0]!;
-    const request = {
-      task,
-      reason: 'failed' as const,
-      failingOutput: 'the failure',
-    };
+  it.each([
+    { reason: 'failed', plannerContext: undefined, files: 'no files' },
+    { reason: 'failed', plannerContext: startAttachment, files: 'one file' },
+    {
+      reason: 'blocked',
+      plannerContext: `${startAttachment}\n\n${secondAttachment}`,
+      files: 'two files',
+    },
+  ] as const)(
+    'sends the original request with $files on every stateless consult for a $reason brief',
+    async ({ reason, plannerContext }) => {
+      const { projectDir, sessionId } = setupProject(dirs);
+      const { bus } = makeBusRecorder();
+      const planner = consultPlanner(
+        [guidanceAnswer('First answer', 'native-1'), guidanceAnswer('Second answer', null)],
+        false,
+      );
+      const state = { ...consultState(), ...(plannerContext !== undefined && { plannerContext }) };
+      saveState({ projectDir, sessionId }, state);
+      const seen: WorkflowState[] = [];
+      const ctx: ConsultContext = {
+        projectDir,
+        workspaceDir: projectDir,
+        sessionId,
+        bus,
+        config,
+        planner: planner.planner,
+        state,
+        onStateChange: (next) => seen.push(next),
+      };
+      const task = state.tasks[0]!;
+      const request = {
+        task,
+        reason,
+        failingOutput: 'the failure',
+      };
 
-    await requestConsult(ctx, request);
-    await requestConsult({ ...ctx, state: seen.at(-1)! }, request);
+      await requestConsult(ctx, request);
+      await requestConsult({ ...ctx, state: seen.at(-1)! }, request);
 
-    expect(planner.prompts[0]).toContain('# Consult on a failing task');
-    expect(planner.prompts[1]).toContain('# Consult on a failing task');
-    expect(planner.prompts[1]).toContain('## Plan');
-    expect(seen.at(-1)?.plannerSessionId).toBe('native-1');
-  });
+      expect(planner.prompts[0]).toContain('# Consult on a failing task');
+      expect(planner.prompts[1]).toContain('# Consult on a failing task');
+      expect(planner.prompts[1]).toContain('## Plan');
+      expect(planner.prompts[0]).toContain(originalRequestSection(plannerContext));
+      expect(planner.prompts[1]).toContain(originalRequestSection(plannerContext));
+      expect(seen.at(-1)?.plannerSessionId).toBe('native-1');
+    },
+  );
 
   it.each([
     { task: 'a plan task', makeState: consultState },
@@ -1021,7 +1074,7 @@ describe('requestConsult seats', () => {
   it('asks the planner about a failed fix task on its session and books its usage', async () => {
     const { projectDir, sessionId } = setupProject(dirs);
     const planner = consultPlanner([guidanceAnswer('The fix missed a key', 'native-p')], true);
-    const state = { ...fixState(), plannerSessionId: 'native-p' };
+    const state = { ...fixState(), plannerSessionId: 'native-p', plannerContext: startAttachment };
     saveState({ projectDir, sessionId }, state);
     const seen: WorkflowState[] = [];
     const ctx = seatCtx(projectDir, sessionId, state, planner.planner, seen);
@@ -1034,6 +1087,7 @@ describe('requestConsult seats', () => {
     expect(planner.contexts.map((context) => context.seat)).toEqual(['planner']);
     const prompt = planner.prompts[0]!;
     expect(prompt).toContain("You are the run's planner.");
+    expect(prompt).toContain(originalRequestSection(startAttachment));
     expect(prompt).toContain(
       "- **F1** this brief's failures: V1: greet > hello; the whole red: V1: greet > name",
     );

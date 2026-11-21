@@ -40,9 +40,22 @@ export const AnsweredQuestionSchema = z.object({
 });
 export type AnsweredQuestion = z.infer<typeof AnsweredQuestionSchema>;
 
+type PlannerReplyQuestion = AnsweredQuestion & { expandedAnswer?: string };
+
+export function answerQuestion(
+  question: string,
+  { text, displayText }: UserMessageInput,
+): PlannerReplyQuestion {
+  return {
+    question,
+    answer: displayText,
+    ...(text !== displayText && { expandedAnswer: text }),
+  };
+}
+
 export interface PlannerReplyAnswer {
   message: UserMessageInput;
-  qa: AnsweredQuestion[];
+  qa: PlannerReplyQuestion[];
   /** The user chose Decide for me: the defaults answer, and the run asks nothing more. */
   decideForMe?: true;
 }
