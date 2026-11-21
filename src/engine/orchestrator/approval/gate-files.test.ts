@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect } from 'vitest';
 import { gateChangedFiles } from './gate-files.js';
 import type { GateChangedFilesInput } from './gate-files.js';
-import { makeConfig, makeApprovalConfig } from '#testing/helpers/factories/config.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
@@ -20,29 +20,26 @@ import { CONFIRM_PHRASE } from '../../../core/approval/types.js';
 import { createInitialState } from '../../../core/state/machine.js';
 import { persistApprovalEvidence } from '../evidence/decisions.js';
 import { makeTaskSpec } from '#testing/helpers/factories/plan.js';
+import { taskId } from '../../../core/schemas/task.js';
 import { TaskSpecSchema } from '../../../core/schemas/plan.js';
 import { taskFromSpec } from '../../spec/plan/tasks.js';
 import { planConfirmations } from './confirm.js';
 
 function makeInput(overrides: Partial<GateChangedFilesInput> = {}): GateChangedFilesInput {
   const { bus } = makeBusRecorder();
-  const task = makeTask({ suggestedFiles: ['src/foo.ts'] });
   const projectDir = createTempDir('splitbrief-test');
   dirs.push(projectDir);
   return {
     changedFiles: ['src/foo.ts'],
-    task,
-    dependsOnFiles: [],
     projectDir,
     sessionId: 'sess-001',
     phase: 'implementing',
-    taskId: task.id,
+    taskId: taskId('T001'),
     bus,
     callbacks: {
       onApprovalNeeded: async () => ({ approved: true }),
       onComplete: () => {},
     },
-    config: makeConfig(),
     ...overrides,
   };
 }
@@ -51,7 +48,6 @@ describe('gateChangedFiles', () => {
   it('normalizes unsorted duplicate changed files and allows each write', async () => {
     const input = makeInput({
       changedFiles: ['src/z.ts', 'src/a.ts', 'src/z.ts'],
-      config: makeApprovalConfig(),
     });
 
     const result = await gateChangedFiles(input);
@@ -64,7 +60,6 @@ describe('gateChangedFiles', () => {
     const asked: string[] = [];
     const input = makeInput({
       changedFiles: ['package.json', '.env', 'go.mod'],
-      config: makeApprovalConfig(),
       callbacks: {
         onApprovalNeeded: async () => ({ approved: true }),
         onComplete: () => {},
@@ -86,7 +81,6 @@ describe('gateChangedFiles', () => {
   it('returns the first rejected file and action when a later write is denied', async () => {
     const input = makeInput({
       changedFiles: ['package.json', '.env', 'package.json'],
-      config: makeApprovalConfig(),
       callbacks: {
         onApprovalNeeded: async () => ({ approved: true }),
         onComplete: () => {},
@@ -112,7 +106,6 @@ describe('gateChangedFiles', () => {
     const reasons = ['config plane reason', 'package manifest reason'];
     const input = makeInput({
       changedFiles: ['package.json', '.splitbrief/config.yaml', 'package.json'],
-      config: makeApprovalConfig(),
       callbacks: {
         onApprovalNeeded: async () => ({ approved: true }),
         onComplete: () => {},
@@ -149,28 +142,11 @@ describe('gateChangedFiles', () => {
     };
   }
 
-  it('approves the exact declared path even when it contains spaces', async () => {
+  it('allows an ordinary path containing spaces', async () => {
     const requests: TieredApprovalRequest[] = [];
     const result = await gateChangedFiles(
       makeInput({
-        task: makeTask({ suggestedFiles: ['src/my app.ts'] }),
         changedFiles: ['src/my app.ts'],
-        config: makeApprovalConfig(),
-        callbacks: recordingCallbacks(requests),
-      }),
-    );
-
-    expect(result.allow).toBe(true);
-    expect(requests).toEqual([]);
-  });
-
-  it('writes to a selected dependency are auto-approved', async () => {
-    const requests: TieredApprovalRequest[] = [];
-    const result = await gateChangedFiles(
-      makeInput({
-        changedFiles: ['src/shared/utils.ts'],
-        dependsOnFiles: ['./src/shared/utils.ts'],
-        config: makeApprovalConfig(),
         callbacks: recordingCallbacks(requests),
       }),
     );
@@ -199,7 +175,7 @@ describe('protected writes an approved plan lists', () => {
       protectedOperations: [{ path: 'package.json', operation: 'write' }],
     });
     persistApprovalEvidence({
-      wctx: input,
+      wctx: { ...input, config: makeConfig() },
       state: createInitialState('feature'),
       decision: { allow: true, confirmApprovals: planConfirmations([planned], input.projectDir) },
     });
@@ -234,7 +210,7 @@ describe('protected writes an approved plan lists', () => {
         input.projectDir,
       );
       persistApprovalEvidence({
-        wctx: input,
+        wctx: { ...input, config: makeConfig() },
         state: createInitialState('feature'),
         decision: { allow: true, confirmApprovals: planConfirmations([planned], input.projectDir) },
       });

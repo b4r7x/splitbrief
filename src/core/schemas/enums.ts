@@ -227,8 +227,6 @@ const BriefReviewPromptKindSchema = z.enum(BRIEF_REVIEW_PROMPT_KINDS);
 export type BriefReviewPromptKind = z.infer<typeof BriefReviewPromptKindSchema>;
 
 const ACTION_CLASSES = [
-  'read',
-  'write_in_scope',
   'validation',
   'write_out_of_scope',
   'destructive',
@@ -238,13 +236,6 @@ const ACTION_CLASSES = [
 ] as const;
 export const ActionClassSchema = z.enum(ACTION_CLASSES);
 export type ActionClass = z.infer<typeof ActionClassSchema>;
-/** A write in one of these classes always takes the confirm tier, whatever the config says. */
-export const PROTECTED_ACTION_CLASSES: readonly ActionClass[] = [
-  'destructive',
-  'package_change',
-  'sensitive_change',
-];
-
 export const COMMIT_STRATEGIES = ['none', 'checkpoint', 'per-task'] as const;
 export const CommitStrategySchema = z.enum(COMMIT_STRATEGIES);
 export type CommitStrategy = z.infer<typeof CommitStrategySchema>;

@@ -37,6 +37,7 @@ import {
 } from './approval-words-stay-projection.js';
 import { taskId, type Check, type Task, type TaskId } from '../../../../src/core/schemas/task.js';
 import { buildRepoChecks } from '../../../../src/core/readiness/checks/repo.js';
+import { retiredValueNotices } from '../../../../src/core/config/load/validation/config.js';
 import { variantWithoutModelChecks } from '../../../../src/core/readiness/checks/runner/fields.js';
 import {
   createStartReadinessRecord,
@@ -622,6 +623,35 @@ const startReadinessWarningProjection: WorkflowFixtureProjection = {
       }),
     ),
   ],
+};
+
+const retiredAllowedPathsProjection: WorkflowFixtureProjection = {
+  ...startReadinessWarningProjection,
+  scenarioId: scenarioId('workflow-retired-allowed-paths'),
+  events: [
+    ...startReadinessWarningProjection.events.filter((event) => event.type !== 'warning'),
+    ...retiredValueNotices({ approval: { allowedPaths: ['src/**'] } }).map(
+      (message): EngineEvent => ({
+        type: 'warning',
+        ts: FIXED_TS + 21,
+        phase: 'planning',
+        message,
+      }),
+    ),
+  ],
+};
+
+const retiredAllowedPathsAtRestProjection: WorkflowFixtureProjection = {
+  ...retiredAllowedPathsProjection,
+  scenarioId: scenarioId('workflow-at-rest-retired-allowed-paths'),
+  events: [],
+  get atRest() {
+    return stoppedFixtureRoute(
+      this.scenarioId,
+      makeWorkflowState({ phase: 'planning', feature: this.feature }),
+      retiredAllowedPathsProjection.events,
+    );
+  },
 };
 
 const START_VARIANT_FEATURE = 'Review the greeting change';
@@ -3001,9 +3031,9 @@ const approvalConfirmLongPathProjection: WorkflowFixtureProjection = {
   ...approvalConfirmProjection,
   scenarioId: scenarioId('workflow-approval-confirm-long-path'),
   approval: {
-    actionClass: 'write_out_of_scope',
+    actionClass: 'sensitive_change',
     actionDescription:
-      'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.tsx',
+      'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.key',
     answer: WORKFLOW_FIXTURE_TEXT.reviewAnswer,
   },
 };
@@ -9744,6 +9774,8 @@ const projections = [
     ...startReadinessWarningProjection,
     scenarioId: scenarioId('workflow-start-readiness-details'),
   },
+  retiredAllowedPathsProjection,
+  retiredAllowedPathsAtRestProjection,
   startVariantWarningProjection,
   planCompiledProjection,
   planChangedProjection,

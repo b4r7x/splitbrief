@@ -181,7 +181,6 @@ export async function runTargetWriteRetry(opts: {
     ctx: {
       ...wctx,
       taskStartSnapshot: opts.taskStartSnapshot,
-      dependsOnFiles: [],
     },
     task: opts.task,
     state: makeImplState([opts.task]),

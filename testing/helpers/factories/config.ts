@@ -140,17 +140,6 @@ export function makeNoValidationConfig(overrides?: Parameters<typeof makeConfig>
   });
 }
 
-export function makeApprovalConfig(
-  approval: Partial<NonNullable<Config['approval']>> = {},
-): Config {
-  return makeConfig({
-    approval: {
-      feedRejectionsToPlanner: approval.feedRejectionsToPlanner ?? true,
-      ...(approval.allowedPaths !== undefined && { allowedPaths: approval.allowedPaths }),
-    },
-  });
-}
-
 export const defaultContext: ProjectContext = {
   name: 'test-project',
   dir: join(tmpdir(), `splitbrief-test-${process.pid}`),

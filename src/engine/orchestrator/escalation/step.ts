@@ -140,7 +140,6 @@ async function runRetryStepAttempt(
     phase: state.phase,
     workspace,
     preApprovedFiles: [],
-    dependsOnFiles: ctx.dependsOnFiles,
     onApproved: (decision) => persistRetryApprovalEvidence(ctx, state, task, decision),
   });
   if (gate.outcome === 'aborted' || gate.outcome === 'cancelled') {

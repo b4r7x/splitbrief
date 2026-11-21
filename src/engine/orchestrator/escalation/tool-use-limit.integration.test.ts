@@ -121,7 +121,6 @@ describe('implementer tool-use stop', () => {
       currentState: makeValidatingState(),
       initialFailure: { outcome: outcome.state, runner: makeNoValidationConfig().implementer },
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 

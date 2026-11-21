@@ -70,7 +70,6 @@ async function makeEscalationCtx(opts: {
       config: makeNoValidationConfig({ workflow: { review: 'task' } }),
     }),
     taskStartSnapshot: await getChangedFilesSnapshot(opts.projectDir),
-    dependsOnFiles: [],
   };
 }
 

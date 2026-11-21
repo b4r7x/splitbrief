@@ -504,7 +504,7 @@ SPLITBRIEF tries to fix it before it tells you. The reviewer answers the blockin
 
 **Fix:**
 1. Inspect `.splitbrief/sessions/<id>/drift-report.json` for in-bounds and out-of-bounds touched paths.
-2. If the changes are legitimate (the brief was incomplete), keep them. A brief's files are suggestions: an ordinary write outside them is recorded as `write_out_of_scope`, not refused ([APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#protected-path-confirmation)).
+2. Keep legitimate changes even if the brief did not list those files. Ordinary writes proceed without a confirmation prompt. [Protected-path confirmation](./APPROVAL-AND-RECOVERY.md#protected-path-confirmation)
 3. Correct unwanted changes in the run workspace before Apply, or discard the run. After Apply, [`/run reject confirm`](./SLASH-COMMANDS-REFERENCE.md#run-acceptreject) undoes its guarded writes.
 4. For repeat offenders, raise the implementer model or tighten the brief's scope language.
 

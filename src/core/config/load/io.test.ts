@@ -206,6 +206,43 @@ describe('config loading', () => {
       expect(() => loadConfig(dir)).toThrow('hooks.pre_compact: Unknown config key');
     });
 
+    it.each([
+      { spelling: 'allowed_paths', list: [], label: 'empty' },
+      { spelling: 'allowed_paths', list: ['package.json'], label: 'populated' },
+      { spelling: 'allowedPaths', list: [], label: 'empty' },
+      { spelling: 'allowedPaths', list: ['package.json'], label: 'populated' },
+    ])(
+      'retires $spelling with one notice and no effective allowedPaths ($label list)',
+      ({ spelling, list, label }) => {
+        const dir = join(TMP, `retired-${spelling}-${label}`);
+        writeConfigYaml(dir, { approval: { [spelling]: list, feed_rejections_to_planner: false } });
+
+        const { config, warnings } = loadConfig(dir);
+
+        expect(warnings.filter((warning) => warning.includes('approval.allowed'))).toEqual([
+          'approval.allowed_paths was retired and is ignored. Remove approval.allowed_paths or approval.allowedPaths from your config.',
+        ]);
+        expect(config.approval).toEqual({ feedRejectionsToPlanner: false });
+      },
+    );
+
+    it('has no allowed paths notice when the key is absent', () => {
+      const dir = join(TMP, 'no-allowed-paths');
+      writeConfigYaml(dir, { approval: { feed_rejections_to_planner: false } });
+
+      const { config, warnings } = loadConfig(dir);
+
+      expect(warnings.filter((warning) => warning.includes('approval.allowed'))).toEqual([]);
+      expect(config.approval).toEqual({ feedRejectionsToPlanner: false });
+    });
+
+    it('rejects an unrelated unknown approval key alongside retired allowed paths', () => {
+      const dir = join(TMP, 'retired-paths-unknown-key');
+      writeConfigYaml(dir, { approval: { allowed_paths: ['package.json'], unknown_key: true } });
+
+      expect(() => loadConfig(dir)).toThrow('approval.unknownKey: Unknown config key');
+    });
+
     it('rejects the removed approval.headless field', () => {
       const dir = join(TMP, 'removed-approval-headless');
       writeConfigYaml(dir, { approval: { headless: true } });

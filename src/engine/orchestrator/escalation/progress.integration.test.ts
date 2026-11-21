@@ -106,7 +106,6 @@ async function escalate(
     initialError: 'type error',
     currentState,
     taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-    dependsOnFiles: [],
     onConsult: () => {},
   });
   return { ...outcome, events, prompts, projectDir, sessionId, bus };

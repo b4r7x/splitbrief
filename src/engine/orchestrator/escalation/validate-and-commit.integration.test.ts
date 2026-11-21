@@ -75,7 +75,6 @@ async function makeValidateCtx(opts: {
       ...(opts.signal !== undefined && { signal: opts.signal }),
     }),
     taskStartSnapshot: await getChangedFilesSnapshot(opts.projectDir),
-    dependsOnFiles: [],
   };
 }
 

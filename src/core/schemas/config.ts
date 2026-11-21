@@ -45,14 +45,16 @@ const GitWorkflowConfigSchema = GitWorkflowFieldsSchema.superRefine((git, ctx) =
   }
 }).transform((): z.infer<typeof GitWorkflowFieldsSchema> => ({}));
 
-export const ApprovalConfigSchema = z.strictObject({
-  /** Retired: loads with one notice and changes nothing. */
-  enabled: z.unknown().optional(),
-  /** Retired: loads with one notice and changes nothing. */
-  tiers: z.unknown().optional(),
-  feedRejectionsToPlanner: z.boolean().default(true),
-  allowedPaths: z.array(z.string().min(1)).optional(),
-});
+export const ApprovalConfigSchema = z
+  .strictObject({
+    /** Retired: loads with one notice and changes nothing. */
+    enabled: z.unknown().optional(),
+    /** Retired: loads with one notice and changes nothing. */
+    tiers: z.unknown().optional(),
+    feedRejectionsToPlanner: z.boolean().default(true),
+    allowedPaths: z.array(z.string().min(1)).optional(),
+  })
+  .transform(({ allowedPaths: _allowedPaths, ...approval }) => approval);
 
 export const CONFIG_VERSION = 3;
 

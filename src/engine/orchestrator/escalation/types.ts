@@ -65,7 +65,6 @@ export function boundedHandBack(text: string | undefined): string | undefined {
 
 export type EscalationContext = WorkflowContext & {
   taskStartSnapshot: ChangedFilesSnapshot;
-  dependsOnFiles: string[];
 };
 
 /** Machine outcome of the attempt that produced `lastError`, with the runner that made it. */

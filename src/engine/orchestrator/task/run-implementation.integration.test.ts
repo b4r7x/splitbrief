@@ -266,7 +266,6 @@ async function runIsolatedDirectScenario(approval: 'approved' | 'rejected'): Pro
     phase: implementation.state.phase,
     workspace,
     preApprovedFiles: implementation.preApplyApprovedFiles,
-    dependsOnFiles: [],
     onApproved: vi.fn(),
   });
 
@@ -332,7 +331,6 @@ describe('runImplementation configured custom contracts', () => {
             phase: result.state.phase,
             workspace: result.workspace,
             preApprovedFiles: result.preApplyApprovedFiles,
-            dependsOnFiles: [],
             onApproved: vi.fn(),
           });
           expect(gate).toMatchObject({ outcome: 'allow', approvedFiles: ['.env.local'] });

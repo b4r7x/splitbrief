@@ -136,7 +136,6 @@ describe('handleRetryAndEscalation — a blocked implementer', () => {
         currentState,
         initialBlocked: { status: 'blocked', question: 'How should I proceed?', filesNeeded: [] },
         taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-        dependsOnFiles: [],
         onConsult: () => {},
       });
 
@@ -197,7 +196,6 @@ describe('handleRetryAndEscalation — a blocked implementer', () => {
         filesNeeded: ['src/consumer.ts'],
       },
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -257,7 +255,6 @@ describe('handleRetryAndEscalation — a blocked implementer', () => {
       initialError: 'type error',
       currentState: makeValidatingState(),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -307,7 +304,6 @@ describe('handleRetryAndEscalation — a blocked implementer', () => {
       initialError: 'type error',
       currentState: makeValidatingStateWithPlan(),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 

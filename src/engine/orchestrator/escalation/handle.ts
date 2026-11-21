@@ -23,7 +23,6 @@ type HandleRetryOptions = {
   initialError: string;
   currentState: WorkflowState;
   taskStartSnapshot: ChangedFilesSnapshot;
-  dependsOnFiles: string[];
   /** How the first attempt ended, when it ended on a machine outcome. */
   initialFailure?: RetryAttemptFailure | undefined;
   /** The first attempt's blocked report, when it stopped asking for a decision. */
@@ -52,7 +51,6 @@ export async function handleRetryAndEscalation(opts: HandleRetryOptions): Promis
   const ctx: EscalationContext = {
     ...wctx,
     taskStartSnapshot,
-    dependsOnFiles: opts.dependsOnFiles,
   };
   const ladder: LadderState = {
     state: opts.currentState,

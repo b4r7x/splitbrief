@@ -853,6 +853,38 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-retired-allowed-paths',
+      title: 'Workflow · retired approval path list',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'retired-allowed-paths',
+        title: 'Startup notice names the key to remove',
+        kind: 'planning',
+        marker: 'approval.allowed_paths was retired',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'Request and config notice' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
+      id: 'workflow-at-rest-retired-allowed-paths',
+      title: 'Workflow · retired approval path list at rest',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'at-rest-retired-allowed-paths',
+        title: 'Config notice from the saved run',
+        kind: 'ready',
+        marker: 'approval.allowed_paths was retired',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'Replayed transcript' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-start-variant-not-applied',
       title: 'Workflow · start with a variant OpenCode does not send',
       surface: screenSurface('workflow'),

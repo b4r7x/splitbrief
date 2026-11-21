@@ -104,7 +104,6 @@ describe('retry ladder', () => {
       initialError: 'type error',
       currentState: transition(makeImplState([task]), { type: 'TASK_SENT' }),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 

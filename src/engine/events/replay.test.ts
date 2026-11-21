@@ -424,24 +424,24 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   },
   build_images_as_paths: { phase: 'implementing', taskId: 'T001', count: 1 },
   workspace_closed: { phase: 'implementing' },
-  approval_prompted: { phase: 'implementing', tier: 'confirm', actionClass: 'write_in_scope' },
+  approval_prompted: { phase: 'implementing', tier: 'confirm', actionClass: 'package_change' },
   approval_granted: {
     phase: 'implementing',
     tier: 'confirm',
-    actionClass: 'write_in_scope',
+    actionClass: 'package_change',
     scope: 'once',
   },
   approval_rejected: {
     phase: 'implementing',
     tier: 'confirm',
-    actionClass: 'write_in_scope',
-    reason: 'out of scope',
+    actionClass: 'package_change',
+    reason: 'denied manifest change',
   },
   approval_sticky_recorded: {
     phase: 'implementing',
     pattern: 'src/**',
     scope: 'session',
-    actionClass: 'write_in_scope',
+    actionClass: 'package_change',
   },
   approval_mode_changed: { mode: 'normal' },
   replay_started: { phase: 'idle', totalEvents: 2 },
@@ -859,6 +859,31 @@ describe('readRunEvents', () => {
         skippedOversized: 0,
       },
     });
+  });
+
+  it('reads a saved write_out_of_scope approval', async () => {
+    const append = createSessionLogAppender(ref());
+    append({
+      kind: 'event',
+      ts: new Date(TS).toISOString(),
+      type: 'approval_granted',
+      phase: 'implementing',
+      data: { tier: 'confirm', actionClass: 'write_out_of_scope', scope: 'once' },
+    });
+
+    const { events, diagnostics } = await readRunEvents(ref());
+
+    expect(events.slice(1, -1)).toEqual([
+      {
+        type: 'approval_granted',
+        phase: 'implementing',
+        ts: TS,
+        tier: 'confirm',
+        actionClass: 'write_out_of_scope',
+        scope: 'once',
+      },
+    ]);
+    expect(diagnostics.skipped).toBe(0);
   });
 
   it('reads the retired recovery vocabulary of an older run', async () => {

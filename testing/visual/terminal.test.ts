@@ -116,7 +116,7 @@ describe('terminal cell parsing', () => {
       `${ESC}[2J`,
       `${ESC}[3;4HWrite outside the brief's declared fil…  … 1 more line`,
       `${ESC}[4;4Hwrite src/features/workflow/components/approval-prompt`,
-      `${ESC}[5;4H/confirm-panel-long-name.tsx`,
+      `${ESC}[5;4H/confirm-panel-long-name.key`,
       `${ESC}[6;4H▌ y   Confirm`,
       `${ESC}[7;4H  r   Confirm with a reason`,
       `${ESC}[8;4H  x   Deny`,
@@ -130,8 +130,8 @@ describe('terminal cell parsing', () => {
       'write src/features/workflow/components/approval-prompt',
     );
     expect(requireCell(grid.cells[4], 3).grapheme).toBe('/');
-    expect(textFromRow(grid.cells[4]).trimEnd()).toBe('   /confirm-panel-long-name.tsx');
-    expect(serializeTxt(grid)).toContain('/confirm-panel-long-name.tsx');
+    expect(textFromRow(grid.cells[4]).trimEnd()).toBe('   /confirm-panel-long-name.key');
+    expect(serializeTxt(grid)).toContain('/confirm-panel-long-name.key');
   });
 });
 

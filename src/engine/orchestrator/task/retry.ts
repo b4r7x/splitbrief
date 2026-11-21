@@ -10,7 +10,6 @@ import { handleRetryAndEscalation } from '../escalation/handle.js';
 import { raisePendingRecovery } from '../state-ops/halts.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import { recordRoutedBrief } from './record-settlement.js';
-import { resolveDependsOnFiles } from './resolve-deps.js';
 import { buildRetryExhaustedRecoveryIssue } from '../recovery/builders/retry.js';
 import { haltOf } from '../../../core/recovery/halt.js';
 import { haltAttempts } from '../recovery/builders/details.js';
@@ -114,7 +113,6 @@ async function escalateAndRecord(
       initialError,
       currentState: state,
       taskStartSnapshot: opts.taskStartSnapshot,
-      dependsOnFiles: resolveDependsOnFiles(opts.state.tasks, task),
       ...(opts.initialFailure !== undefined && { initialFailure: opts.initialFailure }),
       ...(opts.initialBlocked !== undefined && { initialBlocked: opts.initialBlocked }),
       ...(opts.initialAnswer !== undefined && { initialAnswer: opts.initialAnswer }),

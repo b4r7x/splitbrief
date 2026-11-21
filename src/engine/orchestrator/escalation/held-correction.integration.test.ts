@@ -80,7 +80,6 @@ function makeHeldCtx(opts: {
       ...(opts.signal !== undefined && { signal: opts.signal }),
     }),
     taskStartSnapshot: { head: '', files: [], dirtyFileContents: {} },
-    dependsOnFiles: [],
   };
 }
 
@@ -364,7 +363,6 @@ describe('handleRetryAndEscalation — aborted implementer call', () => {
       initialError: ABORTED_OUTCOME_TEXT,
       currentState: state,
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -480,7 +478,6 @@ describe('handleRetryAndEscalation — cuts and timeouts in the consult loop', (
       currentState: makeValidatingState(),
       initialFailure: { outcome: 'no-progress-cut', runner: config.implementer },
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -515,7 +512,6 @@ describe('handleRetryAndEscalation — cuts and timeouts in the consult loop', (
       initialError: 'type error',
       currentState: makeValidatingState(),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -547,7 +543,6 @@ describe('handleRetryAndEscalation — cuts and timeouts in the consult loop', (
       currentState: makeValidatingState(),
       initialFailure: { outcome: 'no-progress-cut', runner: config.implementer },
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -579,7 +574,6 @@ describe('handleRetryAndEscalation — cuts and timeouts in the consult loop', (
       currentState: makeValidatingState(),
       initialFailure: { outcome: 'no-progress-cut', runner: config.implementer },
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 

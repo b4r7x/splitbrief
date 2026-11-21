@@ -1636,8 +1636,6 @@ describe('the plan card', () => {
     const asked: string[] = [];
     const gated = await gateChangedFiles({
       changedFiles: ['package.json'],
-      task,
-      dependsOnFiles: [],
       projectDir: run.projectDir,
       sessionId: run.sessionId,
       phase: 'implementing',
@@ -1649,7 +1647,6 @@ describe('the plan card', () => {
           return { decision: 'deny', reason: 'no' };
         },
       }).callbacks,
-      config,
     });
 
     expect(asked).toEqual(['write package.json']);

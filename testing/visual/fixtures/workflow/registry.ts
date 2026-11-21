@@ -1137,6 +1137,11 @@ const checkpointPredicates = [
       excludesAll('Examples:', 'reverted/')(ctx),
   ],
   [checkpointId('start-readiness-details'), includesAll('reverted/', 'Planning…')],
+  [
+    checkpointId('retired-allowed-paths'),
+    includesAll('approval.allowed_paths was retired', 'Remove approval.allowed_paths', 'Planning…'),
+  ],
+  [checkpointId('at-rest-retired-allowed-paths'), includesAll('Remove approval.allowed_paths')],
   [checkpointId('at-rest-follower'), includesAll('Viewing live')],
   [
     checkpointId('at-rest-follower-waiting'),

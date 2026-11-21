@@ -870,7 +870,6 @@ describe('createRunIsolation', () => {
         phase: 'implementing',
         workspace: ws,
         preApprovedFiles: [],
-        dependsOnFiles: [],
         onApproved: () => {},
       });
       expect(outcome.outcome).toBe('denied');
@@ -2402,7 +2401,6 @@ describe('the attempt revert row', () => {
           phase: 'implementing',
           workspace: attempt,
           preApprovedFiles: ['src/a.ts'],
-          dependsOnFiles: [],
           onApproved: () => {},
         });
 

@@ -41,7 +41,7 @@ sessions:       { scope: project }
 # escalation:   retired; loads with one notice and is ignored (§16)
 hooks:          { pre_task, post_task, ... }
 palette:        { customActions: [...] }
-approval:       { feedRejectionsToPlanner, allowedPaths }
+approval:       { feedRejectionsToPlanner }
 customCommands: { <id>: { label, contract, executable, argv, ... } }
 ```
 
@@ -916,7 +916,6 @@ Protected-path confirmation for file writes during the build. It is separate fro
 ```ts
 approval: {
   feedRejectionsToPlanner:    boolean;        // default true
-  allowedPaths?:              string[];
   enabled?:                   unknown;        // retired: one notice, ignored (§16)
   tiers?:                     unknown;        // retired: one notice, ignored (§16)
 }
@@ -927,26 +926,9 @@ approval: {
 | `enabled` | retired | absent | Loads with one notice and changes nothing: a write to a protected path asks whatever it says, and no other write asks. Delete it. |
 | `feedRejectionsToPlanner` | boolean | `true` | When the user rejects an op, send the rejection back to the planner so it can adapt. |
 
-### approval.allowedPaths
+### Retired path list
 
-Type: `string[]` (optional)
-Default: not set (no paths pre-approved)
-
-Glob patterns for paths that are always treated as in-scope for writes. Writes to matching files are classified as `write_in_scope` regardless of the current task's `inBounds`.
-
-```yaml
-approval:
-  allowedPaths:
-    - 'src/**'        # all files under src/
-    - 'tests/**'      # all files under tests/
-    - '*.md'          # all markdown files at any depth
-```
-
-This is a **union** with task-level `scope.inBounds` — either match is sufficient for in-scope classification. `allowedPaths` widens scope, never narrows it.
-
-Supported glob patterns: exact match (`src/config.ts`), recursive directory (`src/**`), single-level directory (`src/*`), extension wildcard (`*.ts`), and simple star (`src/utils/*`).
-
-Note: `allowedPaths` only affects the action *class* (`write_in_scope` vs `write_out_of_scope`). Neither class asks.
+Remove `approval.allowed_paths` or `approval.allowedPaths` from your config. A valid list in either spelling loads with one notice and is ignored.
 
 **The rule is fixed.** A write to a protected path — `destructive` (`.git`, `.splitbrief`), `sensitive_change` (CI configuration, env and key files) or `package_change` (manifests and lockfiles) — asks, and no other write does. `approval.enabled` is a retired key that loads with one notice and is ignored. `--yolo` is a removed flag. A confirmation holds for the same path for the rest of the run. When you approve the card, the run confirms the protected writes it lists. Headless approval requires `--allow-protected-writes` to issue those confirmations. There are no sticky grants and no tier overrides: `approval.tiers` is a retired key that loads with one notice and is ignored. There is no tier for validation, shell commands, or network access; SPLITBRIEF does not sandbox those. See [APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#protected-path-confirmation).
 
@@ -1195,6 +1177,7 @@ The one-planning-session release retired the workflow modes, the extra gates and
 | `workflow.brief_review` (`briefReview`, any value, including `rich`) | `workflow.brief_review was retired and is ignored: you review the briefs on the plan card. Delete workflow.brief_review.` | Delete the key. |
 | `workflow.speckit` (the whole block) | `workflow.speckit was retired and is ignored: every run plans in one session. Delete workflow.speckit.` | Delete the block. |
 | `approval.tiers` (the whole block, any key) | `approval.tiers was retired and is ignored: a write to a protected path always asks, and no other write does. Delete approval.tiers.` | Delete the block. |
+| `approval.allowed_paths` (`allowedPaths`) | `approval.allowed_paths was retired and is ignored. Remove approval.allowed_paths or approval.allowedPaths from your config.` | Delete the key. |
 | `approval.enabled` (any value) | `approval.enabled was retired and is ignored: a write to a protected path always asks, and no other write does. Delete approval.enabled.` | Delete the key. |
 | `workflow.drift_chain_threshold` (`driftChainThreshold`) | `workflow.drift_chain_threshold was retired and is ignored: SPLITBRIEF no longer scores drift chains; the reviewer reads the files a brief touched but did not suggest. Delete workflow.drift_chain_threshold.` | Delete the key. |
 | `workflow.max_retries` (`maxRetries`) | `workflow.max_retries was retired and is ignored: the planner decides every retry. Delete workflow.max_retries.` | Delete the key. The planner's consult follows every failed attempt. |

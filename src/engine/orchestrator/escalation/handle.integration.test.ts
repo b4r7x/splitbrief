@@ -172,7 +172,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: makeValidatingState(),
       taskStartSnapshot: await captureWorkspaceSnapshot(ref.projectDir, ref),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -238,7 +237,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'check K1 failed',
       currentState,
       taskStartSnapshot: await captureWorkspaceSnapshot(ref.projectDir, ref),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -286,7 +284,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: makeValidatingState(),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -322,7 +319,6 @@ describe('handleRetryAndEscalation', () => {
       currentState: makeValidatingState(),
       initialFailure: { outcome: 'timeout', runner: config.implementer },
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -357,7 +353,6 @@ describe('handleRetryAndEscalation', () => {
       currentState: state,
       initialAnswer: 'Use the existing helper.',
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -393,7 +388,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: makeValidatingState(),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -458,7 +452,6 @@ describe('handleRetryAndEscalation', () => {
         currentState,
         ...(kind !== 'consult' && { initialAnswer: 'Use the existing helper.' }),
         taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-        dependsOnFiles: [],
         onConsult: () => {},
       });
 
@@ -497,7 +490,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: makeValidatingState(),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -549,7 +541,6 @@ describe('handleRetryAndEscalation', () => {
         taskId: makeTask().id,
       }),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -583,7 +574,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'still broken',
       currentState: resumed,
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -622,7 +612,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: state,
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -667,7 +656,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: state,
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -727,7 +715,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: makeValidatingState(),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -777,7 +764,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: makeValidatingState(),
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -844,7 +830,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: state,
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -909,7 +894,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: state,
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -963,7 +947,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: state,
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -1040,7 +1023,6 @@ describe('handleRetryAndEscalation', () => {
       initialError: 'type error',
       currentState: state,
       taskStartSnapshot: await captureWorkspaceSnapshot(projectDir, { projectDir, sessionId }),
-      dependsOnFiles: [],
       onConsult: () => {},
     });
 
@@ -1114,7 +1096,6 @@ describe('handleRetryAndEscalation /steer on a consult-guided attempt', () => {
         initialError: 'type error',
         currentState,
         taskStartSnapshot: await captureWorkspaceSnapshot(ref.projectDir, ref),
-        dependsOnFiles: [],
         onConsult: () => {},
       });
 
@@ -1245,7 +1226,6 @@ describe('handleRetryAndEscalation step order', () => {
         log.push(`consult asked after ${question.unfinishedCalls} unfinished calls`);
       },
       taskStartSnapshot: await captureWorkspaceSnapshot(ref.projectDir, ref),
-      dependsOnFiles: [],
     });
 
     const saved = loadState(ref);

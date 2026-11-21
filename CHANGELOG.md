@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Older configs with `approval.allowed_paths` or `approval.allowedPaths` load with a notice to remove the key. Protected writes still require confirmation.
 - Headless runs use the planner's default answers during planning. JSON output shows each question and its chosen answer.
 - Setup and the tool picker show "Needs sign-in" when a tool needs you to sign in.
 - Review packets list BUILD routes in settlement order, including briefs a validation hook skips after BUILD runs, and explain routing refusals.

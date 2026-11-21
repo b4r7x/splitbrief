@@ -172,7 +172,6 @@ describe('runRetryStep', () => {
     const ctx = {
       ...makeWctx({ ...ref, config: makeNoValidationConfig() }),
       taskStartSnapshot: await getChangedFilesSnapshot(ref.projectDir),
-      dependsOnFiles: [],
     };
     const invokeRetry = vi.fn(async () => ({ success: true, output: 'fixed' }));
 
@@ -226,7 +225,6 @@ describe('runRetryStep', () => {
         bus,
       }),
       taskStartSnapshot: await getChangedFilesSnapshot(ref.projectDir),
-      dependsOnFiles: [],
     };
 
     const outcome = await runRetryStep({
@@ -283,7 +281,6 @@ describe('runRetryStep', () => {
         }),
       }),
       taskStartSnapshot: await getChangedFilesSnapshot(ref.projectDir),
-      dependsOnFiles: [],
     };
 
     const outcome = await runRetryStep({
@@ -326,7 +323,6 @@ describe('runRetryStep', () => {
       const ctx = {
         ...makeWctx({ ...ref, implementer: makeImplementer() }),
         taskStartSnapshot: await getChangedFilesSnapshot(ref.projectDir),
-        dependsOnFiles: [],
       };
       retryAttemptWrite.fails = fails;
 
@@ -382,7 +378,6 @@ describe('runRetryStep', () => {
         }),
       }),
       taskStartSnapshot: await getChangedFilesSnapshot(ref.projectDir),
-      dependsOnFiles: [],
     };
     const writes = vi.spyOn(fileSystem, 'renameSync');
     syncBuiltinESMExports();
@@ -450,7 +445,6 @@ describe('runRetryStep', () => {
         bus,
       }),
       taskStartSnapshot: await getChangedFilesSnapshot(ref.projectDir),
-      dependsOnFiles: [],
     };
 
     const outcome = await runRetryStep({
@@ -509,7 +503,6 @@ describe('runRetryStep', () => {
       const ctx = {
         ...makeWctx({ projectDir, sessionId, config, isolation }),
         taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
-        dependsOnFiles: [],
       };
       try {
         const outcome = await runRetryStep({
@@ -607,7 +600,7 @@ describe('runRetryStep', () => {
       });
       first.workspace?.cleanup();
       await runRetryStep({
-        ctx: { ...wctx, taskStartSnapshot, dependsOnFiles: [] },
+        ctx: { ...wctx, taskStartSnapshot },
         task,
         state: first.state,
         lastError: 'failed first attempt',
@@ -664,7 +657,6 @@ describe('runRetryStep', () => {
         validator: createValidator(),
         isolation: makeCopyingIsolation({ projectDir, sessionId }),
         taskStartSnapshot,
-        dependsOnFiles: [],
         signal: controller.signal,
       },
       task,
@@ -736,7 +728,6 @@ describe('runRetryStep', () => {
         validator: createValidator(),
         isolation: makeCopyingIsolation({ projectDir, sessionId }),
         taskStartSnapshot,
-        dependsOnFiles: [],
       },
       task,
       state,
@@ -798,7 +789,6 @@ describe('runRetryStep', () => {
         validator: createValidator(),
         isolation: makeCopyingIsolation({ projectDir, sessionId }),
         taskStartSnapshot,
-        dependsOnFiles: [],
       },
       task,
       state,
@@ -892,7 +882,6 @@ describe('runRetryStep', () => {
           validator: createValidator(),
           isolation,
           taskStartSnapshot,
-          dependsOnFiles: [],
         },
         task,
         state,
@@ -974,7 +963,6 @@ describe('runRetryStep', () => {
           validator: createValidator(),
           isolation,
           taskStartSnapshot,
-          dependsOnFiles: [],
         },
         task,
         state,
@@ -1013,7 +1001,6 @@ describe('runRetryStep — a failed attempt keeps its story', () => {
       ctx: {
         ...makeWctx({ projectDir, sessionId, config: makeNoValidationConfig() }),
         taskStartSnapshot: await getChangedFilesSnapshot(projectDir),
-        dependsOnFiles: [],
       },
       task,
       state: makeImplState([task]),
@@ -1106,7 +1093,6 @@ describe('runRetryStep — gate denial', () => {
         validator: { formatChangedFiles },
         isolation,
         taskStartSnapshot,
-        dependsOnFiles: [],
       },
       task,
       state,
@@ -1199,7 +1185,6 @@ describe('runRetryStep — what a retry hears about the earlier attempts', () =>
           implementer,
         }),
         taskStartSnapshot,
-        dependsOnFiles: [],
       };
       await runRetryStep({
         ctx,

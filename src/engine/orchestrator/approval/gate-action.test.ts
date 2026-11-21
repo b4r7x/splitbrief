@@ -3,7 +3,6 @@ import { gateAction } from './gate-action.js';
 import type { GateActionInput } from './types.js';
 import type { OrchestratorCallbacks } from '../types.js';
 import type { EngineEvent } from '../../events/types.js';
-import { makeConfig, makeApprovalConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
@@ -31,8 +30,6 @@ function makeInput({ onTieredApproval, ...overrides }: InputOverrides = {}): Gat
   return {
     actionDescription: 'modify src/foo.ts',
     targetPath: 'src/foo.ts',
-    task,
-    dependsOnFiles: [],
     projectDir: trackTempDir('splitbrief-test'),
     sessionId: 'sess-001',
     phase: 'implementing',
@@ -43,7 +40,6 @@ function makeInput({ onTieredApproval, ...overrides }: InputOverrides = {}): Gat
       onComplete: () => {},
       ...(onTieredApproval && { onTieredApproval }),
     },
-    config: makeConfig(),
     ...overrides,
   };
 }
@@ -65,6 +61,25 @@ describe('gateAction', () => {
     else delete (process.stdout as { isTTY?: boolean }).isTTY;
   });
 
+  it('ordinary writes require no task scope inputs', async () => {
+    const { bus, events } = makeBusRecorder();
+    const input = {
+      actionDescription: 'write src/unlisted.ts',
+      targetPath: 'src/unlisted.ts',
+      projectDir: trackTempDir('ordinary-write'),
+      sessionId: 'sess-001',
+      phase: 'implementing' as const,
+      bus,
+      callbacks: {
+        onApprovalNeeded: async () => ({ approved: true }) as const,
+        onComplete: () => {},
+      },
+    };
+
+    await expect(gateAction(input)).resolves.toEqual({ allow: true });
+    expect(events).toEqual([]);
+  });
+
   it('an unplanned ordinary write is auto by default', async () => {
     const { bus, events } = makeBusRecorder();
     const result = await gateAction(
@@ -76,26 +91,6 @@ describe('gateAction', () => {
     );
     expect(result.allow).toBe(true);
     expect(events.filter((e) => e.type === 'approval_prompted')).toHaveLength(0);
-  });
-
-  it('a protected write asks whatever a retired approval.enabled says', async () => {
-    const { bus, events } = makeBusRecorder();
-    let asked = 0;
-    const result = await gateAction(
-      makeInput({
-        bus,
-        config: makeConfig({ approval: { enabled: false, feedRejectionsToPlanner: true } }),
-        actionDescription: 'write .env.local',
-        targetPath: '.env.local',
-        onTieredApproval: async () => {
-          asked += 1;
-          return CONFIRMED();
-        },
-      }),
-    );
-    expect(asked).toBe(1);
-    expect(result.allow).toBe(true);
-    expect(events.find((e) => e.type === 'approval_prompted')?.tier).toBe('confirm');
   });
 
   it('a confirmation the run already granted holds for the same path and operation', async () => {
@@ -122,7 +117,6 @@ describe('gateAction', () => {
     const same = await gateAction(
       makeInput({
         projectDir,
-        task,
         actionDescription: 'write package.json',
         targetPath: 'package.json',
         onTieredApproval: ask,
@@ -135,7 +129,6 @@ describe('gateAction', () => {
     const other = await gateAction(
       makeInput({
         projectDir,
-        task,
         actionDescription: 'write pnpm-lock.yaml',
         targetPath: 'pnpm-lock.yaml',
         onTieredApproval: ask,
@@ -145,21 +138,10 @@ describe('gateAction', () => {
     expect(asked).toBe(1);
   });
 
-  it('auto tier → allow, no events emitted', async () => {
-    const { bus, events } = makeBusRecorder();
-    const config = makeConfig();
-    const input = makeInput({ bus, config, actionDescription: 'read src/foo.ts' });
-    const result = await gateAction(input);
-    expect(result.allow).toBe(true);
-    expect(events.filter((e) => e.type === 'approval_prompted')).toHaveLength(0);
-  });
-
   it('confirm tier, no callback → deny APPROVAL_REQUIRED', async () => {
     const { bus } = makeBusRecorder();
-    const config = makeApprovalConfig();
     const input = makeInput({
       bus,
-      config,
       actionDescription: 'write package.json',
       targetPath: 'package.json',
     });
@@ -170,10 +152,8 @@ describe('gateAction', () => {
 
   it('confirm tier, wrong phrase → deny invalid_confirm_phrase', async () => {
     const { bus, events } = makeBusRecorder();
-    const config = makeApprovalConfig();
     const input = makeInput({
       bus,
-      config,
       actionDescription: 'write package.json',
       targetPath: 'package.json',
       onTieredApproval: async () => ({
@@ -190,10 +170,8 @@ describe('gateAction', () => {
 
   it('confirm tier, callback deny → deny, approval_rejected emitted', async () => {
     const { bus, events } = makeBusRecorder();
-    const config = makeApprovalConfig();
     const input = makeInput({
       bus,
-      config,
       actionDescription: 'write package.json',
       targetPath: 'package.json',
       onTieredApproval: async () => ({ decision: 'deny', reason: 'not allowed' }),
@@ -206,10 +184,8 @@ describe('gateAction', () => {
 
   it('confirm tier, valid confirm → approval_granted event records confirmReason', async () => {
     const { bus, events } = makeBusRecorder();
-    const config = makeApprovalConfig();
     const input = makeInput({
       bus,
-      config,
       actionDescription: 'write package.json',
       targetPath: 'package.json',
       onTieredApproval: async () => ({

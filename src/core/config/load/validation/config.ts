@@ -175,6 +175,11 @@ const RETIRED_CONFIG_VALUES: readonly {
       'workflow.speckit was retired and is ignored: every run plans in one session. Delete workflow.speckit.',
   },
   {
+    path: ['approval', 'allowedPaths'],
+    notice:
+      'approval.allowed_paths was retired and is ignored. Remove approval.allowed_paths or approval.allowedPaths from your config.',
+  },
+  {
     path: ['approval', 'tiers'],
     notice:
       'approval.tiers was retired and is ignored: a write to a protected path always asks, and no other write does. Delete approval.tiers.',

@@ -1,6 +1,5 @@
 import { gateChangedFiles } from '../../approval/gate-files.js';
 import { persistApprovalEvidence } from '../../evidence/decisions.js';
-import { resolveDependsOnFiles } from '../resolve-deps.js';
 import type { ImplementerLoopInput, ImplementerLoopState } from '../types.js';
 
 export async function approveWrite(
@@ -9,18 +8,15 @@ export async function approveWrite(
   file: string,
 ): Promise<{ allow: boolean; reason?: string | undefined }> {
   const { wctx, task } = input;
-  const { projectDir, sessionId, callbacks, config } = wctx;
+  const { projectDir, sessionId, callbacks } = wctx;
   const decision = await gateChangedFiles({
     changedFiles: [file],
-    task,
-    dependsOnFiles: resolveDependsOnFiles(shared.state.tasks, task),
     projectDir,
     sessionId,
     phase: shared.state.phase,
     taskId: task.id,
     bus: wctx.bus,
     callbacks,
-    config,
   });
   if (decision.cancelled) return { allow: false, reason: decision.reason };
   if (!decision.allow) {

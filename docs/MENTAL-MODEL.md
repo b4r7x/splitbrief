@@ -155,7 +155,7 @@ The planner never writes the implementation itself. It answers again after every
 The workflow pauses at two kinds of point for human review:
 
 - **Plan card** — After the plan passes its checks, before any code is written. Approve, request changes (the planner revises the plan), edit `plan.json` (re-checked before it is applied), or end the run. Approving confirms the protected writes the plan lists. `workflow.approve: none` skips the card.
-- **Protected-path confirmation** — During implementation, each written path is classified as `read`, `write_in_scope`, `write_out_of_scope`, `destructive`, `sensitive_change`, or `package_change`. A write to a protected path (`destructive`, `sensitive_change`, `package_change`) asks once per path per run; no other write asks.
+- **Protected-path confirmation** — During implementation, SPLITBRIEF asks for confirmation once per protected path per run. Protected paths include Git and SPLITBRIEF control files, CI configuration, files that may contain secrets, package manifests, and lockfiles.
 
 ---
 

@@ -18,7 +18,6 @@ import { publishError } from '../../publish/notice.js';
 import { persistApprovalEvidence, persistRejectionEvidence } from '../../evidence/decisions.js';
 import { buildApprovalDeniedRecoveryIssue } from '../../recovery/builders/approval.js';
 import { parkStoppedRun, raisePendingRecovery } from '../../state-ops/halts.js';
-import { resolveDependsOnFiles } from '../resolve-deps.js';
 
 export type GateDenial = {
   decision: GateChangedFilesDenial;
@@ -65,10 +64,9 @@ export async function gateAttemptChanges(opts: {
   phase: Phase;
   workspace: AttemptWorkspace;
   preApprovedFiles: string[];
-  dependsOnFiles: string[];
   onApproved: (decision: GateChangedFilesDecision) => void;
 }): Promise<GateAttemptOutcome> {
-  const { wctx, task, phase, workspace, dependsOnFiles, onApproved } = opts;
+  const { wctx, task, phase, workspace, onApproved } = opts;
   const changedFiles = await workspace.changedFiles();
   const preApproved = new Set(opts.preApprovedFiles);
   const filesNeedingApproval = changedFiles.filter((file) => !preApproved.has(file));
@@ -76,15 +74,12 @@ export async function gateAttemptChanges(opts: {
   if (filesNeedingApproval.length > 0) {
     decision = await gateChangedFiles({
       changedFiles: filesNeedingApproval,
-      task,
-      dependsOnFiles,
       projectDir: wctx.projectDir,
       sessionId: wctx.sessionId,
       phase,
       taskId: task.id,
       bus: wctx.bus,
       callbacks: wctx.callbacks,
-      config: wctx.config,
       signal: wctx.signal,
     });
   }
@@ -135,7 +130,6 @@ export async function gateTaskAttempt(opts: {
     phase: state.phase,
     workspace: opts.workspace,
     preApprovedFiles: opts.preApprovedFiles,
-    dependsOnFiles: resolveDependsOnFiles(state.tasks, task),
     onApproved: (decision) => persistApprovalEvidence({ wctx, state, decision, taskId: task.id }),
   });
   if (gate.outcome === 'aborted') return state;

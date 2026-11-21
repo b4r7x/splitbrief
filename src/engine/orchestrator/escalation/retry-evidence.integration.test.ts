@@ -63,7 +63,6 @@ async function makeRetryEvidenceCtx(
     validator: createValidator(),
     isolation: makeCopyingIsolation({ projectDir: projectDir, sessionId }),
     taskStartSnapshot: snapshot ?? (await getChangedFilesSnapshot(projectDir)),
-    dependsOnFiles: [] as string[],
   };
   return { ctx, projectDir, sessionId };
 }
@@ -72,15 +71,15 @@ describe('persistRetryApprovalEvidence', () => {
   it('writes approval evidence to ledger', async () => {
     const { ctx, projectDir, sessionId } = await makeRetryEvidenceCtx();
     const state = makeImplState([]);
-    const task = makeTask({ id: 'T001', suggestedFiles: ['src/test.ts'] });
+    const task = makeTask({ id: 'T001', suggestedFiles: ['package.json'] });
     const decision = {
       allow: true,
-      changedFiles: ['src/test.ts'],
+      changedFiles: ['package.json'],
       confirmApprovals: [
         {
           tier: 'confirm' as const,
-          actionClass: 'write_in_scope' as const,
-          actionDescription: 'edit file',
+          actionClass: 'package_change' as const,
+          actionDescription: 'write package.json',
           reason: 'approved',
         },
       ],
@@ -92,7 +91,7 @@ describe('persistRetryApprovalEvidence', () => {
     expect(ledger?.approvals?.length).toBe(1);
     expect(ledger?.approvals?.[0]).toMatchObject({
       taskId: 'T001',
-      actionClass: 'write_in_scope',
+      actionClass: 'package_change',
     });
   });
 
@@ -116,13 +115,13 @@ describe('persistRetryRejectionEvidence', () => {
   it('writes rejection evidence to ledger', async () => {
     const { ctx, projectDir, sessionId } = await makeRetryEvidenceCtx();
     const state = makeImplState([]);
-    const task = makeTask({ id: 'T002', suggestedFiles: ['src/test.ts'] });
+    const task = makeTask({ id: 'T002', suggestedFiles: ['package.json'] });
     const decision = {
       allow: false,
-      changedFiles: ['src/test.ts'],
+      changedFiles: ['package.json'],
       tier: 'confirm' as const,
-      actionClass: 'write_in_scope' as const,
-      actionDescription: 'edit file',
+      actionClass: 'package_change' as const,
+      actionDescription: 'write package.json',
       reason: 'denied',
     };
 
@@ -132,7 +131,7 @@ describe('persistRetryRejectionEvidence', () => {
     expect(ledger?.rejections?.length).toBe(1);
     expect(ledger?.rejections?.[0]).toMatchObject({
       taskId: 'T002',
-      actionClass: 'write_in_scope',
+      actionClass: 'package_change',
     });
   });
 

@@ -197,7 +197,6 @@ async function makeRetryCtx(
     validator: createValidator(),
     isolation: makeCopyingIsolation({ projectDir: input.projectDir, sessionId: input.sessionId }),
     taskStartSnapshot: await getChangedFilesSnapshot(input.projectDir),
-    dependsOnFiles: [],
   };
 }
 

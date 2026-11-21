@@ -396,7 +396,6 @@ describe('gateAttemptChanges', () => {
       phase: 'implementing',
       workspace,
       preApprovedFiles: [],
-      dependsOnFiles: [],
       onApproved: vi.fn(),
     });
 
@@ -462,7 +461,6 @@ describe('gateAttemptChanges', () => {
           discard: () => Promise.reject(failure),
         },
         preApprovedFiles: [],
-        dependsOnFiles: [],
         onApproved: vi.fn(),
       }),
     ).rejects.toBe(failure);
@@ -502,7 +500,6 @@ describe('gateAttemptChanges', () => {
       phase: 'implementing',
       workspace,
       preApprovedFiles: [],
-      dependsOnFiles: [],
       onApproved,
     });
 
