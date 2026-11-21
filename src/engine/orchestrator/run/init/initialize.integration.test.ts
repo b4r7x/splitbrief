@@ -53,6 +53,7 @@ import {
   writeSeatIdentities,
 } from '../../../../core/state/seats/record.js';
 import type { SummaryBase } from '../../summary/build.js';
+import { skillsForSeat } from '../skills-context.js';
 import { initializeWorkflow } from './initialize.js';
 import { createPlannerSeat } from './seats.js';
 import { runTaskLoop } from '../../task/loop.js';
@@ -68,6 +69,16 @@ import { configWithSwitchedSeat } from '../../recovery/seat/switch/config.js';
 import { switchSeatAndPrepareResume } from '../../recovery/seat/switch/resume.js';
 import { createRecoveryBus } from '../../recovery/bus.js';
 import { buildConfigChecks } from '../../../../core/readiness/checks/config.js';
+import { taskPrompt, retryPrompt } from '../../../implementers/pipeline/prompt.js';
+import { discoverSkills } from '../../../skills/discover.js';
+import { planTurnText } from '../../planning/turn-text.js';
+import { plannerCallbacksContextOf } from '../planner-callbacks-context.js';
+import { runFinalReviewPhase } from '../../review/phase.js';
+import {
+  passingReviewVerdict,
+  planFromTasks,
+  typedCallPlanAndReview,
+} from '#testing/helpers/typed-planner.js';
 import { buildRepoChecks } from '../../../../core/readiness/checks/repo.js';
 import { buildRunnerChecks } from '../../../../core/readiness/checks/runner/build.js';
 import type { ReadinessReport } from '../../../../core/readiness/types.js';
@@ -729,7 +740,8 @@ describe('initializeWorkflow', () => {
 
       expect(init.ok).toBe(true);
       if (!init.ok) return;
-      const skills = init.wctx.context.skillsContext;
+      const { context, config, workspaceDir } = init.wctx;
+      const skills = skillsForSeat(context, config.implementer, workspaceDir);
       expect(skills).toContain('### AuthSkill');
       expect(skills).toContain(
         'Base directory: .claude/skills/auth-skill (relative to the project root)',
@@ -2498,3 +2510,153 @@ describe('initializeWorkflow — a file halt saved before the run workspace', ()
     },
   );
 });
+
+const ROOT_MARKER = 'SEAT-ROOT-8E36';
+const REFERENCE_MARKER = 'SEAT-REFERENCE-5F7B';
+const NATIVE_SEAT = { kind: 'cli', tool: 'command-code' } as const;
+const OUTPUT_SEAT = { kind: 'shell', command: 'node' } as const;
+const DIRECT_SEAT = { kind: 'agent', command: 'node', model: 'fixture' } as const;
+it.each(['PLAN', 'initial BUILD', 'retry'] as const)(
+  'chooses skill delivery for the actual %s recipient',
+  async (recipient) => {
+    await withTempDir('initialize-mixed-root-skill', async (tempDir) => {
+      const projectDir = realpathSync(tempDir);
+      const sessionId = 'mixed-skills';
+      const feature = 'Add a greeting';
+      const ordinary = join('.claude', 'skills', 'house-style');
+      createTestGitRepo(projectDir, {
+        'AGENTS.md': `Project rule ${ROOT_MARKER}\n`,
+        [join(ordinary, 'SKILL.md')]: '---\nname: House style\n---\nCheck the reference.',
+        [join(ordinary, 'references', 'style.md')]: REFERENCE_MARKER,
+      });
+      const selectedSkills = await discoverSkills(projectDir);
+      const nativePlan = recipient === 'PLAN';
+      const { init } = await initializeTestWorkflow({
+        projectDir,
+        sessionId,
+        feature,
+        newWorkflow: true,
+        selectedSkills,
+        configOverrides: {
+          planner: nativePlan ? NATIVE_SEAT : OUTPUT_SEAT,
+          implementer: nativePlan ? DIRECT_SEAT : NATIVE_SEAT,
+        },
+      });
+      if (!init.ok) throw new Error('expected mixed crew initialization');
+      const { wctx } = init;
+      const plan = await planTurnText({
+        wctx: plannerCallbacksContextOf(wctx),
+        planner: wctx.planner,
+        feature,
+        language: undefined,
+        onWarn: () => {},
+      });
+      const planText = await plan((prompt) => prompt);
+      const options = {
+        task: makeTask(),
+        projectDir: wctx.workspaceDir,
+        config: wctx.config,
+        context: wctx.context,
+        onOutput: () => {},
+      };
+      const build =
+        recipient === 'retry'
+          ? retryPrompt(
+              { ...options, error: 'check failed', attempt: 1, kind: 'consult' },
+              'direct',
+              'direct',
+            )
+          : taskPrompt(options, 'direct', 'direct');
+
+      expect.soft(planText.includes(ROOT_MARKER), 'PLAN transported body').toBe(!nativePlan);
+      expect.soft(build.includes(ROOT_MARKER), 'BUILD transported body').toBe(nativePlan);
+      expect(planText).toContain(REFERENCE_MARKER);
+      expect(build).toContain(REFERENCE_MARKER);
+      if (recipient === 'PLAN') {
+        const shell = taskPrompt(
+          {
+            ...options,
+            config: { ...wctx.config, implementer: { ...OUTPUT_SEAT, model: 'fixture' } },
+          },
+          'extracted-code',
+          'legacy-code-v1',
+        );
+        expect(shell).toContain(ROOT_MARKER);
+        expect(shell).toContain(REFERENCE_MARKER);
+      }
+      expect(readFileSync(join(wctx.workspaceDir, 'AGENTS.md'), 'utf8')).toContain(ROOT_MARKER);
+      expect(loadState({ projectDir, sessionId })?.selectedSkills).toEqual([
+        'house-style',
+        'agents-root',
+      ]);
+    });
+  },
+);
+
+it.each(['inherited REVIEW', 'separate REVIEW'] as const)(
+  'chooses skill delivery for the actual %s recipient',
+  async (recipient) => {
+    await withTempDir('initialize-mixed-root-review', async (tempDir) => {
+      const projectDir = realpathSync(tempDir);
+      const sessionId = 'mixed-review';
+      const feature = 'Review the greeting';
+      const ordinary = join('.claude', 'skills', 'house-style');
+      createTestGitRepo(projectDir, {
+        'AGENTS.md': `Project rule ${ROOT_MARKER}\n`,
+        [join(ordinary, 'SKILL.md')]: '---\nname: House style\n---\nCheck the reference.',
+        [join(ordinary, 'references', 'style.md')]: REFERENCE_MARKER,
+      });
+      const tasks = [makeTask({ status: 'done' })];
+      const savedState = makeImplState(tasks, {
+        feature,
+        phase: 'final-review',
+        selectedSkills: ['agents-root', 'house-style'],
+        changedFilesBaseline: { head: null, fingerprints: {}, runStartChangedFiles: [] },
+      });
+      const ref = { projectDir, sessionId };
+      writeEvidenceLedger(
+        ref,
+        createEvidenceLedger({
+          sessionId,
+          feature,
+          tasks,
+          briefHash: hashTaskBrief(tasks),
+        }),
+      );
+      const prompts: string[] = [];
+      const reviewer = makePlanner({
+        typedCall: typedCallPlanAndReview(
+          () => planFromTasks([]),
+          (prompt) => {
+            prompts.push(prompt);
+            return passingReviewVerdict(prompt);
+          },
+        ),
+      });
+      const { init } = await initializeTestWorkflow({
+        projectDir,
+        sessionId,
+        feature,
+        savedState,
+        configOverrides: {
+          planner: recipient === 'inherited REVIEW' ? NATIVE_SEAT : OUTPUT_SEAT,
+          ...(recipient === 'separate REVIEW' && { reviewer: NATIVE_SEAT }),
+          implementer: DIRECT_SEAT,
+        },
+      });
+      if (!init.ok) throw new Error('expected mixed crew initialization');
+      const { wctx } = init;
+      const review = await runFinalReviewPhase({
+        ...wctx,
+        ...wctx.context,
+        state: init.state,
+        reviewer,
+        modelCache: wctx.modelCache,
+      });
+      expect(prompts, JSON.stringify(review.state.lastFailure)).toHaveLength(1);
+      expect(prompts[0]).toContain(REFERENCE_MARKER);
+      expect(prompts[0]).not.toContain(ROOT_MARKER);
+      expect(prompts[0]).toContain('Apply the root instructions in `AGENTS.md`');
+    });
+  },
+);

@@ -1,15 +1,36 @@
 import { realpath } from 'node:fs/promises';
-import { relative, sep } from 'node:path';
+import { relative, resolve, sep } from 'node:path';
+import type { RunnerConfig } from '../../../core/config/accessors/runner-config.js';
+import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import type { Phase } from '../../../core/schemas/enums.js';
-import type { SkillMeta } from '../../../core/skills/types.js';
 import { matchSkillsById } from '../../../core/skills/match-by-id.js';
-import type { ProjectContext } from '../../../core/state/types.js';
+import type { SkillMeta } from '../../../core/skills/types.js';
+import type { ProjectContext, SeatSkillContext } from '../../../core/state/types.js';
+import { readProjectFileBytesConfined } from '../../../lib/fs/read.js';
 import { checkIgnoredPaths } from '../../../lib/git/files.js';
 import { countNoun, pluralize } from '../../../utils/pluralize.js';
 import type { EventBus } from '../../events/types.js';
 import { discoverSkills, realpathOrNull } from '../../skills/discover.js';
-import { buildSkillsSection, skillRoot } from '../../skills/content.js';
+import { buildSkillsSection, loadSkillContent, skillRoot } from '../../skills/content.js';
 import { publishWarning } from '../publish/notice.js';
+
+const ROOT_INSTRUCTIONS = 'AGENTS.md';
+const WORKSPACE_ROOT_TOOLS = new Set<CliToolId>([
+  'claude-code',
+  'codex',
+  'opencode',
+  'cursor',
+  'command-code',
+  'antigravity',
+]);
+
+export function skillsForSeat(
+  context: SeatSkillContext,
+  runner: RunnerConfig,
+  workspaceDir: string,
+): string | undefined {
+  return context.skillDelivery?.(runner, workspaceDir) ?? context.skillsContext;
+}
 
 async function resolveSkills(
   selected: SkillMeta[] | undefined,
@@ -56,20 +77,14 @@ async function seatReach(skills: SkillMeta[], projectDir: string): Promise<Skill
   });
 }
 
-/**
- * The run's skills block, built once for every seat: the skills this process was handed,
- * or the ids the run saved when it started, so a continued run carries what it began with.
- * A project skill is read from the seat's own copy of the project; a global one lives
- * outside it, so its root is named for the implementer's isolation boundary. The ids of
- * the skills the block carries go to the run's record.
- */
+/** Loads the selected skill files once for this start or continue. */
 export async function buildSkillsContext(opts: {
   projectDir: string;
   bus: EventBus;
   phase: Phase;
   selected: SkillMeta[] | undefined;
   persisted: readonly string[] | undefined;
-}): Promise<Pick<ProjectContext, 'skillsContext' | 'skillRoots'> & { skillIds?: string[] }> {
+}): Promise<Pick<ProjectContext, 'skillDelivery' | 'skillRoots'> & { skillIds?: string[] }> {
   const resolved = await resolveSkills(opts.selected, opts.persisted, opts.projectDir);
   if (resolved.unresolved.length > 0) {
     publishWarning({
@@ -81,7 +96,10 @@ export async function buildSkillsContext(opts: {
   }
   if (resolved.skills.length === 0) return {};
   const skills = await seatReach(resolved.skills, opts.projectDir);
-  const { section, omitted, unread } = await buildSkillsSection(skills);
+  const { sections, omitted, unread } = await loadSkillContent(
+    skills,
+    resolve(opts.projectDir, ROOT_INSTRUCTIONS),
+  );
   if (unread.length > 0) {
     publishWarning({
       bus: opts.bus,
@@ -98,11 +116,19 @@ export async function buildSkillsContext(opts: {
       safety: { category: 'skills', code: 'skills_truncated' },
     });
   }
-  if (section === '') return {};
-  const carried = skills.filter((skill) => !unread.includes(skill));
+  if (sections.length === 0) return {};
+  const carried = sections.map(({ skill }) => skill);
   const skillRoots = carried.filter((skill) => skill.scope === 'global').map(skillRoot);
+  const rootBytes = sections.find((section) => section.rootBytes !== undefined)?.rootBytes;
   return {
-    skillsContext: section,
+    skillDelivery: (runner, workspaceDir) => {
+      const useWorkspaceRoot =
+        rootBytes !== undefined &&
+        runner.kind === 'cli' &&
+        WORKSPACE_ROOT_TOOLS.has(runner.tool) &&
+        readProjectFileBytesConfined(workspaceDir, ROOT_INSTRUCTIONS)?.equals(rootBytes) === true;
+      return buildSkillsSection(sections, useWorkspaceRoot);
+    },
     ...(skillRoots.length > 0 && { skillRoots }),
     skillIds: carried.map((skill) => skill.id),
   };

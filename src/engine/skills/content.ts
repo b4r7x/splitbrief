@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { join, basename, relative } from 'node:path';
+import { join, basename, relative, resolve } from 'node:path';
 import type { SkillMeta } from '../../core/skills/types.js';
-import { readProjectFileConfined } from '../../lib/fs/read.js';
+import { readProjectFileBytesConfined } from '../../lib/fs/read.js';
 import { warnError, warnStderr } from '../../lib/warn.js';
 import { isENOENT } from '../../utils/errno.js';
 import { extractFrontmatter } from '../../utils/frontmatter.js';
@@ -16,16 +16,30 @@ const REFERENCES_DIR = 'references';
 // A run loads its skills again at each continue, so each malformed skill is named once.
 const warnedMalformed = new Set<string>();
 
-export type SkillContent = { content: string; omitted: string[]; unread: SkillMeta[] };
+type SkillSection = {
+  skill: SkillMeta;
+  parts: string[];
+  rootBytes: Buffer | undefined;
+};
 
-async function readSkillText(skill: SkillMeta, path: string): Promise<string | null> {
+type SkillContent = {
+  readonly content: string;
+  sections: SkillSection[];
+  omitted: string[];
+  unread: SkillMeta[];
+};
+
+async function readSkillBytes(skill: SkillMeta, path: string): Promise<Buffer | null> {
   if (skill.projectDir !== undefined) {
-    const confined = readProjectFileConfined(skill.projectDir, relative(skill.projectDir, path));
+    const confined = readProjectFileBytesConfined(
+      skill.projectDir,
+      relative(skill.projectDir, path),
+    );
     if (confined === null) warnError(`Failed to read skill ${path}`);
     return confined;
   }
   try {
-    return await readFile(path, 'utf-8');
+    return await readFile(path);
   } catch (err) {
     if (!isENOENT(err)) warnError(`Failed to read skill ${path}`, err);
     return null;
@@ -76,33 +90,36 @@ async function referencePaths(skill: SkillMeta): Promise<string[]> {
  * references named by path are the normal case. `unread` holds each skill whose file could not
  * be read, which the block leaves out.
  */
-export async function loadSkillContent(skills: SkillMeta[]): Promise<SkillContent> {
-  if (skills.length === 0) return { content: '', omitted: [], unread: [] };
-
-  const bodies: { skill: SkillMeta; body: string | null }[] = [];
+export async function loadSkillContent(
+  skills: SkillMeta[],
+  rootPath?: string,
+): Promise<SkillContent> {
+  const bodies: { skill: SkillMeta; body: string | null; rootBytes: Buffer | undefined }[] = [];
   const unread: SkillMeta[] = [];
   let totalChars = 0;
 
   for (const skill of skills) {
-    const raw = await readSkillText(skill, skill.path);
-    if (raw === null) {
+    const bytes = await readSkillBytes(skill, skill.path);
+    if (bytes === null) {
       unread.push(skill);
       continue;
     }
+    const raw = bytes.toString('utf-8');
     if (parseFrontmatter(raw)?.recovered && !warnedMalformed.has(skill.path)) {
       warnedMalformed.add(skill.path);
       warnStderr(`Skill frontmatter is not valid YAML, recovered by line scan: ${skill.path}`);
     }
     const { body } = extractFrontmatter(raw);
     const fits = totalChars + body.length <= MAX_SKILL_CHARS;
-    bodies.push({ skill, body: fits ? body : null });
+    const rootBytes = rootPath === resolve(skill.path) ? bytes : undefined;
+    bodies.push({ skill, body: fits ? body : null, rootBytes });
     if (fits) totalChars += body.length;
   }
 
   const omitted: string[] = [];
-  const sections: string[] = [];
-  for (const { skill, body } of bodies) {
-    const parts = [`### ${skill.name}\n${await locationLine(skill)}`];
+  const sections: SkillSection[] = [];
+  for (const { skill, body, rootBytes } of bodies) {
+    const parts = [await locationLine(skill)];
     const notInlined: string[] = [];
     if (body === null) {
       omitted.push(skill.name);
@@ -114,8 +131,9 @@ export async function loadSkillContent(skills: SkillMeta[]): Promise<SkillConten
           notInlined.push(path);
           continue;
         }
-        const text = await readSkillText(skill, join(skillRoot(skill), path));
-        if (text === null) continue;
+        const bytes = await readSkillBytes(skill, join(skillRoot(skill), path));
+        if (bytes === null) continue;
+        const text = bytes.toString('utf-8');
         if (totalChars + text.length > MAX_SKILL_CHARS) {
           notInlined.push(path);
           continue;
@@ -129,16 +147,35 @@ export async function loadSkillContent(skills: SkillMeta[]): Promise<SkillConten
         `[${countNoun(notInlined.length, 'file')} not inlined: budget ${MAX_SKILL_CHARS} chars — ${notInlined.join(', ')}]`,
       );
     }
-    sections.push(parts.join('\n\n'));
+    sections.push({ skill, parts, rootBytes });
   }
 
-  return { content: sections.join('\n\n'), omitted, unread };
+  return {
+    get content() {
+      return renderSkillContent(sections, false);
+    },
+    sections,
+    omitted,
+    unread,
+  };
 }
 
-export async function buildSkillsSection(
-  skills: SkillMeta[],
-): Promise<{ section: string; omitted: string[]; unread: SkillMeta[] }> {
-  const { content, omitted, unread } = await loadSkillContent(skills);
-  if (content === '') return { section: '', omitted, unread };
-  return { section: `## Active Project Skills\n\n${content}`, omitted, unread };
+function renderSkillContent(sections: readonly SkillSection[], useWorkspaceRoot: boolean): string {
+  return sections
+    .map(({ skill, parts, rootBytes }) => {
+      const text =
+        useWorkspaceRoot && rootBytes !== undefined
+          ? 'File: AGENTS.md (relative to the project root)\n\nApply the root instructions in `AGENTS.md`. If your native context is missing any of them, read the file.'
+          : parts.join('\n\n');
+      return `### ${skill.name}\n${text}`;
+    })
+    .join('\n\n');
+}
+
+export function buildSkillsSection(
+  sections: readonly SkillSection[],
+  useWorkspaceRoot: boolean,
+): string {
+  if (sections.length === 0) return '';
+  return `## Active Project Skills\n\n${renderSkillContent(sections, useWorkspaceRoot)}`;
 }

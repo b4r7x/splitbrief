@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultContext, makeNoValidationConfig } from '#testing/helpers/factories/config.js';
-import { makeWctx } from '#testing/helpers/orchestrator-factories.js';
+import { makeBusRecorder, makeWctx } from '#testing/helpers/orchestrator-factories.js';
 import { makeRunnerGate, testCliSeats } from '#testing/helpers/runner-gate.js';
 import { ConfigSchema, type Config } from '../../../core/schemas/config.js';
 import type { ImplementerConfig } from '../../../core/schemas/runner/implementer.js';
@@ -20,6 +20,10 @@ import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { setupGitSessionProject } from '#testing/helpers/git-session.js';
 import { configForProfile, createTaskImplementer, routingBlockMessage } from './profile.js';
 import { runTaskLoop } from '../task/loop.js';
+import { buildSkillsContext } from '../run/skills-context.js';
+import { assessProfile } from './assessment.js';
+import { buildRouteTaskOptions } from './route-input.js';
+import { routeTaskToImplementerProfile } from './route.js';
 import type { RoutingDecision } from './types.js';
 
 type CustomContract = 'output' | 'direct';
@@ -330,4 +334,43 @@ describe('runTaskLoop prompt budget', { timeout: 90_000 }, () => {
     expect(prompt).toContain(big);
     expect(prompt).not.toContain('truncated to fit context window');
   });
+});
+
+it('sizes the routed BUILD prompt with its own skill delivery', async () => {
+  const projectDir = createTempDir('route-root-skill');
+  try {
+    writeFileSync(join(projectDir, 'AGENTS.md'), 'Use the selected build rule. '.repeat(500));
+    const skills = await buildSkillsContext({
+      projectDir,
+      bus: makeBusRecorder().bus,
+      phase: 'implementing',
+      selected: undefined,
+      persisted: ['agents-root'],
+    });
+    const config = ConfigSchema.parse({
+      ...makeNoValidationConfig(),
+      implementerProfiles: {
+        default: 'custom',
+        profiles: {
+          custom: { kind: 'agent', command: 'node', model: 'fixture', contextLength: 1500 },
+          native: { kind: 'cli', tool: 'command-code', contextLength: 1500 },
+        },
+      },
+    });
+    const { profiles } = resolveImplementerProfiles(config);
+    const context = { name: 'demo', dir: projectDir, ...skills };
+    const opts = buildRouteTaskOptions({
+      task: makeTask({ action: 'create' }),
+      profiles,
+      context,
+    });
+
+    expect(profiles.map((profile) => assessProfile(opts, profile)).map(({ fit }) => fit)).toEqual([
+      'overflow',
+      'fits',
+    ]);
+    expect(routeTaskToImplementerProfile(opts).selectedProfile).toBe('native');
+  } finally {
+    cleanupTempDir(projectDir);
+  }
 });

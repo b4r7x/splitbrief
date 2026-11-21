@@ -107,9 +107,8 @@ export async function runScheduledReview(args: {
       signal: wctx.signal,
       sinks: wctx.sinks,
       ...(wctx.continuation !== undefined && { continuation: wctx.continuation }),
-      ...(wctx.context.skillsContext !== undefined && {
-        skillsContext: wctx.context.skillsContext,
-      }),
+      skillsContext: wctx.context.skillsContext,
+      skillDelivery: wctx.context.skillDelivery,
       scope: 'task',
       ...(anchor !== undefined && { afterTaskId: anchor }),
       ...(!reviewAgain && {

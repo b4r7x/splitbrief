@@ -50,7 +50,6 @@ export async function buildSeats(input: SeatStepInput): Promise<RunSeats> {
   const { opts, config, projectDir, sessionId, bus, setTrackedState } = input;
   const { planSeatChanged, hasPendingRecovery } = input;
   const savedState = input.savedState;
-  // Every seat carries the run's skills, so the block is built before the first seat is.
   const skills = await buildSkillsContext({
     projectDir,
     bus,

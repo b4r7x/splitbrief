@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { resolveImplementerProfiles } from '../core/config/accessors/implementer-profiles.js';
 import { projectName } from '../core/project-meta.js';
+import type { ProjectContext, SeatSkillContext } from '../core/state/types.js';
 import type { Config } from '../core/schemas/config.js';
 import type { Task, TaskId } from '../core/schemas/task.js';
 import { routeTaskToImplementerProfile } from './orchestrator/context-routing/route.js';
@@ -14,14 +15,6 @@ import { assertWritablePathConfined } from '../lib/fs/confinement.js';
 import type { TaskContextFit, CurrentCodeContextMode } from '../core/schemas/enums.js';
 import type { BuildContextOverflow } from './orchestrator/context-routing/types.js';
 
-function previewProjectContext(projectDir: string, skillsContext: string | undefined) {
-  return {
-    name: projectName(projectDir),
-    dir: projectDir,
-    ...(skillsContext !== undefined && { skillsContext }),
-  };
-}
-
 function normalizeTaskFilePath(file: string): string {
   return file.trim().replace(/^\.\//, '');
 }
@@ -33,12 +26,15 @@ export function buildRoutingPreviewMetadata(
     projectDir: string;
     modelCache?: ModelCacheAccessor | undefined;
     detectedContextLength?: number | undefined;
-    /** The run's skills block, which every brief prompt the worker receives carries. */
-    skillsContext?: string | undefined;
     plan?: PlanContext | undefined;
-  },
+  } & SeatSkillContext,
 ): Promise<PlanTaskReviewMetadata[]> {
-  const context = previewProjectContext(opts.projectDir, opts.skillsContext);
+  const context: ProjectContext = {
+    name: projectName(opts.projectDir),
+    dir: opts.projectDir,
+    skillsContext: opts.skillsContext,
+    skillDelivery: opts.skillDelivery,
+  };
   const profiles = resolveImplementerProfiles(opts.config).profiles;
   const languageContext = buildProjectLanguageContext(opts.projectDir, undefined);
 

@@ -21,7 +21,7 @@ import { loadState, saveState } from '../../core/state/persistence.js';
 import { questionsText } from '../../core/state/planning-conversation.js';
 import { createInitialState } from '../../core/state/machine.js';
 import { createEventBus } from '../../engine/events/bus.js';
-import { buildSkillsContext } from '../../engine/orchestrator/run/skills-context.js';
+import { buildSkillsContext, skillsForSeat } from '../../engine/orchestrator/run/skills-context.js';
 import { runHeadless } from '../headless/run.js';
 import { setupWorkflow } from '../setup.js';
 import { bootstrapObserverStores } from '../bootstrap/init.js';
@@ -108,7 +108,10 @@ it('resume restores older saved skills and a repeated continue override applies 
         });
         entries.push({
           ids: context.skillIds,
-          bodies: context.skillsContext?.match(/(?:GLOBAL|START|OVERRIDE) BODY/g) ?? null,
+          bodies:
+            skillsForSeat(context, prepared.config.planner, projectDir)?.match(
+              /(?:GLOBAL|START|OVERRIDE) BODY/g,
+            ) ?? null,
           budgetWarnings,
         });
       },

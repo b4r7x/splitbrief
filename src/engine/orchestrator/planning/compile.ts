@@ -88,6 +88,7 @@ export async function checkFullPlan(
       modelCache: wctx.modelCache,
       detectedContextLength: wctx.detectedContextLength,
       skillsContext: wctx.skillsContext,
+      skillDelivery: wctx.skillDelivery,
     }),
     wctx.config.validation.render,
     resolveApproveLevel(wctx.config) === 'plan',

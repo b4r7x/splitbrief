@@ -25,8 +25,12 @@ type BuildReviewResult = { summary: Summary; completed: boolean; state: Workflow
 export async function buildAndReview(
   args: BuildReviewRun & { state: WorkflowState },
 ): Promise<BuildReviewResult> {
-  const { state, ...run } = args;
-  const { wctx } = run;
+  const { state, wctx: initialContext, ...rest } = args;
+  const wctx = {
+    ...initialContext,
+    context: { ...initialContext.context, dir: initialContext.workspaceDir },
+  };
+  const run = { ...rest, wctx };
   const shared: BuildReviewState = { state };
   const built = await runBriefs(run, shared);
   if (wctx.signal?.aborted) return stopRun(run, shared);
@@ -232,9 +236,8 @@ async function runReview(
     ...(wctx.continuation !== undefined && { continuation: wctx.continuation }),
     summaryBase: run.summaryBase,
     setTrackedState,
-    ...(wctx.context.skillsContext !== undefined && {
-      skillsContext: wctx.context.skillsContext,
-    }),
+    skillsContext: wctx.context.skillsContext,
+    skillDelivery: wctx.context.skillDelivery,
     ...(integration !== undefined && { integration }),
     ...(!reviewAgain && {
       preReview: (s: WorkflowState) => runPreReview({ wctx, state: s, setTrackedState }),

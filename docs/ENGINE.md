@@ -60,7 +60,7 @@ createImplementer          — builds another implementer for a profile switch
 implementerProfile, routingDecision
                            — the selected implementer profile and the router's decision
 steering                   — the SteeringPort for mid-call delivery
-context                    — ProjectContext (name, dir, skillsContext — the run's skills block, built once for every seat)
+context                    — ProjectContext (name, dir, skillDelivery for the receiving seat and workspace)
 signal                     — optional AbortSignal for cancellation
 metadata                   — SpecMetadata for written artifacts
 sinks                      — WorkflowSinks (abort handler, queue handler)
@@ -536,8 +536,8 @@ From `EngineEventSchema`. Every event carries `ts: number` (epoch ms); workflow-
 // Planner heartbeat (emitted while the planner is running)
 { type: 'planner_heartbeat'; phase: Phase; elapsedMs: number; callId?: string }
 
-// Workflow config (emitted at the start of each run pass); `skills` names the skills every seat
-// call carries. Each seat's kind and axis words name the seat the pass runs on, which the header
+// Workflow config (emitted at the start of each run pass). `skills` names the resolved selection.
+// A CLI seat can use its workspace file for the selected root instructions. Each seat's kind and axis words name the seat the pass runs on, which the header
 // and the sidebar show until that seat's change point; older logs have neither.
 { type: 'workflow_config'; mode?: WorkflowMode;   // older logs only; a new run writes none
   plannerTool: string; plannerModel?: string; plannerKind?: RunnerKind; plannerAxes?: string[];

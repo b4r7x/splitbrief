@@ -93,25 +93,24 @@ export function parseJsonlLine(line: string): JsonlLine {
   }
 }
 
-export function readFileSafe(path: string): string | null {
-  try {
-    return readFileSync(path, 'utf-8');
-  } catch {
-    return null;
-  }
+export function readProjectFileConfined(projectDir: string, relativePath: string): string | null {
+  return readProjectFileBytesConfined(projectDir, relativePath)?.toString('utf-8') ?? null;
 }
 
-export function readProjectFileConfined(projectDir: string, relativePath: string): string | null {
+export function readProjectFileBytesConfined(
+  projectDir: string,
+  relativePath: string,
+): Buffer | null {
   const fullPath = resolve(projectDir, relativePath);
   try {
     if (lstatSync(fullPath).isSymbolicLink()) return null;
     const realProject = realpathSync(projectDir);
     const realFile = realpathSync(fullPath);
     if (!isWithinRoot(realProject, realFile)) return null;
+    return readFileSync(realFile);
   } catch {
     return null;
   }
-  return readFileSafe(fullPath);
 }
 
 /**

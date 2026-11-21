@@ -712,7 +712,7 @@ splitbrief start --plain \
   "add a POST /invoices endpoint"
 ```
 
-**You'll see:** the ids are resolved against the same scan roots the `/skills` picker uses — project `./.splitbrief/skills/`, `./.claude/skills/`, `./.agents/skills/`, `./.github/skills/`, `./.commandcode/skills/`, `./.kilo/skills/`, `./.kilocode/skills/`, `./.cursor/skills/`, then the global forms of the same — and their text reaches every seat — each planning step, each implementer brief and its retries, the consult and the final review — under one `## Active Project Skills` section. Nothing prints for a successful attach; the run simply works with them.
+**You'll see:** the ids are resolved against the same scan roots the `/skills` picker uses — project `./.splitbrief/skills/`, `./.claude/skills/`, `./.agents/skills/`, `./.github/skills/`, `./.commandcode/skills/`, `./.kilo/skills/`, `./.kilocode/skills/`, `./.cursor/skills/`, then the global forms of the same — and the selected skills reach the full planning prompts, implementer briefs and retries, and the final review in the `## Active Project Skills` section. If you select `agents-root`, a CLI seat uses its workspace `AGENTS.md` when the file matches the selection.
 
 An id no root carries fails before planning, so a typo costs no tokens:
 
@@ -754,7 +754,7 @@ splitbrief start --plain --skills house-rules "add a new HTTP client"
 
 Interactively, select the skill with `/skills house-rules` before you start.
 
-**You'll see:** nothing extra. The rules reach every turn of the planning session, each implementer brief and the final review under one `## Active Project Skills` section, and the reviewer judges the result against them.
+**You'll see:** nothing extra. The rules reach the full planning prompts, each implementer brief and the final review in the `## Active Project Skills` section. The reviewer judges the result against them.
 
 **Variations:** There is no constitution check: the speckit mode that ran it was removed. A rule that must hold mechanically belongs in a lint rule or a `post_task` hook (recipe 23).
 

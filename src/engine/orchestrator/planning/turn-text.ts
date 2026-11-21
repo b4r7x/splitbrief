@@ -27,6 +27,7 @@ import {
   resolveProfileContextLength,
   profileEffectiveModelId,
 } from '../context-routing/context-length.js';
+import { skillsForSeat } from '../run/skills-context.js';
 import type { PlannerCallbacksContext } from '../types.js';
 import { apiPlanningPacket } from './api-packet.js';
 import { plannerRejectionContext } from './call-loop.js';
@@ -102,7 +103,8 @@ export async function planTurnText(opts: {
   const { wctx, planner } = opts;
   const { workspaceDir: projectDir = wctx.projectDir, config } = wctx;
   const languageContext = buildProjectLanguageContext(projectDir, opts.language);
-  const compose = (projectContext: string): string =>
+  const resolveSkills = () => skillsForSeat(wctx, config.planner, projectDir);
+  const compose = (projectContext: string, skillsContext: string | undefined): string =>
     plannerRejectionContext(wctx) +
     buildPlanSessionPrompt({
       feature: opts.feature,
@@ -110,12 +112,12 @@ export async function planTurnText(opts: {
       languageContext,
       build: buildSeat(wctx),
       approvesPlan: resolveApproveLevel(config) === 'plan',
-      skillsContext: wctx.skillsContext,
+      skillsContext,
       earlierPlanning: opts.earlierPlanning,
     });
   if (planner.resolvePlanningContext === undefined) {
-    const prompt = compose(await buildProjectContextMarkdown(projectDir));
-    return async (turn) => turn(prompt);
+    const projectContext = await buildProjectContextMarkdown(projectDir);
+    return async (turn) => turn(compose(projectContext, resolveSkills()));
   }
   const entries = await Promise.all(
     absolutePathsNamed([opts.feature, opts.steer].join('\n')).map(async (path) => {
@@ -137,20 +139,20 @@ export async function planTurnText(opts: {
     );
   }
   const context = await planner.resolvePlanningContext(wctx.signal);
-  return async (turn, priorMessages) =>
-    turn(
-      compose(
-        await apiPlanningPacket({
-          projectDir,
-          context,
-          // A tool that refuses the native schema gets it as text, so the measure carries it too.
-          compose: (packet) => turn(compose(packet)) + fallbackInstruction(PLAN_ANSWER_JSON_SCHEMA),
-          request: opts.feature,
-          earlierPlanning: opts.earlierPlanning,
-          steer: opts.steer,
-          priorMessages,
-          skills: wctx.skillsContext,
-        }),
-      ),
-    );
+  return async (turn, priorMessages) => {
+    const skillsContext = resolveSkills();
+    const projectContext = await apiPlanningPacket({
+      projectDir,
+      context,
+      // A tool that refuses the native schema gets it as text, so the measure carries it too.
+      compose: (packet) =>
+        turn(compose(packet, skillsContext)) + fallbackInstruction(PLAN_ANSWER_JSON_SCHEMA),
+      request: opts.feature,
+      earlierPlanning: opts.earlierPlanning,
+      steer: opts.steer,
+      priorMessages,
+      skills: skillsContext,
+    });
+    return turn(compose(projectContext, skillsContext));
+  };
 }

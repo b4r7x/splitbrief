@@ -55,7 +55,12 @@ function globalRoot(...segments: string[]): string {
 
 describe('loadSkillContent', () => {
   it('returns empty string for no skills', async () => {
-    expect(await loadSkillContent([])).toEqual({ content: '', omitted: [], unread: [] });
+    expect(await loadSkillContent([])).toEqual({
+      content: '',
+      sections: [],
+      omitted: [],
+      unread: [],
+    });
   });
 
   it('loads skill content stripping frontmatter', async () => {
@@ -387,8 +392,8 @@ describe('loadSkillContent — base directory and references', () => {
 });
 
 describe('buildSkillsSection', () => {
-  it('returns empty string for no skills', async () => {
-    expect(await buildSkillsSection([])).toEqual({ section: '', omitted: [], unread: [] });
+  it('returns empty string for no skills', () => {
+    expect(buildSkillsSection([], false)).toBe('');
   });
 
   it('wraps content in Active Project Skills heading', async () => {
@@ -406,10 +411,42 @@ describe('buildSkillsSection', () => {
       },
     ];
 
-    const { section, omitted } = await buildSkillsSection(skills);
+    const { sections, omitted } = await loadSkillContent(skills);
+    const section = buildSkillsSection(sections, false);
     expect(section).toMatch(/^## Active Project Skills/);
     expect(section).toContain('### Test');
     expect(section).toContain('Body');
     expect(omitted).toEqual([]);
   });
 });
+
+it.each([
+  ['native project root', '.agents', false, 'native-skill'],
+  ['global root', '.claude', true, 'global-skill'],
+  ['SPLITBRIEF-only root', '.splitbrief', false, 'local-skill'],
+  ['loose file', '.claude', false, 'loose'],
+  ['real skill named agents-root', '.agents', false, 'agents-root'],
+] as const)(
+  'keeps ordinary selected skill bodies and references for %s',
+  async (mode, root, global, id) => {
+    const source = global ? globalRoot(root) : projectRoot(root);
+    const body = 'ORDINARY-BODY-4E0D';
+    const reference = 'ORDINARY-REFERENCE-09C1';
+    const frontmatter = 'name: Selected ordinary skill';
+    if (mode === 'loose file') {
+      writeFlatSkill(source, id, frontmatter, body);
+    } else {
+      const directory = writeSkillDir(source, id, frontmatter, body);
+      mkdirSync(join(directory, 'references'));
+      writeFileSync(join(directory, 'references', 'detail.md'), reference);
+    }
+    writeFileSync(join(TMP, 'AGENTS.md'), 'ROOT-INSTRUCTIONS');
+    const selected = (await discoverSkills(TMP)).filter((skill) => skill.id === id);
+    expect(selected).toHaveLength(1);
+    const { sections } = await loadSkillContent(selected, join(TMP, 'AGENTS.md'));
+    const content = buildSkillsSection(sections, true);
+    expect(content).toContain(body);
+    expect(content).not.toContain('ROOT-INSTRUCTIONS');
+    if (mode !== 'loose file') expect(content).toContain(reference);
+  },
+);

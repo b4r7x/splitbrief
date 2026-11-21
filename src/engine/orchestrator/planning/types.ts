@@ -71,4 +71,5 @@ export type PlanCheckContext = Pick<
   | 'modelCache'
   | 'detectedContextLength'
   | 'skillsContext'
+  | 'skillDelivery'
 >;

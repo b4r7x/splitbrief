@@ -1,3 +1,4 @@
+import type { RunnerConfig } from '../config/accessors/runner-config.js';
 import type { CheckResult, Task, TaskId } from '../schemas/task.js';
 import type { WorkflowState, PlannerConversation } from '../schemas/workflow/state.js';
 import type { SeatSwitchRecord, SeatWait } from '../schemas/workflow/seat.js';
@@ -161,11 +162,15 @@ export type CodeContext =
   | { mode: 'whole-file'; content: string }
   | { mode: 'function-level'; imports: string; targetFunction: string; otherExports: string[] };
 
-export interface ProjectContext {
+export interface SeatSkillContext {
+  skillsContext?: string | undefined;
+  /** Renders the run's selected skills for a runner in its workspace. */
+  skillDelivery?: ((runner: RunnerConfig, workspaceDir: string) => string) | undefined;
+}
+
+export interface ProjectContext extends SeatSkillContext {
   name: string;
   dir: string;
-  /** The run's selected skills, rendered once and carried by every seat call. */
-  skillsContext?: string | undefined;
   /** Where the run's global skills live: an implementer in isolation may read them, never write. */
   skillRoots?: readonly string[] | undefined;
 }

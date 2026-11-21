@@ -2,7 +2,7 @@ import type { Config } from '../../core/schemas/config.js';
 import type { BriefReviewPromptKind, Phase } from '../../core/schemas/enums.js';
 import type { StepCut } from '../../core/schemas/run-step.js';
 import type { ContinuationHolder } from './continuation/holder.js';
-import type { ProjectContext } from '../../core/state/types.js';
+import type { ProjectContext, SeatSkillContext } from '../../core/state/types.js';
 import type { Planner, PriorMessage } from '../planners/types.js';
 import type { Reviewer } from '../planners/reviewer.js';
 import type { Implementer, ImplementerFactoryOptions } from '../implementers/types.js';
@@ -152,6 +152,4 @@ export type PlannerCallbacksContext = Pick<
   | 'steering'
 > & {
   workspaceDir?: string | undefined;
-  /** The run's skills block, as `context.skillsContext` carries it. */
-  skillsContext?: string | undefined;
-};
+} & SeatSkillContext;

@@ -163,3 +163,36 @@ it('publishes the Ctrl+C shortcut for each screen', () => {
   );
   expect(rows.sort()).toEqual(registryRows.sort());
 });
+
+const workspaceRootTools = 'Claude Code, Codex, OpenCode, Cursor, Command Code, and Antigravity';
+
+it.each([
+  ['start', /A new run saves its skill selection when it starts/],
+  ['continue', /When you continue, the run uses the saved selection/],
+  [
+    'the CLI tools that use a matching workspace file',
+    `For ${workspaceRootTools}, SPLITBRIEF points the seat to \`AGENTS.md\` when a readable workspace copy matches the selected root instructions.`,
+  ],
+  [
+    'seats outside the workspace file list, including Kilo Code',
+    /Other seats receive the selected instructions if they fit in the remaining skill budget/,
+  ],
+] as const)('documents skill delivery for %s', (_state, claim) => {
+  const reference = readFileSync(join(projectRoot, 'docs/SLASH-COMMANDS-REFERENCE.md'), 'utf8');
+  const section = reference.split('### `/skills`\n')[1]?.split('\n### ')[0];
+  expect(section).toMatch(claim);
+});
+
+it.each([
+  [
+    'the CLI tools that use a matching workspace file',
+    `For ${workspaceRootTools}, SPLITBRIEF avoids sending a second copy of \`AGENTS.md\` when the workspace file matches the selected root instructions.`,
+  ],
+  [
+    'a missing or changed workspace file when earlier selections reduce the budget',
+    /When the file changes or goes missing, full planning prompts include the selected instructions if they fit in the remaining skill budget/,
+  ],
+] as const)('describes the skill delivery fix for %s in the changelog', (_state, claim) => {
+  const changelog = readFileSync(join(projectRoot, 'CHANGELOG.md'), 'utf8');
+  expect(changelog).toMatch(claim);
+});

@@ -14,6 +14,7 @@ import type {
 } from '../../../core/schemas/review/verdict.js';
 import type { TaskId } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import type { SeatSkillContext } from '../../../core/state/types.js';
 import { fixCyclesOf } from '../../../core/state/selectors.js';
 import { sessionError } from '../../../core/sessions/errors.js';
 import type { SpecMetadata } from '../../../core/sessions/spec-files.js';
@@ -34,6 +35,7 @@ import type { BaseGate } from '../validation/base-gate.js';
 import { callReviewer } from './call.js';
 import { publishReviewFailure } from './failure.js';
 import { resolveReviewBounds, collectReviewInputs } from './inputs.js';
+import { skillsForSeat } from '../run/skills-context.js';
 import { prepareReviewCall } from './prompt.js';
 import { recordReview, writeReviewFiles, finishReview } from './record.js';
 import type {
@@ -63,7 +65,6 @@ type FinalReviewPhaseOptions = {
   continuation?: ContinuationHolder | undefined;
   summaryBase?: SummaryBase | undefined;
   setTrackedState?: ((state: WorkflowState) => void) | undefined;
-  skillsContext?: string | undefined;
   /** The integration re-check section when an Apply merge changed the reviewed candidate. */
   integration?: string | undefined;
   /** The cadence this review serves: 'task' is the scheduled mid-run review, 'final' the run's last. */
@@ -80,7 +81,7 @@ type FinalReviewPhaseOptions = {
    * re-answers a pending question on the same candidate skips it.
    */
   reviewChecks?: { baseGate: BaseGate | undefined } | undefined;
-};
+} & SeatSkillContext;
 
 /**
  * The start of the phase: the state rebased on the saved one, ALL_DONE on a fresh final review,
@@ -265,7 +266,7 @@ export async function runFinalReviewPhase(
               bounds,
               inputs,
               integration: opts.integration,
-              skillsContext: opts.skillsContext,
+              skillsContext: skillsForSeat(opts, reviewRunner, workspaceDir),
               reviewedBeforeStart,
               sent,
             },

@@ -57,13 +57,15 @@ Commands that open an overlay or change which screen is active. `category: 'navi
 ### `/skills`
 
 - **Purpose**: Pick the skills every seat carries for the session. Skills are instruction bundles that bias the planner, the implementer and the reviewer toward specific kinds of work (testing, refactoring, security review, etc.).
-- **Screens**: all. A run builds its skills block once, when it starts or continues. A selection changed for an existing run applies to that continue only: it is not saved, and opening the run again from `/sessions`, home or the palette selects the skills it saved when it started. A new run saves the selection it starts with.
+- **Screens**: all. A new run saves its skill selection when it starts. When you continue, the run uses the saved selection unless you choose skills for that continue. Opening the run again from `/sessions`, home or the palette restores the saved selection.
 - **Args**: optional, and repeatable on one line — one or more whitespace-separated skill ids, from the ids `ctx.listSkills()` reports. Matching is fuzzy (`match: 'fuzzy'`), so a partial id resolves as long as it is unambiguous. The `/` menu completes them project-first, then already-selected global skills, then the rest, each row showing the skill's name and description, so a skill can be found by what it is for rather than by its id. Unknown ids print `"Unknown skill: <x>"` (`"Unknown skills: …"` for several). A line that attaches or detaches no skill is refused with that reason and stays in the composer. A line that changes one skill and also names an unknown id runs: it reports the change and the unknown id, and it does not come back.
 - **Shortcut**: `Ctrl+S` (home screen only).
 - **Example**: `/skills`, `/skills testing-standards`, `/skills testing-standards security-review`
 - **Behavior**: Every invocation re-runs discovery first (`refreshSkills`), so a skill directory added since startup is present whether you open the picker or toggle by id. Bare `/skills` then opens the `skills` overlay; with arguments it toggles each named skill instead and reports through feedback (`Attached: …`, `Detached: …`). Toggling accumulates: `/skills alpha` then `/skills bravo` leaves both attached. The command palette lists one `Skill · <name>` row per discovered skill, hinted `attached` when it is selected, which toggles it directly. Skills have their own **Skills** section after the commands, the tasks and the sessions. Selection lives in `skillsStore` for the session only and is not written to `config.yaml`; headless and resumed runs select the same skills with `--skills <id,…>`. Picking `/skills` in the command palette prefills `/skills ` in the composer, the same as every other argument-taking command.
 - **Implementation**: opens overlay via `overlayStore.open`.
 - **See also**: `/settings`, `/crew`.
+
+For Claude Code, Codex, OpenCode, Cursor, Command Code, and Antigravity, SPLITBRIEF points the seat to `AGENTS.md` when a readable workspace copy matches the selected root instructions. Other seats receive the selected instructions if they fit in the remaining skill budget. The same applies when the workspace file is unavailable or differs.
 
 ### `/sessions`
 

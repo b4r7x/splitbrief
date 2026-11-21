@@ -8,6 +8,7 @@ import type {
   RetryOptions,
 } from './types.js';
 import { createImplementerBase } from './pipeline/run.js';
+import { buildSeatPromptContext } from './pipeline/prompt.js';
 import { formatTaskPrompt, formatRetryPrompt } from '../spec/prompts/task.js';
 import { getProvider } from '../providers/registry.js';
 import { createProviderAvailability } from '../providers/client/availability.js';
@@ -79,7 +80,7 @@ export function createApiImplementer(
     buildPrompt: (opts: ImplementerOptions) =>
       formatTaskPrompt({
         task: opts.task,
-        context: opts.context,
+        context: buildSeatPromptContext(opts),
         languageContext: opts.languageContext,
         outputContract: 'file-bundle-v1',
         plan: opts.plan,
@@ -87,7 +88,7 @@ export function createApiImplementer(
     buildRetryPrompt: (opts: RetryOptions) =>
       formatRetryPrompt({
         task: opts.task,
-        context: opts.context,
+        context: buildSeatPromptContext(opts),
         error: opts.error,
         attempt: opts.attempt,
         kind: opts.kind,

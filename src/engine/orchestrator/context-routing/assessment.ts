@@ -16,6 +16,7 @@ import {
   contextFitRequirement,
 } from './estimation.js';
 import { currentCodeContextMode } from './headings.js';
+import { skillsForSeat } from '../run/skills-context.js';
 import { requiredWriteModeForTask } from './decision.js';
 
 function determineFit(opts: {
@@ -49,9 +50,13 @@ export function assessProfile(
     extractsCode: writesFiles === 'extracted-code',
     backendKind: profile.config.kind,
   });
+  const context = {
+    ...opts.context,
+    skillsContext: skillsForSeat(opts.context, profile.config, opts.context.dir),
+  };
   const untruncatedEstimatedTokens = estimateFormattedTaskPromptTokens({
     task: opts.task,
-    context: opts.context,
+    context,
     languageContext,
     modelId,
     writesFiles,
@@ -60,7 +65,7 @@ export function assessProfile(
   });
   const prompt = formatTaskPrompt({
     task: opts.task,
-    context: opts.context,
+    context,
     contextLength: userBudget ? contextLength : undefined,
     languageContext,
     writesFiles,
