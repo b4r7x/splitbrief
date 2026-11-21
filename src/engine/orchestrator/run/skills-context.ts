@@ -2,6 +2,7 @@ import { realpath } from 'node:fs/promises';
 import { relative, sep } from 'node:path';
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { SkillMeta } from '../../../core/skills/types.js';
+import { matchSkillsById } from '../../../core/skills/match-by-id.js';
 import type { ProjectContext } from '../../../core/state/types.js';
 import { checkIgnoredPaths } from '../../../lib/git/files.js';
 import { countNoun, pluralize } from '../../../utils/pluralize.js';
@@ -17,12 +18,8 @@ async function resolveSkills(
 ): Promise<{ skills: SkillMeta[]; unresolved: string[] }> {
   if (selected && selected.length > 0) return { skills: selected, unresolved: [] };
   const saved = persisted ?? [];
-  const available = saved.length > 0 ? await discoverSkills(projectDir) : [];
-  const found = new Set(available.map((s) => s.id));
-  return {
-    skills: available.filter((s) => saved.includes(s.id)),
-    unresolved: saved.filter((id) => !found.has(id)),
-  };
+  if (saved.length === 0) return { skills: [], unresolved: [] };
+  return matchSkillsById(await discoverSkills(projectDir), saved);
 }
 
 /**

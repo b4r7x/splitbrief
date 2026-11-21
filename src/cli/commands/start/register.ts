@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { addWorkflowOptions } from '../../options/workflow.js';
+import { resolveSkillSelection } from '../../options/skills.js';
 import { canonicalizeProjectDir } from '../../setup.js';
 import { initStores } from '../../bootstrap/init.js';
 import { runHeadless } from '../../headless/run.js';
@@ -63,6 +64,8 @@ async function startCommand({
   }
 
   const projectDir = await canonicalizeProjectDir(opts);
+  const skillSelection =
+    opts.skills === undefined ? undefined : await resolveSkillSelection(projectDir, opts.skills);
 
   let enrichedFeature = feature;
   let plannerContext: string | undefined;
@@ -80,21 +83,7 @@ async function startCommand({
     }
   }
 
-  if (headlessMode !== undefined && feature) {
-    await runHeadlessStart({
-      deps,
-      projectDir,
-      feature,
-      enrichedFeature,
-      plannerContext,
-      ...(attachedInputs !== undefined && { attachedInputs }),
-      opts,
-      mode: headlessMode,
-    });
-    return;
-  }
-
-  await runInteractiveStart({
+  const dispatch = {
     deps,
     projectDir,
     feature,
@@ -102,5 +91,12 @@ async function startCommand({
     plannerContext,
     ...(attachedInputs !== undefined && { attachedInputs }),
     opts,
-  });
+    skillSelection,
+  };
+  if (headlessMode !== undefined && feature) {
+    await runHeadlessStart({ ...dispatch, feature, mode: headlessMode });
+    return;
+  }
+
+  await runInteractiveStart(dispatch);
 }

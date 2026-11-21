@@ -41,7 +41,10 @@ export async function awaitBackgroundDiscovery(): Promise<void> {
   while (inFlightDiscovery.size > 0) await Promise.all([...inFlightDiscovery]);
 }
 
-export async function loadDiscovery(projectDir: string): Promise<void> {
+export async function loadDiscovery(
+  projectDir: string,
+  { scanSkills = true }: { scanSkills?: boolean } = {},
+): Promise<void> {
   const storeConfig = configStore.get().config;
   if (!storeConfig) return;
   teardownDiscovery();
@@ -85,8 +88,7 @@ export async function loadDiscovery(projectDir: string): Promise<void> {
       }),
   );
 
-  const skills = await discoverSkills(projectDir);
-  skillsStore.setAvailable(skills);
+  if (scanSkills) skillsStore.setAvailable(await discoverSkills(projectDir));
 }
 
 /** Stores the build seat's context length, read through the model cache a run reads. */

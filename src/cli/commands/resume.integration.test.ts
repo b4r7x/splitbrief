@@ -1,4 +1,5 @@
-import { mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,9 +19,16 @@ import { writeActive } from '../../core/sessions/active-pointer.js';
 import { checkSessionLiveness } from '../../core/sessions/lock/file.js';
 import { loadState, saveState } from '../../core/state/persistence.js';
 import { questionsText } from '../../core/state/planning-conversation.js';
+import { createInitialState } from '../../core/state/machine.js';
+import { createEventBus } from '../../engine/events/bus.js';
+import { buildSkillsContext } from '../../engine/orchestrator/run/skills-context.js';
 import { runHeadless } from '../headless/run.js';
 import { setupWorkflow } from '../setup.js';
-import { resumeSavedSession } from './continue/resume.js';
+import { bootstrapObserverStores } from '../bootstrap/init.js';
+import { routerStore } from '../../stores/navigation/router.js';
+import { skillsStore } from '../../stores/project/skills.js';
+import { resetAllStores } from '#testing/helpers/stores.js';
+import { resumeSavedSession, type ResumeTailDeps } from './continue/resume.js';
 import { registerResumeCommand } from './resume.js';
 
 let tmp = '';
@@ -35,6 +43,133 @@ afterEach(() => {
   vi.restoreAllMocks();
   if (tmp) cleanupTempDir(tmp);
   tmp = '';
+});
+
+it('resume restores older saved skills and a repeated continue override applies once', async () => {
+  const home = useTrustHome('resume-skills-home');
+  const projectDir = realpathSync(createTempDir('resume-skills'));
+  try {
+    createTestGitRepo(projectDir);
+    const ref = { projectDir, sessionId: 'saved-skills' };
+    const config = makeConfig();
+    writeConfig(projectDir, config);
+    const skills = join(projectDir, '.splitbrief', 'skills');
+    mkdirSync(skills, { recursive: true });
+    writeFileSync(
+      join(skills, 'start-skill.md'),
+      `---\nname: Start skill\n---\nSTART BODY\n${'s'.repeat(9_500)}`,
+    );
+    writeFileSync(
+      join(skills, 'override-skill.md'),
+      `---\nname: Override skill\n---\nOVERRIDE BODY\n${'o'.repeat(9_500)}`,
+    );
+    const globalSkills = join(home.home, '.splitbrief', 'skills');
+    mkdirSync(globalSkills, { recursive: true });
+    writeFileSync(
+      join(globalSkills, 'global.md'),
+      `---\nname: Global skill\n---\nGLOBAL BODY\n${'g'.repeat(5_000)}`,
+    );
+    const saved = ['global', 'global', 'start-skill'];
+    const override = ['override-skill', 'global', 'override-skill'];
+    saveState(ref, {
+      ...createInitialState('uses its saved skills'),
+      phase: 'planning',
+      selectedSkills: saved,
+    });
+
+    const entries: {
+      ids: string[] | undefined;
+      bodies: string[] | null;
+      budgetWarnings: string[];
+    }[] = [];
+    const deps: ResumeTailDeps = {
+      prepareExecution: async (input) => ({
+        kind: 'prepared',
+        execution: makePreparedExecution({
+          ...ref,
+          config,
+          feature: input.feature,
+          resumeState: input.resumeState,
+        }),
+      }),
+      runHeadless: async ({ prepared, selectedSkills }) => {
+        const bus = createEventBus();
+        const budgetWarnings: string[] = [];
+        bus.subscribe((event) => {
+          if (event.type === 'warning' && event.code === 'skills_truncated')
+            budgetWarnings.push(event.message);
+        });
+        const context = await buildSkillsContext({
+          projectDir,
+          bus,
+          phase: 'planning',
+          selected: selectedSkills,
+          persisted: prepared.runtime.resumeState?.selectedSkills,
+        });
+        entries.push({
+          ids: context.skillIds,
+          bodies: context.skillsContext?.match(/(?:GLOBAL|START|OVERRIDE) BODY/g) ?? null,
+          budgetWarnings,
+        });
+      },
+      initStores: async () => {},
+      renderApp: async () => {},
+      setupWorkflow,
+    };
+    for (const selection of [undefined, override, undefined]) {
+      const state = loadState(ref);
+      if (state === null) throw new Error('Missing saved run');
+      await resumeSavedSession({
+        ...ref,
+        state,
+        opts: { plain: true, ...(selection !== undefined && { skills: selection }) },
+        deps,
+      });
+    }
+    const restored = {
+      ids: ['global', 'start-skill'],
+      bodies: ['GLOBAL BODY', 'START BODY'],
+      budgetWarnings: [],
+    };
+    expect.soft(entries).toEqual([
+      restored,
+      {
+        ids: ['override-skill', 'global'],
+        bodies: ['OVERRIDE BODY', 'GLOBAL BODY'],
+        budgetWarnings: [],
+      },
+      restored,
+    ]);
+    expect.soft(loadState(ref)?.selectedSkills).toEqual(saved);
+
+    const state = loadState(ref);
+    if (state === null) throw new Error('Missing saved run');
+    await resumeSavedSession({
+      ...ref,
+      state,
+      opts: { skills: override },
+      deps: {
+        ...deps,
+        initStores: async (dir, opts = {}) => bootstrapObserverStores(dir, opts),
+        renderApp: async () => {
+          expect(routerStore.get()).toMatchObject({
+            screen: 'workflow',
+            execution: {
+              selectedSkills: [
+                expect.objectContaining({ id: 'override-skill' }),
+                expect.objectContaining({ id: 'global' }),
+              ],
+            },
+          });
+          expect([...skillsStore.get().selected]).toEqual(restored.ids);
+        },
+      },
+    });
+  } finally {
+    resetAllStores();
+    home.restore();
+    cleanupTempDir(projectDir);
+  }
 });
 
 describe('splitbrief resume', () => {

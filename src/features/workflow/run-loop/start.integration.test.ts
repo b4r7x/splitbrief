@@ -15,6 +15,7 @@ import { plainUserMessage } from '../../../core/types/user-input.js';
 import { createProcessScope } from '../../../lib/process/registry.js';
 import { installDiagnosticSink } from '../../../lib/warn.js';
 import { configStore } from '../../../stores/project/config.js';
+import { skillsStore } from '../../../stores/project/skills.js';
 import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
 import { eventsStore } from '../../../stores/workflow/events/state.js';
 import type { PrepareExecutionFn, RunWorkflowFn } from '../hooks/use-run-loop.js';
@@ -193,6 +194,27 @@ describe('runTuiWorkflow', () => {
       savedState: undefined,
     });
     expect(loop.prepareExecution).not.toHaveBeenCalled();
+  });
+
+  it('carries an edited picker selection into a TUI continuation', async () => {
+    skillsStore.setAvailable(
+      ['saved', 'first', 'second'].map((id) => ({
+        id,
+        name: id,
+        description: '',
+        path: id,
+        scope: 'project',
+      })),
+    );
+    skillsStore.setSelected(new Set(['second', 'first']));
+    const resumeState = makeImplState([makeTask()], { ...RUN_CREW, selectedSkills: ['saved'] });
+    const loop = start(async () => {}, { resumeState });
+
+    await loop.run;
+
+    const entry = loop.runWorkflow.mock.calls[0]?.[0];
+    expect(entry?.selectedSkills?.map((skill) => skill.id)).toEqual(['second', 'first']);
+    expect(entry?.savedState?.selectedSkills).toEqual(['saved']);
   });
 
   it('hands a run that a stop aborted to the screen once, after the engine returns', async () => {

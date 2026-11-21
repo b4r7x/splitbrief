@@ -31,6 +31,7 @@
 - Custom API seats find models at the configured base URL, including Gemini's OpenAI-compatible endpoint.
 - While Claude Code is planning, messages it cannot accept stay queued for the next call, and `/steer` interrupts a waiting planning call immediately.
 - Press Ctrl+O to open or close the last folded row on the run screen. Ctrl+A moves the cursor to the start of the draft line.
+- `start --skills` preselects skills in the interactive picker and attaches them from the first planner call. An unknown skill ID stops the start and lists the folders searched.
 - On Linux, SPLITBRIEF warns when Claude Code's sandbox packages are missing and shows how to install them. The run can still start.
 - A standalone `review` exits `2` after saving and printing a blocking verdict and exits `1` if it cannot complete. A failed `doctor --probe-seat` exits `1`.
 - Insert a line break in a draft or planner answer with Ctrl+J, Alt+Enter, or a backslash followed by Enter.

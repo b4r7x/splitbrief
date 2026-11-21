@@ -39,10 +39,11 @@ export async function bootstrapStoresHooks(
 export async function initStoresForTuiMount(
   projectDir: string,
   opts: WorkflowOpts = {},
+  discovery?: Parameters<typeof loadDiscovery>[1],
 ): Promise<{ awaitDiscovery: Promise<void> }> {
   bootstrapStoresSync(projectDir, opts);
   await bootstrapStoresHooks(projectDir, opts);
-  return { awaitDiscovery: loadDiscovery(projectDir) };
+  return { awaitDiscovery: loadDiscovery(projectDir, discovery) };
 }
 
 export async function initStores(projectDir: string, opts: WorkflowOpts = {}): Promise<void> {

@@ -29,7 +29,6 @@ import {
   onActiveApplyChange,
 } from '../../../../engine/orchestrator/session-lifecycle/shutdown.js';
 import { configStore } from '../../../../stores/project/config.js';
-import { skillsStore } from '../../../../stores/project/skills.js';
 import { overlayStore, selectHasOverlay } from '../../../../stores/ui/overlay.js';
 import { routerStore } from '../../../../stores/navigation/router.js';
 import {
@@ -76,8 +75,6 @@ interface UseWorkflowScreenOptions {
 }
 
 export function useWorkflowScreen({ onRuntimeCommand, deps }: UseWorkflowScreenOptions) {
-  const [skills] = useStores(skillsStore);
-  const selectedSkillMetas = skills.available.filter((m) => skills.selected.has(m.id));
   const hasOverlay = overlayStore.use(selectHasOverlay);
   const route = routerStore.use((s) => s);
   const workflowRoute = route.screen === 'workflow' ? route : undefined;
@@ -197,7 +194,7 @@ export function useWorkflowScreen({ onRuntimeCommand, deps }: UseWorkflowScreenO
     prepared,
     ...(local?.steer !== undefined && { steer: local.steer }),
     ...(local?.resumeCause !== undefined && { resumeCause: local.resumeCause }),
-    selectedSkills: local?.selectedSkills ?? selectedSkillMetas,
+    selectedSkills: local?.selectedSkills,
     inputMode,
     continuation,
     runWorkflow: deps?.runWorkflow,

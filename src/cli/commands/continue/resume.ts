@@ -209,10 +209,7 @@ export async function resumeSavedSession(args: {
   );
   const renderOptions = await deps.setupWorkflow({ ...opts, project: projectDir });
   await deps.initStores(projectDir, opts);
-  const resumeSkillIds = selectedSkills?.map((skill) => skill.id) ?? state.selectedSkills;
-  if (resumeSkillIds && resumeSkillIds.length > 0) {
-    skillsStore.setSelected(new Set(resumeSkillIds));
-  }
+  skillsStore.setSelected(new Set(state.selectedSkills ?? []));
   const execution = await prepareResume(interaction);
   const record = readRunRecord(ref, configStore.reviewNone());
   // The run keeps the history it already wrote: replayed before the screen mounts, appended to by
@@ -221,7 +218,11 @@ export async function resumeSavedSession(args: {
   routerStore.init({
     screen: 'workflow',
     run: record,
-    execution: { kind: 'local', prepared: execution },
+    execution: {
+      kind: 'local',
+      prepared: execution,
+      ...(selectedSkills !== undefined && { selectedSkills }),
+    },
   });
 
   await deps.renderApp(createElement(App), {

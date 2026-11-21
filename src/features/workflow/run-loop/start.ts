@@ -7,6 +7,9 @@ import { resetConversationRowsProjectionCache } from '../conversation-rows/cache
 import { resetEventBlockCache } from '../conversation-rows/cache/block.js';
 import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
 import { configStore } from '../../../stores/project/config.js';
+import { skillsStore } from '../../../stores/project/skills.js';
+import { matchSkillsById } from '../../../core/skills/match-by-id.js';
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { hasStaleHalt } from '../../../engine/orchestrator/run/init/resume-repair.js';
 import { WORKFLOW_USER_CANCELLED_ABORT_REASON } from '../../../engine/events/workflow-cancel.js';
 import type { WorkflowSinks } from '../../../engine/orchestrator/types.js';
@@ -46,6 +49,19 @@ function isWorkflowAborted(controller: AbortController, ref: { current: boolean 
 /** The run opens the stop sheet by itself only over an empty composer: a draft keeps the keys. */
 export function openStopSheetOverEmptyComposer(): void {
   if (composerLiveStore.get().empty) overlayStore.open('stop-sheet');
+}
+
+function pickerSkillsForEntry(state: WorkflowState | undefined) {
+  const { available, selected } = skillsStore.get();
+  const { skills } = matchSkillsById(available, selected);
+  if (state === undefined) return skills;
+  if (skills.length === 0) return undefined;
+
+  // A rescan can drop unavailable saved IDs from the picker. The engine still checks those IDs.
+  const { skills: saved } = matchSkillsById(available, state.selectedSkills ?? []);
+  const unchanged =
+    skills.length === saved.length && skills.every((skill, index) => skill === saved[index]);
+  return unchanged ? undefined : skills;
 }
 
 /**
@@ -94,7 +110,7 @@ export async function runTuiWorkflow(input: TuiWorkflowInput): Promise<void> {
     state = hydrated.state;
   }
   const loop: RunLoop = {
-    input,
+    input: { ...input, selectedSkills: input.selectedSkills ?? pickerSkillsForEntry(state) },
     sinks,
     state,
     steer: inlineForPrepared?.steer ?? input.steer,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
-import { realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
@@ -94,6 +95,36 @@ function project(name: string): string {
 }
 
 describe('start --plain', () => {
+  it.each(['plain', 'json'])('%s keeps the validated selection', async (mode) => {
+    const projectDir = project(`start-${mode}-skills`);
+    try {
+      const root = join(projectDir, '.splitbrief', 'skills');
+      mkdirSync(root, { recursive: true });
+      writeFileSync(join(root, 'ship-check.md'), '---\nname: Ship check\n---\n');
+      await startIn(projectDir, [`--${mode}`, '--skills', 'ship-check', 'ship the change']);
+
+      expect(runHeadlessMock.mock.calls[0]?.[0]?.selectedSkills).toEqual([
+        expect.objectContaining({ id: 'ship-check', scope: 'project' }),
+      ]);
+    } finally {
+      cleanupTempDir(projectDir);
+      delete (process.stdin as { isTTY?: boolean }).isTTY;
+    }
+  });
+
+  it.each(['plain', 'json'])('%s leaves an omitted --skills selection unset', async (mode) => {
+    const projectDir = project('start-omitted-skills');
+    try {
+      await startIn(projectDir, [`--${mode}`, 'ship the change']);
+
+      expect(runHeadlessMock).toHaveBeenCalledOnce();
+      expect(runHeadlessMock.mock.calls[0]?.[0]).not.toHaveProperty('selectedSkills');
+    } finally {
+      cleanupTempDir(projectDir);
+      delete (process.stdin as { isTTY?: boolean }).isTTY;
+    }
+  });
+
   it('reaches the headless dispatch and asks for the plain rendering', async () => {
     const projectDir = project('start-plain-dispatch');
     try {

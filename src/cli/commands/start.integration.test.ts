@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
-import { mkdirSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
@@ -11,6 +11,12 @@ import type { StartDeps } from './start/types.js';
 import { initStores } from '../bootstrap/init.js';
 import { configStore } from '../../stores/project/config.js';
 import { routerStore } from '../../stores/navigation/router.js';
+import { skillsStore } from '../../stores/project/skills.js';
+import { sessionsRoot } from '../../core/paths.js';
+import {
+  GLOBAL_SKILL_SCAN_PATH_LABELS,
+  PROJECT_SKILL_SCAN_PATH_LABELS,
+} from '../../core/skills/scan-paths.js';
 import {
   prepareExecutionMock,
   setupStartCommandIntegration,
@@ -55,6 +61,56 @@ describe('start command — shorthand invocation', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
+  it.each([
+    { entry: ['start'], configured: true, mode: [] },
+    { entry: ['start'], configured: false, mode: [] },
+    { entry: [], configured: true, mode: [] },
+    { entry: [], configured: false, mode: [] },
+    { entry: ['start'], configured: true, mode: ['--plain'] },
+    { entry: ['start'], configured: false, mode: ['--json'] },
+  ])(
+    'mixed known and unknown skill IDs fail atomically with exit 2 (%o)',
+    async ({ entry, configured, mode }) => {
+      if (configured) writeConfigMarker(tmp);
+      const skills = join(tmp, '.splitbrief', 'skills');
+      mkdirSync(skills, { recursive: true });
+      writeFileSync(join(skills, 'known.md'), '---\nname: Known\n---\n');
+      const renderApp = vi.fn<StartDeps['renderApp']>();
+      const prepareExecution = vi.fn<NonNullable<StartDeps['prepareExecution']>>(async () => ({
+        kind: 'aborted',
+      }));
+      const program = new Command().exitOverride();
+      registerStartCommand(program, { ...fakeDeps, renderApp, prepareExecution });
+
+      const roots = [...PROJECT_SKILL_SCAN_PATH_LABELS, ...GLOBAL_SKILL_SCAN_PATH_LABELS];
+      const refusal = await program
+        .parseAsync([
+          'node',
+          'splitbrief',
+          ...entry,
+          ...mode,
+          '--project',
+          tmp,
+          '--skills',
+          'known,known,misspelled-start-skill,known,another-unknown,misspelled-start-skill',
+          'build a feature',
+        ])
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      expect.soft(refusal).toMatchObject({
+        exitCode: 2,
+        message: `Unknown skill: misspelled-start-skill (scanned: ${roots.join(', ')})`,
+      });
+      expect(renderApp).not.toHaveBeenCalled();
+      expect(prepareExecution).not.toHaveBeenCalled();
+      expect(runHeadlessMock).not.toHaveBeenCalled();
+      expect(skillsStore.get().selected.size).toBe(0);
+      expect(existsSync(sessionsRoot(tmp))).toBe(false);
+    },
+  );
 
   it('writes a --project warning for a folder inside the repository to stderr once', async () => {
     writeConfigMarker(tmp);

@@ -14,15 +14,23 @@ import { prepareStartOutcome } from './prepare.js';
 import { preparedExecutionOrThrow } from '../../preparation.js';
 import type { InteractiveDispatchArgs } from './types.js';
 import { configStore } from '../../../stores/project/config.js';
+import { skillsStore } from '../../../stores/project/skills.js';
 
 export async function runInteractiveStart(args: InteractiveDispatchArgs): Promise<void> {
   const { deps, projectDir, feature, enrichedFeature, plannerContext, attachedInputs, opts } = args;
+  const { skillSelection } = args;
   assertInteractiveTty('use --json or --plain');
   const { useFullscreen, useMouse, useHover, needsSetup } = await setupWorkflow({
     ...opts,
     project: projectDir,
   });
-  const { awaitDiscovery } = await initStoresForTuiMount(projectDir, opts);
+  const { awaitDiscovery } = await initStoresForTuiMount(projectDir, opts, {
+    scanSkills: skillSelection === undefined,
+  });
+  if (skillSelection !== undefined) {
+    skillsStore.setAvailable(skillSelection.available);
+    skillsStore.setSelected(new Set(skillSelection.selected.map((skill) => skill.id)));
+  }
 
   const unmountInk = new AbortController();
   const renderOptions = {
