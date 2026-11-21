@@ -1,4 +1,9 @@
+import { PassThrough } from 'node:stream';
+import { render } from 'ink';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
+import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
 import { makeCtx } from '#testing/helpers/runtime-commands.js';
@@ -9,13 +14,90 @@ import { controlsStore } from '../../stores/ui/controls.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
 import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
+import { navigateCommands } from '../../core/runtime/commands/defs/navigate.js';
 import { viewCommands } from '../../core/runtime/commands/defs/view.js';
 import type { Screen } from '../../core/navigation/types.js';
+import { createEditorOutput } from '../../cli/render/editor-output.js';
+import { terminalSequences } from '../../lib/terminal/control.js';
+import { routerStore } from '../../stores/navigation/router.js';
 import { HelpOverlay } from './help.js';
 
 const PAGE_DOWN = '\u001b[6~';
 const HOME = '\u001b[H';
 const END = '\u001b[F';
+const KEYBOARD_QUERY = '\u001b[?u';
+const KEYBOARD_PUSH = '\u001b[>1u';
+const settingsActions = [
+  ['/settings', 'no response'],
+  ['/settings', 'a query only'],
+  ['ctrl+,', 'successful auto negotiation'],
+  ['ctrl+,', 'a forced push'],
+  ['/settings', 'a pop'],
+  ['/settings', 'a fresh mount'],
+  ['ctrl+,', 'editor handover'],
+] as const;
+
+function mountSettingsHelp(screen: Screen, event: (typeof settingsActions)[number][1]) {
+  const stdout = Object.assign(new PassThrough(), { columns: 120, rows: 40 });
+  const stdin = Object.assign(new PassThrough(), {
+    isTTY: true,
+    setRawMode: () => {},
+    ref: () => {},
+    unref: () => {},
+  });
+  let frame = '';
+  stdout.on('data', (chunk: Buffer) => {
+    const text = chunk.toString();
+    if (text.includes('\n')) frame = text;
+  });
+  const source = stdout as unknown as NodeJS.WriteStream;
+  if (event === 'a fresh mount') createEditorOutput(source).stdout.write(KEYBOARD_PUSH);
+  const output = createEditorOutput(source);
+  if (event === 'a query only' || event === 'successful auto negotiation') {
+    output.stdout.write(KEYBOARD_QUERY);
+  }
+  if (event === 'a forced push' || event === 'a pop') output.stdout.write(KEYBOARD_PUSH);
+
+  const commands = navigateCommands(makeCtx({})).filter(({ name }) => name === '/settings');
+  const ui = render(<HelpOverlay currentScreen={screen} commands={commands} />, {
+    stdout: output.stdout,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    debug: true,
+    patchConsole: false,
+  });
+  onTestFinished(() => {
+    ui.unmount();
+    output.close();
+    stdout.destroy();
+    stdin.destroy();
+  });
+  return {
+    output,
+    lastFrame: () => frame,
+    replaceOutput: (description: string) => {
+      const replacement = createEditorOutput(source);
+      output.stdout.write(KEYBOARD_PUSH);
+      ui.rerender(
+        <HelpOverlay
+          currentScreen={screen}
+          commands={commands.map((entry) => ({ ...entry, description }))}
+        />,
+      );
+      onTestFinished(() => replacement.close());
+    },
+  };
+}
+
+function expectSettingsHelp(frame: string, active: boolean, description: string) {
+  const rows = frame.split('\n');
+  const commandRow = rows.find((row) => row.includes('/settings'));
+  const shortcutRows = rows.filter((row) => row.includes('ctrl+,') && row !== commandRow);
+  expect(commandRow).toContain(description);
+  expect({ badge: commandRow?.includes('ctrl+,'), shortcuts: shortcutRows }).toEqual({
+    badge: active,
+    shortcuts: active ? [expect.stringMatching(/ctrl\+,\s+Settings/)] : [],
+  });
+}
 
 function command(name: string, validScreens: Screen[]): RuntimeCommandDef {
   return {
@@ -45,6 +127,68 @@ describe('HelpOverlay', () => {
 
   afterEach(() => {
     resetAllStores();
+  });
+
+  describe.each(['home', 'setup', 'workflow', 'workflow at rest'] as const)('%s', (route) => {
+    it.each(settingsActions)('Help presents Settings as %s after %s', async (action, event) => {
+      const screen = route === 'workflow at rest' ? 'workflow' : route;
+      terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
+      if (screen === 'workflow') {
+        const run = makeRunRecord({
+          status:
+            route === 'workflow at rest'
+              ? {
+                  kind: 'open',
+                  stop: { kind: 'stopped', on: { kind: 'failed' } },
+                  resumeAt: { kind: 'planner', call: 'plan' },
+                }
+              : { kind: 'running' },
+        });
+        routerStore.init({
+          screen,
+          run,
+          execution:
+            route === 'workflow at rest'
+              ? { kind: 'at-rest' }
+              : {
+                  kind: 'local',
+                  prepared: makePreparedExecution({
+                    ...run.ref,
+                    feature: run.feature,
+                    config: makeConfig(),
+                  }),
+                },
+        });
+        if (route === 'workflow') runViewStore.__testReset({ phase: 'implementing' });
+      } else {
+        routerStore.init({ screen });
+      }
+
+      const { output, lastFrame, replaceOutput } = mountSettingsHelp(screen, event);
+      const description = 'Crew, fallback, validation, workflow';
+      await vi.waitFor(() =>
+        expectSettingsHelp(
+          lastFrame(),
+          event === 'a forced push' || event === 'a pop',
+          description,
+        ),
+      );
+      if (event === 'successful auto negotiation') output.stdout.write(KEYBOARD_PUSH);
+      if (event === 'a pop') output.stdout.write(terminalSequences.popKittyKeyboard);
+      if (event === 'editor handover') {
+        output.suspend();
+        output.stdout.write(KEYBOARD_PUSH);
+        expect(output.keyboardPush()).toBe(KEYBOARD_PUSH);
+        output.resume();
+      }
+
+      await vi.waitFor(() => expectSettingsHelp(lastFrame(), action === 'ctrl+,', description));
+
+      const replacementDescription = 'Another mount owns the terminal';
+      replaceOutput(replacementDescription);
+      await vi.waitFor(() => expect(lastFrame()).toContain(replacementDescription));
+      expectSettingsHelp(lastFrame(), false, replacementDescription);
+    });
   });
 
   it('shows only commands valid for the current screen', async () => {

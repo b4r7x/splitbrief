@@ -1,28 +1,43 @@
 import { terminalSequences } from '../../lib/terminal/control.js';
+import { terminalOutputStore } from '../../stores/ui/terminal-output.js';
 
 export function createEditorOutput(source: NodeJS.WriteStream) {
-  let state: 'open' | 'suspended' | 'closed' = 'open';
-  // Ink pushes its keyboard mode once and pops it on unmount; an editor handover hands it over.
+  let suspended = false;
+  let closed = false;
   let keyboardPush: string | undefined;
+
+  const publishKeyboardActive = () => {
+    terminalOutputStore.setKeyboardActive(stdout, !suspended && keyboardPush !== undefined);
+  };
+
   const write: typeof source.write = (
     chunk: string | Uint8Array,
     encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
     callback?: (error?: Error | null) => void,
   ) => {
-    if (typeof chunk === 'string' && chunk.startsWith('\u001b[>') && chunk.endsWith('u'))
-      keyboardPush = chunk;
-    if (chunk === terminalSequences.popKittyKeyboard) keyboardPush = undefined;
+    const pop = chunk === terminalSequences.popKittyKeyboard;
+    const blocked = suspended || (closed && !pop);
+    let written = true;
+    if (!blocked) {
+      written =
+        typeof encodingOrCallback === 'string'
+          ? source.write(chunk, encodingOrCallback, callback)
+          : source.write(chunk, encodingOrCallback ?? callback);
+    }
+
+    // A push during handover is held for resume, when the TUI gets the terminal back.
     if (
-      state === 'suspended' ||
-      (state === 'closed' && chunk !== terminalSequences.popKittyKeyboard)
+      typeof chunk === 'string' &&
+      (pop || (!closed && chunk.startsWith('\u001b[>') && chunk.endsWith('u')))
     ) {
+      keyboardPush = pop ? undefined : chunk;
+      publishKeyboardActive();
+    }
+    if (blocked) {
       const done = typeof encodingOrCallback === 'function' ? encodingOrCallback : callback;
       done?.();
-      return true;
     }
-    return typeof encodingOrCallback === 'string'
-      ? source.write(chunk, encodingOrCallback, callback)
-      : source.write(chunk, encodingOrCallback ?? callback);
+    return written;
   };
   const stdout = new Proxy(source, {
     get: (target, key) => {
@@ -31,19 +46,25 @@ export function createEditorOutput(source: NodeJS.WriteStream) {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
+  terminalOutputStore.mount(stdout);
   return {
     stdout,
     suspend: () => {
-      state = 'suspended';
+      if (closed) return;
+      suspended = true;
+      publishKeyboardActive();
     },
     resume: () => {
-      state = 'open';
+      if (closed) return;
+      suspended = false;
+      publishKeyboardActive();
     },
     keyboardPush: () => keyboardPush,
     // Ink's unmount still pops the keyboard mode it pushed. An editor handover pops it itself,
     // so a stream closed while an editor holds the terminal keeps dropping everything.
     close: () => {
-      if (state === 'open') state = 'closed';
+      closed = true;
+      terminalOutputStore.unmount(stdout);
     },
   };
 }

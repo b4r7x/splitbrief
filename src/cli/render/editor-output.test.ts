@@ -1,8 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { terminalSequences } from '../../lib/terminal/control.js';
+import * as storeFactory from '../../stores/create.js';
 import { createEditorOutput } from './editor-output.js';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('reuses the terminal capability store across output mounts', () => {
+  const createStore = vi.spyOn(storeFactory, 'createStore');
+  const first = createEditorOutput(process.stdout);
+  const second = createEditorOutput(process.stdout);
+  first.close();
+  second.close();
+  expect(createStore).not.toHaveBeenCalled();
+});
 
 it('holds back TUI frames during editor handover without holding back editor output', () => {
   const written: string[] = [];
@@ -43,13 +53,31 @@ it('remembers the keyboard mode Ink pushed until Ink pops it', () => {
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   const output = createEditorOutput(process.stdout);
   expect(output.keyboardPush()).toBeUndefined();
+  output.stdout.write('\u001b[?u');
+  expect(output.keyboardPush()).toBeUndefined();
   output.stdout.write('\u001b[>1u');
   expect(output.keyboardPush()).toBe('\u001b[>1u');
+  expect(createEditorOutput(process.stdout).keyboardPush()).toBeUndefined();
   output.stdout.write('frame');
   expect(output.keyboardPush()).toBe('\u001b[>1u');
   output.stdout.write(terminalSequences.popKittyKeyboard);
   expect(output.keyboardPush()).toBeUndefined();
 });
+
+it.each(['open', 'suspended'] as const)(
+  'discards a keyboard push after closing an %s output',
+  (status) => {
+    const createStore = vi.spyOn(storeFactory, 'createStore');
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const output = createEditorOutput(process.stdout);
+    if (status === 'suspended') output.suspend();
+    output.close();
+    output.stdout.write('\u001b[>1u');
+    expect(write).not.toHaveBeenCalled();
+    expect(output.keyboardPush()).toBeUndefined();
+    expect(createStore).not.toHaveBeenCalled();
+  },
+);
 
 it('keeps resize events on the source terminal while Ink uses the wrapped output', () => {
   const output = createEditorOutput(process.stdout);

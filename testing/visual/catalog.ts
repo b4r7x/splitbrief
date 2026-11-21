@@ -7285,20 +7285,34 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
       elements: [{ id: 'overlay-panel', title: 'Preparation problem panel' }],
     }),
   ],
-  help: overlayGroup({
-    overlay: 'help',
-    underlyingScreen: 'workflow',
-    panelTitle: 'Help panel',
-    checkpointTitle: 'Help ready',
-    scenarios: [
-      { id: 'overlay-help', title: 'Overlay · help', marker: 'Help · commands & shortcuts' },
-      {
-        id: 'overlay-help-details',
-        title: 'Overlay · help over a brief with a diff, at the end of the list',
-        marker: 'Show or hide details',
+  help: [
+    ...overlayGroup({
+      overlay: 'help',
+      underlyingScreen: 'workflow',
+      panelTitle: 'Help panel',
+      checkpointTitle: 'Help ready',
+      scenarios: [
+        { id: 'overlay-help', title: 'Overlay · help', marker: 'Help · commands & shortcuts' },
+        {
+          id: 'overlay-help-details',
+          title: 'Overlay · help over a brief with a diff, at the end of the list',
+          marker: 'Show or hide details',
+        },
+      ],
+    }),
+    defineScenario({
+      id: 'overlay-help-legacy-settings',
+      title: 'Overlay · help with Settings on a legacy terminal',
+      surface: overlaySurface('help', 'home'),
+      checkpoint: {
+        id: 'ready',
+        title: 'Help shows the Settings command',
+        kind: 'ready',
+        marker: '/settings',
       },
-    ],
-  }),
+      elements: [{ id: 'overlay-panel', title: 'Help panel' }],
+    }),
+  ],
   'command-palette': overlayGroup({
     overlay: 'command-palette',
     underlyingScreen: 'workflow',

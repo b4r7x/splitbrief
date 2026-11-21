@@ -2574,6 +2574,7 @@ const createEditorProjectGoneFixture: FixtureFactory = () => ({
 export const overlayFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('home-preparation-failed-details'), () => createHomePreparationFailedFixture(true)],
   [scenarioId('overlay-help'), createHelpFixture],
+  [scenarioId('overlay-help-legacy-settings'), () => createOverlayFixture({ overlay: 'help' })],
   [scenarioId('overlay-help-details'), createHelpDetailsFixture],
   [scenarioId('overlay-command-palette'), createPaletteFixture],
   [scenarioId('overlay-command-palette-session-task'), createPaletteSessionTaskFixture],

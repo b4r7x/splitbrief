@@ -1,6 +1,6 @@
 import { preparationStore } from '../../stores/navigation/preparation.js';
 import { useState } from 'react';
-import { Box, useInput } from 'ink';
+import { Box, useInput, useStdout } from 'ink';
 import { overlayListRows } from '../../components/pickers/scroll-offset.js';
 import { OverlayPanel } from '../../components/overlays/panel.js';
 import { ListRows, planViewportRows } from '../../components/list-row/rows.js';
@@ -22,6 +22,7 @@ import {
 } from '../../stores/navigation/router.js';
 import { configStore } from '../../stores/project/config.js';
 import { controlsStore } from '../../stores/ui/controls.js';
+import { useTerminalKeyboardActive } from '../../stores/ui/terminal-output.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { eventsStore } from '../../stores/workflow/events/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
@@ -50,6 +51,8 @@ interface HelpOverlayProps {
 
 export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
   const [cursor, setCursor] = useState(0);
+  const { stdout } = useStdout();
+  const keyboardActive = useTerminalKeyboardActive(stdout);
   const cols = terminalSizeStore.use((s) => s.cols);
   const rows = terminalSizeStore.use((s) => s.rows);
   const inputMode = controlsStore.use((s) => s.inputMode);
@@ -78,7 +81,11 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
   const shortcuts = getShortcutsForScreen(currentScreen, {
     inputMode,
     preparationDetails: hasPreparationDetails,
-  }).filter((shortcut) => shortcut.id !== 'toggle-diff' || hasTranscriptDetails);
+  }).filter((shortcut) => {
+    if (shortcut.id === 'settings') return keyboardActive;
+    if (shortcut.id === 'toggle-diff') return hasTranscriptDetails;
+    return true;
+  });
 
   const helpRows: HelpRow[] = [
     ...COMMAND_CATEGORIES.flatMap((category) =>
