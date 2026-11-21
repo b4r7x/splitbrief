@@ -25,8 +25,7 @@ const VARIANT_WARNING = {
   severity: 'warning',
   stateId: null,
   summary: `REVIEW: the variant setting is not applied: OpenCode CLI ${VERSION} takes a variant only with a model.`,
-  remediation:
-    'Choose a model for REVIEW in Settings > Crew > REVIEW, or set a default model in OpenCode CLI.',
+  remediation: 'Choose a model for REVIEW in Settings > Crew > REVIEW.',
 };
 
 const ReadinessRecordSchema = z.object({

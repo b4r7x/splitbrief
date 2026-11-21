@@ -225,7 +225,7 @@ describe('detected default crew connections', () => {
     ['on auto', { model: 'auto' }],
     ['with no model', {}],
   ])(
-    "reads an OpenCode build seat %s by the model the tool's own config selects",
+    'requires sign-in for an OpenCode build seat %s even when the host model is listed',
     async (_case, model) => {
       const detection = noCredentialOpencode(['ollama/llama3']);
       const config = makeConfig({
@@ -233,17 +233,17 @@ describe('detected default crew connections', () => {
         implementer: { kind: 'cli', tool: 'opencode', ...model },
       });
 
-      expect(
-        await checkCrewAvailability({
-          config,
-          detection: {
-            ...detection,
-            cliTools: detection.cliTools.map((tool) =>
-              tool.tool === 'opencode' ? { ...tool, selectedModel: 'ollama/llama3' } : tool,
-            ),
-          },
-        }),
-      ).toEqual([]);
+      const seats = await checkCrewAvailability({
+        config,
+        detection: {
+          ...detection,
+          cliTools: detection.cliTools.map((tool) =>
+            tool.tool === 'opencode' ? { ...tool, selectedModel: 'ollama/llama3' } : tool,
+          ),
+        },
+      });
+
+      expect(seats.map((seat) => seat.id)).toEqual(['build']);
     },
   );
 

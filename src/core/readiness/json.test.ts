@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { makeConfig } from '#testing/helpers/factories/config.js';
 import { variantWithoutModelChecks } from './checks/runner/fields.js';
 import { serializeReadinessCheckJson } from './json.js';
 import type { ReadinessCheck } from './types.js';
@@ -34,10 +35,12 @@ describe('readiness formatting', () => {
   });
 
   it('OpenCode 2.0.429 variant warning has null stateId and keeps its fix', () => {
+    const reviewer = { kind: 'cli', tool: 'opencode', variant: 'high' } as const;
     const warnings = variantWithoutModelChecks(
+      makeConfig({ reviewer }),
       { role: 'reviewer' },
-      { kind: 'cli', tool: 'opencode', variant: 'high' },
-      { installedVersion: '2.0.429', model: undefined },
+      reviewer,
+      '2.0.429',
     );
 
     expect(warnings.map(serializeReadinessCheckJson)).toEqual([
@@ -47,8 +50,7 @@ describe('readiness formatting', () => {
         summary:
           'REVIEW: the variant setting is not applied: OpenCode CLI 2.0.429 takes a variant only with a model.',
         stateId: null,
-        remediation:
-          'Choose a model for REVIEW in Settings > Crew > REVIEW, or set a default model in OpenCode CLI.',
+        remediation: 'Choose a model for REVIEW in Settings > Crew > REVIEW.',
       },
     ]);
   });

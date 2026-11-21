@@ -41,7 +41,6 @@ import { dispatchNativeInjection } from '../../orchestrator/queue/native-injecti
 import type { PlannerCallEventCallbacks } from '../types.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { createTestGitRepo } from '#testing/helpers/git.js';
 import { beginCheckoutWriter } from '../../checkout-writers.js';
 import {
   ABSENT_CHECKOUT_ENTRY,
