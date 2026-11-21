@@ -228,10 +228,10 @@ describe('useStopByline', () => {
   });
 
   it.each([
-    ['checkout', 'Stopping the review · Waiting for processes to exit'],
+    ['checkout', 'Stopping completion · Waiting for processes to exit'],
     ['worktree', 'Stopping Apply · Waiting for processes to exit'],
     ['staged-copy', 'Stopping Apply · Waiting for processes to exit'],
-  ] as const)('a stop in the final review of a REVIEW None run on a %s says %s', (kind, lead) => {
+  ] as const)('a stop after the last brief of a REVIEW None run on a %s says %s', (kind, lead) => {
     hydrateFromState(
       makeWorkflowState({
         phase: 'final-review',

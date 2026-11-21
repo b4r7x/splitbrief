@@ -35,7 +35,7 @@ describe('settleRunView', () => {
   it.each([
     ['worktree', true, { kind: 'apply' }],
     ['staged-copy', true, { kind: 'apply' }],
-    ['checkout', true, { kind: 'review', cycle: 0 }],
+    ['checkout', true, { kind: 'completion' }],
     ['worktree', false, { kind: 'review', cycle: 0 }],
   ] as const)('reads the step after the last brief on a %s, REVIEW None %s', (kind, none, step) => {
     const state = makeWorkflowState({

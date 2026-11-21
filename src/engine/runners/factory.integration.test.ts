@@ -467,6 +467,8 @@ describe("claude-code seats and the run's global skills", () => {
   });
 
   it('hands the planner and the reviewer the attached global skills to read', async () => {
+    const projectDir = join(shimDir, 'project');
+    mkdirSync(projectDir);
     const { argvFile } = installClaudeRecordingShim(shimDir);
     const resolved = await resolveCliExecutableAliases({
       commands: ['claude'],
@@ -485,7 +487,7 @@ describe("claude-code seats and the run's global skills", () => {
       cliGate,
       skillRoots,
     });
-    await planner.review('prompt', shimDir, { onOutput: () => {} });
+    await planner.review('prompt', projectDir, { onOutput: () => {} });
     expect(readRoots()).toEqual(skillRoots);
 
     const config = makeConfig({ reviewer: claude });
@@ -509,7 +511,7 @@ describe("claude-code seats and the run's global skills", () => {
       cliSeats: testCliSeats(gates),
       skillRoots,
     });
-    await reviewer.review('prompt', shimDir, { onOutput: () => {} });
+    await reviewer.review('prompt', projectDir, { onOutput: () => {} });
     expect(readRoots()).toEqual(skillRoots);
   });
 });
