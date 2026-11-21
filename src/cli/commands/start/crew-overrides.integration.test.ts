@@ -12,11 +12,12 @@ import { resolveEffectiveConfig } from '../../../core/config/runtime/effective-c
 import { workflowOptsToCLIOverrides } from '../../../core/config/runtime/overrides/from-options.js';
 import { createDefaultConfig } from '../../../core/config/load/defaults.js';
 import { readActiveRunner } from '../../../core/config/accessors/active-runner.js';
+import { resolveReviewerRunner } from '../../../core/config/accessors/reviewer-runner.js';
 import type { ActiveRunnerRole } from '../../../core/runners/seat-roles.js';
 import type { WorkflowOpts } from '../../../core/types/config-options.js';
 import type { Config } from '../../../core/schemas/config.js';
 import { selectDefaultCrew } from '../../../core/crew/default.js';
-import { checkCrewAvailability } from '../../../engine/detection/crew.js';
+import * as crewAvailability from '../../../engine/detection/crew.js';
 import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
 import type { RunnerEvidence } from '../../../core/discovery/runner-evidence.js';
 import { saveDetectionCache } from '../../../engine/detection/cache/store.js';
@@ -24,6 +25,7 @@ import { detectRunnerEvidence } from '../../../engine/detection/runner-evidence/
 import { runnerDiscoveryContextKey } from '../../../engine/detection/context-key.js';
 import { configStore } from '../../../stores/project/config.js';
 import { installDiagnosticSink } from '../../../lib/warn.js';
+import { ensureHeadlessConfig } from '../../setup.js';
 import { runHeadlessStart } from './streaming.js';
 import type { StartDeps } from './types.js';
 
@@ -80,6 +82,90 @@ function fieldsFor(role: ActiveRunnerRole) {
 }
 
 describe('first-run seat override parity', () => {
+  it.each([
+    [
+      'an explicit reviewer flag',
+      ['--reviewer', 'claude-code'],
+      { kind: 'cli', tool: 'claude-code' },
+    ],
+    [
+      'a Prompt budget flag',
+      ['--reviewer-context-length', '8192'],
+      { kind: 'cli', tool: 'codex', contextLength: 8192 },
+    ],
+  ])(
+    'keeps the detected reviewer on disk when %s changes the invocation',
+    async (_label, flags, runner) => {
+      await withTempDir('detected-reviewer-overrides', async (projectDir) => {
+        createTestGitRepo(projectDir);
+        const detection = {
+          cliTools: [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'codex')],
+          providers: [],
+        };
+        boundary.detectAll.mockResolvedValue(detection);
+        const overrides = workflowOptsToCLIOverrides(parse(flags));
+        const detected = selectDefaultCrew(detection);
+        if (detected === null) throw new Error('Expected a ready default crew');
+
+        configStore.load(projectDir, overrides);
+        configStore.setInitialCrew(detected);
+        const setup = configStore.get().config;
+        if (setup === null) throw new Error('Expected a Setup invocation');
+        await expect(configStore.save(setup)).resolves.toMatchObject({ kind: 'saved' });
+        const setupDisk = loadConfig(projectDir).config;
+
+        unlinkSync(configPath(projectDir));
+        const headless = await ensureHeadlessConfig({ projectDir, overrides });
+        const headlessDisk = loadConfig(projectDir).config;
+
+        expect({ setup: setupDisk.reviewer, headless: headlessDisk.reviewer }).toEqual({
+          setup: { kind: 'cli', tool: 'codex' },
+          headless: { kind: 'cli', tool: 'codex' },
+        });
+        expect(headlessDisk).toEqual(setupDisk);
+        expect(headless?.config).toEqual(setup);
+        expect(resolveReviewerRunner(setup)).toEqual({ source: 'configured', runner });
+      });
+    },
+  );
+
+  it('refuses an unavailable proposed REVIEW before the initial config write', async () => {
+    await withTempDir('unavailable-detected-reviewer', async (projectDir) => {
+      createTestGitRepo(projectDir);
+      boundary.detectAll.mockResolvedValue({
+        cliTools: [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'codex')],
+        providers: [],
+      });
+      const check = crewAvailability.checkCrewAvailability;
+      const admission = vi
+        .spyOn(crewAvailability, 'checkCrewAvailability')
+        .mockImplementation((input) =>
+          check({
+            ...input,
+            detection: {
+              ...input.detection,
+              cliTools: [
+                cliDetectionFor('ready', 'claude-code'),
+                cliDetectionFor('unavailable', 'codex'),
+              ],
+            },
+          }),
+        );
+      try {
+        const result = await ensureHeadlessConfig({ projectDir }).catch((error: unknown) => error);
+        expect({
+          error: result instanceof Error ? result.message : undefined,
+          saved: existsSync(configPath(projectDir)),
+        }).toEqual({
+          error: expect.stringContaining('REVIEW is unavailable'),
+          saved: false,
+        });
+      } finally {
+        admission.mockRestore();
+      }
+    });
+  });
+
   it.each([false, true])(
     'matches Setup and headless without a detected crew, separate reviewer=%s',
     async (separateReviewer) => {
@@ -236,7 +322,10 @@ describe('first-run seat override parity', () => {
               continue;
             }
             if (setupConfig === undefined) throw new Error('Setup did not select a crew');
-            const unavailable = await checkCrewAvailability({ config: setupConfig, detection });
+            const unavailable = await crewAvailability.checkCrewAvailability({
+              config: setupConfig,
+              detection,
+            });
             if (unavailable.length === 0) expect(headlessConfig, label).toEqual(setupConfig);
             else {
               expect(headlessConfig, label).toBeUndefined();

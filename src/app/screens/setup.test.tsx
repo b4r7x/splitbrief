@@ -288,6 +288,35 @@ describe('SetupScreen', () => {
     }
   });
 
+  it('fresh Setup proposes Codex on the REVIEW seat before any preset is selected', async () => {
+    await withTempDir('setup-detected-reviewer', async (projectDir) => {
+      configStore.load(projectDir);
+      routerStore.init({ screen: 'setup', onComplete: 'home' });
+      const size = { cols: 120, rows: 40 };
+      terminalSizeStore.__testReset(size);
+      freshDiscovery(beginDiscovery(), 1);
+      const ui = renderFeature(<SetupScreen />, size);
+      try {
+        await flushEffects();
+        expect(contentRows(ui).find((row) => /^\s*REVIEW\s/u.test(row))).toContain('Codex');
+        expect(markedRows(ui)).toEqual([expect.stringContaining('PLAN')]);
+        expect(existsSync(configPath(projectDir))).toBe(false);
+
+        for (const label of ['BUILD', 'REVIEW', 'Continue']) {
+          await flushEffects();
+          ui.stdin.write(DOWN);
+          await vi.waitFor(() => expect(markedRows(ui)).toEqual([expect.stringContaining(label)]));
+        }
+        await flushEffects();
+        ui.stdin.write(ENTER);
+        await vi.waitFor(() => expect(routerStore.get().screen).toBe('home'));
+        expect(loadConfig(projectDir).config.reviewer).toEqual({ kind: 'cli', tool: 'codex' });
+      } finally {
+        ui.unmount();
+      }
+    });
+  });
+
   it.each([
     { cols: 120, rows: 40 },
     { cols: 80, rows: 24 },

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from '
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { SetupScreen } from '../../../src/app/screens/setup.js';
 import { configPath } from '../../../src/core/config/load/document.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -14,6 +15,7 @@ import { detectionStore } from '../../../src/stores/discovery/detection.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import { readSeatIdentities, recordedSeatIdentity } from '../../../src/core/state/seats/record.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
@@ -26,7 +28,10 @@ import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import {
   cli,
   createStopContinueFixture,
+  endImplementerHold,
+  PLAN_ANSWER,
   readState,
+  startAndSignal,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
 
@@ -41,8 +46,8 @@ afterEach(() => {
   if (fixture !== undefined) cleanupTempDir(fixture.tmpDir);
 });
 
-function freshProject() {
-  fixture = createStopContinueFixture(() => '');
+function freshProject(target = createStopContinueFixture(() => '')) {
+  fixture = target;
   unlinkSync(configPath(fixture.projectDir));
   home = createTrustHome('e2e-no-config-home');
   const bin = join(fixture.tmpDir, 'bin');
@@ -59,21 +64,28 @@ function freshProject() {
   return { target: fixture, bin, home: home.home, calls: join(fixture.tmpDir, 'calls.jsonl') };
 }
 
-function readyClaude(bin: string, calls: string, hostHome: string) {
+const greetingPlan = {
+  result: makePlanProposal({
+    tasks: [
+      makeTaskSpec({
+        suggestedFiles: ['src/greet.mjs'],
+        checks: [{ id: 'K1', kind: 'cmd', value: 'node --version' }],
+        steps: ['Write src/greet.mjs.'],
+      }),
+    ],
+  }),
+};
+
+function readyClaude(
+  bin: string,
+  calls: string,
+  hostHome: string,
+  plan: typeof greetingPlan | typeof PLAN_ANSWER = greetingPlan,
+) {
   mkdirSync(join(hostHome, '.claude'), { recursive: true });
   writeFileSync(join(hostHome, '.claude', '.credentials.json'), '{"fixture":true}\n');
-  const plan = {
-    result: makePlanProposal({
-      tasks: [
-        makeTaskSpec({
-          suggestedFiles: ['src/greet.mjs'],
-          checks: [{ id: 'K1', kind: 'cmd', value: 'node --version' }],
-          steps: ['Write src/greet.mjs.'],
-        }),
-      ],
-    }),
-  };
-  const review = passingVerdict({ kind: 'final', taskIds: ['T001'], criterionIds: ['C1'] });
+  const workflowReview = passingVerdict({ kind: 'final', taskIds: ['T001'], criterionIds: ['C1'] });
+  const standaloneReview = passingVerdict({ kind: 'final', taskIds: [], criterionIds: [] });
   writeFakeNodeCli(
     bin,
     'claude',
@@ -87,9 +99,10 @@ const emit = value => console.log(JSON.stringify(value));
 const answer = text => {
   const repairing = text.includes("The plan failed SPLITBRIEF's checks:");
   const seat = text.includes('Final Implementation Review') ? 'review' : repairing ? 'plan-repair' : text.startsWith('# Plan the change') ? 'plan' : 'build';
-  fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ seat, args }) + '\\n');
+  fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ seat, tool: 'claude-code', args }) + '\\n');
   if (seat === 'build') { fs.mkdirSync('src', { recursive: true }); fs.writeFileSync('src/greet.mjs', "export const greet = () => 'hello';\\n"); }
-  const value = seat === 'plan' || seat === 'plan-repair' ? ${JSON.stringify(plan)} : seat === 'review' ? ${JSON.stringify(review)} : 'Done.';
+  const review = text.includes('this review has no briefs') ? ${JSON.stringify(standaloneReview)} : ${JSON.stringify(workflowReview)};
+  const value = seat === 'plan' || seat === 'plan-repair' ? ${JSON.stringify(plan)} : seat === 'review' ? review : 'Done.';
   emit({ type: 'system', subtype: 'init', session_id: 'first-run-ready' });
   emit({ type: 'result', session_id: 'first-run-ready', result: typeof value === 'string' ? value : JSON.stringify(value), ...(typeof value === 'string' ? {} : { structured_output: value }), usage: { input_tokens: 10, output_tokens: 5 } });
 };
@@ -101,21 +114,16 @@ if (args.includes('--input-format')) {
   );
 }
 
-function readyCodex(bin: string, calls: string, hostHome: string) {
+function readyCodex(
+  bin: string,
+  calls: string,
+  hostHome: string,
+  plan: typeof greetingPlan | typeof PLAN_ANSWER = greetingPlan,
+) {
   mkdirSync(join(hostHome, '.codex'), { recursive: true });
   writeFileSync(join(hostHome, '.codex', 'auth.json'), '{"fixture":true}\n');
-  const plan = {
-    result: makePlanProposal({
-      tasks: [
-        makeTaskSpec({
-          suggestedFiles: ['src/greet.mjs'],
-          checks: [{ id: 'K1', kind: 'cmd', value: 'node --version' }],
-          steps: ['Write src/greet.mjs.'],
-        }),
-      ],
-    }),
-  };
-  const review = passingVerdict({ kind: 'final', taskIds: [], criterionIds: [] });
+  const workflowReview = passingVerdict({ kind: 'final', taskIds: ['T001'], criterionIds: ['C1'] });
+  const standaloneReview = passingVerdict({ kind: 'final', taskIds: [], criterionIds: [] });
   writeFakeNodeCli(
     bin,
     'codex',
@@ -127,15 +135,175 @@ if (args.includes('--help')) { console.log('Codex fixture'); process.exit(0); }
 if (args[0] === 'login') { console.log('Logged in using ChatGPT'); process.exit(0); }
 const prompt = fs.readFileSync(0, 'utf8');
 const seat = prompt.includes('Final Implementation Review') ? 'review' : 'plan';
-fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ seat, args }) + '\\n');
-const value = seat === 'review' ? ${JSON.stringify(review)} : ${JSON.stringify(plan)};
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ seat, tool: 'codex', args }) + '\\n');
+const review = prompt.includes('this review has no briefs') ? ${JSON.stringify(standaloneReview)} : ${JSON.stringify(workflowReview)};
+const value = seat === 'review' ? review : ${JSON.stringify(plan)};
 console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify(value) } }));
 console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }));
 `,
   );
 }
 
+const savedReviewerCases = [
+  {
+    name: 'omitted',
+    plannerTool: 'claude-code',
+    reviewer: undefined,
+    seat: 'plan',
+    tool: 'claude-code',
+  },
+  {
+    name: 'explicit',
+    plannerTool: 'codex',
+    reviewer: { kind: 'cli', tool: 'claude-code' },
+    seat: 'own',
+    tool: 'claude-code',
+  },
+  { name: 'none', plannerTool: 'claude-code', reviewer: 'none', seat: 'none', tool: undefined },
+] as const;
+
+function reviewTools(calls: string) {
+  return Array.from(calls.matchAll(/"seat":"review","tool":"([^"]+)"/gu), ([, tool]) => tool);
+}
+
 describe('e2e: headless start without config', () => {
+  it.each([
+    ['start --plain', ['start', 'Add a greeting helper'], false],
+    ['start --json', ['start', 'Add a greeting helper'], true],
+    ['spec', ['spec', 'Add a greeting helper'], false],
+    ['review', ['review'], false],
+    ['init --yes', ['init', '--yes'], false],
+    ['init --yes --reconfigure', ['init', '--yes', '--reconfigure'], false],
+  ] as const)(
+    'persists the detected independent reviewer through %s',
+    async (_label, args, json) => {
+      const { target, bin, calls, home } = freshProject();
+      readyClaude(bin, calls, home);
+      readyCodex(bin, calls, home);
+      const path = configPath(target.projectDir);
+      if (args.some((arg) => arg === '--reconfigure'))
+        writeFileSync(path, 'version: 3\nreviewer: none\n');
+      if (args[0] === 'review')
+        writeFileSync(join(target.projectDir, 'change.txt'), 'Review me.\n');
+
+      const run = await cli(target, args, { json, timeoutMs: 90_000 });
+
+      expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
+      const saved = readFileSync(path, 'utf8');
+      expect(parseYaml(saved)).toMatchObject({
+        planner: { kind: 'cli', tool: 'claude-code' },
+        implementer: { kind: 'cli', tool: 'claude-code' },
+        reviewer: { kind: 'cli', tool: 'codex' },
+      });
+      if (json) {
+        const records: unknown[] = run.stdout
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
+        expect(records).toContainEqual(expect.objectContaining({ type: 'readiness_report' }));
+      }
+      if (args[0] === 'start' || args[0] === 'review') {
+        expect(reviewTools(readFileSync(calls, 'utf8'))).toEqual(['codex']);
+      }
+      if (args[0] === 'start') {
+        const sessionId = readActive(target.projectDir);
+        if (sessionId === null) throw new Error('Expected a ready run');
+        const ref = { projectDir: target.projectDir, sessionId };
+        const state = readState(target, sessionId);
+        const seats = readSeatIdentities(ref);
+        expect(state.phase).toBe('complete');
+        expect(seats).toMatchObject({ reviewSeat: 'own', ids: { review: { tool: 'codex' } } });
+
+        const updated = saved.replace(
+          'reviewer:\n  kind: cli\n  tool: codex\n',
+          'reviewer: none\n',
+        );
+        writeFileSync(path, updated);
+        expect(loadConfig(target.projectDir).config.reviewer).toBe('none');
+        const reopened = await cli(target, ['resume', sessionId]);
+        expect(reopened.exitCode).toBe(1);
+        expect(reopened.stderr).toMatch(/ready to apply|nothing to resume/u);
+        expect(readFileSync(path, 'utf8')).toBe(updated);
+        expect(readSeatIdentities(ref)).toEqual(seats);
+        expect(recordedSeatIdentity(ref, readState(target, sessionId)).reviewerTool).toBe('codex');
+      }
+    },
+  );
+
+  it.each(savedReviewerCases)(
+    'resumes an interrupted run with the saved $name reviewer',
+    async ({ plannerTool, reviewer, seat, tool }) => {
+      const interrupted = createStopContinueFixture();
+      const base = loadConfig(interrupted.projectDir).config;
+      const { target, bin, calls, home } = freshProject(interrupted);
+      readyClaude(bin, calls, home, PLAN_ANSWER);
+      readyCodex(bin, calls, home, PLAN_ANSWER);
+      const path = configPath(target.projectDir);
+      const saved = stringifyYaml(
+        toYaml({ ...base, planner: { kind: 'cli', tool: plannerTool }, reviewer }),
+      );
+      writeFileSync(path, saved);
+
+      try {
+        const stopped = await startAndSignal(target, 'SIGINT', target.isolationTreesDir);
+        expect(stopped.exitCode, `${stopped.stdout}\n${stopped.stderr}`).toBe(130);
+        const { sessionId } = stopped;
+        expect(readState(target, sessionId).interruptedStep?.cut).toBe('mid-step');
+        const ref = { projectDir: target.projectDir, sessionId };
+        const seats = readSeatIdentities(ref);
+        expect(seats).toMatchObject({
+          reviewSeat: seat,
+          ids: { plan: { tool: plannerTool }, review: { tool: tool ?? 'None' } },
+        });
+        const callsBefore = readFileSync(calls, 'utf8');
+        expect(reviewTools(callsBefore)).toEqual([]);
+        expect(readFileSync(path, 'utf8')).toBe(saved);
+
+        const resumed = await cli(target, ['resume', sessionId]);
+
+        expect(resumed.exitCode, `${resumed.stdout}\n${resumed.stderr}`).toBe(0);
+        expect(readState(target, sessionId).phase).toBe('complete');
+        const callsAfter = readFileSync(calls, 'utf8');
+        expect(callsAfter.startsWith(callsBefore)).toBe(true);
+        expect(reviewTools(callsAfter.slice(callsBefore.length))).toEqual(
+          tool === undefined ? [] : [tool],
+        );
+        expect(readFileSync(path, 'utf8')).toBe(saved);
+        expect(readSeatIdentities(ref)).toEqual(seats);
+      } finally {
+        await endImplementerHold(target);
+      }
+    },
+  );
+
+  it.each(savedReviewerCases)(
+    'keeps the saved $name reviewer on a later invocation',
+    async ({ plannerTool, reviewer, tool }) => {
+      const { target, bin, calls, home } = freshProject();
+      readyClaude(bin, calls, home);
+      readyCodex(bin, calls, home);
+      const path = configPath(target.projectDir);
+      const saved = stringifyYaml({
+        version: 3,
+        planner: { kind: 'cli', tool: plannerTool },
+        reviewer,
+      });
+      writeFileSync(path, saved);
+      writeFileSync(join(target.projectDir, 'change.txt'), 'Review me.\n');
+
+      const run = await cli(target, ['review']);
+
+      expect(readFileSync(path, 'utf8')).toBe(saved);
+      expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(tool === undefined ? 1 : 0);
+      if (tool === undefined) {
+        expect(run.stderr).toContain('REVIEW is set to None');
+        expect(existsSync(calls)).toBe(false);
+      } else {
+        expect(reviewTools(readFileSync(calls, 'utf8'))).toEqual([tool]);
+      }
+    },
+  );
+
   it.each([false, true])(
     'starts and saves explicit shell seats with no detected tools, json=%s',
     async (json) => {

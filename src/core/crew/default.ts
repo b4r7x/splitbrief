@@ -130,9 +130,14 @@ export function selectDefaultCrew(detection: CrewDetection): Config | null {
     (tool) => ready.has(tool) && cliToolSupportsRole(tool, 'implementer'),
   );
   if (build === undefined) return null;
+
+  const review = planOrder.find(
+    (tool) => tool !== build && ready.has(tool) && cliToolSupportsRole(tool, 'planner'),
+  );
   return {
     ...createDefaultConfig(),
     planner: { kind: 'cli', tool: plan },
     implementer: { kind: 'cli', tool: build },
+    ...(review === undefined || review === plan ? {} : { reviewer: { kind: 'cli', tool: review } }),
   };
 }

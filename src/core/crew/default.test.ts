@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { resolveReviewerRunner } from '../config/accessors/reviewer-runner.js';
 import { createDefaultConfig } from '../config/load/defaults.js';
-import { detectedSeatReady, selectDefaultCrew, selectInitialCrew } from './default.js';
+import {
+  type CrewDetection,
+  detectedSeatReady,
+  selectDefaultCrew,
+  selectInitialCrew,
+} from './default.js';
 
 const runningOllama = {
   provider: 'ollama',
@@ -123,15 +129,63 @@ describe('selectInitialCrew with an implementer flag over the default crew', () 
 });
 
 describe('selectDefaultCrew', () => {
-  it('uses a ready build tool when the default local server is unavailable', () => {
-    const config = selectDefaultCrew({
-      cliTools: [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'opencode')],
-      providers: [{ provider: 'ollama', available: false, isLocal: true }],
-    });
-    expect(config?.planner).toEqual({ kind: 'cli', tool: 'claude-code' });
-    expect(config?.implementer).toEqual({ kind: 'cli', tool: 'claude-code' });
-    expect(config?.reviewer).toBeUndefined();
-  });
+  it.each([
+    ['Claude Code and Codex', ['claude-code', 'codex'], 'claude-code', 'claude-code', 'codex'],
+    [
+      'Claude Code and OpenCode',
+      ['claude-code', 'opencode'],
+      'claude-code',
+      'claude-code',
+      'opencode',
+    ],
+    ['Codex and OpenCode', ['codex', 'opencode'], 'codex', 'codex', 'opencode'],
+    ['Kilo Code and Cursor', ['kilo-code', 'cursor'], 'kilo-code', 'kilo-code', 'cursor'],
+    [
+      'three tools in reverse order',
+      ['opencode', 'codex', 'claude-code'],
+      'claude-code',
+      'claude-code',
+      'codex',
+    ],
+  ] as const)(
+    'assigns the first ready planner-tier tool other than BUILD to REVIEW for %s',
+    (_label, tools, plan, build, review) => {
+      const config = selectDefaultCrew({
+        cliTools: tools.map((tool) => cliDetectionFor('ready', tool)),
+        providers: [{ provider: 'ollama', available: false, isLocal: true }],
+      });
+      if (config === null) throw new Error('Expected a ready crew');
+      expect(config.planner).toEqual({ kind: 'cli', tool: plan });
+      expect(config.implementer).toEqual({ kind: 'cli', tool: build });
+      expect(resolveReviewerRunner(config)).toEqual({
+        source: 'configured',
+        runner: { kind: 'cli', tool: review },
+      });
+    },
+  );
+
+  it.each([
+    ['one ready tool', {}],
+    ['a duplicate detection', { cliTools: [cliDetectionFor('ready', 'claude-code')] }],
+    ['an unavailable tool', { cliTools: [cliDetectionFor('unavailable', 'codex')] }],
+    ['a signed-out tool', { cliTools: [cliDetectionFor('unauthenticated', 'codex')] }],
+    ['an unlisted tool', { cliTools: [cliDetectionFor('ready', 'copilot')] }],
+    ['an API provider', { providers: [runningOllama] }],
+  ] as const)(
+    'keeps REVIEW inherited when %s supplies no second eligible tool',
+    (_label, { cliTools = [], providers = [] }: Partial<CrewDetection>) => {
+      const config = selectDefaultCrew({
+        cliTools: [cliDetectionFor('ready', 'claude-code'), ...cliTools],
+        providers,
+      });
+      if (config === null) throw new Error('Expected a ready crew');
+      expect(config).not.toHaveProperty('reviewer');
+      expect(resolveReviewerRunner(config)).toEqual({
+        source: 'planner',
+        runner: { kind: 'cli', tool: 'claude-code' },
+      });
+    },
+  );
 
   it('takes the first ready tool of claude-code, codex, opencode, then the other listed tools for BUILD', () => {
     const order = ['claude-code', 'codex', 'opencode', 'kilo-code'] as const;
