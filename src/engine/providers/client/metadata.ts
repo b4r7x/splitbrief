@@ -142,7 +142,10 @@ export function createMetadataProvider<TRaw extends { id: string }>(
   };
 
   function getUrl(): string {
-    return opts.modelsUrl ? opts.modelsUrl(baseURL) : `${baseURL}/models`;
+    if (opts.modelsUrl !== undefined) return opts.modelsUrl(baseURL);
+    const url = new URL(baseURL);
+    url.pathname = `${url.pathname.replace(/\/+$/, '')}/models`;
+    return url.href;
   }
 
   function defaultExtractModels(data: unknown): TRaw[] | null {

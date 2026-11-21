@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { ProviderDefWithMetadata, ProviderOverrides } from './types.js';
 import { createMetadataProvider } from './client/metadata.js';
-import { v1ModelsUrl } from './constants.js';
 import { extractOpenAIModelList, isOpenAIModelList } from './client/request.js';
 
 const CompatModelSchema = z.looseObject({ id: z.string() });
@@ -76,7 +75,6 @@ export function createOpenAICompatProvider(opts: {
       isLocal: false,
       schema: CompatModelSchema,
       fallback: (id) => ({ id }),
-      modelsUrl: v1ModelsUrl,
       extractModels: (data) => extractOpenAICompatModels({ provider: opts.name, data }),
     },
     opts.overrides,

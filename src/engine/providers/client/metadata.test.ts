@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import http from 'node:http';
 import { z } from 'zod';
+import { getProvider } from '../registry.js';
+import { probeRunnerAvailability } from '../../runners/probe-availability.js';
+import { createProviderAvailability } from './availability.js';
 import { createMetadataProvider } from './metadata.js';
 
+import { makeConfig } from '#testing/helpers/factories/config.js';
 import { setupFetchMock } from '#testing/helpers/fetch-mock.js';
 
 const REAL_HTTP_RELEASE_DEADLINE_MS = 1_000;
@@ -21,7 +25,7 @@ async function withLoopbackServer(
   const server = http.createServer((request, response) => {
     requests.push({
       method: request.method ?? '',
-      pathname: new URL(request.url ?? '/', 'http://loopback.invalid').pathname,
+      pathname: request.url ?? '',
       authorization:
         typeof request.headers.authorization === 'string'
           ? request.headers.authorization
@@ -29,7 +33,10 @@ async function withLoopbackServer(
     });
     handler(request, response);
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const address = server.address();
   if (address === null || typeof address === 'string') {
     throw new Error('Expected a TCP metadata provider test server address.');
@@ -522,4 +529,116 @@ describe('metadata provider cancellation', () => {
       }
     },
   );
+});
+
+describe('custom API model discovery over HTTP', () => {
+  const providerName = 'custom-inventory';
+  const apiKey = 'fixture-inventory-key';
+  const model = 'selected-model';
+  const modelPath = '/v1beta/openai/models';
+
+  function customBase(originWithV1: string, base: string): string {
+    return `${new URL(originWithV1).origin}${base}`;
+  }
+
+  function modelRequest(pathname: string): RequestRecord {
+    return { method: 'GET', pathname, authorization: `Bearer ${apiKey}` };
+  }
+
+  function serveModels(path: string, id = model, status = 200) {
+    return (request: http.IncomingMessage, response: http.ServerResponse): void => {
+      if (request.method !== 'GET' || request.url !== path) {
+        response.writeHead(404).end();
+      } else if (status !== 200) {
+        response.writeHead(status).end();
+      } else {
+        sendJson(response, { data: [{ id }] });
+      }
+    };
+  }
+
+  async function expectListed(base: string, path: string): Promise<void> {
+    await withLoopbackServer(serveModels(path), async ({ apiBase, requests }) => {
+      const provider = getProvider(providerName, { apiBase: customBase(apiBase, base), apiKey });
+      const listed = await provider.listModels();
+      expect(requests).toEqual([modelRequest(path)]);
+      expect(listed).toEqual([model]);
+    });
+  }
+
+  it.each([
+    { base: '/v1beta/openai/', path: modelPath },
+    { base: '/v1beta/openai', path: modelPath },
+    { base: '/api/paas/v4', path: '/api/paas/v4/models' },
+    { base: '', path: '/models' },
+  ])('lists the selected model under the exact custom base $base', ({ base, path }) =>
+    expectListed(base, path),
+  );
+
+  it('uses the same endpoint for IDs, metadata and context lookup', async () => {
+    await withLoopbackServer(serveModels(modelPath), async ({ apiBase, requests }) => {
+      const provider = getProvider(providerName, {
+        apiBase: customBase(apiBase, '/v1beta/openai/'),
+        apiKey,
+      });
+      const ids = await provider.listModels();
+      const metadata = await provider.listModelsWithMetadata?.();
+      const context = await provider.detectContextLength?.(model);
+      expect(requests).toEqual([
+        modelRequest(modelPath),
+        modelRequest(modelPath),
+        modelRequest(modelPath),
+      ]);
+      expect(ids).toEqual([model]);
+      expect(metadata).toEqual([{ id: model }]);
+      expect(context).toBeNull();
+    });
+  });
+
+  it.each([{ base: '/v1' }, { base: '/v1/' }])('keeps exactly one v1 for $base', ({ base }) =>
+    expectListed(base, '/v1/models'),
+  );
+
+  describe.each([401, 404])('HTTP %i', (status) => {
+    it('reports the real HTTP failure at the corrected endpoint', async () => {
+      await withLoopbackServer(
+        serveModels(modelPath, model, status),
+        async ({ apiBase, requests }) => {
+          const provider = getProvider(providerName, {
+            apiBase: customBase(apiBase, '/v1beta/openai/'),
+            apiKey,
+          });
+          const availability = createProviderAvailability(provider);
+          const available = await availability.isAvailable();
+          expect(requests).toEqual([modelRequest(modelPath)]);
+          expect(available).toBe(false);
+          expect(availability.unavailabilityReason()).toBe(`HTTP ${status}`);
+        },
+      );
+    });
+  });
+
+  it('keeps a missing selected model unavailable', async () => {
+    await withLoopbackServer(
+      serveModels(modelPath, 'other-model'),
+      async ({ apiBase, requests }) => {
+        const config = makeConfig({
+          planner: {
+            kind: 'api',
+            provider: providerName,
+            service: providerName,
+            offering: 'payg',
+            apiBase: customBase(apiBase, '/v1beta/openai/'),
+            apiKey,
+            model,
+          },
+        });
+        const facts = await probeRunnerAvailability({ config, roles: ['planner'] });
+        expect(requests).toEqual([modelRequest(modelPath)]);
+        expect(facts).toMatchObject([
+          { slot: { role: 'planner' }, verdict: { state: 'missing-model', selectionId: model } },
+        ]);
+      },
+    );
+  });
 });

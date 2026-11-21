@@ -127,6 +127,59 @@ describe('custom OpenAI-compatible endpoint', () => {
     expect(requests[0]?.authorization).toBe(`Bearer ${CUSTOM_API_KEY}`);
   });
 
+  it('lists models below the same custom base used by chat', async () => {
+    const apiBase = 'https://api.example.test/v1beta/openai/';
+    const modelsUrl = `${apiBase}models`;
+    const requests: RequestRecord[] = [];
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const request = recordRequest(input, init);
+      requests.push(request);
+      return request.url === modelsUrl
+        ? Response.json({ data: [{ id: CUSTOM_MODEL }] })
+        : new Response(null, { status: 404 });
+    });
+
+    const provider = getProvider(CUSTOM_PROVIDER, { apiBase, apiKey: CUSTOM_API_KEY });
+    const models = await provider.listModels();
+    expect(requests).toEqual([
+      { method: 'GET', url: modelsUrl, authorization: `Bearer ${CUSTOM_API_KEY}` },
+    ]);
+    expect(models).toEqual([CUSTOM_MODEL]);
+  });
+
+  it('does not send a credential after an invalid endpoint or redirect', async () => {
+    const fetch = vi.mocked(globalThis.fetch);
+    expect(() =>
+      getProvider(CUSTOM_PROVIDER, { apiBase: 'file:///models', apiKey: CUSTOM_API_KEY }),
+    ).toThrow(expect.objectContaining({ kind: 'provider-invalid-api-base' }));
+    expect(fetch).not.toHaveBeenCalled();
+
+    const requests: RequestRecord[] = [];
+    fetch.mockImplementation(async (input, init) => {
+      requests.push(recordRequest(input, init));
+      return new Response(null, {
+        status: 307,
+        headers: { location: 'https://other.example.test/models' },
+      });
+    });
+
+    const provider = getProvider(CUSTOM_PROVIDER, {
+      apiBase: CUSTOM_API_BASE,
+      apiKey: CUSTOM_API_KEY,
+    });
+    expect(await provider.listModels()).toEqual([]);
+    expect(requests).toEqual([
+      {
+        method: 'GET',
+        url: `${CUSTOM_API_BASE}/models`,
+        authorization: `Bearer ${CUSTOM_API_KEY}`,
+      },
+    ]);
+    expect(provider.getLastError?.()).toBe(
+      'Provider endpoint does not satisfy its endpoint policy',
+    );
+  });
+
   it('refuses a custom provider that carries no inline api key', () => {
     expect(() => getProvider(CUSTOM_PROVIDER, { apiBase: CUSTOM_API_BASE })).toThrow(
       expect.objectContaining({ kind: 'provider-unknown-needs-api-key' }),
