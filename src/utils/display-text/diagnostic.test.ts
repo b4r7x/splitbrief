@@ -5,6 +5,20 @@ import {
 } from './diagnostic.js';
 
 describe('sanitizeTerminalDiagnosticText', () => {
+  it.each([
+    ['0 characters', 0, 'abc', false, ''],
+    ['0.5 characters', 0.5, 'abc', false, ''],
+    ['1 character', 1, 'abc', false, '…'],
+    ['an exact 4 characters', 4, 'ab\u001b[31mcd\u001b[0m', false, 'abcd'],
+    ['9 characters of long input', 9, 'abc'.repeat(100), false, 'abcabcab…'],
+    ['5 characters with line breaks retained', 5, 'ab\r\ncd', true, 'ab\ncd'],
+    ['5 characters with line breaks removed', 5, 'ab\n\ncd', false, 'ab cd'],
+    ['2 UTF-16 code units', 2, '🙂xy', false, '\uD83D…'],
+    ['a NaN limit on empty text', Number.NaN, '', false, '…'],
+  ])('sanitizes then truncates at %s', (_, maxChars, text, preserveLineBreaks, expected) => {
+    expect(sanitizeTerminalDiagnosticText(text, { maxChars, preserveLineBreaks })).toBe(expected);
+  });
+
   it('strips terminal controls, redacts secrets, and bounds diagnostic text', () => {
     const jwt =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';

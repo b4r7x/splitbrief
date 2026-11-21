@@ -45,6 +45,32 @@ describe('runnerCallLineOutputLimit', () => {
 });
 
 describe('createRunnerCallDeltaLimiter', () => {
+  it.each([
+    [1, '', ''],
+    [-1, 'x', ''],
+    [0, 'x', ''],
+    [3, 'ascii', 'asc'],
+    [2, 'éx', 'é'],
+    [3, '€x', '€'],
+    [4, '🙂x', '🙂'],
+    [4, 'a🙂x', 'a'],
+  ])('call prefix respects a %i byte boundary for %j', (maxBytes, input, expected) => {
+    const limiter = createRunnerCallDeltaLimiter({
+      code: 'runner_call_text_limit',
+      label: 'The reply',
+      maxBytes,
+    });
+
+    const accepted = limiter.accept(input);
+
+    expect(accepted.text).toBe(expected);
+    if (input === '') {
+      expect(accepted.limit).toBeNull();
+    } else {
+      expect(accepted.limit?.bytesSeen).toBe(Buffer.byteLength(input, 'utf8'));
+    }
+  });
+
   it('keeps a prefix of the limit and names the reply in the byte-limit sentence', () => {
     const limiter = createRunnerCallDeltaLimiter({
       code: 'runner_call_text_limit',

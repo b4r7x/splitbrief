@@ -18,6 +18,33 @@ import {
 } from './payload-bounds.js';
 
 describe('consumer payload bounds', () => {
+  const marker = CALL_CONSUMER_STRING_TRUNCATION_PLACEHOLDER;
+
+  it.each([
+    ['marker', 'abcdefghij', 512, 5, '\n[...', 8],
+    [
+      'marker after trimmed whitespace',
+      `é ${'🙂'.repeat(12)}`,
+      512,
+      marker.length + 3,
+      `é${marker}`,
+      42,
+    ],
+    ['quoted-string overhead', 'abcdefghij', 7, 512, '[... ', 7],
+    ['unfit first code point', `🙂${'x'.repeat(50)}`, 512, marker.length + 3, marker, 40],
+  ])('bounded payload preserves %s', (_, payload, maxBytes, maxStringBytes, text, bytes) => {
+    const result = boundConsumerPayload({
+      context: 'stdout-json',
+      overrides: { maxBytes, maxStringBytes },
+      payload,
+    });
+
+    expect(result.payload).toBe(text);
+    expect(Buffer.byteLength(JSON.stringify(result.payload), 'utf8')).toBe(bytes);
+    expect(result.bytes).toBe(bytes);
+    expect(result.truncated).toBe(true);
+  });
+
   it('publishes context-specific byte defaults', () => {
     expect(getConsumerPayloadPolicy('tui')).toEqual({
       context: 'tui',

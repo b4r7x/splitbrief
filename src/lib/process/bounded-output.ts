@@ -1,3 +1,5 @@
+import { takeUtf8PrefixBytes } from './utf8-prefix.js';
+
 export type BoundedOutputPolicy = 'tail' | 'prefix-tail';
 
 export interface BoundedOutputMetadata {
@@ -155,20 +157,6 @@ function dropUtf8PrefixBytes(text: string, atLeastBytes: number): string {
     index += pair ? 2 : 1;
   }
   return text.slice(index);
-}
-
-function takeUtf8PrefixBytes(text: string, maxBytes: number): string {
-  if (maxBytes <= 0) return '';
-
-  let bytes = 0;
-  let result = '';
-  for (const char of text) {
-    const charBytes = Buffer.byteLength(char, 'utf8');
-    if (bytes + charBytes > maxBytes) break;
-    result += char;
-    bytes += charBytes;
-  }
-  return result;
 }
 
 function takeUtf8TailBytes(text: string, maxBytes: number): string {

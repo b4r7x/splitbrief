@@ -1,3 +1,4 @@
+import { takeUtf8PrefixBytes } from '../lib/process/utf8-prefix.js';
 import { redactSecretsWithMetadata } from '../utils/redact/secrets.js';
 import {
   SESSION_LOG_MAX_ENTRY_BYTES,
@@ -263,31 +264,19 @@ function truncateUtf8String(
   const suffixBytes = Buffer.byteLength(CALL_CONSUMER_STRING_TRUNCATION_PLACEHOLDER, 'utf8');
   if (suffixBytes >= maxBytes) {
     return {
-      text: truncateRawUtf8String(CALL_CONSUMER_STRING_TRUNCATION_PLACEHOLDER, maxBytes),
+      text: takeUtf8PrefixBytes(CALL_CONSUMER_STRING_TRUNCATION_PLACEHOLDER, maxBytes),
       truncated: true,
     };
   }
 
   const maxPrefixBytes = maxBytes - suffixBytes;
   return {
-    text: `${truncateRawUtf8String(value, maxPrefixBytes).trimEnd()}${CALL_CONSUMER_STRING_TRUNCATION_PLACEHOLDER}`,
+    text: `${takeUtf8PrefixBytes(value, maxPrefixBytes).trimEnd()}${CALL_CONSUMER_STRING_TRUNCATION_PLACEHOLDER}`,
     truncated: true,
   };
 }
 
-function truncateRawUtf8String(value: string, maxBytes: number): string {
-  let output = '';
-  let bytes = 0;
-  for (const char of value) {
-    const nextBytes = Buffer.byteLength(char, 'utf8');
-    if (bytes + nextBytes > maxBytes) break;
-    output += char;
-    bytes += nextBytes;
-  }
-  return output;
-}
-
 function fitStringPayloadToMaxBytes(value: string, maxBytes: number): string {
   if (measurePublicPayloadBytes(value) <= maxBytes) return value;
-  return truncateRawUtf8String(value, Math.max(maxBytes - 2, 0));
+  return takeUtf8PrefixBytes(value, Math.max(maxBytes - 2, 0));
 }

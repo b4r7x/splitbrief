@@ -2,6 +2,57 @@ import { describe, expect, it } from 'vitest';
 import { createBoundedOutput } from './bounded-output.js';
 
 describe('createBoundedOutput', () => {
+  it.each([
+    {
+      part: 'head',
+      policy: 'prefix-tail',
+      maxBytes: 5,
+      chunks: ['abcdefgh'],
+      text: '\n[...',
+      bytesSeen: 8,
+      bytesStored: 5,
+      omittedBytes: 8,
+    },
+    {
+      part: 'tail',
+      policy: 'tail',
+      maxBytes: 32,
+      chunks: ['x'.repeat(32), 'é🙂'],
+      text: '\n[... output truncated ...]\n🙂',
+      bytesSeen: 38,
+      bytesStored: 32,
+      omittedBytes: 34,
+    },
+    {
+      part: 'combined chunks',
+      policy: 'prefix-tail',
+      maxBytes: 40,
+      chunks: ['é🙂', 'x'.repeat(34), 'é🙂'],
+      text: 'é🙂\n[... output truncated ...]\né🙂',
+      bytesSeen: 46,
+      bytesStored: 40,
+      omittedBytes: 34,
+    },
+    {
+      part: 'head',
+      policy: 'prefix-tail',
+      maxBytes: 0,
+      chunks: ['é', '🙂'],
+      text: '',
+      bytesSeen: 6,
+      bytesStored: 0,
+      omittedBytes: 6,
+    },
+  ] as const)(
+    'bounded $part keeps the same bytes and marker at $maxBytes bytes',
+    ({ part: _, chunks, maxBytes, policy, ...retained }) => {
+      const output = createBoundedOutput({ maxBytes, policy });
+      for (const chunk of chunks) output.append(chunk);
+
+      expect(output.snapshot()).toEqual({ ...retained, truncated: true, policy, maxBytes });
+    },
+  );
+
   it('keeps only a bounded tail while tracking all bytes seen', () => {
     const output = createBoundedOutput({ maxBytes: 32, policy: 'tail' });
 

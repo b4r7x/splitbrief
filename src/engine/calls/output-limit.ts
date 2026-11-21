@@ -1,4 +1,5 @@
 import { BOUNDS } from '../../core/pipeline-spec/bounds.js';
+import { takeUtf8PrefixBytes } from '../../lib/process/utf8-prefix.js';
 import type { RunnerCallEvent, RunnerCallWarningInput } from './types.js';
 
 export const RUNNER_CALL_OUTPUT_MAX_BYTES = 1024 * 1024;
@@ -219,20 +220,6 @@ export function runnerCallToolUseStopLimit(
     message: `The call reached the maxToolCalls limit of ${maxToolCalls} tool calls and was stopped.`,
     ...(summary.length > 0 && { recentToolCalls: summary }),
   };
-}
-
-export function takeUtf8PrefixBytes(text: string, maxBytes: number): string {
-  if (maxBytes <= 0) return '';
-
-  let bytes = 0;
-  let result = '';
-  for (const char of text) {
-    const charBytes = Buffer.byteLength(char, 'utf8');
-    if (bytes + charBytes > maxBytes) break;
-    result += char;
-    bytes += charBytes;
-  }
-  return result;
 }
 
 function normalizeLimit(value: number): number {
