@@ -9012,6 +9012,84 @@ const finalReviewSeatChangeProjection: WorkflowFixtureProjection = {
   stop: SEAT_CHANGE_STOP,
 };
 
+const resumedReviewFixSeatProjection: WorkflowFixtureProjection = {
+  scenarioId: scenarioId('workflow-resumed-review-fix-seat'),
+  feature: WORKFLOW_FEATURE,
+  inputMode: 'normal',
+  sidebarVisible: true,
+  config: { implementer: CODEX_BUILD_SEAT },
+  get events(): EngineEvent[] {
+    const brief = {
+      ...FIXTURE_PLANNED_BRIEFS[0],
+      file: WORKFLOW_FIXTURE_REVIEW_FILE,
+      action: 'modify' as const,
+    };
+    const fix = {
+      id: WORKFLOW_FIXTURE_FIX_TASK_ID,
+      title: WORKFLOW_FIXTURE_TEXT.reviewFixTask,
+      index: 1,
+      file: WORKFLOW_FIXTURE_SECOND_FILE,
+      action: 'modify' as const,
+    };
+    const phase = 'implementing';
+    const reviewScope = { phase, scope: 'task', afterTaskId: brief.id } as const;
+    return [
+      { type: 'workflow_started', ts: FIXED_TS, phase, feature: WORKFLOW_FEATURE },
+      { ...FIXTURE_TASKS_PLANNED, tasks: [brief], total: 1 },
+      { ...orphanBriefStarted(brief, FIXED_TS + 100), total: 1 },
+      fixtureBriefPassed(brief, FIXED_TS + 200),
+      { type: 'workflow_resumed', ts: FIXED_TS + 300, phase },
+      { ...finalReviewStarted(FIXED_TS + 310, BASE_PLANNER), ...reviewScope },
+      {
+        ...finalReviewCompleted({
+          ts: FIXED_TS + 410,
+          duration: 100,
+          verdict: 'fail',
+          seat: BASE_PLANNER,
+        }),
+        ...reviewScope,
+      },
+      { ...FIXTURE_TASKS_PLANNED, ts: FIXED_TS + 420, tasks: [brief, fix], total: 2 },
+      { type: 'review_fix_started', ts: FIXED_TS + 430, phase, cycle: 1, taskIds: [fix.id] },
+      {
+        type: 'turn_interrupted',
+        ts: FIXED_TS + 440,
+        phase,
+        source: 'user',
+        at: 'boundary',
+        step: { kind: 'brief', taskId: fix.id, attempt: 0 },
+        cause: 'seat-change',
+      },
+      {
+        type: 'seat_switched',
+        ts: FIXED_TS + 450,
+        phase,
+        seat: 'build',
+        from: 'Ollama',
+        to: 'OpenAI Codex CLI · GPT-6-Astra',
+        cause: 'crew-changed',
+        auto: false,
+        configRevision: 'visual-resumed-review-fix-seat',
+      },
+      { type: 'workflow_resumed', ts: FIXED_TS + 460, phase, cause: 'seat-change' },
+      {
+        ...orphanBriefStarted(fix, FIXED_TS + 470),
+        total: 2,
+        backendKind: 'cli',
+        tool: CODEX_BUILD_SEAT.tool,
+        model: CODEX_BUILD_SEAT.model,
+      },
+      {
+        ...fixtureBuildCall(fix.id, FIXED_TS + 471, 'visual-resumed-review-fix'),
+        backendKind: 'cli',
+        runnerName: CODEX_BUILD_SEAT.tool,
+        model: CODEX_BUILD_SEAT.model,
+        axes: seatAxisWords(CODEX_BUILD_SEAT),
+      },
+    ];
+  },
+};
+
 const reviewCorrectedProjection: WorkflowFixtureProjection = {
   scenarioId: scenarioId('workflow-review-corrected'),
   feature: WORKFLOW_FEATURE,
@@ -10522,6 +10600,7 @@ const projections = [
   recoveryEmptyEnterProjection,
   recoveryTypedWordsProjection,
   finalReviewSeatChangeProjection,
+  resumedReviewFixSeatProjection,
   reviewCheckLongCommandProjection,
   reviewLegacySuiteProjection,
   reviewBaseRerunProjection,

@@ -8,6 +8,17 @@ import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import { afterLastBrief } from '../../../core/sessions/run/status.js';
 
+export type TaskBoundaryExit = { status: 'stopped' } | { status: 'paused'; park: BoundaryPark };
+
+export function taskBoundaryExit(
+  sinks: WorkflowContext['sinks'],
+  status: 'continue' | 'stopped',
+): TaskBoundaryExit | undefined {
+  if (status === 'stopped') return { status: 'stopped' };
+  const park = sinks.consumeBoundaryPause?.();
+  return park === undefined ? undefined : { status: 'paused', park };
+}
+
 /**
  * The run held in place at a brief or review boundary. The state records the step the run
  * will start next, so leaving the screen persists as a boundary park and the

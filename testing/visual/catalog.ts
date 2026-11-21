@@ -6747,6 +6747,23 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-resumed-review-fix-seat',
+      title: 'Workflow · the first fix after a resumed task review',
+      surface: screenSurface('workflow'),
+      viewports: WIDE_VIEWPORTS,
+      checkpoint: {
+        id: 'resumed-review-fix-seat',
+        title: 'The fix brief starts on the saved BUILD seat',
+        kind: 'implementation',
+        marker: 'OpenAI Codex CLI',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'sidebar', title: 'Workflow sidebar' },
+        { id: 'transcript', title: 'Implementation transcript' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-review-check-long-command',
       title: 'Workflow · a reviewer check with a command longer than the byline',
       surface: screenSurface('workflow'),

@@ -212,6 +212,7 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-consult-quota-fallback', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-planning-seat-change', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-final-review-seat-change', ['120x40', '80x24', '60x18', '160x45']],
+  ['workflow-resumed-review-fix-seat', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-plan-card-seat-change', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-implementation-seat-change', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-build-brief-check-seat-change', ['120x40', '80x24', '60x18', '160x45']],

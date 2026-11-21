@@ -11,8 +11,9 @@ import {
 import { commitWorkflowState } from '../state-ops/commit.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { stateOpsError } from '../state-ops/errors.js';
-import type { BoundaryPark, WorkflowContext } from '../types.js';
+import type { WorkflowContext } from '../types.js';
 import { runScheduledReview } from '../review/loop/scheduled.js';
+import { type TaskBoundaryExit, taskBoundaryExit } from '../run/boundary-park.js';
 import { recordCheckoutRunSnapshot } from '../run/snapshots.js';
 
 export function withBaseline(state: WorkflowState, baseline: ChangedFilesBaseline): WorkflowState {
@@ -55,7 +56,7 @@ export async function finishTask(input: {
 }): Promise<{
   state: WorkflowState;
   baseline: ChangedFilesBaseline;
-  exit?: { status: 'stopped' } | { status: 'paused'; park: BoundaryPark } | undefined;
+  exit?: TaskBoundaryExit | undefined;
 }> {
   const { wctx, setTrackedState, taskIndex } = input;
   const ref = { projectDir: wctx.projectDir, sessionId: wctx.sessionId };
@@ -91,6 +92,7 @@ export async function finishTask(input: {
   // The configured cadence: with workflow.review 'task' every brief that passed its
   // validation is reviewed before the loop moves on; a failing review's fix tasks are
   // appended and the re-read bound runs them.
+  let status: 'continue' | 'stopped' = 'continue';
   if (resolveReviewCadence(wctx.config) === 'task') {
     const scheduled = await runScheduledReview({
       wctx,
@@ -100,11 +102,8 @@ export async function finishTask(input: {
       ...(completedTask !== undefined && { afterTaskId: completedTask.id }),
     });
     state = scheduled.state;
-    if (scheduled.status === 'stopped') return { state, baseline, exit: { status: 'stopped' } };
+    status = scheduled.status;
   }
 
-  const park = wctx.sinks.consumeBoundaryPause?.();
-  return park === undefined
-    ? { state, baseline }
-    : { state, baseline, exit: { status: 'paused', park } };
+  return { state, baseline, exit: taskBoundaryExit(wctx.sinks, status) };
 }

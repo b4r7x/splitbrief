@@ -2726,6 +2726,10 @@ const checkpointPredicates = [
       'GPT-6-Astra',
     ),
   ],
+  [
+    checkpointId('resumed-review-fix-seat'),
+    includesAll('OpenAI Codex CLI', WORKFLOW_FIXTURE_TEXT.reviewFixTask),
+  ],
   [checkpointId('review-check-long-command'), includesAll('Reviewer check V2 · npx vitest')],
   [checkpointId('review-legacy-suite'), includesAll('Pre-review suite · npm test')],
   // The red check row scrolls out of a 60x18 transcript; the last check that did not run stays.

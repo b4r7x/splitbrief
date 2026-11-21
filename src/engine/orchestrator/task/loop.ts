@@ -1,7 +1,7 @@
 import { isTaskSettled, type Task } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { BriefExecution } from '../../../core/schemas/brief-execution.js';
-import type { BoundaryPark, WorkflowContext } from '../types.js';
+import type { WorkflowContext } from '../types.js';
 import { runSingleTask } from './step.js';
 import { refreshAndPersistCode } from './refresh-code.js';
 import { resolveImplementerProfiles } from '../../../core/config/accessors/implementer-profiles.js';
@@ -18,6 +18,7 @@ import { checkDependencyGate } from './gates/dependency.js';
 import { setupTaskImplementer } from './implementer-setup.js';
 import { commitOnHead, finishTask, withBaseline } from './finish.js';
 import { runScheduledReview } from '../review/loop/scheduled.js';
+import { type TaskBoundaryExit, taskBoundaryExit } from '../run/boundary-park.js';
 
 type RunTaskLoopOptions = {
   wctx: WorkflowContext;
@@ -26,10 +27,7 @@ type RunTaskLoopOptions = {
   setCurrentTask: (t: Pick<Task, 'suggestedFiles' | 'action'> | undefined) => void;
 };
 
-export type TaskLoopResult = { state: WorkflowState } & (
-  | { status: 'complete' | 'stopped' }
-  | { status: 'paused'; park: BoundaryPark }
-);
+export type TaskLoopResult = { state: WorkflowState } & ({ status: 'complete' } | TaskBoundaryExit);
 
 export async function runTaskLoop(opts: RunTaskLoopOptions): Promise<TaskLoopResult> {
   const { wctx, setTrackedState, setCurrentTask } = opts;
@@ -56,7 +54,8 @@ export async function runTaskLoop(opts: RunTaskLoopOptions): Promise<TaskLoopRes
       callbacks: wctx.callbacks,
     });
     state = pending.state;
-    if (pending.status === 'stopped') return { state, status: 'stopped' };
+    const exit = taskBoundaryExit(wctx.sinks, pending.status);
+    if (exit !== undefined) return { state, ...exit };
   }
   let changedFilesBaseline: ChangedFilesBaseline =
     state.changedFilesBaseline !== undefined
