@@ -16,8 +16,10 @@ import { briefCorrections } from '../../../../core/state/lineage.js';
 import { createEventBus } from '../../../events/bus.js';
 import { createJsonlSink } from '../../../events/sinks/jsonl.js';
 import type { EngineEvent, EventBus } from '../../../events/types.js';
+import { raiseBriefHalt } from '../../state-ops/halts.js';
 import { applyRecoveryAction } from './apply.js';
 import { buildRetryExhaustedRecoveryIssue } from '../builders/retry.js';
+import { buildSeatDownIssue } from '../builders/seat-down.js';
 
 const createdAt = '2026-04-28T12:00:00.000Z';
 
@@ -197,6 +199,42 @@ describe('applyRecoveryAction: persisted success effects', () => {
       expect.arrayContaining(['recovery_action_selected', 'recovery_resolved']),
     );
     expect(readSessionLog(projectDir, sessionId)).toContain('"type":"recovery_resolved"');
+  });
+
+  it('keeps the parked BUILD attempt when retrying after sign-in', async () => {
+    const ref = setupSession('retry-parked-build');
+    const task = makeTask({ id: 'T035', status: 'in_progress' });
+    const { bus, events } = makeBus(ref.projectDir, ref.sessionId);
+    const state = { ...implementingState([task]), attempt: 2 };
+    const issue = buildSeatDownIssue({
+      task,
+      createdAt,
+      phase: state.phase,
+      seat: 'build',
+      runner: { kind: 'cli', tool: 'codex' },
+      classification: { class: 'account', cause: 'auth' },
+      words: 'Error: not logged in',
+      selectedImplementerProfile: 'codex-profile',
+    });
+    const halted = raiseBriefHalt({ ...ref, bus }, state, { taskId: task.id, issue });
+
+    const result = await applyRecoveryAction({
+      ...ref,
+      state: halted,
+      action: 'retry-same-worker',
+      bus,
+    });
+
+    expect(result).toMatchObject({ ok: true, status: 'retry-current-task' });
+    const saved = loadState(ref);
+    expect(saved).toMatchObject({
+      attempt: 2,
+      tasks: [{ id: task.id, status: 'in_progress' }],
+      interruptedStep: halted.interruptedStep,
+      retryProfile: { taskId: task.id, profile: 'codex-profile' },
+    });
+    expect(saved?.pendingRecovery).toBeUndefined();
+    expect(events.map((event) => event.type)).not.toContain('task_reset');
   });
 });
 

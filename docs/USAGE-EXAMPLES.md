@@ -667,7 +667,7 @@ done: 2 tasks
 | `--action` | What it does |
 |---|---|
 | `skip` | `skip-current-task` — marks the blocked brief skipped, records evidence, and moves on |
-| `retry` | `retry-same-worker` — resets the brief and reruns it in a fresh worker context |
+| `retry` | `retry-same-worker`. Retries the recorded PLAN or REVIEW step when the halt has no brief. For a parked BUILD attempt on a *Seat down* halt, keeps its files and attempt number. Other BUILD retries reset and rerun the matching brief. |
 | `restore` | `restore-backup` — after a partial Apply (`apply-partial`), puts back the checkout files Apply replaced, from the Apply backup |
 | `switch-seat:<tool>[:<model>]` | Moves the blocked seat to another detected tool, then reruns the brief there — the answer to a quota halt |
 | `accept-as-is` | On a halt that offers **Accept as is**, records the accept with the open findings and each red check. A worktree or staged-copy run is then ready to apply, and a checkout run closes. The run does not go on. |

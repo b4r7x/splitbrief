@@ -172,6 +172,7 @@ describe.each([
     });
 
     expect(continued.exitCode, `${continued.stdout}\n${continued.stderr}`).toBe(0);
+    expect(readFileSync(marker, 'utf8')).toBe(MARKER_SOURCE);
     const { events } = await readRunEvents({ projectDir: fixture.projectDir, sessionId });
     expect(events.filter((event) => event.type === 'task_completed')).toHaveLength(1);
     expect(readFileSync(join(fixture.tmpDir, 'calls'), 'utf8')).toBe('BUILD\nBUILD\n');

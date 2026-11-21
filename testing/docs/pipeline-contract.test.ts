@@ -8,6 +8,32 @@ function readDoc(path: string): string {
   return readFileSync(join(root, path), 'utf8');
 }
 
+it('shows the retry choices in the recovery diagram', () => {
+  const guide = readDoc('docs/APPROVAL-AND-RECOVERY.md');
+  const retry = guide.match(/^\s+\w+ -->\|retry-same-worker\| (\w+)\{/m)?.[1];
+  const branches = guide.split('\n').filter((line) => line.trimStart().startsWith(`${retry} -->`));
+
+  expect(branches).toEqual([
+    expect.stringMatching(/Parked BUILD.*Keep (?:its )?files and attempt number/i),
+    expect.stringMatching(/Reset and rerun the brief/i),
+    expect.stringMatching(/PLAN or REVIEW without a brief.*Retry the recorded step/i),
+  ]);
+});
+
+it.each([
+  ['docs/USAGE-EXAMPLES.md', 'retry'],
+  ['docs/FEATURES.md', 'retry-same-worker'],
+  ['docs/WORKFLOW.md', 'retry-same-worker'],
+])('documents the retry choices in %s', (path, action) => {
+  const row = readDoc(path)
+    .split('\n')
+    .find((line) => line.startsWith(`| \`${action}\` |`));
+
+  expect(row).toMatch(/parked BUILD.*keeps (?:its )?files and attempt number/i);
+  expect(row).toMatch(/reset and rerun the matching brief/i);
+  expect(row).toMatch(/retries the recorded PLAN or REVIEW step when the halt has no brief/i);
+});
+
 it('documents validation failure as the sole action from validation to escalation', () => {
   const workflow = readDoc('docs/WORKFLOW.md');
   const rows = workflow.match(/^\| `validating-task` \| `[^`]+` \| `escalating` \|.*$/gm);

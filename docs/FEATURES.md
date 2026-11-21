@@ -349,7 +349,7 @@ See [Seat down](./APPROVAL-AND-RECOVERY.md#seat-down) for conditions and detail 
 
 | Action | Current behavior |
 |---|---|
-| `retry-same-worker` | Retries the recorded PLAN/REVIEW step without requiring a task; BUILD resets and reruns only the matching current task. |
+| `retry-same-worker` | Retries the recorded PLAN or REVIEW step when the halt has no brief. For a parked BUILD attempt on a *Seat down* halt, keeps its files and attempt number. Other BUILD retries reset and rerun the matching brief. |
 | `continue` | Offered only on a saved halt on a retired reason: resolves the halt, and the run goes on. |
 | `skip-current-task` | Skips the brief and leaves dependent briefs for recovery. If every brief is skipped, the run ends without final review. The last Skip brief row warns you before it ends the run. |
 | `end-run` | Closes through [the shared close path](./WORKFLOW.md#apply), preserving unapplied workspace work first. Refuses an unfinished Apply: restore or retry Apply first. |

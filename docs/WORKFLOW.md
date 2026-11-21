@@ -551,7 +551,7 @@ Recovery actions:
 
 | Action | Effect |
 |--------|--------|
-| `retry-same-worker` | Retries the recorded PLAN/REVIEW step, or resets and reruns the matching BUILD task on the files a *Seat down* halt kept; after a consult halt, the consult runs again first |
+| `retry-same-worker` | Retries the recorded PLAN or REVIEW step when the halt has no brief. For a parked BUILD attempt on a *Seat down* halt, keeps its files and attempt number. Other BUILD retries reset and rerun the matching brief. After a consult halt, the consult runs again first. |
 | `switch-seat` | A seat that cannot run at all: moves it to its declared `fallback` or another ready detected tool. The switch prepares the session, writes that one seat to `config.yaml` against the revision the halt read, then resolves the halt. See [Seat down](./APPROVAL-AND-RECOVERY.md#seat-down) |
 | `retry-later` | A *Seat down* action, offered only when the halt names a reset: the seat waits for that reset, then the run continues |
 | `revise` | Clears recovery and queues the operator's correction for the next planner turn; on `review-failed`, records the correction and runs another review fix cycle |

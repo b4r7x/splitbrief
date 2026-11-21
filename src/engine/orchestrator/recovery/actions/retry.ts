@@ -1,8 +1,9 @@
 import { loadConfig } from '../../../../core/config/load/io.js';
 import { phaseRole } from '../../../../core/phases/roles.js';
 import { queuedUserMessage } from '../../../../core/queue/state.js';
+import { haltOf } from '../../../../core/recovery/halt.js';
 import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
-import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
+import { interruptionCut, type WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { configuredHeldSeat } from '../../../../core/sessions/held-seat.js';
 import { haltedSeatIds } from '../../../../core/state/seats/record.js';
 import { publishRecoveryResolved } from '../../publish/recovery.js';
@@ -21,7 +22,7 @@ import type { ApplyRecoveryActionOptions, ApplyRecoveryActionResult } from './ty
  * A halt that names no brief is about the seat, not a task. PLAN and REVIEW have
  * nothing to reset: a packet the seat was never given, and a review call that
  * never landed, are answered by re-issuing the same step once the seat is
- * corrected. Every other retry runs the brief it names again.
+ * corrected. Task retries act on the brief the halt names.
  */
 export function isSeatLevelRetry(issue: RecoveryIssue): boolean {
   return (
@@ -165,20 +166,32 @@ function applyRetryCurrentTaskRecoveryAction(
     });
   }
 
+  const park = opts.state.interruptedStep;
+  const taskAction =
+    issue.seat === 'build' &&
+    haltOf(issue.reason) === 'seat-down' &&
+    park?.source === 'seat' &&
+    interruptionCut(park) === 'mid-step' &&
+    park.step.kind === 'brief' &&
+    park.step.taskId === target.id
+      ? 'RESTART_ATTEMPT_ON_SEAT'
+      : 'RESET_TASK';
   const state = saveRecoveryAnswer(opts, issue, [
     {
-      type: 'RESET_TASK',
+      type: taskAction,
       taskId: target.id,
       profile: issue.selectedImplementerProfile,
     },
     ...briefWords(target.id, opts.comment),
   ]);
-  opts.bus.publish({
-    type: 'task_reset',
-    ts: Date.now(),
-    phase: state.phase,
-    taskId: target.id,
-  });
+  if (taskAction === 'RESET_TASK') {
+    opts.bus.publish({
+      type: 'task_reset',
+      ts: Date.now(),
+      phase: state.phase,
+      taskId: target.id,
+    });
+  }
   publishRecoveryResolved({
     bus: opts.bus,
     phase: state.phase,

@@ -147,7 +147,10 @@ flowchart TD
     C -->|no progress| REC
     REC --> PROMPT[pendingRecovery persisted<br/>recovery_prompted published]
     PROMPT --> USER{User picks action}
-    USER -->|retry-same-worker| RESET[Reset task, retry from scratch]
+    USER -->|retry-same-worker| RETRY{Which step stopped?}
+    RETRY -->|Parked BUILD on Seat down| KEEP[Resume BUILD<br/>Keep files and attempt number]
+    RETRY -->|Other brief retry| RESET[Reset and rerun the brief]
+    RETRY -->|PLAN or REVIEW without a brief| REISSUE[Retry the recorded step]
     USER -->|switch-seat| SWITCH[Open the halted seat's picker]
     USER -->|skip-current-task| SKIP[Skip, move to next task]
     USER -->|end-run| ABORT[Close the run]
@@ -374,7 +377,7 @@ Continue resolves a saved halt on any retired reason and records `stale_file_hal
 
 **What each action does:**
 
-`retry-same-worker` — For a taskless PLAN or REVIEW issue, resolves the issue and retries the recorded step. For BUILD, the pending issue must match the current task before `RESET_TASK` can replay it. A rejected action keeps the recovery menu available.
+`retry-same-worker` — For a taskless PLAN or REVIEW issue, resolves the issue and retries the recorded step. For BUILD, the pending issue must match the current brief. If the seat stopped during that brief, Retry continues it with the files the attempt left. A rejected action keeps the recovery menu available.
 
 On a `review-failed` halt that failed only on renders its seat could not see, `retry-same-worker` makes the move of `revise` with no note. `REVIEW_CORRECTION` moves the review back, and the reviewer judges the candidate again on the seat the picker holds.
 
