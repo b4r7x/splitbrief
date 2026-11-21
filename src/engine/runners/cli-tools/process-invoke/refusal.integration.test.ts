@@ -12,6 +12,7 @@ import { groupExists, SIGKILL_DELAY_MS } from '../../../../lib/process/terminati
 import { shellQuoteArg } from '../../../../utils/shell-quote.js';
 import { createSteeringPort } from '../../../calls/steering.js';
 import { claudeCodeImplementerAdapter } from '../claude-code/adapter.js';
+import { codexImplementerAdapter } from '../codex/adapter.js';
 import type { CliImplementerAdapter } from '../contract.js';
 import { cursorImplementerAdapter } from '../cursor/adapter.js';
 import { opencodeImplementerAdapter } from '../opencode/adapter.js';
@@ -224,6 +225,100 @@ it('quotes only the matched line for a fixed signature', async () => {
       code: 'unauthenticated',
       message: 'Error: not logged in',
     });
+  });
+});
+
+const colouredSignIn = 'Please run /lo\u001b[31mgin\u001b[0m';
+const signInError = { code: 'unauthenticated', message: 'Please run /login' };
+
+it('recognizes a colour sequence split across stderr writes before the tool exits', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await withTempDir('codex-live-coloured-refusal', async (dir) => {
+      const hold = makeFifo(join(dir, 'hold'));
+      const chunks = ['Please run /lo\u001b[', '31mgin\u001b[0m'];
+      const handshake = stderrHandshake(dir, chunks);
+      const emitted = Promise.withResolvers<void>();
+      const exited = Promise.withResolvers<number | null>();
+      const drained = 'Closing the connection.';
+      const trap = ['wait "$holder" 2>/dev/null', writeStderr(`\n${drained}\n`), 'exit 73'].join(
+        '\n',
+      );
+      const body = [
+        `/bin/cat ${shellQuoteArg(hold)} </dev/null >/dev/null &`,
+        'holder=$!',
+        `trap ${shellQuoteArg(trap)} TERM`,
+        handshake.body,
+        'wait "$holder"',
+      ].join('\n');
+      let pid: number | undefined;
+      const kill = vi.spyOn(process, 'kill');
+      let stderr = '';
+      const pending = invoke(dir, body, {
+        adapter: codexImplementerAdapter,
+        onEvent: (event) => {
+          handshake.onEvent(event);
+          if (event.type !== 'call_stderr_delta') return;
+          stderr += event.text;
+          if (stderr === colouredSignIn) emitted.resolve();
+        },
+        onSpawned: (child) => {
+          pid = child.pid;
+          child.once('exit', exited.resolve);
+        },
+      });
+      try {
+        await Promise.race([
+          emitted.promise,
+          pending.then((result) => {
+            throw new Error(
+              `The child closed before emitting its refusal: ${result.error?.message}`,
+            );
+          }),
+        ]);
+        await vi.advanceTimersByTimeAsync(SIGKILL_DELAY_MS);
+        expect(kill).toHaveBeenCalledWith(-(pid ?? 0), 'SIGTERM');
+        expect(await exited.promise).toBe(73);
+        expect((await pending).error).toMatchObject(signInError);
+        expect(stderr).toContain(drained);
+      } finally {
+        kill.mockRestore();
+        if (pid !== undefined) killOrphanRunner(pid);
+        await pending;
+        handshake.close();
+      }
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('diagnoses a coloured refusal after exit zero without a result', async () => {
+  await withTempDir('codex-coloured-refusal-exit-zero', async (dir) => {
+    const result = await invoke(dir, `${writeStderr(colouredSignIn)}\nexit 0`, {
+      adapter: codexImplementerAdapter,
+    });
+    expect(result.error).toMatchObject(signInError);
+  });
+});
+
+it('diagnoses a coloured refusal when the child exits before reading stdin', async () => {
+  await withTempDir('codex-coloured-refusal-unread-stdin', async (dir) => {
+    const hold = makeFifo(join(dir, 'hold'));
+    const trap = ['wait "$holder" 2>/dev/null', writeStderr(colouredSignIn), 'exit 1'].join('\n');
+    const body = [
+      '#!/bin/sh',
+      `/bin/cat ${shellQuoteArg(hold)} </dev/null >/dev/null &`,
+      'holder=$!',
+      `trap ${shellQuoteArg(trap)} TERM`,
+      'exec 0<&-',
+      'wait "$holder"',
+    ].join('\n');
+    const result = await invoke(dir, body, {
+      adapter: codexImplementerAdapter,
+      unreadPrompt: 'x'.repeat(2 * 1024 * 1024),
+    });
+    expect(result.error).toMatchObject(signInError);
   });
 });
 

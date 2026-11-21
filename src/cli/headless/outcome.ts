@@ -108,7 +108,8 @@ export function emitRecoveryAndFailIfPending({
   const diagnostic =
     issue.reason === 'seat-protocol-error'
       ? issue.details.join('\n')
-      : issue.reason === 'review-failed' && cause === 'non-zero-exit'
+      : issue.reason === 'runner-unauthenticated' ||
+          (issue.reason === 'review-failed' && cause === 'non-zero-exit')
         ? issue.details[0]
         : undefined;
   // Accept as is also runs with no panel, so a halt that offers it names that command too.

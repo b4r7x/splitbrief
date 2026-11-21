@@ -1151,6 +1151,60 @@ describe('invokeProcessCli', () => {
     });
   });
 
+  const colouredSignIn = 'Please run /lo\u001b[31mgin\u001b[0m';
+
+  it.each([
+    { adapter: 'Codex', selected: codexImplementerAdapter },
+    { adapter: 'OpenCode', selected: opencodeImplementerAdapter },
+  ])('recognizes colour inside the only sign-in phrase on $adapter', async ({ selected }) => {
+    holdTestDeadlines();
+    const result = await run(
+      selected,
+      invocation({
+        promptTransport: selected.promptTransport,
+        script: `require('node:fs').writeSync(2, ${JSON.stringify(colouredSignIn)});process.exitCode=1`,
+      }),
+      'Build the brief.',
+    );
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: { code: 'unauthenticated', message: 'Please run /login' },
+    });
+  });
+
+  it('keeps an authoritative terminal when stderr contains a coloured refusal', async () => {
+    holdTestDeadlines();
+    const message = 'Rate limit exceeded for this account.';
+    const terminal = JSON.stringify({ type: 'turn.failed', error: { message } });
+    const result = await run(
+      codexImplementerAdapter,
+      invocation({
+        script: `console.log(${JSON.stringify(terminal)});process.stderr.write(${JSON.stringify(colouredSignIn)});process.exitCode=1`,
+      }),
+      'Build the brief.',
+    );
+
+    expect(result.error).toMatchObject({ code: 'codex-turn-failed', message });
+  });
+
+  it('keeps ordinary coloured stderr on its original failure path', async () => {
+    holdTestDeadlines();
+    const diagnostic = 'Workspace index is \u001b[31mcorrupt\u001b[0m';
+    const result = await run(
+      codexImplementerAdapter,
+      invocation({
+        script: `process.stderr.write(${JSON.stringify(diagnostic)});process.exitCode=23`,
+      }),
+      'Build the brief.',
+    );
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: { code: 'non-zero-exit', message: 'CLI exited with code 23' },
+    });
+  });
+
   it("exit 1 with 'unknown option' on stderr classifies implementer-recipe-invalid", async () => {
     const result = await run(
       adapter({ kind: 'stdin' }),

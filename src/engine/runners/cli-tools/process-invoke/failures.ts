@@ -3,6 +3,7 @@ import {
   HALT_SIGNATURES,
   classifyHaltSignature,
 } from '../../../../core/pipeline-spec/halts.js';
+import { stripTerminalControls } from '../../../../utils/display-text/sanitize.js';
 import { error } from '../../../../utils/error.js';
 import { assertNever, isRecord } from '../../../../utils/type-guards.js';
 import { createRunnerCallRecorder } from '../../../calls/recorder/create.js';
@@ -46,7 +47,8 @@ export function haltFailure(
   stdoutTail: readonly string[] = [],
   recognizedCode?: StderrHaltCode,
 ): { code: string; message: string } | null {
-  const lines = [...stderr.split('\n'), ...stdoutTail];
+  const normalizedStderr = stripTerminalControls(stderr, { preserveLineBreaks: true });
+  const lines = [...normalizedStderr.split('\n'), ...stdoutTail];
   const kind = classifyHaltSignature(lines);
   if (kind !== null) {
     const { code, phrases } = HALT_FAILURES[kind];
@@ -55,7 +57,7 @@ export function haltFailure(
     );
     return { code, message: matched?.trim() ?? code };
   }
-  const diagnostic = stderr.trim();
+  const diagnostic = normalizedStderr.trim();
   if (diagnostic.length === 0) return null;
   const seat = classifySeatFailure({ message: diagnostic, source: 'stderr' });
   if (seat.class === 'account') {

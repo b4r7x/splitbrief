@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../../core/state/machine.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import type { RecoveryIssue } from '../../core/schemas/recovery/schemas.js';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { buildReviewFailedRecoveryIssue } from '../../engine/orchestrator/recovery/builders/review-failed.js';
-import { emitRecoveryAndFailIfPending, failIfSessionFailed } from './outcome.js';
+import { emitRecoveryAndFailIfPending, failIfSessionFailed, recordWriterFor } from './outcome.js';
 
 const POINTER = 'Workflow failed — see the error output above.';
 const CAUSE = 'The run baseline snapshot could not be initialized; workspace acquisition stopped.';
@@ -121,4 +122,26 @@ describe('emitRecoveryAndFailIfPending — a review halt that needs another revi
     );
     expect(halt.resumeCommand).toBe('splitbrief continue s-1 --action retry');
   });
+});
+
+it('prints the attributed diagnostic from a signed-out halt in plain mode', () => {
+  const diagnostic = 'OpenAI Codex CLI reported: Please run /login';
+  const state = {
+    ...createInitialState('Add a probe'),
+    pendingRecovery: makeRecoveryIssue({
+      reason: 'runner-unauthenticated',
+      message: 'Signed out of OpenAI Codex CLI.',
+      details: [diagnostic, 'no fallback set'],
+      facts: { providerMessage: 'Please run /login' },
+    }),
+  };
+
+  expect(() =>
+    emitRecoveryAndFailIfPending({
+      reviewNone: false,
+      state,
+      sessionId: 's-1',
+      writeRecord: recordWriterFor(true),
+    }),
+  ).toThrow(`Signed out of OpenAI Codex CLI.\n${diagnostic}\nRecommended:`);
 });
