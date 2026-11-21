@@ -27,7 +27,7 @@ vi.mock('../../../src/lib/git/files.js', async (importOriginal) => ({
 }));
 
 const SESSION_ID = 'summary-evidence-session';
-const CTRL_A = '\u0001';
+const CTRL_O = '\u000f';
 
 function showClosedRun(opts: {
   summary: ReturnType<typeof makeSummary>;
@@ -123,14 +123,14 @@ describe('closed-run evidence ledger (integration)', () => {
       rows: 60,
     });
     await tick();
-    // The summary counts the brief; its row is in the whole record, which ctrl+a opens.
+    // The summary counts the brief; its row is in the whole record, which ctrl+o opens.
     const folded = stripAnsiStyles(ui.lastFrame() ?? '');
     expect(folded).toContain(`${glyph('stageDone')} Complete  1/1 briefs passed`);
-    expect(folded).toContain('+1 brief · ctrl+a');
+    expect(folded).toContain('+1 brief · ctrl+o');
     await flushEffects();
-    ui.stdin.write(CTRL_A);
+    ui.stdin.write(CTRL_O);
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('collapse · ctrl+a');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('collapse · ctrl+o');
     });
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
 

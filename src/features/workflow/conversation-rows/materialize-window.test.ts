@@ -69,7 +69,7 @@ describe('materializeConversationRowsWindow', () => {
     expect(window([folded('older'), plain('said'), folded('lowest'), plain('after')])).toEqual([
       '+3 earlier',
       'said',
-      '+3 earlier · ctrl+a',
+      '+3 earlier · ctrl+o',
       'after',
     ]);
     // The lowest fold is below the window: no row in the window may claim the key.
@@ -77,6 +77,6 @@ describe('materializeConversationRowsWindow', () => {
       '+3 earlier',
       'said',
     ]);
-    expect(window([folded('only')])).toEqual(['+3 earlier · ctrl+a']);
+    expect(window([folded('only')])).toEqual(['+3 earlier · ctrl+o']);
   });
 });

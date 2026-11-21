@@ -89,7 +89,9 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
           label: item.label,
           description: item.description,
           hint: item.hint,
-          shortcut: item.shortcut,
+          shortcut: shortcuts.some((shortcut) => shortcut.key === item.shortcut)
+            ? item.shortcut
+            : null,
           section: COMMAND_CATEGORY_LABELS[category],
         })),
     ),

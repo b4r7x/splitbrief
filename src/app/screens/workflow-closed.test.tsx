@@ -35,7 +35,7 @@ const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);
 const PAGE_DOWN = '\u001b[6~';
 const END = '\u001b[F';
-const CTRL_A = '\u0001';
+const CTRL_O = '\u000f';
 
 /** A closed run on the workflow screen, at rest: the presentation this file is about. */
 function showClosedRun(opts: {
@@ -208,13 +208,13 @@ describe('the workflow screen showing a closed run', () => {
     await flushEffects();
     const folded = stripAnsiStyles(ui.lastFrame() ?? '');
     expect(visibleTaskIds(folded)).toEqual([]);
-    expect(folded).toMatch(/\+20 briefs.* · ctrl\+a/);
+    expect(folded).toMatch(/\+20 briefs.* · ctrl\+o/);
 
-    ui.stdin.write(CTRL_A);
+    ui.stdin.write(CTRL_O);
     await tick(20);
     const opened = stripAnsiStyles(ui.lastFrame() ?? '');
     expect(opened).toContain('Needs attention');
-    expect(opened).toContain('collapse · ctrl+a');
+    expect(opened).toContain('collapse · ctrl+o');
     expect(visibleTaskIds(opened)).toContain('T001');
 
     const seen = new Set<string>();
@@ -256,7 +256,7 @@ describe('the workflow screen showing a closed run', () => {
     const short = mount(160, 24);
     await flushEffects();
     expect(stripAnsiStyles(short.lastFrame() ?? '')).not.toContain('scroll');
-    short.stdin.write(CTRL_A);
+    short.stdin.write(CTRL_O);
     await tick(20);
     expect(stripAnsiStyles(short.lastFrame() ?? '')).toContain('scroll');
     short.unmount();

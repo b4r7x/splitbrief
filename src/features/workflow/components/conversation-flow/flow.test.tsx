@@ -1180,7 +1180,7 @@ describe('ConversationFlow', () => {
     ui.unmount();
   });
 
-  it('shows the +N earlier disclosure with a ctrl+a hint', () => {
+  it('shows the +N earlier disclosure with a ctrl+o hint', () => {
     const events = makeActivityReads(['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts']);
     const batchKey = 'activity-batch:0:call-1';
     const branch = rowLeading('activity-more');
@@ -1194,7 +1194,7 @@ describe('ConversationFlow', () => {
       line.includes(`${CREW_SEAT_LABELS.plan} activity`),
     );
     const disclosureIndex = collapsedLines.findIndex((line) =>
-      line.includes('+1 earlier · ctrl+a'),
+      line.includes('+1 earlier · ctrl+o'),
     );
     const childIndex = collapsedLines.findIndex((line) => line.includes('src/b.ts'));
     expect(headerIndex).toBeGreaterThanOrEqual(0);
@@ -1216,7 +1216,7 @@ describe('ConversationFlow', () => {
     const expandedHeader = expandedLines.findIndex((line) =>
       line.includes(`${CREW_SEAT_LABELS.plan} activity`),
     );
-    const collapseIndex = expandedLines.findIndex((line) => line.includes('collapse · ctrl+a'));
+    const collapseIndex = expandedLines.findIndex((line) => line.includes('collapse · ctrl+o'));
     const firstChild = expandedLines.findIndex((line) => line.includes('src/a.ts'));
     expect(expandedHeader).toBeGreaterThanOrEqual(0);
     expect(collapseIndex).toBe(expandedHeader + 1);

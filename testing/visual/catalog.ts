@@ -1685,11 +1685,11 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
           id: 'final-review-checks-fold',
           title: 'Every check green: the group header counts them and the fold hides every row',
           kind: 'ready',
-          marker: '+37 checks · ctrl+a',
+          marker: '+37 checks · ctrl+o',
         },
         {
           id: 'final-review-checks-fold-expanded',
-          title: 'The group opened with ctrl+a: every check row under the header',
+          title: 'The group opened with ctrl+o: every check row under the header',
           kind: 'ready',
           marker: 'Ready to apply',
         },
@@ -1709,7 +1709,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'final-review-checks-failed',
         title: 'A failed plan check and a check not run stay under the folded passes',
         kind: 'ready',
-        marker: '+35 passed · ctrl+a',
+        marker: '+35 passed · ctrl+o',
       },
       elements: [
         { id: 'header', title: 'Workflow header' },
@@ -1726,7 +1726,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'final-review-checks-running',
         title: 'The live group shows its last three rows under the earlier ones folded',
         kind: 'review',
-        marker: '+11 earlier · ctrl+a',
+        marker: '+11 earlier · ctrl+o',
       },
       elements: [
         { id: 'header', title: 'Workflow header' },
@@ -1743,7 +1743,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'final-review-checks-base',
         title: 'A pre-existing red and its red re-run at the run base stay under the folded passes',
         kind: 'ready',
-        marker: '+5 passed · ctrl+a',
+        marker: '+5 passed · ctrl+o',
       },
       elements: [
         { id: 'header', title: 'Workflow header' },
@@ -4269,7 +4269,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         },
         {
           id: 'closed-summary-expanded',
-          title: 'The whole record opened with ctrl+a: every brief, note and file',
+          title: 'The whole record opened with ctrl+o: every brief, note and file',
           kind: 'success',
           marker: 'collapse',
         },

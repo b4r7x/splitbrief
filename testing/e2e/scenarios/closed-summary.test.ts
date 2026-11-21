@@ -36,6 +36,7 @@ import {
 const AT = '2026-09-14T09:41:00.000Z';
 const SESSION = 'closed-summary';
 const CTRL_A = '\u0001';
+const CTRL_O = '\u000f';
 const WHEEL_UP = '\u001b[<64;40;20M';
 const WHEEL_DOWN = '\u001b[<65;40;20M';
 const SHIFT_UP = '\u001b[1;2A';
@@ -198,8 +199,8 @@ it('opens a run saved with accounting fields and shows its seats and briefs', as
   const opened = await openAppliedRun(
     { cols: 160, rows: 45 },
     async ({ screen, write, waitForText }) => {
-      write(CTRL_A);
-      await waitForText('T001 Make drift_report rowless', '├ collapse · ctrl+a');
+      write(CTRL_O);
+      await waitForText('T001 Make drift_report rowless', '├ collapse · ctrl+o');
       return screen();
     },
     (target) => {
@@ -213,18 +214,29 @@ it('opens a run saved with accounting fields and shows its seats and briefs', as
   expect(opened).toContain('T001 Make drift_report rowless');
 });
 
-it('closes the transcript of a long applied run with its summary, and opens the whole record on ctrl+a', async () => {
+it('closes the transcript of a long applied run with its summary, and opens the whole record on ctrl+o', async () => {
   const { folded, opened, foldedAgain } = await openAppliedRun(
     { cols: 160, rows: 45 },
     async ({ screen, write, waitForText, waitForNoText }) => {
+      const foldedRecord = '├ +15 briefs · 62 files · 3 reviews · ctrl+o';
+      const openRecord = '├ collapse · ctrl+o';
       await waitForText('Final review after 3 fix cycles passed');
       const folded = screen();
+      write('/draft text');
+      await waitForText('› /draft text');
+      write('\x1b[D\x1b[DX');
+      await waitForText('› /draft teX xt', foldedRecord);
       write(CTRL_A);
-      await waitForText('● Applied to your checkout', '├ collapse · ctrl+a', 'T001');
+      await waitForText('›  /draft teXxt');
+      expect(screen()).toContain(foldedRecord);
+      write(CTRL_O);
+      await waitForText('● Applied to your checkout', openRecord, 'T001', '›  /draft teXxt');
       const opened = screen();
-      write(CTRL_A);
-      await waitForNoText('├ collapse');
-      await waitForText('└ Session  closed-summary');
+      write('Y');
+      await waitForText('› Y /draft teXxt', openRecord);
+      write(CTRL_O);
+      await waitForText('└ Session  closed-summary', foldedRecord, '› Y /draft teXxt');
+      await waitForNoText(openRecord);
       return { folded, opened, foldedAgain: screen() };
     },
   );
@@ -243,7 +255,7 @@ it('closes the transcript of a long applied run with its summary, and opens the 
   );
   expect(folded).toContain('├ Files    65 files · 29 test files');
   // The fold counts what it hides: three of the 65 files and the one note are on the screen.
-  expect(folded).toContain('├ +15 briefs · 62 files · 3 reviews · ctrl+a');
+  expect(folded).toContain('├ +15 briefs · 62 files · 3 reviews · ctrl+o');
   // The rule under the transcript says that the run is closed, and when: the day and the time.
   expect(folded).toContain('─ Run closed · Sep 14, 16:54 ─');
   expect(folded).toContain('Briefs 15/15');
@@ -253,17 +265,17 @@ it('closes the transcript of a long applied run with its summary, and opens the 
   expect(folded.match(/closed-summary/g)).toHaveLength(1);
   // Only the lowest fold names the key that opens it.
   expect(folded).toMatch(/├ \+2 earlier *$/mu);
-  expect(folded.match(/ctrl\+a/g)).toHaveLength(1);
+  expect(folded.match(/ctrl\+o/g)).toHaveLength(1);
 
-  // ctrl+a opens the lowest fold, the record, and its outcome row stays on the screen.
+  // ctrl+o opens the lowest fold, the record, and its outcome row stays on the screen.
   expect(opened).toContain('● Applied to your checkout  65 files · 7h 12m 17s');
   expect(opened).toMatch(/│ {10}T001 Make drift_report rowless .*passed · 13m 22s/u);
   expect(opened).not.toMatch(/\+\d+ briefs/u);
 
   // The fold above the summary is not the lowest one, so both presses leave it folded.
   expect(foldedAgain).toMatch(/├ \+2 earlier *$/mu);
-  expect(foldedAgain).toContain('├ +15 briefs · 62 files · 3 reviews · ctrl+a');
-  expect(foldedAgain).not.toContain('collapse · ctrl+a');
+  expect(foldedAgain).toContain('├ +15 briefs · 62 files · 3 reviews · ctrl+o');
+  expect(foldedAgain).not.toContain('collapse · ctrl+o');
 });
 
 it('keeps the outcome of a long applied run on a short terminal, with one row per label', async () => {
@@ -273,7 +285,7 @@ it('keeps the outcome of a long applied run on a short terminal, with one row pe
   expect(short).toContain('├ Review   pass with notes · 1 note · 2h 43m 44s');
   expect(short).toContain('├ Files    65 files · 29 test files');
   // The note and the three lead files left the screen, so the fold counts them too.
-  expect(short).toContain('├ +15 briefs · 65 files · 1 note · 3 reviews · ctrl+a');
+  expect(short).toContain('├ +15 briefs · 65 files · 1 note · 3 reviews · ctrl+o');
   expect(short).not.toContain('R1 src/core');
   expect(short).not.toContain('registry.ts');
   expect(short).toContain('─ Run closed · Sep 14, 16:54 ─');
@@ -328,13 +340,13 @@ it('shows a short draft-removal notice and the full transcript message when you 
   );
 });
 
-it('keeps the outcome and the fold of a long applied run on a very short terminal, and opens the record on ctrl+a', async () => {
+it('keeps the outcome and the fold of a long applied run on a very short terminal, and opens the record on ctrl+o', async () => {
   const { folded, opened } = await openAppliedRun(
     { cols: 60, rows: 14 },
     async ({ screen, write, waitForText }) => {
       const folded = screen();
-      write(CTRL_A);
-      await waitForText('├ collapse · ctrl+a');
+      write(CTRL_O);
+      await waitForText('├ collapse · ctrl+o');
       return { folded, opened: screen() };
     },
   );
@@ -344,13 +356,13 @@ it('keeps the outcome and the fold of a long applied run on a very short termina
   expect(folded).toContain('● Applied to your checkout  65 files · 7h 12m 17s');
   expect(folded).toContain('├ Review   pass with notes · 1 note · 2h 43m 44s');
   expect(folded).toContain('├ Files    65 files · 29 test files');
-  expect(folded).toContain('└ +15 briefs · 65 files · 1 note · 3 reviews · ctrl+a');
+  expect(folded).toContain('└ +15 briefs · 65 files · 1 note · 3 reviews · ctrl+o');
   expect(folded).not.toContain('Session  closed-summary');
   expect(folded).toContain('─ Run closed · Sep 14, 16:54 ─');
 
-  // ctrl+a opens the whole record under the same outcome row.
+  // ctrl+o opens the whole record under the same outcome row.
   expect(opened).toContain('● Applied to your checkout');
-  expect(opened).toContain('├ collapse · ctrl+a');
+  expect(opened).toContain('├ collapse · ctrl+o');
 });
 
 // Sixty keys of one read, one turn each, pass the limit of nested React updates unless each turn
@@ -407,7 +419,7 @@ it('opens no fold for a wheel step and a click of one write on the row that the 
     },
   );
 
-  expect(clicked).toContain('├ collapse · ctrl+a');
+  expect(clicked).toContain('├ collapse · ctrl+o');
 });
 
 it('shows Briefs and a short saved check finding when reopening a run ended after a failed review', async () => {
@@ -495,6 +507,6 @@ it('shows Briefs and a short saved check finding when reopening a run ended afte
     async ({ screen }) => screen(),
   );
   expect(narrow.split('\n').find((line) => line.includes('+1 brief'))).toMatch(
-    /\+1 brief · 1 blocking finding.*ctrl\+a/,
+    /\+1 brief · 1 blocking finding.*ctrl\+o/,
   );
 });

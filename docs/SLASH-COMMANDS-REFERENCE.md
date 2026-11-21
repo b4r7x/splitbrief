@@ -224,9 +224,9 @@ Commands that change what the workflow screen shows without touching the run. `c
 - **Purpose**: Expand or collapse the last folded rows of the workflow conversation.
 - **Screens**: `workflow`.
 - **Args**: none.
-- **Shortcut**: `Ctrl+A`; `/activity` is the guaranteed command path.
+- **Shortcut**: `Ctrl+O`; `/activity` is the guaranteed command path.
 - **Example**: `/activity`
-- **Behavior**: Expands the lowest folded row of the transcript, or collapses it if it is already expanded. A folded row is an activity block with hidden rows, a group of checks in a review, or the summary of a closed run. Only the lowest folded row shows the key, such as `+3 earlier · ctrl+a`; a folded row above it shows only what it hides, such as `+3 earlier`. A click expands or collapses the row that you click. If the transcript has no folded row, the feedback line says so.
+- **Behavior**: Expands the lowest folded row of the transcript, or collapses it if it is already expanded. A folded row is an activity block with hidden rows, a group of checks in a review, or the summary of a closed run. Only the lowest folded row shows the key, such as `+3 earlier · ctrl+o`; a folded row above it shows only what it hides, such as `+3 earlier`. A click expands or collapses the row that you click. If the transcript has no folded row, the feedback line says so.
 - **Implementation**: the command context selects a target from `readConversationRowActions()` with `findLatestConversationRowAction()`, then calls `toggleFoldedRows()`.
 - **See also**: `/scroll`, `/sidebar`.
 
@@ -355,7 +355,7 @@ macOS terminals do not always forward physical `PageUp`, `PageDown`, `Home`, or 
 | `/scroll bottom` | Command path to jump to bottom of conversation |
 | `/scroll page-up` | Command path to scroll conversation up by one page |
 | `/scroll page-down` | Command path to scroll conversation down by one page |
-| `Ctrl+A` | Expand or collapse the last folded rows |
+| `Ctrl+O` | Expand or collapse the last folded rows |
 | `/activity` | Expand or collapse the last folded rows |
 
 ### Review pane (workflow screen, when a file is open)
@@ -441,7 +441,7 @@ The `SHORTCUTS` table of the keybinding registry is the single source of truth f
 | `toggle-diff` | `ctrl+d` | Show or hide details | workflow |
 | `scroll` | `shift+↑/↓, pgup/pgdn, home/end` | Scroll; PageUp/PageDown; /scroll top\|bottom | workflow |
 | `review-edit` | `ctrl+e` | Open editor in review mode only | workflow |
-| `activity` | `ctrl+a` | Expand or collapse the last folded rows | workflow |
+| `activity` | `ctrl+o` | Expand or collapse the last folded rows | workflow |
 
 ---
 

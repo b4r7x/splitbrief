@@ -148,7 +148,7 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
     };
   }
   if (projection.scenarioId === 'workflow-start-readiness-details') {
-    return () => ({ ...base(), afterMount: (write) => write.press('\x01') });
+    return () => ({ ...base(), afterMount: (write) => write.press('\x0f') });
   }
   if (projection.scenarioId === 'workflow-question-input') {
     return () => {
@@ -362,7 +362,7 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
       };
     };
   }
-  // The expanded checkpoint opens the lowest fold of the transcript with ctrl+a.
+  // The expanded checkpoint opens the lowest fold of the transcript with ctrl+o.
   if (
     projection.scenarioId === 'workflow-closed-summary' ||
     projection.scenarioId === 'workflow-final-review-checks-fold'
@@ -377,7 +377,7 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
           await lifecycle.setup(context);
         },
         afterMount: async (write) => {
-          if (expand) await write.press('\u0001');
+          if (expand) await write.press('\u000f');
         },
       };
     };
@@ -710,7 +710,7 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
     return () => ({
       ...base(),
       afterMount: async (write) => {
-        await write.press('\u0001');
+        await write.press('\u000f');
       },
     });
   }
@@ -967,7 +967,7 @@ function excludesAll(...markers: readonly string[]): CheckpointPredicate {
 }
 
 // The fold of a closed run's summary counts what the record adds, and names the activity key.
-const SUMMARY_FOLD = /\+\d+ briefs?\b.* · ctrl\+a/u;
+const SUMMARY_FOLD = /\+\d+ briefs?\b.* · ctrl\+o/u;
 
 // A summary taller than the view keeps its labelled rows only, so each checkpoint requires its
 // markers from `fromRows`, the shortest view that shows them.
@@ -1153,7 +1153,7 @@ const checkpointPredicates = [
   [
     checkpointId('start-readiness-warning'),
     (ctx) =>
-      includesAll('This run edits your checkout', 'ctrl+a', 'Planning…')(ctx) &&
+      includesAll('This run edits your checkout', 'ctrl+o', 'Planning…')(ctx) &&
       excludesAll('Examples:', 'reverted/')(ctx),
   ],
   [checkpointId('start-readiness-details'), includesAll('reverted/', 'Planning…')],
@@ -1489,7 +1489,7 @@ const checkpointPredicates = [
     checkpointId('final-review-checks-fold'),
     checkGroup({
       header: CHECKS_FOLD_HEADER,
-      fold: '+37 checks · ctrl+a',
+      fold: '+37 checks · ctrl+o',
       rows: [],
       screen: { fromRows: 24, mark: 'stageDone', text: 'Checks  29 passed' },
     }),
@@ -1498,7 +1498,7 @@ const checkpointPredicates = [
     checkpointId('final-review-checks-fold-expanded'),
     checkGroup({
       header: CHECKS_FOLD_HEADER,
-      fold: 'collapse · ctrl+a',
+      fold: 'collapse · ctrl+o',
       rows: CHECKS_FOLD_ROWS,
       screen: { fromRows: 24, text: 'Reviewer check V15 · ' },
     }),
@@ -1512,7 +1512,7 @@ const checkpointPredicates = [
       return (
         checkGroup({
           header: 'Checks  1 failed · 1 not\u00a0run · 27 passed · 8 rendered · 6 reused · 3m 2s',
-          fold: '+35 passed · ctrl+a',
+          fold: '+35 passed · ctrl+o',
           rows: ['Plan check K4 · ', 'Reviewer check V13 · '],
           screen: { fromRows: 40, mark: 'statusFailed', text: 'Checks  1 failed' },
         })(context) &&
@@ -1532,7 +1532,7 @@ const checkpointPredicates = [
     (context) =>
       checkGroup({
         header: 'Checks  11 passed · 2 rendered · 1 running · 2 reused · 1m 8s',
-        fold: '+11 earlier · ctrl+a',
+        fold: '+11 earlier · ctrl+o',
         rows: ['Reviewer check V1 · ', 'Reviewer check V2 · ', 'Reviewer check V3 · '],
         screen: { fromRows: 18, mark: 'statusInProgress', text: 'Checks  11 passed' },
       })(context) && context.output.includes('running 0:12'),
@@ -1551,7 +1551,7 @@ const checkpointPredicates = [
         lines.includes(header) &&
         checkGroup({
           header,
-          fold: '+5 passed · ctrl+a',
+          fold: '+5 passed · ctrl+o',
           rows: ['Reviewer check V2 · ', 'Base re-run V2 · '],
           screen: { fromRows: 24, mark: 'statusWarning', text: 'Checks  1 pre-existing' },
         })(context) &&
@@ -2265,7 +2265,7 @@ const checkpointPredicates = [
   [checkpointId('closed-summary'), aboveSummaryFold(0)],
   [
     checkpointId('closed-summary-expanded'),
-    includesAll('Applied to your checkout', 'collapse · ctrl+a', 'T001'),
+    includesAll('Applied to your checkout', 'collapse · ctrl+o', 'T001'),
   ],
   [checkpointId('closed-set-aside'), aboveSummaryFold(24, 'Set aside V1: npm run lint fails')],
   [checkpointId('closed-undone'), includesAll('Apply undone')],
@@ -2476,7 +2476,7 @@ const checkpointPredicates = [
   [checkpointId('spent-b2-replay-t001-completion'), includesAll()],
   [
     checkpointId('spent-b2-replay-t002-activity'),
-    includesAll('+1 earlier · ctrl+a', 'Edit    test/preview.test.js'),
+    includesAll('+1 earlier · ctrl+o', 'Edit    test/preview.test.js'),
   ],
   [checkpointId('spent-b2-replay-t002-completion'), includesAll()],
   [checkpointId('plan-activity'), includesAll('src/core/crew/identity.ts')],
@@ -2630,7 +2630,7 @@ const checkpointPredicates = [
       'biome.json:70-end',
       'Count the action flags',
       '+2 lines',
-      'collapse · ctrl+a',
+      'collapse · ctrl+o',
     ),
   ],
   [

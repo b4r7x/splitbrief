@@ -79,7 +79,7 @@ describe('e2e: a checkout-mode run started on uncommitted edits', () => {
       expect(collapsed).toContain('This run edits your checkout');
       expect(collapsed).toContain('1 untracked file');
       expect(collapsed).not.toContain('my-notes.txt');
-      expect(collapsed).toContain('ctrl+a');
+      expect(collapsed).toContain('ctrl+o');
       expect(collapsed.split('This run edits your checkout')).toHaveLength(2);
       const disclosure = buildConversationRows(input).rows.find((row) =>
         rowText(row).includes('Files and backup'),

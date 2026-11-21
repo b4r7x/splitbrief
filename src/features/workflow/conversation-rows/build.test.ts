@@ -1491,9 +1491,9 @@ describe('buildConversationRows', () => {
     expect(text).toContain('b.ts');
     expect(text).toContain('c.ts');
     expect(text).toContain('d.ts');
-    expect(text).toContain('+1 earlier · ctrl+a');
+    expect(text).toContain('+1 earlier · ctrl+o');
     expect(text).not.toContain('/activity');
-    expect(text).not.toContain('Ctrl+A');
+    expect(text).not.toContain('Ctrl+O');
     expect(text).not.toContain('┌─');
     expect(text).not.toContain('└');
 
@@ -2857,7 +2857,7 @@ describe('buildConversationRowsProjection check groups', () => {
     expect(rows.map(rowText)).toEqual([
       'Final review',
       'Checks  5 passed',
-      '+2 earlier · ctrl+a',
+      '+2 earlier · ctrl+o',
       row('V3'),
       row('V4'),
       row('V5'),
@@ -2882,7 +2882,7 @@ describe('buildConversationRowsProjection check groups', () => {
     expect(rows.map(rowText)).toEqual([
       'Final review',
       'Checks  5 passed',
-      'collapse · ctrl+a',
+      'collapse · ctrl+o',
       ...['V1', 'V2', 'V3', 'V4', 'V5'].map(row),
     ]);
   });
@@ -2893,7 +2893,7 @@ describe('buildConversationRowsProjection check groups', () => {
     expect(materialize(projection).map(rowText)).toEqual([
       'Final review',
       'Checks  4 passed',
-      '+4 checks · ctrl+a',
+      '+4 checks · ctrl+o',
       '',
       ...materialize(projectionFor([message])).map(rowText),
     ]);

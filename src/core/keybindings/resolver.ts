@@ -30,7 +30,8 @@ export function resolveKeyOwner(context: KeyResolverContext): KeyOwner | null {
   if (
     context.inputMode === 'normal' &&
     context.focus === 'workflow' &&
-    isCtrlKey(context.key, 'a')
+    context.overlay === 'none' &&
+    isCtrlKey(context.key, 'o')
   ) {
     return { owner: 'workflow', action: 'toggle-activity' };
   }

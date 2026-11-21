@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
+import { makeCtx } from '#testing/helpers/runtime-commands.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { addEvent } from '../../stores/workflow/actions/event.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
@@ -8,6 +9,7 @@ import { controlsStore } from '../../stores/ui/controls.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
 import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
+import { viewCommands } from '../../core/runtime/commands/defs/view.js';
 import type { Screen } from '../../core/navigation/types.js';
 import { HelpOverlay } from './help.js';
 
@@ -85,9 +87,9 @@ describe('HelpOverlay', () => {
     allowed.unmount();
   });
 
-  async function runScreenHelp() {
+  async function runScreenHelp(commands: RuntimeCommandDef[] = []) {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
-    const ui = renderFeature(<HelpOverlay currentScreen="workflow" commands={[]} />);
+    const ui = renderFeature(<HelpOverlay currentScreen="workflow" commands={commands} />);
     onTestFinished(ui.unmount);
     await vi.waitFor(() => {
       expect(ui.lastFrame() ?? '').toContain('Keyboard shortcuts');
@@ -210,13 +212,30 @@ describe('HelpOverlay', () => {
     expect(frame).toContain('shift+↑/↓, pgup/pgdn, home/end');
     expect(frame).toContain('PageUp/PageDown');
     expect(frame).toContain('/scroll top|bottom');
-    expect(frame).toContain('ctrl+a');
-    expect(frame).not.toContain('/activity, ctrl+a');
-    expect(frame).toContain('Expand or collapse the last folded rows');
     expect(frame).not.toContain('ctrl+e');
 
     ui.unmount();
   });
+
+  it.each([
+    ['normal', true],
+    ['review', false],
+    ['question', false],
+  ] as const)(
+    'shows the activity command in %s mode and labels Ctrl+O when available',
+    async (mode, hasShortcut) => {
+      controlsStore.setInputMode(mode);
+      const commands = viewCommands(makeCtx({})).filter((command) => command.name === '/activity');
+      const ui = await runScreenHelp(commands);
+      const rows = ui.lastFrame().split('\n');
+      const commandRow = rows.find((row) => row.includes('/activity'));
+      expect(commandRow).toContain('Expand or collapse the last folded rows');
+      expect(commandRow?.includes('ctrl+o')).toBe(hasShortcut);
+      expect(rows.some((row) => row.includes('ctrl+o') && !row.includes('/activity'))).toBe(
+        hasShortcut,
+      );
+    },
+  );
 
   it('panel bottom border sits directly under the hint for a short document', async () => {
     const ui = renderFeature(<HelpOverlay currentScreen="home" commands={[]} />);

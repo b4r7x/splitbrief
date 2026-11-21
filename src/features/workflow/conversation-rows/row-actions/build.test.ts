@@ -7,6 +7,7 @@ import type { StreamingOutputState } from '../../../../stores/workflow/streaming
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
 import { makeRunnerCallActivity } from '#testing/helpers/events/runner-call.js';
 import { activityBatchKey } from '../activity/batch-key.js';
+import { foldRowKey } from '../fold-row.js';
 import { buildConversationRows } from '#testing/helpers/event-rows.js';
 import { buildConversationRowsProjection } from '../build.js';
 import { buildConversationRowActions, findLatestConversationRowAction } from './build.js';
@@ -111,7 +112,7 @@ describe('buildConversationRowActions', () => {
     // The row that names the key is the row the key toggles.
     expect(
       rows
-        .filter((row) => row.kind === 'activity-more' && rowText(row).endsWith('ctrl+a'))
+        .filter((row) => row.kind === 'activity-more' && rowText(row).endsWith('ctrl+o'))
         .map((row) => actions.get(row.key)),
     ).toEqual([latestActivity]);
     const expanded = buildConversationRowActions({
@@ -361,7 +362,6 @@ describe('buildConversationRowActions', () => {
     const rows = buildConversationRows(inputs).rows;
     const earlier = rows.find((row) => rowText(row).includes('Files and backup'));
     if (!earlier) throw new Error('Missing checkout fold');
-    expect(rowText(earlier)).not.toMatch(/ctrl\+[ad]/);
     const action = buildConversationRowActions(inputs).get(earlier.key);
     if (action?.type !== 'toggle-activity-batch')
       throw new Error('The checkout row has no fold action');
@@ -370,7 +370,9 @@ describe('buildConversationRowActions', () => {
         .rows.map(rowText)
         .join(' '),
     ).toContain('Backup on revert: sample/');
-    expect(rows.findLast((row) => rowText(row).includes('ctrl+a'))?.key).not.toBe(earlier.key);
+    expect(rows.filter((row) => rowText(row).includes('ctrl+o')).map((row) => row.key)).toEqual([
+      foldRowKey(activityBatchKey(1, 'later')),
+    ]);
   });
 
   it('gives the key to the lowest folded row while each folded row keeps its own action', () => {
@@ -437,7 +439,7 @@ describe('buildConversationRowActions', () => {
     // The row that names the key is the row the key toggles.
     expect(
       rows
-        .filter((row) => row.kind === 'activity-more' && rowText(row).endsWith('ctrl+a'))
+        .filter((row) => row.kind === 'activity-more' && rowText(row).endsWith('ctrl+o'))
         .map((row) => actions.get(row.key)),
     ).toEqual([findLatestConversationRowAction(actions, 'toggle-activity-batch')]);
     expect(findLatestConversationRowAction(actions, 'toggle-activity-batch')).toEqual(block);

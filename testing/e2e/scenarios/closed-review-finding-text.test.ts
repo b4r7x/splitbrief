@@ -20,7 +20,7 @@ import {
 
 const AT = '2026-10-11T00:00:00.000Z';
 const FEATURE = 'Add a word counter,\nas one task';
-const CTRL_A = '\u0001';
+const CTRL_O = '\u000f';
 
 let fixture: StopContinueFixture | undefined;
 
@@ -116,8 +116,8 @@ it('keeps the lines of an earlier failed review finding apart in the closed reco
         child.write('\r');
         // The summary counts the earlier review; the whole record quotes its findings.
         await waitForText('1 earlier review failed (1 blocking)');
-        await waitForText('+1 review · ctrl+a');
-        child.write(CTRL_A);
+        await waitForText('+1 review · ctrl+o');
+        child.write(CTRL_O);
         await waitForText('P1 No task changed it.');
         return { value: screen() };
       } finally {

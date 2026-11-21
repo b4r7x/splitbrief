@@ -169,6 +169,24 @@ it('deletes the character before the caret on Backspace in the plan.json editor'
   });
 });
 
+it('lists /activity without a Ctrl+O hint in plan review Help', async (context) => {
+  await atPlanEditor(context, { cols: 160, rows: 60 }, async ({ child, screen }) => {
+    child.write('\x1b');
+    await vi.waitFor(() => expect(screen()).toContain('Approve plan and start the build'));
+    child.write('\x1f');
+    await vi.waitFor(
+      () => {
+        expect(screen()).toContain('Help · commands & shortcuts');
+        expect(screen()).toContain('/activity');
+        expect(screen()).toContain('Open editor in review mode only');
+        expect(screen()).toContain('↑↓ scroll · esc close');
+      },
+      { timeout: 10_000 },
+    );
+    expect(screen()).not.toContain('ctrl+o');
+  });
+});
+
 it('scrolls the plan.json editor one row on the first wheel-up step after Backspace takes the last line away', async (context) => {
   await atPlanEditor(context, { cols: 80, rows: 24 }, async ({ child, screen }) => {
     const bufferRows = () => {

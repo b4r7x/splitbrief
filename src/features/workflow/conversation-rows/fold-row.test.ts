@@ -30,9 +30,9 @@ describe('withFoldHint', () => {
   it('names the activity key after the words of the row, in the same tone', () => {
     const hinted = withFoldHint(fold(45));
 
-    expect(rowText(hinted)).toBe('+15 briefs · 62 files · 3 reviews · ctrl+a');
+    expect(rowText(hinted)).toBe('+15 briefs · 62 files · 3 reviews · ctrl+o');
     expect(hinted.key).toBe('batch-hidden');
     expect(hinted.segments.every((segment) => segment.tone === 'textDim')).toBe(true);
-    expect(rowText(withFoldHint(fold(45, true)))).toBe('collapse · ctrl+a');
+    expect(rowText(withFoldHint(fold(45, true)))).toBe('collapse · ctrl+o');
   });
 });

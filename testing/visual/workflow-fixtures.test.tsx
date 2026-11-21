@@ -616,8 +616,8 @@ describe('workflow visual fixtures', () => {
         expect(text.match(/BUILD activity {2}4 updates/g)).toHaveLength(1);
         // Only the lowest fold of the transcript names the activity key.
         expect(text.match(/\+2 earlier$/gm)).toHaveLength(1);
-        expect(text.match(/\+1 earlier · ctrl\+a/g)).toHaveLength(1);
-        expect(text.match(/ctrl\+a/g)).toHaveLength(1);
+        expect(text.match(/\+1 earlier · ctrl\+o/g)).toHaveLength(1);
+        expect(text.match(/ctrl\+o/g)).toHaveLength(1);
         expect(frame).toContain('● Plan → × Build → ○ Review');
         if (renderViewport.cols === 200) expect(frame).toContain('Stopped before the review');
         expect(text.match(/Recovery {2}/g)).toHaveLength(1);
@@ -803,7 +803,7 @@ describe('workflow visual fixtures', () => {
           '● Plan',
           '● T001',
           'lowStockItems',
-          '+2 earlier · ctrl+a',
+          '+2 earlier · ctrl+o',
           'Validate',
           'Fix check V1',
           'Keep the stock warning',
@@ -1798,7 +1798,7 @@ describe('workflow visual fixtures', () => {
           (line) => line.includes('BUILD activity') && line.includes('6 updates'),
         );
         expect(header).toBeGreaterThanOrEqual(0);
-        expect(lines[header + 1]).toContain('collapse · ctrl+a');
+        expect(lines[header + 1]).toContain('collapse · ctrl+o');
         const details = lines.slice(header + 2, header + 8);
         expect(details[0]).toContain('src/loans/renewals.ts:120-159');
         expect(details[1]).toContain('biome.json:70-end');
@@ -1811,7 +1811,7 @@ describe('workflow visual fixtures', () => {
         expect(details[5]).toContain(`cat src/loans/renewals.ts${SOFT_SEP}+2 lines`);
         expect(lines[header + 8] ?? '').toBe('');
         const frameLines = frame.split('\n');
-        const disclosureIndex = frameLines.findIndex((line) => line.includes('collapse · ctrl+a'));
+        const disclosureIndex = frameLines.findIndex((line) => line.includes('collapse · ctrl+o'));
         const headerIndex = frameLines.findIndex((line) => line.includes('BUILD activity'));
         const firstRead = frameLines.find((line) => line.includes('renewals.ts:120-159'));
         const newest = frameLines.find(

@@ -278,22 +278,37 @@ describe('handleReviewScroll', () => {
 });
 
 describe('handleWorkflowCtrlChords', () => {
-  it('maps Ctrl+A to the latest expandable activity batch', () => {
+  it('maps Ctrl+O to the latest expandable activity batch', () => {
     expect(
       handleWorkflowCtrlChords({
-        input: 'a',
+        input: 'o',
         key: makeKey({ ctrl: true }),
         composerFocus: true,
         getRowActions: () =>
-          new Map([['row', { type: 'toggle-activity-batch', key: 'activity-batch:0:call-1' }]]),
+          new Map([
+            ['first', { type: 'toggle-activity-batch', key: 'activity-batch:0:call-1' }],
+            ['last', { type: 'toggle-activity-batch', key: 'activity-batch:5:call-2' }],
+            ['diff', { type: 'toggle-diff', key: 'implementer_generate_done:10' }],
+          ]),
       }),
-    ).toEqual({ type: 'toggle-activity-batch', key: 'activity-batch:0:call-1' });
+    ).toEqual({ type: 'toggle-activity-batch', key: 'activity-batch:5:call-2' });
   });
 
-  it('does not map Alt+A to activity expansion', () => {
+  it('leaves Ctrl+O silent when no row takes the fold toggle', () => {
     expect(
       handleWorkflowCtrlChords({
-        input: 'a',
+        input: 'o',
+        key: makeKey({ ctrl: true }),
+        getRowActions: () =>
+          new Map([['diff', { type: 'toggle-diff', key: 'implementer_generate_done:1' }]]),
+      }),
+    ).toEqual({ type: 'none' });
+  });
+
+  it('does not map Alt+O to activity expansion', () => {
+    expect(
+      handleWorkflowCtrlChords({
+        input: 'o',
         key: makeKey({ meta: true }),
         composerFocus: true,
         getRowActions: () =>
@@ -355,8 +370,8 @@ describe('handleWorkflowCtrlChords', () => {
     ).toEqual({ type: 'none' });
   });
 
-  it('ignores plain a and A so they reach the composer as text', () => {
-    for (const input of ['a', 'A']) {
+  it('ignores plain o and O so they reach the composer as text', () => {
+    for (const input of ['o', 'O']) {
       expect(
         handleWorkflowCtrlChords({
           input,

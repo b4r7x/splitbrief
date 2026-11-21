@@ -77,9 +77,10 @@ const SHORTCUTS: ShortcutInfo[] = [
   },
   {
     id: 'activity',
-    key: 'ctrl+a',
+    key: 'ctrl+o',
     description: ACTIVITY_DESCRIPTION,
     screens: ['workflow'],
+    inputModes: ['normal'],
   },
 ];
 

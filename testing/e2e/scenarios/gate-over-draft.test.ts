@@ -284,7 +284,7 @@ it(
       await expect.poll(screen, PATIENCE).toContain('▌ /activity');
       const palette = screen()
         .split('\n')
-        .find((row) => row.includes('/activity') && row.includes('ctrl+a'));
+        .find((row) => row.includes('/activity') && row.includes('ctrl+o'));
       write('\x1b');
       await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
 

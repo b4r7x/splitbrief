@@ -55,9 +55,9 @@ it.each([
   {
     fold: 'the final review checks',
     events: checks,
-    key: '\x01',
-    collapsed: /\+6 checks · ctrl\+a/u,
-    expanded: 'collapse · ctrl+a',
+    key: '\x0f',
+    collapsed: /\+6 checks · ctrl\+o/u,
+    expanded: 'collapse · ctrl+o',
   },
   {
     fold: 'the diff',

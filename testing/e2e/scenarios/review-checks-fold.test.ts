@@ -1,7 +1,7 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import XtermHeadless from '@xterm/headless';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
@@ -14,6 +14,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
+import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import {
   createStopContinueFixture,
@@ -23,10 +24,11 @@ import {
   MARKER_SOURCE,
 } from '../helpers/stop-continue-fixture.js';
 
-const VIEWPORT = { cols: 120, rows: 40 };
+const VIEWPORT = { cols: 120, rows: 60 };
 const RUN = { timeout: 120_000 };
 const PAINT = { timeout: 15_000 };
 const CTRL_A = '\u0001';
+const CTRL_O = '\u000f';
 /** The header of the group: six green checks, one of them reused, and the time of the five that ran. */
 const HEADER = /● Checks {2}6 passed · 1 reused · \d+\.\ds$/mu;
 
@@ -66,38 +68,73 @@ const REVIEW_REPLY = JSON.stringify(
   passingVerdict({ kind: 'final', taskIds: [brief.id], criterionIds: ['C1'] }),
 );
 
-function plannerScript(): string {
-  return `const chunks = [];
+function waitForRelease(path: string): string {
+  return `await new Promise((resolve) => {
+  const release = ${JSON.stringify(path)};
+  const ready = () => {
+    unwatchFile(release);
+    resolve();
+  };
+  watchFile(release, { interval: 50 }, (stat) => {
+    if (stat.nlink > 0) ready();
+  });
+  if (existsSync(release)) ready();
+});`;
+}
+
+function plannerScript(release: string): string {
+  return `import { existsSync, unwatchFile, watchFile } from 'node:fs';
+const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
 const prompt = Buffer.concat(chunks).toString('utf8');
 if (prompt.includes('# Final Implementation Review')) {
-  process.stdout.write(${JSON.stringify(REVIEW_REPLY)});
+  ${waitForRelease(release)}
+  process.stdout.write(JSON.stringify({ type: 'result', result: ${JSON.stringify(REVIEW_REPLY)} }) + '\\n');
 } else {
-  process.stdout.write(${JSON.stringify(JSON.stringify({ result: plan }))});
+  ${activity('plan')}
+  emit({ type: 'result', result: ${JSON.stringify(JSON.stringify({ result: plan }))} });
 }
 `;
 }
 
+function activity(stage: string): string {
+  return `const emit = (event) => process.stdout.write(JSON.stringify(event) + '\\n');
+for (let index = 0; index < 4; index += 1) {
+  const id = 'read-' + index;
+  emit({ type: 'assistant', message: { content: [
+    { type: 'tool_use', id, name: 'Read', input: { file_path: '${stage}-fixture-' + index + '.ts' } },
+  ] } });
+  emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id }] } });
+}`;
+}
+
 /** The brief writes both declared files at once and finishes. */
-function implementerScript(): string {
-  return `import { mkdirSync, writeFileSync } from 'node:fs';
+function implementerScript(release: string): string {
+  return `import { existsSync, mkdirSync, unwatchFile, watchFile, writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;
 mkdirSync('src', { recursive: true });
 writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
+${activity('build')}
+${waitForRelease(release)}
+emit({ type: 'result', result: 'Implemented the greeting.' });
 `;
 }
 
-it('folds the checks of a passed final review into one group, and opens and closes it on ctrl+a', {
-  timeout: 200_000,
-}, async () => {
+const foldStages = ['live activity', 'review-check group'] as const;
+const scenarioName = 'moves the draft caret independently of the last fold: %s';
+
+it.for(foldStages)(scenarioName, { timeout: 200_000 }, async (stage) => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-checks-fold');
   const plannerPath = join(target.tmpDir, 'planner.mjs');
   const implementerPath = join(target.tmpDir, 'implementer.mjs');
   const offlinePath = join(target.tmpDir, 'offline.mjs');
-  writeFileSync(plannerPath, plannerScript());
-  writeFileSync(implementerPath, implementerScript());
+  const releaseBuild = join(target.tmpDir, 'release-build');
+  const releaseReview = join(target.tmpDir, 'release-review');
+  writeFileSync(plannerPath, plannerScript(releaseReview));
+  writeFileSync(implementerPath, implementerScript(releaseBuild));
+  if (stage === 'review-check group') writeFileSync(releaseBuild, '');
   writeFileSync(offlinePath, "globalThis.fetch = async () => { throw new Error('offline'); };\n");
   const config = loadConfig(target.projectDir).config;
   if (config.planner.kind !== 'shell' || config.implementer.kind !== 'agent') {
@@ -105,8 +142,12 @@ it('folds the checks of a passed final review into one group, and opens and clos
   }
   writeConfig(target.projectDir, {
     ...config,
-    planner: { ...config.planner, args: [plannerPath] },
-    implementer: { ...config.implementer, args: [implementerPath] },
+    planner: { ...config.planner, args: [plannerPath], outputFormat: 'stream-json' },
+    implementer: {
+      ...config.implementer,
+      args: [implementerPath],
+      outputFormat: 'stream-json',
+    },
     workflow: { ...config.workflow, approve: 'none' },
     validation: { ...config.validation, endChecks: false },
   });
@@ -162,39 +203,114 @@ it('folds the checks of a passed final review into one group, and opens and clos
           exit.resolve(event);
         });
         try {
-          await expect.poll(screen, RUN).toContain('▌ Apply');
-          await expect.poll(screen, PAINT).toContain('● Final review passed');
-          // A done, green group hides every row: its header counts them, and its fold names the key.
-          const folded = screen();
-          expect(folded).toMatch(HEADER);
-          header = HEADER.exec(folded)?.[0];
-          expect(folded).toContain('└ +6 checks · ctrl+a');
-          expect(folded).not.toContain('Plan check');
-          // The group is the lowest fold, and only the lowest fold names the key.
-          expect(folded.match(/ctrl\+a/gu)).toHaveLength(1);
-
-          child.write(CTRL_A);
-          await expect.poll(screen, PAINT).toContain('├ collapse · ctrl+a');
-          // Ink paints a frame from the top down in chunks: poll until every check row is painted.
+          const review = stage === 'review-check group';
+          const pendingLabel = review ? '+6 checks' : '+1 earlier';
+          const hiddenLine = review ? 'Plan check K1 ·' : 'build-fixture-0.ts';
           await expect
-            .poll(() => {
-              const lines = screen().split('\n');
-              return CHECKS.map(
-                ([id, command]) =>
-                  lines.filter((line) => line.includes(`Plan check ${id} · ${command} · passed · `))
-                    .length,
-              );
-            }, PAINT)
-            .toEqual(CHECKS.map(() => 1));
-          expect(screen()).toContain(header);
-
+            .poll(screen, RUN)
+            .toContain(review ? 'End-of-run checks · off' : 'build-fixture-3.ts');
+          const earlierRow = () => {
+            const lines = screen().split('\n');
+            const planActivity = lines.findIndex((line) => line.includes('PLAN activity'));
+            expect(planActivity).toBeGreaterThanOrEqual(0);
+            expect(lines[planActivity + 1]).toMatch(/\+1 earlier$/u);
+            return planActivity + 2;
+          };
+          earlierRow();
+          child.write('draft');
+          await expect.poll(screen, PAINT).toContain('› draft');
+          child.write('\x1b[D\x1b[DX');
+          await expect.poll(screen, PAINT).toContain('› draX ft');
           child.write(CTRL_A);
-          await expect.poll(screen, PAINT).toContain('└ +6 checks · ctrl+a');
-          const foldedAgain = screen();
-          expect(foldedAgain).toContain(header);
-          expect(foldedAgain).not.toContain('Plan check');
-          expect(foldedAgain).not.toContain('collapse');
+          await expect.poll(screen, PAINT).toContain('›  draXft');
+          expect(screen()).not.toContain(hiddenLine);
+          child.write('Y');
+          await expect.poll(screen, PAINT).toContain('› Y draXft');
+          expect(screen()).not.toContain(hiddenLine);
+          earlierRow();
+          expect(screen()).toContain(`${pendingLabel} · ctrl+o`);
+          expect(screen().match(/ctrl\+o/gu)).toHaveLength(1);
 
+          child.write(CTRL_O);
+          await vi.waitFor(() => {
+            expect(screen()).toContain('├ collapse · ctrl+o');
+            expect(screen()).toContain(hiddenLine);
+            expect(screen()).toContain('› Y draXft');
+          }, PAINT);
+          earlierRow();
+          child.write('Z');
+          await expect.poll(screen, PAINT).toContain('› YZ draXft');
+          if (review) {
+            await expect
+              .poll(() => {
+                const lines = screen().split('\n');
+                return CHECKS.map(
+                  ([id, command]) =>
+                    lines.filter((line) =>
+                      line.includes(`Plan check ${id} · ${command} · passed · `),
+                    ).length,
+                );
+              }, PAINT)
+              .toEqual(CHECKS.map(() => 1));
+          }
+
+          child.write(CTRL_O);
+          await vi.waitFor(() => {
+            expect(screen()).toContain(`${pendingLabel} · ctrl+o`);
+            expect(screen()).not.toContain(hiddenLine);
+            expect(screen()).toContain('› YZ draXft');
+          }, PAINT);
+
+          const y = earlierRow();
+          child.write(`\x1b[<0;8;${y}M\x1b[<0;8;${y}m`);
+          await vi.waitFor(() => {
+            expect(screen()).toContain('plan-fixture-0.ts');
+            expect(screen()).toContain(`${pendingLabel} · ctrl+o`);
+            expect(screen()).toContain('› YZ draXft');
+          }, PAINT);
+
+          child.write('\x05');
+          await expect.poll(screen, PAINT).toContain('› YZdraXft');
+          child.write('\x17');
+          await expect.poll(screen, PAINT).toContain(`│ ›  Message ${review ? 'REVIEW' : 'BUILD'}`);
+          child.write('/activity');
+          await expect.poll(screen, PAINT).toContain('› /activity');
+          child.write(PTY_SUBMIT_INPUT);
+          await vi.waitFor(() => {
+            expect(screen()).toContain(hiddenLine);
+            expect(screen()).toContain('├ collapse · ctrl+o');
+            expect(screen()).toContain('plan-fixture-0.ts');
+          }, PAINT);
+
+          if (review) {
+            child.write(CTRL_O);
+            await expect.poll(screen, PAINT).toContain('└ +6 checks · ctrl+o');
+          }
+          if (!review) writeFileSync(releaseBuild, '');
+          writeFileSync(releaseReview, '');
+          await expect.poll(screen, RUN).toContain('● Final review passed');
+          await expect.poll(screen, PAINT).toContain('▌ Apply');
+          const finalFrame = screen();
+          expect(finalFrame).toMatch(HEADER);
+          header = HEADER.exec(finalFrame)?.[0];
+          if (review) {
+            expect(finalFrame).toContain('└ +6 checks · ctrl+o');
+            expect(finalFrame).not.toContain(hiddenLine);
+
+            child.write(CTRL_O);
+            await vi.waitFor(() => {
+              expect(screen()).toContain('├ collapse · ctrl+o');
+              expect(screen()).toContain(hiddenLine);
+              expect(screen()).toContain('▌ Apply');
+            }, PAINT);
+
+            child.write(CTRL_O);
+            await vi.waitFor(() => {
+              expect(screen()).toContain('└ +6 checks · ctrl+o');
+              expect(screen()).not.toContain(hiddenLine);
+              expect(screen()).toContain('▌ Apply');
+            }, PAINT);
+          }
           child.write('\x11');
           await expect.poll(() => outcome, { timeout: 10_000 }).toBeDefined();
           expect(outcome?.exitCode, screen()).toBe(0);

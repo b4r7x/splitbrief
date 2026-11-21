@@ -39,7 +39,9 @@ describe('workflow scroll shortcut', () => {
   it('uses lowercase key labels throughout the help registry', () => {
     const screens: readonly Screen[] = ['home', 'workflow', 'setup'];
     const labels = screens.flatMap((screen) =>
-      getShortcutsForScreen(screen, { inputMode: 'review' }).map((shortcut) => shortcut.key),
+      (['normal', 'review', 'question'] as const).flatMap((inputMode) =>
+        getShortcutsForScreen(screen, { inputMode }).map((shortcut) => shortcut.key),
+      ),
     );
 
     expect(labels).toEqual(
@@ -55,7 +57,7 @@ describe('workflow scroll shortcut', () => {
         'ctrl+d',
         'ctrl+e',
         'shift+↑/↓, pgup/pgdn, home/end',
-        'ctrl+a',
+        'ctrl+o',
       ]),
     );
     expect(labels.some((label) => /[A-Z]/.test(label))).toBe(false);
@@ -77,14 +79,31 @@ describe('workflow scroll shortcut', () => {
     });
   });
 
-  it('describes the activity toggle in Help with the command description', () => {
+  it('Ctrl+O owns the last fold in normal workflow', () => {
     const command = viewCommands(makeCtx({})).find((entry) => entry.name === '/activity');
     expect(command?.description).toMatch(/expand or collapse/iu);
-    const activity = getShortcutsForScreen('workflow').find((s) => s.id === 'activity');
+    expect(command?.shortcut).toBe('ctrl+o');
+    const activity = getShortcutsForScreen('workflow', { inputMode: 'normal' }).find(
+      (s) => s.id === 'activity',
+    );
     expect(activity).toMatchObject({
-      key: 'ctrl+a',
+      key: 'ctrl+o',
       description: command?.description,
     });
-    expect(activity?.key).not.toContain('Alt+A');
   });
+
+  it('Ctrl+A belongs to the text field', () => {
+    expect(getShortcutsForScreen('workflow').map((shortcut) => shortcut.key)).not.toContain(
+      'ctrl+a',
+    );
+  });
+
+  it.each(['review', 'question'] as const)(
+    'omits the activity shortcut in %s mode',
+    (inputMode) => {
+      expect(
+        getShortcutsForScreen('workflow', { inputMode }).map((shortcut) => shortcut.id),
+      ).not.toContain('activity');
+    },
+  );
 });

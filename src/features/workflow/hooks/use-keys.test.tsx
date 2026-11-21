@@ -34,7 +34,7 @@ import { getSections } from '../../../stores/workflow/actions/sections.js';
 import { buildConversationRows } from '#testing/helpers/event-rows.js';
 import { rowText } from '../conversation-rows/row-format/rows.js';
 
-const CTRL_A = '\x01';
+const CTRL_O = '\x0f';
 const CTRL_B = '\x02';
 const CTRL_D = '\x04';
 const CTRL_E = '\x05';
@@ -143,7 +143,7 @@ describe('useWorkflowKeys', () => {
     ui.unmount();
   });
 
-  it('Ctrl+A toggles the latest expandable activity batch', async () => {
+  it('Ctrl+O toggles the latest expandable activity batch', async () => {
     const key = seedExpandableActivityBatch();
     const ui = render(<Harness />);
     await tick(1);
@@ -152,14 +152,14 @@ describe('useWorkflowKeys', () => {
     expect(conversationScrollStore.get().expandedActivityBatches.has(key)).toBe(false);
 
     await flushEffects();
-    ui.stdin.write(CTRL_A);
+    ui.stdin.write(CTRL_O);
     await tick(1);
     await tick(1);
 
     expect(conversationScrollStore.get().expandedActivityBatches.has(key)).toBe(true);
 
     await flushEffects();
-    ui.stdin.write(CTRL_A);
+    ui.stdin.write(CTRL_O);
     await tick(1);
     await tick(1);
 
@@ -167,13 +167,13 @@ describe('useWorkflowKeys', () => {
     ui.unmount();
   });
 
-  it('Alt+A does not toggle activity expansion', async () => {
+  it('Alt+O does not toggle activity expansion', async () => {
     const key = seedExpandableActivityBatch();
     const ui = render(<Harness />);
     await tick(1);
     await flushEffects();
 
-    ui.stdin.write('\x1ba');
+    ui.stdin.write('\x1bo');
     await tick(1);
     await tick(1);
 

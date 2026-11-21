@@ -30,12 +30,35 @@ function ownerFor(testCase: MatrixCase): KeyOwner | null {
 describe('resolveKeyOwner', () => {
   it.each<MatrixCase>([
     {
-      name: 'workflow Ctrl+A toggles activity with normal composer focus',
-      input: 'a',
+      name: 'Ctrl+O owns the last fold in normal workflow',
+      input: 'o',
       key: { ctrl: true },
       composerFocus: true,
       expected: 'workflow',
       action: 'toggle-activity',
+    },
+    {
+      name: 'Ctrl+A belongs to the text field',
+      input: 'a',
+      key: { ctrl: true },
+      composerFocus: true,
+      expected: 'text-editing',
+      action: 'move-line-start',
+    },
+    {
+      name: 'workflow Ctrl+O stays with the covering editor',
+      input: 'o',
+      key: { ctrl: true },
+      overlay: 'editor',
+      composerFocus: true,
+      expected: null,
+    },
+    {
+      name: 'review Ctrl+O leaves workflow folds alone',
+      input: 'o',
+      key: { ctrl: true },
+      inputMode: 'review',
+      expected: null,
     },
     {
       name: 'workflow Ctrl+E has no sidebar shortcut',
@@ -52,15 +75,15 @@ describe('resolveKeyOwner', () => {
       action: 'move-line-end',
     },
     {
-      name: 'workflow Alt+A is not an activity shortcut',
-      input: 'a',
+      name: 'workflow Alt+O is not an activity shortcut',
+      input: 'o',
       key: { meta: true },
       composerFocus: true,
       expected: null,
     },
     {
-      name: 'workflow Meta+A is not an activity shortcut',
-      input: 'a',
+      name: 'workflow Meta+O is not an activity shortcut',
+      input: 'o',
       key: { super: true },
       composerFocus: true,
       expected: null,

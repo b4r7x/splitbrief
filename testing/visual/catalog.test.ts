@@ -782,7 +782,7 @@ describe('visual catalog', () => {
     ['spent-b2-replay-t001-completion', ['src/text.js · test/text.test.js']],
     [
       'spent-b2-replay-t002-activity',
-      ['BUILD activity  4 updates', '+1 earlier · ctrl+a', 'Edit    test/preview.test.js'],
+      ['BUILD activity  4 updates', '+1 earlier · ctrl+o', 'Edit    test/preview.test.js'],
     ],
     ['spent-b2-replay-t002-completion', ['src/preview.js · test/preview.test.js']],
   ])('captures visible replay rows at 60x18 for %s', async (id, markers) => {
@@ -802,7 +802,7 @@ describe('visual catalog', () => {
   });
 
   it.each(['120x40', '80x24', '60x18', '160x45'])(
-    'opens the check group of a passed final review with ctrl+a at %s',
+    'opens the check group of a passed final review with ctrl+o at %s',
     async (size) => {
       const scenario = findVisualScenario('workflow-final-review-checks-fold');
       const checkpoint = scenario?.checkpoints.find(
