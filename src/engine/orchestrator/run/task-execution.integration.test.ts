@@ -4,7 +4,7 @@ import { writeSpecFile } from '../../../core/sessions/spec-files.js';
 import { writeConfig } from '../../../core/config/load/io.js';
 import { describe, expect, it, afterEach, vi } from 'vitest';
 import { execSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -32,7 +32,7 @@ import {
   typedCallPlanAndReview,
 } from '#testing/helpers/typed-planner.js';
 import { makeTaskSpec } from '#testing/helpers/factories/plan.js';
-import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { setupGitSessionProject } from '#testing/helpers/git-session.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { StepRef } from '../../../core/schemas/run-step.js';
@@ -58,9 +58,11 @@ import { loadState, saveState } from '../../../core/state/persistence.js';
 import { transition } from '../../../core/state/machine.js';
 import { createSteeringPort } from '../../calls/steering.js';
 import type { TypedCallContext } from '../../planners/types.js';
-import { runBaseTreesRoot, sessionDir } from '../../../core/paths.js';
+import { runBaseTreesRoot, sessionDir, snapshotFilesDir } from '../../../core/paths.js';
 import { readMessages } from '../../../core/sessions/log/reader.js';
 import { listSnapshots, readManifest } from '../../snapshots/manifest.js';
+import { readRunSnapshotLedger } from '../../snapshots/run/ledger.js';
+import { sha256Hex } from '../../../utils/sha256.js';
 import { createStdoutTextSink } from '../../events/sinks/stdout-text.js';
 import { runTasksAndReview } from './task-execution.js';
 import { applyRecoveryAction } from '../recovery/actions/apply.js';
@@ -117,10 +119,15 @@ function failCheckOnce(error: string): void {
   });
 }
 
-function setupProject(): { projectDir: string; sessionId: string; head: string } {
+function setupProject(files?: Record<string, string>): {
+  projectDir: string;
+  sessionId: string;
+  head: string;
+} {
   const { projectDir, sessionId } = setupGitSessionProject({
     prefix: 'task-execution-test',
     sessionId: 'sess-exec',
+    files,
   });
   dirs.push(projectDir);
   const head = execSync('git rev-parse HEAD', {
@@ -398,6 +405,163 @@ describe('runTasksAndReview workspace', () => {
     } finally {
       await options.wctx.isolation.dispose();
     }
+  });
+});
+
+describe('pre-final-review checkpoint', () => {
+  async function readCheckpoint(projectDir: string, sessionId: string) {
+    const ledger = await readRunSnapshotLedger(projectDir, sessionId);
+    const id = ledger?.runSnapshotIds.at(-1);
+    if (id === undefined) throw new Error('Missing pre-final-review checkpoint');
+    expect(ledger?.runSnapshotKinds?.[id]).toBe('pre-final-review');
+    const manifest = await readManifest(projectDir, sessionId, id);
+    const filesDir = snapshotFilesDir({ projectDir, sessionId }, id);
+    return {
+      id,
+      manifest,
+      storedFiles: Object.fromEntries(
+        manifest.fileEntries.map((entry) => [
+          entry.path,
+          readFileSync(join(filesDir, entry.encodedName), 'utf8'),
+        ]),
+      ),
+    };
+  }
+
+  it.each(['worktree', 'staged-copy', 'staged-copy without Git'] as const)(
+    '%s checkpoint reads reviewed bytes and excludes later checkout edits',
+    async (mode) => {
+      const files = {
+        'init.txt': 'init',
+        'shared.ts': 'original\n',
+        'deleted.ts': 'delete in workspace\n',
+        '.gitignore': 'ignored.txt\n',
+      };
+      const git = mode !== 'staged-copy without Git';
+      const repo = git ? setupProject(files) : undefined;
+      const projectDir = repo?.projectDir ?? createTempDir('checkpoint-without-git');
+      const sessionId = repo?.sessionId ?? 'sess-exec';
+      if (!git) {
+        dirs.push(projectDir);
+        for (const [file, bytes] of Object.entries(files)) {
+          writeFileSync(join(projectDir, file), bytes);
+        }
+      }
+      const reviewed = {
+        'shared.ts': 'workspace result\n',
+        'workspace.ts': 'workspace addition\n',
+        '.gitignore': 'ignored.txt\nbuild-output/\n',
+        ...(!git && { 'ignored.txt': 'workspace output\n' }),
+      };
+      const task = makeTask({
+        suggestedFiles: ['shared.ts', 'workspace.ts', '.gitignore', 'deleted.ts', 'ignored.txt'],
+      });
+      const { options } = runOptions({
+        projectDir,
+        sessionId,
+        state: repo === undefined ? makeImplState([task]) : reviewedState([task], repo.head, 0),
+        implementer: makeImplementer({
+          implement: async ({ projectDir: workspaceDir }) => {
+            writeFileSync(join(projectDir, 'shared.ts'), 'later checkout edit\n');
+            writeFileSync(join(projectDir, 'checkout.ts'), 'checkout addition\n');
+            for (const [file, bytes] of Object.entries(reviewed)) {
+              writeFileSync(join(workspaceDir, file), bytes);
+            }
+            if (git) writeFileSync(join(workspaceDir, 'ignored.txt'), 'workspace output\n');
+            rmSync(join(workspaceDir, 'deleted.ts'));
+            return { success: true, output: 'done' };
+          },
+        }),
+        review: (prompt) => passingReviewVerdict(prompt),
+        onComplete: vi.fn(),
+      });
+      if (mode === 'worktree') {
+        options.wctx.isolation = makeWorktreeIsolation({ projectDir, sessionId });
+      }
+
+      try {
+        const result = await runTasksAndReview(options);
+        expect(result.state.workspace?.kind).toBe(mode === 'worktree' ? mode : 'staged-copy');
+        expect(result.state.reviewStatus).toBe('passed');
+        if (result.state.workspace === undefined) throw new Error('Missing run workspace');
+        expect(readFileSync(join(result.state.workspace.path, 'ignored.txt'), 'utf8')).toBe(
+          'workspace output\n',
+        );
+        const checkpoint = await readCheckpoint(projectDir, sessionId);
+        const hashes = Object.entries({ ...reviewed, 'init.txt': files['init.txt'] }).map(
+          ([file, bytes]) => [file, sha256Hex(bytes)],
+        );
+        expect(checkpoint.manifest.fileHashes).toEqual(Object.fromEntries(hashes));
+        expect(checkpoint.storedFiles).toEqual(reviewed);
+      } finally {
+        await options.wctx.isolation.dispose();
+      }
+    },
+  );
+
+  it('resumed final review captures the reopened workspace', async () => {
+    const { projectDir, sessionId, head } = setupProject({ 'shared.ts': 'original\n' });
+    const stop = new AbortController();
+    const task = makeTask({ suggestedFiles: ['shared.ts'], status: 'done' });
+    const first = runOptions({
+      projectDir,
+      sessionId,
+      state: reviewedState([task], head, 1),
+      review: (prompt) => {
+        stop.abort();
+        return passingReviewVerdict(prompt);
+      },
+      onComplete: vi.fn(),
+      signal: stop.signal,
+    });
+    first.options.wctx.isolation = makeWorktreeIsolation({ projectDir, sessionId });
+    const stopped = await runTasksAndReview(first.options).finally(() =>
+      first.options.wctx.isolation.dispose(),
+    );
+    expect(stopped.state.phase).toBe('final-review');
+    const saved = loadState({ projectDir, sessionId });
+    if (saved?.workspace === undefined) throw new Error('Missing saved workspace');
+    const before = await readCheckpoint(projectDir, sessionId);
+    writeFileSync(join(saved.workspace.path, 'shared.ts'), 'reviewed after reopening\n');
+    writeFileSync(join(projectDir, 'shared.ts'), 'later checkout edit\n');
+    const resumed = runOptions({
+      projectDir,
+      sessionId,
+      state: saved,
+      review: (prompt) => passingReviewVerdict(prompt),
+      onComplete: vi.fn(),
+    });
+
+    const result = await runTasksAndReview(resumed.options);
+    expect(result.state.workspace).toEqual(saved.workspace);
+    expect(result.state.reviewStatus).toBe('passed');
+    const checkpoint = await readCheckpoint(projectDir, sessionId);
+    expect(checkpoint.id).not.toBe(before.id);
+    expect(checkpoint.storedFiles['shared.ts']).toBe('reviewed after reopening\n');
+  });
+
+  it('REVIEW None takes its checkpoint from the isolated result', async () => {
+    const { projectDir, sessionId, head } = setupProject({ 'shared.ts': 'original\n' });
+    const { options } = runOptions({
+      projectDir,
+      sessionId,
+      state: reviewedState([makeTask({ suggestedFiles: ['shared.ts'] })], head, 0),
+      config: makeNoValidationConfig({ reviewer: 'none', workflow: {} }),
+      implementer: makeImplementer({
+        implement: async ({ projectDir: workspaceDir }) => {
+          writeFileSync(join(workspaceDir, 'shared.ts'), 'workspace result\n');
+          writeFileSync(join(projectDir, 'shared.ts'), 'later checkout edit\n');
+          return { success: true, output: 'done' };
+        },
+      }),
+      review: (prompt) => passingReviewVerdict(prompt),
+      onComplete: vi.fn(),
+    });
+
+    const result = await runTasksAndReview(options);
+    expect(result.state.reviewStatus).toBe('none');
+    const checkpoint = await readCheckpoint(projectDir, sessionId);
+    expect(checkpoint.storedFiles['shared.ts']).toBe('workspace result\n');
   });
 });
 

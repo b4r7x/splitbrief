@@ -2,7 +2,7 @@ import type { Phase } from '../../../core/schemas/enums.js';
 import type { RunSnapshotKind } from '../../../core/schemas/snapshot.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { EventBus } from '../../events/types.js';
-import { createSnapshot } from '../../snapshots/create.js';
+import { type CreateSnapshotOptions, createSnapshot } from '../../snapshots/create.js';
 import { hasBaseline } from '../../snapshots/manifest.js';
 import { recordRunSnapshot } from '../../snapshots/run/ledger.js';
 import { publishWarningFromError } from '../publish/notice.js';
@@ -17,6 +17,9 @@ type RunSnapshotContext = {
   bus: EventBus;
   phase: Phase;
 };
+
+type RunCheckpointContext = RunSnapshotContext &
+  Pick<CreateSnapshotOptions, 'ignoreProjectDir'> & { sourceDir: string };
 
 // The "before" state /run reject restores to. Creating a snapshot when the
 // session has no baseline yet writes the baseline manifest itself, so this runs
@@ -49,9 +52,8 @@ export async function ensureRunBaselineSnapshot(
   }
 }
 
-// The "after" state /run reject rolls back from. Every run records one once the task loop is
-// done, before the reviewer reads the diff.
-export function recordRunSnapshotForRun(ctx: RunSnapshotContext): Promise<void> {
+// Records the run result after the task loop and before final review.
+export function recordRunSnapshotForRun(ctx: RunCheckpointContext): Promise<void> {
   return recordLedgerSnapshot(ctx, RUN_SNAPSHOT_NAME, 'pre-final-review');
 }
 
@@ -64,14 +66,14 @@ export function recordCheckoutRunSnapshot(
   if (ctx.state.workspace?.kind !== 'checkout') return Promise.resolve();
   const { state, ...rest } = ctx;
   return recordLedgerSnapshot(
-    { ...rest, phase: state.phase },
+    { ...rest, phase: state.phase, sourceDir: rest.projectDir },
     `post-task-${state.currentTaskIndex}`,
     'post-task',
   );
 }
 
 async function recordLedgerSnapshot(
-  ctx: RunSnapshotContext,
+  ctx: RunCheckpointContext,
   name: string,
   kind: RunSnapshotKind,
 ): Promise<void> {
@@ -79,6 +81,8 @@ async function recordLedgerSnapshot(
     const result = await createSnapshot({
       projectDir: ctx.projectDir,
       sessionId: ctx.sessionId,
+      sourceDir: ctx.sourceDir,
+      ignoreProjectDir: ctx.ignoreProjectDir,
       phase: 'manual',
       name,
       bus: ctx.bus,

@@ -13,6 +13,13 @@ import type { RunIsolation } from '../isolation/types.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import { ensureRunBaselineSnapshot } from './snapshots.js';
 
+export function stagedCopySnapshotIgnoreDir(
+  projectDir: string,
+  head: string | null,
+): string | null {
+  return head === null ? projectDir : null;
+}
+
 export async function ensureRunWorkspace(
   ref: SessionRef,
   input: { config: Config; isolation: RunIsolation; bus: EventBus },
@@ -45,7 +52,7 @@ export async function ensureRunWorkspace(
           sourceDir: prepared.projectDir,
           ...(prepared.kind === 'worktree' && { gitignore: await readSeedGitignore(ref) }),
           ...(prepared.kind === 'staged-copy' && {
-            ignoreProjectDir: prepared.head === null ? ref.projectDir : null,
+            ignoreProjectDir: stagedCopySnapshotIgnoreDir(ref.projectDir, prepared.head),
           }),
         }
       : undefined;

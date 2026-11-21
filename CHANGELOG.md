@@ -23,6 +23,7 @@
 
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
+- For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.
 - Opening a different saved run shows the end of its transcript with diffs collapsed and no false new-event count.
 - Codex receives screenshots attached to planning replies, queued messages, and corrections when you continue a run.
 - Ctrl+C clears your focused draft on Home or in a run at rest. With the prompt empty, press Ctrl+C twice to quit. A paste cancels the quit confirmation even if the clipboard takes a moment to respond.

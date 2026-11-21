@@ -1,13 +1,15 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { readRunSnapshotLedger } from '../../snapshots/run/ledger.js';
 import { acceptRunSnapshot, rejectRunSnapshot } from '../../snapshots/run/lifecycle.js';
-import { listSnapshots } from '../../snapshots/manifest.js';
+import { listSnapshotIds, listSnapshots, readManifest } from '../../snapshots/manifest.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
+import { snapshotFilesDir } from '../../../core/paths.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import { runCodeDir } from '../kept-work.js';
 import {
   ensureRunBaselineSnapshot,
   recordCheckoutRunSnapshot,
@@ -30,9 +32,20 @@ async function captureBaseline(): Promise<void> {
   await ensureRunBaselineSnapshot({ projectDir: tmp, sessionId, bus, phase: 'implementing' });
 }
 
-async function recordRun(): Promise<void> {
+async function recordRun(sourceDir = tmp): Promise<void> {
   const { bus } = makeBusRecorder();
-  await recordRunSnapshotForRun({ projectDir: tmp, sessionId, bus, phase: 'final-review' });
+  const input = { projectDir: tmp, sessionId, bus, phase: 'final-review' as const, sourceDir };
+  await recordRunSnapshotForRun(input);
+}
+
+async function lastRecordedFile(projectDir: string, path: string): Promise<string> {
+  const ledger = await readRunSnapshotLedger(projectDir, sessionId);
+  const id = ledger?.runSnapshotIds.at(-1);
+  if (id === undefined) throw new Error('Missing run checkpoint');
+  const manifest = await readManifest(projectDir, sessionId, id);
+  const entry = manifest.fileEntries.find((file) => file.path === path);
+  if (entry === undefined) throw new Error(`Missing blob for ${path}`);
+  return readFile(join(snapshotFilesDir({ projectDir, sessionId }, id), entry.encodedName), 'utf8');
 }
 
 describe('ensureRunBaselineSnapshot', () => {
@@ -80,6 +93,72 @@ describe('ensureRunBaselineSnapshot', () => {
 });
 
 describe('recordRunSnapshotForRun', () => {
+  it.each(['explicit', 'legacy'] as const)(
+    '%s checkout records one checkpoint with the checkout bytes',
+    async (mode) => {
+      await writeFile(join(tmp, 'feature.ts'), 'baseline');
+      await captureBaseline();
+      const other = join(tmp, 'other');
+      await mkdir(other);
+      await writeFile(join(other, 'feature.ts'), 'workspace bytes');
+      await writeFile(join(tmp, 'feature.ts'), 'checkout bytes');
+      const checkout = {
+        kind: 'checkout',
+        path: tmp,
+        base: { snapshotId: 'base', head: null },
+      } as const;
+
+      const workspace = mode === 'explicit' ? checkout : undefined;
+      await recordRun(runCodeDir(tmp, workspace));
+
+      const ledger = await readRunSnapshotLedger(tmp, sessionId);
+      expect(ledger?.runSnapshotIds).toHaveLength(1);
+      await expect(lastRecordedFile(tmp, 'feature.ts')).resolves.toBe('checkout bytes');
+    },
+  );
+
+  it('storage and ledger stay under the session project', async () => {
+    const projectDir = join(tmp, 'project');
+    const sourceDir = join(tmp, 'workspace');
+    await mkdir(projectDir);
+    await mkdir(sourceDir);
+    const { bus } = makeBusRecorder();
+    const ctx = { projectDir, sessionId, bus, phase: 'final-review' as const };
+    await writeFile(join(projectDir, 'feature.ts'), 'baseline');
+    await ensureRunBaselineSnapshot(ctx);
+    await writeFile(join(projectDir, 'feature.ts'), 'result');
+    await writeFile(join(sourceDir, 'feature.ts'), 'result');
+
+    const input = { ...ctx, sourceDir };
+    await recordRunSnapshotForRun(input);
+
+    await expect(lastRecordedFile(projectDir, 'feature.ts')).resolves.toBe('result');
+    await expect(readRunSnapshotLedger(sourceDir, sessionId)).resolves.toBeNull();
+    await expect(listSnapshotIds(sourceDir, sessionId)).resolves.toEqual([]);
+  });
+
+  it('an unreadable pre-review source warns once and does not publish a substitute checkpoint', async () => {
+    await writeFile(join(tmp, 'feature.ts'), 'baseline');
+    const sourceDir = join(tmp, 'workspace');
+    await mkdir(sourceDir);
+    await writeFile(join(sourceDir, 'feature.ts'), 'workspace bytes');
+    const { bus, events } = makeBusRecorder();
+    const input = { projectDir: tmp, sessionId, bus, phase: 'final-review' as const, sourceDir };
+    await ensureRunBaselineSnapshot(input, { sourceDir });
+    await rm(sourceDir, { recursive: true });
+    await writeFile(join(tmp, 'feature.ts'), 'later checkout bytes');
+
+    await recordRunSnapshotForRun(input);
+
+    expect(events.filter((event) => event.type === 'warning')).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining('snapshot (pre-final-review) failed'),
+      }),
+    ]);
+    await expect(readRunSnapshotLedger(tmp, sessionId)).resolves.toBeNull();
+    expect((await listSnapshots(tmp, sessionId)).manifests).toEqual([]);
+  });
+
   it('records exactly one non-accepted run snapshot in the ledger', async () => {
     await writeFile(join(tmp, 'feature.ts'), 'baseline');
     await captureBaseline();
@@ -139,17 +218,22 @@ describe('recordCheckoutRunSnapshot', () => {
     });
   }
 
-  it('records what a checkout run wrote as a post-task run snapshot', async () => {
+  it('post-task checkpoints stay checkout-only', async () => {
     await writeFile(join(tmp, 'feature.ts'), 'baseline');
     await captureBaseline();
     await writeFile(join(tmp, 'feature.ts'), 'implementer wrote this');
     const { bus } = makeBusRecorder();
 
     await recordCheckoutRunSnapshot({ projectDir: tmp, sessionId, bus, state: runIn('checkout') });
+    for (const kind of ['worktree', 'staged-copy'] as const) {
+      await recordCheckoutRunSnapshot({ projectDir: tmp, sessionId, bus, state: runIn(kind) });
+    }
 
     const ledger = await readRunSnapshotLedger(tmp, sessionId);
+    expect(ledger?.runSnapshotIds).toHaveLength(1);
     const recordedId = ledger?.runSnapshotIds.at(-1) ?? '';
     expect(ledger?.runSnapshotKinds?.[recordedId]).toBe('post-task');
+    await expect(lastRecordedFile(tmp, 'feature.ts')).resolves.toBe('implementer wrote this');
     const result = await rejectRunSnapshot(tmp, sessionId);
     expect(result).toMatchObject({ status: 'rejected', restoredPaths: ['feature.ts'] });
   });
