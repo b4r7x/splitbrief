@@ -254,16 +254,12 @@ Commands that change what the workflow screen shows without touching the run. `c
 
 Commands that move data in or out: clipboard copies and image attachments. `category: 'io'` in the registry.
 
-### `/copy [message|brief|path|command]`
+### `/copy [message|command]`
 
-- **Purpose**: Copy a value you are reviewing to the system clipboard, so you do not have to select terminal text. Grabs the planner's last message, a Task Brief, a brief's file path, or the planner command.
-- **Screens**: `workflow` only. Not available on `home` — copy targets read workflow review state.
-- **Args**: optional target. One of `message`, `brief`, `path`, or `command` (the `COPY_TARGETS` tuple). Defaults to `message` when omitted. Any other value prints `"Invalid copy target: <x>. Valid: message, brief, path, command"`.
-  - `message` — the planner's most recent assistant text.
-  - `brief` — the source text of the Task Brief at the top of the visible window.
-  - `path` — the file path of the brief at the top of the visible window, relative to the project directory.
-  - `command` — the configured planner runner command.
-- **Example**: `/copy`, `/copy brief`, `/copy path`
+- **Purpose**. Copy the latest assistant message or the configured planner runner command to the system clipboard.
+- **Screen**. Workflow.
+- **Arguments**. Use `message` for the latest assistant message or `command` for the configured planner runner command. With no argument, `/copy` uses `message`. Any other value prints `"Invalid copy target: <x>. Valid: message, command"`.
+- **Examples**. `/copy`, `/copy message`, `/copy command`.
 - **Behavior**: Resolves the raw value (never the sanitized display copy) and writes it to the clipboard. When the target has no value the feedback line reads `"Nothing to copy"`. A confirmed native or tmux copy reads `"Copied (native)"` / `"Copied (tmux-buffer)"`; an OSC-52 escape the terminal may silently drop reads `"Copy escape sent; verify your clipboard (some terminals block it)"`; a failure reads `"Could not copy"`.
 - **See also**: `/image`.
 
@@ -450,7 +446,7 @@ The `SHORTCUTS` table of the keybinding registry is the single source of truth f
 Alphabetical, for fast lookup.
 
 - [`/activity`](#activity) — expand or collapse the last folded rows.
-- [`/copy`](#copy-messagebriefpathcommand) — copy a reviewed value to the system clipboard.
+- [`/copy`](#copy-messagecommand) copies the latest assistant message or planner command to the system clipboard.
 - [`/crew`](#crew-planbuildreview) — change who fills the `PLAN`, `BUILD`, or `REVIEW` seat.
 - [`/end`](#end) — close the run, saving unapplied changes.
 - [`/help`](#help) — open the help overlay.

@@ -6299,21 +6299,21 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       },
       elements: [{ id: 'preparation-panel', title: 'Runner trust panel' }],
     }),
-    defineScenario({
-      id: 'workflow-command-argument',
-      title: 'Workflow · command argument completion',
-      surface: screenSurface('workflow'),
-      checkpoint: {
-        id: 'ready',
-        title: 'Command argument completion',
-        kind: 'ready',
-        marker: '/copy',
-      },
-      elements: [
-        { id: 'composer', title: 'Workflow composer' },
-        { id: 'completion', title: 'Command argument completion menu' },
-      ],
-    }),
+    ...[
+      { id: 'workflow-command-argument', title: 'Command argument completion' },
+      { id: 'workflow-copy-target-completion', title: 'Copy target completion' },
+    ].map(({ id, title }) =>
+      defineScenario({
+        id,
+        title: `Workflow · ${title.toLowerCase()}`,
+        surface: screenSurface('workflow'),
+        checkpoint: { id: 'ready', title, kind: 'ready', marker: '/copy' },
+        elements: [
+          { id: 'composer', title: 'Workflow composer' },
+          { id: 'completion', title: `${title} menu` },
+        ],
+      }),
+    ),
     defineScenario({
       id: 'workflow-removed-command',
       title: 'Workflow · a removed command points at its replacement',

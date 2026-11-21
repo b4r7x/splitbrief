@@ -5,20 +5,42 @@ afterEach(() => {
   reviewStore.reset();
 });
 
-describe('reviewStore brief copy-source model', () => {
-  it('clears brief paths when the review file changes', () => {
-    reviewStore.setBriefPaths(['src/a.ts']);
-    reviewStore.setReviewFile('specs/001/tasks.md');
+describe('reviewStore document state', () => {
+  it('preserves scrolling, confirms and load errors when the same source is reclaimed', () => {
+    reviewStore.setReviewFile('specs/001/spec.md', 42);
+    reviewStore.setScrollOffset(12);
+    reviewStore.setConfirms(['install dependencies']);
+    reviewStore.setLoadError('Failed to read spec.md');
 
-    expect(reviewStore.get().briefPaths).toEqual([]);
+    reviewStore.setReviewFile('specs/001/spec.md');
+
+    expect(reviewStore.get()).toMatchObject({
+      source: { kind: 'file', filePath: 'specs/001/spec.md' },
+      scrollOffset: 12,
+      renderedLineCount: 42,
+      confirms: ['install dependencies'],
+      loadError: 'Failed to read spec.md',
+    });
   });
 
-  it('clears brief paths on clearReview', () => {
-    reviewStore.setReviewFile('specs/001/tasks.md');
-    reviewStore.setBriefPaths(['src/a.ts']);
-    reviewStore.clearReview();
+  it('resets document state when switching from a file to an artifact', () => {
+    reviewStore.setReviewFile('specs/001/spec.md');
+    reviewStore.setRenderedLineCount(42);
+    reviewStore.setScrollOffset(12);
+    reviewStore.setConfirms(['install dependencies']);
+    reviewStore.setLoadError('Failed to read spec.md');
 
-    expect(reviewStore.get().briefPaths).toEqual([]);
+    const ownerToken = reviewStore.setReviewArtifact('Artifact to review');
+
+    expect(reviewStore.get()).toMatchObject({
+      source: { kind: 'artifact', text: 'Artifact to review' },
+      filePath: null,
+      scrollOffset: 0,
+      renderedLineCount: 0,
+      confirms: [],
+      loadError: null,
+      ownerToken,
+    });
   });
 });
 

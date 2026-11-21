@@ -1255,7 +1255,7 @@ function createWorkflowContinueRepoRunnerBlockedFixture(): FixtureLifecycle {
   };
 }
 
-function createCommandArgumentFixture(): FixtureLifecycle {
+function createCopyTargetCompletionFixture(): FixtureLifecycle {
   const workflow = createWorkflowBaseFixture();
   return {
     setup: async (context) => {
@@ -1850,7 +1850,8 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
     createWorkflowContinueRepoRunnerBlockedFixture,
   ],
   [scenarioId('workflow-continue-runner-trust'), createWorkflowContinueRunnerTrustFixture],
-  [scenarioId('workflow-command-argument'), createCommandArgumentFixture],
+  [scenarioId('workflow-command-argument'), createCopyTargetCompletionFixture],
+  [scenarioId('workflow-copy-target-completion'), createCopyTargetCompletionFixture],
   [scenarioId('workflow-removed-command'), createRemovedCommandFixture],
   [scenarioId('setup-initial'), () => createSetupFixture()],
   [scenarioId('setup-preparation-blocked'), createSetupPreparationBlockedFixture],

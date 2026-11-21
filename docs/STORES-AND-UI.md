@@ -123,7 +123,7 @@ The ready card says that run changes await Apply. A seat switch can save the cre
 - **Transcript tail** (module state, not a store) -- the blocks the screen appended after the run's own events. The transcript writes them with `publishTranscriptTail()`. The keyboard and the pointer read them with `readTranscriptTail()`, so both measure the document the screen painted and both reach a fold in a tail block. Nothing subscribes to it.
 - **resultMenuStore** -- the measured result menu height, including Apply confirmation: `number | null`. `setHeight()` and `reset()` are written by the workflow screen and read by the scroll snapshot.
 - **recoveryNoticeStore** -- `{ open, asking }`: whether the recovery panel waits on the operator (its question, a note or the picker it opened), and whether the question on screen is the panel's own, not a note an action asks for. The halt itself is the run view's. `open()`, `ask(asking)` and `clear()` are written by the TUI recovery driver.
-- **reviewStore** -- which file is under review, the scroll offset, and the rendered Markdown row height. Shape `{ filePath, scrollOffset, renderedLineCount, … }`. Actions: `setReviewFile()`, `setReviewArtifact()`, `setScrollOffset()`, `setRenderedLineCount()`, `clearReview()`, `clearReviewIfOwner()`, plus brief source, path and confirm setters.
+- **reviewStore** -- which file is under review, the scroll offset, and the rendered Markdown row height. Shape `{ filePath, scrollOffset, renderedLineCount, … }`. Actions: `setReviewFile()`, `setReviewArtifact()`, `setScrollOffset()`, `setRenderedLineCount()`, `clearReview()`, `clearReviewIfOwner()`, `setConfirms()`, and `setLoadError()`.
 - **attachmentsStore** -- files attached to the next user message. Shape `{ pending: Attachment[] }`. Actions: `add()`, `remove()`, `replacePendingImages()`, `drain()`, `peek()`, with the `attachImage()` / `detachImage()` / `listAttachments()` helpers.
 
 Activity batch marks describe item severity. `buildActivityBatchViewModel` receives only projected `runner_call_activity` items; call outcomes do not reach the batch. Error items give the mark the failed tone, and warning items give it the attention tone. A batch with neither uses its seat tone, or `textDim` without a seat. It makes no claim that the call passed.
@@ -407,8 +407,8 @@ A fold hides rows of the transcript behind one row. This rule applies to every s
 ### Review projection store
 
 `reviewStore` is the UI projection store for the review surface. It owns the
-current review source, owner token, revision, scroll offset, rendered/visible row counts, brief
-paths/sources, and the load error used to paint the review. Components read it with `store.use()`
+current review source, owner token, scroll offset, rendered row count, protected-operation
+confirmations, and the load error. Components read it with `store.use()`
 and local review actions update only that display state; it owns no persistence and calls no
 provider.
 

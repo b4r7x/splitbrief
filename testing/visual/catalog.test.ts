@@ -1,5 +1,7 @@
 import { relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runTuiShots } from '../../scripts/tui-shots.js';
+import { createCaptureRequest } from '../../scripts/tui-shots/selection.js';
 import { ACTIVE_OVERLAYS, ALL_SCREENS } from '../../src/core/navigation/types.js';
 import { formatAttachmentFailure } from '../../src/core/attachments/failure.js';
 import type { InputFileFailureReason } from '../../src/core/attachments/resolve.js';
@@ -325,6 +327,67 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('copy completion scenarios', () => {
+  const ids = ['workflow-command-argument', 'workflow-copy-target-completion'];
+
+  it('registers both copy completion IDs with the same fixture', () => {
+    const [original, added] = ids.map((id) => screenFixtureRegistry.get(scenarioId(id)));
+    expect(original).toBeDefined();
+    expect(added).toBe(original);
+  });
+
+  it('lists both copy completion IDs in tui-shots --list', async () => {
+    const stdout: string[] = [];
+    const exitCode = await runTuiShots(['--list'], {
+      io: { stdout: (line) => stdout.push(line), stderr: () => undefined },
+    });
+    expect(exitCode).toBe(0);
+    expect(stdout.map((line) => line.split('\t')[0])).toEqual(expect.arrayContaining(ids));
+  });
+
+  it('selects each copy completion ID independently', async () => {
+    const targets = await Promise.all(
+      ids.map(async (id) => {
+        const { selection } = await createCaptureRequest(
+          {
+            scenario: [id],
+            viewport: ['120x40'],
+            element: ['completion'],
+            output: '.test-artifacts/ui',
+            profile: 'unicode-color',
+          },
+          async (output) => resolve(output),
+        );
+        return selection.targets.map((target) => target.provenance.scenarioId);
+      }),
+    );
+    expect(targets).toEqual(ids.map((id) => [id]));
+  });
+
+  it('shows message and command in both copy completion scenarios', async () => {
+    for (const id of ids) {
+      const scenario = findVisualScenario(id);
+      const checkpoint = scenario?.checkpoints[0];
+      const viewport = scenario?.viewports.find((size) => size.cols === 120 && size.rows === 40);
+      if (scenario === undefined || checkpoint === undefined || viewport === undefined) {
+        throw new Error(`Missing capture details for ${id}`);
+      }
+
+      const handle = await mountGalleryScenario({ scenario, checkpoint, viewport });
+      try {
+        const frame = stripAnsiStyles(await handle.waitForCheckpoint());
+        const rows = Array.from(
+          frame.matchAll(/^[ │▌]*(message|brief|path|command)[ │]*$/gmu),
+          ([, name]) => name,
+        );
+        expect(rows, `${id}\n${frame}`).toEqual(['message', 'command']);
+      } finally {
+        await handle.unmount();
+      }
+    }
+  });
 });
 
 describe('visual catalog', () => {
@@ -1598,8 +1661,11 @@ describe('visual catalog', () => {
     expect(sorted(registered)).toEqual(sorted(VISUAL_CATALOG.map((scenario) => scenario.id)));
   });
 
-  it('gives each screen and overlay scenario its own fixture registration', () => {
-    const factories = [...screenFixtureRegistry.values(), ...overlayFixtureRegistry.values()];
+  it('keeps distinct fixture factories outside the copy completion alias', () => {
+    const screenFactories = [...screenFixtureRegistry]
+      .filter(([id]) => id !== 'workflow-command-argument')
+      .map(([, factory]) => factory);
+    const factories = [...screenFactories, ...overlayFixtureRegistry.values()];
 
     expect(new Set(factories).size).toBe(factories.length);
   });

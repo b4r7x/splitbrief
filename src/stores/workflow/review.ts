@@ -1,4 +1,3 @@
-import { clamp } from '../../utils/math.js';
 import { createStore, storeBase } from '../create.js';
 
 export type ReviewSource =
@@ -10,11 +9,8 @@ export interface ReviewState {
   filePath: string | null;
   scrollOffset: number;
   renderedLineCount: number;
-  briefSources: readonly string[];
-  briefPaths: readonly string[];
   /** The protected operations approving the plan card confirms in advance. */
   confirms: readonly string[];
-  visibleBriefCount: number;
   loadError: string | null;
   ownerToken: number;
 }
@@ -24,10 +20,7 @@ const initial: ReviewState = {
   filePath: null,
   scrollOffset: 0,
   renderedLineCount: 0,
-  briefSources: [],
-  briefPaths: [],
   confirms: [],
-  visibleBriefCount: 0,
   loadError: null,
   ownerToken: 0,
 };
@@ -58,10 +51,7 @@ function setReviewSource(source: ReviewSource | null, renderedLineCount?: number
           filePath: reviewSourceFilePath(source),
           scrollOffset: 0,
           renderedLineCount: renderedLineCount ?? 0,
-          briefSources: [],
-          briefPaths: [],
           confirms: [],
-          visibleBriefCount: 0,
           loadError: null,
           ownerToken,
         },
@@ -88,22 +78,6 @@ function reviewSourceFilePath(source: ReviewSource | null): string | null {
   return source?.kind === 'file' ? source.filePath : null;
 }
 
-export interface VisibleBriefWindow {
-  start: number;
-  count: number;
-}
-
-// The first brief index painted at the current scroll offset. The visible window is
-// [start, start + count); rows outside it are not rendered and are not copy-actionable.
-export function getVisibleBriefWindow(s: ReviewState = store.get()): VisibleBriefWindow {
-  if (s.visibleBriefCount <= 0) return { start: 0, count: 0 };
-  const maxStart = Math.max(0, s.renderedLineCount - s.visibleBriefCount);
-  return {
-    start: clamp(Math.floor(s.scrollOffset), 0, maxStart),
-    count: s.visibleBriefCount,
-  };
-}
-
 function setScrollOffset(offset: number) {
   store.set((s) => (s.scrollOffset === offset ? s : { ...s, scrollOffset: offset }));
 }
@@ -112,20 +86,8 @@ function setRenderedLineCount(count: number) {
   store.set((s) => (s.renderedLineCount === count ? s : { ...s, renderedLineCount: count }));
 }
 
-function setBriefSources(sources: readonly string[]) {
-  store.set((s) => (s.briefSources === sources ? s : { ...s, briefSources: sources }));
-}
-
-function setBriefPaths(paths: readonly string[]) {
-  store.set((s) => (s.briefPaths === paths ? s : { ...s, briefPaths: paths }));
-}
-
 function setConfirms(confirms: readonly string[]) {
   store.set((s) => ({ ...s, confirms }));
-}
-
-function setVisibleBriefCount(count: number) {
-  store.set((s) => (s.visibleBriefCount === count ? s : { ...s, visibleBriefCount: count }));
 }
 
 function setLoadError(loadError: string | null) {
@@ -147,10 +109,7 @@ export const reviewStore = {
   setReviewArtifact,
   setScrollOffset,
   setRenderedLineCount,
-  setBriefSources,
-  setBriefPaths,
   setConfirms,
-  setVisibleBriefCount,
   setLoadError,
   clearReview,
   clearReviewIfOwner,

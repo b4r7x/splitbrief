@@ -6,6 +6,25 @@ import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { resolveAttachment } from '../../../attachments/resolve.js';
 import { ioCommands } from './io.js';
 
+describe('/copy command', () => {
+  it('rejects <brief|path> and lists only message and command', async () => {
+    const command = ioCommands(
+      makeCtx({
+        copyTarget: async (target) => {
+          throw new Error(`Unexpected copy of ${target}`);
+        },
+      }),
+    ).find((candidate) => candidate.name === '/copy');
+    if (command?.kind !== 'arg') throw new Error('/copy is not an argument command');
+
+    for (const target of ['brief', 'path']) {
+      await expect
+        .soft(command.handler(target))
+        .resolves.toBe(`Invalid copy target: ${target}. Valid: message, command`);
+    }
+  });
+});
+
 function imageCommand(ctx: Parameters<typeof ioCommands>[0]) {
   const command = ioCommands(ctx).find((candidate) => candidate.name === '/image');
   if (command?.kind !== 'arg') throw new Error('/image is not an argument command');

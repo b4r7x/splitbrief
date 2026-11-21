@@ -9,6 +9,16 @@ afterEach(() => {
 });
 
 describe('/copy command', () => {
+  it('completion offers only working target names', () => {
+    const command = createRuntimeCommands(makeCtx()).find(
+      (candidate) => candidate.name === '/copy',
+    );
+    expect(command).toMatchObject({
+      description: 'Copy to clipboard: message | command',
+      args: { kind: 'closed', options: ['message', 'command'], optional: true },
+    });
+  });
+
   it('copies the given target and reports the path taken', async () => {
     let copied: CopyTarget | undefined;
     let feedback: string | undefined;
@@ -26,49 +36,42 @@ describe('/copy command', () => {
 
     await runCommandInTest({
       commands: commands,
-      raw: '/copy path',
+      raw: '/copy command',
       screen: 'workflow',
       onError: noop,
     });
 
-    expect(copied).toBe('path');
+    expect(copied).toBe('command');
     expect(feedback).toBe('Copied (native)');
   });
 
-  it('defaults to the last message when called without an argument', async () => {
-    let copied: CopyTarget | undefined;
-    const commands = createRuntimeCommands(
-      makeCtx({
-        copyTarget: async (target) => {
-          copied = target;
-          return 'osc52';
+  it.each([
+    ['empty', 'Nothing to copy'],
+    ['unavailable', 'Could not copy'],
+  ] satisfies [CopyResult, string][])(
+    'reports %s without refusing the command',
+    async (result, message) => {
+      let feedback: string | undefined;
+      const commands = createRuntimeCommands(
+        makeCtx({
+          copyTarget: async () => result,
+          setFeedbackMessage: (value) => {
+            feedback = value;
+          },
+        }),
+      );
+
+      await runCommandInTest({
+        commands,
+        raw: '/copy message',
+        screen: 'workflow',
+        onError: (error) => {
+          throw new Error(error);
         },
-      }),
-    );
-
-    await runCommandInTest({ commands: commands, raw: '/copy', screen: 'workflow', onError: noop });
-    expect(copied).toBe('message');
-  });
-
-  it('reports nothing to copy when the target resolves empty', async () => {
-    let feedback: string | undefined;
-    const commands = createRuntimeCommands(
-      makeCtx({
-        copyTarget: async (): Promise<CopyResult> => 'empty',
-        setFeedbackMessage: (m) => {
-          feedback = m;
-        },
-      }),
-    );
-
-    await runCommandInTest({
-      commands: commands,
-      raw: '/copy brief',
-      screen: 'workflow',
-      onError: noop,
-    });
-    expect(feedback).toBe('Nothing to copy');
-  });
+      });
+      expect(feedback).toBe(message);
+    },
+  );
 
   it.each(['bogus', 'cost'])('rejects /copy %s without copying', async (target) => {
     let copied = false;
@@ -94,7 +97,7 @@ describe('/copy command', () => {
     expect(error).toEqual(expect.stringMatching(/Invalid copy target/));
   });
 
-  it.each(['home'] as const)(
+  it.each(['home', 'setup'] as const)(
     'is unavailable on %s so stale workflow stores are never read',
     async (screen) => {
       let copied = false;
@@ -112,7 +115,7 @@ describe('/copy command', () => {
       );
       await runCommandInTest({
         commands: commands,
-        raw: '/copy path',
+        raw: '/copy command',
         screen: screen,
         onError: (m) => {
           error = m;

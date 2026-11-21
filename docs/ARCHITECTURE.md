@@ -525,7 +525,7 @@ The registry holds 22 commands in five categories. A removed command, such as `/
 
 | Runtime command | Description |
 |---|---|
-| `/copy [message\|brief\|path\|command]` | Copy a reviewed value to the clipboard |
+| `/copy [message\|command]` | Copy the latest assistant message or planner command |
 | `/image <path> \| list \| remove <index\|id>` | Attach, list or remove images for the next planner call |
 
 ---

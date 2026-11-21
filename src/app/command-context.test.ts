@@ -296,8 +296,8 @@ describe('buildCommandContext', () => {
     expect(result).toBe('native');
   });
 
-  it('reports empty when the brief port resolves to null', async () => {
-    const result = await build().copyTarget('brief');
+  it('reports empty when the command port resolves to null', async () => {
+    const result = await build().copyTarget('command');
 
     expect(readClipboardExecCalls()).toHaveLength(0);
     expect(result).toBe('empty');

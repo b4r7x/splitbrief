@@ -452,7 +452,7 @@ The summary of a closed run shows a `Scope` row with the counts, such as `1 erro
 
 | Command | Purpose |
 |---|---|
-| `/copy [message\|brief\|path\|command]` | Copy to clipboard |
+| `/copy [message\|command]` | Copy the latest assistant message or planner command |
 | `/image <path> \| list \| remove <index-or-id>` | Attach, list or remove images for the next planner call |
 
 **Capability-aware `/image`.** The command is offered only when the PLAN seat can actually receive images:

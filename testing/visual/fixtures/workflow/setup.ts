@@ -64,10 +64,7 @@ function applyProjection(projection: WorkflowFixtureProjection): void {
   }
 
   if (projection.review !== undefined) {
-    const filePath = getReviewFilePath(projection.review);
-    reviewStore.setReviewFile(filePath);
-    reviewStore.setBriefSources([projection.review.source]);
-    reviewStore.setBriefPaths([filePath]);
+    reviewStore.setReviewFile(getReviewFilePath(projection.review));
   }
 
   if (projection.question !== undefined) {
