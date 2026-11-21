@@ -372,6 +372,54 @@ describe('CLI integration: splitbrief review', () => {
   });
 
   it.each([
+    { diff: 'working tree', base: [] },
+    { diff: '--base HEAD', base: ['--base', 'HEAD'] },
+  ])('checks the explicit reviewer model only when $diff has changes', async ({ base }) => {
+    writeConfig(tmp, { reviewer: { kind: 'cli', tool: 'codex' } });
+    const args = ['--project', tmp, '--reviewer', 'llama-cpp', ...base];
+
+    const clean = await runReview(args);
+    expect(clean).toEqual({ exitCode: 0, stdout: 'nothing to review\n' });
+
+    writeFileSync(join(tmp, 'init.txt'), CHANGED_LINE);
+    const changed = await runReview(args);
+    expect(changed.exitCode).toBe(1);
+    expect(changed.stdout).toContain('an omitted model cannot be resolved');
+    expect(readRunLog()).toHaveLength(0);
+  });
+
+  it.each([
+    { spec: 'codex@bogus', source: 'inherited CLI', seat: {} },
+    { spec: 'ollama@bogus', source: 'inherited CLI', seat: {} },
+    { spec: 'shell', source: 'REVIEW None', seat: { reviewer: 'none' } },
+    { spec: 'agent', source: 'REVIEW None', seat: { reviewer: 'none' } },
+    ...['reviewer', 'planner'].map((role) => ({
+      spec: 'private-review@bogus',
+      source: role,
+      seat: {
+        [role]: {
+          kind: 'api',
+          provider: 'private-review',
+          service: 'private-review',
+          offering: 'payg',
+          model: 'fixture-review',
+          apiBase: 'https://review.example.test/v1',
+          apiKey: 'fixture-key',
+        },
+      },
+    })),
+  ])(
+    'accepts the name in $spec on a clean tree without resolving settings ($source)',
+    async ({ spec, seat }) => {
+      writeConfig(tmp, seat);
+      const result = await runReview(['--project', tmp, '--reviewer', spec]);
+
+      expect(result).toEqual({ exitCode: 0, stdout: 'nothing to review\n' });
+      expect(readRunLog()).toHaveLength(0);
+    },
+  );
+
+  it.each([
     { input: 'working tree', args: [], subject: 'the working tree' },
     { input: '--base', args: ['--base', 'HEAD'], subject: 'changes since HEAD' },
   ])(

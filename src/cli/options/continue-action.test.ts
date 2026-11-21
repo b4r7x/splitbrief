@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { Command, InvalidArgumentError } from 'commander';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
+import { createEventBus } from '../../engine/events/bus.js';
+import { applySwitchSeatRecoveryAction } from '../../engine/orchestrator/recovery/actions/switch-seat.js';
 import { parseContinueActionOption } from './continue-action.js';
 import { addWorkflowOptions } from './workflow.js';
 import { runCommand } from '#testing/helpers/commander.js';
@@ -27,6 +31,42 @@ describe('parseContinueActionOption', () => {
     expect(parseContinueActionOption('switch-seat:codex@xhigh')).toEqual({
       action: 'switch-seat',
       candidate: { tool: 'codex', effort: 'xhigh' },
+    });
+    expect(parseContinueActionOption('switch-seat:kilo-code:provider:model@max')).toEqual({
+      action: 'switch-seat',
+      candidate: { tool: 'kilo-code', model: 'provider:model', variant: 'max' },
+    });
+  });
+
+  it('diagnoses a misspelled CLI tool before dispatching the switch', () => {
+    expect(() => parseContinueActionOption('switch-seat:claud-code')).toThrow(
+      "unknown tool 'claud-code' — did you mean claude-code?",
+    );
+  });
+
+  it('dispatches a recognized but unoffered tool to the recovery refusal', () => {
+    const option = parseContinueActionOption('switch-seat:opencode');
+    if (option.action !== 'switch-seat') throw new Error('expected a seat switch');
+    const state = makeImplState([], {
+      pendingRecovery: makeRecoveryIssue({
+        availableActions: ['switch-seat'],
+        switchSeat: { seat: 'build', candidates: [{ tool: 'claude-code' }] },
+      }),
+    });
+
+    expect(
+      applySwitchSeatRecoveryAction({
+        projectDir: '/project',
+        sessionId: 'parked-run',
+        state,
+        bus: createEventBus(),
+        ...(option.candidate !== undefined && { candidate: option.candidate }),
+      }),
+    ).toMatchObject({
+      ok: false,
+      code: 'candidate-not-offered',
+      message: 'OpenCode CLI is not one of the tools offered for the build seat.',
+      state,
     });
   });
 

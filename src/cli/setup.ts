@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { loadConfig, initConfig } from '../core/config/load/io.js';
 import { configPath, IGNORE_RULE_ADDED, readConfigDocument } from '../core/config/load/document.js';
 import { selectDefaultCrew, selectInitialCrew } from '../core/crew/default.js';
+import { inferKindFromTool } from '../core/config/runtime/build-runner.js';
 import type { CLIOverrides } from '../core/config/runtime/overrides/schema.js';
 import type { EffectiveConfigResult } from '../core/config/runtime/effective-config.js';
 import { detectAll, detectAvailableCliTools } from '../engine/detection/detect.js';
@@ -91,6 +92,15 @@ export async function ensureHeadlessConfig(input: {
   const snapshot = readConfigDocument(projectDir);
   if (snapshot.revision !== null && !input.reconfigure) return undefined;
 
+  const { planner, implementer, reviewer } = overrides;
+  const plannerProvider =
+    planner?.tool !== undefined && inferKindFromTool(planner.tool, planner) === 'api'
+      ? { kind: 'api' as const, provider: planner.tool }
+      : undefined;
+  if (implementer?.tool !== undefined) inferKindFromTool(implementer.tool, implementer);
+  if (reviewer?.tool !== undefined) {
+    inferKindFromTool(reviewer.tool, { apiBase: reviewer.apiBase, existing: plannerProvider });
+  }
   const detection = await detectAll({
     detectCliTools: (options) => detectAvailableCliTools({ ...options, projectDir }),
   });

@@ -10,6 +10,7 @@ import {
   resolveReviewerRunner,
 } from '../../core/config/accessors/reviewer-runner.js';
 import { getRunnerCatalogDisplayName } from '../../core/config/accessors/runner-config.js';
+import { inferKindFromTool } from '../../core/config/runtime/build-runner.js';
 import {
   resolveEffectiveConfig,
   type EffectiveConfigResult,
@@ -308,15 +309,21 @@ function writeReviewRecord(run: ReviewRun, verdict: ReviewVerdict): ReviewOutcom
 async function runReview(opts: ReviewOpts, deps: ReviewCommandDeps): Promise<void> {
   const projectDir = await canonicalizeProjectDir(opts);
   await assertGitRepo(projectDir);
+  const diff = await readReviewDiff(projectDir, opts.base);
+  if (diff.trim() === '') {
+    if (opts.reviewer !== undefined) {
+      const { config } = loadConfigOrExit(projectDir);
+      inferKindFromTool(opts.reviewer.tool, {
+        existing: readActiveRunner({ config, role: 'reviewer' }),
+      });
+    }
+    console.log(NOTHING_TO_REVIEW);
+    return;
+  }
   const initialInvocation = await ensureHeadlessConfig({
     projectDir,
     overrides: seatOverrides(opts.reviewer),
   });
-  const diff = await readReviewDiff(projectDir, opts.base);
-  if (diff.trim() === '') {
-    console.log(NOTHING_TO_REVIEW);
-    return;
-  }
   const seat = resolveReviewSeat(projectDir, opts, initialInvocation);
   const stamp = reviewStamp(new Date());
   const run = { projectDir, opts, stamp, relativeDir: join(SPLITBRIEF_DIR, REVIEWS_DIR, stamp) };

@@ -1,6 +1,17 @@
-import { describe, it, expect } from 'vitest';
-import { InvalidArgumentError } from 'commander';
+import { describe, it, expect, vi } from 'vitest';
+import { Command, InvalidArgumentError } from 'commander';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { registerReviewCommand } from '../commands/review.js';
 import { parseSeatSpecOption } from './seat-spec.js';
+
+vi.mock('../setup.js', () => ({
+  assertGitRepo: () => Promise.resolve(),
+  canonicalizeProjectDir: () => Promise.resolve('/project'),
+  ensureHeadlessConfig: () => Promise.resolve(undefined),
+  loadConfigOrExit: () => ({ config: makeConfig(), loaderDiagnostics: [] }),
+}));
+vi.mock('../../lib/git/files.js', () => ({ getGitStatus: () => ({ not_added: [] }) }));
+vi.mock('../../lib/git/diff.js', () => ({ getCurrentDiff: () => '' }));
 
 describe('parseSeatSpecOption', () => {
   it.each([
@@ -26,6 +37,15 @@ describe('parseSeatSpecOption', () => {
 
   it('splits on the first colon, so a model id may carry its own', () => {
     expect(parseSeatSpecOption('api:openai:gpt-5')).toEqual({ tool: 'api', model: 'openai:gpt-5' });
+  });
+
+  it('lets the review command diagnose a misspelled tool even when there is no diff', async () => {
+    const program = new Command().exitOverride();
+    registerReviewCommand(program);
+
+    await expect(
+      program.parseAsync(['review', '--reviewer', 'claud-code'], { from: 'user' }),
+    ).rejects.toThrow("unknown tool 'claud-code' — did you mean claude-code?");
   });
 
   it.each(['', '@high', ':model', 'codex:', 'codex@'])('rejects %j', (spec) => {

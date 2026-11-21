@@ -35,6 +35,10 @@ function messageOf(captured: unknown): string {
 }
 
 describe('assertNotMistypedCommand rejects a near-miss subcommand', () => {
+  it('suggests a short command after an adjacent transposition', () => {
+    expect(messageOf(captureThrown(['sepc']))).toContain("did you mean 'spec'?");
+  });
+
   it('names the typo and the suggestion, and exits 1 instead of starting a workflow', () => {
     const captured = captureThrown(['doctro']);
 
@@ -147,6 +151,10 @@ describe('assertNotMistypedCommand rejects a removed flag', () => {
 });
 
 describe('assertNotMistypedCommand leaves real invocations alone', () => {
+  it('keeps a distant name as the feature description', () => {
+    expect(captureThrown(['consolidate'])).toBeNull();
+  });
+
   it.each([
     { label: 'no arguments', argv: [] },
     { label: 'a registered command', argv: ['doctor'] },

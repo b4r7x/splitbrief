@@ -184,7 +184,7 @@ describe('buildRunnerConfig', () => {
   });
 
   describe('unknown provider errors', () => {
-    it('throws for unknown provider without apiBase, naming no provider list', () => {
+    it('keeps the missing apiBase diagnostic for an explicitly requested API', () => {
       expect(() =>
         buildRunnerConfig('implementer', {
           kind: 'api',
@@ -199,7 +199,7 @@ describe('buildRunnerConfig', () => {
       );
     });
 
-    it('accepts unknown provider with explicit apiBase', () => {
+    it('keeps the endpoint for an explicit custom API identity', () => {
       const result = buildRunnerConfig('implementer', {
         kind: 'api',
         tool: 'my-custom-provider',
@@ -209,6 +209,18 @@ describe('buildRunnerConfig', () => {
       const api = expectApi(result);
       expect(api.provider).toBe('my-custom-provider');
       expect(api.apiBase).toBe('http://my-server:8080/v1');
+    });
+
+    it('uses the endpoint of the current custom API provider when named again', () => {
+      const existing = {
+        kind: 'api',
+        provider: 'claud-code',
+        service: 'claud-code',
+        offering: 'payg',
+        apiBase: 'https://current.example.test/v1',
+        model: 'fixture-model',
+      } as const;
+      expect(buildRunnerConfig('planner', { tool: existing.provider, existing })).toEqual(existing);
     });
   });
 
@@ -651,9 +663,9 @@ describe('inferKindFromTool', () => {
     ['known CLI tool codex', 'codex', 'cli'],
     ['shell meta-runner', 'shell', 'shell'],
     ['agent meta-runner', 'agent', 'agent'],
-    ['known API provider ollama', 'ollama', 'api'],
+    ['unlisted API provider ollama', 'ollama', 'api'],
     ['known API provider lm-studio', 'lm-studio', 'api'],
-    ['custom API provider', 'my-custom-provider', 'api'],
+    ['unlisted CLI tool copilot', 'copilot', 'cli'],
   ] as const)('%s', (_label, tool, kind) => {
     expect(inferKindFromTool(tool)).toBe(kind);
   });

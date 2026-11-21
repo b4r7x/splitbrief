@@ -1,10 +1,13 @@
 import { error } from '../../utils/error.js';
+import { stripTerminalControls } from '../../utils/display-text/sanitize.js';
+import { nearestName } from '../../utils/nearest-name.js';
 import { includes, isRecord } from '../../utils/type-guards.js';
 import {
   READINESS_DIAGNOSTIC_STATE_IDS,
   type ReadinessDiagnosticStateId,
 } from '../schemas/readiness.js';
 import type { ActiveRunnerRole } from '../runners/seat-roles.js';
+import { LISTED_CLI_TOOL_IDS } from '../runners/cli-tool/catalog.js';
 
 const SENSITIVE_KEY_PATTERN = /(?:api[-_]?key|token|secret|password|credential)/i;
 const REDACTED = '[REDACTED]';
@@ -39,6 +42,12 @@ function stringifyRedacted(value: unknown): string {
 
 export function outputFormatConflict(toolName: string, block: string): string {
   return `${toolName} rejects outputFormat, so remove it from ${block}.`;
+}
+
+export function unknownSeatToolMessage(tool: string): string {
+  const message = `unknown tool '${stripTerminalControls(tool)}'`;
+  const suggestion = nearestName(tool, LISTED_CLI_TOOL_IDS);
+  return suggestion === undefined ? message : `${message} — did you mean ${suggestion}?`;
 }
 
 export const configError = {
@@ -104,6 +113,8 @@ export const configError = {
       `Unknown CLI tool: ${tool}. Valid tools: ${allowed.join(', ')}`,
       { tool, allowed },
     ),
+  unknownSeatTool: (tool: string) =>
+    error('config-unknown-seat-tool', unknownSeatToolMessage(tool), { tool }),
   unknownProvider: (provider: string, role?: ActiveRunnerRole) =>
     error(
       'config-unknown-provider',

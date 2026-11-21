@@ -1,11 +1,11 @@
-import { includes, assertNever } from '../../../utils/type-guards.js';
+import { assertNever } from '../../../utils/type-guards.js';
 import { resolveDefaultApiBase } from '../../providers/catalog.js';
-import { getApiProviderDescriptor } from '../../providers/api-catalog.js';
+import { getApiProviderDescriptor, isApiProviderId } from '../../providers/api-catalog.js';
 import { normalizeProviderEndpoint } from '../../providers/endpoint-policy.js';
 import {
-  CLI_TOOL_IDS,
   cliModelPolicyViolations,
   getCliModelPolicy,
+  isCliToolId,
   LISTED_CLI_TOOL_IDS,
 } from '../../runners/cli-tool/catalog.js';
 import {
@@ -17,7 +17,7 @@ import { PlannerConfigSchema } from '../../schemas/runner/planner.js';
 import { ImplementerConfigSchema } from '../../schemas/runner/implementer.js';
 import { ReviewerConfigSchema } from '../../schemas/runner/reviewer.js';
 import { configError } from '../errors.js';
-import type { PlannerConfig } from '../../schemas/runner/planner.js';
+import type { ApiPlannerConfig, PlannerConfig } from '../../schemas/runner/planner.js';
 import type { ImplementerConfig } from '../../schemas/runner/implementer.js';
 import type { RunnerKind } from '../../schemas/enums.js';
 import type { BuildRunnerOpts } from './types.js';
@@ -65,21 +65,38 @@ function assertModelPresent(
   }
 }
 
+type ToolNameContext = Pick<BuildRunnerOpts, 'apiBase'> & {
+  existing?:
+    | Pick<ApiPlannerConfig, 'kind' | 'provider'>
+    | { kind: Exclude<RunnerKind, 'api'> }
+    | undefined;
+};
+
 /**
- * Name-only kind inference for flags. A CLI tool id always means the CLI, and API-only
+ * Kind inference for seat flags. A CLI tool id always means the CLI, and API-only
  * flags never flip the inferred kind: a custom API provider that reuses a CLI tool's
  * name is configurable in YAML only. `inferKind` applies an explicit kind first.
  */
-export function inferKindFromTool(tool: string): RunnerKind {
+export function inferKindFromTool(
+  tool: string,
+  { apiBase, existing }: ToolNameContext = {},
+): RunnerKind {
   if (tool === 'shell') return 'shell';
   if (tool === 'agent') return 'agent';
-  if (includes(CLI_TOOL_IDS, tool)) return 'cli';
-  return 'api';
+  if (isCliToolId(tool)) return 'cli';
+  if (
+    isApiProviderId(tool) ||
+    apiBase !== undefined ||
+    (existing?.kind === 'api' && existing.provider === tool)
+  ) {
+    return 'api';
+  }
+  throw configError.unknownSeatTool(tool);
 }
 
 function inferKind(role: ActiveRunnerRole, opts: BuildRunnerOpts): RunnerKind {
   if (opts.kind) return opts.kind;
-  if (opts.tool) return inferKindFromTool(opts.tool);
+  if (opts.tool !== undefined) return inferKindFromTool(opts.tool, opts);
   if (opts.apiBase) return 'api';
   if (opts.command) return 'shell';
   if (opts.existing?.kind) return opts.existing.kind;
@@ -134,7 +151,7 @@ function buildCliConfig(
 ): PlannerConfig | ImplementerConfig {
   const tool = opts.tool ?? (opts.existing?.kind === 'cli' ? opts.existing.tool : undefined);
   if (!tool) throw configError.runnerMissingField({ role, kind: 'cli', field: 'tool' });
-  if (!includes(CLI_TOOL_IDS, tool)) {
+  if (!isCliToolId(tool)) {
     throw configError.unknownCliTool(tool, LISTED_CLI_TOOL_IDS);
   }
 

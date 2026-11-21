@@ -10,6 +10,38 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 
 const baseConfig: Config = makeConfig({ workflow: { approve: 'plan' } });
 
+describe('split seat tool flags', () => {
+  it.each(['planner', 'implementer', 'reviewer'] as const)(
+    'diagnoses claud-code on the %s flag and suggests claude-code',
+    (role) => {
+      expect(() => applyCLIOverrides(baseConfig, { [role]: { tool: 'claud-code' } })).toThrow(
+        "unknown tool 'claud-code' — did you mean claude-code?",
+      );
+    },
+  );
+
+  it('reports a distant tool name without inventing a suggestion', () => {
+    expect(() => applyCLIOverrides(baseConfig, { planner: { tool: 'utterly-unrelated' } })).toThrow(
+      /^unknown tool 'utterly-unrelated'$/,
+    );
+  });
+
+  it('does not suggest an unlisted CLI tool', () => {
+    expect(() => applyCLIOverrides(baseConfig, { planner: { tool: 'copilt' } })).toThrow(
+      /^unknown tool 'copilt'$/,
+    );
+  });
+
+  it('uses an explicitly supplied custom API base, even for a name near a CLI ID', () => {
+    const apiBase = 'https://custom.example.test/v1';
+    expect(
+      applyCLIOverrides(baseConfig, {
+        planner: { tool: 'claud-code', apiBase, model: 'fixture-model' },
+      }).config.planner,
+    ).toMatchObject({ kind: 'api', provider: 'claud-code', apiBase });
+  });
+});
+
 const commonGeneration = {
   customModels: ['model-primary', 'model-fallback'],
   contextLength: 131_072,

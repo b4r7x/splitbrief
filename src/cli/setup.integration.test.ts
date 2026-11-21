@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   cpSync,
   existsSync,
@@ -13,12 +13,16 @@ import {
 import { dirname, join, relative } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
+import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import {
   assertInteractiveTty,
   canonicalizeProjectDir,
+  ensureHeadlessConfig,
   loadConfigOrExit,
   setupWorkflow,
 } from './setup.js';
+import { resolveReviewerRunner } from '../core/config/accessors/reviewer-runner.js';
+import type { RunnerOverrides } from '../core/config/runtime/overrides/schema.js';
 import { SPLITBRIEF_DIR, CONFIG_FILE, LOCKFILE, sessionDir } from '../core/paths.js';
 import { readRunnerPids } from '../core/sessions/runner-pids.js';
 import { canSignalProcess } from '../lib/process/liveness.js';
@@ -50,6 +54,82 @@ beforeEach(() => {
 afterEach(() => {
   if (tmp) cleanupTempDir(tmp);
   consoleSpy.mockRestore();
+});
+
+describe('ensureHeadlessConfig with a custom planner', () => {
+  const provider = 'private-review';
+  const planBase = 'https://plan.example.test/v1';
+  const reviewBase = 'https://review.example.test/v1';
+  const buildBase = 'https://build.example.test/v1';
+  const reviewModel = 'fixture-review';
+
+  it.each<{
+    label: string;
+    reviewer: RunnerOverrides | undefined;
+    source: 'planner' | 'configured';
+    model?: string;
+  }>([
+    { label: 'omitted reviewer', reviewer: undefined, source: 'planner', model: 'fixture-plan' },
+    { label: 'model-only reviewer', reviewer: { model: reviewModel }, source: 'configured' },
+    {
+      label: 'explicit matching reviewer',
+      reviewer: { tool: provider, model: reviewModel },
+      source: 'configured',
+    },
+    ...[provider, 'separate-review'].map((tool) => ({
+      label: `reviewer ${tool} with its own endpoint`,
+      reviewer: { tool, model: reviewModel, apiBase: reviewBase, apiKey: 'fixture-review-key' },
+      source: 'configured' as const,
+    })),
+  ])('resolves the effective endpoint and model for $label', async (row) => {
+    createTestGitRepo(tmp);
+    const restorePath = activateSafeCliShimPath(tmp);
+    onTestFinished(() => {
+      restorePath();
+      vi.unstubAllGlobals();
+    });
+    const catalogs = new Map([
+      [`${planBase}/models`, ['fixture-plan', reviewModel]],
+      [`${reviewBase}/models`, [reviewModel]],
+      [`${buildBase}/models`, ['fixture-build']],
+    ]);
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const models = catalogs.get(url);
+      if (models === undefined) throw new Error(`Unexpected replay request to ${url}`);
+      return Response.json({ object: 'list', data: models.map((id) => ({ id, object: 'model' })) });
+    });
+
+    const result = await ensureHeadlessConfig({
+      projectDir: tmp,
+      overrides: {
+        planner: {
+          tool: provider,
+          model: 'fixture-plan',
+          apiBase: planBase,
+          apiKey: 'fixture-plan-key',
+        },
+        implementer: {
+          tool: 'private-build',
+          model: 'fixture-build',
+          apiBase: buildBase,
+          apiKey: 'fixture-build-key',
+        },
+        reviewer: row.reviewer,
+      },
+    });
+
+    if (result === undefined) throw new Error('Expected first-run setup to return a crew');
+    expect(resolveReviewerRunner(result.config)).toMatchObject({
+      source: row.source,
+      runner: {
+        kind: 'api',
+        provider: row.reviewer?.tool ?? provider,
+        apiBase: row.reviewer?.apiBase ?? planBase,
+        model: row.model ?? reviewModel,
+      },
+    });
+  });
 });
 
 describe('setupWorkflow', () => {

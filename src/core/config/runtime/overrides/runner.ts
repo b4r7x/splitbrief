@@ -173,7 +173,7 @@ function buildRunnerFromOverrides(
   const { tool, model, command, apiBase, apiKey, args, outputFormat, contextLength } = overrides;
   const baseOpts =
     tool !== undefined
-      ? { kind: inferKindFromTool(tool), tool }
+      ? { kind: inferKindFromTool(tool, { apiBase, existing }), tool }
       : command !== undefined
         ? { kind: 'shell' as const }
         : existingToOpts(existing);

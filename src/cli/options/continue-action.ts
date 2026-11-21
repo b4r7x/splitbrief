@@ -1,3 +1,5 @@
+import { unknownSeatToolMessage } from '../../core/config/errors.js';
+import { isCliToolId } from '../../core/runners/cli-tool/catalog.js';
 import type { RecoveryAction } from '../../core/schemas/enums.js';
 import type { SeatSwapCandidate } from '../../core/schemas/recovery/schemas.js';
 import { cliError } from '../errors.js';
@@ -40,6 +42,7 @@ export function parseContinueActionOption(value: string): ContinueActionOption {
   if (spec === 'discard') return { action: 'discard' };
   if (spec.startsWith('switch-seat:')) {
     const seat = parseSeatSpecOption(spec.slice('switch-seat:'.length));
+    if (!isCliToolId(seat.tool)) throw cliError(unknownSeatToolMessage(seat.tool), 1);
     const effort = seat.effort === undefined ? undefined : parseEffortLevel(seat.effort, value);
     return {
       action: 'switch-seat',
