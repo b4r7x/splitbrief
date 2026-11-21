@@ -1,3 +1,4 @@
+import { planningMutationError } from '../../planners/mutation-error.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { ResumeContextHolder } from '../types.js';
 import type { EventBus } from '../../events/types.js';
@@ -73,6 +74,7 @@ export async function autoCompactResumeContext(opts: AutoCompactResumeOpts): Pro
         }),
     });
   } catch (err) {
+    if (planningMutationError.isUnexpectedMutations(err)) throw err;
     if (opts.signal?.aborted || isAbortError(err)) return;
     publishDebug({
       bus: opts.bus,

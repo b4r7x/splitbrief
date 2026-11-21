@@ -5954,6 +5954,22 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-claude-planner-mutation',
+      title: 'Workflow · Claude Code changed a project file during planning',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'claude-planner-mutation',
+        title: 'Planning stopped after a file change',
+        kind: 'question',
+        marker: 'Change PLAN tool',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'question-panel', title: 'Recovery menu panel' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-recovery-plan-runner-check-failed',
       title: 'Workflow · a PLAN tool that changed during the run and failed its new check',
       surface: screenSurface('workflow'),

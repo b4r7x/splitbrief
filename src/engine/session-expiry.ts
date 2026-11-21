@@ -1,3 +1,4 @@
+import { planningMutationError } from './planners/mutation-error.js';
 import { toErrorMessage } from '../utils/format/errors.js';
 import { error } from '../utils/error.js';
 
@@ -15,6 +16,7 @@ export const SESSION_EXPIRED_PATTERNS: readonly RegExp[] = [
 ];
 
 export function isSessionExpiredError(err: unknown): boolean {
+  if (planningMutationError.isUnexpectedMutations(err)) return false;
   const msg = toErrorMessage(err);
   return SESSION_EXPIRED_PATTERNS.some((p) => p.test(msg));
 }

@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { error } from '../../../utils/error.js';
 import { throwIfAborted } from '../../../utils/abort.js';
+import { toErrorMessage } from '../../../utils/format/errors.js';
 import type { Planner, PlannerCallbacks, PlannerUserTurnResult } from '../types.js';
 import type { EffortLevel } from '../../../core/schemas/enums.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
@@ -21,7 +22,12 @@ import {
 import type { RunnerCallContext } from '../../calls/types.js';
 import { createRunnerAttemptCallbackBuffer } from '../../calls/callback-buffer.js';
 import type { TypedSchemaInput } from '../../runners/typed-output.js';
-import { typedOutputCapability } from '../../../core/runners/cli-tool/catalog.js';
+import { CLI_TOOL_CATALOG, typedOutputCapability } from '../../../core/runners/cli-tool/catalog.js';
+import { planningMutationError } from '../mutation-error.js';
+import {
+  capturePlanningMutationBaseline,
+  findUnexpectedPlanningMutations,
+} from '../../orchestrator/planning/mutation-guard.js';
 import { createRunnerSandboxEnv } from '../../runners/sandbox/env.js';
 import type { CliSeat } from '../../runners/seat-gates.js';
 
@@ -75,6 +81,30 @@ function claudeRunnerPrep(
   };
 }
 
+async function invokeGuardedClaudePlanner(opts: Parameters<typeof invokeClaudePlanner>[0]) {
+  const { projectDir } = opts;
+  const baseline = await capturePlanningMutationBaseline(projectDir);
+  const outcome = await invokeClaudePlanner(opts).then(
+    (result) => ({ status: 'returned' as const, result }),
+    (cause: unknown) => ({ status: 'thrown' as const, cause }),
+  );
+  const unexpected = await findUnexpectedPlanningMutations({
+    projectDir,
+    baseline,
+    internalStatePaths: CLI_TOOL_CATALOG[CLAUDE_TOOL].internalStatePaths,
+  }).catch((cause: unknown) => {
+    if (outcome.status === 'returned') throw cause;
+    throw new AggregateError([cause, outcome.cause], toErrorMessage(cause));
+  });
+  if (unexpected.length > 0) {
+    const mutation = planningMutationError.unexpectedMutations(unexpected);
+    if (outcome.status === 'thrown') mutation.cause = outcome.cause;
+    throw mutation;
+  }
+  if (outcome.status === 'thrown') throw outcome.cause;
+  return outcome.result;
+}
+
 async function invokeOnSession(
   seat: ClaudeCodePlannerSeat,
   prompt: string,
@@ -97,7 +127,7 @@ async function invokeOnSession(
   const attemptCallbacks = callbackBuffer?.callbacks ?? callbacks;
   try {
     const env = await createRunnerSandboxEnv(projectDir, seat.runnerConfig, 'planner');
-    const result = await invokeClaudePlanner({
+    const result = await invokeGuardedClaudePlanner({
       prompt,
       projectDir,
       sessionId: resumeId ?? null,
@@ -138,27 +168,32 @@ async function invokeOnSession(
     callbackBuffer?.flush();
     return result;
   } catch (caught) {
+    const mutation = planningMutationError.isUnexpectedMutations(caught);
+    const failure = mutation ? caught.cause : caught;
     const err =
       mismatchedId !== undefined && resumeId !== undefined
-        ? sessionResumeMismatchError(resumeId, mismatchedId)
-        : caught;
-    if (resumeConfirmed && isSessionExpiredError(err)) {
+        ? Object.assign(sessionResumeMismatchError(resumeId, mismatchedId), { cause: failure })
+        : failure;
+    const expired = isSessionExpiredError(err);
+    const refused = typedRunnerCallErrorCode(err) === 'input-too-large';
+    const rejectedResume = resumeId !== undefined && !resumeConfirmed && expired;
+
+    if (rejectedResume || refused) {
+      session.capture(null);
+      if (resumeId !== undefined) callbacks.onSessionExpired?.(resumeId);
+    }
+    if (mutation) {
+      if (!rejectedResume && mismatchedId === undefined) callbackBuffer?.flush();
+      throw caught;
+    }
+    if (resumeConfirmed && expired) {
       throw error(
         'session-resume-failed',
         'The confirmed Claude session failed; continue this step to retry.',
         { cause: err },
       );
     }
-    // A session Claude no longer holds fails the call, as a codex thread does: the run drops
-    // the saved id, and the next call starts a fresh session on the rebuilt transcript.
-    if (resumeId !== undefined && isSessionExpiredError(err)) {
-      session.capture(null);
-      callbacks.onSessionExpired?.(resumeId);
-      throw err;
-    }
-    // A session Claude refused as too long is refused again: the next call starts a fresh one.
-    if (typedRunnerCallErrorCode(err) === 'input-too-large') session.capture(null);
-    callbackBuffer?.flush();
+    if (!rejectedResume) callbackBuffer?.flush();
     throw err;
   }
 }
@@ -205,7 +240,7 @@ export function createClaudeCodePlanner(opts: ClaudeCodePlannerOptions): Planner
 
     async invokeOneShot({ prompt, projectDir, callbacks, callContext, signal, images, schema }) {
       const env = await createRunnerSandboxEnv(projectDir, runnerConfig, 'planner');
-      return invokeClaudePlanner({
+      return invokeGuardedClaudePlanner({
         prompt,
         projectDir,
         sessionId: null,
@@ -235,7 +270,7 @@ export function createClaudeCodePlanner(opts: ClaudeCodePlannerOptions): Planner
         let mismatchedId: string | undefined;
         try {
           const env = await createRunnerSandboxEnv(injection.projectDir, runnerConfig, 'planner');
-          const result = await invokeClaudePlanner({
+          const result = await invokeGuardedClaudePlanner({
             prompt: injection.text,
             projectDir: injection.projectDir,
             sessionId,
@@ -265,9 +300,15 @@ export function createClaudeCodePlanner(opts: ClaudeCodePlannerOptions): Planner
           callbackBuffer.flush();
           return { status: 'delivered' };
         } catch (caught) {
+          if (planningMutationError.isUnexpectedMutations(caught)) {
+            if (mismatchedId === undefined) callbackBuffer.flush();
+            throw caught;
+          }
           const err =
             mismatchedId !== undefined
-              ? sessionResumeMismatchError(sessionId, mismatchedId)
+              ? Object.assign(sessionResumeMismatchError(sessionId, mismatchedId), {
+                  cause: caught,
+                })
               : caught;
           if (resumeConfirmed && isSessionExpiredError(err)) {
             throw error(

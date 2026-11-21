@@ -33,7 +33,7 @@ import { recordAnswers } from './answers.js';
 import { askOperator } from './call-loop.js';
 import { startPlannerHeartbeat } from './heartbeat.js';
 import type { PlanTurn } from './plan-session.js';
-import { drainAndFormat } from './queue-drain.js';
+import { drainAndFormat, settlePlanningDeliveries } from './queue-drain.js';
 import type { PlanTurnText } from './turn-text.js';
 import type { PlanningTurnState } from './types.js';
 
@@ -163,7 +163,7 @@ export async function askTurn(
   if (turn.kind === 'repair') {
     createLogger('engine').debug('plan_send_back', planRepairWarning(turn.errors));
   }
-  const drained = await drainAndFormat(projectDir, sessionId, shared.state, bus);
+  const drained = await drainAndFormat(projectDir, sessionId, shared.state, bus, wctx.signal);
   shared.state = drained.state;
   const call: TurnCall = {
     turn,
@@ -202,6 +202,11 @@ export async function askTurn(
   });
   // `onStateChange` already moved `shared.state` with the loop, and the call may have moved it since:
   // an expired thread resets the session it names, and an answer saves the handle it returned.
+  shared.state = await settlePlanningDeliveries(
+    { projectDir, sessionId },
+    shared.state,
+    wctx.signal,
+  );
   shared.standingHeard = true;
   shared.images = [];
   shared.priorMessages = undefined;

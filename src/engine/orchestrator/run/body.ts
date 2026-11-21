@@ -68,12 +68,21 @@ async function runPhases(
   };
   if (opts.prepared.purpose !== 'new-workflow') reopenSessionRecord(ref);
   tracker.state = savedState ?? createInitialState(feature);
-  const started = await initializeRun(run, tracker, savedState, trackState);
+  const planningHalt = new AbortController();
+  const started = await initializeRun(run, tracker, savedState, trackState, (err) =>
+    planningHalt.abort(err),
+  );
   if (started === undefined) return;
   const { wctx } = started;
 
   const planning = await runPlanningPhases({
-    wctx,
+    wctx: {
+      ...wctx,
+      signal:
+        wctx.signal === undefined
+          ? planningHalt.signal
+          : AbortSignal.any([wctx.signal, planningHalt.signal]),
+    },
     state: started.state,
     savedState,
     setTrackedState: trackState,
@@ -116,6 +125,7 @@ async function initializeRun(
   tracker: RunTracker,
   savedState: WorkflowState | undefined,
   trackState: (state: WorkflowState) => void,
+  onPlanningHalted: (err: Error) => void,
 ): Promise<{ wctx: WorkflowContext; state: WorkflowState } | undefined> {
   const { opts, ref, config, feature } = run;
   const resumeHolder: ResumeContextHolder = { messages: [] };
@@ -182,6 +192,7 @@ async function initializeRun(
     config,
     planner: wctx.planner,
     modelCache: wctx.modelCache,
+    onPlanningHalted,
     steering,
     ...(wctx.signal !== undefined && { signal: wctx.signal }),
   });

@@ -1,4 +1,5 @@
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { cliDetectionsFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
@@ -24,6 +25,7 @@ import { clearPendingQueue } from './clear.js';
 import { drainQueue, drainQueueForReview } from './drain.js';
 import { drainAndFormat } from '../planning/queue-drain.js';
 import * as nativeInjection from './native-injection.js';
+import { planningMutationError } from '../../planners/mutation-error.js';
 
 let dirs: string[] = [];
 
@@ -287,7 +289,76 @@ describe('mid-call delivery', () => {
     },
   );
 
-  it('does not track a deferred PLAN native injection in the delivery registry', async () => {
+  it.each(['direct', 'deferred', 'cleared', 'aborted'])(
+    'saves eligible recovery actions when a %s queued planner turn writes a file',
+    async (route) => {
+      for (const replacement of [false, true]) {
+        const ref = setupProject(dirs);
+        await rememberDetectedTools(
+          ref.projectDir,
+          cliDetectionsFor('ready', replacement ? ['claude-code', 'codex'] : ['claude-code']),
+        );
+        let state = makeResearchingState();
+        const { bus, events } = makeBusRecorder();
+        const steering = createSteeringPort();
+        if (route === 'deferred') {
+          steering.attach({
+            callId: 'deferred-plan',
+            role: 'planner',
+            taskId: null,
+            send: async () => 'deferred',
+          });
+        }
+        const controller = new AbortController();
+        const started = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const handler = createQueueHandler({
+          config: makeConfig({ planner: { kind: 'cli', tool: 'claude-code' } }),
+          ...ref,
+          getState: () => state,
+          setState: (next) => {
+            state = next;
+          },
+          bus,
+          planner: makePlanner({
+            injectUserTurn: async () => {
+              started.resolve();
+              await release.promise;
+              throw planningMutationError.unexpectedMutations(['changed.txt']);
+            },
+          }),
+          serialize: createWriteSequencer(),
+          steering,
+          signal: controller.signal,
+        });
+
+        expect(await handler(plainUserMessage('send a queued note'), 'researching')).toMatchObject({
+          status: 'accepted',
+        });
+        await started.promise;
+        if (route === 'cleared') state = clearPendingQueue({ ...ref, state, bus }).state;
+        if (route === 'aborted') controller.abort();
+        release.resolve();
+        await settleMidCallDeliveries(ref);
+
+        expect(loadState(ref)?.pendingRecovery).toMatchObject({
+          reason: 'planner-call-failed',
+          message: expect.stringContaining('changed.txt'),
+          availableActions: replacement
+            ? ['retry-same-worker', 'switch-seat', 'end-run']
+            : ['retry-same-worker', 'end-run'],
+        });
+        expect(events).not.toContainEqual(
+          expect.objectContaining({
+            message: 'Your message stays queued for the next call.',
+          }),
+        );
+        if (route === 'cleared') expect(loadState(ref)?.messageQueue).toEqual([]);
+      }
+    },
+  );
+
+  it('waits for deferred native delivery before using the planner answer', async () => {
     const ref = setupProject(dirs);
     let state = makeResearchingState();
     const { bus } = makeBusRecorder();
@@ -298,10 +369,8 @@ describe('mid-call delivery', () => {
       taskId: null,
       send: async () => 'deferred',
     });
-    const injection = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const started = Promise.withResolvers<void>();
-    let injecting = true;
-    const serialize = createWriteSequencer();
     const handler = createQueueHandler({
       config: makeConfig(),
       ...ref,
@@ -313,31 +382,25 @@ describe('mid-call delivery', () => {
       planner: makePlanner({
         injectUserTurn: async () => {
           started.resolve();
-          await injection.promise;
-          injecting = false;
+          await release.promise;
           return { status: 'delivered', usage: null };
         },
       }),
-      serialize,
+      serialize: createWriteSequencer(),
       steering,
     });
 
     await handler(plainUserMessage('use the planner fallback'), 'researching');
     await started.promise;
-    const settling = settleMidCallDeliveries(ref);
-    let settled = false;
-    void settling.then(() => {
-      settled = true;
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const settledBeforeInjection = settled;
-    expect(injecting).toBe(true);
-    injection.resolve();
-    await settling;
-    await serialize(() => {});
-
-    expect(settledBeforeInjection).toBe(true);
-    expect(state.messageQueue[0]?.deliveredViaNative).toBe(true);
+    const settling = settleMidCallDeliveries(ref).then(
+      () => state.messageQueue[0]?.deliveredViaNative,
+    );
+    const checkpoint = Promise.withResolvers<'still-pending'>();
+    setImmediate(() => checkpoint.resolve('still-pending'));
+    const observed = await Promise.race([settling, checkpoint.promise]);
+    release.resolve();
+    expect(observed).toBe('still-pending');
+    expect(await settling).toBe(true);
     expect(state.messageQueue[0]?.deliveredMidCall).toBeUndefined();
   });
 

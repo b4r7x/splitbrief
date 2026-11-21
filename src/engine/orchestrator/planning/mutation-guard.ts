@@ -1,5 +1,4 @@
 import { readEntryAtRef } from '../../../lib/git/refs.js';
-import { error, matches } from '../../../utils/error.js';
 import { sha256Hex } from '../../../utils/sha256.js';
 import { checkoutWriterRevision, expectedForeignCheckoutWrites } from '../../checkout-writers.js';
 import { checkoutSandboxRef } from '../../runners/sandbox/env.js';
@@ -19,16 +18,6 @@ type PlanningMutationBaseline = ChangedFilesBaseline & {
   checkoutEntries: ReadonlyMap<string, string | undefined>;
   sessionId: string | undefined;
 };
-
-export const planningMutationError = {
-  unexpectedMutations: (files: string[]) =>
-    error(
-      'planning-unexpected-mutations',
-      `CLI planner produced unexpected filesystem mutations: ${files.join(', ')}`,
-      { files },
-    ),
-  isUnexpectedMutations: matches('planning-unexpected-mutations'),
-} as const;
 
 export async function capturePlanningMutationBaseline(
   projectDir: string,

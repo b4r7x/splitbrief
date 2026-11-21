@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readCliPrompt } from '#testing/helpers/prompt-cli-script.js';
 import {
   makeBusRecorder,
@@ -38,6 +38,14 @@ import { callPlanner } from '#testing/helpers/planner-call.js';
 import { prependPath, trustedShimGate } from '#testing/helpers/command-shim.js';
 import { CURSOR_MODEL_REFUSAL, writeCursorRefusalShim } from '#testing/helpers/cursor-refusal.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { plainUserMessage } from '../../../core/types/user-input.js';
+import { createWriteSequencer } from '../../../utils/serial-executor.js';
+import * as confined from '../../../lib/fs/confined.js';
+import { CACHE_RELATIVE_PATH } from '../../detection/cache/schema.js';
+import { planningMutationError } from '../../planners/mutation-error.js';
+import { settleMidCallDeliveries } from '../queue/mid-call.js';
+import { createQueueHandler } from '../queue/submit.js';
+import { transitionAndSave } from '../state-ops/transition.js';
 
 let dirs: string[] = [];
 
@@ -55,6 +63,165 @@ function setupProject(): { projectDir: string; sessionId: string } {
 }
 
 describe('handlePlanningFailure', () => {
+  const foregroundFailures = [
+    ['ordinary', new Error('foreground planner failed')],
+    [
+      'insufficient-context',
+      apiContextError({
+        code: 'insufficient-context',
+        seat: 'plan',
+        cause: 'input-budget',
+        missingSections: ['src/hello.ts'],
+      }),
+    ],
+  ] as const;
+  const discoveryStates = [
+    'saved halt',
+    'pending write',
+    'clean delivery',
+    'no delivery',
+    'closed',
+  ] as const;
+
+  describe.each(foregroundFailures)('%s failure during recovery discovery', (_branch, err) => {
+    it.each(discoveryStates)('uses the current run state after %s', async (row) => {
+      const ref = setupProject();
+      const state = transitionAndSave(ref, createInitialState('feature'), { type: 'START' });
+      const { bus, events } = makeBusRecorder();
+      const config = makeConfig({ planner: { kind: 'cli', tool: 'claude-code' } });
+      const discovery = Promise.withResolvers<void>();
+      const releaseDiscovery = Promise.withResolvers<void>();
+      const delivery = Promise.withResolvers<void>();
+      const releaseDelivery = Promise.withResolvers<void>();
+      const mutation = planningMutationError.unexpectedMutations(['queued-edit.txt']);
+      const read = confined.confinedReadFileAsync;
+      const pauseRead = vi
+        .spyOn(confined, 'confinedReadFileAsync')
+        .mockImplementation((dir, path) => {
+          if (dir !== ref.projectDir || path !== CACHE_RELATIVE_PATH) return read(dir, path);
+          pauseRead.mockRestore();
+          discovery.resolve();
+          return releaseDiscovery.promise.then(() => read(dir, path));
+        });
+      let tracked = state;
+      const submit = createQueueHandler({
+        ...ref,
+        config,
+        bus,
+        serialize: createWriteSequencer(),
+        getState: () => tracked,
+        setState: (next) => {
+          tracked = next;
+        },
+        planner: makePlanner({
+          injectUserTurn: async () => {
+            delivery.resolve();
+            await releaseDelivery.promise;
+            if (row !== 'clean delivery') throw mutation;
+            return { status: 'delivered', usage: null };
+          },
+        }),
+      });
+      const foreground = handlePlanningFailure({
+        ...ref,
+        err,
+        state,
+        wctx: makeWctx({ ...ref, bus, config }),
+      });
+
+      try {
+        expect(await Promise.race([discovery.promise, foreground])).toBeUndefined();
+        if (row === 'closed') {
+          tracked = transitionAndSave(ref, tracked, { type: 'CLOSE_RUN' });
+        } else if (row === 'no delivery') {
+          tracked = transitionAndSave(ref, tracked, {
+            type: 'SET_PLANNER_SESSION_ID',
+            sessionId: 'latest-thread',
+          });
+        } else {
+          expect(
+            await submit(plainUserMessage('queued during discovery'), 'planning'),
+          ).toMatchObject({
+            status: 'accepted',
+          });
+          await delivery.promise;
+        }
+
+        if (row === 'saved halt') {
+          releaseDelivery.resolve();
+          await settleMidCallDeliveries(ref);
+          expect(loadState(ref)?.pendingRecovery?.message).toContain(mutation.message);
+        }
+        releaseDiscovery.resolve();
+        if (row === 'pending write' || row === 'clean delivery') {
+          const checkpoint = Promise.withResolvers<'waiting'>();
+          setImmediate(() => checkpoint.resolve('waiting'));
+          expect(await Promise.race([foreground, checkpoint.promise])).toBe('waiting');
+          releaseDelivery.resolve();
+        }
+
+        const result = await foreground;
+        const saved = loadState(ref);
+        const notices = events.filter((event) => event.type === 'error');
+        const prompts = events.filter((event) => event.type === 'recovery_prompted');
+        if (row === 'closed') {
+          expect(result.outcome).toBe('closed');
+          expect(saved?.closed).toEqual(tracked.closed);
+          expect(saved?.pendingRecovery).toBeUndefined();
+          expect(notices).toEqual([]);
+          expect(prompts).toEqual([]);
+          return;
+        }
+
+        expect(result.outcome).toBe('halted');
+        const cause = row === 'saved halt' || row === 'pending write' ? mutation : err;
+        expect(saved?.pendingRecovery?.message).toContain(cause.message);
+        expect(result.state.pendingRecovery).toEqual(saved?.pendingRecovery);
+        expect(notices.map((event) => event.message)).toEqual([saved?.pendingRecovery?.message]);
+        expect(prompts).toHaveLength(1);
+        if (row === 'clean delivery') expect(saved?.messageQueue[0]?.deliveredViaNative).toBe(true);
+        if (row === 'no delivery') expect(saved?.plannerSessionId).toBe('latest-thread');
+      } finally {
+        releaseDelivery.resolve();
+        releaseDiscovery.resolve();
+        await Promise.allSettled([foreground, settleMidCallDeliveries(ref)]);
+        pauseRead.mockRestore();
+      }
+    });
+  });
+
+  it('gives aborted PLAN writes the same saved recovery actions as ordinary PLAN writes', async () => {
+    for (const replacement of [false, true]) {
+      const actions = replacement
+        ? ['retry-same-worker', 'switch-seat', 'end-run']
+        : ['retry-same-worker', 'end-run'];
+      for (const aborted of [false, true]) {
+        const ref = setupProject();
+        await rememberDetectedTools(
+          ref.projectDir,
+          cliDetectionsFor('ready', replacement ? ['claude-code', 'codex'] : ['claude-code']),
+        );
+        const state = transitionAndSave(ref, createInitialState('feature'), { type: 'START' });
+        const config = makeConfig({ planner: { kind: 'cli', tool: 'claude-code' } });
+        const err = planningMutationError.unexpectedMutations(['foreground-edit.txt']);
+        const result = await handlePlanningFailure({
+          ...ref,
+          state,
+          err,
+          wctx: makeWctx({ ...ref, config, signal: aborted ? AbortSignal.abort() : undefined }),
+        });
+        expect(result.outcome).toBe('halted');
+        expect(
+          loadState(ref)?.pendingRecovery,
+          `aborted=${aborted}, replacement=${replacement}`,
+        ).toMatchObject({
+          message: expect.stringContaining(err.message),
+          availableActions: actions,
+        });
+      }
+    }
+  });
+
   it.each([true, false])(
     'publishes PLAN advice only without an automatic intent: %s',
     async (auto) => {

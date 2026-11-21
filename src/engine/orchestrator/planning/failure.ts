@@ -1,3 +1,5 @@
+import { planningMutationError } from '../../planners/mutation-error.js';
+import { settleMidCallDeliveries } from '../queue/mid-call.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { PlanningPhaseResult } from './types.js';
 import type { PlannerCallbacksContext } from '../types.js';
@@ -20,7 +22,19 @@ import { isAbortError } from '../../../utils/abort.js';
 import { recoveryActionLabel } from '../../../core/recovery/action-label.js';
 import { sessionError } from '../../../core/sessions/errors.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
-import { raisePlanningHalt } from './halt.js';
+import { haltForPlanningMutation, raisePlanningHalt } from './halt.js';
+
+function hasNewRecovery(
+  state: WorkflowState,
+  previous: WorkflowState,
+  signal: AbortSignal | undefined,
+): boolean {
+  return (
+    state.pendingRecovery !== undefined &&
+    (state.pendingRecovery.id !== previous.pendingRecovery?.id ||
+      planningMutationError.isUnexpectedMutations(signal?.reason))
+  );
+}
 
 export async function handlePlanningFailure(opts: {
   err: unknown;
@@ -31,7 +45,23 @@ export async function handlePlanningFailure(opts: {
 }): Promise<Extract<PlanningPhaseResult, { disposition: 'terminal' }>> {
   const { err, projectDir, sessionId, state, wctx } = opts;
   const ref = { projectDir, sessionId };
+  await settleMidCallDeliveries(ref);
   const latest = rebaseOnPersistedWorkflowState(ref, state);
+  if (hasNewRecovery(latest, state, wctx.signal)) {
+    return { disposition: 'terminal', state: latest, outcome: 'halted' };
+  }
+  if (
+    latest.closed === undefined &&
+    wctx.signal?.aborted &&
+    planningMutationError.isUnexpectedMutations(err)
+  ) {
+    const halted = await haltForPlanningMutation(wctx, latest, err);
+    return {
+      disposition: 'terminal',
+      state: halted,
+      outcome: halted.closed === undefined ? 'halted' : 'closed',
+    };
+  }
 
   // A user abort is not a failure: the step it cut is recorded so the run picks
   // up there, and the run stays open. Only the operator aborts the workflow
@@ -67,41 +97,16 @@ export async function handlePlanningFailure(opts: {
   // any wording is inspected: an auth or quota heuristic run over this sentence
   // would answer a call that was never dispatched with a login command.
   const contextDiagnostic = readApiContextDiagnostic(err);
-  if (contextDiagnostic !== null) {
-    const message = labelError('Planning failed', err);
-    publishError({ bus: wctx.bus, phase: latest.phase, message });
-    const issue = await plannerCallHaltIssue({
-      projectDir,
-      modelCache: wctx.modelCache,
-      signal: wctx.signal,
-      config: wctx.config,
-      diagnosis: { failure: 'call-failed', message },
-      phase: latest.phase,
-      seatSwitches: latest.seatSwitches,
-      swap: { seat: 'plan', runner: wctx.config.planner },
-      details: [
-        ...(contextDiagnostic.missingSections.length > 0
-          ? [`Missing: ${missingContextWords(contextDiagnostic.missingSections)}`]
-          : []),
-        `Pick a plan seat with a larger context in /crew plan, then choose ${recoveryActionLabel('retry-same-worker')}.`,
-      ],
-      // The estimates stay in facts: `details[]` renders inline and truncates.
-      facts: apiContextRecoveryFacts(contextDiagnostic),
-    });
-    return {
-      disposition: 'terminal',
-      state: raisePlanningHalt({ ...ref, bus: wctx.bus }, latest, issue),
-      outcome: 'halted',
-    };
-  }
-
-  const diagnosis = diagnosePlannerCallFailure({
-    err,
-    label: 'Planning failed',
-    runner: wctx.config.planner,
-    seat: 'plan',
-  });
-  const issue = await plannerCallHaltIssue({
+  const diagnosis =
+    contextDiagnostic === null
+      ? diagnosePlannerCallFailure({
+          err,
+          label: 'Planning failed',
+          runner: wctx.config.planner,
+          seat: 'plan',
+        })
+      : { failure: 'call-failed' as const, message: labelError('Planning failed', err) };
+  const lookup = await plannerCallHaltIssue({
     projectDir,
     modelCache: wctx.modelCache,
     signal: wctx.signal,
@@ -110,17 +115,43 @@ export async function handlePlanningFailure(opts: {
     phase: latest.phase,
     seatSwitches: latest.seatSwitches,
     swap: { seat: 'plan', runner: wctx.config.planner },
-  });
-  publishError({
-    bus: wctx.bus,
-    phase: latest.phase,
-    message: plannerHaltRow(issue, diagnosis),
-    resetAt: diagnosis.resetsAt?.toISOString(),
-  });
+    ...(contextDiagnostic !== null && {
+      details: [
+        ...(contextDiagnostic.missingSections.length > 0
+          ? [`Missing: ${missingContextWords(contextDiagnostic.missingSections)}`]
+          : []),
+        `Pick a plan seat with a larger context in /crew plan, then choose ${recoveryActionLabel('retry-same-worker')}.`,
+      ],
+      // The estimates stay in facts: `details[]` renders inline and truncates.
+      facts: apiContextRecoveryFacts(contextDiagnostic),
+    }),
+  }).then(
+    (issue) => ({ ok: true as const, issue }),
+    (cause: unknown) => ({ ok: false as const, cause }),
+  );
+
+  await settleMidCallDeliveries(ref);
+  const current = rebaseOnPersistedWorkflowState(ref, latest);
+  if (hasNewRecovery(current, latest, wctx.signal)) {
+    return { disposition: 'terminal', state: current, outcome: 'halted' };
+  }
+  if (current.closed !== undefined) {
+    return { disposition: 'terminal', state: current, outcome: 'closed' };
+  }
+  if (!lookup.ok) throw lookup.cause;
+
+  const notice =
+    'resetsAt' in diagnosis
+      ? {
+          message: plannerHaltRow(lookup.issue, diagnosis),
+          resetAt: diagnosis.resetsAt?.toISOString(),
+        }
+      : { message: diagnosis.message };
+  publishError({ bus: wctx.bus, phase: current.phase, ...notice });
 
   return {
     disposition: 'terminal',
-    state: raisePlanningHalt({ ...ref, bus: wctx.bus }, latest, issue),
+    state: raisePlanningHalt(wctx, current, lookup.issue),
     outcome: 'halted',
   };
 }

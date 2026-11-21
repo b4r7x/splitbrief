@@ -1,3 +1,4 @@
+import { planningMutationError } from '../../planners/mutation-error.js';
 import type { TaskId } from '../../../core/schemas/task.js';
 import { seatAxisWords } from '../../../core/runners/effort-channel.js';
 import type { RunnerCallContext, RunnerCallError, RunnerCallResult } from '../../calls/types.js';
@@ -221,6 +222,7 @@ export function runnerOwnWords(err: unknown): string | null {
 /** A thrown runner error as the seat classifier reads it, with the words a halt quotes. */
 export type ThrownSeatFailure = Readonly<{
   words: string;
+  code?: string | undefined;
   classification: SeatFailureClassification;
   source: Extract<SeatFailureSource, 'thrown' | 'stdout-tail'>;
 }>;
@@ -240,6 +242,15 @@ export function isSeatDown(classification: SeatFailureClassification): boolean {
  * the output a timeout or a cut call keeps is the model's own text.
  */
 export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
+  if (planningMutationError.isUnexpectedMutations(err)) {
+    const input = { code: err.kind, message: err.message, source: 'thrown' as const };
+    return {
+      words: input.message,
+      code: input.code,
+      classification: classifySeatFailure(input),
+      source: input.source,
+    };
+  }
   const data = errorData(err);
   const callError = isRecord(data?.error) ? data.error : null;
   const status = callError?.status ?? data?.status ?? data?.statusCode;

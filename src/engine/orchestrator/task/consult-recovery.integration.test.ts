@@ -27,6 +27,7 @@ import type { WorkflowContext } from '../types.js';
 import { applyRecoveryAction } from '../recovery/actions/apply.js';
 import { retryAndRecord } from './retry.js';
 import { runSingleTask } from './step.js';
+import { planningMutationError } from '../../planners/mutation-error.js';
 
 afterEach(cleanupTaskProjects);
 
@@ -78,6 +79,34 @@ function retryTask(opts: {
 }
 
 describe('consult seat recovery', () => {
+  it('keeps a file named session_not_found.json from reissuing a resumed consult', async () => {
+    const ref = setupTaskProject();
+    const task = makeTask({ id: 'T001', suggestedFiles: ['src/task.ts'], criteria: [] });
+    const state = { ...makeImplStateWithMetadata([task]), plannerSessionId: 'S' };
+    saveState(ref, state);
+    const mutation = planningMutationError.unexpectedMutations(['session_not_found.json']);
+    const scripted = scriptedTypedCall([mutation, new Error('The new attempt failed.')]);
+    const planner = makePlanner({ typedCall: scripted.typedCall });
+    planner.capabilities.supportsSessionResume = true;
+    const { bus } = makeBusRecorder();
+    const wctx = makeTaskWorkflowContext({
+      ...ref,
+      bus,
+      config,
+      planner,
+      implementer: makeImplementer({ retry: vi.fn().mockResolvedValue(failed) }),
+    });
+
+    const halted = (await retryTask({ wctx, state, task, reason: 'failed' })).state;
+
+    expect(halted.pendingRecovery).toMatchObject({
+      reason: 'planner-call-failed',
+      seat: 'plan',
+      message: expect.stringContaining(mutation.message),
+    });
+    expect(loadState(ref)?.plannerSessionId).toBe('S');
+  });
+
   it.each([
     { reason: 'failed', failure: 'thrown' },
     { reason: 'blocked', failure: 'thrown' },

@@ -1,3 +1,5 @@
+import { planningMutationError } from '../../planners/mutation-error.js';
+import { haltForPlanningMutation } from '../planning/halt.js';
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
@@ -6,7 +8,7 @@ import type { Planner } from '../../planners/types.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { dispatchNativeInjection } from './native-injection.js';
 import { warnError } from '../../../lib/warn.js';
-import type { WriteSequencer } from '../../../utils/serial-executor.js';
+import { createWriteSequencer, type WriteSequencer } from '../../../utils/serial-executor.js';
 import { messageSeat } from '../../../core/queue/state.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import type { QueueSubmissionResult, WorkflowContext } from '../types.js';
@@ -23,11 +25,13 @@ export function createQueueHandler(
       workspaceDir?: string | undefined;
       serialize: WriteSequencer;
       signal?: AbortSignal | undefined;
+      onPlanningHalted?: ((err: Error) => void) | undefined;
     },
 ): (message: UserMessageInput, phase: Phase) => Promise<QueueSubmissionResult> {
   const { projectDir, sessionId, getState, setState, bus, planner, serialize, signal, steering } =
     opts;
   const ref = { projectDir, sessionId };
+  const serializeNative = createWriteSequencer();
   const reviewNone = resolveReviewCadence(opts.config) === 'none';
   return async (message: UserMessageInput, phase: Phase) => {
     const attached = steering?.current() ?? null;
@@ -40,7 +44,8 @@ export function createQueueHandler(
     );
     const call =
       attached !== null && seat !== null && seatForRunningCall(attached) === seat ? attached : null;
-    const pendingDelivery = call === null ? undefined : Promise.withResolvers<void>();
+    const pendingDelivery =
+      call === null && seat !== 'plan' ? undefined : Promise.withResolvers<void>();
     try {
       const submitted = await serialize(
         (): {
@@ -70,7 +75,7 @@ export function createQueueHandler(
             ...(call !== null && { steerable: true }),
           });
           if (pendingDelivery !== undefined && result.message !== undefined) {
-            claimQueuedMessage(ref, result.message.id, 'mid-call');
+            if (call !== null) claimQueuedMessage(ref, result.message.id, 'mid-call');
             trackMidCallDelivery(ref, result.message.id, pendingDelivery.promise);
           }
           setState(result.state);
@@ -81,22 +86,29 @@ export function createQueueHandler(
         const enqueuedState = submitted.state;
         const enqueuedMessage = submitted.message;
         const inject = () =>
-          serialize(async () =>
-            dispatchNativeInjection({
-              message: enqueuedMessage,
-              planner,
-              projectDir,
-              workspaceDir: opts.workspaceDir,
-              sessionId,
-              getState: () => getState() ?? enqueuedState,
-              setState,
-              bus,
-              ...(signal !== undefined && { signal }),
-            }),
-          );
+          serializeNative(async () => {
+            try {
+              await dispatchNativeInjection({
+                message: enqueuedMessage,
+                planner,
+                projectDir,
+                workspaceDir: opts.workspaceDir,
+                sessionId,
+                getState: () => getState() ?? enqueuedState,
+                setState,
+                bus,
+                ...(signal !== undefined && { signal }),
+              });
+            } catch (err) {
+              if (!planningMutationError.isUnexpectedMutations(err)) throw err;
+              const halted = await haltForPlanningMutation(opts, getState() ?? enqueuedState, err);
+              setState(halted);
+              if (halted.closed === undefined) opts.onPlanningHalted?.(err);
+            }
+          });
         if (call === null) {
-          if (seat === 'plan')
-            void inject().catch((err) => warnError('Could not deliver your queued message', err));
+          if (pendingDelivery !== undefined)
+            void inject().then(pendingDelivery.resolve, pendingDelivery.reject);
         } else if (pendingDelivery !== undefined) {
           void deliverMidCall({
             ref,

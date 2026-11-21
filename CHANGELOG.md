@@ -29,6 +29,7 @@
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.
 - Seat flags report unknown tool names and suggest a known tool when the spelling is close.
 - `spec` accepts runner overrides and honours `--allow-unverified-auth` on the first run in CI. In a terminal, it reports an unknown or timed-out sign-in check before planning, including after a retry.
+- Unexpected Claude Code file changes during planning, including queued messages and conversation summaries, halt the run. Recovery keeps the changed paths and offers another ready PLAN tool when available.
 - Opening a different saved run shows the end of its transcript with diffs collapsed and no false new-event count.
 - Codex receives screenshots attached to planning replies, queued messages, and corrections when you continue a run.
 - Ctrl+C clears your focused draft on Home or in a run at rest. With the prompt empty, press Ctrl+C twice to quit. A paste cancels the quit confirmation even if the clipboard takes a moment to respond.

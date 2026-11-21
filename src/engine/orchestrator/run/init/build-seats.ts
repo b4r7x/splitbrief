@@ -1,3 +1,5 @@
+import { planningMutationError } from '../../../planners/mutation-error.js';
+import { haltForPlanningMutation } from '../../planning/halt.js';
 import type { Config } from '../../../../core/schemas/config.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import type { EventBus } from '../../../events/types.js';
@@ -72,16 +74,23 @@ export async function buildSeats(input: SeatStepInput): Promise<RunSeats> {
   });
   const { planner } = plannerSeat;
   if (savedState && !hasPendingRecovery) {
-    await autoCompactResumeContext({
-      projectDir,
-      workspaceDir: input.workspaceDir,
-      sessionId,
-      bus,
-      config,
-      planner,
-      state: savedState,
-      ...(opts.signal !== undefined && { signal: opts.signal }),
-    });
+    try {
+      await autoCompactResumeContext({
+        projectDir,
+        workspaceDir: input.workspaceDir,
+        sessionId,
+        bus,
+        config,
+        planner,
+        state: savedState,
+        ...(opts.signal !== undefined && { signal: opts.signal }),
+      });
+    } catch (err) {
+      if (!planningMutationError.isUnexpectedMutations(err)) throw err;
+      const halted = await haltForPlanningMutation(input, savedState, err);
+      setTrackedState(halted);
+      return { ok: false, savedState: halted };
+    }
     setTrackedState(savedState);
     // A seat with no thread to resume (moved, stateless, or its thread expired) gets the transcript.
     if (

@@ -2,7 +2,6 @@ import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { messageSeat } from '../../../core/queue/state.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
-import { warnError } from '../../../lib/warn.js';
 import type { WriteSequencer } from '../../../utils/serial-executor.js';
 import { deliverToRunningCall, type RunningCall, type SteerOutcome } from '../../calls/steering.js';
 import { transitionAndSave } from '../state-ops/transition.js';
@@ -43,8 +42,7 @@ export function deliverMidCall(input: MidCallDelivery): Promise<void> {
     })
     .then(async (outcome) => {
       await input.serialize(() => recordDeliveryOutcome(input, outcome));
-      if (outcome === 'deferred' && seat === 'plan')
-        void input.inject().catch((err) => warnError('Could not deliver your queued message', err));
+      if (outcome === 'deferred' && seat === 'plan') await input.inject();
     })
     .finally(() => releaseQueuedMessage(ref, message.id, 'mid-call'));
 }

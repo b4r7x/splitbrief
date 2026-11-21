@@ -22,6 +22,7 @@ export type InstallQueueHandlerOpts = Pick<WorkflowContext, 'modelCache'> & {
   planner: Planner;
   steering: SteeringPort;
   signal?: AbortSignal | undefined;
+  onPlanningHalted: (err: Error) => void;
 };
 
 export function installQueueHandler(opts: InstallQueueHandlerOpts): void {
@@ -38,6 +39,7 @@ export function installQueueHandler(opts: InstallQueueHandlerOpts): void {
     planner: opts.planner,
     serialize,
     steering: opts.steering,
+    onPlanningHalted: opts.onPlanningHalted,
     ...(opts.signal !== undefined && { signal: opts.signal }),
   });
   // The composer calls this outside the run, so a planner turn the message starts is put in the

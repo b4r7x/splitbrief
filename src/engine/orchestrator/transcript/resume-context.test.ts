@@ -9,6 +9,7 @@ import { createInitialState } from '../../../core/state/machine.js';
 import type { ResumeContextHolder } from '../types.js';
 import type { RunnerCallContext } from '../../calls/types.js';
 import type { Planner } from '../../planners/types.js';
+import { planningMutationError } from '../../planners/mutation-error.js';
 import { applyRebuiltContext, autoCompactResumeContext } from './resume-context.js';
 
 function workflowConfig(compactionThreshold?: number) {
@@ -342,6 +343,29 @@ describe('autoCompactResumeContext', () => {
       expect.objectContaining({ message: expect.stringMatching(/invalid JSON/i) }),
     ]);
     expect(events.filter((event) => event.type === 'warning')).toEqual([]);
+  });
+
+  it('propagates a project write from resume compaction', async () => {
+    const { projectDir, sessionId } = setupSession(
+      Array.from({ length: 12 }, (_, index) => numberedMessageEntry(index)),
+    );
+    const { bus } = makeBusRecorder();
+    const mutation = planningMutationError.unexpectedMutations(['summary-edited.txt']);
+
+    await expect(
+      autoCompactResumeContext({
+        projectDir,
+        sessionId,
+        bus,
+        config: { workflow: workflowConfig(10), planner: cliPlannerConfig },
+        state: createInitialState('resume'),
+        planner: summarizingPlanner({
+          summarize: async () => {
+            throw mutation;
+          },
+        }),
+      }),
+    ).rejects.toBe(mutation);
   });
 
   it('records a failed auto-compaction as a debug event', async () => {

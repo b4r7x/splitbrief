@@ -37,6 +37,17 @@ import { dispatchNativeInjection } from '../../orchestrator/queue/native-injecti
 import type { PlannerCallEventCallbacks } from '../types.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
+import { createTestGitRepo } from '#testing/helpers/git.js';
+import { beginCheckoutWriter } from '../../checkout-writers.js';
+import {
+  ABSENT_CHECKOUT_ENTRY,
+  fileCheckoutFingerprint,
+} from '../../orchestrator/isolation/checkout-entries.js';
+import { sha256Hex } from '../../../utils/sha256.js';
+import { createInitialState } from '../../../core/state/machine.js';
+import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
+import { runReviewerCall } from '../../orchestrator/review/call.js';
+import { shellQuoteArg } from '../../../utils/shell-quote.js';
 
 let shimDir: string;
 let projectDir: string;
@@ -111,6 +122,32 @@ function installAuthRecordingShim(): string {
   writeFileSync(shimPath, `${script}\n`, 'utf8');
   chmodSync(shimPath, 0o755);
   return envFile;
+}
+
+const mutationFailure = (file: string) => ({
+  kind: 'planning-unexpected-mutations',
+  message: `CLI planner produced unexpected filesystem mutations: ${file}`,
+  data: { files: [file] },
+});
+
+function installMutationShim(body: string, { fails = false } = {}): void {
+  const result = JSON.stringify({
+    type: 'result',
+    session_id: 'sess-mutation',
+    result: fails ? 'Claude could not finish the call' : 'Claude answer',
+    is_error: fails,
+  });
+  writeFakeCli(
+    shimDir,
+    'claude',
+    [
+      'cat >/dev/null',
+      body,
+      `printf '%s\\n' ${shellQuoteArg(result)}`,
+      `exit ${fails ? 1 : 0}`,
+    ].join('\n'),
+  );
+  process.env['PATH'] = `${shimDir}:${originalPath ?? ''}`;
 }
 
 describe('createClaudeCodePlanner availability', () => {
@@ -307,6 +344,110 @@ describe('createClaudeCodePlanner planning', () => {
     expect(JSON.stringify(events)).not.toContain('sess-new-unexpected');
     expect(readFileSync(argvLog, 'utf8').trim().split('\n')).toHaveLength(1);
   });
+
+  it.each([
+    {
+      failure: 'mismatched init',
+      init: 'unexpected',
+      returned: 'unexpected',
+      detail: null,
+      keep: false,
+    },
+    {
+      failure: 'result-only mismatch',
+      init: null,
+      returned: 'unexpected',
+      detail: null,
+      keep: false,
+    },
+    {
+      failure: 'pre-confirmation expiry',
+      init: null,
+      returned: 'sess-old',
+      detail: 'session not found',
+      keep: false,
+    },
+    {
+      failure: 'confirmed mismatch',
+      init: 'sess-old',
+      returned: 'unexpected',
+      detail: null,
+      keep: true,
+    },
+    {
+      failure: 'confirmed expiry',
+      init: 'sess-old',
+      returned: 'sess-old',
+      detail: 'session not found',
+      keep: true,
+    },
+    {
+      failure: 'input-size refusal',
+      init: 'sess-old',
+      returned: 'sess-old',
+      detail: 'Prompt is too long',
+      keep: false,
+    },
+  ])(
+    'reports the write and handles the thread after $failure',
+    async ({ init, returned, detail, keep }) => {
+      const argvLog = join(shimDir, 'mutation-resume-argv');
+      const shim = join(shimDir, 'claude');
+      writeFileSync(
+        shim,
+        `#!${process.execPath}
+const fs = require('node:fs');
+fs.readFileSync(0);
+const log = ${JSON.stringify(argvLog)};
+const first = !fs.existsSync(log);
+const args = process.argv.slice(2);
+const resumed = args.includes('--resume');
+fs.appendFileSync(log, JSON.stringify(args) + '\\n');
+const emit = frame => console.log(JSON.stringify(frame));
+if (first) {
+  fs.writeFileSync('changed.txt', 'edited');
+  const init = ${JSON.stringify(init)};
+  if (init !== null) emit({type:'system', subtype:'init', session_id:init});
+  emit({type:'result', session_id:${JSON.stringify(returned)}, result:${JSON.stringify(detail ?? 'stale resumed output')}, is_error:${detail !== null}});
+  if (${detail !== null}) process.exitCode = 1;
+} else {
+  emit({type:'result', result:'clean answer', session_id:resumed ? 'sess-old' : 'sess-fresh'});
+}
+`,
+      );
+      chmodSync(shim, 0o755);
+      process.env['PATH'] = `${shimDir}:${originalPath ?? ''}`;
+      const planner = await createTrustedClaudeCodePlanner({ initialSessionId: 'sess-old' });
+      const expired: string[] = [];
+      const captured: string[] = [];
+      const output: string[] = [];
+      const events: RunnerCallEvent[] = [];
+      const callbacks = {
+        onOutput: (text: string) => output.push(text),
+        onSessionExpired: (id: string) => expired.push(id),
+        onSessionId: (id: string) => captured.push(id),
+        onCallEvent: (event: RunnerCallEvent) => events.push(event),
+      };
+      await expect(
+        callPlanner(planner, { prompt: 'resume', projectDir, callbacks }),
+      ).rejects.toMatchObject(mutationFailure('changed.txt'));
+      if (init !== 'sess-old') {
+        expect(output).toEqual([]);
+        expect(events.filter((event) => event.type !== 'call_heartbeat')).toEqual([]);
+      }
+      expect(expired).toEqual(keep ? [] : ['sess-old']);
+      expect(await callPlanner(planner, { prompt: 'retry', projectDir, callbacks })).toMatchObject({
+        text: 'clean answer',
+      });
+      const [first, retry] = readFileSync(argvLog, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(first).toEqual(expect.arrayContaining(['--resume', 'sess-old']));
+      expect(retry.includes('--resume')).toBe(keep);
+      expect(captured.at(-1)).toBe(keep ? 'sess-old' : 'sess-fresh');
+    },
+  );
 
   it('captures the native session id as it streams, so the next call resumes a failed one', async () => {
     const tasksMarkdown = `---
@@ -669,6 +810,185 @@ Create the Claude retry file.
   });
 });
 
+describe('Claude planner project mutations', () => {
+  it('does not automatically retry one-shot REVIEW for an ECONNRESET filename', async () => {
+    createTestGitRepo(projectDir);
+    const sessionId = 'sess-review-mutation';
+    ensureSessionDir(projectDir, sessionId);
+    installMutationShim("printf 'written' > econnreset.txt");
+    const reviewer = await createTrustedClaudeCodePlanner({});
+    const { bus, events } = makeBusRecorder();
+
+    await expect(
+      runReviewerCall({
+        prompt: 'review',
+        schema: z.string(),
+        jsonSchema: { type: 'string' },
+        schemaName: 'review',
+        projectDir,
+        workspaceDir: projectDir,
+        sessionId,
+        bus,
+        config: makeConfig({ reviewer: { kind: 'cli', tool: 'claude-code' } }),
+        reviewer,
+        state: createInitialState('review'),
+      }),
+    ).rejects.toMatchObject(mutationFailure('econnreset.txt'));
+
+    expect(events.filter((event) => event.type === 'seat_retry')).toEqual([]);
+  });
+
+  const tracked = 'init.txt';
+  const callbacks = { onOutput: () => {} };
+
+  beforeEach(() => createTestGitRepo(projectDir));
+
+  it.each([
+    ['fresh PLAN', tracked],
+    ['resumed PLAN', 'new.txt'],
+    ['one-shot REVIEW', tracked],
+    ['one-shot summary', 'new.txt'],
+    ['injected turn', tracked],
+  ] as const)('%s refuses a child-authored file change', async (path, file) => {
+    const write = `printf 'from Claude\\n' > ${shellQuoteArg(file)}`;
+    const turn = path === 'resumed PLAN' || path === 'injected turn';
+    const marker = join(shimDir, 'write-on-next-turn');
+    const argv = join(shimDir, 'argv.txt');
+    installMutationShim(
+      turn
+        ? `if [ -f ${shellQuoteArg(marker)} ]; then
+             ${write}
+             printf '%s\\n' "$@" > ${shellQuoteArg(argv)}
+           fi`
+        : write,
+    );
+    const planner = await createTrustedClaudeCodePlanner({});
+    const plan = () => callPlanner(planner, { projectDir, callbacks });
+    if (turn) {
+      await expect(plan()).resolves.toMatchObject({ nativeSessionId: 'sess-mutation' });
+      writeFileSync(marker, '');
+    }
+
+    const invocation =
+      path === 'one-shot REVIEW'
+        ? planner.review('review', projectDir, callbacks)
+        : path === 'one-shot summary'
+          ? planner.summarize([{ role: 'user', text: 'summarize this' }], { projectDir })
+          : path === 'injected turn'
+            ? planner.injectUserTurn?.({ text: 'continue', projectDir })
+            : plan();
+    await expect(invocation).rejects.toMatchObject(mutationFailure(file));
+    if (turn) expect(readFileSync(argv, 'utf8')).toContain('--resume\nsess-mutation\n');
+    expect(readFileSync(join(projectDir, file), 'utf8')).toBe('from Claude\n');
+  });
+
+  it('a child that changes a file and then fails cannot return a usable answer', async () => {
+    installMutationShim(`printf 'failed edit' > ${tracked}`, { fails: true });
+    const planner = await createTrustedClaudeCodePlanner({});
+    await expect(callPlanner(planner, { projectDir, callbacks })).rejects.toMatchObject({
+      ...mutationFailure(tracked),
+      cause: {
+        kind: 'runner-call-failed',
+        message: expect.stringContaining('Claude could not finish the call'),
+      },
+    });
+    expect(readFileSync(join(projectDir, tracked), 'utf8')).toBe('failed edit');
+  });
+
+  it('a pre-existing dirty file is untouched', async () => {
+    writeFileSync(join(projectDir, tracked), 'user edit');
+    installMutationShim('');
+    const planner = await createTrustedClaudeCodePlanner({});
+    await expect(callPlanner(planner, { projectDir, callbacks })).resolves.toMatchObject({
+      text: 'Claude answer',
+    });
+    expect(readFileSync(join(projectDir, tracked), 'utf8')).toBe('user edit');
+  });
+
+  it('an edit to an already dirty file is detected', async () => {
+    writeFileSync(join(projectDir, tracked), 'user edit');
+    installMutationShim(`printf 'Claude edit' > ${tracked}`);
+    const planner = await createTrustedClaudeCodePlanner({});
+    await expect(callPlanner(planner, { projectDir, callbacks })).rejects.toMatchObject(
+      mutationFailure(tracked),
+    );
+    expect(readFileSync(join(projectDir, tracked), 'utf8')).toBe('Claude edit');
+  });
+
+  it("another run's recorded checkout write stays attributable to that run", async () => {
+    const file = 'other-run.txt';
+    const bytes = 'written by the other run';
+    installMutationShim('');
+    const planner = await createTrustedClaudeCodePlanner({});
+    const recordWrite = vi.fn(() => {
+      const writer = beginCheckoutWriter({ projectDir, sessionId: 'other-run' });
+      writeFileSync(join(projectDir, file), bytes);
+      chmodSync(join(projectDir, file), 0o644);
+      writer.finish([
+        [
+          file,
+          {
+            before: ABSENT_CHECKOUT_ENTRY,
+            after: fileCheckoutFingerprint(sha256Hex(bytes), 0o644),
+            proven: true,
+          },
+        ],
+      ]);
+    });
+    await expect(
+      callPlanner(planner, {
+        projectDir,
+        callbacks: {
+          ...callbacks,
+          onCallEvent: (event) => {
+            if (event.type === 'call_started') recordWrite();
+          },
+        },
+      }),
+    ).resolves.toMatchObject({ text: 'Claude answer' });
+    expect(recordWrite).toHaveBeenCalledOnce();
+    expect(readFileSync(join(projectDir, file), 'utf8')).toBe(bytes);
+  });
+
+  it('baseline failure starts no child', async () => {
+    const marker = join(shimDir, 'spawned');
+    installMutationShim(`touch ${shellQuoteArg(marker)}`);
+    writeFileSync(join(projectDir, '.git', 'index'), 'corrupt index before dispatch');
+    const planner = await createTrustedClaudeCodePlanner({});
+    await expect(callPlanner(planner, { projectDir, callbacks })).rejects.toMatchObject({
+      kind: 'git-command-failed',
+      data: { intent: 'status --porcelain' },
+      cause: expect.any(Error),
+    });
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it.each([false, true])(
+    'comparison failure releases no plan (child failed: %s)',
+    async (fails) => {
+      const marker = join(shimDir, 'spawned');
+      installMutationShim(
+        `touch ${shellQuoteArg(marker)}\nprintf 'corrupt index after dispatch' > .git/index`,
+        { fails },
+      );
+      const planner = await createTrustedClaudeCodePlanner({});
+      const comparison = expect.objectContaining({
+        kind: 'git-command-failed',
+        data: expect.objectContaining({ intent: 'status --porcelain' }),
+        cause: expect.any(Error),
+      });
+      await expect(callPlanner(planner, { projectDir, callbacks })).rejects.toMatchObject(
+        fails
+          ? {
+              errors: [comparison, expect.objectContaining({ kind: 'runner-call-failed' })],
+            }
+          : comparison,
+      );
+      expect(existsSync(marker)).toBe(true);
+    },
+  );
+});
+
 describe('createClaudeCodePlanner on a versioned install', () => {
   it('answers from the admitted release after the PATH symlink moves to a new release', async () => {
     const cli = versionedCli({ root: shimDir, command: 'claude' });
@@ -742,7 +1062,8 @@ const wait = setInterval(() => {
       expect(existsSync(finished)).toBe(false);
       expect(events.some((event) => event.type === 'call_started')).toBe(true);
       output.push(text);
-      if (abort) controller.abort();
+      if (abort)
+        controller.abort(new DOMException('Planning interrupted by the user', 'AbortError'));
       else writeFileSync(gate, 'release');
     };
     const onCallEvent = (event: RunnerCallEvent) => {
@@ -764,7 +1085,12 @@ const wait = setInterval(() => {
           onOutput: release,
         },
       });
-      if (abort) await expect(result).rejects.toThrow();
+      if (abort)
+        await expect(result).rejects.toMatchObject({
+          name: 'AbortError',
+          kind: 'runner-interrupted',
+          message: 'Planning interrupted by the user',
+        });
       else await result;
     }
     expect(output).toEqual(['Which module?']);

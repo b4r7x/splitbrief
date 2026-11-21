@@ -9,6 +9,7 @@ import type { Planner, PriorMessage } from '../planners/types.js';
 import { requestTyped, type RequestTypedResult } from '../runners/typed-output.js';
 import { withFreshSessionReissue } from './transcript/resume-context.js';
 import { publishSeatAnswerRefused } from './publish/seat.js';
+import { rebaseOnPersistedWorkflowState } from './state-ops/head.js';
 import { transitionAndSave } from './state-ops/transition.js';
 import { runThrowingSeatCall } from './escalation/seat/call.js';
 
@@ -81,7 +82,7 @@ export async function askPlannerSession<T>(
     state,
     ...(ctx.signal !== undefined && { signal: ctx.signal }),
     issue: async (rebuilt) => {
-      if (rebuilt !== undefined) {
+      if (rebuilt !== undefined && state.plannerSessionId !== null) {
         apply(transitionAndSave(ref, state, { type: 'SET_PLANNER_SESSION_ID', sessionId: null }));
       }
       const onSession =
@@ -114,6 +115,17 @@ export async function askPlannerSession<T>(
               seat: 'planner',
               callbacks: {
                 onOutput: () => {},
+                onSessionExpired: (id) => {
+                  const latest = rebaseOnPersistedWorkflowState(ref, state);
+                  if (latest.plannerSessionId === id) {
+                    apply(
+                      transitionAndSave(ref, latest, {
+                        type: 'SET_PLANNER_SESSION_ID',
+                        sessionId: null,
+                      }),
+                    );
+                  }
+                },
                 ...(call.onCallEvent !== undefined && { onCallEvent: call.onCallEvent }),
                 signal,
                 ...(ctx.steering !== undefined && { steering: ctx.steering }),

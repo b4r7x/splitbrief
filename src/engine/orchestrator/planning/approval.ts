@@ -1,3 +1,4 @@
+import { waitForPlanningInput } from './call-loop.js';
 import { join } from 'node:path';
 import { resolveApproveLevel } from '../../../core/config/runtime/resolve.js';
 import { sessionDir, PLAN_FILE, PLAN_JSON_FILE } from '../../../core/paths.js';
@@ -15,7 +16,7 @@ import { transitionAndSave } from '../state-ops/transition.js';
 import { recordUserMessage } from '../transcript/user-message.js';
 import { applyPlanEdit } from './compile.js';
 import { handlePlanningFailure } from './failure.js';
-import { drainAndFormat } from './queue-drain.js';
+import { drainAndFormat, settlePlanningDeliveries } from './queue-drain.js';
 import { runPlanningSession } from './session.js';
 import type { PlanningPhaseOptions, PlanningPhaseResult } from './types.js';
 
@@ -35,33 +36,33 @@ export async function runPlanApproval(
   const cardPath = join(sessionDir(projectDir, sessionId), PLAN_FILE);
   let current = state;
 
-  while (resolveApproveLevel(wctx.config) === 'plan') {
-    publishTasksPlanned({ bus, phase: current.phase }, current.tasks);
-    if (current.phase !== 'reviewing-plan') {
-      current = transitionAndSave(ref, current, { type: 'PLAN_DONE', tasks: current.tasks });
-      publishPlannerStatus(bus, current, 'running');
-    }
-    if (signal?.aborted) return { disposition: 'terminal', state: current, outcome: 'cancelled' };
-    const reviewed = readSpecFileOrEmpty(ref, PLAN_JSON_FILE);
-    const queued = await drainAndFormat(projectDir, sessionId, current, bus);
-    current = queued.state;
-    let correction = queued.prefix.trim();
-    let displayCorrection = formatDrainedMessages(
-      queued.messages.map((message) => ({ ...message, text: message.displayText })),
-    ).trim();
+  try {
+    while (resolveApproveLevel(wctx.config) === 'plan') {
+      publishTasksPlanned({ bus, phase: current.phase }, current.tasks);
+      if (current.phase !== 'reviewing-plan') {
+        current = transitionAndSave(ref, current, { type: 'PLAN_DONE', tasks: current.tasks });
+        publishPlannerStatus(bus, current, 'running');
+      }
+      const reviewed = readSpecFileOrEmpty(ref, PLAN_JSON_FILE);
+      const queued = await drainAndFormat(projectDir, sessionId, current, bus, signal);
+      current = queued.state;
+      let correction = queued.prefix.trim();
+      let displayCorrection = formatDrainedMessages(
+        queued.messages.map((message) => ({ ...message, text: message.displayText })),
+      ).trim();
 
-    if (correction === '') {
-      try {
+      if (correction === '') {
         const workspaceDir = wctx.workspaceDir ?? projectDir;
         const confirmations = planConfirmations(current.tasks, workspaceDir, current.plan);
         bus.publish({ type: 'plan_card_opened', ts: Date.now(), phase: current.phase });
-        const result = await wctx.callbacks.onApprovalNeeded(
-          'plan',
-          cardPath,
-          confirmations.map((confirmation) => confirmation.actionDescription),
+        const result = await waitForPlanningInput(signal, () =>
+          wctx.callbacks.onApprovalNeeded(
+            'plan',
+            cardPath,
+            confirmations.map((confirmation) => confirmation.actionDescription),
+          ),
         );
-        if (signal?.aborted)
-          return { disposition: 'terminal', state: current, outcome: 'cancelled' };
+        current = await settlePlanningDeliveries(ref, current, signal);
         if (result.approved) {
           let confirmApprovals = confirmations;
           if (result.unattended === true) {
@@ -95,26 +96,27 @@ export async function runPlanApproval(
           recordUserMessage({ ...ref, bus, phase: 'reviewing-plan' }, result.message);
           current = rebaseOnPersistedWorkflowState(ref, current);
         }
-      } catch (err) {
-        return handlePlanningFailure({ err, projectDir, sessionId, state: current, wctx });
       }
+
+      bus.publish({
+        type: 'plan_regenerated',
+        ts: Date.now(),
+        phase: current.phase,
+        comment: displayCorrection,
+      });
+      current = transitionAndSave(ref, current, { type: 'CORRECT_PLAN', comment: correction });
+      const revised = await runPlanningSession(
+        { ...opts, state: current, attachments: undefined, beforeFirstCall: undefined },
+        planRevisedTurn(reviewed, correction),
+      );
+      if (revised.disposition === 'terminal') return revised;
+      current = revised.state;
     }
 
-    bus.publish({
-      type: 'plan_regenerated',
-      ts: Date.now(),
-      phase: current.phase,
-      comment: displayCorrection,
-    });
-    current = transitionAndSave(ref, current, { type: 'CORRECT_PLAN', comment: correction });
-    const revised = await runPlanningSession(
-      { ...opts, state: current, attachments: undefined, beforeFirstCall: undefined },
-      planRevisedTurn(reviewed, correction),
-    );
-    if (revised.disposition === 'terminal') return revised;
-    current = revised.state;
+    current = await settlePlanningDeliveries(ref, current, signal);
+    current = transitionAndSave(ref, current, { type: 'BEGIN_IMPLEMENTATION' });
+    return { disposition: 'ready-for-tasks', state: current, tasks: current.tasks };
+  } catch (err) {
+    return handlePlanningFailure({ err, projectDir, sessionId, state: current, wctx });
   }
-
-  current = transitionAndSave(ref, current, { type: 'BEGIN_IMPLEMENTATION' });
-  return { disposition: 'ready-for-tasks', state: current, tasks: current.tasks };
 }

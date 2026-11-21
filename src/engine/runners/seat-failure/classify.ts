@@ -1,3 +1,4 @@
+import { PLANNING_MUTATION_ERROR } from '../../planners/mutation-error.js';
 import { HALT_SIGNATURES } from '../../../core/pipeline-spec/halts.js';
 import type { SeatAccountCause } from '../../../core/recovery/account-cause.js';
 import { isAuthFailureDiagnostic } from './auth.js';
@@ -34,6 +35,7 @@ export type SeatFailureInput = Readonly<{
  * explained by the message or final on its own.
  */
 const AUTHORITATIVE_OUTCOMES: ReadonlySet<string> = new Set([
+  PLANNING_MUTATION_ERROR,
   'user-abort',
   'implementer-left-isolation',
   'checkout-changed',
@@ -179,13 +181,13 @@ function isTransient(input: SeatFailureInput, text: string): boolean {
  * limit with a parseable reset is rate-limited so it can be waited out.
  */
 export function classifySeatFailure(input: SeatFailureInput): SeatFailureClassification {
-  const text = input.message.toLowerCase();
   if (input.outcome !== undefined && AUTHORITATIVE_OUTCOMES.has(input.outcome)) {
     return { class: 'authoritative' };
   }
   if (input.code !== undefined && AUTHORITATIVE_OUTCOMES.has(input.code)) {
     return { class: 'authoritative' };
   }
+  const text = input.message.toLowerCase();
   const account = accountCause(input, text);
   if (account !== null) return { class: 'account', cause: account };
   const resetAt = rateLimitedReset(input, text);

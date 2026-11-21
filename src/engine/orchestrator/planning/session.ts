@@ -1,3 +1,4 @@
+import { settlePlanningDeliveries } from './queue-drain.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import { sessionConversation } from '../../../core/state/planning-conversation.js';
 import { resumeStep } from '../../../core/sessions/run/status.js';
@@ -102,6 +103,7 @@ export async function runPlanningSession(
     }).finally(() => {
       publishPlannerStatus(bus, shared.state, 'done', { call: 'plan' });
     });
+    shared.state = await settlePlanningDeliveries(ref, shared.state, wctx.signal);
     if (outcome.kind === 'plan' && outcome.checksRepaired) {
       publishInfo({
         bus,

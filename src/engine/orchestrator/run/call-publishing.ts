@@ -7,6 +7,7 @@ import type {
   PlannerStructuredSummaryOptions,
   PlannerSummaryOptions,
   PlannerUserTurnOptions,
+  TypedCallContext,
 } from '../../planners/types.js';
 import { publishRunnerCallEvent } from '../publish/runner.js';
 import type { WorkflowContext } from '../types.js';
@@ -23,10 +24,10 @@ function publishPlannerRunnerCall(
   publishRunnerCallEvent({ bus: ctx.bus, phase: ctx.getPhase(), rootDir: ctx.rootDir }, event);
 }
 
-function withPlannerOutputCallbacks(
-  callbacks: PlannerOutputCallbacks,
+function withPlannerOutputCallbacks<T extends PlannerOutputCallbacks>(
+  callbacks: T,
   ctx: PlannerCallPublisherContext & { rootDir: string },
-): PlannerOutputCallbacks {
+): T {
   if (callbacks.onCallEvent !== undefined) return callbacks;
   return {
     ...callbacks,
@@ -36,9 +37,9 @@ function withPlannerOutputCallbacks(
 
 /** A typed-answer call's text is its answer, which the caller validates and records, so none of it reaches the transcript. */
 function withTypedAnswerCallbacks(
-  callbacks: PlannerOutputCallbacks,
+  callbacks: TypedCallContext['callbacks'],
   ctx: PlannerCallPublisherContext & { rootDir: string },
-): PlannerOutputCallbacks {
+): TypedCallContext['callbacks'] {
   return { ...withPlannerOutputCallbacks(callbacks, ctx), onOutput: () => {} };
 }
 

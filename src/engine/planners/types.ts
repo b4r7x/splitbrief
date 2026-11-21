@@ -112,7 +112,7 @@ export interface PlannerOutputCallbacks {
 /** Everything `requestTyped` hands a seat's typed-call binding. */
 export type TypedCallContext = Readonly<{
   projectDir: string;
-  callbacks: PlannerOutputCallbacks;
+  callbacks: PlannerCallbacks;
   seat: PlannerTierRole;
   /** The attachments a planning session's first turn delivers on the planner thread. */
   images?: Attachment[] | undefined;

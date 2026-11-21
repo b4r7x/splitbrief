@@ -22,10 +22,10 @@ import {
   sessionResumeExpiredError,
   sessionResumeMismatchError,
 } from '../session-expiry.js';
+import { planningMutationError } from './mutation-error.js';
 import {
   capturePlanningMutationBaseline,
   findUnexpectedPlanningMutations,
-  planningMutationError,
 } from '../orchestrator/planning/mutation-guard.js';
 import type { RunnerCallContext, RunnerCallEvent, RunnerCallResult } from '../calls/types.js';
 import { seatAxisWords } from '../../core/runners/effort-channel.js';

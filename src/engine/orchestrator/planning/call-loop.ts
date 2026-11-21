@@ -26,6 +26,22 @@ export function plannerRejectionContext(
   }
 }
 
+export async function waitForPlanningInput<T>(
+  signal: AbortSignal | undefined,
+  request: () => Promise<T> | T,
+): Promise<T> {
+  throwIfAborted(signal);
+  if (signal === undefined) return request();
+  const cancelled = Promise.withResolvers<never>();
+  const onAbort = () => cancelled.reject(abortError(signal));
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    return await Promise.race([Promise.resolve().then(request), cancelled.promise]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 /** The operator's reply to a planner turn; an abort of the wait or of the run settles it. */
 export function waitForPlannerReply(
   ctx: Pick<PlannerCallbacksContext, 'callbacks' | 'sinks' | 'signal'>,
@@ -34,19 +50,8 @@ export function waitForPlannerReply(
   return withPerCallAbort({
     sinks: ctx.sinks,
     signal: ctx.signal,
-    run: async (waitSignal) => {
-      throwIfAborted(waitSignal);
-      let onAbort: () => void = () => {};
-      const cancelled = new Promise<never>((_resolve, reject) => {
-        onAbort = () => reject(abortError(waitSignal));
-        waitSignal.addEventListener('abort', onAbort, { once: true });
-      });
-      try {
-        return await Promise.race([ctx.callbacks.onPlannerReply?.(reply), cancelled]);
-      } finally {
-        waitSignal.removeEventListener('abort', onAbort);
-      }
-    },
+    run: (waitSignal) =>
+      waitForPlanningInput(waitSignal, () => ctx.callbacks.onPlannerReply?.(reply)),
   });
 }
 

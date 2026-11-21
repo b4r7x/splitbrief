@@ -105,7 +105,8 @@ import {
   captureChangedFilesBaseline,
   serializeChangedFilesBaseline,
 } from '../changed-files-baseline.js';
-import type { OrchestratorCallbacks } from '../types.js';
+import type { OrchestratorCallbacks, WorkflowSinks } from '../types.js';
+import { planningMutationError } from '../../planners/mutation-error.js';
 import { typedCallFromTasks } from '#testing/helpers/typed-planner.js';
 import { readRunSnapshotLedger, resolveLedgerRunSnapshot } from '../../snapshots/run/ledger.js';
 import {
@@ -372,6 +373,74 @@ function unavailablePlannerConfig(): Config {
 }
 
 describe('runWorkflow — smoke', () => {
+  it('discards a planning answer that returns after a queued file change halts the run', async () => {
+    const ref = { projectDir: setupProject(), sessionId: 'queued-mutation-with-plan-in-flight' };
+    const { bus } = makeBusRecorder();
+    const planStarted = Promise.withResolvers<void>();
+    const releasePlan = Promise.withResolvers<void>();
+    const deliveryFinished = Promise.withResolvers<void>();
+    const submitter =
+      Promise.withResolvers<NonNullable<Parameters<WorkflowSinks['setQueueHandler']>[0]>>();
+    const mutation = planningMutationError.unexpectedMutations(['queued-edit.txt']);
+    bus.subscribe((event) => {
+      if (
+        event.type === 'recovery_prompted' ||
+        (event.type === 'info' && event.message === 'Your message stays queued for the next call.')
+      ) {
+        deliveryFinished.resolve();
+      }
+    });
+    const typedCall = typedCallAnswering(async () => {
+      planStarted.resolve();
+      await releasePlan.promise;
+      return makePlanProposal();
+    });
+    const approve = vi.fn(async () => ({ approved: true as const }));
+    const running = runWorkflow({
+      ...ref,
+      feature: 'A queued turn races a planner answer',
+      config: makeConfig({ workflow: { approve: 'plan', isolation: 'none' } }),
+      eventBus: bus,
+      callbacks: makeCallbacks({ onApprovalNeeded: approve }).callbacks,
+      sinks: {
+        setAbortHandler: () => {},
+        setQueueHandler: (submit) => {
+          if (submit !== null) submitter.resolve(submit);
+        },
+      },
+      _planner: makePlanner({
+        typedCall,
+        injectUserTurn: async ({ projectDir }) => {
+          writeFileSync(join(projectDir, 'queued-edit.txt'), 'written by queued turn');
+          throw mutation;
+        },
+      }),
+    });
+
+    try {
+      await Promise.race([planStarted.promise, running]);
+      const submit = await submitter.promise;
+      expect(await submit(plainUserMessage('while the plan runs'), 'planning')).toMatchObject({
+        status: 'accepted',
+      });
+      await deliveryFinished.promise;
+      releasePlan.resolve();
+      await running;
+      expect(loadState(ref)?.pendingRecovery).toMatchObject({
+        reason: 'planner-call-failed',
+        message: expect.stringContaining(mutation.message),
+      });
+      expect(typedCall).toHaveBeenCalledTimes(1);
+      expect(approve).not.toHaveBeenCalled();
+      expect(existsSync(join(sessionDir(ref.projectDir, ref.sessionId), PLAN_JSON_FILE))).toBe(
+        false,
+      );
+    } finally {
+      releasePlan.resolve();
+      await running;
+    }
+  });
+
   it.each(['resumed-steer', 'pending-question', 'parked-card'] as const)(
     'delivers an attached file through %s and records compact text once',
     async (route) => {

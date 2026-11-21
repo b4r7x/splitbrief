@@ -59,6 +59,7 @@ describe('installQueueHandler', () => {
       },
       bus,
       config: makeConfig(),
+      onPlanningHalted: () => {},
       planner: makePlanner(),
     });
 
@@ -111,6 +112,7 @@ describe('installQueueHandler', () => {
       },
       bus: makeBusRecorder().bus,
       config: makeConfig(),
+      onPlanningHalted: () => {},
       planner: makePlanner({
         injectUserTurn: async () => {
           injectedIn.resolve(currentProcessScope());

@@ -1,3 +1,4 @@
+import { planningMutationError } from '../../planners/mutation-error.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import { loadState } from '../../../core/state/persistence.js';
@@ -58,7 +59,13 @@ export async function dispatchNativeInjection(
   if (wasCleared(ref, message.id)) return { status: 'not-delivered', reason: 'cleared' };
 
   const current = rebaseOnPersistedWorkflowState(ref, getState(), { keepUnsaved: true });
-  if (phaseStage(current.phase) !== 'plan') return { status: 'not-delivered', reason: 'not-ready' };
+  if (
+    phaseStage(current.phase) !== 'plan' ||
+    current.pendingRecovery !== undefined ||
+    current.closed !== undefined
+  ) {
+    return { status: 'not-delivered', reason: 'not-ready' };
+  }
   const queued = findQueuedMessage(current, message.id);
   if (!queued) return { status: 'not-delivered', reason: 'cleared' };
   if (!isQueuedMessagePendingDelivery(queued)) {
@@ -125,13 +132,10 @@ export async function dispatchNativeInjection(
     });
     return { status: 'delivered' };
   } catch (err) {
-    const aborted = signal?.aborted || isAbortError(err);
-    if (wasCleared(ref, message.id)) {
-      return { status: 'not-delivered', reason: 'cleared' };
-    }
+    const mutated = planningMutationError.isUnexpectedMutations(err);
     const latest = rebaseOnPersistedWorkflowState(ref, getState(), { keepUnsaved: true });
-    const latestMessage = findQueuedMessage(latest, message.id);
-    if (!latestMessage) {
+    if (!findQueuedMessage(latest, message.id)) {
+      if (mutated) throw err;
       return { status: 'not-delivered', reason: 'cleared' };
     }
     const next = transitionAndSave(ref, latest, {
@@ -139,7 +143,8 @@ export async function dispatchNativeInjection(
       id: message.id,
     });
     setState(next);
-    if (aborted) return { status: 'not-delivered', reason: 'aborted' };
+    if (mutated) throw err;
+    if (signal?.aborted || isAbortError(err)) return { status: 'not-delivered', reason: 'aborted' };
     publishDebug({
       bus,
       phase: getState().phase,

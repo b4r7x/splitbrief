@@ -2606,6 +2606,10 @@ const checkpointPredicates = [
   [checkpointId('runner-check-failed'), includesAll()],
   [checkpointId('runner-check-failed-drift'), includesAll()],
   [checkpointId('recovery-plan-timeout'), includesAll('timed out')],
+  [
+    checkpointId('claude-planner-mutation'),
+    includesAll('unexpected filesystem mutations', 'init.txt'),
+  ],
   [checkpointId('recovery-plan-runner-check-failed'), includesAll()],
   [checkpointId('recovery-review-runner-check-failed-drift'), includesAll()],
   [checkpointId('at-rest-left-isolation'), includesAll()],

@@ -22,8 +22,7 @@ export function seatResetWaitDeadline(
   now: Date = new Date(),
 ): Date | undefined {
   const classification = classifySeatFailure({
-    message: failure.message,
-    ...(failure.outcome !== undefined && { outcome: failure.outcome }),
+    ...failure,
     source: 'thrown',
   });
   if (classification.class !== 'rate-limited') return undefined;

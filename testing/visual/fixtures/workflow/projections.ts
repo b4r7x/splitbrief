@@ -139,6 +139,7 @@ import {
   diagnosePlannerCallFailure,
   plannerHaltRow,
 } from '../../../../src/engine/orchestrator/recovery/planner-call-failure.js';
+import { planningMutationError } from '../../../../src/engine/planners/mutation-error.js';
 import { consultFailureLabel } from '../../../../src/engine/orchestrator/task/retry.js';
 import { buildApprovalDeniedRecoveryIssue } from '../../../../src/engine/orchestrator/recovery/builders/approval.js';
 import { publishWarning } from '../../../../src/engine/orchestrator/publish/notice.js';
@@ -5821,6 +5822,41 @@ const planTimeoutRecoveryProjection: WorkflowFixtureProjection = {
   },
 };
 
+const claudePlannerMutationProjection: WorkflowFixtureProjection = {
+  scenarioId: scenarioId('workflow-claude-planner-mutation'),
+  feature: WORKFLOW_FEATURE,
+  inputMode: 'question',
+  sidebarVisible: false,
+  get events() {
+    return haltErrorEvents(claudePlannerMutationIssue());
+  },
+  get resumeState() {
+    return makeWorkflowState({
+      feature: WORKFLOW_FEATURE,
+      startedAt: RESUMED_RUN_STARTED_AT,
+      phase: 'planning',
+      pendingRecovery: claudePlannerMutationIssue(),
+    });
+  },
+};
+
+function claudePlannerMutationIssue(): RecoveryIssue {
+  const runner = visualConfig().planner;
+  return buildPlannerCallFailedRecoveryIssue({
+    id: 'rec_visual_claude_planner_mutation',
+    diagnosis: diagnosePlannerCallFailure({
+      seat: 'plan',
+      err: planningMutationError.unexpectedMutations(['init.txt']),
+      label: 'Planning failed',
+      runner,
+    }),
+    phase: 'planning',
+    runner,
+    seatSwap: plannerSeatSwap('plan', 'claude-code', ['claude-code', 'codex']),
+    createdAt: new Date(FIXED_TS).toISOString(),
+  });
+}
+
 /** A plan that failed its checks, went back once with the errors, and failed them again. */
 function planChecksRecoveryIssue(): RecoveryIssue {
   return buildPlanSessionHaltRecoveryIssue({
@@ -10442,6 +10478,7 @@ const projections = [
   apiContextRecoveryProjection,
   planSeatRecoveryProjection,
   planTimeoutRecoveryProjection,
+  claudePlannerMutationProjection,
   planRunnerCheckFailedRecoveryProjection,
   planChecksRecoveryProjection,
   planQuestionsRecoveryProjection,

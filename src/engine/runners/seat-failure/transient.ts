@@ -12,6 +12,7 @@ import { parseUsageLimitReset } from './reset-time.js';
  */
 export type SeatFailure = Readonly<{
   message: string;
+  code?: string | undefined;
   outcome?: RunnerFailureOutcomeState | undefined;
 }>;
 
@@ -39,8 +40,7 @@ export const SEAT_RETRY_MAX_DELAY_MS = 60_000;
 export function isTransientSeatFailure(failure: SeatFailure): boolean {
   return (
     classifySeatFailure({
-      message: failure.message,
-      ...(failure.outcome !== undefined && { outcome: failure.outcome }),
+      ...failure,
       source: 'thrown',
     }).class === 'transient'
   );
