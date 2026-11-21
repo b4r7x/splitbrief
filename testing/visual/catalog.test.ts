@@ -193,6 +193,7 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-paused-cut-seat', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-base-rerun-long-command', ['140x40', '120x40']],
   ['workflow-check-timed-out', ['120x40']],
+  ['workflow-rail-click-first-build', ['120x24']],
   ['home-empty', ['120x40', '80x24', '60x18', '41x18', '40x18']],
   ['home-cold-detecting', ['80x40', '120x40']],
   ['home-preparing-slow-long', ['60x18', '68x20', '80x24']],

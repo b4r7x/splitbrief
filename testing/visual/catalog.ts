@@ -1,3 +1,4 @@
+import { FIRST_RAIL_BRIEF } from '#testing/helpers/events/rail-stage-click.js';
 import { ACTIVE_OVERLAYS, ALL_SCREENS, type Screen } from '../../src/core/navigation/types.js';
 import { BOOT_MANIFEST_TITLE } from '../../src/core/discovery/copy.js';
 import {
@@ -4613,6 +4614,23 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       elements: [
         { id: 'header', title: 'Workflow header' },
         { id: 'transcript', title: 'Closed run ledger' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
+      id: 'workflow-rail-click-first-build',
+      title: 'Workflow · first brief after clicking Build',
+      surface: screenSurface('workflow'),
+      viewports: [viewport({ cols: 120, rows: 24 })],
+      checkpoint: {
+        id: 'rail-click-first-build',
+        title: 'First Build brief',
+        kind: 'ready',
+        marker: FIRST_RAIL_BRIEF,
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'First Build brief' },
         { id: 'composer', title: 'Workflow composer' },
       ],
     }),

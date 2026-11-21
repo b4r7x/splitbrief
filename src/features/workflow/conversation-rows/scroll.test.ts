@@ -139,6 +139,7 @@ describe('computeConversationRowsWindowFromProjection', () => {
       latestDiffKey: null,
       renderableCount: 2,
       totalRows: 50_001,
+      stageAnchors: {},
       blocks: [
         {
           key: 'activity',

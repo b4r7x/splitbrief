@@ -1,3 +1,4 @@
+import type { RailStage } from '../../../core/phases/rail.js';
 import { describe, expect, it } from 'vitest';
 import {
   buildRailFraction,
@@ -15,9 +16,9 @@ import type { WorkflowContentRect } from './rect.js';
 import { getChromeContentWidth, WORKFLOW_GUTTER_X } from './chrome-rows.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 
-function zoneByIndex(zones: RailStageZone[], index: number): RailStageZone {
-  const zone = zones.find((z) => z.index === index);
-  if (!zone) throw new Error(`expected a rail zone for stage ${index}`);
+function zoneByStage(zones: RailStageZone[], stage: RailStage): RailStageZone {
+  const zone = zones.find((z) => z.stage === stage);
+  if (!zone) throw new Error(`Expected a rail zone for ${stage}`);
   return zone;
 }
 
@@ -72,11 +73,11 @@ describe('rail stage hit zones', () => {
         cols: 44,
         fraction,
       });
-      const zone = zoneByIndex(zones, 1);
+      const zone = zoneByStage(zones, 'build');
       expect(zone.right).toBe(
         RAIL_CONTENT_LEFT_COL + `● Build${railFormCFractionText(fraction)}`.length - 1,
       );
-      expect(hitRailStage(zones, zone.right, RAIL_STAGE_FIRST_ROW)).toBe(1);
+      expect(hitRailStage(zones, zone.right, RAIL_STAGE_FIRST_ROW)).toBe('build');
       expect(hitRailStage(zones, zone.right + 1, RAIL_STAGE_FIRST_ROW)).toBeNull();
     },
   );
@@ -94,7 +95,7 @@ describe('rail stage hit zones', () => {
       fraction: buildRailFraction('build', 3, 7),
     });
     expect(zones).toHaveLength(3);
-    expect(zoneByIndex(zones, 0).left).toBe(RAIL_CONTENT_LEFT_COL);
+    expect(zoneByStage(zones, 'plan').left).toBe(RAIL_CONTENT_LEFT_COL);
     let prevRight = -1;
     for (const zone of zones) {
       expect(zone.top).toBe(RAIL_STAGE_FIRST_ROW);
@@ -104,7 +105,7 @@ describe('rail stage hit zones', () => {
     }
   });
 
-  it('round-trips a click in each Form B zone back to its stage index (calibration)', () => {
+  it('round-trips a click in each Form B zone back to its stage identity (calibration)', () => {
     const zones = getRailStageZones({
       form: 'B',
       short: false,
@@ -114,11 +115,15 @@ describe('rail stage hit zones', () => {
     });
     for (const zone of zones) {
       const mid = Math.floor((zone.left + zone.right) / 2);
-      expect(hitRailStage(zones, mid, RAIL_STAGE_FIRST_ROW)).toBe(zone.index);
+      expect(hitRailStage(zones, mid, RAIL_STAGE_FIRST_ROW)).toBe(zone.stage);
     }
     expect(hitRailStage(zones, RAIL_CONTENT_LEFT_COL - 1, RAIL_STAGE_FIRST_ROW)).toBeNull();
-    expect(hitRailStage(zones, zoneByIndex(zones, 2).right + 1, RAIL_STAGE_FIRST_ROW)).toBeNull();
-    expect(hitRailStage(zones, zoneByIndex(zones, 0).left, RAIL_STAGE_FIRST_ROW + 1)).toBeNull();
+    expect(
+      hitRailStage(zones, zoneByStage(zones, 'review').right + 1, RAIL_STAGE_FIRST_ROW),
+    ).toBeNull();
+    expect(
+      hitRailStage(zones, zoneByStage(zones, 'plan').left, RAIL_STAGE_FIRST_ROW + 1),
+    ).toBeNull();
   });
 
   it('Form C registers only the active stage on the first rail row', () => {
@@ -130,7 +135,7 @@ describe('rail stage hit zones', () => {
       fraction: buildRailFraction('build', 3, 7),
     });
     expect(zones).toHaveLength(1);
-    const zone = zoneByIndex(zones, 1);
+    const zone = zoneByStage(zones, 'build');
     expect(zone.left).toBe(RAIL_CONTENT_LEFT_COL);
     expect(zone.top).toBe(RAIL_STAGE_FIRST_ROW);
   });
@@ -146,12 +151,12 @@ describe('rail stage hit zones', () => {
       fraction: '',
     });
     expect(zones).toHaveLength(1);
-    const zone = zoneByIndex(zones, 0);
+    const zone = zoneByStage(zones, 'plan');
     expect(zone.stage).toBe('plan');
     expect(zone.left).toBe(RAIL_CONTENT_LEFT_COL);
     expect(zone.right).toBeLessThanOrEqual(maxCol);
     expect(zone.top).toBe(RAIL_STAGE_FIRST_ROW);
-    expect(hitRailStage(zones, zone.left, RAIL_STAGE_FIRST_ROW)).toBe(0);
+    expect(hitRailStage(zones, zone.left, RAIL_STAGE_FIRST_ROW)).toBe('plan');
   });
 
   it('selects the done Review of a completed run in a narrow Form C zone', () => {
@@ -165,12 +170,12 @@ describe('rail stage hit zones', () => {
       fraction: '',
     });
     expect(zones).toHaveLength(1);
-    const zone = zoneByIndex(zones, 2);
+    const zone = zoneByStage(zones, 'review');
     expect(zone.stage).toBe('review');
     expect(zone.left).toBe(RAIL_CONTENT_LEFT_COL);
     expect(zone.right).toBeLessThanOrEqual(maxCol);
     expect(zone.top).toBe(RAIL_STAGE_FIRST_ROW);
-    expect(hitRailStage(zones, zone.left, RAIL_STAGE_FIRST_ROW)).toBe(2);
+    expect(hitRailStage(zones, zone.left, RAIL_STAGE_FIRST_ROW)).toBe('review');
   });
 
   it('maps a cancelled run onto its stop stage in a narrow Form C zone', () => {
@@ -185,12 +190,33 @@ describe('rail stage hit zones', () => {
       cancelled: true,
     });
     expect(zones).toHaveLength(1);
-    const zone = zoneByIndex(zones, 1);
+    const zone = zoneByStage(zones, 'build');
     expect(zone.stage).toBe('build');
     expect(zone.left).toBe(RAIL_CONTENT_LEFT_COL);
     expect(zone.right).toBe(maxCol);
     expect(zone.top).toBe(RAIL_STAGE_FIRST_ROW);
-    expect(hitRailStage(zones, zone.left, RAIL_STAGE_FIRST_ROW)).toBe(1);
+    expect(hitRailStage(zones, zone.left, RAIL_STAGE_FIRST_ROW)).toBe('build');
+  });
+
+  it.each(['B', 'C'] as const)('hits Apply by identity in Form %s with REVIEW skipped', (form) => {
+    const zones = getRailStageZones({
+      form,
+      short: true,
+      phase: 'complete',
+      cols: 80,
+      fraction: '',
+      stages: [
+        { stage: 'build', status: 'done' },
+        { stage: 'review', status: 'skipped' },
+        { stage: 'apply', status: 'active' },
+      ],
+    });
+    const apply = zoneByStage(zones, 'apply');
+    expect(hitRailStage(zones, apply.left, apply.top)).toBe('apply');
+    if (form === 'B') {
+      const skipped = zoneByStage(zones, 'review');
+      expect(hitRailStage(zones, skipped.left, skipped.top)).toBe('review');
+    }
   });
 
   it('drops zones past the truncated rail width so a clipped label is never a phantom hotspot', () => {
@@ -202,8 +228,7 @@ describe('rail stage hit zones', () => {
       cols,
       fraction: buildRailFraction('build', 3, 7),
     });
-    const indices = zones.map((zone) => zone.index);
-    expect(indices).not.toContain(2);
+    expect(zones.map((zone) => zone.stage)).not.toContain('review');
     const maxCol = RAIL_CONTENT_LEFT_COL + cols - 1;
     for (const zone of zones) expect(zone.right).toBeLessThanOrEqual(maxCol);
   });

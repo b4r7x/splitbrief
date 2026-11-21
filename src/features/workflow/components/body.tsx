@@ -6,7 +6,7 @@ import { Sidebar } from './sidebar/panel.js';
 import type { RecordedCrew } from '../closed/view-model.js';
 import { ReviewView } from './review/view.js';
 import type { UseInputModeResult } from '../hooks/use-input-mode.js';
-import { REVIEW_MIN_ROWS, WORKFLOW_SIDEBAR_GAP } from '../layout/rect.js';
+import { showsReviewDocument, WORKFLOW_SIDEBAR_GAP } from '../layout/rect.js';
 import { WORKFLOW_GUTTER_X } from '../layout/chrome-rows.js';
 
 export function WorkflowBody({
@@ -34,18 +34,12 @@ export function WorkflowBody({
   /** The crew the run's record names; the sidebar names it instead of today's crew. */
   recordedCrew?: RecordedCrew | undefined;
 }) {
-  // A region too short to seat a document row gets the conversation instead: the frame would paint
-  // an empty box over the approval panel it is meant to explain.
-  const showReview =
-    inputMode.mode === 'review' &&
-    (reviewFilePath ?? '') !== '' &&
-    contentHeight >= REVIEW_MIN_ROWS;
-  const isConversationMode = !showReview;
+  const showReview = showsReviewDocument(inputMode.mode, reviewFilePath, contentHeight);
   useEffect(() => {
-    if (isConversationMode) return;
+    if (!showReview) return;
     onScrollAbove?.('');
     onScrollBelow?.('');
-  }, [isConversationMode, onScrollAbove, onScrollBelow]);
+  }, [showReview, onScrollAbove, onScrollBelow]);
 
   // The transcript spends the gutter as its own lead, so the pane starts at column 0; the sidebar is
   // a box, and it stands on the gutter line the transcript's marks do.

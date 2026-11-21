@@ -100,7 +100,6 @@ export function resolveRailFraction(input: {
 
 export interface RailStageZone {
   stage: RailStage;
-  index: number;
   left: number;
   right: number;
   top: number;
@@ -137,7 +136,7 @@ export function getRailStageZones(input: {
   if (input.form === 'C') {
     const rendered = selectRailStage(stages);
     if (!rendered) return [];
-    const { state, index } = rendered;
+    const { state } = rendered;
     const fractionWidth =
       !short && state.status === 'active' && input.fraction !== ''
         ? getTerminalCellWidth(railFormCFractionText(input.fraction))
@@ -148,7 +147,6 @@ export function getRailStageZones(input: {
     return [
       {
         stage: state.stage,
-        index,
         left: leftCol,
         right: Math.min(leftCol + width - 1, maxCol),
         top: topRow,
@@ -165,7 +163,6 @@ export function getRailStageZones(input: {
     if (cursor <= maxCol) {
       zones.push({
         stage: state.stage,
-        index,
         left: cursor,
         right: Math.min(cursor + width - 1, maxCol),
         top: topRow,
@@ -177,10 +174,14 @@ export function getRailStageZones(input: {
   return zones;
 }
 
-export function hitRailStage(zones: RailStageZone[], sgrX: number, sgrY: number): number | null {
+export function hitRailStage(
+  zones: readonly RailStageZone[],
+  sgrX: number,
+  sgrY: number,
+): RailStage | null {
   for (const zone of zones) {
     if (sgrX >= zone.left && sgrX <= zone.right && sgrY >= zone.top && sgrY <= zone.bottom) {
-      return zone.index;
+      return zone.stage;
     }
   }
   return null;

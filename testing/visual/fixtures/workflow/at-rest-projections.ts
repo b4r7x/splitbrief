@@ -26,6 +26,7 @@ import {
   fixCycleRun,
   fixCycleRunLog,
 } from '../../../helpers/factories/fix-cycle-run.js';
+import { unevenRailHistory } from '#testing/helpers/events/rail-stage-click.js';
 import { makeTask } from '../../../helpers/factories/task.js';
 import { makeTaskComplete, makeTaskStart } from '../../../helpers/events/task.js';
 import { makeMessage } from '../../../helpers/queue.js';
@@ -3954,6 +3955,10 @@ export const atRestProjections: readonly WorkflowFixtureProjection[] = [
   atRestProjection({
     id: 'workflow-closed-mixed-workers',
     route: { record: CLOSED_MIXED_WORKERS, log: recordedRunLog(CLOSED_MIXED_WORKERS) },
+  }),
+  atRestProjection({
+    id: 'workflow-rail-click-first-build',
+    route: { record: READY_TO_APPLY, log: unevenRailHistory('review') },
   }),
   atRestProjection({
     id: 'workflow-replayed-history',

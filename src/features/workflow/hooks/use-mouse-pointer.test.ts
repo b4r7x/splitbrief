@@ -1,3 +1,8 @@
+import { renderToString } from 'ink';
+import { FIRST_RAIL_BRIEF, unevenRailHistory } from '#testing/helpers/events/rail-stage-click.js';
+import { configStore } from '../../../stores/project/config.js';
+import type { RailStage } from '../../../core/phases/rail.js';
+import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import {
@@ -22,6 +27,7 @@ import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
 import { inputHeightStore } from '../../../stores/ui/input-height.js';
 import { _resetMouseZones, registerMouseZone } from '../../../lib/terminal/mouse-zones.js';
 import { readConversationScrollSnapshot, readRailSnapshot } from '../layout/snapshot.js';
+import { REVIEW_MIN_ROWS } from '../layout/rect.js';
 import { computeConversationRowScroll } from '../conversation-rows/scroll.js';
 import { activityBatchKey } from '../conversation-rows/activity/batch-key.js';
 import { rowText, segmentedRow } from '../conversation-rows/row-format/rows.js';
@@ -221,6 +227,29 @@ function dispatchWorkflowPointer(event: MouseEvent): void {
   if (event.type === 'press') handleWorkflowMousePress(event)?.();
 }
 
+function firstVisibleTranscriptRow(): string {
+  const row = windowRowsWithTail()[0];
+  if (row === undefined) throw new Error('Expected a visible transcript row');
+  const node = typeof row.node === 'function' ? row.node() : row.node;
+  return node === undefined ? rowText(row) : renderToString(node);
+}
+
+function railPress(stage: RailStage): MouseEvent {
+  const zone = readRailSnapshot().zones.find((zone) => zone.stage === stage);
+  if (!zone) throw new Error(`Expected a rail zone for ${stage}`);
+  return pointerEvent('press', zone.left, zone.top);
+}
+
+function openPlanCard(rows: number): void {
+  routerStore.init(WORKFLOW_ROUTE);
+  terminalSizeStore.__testReset({ cols: 120, rows });
+  runViewStore.__testReset({ phase: 'reviewing-plan' });
+  lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
+  eventsStore.__testReset({ events: unevenRailHistory('build').slice(0, 2) });
+  controlsStore.setInputMode('review');
+  reviewStore.setReviewFile('plan.md', 12);
+}
+
 describe('workflow pointer handling', () => {
   beforeEach(() => {
     routerStore.reset();
@@ -316,59 +345,218 @@ describe('workflow pointer handling', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it('click on the active rail stage scrolls the transcript to the bottom without setting focus', () => {
+  it.each([
+    { stage: 'plan', firstRow: 'Validate the greeting' },
+    { stage: 'build', firstRow: FIRST_RAIL_BRIEF },
+    { stage: 'review', firstRow: 'Final review' },
+  ] as const)(
+    'clicking $stage shows its first rendered section in full rail',
+    ({ stage, firstRow }) => {
+      routerStore.init(WORKFLOW_ROUTE);
+      terminalSizeStore.__testReset({ cols: 120, rows: 24 });
+      runViewStore.__testReset({ phase: 'final-review' });
+      lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
+      eventsStore.__testReset({ events: unevenRailHistory('review') });
+
+      handleWorkflowMousePress(railPress(stage))?.();
+
+      const rows = windowRowsWithTail();
+      if (stage === 'plan') {
+        expect(conversationScrollStore.get().scrollOffset).toBe(
+          readConversationScrollSnapshot().maxOffset,
+        );
+      }
+      expect(firstVisibleTranscriptRow()).toContain(firstRow);
+      if (stage === 'review') expect(rows.map(rowText).join(' ')).toContain('First review found');
+      expect(hoverStore.get()).toBeNull();
+    },
+  );
+
+  it('clicking build shows its first rendered section in single-stage rail', () => {
     routerStore.init(WORKFLOW_ROUTE);
+    terminalSizeStore.__testReset({ cols: 20, rows: 24 });
     runViewStore.__testReset({ phase: 'implementing' });
     lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
-    seedTallTranscript();
-    const snapshot = readConversationScrollSnapshot();
-    conversationScrollStore.__testReset({
-      scrollOffset: 5,
-      renderableCountAtScroll: 1,
-      heightAtScroll: 9,
-    });
-    const buildZone = readRailSnapshot().zones.find((zone) => zone.index === 1);
-    if (!buildZone) throw new Error('expected a build rail zone');
-    dispatchWorkflowPointer(pointerEvent('press', buildZone.left, buildZone.top));
+    eventsStore.__testReset({ events: unevenRailHistory('build') });
 
-    const scroll = conversationScrollStore.get();
-    expect(scroll.scrollOffset).toBe(0);
-    expect(scroll.renderableCountAtScroll).toBe(snapshot.renderableCount);
+    expect(readRailSnapshot().zones).toHaveLength(1);
+    handleWorkflowMousePress(railPress('build'))?.();
+
+    expect(windowRowsWithTail()[0]?.kind).toBe('task-header');
+    expect(conversationScrollStore.get().scrollOffset).toBeGreaterThan(0);
   });
 
-  it('routes distinct rail stages to distinct transcript scroll destinations', () => {
+  it.each([
+    { stage: 'build', firstRow: FIRST_RAIL_BRIEF },
+    { stage: 'review', firstRow: 'no seat reviewed' },
+    { stage: 'apply', firstRow: 'Stopped' },
+  ] as const)(
+    'clicking $stage shows its first rendered section in short rail',
+    ({ stage, firstRow }) => {
+      configStore.__testReset({
+        projectDir: '/tmp/p',
+        config: makeConfig({
+          implementer: { kind: 'cli', tool: 'antigravity', model: 'gemini-3.8-flash-high' },
+        }),
+      });
+      try {
+        terminalSizeStore.__testReset({ cols: 80, rows: 18 });
+        routerStore.init({
+          screen: 'workflow',
+          run: makeRunRecord({
+            status: {
+              kind: 'open',
+              stop: { kind: 'stopped', on: { kind: 'interrupted' } },
+              resumeAt: { kind: 'apply' },
+            },
+            hydration: {
+              kind: 'loaded',
+              state: makeWorkflowState({ phase: 'complete', reviewStatus: 'none' }),
+            },
+          }),
+          execution: { kind: 'at-rest' },
+        });
+        runViewStore.__testReset({ phase: 'complete' });
+        const events = unevenRailHistory('review-none');
+        events.push(
+          { type: 'apply_started', ts: 1_700_000_001_000 },
+          {
+            type: 'turn_interrupted',
+            ts: 1_700_000_001_001,
+            phase: 'complete',
+            step: { kind: 'apply' },
+            at: 'mid-step',
+          },
+          ...Array.from({ length: 15 }, (_, index) => ({
+            type: 'user_message' as const,
+            phase: 'complete' as const,
+            ts: 1_700_000_001_002 + index,
+            text: `Apply note ${index + 1}`,
+          })),
+        );
+        eventsStore.__testReset({ events });
+
+        const press = railPress(stage);
+        const zone = readRailSnapshot().zones.find((zone) => zone.stage === stage);
+        expect(zone && zone.right - zone.left + 1).toBe(5);
+        handleWorkflowMousePress(press)?.();
+
+        expect(firstVisibleTranscriptRow()).toContain(firstRow);
+      } finally {
+        configStore.reset();
+      }
+    },
+  );
+
+  it.each(['build', 'review'] as const)(
+    'keeps the scroll position for a %s stage without a row',
+    (stage) => {
+      routerStore.init(WORKFLOW_ROUTE);
+      terminalSizeStore.__testReset({ cols: 120, rows: 24 });
+      runViewStore.__testReset({ phase: 'implementing' });
+      lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
+      const planOnly = makePlannerText({ phase: 'planning', text: 'Plan details\n'.repeat(50) });
+      eventsStore.__testReset({ events: [planOnly] });
+      const snapshot = readConversationScrollSnapshot();
+      conversationScrollStore.scrollUp({ ...snapshot, step: 5 });
+      const before = conversationScrollStore.get();
+
+      handleWorkflowMousePress(railPress(stage))?.();
+
+      expect(conversationScrollStore.get()).toEqual(before);
+    },
+  );
+
+  it('keeps the captured stage when a resize changes the rail before dispatch', () => {
     routerStore.init(WORKFLOW_ROUTE);
-    terminalSizeStore.__testReset({ cols: 120, rows: 40 });
-    runViewStore.__testReset({ phase: 'final-review' });
+    terminalSizeStore.__testReset({ cols: 120, rows: 24 });
+    runViewStore.__testReset({ phase: 'implementing' });
     lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
-    seedTallTranscript();
-    const maxOffset = readConversationScrollSnapshot().maxOffset;
-    expect(maxOffset).toBeGreaterThanOrEqual(2);
-    const zones = readRailSnapshot().zones;
-    const zoneFor = (index: number) => {
-      const zone = zones.find((z) => z.index === index);
-      if (!zone) throw new Error(`expected a rail zone for stage ${index}`);
-      return zone;
-    };
+    eventsStore.__testReset({ events: unevenRailHistory('build') });
+    const press = railPress('build');
+    const action = handleWorkflowMousePress(press);
+    expect(action).toBeDefined();
 
-    const clickStage = (index: number): number => {
-      conversationScrollStore.reset();
-      const zone = zoneFor(index);
-      dispatchWorkflowPointer(pointerEvent('press', zone.left, zone.top));
-      return conversationScrollStore.get().scrollOffset;
-    };
+    terminalSizeStore.__testReset({ cols: 20, rows: 20 });
+    expect(readRailSnapshot().zones).toHaveLength(1);
+    expect(readRailSnapshot().zones[0]?.right).toBeLessThan(press.x);
+    action?.();
 
-    // final-review → active stage is `review` (index 2): the earliest stage anchors to the top
-    // (maxOffset), an in-between stage lands proportionally, and the active stage sits at the bottom.
-    const plan = clickStage(0);
-    const build = clickStage(1);
-    const review = clickStage(2);
-
-    expect(plan).toBe(maxOffset);
-    expect(build).toBe(Math.round(maxOffset / 2));
-    expect(review).toBe(0);
-    expect(new Set([plan, build, review]).size).toBe(3);
+    expect(windowRowsWithTail()[0]?.kind).toBe('task-header');
   });
+
+  it('clicks Plan while a short plan card leaves transcript rows on screen', () => {
+    openPlanCard(14);
+    const { contentRect, transcriptViewportHeight } = readConversationScrollSnapshot();
+    expect(contentRect.height).toBeLessThan(REVIEW_MIN_ROWS);
+    expect(transcriptViewportHeight).toBeGreaterThan(0);
+    expect(firstVisibleTranscriptRow()).not.toBe('Plan item 1');
+
+    dispatchWorkflowPointer(railPress('plan'));
+
+    expect(firstVisibleTranscriptRow()).toBe('Plan item 1');
+  });
+
+  it('leaves a visible plan document alone at press and when it gains room before dispatch', () => {
+    openPlanCard(24);
+    expect(readConversationScrollSnapshot().contentRect.height).toBeGreaterThanOrEqual(
+      REVIEW_MIN_ROWS,
+    );
+    expect(handleWorkflowMousePress(railPress('plan'))).toBeUndefined();
+
+    terminalSizeStore.__testReset({ cols: 120, rows: 14 });
+    const action = handleWorkflowMousePress(railPress('plan'));
+    expect(action).toBeDefined();
+
+    terminalSizeStore.__testReset({ cols: 120, rows: 24 });
+    const before = conversationScrollStore.get();
+    action?.();
+
+    expect(conversationScrollStore.get()).toEqual(before);
+  });
+
+  it('leaves scroll alone when the short plan card loses all transcript rows before dispatch', () => {
+    openPlanCard(14);
+    const action = handleWorkflowMousePress(railPress('plan'));
+    expect(action).toBeDefined();
+
+    terminalSizeStore.__testReset({ cols: 120, rows: 11 });
+    expect(readConversationScrollSnapshot().contentRect.height).toBe(0);
+    expect(handleWorkflowMousePress(railPress('plan'))).toBeUndefined();
+    const before = conversationScrollStore.get();
+    action?.();
+
+    expect(conversationScrollStore.get()).toEqual(before);
+  });
+
+  it.each(['another run', 'overlay', 'completion menu'] as const)(
+    'leaves %s alone when it opens before a rail click runs',
+    (destination) => {
+      routerStore.init(WORKFLOW_ROUTE);
+      terminalSizeStore.__testReset({ cols: 120, rows: 24 });
+      runViewStore.__testReset({ phase: 'final-review' });
+      lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
+      eventsStore.__testReset({ events: unevenRailHistory('review') });
+      const action = handleWorkflowMousePress(railPress('build'));
+      expect(action).toBeDefined();
+
+      if (destination === 'another run') {
+        routerStore.navigate({
+          to: 'workflow',
+          run: makeRunRecord({ ref: { ...WORKFLOW_ROUTE.run.ref, sessionId: 'another' } }),
+          execution: WORKFLOW_ROUTE.execution,
+        });
+      } else if (destination === 'overlay') {
+        overlayStore.open('help');
+      } else {
+        completionStore.setOpen(true);
+      }
+      const before = conversationScrollStore.get();
+      action?.();
+
+      expect(conversationScrollStore.get()).toEqual(before);
+    },
+  );
 
   it('clears hover on a move over the click-only rail', () => {
     routerStore.init(WORKFLOW_ROUTE);

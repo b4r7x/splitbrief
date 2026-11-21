@@ -1,3 +1,4 @@
+import { RAIL_STAGES, type RailStage } from '../../../core/phases/rail.js';
 import { clamp } from '../../../utils/math.js';
 import { computeScrollMaxOffset, getScrollWindowState } from '../layout/scroll-window.js';
 import {
@@ -55,6 +56,11 @@ export function computeConversationRowsWindowFromProjection(input: {
     totalDynamicHeight,
     maxOffset,
   });
+  const stageOffsets: Partial<Record<RailStage, number>> = {};
+  for (const stage of [...RAIL_STAGES, 'apply'] as const) {
+    const anchor = projection.stageAnchors[stage];
+    if (anchor !== undefined) stageOffsets[stage] = clamp(maxOffset - anchor, 0, maxOffset);
+  }
   const windowState = getScrollWindowState({
     totalHeight: totalDynamicHeight,
     viewportHeight,
@@ -74,6 +80,7 @@ export function computeConversationRowsWindowFromProjection(input: {
     renderableCount,
     rows: windowProjection.rows,
     scrollOffset,
+    stageOffsets,
     totalDynamicHeight,
     windowEnd: windowState.windowEnd,
     windowStart: windowState.windowStart,

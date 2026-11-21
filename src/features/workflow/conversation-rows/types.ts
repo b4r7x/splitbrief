@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { RailStage } from '../../../core/phases/rail.js';
 import type { Section } from '../../../core/sections/types.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import type { EngineEvent } from '../../../engine/events/types.js';
@@ -74,6 +75,8 @@ export interface ConversationRowBlock {
   createRows: (windowStart: number, windowEnd: number) => ConversationRow[];
 }
 
+export type StageRowPositions = Readonly<Partial<Record<RailStage, number>>>;
+
 export interface ConversationRowsProjection {
   activeTaskHeaderKey: string | null;
   blocks: ConversationRowBlock[];
@@ -81,6 +84,7 @@ export interface ConversationRowsProjection {
   latestDiffKey: string | null;
   renderableCount: number;
   totalRows: number;
+  stageAnchors: StageRowPositions;
 }
 
 export interface ConversationRowScrollComputation {
@@ -91,6 +95,7 @@ export interface ConversationRowScrollComputation {
   renderableCount: number;
   rows: ConversationRow[];
   scrollOffset: number;
+  stageOffsets: StageRowPositions;
   totalDynamicHeight: number;
   viewportHeight: number;
   windowEnd: number;

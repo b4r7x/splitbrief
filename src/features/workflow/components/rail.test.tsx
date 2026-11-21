@@ -778,7 +778,7 @@ describe('Rail — Form C (narrow floor)', () => {
       const zones = readRailSnapshot().zones;
       const right = WORKFLOW_GUTTER_X + getTerminalCellWidth(frame) - 1;
       expect(zones[0]?.right).toBe(right);
-      expect(hitRailStage(zones, right, 1)).toBe(1);
+      expect(hitRailStage(zones, right, 1)).toBe('build');
       expect(hitRailStage(zones, right + 1, 1)).toBeNull();
       ui.unmount();
     },

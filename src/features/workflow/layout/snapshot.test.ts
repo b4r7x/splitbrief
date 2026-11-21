@@ -813,9 +813,8 @@ describe('readRailSnapshot', () => {
 
     const snap = readRailSnapshot();
 
-    expect(snap.activeIndex).toBe(1);
     expect(snap.zones.length).toBeGreaterThan(0);
-    expect(snap.zones.some((zone) => zone.index === 1)).toBe(true);
+    expect(snap.zones.some((zone) => zone.stage === 'build')).toBe(true);
   });
 
   it('exposes only the active-stage zone in Form C at a narrow width', () => {
@@ -828,7 +827,7 @@ describe('readRailSnapshot', () => {
     const snap = readRailSnapshot();
 
     expect(snap.zones).toHaveLength(1);
-    expect(snap.zones.every((zone) => zone.index === 1)).toBe(true);
+    expect(snap.zones.every((zone) => zone.stage === 'build')).toBe(true);
   });
 
   it('maps an old researching phase to the Plan Form-C zone', () => {
@@ -837,10 +836,8 @@ describe('readRailSnapshot', () => {
     lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
 
     const snap = readRailSnapshot();
-    expect(snap.activeIndex).toBe(0);
     expect(snap.zones).toHaveLength(1);
     expect(snap.zones[0]?.stage).toBe('plan');
-    expect(snap.zones[0]?.index).toBe(0);
   });
 
   it('puts the rail click zones on the one-stage rail when the crew strip needs the room', () => {
@@ -885,7 +882,6 @@ describe('readRailSnapshot', () => {
 
       expect(snap.zones).toHaveLength(1);
       expect(snap.zones[0]?.stage).toBe('build');
-      expect(snap.zones[0]?.index).toBe(1);
       expect(snap.zones[0]?.right).toBe(WORKFLOW_GUTTER_X + painted - 1);
     } finally {
       setRunHalt(null);
@@ -938,12 +934,10 @@ describe('readRailSnapshot', () => {
       });
 
       const snap = readRailSnapshot();
-      const apply = snap.zones.at(-1);
 
       // The recorded crew fits only beside the short labels, so every zone spans the marker slot
       // plus the three-letter label the header paints — never the long one the crew cannot seat.
       expect(snap.zones.map((zone) => zone.stage)).toEqual(['plan', 'build', 'review', 'apply']);
-      expect(apply).toMatchObject({ index: 3 });
       for (const zone of snap.zones) {
         expect(zone.right - zone.left + 1).toBe(
           RAIL_MARKER_SLOT_WIDTH + RAIL_SHORT_LABEL[zone.stage].length,
@@ -994,7 +988,6 @@ describe('readRailSnapshot', () => {
       const zones = readRailSnapshot().zones;
 
       expect(zones.map((zone) => zone.stage)).toEqual(stages);
-      expect(zones.at(-1)?.index).toBe(3);
     } finally {
       routerStore.reset();
       configStore.reset();
@@ -1015,9 +1008,9 @@ describe('readRailSnapshot', () => {
     // Form B paints no inline fraction, so dropping it (cancelled) cannot shift the trailing
     // zones — the geometry mirrors rail.tsx.
     expect(
-      cancelled.zones.map((zone) => ({ index: zone.index, left: zone.left, right: zone.right })),
+      cancelled.zones.map((zone) => ({ stage: zone.stage, left: zone.left, right: zone.right })),
     ).toEqual(
-      live.zones.map((zone) => ({ index: zone.index, left: zone.left, right: zone.right })),
+      live.zones.map((zone) => ({ stage: zone.stage, left: zone.left, right: zone.right })),
     );
   });
 });

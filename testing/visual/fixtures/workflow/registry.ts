@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { renderToString } from 'ink';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { FIRST_RAIL_BRIEF } from '#testing/helpers/events/rail-stage-click.js';
 import { AGY_QUOTA_LEAD } from '#testing/helpers/events/agy-quota.js';
 import { flushEffects } from '#testing/helpers/ink.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../../../src/core/paths.js';
@@ -19,7 +20,12 @@ import {
   RAIL_SHORT_LABEL,
   railConnectorString,
 } from '../../../../src/features/workflow/layout/chrome-rows.js';
-import { readConversationScrollSnapshot } from '../../../../src/features/workflow/layout/snapshot.js';
+import { handleWorkflowMousePress } from '../../../../src/features/workflow/hooks/use-mouse-pointer.js';
+import { pointerEvent } from '#testing/helpers/mouse-zones.js';
+import {
+  readConversationScrollSnapshot,
+  readRailSnapshot,
+} from '../../../../src/features/workflow/layout/snapshot.js';
 import {
   getConversationRowsProjection,
   getConversationRowsWindowProjection,
@@ -443,6 +449,16 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
         },
       };
     };
+  }
+  if (projection.scenarioId === 'workflow-rail-click-first-build') {
+    return () => ({
+      ...base(),
+      afterMount: () => {
+        const zone = readRailSnapshot().zones.find(({ stage }) => stage === 'build');
+        if (zone === undefined) throw new Error('The Build rail stage is missing');
+        handleWorkflowMousePress(pointerEvent('press', zone.left, zone.top))?.();
+      },
+    });
   }
   if (projection.scenarioId === 'workflow-review-fix-narrow-rail') {
     return () => {
@@ -2321,6 +2337,14 @@ const checkpointPredicates = [
   [checkpointId('closed-ended-review-workspace'), includesAll('run.patch')],
   [checkpointId('closed-seat-moved'), includesAll()],
   [checkpointId('closed-mixed-workers'), includesAll('visual-closed-mixed-workers')],
+  [
+    checkpointId('rail-click-first-build'),
+    ({ output }) => {
+      const lines = output.split('\n');
+      const divider = lines.findIndex((line) => line.includes('lines above'));
+      return divider >= 0 && lines[divider + 1]?.includes(FIRST_RAIL_BRIEF) === true;
+    },
+  ],
   [checkpointId('replayed'), includesAll()],
   [checkpointId('failure'), includesAll(WORKFLOW_FIXTURE_TEXT.failure, 'Build failed')],
   [checkpointId('recovery'), includesAll(WORKFLOW_FIXTURE_TEXT.recovery)],

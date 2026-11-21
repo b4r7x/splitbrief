@@ -1,5 +1,4 @@
 import { panelModel } from '../../../components/preparation-problem.js';
-import { getRailActiveIndex } from '../../../core/phases/rail.js';
 import { seatLineText } from '../../../core/crew/seat-line/collapse.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
@@ -35,6 +34,7 @@ import { recoveryNoticeStore } from '../../../stores/workflow/recovery-notice.js
 import { reviewArtifactForPhase } from '../prompt-rows/review-document.js';
 import { getWorkflowPromptRows } from '../prompt-rows/workflow.js';
 import { computeConversationRowScroll } from '../conversation-rows/scroll.js';
+import type { StageRowPositions } from '../conversation-rows/types.js';
 import { readTranscriptTail } from '../conversation-rows/transcript-tail.js';
 import { splitConversationViewport } from '../conversation-rows/viewport.js';
 import { queuedBriefs } from '../conversation-rows/queued-briefs.js';
@@ -50,6 +50,7 @@ export interface ConversationScrollSnapshot {
   maxOffset: number;
   renderableCount: number;
   scrollOffset: number;
+  stageOffsets: StageRowPositions;
   totalHeight: number;
   viewportHeight: number;
   transcriptViewportHeight: number;
@@ -185,7 +186,6 @@ function readRailFraction(): string {
 
 export interface RailSnapshot {
   zones: RailStageZone[];
-  activeIndex: number;
 }
 
 export function readRailSnapshot(): RailSnapshot {
@@ -217,7 +217,6 @@ export function readRailSnapshot(): RailSnapshot {
       cancelled,
       stages,
     }),
-    activeIndex: getRailActiveIndex(phase),
   };
 }
 
@@ -285,6 +284,7 @@ export function readConversationScrollSnapshot(): ConversationScrollSnapshot {
     maxOffset,
     renderableCount,
     scrollOffset,
+    stageOffsets,
     totalDynamicHeight,
     viewportHeight: scrollViewportHeight,
   } = computeConversationRowScroll({
@@ -307,6 +307,7 @@ export function readConversationScrollSnapshot(): ConversationScrollSnapshot {
     maxOffset,
     renderableCount,
     scrollOffset,
+    stageOffsets,
     totalHeight: totalDynamicHeight,
     viewportHeight: scrollViewportHeight,
     transcriptViewportHeight: layout.transcriptViewportHeight,

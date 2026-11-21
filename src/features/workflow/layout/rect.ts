@@ -1,4 +1,5 @@
 import { clamp } from '../../../utils/math.js';
+import type { InputMode } from '../../../core/navigation/types.js';
 import { getChromeHeight, getContentTopRow, WORKFLOW_GUTTER_X } from './chrome-rows.js';
 
 export const WORKFLOW_SIDEBAR_GAP = 2;
@@ -185,6 +186,16 @@ export const REVIEW_FRAME_ROWS = 2;
 // shorter than this seats no document row, so the frame would paint a box that names nothing and
 // shows nothing: below it the review body yields the region instead of rendering.
 export const REVIEW_MIN_ROWS = REVIEW_FRAME_ROWS + REVIEW_HEADER_ROWS + 1;
+
+export function showsReviewDocument(
+  inputMode: InputMode,
+  reviewFilePath: string | null | undefined,
+  contentHeight: number,
+): boolean {
+  return (
+    inputMode === 'review' && (reviewFilePath ?? '') !== '' && contentHeight >= REVIEW_MIN_ROWS
+  );
+}
 
 // The rows a plan card's frame and key legend must leave the document past REVIEW_MIN_ROWS: five
 // more plan rows and the "N more" footer under them. Short of that the plan takes their rows.

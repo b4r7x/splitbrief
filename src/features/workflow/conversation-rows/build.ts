@@ -2,6 +2,8 @@ import { formatRecordedSeatChangeIdentities } from '../display/recorded-seat-ide
 import { CREW_SEAT_ROLES } from '../../../core/crew/seats.js';
 import { seatForRunningCall } from '../../../core/runners/seat-roles.js';
 import type { CrewSeatId } from '../../../core/crew/identity.js';
+import { eventPhase } from '../../../core/phases/of-event.js';
+import { phaseStage, type RailStage } from '../../../core/phases/rail.js';
 import type { Section } from '../../../core/sections/types.js';
 import type { EngineEvent } from '../../../engine/events/types.js';
 import type {
@@ -39,7 +41,7 @@ import { isRunnerCallTranscriptRowSuppressed } from './runner-call-classificatio
 import { rowsBlock, sectionSpacerBlock } from './blocks/compose.js';
 import { segmentedRow } from './row-format/rows.js';
 import { sectionsWithoutReplayMarkers, walkTranscript } from './transcript-walk/walk.js';
-import type { RunnerActivityBatch } from './transcript-walk/types.js';
+import type { RunnerActivityBatch, SettledTranscriptSection } from './transcript-walk/types.js';
 
 import { settledQueueMessages } from './event-rows/queue.js';
 
@@ -72,11 +74,13 @@ function buildConversationRowsProjectionWithContext(
   ctx: RowBuildContext,
 ): ConversationRowsProjection {
   const blocks: ConversationRowBlock[] = [];
+  const stageAnchors: Partial<Record<RailStage, number>> = {};
+  let totalRows = 0;
+  let applying = false;
   const activeTask = inputs.sections.find((section) => section.type === 'active-task');
   let activeTaskHeaderKey: string | null = null;
   let latestDiffKey: string | null = null;
   let renderableCount = 0;
-  let hasRenderableBlock = false;
   let lastAppendedType: EngineEvent['type'] | undefined;
   // A review heading's first row follows it directly; the blank row stands above the heading.
   let underReviewHeading = false;
@@ -85,6 +89,7 @@ function buildConversationRowsProjectionWithContext(
   let dedupTitle: string | undefined;
 
   const appendBlock = (
+    stage: RailStage | undefined,
     block: ConversationRowBlock,
     eventType?: EngineEvent['type'],
     sectionBoundary = false,
@@ -92,14 +97,17 @@ function buildConversationRowsProjectionWithContext(
     if (block.rowCount === 0) return;
     const adjacentFiles = eventType === 'artifact_written' && lastAppendedType === eventType;
     if (
-      hasRenderableBlock &&
+      totalRows > 0 &&
       (sectionBoundary ||
         !(underReviewHeading || adjacentFiles || joinsCheckList(lastAppendedType, eventType)))
     ) {
-      blocks.push(sectionSpacerBlock(block.key));
+      const spacer = sectionSpacerBlock(block.key);
+      blocks.push(spacer);
+      totalRows += spacer.rowCount;
     }
+    if (stage !== undefined) stageAnchors[stage] ??= totalRows;
     blocks.push(block);
-    hasRenderableBlock = true;
+    totalRows += block.rowCount;
     lastAppendedType = eventType;
     underReviewHeading = false;
     renderableCount += block.renderableUnits;
@@ -107,14 +115,25 @@ function buildConversationRowsProjectionWithContext(
 
   const switchedActivity = new Map<CrewSeatId, string>();
   let switchedBuild: string | undefined;
-  const flushActivityBatch = (batch: RunnerActivityBatch, settled: boolean): void => {
+  const flushActivityBatch = (
+    batch: RunnerActivityBatch,
+    settledSection: SettledTranscriptSection | undefined,
+    callEnded: boolean,
+  ): void => {
     const batchKey = activityBatchKey(batch.firstIndex, batch.callId);
     const events = [...batch.events];
     const expanded = inputs.expandedActivityBatches.has(batchKey);
     const seat = seatForRunningCall(batch.lastEvent);
     const switched = seat === null ? undefined : switchedActivity.get(seat);
     if (seat !== null) switchedActivity.delete(seat);
-    const key = { batchKey, count: events.length, width: ctx.width, expanded, settled, switched };
+    const key = {
+      batchKey,
+      count: events.length,
+      width: ctx.width,
+      expanded,
+      settled: settledSection !== undefined || callEnded,
+      switched,
+    };
     let block = getCachedActivityBatchBlock(batch.lastEvent, key);
     if (block === undefined) {
       const model = buildActivityBatchViewModel({ events, batchKey, expanded });
@@ -122,10 +141,13 @@ function buildConversationRowsProjectionWithContext(
         model: model.headerRunner === switched ? { ...model, headerRunner: null } : model,
         width: ctx.width,
       });
-      if (settled && block !== null) block = withoutActiveRow(block);
+      if (key.settled && block !== null) block = withoutActiveRow(block);
       rememberActivityBatchBlock(batch.lastEvent, key, block);
     }
-    if (block !== null) appendBlock(block);
+    if (block !== null) {
+      const stage = stageForBlock(events[0], settledSection, applying);
+      appendBlock(stage, block);
+    }
   };
 
   for (const step of walkTranscript(inputs.sections)) {
@@ -139,20 +161,25 @@ function buildConversationRowsProjectionWithContext(
       const key = `review-${step.startIndex}`;
       const block = rowsBlock(key, [segmentedRow(key, stageHeadingParts(step.review), 'section')]);
       if (block === null) continue;
-      appendBlock(block, undefined, true);
+      appendBlock('review', block, undefined, true);
       underReviewHeading = true;
       continue;
     }
     if (step.kind === 'settled') {
-      appendBlock(settledRowBlock({ section: step.section, width: ctx.width }), undefined, true);
+      appendBlock(
+        settledStage(step.section),
+        settledRowBlock({ section: step.section, width: ctx.width }),
+        undefined,
+        true,
+      );
       continue;
     }
     if (step.kind === 'settled-end') {
-      appendBlock(settledRowBlock({ section: step.section, width: ctx.width }));
+      appendBlock('review', settledRowBlock({ section: step.section, width: ctx.width }));
       continue;
     }
     if (step.kind === 'activity-batch') {
-      flushActivityBatch(step.batch, step.settledSection !== undefined || step.callEnded);
+      flushActivityBatch(step.batch, step.settledSection, step.callEnded);
       continue;
     }
     if (step.kind === 'check-group') {
@@ -164,6 +191,7 @@ function buildConversationRowsProjectionWithContext(
         open: step.open,
       });
       appendBlock(
+        'review',
         step.settledSection === undefined ? block : withoutActiveRow(block),
         'full_suite',
       );
@@ -179,11 +207,18 @@ function buildConversationRowsProjectionWithContext(
         diffExpanded,
       );
       if (block === null) continue;
-      appendBlock(block);
+      const { prompted, selected, resolved } = step.recovery;
+      appendBlock(
+        stageForBlock(prompted ?? selected ?? resolved, step.settledSection, applying),
+        block,
+      );
       latestDiffKey = diffKey ?? latestDiffKey;
       continue;
     }
     const { event, globalIndex } = step;
+    if (event.type === 'apply_started' || event.type === 'apply_finished') {
+      applying = event.type === 'apply_started';
+    }
     if (event.type === 'seat_switched') {
       const { to } = formatRecordedSeatChangeIdentities(
         event.from,
@@ -245,11 +280,44 @@ function buildConversationRowsProjectionWithContext(
     if (event.type === 'task_started' && activeTask?.items.includes(event)) {
       activeTaskHeaderKey = block.activeRowKey ?? null;
     }
-    appendBlock(block, event.type);
+    appendBlock(stageForBlock(event, step.settledSection, applying), block, event.type);
   }
 
-  const totalRows = blocks.reduce((count, block) => count + block.rowCount, 0);
-  return { blocks, renderableCount, totalRows, activeTaskHeaderKey, latestDiffKey };
+  return { blocks, renderableCount, totalRows, activeTaskHeaderKey, latestDiffKey, stageAnchors };
+}
+
+function settledStage(section: SettledTranscriptSection): RailStage {
+  return section.type === 'completed-task' ? 'build' : section.summary.stage;
+}
+
+function stageForBlock(
+  event: EngineEvent | undefined,
+  section: SettledTranscriptSection | undefined,
+  applying: boolean,
+): RailStage | undefined {
+  if (event?.type === 'workflow_complete' && event.review === 'none') return 'review';
+  if (event?.type === 'turn_interrupted' && event.step?.kind === 'apply') return 'apply';
+  if (event?.type === 'warning' && event.code === 'apply_override_unconfirmed') {
+    return 'apply';
+  }
+  // Apply announces a changed merge after transitioning it back to final-review.
+  if (applying && event?.type === 'planner_text' && event.phase === 'final-review') {
+    return 'apply';
+  }
+  if (
+    (event?.type === 'recovery_prompted' ||
+      event?.type === 'recovery_action_selected' ||
+      event?.type === 'recovery_action_failed' ||
+      event?.type === 'recovery_resolved') &&
+    (event.reason === 'apply-conflict' || event.reason === 'apply-partial')
+  ) {
+    return 'apply';
+  }
+  if (section !== undefined) return settledStage(section);
+  if (event === undefined) return undefined;
+  const phase = eventPhase(event);
+  if (applying && (phase === 'complete' || phase === undefined)) return 'apply';
+  return phase === undefined ? undefined : (phaseStage(phase) ?? undefined);
 }
 
 function withoutActiveRow(block: ConversationRowBlock): ConversationRowBlock {
