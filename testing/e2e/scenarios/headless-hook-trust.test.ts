@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { delimiter, join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { markHooksConfigTrusted } from '../../../src/core/hooks/trust.js';
 import {
   reviewPacketJsonPath,
   reviewPacketMarkdownPath,
@@ -42,6 +43,7 @@ let fixture: Pick<StopContinueFixture, 'tmpDir'> | undefined;
 let home: ReturnType<typeof createTrustHome> | undefined;
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   home?.restore();
   if (fixture !== undefined) cleanupTempDir(fixture.tmpDir);
   fixture = undefined;
@@ -125,6 +127,31 @@ describe('e2e: a headless start with workflow hooks this machine has not trusted
     expect(readActive(target.projectDir)).toBeNull();
     const sessions = sessionsRoot(target.projectDir);
     expect(existsSync(sessions) ? readdirSync(sessions) : []).toEqual([]);
+  });
+
+  it('asks for hook approval again when the first executable on PATH changes', async () => {
+    const { target, hookMark } = hookedProject();
+    const command = 'splitbrief-replay-hook';
+    const shadow = join(target.tmpDir, 'shadow');
+    const executable = join(target.projectDir, command);
+    mkdirSync(shadow);
+    writeFileSync(join(shadow, command), 'not executable\n', { mode: 0o644 });
+    const script = `#!/bin/sh\n: > "${hookMark}"\n`;
+    writeFileSync(executable, script, { mode: 0o755 });
+    vi.stubEnv('PATH', [shadow, target.projectDir, process.env.PATH].join(delimiter));
+    const { config } = loadConfig(target.projectDir);
+    writeConfig(target.projectDir, {
+      ...config,
+      hooks: { pre_task: [{ kind: 'command', command, args: [], on_failure: 'block' }] },
+    });
+    markHooksConfigTrusted(target.projectDir, loadConfig(target.projectDir).config.hooks);
+    writeFileSync(executable, `${script}# updated hook\n`);
+
+    const start = await builtCli(target, ['start', 'smoke', '--json']);
+
+    expect(start.exitCode, start.stderr + start.stdout).toBe(1);
+    expect(start.stderr).toContain(NO_TTY_REFUSAL);
+    expect(existsSync(hookMark)).toBe(false);
   });
 
   it('lists the route when BUILD ran but a pre_validation hook skipped the brief', async () => {

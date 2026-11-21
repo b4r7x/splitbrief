@@ -3,12 +3,15 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import type { Config } from '../../core/schemas/config.js';
 import type { RunnerCallEvent } from '../calls/types.js';
 import type { ImplementerPublisher } from './types.js';
-import type { RunnerGate } from '../runners/prepare-execution/prepared.js';
 import { makeConfig as makeBaseConfig, defaultContext } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createImplementer } from '../runners/factory.js';
-import { testCliSeats } from '#testing/helpers/runner-gate.js';
+import {
+  makeRunnerGate,
+  testCliSeats,
+  writeRunnerWithMissingInterpreter,
+} from '#testing/helpers/runner-gate.js';
 
 type ShellConfig = Extract<Config['implementer'], { kind: 'shell' }>;
 
@@ -32,14 +35,7 @@ let projectDir: string;
 function implementerAuthority(config: Config) {
   const preparationId = 'shell-implementer-test';
   const slot = { role: 'implementer', profile: 'default' } as const;
-  const gates: readonly RunnerGate[] = [
-    {
-      kind: 'shell',
-      slot,
-      preparationId,
-      command: { kind: 'validated-config' },
-    },
-  ];
+  const gates = [makeRunnerGate(config.implementer, slot, preparationId)];
   return { preparedConfig: config, preparationId, gates, cliSeats: testCliSeats(gates), slot };
 }
 
@@ -114,7 +110,8 @@ describe('shell implementer', () => {
   });
 
   it('throws on command not found (ENOENT)', async () => {
-    const config = makeConfig({ command: 'nonexistent-command-that-does-not-exist-xyz' });
+    const command = writeRunnerWithMissingInterpreter(projectDir, 'runner');
+    const config = makeConfig({ command });
     const task = makeTask();
 
     await expect(

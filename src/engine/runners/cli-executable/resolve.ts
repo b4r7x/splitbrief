@@ -6,7 +6,8 @@ import type {
 } from '../../../core/discovery/detection/executable.js';
 import { error, matches } from '../../../utils/error.js';
 import { isWithinRoot } from '../../../utils/path/within.js';
-import { customExecutableNames, canonicalProjectDir } from './custom.js';
+import { customExecutableNames } from '../../../lib/process/command-path.js';
+import { canonicalProjectDir } from './custom.js';
 import {
   executableIdentity,
   diagnosticCommand,

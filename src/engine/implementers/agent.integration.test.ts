@@ -1,3 +1,5 @@
+import { writeRunnerWithMissingInterpreter } from '#testing/helpers/runner-gate.js';
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { nodeCliScript, readCliPrompt } from '#testing/helpers/prompt-cli-script.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -51,7 +53,7 @@ describe('agent implementer', () => {
       args: ['-c', `cat >/dev/null; echo "hello" > ${join(testDir, 'undeclared.txt')}`],
     });
 
-    const implementer = createCommandImplementer(config, 'agent');
+    const implementer = createCommandImplementer(config, 'agent', executableReceipt('/bin/bash'));
     const result = await implementer.implement({
       task: makeTask(),
       projectDir: testDir,
@@ -70,7 +72,7 @@ describe('agent implementer', () => {
       args: ['-c', 'cat >/dev/null; echo no files written'],
     });
 
-    const implementer = createCommandImplementer(config, 'agent');
+    const implementer = createCommandImplementer(config, 'agent', executableReceipt('/bin/sh'));
     const result = await implementer.implement({
       task: makeTask(),
       projectDir: testDir,
@@ -90,7 +92,7 @@ describe('agent implementer', () => {
       timeout: 50,
     });
 
-    const implementer = createCommandImplementer(config, 'agent');
+    const implementer = createCommandImplementer(config, 'agent', executableReceipt());
     const result = await implementer.implement({
       task: makeTask(),
       projectDir: testDir,
@@ -110,7 +112,7 @@ describe('agent implementer', () => {
     });
 
     const controller = new AbortController();
-    const implementer = createCommandImplementer(config, 'agent');
+    const implementer = createCommandImplementer(config, 'agent', executableReceipt());
     const pending = implementer.implement({
       task: makeTask(),
       projectDir: testDir,
@@ -128,11 +130,10 @@ describe('agent implementer', () => {
   }, 10_000);
 
   it('throws when command is not found', async () => {
-    const config = makeConfig({
-      command: 'nonexistent-command-xyz-12345',
-    });
+    const command = writeRunnerWithMissingInterpreter(testDir, 'runner');
+    const config = makeConfig({ command });
 
-    const implementer = createCommandImplementer(config, 'agent');
+    const implementer = createCommandImplementer(config, 'agent', executableReceipt(command));
     await expect(
       implementer.implement({
         task: makeTask(),
@@ -157,7 +158,7 @@ describe('agent implementer', () => {
       ],
     });
 
-    const implementer = createCommandImplementer(config, 'agent');
+    const implementer = createCommandImplementer(config, 'agent', executableReceipt());
     const result = await implementer.implement({
       task: makeTask(),
       projectDir: testDir,
@@ -179,7 +180,7 @@ describe('agent implementer', () => {
     });
 
     const chunks: string[] = [];
-    const implementer = createCommandImplementer(config, 'agent');
+    const implementer = createCommandImplementer(config, 'agent', executableReceipt('/bin/bash'));
     const result = await implementer.implement({
       task: makeTask(),
       projectDir: testDir,
@@ -207,7 +208,9 @@ describe('agent implementer', () => {
       publishWarning: () => {},
     };
 
-    const implementer = createCommandImplementer(config, 'agent', { publisher });
+    const implementer = createCommandImplementer(config, 'agent', executableReceipt('/bin/bash'), {
+      publisher,
+    });
     await implementer.implement({
       task: makeTask(),
       projectDir: testDir,

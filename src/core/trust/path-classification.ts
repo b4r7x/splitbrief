@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { isInsideRoot } from '../../lib/fs/confinement.js';
-import { resolveBareCommandOnPath } from '../../lib/process/command-path.js';
+import { resolveCustomCommandOnPath } from '../../lib/process/command-path.js';
 import { parseShellCommand } from '../../utils/parse-shell-command.js';
 import { executableName } from './interpreter-command-string.js';
 
@@ -156,7 +156,11 @@ export function realpathOrResolve(path: string): string {
 
 export function isInsideProject(projectDir: string, target: string): boolean {
   if (isInsideRoot(resolve(projectDir), resolve(target))) return true;
-  return isInsideRoot(realpathOrResolve(projectDir), realpathOrResolve(target));
+  const root = realpathOrResolve(projectDir);
+  return (
+    isInsideRoot(root, realpathOrResolve(target)) ||
+    isInsideRoot(root, realpathOrResolve(dirname(target)))
+  );
 }
 
 export function isBareCommandResolvedInsideProject(
@@ -164,6 +168,6 @@ export function isBareCommandResolvedInsideProject(
   projectDir: string,
   pathEnv = process.env['PATH'] ?? '',
 ): boolean {
-  const resolved = resolveBareCommandOnPath(command, projectDir, pathEnv);
+  const resolved = resolveCustomCommandOnPath(command, projectDir, pathEnv);
   return resolved !== null && isInsideProject(projectDir, resolved);
 }

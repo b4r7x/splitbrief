@@ -3,6 +3,7 @@ import { createPlannerBase, type PlannerBaseConfig } from './base.js';
 import { invokeCommandRunner } from '../runners/command-based.js';
 import { createCommandExistsAvailability, DEFAULT_AVAILABILITY } from '../availability.js';
 import type { Config } from '../../core/schemas/config.js';
+import type { CliExecutableReceipt } from '../../core/discovery/detection/executable.js';
 import { assertPlannerKind } from '../config-assertions.js';
 import type { RunnerCallContext } from '../calls/types.js';
 import type { RunnerCallResult } from '../calls/types.js';
@@ -35,7 +36,11 @@ function resolveCapabilities(
   };
 }
 
-export function createCommandPlanner(config: Config, kind: 'shell' | 'agent'): Planner {
+export function createCommandPlanner(
+  config: Config,
+  kind: 'shell' | 'agent',
+  executable: CliExecutableReceipt,
+): Planner {
   const runner = assertPlannerKind(config, kind);
   const label = kind === 'shell' ? 'Shell planner' : 'Agent planner';
   const notFoundMessage = `${label} command not found: ${runner.command}`;
@@ -43,6 +48,7 @@ export function createCommandPlanner(config: Config, kind: 'shell' | 'agent'): P
     invokeCommandRunner({
       source: {
         kind: 'config',
+        executable,
         runner,
         env: await createRunnerSandboxEnv(input.projectDir, runner, 'planner'),
         notFoundMessage,
@@ -64,7 +70,7 @@ export function createCommandPlanner(config: Config, kind: 'shell' | 'agent'): P
     model: runner.model,
     axes: seatAxisWords(runner),
     capabilities: resolveCapabilities(runner.capabilities),
-    ...createCommandExistsAvailability(runner.command),
+    ...createCommandExistsAvailability(executable.path),
   });
 }
 

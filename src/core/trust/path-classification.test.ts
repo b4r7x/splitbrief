@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -127,6 +128,73 @@ describe('interpreterOperands', () => {
 });
 
 describe('isBareCommandResolvedInsideProject', () => {
+  it.each([
+    { label: 'relative project entry', entry: 'tools', useProjectCwd: false, local: true },
+    {
+      label: 'relative entry with the project as cwd',
+      entry: 'tools',
+      useProjectCwd: true,
+      local: true,
+    },
+    { label: 'empty project entry', entry: '', useProjectCwd: false, local: true },
+    { label: 'absolute project entry', entry: 'absolute', useProjectCwd: false, local: true },
+    { label: 'relative external entry', entry: '../outside', useProjectCwd: false, local: false },
+    {
+      label: 'external symlink into the project',
+      entry: '../links',
+      useProjectCwd: false,
+      local: true,
+    },
+    {
+      label: 'project symlink to an external file',
+      entry: 'aliases',
+      useProjectCwd: false,
+      local: true,
+    },
+    {
+      label: 'competing external entry first',
+      entry: '../outside:tools',
+      useProjectCwd: false,
+      local: false,
+    },
+    {
+      label: 'competing project entry first',
+      entry: 'tools:../outside',
+      useProjectCwd: false,
+      local: true,
+    },
+    {
+      label: 'non-executable shadow before a project entry',
+      entry: '../shadow:absolute',
+      useProjectCwd: false,
+      local: false,
+    },
+  ])(
+    'classifies the first admission candidate for $label',
+    async ({ entry, useProjectCwd, local }) => {
+      await withTempDir('splitbrief-runner-path', async (root) => {
+        const projectDir = join(root, 'checkout');
+        for (const dir of ['checkout/tools', 'checkout/aliases', 'outside', 'links', 'shadow']) {
+          mkdirSync(join(root, dir), { recursive: true });
+        }
+        const command = 'splitbrief-path-candidate';
+        for (const dir of ['checkout', 'checkout/tools', 'outside']) {
+          writeFileSync(join(root, dir, command), '#!/bin/sh\n', { mode: 0o755 });
+        }
+        writeFileSync(join(root, 'shadow', command), '', { mode: 0o644 });
+        symlinkSync(join(projectDir, 'tools', command), join(root, 'links', command));
+        symlinkSync(join(root, 'outside', command), join(projectDir, 'aliases', command));
+        const path = entry.replace('absolute', join(projectDir, 'tools'));
+        const cwd = vi.spyOn(process, 'cwd').mockReturnValue(useProjectCwd ? projectDir : root);
+        try {
+          expect(isBareCommandResolvedInsideProject(command, projectDir, path)).toBe(local);
+        } finally {
+          cwd.mockRestore();
+        }
+      });
+    },
+  );
+
   it('classifies a bare command as repo-local when PATH resolves inside the project', () => {
     const projectDir = mkdtempSync(join(tmpdir(), 'splitbrief-project-path-'));
     try {

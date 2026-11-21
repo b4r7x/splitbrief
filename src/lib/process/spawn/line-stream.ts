@@ -18,6 +18,7 @@ type LineStreamCallback<T> =
 
 export async function spawnWithStdin(opts: {
   command: string;
+  executable?: string | undefined;
   args: readonly string[];
   cwd?: string | undefined;
   env?: NodeJS.ProcessEnv | undefined;
@@ -65,6 +66,7 @@ export async function spawnWithStdin(opts: {
 
   return spawnPipe({
     command: opts.command,
+    executable: opts.executable,
     args: [...opts.args],
     cwd: opts.cwd,
     env: opts.env,

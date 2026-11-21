@@ -11,8 +11,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { delimiter, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { hashHooksConfig } from './trust-digest.js';
 import { trustedProjectIdentity } from '../trust/receipt-store.js';
@@ -32,6 +32,7 @@ describe('trust', () => {
     projectDir = mkdtempSync(join(tmpdir(), 'splitbrief-trust-'));
   });
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmSync(projectDir, { recursive: true, force: true });
     trustHome.restore();
   });
@@ -225,6 +226,24 @@ describe('trust', () => {
 
       expect(isHooksConfigTrusted(projectDir, cfg)).toBe(false);
     });
+
+    itUnix(
+      'invalidates the receipt when the first executable after a non-executable PATH entry changes',
+      () => {
+        const command = 'splitbrief-hook-check';
+        const executable = join(projectDir, command);
+        writeFileSync(join(trustHome.home, command), 'not executable\n', { mode: 0o644 });
+        writeFileSync(executable, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+        vi.stubEnv('PATH', [trustHome.home, projectDir].join(delimiter));
+        const cfg = { pre_task: [{ command }] };
+        markHooksConfigTrusted(projectDir, cfg);
+        expect(isHooksConfigTrusted(projectDir, cfg)).toBe(true);
+
+        writeFileSync(executable, '#!/bin/sh\nexit 1\n');
+
+        expect(isHooksConfigTrusted(projectDir, cfg)).toBe(false);
+      },
+    );
 
     itUnix(
       'returns false after only the executable a symlinked-directory `..` path actually runs changes',

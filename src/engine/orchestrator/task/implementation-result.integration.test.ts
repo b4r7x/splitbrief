@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -698,7 +699,10 @@ describe('runTaskLoop — a seat that times out twice on one brief is a seat-dow
       validation: { endChecks: false, testCommand: 'noop' },
     });
 
-    const { state } = await runUntilHalt(config, createCommandImplementer(config, 'shell'));
+    const { state } = await runUntilHalt(
+      config,
+      createCommandImplementer(config, 'shell', executableReceipt('/bin/sleep')),
+    );
 
     expect(state.pendingRecovery).toMatchObject({
       reason: 'runner-timeout-repeated',
@@ -723,7 +727,10 @@ describe('runTaskLoop — a seat that times out twice on one brief is a seat-dow
       validation: { endChecks: false, testCommand: 'noop' },
     });
 
-    const { state, events } = await runUntilHalt(config, createCommandImplementer(config, 'shell'));
+    const { state, events } = await runUntilHalt(
+      config,
+      createCommandImplementer(config, 'shell', executableReceipt('/bin/sleep')),
+    );
 
     expect(state.pendingRecovery).toMatchObject({
       reason: 'runner-timeout-repeated',
@@ -843,7 +850,7 @@ describe('runTaskLoop — a shell BUILD seat whose tool refuses the prompt as to
     });
 
     const { state } = await Promise.race([
-      runUntilHalt(config, createCommandImplementer(config, 'shell')),
+      runUntilHalt(config, createCommandImplementer(config, 'shell', executableReceipt('/bin/sh'))),
       ranAgain,
     ]).finally(() => watcher.close());
 

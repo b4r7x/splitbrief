@@ -1,4 +1,5 @@
 import type { OutputFormat } from '../../core/schemas/enums.js';
+import type { CliExecutableReceipt } from '../../core/discovery/detection/executable.js';
 import type { RunnerCallContext, RunnerCallEvent, RunnerCallResult } from '../calls/types.js';
 import type { TextChunkMarks } from '../events/types.js';
 import { spawnAndCollect } from '../streaming/spawn-collect/collect.js';
@@ -6,14 +7,14 @@ import { createCustomRunnerRedactor, resolveCustomRunnerEnvironment } from './cu
 import {
   customRunnerAdmissionError,
   parseAdmittedCustomRunnerInvocation,
+  revalidateCustomRunnerExecutable,
   revalidateCustomRunnerInvocation,
   type AdmittedCustomRunnerInvocation,
 } from './custom/launchability.js';
 
 /**
- * Where the command comes from. An admitted custom command runs its revalidated absolute path
- * with only its declared environment; a config runner runs its command name on the given
- * (sandbox) environment.
+ * Both sources use the admitted executable. Configured custom commands use their
+ * declared environment, and inline commands use the runner sandbox environment.
  */
 export type CommandRunnerSource =
   | Readonly<{
@@ -27,6 +28,7 @@ export type CommandRunnerSource =
     }>
   | Readonly<{
       kind: 'config';
+      executable: CliExecutableReceipt;
       runner: Readonly<{
         command: string;
         args?: readonly string[] | undefined;
@@ -55,8 +57,10 @@ export type CommandRunnerOptions = Readonly<{
 async function launchOf(source: CommandRunnerSource) {
   if (source.kind === 'config') {
     const { runner } = source;
+    await revalidateCustomRunnerExecutable(source.executable);
     return {
       command: runner.command,
+      executable: source.executable.path,
       args: runner.args ?? [],
       env: source.env,
       format: runner.outputFormat,

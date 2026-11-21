@@ -24,6 +24,7 @@ import type { CollectCall, CollectResult } from './types.js';
 
 interface SpawnAndCollectOptions {
   command: string;
+  executable?: string | undefined;
   args: readonly string[];
   cwd?: string | undefined;
   env?: NodeJS.ProcessEnv | undefined;
@@ -60,6 +61,7 @@ export async function spawnAndCollect(opts: SpawnAndCollectOptions): Promise<Col
   try {
     await spawnWithStdin({
       command: opts.command,
+      executable: opts.executable,
       args: opts.args,
       cwd: opts.cwd,
       env: opts.env,

@@ -562,7 +562,7 @@ describe('prepared runner gates', () => {
         kind: 'shell',
         slot: { role: 'implementer', profile: 'shell' },
         preparationId,
-        command: { kind: 'validated-config' },
+        command: { kind: 'validated-config', executable: freshExecutable },
       },
       {
         kind: 'agent',
@@ -603,6 +603,45 @@ describe('prepared runner gates', () => {
         tool: 'codex',
       }),
     ).toThrow('does not match the prepared planner context');
+  });
+
+  it('keeps slot and definition admission distinct', () => {
+    const preparationId = 'distinct-command-gates';
+    const inlineCommand = { kind: 'validated-config', executable: freshExecutable } as const;
+    const plannerSlot = { role: 'planner' } as const;
+    const reviewerSlot = { role: 'reviewer' } as const;
+    const inline = {
+      kind: 'shell',
+      slot: plannerSlot,
+      preparationId,
+      command: inlineCommand,
+    } as const;
+    const configured = {
+      ...inline,
+      slot: reviewerSlot,
+      command: { kind: 'configured-custom', invocation: customInvocation },
+    } as const;
+    const gates = [inline, configured];
+    const expected = { kind: 'shell', slot: reviewerSlot, preparationId } as const;
+
+    expect(
+      runnerGateFor(gates, {
+        ...expected,
+        command: { kind: 'configured-custom', definitionId: 'review' },
+      }),
+    ).toBe(configured);
+    expect(() =>
+      runnerGateFor(gates, {
+        ...expected,
+        command: { kind: 'validated-config' },
+      }),
+    ).toThrow('does not match the prepared reviewer context');
+    expect(() =>
+      runnerGateFor(gates, {
+        ...expected,
+        command: { kind: 'configured-custom', definitionId: 'other' },
+      }),
+    ).toThrow('does not match the prepared reviewer context');
   });
 
   it('resolves the reviewer seat gate and refuses one prepared for another seat', () => {

@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -185,6 +186,7 @@ describe('requestTyped against the cli, api and agent seat kinds', () => {
           },
         }),
         'agent',
+        executableReceipt('/bin/bash'),
       );
 
       const result = await requestTyped({

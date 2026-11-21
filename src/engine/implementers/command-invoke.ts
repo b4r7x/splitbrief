@@ -1,4 +1,5 @@
 import type { Config } from '../../core/schemas/config.js';
+import type { CliExecutableReceipt } from '../../core/discovery/detection/executable.js';
 import type { Implementer, ImplementerFactoryOptions, InvokeOpts } from './types.js';
 import { createImplementerBase } from './pipeline/run.js';
 import { createCommandExistsAvailability } from '../availability.js';
@@ -13,6 +14,7 @@ import { invokeCommandRunner } from '../runners/command-based.js';
 export function createCommandImplementer(
   initialConfig: Config,
   kind: 'shell' | 'agent',
+  executable: CliExecutableReceipt,
   options?: ImplementerFactoryOptions,
 ): Implementer {
   const { command } = assertImplementerKind(initialConfig, kind);
@@ -31,6 +33,7 @@ export function createCommandImplementer(
       return invokeCommandRunner({
         source: {
           kind: 'config',
+          executable,
           runner,
           env:
             invokeOpts.sandboxEnv ??
@@ -48,7 +51,7 @@ export function createCommandImplementer(
     },
 
     ...(kind === 'agent' && { detectChanges: createChangeDetector(label) }),
-    ...createCommandExistsAvailability(command),
+    ...createCommandExistsAvailability(executable.path),
   });
 }
 

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { installClaudeShim } from '#testing/helpers/claude-cli-shim.js';
 import { invokeTestClaude } from '#testing/helpers/claude-planner-steer-test-invoke.js';
 import { prependPath } from '#testing/helpers/command-shim.js';
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { createCommandPlanner } from '../../planners/command-invoke.js';
@@ -28,6 +29,7 @@ import { haltVerdictlessReview } from '../review/loop/halts.js';
 import { handleTaskPlannerCallFailure } from '../task/planner-failure.js';
 
 const LIMIT_LINE = "Error: You've hit your usage limit. Your limit resets at 3pm.";
+const BASH_EXECUTABLE = executableReceipt('/bin/bash');
 
 let projectDir: string;
 
@@ -73,7 +75,8 @@ async function failedCall(
   stdout: readonly string[],
 ) {
   const config = seatConfig(kind, stdout);
-  const err = await failedTypedCall(createCommandPlanner(config, kind), seat, projectDir);
+  const planner = createCommandPlanner(config, kind, BASH_EXECUTABLE);
+  const err = await failedTypedCall(planner, seat, projectDir);
   return { err, runner: config.planner };
 }
 
@@ -201,7 +204,7 @@ describe.each(['shell', 'agent'] as const)('late refusals from a %s seat', (kind
         route === 'REVIEW'
           ? { ...late, planner: makeConfig().planner, reviewer: late.planner }
           : late;
-      const seat = createCommandPlanner(late, kind);
+      const seat = createCommandPlanner(late, kind, executableReceipt());
       const wctx = makeTaskWorkflowContext({
         ...ref,
         config,
@@ -294,7 +297,8 @@ it.each([0, 1])(
       'shell',
       `usage limit reached\n${'\n'.repeat(blankLines)}resets at 3pm\n`,
     );
-    const err = await failedTypedCall(createCommandPlanner(config, 'shell'), 'planner', projectDir);
+    const planner = createCommandPlanner(config, 'shell', executableReceipt());
+    const err = await failedTypedCall(planner, 'planner', projectDir);
     const diagnosis = diagnosePlannerCallFailure({
       err,
       label: 'Planning failed',

@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { nodeCliScript } from '#testing/helpers/prompt-cli-script.js';
 import { describe, expect, it } from 'vitest';
 import { invokeCommandRunner } from './command-based.js';
@@ -19,6 +20,7 @@ function invokeReviewer(maxToolCalls: number) {
   return invokeCommandRunner({
     source: {
       kind: 'config',
+      executable: executableReceipt(),
       runner: {
         command: process.execPath,
         args: ['-e', nodeCliScript(program)],

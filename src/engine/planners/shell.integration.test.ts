@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { readCliPrompt } from '#testing/helpers/prompt-cli-script.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createCommandPlanner } from './command-invoke.js';
@@ -23,7 +24,9 @@ afterEach(() => {
 describe('createCommandPlanner with a shell runner', () => {
   it('throws for wrong config kind', () => {
     const config = makeConfig({ planner: { kind: 'agent', command: 'echo' } });
-    expect(() => createCommandPlanner(config, 'shell')).toThrow('Expected shell planner config');
+    expect(() => createCommandPlanner(config, 'shell', executableReceipt('/bin/bash'))).toThrow(
+      'Expected shell planner config',
+    );
   });
 
   it('serves a typed planner answer from stdout', async () => {
@@ -37,7 +40,7 @@ describe('createCommandPlanner with a shell runner', () => {
         ],
       },
     });
-    const planner = createCommandPlanner(config, 'shell');
+    const planner = createCommandPlanner(config, 'shell', executableReceipt('/bin/bash'));
 
     const result = await requestTyped({
       prompt: 'q',
@@ -59,7 +62,7 @@ describe('createCommandPlanner with a shell runner', () => {
         idleWarnMs: 30,
       },
     });
-    const planner = createCommandPlanner(config, 'shell');
+    const planner = createCommandPlanner(config, 'shell', executableReceipt('/bin/bash'));
     const events: RunnerCallEvent[] = [];
 
     await planner.review('Review the staged plan.\n'.repeat(65_536), projectDir, {
@@ -79,7 +82,7 @@ describe('createCommandPlanner with a shell runner', () => {
         timeout: 150,
       },
     });
-    const planner = createCommandPlanner(config, 'shell');
+    const planner = createCommandPlanner(config, 'shell', executableReceipt('/bin/bash'));
 
     await expect(planner.review('prompt', projectDir, { onOutput: vi.fn() })).rejects.toSatisfy(
       processError.isTimeout,

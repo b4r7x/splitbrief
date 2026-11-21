@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readCliPrompt } from '#testing/helpers/prompt-cli-script.js';
 import {
@@ -834,6 +835,7 @@ function shellPlanner(inFlight: () => void): Planner {
       planner: { kind: 'shell', command: 'bash', args: ['-c', `${readCliPrompt()}\nsleep 30`] },
     }),
     'shell',
+    executableReceipt('/bin/bash'),
   );
   return {
     ...shell,

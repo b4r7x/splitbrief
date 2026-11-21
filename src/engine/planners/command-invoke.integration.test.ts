@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -44,6 +45,7 @@ describe('createCommandPlanner', () => {
           },
         }),
         'shell',
+        executableReceipt(),
       );
       await planner.review('review the run', projectDir, { onOutput: vi.fn() });
 

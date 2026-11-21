@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   chmodSync,
   mkdirSync,
@@ -116,6 +116,42 @@ describe('checkRunnerTrust', () => {
       rmSync(projectDir, { recursive: true, force: true });
     }
   });
+
+  it.each(['absolute symlink with a space', 'symlink in an aliased PATH directory'])(
+    'requires repo-local trust for an inline runner through a %s',
+    (spelling) => {
+      const root = mkdtempSync(join(tmpdir(), 'splitbrief-runner-trust-'));
+      const projectDir = join(root, 'project');
+      mkdirSync(projectDir);
+      try {
+        let command: string;
+        if (spelling === 'absolute symlink with a space') {
+          const executable = join(projectDir, 'runner');
+          writeFileSync(executable, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+          command = join(root, 'runner alias');
+          symlinkSync(executable, command);
+        } else {
+          const executable = join(root, 'runner');
+          writeFileSync(executable, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+          const alias = join(root, 'linked-tools');
+          command = 'runner';
+          symlinkSync(executable, join(projectDir, command));
+          symlinkSync(projectDir, alias, 'dir');
+          vi.stubEnv('PATH', alias);
+        }
+
+        expect(
+          checkRunnerTrust(makeConfig(shellConfig(command)), projectDir).violations,
+        ).toContainEqual({
+          label: 'implementer',
+          command,
+        });
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('flags relative-path commands as untrusted', () => {
     const config = makeConfig(shellConfig('./scripts/my-runner'));

@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import type { ImplementerBaseConfig } from '../pipeline/run.js';
@@ -131,6 +132,7 @@ describe('selectBuildOutputContract', () => {
           },
         }),
         'shell',
+        executableReceipt(),
       ),
     );
     expect(selectBuildOutputContract(shell)).toBe('legacy-code-v1');
@@ -141,6 +143,7 @@ describe('selectBuildOutputContract', () => {
       createCommandImplementer(
         makeConfig({ implementer: { model: 'test', kind: 'agent', command: 'my-agent' } }),
         'agent',
+        executableReceipt(),
       ),
     );
     expect(selectBuildOutputContract(agent)).toBe('direct');

@@ -12,6 +12,7 @@ const SESSION_ID = '2026-10-13-resumed-calls';
 const PROCESS_SCRIPT = `
 import { join } from 'node:path';
 import { appendEngineEvent } from './src/core/sessions/log/writer.ts';
+import { executableReceipt } from './testing/helpers/custom-command-based.ts';
 import { makeConfig } from './testing/helpers/factories/config.ts';
 import { makeTask } from './testing/helpers/factories/task.ts';
 import { projectRunnerCallEvent } from './src/engine/calls/event-projection.ts';
@@ -40,7 +41,7 @@ await invoke({ callContext: createImplementerCallContext({
   config: makeConfig(), taskId: makeTask().id, attempt: 1,
 }) });
 await invokeCommandRunner({
-  source: { kind: 'config', runner: { command }, env: process.env, notFoundMessage: 'not found' },
+  source: { kind: 'config', executable: executableReceipt(command), runner: { command }, env: process.env, notFoundMessage: 'not found' },
   prompt: 'brief', cwd: projectDir, callContext: createPlannerCallContext({}, 'planner'), onCallEvent,
 });
 await summarize({ invokeOneShot: invoke }, [{ role: 'user', text: 'Summarize the run.' }]);

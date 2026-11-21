@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -69,7 +70,7 @@ it.each(rows)('records the BUILD failure after $name before reading stdin', asyn
       bus,
       config,
       planner,
-      implementer: createCommandImplementer(config, row.kind, {
+      implementer: createCommandImplementer(config, row.kind, executableReceipt('/bin/sh'), {
         publisher: createImplementerPublisher(bus),
       }),
     }),

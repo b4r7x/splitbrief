@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -94,6 +95,7 @@ async function invokeSeat(
   const call = await invokeCommandRunner({
     source: {
       kind: 'config',
+      executable: executableReceipt(),
       runner: {
         command: process.execPath,
         args: [

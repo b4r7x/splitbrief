@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -417,7 +418,11 @@ describe('shell BUILD — the legacy code grammar is untouched', () => {
     });
     const task = makeTask({ id: 'T011', suggestedFiles: ['src/legacy.ts'], action: 'create' });
 
-    const result = await createCommandImplementer(config, 'shell').implement(call(task, config));
+    const result = await createCommandImplementer(
+      config,
+      'shell',
+      executableReceipt('/bin/sh'),
+    ).implement(call(task, config));
 
     expect(result.success).toBe(true);
     expect(result.applyResult).toBeUndefined();

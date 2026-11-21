@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -494,7 +495,13 @@ it.each([
     args: ['-c', 'printf "%s" "$1" >&2; exit 0', 'plan', stderr],
   };
   const err = await invokeCommandRunner({
-    source: { kind: 'config', runner, env: process.env, notFoundMessage: 'Missing shell' },
+    source: {
+      kind: 'config',
+      executable: executableReceipt(runner.command),
+      runner,
+      env: process.env,
+      notFoundMessage: 'Missing shell',
+    },
     cwd: ref.projectDir,
     prompt: 'p'.repeat(1024 * 1024),
     callContext: { role: 'planner', callId: 'plan', backendKind: 'shell' },
@@ -543,7 +550,7 @@ it.each([
   const result = await review(
     ref,
     doneState(makeTask({ id: 'T001' })),
-    createCommandPlanner(config, 'shell'),
+    createCommandPlanner(config, 'shell', executableReceipt('/bin/sh')),
     bus,
     config,
   );

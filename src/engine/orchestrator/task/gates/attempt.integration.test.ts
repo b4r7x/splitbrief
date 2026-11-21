@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { entryStoreDir } from '../../isolation/entry-snapshot.js';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -126,7 +127,10 @@ const TRANSPORTS: Transport[] = [
           ],
         },
       });
-      return { config, implementer: createCommandImplementer(config, 'agent') };
+      return {
+        config,
+        implementer: createCommandImplementer(config, 'agent', executableReceipt('/bin/bash')),
+      };
     },
   },
   {
@@ -171,7 +175,10 @@ const TRANSPORTS: Transport[] = [
           outputFormat: 'text',
         },
       });
-      return { config, implementer: createCommandImplementer(config, 'shell') };
+      return {
+        config,
+        implementer: createCommandImplementer(config, 'shell', executableReceipt('/bin/sh')),
+      };
     },
   },
 ];

@@ -14,7 +14,11 @@ import { prepareCustomRunnerAdmission } from './custom/admission.js';
 import { customRunnerSecurityPosture } from './custom/posture.js';
 import { makeConfig, defaultContext } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
-import { makeRunnerGate, testCliSeats } from '#testing/helpers/runner-gate.js';
+import {
+  makeRunnerGate,
+  testCliSeats,
+  writeRunnerWithMissingInterpreter,
+} from '#testing/helpers/runner-gate.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import {
   configuredPlanner,
@@ -230,25 +234,26 @@ describe('a shell or agent seat built from config', () => {
   );
 
   it.each([
-    ['planner', 'shell', 'Shell planner command not found: splitbrief-c2-missing-command'],
-    ['planner', 'agent', 'Agent planner command not found: splitbrief-c2-missing-command'],
-    ['reviewer', 'shell', 'Shell planner command not found: splitbrief-c2-missing-command'],
-    ['reviewer', 'agent', 'Agent planner command not found: splitbrief-c2-missing-command'],
-    ['implementer', 'shell', 'Shell implementer command not found: splitbrief-c2-missing-command'],
-    ['implementer', 'agent', 'Agent implementer command not found: splitbrief-c2-missing-command'],
+    ['planner', 'shell', 'Shell planner command not found'],
+    ['planner', 'agent', 'Agent planner command not found'],
+    ['reviewer', 'shell', 'Shell planner command not found'],
+    ['reviewer', 'agent', 'Agent planner command not found'],
+    ['implementer', 'shell', 'Shell implementer command not found'],
+    ['implementer', 'agent', 'Agent implementer command not found'],
   ] as const)('names the missing %s %s command', async (seat, kind, message) => {
     const projectDir = createTempDir(`prompt-missing-${seat}-${kind}`);
     try {
+      const command = writeRunnerWithMissingInterpreter(projectDir, 'runner');
       const config = configFor(seat, {
         kind,
-        command: 'splitbrief-c2-missing-command',
+        command,
         outputFormat: 'text',
       });
 
       const outcome = await settle(callSeat(seat, config, projectDir, 'small prompt'));
 
       expect(outcome).toBeInstanceOf(Error);
-      expect((outcome as Error).message).toBe(message);
+      expect((outcome as Error).message).toBe(`${message}: ${command}`);
     } finally {
       cleanupTempDir(projectDir);
     }

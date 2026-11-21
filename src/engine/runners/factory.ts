@@ -10,10 +10,12 @@ import {
   assertCliImplementerTool,
   gateExpectation,
   implementerConfigForAuthority,
+  inlineCommandExecutable,
   requireFactoryAuthority,
   resolveConfiguredCustomGate,
   type RunnerFactoryAuthority,
 } from './factory-gates.js';
+import type { RunnerGate } from './prepare-execution/prepared.js';
 import { requireReviewSeat } from '../../core/config/accessors/reviewer-runner.js';
 import { readActiveRunner } from '../../core/config/accessors/active-runner.js';
 
@@ -42,6 +44,7 @@ const loadCommandImplementer = lazy(() => import('../implementers/command-invoke
 async function loadPlanner(
   config: Config,
   seat: 'planner' | 'reviewer',
+  gate: RunnerGate,
   initialSessionId?: string | null,
   options?: PlannerFactoryOptions,
 ): Promise<Planner> {
@@ -73,7 +76,7 @@ async function loadPlanner(
     case 'shell':
     case 'agent': {
       const mod = await loadCommandPlanner();
-      return mod.createCommandPlanner(config, kind);
+      return mod.createCommandPlanner(config, kind, inlineCommandExecutable(gate));
     }
     default:
       return assertNever(kind);
@@ -104,7 +107,7 @@ export async function createPlanner(
     );
   } else {
     const admission = admitPlannerBackend({ config, authority, seat: 'planner' });
-    planner = await loadPlanner(config, 'planner', options.initialSessionId, {
+    planner = await loadPlanner(config, 'planner', admission.gate, options.initialSessionId, {
       ...options,
       ...(admission.cliSeat !== undefined && { cliSeat: admission.cliSeat }),
     });
@@ -145,7 +148,7 @@ export async function createReviewer(
     // the planner backends as a config whose planner slot holds the reviewer.
     const reviewerConfig: Config = { ...config, planner: runner };
     const admission = admitPlannerBackend({ config: reviewerConfig, authority, seat: 'reviewer' });
-    reviewer = await loadPlanner(reviewerConfig, 'reviewer', null, {
+    reviewer = await loadPlanner(reviewerConfig, 'reviewer', admission.gate, null, {
       ...options,
       ...(admission.cliSeat !== undefined && { cliSeat: admission.cliSeat }),
     });
@@ -205,7 +208,12 @@ export async function createImplementer(
     case 'shell':
     case 'agent': {
       const mod = await loadCommandImplementer();
-      return mod.createCommandImplementer(effectiveConfig, kind, adapterOptions);
+      return mod.createCommandImplementer(
+        effectiveConfig,
+        kind,
+        inlineCommandExecutable(gate),
+        adapterOptions,
+      );
     }
     default:
       return assertNever(kind);

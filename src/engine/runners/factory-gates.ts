@@ -1,4 +1,5 @@
 import type { Config } from '../../core/schemas/config.js';
+import type { CliExecutableReceipt } from '../../core/discovery/detection/executable.js';
 import {
   IMPLEMENTER_CLI_TOOL_IDS,
   PLANNER_CLI_TOOL_IDS,
@@ -114,6 +115,16 @@ export function gateExpectation(
   }
 }
 
+export function inlineCommandExecutable(gate: RunnerGate): CliExecutableReceipt {
+  if (
+    (gate.kind === 'shell' || gate.kind === 'agent') &&
+    gate.command.kind === 'validated-config'
+  ) {
+    return gate.command.executable;
+  }
+  throw error('runner-gate-mismatch', 'Inline runner gate is invalid.');
+}
+
 function configuredCommandGate(
   authority: RunnerFactoryAuthority,
   kind: 'shell' | 'agent',
@@ -188,7 +199,7 @@ export function admitPlannerBackend(
     authority: RunnerFactoryAuthority;
     seat: PlannerTierRole;
   }>,
-): Readonly<{ cliSeat?: CliSeat | undefined }> {
+): Readonly<{ gate: RunnerGate; cliSeat?: CliSeat | undefined }> {
   const runner = input.config.planner;
   if (runner.kind === 'cli') {
     assertCliPlannerTool(runner.tool, input.seat);
@@ -210,6 +221,6 @@ export function admitPlannerBackend(
     }),
   );
   return gate.kind === 'cli'
-    ? { cliSeat: input.authority.cliSeats.seat(input.authority.slot) }
-    : {};
+    ? { gate, cliSeat: input.authority.cliSeats.seat(input.authority.slot) }
+    : { gate };
 }

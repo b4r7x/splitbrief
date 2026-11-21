@@ -264,6 +264,18 @@ export async function admitCustomRunner(
   return { kind: 'denied', status: launchability.kind };
 }
 
+export async function revalidateCustomRunnerExecutable(
+  executable: CliExecutableReceipt,
+): Promise<void> {
+  const identity = await revalidateCliExecutableIdentity(executable);
+  if (identity === 'missing') {
+    throw customRunnerAdmissionError.executableMissing();
+  }
+  if (identity !== 'match') {
+    throw customRunnerAdmissionError.executableDrifted();
+  }
+}
+
 /**
  * Rechecks an admitted invocation in the authorization context immediately
  * before a child starts. A stage cwd is intentionally not part of this
@@ -285,13 +297,7 @@ export async function revalidateCustomRunnerInvocation(
     throw customRunnerAdmissionError.scopeMismatch();
   }
 
-  const identity = await revalidateCliExecutableIdentity(invocation.executable);
-  if (identity === 'missing') {
-    throw customRunnerAdmissionError.executableMissing();
-  }
-  if (identity !== 'match') {
-    throw customRunnerAdmissionError.executableDrifted();
-  }
+  await revalidateCustomRunnerExecutable(invocation.executable);
 
   const resolution = await resolveCustomExecutable({
     command: invocation.runner.command.executable,

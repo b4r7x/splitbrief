@@ -6,10 +6,14 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
+  rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join, relative } from 'node:path';
+import * as fsPromises from 'node:fs/promises';
 import { ConfigSchema, type Config } from '../../core/schemas/config.js';
 import { matches } from '../../utils/error.js';
 import type { RunnerCallEvent } from '../calls/types.js';
@@ -34,8 +38,16 @@ import type { CustomRunnerRuntimePort } from './types.js';
 import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import type { RunnerGate, RunnerSlot } from './prepare-execution/prepared.js';
 import { resolveConfiguredCustomRunner } from './custom/configured.js';
-import { customRunnerSecurityPosture } from './custom/posture.js';
-import type { AdmittedCustomRunnerInvocation } from './custom/launchability.js';
+import { customRunnerSecurityPosture, inlineRunnerSecurityPosture } from './custom/posture.js';
+import {
+  customRunnerAdmissionError,
+  type AdmittedCustomRunnerInvocation,
+} from './custom/launchability.js';
+import { prepareCustomRunnerAdmission } from './custom/admission.js';
+import { inlineRunnerCommand } from '../../core/config/custom-commands/schema.js';
+import { createRunIsolation } from '../orchestrator/isolation/create.js';
+import { runnerRoleForSlot } from '../../core/config/accessors/runner-config.js';
+import * as commandDispatch from '../streaming/spawn-collect/collect.js';
 import type { PlannerFactoryOptions } from '../planners/types.js';
 import type { Implementer, ImplementerFactoryOptions } from '../implementers/types.js';
 import { resolveCliExecutableAliases } from './cli-executable/resolve.js';
@@ -47,6 +59,10 @@ import { CliExecutableReceiptSchema } from '../../core/discovery/detection/execu
 import { installClaudeSteeringShim } from '#testing/helpers/claude-steering-shim.js';
 import { createSteeringPort, deliverToRunningCall, type SteerOutcome } from '../calls/steering.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
+
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs/promises')>()),
+}));
 
 function withPlanner(planner: Config['planner']): Config {
   return { ...makeConfig(), planner };
@@ -1346,5 +1362,316 @@ describe('a CLI tool that updates itself during a run', () => {
       expect(port.calls).toEqual(['claude-code']);
       expect(ranCount('a-updated')).toBe(1);
     });
+  });
+});
+
+describe('inline executable admission through the factories', () => {
+  const dirs: string[] = [];
+  const target = 'src/admitted.ts';
+  const source = 'export const admitted = true;\n';
+  const commandName = 'splitbrief-inline-fixture';
+  const kinds = ['shell', 'agent'] as const;
+  const seats = ['PLAN', 'consult', 'REVIEW', 'BUILD'] as const;
+  const slots = {
+    PLAN: { role: 'planner' },
+    consult: { role: 'planner' },
+    REVIEW: { role: 'reviewer' },
+    BUILD: { role: 'implementer', profile: 'admitted' },
+  } as const satisfies Record<(typeof seats)[number], RunnerSlot>;
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    for (const dir of dirs.splice(0)) cleanupTempDir(dir);
+  });
+
+  type Spelling = 'bare-alias' | 'relative-symlink' | 'absolute-symlink' | 'direct';
+
+  function fixture(kind: (typeof kinds)[number], absolute = false, spelling?: Spelling) {
+    const projectDir = realpathSync(createTempDir('inline-factory'));
+    dirs.push(projectDir);
+    const scratch = createTempDir('inline-factory-observation');
+    dirs.push(scratch);
+    const observation = join(scratch, 'observation.json');
+    const alias = join(projectDir, 'tools', commandName);
+    const executable = spelling === undefined ? alias : realpathSync(process.execPath);
+    const command =
+      spelling === 'direct'
+        ? relative(projectDir, executable)
+        : spelling === 'relative-symlink'
+          ? `./tools/${commandName}`
+          : absolute || spelling === 'absolute-symlink'
+            ? alias
+            : commandName;
+    const script = spelling === undefined ? executable : join(scratch, 'fixture.cjs');
+    const stdout = kind === 'shell' ? '```ts\n' + source + '```\n' : 'ran admitted fixture';
+    createTestGitRepo(projectDir, { 'src/.keep': '' });
+    mkdirSync(join(projectDir, 'tools'));
+    writeFileSync(
+      script,
+      [
+        '#!/usr/bin/env node',
+        "const fs = require('node:fs');",
+        "let prompt = '';",
+        "process.stdin.setEncoding('utf8');",
+        "process.stdin.on('data', (chunk) => { prompt += chunk; });",
+        "process.stdin.on('end', () => {",
+        `fs.writeFileSync(${JSON.stringify(observation)}, JSON.stringify({`,
+        '  executable: process.argv[1], argv: process.argv.slice(2), cwd: process.cwd(),',
+        '  argv0: process.argv0,',
+        '  prompt, home: process.env.HOME, path: process.env.PATH, private: process.env.INLINE_PRIVATE,',
+        '}));',
+        ...(spelling === undefined
+          ? []
+          : [
+              `if (process.argv0 !== ${JSON.stringify(command)}) {`,
+              '  process.stderr.write("Wrong invocation name: " + process.argv0);',
+              '  process.exitCode = 42;',
+              '  return;',
+              '}',
+            ]),
+        ...(kind === 'agent'
+          ? [`fs.writeFileSync(${JSON.stringify(target)}, ${JSON.stringify(source)});`]
+          : []),
+        `process.stdout.write(${JSON.stringify(stdout)});`,
+        '});',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    if (spelling !== undefined && spelling !== 'direct') symlinkSync(executable, alias);
+    vi.stubEnv('PATH', ['tools', process.env.PATH].join(delimiter));
+    vi.stubEnv('INLINE_PRIVATE', 'outside-inline-environment');
+
+    const runner = {
+      kind,
+      command,
+      args: [...(spelling === undefined ? [] : [script]), 'one argument', 'two'],
+      outputFormat: 'text' as const,
+      model: 'inline',
+    };
+    const config = ConfigSchema.parse(
+      makeConfig({
+        planner: runner,
+        reviewer: runner,
+        implementerProfiles: {
+          default: 'other',
+          profiles: { other: { ...runner, command: '/bin/cat' }, admitted: runner },
+        },
+      }),
+    );
+    return { projectDir, scratch, executable, observation, runner, config };
+  }
+
+  async function authority<Seat extends (typeof seats)[number]>(
+    setup: ReturnType<typeof fixture>,
+    seat: Seat,
+  ) {
+    const { config, projectDir, runner } = setup;
+    const slot = slots[seat];
+    const role = runnerRoleForSlot(slot);
+    const preparationId = 'inline-factory';
+    const command = inlineRunnerCommand({ runner, role });
+    const admission = await prepareCustomRunnerAdmission({
+      projectDir,
+      runner: { source: 'inline', command },
+      posture: inlineRunnerSecurityPosture(role, command.contract),
+      phase: role === 'implementer' ? 'implementing' : 'planning',
+      interaction: 'headless',
+      allowRepoRunners: true,
+      authorizationPathEnv: process.env.PATH ?? '',
+      stateDir: setup.scratch,
+    });
+    if (admission.kind !== 'admitted') throw new Error(JSON.stringify(admission));
+    expect(admission.invocation.executable.path).toBe(setup.executable);
+    const gateCommand = {
+      kind: 'validated-config',
+      executable: admission.invocation.executable,
+    } as const;
+    const gates: RunnerGate[] = [{ kind: runner.kind, slot, preparationId, command: gateCommand }];
+    return { preparedConfig: config, preparationId, gates, slot, cliSeats: testCliSeats(gates) };
+  }
+
+  async function build(setup: ReturnType<typeof fixture>, projectDir: string) {
+    const { config, runner } = setup;
+    const implementer = await createPreparedImplementer(config, await authority(setup, 'BUILD'));
+    return implementer.implement({
+      task: makeTask({ description: 'Write the admitted fixture', suggestedFiles: [target] }),
+      projectDir,
+      config: { ...config, implementer: runner },
+      context: { ...defaultContext, dir: projectDir },
+      onOutput: () => {},
+    });
+  }
+
+  function observe(setup: ReturnType<typeof fixture>) {
+    return JSON.parse(readFileSync(setup.observation, 'utf8'));
+  }
+
+  async function exerciseSeat(setup: ReturnType<typeof fixture>, seat: (typeof seats)[number]) {
+    const { kind } = setup.runner;
+    const { config, projectDir } = setup;
+    if (seat === 'BUILD') {
+      const result = await build(setup, projectDir);
+      expect(result, result.error).toMatchObject({ success: true });
+      expect(readFileSync(join(projectDir, target), 'utf8')).toBe(
+        kind === 'shell' ? source.trimEnd() : source,
+      );
+    } else {
+      const options = await authority(setup, seat);
+      const callbacks = { onOutput: () => {} };
+      const planner =
+        seat === 'REVIEW'
+          ? await createPreparedReviewer(config, options)
+          : await createPreparedPlanner(config, options);
+      if (seat === 'consult') {
+        const result = await planner.review('consult the fixture', projectDir, callbacks);
+        expect(result.text).toContain(kind === 'shell' ? source.trim() : 'ran admitted fixture');
+      } else {
+        const result = await planner
+          .typedCall({
+            projectDir,
+            callbacks,
+            seat: seat === 'PLAN' ? 'planner' : 'reviewer',
+          })
+          .invoke({
+            prompt: 'call the admitted fixture',
+            schema: { json: { type: 'object' }, name: 'fixture' },
+          });
+        expect(result, result.error?.message).toMatchObject({
+          status: 'completed',
+          text: expect.stringContaining(kind === 'shell' ? source.trim() : 'ran admitted fixture'),
+        });
+      }
+    }
+  }
+
+  it.each(kinds.flatMap((kind) => seats.map((seat) => ({ kind, seat }))))(
+    'dispatches the admitted absolute path for $kind $seat',
+    async ({ kind, seat }) => {
+      const setup = fixture(kind);
+      await exerciseSeat(setup, seat);
+      const { projectDir } = setup;
+      const observed = observe(setup);
+      expect(observed).toMatchObject({ executable: setup.executable, cwd: projectDir });
+      expect(observed.path.split(delimiter)).not.toContain('tools');
+    },
+  );
+
+  const spellings = ['bare-alias', 'relative-symlink', 'absolute-symlink', 'direct'] as const;
+  it.each(
+    kinds.flatMap((kind) =>
+      seats.map((seat, index) => ({
+        kind,
+        seat,
+        spelling:
+          spellings[(index + (kind === 'agent' ? 1 : 0)) % spellings.length] ?? spellings[0],
+      })),
+    ),
+  )(
+    'uses native argv[0] and trailing arguments for $kind $seat ($spelling)',
+    async ({ kind, seat, spelling }) => {
+      const setup = fixture(kind, false, spelling);
+      await exerciseSeat(setup, seat);
+      expect(observe(setup)).toMatchObject({
+        argv0: setup.runner.command,
+        argv: ['one argument', 'two'],
+      });
+    },
+  );
+
+  it('checks availability at the admitted path', async () => {
+    const setup = fixture('shell');
+    const { config } = setup;
+    const planner = await createPreparedPlanner(config, await authority(setup, 'PLAN'));
+    const reviewer = await createPreparedReviewer(config, await authority(setup, 'REVIEW'));
+    const implementer = await createPreparedImplementer(config, await authority(setup, 'BUILD'));
+    if (!('isAvailable' in reviewer) || typeof reviewer.isAvailable !== 'function') {
+      throw new Error('Expected an availability probe on the inline reviewer');
+    }
+    await expect(
+      Promise.all([planner.isAvailable(), reviewer.isAvailable(), implementer.isAvailable()]),
+    ).resolves.toEqual([true, true, true]);
+    expect(existsSync(setup.observation)).toBe(false);
+  });
+
+  it.each(
+    (['checkout', 'worktree', 'staged-copy'] as const).flatMap((isolation) =>
+      kinds.map((kind) => ({ isolation, kind })),
+    ),
+  )(
+    'preserves inline argv, stdin, environment and cwd in $isolation',
+    async ({ isolation, kind }) => {
+      const setup = fixture(kind, true);
+      vi.stubEnv('XDG_STATE_HOME', setup.scratch);
+      const handle = createRunIsolation({
+        projectDir: setup.projectDir,
+        sessionId: 'inline-isolation',
+        strategy: isolation === 'checkout' ? 'none' : isolation,
+        onFallback: (reason) => {
+          throw new Error(reason);
+        },
+      });
+      try {
+        const workspace = await handle.open({ config: setup.config });
+        expect(workspace.kind).toBe(isolation);
+        const result = await build(setup, workspace.projectDir);
+        expect(result, result.error).toMatchObject({ success: true });
+        const observed = observe(setup);
+        expect(observed).toMatchObject({
+          argv: ['one argument', 'two'],
+          cwd: realpathSync(workspace.projectDir),
+          prompt: expect.stringContaining('Write the admitted fixture'),
+          home: expect.any(String),
+          path: expect.any(String),
+        });
+        expect(observed.home).not.toBe(process.env.HOME);
+        expect(observed.private).toBeUndefined();
+        expect(observed.path.split(delimiter).every(isAbsolute)).toBe(true);
+        expect(readFileSync(join(workspace.projectDir, target), 'utf8')).toBe(
+          kind === 'shell' ? source.trimEnd() : source,
+        );
+        if (isolation !== 'checkout')
+          expect(existsSync(join(setup.projectDir, target))).toBe(false);
+      } finally {
+        await handle.dispose();
+      }
+    },
+  );
+
+  it.each([
+    { condition: 'missing' },
+    { condition: 'changed' },
+    { condition: 'replaced' },
+    { condition: 'unreadable-at-recheck' },
+  ])('declines dispatch when the admitted executable is $condition', async ({ condition }) => {
+    const setup = fixture('shell', true);
+    const planner = await createPreparedPlanner(setup.config, await authority(setup, 'PLAN'));
+    if (condition === 'missing') {
+      rmSync(setup.executable);
+    } else if (condition === 'changed') {
+      writeFileSync(setup.executable, readFileSync(setup.executable, 'utf8') + '\n// changed\n');
+    } else if (condition === 'replaced') {
+      const replacement = join(setup.scratch, 'replacement');
+      writeFileSync(replacement, readFileSync(setup.executable), { mode: 0o755 });
+      renameSync(replacement, setup.executable);
+    } else {
+      const open = fsPromises.open;
+      vi.spyOn(fsPromises, 'open').mockImplementation(async (path, ...args) => {
+        if (path === setup.executable) {
+          throw Object.assign(new Error('Permission denied'), { code: 'EACCES' });
+        }
+        return open(path, ...args);
+      });
+    }
+    const dispatch = vi.spyOn(commandDispatch, 'spawnAndCollect');
+    const failure =
+      condition === 'missing'
+        ? customRunnerAdmissionError.executableMissing()
+        : customRunnerAdmissionError.executableDrifted();
+
+    await expect(
+      planner.review('must not start', setup.projectDir, { onOutput: () => {} }),
+    ).rejects.toMatchObject({ kind: failure.kind, message: failure.message });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(existsSync(setup.observation)).toBe(false);
   });
 });

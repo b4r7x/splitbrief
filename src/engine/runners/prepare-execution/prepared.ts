@@ -26,7 +26,7 @@ export type RunnerSlot = RunnerConfigSlot;
 export type PreparedConfig = Config & DeepReadonly<Config>;
 
 export type CommandGate =
-  | Readonly<{ kind: 'validated-config' }>
+  | Readonly<{ kind: 'validated-config'; executable: CliExecutableReceipt }>
   | Readonly<{ kind: 'configured-custom'; invocation: AdmittedCustomRunnerInvocation }>;
 
 type RunnerGateBase = Readonly<{

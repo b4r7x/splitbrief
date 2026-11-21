@@ -122,8 +122,6 @@ export async function evaluateCommand(
     interaction: context.policy.interaction,
     allowRepoRunners: context.policy.allowRepoRunners,
     signal: context.signal,
-    // An inline runner is spawned by name against this process's PATH, so
-    // admission must identify the executable the same lookup would reach.
     ...(runner.source === 'inline' && {
       authorizationPathEnv: process.env.PATH ?? '',
       authorizationPathExt: process.env.PATHEXT ?? '',
@@ -154,7 +152,7 @@ export async function evaluateCommand(
       command:
         runner.source === 'configured'
           ? { kind: 'configured-custom', invocation: admission.invocation }
-          : { kind: 'validated-config' },
+          : { kind: 'validated-config', executable: admission.invocation.executable },
     },
     trustPersisted: admission.trustPersisted,
   };

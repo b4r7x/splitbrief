@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -132,7 +133,7 @@ describe('run with no reviewer configured', () => {
           kind: 'agent',
           slot: { role: 'implementer', profile: 'default' },
           preparationId,
-          command: { kind: 'validated-config' },
+          command: { kind: 'validated-config', executable: executableReceipt() },
         },
       ],
     });

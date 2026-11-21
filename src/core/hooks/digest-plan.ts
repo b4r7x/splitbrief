@@ -12,7 +12,7 @@ import {
   interpreterOperands,
   isProjectFile,
   nodeEntryPointOperands,
-  isBareCommandResolvedInsideProject,
+  isInsideProject,
 } from '../trust/path-classification.js';
 import { resolveBareCommandOnPath } from '../../lib/process/command-path.js';
 
@@ -165,11 +165,9 @@ function repoLocalExecutablePath(
   executable: string | undefined,
 ): string | null {
   if (executable === undefined) return null;
-  if (isBareCommandResolvedInsideProject(executable, projectDir)) {
-    const resolved = resolveBareCommandOnPath(executable, projectDir);
-    return resolved === null
-      ? null
-      : (repoRelativeHookPath({ projectDir, path: resolved }) ?? resolved);
+  const resolved = resolveBareCommandOnPath(executable, projectDir);
+  if (resolved !== null && isInsideProject(projectDir, resolved)) {
+    return repoRelativeHookPath({ projectDir, path: resolved }) ?? resolved;
   }
   return isPathLike(executable) && isRepoLocal(executable, projectDir)
     ? (repoRelativeHookPath({ projectDir, path: executable }) ?? executable)
@@ -190,15 +188,12 @@ export function repoRelativeHookPath(input: { projectDir: string; path: string }
   const root = resolve(projectDir);
   const kernelTarget = filesystemTarget({ projectDir: root, path });
   const lexicalTarget = filesystemTarget({ projectDir: root, path: resolve(root, path) });
-  if (kernelTarget !== lexicalTarget) {
-    // The filesystem meaning and the lexical spelling disagree (a symlink before a `..`, or a
-    // parent only one of them can see). Bind the digest to the kernel's target, and refuse a
-    // target outside the project rather than hash a file the command does not run.
-    return kernelTarget === null ? null : projectRelative({ projectDir, target: kernelTarget });
+  if (kernelTarget === lexicalTarget) {
+    if (!isAbsolute(path)) return path;
+    const relativePath = relative(root, path);
+    if (!relativePath.startsWith('..') && !isAbsolute(relativePath)) return relativePath;
   }
-  if (!isAbsolute(path)) return path;
-  const relativePath = relative(root, path);
-  return relativePath.startsWith('..') || isAbsolute(relativePath) ? null : relativePath;
+  return kernelTarget === null ? null : projectRelative({ projectDir, target: kernelTarget });
 }
 
 // The file the kernel opens for `path`: every symlinked parent is resolved as the filesystem

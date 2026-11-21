@@ -1,7 +1,8 @@
 import { constants } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';
-import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import type { CliExecutableReceipt } from '../../../core/discovery/detection/executable.js';
+import { resolveCustomCommandOnPath } from '../../../lib/process/command-path.js';
 import { hasErrnoCode, isENOENT } from '../../../utils/errno.js';
 import { readExecutableIdentity, executableReceiptsEqual } from './identity.js';
 import type { CustomExecutableResolution, ResolveCustomExecutableOptions } from './types.js';
@@ -12,15 +13,6 @@ export async function canonicalProjectDir(projectDir: string): Promise<string> {
   } catch {
     return resolve(projectDir);
   }
-}
-
-export function customExecutableNames(command: string, pathExt: string | undefined): string[] {
-  if (process.platform !== 'win32' || command.includes('.')) return [command];
-  const extensions = (pathExt ?? '.COM;.EXE;.BAT;.CMD')
-    .split(';')
-    .map((extension) => extension.trim())
-    .filter((extension) => extension.length > 0);
-  return [command, ...extensions.map((extension) => `${command}${extension.toLowerCase()}`)];
 }
 
 async function inspectCustomExecutableCandidate(
@@ -80,22 +72,12 @@ export async function resolveCustomExecutable(
   }
 
   const pathLike = isAbsolute(command) || command.includes('/') || command.includes('\\');
-  if (pathLike) {
-    const candidate = isAbsolute(command) ? command : resolve(projectDir, command);
-    return withExpectedCustomExecutable(
-      await inspectCustomExecutableCandidate(candidate),
-      options.expected,
-    );
-  }
-
-  for (const entry of (options.pathEnv ?? process.env.PATH ?? '').split(delimiter)) {
-    const directory = isAbsolute(entry) ? resolve(entry) : resolve(projectDir, entry || '.');
-    for (const name of customExecutableNames(command, options.pathExt ?? process.env.PATHEXT)) {
-      const resolution = await inspectCustomExecutableCandidate(join(directory, name));
-      if (resolution.kind === 'missing') continue;
-      return withExpectedCustomExecutable(resolution, options.expected);
-    }
-  }
-
-  return { kind: 'missing' };
+  const candidate = pathLike
+    ? resolve(projectDir, command)
+    : resolveCustomCommandOnPath(command, projectDir, options.pathEnv, options.pathExt);
+  if (candidate === null) return { kind: 'missing' };
+  return withExpectedCustomExecutable(
+    await inspectCustomExecutableCandidate(candidate),
+    options.expected,
+  );
 }

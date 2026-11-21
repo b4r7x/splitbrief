@@ -407,7 +407,7 @@ describe('configured custom runner factory behavior', () => {
     expect(existsSync(join(fixture.projectDir, 'stage-only.txt'))).toBe(false);
   }
 
-  it('runs a configured planner output child through the public factory', async () => {
+  it('keeps the configured custom executable and declared environment', async () => {
     const fixture = createFixture('planner-output');
     const config = configuredFactoryBehaviorConfig({
       role: 'planner',
@@ -430,6 +430,7 @@ describe('configured custom runner factory behavior', () => {
 
     expect(existsSync(fixture.configuredMarker)).toBe(true);
     expect(existsSync(fixture.legacyMarker)).toBe(false);
+    expect(observation.source).toBe(fixture.sourceValue);
     expect(result.text).toContain('***REDACTED***');
     expectDiscardedChildStage(fixture, observation);
     expectStableReceipt(fixture, 'factory-r7-planner-output');

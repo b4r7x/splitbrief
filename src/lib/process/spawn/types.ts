@@ -44,6 +44,8 @@ export type SpawnStdinWriter = Readonly<{
 
 export interface SpawnPipeOptions<T> {
   command: string;
+  /** When pinned, spawn this file with command as argv[0]. */
+  executable?: string | undefined;
   args: string[];
   cwd?: string | undefined;
   env?: NodeJS.ProcessEnv | undefined;

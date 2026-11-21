@@ -1,4 +1,7 @@
+import { existsSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type { RunnerConfig } from '../../src/core/config/accessors/runner-config.js';
+import type { CliExecutableReceipt } from '../../src/core/discovery/detection/executable.js';
 import type { CliToolId } from '../../src/core/runners/cli-tool/types.js';
 import type { Config } from '../../src/core/schemas/config.js';
 import type {
@@ -14,6 +17,7 @@ import {
   type CliSeatGates,
   type RecheckCliTool,
 } from '../../src/engine/runners/seat-gates.js';
+import { resolveBareCommandOnPath } from '../../src/lib/process/command-path.js';
 import { executableReceipt } from './custom-command-based.js';
 
 function unexpectedRecheck(tool: CliToolId): Error {
@@ -41,6 +45,24 @@ export function admittedCliSeat(gate: CliStartGate): CliSeat {
   };
 }
 
+export function writeRunnerWithMissingInterpreter(dir: string, name: string): string {
+  const path = join(dir, name);
+  writeFileSync(path, '#!/splitbrief-fixture-missing-interpreter\n', { mode: 0o755 });
+  return path;
+}
+
+function commandGateFixture(command: string): CliExecutableReceipt {
+  const path = resolveBareCommandOnPath(command, process.cwd()) ?? resolve(command);
+  if (existsSync(path)) return executableReceipt(path);
+  // A synthesized gate can model an executable that disappeared after preparation.
+  const receipt = executableReceipt();
+  return {
+    ...receipt,
+    path,
+    executableIdentity: { ...receipt.executableIdentity, canonicalPath: path, realPath: path },
+  };
+}
+
 export function makeRunnerGate(
   runner: RunnerConfig,
   slot: RunnerSlot,
@@ -58,9 +80,12 @@ export function makeRunnerGate(
         endpointOrigin: new URL(runner.apiBase).origin,
       };
     case 'shell':
-      return { ...base, kind: 'shell', command: { kind: 'validated-config' } };
     case 'agent':
-      return { ...base, kind: 'agent', command: { kind: 'validated-config' } };
+      return {
+        ...base,
+        kind: runner.kind,
+        command: { kind: 'validated-config', executable: commandGateFixture(runner.command) },
+      };
   }
 }
 

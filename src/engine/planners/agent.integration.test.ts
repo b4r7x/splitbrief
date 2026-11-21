@@ -1,3 +1,5 @@
+import { writeRunnerWithMissingInterpreter } from '#testing/helpers/runner-gate.js';
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createCommandPlanner } from './command-invoke.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -24,12 +26,14 @@ const defaultAgentConfig = () =>
 describe('createCommandPlanner with an agent runner', () => {
   it('throws for wrong config kind', () => {
     const config = makeConfig({ planner: { kind: 'shell', command: 'echo' } });
-    expect(() => createCommandPlanner(config, 'agent')).toThrow('Expected agent planner config');
+    expect(() => createCommandPlanner(config, 'agent', executableReceipt('/bin/echo'))).toThrow(
+      'Expected agent planner config',
+    );
   });
 
   it('supports review', async () => {
     const config = defaultAgentConfig();
-    const planner = createCommandPlanner(config, 'agent');
+    const planner = createCommandPlanner(config, 'agent', executableReceipt('/bin/sh'));
     const callbacks = { onOutput: vi.fn() };
 
     const result = await planner.review('review prompt', projectDir, callbacks);
@@ -37,12 +41,13 @@ describe('createCommandPlanner with an agent runner', () => {
   });
 
   it('handles command not found error', async () => {
-    const config = makeConfig({ planner: { kind: 'agent', command: 'nonexistent-command-12345' } });
-    const planner = createCommandPlanner(config, 'agent');
+    const command = writeRunnerWithMissingInterpreter(projectDir, 'runner');
+    const config = makeConfig({ planner: { kind: 'agent', command } });
+    const planner = createCommandPlanner(config, 'agent', executableReceipt(command));
     const callbacks = { onOutput: vi.fn() };
 
     await expect(planner.review('test', projectDir, callbacks)).rejects.toThrow(
-      'Agent planner command not found: nonexistent-command-12345',
+      `Agent planner command not found: ${command}`,
     );
   });
 
@@ -55,7 +60,7 @@ describe('createCommandPlanner with an agent runner', () => {
         idleWarnMs: 30,
       },
     });
-    const planner = createCommandPlanner(config, 'agent');
+    const planner = createCommandPlanner(config, 'agent', executableReceipt('/bin/bash'));
     const events: RunnerCallEvent[] = [];
 
     await planner.review('prompt', projectDir, {

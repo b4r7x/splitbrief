@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { randomUUID } from 'node:crypto';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -518,7 +519,7 @@ describe('configured custom workflow runtime', () => {
       const isolation = makeCopyingIsolation(projectDir, 'shell-planner');
       try {
         const workspace = await isolation.open({ config });
-        const planner = createCommandPlanner(config, 'shell');
+        const planner = createCommandPlanner(config, 'shell', executableReceipt());
         const result = await planner
           .typedCall({
             projectDir: workspace.projectDir,

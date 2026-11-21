@@ -180,7 +180,8 @@ export function spawnPipe<T>(opts: SpawnPipeOptions<T>): Promise<T> {
     try {
       const env = withUserNodeEnv(opts.env ?? process.env);
       const ceiling = gitDiscoveryCeiling(opts.cwd ?? process.cwd());
-      proc = spawn(opts.command, opts.args, {
+      proc = spawn(opts.executable ?? opts.command, opts.args, {
+        argv0: opts.executable === undefined ? undefined : opts.command,
         cwd: opts.cwd,
         env: ceiling === undefined ? env : { ...env, GIT_CEILING_DIRECTORIES: ceiling },
         stdio: ['pipe', 'pipe', 'pipe'],

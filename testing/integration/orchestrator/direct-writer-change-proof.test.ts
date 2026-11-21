@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { promptCliScript } from '#testing/helpers/prompt-cli-script.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -529,7 +530,7 @@ describe('direct-writer workflow change proof', { timeout: 90_000 }, () => {
           kind: 'shell',
           slot: { role: 'planner' },
           preparationId,
-          command: { kind: 'validated-config' },
+          command: { kind: 'validated-config', executable: executableReceipt() },
         },
         {
           kind: 'cli',

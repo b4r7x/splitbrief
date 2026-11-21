@@ -1,4 +1,5 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplStateWithMetadata } from '#testing/helpers/factories/workflow-state.js';
@@ -93,7 +94,7 @@ it.each([
       planner: makePlanner({
         typedCall: consultCallAnswering(() => cannotConsult('The workspace needs attention.')),
       }),
-      implementer: createCommandImplementer(config, 'agent', {
+      implementer: createCommandImplementer(config, 'agent', executableReceipt(), {
         publisher: createImplementerPublisher(bus),
       }),
     }),

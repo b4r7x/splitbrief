@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { describe, expect, it } from 'vitest';
 import { readCliPrompt } from '#testing/helpers/prompt-cli-script.js';
 import type { RunnerCallEvent } from '../calls/types.js';
@@ -10,12 +11,14 @@ function run(
   extra: Partial<Omit<CommandRunnerOptions, 'source'>> = {},
   env: NodeJS.ProcessEnv = process.env,
 ) {
+  const { command } = runner;
   return invokeCommandRunner({
     source: {
       kind: 'config',
+      executable: executableReceipt(command),
       runner,
       env,
-      notFoundMessage: `Shell implementer command not found: ${runner.command}`,
+      notFoundMessage: `Shell implementer command not found: ${command}`,
     },
     prompt: '',
     cwd: process.cwd(),
@@ -26,7 +29,7 @@ function run(
 
 function streamJsonSeat(frames: string): ConfigRunner {
   return {
-    command: 'node',
+    command: process.execPath,
     args: [
       '-e',
       `require("node:fs").readFileSync(0);const out = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");${frames}`,
@@ -40,7 +43,7 @@ describe('invokeCommandRunner with timeout', () => {
     const events: RunnerCallEvent[] = [];
     const result = await run(
       {
-        command: 'sh',
+        command: '/bin/sh',
         args: ['-c', 'cat >/dev/null; echo timeout-branch-progress >&2'],
       },
       {
@@ -65,7 +68,7 @@ describe('invokeCommandRunner with timeout', () => {
 
     const result = await run(
       {
-        command: 'sh',
+        command: '/bin/sh',
         args: [
           '-c',
           `cat >/dev/null; echo "answer ${credential}"; echo "diagnostic ${credential}" >&2`,
@@ -91,7 +94,7 @@ describe('invokeCommandRunner with timeout', () => {
     await expect(
       run(
         {
-          command: 'sleep',
+          command: '/bin/sleep',
           args: ['1'],
           idleWarnMs: 10,
           idleKillMs: 20,
@@ -117,7 +120,7 @@ describe('invokeCommandRunner with timeout', () => {
     });
     const result = await run(
       {
-        command: 'sh',
+        command: '/bin/sh',
         args: ['-c', 'cat >/dev/null; printf "%s\n" "$1"', 'sh', line],
         outputFormat: 'stream-json',
       },
@@ -143,7 +146,7 @@ describe('invokeCommandRunner with timeout', () => {
     ];
     const result = await run(
       {
-        command: 'sh',
+        command: '/bin/sh',
         args: ['-c', 'cat >/dev/null; printf "%s\n" "$1"', 'sh', lines.join('\n')],
         outputFormat: 'stream-json',
       },
@@ -169,7 +172,7 @@ describe('invokeCommandRunner with timeout', () => {
     ];
     const result = await run(
       {
-        command: 'sh',
+        command: '/bin/sh',
         args: ['-c', 'cat >/dev/null; printf "%s\n" "$1"', 'sh', lines.join('\n')],
         outputFormat: 'stream-json',
       },
@@ -239,7 +242,7 @@ describe('invokeCommandRunner with timeout', () => {
     await expect(
       run(
         {
-          command: 'sh',
+          command: '/bin/sh',
           args: ['-c', `${readCliPrompt()}\nsleep 5`],
         },
         {
@@ -284,7 +287,7 @@ describe('invokeCommandRunner with timeout', () => {
 
     await run(
       {
-        command: 'sh',
+        command: '/bin/sh',
         args: ['-c', 'cat >/dev/null; printf "%s\n" "$1"', 'sh', lines.join('\n')],
         outputFormat: 'stream-json',
       },
@@ -332,7 +335,7 @@ describe('invokeCommandRunner with timeout', () => {
 
     const result = await run(
       {
-        command: 'sh',
+        command: '/bin/sh',
         args: ['-c', 'cat >/dev/null; printf "%s\n" "$1"', 'sh', lines.join('\n')],
         outputFormat: 'stream-json',
       },
@@ -355,7 +358,7 @@ describe('invokeCommandRunner with timeout', () => {
     const chunks: string[] = [];
     const result = await run(
       {
-        command: 'node',
+        command: process.execPath,
         args: [
           '-e',
           `require("node:fs").readFileSync(0);process.stdout.write("x".repeat(${lineBytes}))`,

@@ -1,3 +1,4 @@
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { realpathSync, statSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { invokeTestClaude } from '#testing/helpers/claude-planner-steer-test-invoke.js';
@@ -97,6 +98,7 @@ async function invokeSeat(stdout: string, env: NodeJS.ProcessEnv = process.env) 
   const call = await invokeCommandRunner({
     source: {
       kind: 'config',
+      executable: executableReceipt(),
       runner: {
         command: process.execPath,
         args: [

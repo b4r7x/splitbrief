@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import type { Config } from '../../core/schemas/config.js';
 import {
   isCustomCommandRunner,
@@ -5,6 +6,10 @@ import {
 } from '../../core/config/custom-commands/tuple.js';
 import { findConfiguredCustomCommand } from '../../core/config/custom-commands/catalog.js';
 import { argvIsRepoLocal } from '../../core/trust/command-string-classification.js';
+import {
+  isBareCommandResolvedInsideProject,
+  isInsideProject,
+} from '../../core/trust/path-classification.js';
 import { stripProfileMetadata } from '../../core/config/accessors/implementer-profiles.js';
 import { resolveReviewerRunner } from '../../core/config/accessors/reviewer-runner.js';
 import { parseShellCommand } from '../../utils/parse-shell-command.js';
@@ -14,7 +19,14 @@ function commandHasRepoLocalPaths(
   args: readonly string[],
   projectDir: string,
 ): boolean {
-  return argvIsRepoLocal([...parseShellCommand(command), ...args], projectDir);
+  const words = parseShellCommand(command);
+  if (words[0] !== command) {
+    const literalIsRepoLocal = isAbsolute(command)
+      ? isInsideProject(projectDir, command)
+      : isBareCommandResolvedInsideProject(command, projectDir);
+    if (literalIsRepoLocal) return true;
+  }
+  return argvIsRepoLocal([...words, ...args], projectDir);
 }
 
 export interface RunnerTrustViolation {

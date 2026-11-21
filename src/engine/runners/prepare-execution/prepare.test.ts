@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
+import { chmodSync, existsSync, mkdirSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -1815,6 +1816,96 @@ describe('inline command runner admission', () => {
       ?.checks.find((check) => check.id === id);
   }
 
+  it.each([
+    { kind: 'shell', command: 'splitbrief-inline-local' },
+    { kind: 'agent', command: 'splitbrief-inline-local' },
+    { kind: 'shell', command: 'splitbrief inline local' },
+  ] as const)(
+    'requires the process grant before interactive approval for repo-local $kind $command',
+    async ({ kind, command }) => {
+      const project = projectDir();
+      const stateDir = join(project, 'runner-state');
+      mkdirSync(join(project, 'tools'));
+      writeFileSync(join(project, 'tools', command), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      vi.stubEnv('PATH', ['tools', process.env.PATH].join(delimiter));
+      const runner = { kind, command, model: 'inline' };
+      const config = ConfigSchema.parse({
+        ...makeConfig({ planner: runner, implementer: runner }),
+        implementerProfiles: undefined,
+      });
+      const onTieredApproval = vi.fn(async () => CONFIRMED);
+      const outcome = await inlineRun({
+        project,
+        stateDir,
+        config,
+        interaction: 'interactive',
+        onTieredApproval,
+      });
+      if (outcome.kind !== 'blocked')
+        throw new Error(`Expected blocked preparation, got ${outcome.kind}`);
+      expect(preparationCheck(outcome.report, 'runners.preparation.planner')).toMatchObject({
+        details: ['Configured command is outside the current trust policy.'],
+        fix: expect.stringContaining('splitbrief start --allow-repo-runners'),
+      });
+      expect(onTieredApproval).not.toHaveBeenCalled();
+      expect(existsSync(resolveCustomRunnerTrustFile(stateDir))).toBe(false);
+    },
+  );
+
+  it.each(['changed', 'missing'] as const)(
+    'handles an approved runner that is %s during fresh preparation',
+    async (condition) => {
+      const project = projectDir();
+      const stateDir = join(project, 'runner-state');
+      const command = join(projectDir(), 'approved-runner');
+      writeFileSync(command, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      const config = ConfigSchema.parse({
+        ...inlineShellConfig(join(project, 'inline-runner-ran')),
+        planner: { kind: 'shell', command, model: 'inline' },
+      });
+      const input = { project, stateDir, config };
+      const first = await inlineRun({
+        ...input,
+        interaction: 'interactive',
+        onTieredApproval: async () => CONFIRMED,
+      });
+      expect(first.kind).toBe('prepared');
+      if (condition === 'missing') unlinkSync(command);
+      else writeFileSync(command, '#!/bin/sh\nexit 10\n');
+
+      const headless = await inlineRun({ ...input, interaction: 'headless' });
+      if (headless.kind !== 'blocked')
+        throw new Error(`Expected blocked preparation, got ${headless.kind}`);
+      const fix =
+        condition === 'missing'
+          ? 'Install the command or correct its path'
+          : 'confirm the changed executable';
+      expect(preparationCheck(headless.report, 'runners.preparation.planner')?.fix).toContain(fix);
+
+      const onTieredApproval = vi.fn(async () => CONFIRMED);
+      const interactive = await inlineRun({
+        ...input,
+        interaction: 'interactive',
+        onTieredApproval,
+      });
+      if (condition === 'changed') {
+        expect(interactive.kind).toBe('prepared');
+        expect(onTieredApproval).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            actionDescription: expect.stringContaining(command),
+          }),
+        );
+      } else {
+        if (interactive.kind !== 'blocked')
+          throw new Error(`Expected blocked preparation, got ${interactive.kind}`);
+        expect(preparationCheck(interactive.report, 'runners.preparation.planner')?.fix).toContain(
+          fix,
+        );
+        expect(onTieredApproval).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it('refuses a config-declared command that this machine never confirmed', async () => {
     const project = projectDir();
     const sentinel = join(project, 'inline-runner-ran');
@@ -1838,6 +1929,78 @@ describe('inline command runner admission', () => {
       fix: 'Run SPLITBRIEF in a terminal and confirm the runner disclosure, or pass --allow-repo-runners to grant it for this run only.',
     });
     expect(existsSync(sentinel)).toBe(false);
+  });
+
+  it.each(
+    (['shell', 'agent'] as const).flatMap((kind) =>
+      (['PLAN', 'explicit REVIEW', 'inherited REVIEW', 'named BUILD'] as const).map((slot) => ({
+        kind,
+        slot,
+      })),
+    ),
+  )('retains the admitted executable for inline $kind in $slot', async ({ kind, slot }) => {
+    const project = projectDir();
+    const command = join(realpathSync(project), 'admitted-command');
+    writeFileSync(command, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const runner = { kind, command, model: 'inline' };
+    const config = ConfigSchema.parse(
+      makeConfig({
+        planner: slot === 'PLAN' || slot === 'inherited REVIEW' ? runner : ENDPOINT_PLANNER,
+        ...(slot === 'explicit REVIEW' && { reviewer: runner }),
+        implementerProfiles: { default: 'named', profiles: { named: runner } },
+      }),
+    );
+
+    const stateDir = join(project, 'runner-state');
+    const outcome =
+      slot === 'inherited REVIEW'
+        ? await prepareReviewExecution({
+            projectDir: project,
+            effectiveConfig: config,
+            reviewSettingsSeat: 'planner',
+            configWarnings: [],
+            signal: new AbortController().signal,
+            policy: {
+              purpose: 'review',
+              interaction: 'headless',
+              unverifiedAuth: 'denied',
+              allowRepoRunners: true,
+              allowHooks: true,
+              stateDir,
+            },
+            deps: {
+              collectArgVectorPreflightChecks: async () => [],
+              collectReadiness: async () => ({ report: readyReport(project), config }),
+            },
+          })
+        : await inlineRun({
+            project,
+            config,
+            stateDir,
+            interaction: 'headless',
+            allowRepoRunners: true,
+          });
+
+    if (outcome.kind !== 'prepared') throw new Error(JSON.stringify(outcome));
+    const expectedSlot =
+      slot === 'PLAN'
+        ? { role: 'planner' }
+        : slot === 'named BUILD'
+          ? { role: 'implementer', profile: 'named' }
+          : { role: 'reviewer' };
+    const receipt = executableReceipt(command);
+    expect(outcome.execution.gates).toContainEqual({
+      kind,
+      slot: expectedSlot,
+      preparationId: outcome.execution.preparationId,
+      command: {
+        kind: 'validated-config',
+        executable: {
+          ...receipt,
+          executableIdentity: { ...receipt.executableIdentity, resolvedAt: expect.any(Number) },
+        },
+      },
+    });
   });
 
   it('names an absent command instead of reporting it as untrusted', async () => {
@@ -1897,7 +2060,7 @@ describe('inline command runner admission', () => {
       expect.objectContaining({
         kind: 'shell',
         slot: { role: 'implementer', profile: 'review' },
-        command: { kind: 'validated-config' },
+        command: expect.objectContaining({ kind: 'validated-config' }),
       }),
     );
     expect(existsSync(resolveCustomRunnerTrustFile(stateDir))).toBe(true);
