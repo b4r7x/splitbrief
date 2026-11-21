@@ -57,17 +57,17 @@ export interface ReadinessReportJson {
 }
 
 /**
- * Last resort for failure families a check can only observe as quoted error
- * text — a nested runner or provider failure repeated inside a detail line.
- * Every pattern matches a SPLITBRIEF error kind, runner outcome state, or HTTP
- * status code, never English prose, so rewording a message can never change a
- * published `stateId`. Producers that know the family set `diagnosticState`.
+ * Fall back to error kinds and HTTP status text from nested runner or provider
+ * failures. Producers that know the family set `diagnosticState`.
  */
 const DIAGNOSTIC_TEXT_STATES: readonly (readonly [RegExp, ReadinessDiagnosticStateId])[] = [
   [/\bprovider-endpoint-invalid\b|\bapi-base-[a-z-]+\b/, 'endpoint-invalid'],
   [/\bprovider-credential-prefix-mismatch\b/, 'credential-family-mismatch'],
   [/\bprotocol-failure\b/, 'protocol-failure'],
-  [/\b429\b/, 'quota-rate-limit'],
+  [
+    /\b(?:http(?:\/\d+(?:\.\d+)?)?|status(?:[ _-]?code)?)["']?(?:\s*[:=]\s*|\s+)(?:\(\s*429\s*\)|["']?429\b(?!\.\d))|(?<![\w.+-])429\s+(?:too\s+many\s+requests|status\s+code)\b/i,
+    'quota-rate-limit',
+  ],
   [/\busage-limit\b/, 'quota-rate-limit'],
   [/\bconflicting-args\b/, 'conflicting-args'],
   [/\bspawn-not-found\b/, 'missing-binary'],
@@ -76,8 +76,10 @@ const DIAGNOSTIC_TEXT_STATES: readonly (readonly [RegExp, ReadinessDiagnosticSta
 ];
 
 function errorTextStateId(check: ReadinessCheck): ReadinessDiagnosticStateId | null {
-  const text = [check.summary, check.fix, ...(check.details ?? [])].filter(Boolean).join('\n');
-  const matched = DIAGNOSTIC_TEXT_STATES.find(([pattern]) => pattern.test(text));
+  const fields = [check.summary, check.fix, ...(check.details ?? [])];
+  const matched = DIAGNOSTIC_TEXT_STATES.find(([pattern]) =>
+    fields.some((field) => field !== undefined && pattern.test(field)),
+  );
   return matched ? matched[1] : null;
 }
 
