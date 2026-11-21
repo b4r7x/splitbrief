@@ -781,10 +781,10 @@ describe('doctor command', () => {
 
   // A local-only OpenCode: no stored credential, a provider set up in its own config.
   it.each([
-    { label: 'on auto', model: '\n  model: auto' },
+    { label: 'on auto', model: '\n  model: AuTo' },
     { label: 'with no model', model: '' },
   ])(
-    'reports no sign-in blocker for a no-credential OpenCode seat $label whose own config selects a model its list serves',
+    'requires OpenCode sign-in for a seat $label even when its host model is listed',
     async ({ model }) => {
       initGitRepo(tmp);
       const configHome = join(tmp, 'config-home');
@@ -851,9 +851,8 @@ describe('doctor command', () => {
             ?.checks ?? [];
 
         expect(checks.find((check) => check.id === 'runners.cli.opencode.readiness')).toMatchObject(
-          { severity: 'ok' },
+          { severity: 'blocker', stateId: 'unauthenticated', seats: ['BUILD'] },
         );
-        expect(checks.filter((check) => check.severity === 'blocker')).toEqual([]);
       } finally {
         vi.unstubAllEnvs();
       }

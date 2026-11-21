@@ -80,23 +80,23 @@ function recheckBlocked(check: ReadinessCheck, message: string): CliToolRecheck 
  * A run's re-check of one CLI tool, after the file it admitted changed: the
  * same per-seat ladder, gate revalidation and arg-vector preflight admission
  * ran, for every seat on that tool, under the same preparation id with fresh
- * version and model reads.
+ * version and route reads.
  */
 export function cliToolRecheck(
   input: AdmissionInput,
-  admitted: Pick<AdmittedRunners, 'config' | 'sourceConfig' | 'preparationId' | 'deps'>,
+  admitted: Pick<AdmittedRunners, 'config' | 'preparationId' | 'deps'>,
 ): RecheckCliTool {
   return async (tool, signal) => {
     const context = preparationContext({
       projectDir: input.projectDir,
-      config: admitted.sourceConfig,
+      config: admitted.config,
       policy: input.policy,
       preparationId: admitted.preparationId,
       signal: signal ?? new AbortController().signal,
       routeCatalogs: new Map(),
       deps: admitted.deps,
     });
-    const candidates = runnerCandidates(admitted.sourceConfig, input.policy.purpose).candidates;
+    const candidates = runnerCandidates(admitted.config, input.policy.purpose).candidates;
     const gates: Extract<RunnerGate, { kind: 'cli' }>[] = [];
     for (const candidate of candidates) {
       if (candidate.runner.kind !== 'cli' || candidate.runner.tool !== tool) continue;

@@ -42,12 +42,6 @@ export type RunnerGate =
         executable: CliExecutableReceipt;
         /** Absent when the gate was not built from readiness evidence (conformance harness). */
         installedVersion?: string | undefined;
-        /**
-         * What the seat's `auto` resolved to: the model this tool had selected
-         * on this host at preparation. Absent when the seat named a model, or
-         * when the tool keeps no selection this machine can read.
-         */
-        effectiveModel?: string | undefined;
       }>)
   | (RunnerGateBase & Readonly<{ kind: 'api'; provider: string; endpointOrigin: string }>)
   | (RunnerGateBase & Readonly<{ kind: 'shell'; command: CommandGate }>)
@@ -82,7 +76,7 @@ export type PreparedExecutionSession =
 export type PreparedExecution = Readonly<{
   purpose: 'new-workflow' | 'resume' | 'spec';
   config: PreparedConfig;
-  /** The config this preparation read, before it named the model each seat leaves to its tool. */
+  /** The config read by preparation, used to track config changes during the run. */
   sourceConfig: PreparedConfig;
   preparationId: string;
   report: ReadinessReport;

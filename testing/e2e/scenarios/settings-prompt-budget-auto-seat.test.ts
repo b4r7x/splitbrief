@@ -128,7 +128,7 @@ process.exit(1);`,
     const result = await runWithPtyChild(
       {
         requirement: process.env.SPLITBRIEF_REQUIRE_PTY === '1' ? 'required' : 'optional',
-        argv: ['--import', 'tsx', '--import', offlinePath, 'src/cli.ts', '--project', projectDir],
+        argv: ['--import', offlinePath, 'dist/cli.js', '--project', projectDir],
         spawnOptions: {
           name: 'xterm-256color',
           ...VIEWPORT,
@@ -198,39 +198,38 @@ async function openPromptBudget(screen: Screen): Promise<void> {
 describe('e2e: Settings reads the prompt budget of an auto build seat', {
   timeout: 120_000,
 }, () => {
-  it('reads the window of the model Kilo Code selects once its listing lands', async (context) => {
-    const skipped = await withAutoKiloSeat({
-      prefix: 'prompt-budget-auto-selected',
-      selectedModel: { providerID: 'kilo', modelID: '~anthropic/claude-fable-latest' },
-      steps: async (screen) => {
-        await openPromptBudget(screen);
-        await screen.shows(/Prompt budget +auto \(1M\)/, 30_000);
-        expect(screen.text()).not.toContain('auto (4K)');
+  for (const { label, selectedModel } of [
+    {
+      label: 'with a host selection',
+      selectedModel: {
+        providerID: 'kilo',
+        modelID: '~anthropic/claude-fable-latest',
       },
+    },
+    { label: 'with no host selection' },
+  ]) {
+    it(`keeps the budget automatic ${label}`, async (context) => {
+      const skipped = await withAutoKiloSeat({
+        prefix: 'prompt-budget-auto',
+        ...(selectedModel !== undefined && { selectedModel }),
+        steps: async (screen, projectDir) => {
+          await vi.waitFor(
+            () =>
+              expect(existsSync(join(projectDir, '.splitbrief', 'detection-cache.json'))).toBe(
+                true,
+              ),
+            { timeout: 30_000 },
+          );
+          await openPromptBudget(screen);
+          const row = screen
+            .text()
+            .split('\n')
+            .find((line) => /Prompt budget +auto/.test(line));
+          expect(row).toMatch(/Prompt budget +auto\b/);
+          expect(row).not.toContain('auto (');
+        },
+      });
+      if (skipped !== undefined) context.skip(skipped);
     });
-    if (skipped !== undefined) context.skip(skipped);
-  });
-
-  it('does not budget the smallest listed window when Kilo Code keeps no selection', async (context) => {
-    const skipped = await withAutoKiloSeat({
-      prefix: 'prompt-budget-auto-unread',
-      steps: async (screen, projectDir) => {
-        // Boot writes this file once the listing lands. A window read from the listing alone is
-        // stored before this write, so the row below reads the settled value.
-        await vi.waitFor(
-          () =>
-            expect(existsSync(join(projectDir, '.splitbrief', 'detection-cache.json'))).toBe(true),
-          { timeout: 30_000 },
-        );
-        await openPromptBudget(screen);
-        const row = screen
-          .text()
-          .split('\n')
-          .find((line) => /Prompt budget +auto/.test(line));
-        expect(row).toMatch(/Prompt budget +auto\b/);
-        expect(row).not.toContain('auto (');
-      },
-    });
-    if (skipped !== undefined) context.skip(skipped);
-  });
+  }
 });

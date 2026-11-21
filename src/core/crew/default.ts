@@ -3,7 +3,7 @@ import { getRunnerModelName, type RunnerConfig } from '../config/accessors/runne
 import type { SavedCatalogOf } from '../discovery/catalog-read-merge.js';
 import type { CliToolDetection, ProviderDetection } from '../discovery/detection/tool.js';
 import { routeAuthState } from '../runners/route-auth.js';
-import { seatRouteModel } from '../providers/automatic-model.js';
+import { resolveCliModel } from '../providers/automatic-model.js';
 import { cliToolSupportsRole, LISTED_CLI_TOOL_IDS } from '../runners/cli-tool/catalog.js';
 import type { Config } from '../schemas/config.js';
 import {
@@ -88,8 +88,7 @@ export function selectInitialCrew(input: { detected: Config | null; overrides: C
 
 export function detectedSeatReady(runner: RunnerConfig, detection: CrewDetection): boolean {
   switch (runner.kind) {
-    // A tool that stores no credential still calls a route its model list serves, as start admits it:
-    // a seat on `auto` or with no model calls the model the tool selects on this host.
+    // A model list can establish that an explicitly configured route is callable without a credential.
     case 'cli':
       return detection.cliTools.some(
         (tool) =>
@@ -98,7 +97,7 @@ export function detectedSeatReady(runner: RunnerConfig, detection: CrewDetection
             (tool.diagnostic.state === 'unauthenticated' &&
               routeAuthState({
                 tool: tool.tool,
-                model: seatRouteModel(runner.model, runner.tool, tool.selectedModel),
+                model: resolveCliModel(runner.model, runner.tool),
                 providerAuth: tool.providerAuth,
                 catalog: detection.cliCatalog?.(tool.tool),
               }).kind === 'configured')),

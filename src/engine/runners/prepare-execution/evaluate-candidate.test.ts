@@ -49,6 +49,7 @@ function tempDir(prefix: string): string {
 function stubHome(): string {
   const home = tempDir('evaluate-candidate-home');
   vi.stubEnv('HOME', home);
+  vi.stubEnv('CODEX_HOME', join(home, '.codex'));
   vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
   vi.stubEnv('XDG_STATE_HOME', join(home, '.local', 'state'));
   return home;
@@ -260,8 +261,8 @@ describe('evaluateCandidate on a repo-local command without the grant', () => {
   });
 });
 
-describe('evaluateCandidate resolves a seat left on auto', () => {
-  it('names the model the tool has selected on this host and carries it on the gate', async () => {
+describe('evaluateCandidate observes host models for an automatic seat', () => {
+  it('host A is identified only as a host observation', async () => {
     const home = stubHome();
     const source = writeHostFile(home, '.codex/config.toml', 'model = "gpt-6-astra"');
     const { config, candidate } = plannerSeat('auto');
@@ -273,13 +274,14 @@ describe('evaluateCandidate resolves a seat left on auto', () => {
 
     expect(result.kind).toBe('admitted');
     if (result.kind !== 'admitted') return;
-    expect(result.gate).toMatchObject({ kind: 'cli', effectiveModel: 'gpt-6-astra' });
+    expect(result.gate).not.toHaveProperty('effectiveModel');
     expect(result.check.severity).toBe('ok');
-    expect(result.check.details).toEqual([`model: auto → gpt-6-astra (from ${source})`]);
+    expect(result.check.details).toEqual([`Host model gpt-6-astra (from ${source})`]);
   });
 
-  it('admits the seat with a warning when the tool keeps no readable selection', async () => {
-    stubHome();
+  it('an unreadable host file leaves auto callable', async () => {
+    const home = stubHome();
+    mkdirSync(join(home, '.codex', 'config.toml'), { recursive: true });
     const { config, candidate } = plannerSeat('auto');
 
     const result = await evaluateCandidate(
@@ -290,11 +292,7 @@ describe('evaluateCandidate resolves a seat left on auto', () => {
     expect(result.kind).toBe('admitted');
     if (result.kind !== 'admitted') return;
     expect(result.gate).not.toHaveProperty('effectiveModel');
-    expect(result.check.severity).toBe('warning');
-    expect(result.check.details?.[0]).toBe(
-      "model: auto — OpenAI Codex CLI has no readable model selection; the tool's own default applies.",
-    );
-    expect(result.check.metadata?.warnings).toEqual(['host_model_selection_unreadable']);
+    expect(result.check.details?.join(' ') ?? '').not.toContain(' → ');
   });
 
   it('leaves an explicitly configured model alone', async () => {
@@ -583,7 +581,7 @@ describe('evaluateCandidate on a local-only OpenCode seat', () => {
     expect(result.gate).toMatchObject({ kind: 'cli', tool: 'opencode' });
   });
 
-  it("admits a seat left on auto by the model the tool's own config selects", async () => {
+  it('does not certify an automatic route from the host model', async () => {
     const home = stubHome();
     writeHostFile(home, '.config/opencode/opencode.json', '{"model":"ollama/llama3"}');
     const { candidate, context } = localSeat('auto');
@@ -591,9 +589,10 @@ describe('evaluateCandidate on a local-only OpenCode seat', () => {
 
     const result = await evaluateCandidate(candidate, context);
 
-    expect(result.kind).toBe('admitted');
-    if (result.kind !== 'admitted') return;
-    expect(result.gate).toMatchObject({ kind: 'cli', effectiveModel: 'ollama/llama3' });
+    expect(result).toMatchObject({
+      kind: 'blocked',
+      check: { runnerCause: { tool: 'opencode', cause: 'unauthenticated' } },
+    });
   });
 
   it('reads the model list fresh when none is saved, and admits the seat it serves', async () => {
@@ -660,4 +659,76 @@ describe('evaluateCandidate on a local-only OpenCode seat', () => {
       runnerCause: { tool: 'opencode', cause: 'unauthenticated' },
     });
   });
+});
+
+describe('Antigravity host observation in preparation', () => {
+  const modelId = 'gemini-3.8-flash-high';
+  const displayName = 'Gemini 3.8 Flash (High)';
+  const row = { id: modelId, displayName };
+  it.each([
+    { model: undefined, settings: displayName, rows: [row], observed: true },
+    { model: 'AuTo', settings: modelId, rows: [row], observed: true },
+    { model: 'auto', settings: displayName, rows: undefined, observed: false },
+    { model: 'auto', settings: 'Unknown model', rows: [row], observed: false },
+    { model: 'auto', settings: undefined, rows: [row], observed: false },
+    { model: 'auto', settings: '', rows: [row], observed: false },
+    { model: 'project-model', settings: displayName, rows: [row], observed: false },
+  ])(
+    'reports a host match of $settings for model $model only when available ($observed)',
+    async ({ model, settings, rows, observed }) => {
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+      const home = stubHome();
+      const relative = '.gemini/antigravity-cli/settings.json';
+      const source =
+        settings === undefined
+          ? join(home, relative)
+          : writeHostFile(
+              home,
+              relative,
+              settings === '' ? '{' : JSON.stringify({ model: settings }),
+            );
+      const config = makeConfig({ planner: { kind: 'cli', tool: 'antigravity', model } });
+      const candidate: RunnerCandidate = {
+        slot: { role: 'planner' },
+        runner: config.planner,
+        trustLabel: 'planner',
+      };
+      const detect = vi
+        .fn<PrepareExecutionDependencies['detectRunnerEvidence']>()
+        .mockImplementation(async ({ context }) => ({
+          ...evidence(context),
+          runner: { id: 'antigravity', kind: 'cli', locality: 'local', enabled: 'enabled' },
+        }));
+      const context = preparationContext(config, detect);
+      if (rows !== undefined) {
+        mkdirSync(getSplitbriefPath(context.projectDir), { recursive: true });
+        await saveDetectionCache({
+          projectDir: context.projectDir,
+          snapshot: {
+            contextKey: 'readiness-remembered',
+            fetchedAt: 1,
+            validatedAt: 1,
+            generation: 1,
+            requestId: 1,
+            providers: [],
+            cliTools: [],
+            cliCatalogs: [{ tool: 'antigravity', models: rows, probedAt: 1 }],
+          },
+        });
+      }
+
+      const result = await evaluateCandidate(candidate, context);
+
+      expect(result.kind).toBe('admitted');
+      if (result.kind !== 'admitted') return;
+      expect(result.check.details).toEqual(
+        observed ? [`Host model ${modelId} (from ${source})`] : undefined,
+      );
+      expect(result.gate).not.toHaveProperty('model');
+      expect(result.gate).not.toHaveProperty('resolvedModel');
+      expect(config.planner.model).toBe(model);
+      expect(detect).toHaveBeenCalledTimes(1);
+      expect(detect.mock.calls[0]?.[0].includeCatalog).toBeUndefined();
+    },
+  );
 });

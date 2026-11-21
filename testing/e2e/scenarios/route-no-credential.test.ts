@@ -474,6 +474,39 @@ describe('e2e: a REVIEW route refused by OpenCode', { timeout: 240_000 }, () => 
 });
 
 describe('e2e: a local-only OpenCode that stores no credential', { timeout: 240_000 }, () => {
+  it('doctor reports the documented tool sign-in blocker for a listed gateway model', async () => {
+    const { target, cliTools } = await routeFixture({ localOnly: true });
+    const model = 'opencode/big-pickle';
+    const config = loadConfig(target.projectDir).config;
+    writeConfig(target.projectDir, {
+      ...config,
+      planner: { kind: 'cli', tool: 'opencode', model: LOCAL_MODEL },
+      implementer: { kind: 'cli', tool: 'opencode', model },
+    });
+    await rememberDetectedTools(target.projectDir, cliTools, [
+      {
+        tool: 'opencode',
+        models: [{ id: LOCAL_MODEL }, { id: model }],
+        namesProject: true,
+        probedAt: Date.now(),
+      },
+    ]);
+
+    const doctor = await cli({ ...target, builtCli: true }, ['doctor'], { timeoutMs: 60_000 });
+    const out = stripVTControlCharacters(doctor.stdout);
+    const blocker = 'OpenCode CLI is not signed in.';
+    expect(doctor.exitCode, out).toBe(1);
+    expect(out).toContain(`blocker  BUILD cannot start with OpenCode CLI.\n           ${blocker}`);
+    expect(out).not.toContain('OpenCode CLI has no credential for opencode.');
+
+    const reference = readFileSync(
+      new URL('../../../docs/CLI-REFERENCE.md', import.meta.url),
+      'utf8',
+    );
+    const doctorSection = reference.split('\n## splitbrief doctor\n')[1]?.split('\n## ')[0];
+    expect(doctorSection).toContain(`\`${blocker}\``);
+  });
+
   it.each([
     { label: 'saved', savedList: true, projectModel: false },
     { label: 'read fresh', savedList: false, projectModel: false },

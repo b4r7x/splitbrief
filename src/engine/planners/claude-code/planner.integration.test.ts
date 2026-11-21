@@ -1,9 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { writeFileSync, chmodSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import type { CliExecutableIdentity } from '../../../core/discovery/detection/executable.js';
-import { defaultCliAuthChannel } from '../../../core/runners/cli-tool/catalog.js';
+import { CLI_TOOL_CATALOG, defaultCliAuthChannel } from '../../../core/runners/cli-tool/catalog.js';
 import { cliAuthChannelHostStateAccess } from '../../../core/runners/cli-tool/auth-channels.js';
 import { createClaudeCodePlanner } from './planner.js';
 import {
@@ -14,6 +14,11 @@ import {
 } from '#testing/helpers/command-shim.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { versionedCli } from '#testing/helpers/versioned-cli.js';
+import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { createTestGitRepo } from '#testing/helpers/git.js';
+import { prepareExecution } from '../../runners/prepare-execution/prepare.js';
+import { writeConfig } from '../../../core/config/load/io.js';
 import type { RunnerCallEvent } from '../../calls/types.js';
 import { resolveCliExecutable } from '../../runners/cli-executable/resolve.js';
 import { sandboxRoot } from '../../runners/sandbox/state/paths.js';
@@ -23,7 +28,6 @@ import { probeActivitySnapshot, subscribeProbeActivity } from '../../probe-activ
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
 import { attachedMessage } from '#testing/helpers/user-message.js';
 import { makeResearchingState, setupProject } from '#testing/helpers/queue.js';
-import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { z } from 'zod';
 import { createSteeringPort, type SteeringPort } from '../../calls/steering.js';
@@ -567,6 +571,77 @@ Create the Claude retry file.
     expect(secondArgs).not.toContain('--session-id');
     expect(secondArgs.slice(secondArgs.indexOf('--resume'))).toEqual(['--resume', 'sess-1']);
   });
+
+  it.each(['default', 'sonnet'])(
+    'Claude starts and resumes a prepared %s seat with the configured model selection',
+    async (model) => {
+      createTestGitRepo(projectDir, { 'README.md': 'Fixture project' });
+      const home = isolateHome();
+      onTestFinished(home.restore);
+      const claudeHome = join(home.dir, '.claude');
+      vi.stubEnv('CLAUDE_CONFIG_DIR', claudeHome);
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      mkdirSync(claudeHome);
+      writeFileSync(join(claudeHome, 'settings.json'), '{"model":"opus"}');
+      writeFileSync(join(claudeHome, '.credentials.json'), '{"session":"stub"}');
+      onTestFinished(activateSafeCliShimPath(shimDir));
+      const invocationLog = join(shimDir, 'claude-argv.jsonl');
+      writeFakeNodeCli(
+        shimDir,
+        'claude',
+        `const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] === '--version') return console.log('claude ${CLI_TOOL_CATALOG['claude-code'].compatibility.testedVersion}');
+if (args.join(' ') === 'auth status') return console.log('{"loggedIn":true}');
+if (args.includes('--help')) return;
+readFileSync(0);
+appendFileSync(${JSON.stringify(invocationLog)}, JSON.stringify(args) + '\\n');
+console.log(JSON.stringify({ type: 'result', result: 'ok', session_id: 'claude-thread' }));`,
+      );
+      const config = makeConfig({ planner: { kind: 'cli', tool: 'claude-code', model } });
+      writeConfig(projectDir, config);
+      const outcome = await prepareExecution({
+        projectDir,
+        feature: 'Select the model',
+        effectiveConfig: config,
+        configWarnings: [],
+        signal: new AbortController().signal,
+        policy: {
+          purpose: 'spec',
+          interaction: 'headless',
+          unverifiedAuth: 'denied',
+          allowRepoRunners: false,
+          allowHooks: false,
+        },
+      });
+      if (outcome.kind !== 'prepared') throw new Error(JSON.stringify(outcome));
+      const planner = createClaudeCodePlanner({
+        model: outcome.execution.config.planner.model,
+        cliSeat: outcome.execution.cliSeats.seat({ role: 'planner' }),
+      });
+
+      for (const prompt of ['first', 'follow-up']) {
+        await callPlanner(planner, { projectDir, prompt, callbacks: { onOutput: () => {} } });
+      }
+
+      const calls: string[][] = readFileSync(invocationLog, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(calls).toHaveLength(2);
+      for (const args of calls) {
+        expect(
+          args.slice(args.indexOf('--permission-mode'), args.indexOf('--permission-mode') + 4),
+        ).toEqual(['--permission-mode', 'plan', '--disallowedTools', 'AskUserQuestion']);
+        if (model === 'default') expect(args).not.toContain('--model');
+        else expect(args[args.indexOf('--model') + 1]).toBe(model);
+      }
+      expect(calls[0]).not.toContain('--resume');
+      expect(calls[1]).toEqual(expect.arrayContaining(['--resume', 'claude-thread']));
+    },
+  );
 
   it('suppresses native injection events when Claude returns a different session id', async () => {
     const shimPath = join(shimDir, 'claude');

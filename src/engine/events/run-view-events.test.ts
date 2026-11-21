@@ -7,6 +7,8 @@ import type {
   RecoveryResolvedEvent,
   RunFailedEvent,
   RunRejectedEvent,
+  RunnerCallStartedEvent,
+  RunnerModelEvent,
   SeatWaitEndedEvent,
   SeatWaitStartedEvent,
   TaskCompletedEvent,
@@ -50,8 +52,10 @@ it('gives the run view every field it folds from the ask and stop events', () =>
   expectTypeOf<EngineEventOf<'run_rejected'>>().toExtend<RunRejectedEvent>();
 });
 
-it('gives the run view the REVIEW None mark of a run pass', () => {
+it('gives the run view the crew of a run pass and the model reports of its calls', () => {
   expectTypeOf<EngineEventOf<'workflow_config'>>().toExtend<WorkflowConfigEvent>();
+  expectTypeOf<EngineEventOf<'runner_call_started'>>().toExtend<RunnerCallStartedEvent>();
+  expectTypeOf<EngineEventOf<'runner_call_session_id'>>().toExtend<RunnerModelEvent>();
 });
 
 it('gives the run view the brief files a revert, a restore or a denial row left', () => {

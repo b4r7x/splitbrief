@@ -85,7 +85,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 }
 
 function stoppedRunFixture(): StopContinueFixture {
-  const target = createStopContinueFixture(holdingImplementerScript);
+  const target = createStopContinueFixture(holdingImplementerScript, { builtCli: true });
   writeFileSync(join(target.tmpDir, 'hold'), '');
   return target;
 }
@@ -122,7 +122,7 @@ console.log(JSON.stringify({ type: 'step_finish', part: { type: 'step-finish', t
 
 describe('e2e: a flag the seat does not use is told once', () => {
   it('shows no notice row on an interactive first run and prints none after the quit', async () => {
-    fixture = createStopContinueFixture(() => '');
+    fixture = createStopContinueFixture(() => '', { builtCli: true });
     unlinkSync(configPath(fixture.projectDir));
     const home = join(fixture.tmpDir, 'home');
     const bin = join(fixture.tmpDir, 'bin');
@@ -152,8 +152,8 @@ else { console.error('Unexpected model call'); process.exitCode = 1; }
       `import { spawn } from 'node:child_process';
 import { openSync } from 'node:fs';
 const child = spawn(process.execPath, [
-  '--import', 'tsx', '--import', ${JSON.stringify(offline)},
-  'src/cli.ts', ...process.argv.slice(2),
+  '--import', ${JSON.stringify(offline)},
+  'dist/cli.js', ...process.argv.slice(2),
 ], { stdio: ['inherit', 'inherit', openSync(${JSON.stringify(stderrPath)}, 'w')] });
 child.on('error', error => { console.error(error); process.exit(1); });
 child.on('exit', code => process.exit(code ?? 1));
@@ -229,7 +229,7 @@ child.on('exit', code => process.exit(code ?? 1));
   });
 
   it('prints no notice on a headless first run that finds no crew', async () => {
-    fixture = createStopContinueFixture(() => '');
+    fixture = createStopContinueFixture(() => '', { builtCli: true });
     unlinkSync(configPath(fixture.projectDir));
     mkdirSync(join(fixture.tmpDir, 'bin'));
     const restorePath = activateSafeCliShimPath(join(fixture.tmpDir, 'bin'));
@@ -248,7 +248,7 @@ child.on('exit', code => process.exit(code ?? 1));
   });
 
   it('prints no notice on a blocked headless start whose config holds a CLI implementer', async () => {
-    fixture = createStopContinueFixture(() => '');
+    fixture = createStopContinueFixture(() => '', { builtCli: true });
     writeConfig(
       fixture.projectDir,
       makeConfig({
@@ -275,7 +275,7 @@ child.on('exit', code => process.exit(code ?? 1));
     'names the ignored flag as a warning that stays at the start of the run',
     SCENARIO_TIMEOUT,
     async () => {
-      fixture = createStopContinueFixture(() => '');
+      fixture = createStopContinueFixture(() => '', { builtCli: true });
       const target = fixture;
       const hold = join(target.tmpDir, 'hold');
       const plannerPath = join(target.tmpDir, 'holding-planner.mjs');
@@ -304,10 +304,8 @@ child.on('exit', code => process.exit(code ?? 1));
             requirement: 'required',
             argv: [
               '--import',
-              'tsx',
-              '--import',
               offlineFetch(target.tmpDir),
-              'src/cli.ts',
+              'dist/cli.js',
               'start',
               'Add a greeting helper',
               ...PLANNER_FLAG,
@@ -368,7 +366,10 @@ child.on('exit', code => process.exit(code ?? 1));
         trustHome.restore();
       }
 
-      const plain = createStopContinueFixture(() => FINISHING_IMPLEMENTER, { isolation: 'none' });
+      const plain = createStopContinueFixture(() => FINISHING_IMPLEMENTER, {
+        isolation: 'none',
+        builtCli: true,
+      });
       try {
         const run = await cli(plain, ['start', 'smoke', ...PLANNER_FLAG]);
 
@@ -417,10 +418,8 @@ child.on('exit', code => process.exit(code ?? 1));
             requirement: 'required',
             argv: [
               '--import',
-              'tsx',
-              '--import',
               offlineFetch(target.tmpDir),
-              'src/cli.ts',
+              'dist/cli.js',
               'continue',
               ...PLANNER_FLAG,
               '--allow-repo-runners',
@@ -488,7 +487,7 @@ child.on('exit', code => process.exit(code ?? 1));
   );
 
   it('tells a seat setting that spec and review do not apply on stderr once, with its fix', async () => {
-    fixture = createStopContinueFixture(() => '', { isolation: 'none' });
+    fixture = createStopContinueFixture(() => '', { isolation: 'none', builtCli: true });
     const config = loadConfig(fixture.projectDir).config;
     writeConfig(fixture.projectDir, {
       ...config,
@@ -515,7 +514,10 @@ child.on('exit', code => process.exit(code ?? 1));
   });
 
   it('names an effort flag the PLAN tool does not take as an ignored flag, not as a config key', async () => {
-    fixture = createStopContinueFixture(() => FINISHING_IMPLEMENTER, { isolation: 'none' });
+    fixture = createStopContinueFixture(() => FINISHING_IMPLEMENTER, {
+      isolation: 'none',
+      builtCli: true,
+    });
 
     const run = await cli(fixture, ['start', 'smoke', '--planner-effort', 'high']);
 
@@ -526,7 +528,7 @@ child.on('exit', code => process.exit(code ?? 1));
   });
 
   it('gives the @ word of --reviewer to OpenCode as its variant, with no notice', async () => {
-    fixture = createStopContinueFixture(() => '', { isolation: 'none' });
+    fixture = createStopContinueFixture(() => '', { isolation: 'none', builtCli: true });
     const bin = join(fixture.tmpDir, 'bin');
     mkdirSync(bin);
     const argsLog = join(fixture.tmpDir, 'opencode-args.json');
@@ -553,7 +555,7 @@ child.on('exit', code => process.exit(code ?? 1));
   });
 
   it('tells once that OpenCode 2 sends no variant for a --reviewer that names no model', async () => {
-    fixture = createStopContinueFixture(() => '', { isolation: 'none' });
+    fixture = createStopContinueFixture(() => '', { isolation: 'none', builtCli: true });
     const bin = join(fixture.tmpDir, 'bin');
     mkdirSync(bin);
     const argsLog = join(fixture.tmpDir, 'opencode-args.json');
@@ -572,7 +574,7 @@ child.on('exit', code => process.exit(code ?? 1));
         `REVIEW: the variant setting is not applied: OpenCode CLI ${version} takes a variant only with a model.`,
       ]);
       expect(linesWith(review.stderr, 'Fix:')).toEqual([
-        'Fix: Choose a model for REVIEW in Settings > Crew > REVIEW, or set a default model in OpenCode CLI.',
+        'Fix: Choose a model for REVIEW in Settings > Crew > REVIEW.',
       ]);
       const args: string[] = JSON.parse(readFileSync(argsLog, 'utf8'));
       expect(args).not.toContain('--model');
@@ -583,7 +585,7 @@ child.on('exit', code => process.exit(code ?? 1));
   });
 
   it('tells once, under PLAN, that OpenCode 2 sends no variant for a REVIEW that follows PLAN', async () => {
-    fixture = createStopContinueFixture(() => '', { isolation: 'none' });
+    fixture = createStopContinueFixture(() => '', { isolation: 'none', builtCli: true });
     const config = loadConfig(fixture.projectDir).config;
     writeConfig(fixture.projectDir, {
       ...config,
@@ -607,7 +609,7 @@ child.on('exit', code => process.exit(code ?? 1));
         `PLAN: the variant setting is not applied: OpenCode CLI ${version} takes a variant only with a model.`,
       ]);
       expect(linesWith(review.stderr, 'Fix:')).toEqual([
-        'Fix: Choose a model for PLAN in Settings > Crew > PLAN, or set a default model in OpenCode CLI.',
+        'Fix: Choose a model for PLAN in Settings > Crew > PLAN.',
       ]);
       const args: string[] = JSON.parse(readFileSync(argsLog, 'utf8'));
       expect(args).not.toContain('--model');

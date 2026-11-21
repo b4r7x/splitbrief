@@ -50,6 +50,43 @@ function fold(events: readonly { type: string; ts: number }[]): RunView {
   return events.reduce(reduceRunView, EMPTY_RUN_VIEW);
 }
 
+describe('reduceRunView reported models', () => {
+  const roles = { planner: 'plan', implementer: 'build', review: 'review' } as const;
+  const report = (role: keyof typeof roles, resolvedModel?: string) => ({
+    type: 'runner_call_session_id',
+    ts: 1000,
+    role,
+    runnerName: 'claude-code',
+    backendKind: 'cli',
+    resolvedModel,
+  });
+
+  it.each(['planner', 'implementer', 'review'] as const)(
+    'clears the previous %s model on call start and keeps a report within the new call',
+    (role) => {
+      const previous = fold([
+        report('planner', 'plan-a'),
+        report('implementer', 'build-a'),
+        report('review', 'review-a'),
+      ]);
+      const seat = roles[role];
+      const nextCall = { type: 'runner_call_started', ts: 2000, role };
+      const current = reduceRunView(previous, nextCall);
+      const otherReports = { ...previous.resolvedModels };
+      delete otherReports[seat];
+      expect(current.resolvedModels).toEqual(otherReports);
+
+      expect(reduceRunView(current, report(role))).toBe(current);
+      const reported = reduceRunView(current, report(role, 'model-b'));
+      expect(reported.resolvedModels).toEqual({
+        ...otherReports,
+        [seat]: { runnerName: 'claude-code', backendKind: 'cli', resolvedModel: 'model-b' },
+      });
+      expect(reduceRunView(reported, report(role))).toBe(reported);
+    },
+  );
+});
+
 describe('reduceRunView seat wait', () => {
   it('sets a live wait from a start that carries the saved wait', () => {
     expect(fold([started({ wait: SAVED })]).seatWait).toEqual({

@@ -918,7 +918,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       surface: screenSurface('workflow'),
       checkpoint: {
         id: 'start-variant-not-applied',
-        title: 'The REVIEW variant warning under the request',
+        title: 'The BUILD profile variant warning under the request',
         kind: 'planning',
         marker: 'variant',
       },
@@ -7361,8 +7361,8 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
       },
       {
         id: 'overlay-settings-fallback-host-model',
-        title: 'Overlay · settings · an auto fallback on the model its tool selects',
-        marker: 'OpenCode CLI · auto',
+        title: 'Overlay · settings · an automatic fallback that needs tool sign-in',
+        marker: 'unauthenticated',
       },
       {
         id: 'overlay-settings-fallback-catalog',
@@ -7482,8 +7482,8 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
       },
       {
         id: 'overlay-settings-prompt-budget-auto-seat',
-        title: 'Overlay · settings · prompt budget of an auto build seat from its host model',
-        marker: 'auto (1M)',
+        title: 'Overlay · settings · prompt budget of an automatic BUILD seat',
+        marker: 'auto (272K)',
       },
       {
         id: 'overlay-settings-seat-saved-effort-cleared',

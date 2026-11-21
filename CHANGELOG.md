@@ -30,6 +30,10 @@
 - Seat flags report unknown tool names and suggest a known tool when the spelling is close.
 - `spec` accepts runner overrides and honours `--allow-unverified-auth` on the first run in CI. In a terminal, it reports an unknown or timed-out sign-in check before planning, including after a retry.
 - Unexpected Claude Code file changes during planning, including queued messages and conversation summaries, halt the run. Recovery keeps the changed paths and offers another ready PLAN tool when available.
+- For automatic CLI seats, the tool chooses the model and SPLITBRIEF checks the tool's sign-in for readiness and fallback. Seat details show the model reported by the latest call.
+- BUILD profile routing uses the configured model's window or an automatic estimate.
+- OpenCode 2 warns when an automatic seat can't send a variant and points to the model setting for that seat or BUILD profile.
+- Readiness shows the Antigravity host model and its settings path when the model appears in the catalog.
 - Opening a different saved run shows the end of its transcript with diffs collapsed and no false new-event count.
 - Codex receives screenshots attached to planning replies, queued messages, and corrections when you continue a run.
 - Ctrl+C clears your focused draft on Home or in a run at rest. With the prompt empty, press Ctrl+C twice to quit. A paste cancels the quit confirmation even if the clipboard takes a moment to respond.

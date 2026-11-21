@@ -234,8 +234,8 @@ describe('deriveFallbackRows on a fallback tool that stores no credential', () =
     expect(rowOf(unread, 'build').note).toBe('unauthenticated');
   });
 
-  it.each([undefined, 'auto'])(
-    'reads a fallback on model %s against the model the tool selects on this host',
+  it.each([undefined, 'AuTo'])(
+    'keeps a signed-out fallback on model %s ineligible with a listed host model',
     (model) => {
       const autoConfig = makeConfig({
         implementer: {
@@ -263,7 +263,7 @@ describe('deriveFallbackRows on a fallback tool that stores no credential', () =
         cliCatalog: listing(['ollama/llama3']),
       });
 
-      expect(rowOf(served, 'build').note).toBeUndefined();
+      expect(rowOf(served, 'build').note).toBe('unauthenticated');
       expect(rowOf(unselected, 'build').note).toBe('unauthenticated');
     },
   );

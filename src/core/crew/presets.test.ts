@@ -154,7 +154,7 @@ describe('computeCrewPresets', () => {
   it.each([
     ['on auto', { model: 'auto' }],
     ['with no model', {}],
-  ])("reads a kept OpenCode seat %s by the model the tool's own config selects", (_case, model) => {
+  ])('keeps a signed-out OpenCode seat %s unready with a listed host model', (_case, model) => {
     const [preset] = computeCrewPresets({
       config: makeConfig({
         planner: { kind: 'cli', tool: 'claude-code' },
@@ -163,7 +163,7 @@ describe('computeCrewPresets', () => {
       detection: configOnlyOpencode(),
     }).filter((entry) => entry.id === 'claude-plan-opencode-build');
 
-    expect(preset?.notReady).toEqual([]);
+    expect(preset?.notReady).toEqual(['opencode']);
   });
 
   it('keeps a seat the preset makes for an OpenCode that stores no credential not ready', () => {

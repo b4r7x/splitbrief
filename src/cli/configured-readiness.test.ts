@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -9,6 +10,7 @@ import {
 } from '#testing/helpers/start-readiness.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import type { CliProviderAuth } from '../core/discovery/detection/auth.js';
+import { buildRunnerChecks } from '../core/readiness/checks/runner/build.js';
 import { deriveCliReadiness } from '../core/readiness/cli-remediation.js';
 import { CLI_TOOL_CATALOG } from '../core/runners/cli-tool/catalog.js';
 import { saveDetectionCache } from '../engine/detection/cache/store.js';
@@ -24,8 +26,6 @@ vi.mock('../engine/detection/runner-evidence/detect.js', async (importOriginal) 
 
 const directories: string[] = [];
 
-// A cli seat with no model makes preparation read the model the tool selected on this host, so
-// each case gets a host holding only what it wrote there.
 beforeEach(() => {
   const home = createTempDir('start-preparation-home');
   directories.push(home);
@@ -99,6 +99,62 @@ describe('readConfiguredCliRoutes', () => {
       vi.mocked(detectRunnerEvidence).mock.calls.filter(([input]) => input.includeCatalog === true)
         .length;
   }
+
+  it.each([
+    { model: 'auto', status: 'authenticated', warning: true, severity: 'ok' },
+    { model: 'auto', status: 'unauthenticated', warning: true, severity: 'blocker' },
+    { model: 'ollama/llama3', status: 'unauthenticated', warning: false, severity: 'ok' },
+    { model: 'lmstudio/qwen3', status: 'unauthenticated', warning: false, severity: 'blocker' },
+  ] as const)(
+    'checks variant delivery and credentials for OpenCode 2 $model ($status)',
+    async ({ model, status, warning, severity }) => {
+      const dir = join(process.env.XDG_CONFIG_HOME ?? '', 'opencode');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'opencode.json'), '{"model":"ollama/llama3"}');
+      listReads();
+      const config = makeConfig({
+        implementer: { ...LOCAL_ROUTE, model, variant: 'high' },
+      });
+      const projectDir = projectWithConfig(config);
+      await saveUnnamedList(projectDir, [LOCAL_ROUTE.model]);
+      const readiness = opencodeReadiness(
+        status === 'authenticated'
+          ? { kind: 'read', facts: [{ id: 'ollama', provider: 'Ollama', source: 'api' }] }
+          : { kind: 'empty' },
+        { auth: status },
+      );
+
+      const routes = await readConfiguredCliRoutes({
+        routeCatalogs: new Map(),
+        projectDir,
+        config,
+        cliReadiness: [readiness],
+      });
+      const checks = buildRunnerChecks({
+        config,
+        cliReadiness: [readiness],
+        cliCatalogs: routes.catalogs,
+        cliSeatModels: routes.seatModels,
+        seatImageFact: () => undefined,
+      });
+      const variant = checks.find(
+        (check) => check.id === 'runners.implementer.variant-not-applied',
+      );
+
+      expect(routes.seatModels.get('implementer.default')).toBe(
+        model === 'auto' ? undefined : model,
+      );
+      if (warning) {
+        expect(variant).toMatchObject({
+          severity: 'warning',
+          fix: 'Choose a model for BUILD in Settings > Crew > BUILD.',
+        });
+      } else {
+        expect(variant).toBeUndefined();
+      }
+      expect(checks.find((check) => check.id === readiness.checkId)?.severity).toBe(severity);
+    },
+  );
 
   it('reads the list once for two seats whose route no credential covers', async () => {
     const reads = listReads();

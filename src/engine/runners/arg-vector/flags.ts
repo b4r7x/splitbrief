@@ -1,3 +1,4 @@
+import { resolveCliModel } from '../../../core/providers/automatic-model.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import type { ActiveRunnerRole } from '../../../core/runners/seat-roles.js';
 import type { EffortLevel } from '../../../core/schemas/enums.js';
@@ -121,7 +122,7 @@ export function emittedArgVectors(
     case 'implementer':
       return [
         checkedVector(lookupCliImplementerAdapter(runner.tool), {
-          model: runner.model,
+          model: resolveCliModel(runner.model, runner.tool),
           projectDir,
           configuredArgs: runner.args ?? [],
           effort: runner.effort,
@@ -164,7 +165,7 @@ function plannerCommonArgs(
   projectDir: string,
 ) {
   return {
-    model: runner.model,
+    model: resolveCliModel(runner.model, runner.tool),
     projectDir,
     configuredArgs: runner.args ?? [],
     effort: adapter.supportsEffort ? runner.effort : undefined,

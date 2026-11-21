@@ -19,6 +19,7 @@ import { LOCKFILE, sessionDir, STATE_FILE } from '../../../core/paths.js';
 import { createInitialState } from '../../../core/state/machine.js';
 import { makeSessionLockfile } from '#testing/helpers/factories/session-lockfile.js';
 import { runnerDiscoveryContextKey } from '../../detection/context-key.js';
+import { collectArgVectorPreflightChecks } from '../arg-vector/preflight.js';
 import { resolveCustomRunnerTrustFile } from '../custom/trust.js';
 import { prepareCustomRunnerAdmission } from '../custom/admission.js';
 import type { probeRunnerAvailability } from '../probe-availability.js';
@@ -50,9 +51,7 @@ const executable = CliExecutableReceiptSchema.parse({
 const tempDirs: string[] = [];
 
 // A cli seat with no model, or `auto`, makes preparation read the model the tool selected on this
-// host. Left alone, every case below would take the developer's own `~/.codex/config.toml` or
-// `~/.claude/settings.json` and prepare a different config on each machine. The host each case
-// sees holds only what that case wrote into it; a case that needs its own re-stubs and wins.
+// host. Give each test only the host settings it writes.
 beforeEach(() => {
   const home = createTempDir('prepare-execution-home');
   tempDirs.push(home);
@@ -114,7 +113,7 @@ function freshCliEvidence(
   overrides: Partial<Pick<RunnerEvidence, 'installation' | 'executable'>> = {},
 ): RunnerEvidence {
   const key = runnerDiscoveryContextKey(context);
-  const tool = context.id === 'codex' ? context.id : 'codex';
+  const tool = context.id === 'claude-code' ? context.id : 'codex';
   const testedVersion = CLI_TOOL_CATALOG[tool].compatibility.testedVersion;
   return {
     runner: { id: tool, kind: 'cli', locality: 'local', enabled: 'enabled' },
@@ -1971,33 +1970,65 @@ describe('prepareExecution availability probe scope', () => {
 });
 
 describe('prepareExecution with a variant that OpenCode 2 cannot send', () => {
-  it('warns for the PLAN and BUILD seats of a workflow start that name no model', async () => {
-    const project = projectDir();
-    const seat = { kind: 'cli', tool: 'opencode', variant: 'high' } as const;
-    const config = makeConfig({ planner: seat, implementer: seat });
+  it.each([
+    { profiles: false, review: 'inherit' },
+    { profiles: true, review: 'explicit' },
+    { profiles: true, review: 'none' },
+  ] as const)(
+    'points to the model setting at start with profiles $profiles and REVIEW $review',
+    async ({ profiles, review }) => {
+      const project = projectDir();
+      const seat = { kind: 'cli', tool: 'opencode', variant: 'high' } as const;
+      const config = makeConfig({
+        planner: seat,
+        implementer: seat,
+        ...(profiles && {
+          implementerProfiles: { default: 'daily', profiles: { daily: seat, small: seat } },
+        }),
+        ...(review === 'explicit' && { reviewer: seat }),
+        ...(review === 'none' && { reviewer: 'none' }),
+      });
 
-    const outcome = await prepareExecution({
-      projectDir: project,
-      feature: 'variant on the run path',
-      effectiveConfig: config,
-      configWarnings: [],
-      signal: new AbortController().signal,
-      policy: policy('new-workflow'),
-      deps: {
-        ...opencodeAdmission(project),
-        collectReadiness: async () => ({ report: readyReport(project), config }),
-        prepareNewSession: () => preparedSession(project, 'variant-run-path'),
-      },
-    });
+      const outcome = await prepareExecution({
+        projectDir: project,
+        feature: 'variant on the run path',
+        effectiveConfig: config,
+        configWarnings: [],
+        signal: new AbortController().signal,
+        policy: policy('new-workflow'),
+        deps: {
+          ...opencodeAdmission(project),
+          collectReadiness: async () => ({ report: readyReport(project), config }),
+          prepareNewSession: () => preparedSession(project, 'variant-run-path'),
+        },
+      });
 
-    if (outcome.kind !== 'prepared') throw new Error(`Preparation ended ${outcome.kind}`);
-    expect(variantWarningSummaries(outcome.execution.report)).toEqual(
-      ['PLAN', 'BUILD'].map(
-        (seat) =>
-          `${seat}: the variant setting is not applied: OpenCode CLI ${OPENCODE_VERSION} takes a variant only with a model.`,
-      ),
-    );
-  });
+      if (outcome.kind !== 'prepared') throw new Error(`Preparation ended ${outcome.kind}`);
+      expect(
+        outcome.execution.report.sections
+          .flatMap((section) => section.checks)
+          .filter((check) => check.id.endsWith('variant-not-applied'))
+          .map(({ summary, fix }) => [summary.split(':')[0], fix]),
+      ).toEqual([
+        ['PLAN', 'Choose a model for PLAN in Settings > Crew > PLAN.'],
+        [
+          profiles ? 'BUILD (daily)' : 'BUILD',
+          'Choose a model for BUILD in Settings > Crew > BUILD.',
+        ],
+        ...(profiles
+          ? [
+              [
+                'BUILD (small)',
+                'Set implementerProfiles.profiles.small.model in .splitbrief/config.yaml.',
+              ],
+            ]
+          : []),
+        ...(review === 'explicit'
+          ? [['REVIEW', 'Choose a model for REVIEW in Settings > Crew > REVIEW.']]
+          : []),
+      ]);
+    },
+  );
 });
 
 describe('prepareReviewExecution', () => {
@@ -2125,6 +2156,21 @@ describe('prepareReviewExecution', () => {
       ]);
     });
 
+    it('OpenCode 2 warns about an undelivered variant even when host A is readable', async () => {
+      const dir = join(process.env.XDG_CONFIG_HOME ?? '', 'opencode');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'opencode.json'), '{"model":"openai/host-a"}');
+
+      expect(
+        await variantWarnings(
+          { reviewer: { kind: 'cli', tool: 'opencode', model: 'auto', variant: 'high' } },
+          'reviewer',
+        ),
+      ).toEqual([
+        `REVIEW: the variant setting is not applied: OpenCode CLI ${OPENCODE_VERSION} takes a variant only with a model.`,
+      ]);
+    });
+
     it('names PLAN, not REVIEW, for a REVIEW that follows PLAN, as the review command sends it', async () => {
       // The command hands the seat of PLAN in the reviewer block, and names PLAN as the seat that holds its settings.
       const plan = { kind: 'cli', tool: 'opencode', variant: 'high' } as const;
@@ -2157,33 +2203,41 @@ describe('prepareReviewExecution', () => {
     expect(outcome.execution.report.status).not.toBe('blocked');
   });
 });
-describe('a seat left on auto', () => {
-  it('prepares the model the tool has selected on this host while the config keeps auto', async () => {
-    const project = projectDir();
-    const home = projectDir();
-    mkdirSync(join(home, '.codex'), { recursive: true });
-    writeFileSync(join(home, '.codex', 'config.toml'), 'model = "gpt-6-astra"', 'utf8');
-    vi.stubEnv('HOME', home);
-    const config = makeConfig({
-      planner: {
-        kind: 'api',
-        provider: 'custom-endpoint',
-        apiBase: 'https://api.example.test/v1',
-        apiKey: 'sk-endpoint-test',
-        model: 'claude-opus-4-6',
-      },
-      implementer: { kind: 'cli', tool: 'codex', model: 'auto' },
-    });
+describe('keeping the configured seat selection', () => {
+  const codex = { kind: 'cli', tool: 'codex' } as const;
+  const auto = { ...codex, model: 'auto' };
+  const explicit = { ...codex, model: 'gpt-6-mini' };
 
+  function hostSelections(): void {
+    const home = process.env.HOME ?? '';
+    const codexDir = join(home, '.codex');
+    const claudeDir = join(home, '.claude');
+    vi.stubEnv('CODEX_HOME', codexDir);
+    vi.stubEnv('CLAUDE_CONFIG_DIR', claudeDir);
+    mkdirSync(codexDir);
+    mkdirSync(claudeDir);
+    writeFileSync(join(codexDir, 'config.toml'), 'model = "gpt-6-astra"');
+    writeFileSync(join(claudeDir, 'settings.json'), '{"model":"opus"}');
+  }
+
+  async function prepare(config: ReturnType<typeof makeConfig>) {
+    hostSelections();
+    const project = projectDir();
+    const preflight = vi.fn<PrepareExecutionDependencies['collectArgVectorPreflightChecks']>(
+      async () => [],
+    );
+    const save = vi.fn<PrepareExecutionDependencies['prepareNewSession']>(() =>
+      preparedSession(project, 'auto-model-session'),
+    );
     const outcome = await prepareExecution({
       projectDir: project,
-      feature: 'resolve the host model selection',
+      feature: 'Keep the configured seat selection',
       effectiveConfig: config,
       configWarnings: [],
       signal: new AbortController().signal,
-      policy: policy('new-workflow'),
+      policy: policy(),
       deps: {
-        collectArgVectorPreflightChecks: async () => [],
+        collectArgVectorPreflightChecks: preflight,
         collectReadiness: async () => ({ report: readyReport(project), config }),
         detectRunnerEvidence: async ({ context }) => freshCliEvidence(context),
         resolveCliExecutableAliases: async () => ({
@@ -2191,25 +2245,115 @@ describe('a seat left on auto', () => {
           executable,
           usedFallback: false,
         }),
-        prepareNewSession: () => preparedSession(project, 'auto-model-session'),
+        prepareNewSession: save,
       },
     });
+    if (outcome.kind !== 'prepared') throw new Error(`Preparation ended ${outcome.kind}`);
+    return { execution: outcome.execution, preflight, save };
+  }
 
-    expect(outcome.kind).toBe('prepared');
-    if (outcome.kind !== 'prepared') return;
-    expect(outcome.execution.config.implementer).toMatchObject({
-      kind: 'cli',
-      tool: 'codex',
-      model: 'gpt-6-astra',
-    });
-    expect(outcome.execution.gates).toContainEqual(
-      expect.objectContaining({
-        slot: { role: 'implementer', profile: 'default' },
-        effectiveModel: 'gpt-6-astra',
+  it.each([
+    {
+      seat: 'PLAN',
+      overrides: { planner: codex, reviewer: 'none' },
+      slot: { role: 'planner' },
+    },
+    {
+      seat: 'default BUILD',
+      overrides: { planner: ENDPOINT_PLANNER, implementer: auto, reviewer: 'none' },
+      slot: { role: 'implementer', profile: 'default' },
+    },
+    {
+      seat: 'named BUILD',
+      overrides: {
+        planner: ENDPOINT_PLANNER,
+        implementerProfiles: { default: 'named', profiles: { named: { ...codex, model: 'AuTo' } } },
+        reviewer: 'none',
+      },
+      slot: { role: 'implementer', profile: 'named' },
+    },
+    {
+      seat: 'explicit REVIEW',
+      overrides: {
+        planner: ENDPOINT_PLANNER,
+        reviewer: { kind: 'cli', tool: 'claude-code', model: 'default' },
+      },
+      slot: { role: 'reviewer' },
+    },
+    {
+      seat: 'inherited REVIEW',
+      overrides: { planner: auto },
+      slot: { role: 'planner' },
+    },
+  ] as const)('prepares $seat without pinning the host model', async ({ overrides, slot }) => {
+    const config = makeConfig(overrides);
+    const { execution, preflight, save } = await prepare(config);
+
+    await execution.cliSeats.seat(slot).recheck(undefined);
+
+    expect(preflight.mock.calls.map(([input]) => input.config)).toStrictEqual([config, config]);
+    expect(execution.config).toStrictEqual(config);
+    expect(save.mock.calls[0]?.[0].config).toStrictEqual(config);
+  });
+
+  it('preflight checks the vector for an automatic seat without --model', async () => {
+    const runHelp = vi.fn<
+      NonNullable<Parameters<typeof collectArgVectorPreflightChecks>[0]['runHelp']>
+    >(async () => '  --standalone\n  --format <format>\n  --agent <agent>');
+    const checks = await collectArgVectorPreflightChecks({
+      config: makeConfig({
+        implementer: { kind: 'cli', tool: 'opencode', model: 'AuTo', variant: 'high' },
       }),
-    );
-    expect(outcome.execution.sourceConfig.implementer).toMatchObject({ model: 'auto' });
-    expect(config.implementer).toMatchObject({ model: 'auto' });
+      projectDir: projectDir(),
+      roles: ['implementer'],
+      installedVersions: { opencode: OPENCODE_VERSION },
+      runHelp,
+    });
+
+    expect(runHelp).toHaveBeenCalledExactlyOnceWith('opencode', [
+      'run',
+      '--standalone',
+      '--format',
+      'json',
+      '--agent',
+      'build',
+    ]);
+    expect(checks).toMatchObject([{ severity: 'ok' }]);
+  });
+
+  it('an explicit model survives preparation and recheck', async () => {
+    const config = makeConfig({
+      planner: ENDPOINT_PLANNER,
+      implementer: explicit,
+      reviewer: 'none',
+    });
+    const { execution, preflight, save } = await prepare(config);
+
+    await execution.cliSeats.seat({ role: 'implementer', profile: 'default' }).recheck(undefined);
+
+    expect(preflight.mock.calls.map(([input]) => input.config.implementer.model)).toEqual([
+      explicit.model,
+      explicit.model,
+    ]);
+    expect(execution.config.implementer.model).toBe(explicit.model);
+    expect(save.mock.calls[0]?.[0].config.implementer.model).toBe(explicit.model);
+    expect(execution.config.reviewer).toBe('none');
+    expect(execution.config.planner).toStrictEqual(config.planner);
+  });
+
+  it('an inherited review stays inherited', async () => {
+    const config = makeConfig({ planner: explicit });
+    const { execution, preflight, save } = await prepare(config);
+
+    await execution.cliSeats.seat({ role: 'planner' }).recheck(undefined);
+
+    expect(preflight.mock.calls.map(([input]) => input.config.reviewer)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(execution.config.reviewer).toBeUndefined();
+    expect(save.mock.calls[0]?.[0].config.reviewer).toBeUndefined();
+    expect(execution.gates.map((gate) => gate.slot.role)).toEqual(['planner', 'implementer']);
   });
 });
 

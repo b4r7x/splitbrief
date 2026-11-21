@@ -1,6 +1,7 @@
 import { resolveImplementerProfiles } from '../core/config/accessors/implementer-profiles.js';
 import { resolveReviewerRunner } from '../core/config/accessors/reviewer-runner.js';
 import { runnerSlotId, runnerRoleForSlot } from '../core/config/accessors/runner-config.js';
+import { resolveCliModel } from '../core/providers/automatic-model.js';
 import type {
   CliRouteInputs,
   RememberedToolCatalog,
@@ -22,7 +23,6 @@ import {
   freshRouteCatalog,
 } from '../engine/detection/route-catalog.js';
 import { detectRunnerEvidence } from '../engine/detection/runner-evidence/detect.js';
-import { resolveSeatModel } from '../engine/runners/host-model-selection.js';
 import {
   type RunnerCandidate,
   runnerCandidates,
@@ -91,21 +91,17 @@ export async function readConfiguredCliRoutes(
   }
   for (const { slot, runner } of candidates) {
     if (runner.kind !== 'cli') continue;
-    const seatModel = await resolveSeatModel(
-      runner,
-      process.env,
-      savedRouteCatalog(snapshot, runner.tool, runner.model)?.models,
-    );
-    const catalog = savedRouteCatalog(snapshot, runner.tool, seatModel.model);
+    const model = resolveCliModel(runner.model, runner.tool);
+    const catalog = savedRouteCatalog(snapshot, runner.tool, model);
     if (catalog !== undefined && !saved.includes(catalog)) saved.push(catalog);
-    seatModels.set(runnerSlotId(slot), seatModel.model);
+    seatModels.set(runnerSlotId(slot), model);
     const readiness = input.cliReadiness.find((result) => result.tool === runner.tool);
     if (
       (readiness?.status === 'ready' || readiness?.status === 'unauthenticated') &&
       routeReadsCatalog(
         routeAuthState({
           tool: runner.tool,
-          model: seatModel.model,
+          model,
           providerAuth: readiness.providerAuth,
           catalog,
         }),

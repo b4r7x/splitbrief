@@ -523,7 +523,7 @@ implementer:
   model: claude-sonnet-4-20250514
 ```
 
-Swap `tool` and `model` for any admitted CLI. Omit `model`, or write `model: auto`, to follow the CLI's own selection: at preparation SPLITBRIEF reads the model that tool has selected on this machine from the tool's own config or state and passes it as `--model` (the five readable sources are tabled in [CONFIGURATION.md](./CONFIGURATION.md)). The YAML keeps saying `auto`, which is the operator's intent, while the run's own record — `workflow_config`, `seats.json`, the task start — names the resolved id. `cursor`, `copilot` and `command-code` expose no selection file, so they keep the tool's own default and readiness carries a warning saying so. Tools with `backend-default` or `auto-only` model policy (none in the current admitted set) accept model absence or `auto` and reject an explicit model ID or `customModels` before spawn.
+Swap `tool` and `model` for any admitted CLI. Omit `model` or set `model: auto` to let the tool choose its model in the run environment. SPLITBRIEF omits `--model`, saves the automatic selection with the run and shows the model when the tool reports it. See [CLI configuration](./CONFIGURATION.md#kind-cli). Tools with `backend-default` or `auto-only` model policy (none in the current admitted set) accept model absence or `auto` and reject an explicit model ID or `customModels` before spawn.
 
 ##### Blocked admission candidates (OMIT)
 

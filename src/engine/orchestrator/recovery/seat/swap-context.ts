@@ -8,7 +8,7 @@ import { CREW_SEAT_ROLES } from '../../../../core/crew/seats.js';
 import type { SavedCatalog } from '../../../../core/discovery/catalog-read-merge.js';
 import type { CliProviderAuth } from '../../../../core/discovery/detection/auth.js';
 import { classifyHaltSignature } from '../../../../core/pipeline-spec/halts.js';
-import { seatRouteModel } from '../../../../core/providers/automatic-model.js';
+import { resolveCliModel } from '../../../../core/providers/automatic-model.js';
 import { PROVIDER_ORACLE_TOOL_IDS } from '../../../../core/runners/cli-tool/catalog.js';
 import { type RouteAuthState, routeAuthState } from '../../../../core/runners/route-auth.js';
 import { runnerRoleForActiveRole } from '../../../../core/runners/seat-roles.js';
@@ -108,11 +108,8 @@ async function fallbackDecision(
 ): Promise<string | undefined> {
   const { fallback, remembered } = input;
   const row = remembered?.cliTools.find((cli) => cli.tool === fallback.tool);
-  let catalog: SavedCatalog | undefined = savedRouteCatalog(
-    remembered,
-    fallback.tool,
-    seatRouteModel(fallback.model, fallback.tool, row?.selectedModel),
-  );
+  const model = resolveCliModel(fallback.model, fallback.tool);
+  let catalog: SavedCatalog | undefined = savedRouteCatalog(remembered, fallback.tool, model);
   const blocked = fallbackBlockedReason(fallback, row, catalog);
   const runner = fallbackRunner(fallback);
   if (blocked === undefined || row?.diagnostic.state === 'ready' || runner?.kind !== 'cli') {
@@ -129,7 +126,7 @@ async function fallbackDecision(
     routeReadsCatalog(
       routeAuthState({
         tool: runner.tool,
-        model: seatRouteModel(runner.model, runner.tool, live?.selectedModel),
+        model,
         providerAuth: live?.providerAuth,
         catalog,
       }),

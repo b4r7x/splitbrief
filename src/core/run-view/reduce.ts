@@ -16,6 +16,7 @@ import type {
   PlannerQuestionsAskedEvent,
   RunFailedEvent,
   RunRejectedEvent,
+  RunnerCallStartedEvent,
   RunnerModelEvent,
   SeatWaitEndedEvent,
   SeatWaitStartedEvent,
@@ -143,6 +144,12 @@ function isWorkflowConfig<T extends EventTypeCarrier>(event: T): event is T & Wo
   return event.type === 'workflow_config';
 }
 
+function isRunnerCallStarted<T extends EventTypeCarrier>(
+  event: T,
+): event is T & RunnerCallStartedEvent {
+  return event.type === 'runner_call_started';
+}
+
 function isRunnerModel<T extends EventTypeCarrier>(event: T): event is T & RunnerModelEvent {
   return event.type === 'runner_call_session_id';
 }
@@ -200,6 +207,13 @@ function reduceSeatIdentity(view: RunView, event: RunViewEvent): RunView {
         reviewerSeat,
       },
     };
+  }
+  if (isRunnerCallStarted(event)) {
+    const seat = seatForRunningCall(event);
+    if (seat === null || view.resolvedModels[seat] === undefined) return view;
+    const resolvedModels = { ...view.resolvedModels };
+    delete resolvedModels[seat];
+    return { ...view, resolvedModels };
   }
   if (!isRunnerModel(event) || event.resolvedModel === undefined) return view;
   const seat = seatForRunningCall(event);

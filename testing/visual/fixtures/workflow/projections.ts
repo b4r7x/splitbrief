@@ -679,10 +679,14 @@ const retiredAllowedPathsAtRestProjection: WorkflowFixtureProjection = {
   },
 };
 
-const START_VARIANT_FEATURE = 'Review the greeting change';
-const VARIANT_REVIEW_SEAT = { kind: 'cli', tool: 'opencode', variant: 'high' } as const;
-
-/** The warning a start states when OpenCode 2 cannot send the REVIEW variant, worded by readiness itself. */
+const START_VARIANT_FEATURE = 'Add a greeting helper';
+const VARIANT_BUILD_SEAT = { kind: 'cli', tool: 'opencode', variant: 'high' } as const;
+const VARIANT_BUILD_PROFILES = {
+  implementerProfiles: {
+    default: 'daily',
+    profiles: { daily: { kind: 'cli', tool: 'codex' }, small: VARIANT_BUILD_SEAT },
+  },
+} as const;
 const startVariantWarningsForFixture = startReadinessWarnings(
   createStartReadinessRecord(
     {
@@ -695,10 +699,12 @@ const startVariantWarningsForFixture = startReadinessWarnings(
         {
           id: 'runners',
           title: 'Runners',
-          checks: variantWithoutModelChecks({ role: 'reviewer' }, VARIANT_REVIEW_SEAT, {
-            installedVersion: CLI_TOOL_CATALOG.opencode.compatibility.testedVersion,
-            model: undefined,
-          }),
+          checks: variantWithoutModelChecks(
+            visualConfig(VARIANT_BUILD_PROFILES),
+            { role: 'implementer', profile: 'small' },
+            VARIANT_BUILD_SEAT,
+            CLI_TOOL_CATALOG.opencode.compatibility.testedVersion,
+          ),
         },
       ],
       metadata: {},
@@ -712,7 +718,7 @@ const startVariantWarningProjection: WorkflowFixtureProjection = {
   ...startReadinessWarningProjection,
   scenarioId: scenarioId('workflow-start-variant-not-applied'),
   feature: START_VARIANT_FEATURE,
-  config: { reviewer: VARIANT_REVIEW_SEAT },
+  config: VARIANT_BUILD_PROFILES,
   events: [
     ...planningProjection.events
       .filter((event) => event.type === 'workflow_started' || event.type === 'planner_status')

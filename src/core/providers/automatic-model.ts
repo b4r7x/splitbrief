@@ -24,29 +24,9 @@ export function isAutomaticModel(model: string | undefined, providerId?: string)
   return normalizeConfiguredModel(model, providerId) === AUTOMATIC_MODEL;
 }
 
-/** Whether a CLI seat calls the model its tool selects on this host: it is on `auto` or names no model. */
-export function takesHostModel(model: string | undefined, tool: string): boolean {
-  return model === undefined || isAutomaticModel(model, tool);
-}
-
 /**
- * The model a CLI seat's route is read on: the model its tool selects on this host for a seat that
- * takes it, else the seat's own model. With no selection read, the seat's own word stays.
- */
-export function seatRouteModel(
-  model: string | undefined,
-  tool: string,
-  selectedModel: string | undefined,
-): string | undefined {
-  return takesHostModel(model, tool) ? (selectedModel ?? model) : model;
-}
-
-/**
- * CLI automatic selection is structural, not catalog-driven: it resolves to no
- * model at all so the adapter omits `--model` and the tool uses whatever its own
- * configuration says, unless preparation resolved the tool's own selection into
- * the prepared config (`readHostModelSelection`). Never consult the model
- * catalog here.
+ * The model to send to a CLI. Automatic selection omits `--model` so the tool
+ * can choose within its own execution environment.
  */
 export function resolveCliModel(model: string | undefined, tool?: string): string | undefined {
   const normalized = normalizeConfiguredModel(model, tool);

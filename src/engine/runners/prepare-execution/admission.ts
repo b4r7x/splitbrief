@@ -1,11 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { updateNamedImplementerConfig } from '../../../core/config/accessors/implementer-profiles.js';
-import { configuredReviewerRunner } from '../../../core/config/accessors/reviewer-runner.js';
 import { variantWithoutModelChecks } from '../../../core/readiness/checks/runner/fields.js';
 import { applyRunnerPreparationChecks, collectReadiness } from '../../../core/readiness/collect.js';
 import { buildRunnerAdmissionChecks } from '../../../core/readiness/runner-causes.js';
 import type { ReadinessReport, ReadinessCheck } from '../../../core/readiness/types.js';
-import type { Config } from '../../../core/schemas/config.js';
 import { createActiveSessionReceipt } from '../../../core/sessions/active-pointer.js';
 import { prepareNewSession } from '../../../core/sessions/prepare.js';
 import { throwIfAborted } from '../../../utils/abort.js';
@@ -20,7 +17,7 @@ import { probeRunnerAvailability } from '../probe-availability.js';
 import { createCliSeatGates } from '../seat-gates.js';
 import { failAbortAfterSavedTrust, throwIfPreparationAborted } from './abort-guard.js';
 import { evaluateCandidate } from './evaluate-candidate.js';
-import { type PreparedConfig, type RunnerGate, parsePreparedConfig } from './prepared.js';
+import { parsePreparedConfig } from './prepared.js';
 import {
   calledRoles,
   preparationContext,
@@ -50,38 +47,6 @@ export const DEFAULT_DEPENDENCIES: PrepareExecutionDependencies = {
   newPreparationId: randomUUID,
 };
 
-/**
- * A seat left on `auto` runs with the model its tool had selected on this host,
- * named explicitly. The YAML and the config store keep the word `auto` — the
- * operator's intent — while the run's own record, its argv and every surface
- * downstream of preparation name the model that actually ran.
- */
-function withEffectiveModels(config: PreparedConfig, gates: readonly RunnerGate[]): PreparedConfig {
-  let next: Config = config;
-  for (const gate of gates) {
-    if (gate.kind !== 'cli' || gate.effectiveModel === undefined) continue;
-    const model = gate.effectiveModel;
-    if (gate.slot.role === 'planner') {
-      next = { ...next, planner: { ...next.planner, model } };
-    } else if (gate.slot.role === 'implementer') {
-      const updated = updateNamedImplementerConfig(next, gate.slot.profile, (existing) => ({
-        ...existing,
-        model,
-      }));
-      if (updated !== null) next = updated;
-    } else if (gate.slot.role === 'reviewer') {
-      // With no reviewer block the planner holds the seat, and writing one here
-      // would hand the run a second seat it was never configured with.
-      const reviewer = configuredReviewerRunner(next);
-      next =
-        reviewer === undefined
-          ? { ...next, planner: { ...next.planner, model } }
-          : { ...next, reviewer: { ...reviewer, model } };
-    }
-  }
-  return next === config ? config : parsePreparedConfig(next);
-}
-
 /** Runs the admission ladder for each candidate in order, and notes a saved trust. */
 async function evaluateSlots(
   candidates: readonly RunnerCandidate[],
@@ -102,12 +67,8 @@ async function evaluateSlots(
   return { evaluated, trustPersisted };
 }
 
-/**
- * The verdict of each slot, then the variant rule of each admitted CLI seat. The
- * run's readiness reads no tool release and no host model, so the variant rule
- * waits for the gates that carry both.
- */
 function slotAdmissionChecks(
+  config: AdmissionInput['effectiveConfig'],
   evaluated: readonly EvaluatedSlot[],
   reviewSettingsSeat: AdmissionInput['reviewSettingsSeat'],
 ): ReadinessCheck[] {
@@ -116,14 +77,12 @@ function slotAdmissionChecks(
     ...evaluated.flatMap(({ candidate, evaluation }) =>
       evaluation.kind === 'admitted' && evaluation.gate.kind === 'cli'
         ? variantWithoutModelChecks(
+            config,
             candidate.slot.role === 'reviewer' && reviewSettingsSeat === 'planner'
               ? { role: 'planner' }
               : candidate.slot,
             candidate.runner,
-            {
-              installedVersion: evaluation.gate.installedVersion,
-              model: evaluation.gate.effectiveModel ?? candidate.runner.model,
-            },
+            evaluation.gate.installedVersion,
           )
         : [],
     ),
@@ -187,7 +146,7 @@ export async function admitRunners(
     deps,
   });
   const { evaluated, trustPersisted } = await evaluateSlots(enumeration.candidates, context);
-  const slotChecks = slotAdmissionChecks(evaluated, input.reviewSettingsSeat);
+  const slotChecks = slotAdmissionChecks(config, evaluated, input.reviewSettingsSeat);
   report = applyRunnerPreparationChecks(report, slotChecks);
   sink.report = report;
   if (evaluated.some((slot) => slot.evaluation.kind === 'blocked')) {
@@ -196,7 +155,6 @@ export async function admitRunners(
   const gates = evaluated.flatMap((slot) =>
     slot.evaluation.kind === 'admitted' ? [slot.evaluation.gate] : [],
   );
-  const admittedConfig = withEffectiveModels(config, gates);
   const revalidationBlockers = await failAbortAfterSavedTrust(input.signal, trustPersisted, () =>
     revalidateCliGates(gates, context),
   );
@@ -215,7 +173,7 @@ export async function admitRunners(
   // to name one. It still lands before any planning is paid for.
   const argVectorChecks = await failAbortAfterSavedTrust(input.signal, trustPersisted, () =>
     deps.collectArgVectorPreflightChecks({
-      config: admittedConfig,
+      config,
       projectDir: input.projectDir,
       roles,
       installedVersions: installedVersionsOf(gates),
@@ -228,15 +186,14 @@ export async function admitRunners(
   if (report.status === 'blocked') return { kind: 'blocked', report };
 
   const recheck = cliToolRecheck(input, {
-    config: admittedConfig,
-    sourceConfig: config,
+    config,
     preparationId,
     deps,
   });
   return {
     kind: 'admitted',
     admitted: {
-      config: admittedConfig,
+      config,
       sourceConfig: config,
       preparationId,
       report,

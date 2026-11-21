@@ -3,13 +3,15 @@ import {
   type RunnerConfigSlot,
   getRunnerCatalogDisplayName,
 } from '../../../config/accessors/runner-config.js';
-import { formatSlotLabel } from '../../../crew/identity.js';
+import { pickDefaultProfileName } from '../../../config/accessors/implementer-profiles.js';
+import { CREW_SEAT_LABELS, formatSlotLabel } from '../../../crew/identity.js';
 import { resolveCliModel } from '../../../providers/automatic-model.js';
 import {
   runnerEffortChannel,
   isOpencode2,
   unusedEffortReason,
 } from '../../../runners/effort-channel.js';
+import { PICKER_ROLE_SEAT_IDS } from '../../../runners/seat-roles.js';
 import type { Config } from '../../../schemas/config.js';
 import type { ReadinessCheck } from '../../types.js';
 
@@ -59,27 +61,36 @@ export type CliSeatRoute = Readonly<{
  * sends no variant, and OpenCode runs its own default.
  */
 export function variantWithoutModelChecks(
+  config: Config,
   slot: RunnerConfigSlot,
   runner: RunnerConfig,
-  route: CliSeatRoute,
+  installedVersion: CliSeatRoute['installedVersion'],
 ): ReadinessCheck[] {
   if (
     runner.kind !== 'cli' ||
     runner.tool !== 'opencode' ||
     runner.variant === undefined ||
-    !isOpencode2(route.installedVersion) ||
-    resolveCliModel(route.model, runner.tool) !== undefined
+    !isOpencode2(installedVersion) ||
+    resolveCliModel(runner.model, runner.tool) !== undefined
   ) {
     return [];
   }
-  const seat = formatSlotLabel(slot);
+  const seat = CREW_SEAT_LABELS[PICKER_ROLE_SEAT_IDS[slot.role]];
+  const profiles = config.implementerProfiles;
+  const fix =
+    slot.role === 'implementer' &&
+    profiles !== undefined &&
+    profiles.profiles[slot.profile] !== undefined &&
+    slot.profile !== pickDefaultProfileName(profiles)
+      ? `Set implementerProfiles.profiles.${slot.profile}.model in .splitbrief/config.yaml.`
+      : `Choose a model for ${seat} in Settings > Crew > ${seat}.`;
   const tool = getRunnerCatalogDisplayName(runner);
   return [
     notAppliedCheck(
       slot,
       'variant',
-      `the variant setting is not applied: ${tool} ${route.installedVersion} takes a variant only with a model`,
-      `Choose a model for ${seat} in Settings > Crew > ${seat}, or set a default model in ${tool}.`,
+      `the variant setting is not applied: ${tool} ${installedVersion} takes a variant only with a model`,
+      fix,
     ),
   ];
 }
@@ -120,7 +131,7 @@ export function droppedRunnerFieldChecks(
       `Delete variant from ${key} in .splitbrief/config.yaml.`,
     );
   }
-  checks.push(...variantWithoutModelChecks(slot, runner, route));
+  checks.push(...variantWithoutModelChecks(config, slot, runner, route.installedVersion));
   if (runner.temperature !== undefined && runner.kind !== 'api') {
     notApplied(
       'temperature',

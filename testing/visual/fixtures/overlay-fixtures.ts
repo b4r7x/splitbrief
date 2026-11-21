@@ -1132,8 +1132,7 @@ const createSettingsFallbackNeedsSignInFixture: FixtureFactory = () =>
     },
     focus: 'fallback:build',
   });
-// OpenCode stores no credential and selects an Ollama Cloud model its own config sets up: the
-// BUILD fallback on `auto` calls that model, so its row carries no note.
+// The host model is listed, but the automatic BUILD fallback still needs tool sign-in.
 const createSettingsFallbackHostModelFixture: FixtureFactory = () =>
   createOverlayFixture({
     overlay: 'settings',
@@ -1315,13 +1314,12 @@ const createSettingsPromptBudgetCodexFixture: FixtureFactory = () =>
     },
     focus: 'implementer.contextLength',
   });
-// OpenCode selects openai/gpt-5.6-sol on this host, and its listing serves that model at 1050000.
 const createSettingsPromptBudgetAutoSeatFixture: FixtureFactory = () =>
   createOverlayFixture({
     overlay: 'settings',
     seed: () => {
       seedConfig({ implementer: { kind: 'cli', tool: 'opencode', model: 'auto' } })();
-      configStore.setDetectedContextLength(1_050_000);
+      configStore.setDetectedContextLength(272_000);
     },
     focus: 'implementer.contextLength',
   });

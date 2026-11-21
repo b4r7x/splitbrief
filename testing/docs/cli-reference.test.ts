@@ -11,6 +11,43 @@ const cliReference = readFileSync(cliReferencePath, 'utf8');
 
 const PLAIN_HEADING = '### Plain output stream';
 
+describe('CLI reference doctor sign-in diagnostics', () => {
+  const doctorSection = cliReference.split('\n## splitbrief doctor\n')[1]?.split('\n## ')[0];
+
+  it.each([
+    {
+      state: 'Empty credential store, own gateway (`opencode/…` or `kilo/…`)',
+      outcome:
+        'Tool sign-in blocker only, whether the gateway model is listed, missing, or the model listing cannot be read.',
+    },
+    {
+      state: 'Empty credential store, explicit external provider',
+      outcome:
+        'A current listing of any model from that provider clears the blocker for that seat. If the provider is absent or the listing cannot be read, the blocker remains. Neither case produces a route warning.',
+    },
+    {
+      state: 'Empty credential store, automatic, omitted, or providerless model',
+      outcome: 'Tool sign-in blocker only. It names only the seats that still need sign-in.',
+    },
+    {
+      state: 'Matching provider credential',
+      outcome:
+        'The gateway or external route passes the sign-in check regardless of the model listing.',
+    },
+    {
+      state: 'Credentials for other providers only',
+      outcome:
+        "The tool's own gateway gets a route warning regardless of the model listing. An external provider gets one only if a readable listing contains no current model from that provider.",
+    },
+    {
+      state: 'Unreadable credential listing',
+      outcome: 'No provider-specific warning.',
+    },
+  ])('documents $state', ({ state, outcome }) => {
+    expect(doctorSection?.split('\n')).toContain(`| ${state} | ${outcome} |`);
+  });
+});
+
 function sinkLines(events: readonly EngineEvent[]): string[] {
   const output = new PassThrough();
   const chunks: string[] = [];

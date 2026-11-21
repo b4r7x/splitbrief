@@ -4,6 +4,7 @@ import {
 } from '../../../core/config/accessors/runner-config.js';
 import { formatSlotLabel } from '../../../core/crew/identity.js';
 import { isUnverifiedAuth, type RunnerEvidence } from '../../../core/discovery/runner-evidence.js';
+import { resolveCliModel } from '../../../core/providers/automatic-model.js';
 import { routeSignInCheck } from '../../../core/readiness/checks/cli-readiness.js';
 import {
   cliUnverifiedAuthNotice,
@@ -23,7 +24,7 @@ import {
   freshRouteCatalog,
 } from '../../detection/route-catalog.js';
 import { runnerDiscoveryContextKey } from '../../detection/context-key.js';
-import { resolveSeatModel } from '../host-model-selection.js';
+import { readHostModelSelection } from '../host-model-selection.js';
 import { type FreshCliStartGateResult, admitFreshCliStart } from '../start-gate.js';
 import { cliAdmissionProblem } from './cli-admission.js';
 import {
@@ -71,35 +72,18 @@ export async function evaluateCli(
   let evidence = await detect();
   throwIfAborted(context.signal);
   const warnings: PreparationWarning[] = [];
-  // `auto` is the operator's intent, not a model: the tool would resolve it
-  // from its own config, which the run's record and its argv cannot see. Read
-  // that selection here and name it, so every surface says what actually ran.
-  const details: string[] = [];
-  const seatModel = await resolveSeatModel(
-    candidate.runner,
-    process.env,
-    evidence.catalog.kind === 'success' ? evidence.catalog.value : undefined,
-  );
-  const effectiveModel = seatModel.kind === 'host' ? seatModel.model : undefined;
-  if (seatModel.kind === 'host') {
-    details.push(`model: auto → ${seatModel.model} (from ${seatModel.source})`);
-  } else if (seatModel.kind === 'auto-unread') {
-    warnings.push({
-      code: 'host_model_selection_unreadable',
-      message: `model: auto — ${CLI_TOOL_CATALOG[candidate.runner.tool].displayName} has no readable model selection; the tool's own default applies.`,
-    });
-  }
+  const model = resolveCliModel(candidate.runner.model, candidate.runner.tool);
   // A tool that stores no credential still calls a provider set up in its own
   // config, so the seat's route, read against its model list, is part of admission.
   let catalog: RouteCatalog | undefined = savedRouteCatalog(
     await loadRememberedSnapshot(context.projectDir),
     candidate.runner.tool,
-    seatModel.model,
+    model,
   );
   const routeOf = (fresh: RunnerEvidence): RouteAuthState =>
     routeAuthState({
       tool: candidate.runner.tool,
-      model: seatModel.model,
+      model,
       providerAuth: fresh.providerAuth,
       catalog,
     });
@@ -201,6 +185,18 @@ export async function evaluateCli(
   if (routeCheck !== undefined) {
     warnings.push({ code: routeCheck.id, message: routeCheck.summary });
   }
+  const hostSelection =
+    model === undefined
+      ? await readHostModelSelection(
+          candidate.runner.tool,
+          process.env,
+          evidence.catalog.kind === 'success' ? evidence.catalog.value : catalog?.models,
+        )
+      : null;
+  const details =
+    hostSelection === null
+      ? []
+      : [`Host model ${hostSelection.model} (from ${hostSelection.source})`];
   return {
     kind: 'admitted',
     check:
@@ -217,7 +213,6 @@ export async function evaluateCli(
       tool: candidate.runner.tool,
       executable: admission.gate.executable,
       installedVersion: admission.gate.installedVersion,
-      ...(effectiveModel !== undefined && { effectiveModel }),
     },
   };
 }

@@ -1,12 +1,20 @@
-import { chmodSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
+import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { createTestGitRepo } from '#testing/helpers/git.js';
+import { callPlanner } from '#testing/helpers/planner-call.js';
+import { createCliPlanner } from '../../../planners/cli.js';
+import { prepareExecution } from '../../prepare-execution/prepare.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { parseJsonlLine } from '../../../streaming/parse/jsonl.js';
 import { codexProtocolEvents } from './protocol.js';
 import { CLI_CONFORMANCE_CANDIDATES } from './conformance.js';
 import { codexImplementerAdapter, codexPlannerAdapter } from './adapter.js';
 import { CODEX_NATIVE_MODEL_CATALOG_PROBE } from './adapter.js';
+import { writeConfig } from '../../../../core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { invokeCliAdapter } from '../../invoke-cli-adapter.js';
 import type { CliProtocolEvent } from '../contract.js';
@@ -338,6 +346,87 @@ describe('Codex role adapters', () => {
     }
   });
 });
+
+it.each(['auto', 'gpt-6-mini'])(
+  'Codex starts and resumes a prepared %s seat with the configured model selection',
+  async (model) => {
+    await withTempDir('codex-prepared-model', async (dir) => {
+      const projectDir = join(dir, 'project');
+      mkdirSync(projectDir);
+      createTestGitRepo(projectDir, { 'README.md': 'Fixture project' });
+      const home = join(dir, 'home');
+      const codexHome = join(home, '.codex');
+      mkdirSync(codexHome, { recursive: true });
+      writeFileSync(join(codexHome, 'config.toml'), 'model = "gpt-6-astra"');
+      writeFileSync(join(codexHome, 'auth.json'), '{"fixture":true}');
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('CODEX_HOME', codexHome);
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      onTestFinished(activateSafeCliShimPath(dir));
+      const invocationLog = join(dir, 'codex-argv.jsonl');
+      writeFakeNodeCli(
+        dir,
+        'codex',
+        `const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] === '--version') return console.log('codex ${CLI_TOOL_CATALOG.codex.compatibility.testedVersion}');
+if (args.join(' ') === 'login status') return console.log('Logged in using ChatGPT');
+if (args.includes('--help')) return;
+readFileSync(0);
+appendFileSync(${JSON.stringify(invocationLog)}, JSON.stringify(args) + '\\n');
+console.log(JSON.stringify({ type: 'thread.started', thread_id: 'codex-thread' }));
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'ok' } }));
+console.log(JSON.stringify({ type: 'turn.completed' }));`,
+      );
+      const config = makeConfig({ planner: { kind: 'cli', tool: 'codex', model } });
+      writeConfig(projectDir, config);
+      const outcome = await prepareExecution({
+        projectDir,
+        feature: 'Select the model',
+        effectiveConfig: config,
+        configWarnings: [],
+        signal: new AbortController().signal,
+        policy: {
+          purpose: 'spec',
+          interaction: 'headless',
+          unverifiedAuth: 'denied',
+          allowRepoRunners: false,
+          allowHooks: false,
+        },
+      });
+      if (outcome.kind !== 'prepared') throw new Error(JSON.stringify(outcome));
+      const planner = createCliPlanner({
+        config: outcome.execution.config,
+        cliSeat: outcome.execution.cliSeats.seat({ role: 'planner' }),
+      });
+
+      for (const prompt of ['first', 'follow-up']) {
+        await callPlanner(planner, { projectDir, prompt, callbacks: { onOutput: () => {} } });
+      }
+
+      const calls: string[][] = readFileSync(invocationLog, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(calls).toHaveLength(2);
+      for (const args of calls) {
+        expect(args).toEqual(expect.arrayContaining(['--ignore-user-config', '--ignore-rules']));
+        expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4)).toEqual([
+          '--sandbox',
+          'read-only',
+          '--ask-for-approval',
+          'never',
+        ]);
+        if (model === 'auto') expect(args).not.toContain('--model');
+        else expect(args[args.indexOf('--model') + 1]).toBe(model);
+      }
+      expect(calls[0]).not.toContain('resume');
+      expect(calls[1]).toEqual(expect.arrayContaining(['resume', 'codex-thread']));
+    });
+  },
+);
 
 describe('Codex stdin prompt transport', () => {
   // Larger than a command line can carry.

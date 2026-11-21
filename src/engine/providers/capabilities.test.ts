@@ -1,7 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { makeTask } from '#testing/helpers/factories/task.js';
+import { SETTINGS_DEFS } from '../../core/settings/catalog.js';
+import { displayValue } from '../../features/settings/presentation.js';
+import { routeTaskToImplementerProfile } from '../orchestrator/context-routing/route.js';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { detectCapabilities, plannerSupportsImages } from './capabilities.js';
 import { setupFetchMock } from '#testing/helpers/fetch-mock.js';
@@ -17,7 +21,6 @@ import { resolveProfileContextLength } from '../orchestrator/context-routing/con
 import { OBSERVATION_HTTP_TIMEOUT_MS } from '../constants.js';
 
 describe('detectCapabilities', () => {
-  // An automatic CLI seat reads the model its tool selects from HOME, the XDG folders and CODEX_HOME.
   let toolHome: string;
 
   beforeEach(() => {
@@ -26,6 +29,7 @@ describe('detectCapabilities', () => {
     vi.stubEnv('XDG_CONFIG_HOME', join(toolHome, 'config'));
     vi.stubEnv('XDG_STATE_HOME', join(toolHome, 'state'));
     vi.stubEnv('CODEX_HOME', join(toolHome, 'codex'));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(toolHome, '.claude'));
   });
 
   afterEach(() => {
@@ -94,58 +98,87 @@ describe('detectCapabilities', () => {
     expect(run.contextLength).toBe(boot?.contextLength);
   });
 
-  // `kilo models --verbose` lists kilo/openai/gpt-3.5-turbo-0613 at 4095 among 321 rows.
-  it('names no window for an automatic Kilo seat whose selection it cannot read', async () => {
-    const config = makeConfig({ implementer: { kind: 'cli', tool: 'kilo-code', model: 'auto' } });
-    const cache = makeModelCacheAccessor({
-      providerModels: {
-        'kilo-code': [
-          { id: 'kilo/openai/gpt-3.5-turbo-0613', contextLength: 4095 },
-          { id: 'kilo/~anthropic/claude-fable-latest', contextLength: 1_000_000 },
-        ],
-      },
-    });
+  describe.each([
+    {
+      tool: 'opencode',
+      model: undefined,
+      path: 'config/opencode/opencode.json',
+      expected: 272_000,
+    },
+    { tool: 'opencode', model: 'AuTo', path: 'config/opencode/opencode.json', expected: 272_000 },
+    { tool: 'claude-code', model: 'default', path: '.claude/settings.json', expected: 1_000_000 },
+    { tool: 'kilo-code', model: 'AuTo', path: 'config/kilo/kilo.json', expected: undefined },
+  ] as const)('$tool model $model', ({ tool, model, path, expected }) => {
+    it('uses the automatic window with and without readable host settings', async () => {
+      const config = makeConfig({ implementer: { kind: 'cli', tool, model } });
+      const cache = makeModelCacheAccessor({
+        providerModels: { [tool]: [{ id: 'test/host-large', contextLength: 1_050_000 }] },
+      });
+      const capabilities =
+        expected === undefined
+          ? undefined
+          : {
+              contextLength: expected,
+              origin: 'catalog',
+            };
+      expect(await detectCapabilities(config, cache)).toEqual(capabilities);
+      const configFile = join(toolHome, path);
+      mkdirSync(dirname(configFile), { recursive: true });
+      writeFileSync(configFile, JSON.stringify({ model: 'test/host-large' }));
 
-    expect(await detectCapabilities(config, cache)).toBeUndefined();
+      expect(await detectCapabilities(config, cache)).toEqual(capabilities);
+      expect(
+        resolveProfileContextLength(
+          resolveImplementerProfiles(config).defaultProfile,
+          32_768,
+          cache,
+          expected,
+        ).contextLength,
+      ).toBe(expected ?? 32_768);
+    });
   });
 
-  it('reads an automatic OpenCode seat at the window of the model OpenCode selects, as the run does', async () => {
-    const opencodeState = join(toolHome, 'state', 'opencode');
-    mkdirSync(opencodeState, { recursive: true });
-    writeFileSync(
-      join(opencodeState, 'model.json'),
-      JSON.stringify({ recent: [{ providerID: 'openai', modelID: 'gpt-5.6-sol' }] }),
-    );
+  it('shows the automatic budget in Settings and routes a large brief to the larger profile', async () => {
+    const hostDir = join(toolHome, 'config', 'opencode');
+    mkdirSync(hostDir, { recursive: true });
+    writeFileSync(join(hostDir, 'opencode.json'), '{"model":"test/host-large"}');
+    const implementer = { kind: 'cli', tool: 'opencode', model: 'auto' } as const;
+    const config = makeConfig({
+      implementer,
+      implementerProfiles: {
+        default: 'daily',
+        profiles: { daily: implementer, large: { ...implementer, model: 'test/large' } },
+      },
+    });
     const cache = makeModelCacheAccessor({
       providerModels: {
         opencode: [
-          {
-            id: 'openai/text-embedding-3-small',
-            contextLength: 8191,
-            capabilities: ['type:embedding'],
-            supportsToolCalls: false,
-          },
-          { id: 'opencode-go/glm-5.2', contextLength: 128_000 },
-          { id: 'openai/gpt-5.6-sol', contextLength: 1_050_000 },
+          { id: 'test/host-large', contextLength: 1_050_000 },
+          { id: 'test/large', contextLength: 1_200_000 },
         ],
       },
     });
+    const detectedContextLength = (await detectCapabilities(config, cache))?.contextLength;
+    const contextSetting = SETTINGS_DEFS.find((def) => def.id === 'implementer.contextLength');
+    if (contextSetting === undefined) throw new Error('Expected a prompt budget setting');
+    const budget = displayValue(contextSetting, undefined, { detectedContextLength });
+    const decision = routeTaskToImplementerProfile({
+      context: { dir: '/repo', name: 'test' },
+      profiles: resolveImplementerProfiles(config).profiles,
+      task: makeTask({ description: 'Preserve this line of context. '.repeat(55_000) }),
+      modelCache: cache,
+      detectedContextLength,
+    });
 
-    const boot = await detectCapabilities(
-      makeConfig({ implementer: { kind: 'cli', tool: 'opencode', model: 'auto' } }),
-      cache,
-    );
-    // Start names the selected model on the seat, so the run reads the prepared config.
-    const run = resolveProfileContextLength(
-      resolveImplementerProfiles(
-        makeConfig({ implementer: { kind: 'cli', tool: 'opencode', model: 'openai/gpt-5.6-sol' } }),
-      ).defaultProfile,
-      32_768,
-      cache,
-    );
-
-    expect(boot).toEqual({ contextLength: 1_050_000, origin: 'catalog' });
-    expect(run.contextLength).toBe(boot?.contextLength);
+    expect({
+      budget,
+      selected: decision.selectedProfile,
+      rejected: decision.rejected,
+    }).toMatchObject({
+      budget: 'auto (272K)',
+      selected: 'large',
+      rejected: [{ profile: 'daily', fit: 'overflow', contextLength: 272_000 }],
+    });
   });
 
   describe('api-kind precedence', () => {

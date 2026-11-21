@@ -1291,30 +1291,51 @@ describe('buildRunnerChecks a variant that OpenCode 2 cannot send', () => {
         id: `runners.${role}.variant-not-applied`,
         severity: 'warning',
         summary: `${label}: the variant setting is not applied: OpenCode CLI 2.0.14 takes a variant only with a model.`,
-        fix: `Choose a model for ${label} in Settings > Crew > ${label}, or set a default model in OpenCode CLI.`,
+        fix: `Choose a model for ${label} in Settings > Crew > ${label}.`,
         metadata: expect.objectContaining({ role }),
       }),
     ]);
   });
 
-  it('warns for a seat on auto when OpenCode holds no model selection', () => {
+  it('points each BUILD profile to the setting that owns its model', () => {
+    const config = makeConfig({
+      implementerProfiles: {
+        default: 'daily',
+        profiles: { daily: seat, small: seat },
+      },
+    });
+    expect(variantChecks(config).map(({ summary, fix }) => [summary.split(':')[0], fix])).toEqual([
+      ['BUILD (daily)', 'Choose a model for BUILD in Settings > Crew > BUILD.'],
+      ['BUILD (small)', 'Set implementerProfiles.profiles.small.model in .splitbrief/config.yaml.'],
+    ]);
+  });
+
+  it('reports the PLAN setting once when REVIEW inherits it or is None', () => {
+    const inherited = variantChecks(makeConfig({ planner: seat }));
+    const none = variantChecks(makeConfig({ planner: seat, reviewer: 'none' }));
+    expect(inherited.map(({ id, fix }) => ({ id, fix }))).toEqual([
+      {
+        id: 'runners.planner.variant-not-applied',
+        fix: 'Choose a model for PLAN in Settings > Crew > PLAN.',
+      },
+    ]);
+    expect(none).toEqual(inherited);
+  });
+
+  it('warns for a seat on auto even when the route input has a host model', () => {
     expect(
       variantChecks(makeConfig({ planner: { ...seat, model: 'auto' } }), {
-        cliSeatModels: new Map([['planner', 'auto']]),
+        cliSeatModels: new Map([['planner', 'opencode-go/kimi-k3']]),
       }).map((check) => check.id),
     ).toEqual(['runners.planner.variant-not-applied']);
   });
 
-  it('gives no warning with a model, a host model, a release below 2.0.0 or a release it could not read', () => {
+  it('gives no warning with an explicit model, a release below 2.0.0 or an unknown release', () => {
     expect(
       variantChecks(makeConfig({ planner: { ...seat, model: 'opencode-go/kimi-k3' } })),
     ).toEqual([]);
-    expect(
-      variantChecks(makeConfig({ planner: { ...seat, model: 'auto' } }), {
-        cliSeatModels: new Map([['planner', 'opencode-go/kimi-k3']]),
-      }),
-    ).toEqual([]);
     expect(variantChecks(makeConfig({ planner: seat }), { installedVersion: '1.4.0' })).toEqual([]);
     expect(variantChecks(makeConfig({ planner: seat }), { installedVersion: null })).toEqual([]);
+    expect(variantChecks(makeConfig({ planner: { kind: 'cli', tool: 'opencode' } }))).toEqual([]);
   });
 });

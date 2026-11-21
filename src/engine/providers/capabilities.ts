@@ -3,7 +3,6 @@ import type { ProviderDef } from './types.js';
 import { resolveRunnerContextWindow } from './model/context-window.js';
 import { resolveSeatImageFact } from './model/resolution.js';
 import type { ModelCacheAccessor } from './model/runtime-snapshot.js';
-import { resolveSeatModel } from '../runners/host-model-selection.js';
 import { seatSupportsImages } from '../../core/runners/capabilities.js';
 import { warnError } from '../../lib/warn.js';
 import { OBSERVATION_HTTP_TIMEOUT_MS } from '../constants.js';
@@ -26,39 +25,18 @@ function getImplementerProvider(config: Config): ProviderDef {
   });
 }
 
-/**
- * The window a run routes by, on the same model cache. A CLI seat on `auto` takes the model its tool
- * selects on this host, the model start names on the seat, so boot and run agree on the window.
- */
-async function lookupConfiguredCatalogContextLength(
+function lookupConfiguredCatalogContextLength(
   config: Config,
   cache: ModelCacheAccessor | undefined,
-): Promise<number | undefined> {
+): number | undefined {
   const implementer = config.implementer;
-  if (implementer.kind === 'api') {
-    // Kind first: an API implementer named `opencode` is a custom endpoint and
-    // must not take the local OpenCode CLI bundled window.
-    return resolveRunnerContextWindow({
-      providerId: implementer.provider,
-      kind: 'api',
-      model: implementer.model,
-      cache,
-    })?.contextLength;
-  }
-  if (implementer.kind === 'cli') {
-    const seatModel = await resolveSeatModel(
-      implementer,
-      process.env,
-      cache?.getProviderModels(implementer.tool, 'cli') ?? undefined,
-    );
-    return resolveRunnerContextWindow({
-      providerId: implementer.tool,
-      kind: 'cli',
-      model: seatModel.model,
-      cache,
-    })?.contextLength;
-  }
-  return undefined;
+  if (implementer.kind !== 'api' && implementer.kind !== 'cli') return undefined;
+  return resolveRunnerContextWindow({
+    providerId: implementer.kind === 'api' ? implementer.provider : implementer.tool,
+    kind: implementer.kind,
+    model: implementer.model,
+    cache,
+  })?.contextLength;
 }
 
 /** The build seat's context length and where it came from; undefined when no source names one. */
@@ -89,7 +67,7 @@ export async function detectCapabilities(
     }
   }
 
-  const catalogContextLength = await lookupConfiguredCatalogContextLength(config, modelCache);
+  const catalogContextLength = lookupConfiguredCatalogContextLength(config, modelCache);
   if (catalogContextLength === undefined) return undefined;
   return { contextLength: catalogContextLength, origin: 'catalog' };
 }

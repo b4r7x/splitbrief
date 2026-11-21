@@ -181,6 +181,7 @@ export type StopContinueFixture = Readonly<{
   tmpDir: string;
   projectDir: string;
   stateHome: string;
+  builtCli?: true | undefined;
   /**
    * Where the run's isolation worktrees land under this fixture's state home. The implementer
    * writes there, and nothing reaches `projectDir` until the run is applied, so this is the
@@ -264,7 +265,7 @@ const MARKER_WAIT_MS = 75_000;
 const APPLY_TIMEOUT_MS = 60_000;
 
 export function cli(
-  target: Pick<StopContinueFixture, 'projectDir' | 'stateHome'>,
+  target: Pick<StopContinueFixture, 'projectDir' | 'stateHome' | 'builtCli'>,
   args: readonly string[],
   options: Pick<Parameters<typeof spawnCli>[0], 'timeoutMs' | 'onSpawn'> & {
     json?: boolean;
@@ -277,9 +278,7 @@ export function cli(
   const status = args[0] === 'status';
   return spawnCli({
     args: [
-      '--import',
-      'tsx',
-      'src/cli.ts',
+      ...(target.builtCli ? ['dist/cli.js'] : ['--import', 'tsx', 'src/cli.ts']),
       ...args,
       ...(status
         ? []
@@ -480,7 +479,11 @@ export function applyRun(
  */
 export function createStopContinueFixture(
   implementerScript?: (projectDir: string) => string,
-  options: { isolation?: IsolationStrategy; consult?: (tmpDir: string) => string } = {},
+  options: {
+    isolation?: IsolationStrategy;
+    consult?: (tmpDir: string) => string;
+    builtCli?: true;
+  } = {},
 ): StopContinueFixture {
   const tmpDir = mkdtempSync(join(tmpdir(), 'splitbrief-stop-continue-'));
   const projectDir = join(tmpDir, 'project');
@@ -507,6 +510,7 @@ export function createStopContinueFixture(
     tmpDir,
     projectDir,
     stateHome,
+    ...(options.builtCli && { builtCli: options.builtCli }),
     isolationTreesDir: join(stateHome, SPLITBRIEF_IDENTITY.slug, ISOLATION_TREES_DIR),
     markerPath: join(projectDir, MARKER_FILE),
     greetPath: join(projectDir, GREET_FILE),
