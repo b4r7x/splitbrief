@@ -13,6 +13,11 @@ const UNKNOWN_KEY_MESSAGE =
 
 const MISSING_VALUE_MESSAGE = 'Missing — add it as shown in docs/CONFIGURATION.md.';
 
+const IMPLEMENTER_RECOVERY_MESSAGE =
+  'For CLI, set kind: cli and tool: <id>. ' +
+  'For API, follow the minimal custom endpoint example under kind: api in docs/CONFIGURATION.md. ' +
+  'Put its fields under implementer. Remove the implementer block to use the default.';
+
 const RUNNER_BLOCKS = ['planner', 'reviewer', 'implementer'] as const;
 
 // Zod reports every unrecognized key of an object under the object's own path,
@@ -25,10 +30,17 @@ function issueErrors(issue: z.core.$ZodIssue): ConfigError[] {
       message: UNKNOWN_KEY_MESSAGE,
     }));
   }
+  const path = issue.path.join('.');
   // A union reports one issue that holds the issues of each branch, at paths relative to the
   // union. A branch that refuses the value itself is not the one the config wrote; when exactly
   // one branch is left, its issues name the key to change.
   if (issue.code === 'invalid_union') {
+    if (
+      (path === 'implementer.kind' && narrowRecord(issue.input)?.kind === undefined) ||
+      (path === 'implementer.provider' && issue.input === undefined)
+    ) {
+      return [{ path, message: IMPLEMENTER_RECOVERY_MESSAGE }];
+    }
     const written = issue.errors.filter(
       (branch) =>
         !branch.some(
@@ -43,7 +55,6 @@ function issueErrors(issue: z.core.$ZodIssue): ConfigError[] {
         .flatMap((nested) => issueErrors({ ...nested, path: [...issue.path, ...nested.path] }));
     }
   }
-  const path = issue.path.join('.');
   const message =
     issue.code === 'invalid_type' && issue.input === undefined
       ? MISSING_VALUE_MESSAGE

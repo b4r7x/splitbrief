@@ -34,6 +34,7 @@
 - Checkout runs with REVIEW set to None show “Stopped before completion” after the last brief. Boundary stops also account for reviewer changes saved directly to the config file.
 - Restoring the original reviewer lets the run continue to review. A malformed config preserves your requested pause and shows what to fix before you continue.
 - If you enable a reviewer in the config file while a checkout run pauses before completion, Continue sends your correction to that reviewer.
+- The BUILD picker saves your selection when the config omits the implementer. Incomplete implementer settings explain how to choose a CLI tool, set up an API endpoint, or use the default.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.

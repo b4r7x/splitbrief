@@ -173,7 +173,6 @@ describe('config roundtrip', () => {
     it('writes loaded optional top-level sections back to YAML', () => {
       const dir = join(TMP, 'optional-sections-write');
       writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
         ...optionalSectionsYaml(),
       });
 
@@ -193,7 +192,7 @@ describe('config roundtrip', () => {
     it('loads and writes implementer profiles without changing the legacy implementer', () => {
       const dir = join(TMP, 'implementer-profiles');
       writeConfigYaml(dir, {
-        implementer: { model: 'legacy-local' },
+        implementer: { provider: 'ollama', model: 'legacy-local' },
         implementer_profiles: {
           default: 'local-qwen',
           profiles: {

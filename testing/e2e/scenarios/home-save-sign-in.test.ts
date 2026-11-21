@@ -4,11 +4,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import XtermHeadless from '@xterm/headless';
 import { describe, expect, it, vi } from 'vitest';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
+import { writeConfigYamlText } from '#testing/helpers/config-io.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
@@ -25,12 +26,13 @@ const LONG_DRAFT =
 
 describe('e2e: a save from the home BUILD picker', { timeout: 120_000 }, () => {
   it.for([
-    { cols: 120, rows: 40, draft: null, form: 'framed' },
-    { cols: 80, rows: 24, draft: null, form: 'framed' },
-    { cols: 60, rows: 18, draft: LONG_DRAFT, form: 'bars' },
+    { cols: 120, rows: 40, draft: null, form: 'framed', seat: 'explicit' },
+    { cols: 80, rows: 24, draft: null, form: 'framed', seat: 'explicit' },
+    { cols: 60, rows: 18, draft: LONG_DRAFT, form: 'bars', seat: 'explicit' },
+    { cols: 120, rows: 40, draft: null, form: 'framed', seat: 'omitted' },
   ] as const)(
-    'shows the sign-in command of a custom model as a warning notice on home at $cols columns',
-    async ({ draft, form, ...viewport }, context) => {
+    'saves a BUILD selection at $cols columns with a $seat BUILD block',
+    async ({ draft, form, seat, ...viewport }, context) => {
       await withTempDir('home-save-sign-in', async (dir) => {
         const home = join(dir, 'home');
         const projectDir = join(dir, 'project');
@@ -47,14 +49,18 @@ describe('e2e: a save from the home BUILD picker', { timeout: 120_000 }, () => {
           runnerPath,
           "throw new Error('No workflow may start in the home save E2E');\n",
         );
-        writeConfig(
-          projectDir,
-          makeConfig({
-            planner: { kind: 'shell', command: process.execPath, args: [runnerPath] },
-            implementer: { kind: 'cli', tool: 'opencode', model: 'deepseek/deepseek-flash' },
-            workflow: { isolation: 'none' },
-          }),
-        );
+        if (seat === 'omitted') {
+          writeConfigYamlText(projectDir, 'version: 3\n');
+        } else {
+          writeConfig(
+            projectDir,
+            makeConfig({
+              planner: { kind: 'shell', command: process.execPath, args: [runnerPath] },
+              implementer: { kind: 'cli', tool: 'opencode', model: 'deepseek/deepseek-flash' },
+              workflow: { isolation: 'none' },
+            }),
+          );
+        }
         for (const tool of Object.values(CLI_TOOL_CATALOG)) {
           writeFakeNodeCli(binDir, tool.command, 'process.exit(1);');
         }
@@ -138,15 +144,30 @@ process.exit(1);`,
             });
             try {
               await shows('Describe your feature', 30_000);
-              await delay(PROMPT_TYPEAHEAD_GRACE_MS);
+              if (seat === 'explicit') await delay(PROMPT_TYPEAHEAD_GRACE_MS);
 
               child.write('/crew build');
               await shows('/crew build');
               child.write('\r');
               await shows('BUILD · tool, model, effort');
+              if (seat === 'omitted') child.write('opencode');
               await shows('▌ OpenCode CLI', 30_000);
               await shows(/⏎ (?:models|confirm)/, 30_000);
               child.write('\x1b[C');
+
+              if (seat === 'omitted') {
+                await shows(/▌ auto/u);
+                child.write('\r');
+                await shows(/Saved BUILD|Failed to save config/u);
+                expect(text()).toContain('Saved BUILD');
+                expect(loadConfig(projectDir).config.implementer).toMatchObject({
+                  kind: 'cli',
+                  tool: 'opencode',
+                  model: 'auto',
+                });
+                return;
+              }
+
               // The bundled listing adds ` · id` to its two DeepSeek rows.
               await shows(/▌ DeepSeek V4\.1(?! Flash ·)/, 30_000);
               await moveCursorTo(

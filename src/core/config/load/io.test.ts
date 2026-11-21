@@ -27,7 +27,7 @@ describe('config loading', () => {
     it('loads YAML config and merges with defaults', () => {
       const dir = join(TMP, 'with-config');
       writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
+        implementer: { provider: 'ollama', model: 'codellama:13b' },
       });
 
       const { config } = loadConfig(dir);
@@ -100,7 +100,6 @@ describe('config loading', () => {
     it('preserves schema-supported optional top-level sections while merging defaults', () => {
       const dir = join(TMP, 'optional-sections');
       writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
         ...optionalSectionsYaml(),
       });
 
@@ -118,7 +117,6 @@ describe('config loading', () => {
     it('preserves hook event and option keys from YAML', () => {
       const dir = join(TMP, 'hooks-snake-case');
       writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
         hooks: {
           pre_task: [
             {
@@ -142,7 +140,6 @@ describe('config loading', () => {
     it('accepts camelCase hook keys from YAML', () => {
       const dir = join(TMP, 'nested-camel-case');
       writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
         hooks: {
           preTask: [
             {
@@ -413,7 +410,7 @@ describe('config loading', () => {
       const dir = join(TMP, 'deep-merge');
       writeConfigYaml(dir, {
         planner: { kind: 'cli', tool: 'codex' },
-        implementer: { temperature: 0.7 },
+        implementer: { provider: 'ollama', temperature: 0.7 },
         validation: { testCommand: 'make test' },
         workflow: { approve: 'none' },
       });

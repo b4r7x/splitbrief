@@ -12,7 +12,11 @@ import { routerStore } from '../../../src/stores/navigation/router.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { resolveEffectiveConfig } from '../../../src/core/config/runtime/effective-config.js';
 import { writeConfig } from '../../../src/core/config/load/io.js';
-import { configPath, readConfigDocument } from '../../../src/core/config/load/document.js';
+import {
+  configPath,
+  readConfigDocument,
+  renderConfigDocumentEdits,
+} from '../../../src/core/config/load/document.js';
 import type { CLIOverrides } from '../../../src/core/config/runtime/overrides/schema.js';
 import { createProductionDetectionDeps } from '../../../src/engine/detection/deps.js';
 import { detectionStore } from '../../../src/stores/discovery/detection.js';
@@ -1477,10 +1481,9 @@ function createConfigEditRefusedFixture(): FixtureLifecycle {
       await home.setup(context);
       writeFileSync(
         configPath(VISUAL_FIXTURE_PROJECT_DIR),
-        readFileSync(configPath(VISUAL_FIXTURE_PROJECT_DIR), 'utf8').replace(
-          /tool: claude-code/g,
-          'tool: claude-cod',
-        ),
+        renderConfigDocumentEdits(readConfigDocument(VISUAL_FIXTURE_PROJECT_DIR), [
+          { path: ['implementer'], value: { model: 'sonnet' } },
+        ]),
       );
     },
   };

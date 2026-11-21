@@ -91,10 +91,18 @@ const LOAD_MAPPED_KEYS: readonly (readonly [block: string, key: string])[] = [
 export function editsForSave(before: Config, after: Config, rawYaml: string): ConfigEdit[] {
   const file = toYaml(before);
   const raw: unknown = YAML.parse(rawYaml);
+  const next = toYaml(after);
   for (const [block, key] of LOAD_MAPPED_KEYS) {
     const written = isRecord(raw) && isRecord(raw[block]) ? raw[block][key] : undefined;
     const section = file[block];
     if (written !== undefined && isRecord(section)) file[block] = { ...section, [key]: written };
   }
-  return deriveValueEdits(file, toYaml(after), []);
+  const writtenImplementer = isRecord(raw) ? raw.implementer : undefined;
+  if (
+    (writtenImplementer === undefined || writtenImplementer === null) &&
+    !deepEqual(file.implementer, next.implementer)
+  ) {
+    file.implementer = writtenImplementer;
+  }
+  return deriveValueEdits(file, next, []);
 }

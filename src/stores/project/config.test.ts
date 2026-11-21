@@ -18,6 +18,7 @@ import { expectApi, expectCli } from '#testing/helpers/config-narrowing.js';
 import { SPLITBRIEF_DIR, CONFIG_FILE } from '../../core/paths.js';
 import { loadConfig } from '../../core/config/load/io.js';
 import { readConfigDocument } from '../../core/config/load/document.js';
+import { resolveImplementerProfiles } from '../../core/config/accessors/implementer-profiles.js';
 import { createDefaultConfig } from '../../core/config/load/defaults.js';
 import { configError } from '../../core/config/errors.js';
 import type { Config } from '../../core/schemas/config.js';
@@ -696,12 +697,111 @@ describe('configStore.save preserves the raw config document', () => {
   const HAND_EDITED = `# splitbrief config — hand edited, keep me
 version: 3
 implementer:
+  provider: ollama
   model: qwen2.5-coder:7b # my favourite model
   context_length: 8192
 escalation:
   enabled: false
 my_custom_key: keep-this-too
 `;
+
+  it.each([
+    { block: 'omitted', yaml: 'version: 3\n' },
+    { block: 'null', yaml: 'version: 3\nimplementer:\n' },
+  ])('saves a different BUILD kind over a $block block', async ({ yaml }) => {
+    writeRawConfig(yaml);
+    configStore.load(tmpDir);
+
+    const implementer = { kind: 'shell', command: 'node', model: 'build-model' } as const;
+    expect(await configStore.save({ ...loadedConfig(), implementer })).toMatchObject({
+      kind: 'saved',
+    });
+
+    expect(YAML.parse(readRawConfig())).toHaveProperty('implementer', implementer);
+    expect(loadConfig(tmpDir).config.implementer).toEqual(implementer);
+  });
+
+  it('creates a config with the selected BUILD seat on the first save', async () => {
+    configStore.load(tmpDir);
+    const implementer = { kind: 'cli', tool: 'claude-code', model: 'sonnet' } as const;
+
+    expect(await configStore.save({ ...loadedConfig(), implementer })).toMatchObject({
+      kind: 'saved',
+    });
+
+    expect(loadConfig(tmpDir).config.implementer).toEqual(implementer);
+  });
+
+  it('changes an explicit CLI seat model and preserves its comment', async () => {
+    const yaml =
+      'version: 3\nimplementer:\n  kind: cli\n  tool: claude-code\n  model: opus # keep\n';
+    writeRawConfig(yaml);
+    configStore.load(tmpDir);
+
+    const implementer = { kind: 'cli', tool: 'claude-code', model: 'sonnet' } as const;
+    expect(await configStore.save({ ...loadedConfig(), implementer })).toMatchObject({
+      kind: 'saved',
+    });
+
+    expect(readRawConfig()).toBe(yaml.replace('opus', 'sonnet'));
+    expect(loadConfig(tmpDir).config.implementer).toEqual(implementer);
+  });
+
+  it('changes the model of an explicit Ollama seat and preserves the shorthand', async () => {
+    const yaml = 'version: 3\nimplementer:\n  provider: ollama\n';
+    writeRawConfig(yaml);
+    configStore.load(tmpDir);
+
+    const implementer = { ...expectApi(loadedConfig().implementer), model: 'qwen2.5-coder:7b' };
+    expect(await configStore.save({ ...loadedConfig(), implementer })).toMatchObject({
+      kind: 'saved',
+    });
+
+    expect(readRawConfig()).toBe(`${yaml}  model: qwen2.5-coder:7b\n`);
+    expect(loadConfig(tmpDir).config.implementer).toEqual(implementer);
+  });
+
+  it('reopens the selected named BUILD profile after a save', async () => {
+    const fast = { kind: 'cli', tool: 'claude-code', model: 'haiku', label: 'Fast' } as const;
+    const thorough = { kind: 'cli', tool: 'codex', model: 'gpt-5.4-mini' } as const;
+    persistConfigYaml(tmpDir, {
+      implementer_profiles: { default: 'fast', profiles: { fast, thorough } },
+    });
+    configStore.load(tmpDir);
+    const config = loadedConfig();
+    const implementerProfiles = config.implementerProfiles;
+    if (!implementerProfiles) throw new Error('Expected the profiles to load');
+
+    expect(
+      await configStore.save({
+        ...config,
+        implementerProfiles: { ...implementerProfiles, default: 'thorough' },
+      }),
+    ).toMatchObject({ kind: 'saved' });
+
+    const reloaded = loadConfig(tmpDir).config;
+    expect(resolveImplementerProfiles(reloaded).defaultProfile).toMatchObject({
+      name: 'thorough',
+      config: thorough,
+    });
+    expect(reloaded.implementerProfiles?.profiles.fast).toEqual(fast);
+  });
+
+  it.each([
+    { block: 'omitted', yaml: 'version: 3\n' },
+    { block: 'null', yaml: 'version: 3\nimplementer:\n' },
+  ])('preserves a $block BUILD block when saving another setting', async ({ yaml }) => {
+    writeRawConfig(yaml);
+    configStore.load(tmpDir);
+
+    const config = loadedConfig();
+    expect(
+      await configStore.save({ ...config, workflow: { ...config.workflow, approve: 'none' } }),
+    ).toMatchObject({ kind: 'saved' });
+
+    expect(readRawConfig()).toBe(`${yaml}workflow:\n  approve: none\n`);
+    expect(loadConfig(tmpDir).config.implementer).toEqual(config.implementer);
+  });
 
   it('semantic diff persists simultaneous top-level and named-profile changes only', async () => {
     const beforeRaw = `# preserve this header exactly

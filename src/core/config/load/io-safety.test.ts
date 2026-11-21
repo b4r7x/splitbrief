@@ -265,7 +265,7 @@ describe('config load safety', () => {
       const dir = join(TMP, 'no-warn');
       writeConfigYaml(dir, {
         version: 3,
-        implementer: { model: 'codellama:13b' },
+        implementer: { provider: 'ollama', model: 'codellama:13b' },
       });
 
       const { warnings } = loadConfig(dir);
@@ -550,6 +550,41 @@ describe('config document transaction safety', () => {
     }
   });
 
+  it('rejects an ambiguous implementer edit before writing', async () => {
+    const dir = createTempDir('config-ambiguous-implementer-edit');
+    try {
+      writeConfig(dir, createDefaultConfig());
+      const before = readConfigDocument(dir);
+
+      await expect(
+        transactConfigDocument(dir, before.revision, [
+          { path: ['implementer'], value: { model: 'saved-model' } },
+        ]),
+      ).rejects.toThrow(/implementer\.kind: .*Remove the implementer block/);
+      expect(readFileSync(configPath(dir))).toEqual(before.rawBytes);
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
+
+  it('reloads a valid implementer edit as the same seat', async () => {
+    const dir = createTempDir('config-valid-implementer-edit');
+    try {
+      writeConfig(dir, createDefaultConfig());
+      const before = readConfigDocument(dir);
+      const implementer = { kind: 'cli', tool: 'codex', model: 'gpt-5.4-mini' };
+
+      const result = await transactConfigDocument(dir, before.revision, [
+        { path: ['implementer'], value: implementer },
+      ]);
+
+      expect(result.kind).toBe('saved');
+      expect(loadConfig(dir).config.implementer).toEqual(implementer);
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
+
   it('returns conflict and preserves external bytes changed after the read', async () => {
     const dir = createTempDir('config-transaction-conflict');
     try {
@@ -626,7 +661,10 @@ describe('config document transaction safety', () => {
     }
   });
 
-  it('fails closed when post-rename uncertainty reveals invalid actual bytes', async () => {
+  it.each([
+    ['version: [', /Malformed YAML/],
+    ['version: 3\nimplementer: {}\n', /implementer\.kind: /],
+  ])('fails closed when post-rename uncertainty reveals %j', async (rawYaml, message) => {
     const dir = createTempDir('config-transaction-uncertain-invalid');
     try {
       writeConfig(dir, createDefaultConfig());
@@ -641,14 +679,14 @@ describe('config document transaction safety', () => {
             confinedAtomicWriteFileForTest(path, bytes, options, {
               fsync: async (handle, target) => {
                 if (target === 'directory') {
-                  writeFileSync(path, 'version: [');
+                  writeFileSync(path, rawYaml);
                   throw Object.assign(new Error('sync failed'), { code: 'EIO' });
                 }
                 await handle.sync();
               },
             }),
         ),
-      ).rejects.toThrow(/Malformed YAML/);
+      ).rejects.toThrow(message);
     } finally {
       cleanupTempDir(dir);
     }

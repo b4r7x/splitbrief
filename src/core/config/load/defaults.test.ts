@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import YAML from 'yaml';
 import { initConfig, loadConfig, writeConfig } from './io.js';
 import { createDefaultConfig, mergeWithDefaults } from './defaults.js';
+import { resolveImplementerProfiles } from '../accessors/implementer-profiles.js';
 import { SPLITBRIEF_DIR } from '../../paths.js';
 import { DEFAULT_IMPLEMENTER_TEMPERATURE } from '../../schemas/runner/fields.js';
 import { expectApi } from '#testing/helpers/config-narrowing.js';
@@ -16,6 +17,11 @@ vi.mock('../../../lib/git/files.js', async (importOriginal) => ({
 }));
 
 let TMP: string;
+
+const CLI_REMEDY = 'For CLI, set kind: cli and tool: <id>.';
+const API_REMEDY =
+  'For API, follow the minimal custom endpoint example under kind: api in docs/CONFIGURATION.md. Put its fields under implementer.';
+const DEFAULT_REMEDY = 'Remove the implementer block to use the default.';
 
 beforeAll(() => {
   TMP = createTempDir('config-defaults');
@@ -79,28 +85,138 @@ describe('config defaults', () => {
       expect(loadConfig(dir).config.implementer).toEqual({ kind: 'cli', tool: 'claude-code' });
     });
 
-    it.each([
-      ['no field', {}, 'qwen3-coder:30b'],
-      ['a model only', { model: 'codellama:13b' }, 'codellama:13b'],
-      ['kind api only', { kind: 'api' }, 'qwen3-coder:30b'],
-      ['provider ollama only', { provider: 'ollama' }, 'qwen3-coder:30b'],
-    ])(
-      'loads an implementer block with %s as the Ollama seat it was',
-      (_case, implementer, model) => {
-        const dir = join(TMP, `partial-implementer-${Object.keys(implementer).join('-')}`);
-        writeConfigYaml(dir, { implementer });
+    it('rejects a model-only implementer and preserves the config file', () => {
+      const dir = join(TMP, 'model-only-implementer');
+      const yaml = 'version: 3\nimplementer:\n  model: codellama:13b # keep this model\n';
+      writeConfigYamlText(dir, yaml);
 
-        expect(loadConfig(dir).config.implementer).toEqual({
+      expect(() => loadConfig(dir)).toThrow(
+        expect.objectContaining({
+          kind: 'config-validation-failed',
+          message: expect.stringContaining(
+            `implementer.kind: ${CLI_REMEDY} ${API_REMEDY} ${DEFAULT_REMEDY}`,
+          ),
+        }),
+      );
+      expect(readFileSync(join(dir, SPLITBRIEF_DIR, 'config.yaml'), 'utf8')).toBe(yaml);
+    });
+
+    it('rejects an empty implementer mapping and gives the default remedy', () => {
+      const dir = join(TMP, 'empty-implementer');
+      writeConfigYaml(dir, { implementer: {} });
+
+      expect(() => loadConfig(dir)).toThrow(
+        `implementer.kind: ${CLI_REMEDY} ${API_REMEDY} ${DEFAULT_REMEDY}`,
+      );
+    });
+
+    it('rejects an API implementer with no provider', () => {
+      const dir = join(TMP, 'providerless-implementer');
+      writeConfigYaml(dir, { implementer: { kind: 'api' } });
+
+      expect(() => loadConfig(dir)).toThrow(
+        `implementer.provider: ${CLI_REMEDY} ${API_REMEDY} ${DEFAULT_REMEDY}`,
+      );
+    });
+
+    it.each([
+      {
+        remedy: 'CLI seat',
+        invalid: { model: 'sonnet' },
+        guidance: CLI_REMEDY,
+        repair: { implementer: { kind: 'cli', tool: 'claude-code', model: 'sonnet' } },
+        expected: { kind: 'cli', tool: 'claude-code', model: 'sonnet' },
+      },
+      {
+        remedy: 'custom API endpoint',
+        invalid: { kind: 'api' },
+        guidance: API_REMEDY,
+        repair: {
+          implementer: {
+            kind: 'api',
+            provider: 'custom-endpoint',
+            service: 'custom-endpoint',
+            offering: 'payg',
+            apiBase: 'https://api.example.test/v1',
+            apiKey: 'fixture-key',
+            model: 'vendor/exact-model',
+          },
+        },
+        expected: {
           kind: 'api',
-          provider: 'ollama',
-          service: 'ollama',
-          offering: 'local',
-          model,
-          apiBase: 'http://localhost:11434/v1',
-          temperature: DEFAULT_IMPLEMENTER_TEMPERATURE,
-        });
+          provider: 'custom-endpoint',
+          service: 'custom-endpoint',
+          offering: 'payg',
+          apiBase: 'https://api.example.test/v1',
+          apiKey: 'fixture-key',
+          model: 'vendor/exact-model',
+        },
+      },
+      {
+        remedy: 'default seat',
+        invalid: {},
+        guidance: DEFAULT_REMEDY,
+        repair: {},
+        expected: { kind: 'cli', tool: 'claude-code' },
+      },
+    ])(
+      'loads the $remedy after following the recovery instructions',
+      ({ remedy, invalid, guidance, repair, expected }) => {
+        const dir = join(TMP, `recover-${remedy}`);
+        writeConfigYaml(dir, { implementer: invalid });
+
+        expect(() => loadConfig(dir)).toThrow(guidance);
+
+        writeConfigYaml(dir, repair);
+        expect(loadConfig(dir).config.implementer).toMatchObject(expected);
       },
     );
+
+    it('gives implementer recovery instructions without naming local providers', () => {
+      const dir = join(TMP, 'implementer-recovery-provider-names');
+      writeConfigYaml(dir, { implementer: { kind: 'api' } });
+
+      expect(() => loadConfig(dir)).toThrow(
+        /^(?![\s\S]*(?:ollama|lm-studio|llama-cpp))[\s\S]*minimal custom endpoint example/u,
+      );
+    });
+
+    it('loads the defaults for an explicitly named Ollama implementer', () => {
+      const dir = join(TMP, 'explicit-ollama-implementer');
+      writeConfigYaml(dir, { implementer: { provider: 'ollama' } });
+
+      expect(loadConfig(dir).config.implementer).toEqual({
+        kind: 'api',
+        provider: 'ollama',
+        service: 'ollama',
+        offering: 'local',
+        model: 'qwen3-coder:30b',
+        apiBase: 'http://localhost:11434/v1',
+        temperature: DEFAULT_IMPLEMENTER_TEMPERATURE,
+      });
+    });
+
+    it('keeps the requested CLI tool and model', () => {
+      const dir = join(TMP, 'explicit-cli-implementer');
+      const implementer = { kind: 'cli', tool: 'codex', model: 'gpt-5.4-mini' };
+      writeConfigYaml(dir, { implementer });
+
+      expect(loadConfig(dir).config.implementer).toEqual(implementer);
+    });
+
+    it('routes to the named implementer profile', () => {
+      const dir = join(TMP, 'named-implementer');
+      const implementer = { kind: 'cli', tool: 'codex', model: 'gpt-5.4-mini' };
+      writeConfigYaml(dir, {
+        implementerProfiles: { default: 'codex-mini', profiles: { 'codex-mini': implementer } },
+      });
+
+      const { config } = loadConfig(dir);
+      expect(resolveImplementerProfiles(config).defaultProfile).toMatchObject({
+        name: 'codex-mini',
+        config: implementer,
+      });
+    });
 
     it('leaves the reviewer seat unset when the config has no reviewer block', () => {
       const dir = join(TMP, 'no-reviewer');
@@ -124,7 +240,6 @@ describe('config defaults', () => {
     it('leaves validation.testCommand undefined when the user did not set it', () => {
       const dir = join(TMP, 'no-test-command');
       writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
         validation: { end_checks: true },
       });
 
@@ -306,7 +421,6 @@ describe('config defaults', () => {
     it('preserves a user-supplied sessions.scope', () => {
       const dir = join(TMP, 'sessions-scope-project');
       writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
         sessions: { scope: 'project' },
       });
 
@@ -317,7 +431,6 @@ describe('config defaults', () => {
     it('rejects the removed sessions.scope global value', () => {
       const dir = join(TMP, 'sessions-scope-global');
       writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
         sessions: { scope: 'global' },
       });
 
@@ -326,9 +439,7 @@ describe('config defaults', () => {
 
     it('does not synthesize a sessions block when the user omits one', () => {
       const dir = join(TMP, 'sessions-scope-omitted');
-      writeConfigYaml(dir, {
-        implementer: { model: 'codellama:13b' },
-      });
+      writeConfigYaml(dir, {});
 
       const { config } = loadConfig(dir);
       expect(config).not.toHaveProperty('sessions');
@@ -337,7 +448,7 @@ describe('config defaults', () => {
     it('preserves defaults for unspecified fields', () => {
       const dir = join(TMP, 'partial');
       writeConfigYaml(dir, {
-        implementer: { model: 'deepseek-coder:6.7b' },
+        implementer: { provider: 'ollama', model: 'deepseek-coder:6.7b' },
       });
 
       const { config } = loadConfig(dir);
@@ -350,10 +461,10 @@ describe('config defaults', () => {
       expect(configImpl.contextLength).toBeUndefined();
     });
 
-    it('still merges defaults when implementer kind matches default (api)', () => {
+    it('keeps a supplied model when the API implementer names Ollama', () => {
       const dir = join(TMP, 'kind-match');
       writeConfigYaml(dir, {
-        implementer: { model: 'llama3' },
+        implementer: { kind: 'api', provider: 'ollama', model: 'llama3' },
       });
 
       const { config } = loadConfig(dir);

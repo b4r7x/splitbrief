@@ -26,33 +26,16 @@ export function createDefaultConfig(): Config {
   };
 }
 
-// A present implementer block merges with these values, so no config file changes its meaning.
-function implementerBlockDefaults(): Record<string, unknown> {
+function ollamaImplementerDefaults(): Record<string, unknown> {
   const provider = API_PROVIDER_CATALOG.ollama;
   return {
     kind: 'api',
-    provider: provider.id,
     service: provider.service,
     offering: provider.offering,
     model: 'qwen3-coder:30b',
     apiBase: getKnownProviderBaseURL(provider.id),
     temperature: DEFAULT_IMPLEMENTER_TEMPERATURE,
   };
-}
-
-function mergeRunner(
-  loaded: Record<string, unknown>,
-  defaults: Record<string, unknown>,
-): Record<string, unknown> {
-  // When kinds differ, the loaded runner is already self-contained. Merging
-  // would leak kind-specific fields (e.g. provider/apiBase from an api default
-  // into a cli config).
-  if (loaded.kind !== undefined && loaded.kind !== defaults.kind) return loaded;
-  // When the provider is explicitly set and differs from the default, the
-  // provider-specific defaults (model/apiBase) do not apply. Merging them would
-  // mask schema validation of the genuinely missing model/apiBase fields.
-  if (loaded.provider !== undefined && loaded.provider !== defaults.provider) return loaded;
-  return { ...defaults, ...loaded };
 }
 
 const MERGE_HANDLED_KEYS = new Set([
@@ -67,6 +50,9 @@ const MERGE_HANDLED_KEYS = new Set([
 export function mergeWithDefaults(loaded: Record<string, unknown>): Record<string, unknown> {
   const defaults = createDefaultConfig();
   const implementer = narrowRecord(loaded['implementer']);
+  const useOllamaDefaults =
+    implementer?.provider === API_PROVIDER_CATALOG.ollama.id &&
+    (implementer.kind === undefined || implementer.kind === 'api');
 
   // Every remaining key is carried through, known or not: validation is what names a removed key,
   // and a key dropped here would reach it as an absence. The accumulator has no prototype, so a
@@ -80,9 +66,9 @@ export function mergeWithDefaults(loaded: Record<string, unknown>): Record<strin
   return {
     version: CONFIG_VERSION,
     planner: loaded['planner'] ?? defaults.planner,
-    implementer: implementer
-      ? mergeRunner(implementer, implementerBlockDefaults())
-      : defaults.implementer,
+    implementer: useOllamaDefaults
+      ? { ...ollamaImplementerDefaults(), ...implementer }
+      : (implementer ?? defaults.implementer),
     ...(loaded['implementerProfiles'] !== undefined && {
       implementerProfiles: loaded['implementerProfiles'],
     }),

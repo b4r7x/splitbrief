@@ -9,7 +9,7 @@ import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
 import { createTempDir, withTempDir } from '#testing/helpers/temp-dir.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionFor, cliDetectionsFor } from '#testing/helpers/factories/detection.js';
-import { writeConfigYaml } from '#testing/helpers/config-io.js';
+import { writeConfigYaml, writeConfigYamlText } from '#testing/helpers/config-io.js';
 import { glyph } from '../../../src/lib/glyphs.js';
 import { _resetMouseZones } from '../../../src/lib/terminal/mouse-zones.js';
 import { listRowLead } from '../../../src/components/list-row/lead.js';
@@ -805,6 +805,49 @@ describe('runner picker semantics integration', () => {
   });
 
   describe('persisted selection', () => {
+    describe.each([
+      { block: 'omitted', yaml: 'version: 3\n' },
+      { block: 'null', yaml: 'version: 3\nimplementer:\n' },
+    ])('an existing config with a $block BUILD block', ({ yaml }) => {
+      it.each([
+        { change: 'model on the default tool', tool: 'claude-code', model: 'sonnet' },
+        { change: 'tool within the CLI kind', tool: 'codex', model: 'auto' },
+      ] as const)('saves and reloads a changed $change', async ({ tool, model }) => {
+        await withTempDir('picker-persist-implicit-build', async (projectDir) => {
+          writeConfigYamlText(projectDir, yaml);
+          configStore.load(projectDir);
+          detectionStore.setDetection({
+            cliTools: [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'codex')],
+            providers: [],
+          });
+
+          const ui = await renderPicker('implementer');
+          ui.stdin.write(tool);
+          await flushEffects();
+          ui.stdin.write(ENTER);
+          await flushEffects();
+          if (model === 'sonnet') {
+            const select = collectClickableZones(VIEWPORT).get(
+              `runner-right:${tool}:model:${model}`,
+            );
+            if (!select) throw new Error(`The picker did not list ${model}: ${frameText(ui)}`);
+            select();
+            await flushEffects();
+          }
+          ui.stdin.write(ENTER);
+          await vi.waitFor(() => expect(feedbackStore.get().message).not.toBeNull());
+          expect(feedbackStore.get().message).toContain(`Saved ${CREW_SEAT_LABELS.build}`);
+          ui.unmount();
+
+          expect(loadConfig(projectDir).config.implementer).toMatchObject({
+            kind: 'cli',
+            tool,
+            model,
+          });
+        });
+      });
+    });
+
     it('writes the confirmed planner and implementer choices to disk', async () => {
       await withTempDir('picker-persist', async (projectDir) => {
         configStore.load(projectDir);

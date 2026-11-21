@@ -6,6 +6,8 @@ import { serializeReadinessReportJson } from '../../../core/readiness/json.js';
 import { writeHeadlessJsonRecord } from '../../../engine/events/public-json.js';
 import { releasePreparedExecutionOwnership } from '../../../engine/runners/prepare-execution/prepared.js';
 import { loadRememberedCatalog } from '../../bootstrap/discovery.js';
+import { matches } from '../../../utils/error.js';
+import { toErrorMessage } from '../../../utils/format/errors.js';
 import { prepareStartExecution } from './prepare.js';
 import type { RequiredFeatureDispatchArgs } from './types.js';
 
@@ -25,7 +27,18 @@ export async function runHeadlessStart(
     : undefined;
   const selectedSkills = args.skillSelection?.selected;
   await loadRememberedCatalog(projectDir);
-  const effectiveConfig = initialInvocation ?? resolveRunConfig({ projectDir, opts });
+  let effectiveConfig: ReturnType<typeof resolveRunConfig>;
+  try {
+    effectiveConfig = initialInvocation ?? resolveRunConfig({ projectDir, opts });
+  } catch (err) {
+    if (mode !== 'json' || !matches('config-validation-failed')(err)) throw err;
+    writeHeadlessJsonRecord({
+      type: 'error',
+      message: toErrorMessage(err, { preserveLineBreaks: true }),
+    });
+    process.exitCode = 1;
+    return;
+  }
   await ensureHooksTrusted({
     projectDir,
     hooks: effectiveConfig.config.hooks,
