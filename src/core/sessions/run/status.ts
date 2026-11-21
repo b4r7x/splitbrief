@@ -2,7 +2,7 @@ import { opensPlanGate } from '../../pipeline-spec/steps.js';
 import type { Phase } from '../../schemas/enums.js';
 import type { RecoveryIssue } from '../../schemas/recovery/schemas.js';
 import type { GateName, StepCut, StepRef } from '../../schemas/run-step.js';
-import type { WorkflowState } from '../../schemas/workflow/state.js';
+import { interruptionCut, type WorkflowState } from '../../schemas/workflow/state.js';
 import { fixCyclesOf } from '../../state/selectors.js';
 
 /** What a run waiting for you waits on: the planner's question, a gate, or a halt. */
@@ -83,8 +83,8 @@ const PLANNING_STEP: StepRef = { kind: 'planner', call: 'plan' };
 
 /**
  * Where a run picks up. First match wins: its planning session's questions, a
- * finished workspace waiting for Apply, the gate it is parked at, the brief it
- * was building, the step after its last brief, else its planning session.
+ * finished workspace waiting for Apply, the gate it is parked at, its pending task review,
+ * the brief it was building, the step after its last brief, else its planning session.
  * `reviewNone` is REVIEW None in the config the next pass runs on.
  */
 export function resumeStep(state: WorkflowState, reviewNone: boolean): StepRef {
@@ -96,30 +96,46 @@ export function resumeStep(state: WorkflowState, reviewNone: boolean): StepRef {
   switch (state.phase) {
     case 'implementing':
     case 'validating-task':
-    case 'escalating': {
-      const task = state.tasks[state.currentTaskIndex];
-      return task === undefined
-        ? afterLastBrief(state, reviewNone, 0)
-        : { kind: 'brief', taskId: task.id, attempt: state.attempt };
-    }
+    case 'escalating':
+      return nextBuildStep(
+        state,
+        reviewNone,
+        state.interruptedStep !== undefined && interruptionCut(state.interruptedStep) === 'boundary'
+          ? 'boundary'
+          : 'active',
+      );
     case 'final-review':
-      return afterLastBrief(state, reviewNone, fixCyclesOf(state).used);
     case 'complete':
-      return { kind: 'review', cycle: fixCyclesOf(state).used };
+      return afterLastBrief(state, reviewNone, fixCyclesOf(state).used);
     default:
       return PLANNING_STEP;
   }
 }
 
+export function nextBuildStep(
+  state: WorkflowState,
+  reviewNone: boolean,
+  position: 'active' | 'boundary',
+): StepRef {
+  if (!reviewNone && state.pendingScheduledReview !== undefined) {
+    return { kind: 'review', cycle: fixCyclesOf(state).used };
+  }
+  const task = state.tasks[state.currentTaskIndex];
+  if (task === undefined) {
+    return afterLastBrief(state, reviewNone, position === 'boundary' ? fixCyclesOf(state).used : 0);
+  }
+  return { kind: 'brief', taskId: task.id, attempt: position === 'boundary' ? 0 : state.attempt };
+}
+
 /**
- * After its last brief a run is reviewed; under REVIEW None the pass only rechecks a workspace
- * and hands it to Apply, so the step is Apply's.
+ * After its last brief a run goes to review. With REVIEW None an isolated run goes to Apply
+ * and a checkout run finishes.
  */
 export function afterLastBrief(state: WorkflowState, reviewNone: boolean, cycle: number): StepRef {
-  return reviewNone &&
-    (state.workspace?.kind === 'worktree' || state.workspace?.kind === 'staged-copy')
+  if (!reviewNone) return { kind: 'review', cycle };
+  return state.workspace?.kind === 'worktree' || state.workspace?.kind === 'staged-copy'
     ? { kind: 'apply' }
-    : { kind: 'review', cycle };
+    : { kind: 'completion' };
 }
 
 /** The review of a finished run needs no more answers: it passed, was accepted as is, or REVIEW is None. */
@@ -227,17 +243,15 @@ export function deriveRunStatus(
   ) {
     return waiting({ kind: 'question' });
   }
-  // The stop records where it landed. States written before it did fall back to
-  // the captured partial: only a call cut in flight leaves one.
   if (state.interruptedStep !== undefined) {
-    const { at, cut, partialRef } = state.interruptedStep;
+    const { at } = state.interruptedStep;
     // A failed resume keeps the earlier park so the next attempt can recover its context.
     if (state.lastFailure !== undefined && Date.parse(state.lastFailure.at) > Date.parse(at)) {
       return stopped({ kind: 'failed' });
     }
     return stopped({
       kind: 'paused',
-      at: cut ?? (partialRef === undefined ? 'boundary' : 'mid-step'),
+      at: interruptionCut(state.interruptedStep),
     });
   }
   if (state.awaitingContinue) return stopped({ kind: 'paused', at: 'mid-step' });

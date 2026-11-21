@@ -47,7 +47,7 @@ export function runCallbacks(loop: RunLoop): OrchestratorCallbacks {
         steer =
           (await promptCallbacks.onContinuationNeeded?.(partial, at, kept)) ?? plainUserMessage('');
         if (controller.signal.aborted) return steer;
-        configStore.reloadIfChanged();
+        if (at !== 'boundary') configStore.reloadIfChanged();
         requestSeatChanges(loop);
         if (at !== 'boundary') return steer;
         landed = landBoundaryPause();

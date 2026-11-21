@@ -30,6 +30,10 @@
 - Click a workflow stage in the header to see its first section, including Apply confirmations and rechecks. Stage clicks also work when a short terminal shows the transcript beneath a plan card.
 - A BUILD seat saved during a resumed task review takes effect before the first fix brief.
 - Help shows `/settings` on terminals without the Settings keyboard shortcut.
+- A run stopped between briefs shows where it will continue. Continue sends your correction to the work due next, and `splitbrief status` shows that same target.
+- Checkout runs with REVIEW set to None show “Stopped before completion” after the last brief. Boundary stops also account for reviewer changes saved directly to the config file.
+- Restoring the original reviewer lets the run continue to review. A malformed config preserves your requested pause and shows what to fix before you continue.
+- If you enable a reviewer in the config file while a checkout run pauses before completion, Continue sends your correction to that reviewer.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.

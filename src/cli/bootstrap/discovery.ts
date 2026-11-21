@@ -164,7 +164,7 @@ async function hydrateRememberedDetection(
 /**
  * Loads the remembered model rows without tool probes.
  */
-export async function loadRememberedCatalog(projectDir: string): Promise<void> {
+export async function loadRememberedCatalog(projectDir: string): Promise<Config | undefined> {
   let config: Config;
   try {
     config = loadConfig(projectDir).config;
@@ -174,6 +174,7 @@ export async function loadRememberedCatalog(projectDir: string): Promise<void> {
   }
   await hydrateRememberedDetection({ config, projectDir });
   await seedModelsDevCatalog();
+  return config;
 }
 
 async function seedModelsDevCatalog(): Promise<void> {

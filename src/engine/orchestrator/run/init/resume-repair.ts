@@ -5,7 +5,7 @@ import { isRetiredRecoveryReason } from '../../../../core/recovery/halt.js';
 import { stepReadsNoWords } from '../../../../core/recovery/typed-words.js';
 import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
 import { isTaskCompleted, isTaskSettled } from '../../../../core/schemas/task.js';
-import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
+import { interruptionCut, type WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { resumeStep } from '../../../../core/sessions/run/status.js';
 import { sessionConversation } from '../../../../core/state/planning-conversation.js';
 import type { SessionRef } from '../../../../core/types/session-ref.js';
@@ -43,10 +43,8 @@ export function publishResumedSteer(input: {
 }
 
 /**
- * What this run was continued with. The step the stop recorded owns it, so the
- * partial a cut attempt left reaches that step and no other; a run continued
- * without a recorded park, or parked at a step that reads no words, seeds the
- * steer at the step it picks up under the REVIEW of this pass.
+ * A mid-step cut keeps its own partial and correction. At a boundary, the step
+ * due under this pass's REVIEW setting takes the correction.
  */
 export async function resumeContinuation(input: {
   ref: SessionRef;
@@ -57,11 +55,10 @@ export async function resumeContinuation(input: {
   const { ref, state, steer } = input;
   if (state === undefined) return createContinuationHolder();
   const interrupted = state.interruptedStep;
+  const cut = interrupted === undefined ? undefined : interruptionCut(interrupted);
   const task = state.tasks[state.currentTaskIndex];
   const cutBrief =
-    interrupted?.cut === 'mid-step' && interrupted.step.kind === 'brief'
-      ? interrupted.step
-      : undefined;
+    cut === 'mid-step' && interrupted?.step.kind === 'brief' ? interrupted.step : undefined;
   const parkedBrief =
     state.closed === undefined &&
     state.rewindPending === undefined &&
@@ -76,14 +73,13 @@ export async function resumeContinuation(input: {
     task.status === 'in_progress' &&
     state.attempt === cutBrief.attempt;
   const owner =
-    interrupted !== undefined && !stepReadsNoWords(interrupted.step, input.reviewNone)
+    cut === 'mid-step' &&
+    interrupted !== undefined &&
+    !stepReadsNoWords(interrupted.step, input.reviewNone)
       ? interrupted
       : undefined;
-  // A boundary park cut nothing, and a cold crash flushed nothing it can name.
   const partial =
-    owner !== undefined &&
-    owner.cut !== 'boundary' &&
-    (owner.step.kind !== 'brief' || keepWorkspace)
+    owner !== undefined && (owner.step.kind !== 'brief' || keepWorkspace)
       ? await readInterruptedPartial(ref)
       : undefined;
   if (partial === undefined && steer === undefined && !keepWorkspace && consult === undefined)
@@ -222,7 +218,10 @@ export async function restoreUnresumedBriefCut(args: {
  * partial edits and continues with context rather than restarting clean.
  */
 export function isTaskInFlight(state: WorkflowState): boolean {
-  if (state.interruptedStep?.cut === 'mid-step' && state.interruptedStep.step.kind === 'brief')
+  if (
+    state.interruptedStep?.step.kind === 'brief' &&
+    interruptionCut(state.interruptedStep) === 'mid-step'
+  )
     return false;
   if (state.phase === 'validating-task' || state.phase === 'escalating') return true;
   if (state.phase !== 'implementing' || state.interruptedStep !== undefined) return false;

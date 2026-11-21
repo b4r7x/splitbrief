@@ -13,7 +13,7 @@ import {
 import { PlanSchema } from '../plan.js';
 import { ClarificationQuestionSchema } from '../question.js';
 import { RecoveryIssueSchema } from '../recovery/schemas.js';
-import { StepRefSchema, StepCutSchema } from '../run-step.js';
+import { StepRefSchema, StepCutSchema, type StepCut } from '../run-step.js';
 import { TaskSchema, TaskIdSchema } from '../task.js';
 import { BriefExecutionSchema } from '../brief-execution.js';
 import { ChangedFilesBaselineSchema } from './changed-files.js';
@@ -290,3 +290,10 @@ export type WorkflowStateAssembly = Omit<
   stateRevision?: number;
 };
 export type WorkflowState = WorkflowStateAssembly;
+
+/** Older parks recorded the partial without saying where the stop landed. */
+export function interruptionCut(
+  interruption: NonNullable<WorkflowState['interruptedStep']>,
+): StepCut {
+  return interruption.cut ?? (interruption.partialRef === undefined ? 'boundary' : 'mid-step');
+}

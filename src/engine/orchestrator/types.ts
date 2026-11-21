@@ -24,7 +24,7 @@ import type { Attachment } from '../../core/schemas/attachment.js';
 import type { StreamingSink } from './task/streaming-feed.js';
 import type { SessionRef } from '../../core/types/session-ref.js';
 import type { RoutingDecision } from './context-routing/types.js';
-import type { PlannerConversation } from '../../core/schemas/workflow/state.js';
+import type { PlannerConversation, WorkflowState } from '../../core/schemas/workflow/state.js';
 import type { PlannerReplyAnswer } from '../../core/schemas/question.js';
 import type { UserMessageInput } from '../../core/types/user-input.js';
 export interface OrchestratorCallbacks {
@@ -87,6 +87,8 @@ export interface WorkflowSinks {
   consumeBoundaryPause?: () => BoundaryPark | undefined;
   /** Whether a saved seat waits for the next review or fix brief. Reading it clears nothing. */
   seatChangeWaits?: () => boolean;
+  /** Whether the next entry runs with REVIEW None after it takes any saved seats. */
+  nextEntryReviewNone?: (state: WorkflowState) => boolean;
   /** When the operator resumed the held continuation, before the engine saved its next state. */
   getContinuationResumedAt?: () => number | null | undefined;
 }

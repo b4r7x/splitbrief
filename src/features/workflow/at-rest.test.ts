@@ -394,22 +394,30 @@ describe('a run on the project checkout that stops after its last brief', () => 
       },
     });
 
-  const STOPS: [string, Phase, 'boundary' | 'mid-step', string][] = [
-    ['before the review', 'implementing', 'boundary', 'Stopped before the review'],
-    ['at the review', 'final-review', 'mid-step', 'Stopped at the review'],
-  ];
+  const STOPS = [
+    ['before', 'implementing', 'boundary'],
+    ['at', 'final-review', 'mid-step'],
+  ] as const;
 
-  it.each(STOPS)('under REVIEW None stops %s and invites no words', (_, phase, cut, lead) => {
-    const record = reviewNoneAtRest(stopped(phase, cut));
-    expect(openBylineOf(record)).toBe(`${lead} · ⏎ to continue`);
-    expect(atRestComposer(record).placeholder).toBe('/ for a command…');
-  });
+  it.each(STOPS)(
+    'under REVIEW None stops %s completion and invites no words',
+    (where, phase, cut) => {
+      const record = reviewNoneAtRest(stopped(phase, cut));
+      expect(openBylineOf(record)).toBe(`Stopped ${where} completion · ⏎ to continue`);
+      expect(atRestComposer(record).placeholder).toBe('/ for a command…');
+    },
+  );
 
-  it.each(STOPS)('with a seat stops %s and invites a correction', (_, phase, cut, lead) => {
-    const record = reviewNoneAtRest(stopped(phase, cut), false);
-    expect(openBylineOf(record)).toBe(`${lead} · type a correction or ⏎ to continue`);
-    expect(atRestComposer(record).placeholder).toBe('Type a correction…');
-  });
+  it.each(STOPS)(
+    'with a seat stops %s the review and invites a correction',
+    (where, phase, cut) => {
+      const record = reviewNoneAtRest(stopped(phase, cut), false);
+      expect(openBylineOf(record)).toBe(
+        `Stopped ${where} the review · type a correction or ⏎ to continue`,
+      );
+      expect(atRestComposer(record).placeholder).toBe('Type a correction…');
+    },
+  );
 });
 
 // `/run accept` found that the checkout changed files the run changed too. REVIEW None runs no review,

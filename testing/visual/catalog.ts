@@ -3215,6 +3215,38 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-paused-before-task-review',
+      title: 'Workflow · parked before a task review',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'at-rest-paused',
+        title: 'Parked before a task review',
+        kind: 'question',
+        marker: 'Stopped before the review',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'Implementation transcript' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
+      id: 'workflow-paused-before-completion',
+      title: 'Workflow · parked before completion',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'at-rest-paused',
+        title: 'Parked before completion',
+        kind: 'question',
+        marker: 'Stopped before completion',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'Implementation transcript' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-selection-copy',
       title: 'Workflow · selection copied at a gate',
       surface: screenSurface('workflow'),

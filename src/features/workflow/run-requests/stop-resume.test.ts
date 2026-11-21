@@ -217,6 +217,12 @@ describe('resumeParkedRun', () => {
   });
 
   it('settles a boundary park so the run starts the next brief', () => {
+    const projectDir = createTempDir('resume-boundary-');
+    configStore.__testReset({ projectDir });
+    onTestFinished(() => {
+      configStore.reset();
+      cleanupTempDir(projectDir);
+    });
     const steer = vi.fn();
     stopStore.request('pause-after-brief');
     stopStore.park('boundary', 'T001', steer);

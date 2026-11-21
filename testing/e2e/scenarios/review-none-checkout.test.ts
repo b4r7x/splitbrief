@@ -22,7 +22,7 @@ import { wholeFrames } from '../helpers/whole-frames.js';
 const VIEWPORT = { cols: 120, rows: 40 };
 const NONE_ROW = 'Review · none · no seat reviewed this run';
 const WORDS = 'also fix the typo';
-const REVIEW_REFUSAL = 'The review takes no message. Clear the input first.';
+const COMPLETION_REFUSAL = 'Completion takes no message. Clear the input first.';
 const APPLY_REFUSAL = 'Apply takes no message. Clear the input first.';
 const NO_WORDS_PLACEHOLDER = '/ for a command…';
 
@@ -274,26 +274,58 @@ it('a REVIEW None run on the project checkout reads no words once its last brief
   const trustHome = useTrustHome('review-none-co-last-brief');
   try {
     await inTui(run, trustHome.home, async (tui) => {
-      await pauseAfterLastBrief(tui, run, 'Stopped before the review');
-      await refusesWords(tui, REVIEW_REFUSAL);
+      await pauseAfterLastBrief(tui, run, 'Stopped before completion');
+      await refusesWords(tui, COMPLETION_REFUSAL);
       const sessionId = sessionOf(run);
       expect(readState(run.target, sessionId).interruptedStep).toMatchObject({
-        step: { kind: 'review', cycle: 0 },
+        step: { kind: 'completion' },
         cut: 'boundary',
       });
 
       await reopenAtRest(tui);
       await expect
         .poll(tui.screen, { timeout: 30_000 })
-        .toContain('Stopped before the review · ⏎ to continue');
+        .toContain('Stopped before completion · ⏎ to continue');
       expect(tui.screen()).toContain(NO_WORDS_PLACEHOLDER);
       expect(tui.screen()).not.toContain('Type a correction');
-      await refusesWords(tui, REVIEW_REFUSAL);
+      await refusesWords(tui, COMPLETION_REFUSAL);
       expect(readState(run.target, sessionId).messageQueue).toEqual([]);
 
       await finishesWithoutAReview(tui, run, sessionId);
     });
     expect(run.callsMade()).toEqual(['plan', 'implement']);
+  } finally {
+    trustHome.restore();
+    cleanupTempDir(run.target.tmpDir);
+  }
+});
+
+it('Continue sends the correction to the reviewer enabled on disk during a checkout pause', {
+  timeout: 300_000,
+}, async () => {
+  const run = setup('none', 'none');
+  const trustHome = useTrustHome('review-none-co-repair');
+  try {
+    await inTui(run, trustHome.home, async (tui) => {
+      await pauseAfterLastBrief(tui, run, 'Stopped before completion');
+      const config = loadConfig(run.target.projectDir).config;
+      writeConfig(run.target.projectDir, { ...config, reviewer: config.planner });
+
+      tui.write(WORDS);
+      await expect.poll(tui.screen).toContain(`› ${WORDS}`);
+      tui.write(PTY_SUBMIT_INPUT);
+      await expect
+        .poll(
+          () =>
+            run.callsMade().includes('final-review') ||
+            run.callsMade().includes('final-review +words') ||
+            tui.screen().includes(COMPLETION_REFUSAL),
+          { timeout: 60_000 },
+        )
+        .toBe(true);
+      expect.soft(tui.screen()).not.toContain(COMPLETION_REFUSAL);
+      expect(run.callsMade()).toEqual(['plan', 'implement', 'final-review +words']);
+    });
   } finally {
     trustHome.restore();
     cleanupTempDir(run.target.tmpDir);
@@ -333,15 +365,15 @@ it('a seat run on the project checkout stopped in its review and moved to None r
       await moveReviewToNone(tui, configPath);
       write('\x1b');
       await expect.poll(screen, { timeout: 30_000 }).toContain(NO_WORDS_PLACEHOLDER);
-      await refusesWords(tui, REVIEW_REFUSAL);
+      await refusesWords(tui, COMPLETION_REFUSAL);
 
       await reopenAtRest(tui);
       await expect
         .poll(screen, { timeout: 30_000 })
-        .toContain('Stopped at the review · ⏎ to continue');
+        .toContain('Stopped at completion · ⏎ to continue');
       expect(screen()).toContain(NO_WORDS_PLACEHOLDER);
       expect(screen()).not.toContain('Type a correction');
-      await refusesWords(tui, REVIEW_REFUSAL);
+      await refusesWords(tui, COMPLETION_REFUSAL);
 
       await finishesWithoutAReview(tui, run, sessionId);
     });

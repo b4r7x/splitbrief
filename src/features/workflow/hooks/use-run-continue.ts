@@ -56,7 +56,9 @@ export function useRunContinue({
     const outcome = continueRun({
       ref: prepared.session.ref,
       ...(message !== undefined && { steer: message }),
-      reviewNone: configStore.reviewNone(),
+      get reviewNone() {
+        return configStore.reviewNone();
+      },
       deps: {
         resumeParked: resumeParkedRun,
         loadState: hydrateResume,
@@ -66,8 +68,9 @@ export function useRunContinue({
       },
     });
     if (outcome.kind !== 'refused') return undefined;
-    // Words no step reads: the run stays as it stands.
-    if (outcome.reason === 'takes-no-words') return outcome.message;
+    if (outcome.reason === 'takes-no-words' || outcome.reason === 'invalid-config') {
+      return outcome.message;
+    }
     inputMode.resetMode();
     // A run closed or finished elsewhere keeps its transcript and shows as it stands now.
     if (outcome.reason === 'closed' || outcome.reason === 'ready-to-apply') {

@@ -35,6 +35,8 @@ import { recordedSeatIdentityInput } from '../../engine/providers/model/display-
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
 import { loadRememberedCatalog } from '../bootstrap/discovery.js';
 import { briefPosition } from '../../core/state/selectors.js';
+import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
+import { stepWord } from '../../features/workflow/display/step-words.js';
 
 const STATUS_LABEL_WIDTH = 'Escalated: '.length;
 
@@ -111,6 +113,10 @@ function printRunLines(state: WorkflowState, run: RunRecord, theme: Theme): void
     console.log(
       `${paint(theme.textDim, 'Task:'.padEnd(STATUS_LABEL_WIDTH))}${brief.position}/${brief.total}`,
     );
+  }
+  if (status.kind === 'open') {
+    const target = stepWord(status.resumeAt);
+    console.log(`${paint(theme.textDim, 'Resume at:'.padEnd(STATUS_LABEL_WIDTH))}${target}`);
   }
   console.log(`${paint(theme.textDim, 'Started:'.padEnd(STATUS_LABEL_WIDTH))}${state.startedAt}`);
   console.log(`${paint(theme.textDim, 'Session:'.padEnd(STATUS_LABEL_WIDTH))}${ref.sessionId}`);
@@ -199,9 +205,9 @@ function printTaskCounts(state: WorkflowState, theme: Theme): void {
 async function runStatus(opts: { project?: string }): Promise<void> {
   const projectDir = await canonicalizeProjectDir(opts);
   const theme = plainTheme();
-  await loadRememberedCatalog(projectDir);
-
-  const run = await resolveTargetRun({ projectDir });
+  const config = await loadRememberedCatalog(projectDir);
+  const reviewNone = config !== undefined && resolveReviewCadence(config) === 'none';
+  const run = await resolveTargetRun({ projectDir, reviewNone });
 
   if (run === null || run.hydration.kind !== 'loaded') {
     console.log('No active workflow.');

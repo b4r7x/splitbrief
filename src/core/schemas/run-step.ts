@@ -52,6 +52,7 @@ export const StepRefSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('review'), cycle: z.number().int().nonnegative() }),
   z.object({ kind: z.literal('apply') }),
+  z.object({ kind: z.literal('completion') }),
 ]);
 
 export type StepRef = z.infer<typeof StepRefSchema>;

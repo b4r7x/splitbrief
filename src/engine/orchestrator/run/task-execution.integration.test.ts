@@ -610,7 +610,7 @@ describe('runTasksAndReview boundary pause', { timeout: 120_000 }, () => {
 
   it.each<[string, 'worktree' | 'none', StepRef]>([
     ['hands a worktree to Apply', 'worktree', { kind: 'apply' }],
-    ['keeps the skipped review on the project checkout', 'none', { kind: 'review', cycle: 0 }],
+    ['stops before completion on the project checkout', 'none', { kind: 'completion' }],
   ])('a REVIEW None pass parked after its last brief %s', async (_, isolation, step) => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [makeTask({ id: 'T001', suggestedFiles: ['src/alpha.ts'] })];

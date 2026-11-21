@@ -13,7 +13,9 @@ import { recordSeatIdentities, seatIdentitiesFromConfig } from '../../core/state
 import { reconcileSeatIdentities } from '../../core/state/seats/changes.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
+import { taskId } from '../../core/schemas/task.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { writeConfig } from '../../core/config/load/io.js';
 import { plainTheme, resolveTheme } from '../../core/theme/resolve.js';
 import { paint } from '../../core/theme/paint.js';
 
@@ -186,6 +188,95 @@ describe('status command', () => {
     const out = stripVTControlCharacters(captureOutput());
     expect(out).toContain('Status:    stopped');
     expect(out).not.toContain('Task:');
+  });
+
+  it.each([
+    { name: 'due review before T002', pending: true, next: 'the review' },
+    { name: 'due review after the last brief', pending: true, last: true, next: 'the review' },
+    { name: 'ordinary next brief', next: 'T002' },
+    { name: 'REVIEW None before T002', pending: true, none: true, next: 'T002' },
+    {
+      name: 'REVIEW None on the checkout',
+      pending: true,
+      none: true,
+      last: true,
+      next: 'completion',
+    },
+    {
+      name: 'REVIEW None in a worktree',
+      pending: true,
+      none: true,
+      last: true,
+      workspace: 'worktree',
+      next: 'Apply',
+    },
+    {
+      name: 'REVIEW None in a staged copy',
+      pending: true,
+      none: true,
+      last: true,
+      workspace: 'staged-copy',
+      next: 'Apply',
+    },
+    {
+      name: 'a pending question',
+      pending: true,
+      phase: 'reviewing-plan',
+      question: true,
+      next: 'the plan',
+    },
+    { name: 'a pending gate', pending: true, phase: 'reviewing-plan', next: 'the plan' },
+    {
+      name: 'an interrupted Apply',
+      pending: true,
+      phase: 'complete',
+      workspace: 'worktree',
+      next: 'Apply',
+    },
+  ] as const)('prints where Continue picks up for $name', async (row) => {
+    const tasks = [makeTask({ id: 'T001', status: 'done' })];
+    if (!('last' in row)) tasks.push(makeTask({ id: 'T002' }));
+    const pending = { afterTaskId: taskId('T001') };
+    writeConfig(
+      tmp,
+      makeConfig({ workflow: { review: 'task' }, ...('none' in row && { reviewer: 'none' }) }),
+    );
+    writeActiveSession(tmp, '2026-11-21-resume-target', 'resume target', {
+      tasks,
+      currentTaskIndex: 1,
+      ...('pending' in row && { pendingScheduledReview: pending }),
+      ...('phase' in row && { phase: row.phase }),
+      ...('question' in row && {
+        pendingPlannerConversation: {
+          call: 'plan',
+          text: 'Which DB?',
+          questions: [],
+          answers: [],
+          answered: false,
+        },
+      }),
+      workspace: {
+        kind: 'workspace' in row ? row.workspace : 'checkout',
+        path: tmp,
+        base: { snapshotId: 'base', head: 'abc123' },
+      },
+      ...(row.name === 'an interrupted Apply' && {
+        reviewStatus: 'passed',
+        interruptedStep: {
+          step: { kind: 'apply' },
+          cut: 'mid-step',
+          source: 'user',
+          at: '2026-11-21T00:00:00Z',
+        },
+      }),
+    });
+
+    await runStatus([]);
+
+    const lines = stripVTControlCharacters(captureOutput()).split('\n');
+    const task = lines.indexOf(`Task:      ${tasks.length}/${tasks.length}`);
+    expect(task).toBeGreaterThan(-1);
+    expect(lines[task + 1]).toBe(`Resume at: ${row.next}`);
   });
 
   it('reports the repository-root session when run from a package subdirectory', async () => {
@@ -659,6 +750,7 @@ describe('status command', () => {
       'Feature:',
       'Status:',
       'Task:',
+      'Resume at:',
       'Started:',
       'Session:',
       'PLAN:',

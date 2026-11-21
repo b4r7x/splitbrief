@@ -1,5 +1,6 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { clearAllHandlers, setCancelHandler } from './registry.js';
 import {
   cancelBoundaryPause,
@@ -12,6 +13,7 @@ import {
   spendSeatChange,
 } from './boundary.js';
 import { requestStopNow, resumeParkedRun } from './stop-resume.js';
+import { configStore } from '../../../stores/project/config.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { stopStore } from '../../../stores/workflow/stop.js';
@@ -36,6 +38,12 @@ describe('requestBoundaryPause', () => {
   });
 
   it('pauses once: the boundary after the request takes the pause, the run parks there, and the next boundary goes on', () => {
+    const projectDir = createTempDir('paused-boundary-');
+    configStore.__testReset({ projectDir });
+    onTestFinished(() => {
+      configStore.reset();
+      cleanupTempDir(projectDir);
+    });
     requestBoundaryPause();
     expect(stopStore.get()).toMatchObject({ intent: 'pause-after-brief', phase: 'requested' });
     expect(seatChangeWaits()).toBe(false);

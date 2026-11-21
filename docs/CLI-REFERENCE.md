@@ -592,7 +592,7 @@ splitbrief init --reconfigure
 splitbrief status [--project <dir>]
 ```
 
-Show the default run selected by [`resume`](#splitbrief-resume). Print these lines, in this order: `Feature`, `Status`, `Task`, `Started`, `Session`, `PLAN`, `BUILD`, `REVIEW`, `Done`, `Escalated`, and `Failed`. `Feature` is the feature description. `Status` reads `running`, `waiting for you`, `stopped`, `ready to apply`, or the closed outcome `applied`, `apply undone`, `discarded`, `ended` or `complete`. `Task` names the brief the run is on as `N/M`; once every brief has settled it reads `M/M`, never a brief past the last. A run with no briefs yet prints no `Task` line. `Started` is the time the run started, and `Session` is the session id. `PLAN`, `BUILD`, and `REVIEW` name the tool and model of each seat. `Done`, `Escalated`, and `Failed` count the briefs in that state.
+Show the default run selected by [`resume`](#splitbrief-resume). Output can include `Feature`, `Status`, `Task`, `Resume at`, `Started`, `Session`, `PLAN`, `BUILD`, `REVIEW`, `Done`, `Escalated`, and `Failed`, in that order. `Feature` is the feature description. `Status` reads `running`, `waiting for you`, `stopped`, `ready to apply`, or the closed outcome `applied`, `apply undone`, `discarded`, `ended` or `complete`. `Task` shows the brief position as `N/M`. Once every brief has settled it reads `M/M`. A run with no briefs yet prints no `Task` line. `Resume at` shows where an open run at rest will continue with the current REVIEW setting. `Started` is the time the run started, and `Session` is the session id. `PLAN`, `BUILD`, and `REVIEW` name the tool and model of each seat. `Done`, `Escalated`, and `Failed` count the briefs in that state.
 
 ### Usage
 

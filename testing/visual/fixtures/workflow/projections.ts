@@ -7777,6 +7777,17 @@ const resumedCutBriefProjection: WorkflowFixtureProjection = {
   ],
 };
 
+const briefCompletedAtBoundary: EngineEvent = {
+  type: 'task_completed',
+  ts: FIXED_TS + 600,
+  phase: 'implementing',
+  taskId: WORKFLOW_FIXTURE_TASK_ID,
+  title: WORKFLOW_FIXTURE_TEXT.implementationTask,
+  method: 'local',
+  retries: 0,
+  duration: 500,
+};
+
 const pausedBoundaryProjection: WorkflowFixtureProjection = {
   scenarioId: WORKFLOW_PAUSED_BOUNDARY_ID,
   feature: WORKFLOW_FEATURE,
@@ -7784,16 +7795,7 @@ const pausedBoundaryProjection: WorkflowFixtureProjection = {
   sidebarVisible: false,
   events: [
     ...STOPPED_RUN_EVENTS,
-    {
-      type: 'task_completed',
-      ts: FIXED_TS + 600,
-      phase: 'implementing',
-      taskId: WORKFLOW_FIXTURE_TASK_ID,
-      title: WORKFLOW_FIXTURE_TEXT.implementationTask,
-      method: 'local',
-      retries: 0,
-      duration: 500,
-    },
+    briefCompletedAtBoundary,
     {
       type: 'turn_interrupted',
       ts: FIXED_TS + 601,
@@ -7807,6 +7809,98 @@ const pausedBoundaryProjection: WorkflowFixtureProjection = {
     intent: 'pause-after-brief',
     phase: 'parked',
     parked: { kind: 'boundary', taskId: WORKFLOW_FIXTURE_TASK_ID },
+  },
+};
+
+const taskReviewBoundaryPark = {
+  type: 'turn_interrupted',
+  ts: FIXED_TS + 601,
+  phase: 'implementing',
+  source: 'user',
+  at: 'boundary',
+  step: { kind: 'review', cycle: 0 },
+  cause: 'seat-change',
+} as const satisfies EngineEvent;
+
+const pausedBeforeTaskReviewProjection: WorkflowFixtureProjection = {
+  scenarioId: scenarioId('workflow-paused-before-task-review'),
+  feature: WORKFLOW_FEATURE,
+  inputMode: 'normal',
+  sidebarVisible: false,
+  config: { workflow: { review: 'task' } },
+  events: [...STOPPED_RUN_EVENTS, briefCompletedAtBoundary, taskReviewBoundaryPark],
+  get atRest() {
+    return stoppedFixtureRoute(
+      'paused-before-task-review',
+      makeWorkflowState({
+        feature: this.feature,
+        phase: 'implementing',
+        tasks: FIXTURE_TASKS_PLANNED.tasks.map(({ id, title }) =>
+          makeTask({ id, title, status: id === WORKFLOW_FIXTURE_TASK_ID ? 'done' : 'pending' }),
+        ),
+        currentTaskIndex: 1,
+        pendingScheduledReview: { afterTaskId: WORKFLOW_FIXTURE_TASK_ID },
+        interruptedStep: {
+          step: taskReviewBoundaryPark.step,
+          source: taskReviewBoundaryPark.source,
+          cut: taskReviewBoundaryPark.at,
+          at: new Date(taskReviewBoundaryPark.ts).toISOString(),
+        },
+      }),
+      this.events,
+    );
+  },
+};
+
+const completionBoundaryPark = {
+  ...taskReviewBoundaryPark,
+  step: { kind: 'completion' },
+} as const satisfies EngineEvent;
+
+const pausedBeforeCompletionProjection: WorkflowFixtureProjection = {
+  scenarioId: scenarioId('workflow-paused-before-completion'),
+  feature: WORKFLOW_FEATURE,
+  inputMode: 'normal',
+  sidebarVisible: false,
+  config: { reviewer: 'none', workflow: { isolation: 'none' } },
+  events: [
+    ...STOPPED_RUN_EVENTS.map((event) => {
+      if (event.type === 'tasks_planned') return { ...event, tasks: event.tasks.slice(0, 1) };
+      if (event.type === 'task_started') return { ...event, total: 1 };
+      return event;
+    }),
+    briefCompletedAtBoundary,
+    completionBoundaryPark,
+  ],
+  get atRest() {
+    return stoppedFixtureRoute(
+      'paused-before-completion',
+      makeWorkflowState({
+        feature: this.feature,
+        phase: 'implementing',
+        tasks: [
+          makeTask({
+            id: WORKFLOW_FIXTURE_TASK_ID,
+            title: WORKFLOW_FIXTURE_TEXT.implementationTask,
+            status: 'done',
+          }),
+        ],
+        currentTaskIndex: 1,
+        reviewerSeat: 'none',
+        workspace: {
+          kind: 'checkout',
+          path: VISUAL_FIXTURE_PROJECT_DIR,
+          base: { snapshotId: 'baseline', head: null },
+        },
+        interruptedStep: {
+          step: completionBoundaryPark.step,
+          source: completionBoundaryPark.source,
+          cut: completionBoundaryPark.at,
+          at: new Date(completionBoundaryPark.ts).toISOString(),
+        },
+      }),
+      this.events,
+    );
   },
 };
 
@@ -10470,6 +10564,8 @@ const projections = [
   resumedKeptWorkProjection,
   resumedCutBriefProjection,
   pausedBoundaryProjection,
+  pausedBeforeTaskReviewProjection,
+  pausedBeforeCompletionProjection,
   stoppingProjection,
   stopSteerRefusedProjection,
   failureProjection,

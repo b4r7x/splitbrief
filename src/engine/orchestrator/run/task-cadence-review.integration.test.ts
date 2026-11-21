@@ -9,6 +9,8 @@ import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeNoValidationConfig } from '#testing/helpers/factories/config.js';
 import {
   makeCopyingIsolation,
+  makeCheckoutIsolation,
+  makeWorktreeIsolation,
   makeBusRecorder,
   makeCallbacks,
   makeImplementer,
@@ -26,22 +28,31 @@ import { makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { setupGitSessionProject } from '#testing/helpers/git-session.js';
 import { readReviewRecord } from '../../../core/review/store.js';
+import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
 import { REVIEW_FILE, sessionDir } from '../../../core/paths.js';
-import { loadState } from '../../../core/state/persistence.js';
+import { loadState, saveState } from '../../../core/state/persistence.js';
+import { transition } from '../../../core/state/machine.js';
+import { deriveRunStatus } from '../../../core/sessions/run/status.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { Plan } from '../../../core/schemas/plan.js';
 import type { ReviewVerdict, TriageResult } from '../../../core/schemas/review/verdict.js';
 import { taskId, type Task } from '../../../core/schemas/task.js';
+import type { StepRef } from '../../../core/schemas/run-step.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { TriageRecord } from '../../../core/schemas/workflow/review-record.js';
+import type { OrchestratorCallbacks } from '../types.js';
 import type { ImplementerOptions } from '../../implementers/types.js';
 import { formatRecoveryHeadline } from '../../../core/recovery/headline.js';
 import { applyRecoveryAction } from '../recovery/actions/apply.js';
-import { appendMessage } from '../../../core/sessions/log/writer.js';
+import { appendEngineEvent, appendMessage } from '../../../core/sessions/log/writer.js';
+import { readRunEvents } from '../../events/replay.js';
 import { makeMessage } from '#testing/helpers/queue.js';
-import type { ContinuationHolder } from '../continuation/holder.js';
-import { resumeContinuation } from './init/resume-repair.js';
+import { createContinuationHolder, type ContinuationHolder } from '../continuation/holder.js';
+import { isTaskInFlight, resumeContinuation } from './init/resume-repair.js';
+import { runPlanningPhases } from './phases.js';
 import { runTasksAndReview } from './task-execution.js';
+import { parkAtBoundary } from './boundary-park.js';
+import { ensureRunWorkspace } from './workspace.js';
 
 let dirs: string[] = [];
 
@@ -871,6 +882,434 @@ describe("runTasksAndReview workflow.review 'task'", { timeout: 120_000 }, () =>
   });
 });
 
+describe('a seat saved during T001 with per-task review', { timeout: 120_000 }, () => {
+  const correction = plainUserMessage('Check the alpha export before proceeding.');
+  const reviewStep = { kind: 'review', cycle: 2 } as const;
+
+  function seatChangeRun(onContinuationNeeded?: OrchestratorCallbacks['onContinuationNeeded']) {
+    const project = setupProject();
+    const tasks = [
+      makeTask({ id: 'T001', suggestedFiles: ['src/alpha.ts'], criteria: ['C1'] }),
+      makeTask({ id: 'T002', suggestedFiles: ['src/beta.ts'], criteria: ['C2'] }),
+    ];
+    const run = runOptions({
+      ...project,
+      state: cadenceState(tasks, project.head, { fixCycles: { used: 2, notes: [] } }),
+      review: passingReviewVerdict,
+      onComplete: vi.fn(),
+      continuation: createContinuationHolder(),
+    });
+    const { wctx } = run.options;
+    let seatSaved = false;
+    wctx.bus.subscribe((event) => {
+      if (event.type === 'task_started' && event.taskId === 'T001') seatSaved = true;
+    });
+    wctx.sinks = { ...wctx.sinks, seatChangeWaits: () => seatSaved };
+    if (onContinuationNeeded !== undefined) {
+      wctx.callbacks.onContinuationNeeded = (...args) => {
+        seatSaved = false;
+        return onContinuationNeeded(...args);
+      };
+    }
+    return { ...run, project };
+  }
+
+  async function continueFromDisk(
+    run: ReturnType<typeof seatChangeRun>,
+    review: (prompt: string) => ReviewVerdict,
+    stopAgain = false,
+  ) {
+    const saved = loadState(run.ref);
+    if (saved === null) throw new Error('Missing stopped run');
+    const continued = runOptions({
+      ...run.project,
+      state: saved,
+      review,
+      onComplete: vi.fn(),
+      continuation: await resumeContinuation({
+        ref: run.ref,
+        state: saved,
+        steer: correction,
+        reviewNone: false,
+      }),
+    });
+    const { wctx, setTrackedState } = continued.options;
+    wctx.sinks = { ...wctx.sinks, seatChangeWaits: () => stopAgain };
+    const planning = await runPlanningPhases({
+      wctx,
+      state: saved,
+      savedState: saved,
+      setTrackedState,
+    });
+    const result = await runTasksAndReview({
+      ...continued.options,
+      state: planning.state,
+      planning,
+    });
+    return { ...continued, result };
+  }
+
+  it.each(['in-process', 'cold'] as const)(
+    'a seat change before T001 review parks on review and continues it once before T002 (%s)',
+    async (entry) => {
+      let parked: WorkflowState | null = null;
+      const run = seatChangeRun(
+        entry === 'in-process'
+          ? async () => {
+              parked = loadState(run.ref);
+              return correction;
+            }
+          : undefined,
+      );
+      const first = await runTasksAndReview(run.options);
+      if (entry === 'cold') parked = loadState(run.ref);
+
+      expect(parked).toMatchObject({
+        pendingScheduledReview: { afterTaskId: 'T001' },
+        interruptedStep: { step: reviewStep, cut: 'boundary' },
+      });
+      expect(run.events.filter((event) => event.type === 'turn_interrupted')).toMatchObject([
+        { step: reviewStep, at: 'boundary', cause: 'seat-change' },
+      ]);
+      const next = entry === 'cold' ? await continueFromDisk(run, passingReviewVerdict) : undefined;
+      const events = [...run.events, ...(next?.events ?? [])];
+      expect(
+        events.filter(
+          (event) => event.type === 'task_started' || event.type === 'review_completed',
+        ),
+      ).toMatchObject([
+        { type: 'task_started', taskId: 'T001' },
+        { type: 'review_completed', scope: 'task', afterTaskId: 'T001', verdict: 'pass' },
+        { type: 'task_started', taskId: 'T002' },
+        { type: 'review_completed', scope: 'task', afterTaskId: 'T002', verdict: 'pass' },
+        { type: 'review_completed', scope: 'final', verdict: 'pass' },
+      ]);
+      const prompts = [...run.reviewPrompts, ...(next?.reviewPrompts ?? [])];
+      expect(prompts).toHaveLength(3);
+      expect(prompts.map((prompt) => prompt.includes(correction.text))).toEqual([
+        true,
+        false,
+        false,
+      ]);
+      const implementer = (next ?? run).options.wctx.implementer;
+      expect(
+        vi.mocked(implementer.implement).mock.calls.at(-1)?.[0].continuation?.steer,
+      ).toBeUndefined();
+      expect((next?.result ?? first).completed).toBe(true);
+    },
+  );
+
+  it.each(['stopped', 'failed'] as const)(
+    'a second stop or failed reviewer call leaves T002 unstarted (%s)',
+    async (outcome) => {
+      const run = seatChangeRun();
+      const first = await runTasksAndReview(run.options);
+      expect(first.completed).toBe(false);
+      const continued = await continueFromDisk(
+        run,
+        () => {
+          throw new Error('reviewer exited with code 1');
+        },
+        outcome === 'stopped',
+      );
+
+      expect(continued.reviewPrompts).toHaveLength(outcome === 'failed' ? 1 : 0);
+      expect(continued.result.completed).toBe(false);
+      expect(continued.result.state.pendingScheduledReview).toEqual({ afterTaskId: 'T001' });
+      expect(continued.result.state.tasks.map((task) => task.status)).toEqual(['done', 'pending']);
+      expect(continued.result.state.currentTaskIndex).toBe(1);
+      expect(continued.events.some((event) => event.type === 'task_started')).toBe(false);
+      if (outcome === 'failed') {
+        expect(continued.result.state.pendingRecovery?.reason).toBe('review-failed');
+      } else {
+        expect(continued.events.filter((event) => event.type === 'turn_interrupted')).toMatchObject(
+          [{ at: 'boundary', cause: 'seat-change' }],
+        );
+      }
+    },
+  );
+});
+
+describe('cold Continue from a saved boundary', { timeout: 120_000 }, () => {
+  const steer = plainUserMessage('Check the alpha export before proceeding.');
+  const nextBrief = { kind: 'brief', taskId: taskId('T002'), attempt: 0 } as const;
+
+  it.each([
+    { name: 'historical park at cycle zero', cycle: 0, historical: true, cut: 'boundary' },
+    { name: 'historical park without a cut', cycle: 2, historical: true },
+    { name: 'current park at cycle zero', cycle: 0, cut: 'boundary' },
+    { name: 'current park at a later cycle', cycle: 2, cut: 'boundary' },
+    { name: 'next brief at attempt zero', cycle: 2, none: true, cut: 'boundary' },
+    { name: 'last brief under REVIEW None', cycle: 2, none: true, last: true, cut: 'boundary' },
+  ] as const)('routes the correction after a $name', async (row) => {
+    const project = setupProject({ 'src/alpha.ts': 'export const value = 1;\n' });
+    const tasks = [
+      makeTask({ id: 'T001', status: 'done', suggestedFiles: ['src/alpha.ts'], criteria: ['C1'] }),
+    ];
+    if (!('last' in row)) {
+      tasks.push(makeTask({ id: 'T002', suggestedFiles: ['src/beta.ts'], criteria: ['C2'] }));
+    }
+    const reviewNone = 'none' in row;
+    const recorded: StepRef =
+      row.name === 'next brief at attempt zero'
+        ? { ...nextBrief, taskId: taskId('T001') }
+        : 'historical' in row
+          ? nextBrief
+          : { kind: 'review', cycle: row.cycle };
+    const at = '2026-11-21T00:00:00.000Z';
+    const state = cadenceState(tasks, project.head, {
+      currentTaskIndex: 1,
+      pendingScheduledReview: { afterTaskId: taskId('T001') },
+      fixCycles: { used: row.cycle, notes: [] },
+      interruptedStep: {
+        step: recorded,
+        source: 'user',
+        at,
+        ...('cut' in row && { cut: row.cut }),
+      },
+    });
+    const ref = { projectDir: project.projectDir, sessionId: project.sessionId };
+    saveState(ref, state);
+    appendEngineEvent(ref, {
+      type: 'turn_interrupted',
+      ts: Date.parse(at),
+      phase: 'implementing',
+      source: 'user',
+      at: 'boundary',
+      step: recorded,
+    });
+    const saved = loadState(ref);
+    if (saved === null) throw new Error('Missing stopped run');
+    const run = runOptions({
+      ...project,
+      state: saved,
+      config: makeNoValidationConfig({
+        workflow: { review: 'task' },
+        ...(reviewNone && { reviewer: 'none' }),
+      }),
+      review: passingReviewVerdict,
+      onComplete: vi.fn(),
+      continuation: await resumeContinuation({ ref, state: saved, steer, reviewNone }),
+    });
+    if ('last' in row) run.options.wctx.isolation = makeCheckoutIsolation(project);
+    const planning = await runPlanningPhases({
+      ...run.options,
+      savedState: saved,
+    });
+    const result = await runTasksAndReview({ ...run.options, state: planning.state, planning });
+
+    const calls = vi.mocked(run.options.wctx.implementer.implement).mock.calls;
+    expect
+      .soft((await readRunEvents(ref)).events.find((event) => event.type === 'turn_interrupted'))
+      .toMatchObject({ step: recorded, at: 'boundary' });
+    expect
+      .soft(run.reviewPrompts.map((prompt) => prompt.includes(steer.text)))
+      .toEqual(reviewNone ? [] : [true, false, false]);
+    expect
+      .soft(calls.map(([call]) => [call.task.id, call.continuation?.steer]))
+      .toEqual('last' in row ? [] : [['T002', reviewNone ? steer.text : undefined]]);
+    const first = run.events.find(
+      (event) =>
+        event.type === 'review_started' ||
+        event.type === 'task_started' ||
+        event.type === 'workflow_complete',
+    );
+    expect
+      .soft(first)
+      .toMatchObject(
+        'last' in row
+          ? { type: 'workflow_complete', review: 'none' }
+          : reviewNone
+            ? { type: 'task_started', taskId: 'T002' }
+            : { type: 'review_started', scope: 'task', afterTaskId: 'T001' },
+      );
+    expect(result.completed).toBe(true);
+  });
+
+  it.each([
+    { name: 'explicit cut', cut: 'mid-step' },
+    { name: 'cut inferred from its partial' },
+    { name: 'cut before a consult', cut: 'mid-step', consult: true },
+  ] as const)('keeps the original brief owner for a $name', async (row) => {
+    const project = setupProject();
+    const ref = { projectDir: project.projectDir, sessionId: project.sessionId };
+    const task = makeTask({ id: 'T001', status: 'in_progress' });
+    const step = { kind: 'brief', taskId: task.id, attempt: 2 } as const;
+    const consult = { failingOutput: 'check failed', unfinishedCalls: 1 };
+    const partial = 'partial implementation';
+    appendMessage(ref, {
+      role: 'assistant',
+      phase: 'implementing',
+      text: partial,
+      interrupted: true,
+    });
+    const state = cadenceState([task], project.head, {
+      phase: 'validating-task',
+      attempt: step.attempt,
+      interruptedStep: {
+        step,
+        source: 'user',
+        at: '2026-11-21T00:00:00.000Z',
+        partialRef: { kind: 'session-log', index: 0 },
+        ...('cut' in row && { cut: row.cut }),
+        ...('consult' in row && { consult }),
+      },
+    });
+    const continuation = await resumeContinuation({ ref, state, steer, reviewNone: false });
+    expect.soft(isTaskInFlight(state)).toBe(false);
+    expect.soft(transition(state, { type: 'RESUME_STEP' }).phase).toBe('implementing');
+    expect(continuation.take({ ...step, attempt: 0 })).toBeUndefined();
+    expect(continuation.take({ kind: 'review', cycle: 0 })).toBeUndefined();
+    if ('consult' in row) {
+      expect(continuation.takeConsult(task.id)).toEqual({ question: consult, steer });
+    } else {
+      const fingerprint = hashTaskBrief([task]);
+      expect(continuation.take(step, fingerprint)).toEqual({ partial, steer, keepWorkspace: true });
+      expect(continuation.take(step, fingerprint)).toBeUndefined();
+    }
+  });
+});
+
+describe('a park uses the next entry REVIEW setting', { timeout: 120_000 }, () => {
+  const seats = [
+    { name: 'retained reviewer', before: 'inherit', after: 'inherit' },
+    { name: 'replaced reviewer', before: 'inherit', after: 'replacement' },
+    { name: 'switch to None', before: 'inherit', after: 'none' },
+    { name: 'switch back to a reviewer', before: 'none', after: 'replacement' },
+  ] as const;
+  const positions = [
+    { place: 'pending review before T002', pending: true, more: true, workspace: 'checkout' },
+    { place: 'no pending review before T002', pending: false, more: true, workspace: 'checkout' },
+    {
+      place: 'pending review after the last brief',
+      pending: true,
+      more: false,
+      workspace: 'checkout',
+    },
+    {
+      place: 'no pending review after the last brief',
+      pending: false,
+      more: false,
+      workspace: 'checkout',
+    },
+    {
+      place: 'pending review before worktree Apply',
+      pending: true,
+      more: false,
+      workspace: 'worktree',
+    },
+    {
+      place: 'pending review before staged-copy Apply',
+      pending: true,
+      more: false,
+      workspace: 'staged-copy',
+    },
+  ] as const;
+
+  function config(seat: 'inherit' | 'replacement' | 'none') {
+    return makeNoValidationConfig({
+      workflow: { review: 'task' },
+      ...(seat === 'none' && { reviewer: 'none' }),
+      ...(seat === 'replacement' && { reviewer: { kind: 'cli', tool: 'codex' } }),
+    });
+  }
+
+  it.each(seats.flatMap((seat) => positions.map((position) => ({ ...seat, ...position }))))(
+    'parks for $name with $place and continues on that entry',
+    async ({ before, after, pending, more, workspace }) => {
+      const project = setupProject({ 'src/alpha.ts': 'export const value = 1;\n' });
+      const tasks = [
+        makeTask({
+          id: 'T001',
+          status: 'done',
+          suggestedFiles: ['src/alpha.ts'],
+          criteria: ['C1'],
+        }),
+      ];
+      if (more) {
+        tasks.push(makeTask({ id: 'T002', suggestedFiles: ['src/beta.ts'], criteria: ['C2'] }));
+      }
+      const state = cadenceState(tasks, project.head, {
+        currentTaskIndex: 1,
+        fixCycles: { used: 2, notes: [] },
+        ...(pending && { pendingScheduledReview: { afterTaskId: taskId('T001') } }),
+      });
+      const run = runOptions({
+        ...project,
+        state,
+        config: config(before),
+        review: passingReviewVerdict,
+        onComplete: vi.fn(),
+      });
+      const { wctx, setTrackedState } = run.options;
+      if (workspace === 'checkout') wctx.isolation = makeCheckoutIsolation(project);
+      if (workspace === 'worktree') wctx.isolation = makeWorktreeIsolation(project);
+      const opened = await ensureRunWorkspace(run.ref, wctx, state);
+      const reviewNone = after === 'none';
+      const sinks = { ...wctx.sinks, nextEntryReviewNone: () => reviewNone };
+      const parked = await parkAtBoundary({
+        wctx: { ...wctx, sinks },
+        state: opened,
+        park: 'seat-change',
+        setTrackedState,
+      });
+      const saved = loadState(run.ref);
+      if (saved === null) throw new Error('Missing stopped run');
+      const pendingRuns = pending && !reviewNone;
+      const next =
+        more && !pendingRuns
+          ? { kind: 'brief', taskId: 'T002', attempt: 0 }
+          : reviewNone
+            ? { kind: workspace === 'checkout' ? 'completion' : 'apply' }
+            : { kind: 'review', cycle: 2 };
+      expect.soft(parked.continued).toBe(false);
+      expect.soft(saved.interruptedStep).toMatchObject({ cut: 'boundary', step: next });
+      expect
+        .soft(run.events.find((event) => event.type === 'turn_interrupted'))
+        .toMatchObject({ at: 'boundary', cause: 'seat-change', step: next });
+
+      const post = runOptions({
+        ...project,
+        state: saved,
+        config: config(after),
+        review: passingReviewVerdict,
+        onComplete: vi.fn(),
+      });
+      post.options.wctx.isolation = wctx.isolation;
+      const planning = await runPlanningPhases({ ...post.options, savedState: saved });
+      const result = await runTasksAndReview({ ...post.options, state: planning.state, planning });
+      const first = post.events.find(
+        (event) =>
+          event.type === 'review_started' ||
+          event.type === 'task_started' ||
+          event.type === 'workflow_complete',
+      );
+      expect
+        .soft(first)
+        .toMatchObject(
+          pendingRuns
+            ? { type: 'review_started', scope: 'task', afterTaskId: 'T001' }
+            : more
+              ? { type: 'task_started', taskId: 'T002' }
+              : reviewNone
+                ? { type: 'workflow_complete', review: 'none' }
+                : { type: 'review_started', scope: 'final' },
+        );
+      if (reviewNone) {
+        expect.soft(post.reviewPrompts).toEqual([]);
+        expect
+          .soft(deriveRunStatus({ state: result.state, liveness: 'not-alive', reviewNone }))
+          .toMatchObject(
+            workspace === 'checkout'
+              ? { kind: 'closed', as: 'complete' }
+              : { kind: 'ready-to-apply' },
+          );
+      }
+      expect(result.completed).toBe(true);
+    },
+  );
+});
+
 describe('a task review left pending, on a continue after a move to REVIEW None', {
   timeout: 120_000,
 }, () => {
@@ -979,23 +1418,30 @@ describe('a task review left pending, on a continue after a move to REVIEW None'
     return { state: halted.state, bus: seat.options.wctx.bus };
   }
 
-  it('drops the task review when no brief is left, and the run ends', async () => {
+  it('a pending review dropped by REVIEW None routes to the end of the run', async () => {
     const project = setupProject();
     const tasks = [
       makeTask({ id: 'T001', status: 'done', suggestedFiles: ['src/alpha.ts'], criteria: ['C1'] }),
     ];
     const run = continueOnNone(
       project,
-      cadenceState(tasks, project.head, { currentTaskIndex: 1, ...pendingReview }),
+      cadenceState(tasks, project.head, {
+        currentTaskIndex: 1,
+        ...pendingReview,
+        fixCycles: { used: 2, notes: [] },
+      }),
     );
 
+    expect(
+      deriveRunStatus({ state: run.options.state, liveness: 'not-alive', reviewNone: true }),
+    ).toMatchObject({ resumeAt: { kind: 'completion' } });
     const pass = runTasksAndReview(run.options);
 
     await expect(pass).resolves.toMatchObject({ completed: true });
     expectNoReviewRan(run, (await pass).state);
   });
 
-  it('drops the task review and runs the next brief', async () => {
+  it('a pending review dropped by REVIEW None routes to T002', async () => {
     const project = setupProject();
     const tasks = [
       makeTask({ id: 'T001', status: 'done', suggestedFiles: ['src/alpha.ts'], criteria: ['C1'] }),
@@ -1006,6 +1452,9 @@ describe('a task review left pending, on a continue after a move to REVIEW None'
       cadenceState(tasks, project.head, { currentTaskIndex: 1, ...pendingReview }),
     );
 
+    expect(
+      deriveRunStatus({ state: run.options.state, liveness: 'not-alive', reviewNone: true }),
+    ).toMatchObject({ resumeAt: { kind: 'brief', taskId: 'T002', attempt: 0 } });
     const pass = runTasksAndReview(run.options);
 
     await expect(pass).resolves.toMatchObject({ completed: true });

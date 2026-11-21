@@ -41,11 +41,8 @@ export async function runPlanningPhases(
     setTrackedState(state);
   }
 
-  // Where this run picks up decides what runs at all: a brief or a review means
-  // planning is behind it, a parked plan or briefs gate re-opens where it stopped,
-  // and anything else runs the planning session. An older run parked inside the old
-  // planning chain has no gate to re-open (`resumeParkedApproval`), so the session
-  // picks it up instead.
+  // Build, review, Apply and completion resume past planning. A parked gate can reopen.
+  // An older run parked inside the planning chain continues through the planning session.
   const resume = resumeStep(state, resolveReviewCadence(config) === 'none');
   if (rewindPending === undefined) {
     if (resume.kind === 'apply' && awaitsApply(state)) {
@@ -71,7 +68,12 @@ export async function runPlanningPhases(
           return { disposition: 'terminal', state: applied.state, outcome: 'halted' };
       }
     }
-    if (resume.kind === 'brief' || resume.kind === 'review' || resume.kind === 'apply') {
+    if (
+      resume.kind === 'brief' ||
+      resume.kind === 'review' ||
+      resume.kind === 'apply' ||
+      resume.kind === 'completion'
+    ) {
       return { disposition: 'ready-for-tasks', state, tasks: state.tasks };
     }
     if (resume.kind === 'gate') {

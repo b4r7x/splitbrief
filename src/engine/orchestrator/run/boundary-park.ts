@@ -1,12 +1,10 @@
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
-import { fixCyclesOf } from '../../../core/state/selectors.js';
-import type { StepRef } from '../../../core/schemas/run-step.js';
 import type { BoundaryPark, WorkflowContext } from '../types.js';
 import { recordSteer } from '../continuation/loop.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
-import { afterLastBrief } from '../../../core/sessions/run/status.js';
+import { nextBuildStep } from '../../../core/sessions/run/status.js';
 
 export type TaskBoundaryExit = { status: 'stopped' } | { status: 'paused'; park: BoundaryPark };
 
@@ -33,15 +31,9 @@ export async function parkAtBoundary(args: {
   const { wctx, setTrackedState } = args;
   const ref = { projectDir: wctx.projectDir, sessionId: wctx.sessionId };
   const onContinuationNeeded = wctx.callbacks.onContinuationNeeded;
-  const nextTask = args.state.tasks[args.state.currentTaskIndex];
-  const step: StepRef =
-    nextTask === undefined
-      ? afterLastBrief(
-          args.state,
-          resolveReviewCadence(wctx.config) === 'none',
-          fixCyclesOf(args.state).used,
-        )
-      : { kind: 'brief', taskId: nextTask.id, attempt: 0 };
+  const reviewNone =
+    wctx.sinks.nextEntryReviewNone?.(args.state) ?? resolveReviewCadence(wctx.config) === 'none';
+  const step = nextBuildStep(args.state, reviewNone, 'boundary');
 
   let state = transitionAndSave(ref, args.state, {
     type: 'INTERRUPT_STEP',
@@ -61,7 +53,7 @@ export async function parkAtBoundary(args: {
   });
 
   // No prompt surface means nothing can continue this run in place; the park is
-  // recorded and the run ends, resumable at the brief it stopped before.
+  // recorded and the run ends, resumable at the step it stopped before.
   if (onContinuationNeeded === undefined) return { state, continued: false };
 
   const steer = await onContinuationNeeded('', 'boundary', []);

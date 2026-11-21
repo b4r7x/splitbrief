@@ -19,14 +19,16 @@ export async function resolveTargetRun({
   projectDir,
   checkLiveness,
   defaultSelection = 'saved-run',
+  reviewNone = false,
 }: {
   sessionInput?: string | undefined;
   projectDir: string;
   checkLiveness?: Parameters<typeof readRunRecord>[2];
   defaultSelection?: 'saved-run' | 'active-pointer';
+  reviewNone?: boolean;
 }): Promise<RunRecord | null> {
   const read = (sessionId: string) =>
-    readRunRecord({ projectDir, sessionId }, false, checkLiveness);
+    readRunRecord({ projectDir, sessionId }, reviewNone, checkLiveness);
   const selected = await resolveSessionAlias(sessionInput, projectDir);
   if (selected !== undefined) {
     assertSessionExists(projectDir, selected);

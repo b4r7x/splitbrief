@@ -5,7 +5,7 @@ export const CONTINUE_KEY_HINT = '⏎ to continue';
 
 /**
  * A step in the words the rest of the screen uses for it: a brief by id, every planner call or
- * gate as the plan, the one stage the rail shows for them, and Apply by the stage it names.
+ * gate as the plan, the one stage the rail shows for them.
  */
 export function stepWord(step: StepRef): string {
   switch (step.kind) {
@@ -18,19 +18,24 @@ export function stepWord(step: StepRef): string {
       return 'the review';
     case 'apply':
       return 'Apply';
+    case 'completion':
+      return 'completion';
     default:
       return assertNever(step);
   }
 }
 
 /**
- * Where a stop left the run, in the words the transcript row and every byline share: before the
- * brief a stop between briefs holds back, else at the step it stopped on.
+ * The stop point the transcript and bylines share. A boundary can hold a brief, review
+ * or run completion.
  */
 export function stopPoint(step: StepRef, at: StepCut | undefined): string {
-  if (at === 'boundary') {
-    if (step.kind === 'brief') return `before ${step.taskId}`;
-    if (step.kind === 'review') return 'before the review';
+  const word = stepWord(step);
+  if (
+    at === 'boundary' &&
+    (step.kind === 'brief' || step.kind === 'review' || step.kind === 'completion')
+  ) {
+    return `before ${word}`;
   }
-  return `at ${stepWord(step)}`;
+  return `at ${word}`;
 }

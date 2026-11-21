@@ -399,7 +399,7 @@ describe('continueRun on a halt whose action reads no typed words', () => {
 
   const REVIEW_STEP = { kind: 'review' as const, cycle: 0 };
   const AT = '2026-11-09T00:00:00.000Z';
-  const KEEPS_THE_REVIEW_STEP: [string, Partial<WorkflowState>][] = [
+  const REVIEW_STOPS: [string, Partial<WorkflowState>][] = [
     [
       'before the review on the checkout',
       {
@@ -424,8 +424,8 @@ describe('continueRun on a halt whose action reads no typed words', () => {
     ],
   ];
 
-  it.each(KEEPS_THE_REVIEW_STEP)(
-    'refuses words under REVIEW None %s, and bare Enter goes on',
+  it.each(REVIEW_STOPS)(
+    'refuses words before completion under REVIEW None for a stop %s, and bare Enter goes on',
     (_label, stop) => {
       const state: WorkflowState = { ...openState(), ...stop };
       const { deps, restarted } = makeDeps({ loaded: { kind: 'loaded', state } });
@@ -433,7 +433,7 @@ describe('continueRun on a halt whose action reads no typed words', () => {
       expect(continueRun({ reviewNone: true, ref: REF, steer: WORDS, deps })).toEqual({
         kind: 'refused',
         reason: 'takes-no-words',
-        message: 'The review takes no message. Clear the input first.',
+        message: 'Completion takes no message. Clear the input first.',
       });
       expect(restarted).toEqual([]);
 
@@ -443,7 +443,7 @@ describe('continueRun on a halt whose action reads no typed words', () => {
     },
   );
 
-  it.each(KEEPS_THE_REVIEW_STEP)('carries the words of a seat run %s', (_label, stop) => {
+  it.each(REVIEW_STOPS)('carries the words of a seat run %s', (_label, stop) => {
     const state: WorkflowState = { ...openState(), ...stop };
     const { deps, restarted } = makeDeps({ loaded: { kind: 'loaded', state } });
 
@@ -583,9 +583,9 @@ describe('continueRun on a halt whose action reads no typed words', () => {
     it.each([
       ['Apply on a worktree', WORKTREE, 'Apply takes no message. Clear the input first.'],
       [
-        'the review on the checkout',
+        'completion on the checkout',
         CHECKOUT,
-        'The review takes no message. Clear the input first.',
+        'Completion takes no message. Clear the input first.',
       ],
     ])('refuses words at a stop in the last task review, at %s', (_label, workspace, message) => {
       const state: WorkflowState = {

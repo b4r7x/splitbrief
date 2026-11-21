@@ -18,7 +18,13 @@ export type ContinueRunOutcome =
   | { kind: 'restarted'; state: WorkflowState }
   | {
       kind: 'refused';
-      reason: 'missing' | 'invalid' | 'closed' | 'ready-to-apply' | 'takes-no-words';
+      reason:
+        | 'missing'
+        | 'invalid'
+        | 'invalid-config'
+        | 'closed'
+        | 'ready-to-apply'
+        | 'takes-no-words';
       message: string;
     };
 
@@ -32,10 +38,10 @@ const CLOSED_MESSAGE: Record<Extract<RunStatus, { kind: 'closed' }>['as'], strin
 
 export type ContinueRunDeps = Readonly<{
   /**
-   * Settles a park this process is holding, with the operator's steer. True when
-   * there was one; false when the run is at rest and has to be re-entered.
+   * Settles a park this process is holding, with the operator's steer. A string is
+   * a config refusal that keeps the park. False defers to the saved state.
    */
-  resumeParked: (steer: UserMessageInput) => boolean;
+  resumeParked: (steer: UserMessageInput) => boolean | string;
   /** Reads the owner's saved state. */
   loadState: (ref: SessionRef) => OwnedResumeState;
   /**
@@ -56,7 +62,7 @@ export function continueRun(
   input: Readonly<{
     ref: SessionRef;
     steer?: UserMessageInput | undefined;
-    /** REVIEW None in the config the next pass runs on. */
+    /** REVIEW None for saved-state continuation, read after the live park attempt. */
     reviewNone: boolean;
     deps: ContinueRunDeps;
   }>,
@@ -72,7 +78,11 @@ export function continueRun(
           displayText,
         };
 
-  if (deps.resumeParked(steer)) return { kind: 'continued-in-place' };
+  const resumed = deps.resumeParked(steer);
+  if (resumed === true) return { kind: 'continued-in-place' };
+  if (typeof resumed === 'string') {
+    return { kind: 'refused', reason: 'invalid-config', message: resumed };
+  }
 
   const hydrated = deps.loadState(ref);
   if (hydrated.kind === 'missing') {

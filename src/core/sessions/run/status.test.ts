@@ -328,6 +328,97 @@ describe('deriveRunStatus', () => {
 });
 
 describe('resumeStep', () => {
+  it('pending review of T001 precedes T002 in resumeAt', () => {
+    const active = makeImplState(
+      [makeTask({ id: 'T001', status: 'done' }), makeTask({ id: 'T002' })],
+      { currentTaskIndex: 1, pendingScheduledReview: { afterTaskId: taskId('T001') } },
+    );
+    const reopened: WorkflowState = {
+      ...active,
+      interruptedStep: {
+        step: { kind: 'brief', taskId: taskId('T002'), attempt: 0 },
+        source: 'user',
+        cut: 'boundary',
+        at: '2026-11-09T00:00:00.000Z',
+      },
+    };
+
+    expect.soft(resumeStep(active, false)).toEqual({ kind: 'review', cycle: 0 });
+    expect(statusOf(reopened)).toMatchObject({
+      resumeAt: { kind: 'review', cycle: 0 },
+      stop: { kind: 'stopped', on: { kind: 'paused', at: 'boundary' } },
+    });
+  });
+
+  it('pending task review after the last brief keeps the current review cycle', () => {
+    const active = makeImplState([makeTask({ id: 'T001', status: 'done' })], {
+      currentTaskIndex: 1,
+      pendingScheduledReview: { afterTaskId: taskId('T001') },
+      fixCycles: { used: 2, notes: [] },
+    });
+
+    expect(resumeStep(active, false)).toEqual({ kind: 'review', cycle: 2 });
+  });
+
+  it.each([true, false])(
+    'continues a checkout on REVIEW None at completion with a pending review of %s',
+    (pending) => {
+      const saved = makeImplState([makeTask({ id: 'T001', status: 'done' })], {
+        currentTaskIndex: 1,
+        workspace: {
+          kind: 'checkout',
+          path: '/tmp/project',
+          base: { snapshotId: 'workspace-base', head: 'abc123' },
+        },
+        ...(pending && { pendingScheduledReview: { afterTaskId: taskId('T001') } }),
+        interruptedStep: {
+          step: { kind: 'review', cycle: 0 },
+          source: 'user',
+          cut: 'boundary',
+          at: '2026-11-09T00:00:00.000Z',
+        },
+      });
+
+      expect(
+        deriveRunStatus({ state: saved, liveness: 'not-alive', reviewNone: true }),
+      ).toMatchObject({
+        resumeAt: { kind: 'completion' },
+        stop: { kind: 'stopped', on: { kind: 'paused', at: 'boundary' } },
+      });
+    },
+  );
+
+  it('without a pending review the next brief keeps its attempt', () => {
+    const active = makeImplState([makeTask({ id: 'T002', status: 'in_progress' })], {
+      attempt: 2,
+    });
+
+    expect(resumeStep(active, false)).toEqual({ kind: 'brief', taskId: 'T002', attempt: 2 });
+  });
+
+  it('derives attempt zero for an older boundary when REVIEW None drops the pending review', () => {
+    const saved = makeImplState(
+      [makeTask({ id: 'T001', status: 'done' }), makeTask({ id: 'T002' })],
+      {
+        currentTaskIndex: 1,
+        attempt: 2,
+        pendingScheduledReview: { afterTaskId: taskId('T001') },
+        interruptedStep: {
+          step: { kind: 'review', cycle: 2 },
+          source: 'user',
+          at: '2026-11-09T00:00:00.000Z',
+        },
+      },
+    );
+
+    expect(
+      deriveRunStatus({ state: saved, liveness: 'not-alive', reviewNone: true }),
+    ).toMatchObject({
+      resumeAt: { kind: 'brief', taskId: 'T002', attempt: 0 },
+      stop: { kind: 'stopped', on: { kind: 'paused', at: 'boundary' } },
+    });
+  });
+
   it.each([
     ['reviewing-spec', 'spec'],
     ['reviewing-plan', 'plan'],
@@ -409,6 +500,23 @@ describe('a run with a workspace', () => {
     path: '/tmp/project/.splitbrief/worktrees/run',
     base: { snapshotId: 'workspace-base', head: 'abc123' },
   };
+
+  it.each([
+    ['end', 'worktree', 'review'],
+    ['task', 'worktree', 'review'],
+    ['none', 'checkout', 'completion'],
+    ['none', 'worktree', 'apply'],
+    ['none', 'staged-copy', 'apply'],
+  ] as const)('after the last brief with %s review in %s selects %s', (cadence, kind, next) => {
+    const past = makeImplState([makeTask({ id: 'T001', status: 'done' })], {
+      currentTaskIndex: 1,
+      workspace: { ...WORKTREE, kind },
+    });
+
+    expect(resumeStep(past, cadence === 'none')).toEqual(
+      next === 'review' ? { kind: 'review', cycle: 0 } : { kind: next },
+    );
+  });
   const AT = '2026-10-03T00:00:00.000Z';
   const passed = (overrides: Partial<WorkflowState> = {}): Partial<WorkflowState> => ({
     phase: 'complete',
@@ -525,8 +633,7 @@ describe('a run with a workspace', () => {
       expect(resumeStep(run, true)).toEqual({ kind: 'apply' });
       expect(resumeStep(run, false)).toEqual({ kind: 'review', cycle: 0 });
       expect(resumeStep({ ...run, workspace: { ...WORKTREE, kind: 'checkout' } }, true)).toEqual({
-        kind: 'review',
-        cycle: 0,
+        kind: 'completion',
       });
     },
   );

@@ -8,6 +8,7 @@ import { markWorkflowResumed } from '../../../stores/workflow/actions/resume.js'
 import { recoveryNoticeStore } from '../../../stores/workflow/recovery-notice.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { stopStore, stopInProgress } from '../../../stores/workflow/stop.js';
+import { toErrorMessage } from '../../../utils/format/errors.js';
 import { correctionActionFor, NO_CORRECTION_MESSAGE } from '../recovery/actions.js';
 import { cancelBoundaryPause, requestBoundaryInterrupt } from './boundary.js';
 import {
@@ -58,16 +59,23 @@ export function requestResume(message: UserMessageInput): string | undefined {
 }
 
 /**
- * Settles a park this process is holding. False when the run is at rest, or when words wait at a
- * park no step reads them from: the continue path that follows refuses them and the park stays.
+ * Settles a park this process is holding. Returns the config error if the boundary stays parked.
+ * False leaves the decision to the saved-state continue path.
  */
-export function resumeParkedRun(steer: UserMessageInput): boolean {
-  if (
-    steer.text !== '' &&
-    stopStore.get().parked?.kind === 'boundary' &&
-    parkLeavesWordsUnread(runViewStore.get().stopStep, configStore.reviewNone())
-  ) {
-    return false;
+export function resumeParkedRun(steer: UserMessageInput): boolean | string {
+  const { phase, parked } = stopStore.get();
+  if (phase === 'parked' && parked?.kind === 'boundary' && parked.resolve !== null) {
+    try {
+      configStore.reloadIfChanged();
+    } catch (err) {
+      return toErrorMessage(err);
+    }
+    if (
+      steer.text !== '' &&
+      parkLeavesWordsUnread(runViewStore.get().stopStep, configStore.reviewNone())
+    ) {
+      return false;
+    }
   }
   if (!stopStore.resume(steer)) return false;
   markWorkflowResumed();
@@ -90,7 +98,11 @@ function steerAtRest(message: UserMessageInput): string | undefined {
 export function requestSteer(message: UserMessageInput): string | undefined {
   if (message.text.trim() === '') return 'Nothing to steer.';
   const stop = stopStore.get();
-  if (stop.phase === 'parked') return resumeParkedRun(message) ? undefined : steerAtRest(message);
+  if (stop.phase === 'parked') {
+    const resumed = resumeParkedRun(message);
+    if (resumed === false) return steerAtRest(message);
+    return typeof resumed === 'string' ? resumed : undefined;
+  }
   if (stopInProgress(stop)) return 'Finish stopping before steering.';
   const handlers = runHandlers();
   if (handlers.waitingPrompt) {
@@ -113,10 +125,10 @@ export function requestSteer(message: UserMessageInput): string | undefined {
   const resumeSteer = () => {
     if (stopStore.get().phase !== 'parked') return;
     clearPendingSteer();
-    if (resumeParkedRun(message)) return;
     // The caller got its answer when the stop began, so a refusal after the park shows here.
-    const refusal = steerAtRest(message);
-    if (refusal !== undefined) feedbackStore.setWarning(refusal);
+    const resumed = resumeParkedRun(message);
+    const refusal = resumed === false ? steerAtRest(message) : resumed;
+    if (typeof refusal === 'string') feedbackStore.setWarning(refusal);
   };
   writeRunRequests({ steerUnsubscribe: stopStore.subscribe(resumeSteer) });
   resumeSteer();

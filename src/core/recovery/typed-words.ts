@@ -3,9 +3,11 @@ import type { RecoveryIssue } from '../schemas/recovery/schemas.js';
 import type { StepRef } from '../schemas/run-step.js';
 import type { RunStatus } from '../sessions/run/status.js';
 
-/** Whether a step reads no words typed for it: Apply never does, and under REVIEW None no review does, as no seat runs it. */
+/** Apply, completion and a review with its seat disabled take no typed words. */
 export function stepReadsNoWords(step: StepRef, reviewNone: boolean): boolean {
-  return step.kind === 'apply' || (reviewNone && step.kind === 'review');
+  return (
+    step.kind === 'apply' || step.kind === 'completion' || (reviewNone && step.kind === 'review')
+  );
 }
 
 /**
@@ -49,8 +51,9 @@ function haltLeavesWordsUnread(issue: RecoveryIssue, stepReadsNone: boolean): bo
   );
 }
 
-/** The refusal of words that would go to a step that reads none: Apply, or a review with no seat. */
+/** Refuses words typed for a step that reads none. */
 export function noWordsRefusal(step: StepRef): string {
+  if (step.kind === 'completion') return noMessageFor('Completion');
   return noMessageFor(step.kind === 'apply' ? 'Apply' : 'The review');
 }
 

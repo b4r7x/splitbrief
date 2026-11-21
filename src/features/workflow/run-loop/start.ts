@@ -40,10 +40,16 @@ import { plainUserMessage } from '../../../core/types/user-input.js';
 import { finishStoppedRun } from './finish-stopped.js';
 import { runPass } from './pass.js';
 import { requestSeatChanges, runCallbacks } from './run-callbacks.js';
+import { nextEntryReviewNone } from './seat-config.js';
 import type { RunLoop, TuiWorkflowInput } from './types.js';
 
 function isWorkflowAborted(controller: AbortController, ref: { current: boolean }): boolean {
   return controller.signal.aborted || ref.current;
+}
+
+function readBoundaryRequest<T>(read: () => T): T {
+  configStore.reloadShownConfig();
+  return read();
 }
 
 /** The run opens the stop sheet by itself only over an empty composer: a draft keeps the keys. */
@@ -84,8 +90,14 @@ export async function runTuiWorkflow(input: TuiWorkflowInput): Promise<void> {
     setClearQueueHandler,
     setQueueHandler,
     consumeBoundaryInterrupt,
-    consumeBoundaryPause,
-    seatChangeWaits,
+    consumeBoundaryPause: () => readBoundaryRequest(consumeBoundaryPause),
+    seatChangeWaits: () => readBoundaryRequest(seatChangeWaits),
+    nextEntryReviewNone: (state) =>
+      nextEntryReviewNone({
+        configOfRun: loop.configOfRun,
+        prepared: loop.prepared.config,
+        state,
+      }),
     getContinuationResumedAt: () => lifecycleStore.get().resumedAt,
   };
   let state = inlineForPrepared?.state;

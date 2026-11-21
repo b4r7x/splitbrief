@@ -40,7 +40,7 @@ function sameStep(a: StepRef, b: StepRef): boolean {
   if (a.kind === 'gate') return b.kind === 'gate' && a.gate === b.gate;
   if (a.kind === 'brief')
     return b.kind === 'brief' && a.taskId === b.taskId && a.attempt === b.attempt;
-  if (a.kind === 'apply') return true;
+  if (a.kind === 'apply' || a.kind === 'completion') return true;
   return b.kind === 'review' && a.cycle === b.cycle;
 }
 

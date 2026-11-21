@@ -616,12 +616,12 @@ describe('enqueue', () => {
     [
       'on the project checkout',
       { kind: 'checkout', path: '/tmp/project', base: { snapshotId: 'b', head: null } },
-      'The review takes no message. Clear the input first.',
+      'Completion takes no message. Clear the input first.',
     ],
     [
       'with no workspace recorded',
       undefined,
-      'The review takes no message. Clear the input first.',
+      'Completion takes no message. Clear the input first.',
     ],
   ])(
     'refuses a message during a REVIEW None pass %s, as no seat reads it',

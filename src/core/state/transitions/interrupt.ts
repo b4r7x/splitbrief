@@ -1,5 +1,5 @@
 import { isTaskCompleted } from '../../schemas/task.js';
-import type { WorkflowState } from '../../schemas/workflow/state.js';
+import { interruptionCut, type WorkflowState } from '../../schemas/workflow/state.js';
 import { BOUNDS } from '../../pipeline-spec/bounds.js';
 import { truncateByChars } from '../../../utils/display-text/truncate.js';
 import { assertNever, includes } from '../../../utils/type-guards.js';
@@ -107,8 +107,8 @@ export function transitionInterrupt(
     case 'RESUME_STEP':
       return {
         ...state,
-        ...(state.interruptedStep?.cut === 'mid-step' &&
-          state.interruptedStep.step.kind === 'brief' &&
+        ...(state.interruptedStep?.step.kind === 'brief' &&
+          interruptionCut(state.interruptedStep) === 'mid-step' &&
           state.rewindPending === undefined &&
           (state.phase === 'implementing' ||
             state.phase === 'validating-task' ||
