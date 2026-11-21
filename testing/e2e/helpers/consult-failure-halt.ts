@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
+import type { IsolationStrategy } from '../../../src/core/schemas/enums.js';
 import type { PlanProposal } from '../../../src/core/schemas/plan.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
@@ -57,12 +58,19 @@ export const dependentPlan = makePlanProposal({
  */
 export function consultFailureHaltFixture(
   planned: PlanProposal,
-  { retryBeforeHalt = false }: { retryBeforeHalt?: boolean } = {},
+  {
+    retryBeforeHalt = false,
+    isolation,
+  }: { retryBeforeHalt?: boolean; isolation?: IsolationStrategy } = {},
 ): {
   fixture: StopContinueFixture;
   restorePath: () => void;
 } {
-  const fixture = createStopContinueFixture(() => '');
+  const [first] = planned.tasks;
+  if (first === undefined) throw new Error('Expected a brief to halt on');
+  const fixture = createStopContinueFixture(() => '', {
+    ...(isolation !== undefined && { isolation }),
+  });
   const restorePath = activateSafeCliShimPath(fixture.tmpDir);
   const offlinePath = join(fixture.tmpDir, 'offline.mjs');
   writeFileSync(
@@ -121,8 +129,12 @@ process.stdout.write(JSON.stringify(answer));
 for await (const _chunk of process.stdin);
 mkdirSync('src', { recursive: true });
 writeFileSync(${JSON.stringify(ALPHA_FILE)}, "export const alpha = 'alpha';\\n");
+const files = ${JSON.stringify(first.suggestedFiles)};
+for (const file of files) {
+  if (file !== ${JSON.stringify(ALPHA_FILE)}) writeFileSync(file, 'Brief output\\n');
+}
 console.log('Implemented T001');
-console.log(JSON.stringify({ status: 'done', filesChanged: [${JSON.stringify(ALPHA_FILE)}], touchedNotSuggested: [], notes: null, decisions: [] }));
+console.log(JSON.stringify({ status: 'done', filesChanged: files, touchedNotSuggested: [], notes: null, decisions: [] }));
 `,
   );
   const config = loadConfig(fixture.projectDir).config;

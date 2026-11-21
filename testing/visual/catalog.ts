@@ -6050,11 +6050,11 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
     }),
     defineScenario({
       id: 'workflow-recovery-resolved-skip',
-      title: 'Workflow · a checkout halt on the last brief resolved with Skip brief',
+      title: 'Workflow · a checkout consult halt on the last brief resolved with Skip brief',
       surface: screenSurface('workflow'),
       checkpoint: {
         id: 'recovery-resolved-skip',
-        title: 'Halt and Skip brief folded into one Recovery row, the restore warning after it',
+        title: 'Skip brief outcome followed by the partial restore warning',
         kind: 'implementation',
         marker: 'Skip brief',
       },

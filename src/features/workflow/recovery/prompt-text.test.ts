@@ -394,7 +394,12 @@ describe('recovery prompt', () => {
     expect(visible).not.toContain('pause');
     expect(
       getRecoveryPromptActions(issue).map((action) => recoveryMenuText(action, issue)),
-    ).toEqual(['Try again', 'Change BUILD tool · continues this brief', 'Skip brief', 'End run']);
+    ).toEqual([
+      'Try again',
+      'Change BUILD tool · continues this brief',
+      "Skip brief · undoes this brief's file changes",
+      'End run',
+    ]);
   });
 
   it('builds a compact retry-exhausted summary with only available actions', async () => {

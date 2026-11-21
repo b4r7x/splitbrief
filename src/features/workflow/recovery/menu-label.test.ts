@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { EMPTY_BRIEFS, type WorkflowTask } from '../../../core/run-view/briefs.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
 import { taskId } from '../../../core/schemas/task.js';
 import { buildPlannerCallFailedRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/planner.js';
@@ -17,7 +18,95 @@ import {
   usageLimitIssue,
 } from '#testing/helpers/recovery-prompt.js';
 import { getRecoveryPromptActions, recommendedRecoveryAction } from './actions.js';
-import { recoveryMenuActionLabel, recoveryMenuRow } from './menu-label.js';
+import { recoveryMenuActionLabel, recoveryMenuRow, recoveryMenuRows } from './menu-label.js';
+
+const SKIP_FILE_CONSEQUENCE = "undoes this brief's file changes";
+const earlierBrief = { id: 'T001', title: 'First brief' };
+const haltedBrief: WorkflowTask = { id: 'T002', title: 'Halted brief', status: 'failed' };
+const laterBrief: WorkflowTask = { id: 'T003', title: 'Later brief', status: 'pending' };
+const skippedBrief: WorkflowTask = { ...earlierBrief, status: 'skipped' };
+const skipIssue = makeRecoveryIssue({ taskId: taskId(haltedBrief.id) });
+
+it.each<{
+  situation: string;
+  tasks: WorkflowTask[];
+  totalTasks?: number;
+  description: string;
+}>([
+  {
+    situation: 'when a brief is unannounced',
+    tasks: [skippedBrief, haltedBrief],
+    totalTasks: 3,
+    description: SKIP_FILE_CONSEQUENCE,
+  },
+  {
+    situation: 'with later work',
+    tasks: [haltedBrief, laterBrief],
+    description: SKIP_FILE_CONSEQUENCE,
+  },
+  {
+    situation: 'after earlier completed work',
+    tasks: [{ ...earlierBrief, status: 'done' }, haltedBrief],
+    description: SKIP_FILE_CONSEQUENCE,
+  },
+  {
+    situation: 'when all briefs are skipped',
+    tasks: [skippedBrief, haltedBrief],
+    description: `${SKIP_FILE_CONSEQUENCE} and ends the run with nothing built`,
+  },
+])(
+  'Skip brief says what happens to files $situation',
+  ({ tasks, totalTasks = tasks.length, description }) => {
+    const rows = recoveryMenuRows(skipIssue, { ...EMPTY_BRIEFS, tasks, totalTasks }, false);
+    expect(rows.find(({ action }) => action === 'skip-current-task')).toMatchObject({
+      name: 'Skip brief',
+      description,
+    });
+    expect(recoveryMenuActionLabel('skip-current-task', skipIssue, false)).toBe('Skip brief');
+  },
+);
+
+const unannouncedBriefs = { ...EMPTY_BRIEFS, tasks: [skippedBrief, haltedBrief], totalTasks: 3 };
+
+it('omits Skip brief when the halt does not offer it', () => {
+  const rows = recoveryMenuRows(
+    {
+      ...skipIssue,
+      facts: { cannot: 'No locale service', cannotNext: 'skip-brief' },
+      availableActions: ['retry-same-worker', 'decide-for-me', 'end-run'],
+    },
+    unannouncedBriefs,
+    false,
+  );
+  expect(rows.map(({ name, description }) => [name, description])).toEqual([
+    ['Try again', undefined],
+    ['Decide for me', undefined],
+    ['End run', undefined],
+  ]);
+});
+
+it('keeps the recommended badge on Try again when Skip brief is available', () => {
+  const rows = recoveryMenuRows(skipIssue, unannouncedBriefs, false);
+  expect(rows.filter(({ badge }) => badge === 'recommended').map(({ name }) => name)).toEqual([
+    'Try again',
+  ]);
+});
+
+it('gives Decide for me its own description when its decision is Skip brief', () => {
+  const rows = recoveryMenuRows(
+    {
+      ...skipIssue,
+      facts: { cannot: 'No locale service', cannotNext: 'skip-brief' },
+      availableActions: ['retry-same-worker', 'decide-for-me', 'skip-current-task', 'end-run'],
+    },
+    unannouncedBriefs,
+    false,
+  );
+  expect(rows.find(({ action }) => action === 'decide-for-me')).toMatchObject({
+    name: 'Decide for me',
+    description: 'skips this brief',
+  });
+});
 
 it('carries the action seat and consequence before formatting the label', () => {
   expect(
@@ -61,7 +150,7 @@ describe('the words of a row that runs a brief again', () => {
       expected: [
         'Try again · continues this brief',
         'Change PLAN tool · continues this brief',
-        'Skip brief',
+        'Skip brief · ' + SKIP_FILE_CONSEQUENCE,
         'End run',
       ],
     },
@@ -76,7 +165,12 @@ describe('the words of a row that runs a brief again', () => {
         seatSwap: swap('build'),
         createdAt,
       }),
-      expected: ['Try again', 'Change BUILD tool · continues this brief', 'Skip brief', 'End run'],
+      expected: [
+        'Try again',
+        'Change BUILD tool · continues this brief',
+        'Skip brief · ' + SKIP_FILE_CONSEQUENCE,
+        'End run',
+      ],
     },
     {
       kind: 'a first-call BUILD halt',
@@ -90,7 +184,12 @@ describe('the words of a row that runs a brief again', () => {
         seatSwap: swap('build'),
         createdAt,
       }),
-      expected: ['Try again', 'Change BUILD tool · continues this brief', 'Skip brief', 'End run'],
+      expected: [
+        'Try again',
+        'Change BUILD tool · continues this brief',
+        'Skip brief · ' + SKIP_FILE_CONSEQUENCE,
+        'End run',
+      ],
     },
     {
       kind: 'a review-seat halt that names a brief',
@@ -110,7 +209,11 @@ describe('the words of a row that runs a brief again', () => {
     {
       kind: 'a Needs you halt on a PLAN call of a brief',
       issue: makeRecoveryIssue({ reason: 'retry-exhausted', seat: 'plan', taskId: taskId('T003') }),
-      expected: ['Try again · restarts this brief', 'Skip brief', 'End run'],
+      expected: [
+        'Try again · restarts this brief',
+        'Skip brief · ' + SKIP_FILE_CONSEQUENCE,
+        'End run',
+      ],
     },
   ])('says what runs again after $kind', ({ issue, expected }) => {
     expect(issue.taskId).toBe('T003');

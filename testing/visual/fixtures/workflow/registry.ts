@@ -1350,7 +1350,22 @@ const checkpointPredicates = [
   ],
   [checkpointId('implementation-after-retry'), includesAll()],
   [checkpointId('recovery-resolved-retry'), includesAll()],
-  [checkpointId('recovery-resolved-skip'), recoveryRows(['Recovery  Skip brief', 'skipped'])],
+  [
+    checkpointId('recovery-resolved-skip'),
+    (context) => {
+      const action = 'Recovery  Planner call failed · Skip brief';
+      const text = workflowTranscriptText();
+      const actionAt = text.indexOf(action);
+      const outcomeAt = text.indexOf('skipped', actionAt + action.length);
+      const warningAt = text.indexOf('Restored 1 change', outcomeAt + 1);
+      return (
+        recoveryRows([action])(context) &&
+        outcomeAt > actionAt &&
+        warningAt > outcomeAt &&
+        text.indexOf('src/alpha-note.txt.', warningAt) > warningAt
+      );
+    },
+  ],
   [
     checkpointId('recovery-resolved-dependency-skip'),
     recoveryRows(['Recovery  Skip brief', 'skipped'], ['Recovery  Dependency blocked']),

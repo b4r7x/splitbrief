@@ -22,7 +22,7 @@ import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { prepareWorkflowExecution } from '#testing/helpers/workflow-screen.js';
 import type { StopContinueFixture } from './stop-continue-fixture.js';
 
-const VIEWPORT = { cols: 120, rows: 40 };
+const VIEWPORT = { cols: 120, rows: 40, isSmall: false };
 
 /** Every engine entry an opened screen made, until `settleOpenedRuns` waits for it. */
 const openedEngines: Mock<RunWorkflowFn>[] = [];
@@ -61,6 +61,7 @@ export async function openHaltedRun(
     heading: string;
     cliOutput?: Readonly<{ stdout: string; stderr: string }>;
     draft?: string | undefined;
+    viewport?: typeof VIEWPORT | undefined;
     runWorkflow?: RunWorkflowFn | undefined;
     prepare?:
       | ((input: Readonly<{ ref: SessionRef; state: WorkflowState }>) => Promise<PreparedExecution>)
@@ -88,7 +89,8 @@ export async function openHaltedRun(
   const record = readRunRecord(ref, false);
   const { config } = loadConfig(projectDir);
   configStore.load(projectDir);
-  terminalSizeStore.__testReset({ ...VIEWPORT, isSmall: false });
+  const viewport = options.viewport ?? VIEWPORT;
+  terminalSizeStore.__testReset(viewport);
   await hydrateRun(record);
   const prepared =
     options.prepare === undefined
@@ -107,7 +109,7 @@ export async function openHaltedRun(
   openedEngines.push(runWorkflow);
   const screen = renderFeature(
     createElement<AppProps>(App, { workflowDeps: { runWorkflow } }),
-    VIEWPORT,
+    viewport,
   );
   try {
     await vi.waitFor(() => expect(stripAnsiStyles(screen.lastFrame())).toContain(options.heading));

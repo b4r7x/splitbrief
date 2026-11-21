@@ -1,6 +1,7 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { loadState } from '../../../src/core/state/persistence.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
+import { routerStore } from '../../../src/stores/navigation/router.js';
 import { completionStore } from '../../../src/stores/ui/completion.js';
 import { composerDraftStore } from '../../../src/stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../src/stores/ui/composer-live.js';
@@ -116,17 +117,30 @@ it('warns before the last skip and shows the ended run without opening review', 
   const { screen, ref, runWorkflow } = await openDependencyBlockedRun();
   expect
     .soft(stripAnsiStyles(screen.lastFrame()))
-    .toMatch(/Skip brief +ends the run, nothing was built/u);
+    .toMatch(/Skip brief +undoes this brief's file changes and ends the run with nothing built/u);
 
+  const { promise: closed, resolve: runClosed } = Promise.withResolvers<void>();
+  onTestFinished(
+    routerStore.subscribe(() => {
+      const route = routerStore.get();
+      if (
+        route.screen === 'workflow' &&
+        route.execution.kind === 'at-rest' &&
+        route.run.status.kind === 'closed'
+      ) {
+        runClosed();
+      }
+    }),
+  );
   screen.stdin.write('s');
-  await vi.waitFor(() => {
-    expect(loadState(ref)?.closed).toMatchObject({ as: 'ended' });
-    const frame = stripAnsiStyles(screen.lastFrame());
-    expect(frame).toContain('Ended');
-    expect(frame).toContain(
-      'All briefs were skipped, so nothing was built. The run ended without changes.',
-    );
-  });
+  await closed;
+  await flushEffects();
+  expect(loadState(ref)?.closed).toMatchObject({ as: 'ended' });
+  const frame = stripAnsiStyles(screen.lastFrame());
+  expect(frame).toContain('Ended');
+  expect(frame).toContain(
+    'All briefs were skipped, so nothing was built. The run ended without changes.',
+  );
   expect(runWorkflow).not.toHaveBeenCalled();
 });
 

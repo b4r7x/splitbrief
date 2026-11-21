@@ -334,7 +334,12 @@ it('warns when Skip brief would end a run with no built briefs', async () => {
   const ui = mount(vi.fn(), 88, issue);
   try {
     await flushEffects();
-    expect(stripAnsiStyles(ui.lastFrame())).toMatch(/Skip brief +ends the run, nothing was built/u);
+    const frame = stripAnsiStyles(ui.lastFrame())
+      .replace(/\brecommended\b|[│|]/gu, ' ')
+      .replace(/\s+/gu, ' ');
+    expect(frame).toContain(
+      "Skip brief undoes this brief's file changes and ends the run with nothing built",
+    );
   } finally {
     ui.unmount();
   }

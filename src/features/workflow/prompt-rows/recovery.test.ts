@@ -19,16 +19,16 @@ describe('getRecoveryPromptRows', () => {
   });
 
   it.each([
-    [36, 30, 14],
-    [126, 120, 12],
-  ])('measures the rendered summary at %s columns', (cols, width, rows) => {
+    [36, 30, 7, 16],
+    [126, 120, 5, 12],
+  ])('measures the rendered summary at %s columns', (cols, width, summaryRows, rows) => {
     const issue = makeRecoveryIssue();
     expect(getRecoveryPromptRows(issue, cols)).toBe(rows);
-    expect(countPromptBodyRows(recoveryPromptSummaryRows(issue, width), width)).toBe(rows - 7);
+    expect(countPromptBodyRows(recoveryPromptSummaryRows(issue, width), width)).toBe(summaryRows);
   });
 
   it.each([
-    [36, 12],
+    [36, 14],
     [126, 9],
   ])('measures a wrapping fact-free headline at %s columns', (cols, rows) => {
     const issue = makeRecoveryIssue({
@@ -59,24 +59,25 @@ describe('fitRecoveryMenu', () => {
     return rest;
   }
 
-  it.each([36, 80, 126])(
-    'gives every row a place on a panel of its full height at %s columns',
-    (cols) => {
-      const issue = makeRecoveryIssue();
-      const width = getChromeContentWidth(cols);
-      const fit = fitMenu(issue, width, getRecoveryPromptRows(issue, cols));
-      const summary = recoveryPromptSummaryRows(issue, width - 4);
-      expect(fit).toEqual({
-        innerWidth: width - 4,
-        framed: true,
-        summary,
-        summaryRows: countPromptBodyRows(summary, width - 4),
-        legend: true,
-        divided: true,
-        listRows: 3,
-      });
-    },
-  );
+  it.each([
+    [36, 5],
+    [80, 3],
+    [126, 3],
+  ])('gives every row a place on a panel of its full height at %s columns', (cols, listRows) => {
+    const issue = makeRecoveryIssue();
+    const width = getChromeContentWidth(cols);
+    const fit = fitMenu(issue, width, getRecoveryPromptRows(issue, cols));
+    const summary = recoveryPromptSummaryRows(issue, width - 4);
+    expect(fit).toEqual({
+      innerWidth: width - 4,
+      framed: true,
+      summary,
+      summaryRows: countPromptBodyRows(summary, width - 4),
+      legend: true,
+      divided: true,
+      listRows,
+    });
+  });
 
   it.each([
     [1, { framed: false, summaryRows: 0, legend: false, divided: false, listRows: 1 }],
@@ -150,10 +151,10 @@ describe('fitRecoveryMenu', () => {
     expect(layout(width, 12)).toEqual({
       innerWidth: 1,
       framed: true,
-      summaryRows: 5,
+      summaryRows: 1,
       legend: true,
-      divided: true,
-      listRows: 3,
+      divided: false,
+      listRows: 8,
     });
   });
 });

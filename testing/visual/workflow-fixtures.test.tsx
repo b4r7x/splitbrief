@@ -137,6 +137,36 @@ it.each(['workflow-attempt-reverted', 'workflow-attempt-reverted-checkout'])(
   },
 );
 
+it('uses a failed consult in the checkout for the resolved Skip fixture', () => {
+  const projection = workflowFixtureProjections.get(scenarioId('workflow-recovery-resolved-skip'));
+  if (projection === undefined) throw new Error('Missing resolved Skip fixture');
+  expect.soft(projection.config?.workflow?.isolation).toBe('none');
+  expect(projection.events.find((event) => event.type === 'recovery_prompted')).toMatchObject({
+    reason: 'planner-call-failed',
+    issue: { seat: 'plan', files: ['src/alpha-note.txt', 'src/alpha.mjs'] },
+  });
+});
+
+it('shows the checkout restore warning after the resolved Skip outcome', () => {
+  const projection = workflowFixtureProjections.get(scenarioId('workflow-recovery-resolved-skip'));
+  if (projection === undefined) throw new Error('Missing resolved Skip fixture');
+  const events = projection.events;
+  const outcomeAt = events.findIndex(
+    (event) => event.type === 'recovery_resolved' && event.outcome === 'skipped-current-task',
+  );
+  const warningAt = events.findIndex(
+    (event) =>
+      event.type === 'warning' && event.message.includes('of the failing brief to its start'),
+  );
+  expect(outcomeAt).toBeGreaterThanOrEqual(0);
+  expect(warningAt).toBeGreaterThan(outcomeAt);
+  expect(events[warningAt]).toMatchObject({
+    message: expect.stringMatching(
+      /^Restored 1 change of the failing brief to its start: src\/alpha\.mjs\. The replaced files are saved in \.splitbrief\/sessions\/\S+\/reverted\/\S+\. Left these checkout paths as they are because their changes could not be attributed safely: src\/alpha-note\.txt\.$/u,
+    ),
+  });
+});
+
 it.each([
   'workflow-recovery-left-isolation',
   'workflow-recovery-left-isolation-in-place',

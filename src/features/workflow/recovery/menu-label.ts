@@ -79,19 +79,13 @@ export function recoveryMenuRow(
       tone: part.seat === undefined ? 'text' : CREW_SEAT_ROLES[part.seat],
     }),
   );
-  const consequence =
-    action === 'skip-current-task' && skipEndsRun
-      ? 'ends the run, nothing was built'
-      : action === 'end-run' && briefFinished
-        ? 'closes this run, keeps its changes'
-        : recoveryMenuConsequence(action, issue, reviewNone);
   return {
     action,
     key: recoveryActionKey(action),
     name: label.map((part) => part.text).join(''),
     nameParts: label,
     keepWhole: 'label' as const,
-    description: consequence,
+    description: recoveryMenuConsequence(action, issue, briefFinished, reviewNone, skipEndsRun),
     badge: action === recommendedRecoveryAction(issue) ? 'recommended' : undefined,
   };
 }
@@ -116,8 +110,15 @@ const DECIDED_STEP_CONSEQUENCE: Partial<Record<RecoveryAction, string>> = {
 function recoveryMenuConsequence(
   action: RecoveryAction,
   issue: RecoveryIssue,
+  briefFinished: boolean,
   reviewNone: boolean,
+  skipEndsRun: boolean,
 ): string | undefined {
+  if (action === 'skip-current-task') {
+    const change = "undoes this brief's file changes";
+    return skipEndsRun ? `${change} and ends the run with nothing built` : change;
+  }
+  if (action === 'end-run') return briefFinished ? 'closes this run, keeps its changes' : undefined;
   if (action === 'accept-as-is')
     return issue.reason === 'review-input-too-large'
       ? 'accepts the result'

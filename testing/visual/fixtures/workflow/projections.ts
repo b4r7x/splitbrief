@@ -142,6 +142,7 @@ import {
 import { consultFailureLabel } from '../../../../src/engine/orchestrator/task/retry.js';
 import { buildApprovalDeniedRecoveryIssue } from '../../../../src/engine/orchestrator/recovery/builders/approval.js';
 import { publishWarning } from '../../../../src/engine/orchestrator/publish/notice.js';
+import { keptCheckoutPathsMessage } from '../../../../src/engine/orchestrator/isolation/checkout-entries.js';
 import {
   publishSeatAnswerRefused,
   publishSeatSwitched,
@@ -5286,7 +5287,11 @@ const resolvedRetryRecoveryProjection: WorkflowFixtureProjection = {
   },
 };
 
-function allSkippedRecoveryRoute(id: string, events: readonly EngineEvent[]): FixtureAtRestRoute {
+function allSkippedRecoveryRoute(
+  id: string,
+  events: readonly EngineEvent[],
+  run: Pick<WorkflowState, 'phase' | 'workspace'> = { phase: 'implementing' },
+): FixtureAtRestRoute {
   const tasks = events.flatMap((event) =>
     event.type === 'task_skipped'
       ? [makeTask({ id: event.taskId, title: event.title, status: 'skipped' })]
@@ -5295,7 +5300,7 @@ function allSkippedRecoveryRoute(id: string, events: readonly EngineEvent[]): Fi
   return stoppedFixtureRoute(
     id,
     makeWorkflowState({
-      phase: 'implementing',
+      ...run,
       feature: WORKFLOW_FEATURE,
       tasks,
       currentTaskIndex: tasks.length,
@@ -5316,28 +5321,80 @@ function allSkippedRecoveryRoute(id: string, events: readonly EngineEvent[]): Fi
   );
 }
 
+const RESOLVED_SKIP_ID = scenarioId('workflow-recovery-resolved-skip');
+const RESOLVED_SKIP_REF = {
+  projectDir: VISUAL_FIXTURE_PROJECT_DIR,
+  sessionId: `visual-${RESOLVED_SKIP_ID}`,
+};
+const RESTORED_SKIP_FILE = 'src/alpha.mjs';
+const KEPT_SKIP_FILE = 'src/alpha-note.txt';
+const RESOLVED_SKIP_BACKUP = join(
+  revertedDir(RESOLVED_SKIP_REF),
+  new Date(FIXED_TS + 100).toISOString().replace(/[:.]/g, '-'),
+);
+const RESOLVED_SKIP_RESTORE_WARNING = `Restored 1 change of the failing brief to its start: ${RESTORED_SKIP_FILE}. ${replacedFilesSavedIn(RESOLVED_SKIP_BACKUP)}. ${keptCheckoutPathsMessage([KEPT_SKIP_FILE])}`;
+
 // Skip ends the run. The Recovery row precedes the restore warning and the close notice.
 const resolvedSkipRecoveryProjection: WorkflowFixtureProjection = {
-  scenarioId: scenarioId('workflow-recovery-resolved-skip'),
+  scenarioId: RESOLVED_SKIP_ID,
   feature: WORKFLOW_FEATURE,
   inputMode: 'normal',
   sidebarVisible: false,
+  config: { workflow: { isolation: 'none' } },
   get atRest() {
-    return allSkippedRecoveryRoute(this.scenarioId, this.events);
+    return allSkippedRecoveryRoute(this.scenarioId, this.events, {
+      phase: 'escalating',
+      workspace: {
+        kind: 'checkout',
+        path: VISUAL_FIXTURE_PROJECT_DIR,
+        base: { snapshotId: 'baseline', head: null },
+      },
+    });
   },
   get events(): EngineEvent[] {
-    const brief = { ...retriedBriefStart, total: 1 };
+    const suggestedFiles: Task['suggestedFiles'] = [RESTORED_SKIP_FILE, KEPT_SKIP_FILE];
+    const brief = {
+      ...retriedBriefStart,
+      title: 'Add the alpha value',
+      total: 1,
+      action: 'create' as const,
+      file: RESTORED_SKIP_FILE,
+      files: suggestedFiles,
+    };
+    const issue = buildPlannerCallFailedRecoveryIssue({
+      id: 'rec_visual_skip_consult_failed',
+      diagnosis: {
+        failure: 'call-failed',
+        message: `${consultFailureLabel(brief.taskId)}: The planner process crashed.`,
+      },
+      task: { ...HALTED_TASK, title: brief.title, suggestedFiles: brief.files },
+      phase: 'escalating',
+      runner: BASE_PLANNER,
+      details: consultHaltDetails(brief.taskId),
+      createdAt: new Date(FIXED_TS).toISOString(),
+    });
     return [
-      { ...FIXTURE_TASKS_PLANNED, total: 1, tasks: FIXTURE_TASKS_PLANNED.tasks.slice(0, 1) },
+      {
+        ...FIXTURE_TASKS_PLANNED,
+        total: 1,
+        tasks: [
+          {
+            id: brief.taskId,
+            title: brief.title,
+            index: 0,
+            file: brief.file,
+            action: brief.action,
+          },
+        ],
+      },
       ...publishedEvents(FIXED_TS + 100, (bus) => {
-        const issue = checkoutChangedRecoveryIssue;
-        const phase = 'implementing';
+        const { phase } = issue;
         const recovery = { bus, phase, issue, action: 'skip-current-task' } as const;
         bus.publish(brief);
         publishError({ bus, phase, message: issue.message });
         publishRecoveryPrompted(
           { bus, phase },
-          VISUAL_WORKFLOW_SESSION_ID,
+          RESOLVED_SKIP_REF.sessionId,
           issue,
           briefStep,
           false,
@@ -5352,11 +5409,7 @@ const resolvedSkipRecoveryProjection: WorkflowFixtureProjection = {
           reason: issue.message,
         });
         publishRecoveryResolved({ ...recovery, outcome: 'skipped-current-task' });
-        publishWarning({
-          bus,
-          phase,
-          message: `Restored 1 change of the failing brief to its start: ${WORKFLOW_FIXTURE_REVIEW_FILE}`,
-        });
+        publishWarning({ bus, phase, message: RESOLVED_SKIP_RESTORE_WARNING });
         publishInfo({ bus, phase, message: ALL_BRIEFS_SKIPPED_NOTICE });
       }),
     ];
@@ -10677,6 +10730,7 @@ export function assertProjectionBounds(projection: WorkflowFixtureProjection): v
       value !== FIX_CHECK_RETRY_TEXT &&
       value !== NO_IMAGE_REVIEW_SEAT_NOTE &&
       value !== BASE_RERUN_LONG_COMMAND &&
+      !(projection.scenarioId === RESOLVED_SKIP_ID && value === RESOLVED_SKIP_RESTORE_WARNING) &&
       !value.includes(LONG_QUESTION) &&
       !value.includes(LONG_PLANNER_REASON) &&
       value !== RED_CHECK_INPUT.text &&
