@@ -414,6 +414,8 @@ console.log(${JSON.stringify(JSON.stringify({ version: 1, files: [{ path: 'src/g
     'leaves config absent and gives the setup remedy without tools for %s',
     async (command) => {
       const { target } = freshProject();
+      if (command === 'review')
+        writeFileSync(join(target.projectDir, 'change.txt'), 'Review me.\n');
       const run = await cli(
         target,
         command === 'init'
