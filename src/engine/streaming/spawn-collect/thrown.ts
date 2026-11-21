@@ -9,6 +9,7 @@ import {
   RUNNER_CALL_STOPPED_ERROR,
 } from '../../calls/status.js';
 import { stdinPromptTransportError } from '../../calls/prompt-transport.js';
+import { isSeatDown, thrownSeatFailure } from '../../implementers/pipeline/call-result.js';
 import { customRunnerToolInputStateLimitError } from '../../runners/custom/tool-input-redaction.js';
 import { spawnCollectError } from './cancellation.js';
 import { flushStderr, flushStdout, toolInputCapacityExceeded } from './redacted-stream.js';
@@ -42,8 +43,9 @@ export function thrownCollectResult(call: CollectCall, err: unknown): CollectRes
     throw stateLimitError;
   }
   flushStdout(stream);
-  flushStderr(stream);
-  if (spawnPipeError.isStdinIncomplete(err) && cancellation.source() === 'none') {
+  const stderrRefusal = flushStderr(stream);
+  const cancellationSource = cancellation.source();
+  if (spawnPipeError.isStdinIncomplete(err) && cancellationSource === 'none') {
     const failure = stdinPromptTransportError(stream.state.stderrPrefix, err);
     recorder.finishFailed({
       status: 'failed',
@@ -53,8 +55,25 @@ export function thrownCollectResult(call: CollectCall, err: unknown): CollectRes
     throw failure;
   }
   const redactedError = redactThrownError(err, redactCredential);
+  if (
+    stderrRefusal !== undefined &&
+    cancellationSource === 'none' &&
+    processError.isExitCode(redactedError) &&
+    redactedError.data.code !== null &&
+    redactedError.data.code !== 0 &&
+    !isSeatDown(thrownSeatFailure(redactedError).classification)
+  ) {
+    const exit = processError.exitCode({ ...redactedError.data, stderr: stderrRefusal });
+    if (isSeatDown(thrownSeatFailure(exit).classification)) {
+      recorder.finishFailed({
+        status: 'failed',
+        error: runnerCallErrorFromUnknown(exit, 'runner_process_error', credentialValues),
+        supersedeParsedFailure: true,
+      });
+      throw exit;
+    }
+  }
   if (!recorder.hasTerminal()) {
-    const cancellationSource = cancellation.source();
     if (cancellationSource === 'timeout') {
       const timeoutError = processError.timeout({
         command: redactCredential(call.command),

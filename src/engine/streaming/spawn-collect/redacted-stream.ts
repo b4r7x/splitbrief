@@ -1,9 +1,11 @@
 import { createLineBuffer } from '../../../lib/process/line-buffer.js';
 import type { SpawnPipeFatalSignal } from '../../../lib/process/spawn/types.js';
+import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitize.js';
 import { runnerCallLineOutputLimit } from '../../calls/output-limit.js';
 import type { RunnerCallRecorder } from '../../calls/recorder/types.js';
 import { RUNNER_CALL_MESSAGE_MAX_LENGTH } from '../../calls/schema.js';
 import type { TextChunkMarks } from '../../events/types.js';
+import { isSeatDown } from '../../implementers/pipeline/call-result.js';
 import {
   type CustomRunnerRedactor,
   type CustomRunnerStreamingRedactor,
@@ -16,6 +18,7 @@ import {
   createCustomRunnerToolInputRedactor,
   customRunnerToolInputStateLimitError,
 } from '../../runners/custom/tool-input-redaction.js';
+import { classifySeatFailure } from '../../runners/seat-failure/classify.js';
 import type { ParsedLine, ParsedTextChannel } from '../../runners/types.js';
 import type { ParsedLineRecorder } from '../parsed-line-recorder.js';
 
@@ -47,6 +50,7 @@ export type RedactedStream = {
   readonly toolInputRedactor: CustomRunnerToolInputRedactor | undefined;
   readonly stderrRedactor: CustomRunnerStreamingRedactor;
   readonly stderrBuffer: ReturnType<typeof createRunnerCallStderrBuffer>;
+  readonly stderrRefusal: ReturnType<typeof createStderrRefusal>;
   readonly onStderr: ((chunk: string) => void) | undefined;
   readonly state: RedactedStreamState;
 };
@@ -73,6 +77,7 @@ export function createRedactedStream(input: {
         : createCustomRunnerToolInputRedactor(redactCredential, protectedValues),
     stderrRedactor: createCustomRunnerStreamingRedactor(redactCredential, protectedValues),
     stderrBuffer: createRunnerCallStderrBuffer(input.recorder),
+    stderrRefusal: createStderrRefusal(),
     onStderr: input.onStderr,
     state: {
       stdoutChannel: 'stdout',
@@ -217,6 +222,7 @@ function emitStderr(stream: RedactedStream, chunk: string): void {
   if (chunk.length === 0) return;
   const remaining = RUNNER_CALL_MESSAGE_MAX_LENGTH - stream.state.stderrPrefix.length;
   if (remaining > 0) stream.state.stderrPrefix += chunk.slice(0, remaining);
+  stream.stderrRefusal.push(chunk);
   stream.stderrBuffer.push(chunk);
   stream.onStderr?.(chunk);
 }
@@ -225,9 +231,81 @@ export function pushStderr(stream: RedactedStream, chunk: string): void {
   emitStderr(stream, stream.stderrRedactor.push(chunk));
 }
 
-export function flushStderr(stream: RedactedStream): void {
+export function flushStderr(stream: RedactedStream): string | undefined {
   emitStderr(stream, stream.stderrRedactor.flush());
   stream.stderrBuffer.flush();
+  return stream.stderrRefusal.flush();
+}
+
+const STDERR_REFUSAL_LINE_MAX_LENGTH = 1000;
+const REFUSAL_RANK = { quota: 1, rateLimited: 2, account: 3, auth: 4 } as const;
+
+function createStderrRefusal() {
+  let tail = '';
+  let clipped = false;
+  let retained: string | undefined;
+  let retainedRank = 0;
+  let pendingLimit: { words: string; rank: number } | undefined;
+
+  function retain(words: string, rank: number): void {
+    if (rank <= retainedRank) return;
+    retained = words;
+    retainedRank = rank;
+  }
+
+  function finishLimit(next?: string): void {
+    if (pendingLimit === undefined) return;
+    if (next !== undefined) {
+      const words = pendingLimit.words + '\n' + next;
+      if (classifySeatFailure({ message: words, source: 'stderr' }).class === 'rate-limited') {
+        retain(words, REFUSAL_RANK.rateLimited);
+        pendingLimit = undefined;
+        return;
+      }
+    }
+    retain(pendingLimit.words, pendingLimit.rank);
+    pendingLimit = undefined;
+  }
+
+  function finishLine(): void {
+    const words = sanitizeTerminalDisplayText(clipped ? tail.replace(/^\S*/, '') : tail).trim();
+    tail = '';
+    clipped = false;
+    if (words === '') return;
+    finishLimit(words);
+    const classification = classifySeatFailure({ message: words, source: 'stderr' });
+    if (!isSeatDown(classification)) return;
+    if (classification.class === 'account' && classification.cause !== 'quota') {
+      retain(words, classification.cause === 'auth' ? REFUSAL_RANK.auth : REFUSAL_RANK.account);
+    } else {
+      const rank =
+        classification.class === 'rate-limited' ? REFUSAL_RANK.rateLimited : REFUSAL_RANK.quota;
+      pendingLimit = { words, rank };
+    }
+  }
+
+  function append(segment: string): void {
+    clipped ||= tail.length + segment.length > STDERR_REFUSAL_LINE_MAX_LENGTH;
+    const suffix = segment.slice(-STDERR_REFUSAL_LINE_MAX_LENGTH);
+    tail = (tail + suffix).slice(-STDERR_REFUSAL_LINE_MAX_LENGTH);
+  }
+
+  return {
+    push(chunk: string): void {
+      let offset = 0;
+      for (const ending of chunk.matchAll(/\r\n?|\n/g)) {
+        append(chunk.slice(offset, ending.index));
+        finishLine();
+        offset = ending.index + ending[0].length;
+      }
+      append(chunk.slice(offset));
+    },
+    flush(): string | undefined {
+      finishLine();
+      finishLimit();
+      return retained;
+    },
+  };
 }
 
 export function toolInputCapacityExceeded(stream: RedactedStream): boolean {

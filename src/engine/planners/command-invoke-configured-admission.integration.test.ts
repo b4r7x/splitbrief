@@ -40,6 +40,25 @@ async function createConfiguredCustomPlanner(
 }
 
 describe('createConfiguredCustomPlanner admission and output behavior', () => {
+  it('retains a late sign-in refusal from an admitted customCommands seat', async () => {
+    const { projectDir, stateDir } = testProject('configured-sign-in');
+    const planner = await createConfiguredCustomPlanner(
+      configuredPlanner({
+        contract: 'output',
+        script: [
+          "require('node:fs').readFileSync(0);",
+          "process.stderr.write('Checking the workspace index.\\n'.repeat(170) + 'Error: not logged in\\n');",
+          'process.exitCode = 1;',
+        ].join(''),
+      }),
+      runtimeFor({ projectDir, stateDir }),
+    );
+
+    await expect(planner.review('review this', projectDir, { onOutput: vi.fn() })).rejects.toThrow(
+      'exited with code 1: Error: not logged in',
+    );
+  });
+
   it('runs output planners in a fresh child stage and discards their writes', async () => {
     const { projectDir, stateDir } = testProject('configured-output');
     const staleReviewRoot = reviewCandidateRoot(projectDir);

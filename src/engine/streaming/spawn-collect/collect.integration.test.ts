@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { projectRunnerCallEvents } from '../../calls/event-projection.js';
 import { createRunnerCallId } from '../../calls/id.js';
 import { boundEngineEventForConsumer } from '../../events/bound.js';
+import { thrownSeatFailure } from '../../implementers/pipeline/call-result.js';
 import { spawnAndCollect } from './collect.js';
 import { spawnCollectError } from './cancellation.js';
 import { createCustomRunnerRedactor } from '../../runners/custom/redaction.js';
@@ -23,6 +24,267 @@ const callContext = (): RunnerCallContext => ({
   callId: createRunnerCallId('call'),
   role: 'implementer',
   backendKind: 'cli',
+});
+
+const SIGN_IN_REFUSAL = 'Error: not logged in';
+const STDERR_PROGRESS = 'Checking the workspace index.\n'.repeat(170);
+const EXIT_PREFIX = `${process.execPath} exited with code 1: `;
+
+function collectProgram(
+  script: string,
+  options: Partial<Parameters<typeof spawnAndCollect>[0]> = {},
+) {
+  return spawnAndCollect({
+    callContext: callContext(),
+    command: process.execPath,
+    args: ['-e', script],
+    ...options,
+  });
+}
+
+function stderrProgram(stderr: string, code: number): string {
+  return `require('node:fs').writeSync(2, ${JSON.stringify(stderr)}); process.exitCode = ${code};`;
+}
+
+async function thrownBy(call: Promise<unknown>): Promise<unknown> {
+  return call.then(
+    () => {
+      throw new Error('Expected the command to fail');
+    },
+    (failure: unknown) => failure,
+  );
+}
+
+function expectRefusal(failure: unknown, events: RunnerCallEvent[], words = SIGN_IN_REFUSAL) {
+  const message = EXIT_PREFIX + words;
+  expect(failure).toMatchObject({ kind: 'process-output', message, data: { code: 1 } });
+  expect(thrownSeatFailure(failure).classification).toEqual({ class: 'account', cause: 'auth' });
+  expect(runnerCallErrors(events).at(-1)).toMatchObject({
+    status: 'failed',
+    error: { code: 'process-output', message },
+  });
+}
+
+describe('command stderr refusals', () => {
+  it.each([
+    [
+      'retains a refusal after the display prefix',
+      stderrProgram(`${STDERR_PROGRESS}${SIGN_IN_REFUSAL}\n`, 1),
+    ],
+    [
+      'retains a refusal evicted from the stderr tail',
+      stderrProgram(`${SIGN_IN_REFUSAL}\n`, 1) +
+        `const progress = 'Checking the workspace index. '.repeat(32) + '\\n';
+         for (let i = 0; i < 300; i++) require('node:fs').writeSync(2, progress);`,
+    ],
+  ])('%s', async (_, program) => {
+    const events: RunnerCallEvent[] = [];
+    const failure = await thrownBy(
+      collectProgram(program, {
+        onCallEvent: (event) => events.push(event),
+      }),
+    );
+
+    expectRefusal(failure, events);
+  });
+
+  it.each([
+    { name: 'recognizes a refusal split across writes and flushed at EOF', credential: '' },
+    {
+      name: 'redacts a split credential in the retained refusal',
+      credential: 'command-seat-credential-9da627',
+    },
+  ])('$name', async ({ credential }) => {
+    await withTempDir('command-stderr-split', async (dir) => {
+      const ack = join(dir, 'drained');
+      const half = Math.ceil(credential.length / 2);
+      const before = credential
+        ? `Error: not logged in for ${credential.slice(0, half)}`
+        : 'Error: not';
+      const after = credential ? credential.slice(half) : ' logged in';
+      const script = `
+        const fs = require('node:fs');
+        const ack = ${JSON.stringify(ack)};
+        const waiting = setInterval(() => {
+          if (!fs.existsSync(ack)) return;
+          clearInterval(waiting);
+          fs.writeSync(2, ${JSON.stringify(after)});
+          process.exitCode = 1;
+        }, 5);
+        fs.writeSync(2, ${JSON.stringify(STDERR_PROGRESS + before)});
+      `;
+      const events: RunnerCallEvent[] = [];
+      let output = '';
+      let acknowledged = false;
+      const failure = await thrownBy(
+        collectProgram(script, {
+          credentialValues: credential ? [credential] : [],
+          onCallEvent: (event) => events.push(event),
+          onStderr: (chunk) => {
+            output += chunk;
+            if (!acknowledged && output.includes('Error: not')) {
+              acknowledged = true;
+              writeFileSync(ack, '');
+            }
+          },
+        }),
+      );
+
+      const words = credential ? `${SIGN_IN_REFUSAL} for ***REDACTED***` : SIGN_IN_REFUSAL;
+      expect(output.endsWith(words)).toBe(true);
+      expectRefusal(failure, events, words);
+      if (credential) {
+        const terminal = runnerCallErrors(events).at(-1);
+        expect(terminal).toBeDefined();
+        const record =
+          terminal &&
+          runnerCallLogEntry(terminal, {
+            rootDir: dir,
+            phase: 'implementing',
+            sequence: events.length,
+          });
+        expect([
+          output,
+          JSON.stringify(events),
+          JSON.stringify(record),
+          JSON.stringify(failure),
+        ]).toEqual(Array.from({ length: 4 }, () => expect.not.stringContaining(credential)));
+      }
+    });
+  });
+
+  it('keeps the original diagnostic for a short refusal', async () => {
+    const stderr = `Checking the workspace.\n${SIGN_IN_REFUSAL}\n`;
+    const events: RunnerCallEvent[] = [];
+    const failure = await thrownBy(
+      collectProgram(stderrProgram(stderr, 1), {
+        onCallEvent: (event) => events.push(event),
+      }),
+    );
+
+    expectRefusal(failure, events, `Checking the workspace. ${SIGN_IN_REFUSAL}`);
+    expect(failure).toMatchObject({ data: { stderr } });
+  });
+
+  it('keeps a successful exit after diagnostic-looking stderr', async () => {
+    const result = await collectProgram(
+      stderrProgram(`${SIGN_IN_REFUSAL}\n`, 0) + "process.stdout.write('ready\\n');",
+    );
+
+    expect(result).toMatchObject({ status: 'completed', text: expect.stringContaining('ready') });
+  });
+
+  it('keeps an ordinary exit after a successful sign-in notice', async () => {
+    const stderr = 'Sign in was successful.\nError: workspace index is corrupt.\n';
+    const failure = await thrownBy(collectProgram(stderrProgram(stderr, 1)));
+
+    expect(failure).toMatchObject({
+      kind: 'process-output',
+      message: `${EXIT_PREFIX}Sign in was successful. Error: workspace index is corrupt.`,
+      data: { code: 1, stderr },
+    });
+    expect(thrownSeatFailure(failure).classification).toEqual({ class: 'other' });
+  });
+
+  it.each([
+    ['stop', 'operation-aborted', 'aborted', 'runner_interrupted'],
+    ['timeout', 'command-timeout', 'timeout', 'command-timeout'],
+    ['incomplete prompt', 'prompt-transport-error', 'failed', 'prompt-transport-error'],
+  ] as const)('keeps %s authoritative after a late refusal', async (source, kind, status, code) => {
+    const controller = new AbortController();
+    const received = Promise.withResolvers<void>();
+    const events: RunnerCallEvent[] = [];
+    if (source === 'timeout') {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+    }
+    const program = stderrProgram(`${STDERR_PROGRESS}${SIGN_IN_REFUSAL}\n`, 0);
+    const incomplete = source === 'incomplete prompt';
+    let stderr = '';
+    const pending = thrownBy(
+      collectProgram(incomplete ? program : `${program}setInterval(() => {}, 60_000);`, {
+        ...(incomplete && { stdin: 'prompt context\n'.repeat(100_000) }),
+        ...(source === 'timeout' && { timeoutMs: 500 }),
+        signal: controller.signal,
+        onCallEvent: (event) => events.push(event),
+        onStderr: (chunk) => {
+          stderr += chunk;
+          if (stderr.includes(`${SIGN_IN_REFUSAL}\n`)) received.resolve();
+        },
+      }),
+    );
+    if (!incomplete) {
+      await Promise.race([received.promise, pending]);
+      if (source === 'timeout') await vi.advanceTimersToNextTimerAsync();
+      else controller.abort();
+    }
+
+    await expect(pending).resolves.toMatchObject({ kind });
+    expect(runnerCallErrors(events)).toEqual([
+      expect.objectContaining({ status, error: expect.objectContaining({ code }) }),
+    ]);
+  });
+
+  it('records the late refusal in place of a parsed stream-json failure', async () => {
+    const events: RunnerCallEvent[] = [];
+    const failure = await thrownBy(
+      collectProgram(
+        streamJsonProgram([{ type: 'result', is_error: true, result: 'Request failed' }]) +
+          stderrProgram(`${STDERR_PROGRESS}${SIGN_IN_REFUSAL}\n`, 1),
+        { format: 'stream-json', onCallEvent: (event) => events.push(event) },
+      ),
+    );
+
+    expect(runnerCallErrors(events)[0]?.error).toMatchObject({
+      code: 'runner_result_error',
+      message: 'Request failed',
+    });
+    expectRefusal(failure, events);
+  });
+
+  it('retains refusals after CR progress and on overlong lines, and completes after 8 MiB of CR progress', async () => {
+    for (const stderr of [
+      `${STDERR_PROGRESS.replaceAll('\n', '\r')}${SIGN_IN_REFUSAL}\r`,
+      `${'progress '.repeat(2223)}${SIGN_IN_REFUSAL}\n`,
+    ]) {
+      const events: RunnerCallEvent[] = [];
+      const failure = await thrownBy(
+        collectProgram(stderrProgram(stderr, 1), {
+          onCallEvent: (event) => events.push(event),
+        }),
+      );
+      expect.soft(thrownSeatFailure(failure).classification).toEqual({
+        class: 'account',
+        cause: 'auth',
+      });
+      const terminal = runnerCallErrors(events).at(-1);
+      expect.soft(terminal?.error.message).toContain(SIGN_IN_REFUSAL);
+      expect.soft(failure).toMatchObject({ message: terminal?.error.message });
+    }
+
+    const result = await collectProgram(
+      `const { writeSync } = require('node:fs');
+       const frame = 'progress'.padEnd(1023) + '\\r';
+       for (let i = 0; i < 8192; i++) writeSync(2, frame);`,
+    );
+    expect(result.status).toBe('completed');
+  });
+
+  it.each([
+    ['usage limit reached', SIGN_IN_REFUSAL],
+    [SIGN_IN_REFUSAL, 'usage limit reached'],
+  ])('retains auth over quota with %s first', async (first, second) => {
+    const events: RunnerCallEvent[] = [];
+    const failure = await thrownBy(
+      collectProgram(stderrProgram(`${STDERR_PROGRESS}${first}\n${second}\n`, 1), {
+        onCallEvent: (event) => events.push(event),
+      }),
+    );
+
+    expectRefusal(failure, events);
+  });
 });
 
 describe('spawnAndCollect', () => {
