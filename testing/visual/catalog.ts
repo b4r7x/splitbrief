@@ -287,6 +287,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
           kind: 'ready',
           marker: 'Keep the label printer.',
         },
+        {
+          id: 'home-draft-cleared',
+          title: 'Draft cleared with Ctrl+C',
+          kind: 'ready',
+          marker: 'Describe your feature…',
+        },
+        {
+          id: 'home-quit-armed',
+          title: 'Quit confirmation after the draft clears',
+          kind: 'ready',
+          marker: 'Press ctrl+c again to quit',
+        },
       ],
       elements: [
         { id: 'header', title: 'Home header' },
@@ -3295,12 +3307,26 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'workflow-at-rest-paused',
       title: 'Workflow · a paused run at rest',
       surface: screenSurface('workflow'),
-      checkpoint: {
-        id: 'at-rest-paused',
-        title: 'Paused run at rest',
-        kind: 'ready',
-        marker: 'Stopped at',
-      },
+      checkpoint: [
+        {
+          id: 'at-rest-paused',
+          title: 'Paused run at rest',
+          kind: 'ready',
+          marker: 'Stopped at',
+        },
+        {
+          id: 'at-rest-draft-cleared',
+          title: 'Saved draft cleared with Ctrl+C',
+          kind: 'ready',
+          marker: 'Stopped at',
+        },
+        {
+          id: 'at-rest-quit-armed',
+          title: 'Quit confirmation after the saved draft clears',
+          kind: 'ready',
+          marker: 'Press ctrl+c again to quit',
+        },
+      ],
       elements: [
         { id: 'header', title: 'Workflow header' },
         { id: 'transcript', title: 'Replayed transcript' },

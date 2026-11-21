@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { useInput, type Key } from 'ink';
-import { stopStore, stoppedOrStopping } from '../stores/workflow/stop.js';
+import { useInput, useStdin } from 'ink';
+import { stopInProgress, stopStore, stoppedOrStopping } from '../stores/workflow/stop.js';
 import { feedbackStore } from '../stores/ui/feedback.js';
 import { overlayStore } from '../stores/ui/overlay.js';
+import { composerDraftStore } from '../stores/ui/composer-draft.js';
+import { composerLiveStore } from '../stores/ui/composer-live.js';
 import type { RouteData } from '../stores/navigation/router.js';
 import { getActiveFilteredStdin } from '../lib/terminal/filtered-stdin/active.js';
 import { activeApply } from '../engine/orchestrator/session-lifecycle/shutdown.js';
@@ -16,19 +18,12 @@ interface UseCtrlCKeysOptions {
   deps: Pick<AppKeyDeps, 'requestQuit' | 'requestStopNow'>;
 }
 
-// A late read hands Ink every byte it collected as one input, so two Ctrl+C presses arrive as
-// `\x03\x03` with no ctrl flag, and text typed around them shares the chunk (`fix\x03\x03`). Each
-// `\x03` is still one press, and every other byte is other input, in the order it was typed.
-function ctrlCKeys(input: string, key: Key): ('press' | 'other')[] {
-  if (key.ctrl && input === 'c') return ['press'];
-  return Array.from(input, (char) => (char === '\x03' ? 'press' : 'other'));
-}
-
 /**
- * Ctrl+C stops a live run and arms the quit hint; a second press quits. A selection copy clears the
- * hint and shows its receipt. Returns the exit that runs once.
+ * Ctrl+C stops a live run, clears an idle draft, or arms quit on an empty prompt.
+ * Returns the exit that runs once.
  */
 export function useCtrlCKeys({ route, exit, deps }: UseCtrlCKeysOptions): () => void {
+  const { stdin } = useStdin();
   const quitUntil = useRef(0);
   const copyRevision = useRef(0);
   const quitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -46,6 +41,7 @@ export function useCtrlCKeys({ route, exit, deps }: UseCtrlCKeysOptions): () => 
     if (feedbackStore.get().message === 'Press ctrl+c again to quit') feedbackStore.setInfo(null);
   };
   const armQuit = () => {
+    copyRevision.current++;
     clearTimeout(quitTimer.current);
     quitUntil.current = Date.now() + 2000;
     feedbackStore.setInfo('Press ctrl+c again to quit');
@@ -74,8 +70,6 @@ export function useCtrlCKeys({ route, exit, deps }: UseCtrlCKeysOptions): () => 
   );
 
   useEffect(() => {
-    const stdin = getActiveFilteredStdin()?.stdin;
-    if (!stdin) return;
     const onCopyKey = (result: Promise<CopyOutcome | undefined>) => {
       clearQuitHint();
       const revision = copyRevision.current;
@@ -92,43 +86,45 @@ export function useCtrlCKeys({ route, exit, deps }: UseCtrlCKeysOptions): () => 
       });
     };
     stdin.on('selection-copy', onCopyKey);
+    stdin.on('paste-delivered', clearQuitHint);
+    stdin.on('clipboard-paste-committed', clearQuitHint);
     return () => {
       copyRevision.current++;
       stdin.off('selection-copy', onCopyKey);
+      stdin.off('paste-delivered', clearQuitHint);
+      stdin.off('clipboard-paste-committed', clearQuitHint);
     };
-  }, []);
+  }, [stdin]);
 
   useInput((input, key) => {
-    copyRevision.current++;
-    const keys = ctrlCKeys(input, key);
-    if (!keys.includes('press')) {
+    if (!key.ctrl || input !== 'c') {
       clearQuitHint();
       return;
     }
     if (getActiveFilteredStdin()?.isPasteActive()) return;
-    for (const pressed of keys) {
-      if (pressed === 'other') {
-        clearQuitHint();
-        continue;
-      }
-      const phase = stopStore.get().phase;
-      const stopping =
-        stoppedOrStopping() && phase !== 'parked' && phase !== 'ended' && phase !== 'failed';
-      // An Apply cannot be cut: the first press queues the quit behind it, and the byline says so.
-      if (quitUntil.current > Date.now() || stopping || activeApply() !== undefined) {
-        clearQuitHint();
-        deps.requestQuit(exitOnce);
-        return;
-      }
-      armQuit();
-      if (
-        route.screen === 'workflow' &&
-        route.execution.kind !== 'at-rest' &&
-        !stoppedOrStopping()
-      ) {
-        if (overlayStore.get().active === 'stop-sheet') overlayStore.close();
-        deps.requestStopNow();
-      }
+    // An Apply cannot be cut: the first press queues the quit behind it, and the byline says so.
+    if (
+      quitUntil.current > Date.now() ||
+      stopInProgress(stopStore.get()) ||
+      activeApply() !== undefined
+    ) {
+      clearQuitHint();
+      deps.requestQuit(exitOnce);
+      return;
+    }
+    if (
+      (route.screen === 'home' ||
+        (route.screen === 'workflow' && route.execution.kind === 'at-rest')) &&
+      !composerLiveStore.get().empty &&
+      composerDraftStore.clearOwnedDraft()
+    ) {
+      clearQuitHint();
+      return;
+    }
+    armQuit();
+    if (route.screen === 'workflow' && route.execution.kind !== 'at-rest' && !stoppedOrStopping()) {
+      if (overlayStore.get().active === 'stop-sheet') overlayStore.close();
+      deps.requestStopNow();
     }
   });
 

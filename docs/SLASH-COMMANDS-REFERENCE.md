@@ -101,7 +101,7 @@ Commands that open an overlay or change which screen is active. `category: 'navi
 - **Purpose**: Stop the run safely, save the session, then exit. The TUI tears down and any in-flight subprocesses are killed via the process registry.
 - **Screens**: all.
 - **Args**: none.
-- **Shortcut**: `Ctrl+Q`. `Ctrl+C` quits only on a second press: on a live run the first press is Stop now and arms a two-second quit confirmation, and on other screens the first press only arms it. See [Global keys](#global-any-screen).
+- **Shortcut**: `Ctrl+Q`. `Ctrl+C` can also quit after confirmation. A press while stopping or applying requests quit after the work finishes. See [Global keys](#global-any-screen).
 - **Example**: `/quit`
 - **Behavior**: Routes through `requestQuit`, which waits for the run to park or end before calling the `exit` callback, so the session is saved rather than truncated; the byline reads `Quitting · Stopping processes and saving session` while it waits. No confirmation prompt — use `/home` if you only want to leave the workflow screen, or `esc` for the stop sheet if you want to stop the run without exiting.
 - **See also**: `/home`, `/end`.
@@ -313,10 +313,12 @@ Most slash commands have no dedicated keybinding — open the command palette wi
 | `Ctrl+/` | Open help overlay (sent as control character `\x1f`) |
 | `Ctrl+,` | Open settings overlay |
 | `Ctrl+Q` | Stop the run safely, save the session, exit |
-| `Ctrl+C` | On a live run, the first press is Stop now and arms a two-second quit confirmation; on other screens it only arms the confirmation. A second press within two seconds, or while the stop still runs, quits after cleanup and saving. While this window's Apply writes, the first press quits once Apply finishes |
+| `Ctrl+C` | Stop live work, clear the focused draft on Home or in a run at rest, or confirm quit. During stopping or Apply, press once to quit when it finishes |
 | `Esc` | Open the stop menu (live workflow); on an open planner question, close the question panel first; a second Escape stops now; once the run is stopping or parked, the next Escape goes home; go home on a run at rest; while this window's Apply writes, go home once Apply finishes; otherwise close the topmost overlay |
 
-`Ctrl+C` is Stop now while a run can still be stopped: one press performs **Stop now** (`requestStopNow`), aborting the in-flight call along with any retry, consult or per-task review call, scheduling no new brief, and parking the run as `Stopped at T<id>`, followed by `· Partial changes kept` when the brief had already changed files. It is also how you quit, and that press is confirmed: the first press arms a two-second `Press ctrl+c again to quit` confirmation — on a live run, the press that stops it is the one that arms it. The next press within the window quits, and so does a press while the stop is still running. Quit waits for cleanup and saving before it exits (`requestQuit`). Any other interaction clears the confirmation.
+On Home or in a run at rest, the first `Ctrl+C` clears your draft when the composer has the keys. This includes text, attached images, and folded pastes. A first press on an empty composer shows `Press ctrl+c again to quit`. The first press also arms quit in Setup or while a panel has the keys. Press again within two seconds to quit after cleanup and saving. Typing or completing a paste cancels the confirmation.
+
+On a live run, the first press performs **Stop now** and shows the same quit confirmation. It aborts the active call, including a retry, consult, or per-task review. It starts no new brief and parks the run with any partial changes. A press during stopping requests quit after cleanup and saving. While this window applies changes, the first press requests quit after Apply finishes.
 
 `Esc` during a live workflow opens the **Stop options** menu immediately above the composer, with or without a draft. The transcript stays visible and updates. `↑↓` selects, `Enter` executes, a second `Esc` performs resumable **Stop now**, and `Tab` dismisses. Once the run is stopping or parked, the next `Esc` goes home after cleanup and saving, so a fast `esc esc esc` stops the run and leaves it. **End run** stays an explicit selection. The pause row appears while a brief is running and becomes **Keep running** when a pause is pending. The title line names only what stays: `Changes and draft stay.` while the run has changes and the composer holds a draft, `Changes stay.` with changes only, `Draft stays.` with a draft only, and nothing when the run keeps nothing; every row shows its consequence in full. Without a draft, the way home reads `return home; keep the run` and Resume reads `continue this run`. `Ctrl+C` remains immediate Stop now. Completion, editor and permission dialogs retain their own Escape handling, and so does a comment typed on the plan card: the first `Esc` clears it and returns the keys to the card rows. An open planner question panel takes the first `Esc` too: the panel closes, and the composer takes your reply as the answer to the round. The next `Esc` opens the menu. On an inactive run, Escape goes home, draft or no draft. While this window's Apply writes to your checkout, live or at rest, Escape opens no menu and stops nothing: it goes home once Apply finishes, and the byline reads `Returns home when Apply finishes`. `Ctrl+C` then queues the quit behind Apply in the same way.
 
@@ -424,8 +426,9 @@ The `SHORTCUTS` table of the keybinding registry is the single source of truth f
 
 | ID | Key | Description | Screens |
 |---|---|---|---|
-| `exit` | `ctrl+c` | Stop; press again to quit | workflow |
-| `exit` | `ctrl+c` | Press twice to quit | home, setup |
+| `exit` | `ctrl+c` | Stop live work. At rest, clear the draft before pressing twice to quit. | workflow |
+| `exit` | `ctrl+c` | Clear the draft. Press twice on an empty prompt to quit. | home |
+| `exit` | `ctrl+c` | Press twice to quit | setup |
 | `command-palette` | `ctrl+k` | Command palette | all |
 | `help` | `ctrl+/` | Help | all |
 | `quit` | `ctrl+q` | Quit | all |

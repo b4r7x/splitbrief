@@ -6,6 +6,10 @@ import { makeSession } from '#testing/helpers/factories/session.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { useAppKeys } from '../../app/keys.js';
 import { createDraftDocument } from '../../core/composer/document.js';
 import { readSessionDraft, writeSessionDraft } from '../../core/sessions/draft.js';
 import type { DraftDocument } from '../../core/schemas/draft-document.js';
@@ -15,7 +19,20 @@ import { handleSessionSelect, showRunAtRest } from '../../stores/navigation/sess
 import { configStore } from '../../stores/project/config.js';
 import { composerDraftStore } from '../../stores/ui/composer-draft.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
-import { draftRefusalStore, flushSessionDrafts } from '../../stores/ui/session-drafts.js';
+import {
+  draftRefusalStore,
+  flushSessionDrafts,
+  loadSessionDraft,
+} from '../../stores/ui/session-drafts.js';
+import { composerLiveStore } from '../../stores/ui/composer-live.js';
+import { stopStore } from '../../stores/workflow/stop.js';
+import { departureStore } from '../../stores/workflow/departure.js';
+import {
+  activeApply,
+  trackActiveApply,
+} from '../../engine/orchestrator/session-lifecycle/shutdown.js';
+import { createAbortHandlerScope } from '../../features/workflow/run-requests/registry.js';
+import type { RunStatus } from '../../core/sessions/run/status.js';
 import { sessionDir } from '../../core/paths.js';
 import { Composer } from './view.js';
 
@@ -27,6 +44,20 @@ vi.mock('../../lib/git/files.js', async (importOriginal) => ({
 }));
 
 const mounted = new Set<() => void>();
+const QUIT_HINT = 'Press ctrl+c again to quit';
+
+function DraftKeys({ currentScreen }: { currentScreen: 'home' | 'workflow' }) {
+  useAppKeys({ exit: () => {} });
+  return (
+    <Composer
+      currentScreen={currentScreen}
+      mode="normal"
+      hint=""
+      commands={[]}
+      onRuntimeCommand={() => {}}
+    />
+  );
+}
 
 function mountComposer(
   ...args: Parameters<typeof renderFeature>
@@ -74,13 +105,167 @@ describe('unsent session composer draft', () => {
     cleanupTempDir(projectDir);
   });
 
-  function open(sessionId: string) {
+  function open(sessionId: string, status?: RunStatus) {
     routerStore.navigate({
       to: 'workflow',
-      run: makeRunRecord({ ref: { projectDir, sessionId } }),
+      run: makeRunRecord({
+        ref: { projectDir, sessionId },
+        ...(status === undefined ? {} : { status }),
+      }),
       execution: { kind: 'at-rest' },
     });
   }
+
+  it.each([
+    {
+      state: 'a paused run with text',
+      status: {
+        kind: 'open',
+        stop: { kind: 'stopped', on: { kind: 'paused', at: 'mid-step' } },
+        resumeAt: { kind: 'planner', call: 'plan' },
+      },
+      input: 'unsent words',
+      visible: 'unsent words',
+    },
+    {
+      state: 'a halted run with an image',
+      status: {
+        kind: 'open',
+        stop: { kind: 'waiting-for-you', on: { kind: 'halt', issue: makeRecoveryIssue() } },
+        resumeAt: { kind: 'planner', call: 'plan' },
+      },
+      input: null,
+      visible: '[image #1]',
+    },
+    {
+      state: 'a closed run with a folded paste',
+      status: { kind: 'closed', as: 'ended' },
+      input: 'first line\nsecond line\nthird line\nfourth line',
+      visible: '[Pasted #1 +4 lines]',
+    },
+  ] satisfies { state: string; status: RunStatus; input: string | null; visible: string }[])(
+    'Ctrl+C clears and persists an empty draft on $state',
+    async ({ status, input, visible }) => {
+      const ref = { projectDir, sessionId: 'one' };
+      const otherRef = { projectDir, sessionId: 'two' };
+      const other = createDraftDocument('another session draft');
+      writeSessionDraft(otherRef, other);
+      open(ref.sessionId, status);
+      const ui = mountComposer(<DraftKeys currentScreen="workflow" />);
+      await flushEffects();
+      if (input !== null) ui.stdin.write(input);
+      else
+        composerDraftStore.requestDocument({
+          ...document,
+          parts: document.parts.filter((part) => part.kind === 'image'),
+        });
+      await flushEffects();
+      expect(ui.lastFrame()).toContain(visible);
+      flushSessionDrafts();
+      expect(readSessionDraft(ref)).toEqual(composerLiveStore.get().document);
+
+      ui.stdin.write('\x03');
+      await flushEffects();
+      expect(composerLiveStore.get().empty).toBe(true);
+      expect(ui.lastFrame()).not.toContain(visible);
+      expect(feedbackStore.get().message).not.toBe(QUIT_HINT);
+      expect(readSessionDraft(ref)).toBeNull();
+
+      routerStore.navigate({ to: 'home' });
+      ui.unmount();
+      open(ref.sessionId, status);
+      const reopened = mountComposer(<DraftKeys currentScreen="workflow" />);
+      await flushEffects();
+      expect(composerLiveStore.get().empty).toBe(true);
+      expect(reopened.lastFrame()).not.toContain(visible);
+      expect(readSessionDraft(otherRef)).toEqual(other);
+    },
+  );
+
+  it.each(['an in-flight stop', 'an active Apply'])(
+    'Ctrl+C queues quit and keeps the draft on %s',
+    async (state) => {
+      open('one');
+      const original = createDraftDocument('keep these words');
+      writeSessionDraft({ projectDir, sessionId: 'one' }, original);
+      const apply = Promise.withResolvers<void>();
+      const tracked = state === 'an active Apply' ? trackActiveApply(apply.promise) : null;
+      if (tracked === null) {
+        stopStore.request('stop-now');
+        stopStore.markSettling();
+      }
+      const ui = mountComposer(<DraftKeys currentScreen="workflow" />);
+      try {
+        await flushEffects();
+        expect(composerLiveStore.get().document).toEqual(original);
+        ui.stdin.write('\x03');
+        await flushEffects();
+        expect(departureStore.get()?.kind).toBe('quit');
+        expect(composerLiveStore.get().document).toEqual(original);
+        expect(feedbackStore.get().message).not.toBe(QUIT_HINT);
+      } finally {
+        if (tracked !== null) {
+          apply.resolve();
+          await activeApply();
+        } else stopStore.fail('test cleanup');
+      }
+    },
+  );
+
+  it('Ctrl+C stops now and keeps the draft on a live run', async () => {
+    const ref = { projectDir, sessionId: 'one' };
+    const original = createDraftDocument('words typed during work');
+    writeSessionDraft(ref, original);
+    const abort = vi.fn();
+    const registerAbort = createAbortHandlerScope();
+    registerAbort(abort);
+    routerStore.navigate({
+      to: 'workflow',
+      run: makeRunRecord({ ref, status: { kind: 'running' } }),
+      execution: {
+        kind: 'local',
+        prepared: makePreparedExecution({ ...ref, feature: 'live run', config: makeConfig() }),
+      },
+    });
+    const ui = mountComposer(<DraftKeys currentScreen="workflow" />);
+    try {
+      await flushEffects();
+      expect(composerLiveStore.get().document).toEqual(original);
+      ui.stdin.write('\x03');
+      await flushEffects();
+      expect(abort).toHaveBeenCalledTimes(1);
+      expect(stopStore.get()).toMatchObject({ intent: 'stop-now', phase: 'requested' });
+      expect(composerLiveStore.get().document).toEqual(original);
+      expect(readSessionDraft(ref)).toEqual(original);
+    } finally {
+      registerAbort(null);
+    }
+  });
+
+  it('Ctrl+C leaves the owner file alone on an observer route', async () => {
+    const ref = { projectDir, sessionId: 'one' };
+    const original = createDraftDocument('owner words');
+    writeSessionDraft(ref, original);
+    routerStore.navigate({
+      to: 'workflow',
+      run: makeRunRecord({
+        ref,
+        status: { kind: 'running' },
+        owner: { kind: 'live', pid: process.pid + 1 },
+      }),
+      execution: { kind: 'at-rest', observing: true },
+    });
+    const ui = mountComposer(<DraftKeys currentScreen="workflow" />);
+    await flushEffects();
+    ui.stdin.write('viewer words');
+    await flushEffects();
+    expect(ui.lastFrame()).toContain('viewer words');
+    ui.stdin.write('\x03');
+    await flushEffects();
+    expect(feedbackStore.get().message).toBe(QUIT_HINT);
+    expect(ui.lastFrame()).toContain('viewer words');
+    expect(readSessionDraft(ref)).toEqual(original);
+  });
 
   it('keeps the owner draft untouched when an observer sees another terminal take over', async () => {
     const ref = { projectDir, sessionId: 'one' };
@@ -504,6 +689,28 @@ describe('an emptied composer over an old draft that cannot be removed', () => {
     return ui;
   }
 
+  it('Ctrl+C clears only the current process draft on a run whose file cannot be removed', async () => {
+    const ref = { projectDir, sessionId: 'one' };
+    open(ref.sessionId);
+    const ui = mountComposer(<DraftKeys currentScreen="workflow" />);
+    await flushEffects();
+    expect(ui.lastFrame()).toContain('my unsent draft');
+    ui.stdin.write('\x03');
+    await flushEffects();
+    expect(ui.lastFrame()).not.toContain('my unsent draft');
+    expect(feedbackStore.get().message).toBeNull();
+    expect(loadSessionDraft(ref)).toEqual(createDraftDocument(''));
+    expect(readSessionDraft(ref)).toEqual(createDraftDocument('my unsent draft'));
+
+    routerStore.navigate({ to: 'home' });
+    ui.unmount();
+    expect(feedbackStore.get()).toEqual({ message: NOTE, severity: 'error' });
+    open(ref.sessionId);
+    const reopened = mountComposer(<DraftKeys currentScreen="workflow" />);
+    await flushEffects();
+    expect(reopened.lastFrame()).not.toContain('my unsent draft');
+  });
+
   it('names the file on home after /home and opens the run empty again', async () => {
     const ui = await emptyTheComposer();
     routerStore.navigate({ to: 'home' });
@@ -606,6 +813,39 @@ describe('unsent home composer draft', () => {
     await flushEffects();
     return back;
   }
+
+  it('Ctrl+C clears and stays empty on Home after navigation', async () => {
+    const ui = mountComposer(<DraftKeys currentScreen="home" />);
+    await flushEffects();
+    ui.stdin.write('Home draft to clear');
+    await flushEffects();
+    expect(ui.lastFrame()).toContain('Home draft to clear');
+    ui.stdin.write('\x03');
+    await flushEffects();
+    expect(ui.lastFrame()).not.toContain('Home draft to clear');
+    expect(feedbackStore.get().message).not.toBe(QUIT_HINT);
+
+    const back = await leaveForRunAndReturn(ui);
+    expect(composerLiveStore.get().empty).toBe(true);
+    expect(back.lastFrame()).not.toContain('Home draft to clear');
+  });
+
+  it('Ctrl+C discards the whole draft on Home with a prefilled command', async () => {
+    const ui = mountComposer(<DraftKeys currentScreen="home" />);
+    await flushEffects();
+    ui.stdin.write('Home draft behind the command');
+    await flushEffects();
+    composerDraftStore.requestCommand('/crew ');
+    await flushEffects();
+    expect(ui.lastFrame()).toContain('/crew');
+
+    ui.stdin.write('\x03');
+    await flushEffects();
+    expect(composerLiveStore.get().empty).toBe(true);
+    expect(feedbackStore.get().message).not.toBe(QUIT_HINT);
+    const back = await leaveForRunAndReturn(ui);
+    expect(back.lastFrame()).not.toContain('Home draft behind the command');
+  });
 
   it('comes back when home mounts again after a run was opened, for its own project only', async () => {
     const ui = mountHome();

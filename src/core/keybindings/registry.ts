@@ -15,14 +15,20 @@ const SHORTCUTS: ShortcutInfo[] = [
   {
     id: 'exit',
     key: 'ctrl+c',
-    description: 'Stop; press again to quit',
+    description: 'Stop live work. At rest, clear the draft before pressing twice to quit.',
     screens: ['workflow'],
   },
   {
     id: 'exit',
     key: 'ctrl+c',
+    description: 'Clear the draft. Press twice on an empty prompt to quit.',
+    screens: ['home'],
+  },
+  {
+    id: 'exit',
+    key: 'ctrl+c',
     description: 'Press twice to quit',
-    screens: ['home', 'setup'],
+    screens: ['setup'],
   },
   { id: 'command-palette', key: 'ctrl+k', description: 'Command palette', screens: ALL_SCREENS },
   { id: 'help', key: 'ctrl+/', description: 'Help', screens: ALL_SCREENS },

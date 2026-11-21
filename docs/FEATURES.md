@@ -316,7 +316,7 @@ The second row appears only while a brief is running, and reads `Keep running` o
 
 - `esc` — open the menu, including with a draft. `esc esc` stops resumably; another Esc returns home after cleanup and saving. Once parked, one Esc returns home. On an open planner question, the first `esc` closes the question panel and the next one opens the menu; an `esc` pressed as the panel opens opens the menu and leaves the panel open.
 - While this window's Apply writes to your checkout, `esc` opens no menu: it waits for Apply, then returns home ([While Apply writes](./APPROVAL-AND-RECOVERY.md#while-apply-writes)).
-- `ctrl+c` — stop active work; another press quits after cleanup and saving. At rest/home, press twice within two seconds to quit.
+- `ctrl+c` — stop active work. Another press quits after cleanup and saving. On Home or in a run at rest, the first press clears your draft if the composer has the keys. This includes images and folded pastes. With the prompt empty, press twice within two seconds to quit.
 - `ctrl+q` or `/quit` — stop safely, save the session, then exit.
 - `/resume` — continue a parked run; the stopped menu also offers Resume, End run and Back to sessions. `/stop` reopens the menu. An open run at rest accepts Enter to continue; typed instructions become its steer.
 - `/end` closes the run through [the shared close path](./WORKFLOW.md#apply). End run on a ready workspace run means Discard.
@@ -789,7 +789,7 @@ For backends without native session resume, the planner context is rebuilt from 
 
 In fullscreen, drag with the mouse or touchpad to select visible text in the composer, transcript or workflow panels. Releasing the drag copies that text to the clipboard. Wheel scrolling and ordinary clicks remain available. Selection does not edit the draft.
 
-`Ctrl+C` copies an active selection, clears its highlight, and reports the copy result. The next press stops active work or arms quit at rest/home; another press quits. Without a selection, the normal stop/quit sequence applies. On macOS, `Cmd+C` is usually handled by the terminal itself. The text is already copied on release, so the usual drag, `Cmd+C`, `Cmd+V` sequence works without a custom terminal keymap. Terminals that forward `Cmd+C` using the extended keyboard protocol can also request a copy directly.
+`Ctrl+C` copies an active selection, clears its highlight, and reports the copy result. The next press stops active work, clears your focused draft on Home or in a run at rest, or arms the quit confirmation. On macOS, `Cmd+C` is usually handled by the terminal itself. The text is already copied on release, so the usual drag, `Cmd+C`, `Cmd+V` sequence works without a custom terminal keymap. Terminals that forward `Cmd+C` using the extended keyboard protocol can also request a copy directly.
 
 Incoming output cannot replace the text being selected: the display holds still during the drag while the workflow continues, then catches up on release. The highlight survives updates to other text and clears if the selected content changes. Typing, paste, `Esc`, scrolling or resizing clears it. `--no-mouse` leaves selection to the terminal instead.
 

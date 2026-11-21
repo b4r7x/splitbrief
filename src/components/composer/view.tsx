@@ -41,9 +41,10 @@ import { useSend } from './use-send.js';
 import { COMMANDS_ONLY_NOTICE, gateComposerKey } from './key-gate.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
 import { composerLiveStore } from '../../stores/ui/composer-live.js';
+import { composerDraftStore } from '../../stores/ui/composer-draft.js';
 import { stopStore } from '../../stores/workflow/stop.js';
 import { readClipboardImage as readSystemClipboardImage } from '../../core/attachments/clipboard-image.js';
-import { routerStore } from '../../stores/navigation/router.js';
+import { routerStore, type RouteData } from '../../stores/navigation/router.js';
 import type { SessionRef } from '../../core/types/session-ref.js';
 import { isRunHeldElsewhere } from '../../core/sessions/run/record.js';
 import type { listProjectFiles } from '../../lib/fs/listing.js';
@@ -90,17 +91,19 @@ interface ComposerProps {
   listProjectFiles?: typeof listProjectFiles | undefined;
 }
 
+function sessionDraftOwner(route: RouteData): SessionRef | null {
+  if (route.screen !== 'workflow') return null;
+  if (route.execution.observing === true) return null;
+  if (route.execution.kind === 'at-rest' && isRunHeldElsewhere(route.run)) return null;
+  return route.run.ref;
+}
+
 export function Composer(props: ComposerProps) {
   // The session draft belongs to the workflow's own composer. The review composer is a
   // per-owner comment box: it neither restores the draft nor overwrites it with comment text,
   // and the key keeps the two mounts apart so switching modes never carries text across.
   const ownsSessionDraft = props.currentScreen === 'workflow' && props.mode !== 'review';
-  const ref = routerStore.use((route) => {
-    if (!ownsSessionDraft || route.screen !== 'workflow') return null;
-    if (route.execution.observing === true) return null;
-    if (route.execution.kind === 'at-rest' && isRunHeldElsewhere(route.run)) return null;
-    return route.run.ref;
-  });
+  const ref = routerStore.use((route) => (ownsSessionDraft ? sessionDraftOwner(route) : null));
   return (
     <ComposerInput
       key={
@@ -155,9 +158,13 @@ function ComposerInput({
   const [visibleRows, setVisibleRows] = useState(1);
 
   const restoredDraft = useRestoredDraft({ sessionRef, currentScreen, projectDir });
+  const savedDocument = useRef(restoredDraft.document);
   const draft = usePasteDrafts({
     initialDocument: () => restoredDraft.document,
-    onDocumentChange: restoredDraft.save,
+    onDocumentChange: (document) => {
+      savedDocument.current = document;
+      restoredDraft.save(document);
+    },
     onDraftBack: () => holdMenus(),
   });
   const document = draft.document;
@@ -372,6 +379,31 @@ function ComposerInput({
   useLayoutEffect(() => {
     composerLiveStore.setDraft(document);
   }, [document]);
+
+  useLayoutEffect(() => {
+    if (disabled || (currentScreen !== 'home' && sessionRef === null)) return;
+    return composerDraftStore.bindOwnedClear(() => {
+      const route = routerStore.get();
+      if (route.screen !== currentScreen) return false;
+      if (route.screen === 'home') {
+        if (configStore.get().projectDir !== projectDir) return false;
+      } else {
+        const owner = sessionDraftOwner(route);
+        if (
+          owner === null ||
+          sessionRef === null ||
+          owner.sessionId !== sessionRef.sessionId ||
+          owner.projectDir !== sessionRef.projectDir
+        )
+          return false;
+      }
+      imagePaste.cancel();
+      clearDraft();
+      // Clearing a prefilled command brings back the held draft. Discard that draft too.
+      if (draftLength(savedDocument.current) > 0) clearDraft();
+      return true;
+    });
+  });
 
   useEffect(() => {
     completionStore.setOpen(completionOpen);

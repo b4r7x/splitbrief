@@ -111,6 +111,8 @@ function applyStop(stop: FixtureStopState): void {
 // Stamping on every run start is what survives that replay.
 const PLAN_CARD_COMMENT_DRAFT = 'Split the CLI change into a separate task.';
 const PLAN_CARD_OVER_DRAFT = 'also print the greeting in uppercase';
+const AT_REST_DRAFT = 'Keep the scanner notes in this run.';
+const QUIT_HINT = 'Press ctrl+c again to quit';
 const TYPED_WORDS = 'keep the old lockfile';
 const REFUSED_WORDS = 'also fix the typo';
 const STEER_REFUSED_LINE = '/steer use the old name';
@@ -127,6 +129,24 @@ const QUESTION_ANSWER_LINES = ['Review the current diff', 'Keep the public API.'
 
 function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureFactory {
   const base = createWorkflowFixtureFactory(projection);
+  if (projection.scenarioId === 'workflow-at-rest-paused') {
+    return () => {
+      const fixture = base();
+      let checkpoint: string;
+      return {
+        ...fixture,
+        setup: async (context) => {
+          await fixture.setup(context);
+          checkpoint = context.checkpoint.id;
+          if (checkpoint !== 'at-rest-paused') composerDraftStore.request(AT_REST_DRAFT);
+        },
+        afterMount: async (write) => {
+          if (checkpoint !== 'at-rest-paused') await write.press('\x03');
+          if (checkpoint === 'at-rest-quit-armed') await write.press('\x03');
+        },
+      };
+    };
+  }
   if (projection.scenarioId === 'workflow-start-readiness-details') {
     return () => ({ ...base(), afterMount: (write) => write.press('\x01') });
   }
@@ -1871,6 +1891,14 @@ const checkpointPredicates = [
   // closed block states in full and the open byline carries. Nothing else is width-stable — the
   // byline sheds its reason and then its alternative as the terminal narrows.
   [checkpointId('at-rest-paused'), includesAll()],
+  [
+    checkpointId('at-rest-draft-cleared'),
+    (context) => includesAll()(context) && excludesAll(AT_REST_DRAFT, QUIT_HINT)(context),
+  ],
+  [
+    checkpointId('at-rest-quit-armed'),
+    (context) => includesAll()(context) && excludesAll(AT_REST_DRAFT)(context),
+  ],
   [checkpointId('at-rest-queued'), includesAll('Stopped at T003', '1 queued')],
   [checkpointId('at-rest-halted'), includesAll()],
   [checkpointId('at-rest-seat-wait'), includesAll()],

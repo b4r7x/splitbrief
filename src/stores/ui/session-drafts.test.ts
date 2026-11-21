@@ -202,6 +202,23 @@ describe('an emptied draft whose old file cannot be removed', () => {
     expect(loadSessionDraft(ref())).toEqual(createDraftDocument(''));
   });
 
+  it('Ctrl+C empty save keeps the file and names it once on a removal failure', () => {
+    const other = { projectDir, sessionId: 'two' };
+    const otherDraft = createDraftDocument('another draft');
+    writeSessionDraft(other, otherDraft);
+    saveSessionDraft(ref(), createDraftDocument(''));
+    expect(loadSessionDraft(ref())).toEqual(createDraftDocument(''));
+    expect(readSessionDraft(ref())).toEqual(createDraftDocument('my unsent draft'));
+    expect(loadSessionDraft(other)).toEqual(otherDraft);
+
+    routerStore.navigate({ to: 'home' });
+    nameDraftsNotRemoved('screen');
+    expect(feedbackStore.get()).toEqual({ message: NOTE, severity: 'error' });
+    feedbackStore.reset();
+    nameDraftsNotRemoved('screen');
+    expect(feedbackStore.get().message).toBeNull();
+  });
+
   it('says nothing on the typing save', () => {
     saveSessionDraft(ref(), createDraftDocument(''));
     vi.advanceTimersByTime(300);

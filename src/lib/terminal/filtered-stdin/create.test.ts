@@ -811,11 +811,23 @@ describe('createFilteredStdin: one key per Enter of a typed read after the termi
     expect(readKeys([REPLY_YES, '\x1b\r'])).toEqual(['\x1b\r']);
   });
 
-  it.each([
-    ['a line feed', 'abc\ndef'],
-    ['two Ctrl+C bytes after text', 'fix\x03\x03'],
-  ])('keeps %s in one read', (_label, chunk) => {
-    expect(readKeys([REPLY_YES, chunk])).toEqual([chunk]);
+  it('keeps a line feed in one read', () => {
+    expect(readKeys([REPLY_YES, 'abc\ndef'])).toEqual(['abc\ndef']);
+  });
+
+  it('delivers raw Ctrl+C separately from adjacent text and keys', () => {
+    expect(readKeys(['fix\x03\x03after\x03\x1b[99;5u'])).toEqual([
+      'fix',
+      '\x03',
+      '\x03',
+      'after',
+      '\x03',
+      '\x1b[99;5u',
+    ]);
+  });
+
+  it('delivers raw Ctrl+C after a held Escape', () => {
+    expect(readKeys(['\x1b', '\x03'])).toEqual(['\x1b', '\x03']);
   });
 
   it('gives a bracketed paste of three lines on the options of an inline mount as one paste and no key', () => {

@@ -1343,14 +1343,21 @@ function createDraftPasteFoldFixture(): FixtureLifecycle {
 
 function createLongDraftFixture(): FixtureLifecycle {
   const home = createHomeFixture();
+  let checkpoint: string;
   return {
     setup: async (context) => {
       await home.setup(context);
+      checkpoint = context.checkpoint.id;
       composerDraftStore.request(
-        context.checkpoint.id === 'home-draft-multiline'
+        checkpoint === 'home-draft-multiline'
           ? 'Update the scanner view.\nKeep the label printer.'
           : LONG_COMPOSER_DRAFT,
       );
+    },
+    afterMount: async (write) => {
+      if (checkpoint === 'home-draft-cleared' || checkpoint === 'home-quit-armed')
+        await write.press('\x03');
+      if (checkpoint === 'home-quit-armed') await write.press('\x03');
     },
     teardown: home.teardown,
   };

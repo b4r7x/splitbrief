@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Box, Text } from 'ink';
+import type { ReactElement } from 'react';
+import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { useAppKeys } from './keys.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { resetAllStores, setRunHalt } from '#testing/helpers/stores.js';
@@ -20,6 +22,10 @@ import { runViewStore } from '../stores/workflow/run-view.js';
 import { stopStore } from '../stores/workflow/stop.js';
 import { composerLiveStore } from '../stores/ui/composer-live.js';
 import { createDraftDocument } from '../core/composer/document.js';
+import type {
+  ClipboardImageResult,
+  readClipboardImage as readSystemClipboardImage,
+} from '../core/attachments/clipboard-image.js';
 import { overlayStore } from '../stores/ui/overlay.js';
 import { feedbackStore } from '../stores/ui/feedback.js';
 import { completionStore } from '../stores/ui/completion.js';
@@ -127,6 +133,43 @@ function Harness({ exit }: { exit: () => void }) {
   );
 }
 
+function DraftKeys({
+  exit,
+  screen = 'home',
+  commandsOnly,
+  readClipboardImage,
+}: {
+  exit: () => void;
+  screen?: 'home' | 'workflow';
+  commandsOnly?: boolean;
+  readClipboardImage?: typeof readSystemClipboardImage;
+}) {
+  useAppKeys({
+    exit,
+    deps: {
+      requestQuit: (finish) => finish(),
+      requestStopNow: vi.fn(),
+      refreshSkills: async () => {},
+    },
+  });
+  return (
+    <Composer
+      currentScreen={screen}
+      commandsOnly={commandsOnly}
+      readClipboardImage={readClipboardImage}
+      mode="normal"
+      hint=""
+      commands={[]}
+      onRuntimeCommand={() => {}}
+      listProjectFiles={listDraftProjectFiles}
+    />
+  );
+}
+
+async function listDraftProjectFiles() {
+  return [];
+}
+
 function SessionPreparationKeysHarness({ exit }: { exit: () => void }) {
   useAppKeys({ exit });
   return <SessionPreparation />;
@@ -173,6 +216,142 @@ const STOP_LADDER_TEARDOWN = () => {
 describe('useAppKeys: Ctrl+C', () => {
   beforeEach(STOP_LADDER_SETUP);
   afterEach(STOP_LADDER_TEARDOWN);
+
+  const quitHint = 'Press ctrl+c again to quit';
+
+  function mountKeys(element: ReactElement) {
+    const ui = renderThroughFilteredStdin(element);
+    onTestFinished(ui.unmount);
+    return {
+      ...ui,
+      write: async (keys: string) => {
+        await ui.settled();
+        ui.pressBytes(keys);
+        await ui.settled();
+      },
+    };
+  }
+
+  function openDraft(screen: 'home' | 'workflow') {
+    if (screen === 'home') routerStore.navigate({ to: 'home' });
+    else
+      routerStore.navigate({
+        to: 'workflow',
+        run: makeRunRecord(),
+        execution: { kind: 'at-rest' },
+      });
+  }
+
+  async function homeWithDraft() {
+    routerStore.navigate({ to: 'home' });
+    const exit = vi.fn();
+    const ui = renderFeature(<DraftKeys exit={exit} />);
+    onTestFinished(ui.unmount);
+    await writeKey(ui, 'unsent text');
+    await flushEffects();
+    expect(composerLiveStore.get().text).toBe('unsent text');
+    return { ui, exit };
+  }
+
+  it('Ctrl+C clears, arms, then quits on a Home draft', async () => {
+    const { ui, exit } = await homeWithDraft();
+    await writeCtrlC(ui);
+    await flushEffects();
+    expect(composerLiveStore.get().empty).toBe(true);
+    expect(feedbackStore.get().message).toBeNull();
+    await writeCtrlC(ui);
+    expect(feedbackStore.get().message).toBe(quitHint);
+    expect(exit).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1900);
+    await writeCtrlC(ui);
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Ctrl+C clears and arms on two coalesced presses over a Home draft', async () => {
+    openDraft('home');
+    const exit = vi.fn();
+    const ui = mountKeys(<DraftKeys exit={exit} />);
+    await ui.write('unsent text');
+    await ui.write('\x03\x03');
+    await flushEffects();
+    expect(composerLiveStore.get().empty).toBe(true);
+    expect(feedbackStore.get().message).toBe(quitHint);
+    expect(exit).not.toHaveBeenCalled();
+    await ui.write('\x03');
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Ctrl+C clears, arms, then quits on three coalesced presses over a Home draft', async () => {
+    openDraft('home');
+    const exit = vi.fn();
+    const ui = mountKeys(<DraftKeys exit={exit} />);
+    await ui.write('unsent text');
+    let emptyAtExit: boolean | undefined;
+    exit.mockImplementation(() => {
+      emptyAtExit = composerLiveStore.get().empty;
+    });
+    await ui.write('\x03\x03\x03');
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(emptyAtExit).toBe(true);
+  });
+
+  it.each(['intervening input', 'timeout'])(
+    'Ctrl+C re-arms on a cleared draft after %s',
+    async (cancel) => {
+      openDraft('home');
+      const exit = vi.fn();
+      const ui = mountKeys(<DraftKeys exit={exit} />);
+      await ui.write('unsent text');
+      await ui.write('\x03\x03');
+      expect(exit).not.toHaveBeenCalled();
+      expect(feedbackStore.get().message).toBe(quitHint);
+      if (cancel === 'timeout') vi.advanceTimersByTime(2001);
+      else await ui.write('\x1b[D');
+      expect(feedbackStore.get().message).toBeNull();
+      await ui.write('\x03');
+      expect(feedbackStore.get().message).toBe(quitHint);
+      expect(exit).not.toHaveBeenCalled();
+      await ui.write('\x03');
+      expect(exit).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('Ctrl+C arms then quits on the Setup prompt', async () => {
+    routerStore.navigate({ to: 'home' });
+    routerStore.navigate({ to: 'setup' });
+    const exit = vi.fn();
+    const ui = renderFeature(<Harness exit={exit} />);
+    onTestFinished(ui.unmount);
+    await writeCtrlC(ui);
+    expect(feedbackStore.get().message).toBe(quitHint);
+    expect(exit).not.toHaveBeenCalled();
+    await writeCtrlC(ui);
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Ctrl+C inside an incomplete bracketed paste leaves the Home draft alone', async () => {
+    openDraft('home');
+    const exit = vi.fn();
+    const ui = mountKeys(<DraftKeys exit={exit} />);
+    await ui.write('unsent text');
+    await ui.write('\x1b[200~\x03\x03');
+    expect(ui.filtered.isPasteActive()).toBe(true);
+    expect(exit).not.toHaveBeenCalled();
+    expect(feedbackStore.get().message).toBeNull();
+    expect(composerLiveStore.get().text).toBe('unsent text');
+  });
+
+  it('Ctrl+C shows the copy receipt and keeps the draft on a terminal selection', async () => {
+    openDraft('home');
+    const exit = vi.fn();
+    const ui = mountKeys(<DraftKeys exit={exit} />);
+    await ui.write('unsent text');
+    ui.filtered.stdin.emit('selection-copy', Promise.resolve('native'));
+    await ui.settled();
+    expect(feedbackStore.get().message).toBe('Copied (native)');
+    expect(composerLiveStore.get().text).toBe('unsent text');
+    expect(exit).not.toHaveBeenCalled();
+  });
 
   it('ctrl+c performs stop now without arming', async () => {
     const abort = vi.fn();
@@ -313,8 +492,6 @@ describe('useAppKeys: Ctrl+C', () => {
     },
   );
 
-  // A terminal read late hands both presses to Ink in one chunk, which arrives as `\x03\x03` with
-  // no ctrl flag. A run stopped at a gate sat parked behind its session options exactly like this.
   it.each([
     'home',
     'at rest',
@@ -334,9 +511,9 @@ describe('useAppKeys: Ctrl+C', () => {
     }
     if (state === 'parked with the session options') overlayStore.open('stop-sheet');
     const exit = vi.fn();
-    const ui = renderFeature(<Harness exit={exit} />);
+    const ui = mountKeys(<Harness exit={exit} />);
     await tick();
-    await writeKey(ui, '\x03\x03');
+    await ui.write('\x03\x03');
     await tick();
     expect(exit).toHaveBeenCalledTimes(1);
     ui.unmount();
@@ -346,9 +523,9 @@ describe('useAppKeys: Ctrl+C', () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
     const exit = vi.fn();
-    const ui = renderFeature(<Harness exit={exit} />);
+    const ui = mountKeys(<Harness exit={exit} />);
     await tick();
-    await writeKey(ui, '\x03\x03');
+    await ui.write('\x03\x03');
     await tick();
     expect(abort).toHaveBeenCalledTimes(1);
     expect(stopStore.get().intent).toBe('stop-now');
@@ -362,43 +539,184 @@ describe('useAppKeys: Ctrl+C', () => {
   it('reads two Kitty-encoded Ctrl+C presses in one chunk as two presses', async () => {
     routerStore.navigate({ to: 'home' });
     const exit = vi.fn();
-    const ui = renderFeature(<Harness exit={exit} />);
+    const ui = mountKeys(<Harness exit={exit} />);
     await tick();
-    await writeKey(ui, '\x1b[99;5u\x1b[99;5u');
+    await ui.write('\x1b[99;5u\x1b[99;5u');
     await tick();
     expect(exit).toHaveBeenCalledTimes(1);
     ui.unmount();
   });
 
-  // Text typed in the same late read shares the chunk with the presses. Each `\x03` in it is still
-  // a press, and the text between presses clears the quit confirmation, as typing does.
-  it.each(['home', 'at rest'] as const)(
-    'quits on two Ctrl+C presses read in one chunk after typed text when %s',
-    async (state) => {
-      if (state === 'home') routerStore.navigate({ to: 'home' });
-      else
-        routerStore.navigate({
-          to: 'workflow',
-          run: makeRunRecord(),
-          execution: { kind: 'at-rest' },
-        });
+  describe.each(['home', 'workflow'] as const)('Ctrl+C draft input on %s', (screen) => {
+    it.each([
+      {
+        name: 'text before two coalesced presses',
+        keys: ['fix\x03\x03'],
+        draft: '',
+        hint: quitHint,
+      },
+      {
+        name: 'text before two separate presses',
+        keys: ['fix', '\x03', '\x03'],
+        draft: '',
+        hint: quitHint,
+      },
+      {
+        name: 'text between presses over an empty draft',
+        keys: ['\x03fix\x03'],
+        draft: '',
+        hint: null,
+      },
+      {
+        name: 'text after presses over a draft',
+        keys: ['\x03\x03fix'],
+        initial: 'old text',
+        draft: 'fix',
+        hint: null,
+      },
+      {
+        name: 'text between presses over a draft',
+        keys: ['\x03fix\x03'],
+        initial: 'old text',
+        draft: '',
+        hint: null,
+      },
+      {
+        name: 'text before two encoded presses',
+        keys: ['fix\x1b[99;5u\x1b[99;5u'],
+        draft: '',
+        hint: quitHint,
+      },
+    ])('processes $name in order', async ({ keys, initial, draft, hint }) => {
+      openDraft(screen);
       const exit = vi.fn();
-      const ui = renderFeature(<Harness exit={exit} />);
-      await tick();
-      await writeKey(ui, 'fix\x03\x03');
-      await tick();
-      expect(exit).toHaveBeenCalledTimes(1);
-      ui.unmount();
-    },
-  );
+      const ui = mountKeys(<DraftKeys exit={exit} screen={screen} />);
+      if (initial) await ui.write(initial);
+      for (const read of keys) await ui.write(read);
+      expect(exit).not.toHaveBeenCalled();
+      expect(composerLiveStore.get().text).toBe(draft);
+      expect(feedbackStore.get().message).toBe(hint);
+    });
+
+    it.each([
+      { text: '/help', expectedExits: 0 },
+      { text: 'prose', expectedExits: 1 },
+    ])(
+      'counts only accepted commands-only input before Ctrl+C ($text)',
+      async ({ text, expectedExits }) => {
+        openDraft(screen);
+        const exit = vi.fn();
+        const ui = mountKeys(<DraftKeys exit={exit} screen={screen} commandsOnly />);
+        await ui.write(text + '\x03\x03');
+        expect(exit).toHaveBeenCalledTimes(expectedExits);
+        expect(composerLiveStore.get().empty).toBe(true);
+        expect(feedbackStore.get().message).toBe(expectedExits === 0 ? quitHint : null);
+      },
+    );
+
+    it.each([
+      { kind: 'plain text', text: 'new clipboard text', visible: 'new clipboard text' },
+      { kind: 'folded text', text: 'one\ntwo\nthree\nfour', visible: '[Pasted #1 +4 lines]' },
+      { kind: 'file drop', text: '', visible: '[image #1]' },
+      { kind: 'clipboard image', text: 'clipboard image placeholder', visible: '[image #1]' },
+    ])('cancels armed quit on completed $kind paste', async ({ kind, text, visible }) => {
+      const projectDir = createTempDir('ctrl-c-paste');
+      onTestFinished(() => cleanupTempDir(projectDir));
+      const image = join(projectDir, 'shot.png');
+      const usesImage = kind === 'file drop' || kind === 'clipboard image';
+      if (usesImage) {
+        writeFileSync(image, 'image');
+        configStore.__testReset({
+          projectDir,
+          config: makeConfig({ planner: { kind: 'cli', tool: 'claude-code' } }),
+        });
+      }
+      const clipboard = Promise.withResolvers<ClipboardImageResult>();
+      openDraft(screen);
+      const exit = vi.fn();
+      const ui = mountKeys(
+        <DraftKeys exit={exit} screen={screen} readClipboardImage={() => clipboard.promise} />,
+      );
+      await ui.write('\x03');
+      expect(feedbackStore.get().message).toBe(quitHint);
+      vi.advanceTimersByTime(1900);
+      await ui.write(`\x1b[200~${kind === 'file drop' ? image : text}\x1b[201~`);
+      if (kind === 'clipboard image') {
+        clipboard.resolve({ ok: true, path: image });
+        await ui.settled();
+      }
+      expect(ui.lastFrame()).toContain(visible);
+      await ui.write('\x03');
+      expect(exit).not.toHaveBeenCalled();
+      expect(composerLiveStore.get().empty).toBe(true);
+      expect(feedbackStore.get().message).not.toBe(quitHint);
+    });
+
+    it.each([
+      { kind: 'bracketed text', keys: '\x1b[200~new words\x1b[201~', visible: 'new words' },
+      { kind: 'clipboard image', keys: '\x16', visible: '[image #1]' },
+    ])('disarms quit when a pending $kind paste inserts', async ({ keys, visible }) => {
+      const projectDir = createTempDir('ctrl-c-pending-paste');
+      onTestFinished(() => cleanupTempDir(projectDir));
+      const image = join(projectDir, 'shot.png');
+      writeFileSync(image, 'image');
+      configStore.__testReset({
+        projectDir,
+        config: makeConfig({ planner: { kind: 'cli', tool: 'claude-code' } }),
+      });
+      const clipboard = Promise.withResolvers<ClipboardImageResult>();
+      const readClipboardImage = vi.fn(() => clipboard.promise);
+      openDraft(screen);
+      const exit = vi.fn();
+      const ui = mountKeys(
+        <DraftKeys exit={exit} screen={screen} readClipboardImage={readClipboardImage} />,
+      );
+
+      await ui.write('\x03');
+      expect(feedbackStore.get().message).toBe(quitHint);
+      await ui.write(keys);
+      expect(readClipboardImage).toHaveBeenCalledTimes(1);
+      expect(composerLiveStore.get().empty).toBe(true);
+      await ui.write('\x03');
+      expect(feedbackStore.get().message).toBe(quitHint);
+
+      clipboard.resolve(
+        keys === '\x16' ? { ok: true, path: image } : { ok: false, reason: 'no-image' },
+      );
+      await ui.settled();
+      expect(ui.lastFrame()).toContain(visible);
+      expect(feedbackStore.get().message).not.toBe(quitHint);
+      await ui.write('\x03');
+      expect(exit).not.toHaveBeenCalled();
+      expect(composerLiveStore.get().empty).toBe(true);
+      expect(feedbackStore.get().message).not.toBe(quitHint);
+    });
+
+    it('keeps the hint during paste and clears the pasted draft after the window expires', async () => {
+      openDraft(screen);
+      const exit = vi.fn();
+      const ui = mountKeys(<DraftKeys exit={exit} screen={screen} />);
+      await ui.write('\x03');
+      await ui.write('\x1b[200~kept during paste\x03');
+      expect(feedbackStore.get().message).toBe(quitHint);
+      expect(composerLiveStore.get().empty).toBe(true);
+      vi.advanceTimersByTime(2000);
+      expect(feedbackStore.get().message).toBeNull();
+      await ui.write('\x1b[201~');
+      expect(composerLiveStore.get().text).toBe('kept during paste');
+      await ui.write('\x03');
+      expect(exit).not.toHaveBeenCalled();
+      expect(composerLiveStore.get().empty).toBe(true);
+    });
+  });
 
   it('stops now on typed text and two Ctrl+C presses read in one chunk and quits once it settles', async () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
     const exit = vi.fn();
-    const ui = renderFeature(<Harness exit={exit} />);
+    const ui = mountKeys(<Harness exit={exit} />);
     await tick();
-    await writeKey(ui, 'fix\x03\x03');
+    await ui.write('fix\x03\x03');
     await tick();
     expect(abort).toHaveBeenCalledTimes(1);
     expect(exit).not.toHaveBeenCalled();
@@ -412,9 +730,9 @@ describe('useAppKeys: Ctrl+C', () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
     const exit = vi.fn();
-    const ui = renderFeature(<Harness exit={exit} />);
+    const ui = mountKeys(<Harness exit={exit} />);
     await tick();
-    await writeKey(ui, '\x03fix');
+    await ui.write('\x03fix');
     await tick();
     expect(abort).toHaveBeenCalledTimes(1);
     expect(stopStore.get()).toMatchObject({ intent: 'stop-now', phase: 'requested' });
@@ -425,9 +743,9 @@ describe('useAppKeys: Ctrl+C', () => {
   it('cancels the quit confirmation with text read between two Ctrl+C presses in one chunk', async () => {
     routerStore.navigate({ to: 'home' });
     const exit = vi.fn();
-    const ui = renderFeature(<Harness exit={exit} />);
+    const ui = mountKeys(<Harness exit={exit} />);
     await tick();
-    await writeKey(ui, '\x03fix\x03');
+    await ui.write('\x03fix\x03');
     await tick();
     expect(exit).not.toHaveBeenCalled();
     expect(feedbackStore.get().message).toBe('Press ctrl+c again to quit');

@@ -29,6 +29,7 @@ function deliverEntry(state: FilterState, entry: InputEntry): void {
       return;
     case 'paste':
       state.options?.onPaste?.();
+      state.filtered.emit('paste-delivered');
       // A focused text field consumes the paste before Ink can interpret a lone
       // newline or tab as a key. Other views retain their plain-text fallback.
       if (!state.filtered.emit('paste', entry.text)) emitText(state.filtered, entry.text);

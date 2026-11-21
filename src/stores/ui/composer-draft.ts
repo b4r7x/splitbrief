@@ -24,6 +24,7 @@ interface ComposerDraftImageRequest {
 export type ComposerDraftRequest = ComposerDraftDocumentRequest | ComposerDraftImageRequest;
 
 const store = createStore<{ request: ComposerDraftRequest | null }>({ request: null });
+let ownedClear: (() => boolean) | undefined;
 
 function requestDocument(update: DraftUpdate): void {
   store.set((s) => ({
@@ -48,6 +49,13 @@ function requestImage(attachment: Attachment): void {
 
 export const composerDraftStore = {
   ...storeBase(store),
+  bindOwnedClear: (clear: () => boolean) => {
+    ownedClear = clear;
+    return () => {
+      if (ownedClear === clear) ownedClear = undefined;
+    };
+  },
+  clearOwnedDraft: () => ownedClear?.() ?? false,
   request: (value: string) =>
     requestDocument({ kind: 'document', document: createDraftDocument(value) }),
   requestCommand: (value: string) =>

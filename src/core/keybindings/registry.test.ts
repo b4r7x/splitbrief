@@ -32,7 +32,7 @@ describe('workflow scroll shortcut', () => {
     });
     expect(workflow.find((s) => s.id === 'exit')).toMatchObject({
       key: 'ctrl+c',
-      description: 'Stop; press again to quit',
+      description: 'Stop live work. At rest, clear the draft before pressing twice to quit.',
     });
   });
 

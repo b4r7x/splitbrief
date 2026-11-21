@@ -193,9 +193,7 @@ async function runComposerScenario(
         child.write(PTY_SUBMIT_INPUT);
         await observe(screen, (keys) => child.write(keys));
 
-        child.write('\x03');
-        await vi.waitFor(() => expect(screen()).toContain('Press ctrl+c again to quit'));
-        child.write('\x03');
+        child.write('\x11');
         await vi.waitFor(() => expect(didExit).toBe(true), { timeout: 3_000 });
         expect(await exited.promise).toMatchObject({ exitCode: 0 });
       } finally {

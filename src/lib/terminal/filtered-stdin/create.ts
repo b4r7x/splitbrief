@@ -20,8 +20,8 @@ import {
 } from './paste.js';
 import { ESC_BYTE, clearHeldPrefixTimer, readEscape, scheduleHeldPrefixFlush } from './escape.js';
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: an Alt+Backspace key begins with ESC.
-const BACKSPACE_KEY = /(\x1b?[\b\x7f])/;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: isolate Backspace and Ctrl+C keys.
+const BACKSPACE_OR_CTRL_C = /(\x1b?[\b\x7f]|\x03)/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: an Alt+Backspace key begins with ESC.
 const DEL_KEY = /^(\x1b?)\x7f$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a kitty CSI-u key begins with ESC.
@@ -71,11 +71,12 @@ function bridgeTty(filtered: PassThrough, stdin: NodeJS.ReadStream): NodeJS.Read
 // when it stands alone, so each Enter of a typed read is written as its own key, and CR LF is one
 // Enter. On a terminal that does not bracket a paste, a pasted line break and a typed Enter are the
 // same bytes, so the Enter of a typed read waits for the terminal's word that it brackets a paste.
+// Ctrl+C gets its own turn so it sees the draft after the edit or clear ahead of it.
 function writeKeyBytes(state: FilterState, bytes: Buffer, typed: boolean): void {
   if (bytes.length === 0) return;
   const text = state.decoder.write(bytes);
   const keys = state.options?.filterInput ? state.options.filterInput(text) : text;
-  for (const piece of keys.split(BACKSPACE_KEY)) {
+  for (const piece of keys.split(BACKSPACE_OR_CTRL_C)) {
     for (const key of typed && state.bracketsPaste ? piece.split(ENTER_KEY) : [piece]) {
       if (key.length === 0) continue;
       const named = key.replace(DEL_KEY, '$1\b').replace(KITTY_BACKSPACE, '\x1b[8$1');

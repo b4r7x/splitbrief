@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ALL_SCREENS } from '../../src/core/navigation/types.js';
+import { getShortcutsForScreen } from '../../src/core/keybindings/registry.js';
 
 const projectRoot = join(import.meta.dirname, '../..');
 
@@ -149,4 +151,15 @@ describe('Task Brief publication contract documentation', () => {
       expect(ALL_DOCS, `docs must not claim "${claim}"`).not.toContain(claim);
     }
   });
+});
+
+it('publishes the Ctrl+C shortcut for each screen', () => {
+  const shortcuts = readFileSync(join(projectRoot, 'docs/SLASH-COMMANDS-REFERENCE.md'), 'utf8');
+  const rows = shortcuts.split('\n').filter((line) => line.startsWith('| `exit` | `ctrl+c` |'));
+  const registryRows = ALL_SCREENS.flatMap((screen) =>
+    getShortcutsForScreen(screen)
+      .filter(({ id }) => id === 'exit')
+      .map(({ key, description }) => `| \`exit\` | \`${key}\` | ${description} | ${screen} |`),
+  );
+  expect(rows.sort()).toEqual(registryRows.sort());
 });

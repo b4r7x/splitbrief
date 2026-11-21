@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useStdin } from 'ink';
 import type {
   ClipboardImageResult,
   readClipboardImage as readSystemClipboardImage,
@@ -63,6 +64,7 @@ export function useImagePaste({
   cancel: () => void;
   refuseSubmit: () => boolean;
 } {
+  const { stdin } = useStdin();
   const [imagePaste, setImagePaste] = useState<ImagePaste | null>(null);
   const [imagePasteResult, setImagePasteResult] = useState<{
     request: ImagePaste;
@@ -96,6 +98,7 @@ export function useImagePaste({
       feedbackStore.setError(CLIPBOARD_IMAGE_ERRORS[result.reason]);
     }
     if (inserted !== null) {
+      stdin.emit('clipboard-paste-committed');
       const delta = inserted;
       pasteQueueRef.current = pasteQueueRef.current.map((pending) => ({
         request: { ...pending.request, epoch: inputEpoch + 1 },

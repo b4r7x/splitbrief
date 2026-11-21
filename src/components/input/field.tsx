@@ -295,8 +295,7 @@ export function MultilineInput({
     } else {
       // A C0 control byte (e.g. Ctrl+/ as `\x1f` on legacy terminals), alone or in a run a late
       // read delivered together, is a chord the global handler owns, not text — inserting it
-      // would corrupt the draft. Read together with typed text (`fix\x03\x03`), it is dropped
-      // from that text, which keeps only what a paste may carry.
+      // would corrupt the draft. Strip control bytes that arrive with text.
       if (isTerminalControlRun(input)) return;
       const normalized = sanitizePasteBody(input).normalize('NFC');
       if (normalized) {

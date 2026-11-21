@@ -213,11 +213,7 @@ async function withTrustGateOverWords(
 
         await body(child, screen);
 
-        child.write('\x03');
-        await vi.waitFor(() => expect(screen()).toContain('Press ctrl+c again to quit'), {
-          timeout: 10_000,
-        });
-        child.write('\x03');
+        child.write('\x11');
         await vi.waitFor(() => expect(didExit).toBe(true), { timeout: 10_000 });
       } finally {
         try {
