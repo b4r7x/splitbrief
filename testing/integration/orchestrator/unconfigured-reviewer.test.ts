@@ -166,8 +166,8 @@ describe('run with no reviewer configured', () => {
       'snapshot_created',
       'snapshot_created',
       'workflow_config',
-      // One planning session starts, and plan.md and tasks.md, rendered
-      // from the plan, are on disk before the build begins.
+      // The planning call starts and settles before the plan is compiled.
+      'planner_status',
       'planner_status',
       'plan_compiled',
       'tasks_planned',
@@ -210,7 +210,12 @@ describe('run with no reviewer configured', () => {
     expect(events.filter((event) => event.type === 'review_step')).toEqual([
       expect.objectContaining({ step: 'verdict' }),
     ]);
-    expect(events.filter((event) => event.type === 'planner_status')).toHaveLength(2);
+    const plannerStatuses = events.filter((event) => event.type === 'planner_status');
+    expect(plannerStatuses.map((event) => [event.status, event.call, event.turn])).toEqual([
+      ['running', undefined, undefined],
+      ['running', 'plan', 'open'],
+      ['done', 'plan', undefined],
+    ]);
     const checks = events.filter((event) => event.type === 'full_suite');
     expect(checks.filter((event) => event.moment !== 'plan')).toEqual([]);
     expect(
