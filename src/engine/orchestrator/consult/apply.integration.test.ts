@@ -747,7 +747,6 @@ describe('the criteria guard question', () => {
       initialError: 'The greeting needs repair.',
       currentState,
       taskStartSnapshot,
-      dependsOnFiles: [],
       onConsult: () => {},
     });
     return { outcome, events, prompts, retry, task, ref, greetPath };
