@@ -198,8 +198,9 @@ describe('interactive start --skills', () => {
   });
 
   it('first-run setup carries the requested order into its first workflow', async () => {
+    const toolsDir = createTempDir('interactive-start-skills-tools');
     const restoreCli = activateCompatibleCliShim(
-      installCompatibleCliShim({ directory: tmp, tool: 'claude-code' }),
+      installCompatibleCliShim({ directory: toolsDir, tool: 'claude-code' }),
     );
     try {
       const { start, firstEntry } = fixture(true);
@@ -210,12 +211,15 @@ describe('interactive start --skills', () => {
           await press(ui, '\x1b[B');
         }
         expect(frame(ui)).toContain(continueRow);
+        await vi.waitFor(() => expect(frame(ui)).toContain('⏎ continue'));
         await press(ui, '\r');
+        await vi.waitFor(() => expect(frame(ui)).not.toContain('Set up your crew'));
         expect(await firstEntry).toEqual(['global', 'chosen']);
       });
     } finally {
       await awaitBackgroundDiscovery();
       restoreCli();
+      cleanupTempDir(toolsDir);
     }
   });
 

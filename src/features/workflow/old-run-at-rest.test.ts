@@ -4,11 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
-import { REVIEW_FILE, sessionDir } from '../../core/paths.js';
+import { REVIEW_FILE, sessionDir, STATE_FILE } from '../../core/paths.js';
 import { buildSummary } from '../../engine/orchestrator/summary/build.js';
 import { readRunRecord } from '../../core/sessions/run/record-io.js';
-import { deriveRunStatus } from '../../core/sessions/run/status.js';
-import { WorkflowStateSchema } from '../../core/schemas/workflow/state.js';
 import { resetWorkflow } from '../../stores/workflow/actions/reset.js';
 import { eventsStore } from '../../stores/workflow/events/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
@@ -21,8 +19,16 @@ const SESSION_ID = '2026-09-29-use-one-list-grammar-across-the-tui-base-the-brie
 
 let projectDir = '';
 
-function savedRaw(): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(FIXTURE, 'state.json'), 'utf-8'));
+function readOpenRun(overrides?: Record<string, unknown>) {
+  const ref = { projectDir, sessionId: SESSION_ID };
+  const path = join(sessionDir(projectDir, SESSION_ID), STATE_FILE);
+  const { closed: _closed, ...open }: Record<string, unknown> = JSON.parse(
+    readFileSync(path, 'utf-8'),
+  );
+  writeFileSync(path, JSON.stringify({ ...open, ...overrides }));
+  const record = readRunRecord(ref, false);
+  expect(record.hydration.kind).toBe('loaded');
+  return record.status;
 }
 
 beforeEach(() => {
@@ -65,10 +71,7 @@ describe('a run the old step chain made', () => {
   });
 
   it('stays continuable at the brief it stopped on when it was never ended', () => {
-    const { closed: _closed, ...open } = savedRaw();
-    const state = WorkflowStateSchema.parse(open);
-
-    expect(deriveRunStatus({ reviewNone: false, state, liveness: 'not-alive' })).toEqual({
+    expect(readOpenRun()).toEqual({
       kind: 'open',
       stop: { kind: 'stopped', on: { kind: 'interrupted' } },
       resumeAt: { kind: 'brief', taskId: 'T008', attempt: 1 },
@@ -117,9 +120,6 @@ describe('a run the old step chain made', () => {
       },
     ],
   ] as const)('still places a stop inside the old chain (%s)', (phase, status) => {
-    const { closed: _closed, ...open } = savedRaw();
-    const state = WorkflowStateSchema.parse({ ...open, phase, tasks: [], currentTaskIndex: 0 });
-
-    expect(deriveRunStatus({ reviewNone: false, state, liveness: 'not-alive' })).toEqual(status);
+    expect(readOpenRun({ phase, tasks: [], currentTaskIndex: 0 })).toEqual(status);
   });
 });

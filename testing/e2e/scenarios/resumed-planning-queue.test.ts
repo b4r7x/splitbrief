@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { queuedUserMessage } from '../../../src/core/queue/state.js';
 import { appendMessage } from '../../../src/core/sessions/log/writer.js';
 import { transition } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
 import { questionsText } from '../../../src/core/state/planning-conversation.js';
 import { plainUserMessage } from '../../../src/core/types/user-input.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';

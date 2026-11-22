@@ -13,12 +13,13 @@ import {
   type BaseEntry,
   entryKey,
   readBaseBytes,
+  readSideEntry,
   sameAsBase,
   sameSideEntry,
   type SideEntry,
   verifyApplyStates,
 } from './states.js';
-import { readApplyEntry, readSideEntry } from './entry-read.js';
+import { readApplyEntry } from './entry-read.js';
 
 export type ApplyConflictKind =
   | 'text'

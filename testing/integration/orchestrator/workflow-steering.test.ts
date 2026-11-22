@@ -325,8 +325,13 @@ describe('workflow steering through real phases', () => {
             'You may have seen this message already during your last call:',
           );
       }
-      expect(run.plannerPrompts[1]).not.toContain('Correction for plan-1');
-      expect(run.plannerPrompts[2]).not.toContain('Correction for plan-2');
+      expect(run.plannerPrompts[1]?.match(/Correction for plan-\d+/g)).toEqual([
+        'Correction for plan-1',
+      ]);
+      expect(run.plannerPrompts[2]?.match(/Correction for plan-\d+/g)).toEqual([
+        'Correction for plan-1',
+        'Correction for plan-2',
+      ]);
     },
   );
 

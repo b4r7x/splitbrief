@@ -9,21 +9,6 @@ import {
   readChangeEntryForDiff,
   readSettledChangeEntry,
 } from '../approval/file-snapshots/entry/read.js';
-import {
-  type ApplyStates,
-  type ApplySide,
-  type SideEntry,
-  normalizeWorkspaceEntry,
-  sameSideEntry,
-  sideChangedError,
-} from './states.js';
-
-type SideReadInput = {
-  states: ApplyStates;
-  path: string;
-  side: ApplySide;
-  expected: Extract<SideEntry, { kind: 'file' }>;
-};
 
 type ApplyEntryRead =
   | { kind: 'workspace-deletion' }
@@ -68,20 +53,4 @@ export async function readApplyEntry(
     if (unsafeEntryError(cause)) return null;
     throw cause;
   }
-}
-
-export async function readSideEntry(
-  input: SideReadInput,
-): Promise<Extract<ChangeEntry, { kind: 'file' }>> {
-  const { states, path, side } = input;
-  const dir = side === 'ours' ? states.workspaceDir : states.projectDir;
-  const observed = await readApplyEntry(dir, path);
-  const current =
-    observed !== null && side === 'ours'
-      ? await normalizeWorkspaceEntry(observed, path, states.base)
-      : observed;
-  if (current === null || current.kind !== 'file' || !sameSideEntry(current, input.expected)) {
-    throw sideChangedError(input.side, input.path);
-  }
-  return current;
 }
