@@ -5,7 +5,11 @@ import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { error } from '../../../utils/error.js';
 import { sha256Hex } from '../../../utils/sha256.js';
 import { resolveValidatedBlobPath } from '../../snapshots/blob-resolver.js';
-import { type CollectTrackedFilesOptions, walkProjectEntries } from '../../snapshots/files.js';
+import {
+  listWorkspaceChangePaths,
+  walkProjectEntries,
+  type WorkspaceEntryOptions,
+} from '../../snapshots/files.js';
 import { readManifest } from '../../snapshots/manifest.js';
 import {
   type AcquisitionBaseline,
@@ -15,10 +19,11 @@ import {
   type ChangeBlocker,
   type ChangeEntry,
   captureChangeBlocker,
-  readConfinedEntry,
+  readChangeEntry,
 } from '../approval/file-snapshots/entry/read.js';
 import { stripGitignoreBookkeeping } from '../approval/staged-project/gitignore.js';
-import { workspaceSnapshotIgnoreDir } from '../run/workspace.js';
+import { workspaceEntryOptions } from '../run/workspace.js';
+import { readApplyEntry } from './entry-read.js';
 
 export type SideEntry =
   | { kind: 'absent' }
@@ -31,8 +36,6 @@ export type BaseEntry =
   | { kind: 'file'; sha256: string; blob: string | null; mode: number | undefined }
   | { kind: 'symlink'; target: string };
 
-type WorkspaceEntryOptions = Pick<CollectTrackedFilesOptions, 'ignoreProjectDir' | 'trackedHead'>;
-
 export type ApplyStates = {
   projectDir: string;
   workspaceDir: string;
@@ -42,6 +45,7 @@ export type ApplyStates = {
   theirs: ReadonlyMap<string, SideEntry>;
   checkoutBlockers: ReadonlyMap<string, ChangeBlocker>;
   theirsBaseline: AcquisitionBaseline;
+  ignored: ReadonlySet<string>;
 };
 
 export async function readBaseBytes(path: string, entry: BaseEntry): Promise<Buffer | null> {
@@ -68,48 +72,67 @@ export async function normalizeWorkspaceEntry(
   return { kind: 'file', bytes, sha256: sha256Hex(bytes), mode: entry.mode & 0o777 };
 }
 
-async function captureCheckoutState(projectDir: string): Promise<{
+async function captureCheckoutState(
+  projectDir: string,
+  paths: Iterable<string>,
+  ignored: ReadonlySet<string>,
+): Promise<{
   entries: ReadonlyMap<string, SideEntry>;
   baseline: AcquisitionBaseline;
 }> {
-  const baseline = await captureAcquisitionBaseline(projectDir);
+  const baseline = new Map(await captureAcquisitionBaseline(projectDir));
   const entries = new Map<string, SideEntry>();
   for (const [path, fingerprint] of baseline) {
-    if (!isInternalGitStatusPath(path)) entries.set(path, { kind: 'file', ...fingerprint });
+    if (!isInternalGitStatusPath(path) && !ignored.has(path))
+      entries.set(path, { kind: 'file', ...fingerprint });
   }
   for await (const entry of walkProjectEntries(projectDir)) {
-    if (isInternalGitStatusPath(entry.path) || entry.kind !== 'symlink') continue;
+    if (isInternalGitStatusPath(entry.path) || entry.kind !== 'symlink' || ignored.has(entry.path))
+      continue;
     entries.set(entry.path, {
       kind: 'symlink',
       target: await readlink(join(projectDir, entry.path)),
     });
+  }
+  // Every path that can be promoted needs a checkout fingerprint, even when
+  // the checkout's own rules would omit it.
+  for (const path of paths) {
+    if (entries.has(path)) continue;
+    const entry = await readApplyEntry(projectDir, path);
+    if (entry?.kind === 'file') {
+      const { sha256, mode } = entry;
+      entries.set(path, { kind: 'file', sha256, mode });
+      baseline.set(path, { sha256, mode });
+    } else if (entry?.kind === 'symlink') entries.set(path, entry);
   }
   return { entries, baseline };
 }
 
 export async function captureWorkspaceState(
   workspaceDir: string,
-  workspaceEntryOptions: WorkspaceEntryOptions,
+  options: WorkspaceEntryOptions,
+  base: ReadonlyMap<string, BaseEntry>,
+): Promise<ReadonlyMap<string, SideEntry>> {
+  const { files } = await listWorkspaceChangePaths(workspaceDir, base.keys(), options);
+  return readWorkspaceState(workspaceDir, files, base);
+}
+
+async function readWorkspaceState(
+  workspaceDir: string,
+  paths: ReadonlySet<string>,
   base: ReadonlyMap<string, BaseEntry>,
 ): Promise<ReadonlyMap<string, SideEntry>> {
   const entries = new Map<string, SideEntry>();
-  for await (const entry of walkProjectEntries(workspaceDir, workspaceEntryOptions)) {
-    if (isInternalGitStatusPath(entry.path) || entry.kind === 'directory') continue;
-    if (entry.kind === 'symlink') {
-      entries.set(entry.path, {
-        kind: 'symlink',
-        target: await readlink(join(workspaceDir, entry.path)),
-      });
-    } else {
-      const file = await normalizeWorkspaceEntry(
-        await readConfinedEntry(workspaceDir, entry.path),
-        entry.path,
-        base,
-      );
-      if (file.kind === 'file') {
-        entries.set(entry.path, { kind: 'file', sha256: file.sha256, mode: file.mode & 0o777 });
-      }
-    }
+  for (const path of paths) {
+    if (isInternalGitStatusPath(path)) continue;
+    const entry = await normalizeWorkspaceEntry(
+      await readChangeEntry(workspaceDir, path),
+      path,
+      base,
+    );
+    if (entry.kind === 'file') {
+      entries.set(path, { kind: 'file', sha256: entry.sha256, mode: entry.mode & 0o777 });
+    } else if (entry.kind === 'symlink') entries.set(path, entry);
   }
   return entries;
 }
@@ -120,7 +143,7 @@ export async function captureWorkspaceComparison(input: {
   snapshotId: string;
   workspaceDir: string;
   workspaceEntryOptions: WorkspaceEntryOptions;
-}): Promise<Pick<ApplyStates, 'base' | 'ours'>> {
+}): Promise<Pick<ApplyStates, 'base' | 'ours' | 'ignored'>> {
   const { projectDir, sessionId, snapshotId, workspaceDir, workspaceEntryOptions } = input;
   const manifest = await readManifest(projectDir, sessionId, snapshotId);
   const baseline =
@@ -153,8 +176,14 @@ export async function captureWorkspaceComparison(input: {
     if (!isInternalGitStatusPath(path)) base.set(path, { kind: 'symlink', target });
   }
 
-  const ours = await captureWorkspaceState(workspaceDir, workspaceEntryOptions, base);
-  return { base, ours };
+  const { files, ignored } = await listWorkspaceChangePaths(
+    workspaceDir,
+    base.keys(),
+    workspaceEntryOptions,
+  );
+  for (const path of ignored) base.delete(path);
+  const ours = await readWorkspaceState(workspaceDir, files, base);
+  return { base, ours, ignored };
 }
 
 async function captureApplyComparison(input: {
@@ -164,24 +193,24 @@ async function captureApplyComparison(input: {
 }): Promise<Omit<ApplyStates, 'checkoutBlockers'>> {
   const { projectDir, sessionId, workspace } = input;
   const workspaceDir = workspace.path;
-  const workspaceEntryOptions = {
-    ignoreProjectDir: workspaceSnapshotIgnoreDir(projectDir, workspace),
-    trackedHead: workspace.kind === 'staged-copy' ? (workspace.base.head ?? undefined) : undefined,
-  };
-  const [checkout, workspaceComparison] = await Promise.all([
-    captureCheckoutState(projectDir),
-    captureWorkspaceComparison({
-      projectDir,
-      sessionId,
-      snapshotId: workspace.base.snapshotId,
-      workspaceDir,
-      workspaceEntryOptions,
-    }),
-  ]);
+  const options = workspaceEntryOptions(projectDir, workspace);
+  const workspaceComparison = await captureWorkspaceComparison({
+    projectDir,
+    sessionId,
+    snapshotId: workspace.base.snapshotId,
+    workspaceDir,
+    workspaceEntryOptions: options,
+  });
+  const { base, ours, ignored } = workspaceComparison;
+  const checkout = await captureCheckoutState(
+    projectDir,
+    new Set([...base.keys(), ...ours.keys()]),
+    ignored,
+  );
   return {
     projectDir,
     workspaceDir,
-    workspaceEntryOptions,
+    workspaceEntryOptions: options,
     ...workspaceComparison,
     theirs: checkout.entries,
     theirsBaseline: checkout.baseline,
@@ -268,7 +297,7 @@ export async function captureReviewedCandidate(input: {
   return candidateOf(await captureApplyComparison(input));
 }
 
-export type ApplySide = 'ours' | 'theirs';
+type ApplySide = 'ours' | 'theirs';
 
 export function sideChangedError(side: ApplySide, path: string) {
   return error(
@@ -276,6 +305,29 @@ export function sideChangedError(side: ApplySide, path: string) {
     `${side === 'ours' ? 'Workspace' : 'Checkout'} changed after Apply capture: ${path}`,
     { path },
   );
+}
+
+export async function readSideEntry({
+  states,
+  path,
+  side,
+  expected,
+}: {
+  states: ApplyStates;
+  path: string;
+  side: ApplySide;
+  expected: Extract<SideEntry, { kind: 'file' }>;
+}): Promise<Extract<ChangeEntry, { kind: 'file' }>> {
+  const dir = side === 'ours' ? states.workspaceDir : states.projectDir;
+  const observed = await readApplyEntry(dir, path);
+  const current =
+    observed !== null && side === 'ours'
+      ? await normalizeWorkspaceEntry(observed, path, states.base)
+      : observed;
+  if (current === null || current.kind !== 'file' || !sameSideEntry(current, expected)) {
+    throw sideChangedError(side, path);
+  }
+  return current;
 }
 
 function verifySideEntries(
@@ -295,7 +347,11 @@ function verifySideEntries(
 
 export async function verifyApplyStates(states: ApplyStates): Promise<void> {
   const [checkout, ours] = await Promise.all([
-    captureCheckoutState(states.projectDir),
+    captureCheckoutState(
+      states.projectDir,
+      new Set([...states.base.keys(), ...states.ours.keys(), ...states.theirs.keys()]),
+      states.ignored,
+    ),
     captureWorkspaceState(states.workspaceDir, states.workspaceEntryOptions, states.base),
   ]);
   verifySideEntries('theirs', states.theirs, checkout.entries);

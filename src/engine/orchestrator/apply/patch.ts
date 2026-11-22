@@ -9,18 +9,18 @@ import {
   SNAPSHOT_BASELINE_ID,
 } from '../../../core/paths.js';
 import type { SnapshotFileEntry, SnapshotManifest } from '../../../core/schemas/snapshot.js';
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { gitBinary } from '../../../lib/git/client.js';
 import { assertPathConfined, assertWritablePathConfined } from '../../../lib/fs/confinement.js';
 import { isENOENT } from '../../../utils/errno.js';
 import { error } from '../../../utils/error.js';
 import { resolveValidatedBlobPath } from '../../snapshots/blob-resolver.js';
-import { collectTrackedFiles, hashFile, listWorkspaceEntries } from '../../snapshots/files.js';
+import { hashFile, listWorkspaceChangePaths } from '../../snapshots/files.js';
 import { readManifest } from '../../snapshots/manifest.js';
 import { readChangeEntry, readConfinedEntry } from '../approval/file-snapshots/entry/read.js';
 import { stripGitignoreBookkeeping } from '../approval/staged-project/gitignore.js';
-
-type WorkspaceBase = { path: string; base: { snapshotId: string } };
+import { workspaceEntryOptions } from '../run/workspace.js';
 
 type PatchEntry =
   | { kind: 'absent' }
@@ -154,19 +154,19 @@ function withStandardSides(diff: string): string {
  */
 export async function writeRunPatch(
   ref: SessionRef,
-  workspace: WorkspaceBase,
+  workspace: NonNullable<WorkflowState['workspace']>,
 ): Promise<string | null> {
   const { projectDir, sessionId } = ref;
   const base = indexManifest(await readManifest(projectDir, sessionId, workspace.base.snapshotId));
   const baseline = indexManifest(await readManifest(projectDir, sessionId, SNAPSHOT_BASELINE_ID));
-  const tracked = new Set(
-    base.symlinks === undefined
-      ? await collectTrackedFiles(workspace.path, { ignoreProjectDir: projectDir })
-      : await listWorkspaceEntries(workspace.path, { ignoreProjectDir: projectDir }),
+  const basePaths = [...Object.keys(base.fileHashes), ...(base.symlinks?.keys() ?? [])];
+  const { files: visible, ignored } = await listWorkspaceChangePaths(
+    workspace.path,
+    basePaths,
+    workspaceEntryOptions(projectDir, workspace),
   );
-  const paths = [
-    ...new Set([...Object.keys(base.fileHashes), ...(base.symlinks?.keys() ?? []), ...tracked]),
-  ]
+  const paths = [...new Set([...basePaths, ...visible])]
+    .filter((path) => !ignored.has(path))
     .filter((path) => !isInternalGitStatusPath(path))
     .sort();
 
@@ -178,13 +178,14 @@ export async function writeRunPatch(
       parents.push(parent);
     }
     const stat =
-      base.symlinks !== undefined && parents.some((parent) => tracked.has(parent))
+      base.symlinks !== undefined && parents.some((parent) => visible.has(parent))
         ? null
         : await lstat(join(workspace.path, path)).catch((err: unknown) => {
             if (isENOENT(err)) return null;
             throw err;
           });
     if (base.symlinks === undefined) {
+      if (stat?.isSymbolicLink() && !Object.hasOwn(base.fileHashes, path)) continue;
       const hash = await hashFile(join(workspace.path, path));
       if (hash === null && stat !== null) {
         throw error(

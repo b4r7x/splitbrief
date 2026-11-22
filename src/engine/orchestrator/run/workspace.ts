@@ -5,6 +5,7 @@ import type { SessionRef } from '../../../core/types/session-ref.js';
 import { error } from '../../../utils/error.js';
 import type { EventBus } from '../../events/types.js';
 import { createSnapshot } from '../../snapshots/create.js';
+import type { WorkspaceEntryOptions } from '../../snapshots/files.js';
 import { hasBaseline } from '../../snapshots/manifest.js';
 import { readSeedGitignore } from '../isolation/seed.js';
 import { assertProjectNotMoved } from '../isolation/retention.js';
@@ -18,6 +19,16 @@ export function workspaceSnapshotIgnoreDir(
   workspace: WorkflowState['workspace'],
 ): string | undefined {
   return workspace?.kind === 'staged-copy' ? projectDir : undefined;
+}
+
+export function workspaceEntryOptions(
+  projectDir: string,
+  workspace: NonNullable<WorkflowState['workspace']>,
+): WorkspaceEntryOptions {
+  return {
+    ignoreProjectDir: workspaceSnapshotIgnoreDir(projectDir, workspace),
+    trackedHead: workspace.kind === 'staged-copy' ? (workspace.base.head ?? undefined) : undefined,
+  };
 }
 
 export async function ensureRunWorkspace(

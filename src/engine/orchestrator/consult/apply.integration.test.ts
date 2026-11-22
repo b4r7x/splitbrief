@@ -35,6 +35,7 @@ import { makeConfig } from '#testing/helpers/validation-fixtures.js';
 import { getChangedFilesSnapshot } from '../approval/file-snapshots/capture.js';
 import type { RetryOptions } from '../../implementers/types.js';
 import { handleRetryAndEscalation } from '../escalation/handle.js';
+import { createRunIsolation } from '../isolation/create.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { createValidator } from '../validation/run.js';
 import { refreshAndPersistCode } from '../task/refresh-code.js';
@@ -1268,11 +1269,16 @@ describe('a consult on a brief that created its files', () => {
     return { ctx: { ...ctx, state }, states, attempt: await getChangedFilesSnapshot(projectDir) };
   }
 
-  async function dispatch(projectDir: string, sessionId: string, task: Task): Promise<Task> {
+  async function dispatch(
+    projectDir: string,
+    sessionId: string,
+    task: Task,
+    workspaceDir = projectDir,
+  ): Promise<Task> {
     const state = loadState({ projectDir, sessionId });
     if (state === null) throw new Error('no saved state');
     return (
-      await refreshAndPersistCode(task, { projectDir, sessionId }, state, projectDir, 'dispatch')
+      await refreshAndPersistCode(task, { projectDir, sessionId }, state, workspaceDir, 'dispatch')
     ).task;
   }
 
@@ -1297,6 +1303,78 @@ describe('a consult on a brief that created its files', () => {
     const dispatched = await dispatch(projectDir, sessionId, result.task);
     expect(dispatched.action).toBe('create');
     expect(dispatched.currentCode).toBe(FRESH);
+  });
+
+  it('review F3: a rewrite modifies the existing anchor that BUILD made visible', async () => {
+    const ref = setupRepo(dirs);
+    const anchor = 'generated.txt';
+    writeFileSync(join(ref.projectDir, '.gitignore'), anchor + '\n');
+    const task = { ...createTask([anchor]), action: 'modify' as const };
+    const { ctx } = contextFor(ref.projectDir, ref.sessionId, task);
+    const isolation = createRunIsolation({ ...ref, strategy: 'staged-copy', onFallback: () => {} });
+    try {
+      const { projectDir: workspaceDir } = await isolation.open({ config: ctx.config });
+      writeFileSync(join(workspaceDir, anchor), 'earlier brief output\n');
+      const start = await captureWorkspaceSnapshot(workspaceDir, ref);
+      const state = transition(
+        {
+          ...ctx.state,
+          changedFilesBaseline: { head: null, fingerprints: {}, activeTaskSnapshot: start },
+        },
+        { type: 'RECORD_DISPATCH', taskId: task.id },
+      );
+      saveState(ref, state);
+      writeFileSync(join(workspaceDir, '.gitignore'), '');
+      const result = await applyConsultAnswer(
+        { ...ctx, workspaceDir, state, taskStartSnapshot: start },
+        task,
+        rewrite(makeTaskSpec({ id: 'T003', criteria: ['C1', 'C2'], suggestedFiles: [anchor] })),
+        start,
+      );
+      if (result.action !== 'rewrite-task') throw new Error('Expected a rewritten brief');
+      const dispatched = await dispatch(ref.projectDir, ref.sessionId, result.task, workspaceDir);
+      expect(dispatched.action).toBe('modify');
+    } finally {
+      await isolation.dispose();
+    }
+  });
+
+  it('dispatches a rewritten staged-copy brief as create when its new anchor is an ignored directory in the checkout', async () => {
+    const { projectDir, sessionId } = setupRepo(dirs);
+    writeFileSync(join(projectDir, '.gitignore'), '/fresh/\n');
+    mkdirSync(join(projectDir, 'fresh'));
+    writeFileSync(join(projectDir, 'fresh/local.txt'), 'checkout cache\n');
+    const task = createTask(['fresh']);
+    const { ctx } = contextFor(projectDir, sessionId, task);
+    const ref = { projectDir, sessionId };
+    const isolation = createRunIsolation({ ...ref, strategy: 'staged-copy', onFallback: () => {} });
+    try {
+      const { projectDir: workspaceDir } = await isolation.open({ config: ctx.config });
+      const start = await captureWorkspaceSnapshot(workspaceDir, ref);
+      const state = transition(
+        {
+          ...ctx.state,
+          changedFilesBaseline: { head: null, fingerprints: {}, activeTaskSnapshot: start },
+        },
+        { type: 'RECORD_DISPATCH', taskId: task.id },
+      );
+      saveState(ref, state);
+      writeFileSync(join(workspaceDir, 'fresh'), FRESH, { flag: 'wx' });
+
+      const result = await applyConsultAnswer(
+        { ...ctx, workspaceDir, state, taskStartSnapshot: start },
+        task,
+        rewrite(makeTaskSpec({ id: 'T003', criteria: ['C1', 'C2'], suggestedFiles: ['fresh'] })),
+        start,
+      );
+
+      if (result.action !== 'rewrite-task')
+        throw new Error(`expected rewrite, got ${result.action}`);
+      const dispatched = await dispatch(projectDir, sessionId, result.task, workspaceDir);
+      expect(dispatched).toMatchObject({ action: 'create', currentCode: FRESH });
+    } finally {
+      await isolation.dispose();
+    }
   });
 
   it('a split into an implementation child and a test child keeps create for both files the parent created', async () => {

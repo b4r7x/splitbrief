@@ -193,10 +193,10 @@ it.each(['notes.txt', 'notes/draft.txt'])(
     git.raw.mockImplementation(async (args: string[]) => {
       if (args[0] === 'rev-parse')
         return args.includes('--show-toplevel') ? `${dir}\nsaved-head\n` : 'saved-head\n';
-      if (args[0] === 'ls-files')
-        return args.includes('--ignored') &&
+      if (args.includes('status'))
+        return args.includes('--ignored=matching') &&
           readFileSync(join(dir, '.gitignore'), 'utf8') === ignore
-          ? `${notes}\0`
+          ? `!! ${notes}\0`
           : '';
       if (args[0] === 'ls-tree')
         return args.at(-1) === ':(literal).gitignore' ? '100644 blob abcdef\t.gitignore\0' : '';

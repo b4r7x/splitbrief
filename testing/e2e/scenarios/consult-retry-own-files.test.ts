@@ -568,6 +568,69 @@ describe('e2e: a consult rewrite of a brief that created its files', { timeout: 
       { id: 'T001', title: rewritten.title, file: 'src/alpha.mjs', fileNote: '(create)' },
     ]);
   });
+
+  it('review F3: the rewritten brief modifies an existing file revealed by its first attempt', async () => {
+    fixture = createStopContinueFixture(() => '', { isolation: 'none', builtCli: true });
+    const target = fixture;
+    restorePath = activateSafeCliShimPath(target.tmpDir);
+    const calls = join(target.tmpDir, 'calls.jsonl');
+    writeRewriteRunners(target, calls);
+    const anchor = 'src/alpha.mjs';
+    mkdirSync(join(target.projectDir, 'src'));
+    writeFileSync(join(target.projectDir, anchor), 'export const alpha = null;\n');
+    writeFileSync(join(target.projectDir, '.gitignore'), 'node_modules\n' + anchor + '\n');
+    const runner = join(target.tmpDir, 'implementer.mjs');
+    writeFileSync(
+      runner,
+      readFileSync(runner, 'utf8') + "\nwriteFileSync('.gitignore', 'node_modules\\n');\n",
+    );
+
+    const run = await cli(target, ['start', 'smoke'], { timeoutMs: RUN_TIMEOUT_MS });
+    expect(run.exitCode, run.stderr).toBe(0);
+    const sessionId = readdirSync(sessionsRoot(target.projectDir))[0];
+    if (sessionId === undefined) throw new Error('Missing session');
+    const { events } = await readRunEvents({ projectDir: target.projectDir, sessionId });
+    const attempts = events.filter((event) => event.type === 'task_started');
+    expect(attempts.map((event) => [event.title, event.action])).toEqual([
+      [alpha.title, 'modify'],
+      [rewritten.title, 'modify'],
+    ]);
+  });
+
+  it('keeps a staged-copy rewrite creating its file where the checkout holds an ignored directory', async () => {
+    fixture = createStopContinueFixture(() => '', { isolation: 'staged-copy' });
+    const target = fixture;
+    restorePath = activateSafeCliShimPath(target.tmpDir);
+    const offlinePath = join(target.tmpDir, 'offline.mjs');
+    writeFileSync(
+      offlinePath,
+      "globalThis.fetch = async () => { throw new Error('E2E network disabled'); };\n",
+    );
+    vi.stubEnv('NODE_OPTIONS', `--import=${offlinePath}`);
+    const callsPath = join(target.tmpDir, 'calls.jsonl');
+    writeRewriteRunners(target, callsPath);
+    writeFileSync(join(target.projectDir, '.gitignore'), 'node_modules\n/src/alpha.mjs/\n');
+    mkdirSync(join(target.projectDir, 'src/alpha.mjs'), { recursive: true });
+    writeFileSync(join(target.projectDir, 'src/alpha.mjs/local.txt'), 'checkout cache\n');
+
+    const run = await cli(target, ['start', 'smoke'], { timeoutMs: RUN_TIMEOUT_MS });
+    expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
+
+    expect(readCalls(callsPath).filter((call) => call.kind === 'consult')).toHaveLength(1);
+    const sessionId = readdirSync(sessionsRoot(target.projectDir))[0];
+    if (sessionId === undefined) throw new Error('Missing session');
+    expect(readState(target, sessionId).tasks.map((task) => [task.title, task.action])).toEqual([
+      [rewritten.title, 'create'],
+    ]);
+    const { events } = await readRunEvents({ projectDir: target.projectDir, sessionId });
+    const replaced = events.findIndex((event) => event.type === 'task_replaced');
+    expect(replaced).toBeGreaterThan(-1);
+    expect(events.slice(replaced).find((event) => event.type === 'task_started')).toMatchObject({
+      taskId: 'T001',
+      title: rewritten.title,
+      action: 'create',
+    });
+  });
 });
 
 describe('e2e: a consult split of a brief that created its files', { timeout: 360_000 }, () => {

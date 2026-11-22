@@ -37,19 +37,27 @@ export async function listTrackedAndUntrackedFiles(dir: string): Promise<string[
   }
 }
 
-/** Ignored untracked paths; a wholly ignored directory is one `dir/` entry. */
+/**
+ * Ignored untracked paths of the work tree whose top is `dir`; a wholly ignored directory is one
+ * `dir/` entry. A directory that holds only ignored files lists those files, not itself.
+ */
 export async function listIgnoredPaths(dir: string): Promise<string[]> {
   try {
     return parseNulSeparated(
       await getGitForDir(dir).raw([
-        'ls-files',
-        '--others',
-        '--ignored',
-        '--exclude-standard',
-        '--directory',
+        // Status must not refresh the index that the run's checkout audit compares.
+        '--no-optional-locks',
+        'status',
+        '--porcelain',
         '-z',
+        '--ignored=matching',
+        // `status.showUntrackedFiles=no` would reject the ignored listing.
+        '--untracked-files=normal',
+        '--no-renames',
       ]),
-    );
+    )
+      .filter((entry) => entry.startsWith('!! '))
+      .map((entry) => entry.slice(3));
   } catch {
     return [];
   }

@@ -1,6 +1,6 @@
 import { lstat, mkdir, readlink, realpath } from 'node:fs/promises';
 import { existsSync, type Stats } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { revertedDir, sessionDir } from '../../../core/paths.js';
 import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
@@ -16,8 +16,12 @@ import {
   type CheckoutWrite,
 } from '../../checkout-writers.js';
 import { listWorkspaceEntries } from '../../snapshots/files.js';
+import { withStagedDirectoryAccess } from '../../snapshots/staged-directory-access.js';
 import { getChangedFilesSnapshot, storeEntryBlob } from '../approval/file-snapshots/capture.js';
-import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
+import {
+  getChangedFilesSinceSnapshot,
+  getEntrySnapshotWrites,
+} from '../approval/file-snapshots/changed-since.js';
 import {
   removeConfinedSymlink,
   writeConfinedEntry,
@@ -51,9 +55,22 @@ export function entryStoreDir(ref: SessionRef): string {
 
 export async function captureEntrySnapshot(
   dir: string,
-  opts: { ignoreProjectDir: string; store: string },
+  opts: { ignoreProjectDir: string; store: string; unfilteredEntries?: true },
 ): Promise<ChangedFilesSnapshot> {
-  const entries = await listWorkspaceEntries(dir, { ignoreProjectDir: opts.ignoreProjectDir });
+  if (opts.unfilteredEntries) {
+    return withStagedDirectoryAccess(dir, 0o500, async (prepareDirectory) => {
+      const entries = await listWorkspaceEntries(dir, { ignoreProjectDir: null, prepareDirectory });
+      return captureEntries(dir, opts, entries);
+    });
+  }
+  return captureEntries(dir, opts, await listWorkspaceEntries(dir, opts));
+}
+
+async function captureEntries(
+  dir: string,
+  opts: Parameters<typeof captureEntrySnapshot>[1],
+  entries: string[],
+): Promise<ChangedFilesSnapshot> {
   await mkdir(opts.store, { recursive: true, mode: 0o700 });
   const baselineFileHashes: Record<string, string | null> = {};
   const baselineFileModes: Record<string, number> = {};
@@ -77,6 +94,7 @@ export async function captureEntrySnapshot(
     baselineFileHashes,
     baselineFileModes,
     ignoreProjectDir: opts.ignoreProjectDir,
+    ...(opts.unfilteredEntries && { unfilteredEntries: opts.unfilteredEntries }),
     symlinks,
   };
 }
@@ -138,7 +156,11 @@ export async function captureWorkspaceSnapshot(
       : undefined;
   const snapshot = (await gitDescribes(dir))
     ? await getChangedFilesSnapshot(dir, onEmbeddedRepo, { store })
-    : await captureEntrySnapshot(dir, { ignoreProjectDir: ref.projectDir, store });
+    : await captureEntrySnapshot(dir, {
+        ignoreProjectDir: ref.projectDir,
+        store,
+        ...(checkoutRevision === undefined && { unfilteredEntries: true }),
+      });
   return checkoutRevision === undefined ? snapshot : { ...snapshot, checkoutRevision };
 }
 
@@ -180,6 +202,9 @@ export async function restorableFiles(
 ): Promise<string[]> {
   const restoreFiles = snapshot.restoreFiles ?? [];
   if (restoreFiles.length === 0) return [];
+  if (snapshot.baselineFileHashes !== undefined) {
+    return getEntrySnapshotWrites(dir, snapshot, restoreFiles);
+  }
   return (await getChangedFilesSinceSnapshot(dir, snapshot)).filter((file) =>
     restoreFiles.includes(file),
   );
@@ -212,12 +237,13 @@ export async function restoreWorkspaceFiles(input: {
   let restoredFiles: string[];
   let removedPaths: string[];
   if (snapshot.baselineFileHashes !== undefined) {
-    ({ restoredFiles, removedPaths } = await restoreEntryFiles(
-      dir,
-      snapshot,
-      files,
-      entryStoreDir(ref),
-    ));
+    const store = entryStoreDir(ref);
+    ({ restoredFiles, removedPaths } = snapshot.unfilteredEntries
+      ? await withStagedDirectoryAccess(dir, 0o700, async (prepareDirectory) => {
+          for (const file of files) await prepareDirectory(dirname(file));
+          return restoreEntryFiles(dir, snapshot, files, store);
+        })
+      : await restoreEntryFiles(dir, snapshot, files, store));
   } else {
     for (const file of files) await removeConfinedSymlink(dir, file);
     ({ restoredFiles, removedPaths } = await restoreDirtyFilesFromSnapshot(

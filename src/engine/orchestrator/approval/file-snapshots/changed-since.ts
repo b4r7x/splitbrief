@@ -1,58 +1,102 @@
-import { join } from 'node:path';
-import { lstat, readlink } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { isInternalGitStatusPath } from '../../../../core/paths.js';
 import type { ChangedFilesSnapshot } from '../../../../core/schemas/workflow/changed-files.js';
 import { pathConfinementError } from '../../../../lib/fs/confinement.js';
 import { getCommittedFilesSince } from '../../../../lib/git/diff.js';
-import { getCurrentChangedFiles } from '../../../../lib/git/files.js';
+import { getCurrentChangedFiles, listIgnoredPaths } from '../../../../lib/git/files.js';
 import { hasCommits } from '../../../../lib/git/repository.js';
 import { isProcessOutputSink } from '../../../../lib/process/stdio-sinks.js';
 import { uniqueInOrder } from '../../../../utils/collections.js';
 import { sha256Hex } from '../../../../utils/sha256.js';
-import { walkProjectEntries } from '../../../snapshots/files.js';
+import { listWorkspaceChangePaths, listWorkspaceEntries } from '../../../snapshots/files.js';
+import { withStagedDirectoryAccess } from '../../../snapshots/staged-directory-access.js';
 import { expandChangedDirEntries } from './capture.js';
 import { readConfinedProjectFile } from './contents.js';
 import { readProjectSymlink } from './entry/link.js';
-import { readConfinedEntry, type FileSnapshotEntry } from './entry/read.js';
+import { observeChangeEntry, readConfinedEntry, type FileSnapshotEntry } from './entry/read.js';
 import { uniqueProjectFiles } from './types.js';
 
-async function changedEntryFiles(dir: string, snapshot: ChangedFilesSnapshot): Promise<string[]> {
-  const current = new Map<string, 'file' | 'symlink'>();
-  for await (const entry of walkProjectEntries(dir, {
-    ignoreProjectDir: snapshot.ignoreProjectDir,
-  })) {
-    if (entry.kind !== 'directory') current.set(entry.path, entry.kind);
-  }
-  const paths = new Set([
+function snapshotPaths(snapshot: ChangedFilesSnapshot): string[] {
+  return [
     ...Object.keys(snapshot.baselineFileHashes ?? {}),
     ...Object.keys(snapshot.symlinks ?? {}),
-    ...current.keys(),
-  ]);
+  ];
+}
+
+export async function getEntrySnapshotWrites(
+  dir: string,
+  snapshot: ChangedFilesSnapshot,
+  paths?: readonly string[],
+): Promise<string[]> {
+  if (paths !== undefined && !snapshot.unfilteredEntries) {
+    return compareEntryPaths(dir, snapshot, paths);
+  }
+  return withStagedDirectoryAccess(dir, 0o500, async (prepareDirectory) => {
+    if (paths !== undefined) {
+      for (const path of paths) await prepareDirectory(dirname(path));
+      return compareEntryPaths(dir, snapshot, paths);
+    }
+    const visible = new Set(
+      await listWorkspaceEntries(dir, { ignoreProjectDir: null, prepareDirectory }),
+    );
+    return compareEntryPaths(
+      dir,
+      snapshot,
+      new Set([...snapshotPaths(snapshot), ...visible]),
+      visible,
+    );
+  });
+}
+
+async function compareEntryPaths(
+  dir: string,
+  snapshot: ChangedFilesSnapshot,
+  candidates: Iterable<string>,
+  visible?: ReadonlySet<string>,
+): Promise<string[]> {
   const changed: string[] = [];
-  for (const file of paths) {
-    if (isProcessOutputSink(join(dir, file))) continue;
-    const link = snapshot.symlinks?.[file];
-    if (current.get(file) === 'symlink' || link !== undefined) {
-      if (current.get(file) !== 'symlink' || link !== (await readlink(join(dir, file)))) {
-        changed.push(file);
+  for (const path of candidates) {
+    if (isProcessOutputSink(join(dir, path))) continue;
+    const current: Awaited<ReturnType<typeof observeChangeEntry>> =
+      visible === undefined || visible.has(path)
+        ? await observeChangeEntry(dir, path)
+        : { kind: 'absent' };
+    const savedLink = snapshot.symlinks?.[path];
+    const savedHash = snapshot.baselineFileHashes?.[path];
+    if (current.kind === 'symlink') {
+      if (current.target !== savedLink) changed.push(path);
+    } else if (current.kind === 'file') {
+      const savedMode = snapshot.baselineFileModes?.[path];
+      if (savedHash == null || (savedMode !== undefined && current.mode !== savedMode)) {
+        changed.push(path);
+      } else {
+        const entry = await readConfinedEntry(dir, path);
+        if (entry.kind === 'absent' || entry.sha256 !== savedHash) changed.push(path);
       }
-      continue;
+    } else if (savedLink !== undefined || savedHash != null) {
+      changed.push(path);
     }
-    const savedHash = snapshot.baselineFileHashes?.[file] ?? undefined;
-    if (!current.has(file) || savedHash === undefined) {
-      if (current.has(file) || savedHash !== undefined) changed.push(file);
-      continue;
-    }
-    // Compare permissions before reading a file the attempt may have made unreadable.
-    const savedMode = snapshot.baselineFileModes?.[file];
-    if (savedMode !== undefined && savedMode !== ((await lstat(join(dir, file))).mode & 0o777)) {
-      changed.push(file);
-      continue;
-    }
-    const entry = await readConfinedEntry(dir, file);
-    if (entry.kind === 'absent' || entry.sha256 !== savedHash) changed.push(file);
   }
   return changed.sort();
+}
+
+/**
+ * The ignored paths in `dir` that the listing of `snapshot` leaves out, a wholly ignored directory
+ * as one `dir/` entry: the entry walk for an entry snapshot, git for a git snapshot.
+ */
+export async function listSnapshotIgnoredPaths(
+  dir: string,
+  snapshot: ChangedFilesSnapshot,
+): Promise<string[]> {
+  if (snapshot.baselineFileHashes === undefined) return listIgnoredPaths(dir);
+  const ignored: string[] = [];
+  await listWorkspaceEntries(dir, {
+    ignoreProjectDir: snapshot.ignoreProjectDir,
+    onExcluded: (path, reason) => {
+      if (reason === 'ignored') ignored.push(path);
+    },
+  });
+  return ignored;
 }
 
 // The run's own stdout/stderr redirect targets grow with the run itself, so a
@@ -67,7 +111,20 @@ export async function getChangedFilesSinceSnapshot(
   projectDir: string,
   snapshot: ChangedFilesSnapshot,
 ): Promise<string[]> {
-  if (snapshot.baselineFileHashes !== undefined) return changedEntryFiles(projectDir, snapshot);
+  if (snapshot.baselineFileHashes !== undefined) {
+    const base = snapshotPaths(snapshot);
+    if (snapshot.unfilteredEntries) {
+      const { files, ignored } = await listWorkspaceChangePaths(projectDir, base, {
+        ignoreProjectDir: snapshot.ignoreProjectDir,
+      });
+      const paths = [...new Set([...base, ...files])].filter((path) => !ignored.has(path));
+      return compareEntryPaths(projectDir, snapshot, paths, files);
+    }
+    const visible = new Set(
+      await listWorkspaceEntries(projectDir, { ignoreProjectDir: snapshot.ignoreProjectDir }),
+    );
+    return compareEntryPaths(projectDir, snapshot, new Set([...base, ...visible]), visible);
+  }
   // A recorded project symlink changed once it no longer holds its target:
   // deleted, pointed elsewhere, or replaced by something that is not that link.
   // Neither the content hashes nor git status alone report every such change.

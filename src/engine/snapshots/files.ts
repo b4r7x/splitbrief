@@ -1,14 +1,20 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { lstat, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { getGitForDir, parseNulSeparated } from '../../lib/git/client.js';
 import { checkIgnoredPaths, listTrackedPathsAtRef } from '../../lib/git/files.js';
+import { hasErrnoCode } from '../../utils/errno.js';
 import { INTERNAL_SKIP_DIRS } from '../../core/paths.js';
 
-export type CollectTrackedFilesOptions = {
+export type WorkspaceEntryOptions = {
   ignoreProjectDir?: string | null | undefined;
   trackedHead?: string | undefined;
+};
+
+export type CollectTrackedFilesOptions = WorkspaceEntryOptions & {
   onExcluded?: (path: string, reason: 'ignored' | 'unsupported') => void;
+  prepareDirectory?: (path: string) => Promise<void>;
 };
 
 export async function hashFile(filePath: string): Promise<string | null> {
@@ -24,6 +30,13 @@ export async function hashFile(filePath: string): Promise<string | null> {
 export const ALWAYS_EXCLUDED = INTERNAL_SKIP_DIRS;
 
 type ProjectEntry = { path: string; kind: 'file' | 'symlink' | 'directory' };
+
+/** Whether `excluded` (paths, a directory as `dir/`) holds `path` or a directory above it. */
+export function coversPath(excluded: readonly string[], path: string): boolean {
+  return excluded.some(
+    (entry) => entry === path || (entry.endsWith('/') && path.startsWith(entry)),
+  );
+}
 
 export async function* walkProjectEntries(
   projectDir: string,
@@ -46,10 +59,12 @@ export async function* walkProjectEntries(
   }
   const ignorePath = ({ kind, path }: ProjectEntry) =>
     kind === 'directory' && gitDir === undefined && ignoreDir !== projectDir ? `${path}/` : path;
+  let indexedDirectories: Set<string> | undefined;
   let level = [''];
   while (level.length > 0) {
     const candidates: ProjectEntry[] = [];
     for (const rel of level) {
+      await opts.prepareDirectory?.(rel);
       for (const entry of await readdir(join(projectDir, rel), {
         withFileTypes: true,
         encoding: 'utf8',
@@ -86,6 +101,13 @@ export async function* walkProjectEntries(
     level = [];
     for (const entry of candidates) {
       if (ignored.has(ignorePath(entry))) {
+        if (entry.kind === 'directory' && tracked === undefined) {
+          indexedDirectories ??= await listTrackedDirectories(ignoreDir ?? projectDir);
+          if (indexedDirectories.has(entry.path)) {
+            level.push(entry.path);
+            continue;
+          }
+        }
         opts.onExcluded?.(entry.kind === 'directory' ? `${entry.path}/` : entry.path, 'ignored');
         continue;
       }
@@ -93,6 +115,21 @@ export async function* walkProjectEntries(
       yield entry;
     }
   }
+}
+
+async function listTrackedDirectories(dir: string): Promise<Set<string>> {
+  const tracked = await getGitForDir(dir).raw(['ls-files', '--cached', '-z']);
+  const directories = new Set<string>();
+  for (const file of parseNulSeparated(tracked)) {
+    for (
+      let parent = dirname(file);
+      parent !== '.' && !directories.has(parent);
+      parent = dirname(parent)
+    ) {
+      directories.add(parent);
+    }
+  }
+  return directories;
 }
 
 export async function collectTrackedFiles(
@@ -116,4 +153,35 @@ export async function listWorkspaceEntries(
     if (entry.kind !== 'directory') entries.push(entry.path);
   }
   return entries.sort();
+}
+
+/** Report paths for a run, with existing ignored untracked entries omitted from its base as well. */
+export async function listWorkspaceChangePaths(
+  dir: string,
+  basePaths: Iterable<string>,
+  options: WorkspaceEntryOptions,
+): Promise<{ files: Set<string>; ignored: Set<string> }> {
+  const exclusions: string[] = [];
+  const files = new Set(
+    await listWorkspaceEntries(dir, {
+      ...options,
+      onExcluded: (path, reason) => {
+        if (reason === 'ignored') exclusions.push(path);
+      },
+    }),
+  );
+  const ignored = new Set<string>();
+  for (const path of basePaths) {
+    if (files.has(path) || !coversPath(exclusions, path)) continue;
+    const stat = await lstat(join(dir, path)).catch((cause: unknown) => {
+      if (hasErrnoCode(cause, 'EACCES', 'EPERM')) {
+        ignored.add(path);
+        return null;
+      }
+      if (hasErrnoCode(cause, 'ENOENT', 'ENOTDIR')) return null;
+      throw cause;
+    });
+    if (stat?.isFile() || stat?.isSymbolicLink()) ignored.add(path);
+  }
+  return { files, ignored };
 }

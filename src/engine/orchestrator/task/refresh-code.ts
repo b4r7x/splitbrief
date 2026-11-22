@@ -11,8 +11,7 @@ import type { SessionRef } from '../../../core/types/session-ref.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import type { ContinuationHolder } from '../continuation/holder.js';
 import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
-import { entryToRestore } from '../approval/file-snapshots/restore.js';
-import { entryStoreDir } from '../isolation/entry-snapshot.js';
+import { snapshotEntry } from '../approval/file-snapshots/restore.js';
 
 const isPathEscape = matches('path-confined-escape');
 
@@ -54,24 +53,31 @@ async function readContextCode(task: Task, projectDir: string): Promise<Record<s
 /**
  * The action a brief takes on its anchor: `create` when the anchor was absent when the brief's
  * lineage started (`LineageRecord.startSnapshot`), so a file the lineage wrote stays `create` for a
- * rewrite, for every split child and at each dispatch. An anchor the workspace does not hold is
- * `create`. Before the lineage's first dispatch no start is recorded, and the workspace decides; it
- * also decides for a git-ignored anchor, which no snapshot records.
+ * rewrite, for every split child and at each dispatch. Before the first dispatch, use the
+ * current workspace.
  */
 export async function lineageAnchorAction(
-  ref: SessionRef,
   state: WorkflowState,
   lineageId: TaskId,
   anchor: string,
   workspaceDir: string,
 ): Promise<Task['action']> {
-  const action = anchorAction(anchor, workspaceDir);
   const start = state.lineages?.[lineageId]?.startSnapshot;
-  if (action === 'create' || start === undefined) return action;
-  const before = await entryToRestore(workspaceDir, start, anchor, entryStoreDir(ref));
+  if (start === undefined) return anchorAction(anchor, workspaceDir);
+  if (start.taskFileExists !== undefined && Object.hasOwn(start.taskFileExists, anchor)) {
+    return start.taskFileExists[anchor] ? 'modify' : 'create';
+  }
+  if (!start.unfilteredEntries && anchorAction(anchor, workspaceDir) === 'create') return 'create';
+  const before = await snapshotEntry(workspaceDir, start, anchor);
   if (before.kind !== 'absent') return 'modify';
-  const ignored = await checkIgnoredPaths(start.ignoreProjectDir ?? workspaceDir, [anchor]);
-  return ignored.length > 0 ? 'modify' : 'create';
+  // Git snapshots record the dirty set, which leaves out ignored checkout files.
+  if (
+    start.baselineFileHashes === undefined &&
+    (await checkIgnoredPaths(workspaceDir, [anchor])).length > 0
+  ) {
+    return 'modify';
+  }
+  return 'create';
 }
 
 /**
@@ -154,13 +160,7 @@ export async function refreshAndPersistCode(
     ...current,
     action: onOwnFiles
       ? task.action
-      : await lineageAnchorAction(
-          ref,
-          state,
-          lineageIdOf(task),
-          task.suggestedFiles[0],
-          workspaceDir,
-        ),
+      : await lineageAnchorAction(state, lineageIdOf(task), task.suggestedFiles[0], workspaceDir),
   };
   if (hasCode(refreshed) || hasCode(task) || refreshed.action !== task.action) {
     state = transitionAndSave(ref, state, {

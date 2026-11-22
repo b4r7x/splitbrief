@@ -15,6 +15,7 @@ import { getRunnerDisplayName } from '../../../core/config/accessors/runner-conf
 import { seatAxisWords } from '../../../core/runners/effort-channel.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
+import { anchorAction } from '../../spec/plan/tasks.js';
 import { buildRoutingEventFields } from '../context-routing/event-fields.js';
 import { runsOnOwnFiles } from './refresh-code.js';
 import { skipBrief } from './skip-brief.js';
@@ -134,5 +135,10 @@ export async function runPreTaskHooksAndPublish(opts: {
     return { proceed: false, state };
   }
 
+  if (!taskStartSnapshot.unfilteredEntries) {
+    taskStartSnapshot.taskFileExists = Object.fromEntries(
+      task.suggestedFiles.map((file) => [file, anchorAction(file, workspaceDir) === 'modify']),
+    );
+  }
   return { proceed: true, state, taskStartSnapshot: { ...taskStartSnapshot, restoreFiles: [] } };
 }

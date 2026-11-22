@@ -1,9 +1,11 @@
-import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reviewPacketJsonPath } from '../../../src/core/paths.js';
 import { readSessionSummary } from '../../../src/core/sessions/run/record-io.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
+import { makePlanProposal } from '#testing/helpers/factories/plan.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import {
@@ -75,6 +77,45 @@ describe('e2e: Skip on a planner-call halt', () => {
     );
     expect(restoredAt).toBeGreaterThan(lines.indexOf(recoveryRows[0] ?? ''));
   });
+
+  it.each(['staged-copy', 'none'] as const)(
+    'takes back the brief’s new file beside an ignored checkout log in a %s run',
+    async (isolation) => {
+      const cacheFile = 'cache/feature.mjs';
+      const planned = makePlanProposal({
+        ...plan,
+        tasks: plan.tasks.map((task) => ({ ...task, suggestedFiles: [ALPHA_FILE, cacheFile] })),
+      });
+      ({ fixture, restorePath } = consultFailureHaltFixture(planned, { isolation }));
+      const target = fixture;
+      writeFileSync(join(target.projectDir, '.gitignore'), 'node_modules\n*.log\n');
+      execFileSync('git', ['commit', '-qam', 'Ignore logs'], { cwd: target.projectDir });
+      mkdirSync(join(target.projectDir, 'cache'));
+      writeFileSync(join(target.projectDir, 'cache/local.log'), 'checkout log\n');
+      const sessionId = await startToHalt(target);
+      const halted = readState(target, sessionId);
+      expect(halted.pendingRecovery).toMatchObject({ reason: 'planner-call-failed' });
+      const workspaceDir = halted.workspace?.path ?? target.projectDir;
+      expect(existsSync(join(workspaceDir, cacheFile))).toBe(true);
+
+      const skipped = await cli(target, ['continue', sessionId, '--plain', '--action', 'skip']);
+
+      expect(skipped.exitCode, `${skipped.stdout}\n${skipped.stderr}`).toBe(0);
+      expect(existsSync(join(workspaceDir, cacheFile))).toBe(false);
+      expect(readFileSync(join(target.projectDir, 'cache/local.log'), 'utf8')).toBe(
+        'checkout log\n',
+      );
+      const { events } = await readRunEvents({ projectDir: target.projectDir, sessionId });
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: 'warning',
+          message: expect.stringMatching(
+            /^Restored 2 changes of the failing brief to its start: cache\/feature\.mjs, src\/alpha\.mjs/,
+          ),
+        }),
+      );
+    },
+  );
 
   it('shows Skip brief on the dependency halt of the next brief as one Recovery row', async () => {
     const { target, sessionId } = await haltOnFailedConsult(dependentPlan);

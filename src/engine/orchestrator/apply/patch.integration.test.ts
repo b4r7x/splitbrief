@@ -49,7 +49,14 @@ async function baseAndWorkspace(files: Record<string, string>, links: Record<str
     cpSync(join(projectDir, path), join(workspaceDir, path));
   }
   for (const [path, target] of Object.entries(links)) symlinkSync(target, join(workspaceDir, path));
-  return { ref, workspace: { path: workspaceDir, base: { snapshotId: base.manifest.id } } };
+  return {
+    ref,
+    workspace: {
+      kind: 'staged-copy' as const,
+      path: workspaceDir,
+      base: { snapshotId: base.manifest.id, head: null },
+    },
+  };
 }
 
 async function removeBaseMetadata(ref: SessionRef, snapshotId: string) {
@@ -550,7 +557,11 @@ describe('writeRunPatch', () => {
       writeFileSync(join(workspaceDir, 'secret.txt'), 'changed\n');
       return {
         ref: sessionRef,
-        workspace: { path: workspaceDir, base: { snapshotId: base.manifest.id } },
+        workspace: {
+          kind: 'staged-copy' as const,
+          path: workspaceDir,
+          base: { snapshotId: base.manifest.id, head: null },
+        },
       };
     })();
 

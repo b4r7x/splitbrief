@@ -129,12 +129,15 @@ process.stdout.write(JSON.stringify(answer));
   writeFileSync(
     implementerPath,
     `import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 for await (const _chunk of process.stdin);
 mkdirSync('src', { recursive: true });
 writeFileSync(${JSON.stringify(ALPHA_FILE)}, "export const alpha = 'alpha';\\n");
 const files = ${JSON.stringify(first.suggestedFiles)};
 for (const file of files) {
-  if (file !== ${JSON.stringify(ALPHA_FILE)}) writeFileSync(file, 'Brief output\\n');
+  if (file === ${JSON.stringify(ALPHA_FILE)}) continue;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, 'Brief output\\n');
 }
 console.log('Implemented T001');
 console.log(JSON.stringify({ status: 'done', filesChanged: files, touchedNotSuggested: [], notes: null, decisions: [] }));

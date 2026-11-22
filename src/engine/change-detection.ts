@@ -219,7 +219,7 @@ export async function captureChangeDetectorBaseline(
     for (const file of summaries) {
       if (file.endsWith('/')) directories.add(file.slice(0, -1));
     }
-    // Git also summarizes directories that contain only ignored children.
+    // The parent of an ignored file is ignored only when a rule matches the directory itself.
     for (const dir of await checkIgnoredPaths(projectDir, [...directories])) {
       visibility.set(`${dir}/`, 'ignored');
     }

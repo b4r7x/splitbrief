@@ -2,13 +2,17 @@ import { realpath } from 'node:fs/promises';
 import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { loadState } from '../../../core/state/persistence.js';
-import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
+import {
+  getChangedFilesSinceSnapshot,
+  getEntrySnapshotWrites,
+  listSnapshotIgnoredPaths,
+} from '../approval/file-snapshots/changed-since.js';
 import { withCheckoutWriteLock } from '../../checkout-write.js';
 import { beginCheckoutWriter, type CheckoutWrite } from '../../checkout-writers.js';
 import { snapshotEntry } from '../approval/file-snapshots/restore.js';
 import { checkoutFingerprint, readCheckoutFingerprint } from '../isolation/checkout-entries.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
-import { listIgnoredPaths } from '../../../lib/git/files.js';
+import { coversPath } from '../../snapshots/files.js';
 import { commitWorkflowState } from '../state-ops/commit.js';
 import { stateOpsError } from '../state-ops/errors.js';
 
@@ -57,7 +61,10 @@ export async function withAttemptRestoreScope<T>(opts: {
   let scope: { start: ChangedFilesSnapshot; ignored: string[] } | undefined;
   try {
     const start = await captureWorkspaceSnapshot(dir, ref);
-    scope = { start, ignored: await listIgnoredPaths(start.ignoreProjectDir ?? dir) };
+    scope = {
+      start,
+      ignored: start.unfilteredEntries ? [] : await listSnapshotIgnoredPaths(dir, start),
+    };
     return await opts.run();
   } finally {
     const settle = async (): Promise<void> => {
@@ -68,13 +75,11 @@ export async function withAttemptRestoreScope<T>(opts: {
           writes = [];
         } else {
           const { start, ignored } = scope;
-          // A dropped ignore rule can reveal files the call never touched.
-          written = (await getChangedFilesSinceSnapshot(dir, start)).filter(
-            (file) =>
-              !ignored.some(
-                (path) => file === path || (path.endsWith('/') && file.startsWith(path)),
-              ),
-          );
+          written = start.unfilteredEntries
+            ? await getEntrySnapshotWrites(dir, start)
+            : (await getChangedFilesSinceSnapshot(dir, start)).filter(
+                (file) => !coversPath(ignored, file),
+              );
           if (writer !== undefined) {
             writes = await Promise.all(
               written.map(async (file): Promise<CheckoutWrite> => {

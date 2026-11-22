@@ -213,22 +213,7 @@ export async function retainWorkspaceRecord(
   const snapshot =
     workspace.snapshot.baselineFileHashes === undefined
       ? workspace.snapshot
-      : {
-          head: workspace.snapshot.head,
-          files: [],
-          dirtyFileContents: {},
-          ...(workspace.snapshot.restoreFiles !== undefined && {
-            restoreFiles: workspace.snapshot.restoreFiles,
-          }),
-          baselineFileHashes: workspace.snapshot.baselineFileHashes,
-          ...(workspace.snapshot.baselineFileModes !== undefined && {
-            baselineFileModes: workspace.snapshot.baselineFileModes,
-          }),
-          symlinks: workspace.snapshot.symlinks,
-          ...(workspace.snapshot.ignoreProjectDir !== undefined && {
-            ignoreProjectDir: workspace.snapshot.ignoreProjectDir,
-          }),
-        };
+      : { ...workspace.snapshot, files: [] };
   await writeRetainedWorkspace(ref, {
     version: 1,
     retained,

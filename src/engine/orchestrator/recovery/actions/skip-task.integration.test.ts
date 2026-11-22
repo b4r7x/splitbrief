@@ -15,13 +15,14 @@ import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { evidenceLedgerPath } from '../../../../core/evidence/ledger-storage.js';
 import { sessionDir, STATE_FILE } from '../../../../core/paths.js';
 import type { IsolationStrategy } from '../../../../core/schemas/enums.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { transition } from '../../../../core/state/machine.js';
-import { saveState } from '#testing/helpers/state-ops.js';
+import { loadState } from '../../../../core/state/persistence.js';
 import type { SessionRef } from '../../../../core/types/session-ref.js';
 import { createRunIsolation } from '../../isolation/create.js';
 import { captureWorkspaceSnapshot } from '../../isolation/entry-snapshot.js';
@@ -121,6 +122,178 @@ function skip(ref: SessionRef, state: WorkflowState) {
   });
 }
 
+it('removes a skipped staged-copy brief’s new file beside an ignored checkout log', async () => {
+  const projectDir = realpathSync(createTempDir('skip-staged-copy-ignored-log'));
+  dirs.push(projectDir);
+  createTestGitRepo(projectDir, { '.gitignore': '*.log\n', 'README.md': '# Before BUILD\n' });
+  mkdirSync(join(projectDir, 'cache'));
+  writeFileSync(join(projectDir, 'cache/local.log'), 'checkout log\n');
+  const ref = { projectDir, sessionId: 'skip-staged-copy-ignored-log' };
+  const config = makeConfig();
+  const task = makeTask({
+    id: 'T001',
+    status: 'in_progress',
+    suggestedFiles: ['cache/feature.ts', 'README.md'],
+  });
+  const isolation = createRunIsolation({ ...ref, strategy: 'staged-copy', onFallback: () => {} });
+  try {
+    const started = await ensureRunWorkspace(
+      ref,
+      { config, isolation, bus: makeBusRecorder().bus },
+      makeImplState([task, makeTask({ id: 'T002' })]),
+      true,
+    );
+    const { projectDir: workspaceDir } = await isolation.open({ config });
+    const taskStartSnapshot = await captureWorkspaceSnapshot(workspaceDir, ref);
+    saveState(
+      ref,
+      transition(
+        {
+          ...started,
+          changedFilesBaseline: {
+            head: null,
+            fingerprints: {},
+            activeTaskSnapshot: taskStartSnapshot,
+          },
+        },
+        { type: 'RECORD_DISPATCH', taskId: task.id },
+      ),
+    );
+    const feature = join(workspaceDir, 'cache/feature.ts');
+    await withAttemptRestoreScope({
+      ref,
+      dir: workspaceDir,
+      taskStartSnapshot,
+      run: async () => {
+        mkdirSync(join(workspaceDir, 'cache'), { recursive: true });
+        writeFileSync(feature, 'export const partial = true;\n');
+        writeFileSync(join(workspaceDir, 'README.md'), '# Partial BUILD\n');
+      },
+    });
+    const dispatched = loadState(ref);
+    if (dispatched === null) throw new Error('Missing run state');
+    const halted = {
+      ...dispatched,
+      pendingRecovery: makeRecoveryIssue({ reason: 'runner-usage-limit', phase: 'implementing' }),
+    };
+    saveState(ref, halted);
+
+    expect(await skip(ref, halted)).toMatchObject({ ok: true, status: 'skipped-current-task' });
+    expect(readFileSync(join(workspaceDir, 'README.md'), 'utf8')).toBe('# Before BUILD\n');
+    expect(readFileSync(join(projectDir, 'cache/local.log'), 'utf8')).toBe('checkout log\n');
+    expect(existsSync(feature), 'cache/feature.ts still exists after Skip').toBe(false);
+  } finally {
+    await isolation.dispose();
+  }
+});
+
+/** T001 starts in the run workspace with `before` written into it, then writes in `build`. */
+async function skipAfterBuild(input: {
+  strategy: IsolationStrategy;
+  name: string;
+  files: Record<string, string>;
+  before: (workspaceDir: string) => void;
+  build: (workspaceDir: string) => void;
+}) {
+  const projectDir = realpathSync(createTempDir(input.name));
+  dirs.push(projectDir);
+  createTestGitRepo(projectDir, input.files);
+  const ref = { projectDir, sessionId: input.name };
+  const config = makeConfig();
+  const task = makeTask({ id: 'T001', status: 'in_progress', suggestedFiles: ['README.md'] });
+  const isolation = createRunIsolation({ ...ref, strategy: input.strategy, onFallback: () => {} });
+  try {
+    const started = await ensureRunWorkspace(
+      ref,
+      { config, isolation, bus: makeBusRecorder().bus },
+      makeImplState([task, makeTask({ id: 'T002' })]),
+      true,
+    );
+    const { projectDir: workspaceDir } = await isolation.open({ config });
+    input.before(workspaceDir);
+    const taskStartSnapshot = await captureWorkspaceSnapshot(workspaceDir, ref);
+    saveState(
+      ref,
+      transition(
+        {
+          ...started,
+          changedFilesBaseline: {
+            head: null,
+            fingerprints: {},
+            activeTaskSnapshot: taskStartSnapshot,
+          },
+        },
+        { type: 'RECORD_DISPATCH', taskId: task.id },
+      ),
+    );
+    await withAttemptRestoreScope({
+      ref,
+      dir: workspaceDir,
+      taskStartSnapshot,
+      run: async () => input.build(workspaceDir),
+    });
+    const dispatched = loadState(ref);
+    if (dispatched === null) throw new Error('Missing run state');
+    const halted = {
+      ...dispatched,
+      pendingRecovery: makeRecoveryIssue({ reason: 'runner-usage-limit', phase: 'implementing' }),
+    };
+    saveState(ref, halted);
+    expect(await skip(ref, halted)).toMatchObject({ ok: true, status: 'skipped-current-task' });
+    return workspaceDir;
+  } finally {
+    await isolation.dispose();
+  }
+}
+
+it.each([
+  { strategy: 'worktree', run: 'a worktree' },
+  { strategy: 'none', run: 'an in-place' },
+] as const)('removes $run brief’s new file beside an ignored log on Skip', async ({ strategy }) => {
+  const workspaceDir = await skipAfterBuild({
+    strategy,
+    name: `skip-${strategy}-ignored-log`,
+    files: { '.gitignore': '*.log\n', 'README.md': '# Before BUILD\n' },
+    before: (workspaceDir) => {
+      mkdirSync(join(workspaceDir, 'cache'));
+      writeFileSync(join(workspaceDir, 'cache/local.log'), 'earlier log\n');
+    },
+    build: (workspaceDir) => {
+      writeFileSync(join(workspaceDir, 'cache/feature.ts'), 'export const partial = true;\n');
+      writeFileSync(join(workspaceDir, 'README.md'), '# Partial BUILD\n');
+    },
+  });
+
+  expect(readFileSync(join(workspaceDir, 'README.md'), 'utf8')).toBe('# Before BUILD\n');
+  expect(readFileSync(join(workspaceDir, 'cache/local.log'), 'utf8')).toBe('earlier log\n');
+  expect(
+    existsSync(join(workspaceDir, 'cache/feature.ts')),
+    'cache/feature.ts still exists after Skip',
+  ).toBe(false);
+});
+
+it('keeps a staged-copy file that the skipped brief only revealed by dropping its ignore rule', async () => {
+  let gitignore = '';
+  const workspaceDir = await skipAfterBuild({
+    strategy: 'staged-copy',
+    name: 'skip-staged-copy-revealed-notes',
+    files: { '.gitignore': 'notes/\n', 'README.md': '# Before BUILD\n' },
+    before: (workspaceDir) => {
+      gitignore = readFileSync(join(workspaceDir, '.gitignore'), 'utf8');
+      mkdirSync(join(workspaceDir, 'notes'));
+      writeFileSync(join(workspaceDir, 'notes/draft.txt'), 'earlier BUILD notes\n');
+    },
+    build: (workspaceDir) => {
+      writeFileSync(join(workspaceDir, '.gitignore'), '');
+      writeFileSync(join(workspaceDir, 'README.md'), '# Partial BUILD\n');
+    },
+  });
+
+  expect(readFileSync(join(workspaceDir, 'README.md'), 'utf8')).toBe('# Before BUILD\n');
+  expect(readFileSync(join(workspaceDir, '.gitignore'), 'utf8')).toBe(gitignore);
+  expect(readFileSync(join(workspaceDir, 'notes/draft.txt'), 'utf8')).toBe('earlier BUILD notes\n');
+});
+
 describe('a recovery Skip after the project folder moved', () => {
   it.each([
     { strategy: 'staged-copy', run: 'a staged-copy run' },
@@ -169,4 +342,25 @@ describe('a recovery Skip after the project folder moved', () => {
     expect(runFiles(ref)).toEqual(before);
     expect(existsSync(join(workspace, PARTIAL))).toBe(true);
   });
+});
+
+it('review F2: Skip removes a new file beside an existing file in a newly visible directory', async () => {
+  const workspaceDir = await skipAfterBuild({
+    strategy: 'staged-copy',
+    name: 'skip-newly-visible-directory',
+    files: { '.gitignore': 'node_modules/\n', 'README.md': '# Before BUILD\n' },
+    before: (dir) => {
+      writeFileSync(join(dir, '.gitignore'), 'notes/\n');
+      mkdirSync(join(dir, 'notes'));
+      writeFileSync(join(dir, 'notes/earlier.txt'), 'earlier notes\n');
+    },
+    build: (dir) => {
+      writeFileSync(join(dir, '.gitignore'), '');
+      writeFileSync(join(dir, 'notes/new.txt'), 'partial brief output\n');
+    },
+  });
+
+  expect(readFileSync(join(workspaceDir, '.gitignore'), 'utf8')).toContain('notes/');
+  expect(readFileSync(join(workspaceDir, 'notes/earlier.txt'), 'utf8')).toBe('earlier notes\n');
+  expect(existsSync(join(workspaceDir, 'notes/new.txt'))).toBe(false);
 });

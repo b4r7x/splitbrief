@@ -26,7 +26,6 @@ const consultApplyError = {
  */
 async function continuedTask(ctx: ConsultApplyContext, task: Task, earlier: Task): Promise<Task> {
   const action = await lineageAnchorAction(
-    ctx,
     ctx.state,
     lineageIdOf(earlier),
     task.suggestedFiles[0],
