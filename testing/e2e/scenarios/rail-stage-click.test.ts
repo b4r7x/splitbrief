@@ -84,3 +84,44 @@ it('clicks Apply and returns to its recheck in a reopened REVIEW None run', asyn
     await fixture.unmount();
   }
 });
+
+it('keys, wheel and stage click follow the visible frame after resize', async () => {
+  const fixture = await mountShowDiffEditor({
+    editor: 'cursor',
+    exitCode: 0,
+    fullscreen: true,
+    viewport: { cols: 132, rows: 30 },
+  });
+  const { child, terminal, screen, waitForText } = fixture;
+  const linesAbove = () => Number(screen().match(/(\d+) lines above/u)?.[1]);
+  try {
+    await reopenRun(fixture, unevenRailHistory('review'));
+    await waitForText('Second review item 22');
+
+    const initialAbove = await vi.waitFor(() => {
+      const count = linesAbove();
+      expect(count).toBeGreaterThan(0);
+      return count;
+    });
+    terminal.resize(120, 24);
+    if (!('resize' in child) || typeof child.resize !== 'function') {
+      throw new Error('Expected a resizable PTY');
+    }
+    child.resize(120, 24);
+    await expect.poll(linesAbove).toBeGreaterThan(initialAbove);
+    child.write('\x1b[H');
+    await waitForText('Plan item 1');
+    child.write('\x1b[<65;2;5M\x1b[<65;2;5M');
+    await expect.poll(linesAbove).toBe(2);
+    clickRailStage(fixture, 'Build');
+
+    await vi.waitFor(() => {
+      const lines = screen().split('\n');
+      const divider = lines.findIndex((line) => line.includes('lines above'));
+      expect(divider).toBeGreaterThanOrEqual(0);
+      expect(lines[divider + 1], screen()).toContain(FIRST_RAIL_BRIEF);
+    });
+  } finally {
+    await fixture.unmount();
+  }
+});

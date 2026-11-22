@@ -8,8 +8,6 @@ import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../../src/core/paths.js';
 import { toEngineEventEntry } from '../../../src/core/sessions/log/writer.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
-import { seatLineText } from '../../../src/core/crew/seat-line/collapse.js';
-import { readHeaderSeatLines } from '../../../src/features/workflow/hooks/use-header-seat-lines.js';
 import { InputFooter } from '../../../src/features/workflow/components/input-footer.js';
 import { loadEvents } from '../../../src/stores/workflow/actions/load.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
@@ -51,7 +49,6 @@ function readCrew(screen: ReturnType<typeof renderFeature>) {
   const lines = stripAnsiStyles(screen.lastFrame()).split('\n');
   return {
     header: lines[0],
-    snapshot: seatLineText(readHeaderSeatLines().model),
     sidebar: lines
       .map((line) => line.trimStart())
       .filter((line) => /^[│|] (?:PLAN|BUILD|REVIEW) {2,}/u.test(line))
@@ -129,9 +126,8 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', session_id, res
           makeRunnerCallCompleted({ ...newer, type: 'runner_call_completed', ts: 5, endedAt: 5 }),
         );
         await vi.waitFor(() => {
-          const { header, snapshot, sidebar } = readCrew(local.screen);
+          const { header, sidebar } = readCrew(local.screen);
           expect(header).toContain(`PLAN ${MODEL_LABEL}`);
-          expect(snapshot).toContain(`PLAN ${MODEL_LABEL}`);
           expect(sidebar).toContain(MODEL_LABEL);
           expect(sidebar).not.toContain('Sonnet 4.6');
         });
@@ -204,11 +200,10 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', session_id, res
         expect(compactionRows).toContainEqual(
           expect.stringContaining('[Claude Code CLI · Sonnet 4.6]'),
         );
-        for (const { header, snapshot, sidebar } of [current, replay]) {
+        for (const { header, sidebar } of [current, replay]) {
           expect(header).toContain(`PLAN ${MODEL_LABEL}`);
-          expect(snapshot).toContain(`PLAN ${MODEL_LABEL}`);
           expect(sidebar).toContain(MODEL_LABEL);
-          expect([header, snapshot, sidebar].join('\n')).not.toContain(MODEL);
+          expect([header, sidebar].join('\n')).not.toContain(MODEL);
         }
 
         writeConfig(record.ref.projectDir, {

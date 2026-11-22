@@ -35,11 +35,9 @@ import {
 } from '../layout/hit-test.js';
 import { hydrateFromState } from '../../../stores/workflow/actions/hydrate.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
-import { readRailStages } from '../hooks/use-rail-cells.js';
 import { Rail, RailFormB } from './rail.js';
 import { measureRailCells } from '../layout/rail-stages.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
-import { readRailSnapshot } from '../layout/snapshot.js';
 import { taskId } from '../../../core/schemas/task.js';
 
 const STAGES = ['Plan', 'Build', 'Review'];
@@ -525,7 +523,8 @@ describe('Rail — a halt in the final-review phase of a REVIEW None run', () =>
 
     expect(frame).toContain(`${glyph('statusFailed')} Review`);
     expect(frame).not.toContain('Apply');
-    expect(readRailStages().map(({ stage }) => stage)).toEqual(['plan', 'build', 'review']);
+    expect(frame).toContain('Plan');
+    expect(frame).toContain('Build');
     ui.unmount();
   });
 
@@ -538,7 +537,7 @@ describe('Rail — a halt in the final-review phase of a REVIEW None run', () =>
       const frame = stripAnsiStyles(ui.lastFrame() ?? '');
 
       expect(frame).toContain(`${glyph('statusFailed')} Apply`);
-      expect(readRailStages().find(({ stage }) => stage === 'review')?.status).toBe('skipped');
+      expect(frame).toContain(`${glyph('stagePending')} Review`);
       ui.unmount();
     },
   );
@@ -775,7 +774,13 @@ describe('Rail — Form C (narrow floor)', () => {
           buildBlockShown,
         }),
       ).toBe(getTerminalCellWidth(frame));
-      const zones = readRailSnapshot().zones;
+      const zones = getRailStageZones({
+        form: 'C',
+        short: false,
+        phase: 'implementing',
+        cols: 22,
+        fraction: buildBlockShown ? '' : buildRailFraction('build', 4, 7),
+      });
       const right = WORKFLOW_GUTTER_X + getTerminalCellWidth(frame) - 1;
       expect(zones[0]?.right).toBe(right);
       expect(hitRailStage(zones, right, 1)).toBe('build');

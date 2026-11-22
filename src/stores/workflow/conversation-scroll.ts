@@ -1,4 +1,28 @@
 import { createStore, storeBase } from '../create.js';
+import { clamp } from '../../utils/math.js';
+
+export interface ConversationScrollMetrics {
+  renderableCount: number;
+  totalHeight: number;
+  maxOffset: number;
+  viewportHeight: number;
+}
+
+export function computeAnchoredScrollOffset({
+  rawScrollOffset,
+  heightAtScroll,
+  totalDynamicHeight,
+  maxOffset,
+}: {
+  rawScrollOffset: number;
+  heightAtScroll: number;
+  totalDynamicHeight: number;
+  maxOffset: number;
+}): number {
+  const heightDelta =
+    rawScrollOffset > 0 && heightAtScroll > 0 ? totalDynamicHeight - heightAtScroll : 0;
+  return clamp(rawScrollOffset + heightDelta, 0, maxOffset);
+}
 
 interface ConversationScrollState {
   scrollOffset: number;
@@ -24,6 +48,31 @@ function clearAnchor<T extends { renderableCountAtScroll: number; heightAtScroll
 
 const store = createStore<ConversationScrollState>(initial);
 
+type ScrollAnchorMetrics = Pick<
+  ConversationScrollMetrics,
+  'renderableCount' | 'totalHeight' | 'maxOffset'
+>;
+
+function scrollBy({ renderableCount, totalHeight, maxOffset }: ScrollAnchorMetrics, delta: number) {
+  store.set((s) => {
+    const visibleOffset = computeAnchoredScrollOffset({
+      rawScrollOffset: s.scrollOffset,
+      heightAtScroll: s.heightAtScroll,
+      totalDynamicHeight: totalHeight,
+      maxOffset,
+    });
+    const next = clamp(visibleOffset + delta, 0, maxOffset);
+    if (next === 0) return clearAnchor({ ...s, scrollOffset: 0 });
+
+    return {
+      ...s,
+      scrollOffset: next,
+      heightAtScroll: totalHeight,
+      renderableCountAtScroll: visibleOffset === 0 ? renderableCount : s.renderableCountAtScroll,
+    };
+  });
+}
+
 // Test escape hatch — see docs/STORES-AND-UI.md#test-escape-hatches. Do not use outside tests.
 function __testReset(next?: Partial<ConversationScrollState>): void {
   store.set(next ? { ...initial(), ...next } : initial());
@@ -32,29 +81,10 @@ function __testReset(next?: Partial<ConversationScrollState>): void {
 export const conversationScrollStore = {
   ...storeBase(store),
   __testReset,
-  scrollUp: ({
-    renderableCount,
-    totalHeight,
-    step = 1,
-    maxOffset,
-  }: {
-    renderableCount: number;
-    totalHeight: number;
-    step?: number;
-    maxOffset: number;
-  }) =>
-    store.set((s) => {
-      const next = Math.min(s.scrollOffset + Math.max(1, step), maxOffset);
-      const justStarted = s.scrollOffset === 0 && next > 0;
-      const countAtScroll = justStarted ? renderableCount : s.renderableCountAtScroll;
-      const heightAtScroll = justStarted ? totalHeight : s.heightAtScroll;
-      return { ...s, scrollOffset: next, renderableCountAtScroll: countAtScroll, heightAtScroll };
-    }),
-  scrollDown: (step = 1) =>
-    store.set((s) => {
-      const next = Math.max(0, s.scrollOffset - Math.max(1, step));
-      return next === 0 ? clearAnchor({ ...s, scrollOffset: 0 }) : { ...s, scrollOffset: next };
-    }),
+  scrollUp: ({ step = 1, ...metrics }: ScrollAnchorMetrics & { step?: number }) =>
+    scrollBy(metrics, Math.max(1, step)),
+  scrollDown: ({ step = 1, ...metrics }: ScrollAnchorMetrics & { step?: number }) =>
+    scrollBy(metrics, -Math.max(1, step)),
   scrollToBottom: (renderableCount: number) =>
     store.set((s) => ({
       ...clearAnchor({ ...s, scrollOffset: 0 }),

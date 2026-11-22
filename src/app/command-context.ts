@@ -8,12 +8,12 @@ import { requestResume, requestSteer } from '../features/workflow/run-requests/s
 import { requestEndRun } from '../features/workflow/run-requests/end-run.js';
 import type { ConversationRowAction } from '../features/workflow/conversation-rows/row-actions/build.js';
 import { readConversationRowActions } from '../features/workflow/conversation-rows/row-actions/read.js';
-import { readConversationScrollSnapshot } from '../features/workflow/layout/snapshot.js';
+import { readWorkflowConversationFrame } from '../features/workflow/layout/frame.js';
 import {
   scrollConversation,
   toggleLatestActivityBatch,
-  type ConversationScrollMetrics,
 } from '../features/workflow/layout/scroll-commands.js';
+import type { ConversationScrollMetrics } from '../stores/workflow/conversation-scroll.js';
 import { acceptRun, rejectRun } from '../features/workflow/result/run-commands.js';
 import { getWorkflowSidebarWidth } from '../features/workflow/layout/rect.js';
 import { resolveCopyValue } from '../features/workflow/copy-target.js';
@@ -75,7 +75,7 @@ import { plainUserMessage } from '../core/types/user-input.js';
 export interface WorkflowCommandPorts {
   requestClearQueue: () => QueueClearCommandResult | Promise<QueueClearCommandResult>;
   getRowActions: () => ReadonlyMap<string, ConversationRowAction>;
-  readScrollMetrics: () => ConversationScrollMetrics;
+  readScrollMetrics: () => ConversationScrollMetrics | null;
   resolveCopyValue: (target: CopyTarget) => string | null;
 }
 
@@ -202,7 +202,12 @@ export function buildCommandContext({
       if (route.screen !== 'workflow') return;
       routerStore.updateRun({ run: readRunRecord(route.run.ref, configStore.reviewNone()) });
     },
-    scrollConversation: (target) => scrollConversation(target, workflow.readScrollMetrics),
+    scrollConversation: (target) => {
+      const metrics = workflow.readScrollMetrics();
+      return metrics === null || metrics.viewportHeight === 0
+        ? { status: 'unavailable', message: 'No conversation is visible.' }
+        : scrollConversation(target, () => metrics);
+    },
     toggleLatestActivityBatch: () => toggleLatestActivityBatch(workflow.getRowActions),
     listBriefs: () => runViewStore.get().briefs.tasks.map(({ id, status }) => ({ id, status })),
     copyTarget: (target) => copyTarget(target, workflow.resolveCopyValue),
@@ -240,7 +245,7 @@ export function useRuntimeCommands({
           workflow: {
             requestClearQueue,
             getRowActions: readConversationRowActions,
-            readScrollMetrics: readConversationScrollSnapshot,
+            readScrollMetrics: readWorkflowConversationFrame,
             resolveCopyValue,
           },
         })

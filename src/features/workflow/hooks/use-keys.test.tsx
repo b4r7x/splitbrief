@@ -19,7 +19,10 @@ import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { inputHeightStore } from '../../../stores/ui/input-height.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { activityBatchKey } from '../conversation-rows/activity/batch-key.js';
-import { readConversationScrollSnapshot, readReviewContentHeight } from '../layout/snapshot.js';
+import {
+  useWorkflowInputFrame,
+  workflowInputFrame,
+} from '#testing/helpers/workflow-input-frame.js';
 import { useWorkflowKeys } from './use-keys.js';
 import { taskId } from '../../../core/schemas/task.js';
 import {
@@ -54,12 +57,22 @@ const VIEWPORTS = [
   { label: '60x18', cols: 60, rows: 18 },
 ];
 
+function readConversationScrollSnapshot() {
+  return workflowInputFrame().conversation;
+}
+
+function readReviewContentHeight() {
+  return workflowInputFrame().reviewHeight;
+}
+
 function Harness({ isActive = true }: { isActive?: boolean }) {
+  useWorkflowInputFrame();
   useWorkflowKeys({ isActive });
   return <Text> </Text>;
 }
 
 function TranscriptHarness() {
+  useWorkflowInputFrame();
   useWorkflowKeys({ isActive: true });
   eventsStore.use((state) => state.events);
   const scroll = conversationScrollStore.use((state) => state);

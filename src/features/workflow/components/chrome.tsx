@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type ComponentProps, type ReactNode } from 'react';
 import type { DraftSubmission } from '../../../core/composer/submission.js';
 import { Box, useInput } from 'ink';
 import type { RuntimeCommandDef } from '../../../core/runtime/commands/types.js';
@@ -31,6 +31,7 @@ import { settleSlashHandoff, startSlashHandoff } from '../slash-handoff.js';
 
 export function WorkflowHeader({
   scrollAboveLabel = '',
+  selected,
   railForm,
   buildBlockShown,
   stages,
@@ -39,6 +40,7 @@ export function WorkflowHeader({
   children,
 }: {
   scrollAboveLabel?: string;
+  selected?: ComponentProps<typeof Header>['selected'];
   railForm?: RailForm | undefined;
   buildBlockShown?: boolean | undefined;
   /** A run at rest names its own stages and the crew that actually ran it. */
@@ -55,6 +57,7 @@ export function WorkflowHeader({
     <Box flexDirection="column" width="100%">
       <Box flexDirection="column" paddingX={WORKFLOW_GUTTER_X}>
         <Header
+          selected={selected}
           railForm={railForm}
           crewRows={crewRows}
           buildBlockShown={buildBlockShown}

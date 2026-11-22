@@ -19,14 +19,15 @@ describe('conversationScrollStore', () => {
     conversationScrollStore.scrollUp({ renderableCount: 3, totalHeight: 2, maxOffset: 2 });
     expect(conversationScrollStore.get().scrollOffset).toBe(2);
 
-    conversationScrollStore.scrollDown();
+    const metrics = { renderableCount: 3, totalHeight: 2, maxOffset: 2 };
+    conversationScrollStore.scrollDown(metrics);
     expect(conversationScrollStore.get().scrollOffset).toBe(1);
 
-    conversationScrollStore.scrollDown();
+    conversationScrollStore.scrollDown(metrics);
     expect(conversationScrollStore.get().scrollOffset).toBe(0);
     expect(conversationScrollStore.get().renderableCountAtScroll).toBe(0);
 
-    conversationScrollStore.scrollDown();
+    conversationScrollStore.scrollDown(metrics);
     expect(conversationScrollStore.get().scrollOffset).toBe(0);
 
     conversationScrollStore.scrollUp({ renderableCount: 10, totalHeight: 10, maxOffset: 10 });

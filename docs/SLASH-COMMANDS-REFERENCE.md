@@ -215,10 +215,9 @@ Commands that change what the workflow screen shows without touching the run. `c
 
 - **Purpose**: Move the workflow conversation without relying on terminal-delivered navigation keys.
 - **Screens**: `workflow`.
-- **Args**: required. `top` jumps to the oldest visible conversation rows, `bottom` returns to live output, `page-up` moves up by one viewport page, and `page-down` moves down by one viewport page (the `SCROLL_COMMAND_TARGETS` tuple).
+- **Args**: required. `top` jumps to the start of the conversation. `bottom` jumps to the newest rows and follows new output. `page-up` and `page-down` move one screenful and keep one row of overlap where possible.
 - **Example**: `/scroll top`, `/scroll bottom`, `/scroll page-up`, `/scroll page-down`.
-- **Behavior**: Dispatches the same row-based scroll actions as the keyboard path. This is the guaranteed route when a terminal does not forward `Home`, `End`, `PageUp`, or `PageDown`.
-- **Implementation**: command context reads the conversation scroll snapshot and writes `conversationScrollStore`.
+- **Behavior**: The command scrolls the conversation in terminal rows. Use it when your terminal does not forward `Home`, `End`, `PageUp`, or `PageDown`.
 - **See also**: `/activity`, `/sidebar`.
 
 ### `/activity`

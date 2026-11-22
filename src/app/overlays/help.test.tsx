@@ -25,6 +25,7 @@ import type { Screen } from '../../core/navigation/types.js';
 import { createEditorOutput } from '../../cli/render/editor-output.js';
 import { terminalSequences } from '../../lib/terminal/control.js';
 import { routerStore } from '../../stores/navigation/router.js';
+import { WorkflowScreen } from '../screens/workflow.js';
 import { HelpOverlay } from './help.js';
 
 const PAGE_DOWN = '\u001b[6~';
@@ -249,7 +250,14 @@ describe('HelpOverlay', () => {
   const ctrlDLines = (frame: string | undefined) =>
     (frame ?? '').split('\n').filter((line) => line.includes('ctrl+d'));
 
+  function mountTranscript() {
+    configStore.__testReset({ config: makeConfig() });
+    const ui = renderFeature(<WorkflowScreen commands={[]} onRuntimeCommand={() => {}} />);
+    onTestFinished(ui.unmount);
+  }
+
   it('shows no ctrl+d key on the run screen after a brief whose done row holds no diff', async () => {
+    mountTranscript();
     addEvent(makeImplementerGenerate());
     const ui = await runScreenHelp();
 
@@ -257,6 +265,7 @@ describe('HelpOverlay', () => {
   });
 
   it('shows ctrl+d as Show or hide details once a done row with a diff arrives under the open help', async () => {
+    mountTranscript();
     addEvent(makeImplementerGenerate());
     const ui = await runScreenHelp();
     expect(ctrlDLines(ui.lastFrame())).toEqual([]);

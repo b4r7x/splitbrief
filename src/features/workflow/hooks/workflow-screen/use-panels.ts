@@ -12,7 +12,6 @@ import { composerDraftStore } from '../../../../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../../stores/ui/composer-live.js';
 import { controlsStore } from '../../../../stores/ui/controls.js';
 import { reviewKeysStore } from '../../../../stores/ui/review-keys.js';
-import { resultMenuStore } from '../../../../stores/workflow/result-menu.js';
 import { reviewStore } from '../../../../stores/workflow/review.js';
 import { runViewStore } from '../../../../stores/workflow/run-view.js';
 import type { RunRecord } from '../../../../core/sessions/run/record.js';
@@ -103,16 +102,10 @@ export function usePanelKeys(input: {
   readyToApply: boolean;
   /** The preparation page covers this screen. */
   covered: boolean;
-  requestedPromptRows: number;
   promptBoxRows: number;
 }) {
   const { model, panels, review, question, stopMenuOpen, recoveryPromptOpen } = input;
   const { resultMenuOpen } = panels;
-  useLayoutEffect(() => {
-    resultMenuStore.setHeight(resultMenuOpen ? input.requestedPromptRows : null);
-    return () => resultMenuStore.reset();
-  }, [resultMenuOpen, input.requestedPromptRows]);
-
   const gateHoldsKeys = model.promptPending && panels.gate.focused;
   // An overlay, a focused gate or the preparation page holds the keys. Then neither the composer
   // nor a panel on this screen reads them.

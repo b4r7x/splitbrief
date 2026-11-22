@@ -5,7 +5,7 @@ import { createMockFilteredStdin, pointerEvent } from '#testing/helpers/mouse-zo
 import { _resetMouseZones, registerMouseZone } from '../../../src/lib/terminal/mouse-zones.js';
 import { ROW_ZONE_Z_OVERLAY, ROW_ZONE_Z_SCREEN } from '../../../src/components/pickers/row-zone.js';
 import { PROMPT_ZONE_Z } from '../../../src/features/workflow/components/approval-prompt/confirm.js';
-import { readConversationScrollSnapshot } from '../../../src/features/workflow/layout/snapshot.js';
+import { commitWorkflowInputFrame } from '#testing/helpers/workflow-input-frame.js';
 import { _resetHoverThrottle } from '../../../src/features/workflow/hooks/use-mouse-pointer.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { overlayStore } from '../../../src/stores/ui/overlay.js';
@@ -185,7 +185,7 @@ describe('wireAppMouse', () => {
   it('blocks workflow fallback hit testing while question input owns the prompt', () => {
     routerStore.init(WORKFLOW_ROUTE);
     seedConversation();
-    const { left, top } = readConversationScrollSnapshot().contentRect;
+    const { left, top } = commitWorkflowInputFrame().contentRect;
     const mock = createMockFilteredStdin();
     const dispose = wireAppMouse(mock.filtered);
 
@@ -203,7 +203,7 @@ describe('wireAppMouse', () => {
   it('routes a pointer move at its turn, behind the input that opened an overlay', () => {
     routerStore.init(WORKFLOW_ROUTE);
     seedConversation();
-    const { left, top } = readConversationScrollSnapshot().contentRect;
+    const { left, top } = commitWorkflowInputFrame().contentRect;
     const mock = createMockFilteredStdin();
     const dispose = wireAppMouse(mock.filtered);
 
@@ -218,6 +218,7 @@ describe('wireAppMouse', () => {
   it('ignores workflow wheel input while overlays or prompts own input', () => {
     routerStore.init(WORKFLOW_ROUTE);
     seedConversation();
+    commitWorkflowInputFrame();
     const mock = createMockFilteredStdin();
     const dispose = wireAppMouse(mock.filtered);
 

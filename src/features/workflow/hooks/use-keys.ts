@@ -18,10 +18,10 @@ import {
   handleConversationScroll,
   type WorkflowKeyAction,
 } from '../keyboard.js';
-import { readConversationScrollSnapshot, readReviewContentHeight } from '../layout/snapshot.js';
+import { readWorkflowFrame, type ReviewFrame, type ConversationFrame } from '../layout/frame.js';
 import type { InputMode, OverlayType } from '../../../core/navigation/types.js';
 
-function applyAction(action: WorkflowKeyAction) {
+function applyAction(action: WorkflowKeyAction, viewport: ReviewFrame | ConversationFrame) {
   switch (action.type) {
     case 'none':
       return;
@@ -43,10 +43,8 @@ function applyAction(action: WorkflowKeyAction) {
       });
       return;
     case 'conversation-scroll-down':
-      {
-        const visibleOffset = readConversationScrollSnapshot().scrollOffset;
-        const storedOffset = conversationScrollStore.get().scrollOffset;
-        conversationScrollStore.scrollDown(action.step + Math.max(0, storedOffset - visibleOffset));
+      if (viewport.kind === 'conversation') {
+        conversationScrollStore.scrollDown({ ...viewport, step: action.step });
       }
       return;
     case 'conversation-scroll-bottom':
@@ -67,11 +65,12 @@ function getReviewScrollAction(
   input: string,
   key: Key,
   context: ReviewScrollContext,
+  frame: ReviewFrame,
 ): WorkflowKeyAction {
   const review = reviewStore.get();
-  if (!review.filePath) return { type: 'none' };
-  const visibleHeight = readReviewContentHeight();
-  const maxOffset = Math.max(0, review.renderedLineCount - visibleHeight);
+  if (review.ownerToken !== frame.ownerToken) return { type: 'none' };
+  const { lineCount, visibleHeight } = frame;
+  const maxOffset = Math.max(0, lineCount - visibleHeight);
   return handleReviewScroll({
     input,
     key,
@@ -80,7 +79,7 @@ function getReviewScrollAction(
     composerFocus: context.composerFocus,
     focus: context.inputMode === 'review' ? 'review' : 'workflow',
     reviewScrollOffset: clamp(review.scrollOffset, 0, maxOffset),
-    reviewLineCount: review.renderedLineCount,
+    reviewLineCount: lineCount,
     visibleHeight,
   });
 }
@@ -94,13 +93,16 @@ function getConversationScrollAction(
   input: string,
   key: Key,
   context: ConversationScrollContext,
+  frame: ConversationFrame,
 ): WorkflowKeyAction {
-  if (resolveScrollKey({ input, key, lineKeys: 'shifted' }) === null) {
+  if (
+    frame.viewportHeight === 0 ||
+    resolveScrollKey({ input, key, lineKeys: 'shifted' }) === null
+  ) {
     return { type: 'none' };
   }
 
-  const { maxOffset, renderableCount, totalHeight, viewportHeight } =
-    readConversationScrollSnapshot();
+  const { maxOffset, renderableCount, totalHeight, viewportHeight } = frame;
   return handleConversationScroll({
     input,
     key,
@@ -126,10 +128,12 @@ export function useWorkflowKeys({ isActive }: { isActive: boolean }) {
       if (preparationDetails && key.ctrl && input === 'd') return;
       const question = questionPromptStore.get();
       if (question.questions?.length && question.focus !== 'composer') return;
+      const viewport = readWorkflowFrame()?.viewport;
+      if (viewport === undefined) return;
       const inputMode = controlsStore.get().inputMode;
       const composerFocus = inputMode === 'normal' || inputMode === 'question';
 
-      if (inputMode === 'normal') {
+      if (inputMode === 'normal' && viewport.kind === 'conversation') {
         const chord = handleWorkflowCtrlChords({
           input,
           key,
@@ -139,27 +143,26 @@ export function useWorkflowKeys({ isActive }: { isActive: boolean }) {
           getRowActions: readConversationRowActions,
         });
         if (chord.type !== 'none') {
-          applyAction(chord);
+          applyAction(chord, viewport);
           return;
         }
       }
 
-      const reviewScroll = getReviewScrollAction(input, key, {
-        inputMode,
-        overlay: overlayActive,
-        composerFocus,
-      });
-      if (reviewScroll.type !== 'none') {
-        applyAction(reviewScroll);
-        return;
-      }
-
-      if (inputMode !== 'normal' && inputMode !== 'question') return;
-
-      const scroll = getConversationScrollAction(input, key, { inputMode, composerFocus });
-      if (scroll.type !== 'none') {
-        applyAction(scroll);
-        return;
+      if (viewport.kind === 'review') {
+        applyAction(
+          getReviewScrollAction(
+            input,
+            key,
+            { inputMode, overlay: overlayActive, composerFocus },
+            viewport,
+          ),
+          viewport,
+        );
+      } else if (inputMode === 'normal' || inputMode === 'question') {
+        applyAction(
+          getConversationScrollAction(input, key, { inputMode, composerFocus }, viewport),
+          viewport,
+        );
       }
     },
     { isActive: isActive && !isOpen && !completion.open },

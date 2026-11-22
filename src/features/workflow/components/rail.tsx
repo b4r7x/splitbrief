@@ -42,7 +42,13 @@ function RailFormBNode({
   );
 }
 
-export function RailFormB({ stages, short }: { stages: RailStageState[]; short: boolean }) {
+export function RailFormB({
+  stages,
+  short,
+}: {
+  stages: readonly RailStageState[];
+  short: boolean;
+}) {
   return (
     <Box height={1} overflow="hidden">
       {stages.map((state, index) => (
@@ -52,11 +58,11 @@ export function RailFormB({ stages, short }: { stages: RailStageState[]; short: 
   );
 }
 
-function RailFormC({ stages, fraction }: { stages: RailStageState[]; fraction: string }) {
+function RailFormC({ stages, fraction }: { stages: readonly RailStageState[]; fraction: string }) {
   return (
     <Box height={1} overflow="hidden">
       <Text>
-        <TextSpans parts={railFormCSpans({ stages, fraction })} />
+        <TextSpans parts={railFormCSpans({ stages: [...stages], fraction })} />
       </Text>
     </Box>
   );
@@ -101,9 +107,23 @@ export function Rail({
     buildBlockShown,
   });
 
-  if (resolved === 'C') {
-    return <RailFormC stages={stages} fraction={short ? '' : fraction} />;
-  }
+  return <SelectedRail form={resolved} stages={stages} short={short} fraction={fraction} />;
+}
 
-  return <RailFormB stages={stages} short={short} />;
+export function SelectedRail({
+  form,
+  stages,
+  short,
+  fraction,
+}: {
+  form: RailForm;
+  stages: readonly RailStageState[];
+  short: boolean;
+  fraction: string;
+}) {
+  return form === 'C' ? (
+    <RailFormC stages={stages} fraction={short ? '' : fraction} />
+  ) : (
+    <RailFormB stages={stages} short={short} />
+  );
 }

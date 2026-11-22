@@ -42,7 +42,12 @@ import { createRuntimeCommands } from '../core/runtime/commands/registry.js';
 import { workflowCommands } from '../core/runtime/commands/defs/workflow.js';
 import { activityBatchKey } from '../features/workflow/conversation-rows/activity/batch-key.js';
 import { readConversationRowActions } from '../features/workflow/conversation-rows/row-actions/read.js';
-import { readConversationScrollSnapshot } from '../features/workflow/layout/snapshot.js';
+import { readWorkflowConversationFrame } from '../features/workflow/layout/frame.js';
+import {
+  commitWorkflowInputFrame,
+  useWorkflowInputFrame,
+} from '#testing/helpers/workflow-input-frame.js';
+import { ConversationFlow } from '../features/workflow/components/conversation-flow/flow.js';
 import { buildPromptCallbacks } from '../features/workflow/run-loop/prompt-callbacks.js';
 import { plainAnswer, type QuestionAnswer } from '../features/workflow/hooks/use-input-mode.js';
 import { configStore } from '../stores/project/config.js';
@@ -67,7 +72,6 @@ import { questionPromptStore } from '../stores/prompts/question.js';
 import { terminalSizeStore } from '../stores/ui/terminal-size.js';
 import { makeRunnerCallActivity } from '#testing/helpers/events/runner-call.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
-import { ConversationFlow } from '../features/workflow/components/conversation-flow/flow.js';
 import {
   buildCommandContext,
   useRuntimeCommands,
@@ -84,7 +88,7 @@ const originalPlatform = process.platform;
 const workflowPorts: WorkflowCommandPorts = {
   requestClearQueue,
   getRowActions: readConversationRowActions,
-  readScrollMetrics: readConversationScrollSnapshot,
+  readScrollMetrics: readWorkflowConversationFrame,
   resolveCopyValue: (target) => (target === 'message' ? 'port-value' : null),
 };
 
@@ -329,6 +333,7 @@ describe('buildCommandContext', () => {
   it('scrolls the conversation to the bottom through the conversation scroll store', () => {
     conversationScrollStore.__testReset({ scrollOffset: 5 });
 
+    commitWorkflowInputFrame();
     const result = build().scrollConversation('bottom');
 
     expect(result).toEqual({ status: 'scrolled' });
@@ -338,6 +343,7 @@ describe('buildCommandContext', () => {
   it('toggles the latest expandable activity batch through the conversation scroll store', () => {
     const key = seedExpandableActivityBatch();
 
+    commitWorkflowInputFrame();
     const result = build().toggleLatestActivityBatch();
 
     expect(result).toEqual({ status: 'toggled', expanded: true });
@@ -574,11 +580,11 @@ function RuntimeCommandsHarness({
 }) {
   const model = useRuntimeCommands({ exit: () => {}, phase });
   onModel(model);
-  const snapshot = readConversationScrollSnapshot();
+  const { contentRect } = useWorkflowInputFrame();
   return createElement(ConversationFlow, {
-    height: snapshot.transcriptViewportHeight,
-    conversationWidth: snapshot.conversationWidth,
-    contentWidth: snapshot.contentRect.width,
+    height: contentRect.height,
+    conversationWidth: contentRect.width,
+    contentWidth: contentRect.width,
   });
 }
 

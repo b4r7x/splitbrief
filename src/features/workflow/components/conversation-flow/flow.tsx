@@ -1,6 +1,6 @@
 import { INLINE_LABEL_GAP } from '../../conversation-rows/row-format/label-card.js';
 import { ThemeText as Text, useTheme } from '../../../../components/theme.js';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { Box } from 'ink';
 import { getWorkflowSidebarWidth } from '../../layout/rect.js';
 import { controlsStore } from '../../../../stores/ui/controls.js';
@@ -14,7 +14,8 @@ import { runViewStore } from '../../../../stores/workflow/run-view.js';
 import { useSections } from '../../../../stores/workflow/actions/sections.js';
 import { useStores } from '../../../../stores/use-many.js';
 import type { ConversationRowBlock } from '../../conversation-rows/types.js';
-import { publishTranscriptTail } from '../../conversation-rows/transcript-tail.js';
+import { publishWorkflowViewport, type WorkflowFrameDraft } from '../../layout/frame.js';
+import { buildConversationRowActions } from '../../conversation-rows/row-actions/build.js';
 import { conversationViewportWindow } from '../../conversation-rows/viewport.js';
 import { queuedBriefs } from '../../conversation-rows/queued-briefs.js';
 import { rowLeadingCells } from '../../conversation-rows/row-format/markers.js';
@@ -25,6 +26,8 @@ import { routeBriefMark, routeClosedAtRest } from '../../at-rest.js';
 
 interface ConversationFlowProps {
   height: number;
+  frame?: WorkflowFrameDraft | undefined;
+  sidebarShowsTasks?: boolean | undefined;
   conversationWidth: number;
   contentWidth: number;
   onScrollAbove?: ((label: string) => void) | undefined;
@@ -35,6 +38,8 @@ interface ConversationFlowProps {
 
 export function ConversationFlow({
   height,
+  frame,
+  sidebarShowsTasks,
   conversationWidth,
   contentWidth,
   onScrollAbove,
@@ -77,7 +82,8 @@ export function ConversationFlow({
   const restMark = routerStore.use(routeBriefMark);
   const closedAtRest = routerStore.use(routeClosedAtRest);
   const sections = useSections();
-  const sidebarShowsTasks =
+  const sidebarVisible =
+    sidebarShowsTasks ??
     getWorkflowSidebarWidth({
       cols: terminalSize.cols,
       sidebarVisible: controls.sidebarVisible,
@@ -85,10 +91,10 @@ export function ConversationFlow({
   const pendingTasks = queuedBriefs({
     tasks: runView.briefs,
     phase: runView.phase,
-    sidebarShowsTasks,
+    sidebarShowsTasks: sidebarVisible,
     closed: closedAtRest,
   });
-  const view = conversationViewportWindow({
+  const viewportInput = {
     runRef,
     closed: closedAtRest,
     height,
@@ -101,16 +107,33 @@ export function ConversationFlow({
     rawScrollOffset,
     renderableCountAtScroll,
     heightAtScroll,
-    streaming,
+    streaming: { active: streaming.active, taskId: streaming.taskId, lines: streaming.lines },
     tail,
-  });
+  };
+  const view = conversationViewportWindow(viewportInput);
 
-  // The keys and the pointer read the transcript from outside React, so the tail has to reach
-  // them, or `home`, `end` and a click stop at the last event the run wrote.
-  useEffect(() => {
-    publishTranscriptTail(tail ?? []);
-    return () => publishTranscriptTail([]);
-  }, [tail]);
+  useLayoutEffect(() => {
+    if (frame === undefined) return;
+    let actions: ReturnType<typeof buildConversationRowActions> | undefined;
+    publishWorkflowViewport(frame, {
+      kind: 'conversation',
+      rows: view.rows,
+      queuedRows: view.queued.rows,
+      viewportHeight: view.viewportHeight,
+      scrollOffset: view.scrollOffset,
+      maxOffset: view.maxOffset,
+      stageOffsets: view.stageOffsets,
+      totalHeight: view.totalDynamicHeight,
+      renderableCount: view.renderableCount,
+      latestDiffKey: view.latestDiffKey,
+      tail: tail ?? [],
+      rowActions: () =>
+        (actions ??= buildConversationRowActions({
+          ...viewportInput,
+          viewportHeight: view.viewportHeight,
+        })),
+    });
+  });
 
   useEffect(() => {
     onScrollAbove?.(view.above);

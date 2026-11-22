@@ -77,6 +77,8 @@ The scroll-window helpers own row-window math:
 
 Scroll banners ride the chrome dividers: the above-count label renders on the header divider, and the below-count and new-events labels render on the footer divider (`N lines below · ↓ N new events`). The transcript window owns every viewport row and reserves nothing for in-flow banners.
 
+Each scroll step uses the current offset after adjusting for the transcript height. The scroll store records the height after each step. It keeps the event count from the start of the scroll for the new-events label and clears the anchor at the bottom.
+
 ## Keyboard and Commands
 
 Conversation scrolling uses one semantic set of actions over the row window:
@@ -92,17 +94,13 @@ An older run parked at `reviewing-briefs` displays its review document as markdo
 Keyboard and wheel scrolling use the markdown frame and overflow rows, as for every other review document.
 Saved brief-load errors reserve no rows in this pane.
 
-`queuedBriefs` supplies the queued tasks
-to both `ConversationFlow` and the keyboard and mouse snapshot. It excludes the running brief,
-even when recovery resets it to `pending`. It returns no queued tasks while the sidebar shows tasks
-or the summary of a closed run occupies the transcript tail. The snapshot reads the tail blocks with
-`readTranscriptTail()`. The snapshot passes the resulting count to `splitConversationViewport`. `ConversationFlow` passes the list to `conversationViewportWindow()`, which passes the count to `splitConversationViewport`.
+`queuedBriefs` supplies queued tasks to `ConversationFlow`. It excludes the running brief, even when recovery resets it to `pending`. It returns no queued tasks while the sidebar shows tasks or a closed run's summary occupies the transcript tail. `ConversationFlow` passes the queue and tail blocks to `conversationViewportWindow()`. The committed frame carries the resulting queue height, transcript window, and tail blocks for input.
 
 ## Projection Performance
 
 Row projection is split from row materialization:
 
-- `getConversationRowsProjection()` computes total row count, renderable count and the latest diff toggle key once for the current input identity. Help reads that key (`readLatestDiffKey()`) to show `ctrl+d` only while a row has details, so a key press or a text chunk does not walk the transcript again.
+- `getConversationRowsProjection()` computes total row count, renderable count and the latest diff toggle key once for the current input identity. Help subscribes to diff availability in the committed frame and shows `ctrl+d` while a row has details.
 - `getConversationRowsWindowProjection()` materializes only the visible window returned by `getScrollWindowState()`.
 - Activity batches keep one row per activity identity with `Map`. Tool start, input and completion updates replace that tool use's row; two tool uses with the same displayed text stay distinct. Collapsed mode shows the newest three entries in event order, and pins no warning or error: the header counts the warnings and errors. Expanded mode allocates all activity rows. Session and protocol activities contribute no rows, update counts or disclosure entries. A shell tool call that names no command contributes no row or count either; the row of the same call that names its command stays.
 - Activity producers preserve sanitized text up to the payload limits (512 characters for labels, 2048 for targets and partials). The row formatter fits that text to the current terminal width, so widening the terminal reveals more of a command or path.
@@ -115,7 +113,7 @@ The performance regression harness is documented in [`TESTING.md`](./TESTING.md#
 Terminal size flows through `terminalSizeStore`. When `cols`, `rows`, or `isSmall` change:
 
 - `WorkflowScreen` recomputes content width, prompt rows, and content height.
-- The scroll snapshot and the workflow content rect recompute snapshot geometry for keyboard and mouse scroll.
+- The screen commits the new content rectangle, rail zones, and viewport together. Keyboard, mouse, and slash commands read the committed frame.
 - `buildConversationRowsProjection()` wraps text using the current `cols`.
 - `computeConversationRowScroll()` clamps the offset to the new row count.
 
@@ -127,7 +125,7 @@ Width changes are not cosmetic here. They can change the number of rows in `task
 
 Approval and cost prompts declare the same measured row heights that the workflow layout subtracts. The rendered prompt components use fixed heights, `overflow="hidden"`, and `flexShrink={0}`.
 
-The screen measures the ready result menu with `resultMenuHeight`. It publishes that measurement through `resultMenuStore`, including Apply confirmation rows. The scroll snapshot reads the same measurement. The screen clears it when the menu closes or the screen unmounts.
+The screen measures the ready result menu and Apply confirmation with `resultMenuHeight`. It uses that height to budget the transcript and commits the resulting viewport. Closing the menu or confirmation updates the frame with the new height. Unmounting the screen clears its frame.
 
 `clampWorkflowPromptRows()` caps prompt rows to the available middle area. `WorkflowScreen` renders prompts inside a fixed-height clipped container, so a very long action description or a narrow terminal can clip the prompt instead of pushing the conversation and footer out of the screen.
 
@@ -173,10 +171,11 @@ The key regression coverage is observable Ink output, not implementation wiring:
   - extracted-code output and unmarked implementer narration stay plain dim text
   - unmarked hand-backs retain plain narration and one report row when older runs replay
   - marked hand-backs retain dim markdown narration and one report row
-- The scroll snapshot tests
+- The workflow frame tests
   - rendered scroll ends and mouse rows agree after a recovery resets the running brief to pending
   - closed runs below the sidebar breakpoint reserve no queued rows
-  - ready result menus and Apply confirmations reduce the snapshot and screen transcript by the same row count
+  - ready result menus and Apply confirmations reduce the transcript by the rows they occupy
+  - input follows the painted frame after resize and stops on unmount
 - The workflow key handler tests
   - keyboard and wheel scrolling ignore stale brief-load errors and reach the last markdown row in an older brief review
 - The markdown row tests

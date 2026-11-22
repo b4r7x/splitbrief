@@ -22,8 +22,6 @@ import { skillsStore } from '../../src/stores/project/skills.js';
 import { detectionStore } from '../../src/stores/discovery/detection.js';
 import { modelCacheStore } from '../../src/stores/discovery/model-cache/state.js';
 import { streamingOutputStore } from '../../src/stores/workflow/streaming-output.js';
-import { publishTranscriptTail } from '../../src/features/workflow/conversation-rows/transcript-tail.js';
-import { resultMenuStore } from '../../src/stores/workflow/result-menu.js';
 import { approvalPromptStore } from '../../src/stores/prompts/approval.js';
 import { commandPaletteMruStore } from '../../src/stores/ui/command-palette-mru.js';
 import { reviewKeysStore } from '../../src/stores/ui/review-keys.js';
@@ -68,8 +66,6 @@ export function resetAllStores(): void {
   detectionStore.reset();
   modelCacheStore.reset();
   streamingOutputStore.reset();
-  publishTranscriptTail([]);
-  resultMenuStore.reset();
   approvalPromptStore.reset();
   commandPaletteMruStore.reset();
   reviewKeysStore.reset();

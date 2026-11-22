@@ -20,7 +20,7 @@ import { runViewStore } from '../../src/stores/workflow/run-view.js';
 import { recoveryNoticeStore } from '../../src/stores/workflow/recovery-notice.js';
 import { operationsStore } from '../../src/stores/workflow/operations/state.js';
 import { conversationScrollStore } from '../../src/stores/workflow/conversation-scroll.js';
-import { readConversationScrollSnapshot } from '../../src/features/workflow/layout/snapshot.js';
+import { readWorkflowConversationFrame } from '../../src/features/workflow/layout/frame.js';
 import { flushEffects, tick } from '#testing/helpers/ink.js';
 import { reviewStore } from '../../src/stores/workflow/review.js';
 import { streamingOutputStore } from '../../src/stores/workflow/streaming-output.js';
@@ -306,11 +306,13 @@ async function scrollTranscript(
   ui: GalleryCaptureHandle,
   markers: readonly string[],
 ): Promise<string> {
-  let snapshot = readConversationScrollSnapshot();
+  let snapshot = readWorkflowConversationFrame();
+  if (snapshot === null) throw new Error('Expected a committed transcript');
   while (snapshot.scrollOffset < snapshot.maxOffset) {
     ui.stdin.write('\u001b[5~');
     await tick(20);
-    const next = readConversationScrollSnapshot();
+    const next = readWorkflowConversationFrame();
+    if (next === null) throw new Error('Expected a committed transcript');
     expect(next.scrollOffset).toBeGreaterThan(snapshot.scrollOffset);
     snapshot = next;
   }

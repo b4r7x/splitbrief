@@ -1,6 +1,6 @@
 import { ThemeText as Text, useTheme } from '../../../../components/theme.js';
 import { Box } from 'ink';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { renderReviewRows } from './rows-cache.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
@@ -22,18 +22,20 @@ import { WORKFLOW_GUTTER_X } from '../../layout/chrome-rows.js';
 import { normalizeScrollRows } from '../../layout/scroll-window.js';
 import { useReviewContent } from '../../hooks/use-review-content.js';
 import { reviewStore } from '../../../../stores/workflow/review.js';
+import { publishWorkflowViewport, type WorkflowFrameDraft } from '../../layout/frame.js';
 import { configStore } from '../../../../stores/project/config.js';
 import { useStores } from '../../../../stores/use-many.js';
 import { workflowMarkdownRenderSegments } from '../../conversation-rows/markdown-rows/review-segments.js';
 
 interface ReviewViewProps {
+  frame?: WorkflowFrameDraft | undefined;
   height?: number;
   width?: number;
 }
 
-export function ReviewView({ height, width }: ReviewViewProps) {
+export function ReviewView({ height, width, frame }: ReviewViewProps) {
   const t = useTheme();
-  const [{ source, scrollOffset: offset }] = useStores(reviewStore);
+  const [{ source, scrollOffset: offset, ownerToken }] = useStores(reviewStore);
   const content = useReviewContent(source);
   const containerHeight = normalizeScrollRows(height ?? 20);
   const documentWidth = Math.max(1, getReviewColumnWidth(width ?? 80));
@@ -60,6 +62,16 @@ export function ReviewView({ height, width }: ReviewViewProps) {
   useEffect(() => {
     reviewStore.setRenderedLineCount(source ? renderedLineCount : 0);
   }, [source, renderedLineCount]);
+
+  useLayoutEffect(() => {
+    if (frame === undefined) return;
+    publishWorkflowViewport(
+      frame,
+      source
+        ? { kind: 'review', ownerToken, visibleHeight: contentHeight, lineCount: renderedLineCount }
+        : null,
+    );
+  });
 
   if (!source) return null;
 

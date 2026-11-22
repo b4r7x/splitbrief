@@ -88,6 +88,7 @@ export interface ConversationRowsProjection {
 }
 
 export interface ConversationRowScrollComputation {
+  latestDiffKey: string | null;
   activeTaskHeaderKey: string | null;
   activeRowKey: string | null;
   maxOffset: number;

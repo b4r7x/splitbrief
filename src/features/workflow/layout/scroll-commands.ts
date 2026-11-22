@@ -3,20 +3,16 @@ import type {
   ScrollConversationResult,
   ToggleLatestActivityBatchResult,
 } from '../../../core/runtime/commands/types.js';
-import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
+import {
+  conversationScrollStore,
+  type ConversationScrollMetrics,
+} from '../../../stores/workflow/conversation-scroll.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import {
   findLatestConversationRowAction,
   type ConversationRowAction,
 } from '../conversation-rows/row-actions/build.js';
 import { toggleFoldedRows } from '../conversation-rows/toggle-folded-rows.js';
-
-export interface ConversationScrollMetrics {
-  renderableCount: number;
-  totalHeight: number;
-  maxOffset: number;
-  viewportHeight: number;
-}
 
 function conversationPageStep(viewportHeight: number): number {
   return Math.max(1, viewportHeight - 1);
@@ -48,7 +44,10 @@ export function scrollConversation(
       });
       return { status: 'scrolled' };
     case 'page-down':
-      conversationScrollStore.scrollDown(conversationPageStep(metrics.viewportHeight));
+      conversationScrollStore.scrollDown({
+        ...metrics,
+        step: conversationPageStep(metrics.viewportHeight),
+      });
       return { status: 'scrolled' };
     default:
       return assertNever(target);

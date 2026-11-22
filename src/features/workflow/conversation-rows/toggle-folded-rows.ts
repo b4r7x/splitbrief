@@ -1,7 +1,6 @@
 import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
 import { computeScrollMaxOffset } from '../layout/scroll-window.js';
-import { readConversationScrollSnapshot } from '../layout/snapshot.js';
-import { readTranscriptTail } from './transcript-tail.js';
+import { readWorkflowConversationFrame } from '../layout/frame.js';
 
 /**
  * Flips one fold of the transcript. A fold in the run's own events keeps the view where it is. A
@@ -9,21 +8,22 @@ import { readTranscriptTail } from './transcript-tail.js';
  * the view, and it closes onto the last row.
  */
 export function toggleFoldedRows(key: string): void {
-  const tail = readTranscriptTail();
+  const frame = readWorkflowConversationFrame();
+  if (frame === null) return;
+  const { tail } = frame;
   const index = tail.findIndex((block) => block.key === key);
   const block = tail[index];
   if (block?.toggledRowCount !== undefined) {
-    const snapshot = readConversationScrollSnapshot();
-    conversationScrollStore.scrollToBottom(snapshot.renderableCount);
+    conversationScrollStore.scrollToBottom(frame.renderableCount);
     const rowsBelow = tail.slice(index + 1).reduce((sum, next) => sum + next.rowCount, 0);
-    const step = block.toggledRowCount + rowsBelow - snapshot.viewportHeight;
+    const step = block.toggledRowCount + rowsBelow - frame.viewportHeight;
     if (!conversationScrollStore.get().expandedActivityBatches.has(key) && step > 0) {
-      const totalHeight = snapshot.totalHeight - block.rowCount + block.toggledRowCount;
+      const totalHeight = frame.totalHeight - block.rowCount + block.toggledRowCount;
       conversationScrollStore.scrollUp({
-        renderableCount: snapshot.renderableCount,
+        renderableCount: frame.renderableCount,
         totalHeight,
         step,
-        maxOffset: computeScrollMaxOffset({ totalHeight, viewportHeight: snapshot.viewportHeight }),
+        maxOffset: computeScrollMaxOffset({ totalHeight, viewportHeight: frame.viewportHeight }),
       });
     }
   }

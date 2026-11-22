@@ -1,5 +1,6 @@
 import { RAIL_STAGES, type RailStage } from '../../../core/phases/rail.js';
 import { clamp } from '../../../utils/math.js';
+import { computeAnchoredScrollOffset } from '../../../stores/workflow/conversation-scroll.js';
 import { computeScrollMaxOffset, getScrollWindowState } from '../layout/scroll-window.js';
 import {
   getConversationRowsProjection,
@@ -11,23 +12,6 @@ import type {
   ConversationRowScrollComputation,
   ConversationRowScrollInputs,
 } from './types.js';
-
-interface AnchoredScrollOffsetInput {
-  rawScrollOffset: number;
-  heightAtScroll: number;
-  totalDynamicHeight: number;
-  maxOffset: number;
-}
-
-function computeAnchoredScrollOffset(input: AnchoredScrollOffsetInput): number {
-  const { rawScrollOffset, heightAtScroll, totalDynamicHeight, maxOffset } = input;
-  if (rawScrollOffset <= 0 || heightAtScroll <= 0) {
-    return clamp(rawScrollOffset, 0, maxOffset);
-  }
-
-  const heightDelta = totalDynamicHeight - heightAtScroll;
-  return clamp(rawScrollOffset + heightDelta, 0, maxOffset);
-}
 
 function findLastActiveRowKey(blocks: ConversationRowsProjection['blocks']): string | null {
   for (let i = blocks.length - 1; i >= 0; i -= 1) {
@@ -75,6 +59,7 @@ export function computeConversationRowsWindowFromProjection(input: {
   return {
     activeTaskHeaderKey: projection.activeTaskHeaderKey,
     activeRowKey: findLastActiveRowKey(projection.blocks),
+    latestDiffKey: projection.latestDiffKey,
     maxOffset,
     newEventCount,
     renderableCount,

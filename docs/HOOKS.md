@@ -83,9 +83,9 @@ Example, `src/features/workflow/`:
 |---|---|
 | `run-requests/registry.ts` | Engine↔UI bridge. Module-scoped handler registry and the state of the run requests; the other `run-requests/` files read and write that state through its functions. |
 | `keyboard.ts` | Pure keyboard-action dispatchers (workflow-scope). |
-| `layout/snapshot.ts` | Pure geometry snapshots that read from multiple stores. |
+| `layout/scroll-window.ts` | Computes the scroll limits and visible rows from the transcript and viewport heights. |
 
-Tests live next to each file, such as `layout/snapshot.test.ts` and `usage/rows.test.ts`.
+Tests live next to each file, such as `layout/scroll-window.test.ts` and `usage/rows.test.ts`.
 
 ## Consumption patterns
 

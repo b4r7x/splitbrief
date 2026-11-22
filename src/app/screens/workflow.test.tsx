@@ -21,7 +21,7 @@ import {
 import { departureStore } from '../../stores/workflow/departure.js';
 import { eventsStore } from '../../stores/workflow/events/state.js';
 import { diffEventKey } from '../../core/sections/events.js';
-import { readLatestDiffKey } from '../../features/workflow/conversation-rows/row-actions/read.js';
+import { readWorkflowDiffHint } from '../../features/workflow/layout/frame.js';
 import { makeDiffReadCounter } from '#testing/helpers/events/implementer.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { join } from 'node:path';
@@ -1076,12 +1076,12 @@ describe('WorkflowScreen showing a run at rest', () => {
     });
 
     diffReads.reset();
-    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0, ref));
+    expect(readWorkflowDiffHint()).toBe(diffEventKey(done, 0, ref));
     expect(diffReads.count()).toBe(0);
 
     ui.stdin.write('/');
     await vi.waitFor(() => expect(frame()).toMatch(/> \/ +\|/));
-    expect(readLatestDiffKey()).toBe(diffEventKey(done, 0, ref));
+    expect(readWorkflowDiffHint()).toBe(diffEventKey(done, 0, ref));
     expect(diffReads.count()).toBe(0);
 
     ui.unmount();

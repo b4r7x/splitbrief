@@ -20,6 +20,13 @@ import { useRailCells } from '../hooks/use-rail-cells.js';
 import { useHeaderSeatLines } from '../hooks/use-header-seat-lines.js';
 
 interface HeaderProps {
+  selected?:
+    | {
+        railCells: number;
+        rail: ReactNode;
+        seatLine: readonly SeatLineSpan[];
+      }
+    | undefined;
   railForm?: RailForm | undefined;
   crewRows: readonly (readonly SeatLineSpan[])[];
   buildBlockShown?: boolean | undefined;
@@ -50,7 +57,12 @@ export function getHeaderLayout(input: {
   return { contentWidth, railWidth, seatRoom, showSeats };
 }
 
-export function Header({
+export function Header({ selected, crewRows, ...props }: HeaderProps) {
+  if (selected === undefined) return <MeasuredHeader crewRows={crewRows} {...props} />;
+  return <HeaderBar crewRows={crewRows} {...selected} />;
+}
+
+function MeasuredHeader({
   railForm,
   buildBlockShown = false,
   stages,
@@ -89,21 +101,38 @@ export function Header({
   const form = railForm ?? choice.form;
   const railCells = railWidths[railVariant(form, choice.short)];
   const liveSeatLine = choice.line === 'none' ? [] : lines[choice.line];
-  const seatLine = crewRows.length > 0 ? [] : (givenSeatLine ?? liveSeatLine);
+  const seatLine = givenSeatLine ?? liveSeatLine;
+  return (
+    <HeaderBar
+      crewRows={crewRows}
+      railCells={railCells}
+      seatLine={seatLine}
+      rail={
+        <Rail form={form} short={choice.short} buildBlockShown={buildBlockShown} stages={stages} />
+      }
+    />
+  );
+}
+
+function HeaderBar({
+  crewRows,
+  rail,
+  railCells,
+  seatLine,
+}: {
+  crewRows: HeaderProps['crewRows'];
+  rail: ReactNode;
+  railCells: number;
+  seatLine: readonly SeatLineSpan[];
+}) {
+  const cols = terminalSizeStore.use((state) => state.cols);
   return (
     <Box flexDirection="column">
       <HeaderRow
         cols={cols}
         railCells={railCells}
-        seatLine={seatLine}
-        rail={
-          <Rail
-            form={form}
-            short={choice.short}
-            buildBlockShown={buildBlockShown}
-            {...(stages !== undefined && { stages })}
-          />
-        }
+        seatLine={crewRows.length > 0 ? [] : seatLine}
+        rail={rail}
       />
       {crewRows.map((row) => (
         <Text key={seatLineText(row)}>

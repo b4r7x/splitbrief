@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { MouseEvent } from '../../../lib/terminal/filtered-stdin/types.js';
 import type { EngineEventOf } from '../../../engine/events/types.js';
 import {
-  handleWorkflowMouseWheel,
+  handleWorkflowMouseWheel as wheel,
   modalPromptOwnsInput,
   promptOwnsInput,
 } from './use-mouse-scroll.js';
@@ -15,7 +15,23 @@ import { completionStore } from '../../../stores/ui/completion.js';
 import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
 import { eventsStore } from '../../../stores/workflow/events/state.js';
 import { inputHeightStore } from '../../../stores/ui/input-height.js';
-import { readConversationScrollSnapshot, readReviewContentHeight } from '../layout/snapshot.js';
+import {
+  commitWorkflowInputFrame,
+  workflowInputFrame,
+} from '#testing/helpers/workflow-input-frame.js';
+
+function handleWorkflowMouseWheel(event: MouseEvent): void {
+  commitWorkflowInputFrame();
+  wheel(event);
+}
+
+function readConversationScrollSnapshot() {
+  return workflowInputFrame().conversation;
+}
+
+function readReviewContentHeight() {
+  return workflowInputFrame().reviewHeight;
+}
 
 const VIEWPORTS = [
   { label: '120x40', cols: 120, rows: 40 },

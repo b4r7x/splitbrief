@@ -134,3 +134,50 @@ it('shift+up/down scrolls a ready run without moving the Apply / Show diff / Dis
     await fixture.unmount();
   }
 });
+
+it('keys, wheel and stage click follow the visible frame after resize', async () => {
+  const fixture = await mountShowDiffEditor({
+    editor: 'cursor',
+    exitCode: 0,
+    fullscreen: true,
+    viewport: { cols: 120, rows: 30 },
+  });
+  const { child, terminal, screen, waitForText, projectDir, sessionId } = fixture;
+  try {
+    seedTranscript({ projectDir, sessionId }, 'resized');
+    await waitForText('Describe your feature');
+    child.write('/sessions');
+    await waitForText('Browse past sessions');
+    child.write(PTY_SUBMIT_INPUT);
+    await waitForText('Sessions · 1');
+    child.write(PTY_SUBMIT_INPUT);
+    await waitForText('resized-tail.ts');
+
+    const initialAbove = Number(screen().match(/(\d+) lines above/u)?.[1]);
+    terminal.resize(100, 20);
+    if (!('resize' in child) || typeof child.resize !== 'function') {
+      throw new Error('Expected a resizable PTY');
+    }
+    child.resize(100, 20);
+    await vi.waitFor(() =>
+      expect(Number(screen().match(/(\d+) lines above/u)?.[1])).toBeGreaterThan(initialAbove),
+    );
+    child.write('\x1b[H');
+    await waitForText('resized replay message 1');
+    child.write('\x1b[F');
+    await waitForText('resized-tail.ts');
+
+    const above = () => Number(screen().match(/(\d+) lines above/u)?.[1]);
+    await vi.waitFor(() => expect(above()).toBeGreaterThan(initialAbove));
+    const before = above();
+    child.write('\x1b[<64;2;5M\x1b[<64;2;5M');
+    await waitForText(`${before - 2} lines above`);
+
+    child.write('/scroll top');
+    await waitForText('/scroll top');
+    child.write(PTY_SUBMIT_INPUT);
+    await waitForText('resized replay message 1');
+  } finally {
+    await fixture.unmount();
+  }
+});

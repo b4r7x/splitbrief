@@ -6,7 +6,6 @@ import { OverlayPanel } from '../../components/overlays/panel.js';
 import { ListRows, planViewportRows } from '../../components/list-row/rows.js';
 import { CLOSE_HINT, formatKeyHints, SCROLL_HINT } from '../../components/key-legend.js';
 import { buildCommandItems } from '../../features/palette/sources.js';
-import { readLatestDiffKey } from '../../features/workflow/conversation-rows/row-actions/read.js';
 import { getShortcutsForScreen } from '../../core/keybindings/registry.js';
 import { resolveScrollKey, stepForScrollAction } from '../../core/keybindings/scroll.js';
 import { overlayRect, type OverlayDensity } from '../../core/navigation/overlay-rect.js';
@@ -24,7 +23,7 @@ import { configStore } from '../../stores/project/config.js';
 import { controlsStore } from '../../stores/ui/controls.js';
 import { useTerminalKeyboardActive } from '../../stores/ui/terminal-output.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
-import { eventsStore } from '../../stores/workflow/events/state.js';
+import { useWorkflowDiffHint } from '../../features/workflow/layout/frame.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
 import { activeApply } from '../../engine/orchestrator/session-lifecycle/shutdown.js';
 
@@ -77,7 +76,7 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
   const hasPreparationDetails = preparationStore.use(
     (state) => state.kind === 'failed' || state.kind === 'blocked',
   );
-  const hasTranscriptDetails = eventsStore.use(() => readLatestDiffKey() !== null);
+  const hasTranscriptDetails = useWorkflowDiffHint();
   const shortcuts = getShortcutsForScreen(currentScreen, {
     inputMode,
     preparationDetails: hasPreparationDetails,

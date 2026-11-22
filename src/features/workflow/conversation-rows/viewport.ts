@@ -9,7 +9,11 @@ import { countNoun, pluralize } from '../../../utils/pluralize.js';
 import { getScrollWindowState } from '../layout/scroll-window.js';
 import { row } from './row-format/rows.js';
 import { computeConversationRowScroll } from './scroll.js';
-import type { ConversationRow, ConversationRowScrollInputs } from './types.js';
+import type {
+  ConversationRow,
+  ConversationRowScrollComputation,
+  ConversationRowScrollInputs,
+} from './types.js';
 
 export interface ConversationViewportSplit {
   queuedRows: number;
@@ -49,12 +53,10 @@ export function splitConversationViewport(input: {
   };
 }
 
-export interface ConversationViewportWindow {
-  rows: ConversationRow[];
+export interface ConversationViewportWindow extends ConversationRowScrollComputation {
   showsEmptyState: boolean;
   transcriptHeight: number;
   visibleActiveRowKey: string | null;
-  activeTaskHeaderKey: string | null;
   above: string;
   below: string;
   /** The pending block: its row budget, the brief rows it paints, and the briefs it leaves out. */
@@ -88,6 +90,10 @@ export function conversationViewportWindow(
     pendingTasks.length > viewportSplit.queuedRows && viewportSplit.queuedRows > 1
       ? viewportSplit.queuedRows - 1
       : Math.min(viewportSplit.queuedRows, pendingTasks.length);
+  const scroll = computeConversationRowScroll({
+    ...input,
+    viewportHeight: viewportSplit.transcriptViewportHeight,
+  });
   const {
     newEventCount,
     rows,
@@ -95,11 +101,7 @@ export function conversationViewportWindow(
     totalDynamicHeight,
     viewportHeight: scrollViewportHeight,
     activeRowKey,
-    activeTaskHeaderKey,
-  } = computeConversationRowScroll({
-    ...input,
-    viewportHeight: viewportSplit.transcriptViewportHeight,
-  });
+  } = scroll;
   const windowState = getScrollWindowState({
     totalHeight: totalDynamicHeight,
     viewportHeight: scrollViewportHeight,
@@ -119,7 +121,7 @@ export function conversationViewportWindow(
   // follows it. The empty-state line is a row too, and a zero-height pane would clip it.
   const showsEmptyState = rows.length === 0;
   return {
-    rows,
+    ...scroll,
     showsEmptyState,
     transcriptHeight: Math.min(windowState.innerHeight, showsEmptyState ? 1 : rows.length),
     visibleActiveRowKey:
@@ -128,7 +130,6 @@ export function conversationViewportWindow(
       rows.some((candidate) => candidate.key === activeRowKey)
         ? activeRowKey
         : null,
-    activeTaskHeaderKey,
     above,
     below,
     queued: {

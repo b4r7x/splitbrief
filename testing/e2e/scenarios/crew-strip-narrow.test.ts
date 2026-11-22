@@ -13,7 +13,6 @@ import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { saveState } from '../../../src/core/state/persistence.js';
 import { buildApplyConflictRecoveryIssue } from '../../../src/engine/orchestrator/recovery/builders/apply.js';
 import { saveFinalSession } from '../../../src/engine/orchestrator/session-lifecycle/finalize.js';
-import { readConversationScrollSnapshot } from '../../../src/features/workflow/layout/snapshot.js';
 import {
   RAIL_SHORT_LABEL,
   railConnectorString,
@@ -304,7 +303,7 @@ describe('e2e: the crew strip at a narrow width', () => {
       const firstRow = before.split('\n')[0] ?? '';
       expect(firstRow).toContain(SHORT_PENDING_APPLY_RAIL);
       expect(firstRow).toContain('PLAN claude · BUILD claude · REVIEW = PLAN');
-      expect(readConversationScrollSnapshot().maxOffset).toBeGreaterThan(0);
+      expect(before).toMatch(/\d+ lines? above/u);
 
       // The click goes to the short label the rail paints; the old assertion read the long `Apply`.
       mouse.emit(pointerEvent('press', firstRow.indexOf(RAIL_SHORT_LABEL.apply) + 1, 1));

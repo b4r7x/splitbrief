@@ -1,5 +1,5 @@
 import { plainUserMessage } from '../../core/types/user-input.js';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Box } from 'ink';
 import { readStopMenuRows } from '../../features/workflow/stop/options.js';
 import { inlineMenuLayout } from '../../features/workflow/inline-menu/layout.js';
@@ -36,15 +36,29 @@ import { controlsStore } from '../../stores/ui/controls.js';
 import { inputHeightStore } from '../../stores/ui/input-height.js';
 import { reviewStore } from '../../stores/workflow/review.js';
 import { useStores } from '../../stores/use-many.js';
-import { getReviewPanelBudget } from '../../features/workflow/layout/rect.js';
-import { railVariant, selectRailFormAndLine } from '../../features/workflow/layout/chrome-rows.js';
+import { getReviewPanelBudget, WORKFLOW_SIDEBAR_GAP } from '../../features/workflow/layout/rect.js';
+import {
+  clearWorkflowFrame,
+  publishWorkflowFrame,
+  type WorkflowFrameDraft,
+} from '../../features/workflow/layout/frame.js';
+import { routerStore } from '../../stores/navigation/router.js';
+import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
+import { getRailStageZones, resolveRailFraction } from '../../features/workflow/layout/hit-test.js';
+import { SelectedRail } from '../../features/workflow/components/rail.js';
+import {
+  getContentTopRow,
+  railVariant,
+  selectRailFormAndLine,
+  WORKFLOW_GUTTER_X,
+} from '../../features/workflow/layout/chrome-rows.js';
 import { workflowScreenLayout } from '../../features/workflow/layout/screen.js';
 import { wrappedHeaderCrew } from '../../features/workflow/display/header-seat-lines.js';
 import { useHeaderSeatLines } from '../../features/workflow/hooks/use-header-seat-lines.js';
 import { seatLineText } from '../../core/crew/seat-line/collapse.js';
 import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 import { BuildProgressBlock } from '../../features/workflow/components/build-progress.js';
-import { useRailCells } from '../../features/workflow/hooks/use-rail-cells.js';
+import { useRailCells, useRailStages } from '../../features/workflow/hooks/use-rail-cells.js';
 import { getWorkflowPromptRows } from '../../features/workflow/prompt-rows/workflow.js';
 import { composerHintFor } from '../../features/workflow/input-hints.js';
 import { recoveryNoticeStore } from '../../stores/workflow/recovery-notice.js';
@@ -89,6 +103,7 @@ export function WorkflowScreen({
   const parked = stopStore.use((state) => state.phase === 'parked');
   const inputRows = input.rows;
   const sidebarVisible = controlsStore.use((s) => s.sidebarVisible);
+  const [frameOwner] = useState(() => Symbol());
   const [scrollAboveLabel, setScrollAboveLabel] = useState('');
   const [scrollBelowLabel, setScrollBelowLabel] = useState('');
   const reviewConfirms = reviewStore.use((state) => state.confirms);
@@ -129,11 +144,12 @@ export function WorkflowScreen({
   const completing = completionStore.use((state) => state.open);
   const panelBelow = stopMenuOpen || resultMenuOpen;
   const displayedSeatLines = useHeaderSeatLines();
+  const railStages = useRailStages(model.railStages);
   const shortStageCells = useRailCells({
     form: 'C',
     short: true,
     buildBlockShown: false,
-    stages: model.railStages,
+    stages: railStages,
   });
   const crewRows = wrappedHeaderCrew(
     cols,
@@ -205,7 +221,6 @@ export function WorkflowScreen({
     recoveryPromptOpen,
     readyToApply: ready !== undefined,
     covered,
-    requestedPromptRows,
     promptBoxRows: layout.promptBoxRows,
   });
 
@@ -214,18 +229,18 @@ export function WorkflowScreen({
       form: 'B',
       short: false,
       buildBlockShown: layout.progressRows > 0,
-      ...(model.railStages !== undefined && { stages: model.railStages }),
+      stages: railStages,
     }),
     BShort: useRailCells({
       form: 'B',
       short: true,
       buildBlockShown: layout.progressRows > 0,
-      ...(model.railStages !== undefined && { stages: model.railStages }),
+      stages: railStages,
     }),
     C: useRailCells({
       form: 'C',
       buildBlockShown: layout.progressRows > 0,
-      stages: model.railStages,
+      stages: railStages,
     }),
     CShort: shortStageCells,
   };
@@ -247,6 +262,48 @@ export function WorkflowScreen({
           railCells,
           cols,
         });
+  const fraction = resolveRailFraction({
+    phase: model.phase,
+    tasks: runViewStore.get().briefs,
+    cancelled: lifecycleStore.get().cancelled,
+    buildBlockShown: layout.progressRows > 0,
+  });
+  const top = getContentTopRow() + layout.progressRows + crewRows.length;
+  const left =
+    1 +
+    (layout.sidebarWidth > 0 ? WORKFLOW_GUTTER_X + layout.sidebarWidth + WORKFLOW_SIDEBAR_GAP : 0);
+  const frame: WorkflowFrameDraft = {
+    owner: frameOwner,
+    selection: routerStore.currentSelection(),
+    visible: !covered && (!model.hasOverlay || stopMenuOpen),
+    contentRect: {
+      top,
+      left,
+      width: layout.contentWidth,
+      height: layout.contentHeight,
+      right: left + Math.max(0, layout.contentWidth - 1),
+      bottom: top + Math.max(0, layout.contentHeight - 1),
+    },
+    railZones: getRailStageZones({
+      form: railForm,
+      short: railChoice.short,
+      phase: model.phase,
+      cols,
+      fraction,
+      stages: railStages,
+      leftCol: WORKFLOW_GUTTER_X + 1,
+    }),
+    viewport: null,
+  };
+  // Layout effects run from the viewport up to the screen. A viewport-only commit updates the
+  // same frame, while a screen commit replaces the chrome and viewport together.
+  useLayoutEffect(() => {
+    publishWorkflowFrame(frame);
+  });
+  useLayoutEffect(() => () => clearWorkflowFrame(frameOwner), [frameOwner]);
+  const seatLine =
+    crewChrome?.seatLine ?? (railChoice.line === 'none' ? [] : displayedSeatLines[railChoice.line]);
+
   const closedKey =
     model.closed && model.atRestRecord !== undefined
       ? closedBlockKey(model.atRestRecord.ref.sessionId)
@@ -291,11 +348,19 @@ export function WorkflowScreen({
       header={
         <WorkflowHeader
           scrollAboveLabel={scrollAboveLabel}
-          railForm={railForm}
           crewRows={crewRows}
-          buildBlockShown={layout.progressRows > 0}
-          {...(model.railStages !== undefined && { stages: model.railStages })}
-          {...(crewChrome !== null && { seatLine: crewChrome.seatLine })}
+          selected={{
+            railCells,
+            seatLine,
+            rail: (
+              <SelectedRail
+                form={railForm}
+                short={railChoice.short}
+                stages={railStages}
+                fraction={fraction}
+              />
+            ),
+          }}
         >
           {layout.progressRows > 0 && <BuildProgressBlock cols={cols} />}
         </WorkflowHeader>
@@ -376,6 +441,7 @@ export function WorkflowScreen({
       }
     >
       <WorkflowBody
+        frame={frame}
         showSidebar={layout.sidebarWidth > 0}
         sidebarWidth={layout.sidebarWidth}
         inputMode={model.inputMode}

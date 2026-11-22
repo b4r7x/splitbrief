@@ -22,9 +22,9 @@ import {
 import { handleWorkflowMousePress } from '../../../../src/features/workflow/hooks/use-mouse-pointer.js';
 import { pointerEvent } from '#testing/helpers/mouse-zones.js';
 import {
-  readConversationScrollSnapshot,
-  readRailSnapshot,
-} from '../../../../src/features/workflow/layout/snapshot.js';
+  readWorkflowFrame,
+  readWorkflowConversationFrame,
+} from '../../../../src/features/workflow/layout/frame.js';
 import {
   getConversationRowsProjection,
   getConversationRowsWindowProjection,
@@ -414,16 +414,17 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
         },
         afterMount: async (write) => {
           if (expandRecovery) await write.press('\u0004');
-          const snapshot = readConversationScrollSnapshot();
-          const rows = readWorkflowTranscriptRows(snapshot);
+          const frame = readWorkflowFrame();
+          if (frame?.viewport.kind !== 'conversation')
+            throw new Error('Expected a committed transcript');
+          const snapshot = frame.viewport;
+          const rows = readWorkflowTranscriptRows(frame.contentRect.width, snapshot.viewportHeight);
           const marker = checkpoint === 'validation' ? 'Validate' : 'Recovery';
           let first = rows.findIndex((row) => rowText(row).trimStart().startsWith(marker));
           if (checkpoint !== 'spent-b2-replay' && checkpoint.startsWith('spent-b2-replay-')) {
             const brief = checkpoint.includes('-t001-') ? 'T001' : 'T002';
             const start = rows.findIndex((row) =>
-              transcriptRowText(row, snapshot.conversationWidth)
-                .trimStart()
-                .startsWith(`● ${brief}`),
+              transcriptRowText(row, frame.contentRect.width).trimStart().startsWith(`● ${brief}`),
             );
             if (start < 0) throw new Error(`Missing replay brief ${brief}`);
             const marker = checkpoint.endsWith('-activity')
@@ -446,7 +447,7 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
     return () => ({
       ...base(),
       afterMount: () => {
-        const zone = readRailSnapshot().zones.find(({ stage }) => stage === 'build');
+        const zone = readWorkflowFrame()?.railZones.find(({ stage }) => stage === 'build');
         if (zone === undefined) throw new Error('The Build rail stage is missing');
         handleWorkflowMousePress(pointerEvent('press', zone.left, zone.top))?.();
       },
@@ -1004,10 +1005,10 @@ function transcriptRowText(row: ConversationRow, columns: number): string {
   );
 }
 
-function readWorkflowTranscriptRows({
-  conversationWidth,
-  transcriptViewportHeight,
-}: ReturnType<typeof readConversationScrollSnapshot>): readonly ConversationRow[] {
+function readWorkflowTranscriptRows(
+  conversationWidth: number,
+  transcriptViewportHeight: number,
+): readonly ConversationRow[] {
   const route = routerStore.get();
   const { expandedDiffs, expandedActivityBatches } = conversationScrollStore.get();
   const projection = getConversationRowsProjection({
@@ -1029,9 +1030,13 @@ function readWorkflowTranscriptRows({
 }
 
 export function workflowTranscriptText(): string {
-  const snapshot = readConversationScrollSnapshot();
-  return readWorkflowTranscriptRows(snapshot)
-    .map((row) => transcriptRowText(row, snapshot.conversationWidth))
+  const frame = readWorkflowFrame();
+  if (frame === null) return '';
+  const { width, height } = frame.contentRect;
+  const viewportHeight =
+    frame.viewport.kind === 'conversation' ? frame.viewport.viewportHeight : height;
+  return readWorkflowTranscriptRows(width, viewportHeight)
+    .map((row) => transcriptRowText(row, width))
     .join('\n');
 }
 
@@ -2044,7 +2049,8 @@ const checkpointPredicates = [
   [
     checkpointId('at-rest-closed-elsewhere'),
     (context) => {
-      const snapshot = readConversationScrollSnapshot();
+      const snapshot = readWorkflowConversationFrame();
+      if (snapshot === null) return false;
       const above = snapshot.maxOffset - snapshot.scrollOffset;
       return (
         includesAll('Ended', 'Run closed')(context) &&

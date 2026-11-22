@@ -7,9 +7,11 @@ import type { RecordedCrew } from '../closed/view-model.js';
 import { ReviewView } from './review/view.js';
 import type { UseInputModeResult } from '../hooks/use-input-mode.js';
 import { showsReviewDocument, WORKFLOW_SIDEBAR_GAP } from '../layout/rect.js';
+import type { WorkflowFrameDraft } from '../layout/frame.js';
 import { WORKFLOW_GUTTER_X } from '../layout/chrome-rows.js';
 
 export function WorkflowBody({
+  frame,
   showSidebar,
   sidebarWidth,
   inputMode,
@@ -21,6 +23,7 @@ export function WorkflowBody({
   transcriptTail,
   recordedCrew,
 }: {
+  frame?: WorkflowFrameDraft | undefined;
   showSidebar: boolean;
   sidebarWidth: number;
   inputMode: UseInputModeResult;
@@ -60,9 +63,11 @@ export function WorkflowBody({
       {showSidebar && <Box width={WORKFLOW_SIDEBAR_GAP} flexShrink={0} />}
       <Box flexDirection="column" flexGrow={1} minWidth={0} overflow="hidden">
         {showReview ? (
-          <ReviewView height={contentHeight} width={contentWidth} />
+          <ReviewView height={contentHeight} width={contentWidth} frame={frame} />
         ) : (
           <ConversationFlow
+            frame={frame}
+            sidebarShowsTasks={showSidebar}
             height={contentHeight}
             conversationWidth={contentWidth}
             contentWidth={contentWidth}
