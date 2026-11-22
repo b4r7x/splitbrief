@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
 import { trustedShimGate, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
@@ -13,6 +14,7 @@ import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { Config } from '../../../core/schemas/config.js';
 import { createApiImplementer } from '../../implementers/api.js';
+import { resolveCallImages } from '../../orchestrator/call-images.js';
 import { createCliImplementer } from '../../implementers/cli.js';
 import { createCommandImplementer } from '../../implementers/command-invoke.js';
 import type { Implementer } from '../../implementers/types.js';
@@ -50,6 +52,7 @@ const claudeParts = z.object({
 });
 const captured = z.object({ args: z.array(z.string()), stdin: z.string() });
 const pathList = z.array(z.string());
+const openedImages = z.array(z.object({ path: z.string(), bytes: z.string() }));
 
 const cliCases = [
   ...typedEntries(CLI_PLANNER_ADAPTERS).flatMap(([tool, adapter]) =>
@@ -242,5 +245,106 @@ it.each(seats.flatMap((seat) => (['shell', 'agent'] as const).map((kind) => ({ s
     expect(args).toEqual([]);
     checkLegend(stdin, []);
     for (const { path } of offered) expect(stdin).not.toContain(path);
+  },
+);
+
+it.each(['BUILD', 'REVIEW'] as const)(
+  'rr-r14b F1: Codex %s can open both prepared images when the second source disappears at its read',
+  async (seat) => {
+    const { projectDir, shimDir, images } = fixture();
+    const second = images[1];
+    if (!second) throw new Error('Expected two images');
+    const capture = join(shimDir, 'opened.json');
+    writeFakeNodeCli(
+      shimDir,
+      'codex',
+      `
+const fs = require('node:fs');
+fs.readFileSync(0);
+fs.unlinkSync(${JSON.stringify(second.path)});
+const opened = process.argv.flatMap((arg, index) => {
+  if (arg !== '--image') return [];
+  try { return [fs.readFileSync(process.argv[index + 1], 'utf8')]; }
+  catch (err) { if (err.code === 'ENOENT') return [err.code]; throw err; }
+});
+fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify(opened));
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'Done' } }));
+console.log(JSON.stringify({ type: 'turn.completed' }));
+`,
+    );
+    const codex = { kind: 'cli', tool: 'codex' } as const;
+    const config = makeConfig({ planner: codex, implementer: codex });
+    const cliSeat = admittedCliSeat(trustedShimGate({ dir: shimDir, tool: 'codex' }));
+    const prepared = await resolveCallImages({
+      carried: [{ images }],
+      readsImages: true,
+      projectDir,
+    });
+    const runner =
+      seat === 'BUILD'
+        ? createCliImplementer(codex, { cliSeat })
+        : createCliPlanner({ config, cliSeat });
+    const workspaceDir = join(shimDir, 'workspace');
+    mkdirSync(workspaceDir);
+    await send({ seat, runner, config, projectDir: workspaceDir, images: prepared.images });
+    expect(JSON.parse(readFileSync(capture, 'utf8'))).toEqual(['render', 'queued']);
+  },
+);
+
+it.each([
+  { seat: 'BUILD', tool: 'cursor' },
+  { seat: 'REVIEW', tool: 'antigravity' },
+  { seat: 'BUILD', tool: 'command-code' },
+  { seat: 'REVIEW', tool: 'command-code' },
+] as const)(
+  '$seat $tool opens the prepared paths after the source file changes',
+  async ({ seat, tool }) => {
+    const { projectDir, shimDir, images } = fixture();
+    const workspace = join(shimDir, 'workspace');
+    mkdirSync(workspace);
+    const capture = join(shimDir, 'opened.json');
+    writeFakeNodeCli(
+      shimDir,
+      CLI_TOOL_CATALOG[tool].command,
+      `
+const fs = require('node:fs');
+const path = require('node:path');
+const stdin = fs.readFileSync(0, 'utf8');
+const tool = ${JSON.stringify(tool)};
+const text = tool === 'antigravity' ? JSON.parse(stdin).message.content : stdin;
+const paths = JSON.parse(text.split('\\nAttached image paths\\n')[1]);
+for (const source of ${JSON.stringify(images.map((image) => image.path))}) {
+  fs.writeFileSync(source, 'replacement');
+}
+const args = process.argv.slice(2);
+const grant = args[args.indexOf('--add-dir') + 1];
+const readOnly = tool === 'command-code' && ${seat === 'REVIEW'};
+const opened = paths.map((file) => ({
+  path: file,
+  bytes: readOnly && path.dirname(file) !== grant ? 'denied' : fs.readFileSync(file, 'utf8'),
+}));
+fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify(opened));
+`,
+    );
+    const cli = { kind: 'cli', tool } as const;
+    const config = makeConfig({ planner: cli, implementer: cli });
+    const cliSeat = admittedCliSeat(trustedShimGate({ dir: shimDir, tool }));
+    const prepared = await resolveCallImages({
+      carried: [{ images }],
+      readsImages: true,
+      projectDir,
+    });
+    const runner =
+      seat === 'BUILD'
+        ? createCliImplementer(cli, { cliSeat })
+        : createCliPlanner({ config, cliSeat });
+    await send({ seat, runner, config, projectDir: workspace, images: prepared.images });
+    const opened = openedImages.parse(JSON.parse(readFileSync(capture, 'utf8')));
+    expect(opened.map(({ bytes }) => bytes)).toEqual(['render', 'queued']);
+    const root = join(realpathSync(homedir()), '.splitbrief', 'clipboard');
+    for (const { path } of opened) expect(path.startsWith(root + '/')).toBe(true);
+    if (seat === 'REVIEW' && tool === 'command-code') {
+      expect(dirname(opened[0]?.path ?? '')).not.toBe(root);
+    }
   },
 );

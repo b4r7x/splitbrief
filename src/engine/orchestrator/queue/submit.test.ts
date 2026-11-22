@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionsFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
@@ -47,23 +49,25 @@ describe('mid-call delivery', () => {
     async ({ phase, role, taskId }) => {
       const ref = setupProject(dirs);
       const message = attachedMessage(ref.projectDir);
+      const imagePath = join(ref.projectDir, 'shot.png');
+      writeFileSync(imagePath, 'image');
       message.images = [
         {
           id: 'image-1',
           kind: 'image',
-          path: '/outside/shot.png',
+          path: imagePath,
           mimeType: 'image/png',
           sizeBytes: 5,
         },
       ];
-      message.attachedInputs.push({ kind: 'image', path: '/outside/shot.png' });
+      message.attachedInputs.push({ kind: 'image', path: imagePath });
       let state: WorkflowState = { ...makeResearchingState(), phase, tasks: [makeTask()] };
       const { bus } = makeBusRecorder();
       const steering = createSteeringPort();
       const send = vi.fn(async () => 'delivered' as const);
       steering.attach({ callId: 'attached-call', role, taskId, send });
       const handler = createQueueHandler({
-        config: makeConfig(),
+        config: makeConfig({ implementer: { kind: 'cli', tool: 'claude-code' } }),
         ...ref,
         getState: () => state,
         setState: (next) => {
@@ -91,7 +95,7 @@ describe('mid-call delivery', () => {
       if (phase === 'implementing') {
         expect(send).toHaveBeenCalledWith(
           expect.objectContaining({
-            text: expect.stringContaining('[image:image-1] = /outside/shot.png'),
+            text: expect.stringMatching(/\[image:image-1\] = .*\/\.splitbrief\/clipboard\//),
           }),
         );
       } else {

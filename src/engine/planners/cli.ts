@@ -6,6 +6,7 @@ import { ONE_SHOT_API_CAPS } from './types.js';
 import { createPlannerBase } from './base.js';
 import { createCommandExistsAvailability } from '../availability.js';
 import { invokeCliAdapter, toCliEnvironment } from '../runners/invoke-cli-adapter.js';
+import { callImagePath } from '../streaming/attachments.js';
 import { lookupCliPlannerAdapter } from '../runners/cli-tools/registry.js';
 import { typedOutputCapability } from '../../core/runners/cli-tool/catalog.js';
 import { seatSupportsImages } from '../../core/runners/capabilities.js';
@@ -81,6 +82,12 @@ async function runCliPlannerCall(
     sandboxEnv,
   } = opts;
   const images = offeredImages === undefined ? undefined : distinctImages(offeredImages);
+  const imagePaths =
+    images === undefined || images.length === 0
+      ? undefined
+      : adapter.descriptor.imageInput === 'flag'
+        ? await Promise.all(images.map((image) => callImagePath(image)))
+        : images.map((image) => image.path);
   const extraArgs = plannerCfg.args ?? [];
   let unexpectedResumeSessionId: string | null = null;
   let stderrOutput = '';
@@ -106,9 +113,7 @@ async function runCliPlannerCall(
         variant: plannerCfg.variant,
         installedVersion: gate.installedVersion,
         schema: opts.schema,
-        ...(images !== undefined && images.length > 0
-          ? { imagePaths: images.map((image) => image.path) }
-          : {}),
+        imagePaths,
       });
       return invokeCliAdapter({
         adapter,

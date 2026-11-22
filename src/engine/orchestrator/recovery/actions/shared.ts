@@ -14,7 +14,6 @@ import {
 } from '../../publish/recovery.js';
 import { loadOrCreateLedger } from '../../evidence/ledger.js';
 import { recordSkippedTaskEvidence } from '../../evidence/task.js';
-import { formatMessageInput } from '../../queue/prompt.js';
 import { briefCorrectionStep } from '../../state-ops/corrections.js';
 import {
   transitionAndSave,
@@ -113,9 +112,9 @@ export function saveRecoveryAnswer(
 /** The words typed for a retried brief, kept as its correction in the form the brief's seed takes. */
 export function briefWords(taskId: Task['id'], comment: UserMessageInput | undefined): StateStep[] {
   if (comment === undefined) return [];
-  const text = formatMessageInput(comment);
-  const correction = { text, displayText: comment.displayText };
-  return text.trim() === '' ? [] : [briefCorrectionStep(taskId, correction, comment.images)];
+  return comment.text.trim() === '' && comment.images.length === 0
+    ? []
+    : [briefCorrectionStep(taskId, comment, comment.images)];
 }
 
 export function blockRecoveryAction(

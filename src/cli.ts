@@ -2,6 +2,7 @@
 
 import './node-env.js';
 import { Command } from 'commander';
+import { pruneClipboardImages } from './core/attachments/clipboard-retention.js';
 import { plainTheme } from './core/theme/resolve.js';
 import { paint } from './core/theme/paint.js';
 import { registerStartCommand } from './cli/commands/start/register.js';
@@ -23,6 +24,7 @@ import { toErrorMessage } from './utils/format/errors.js';
 import { createLogger } from './lib/logger.js';
 import { getSplitbriefVersion } from './core/version.js';
 import { SPLITBRIEF_IDENTITY } from './core/identity.js';
+import { SIGNAL_EXIT_CODE } from './lib/process/signals.js';
 
 const program = new Command();
 
@@ -45,6 +47,8 @@ registerReviewCommand(program);
 registerContinueCommand(program);
 
 const isProcessStopping = installProcessStop((code) => process.exit(code));
+const exitStillOrderly = () =>
+  !isProcessStopping() && !Object.values(SIGNAL_EXIT_CODE).includes(Number(process.exitCode));
 
 async function main(): Promise<void> {
   assertSupportedNodeVersion();
@@ -54,7 +58,15 @@ async function main(): Promise<void> {
     valueTakingFlags(program),
   );
   watchSlowProbeLines((line) => process.stderr.write(`${line}\n`));
-  await program.parseAsync();
+  let orderly = true;
+  try {
+    await program.parseAsync();
+  } catch (err) {
+    orderly = isCliError(err);
+    throw err;
+  } finally {
+    if (orderly) await pruneClipboardImages(exitStillOrderly);
+  }
 }
 
 main().catch((err) => {

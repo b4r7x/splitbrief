@@ -182,11 +182,11 @@ it('review F4: quitting preserves an image referenced after the first deletion',
 import fs from 'node:fs';
 import { basename } from 'node:path';
 import { syncBuiltinESMExports } from 'node:module';
-import { recordClipboardImage, registerClipboardProject } from ${JSON.stringify(retention)};
+import { recordClipboardEntry, registerClipboardProject } from ${JSON.stringify(retention)};
 const images = ${JSON.stringify(images)};
 const target = ${JSON.stringify(target)};
 await registerClipboardProject(${JSON.stringify(join(home, 'project'))});
-for (const image of images) recordClipboardImage(process.env.HOME, basename(image), fs.statSync(image, { bigint: true }));
+for (const image of images) recordClipboardEntry(process.env.HOME, basename(image), fs.statSync(image, { bigint: true }));
 const remove = fs.unlinkSync;
 let updated = false;
 fs.unlinkSync = (path) => {

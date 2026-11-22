@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { distinctImages } from '../../../core/attachments/references.js';
 import { getRunnerCatalogDisplayName } from '../../../core/config/accessors/runner-config.js';
 import { reviewChangeFile } from '../../../core/paths.js';
 import { seatReadsChangeFile } from '../../../core/runners/capabilities.js';
@@ -16,10 +17,11 @@ import { cliPromptLimit } from '../../runners/cli-tools/registry.js';
 import { promptLength } from '../../runners/input-limit.js';
 import { workspaceReadInstructions } from '../../spec/prompts/builder.js';
 import { reviewChangeText } from '../../spec/prompts/review/changes.js';
+import { resolveCallImages } from '../call-images.js';
 import { fitReviewPrompt } from '../evidence/review-packet/fit.js';
 import { publishWarning } from '../publish/notice.js';
 import { drainQueueForReview } from '../queue/drain.js';
-import { formatDrainedMessages, imagesFromMessages } from '../queue/prompt.js';
+import { formatDrainedMessages } from '../queue/prompt.js';
 import { plannerFeature } from '../run/planner-callbacks-context.js';
 import { buildApiReviewContext } from './api-context.js';
 import type { ReviewBounds, ReviewInputs } from './inputs.js';
@@ -124,6 +126,11 @@ export async function prepareReviewCall(
   live.set(drain.state);
   context.setTrackedState?.(drain.state);
   const messages = messagesForReview(live.get());
+  const carried = await resolveCallImages({
+    carried: [{ images: steerImages }, ...messages],
+    readsImages: seatTakesImages,
+    projectDir,
+  });
   const queueText = formatDrainedMessages(messages, 'references');
   const promptPrefix = [
     plannerFeature(workspaceReadInstructions(workspaceDir), live.get().plannerContext),
@@ -131,6 +138,7 @@ export async function prepareReviewCall(
     ...(context.inputs.reviewChecksSection !== undefined
       ? [context.inputs.reviewChecksSection]
       : []),
+    ...(carried.notice !== undefined ? [carried.notice] : []),
     queueText,
   ].join('\n\n');
   // `.splitbrief/` in the run workspace is never a run change.
@@ -144,9 +152,7 @@ export async function prepareReviewCall(
       reviewChangeText(reviewScope),
     );
   }
-  const images = seatTakesImages
-    ? imagesFromMessages([{ images: renders.images }, { images: steerImages }, ...messages])
-    : [];
+  const images = seatTakesImages ? distinctImages([...renders.images, ...carried.images]) : [];
   const limit = runner.kind === 'cli' ? cliPromptLimit('planner', runner.tool) : undefined;
 
   const prompt = (suffix: string): string => {

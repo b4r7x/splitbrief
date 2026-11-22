@@ -17,6 +17,7 @@ import {
   SPLITBRIEF_DIR,
 } from '../paths.js';
 import { SESSION_LOG_MAX_ENTRY_BYTES, SessionLogEntrySchema } from '../schemas/session-log.js';
+import { SUPPORTED_IMAGE_EXTS } from '../schemas/attachment.js';
 import { readSessionDraft } from '../sessions/draft.js';
 import { listSessionIds } from '../sessions/orphans.js';
 import { classifyStateVersion, readRawState } from '../state/file.js';
@@ -25,8 +26,19 @@ import { clipboardRetentionError } from './clipboard-retention-errors.js';
 import { resolveAttachmentPath } from './resolve.js';
 
 export const CLIPBOARD_DIR = join(SPLITBRIEF_DIR, 'clipboard');
-const PNG_NAME = /[a-f0-9]{64}\.png/gi;
-const MANAGED_NAME = /^[a-f0-9]{64}\.png$/u;
+const IMAGE_EXT = SUPPORTED_IMAGE_EXTS.join('|');
+const IMAGE_NAME = `[a-f0-9]{64}\\.(?:${IMAGE_EXT})`;
+const IMAGE_REFERENCE = new RegExp(IMAGE_NAME, 'giu');
+export const CLIPBOARD_IMAGE_NAME = new RegExp(`^${IMAGE_NAME}$`, 'u');
+export const CLIPBOARD_CALL_IMAGE_NAME = new RegExp(
+  `^call-image-[a-f0-9]{32}(?:--${IMAGE_NAME})?\\.(?:${IMAGE_EXT})$`,
+  'u',
+);
+export const CLIPBOARD_CALL_DIRECTORY_PREFIX = 'call-images-';
+export const CLIPBOARD_CALL_DIRECTORY_NAME = new RegExp(
+  `^${CLIPBOARD_CALL_DIRECTORY_PREFIX}[a-zA-Z0-9]{6}$`,
+  'u',
+);
 
 type Mark = (value: unknown, project: string) => Promise<void>;
 
@@ -51,7 +63,8 @@ function createMarker(clipboardDir: string, candidates: Set<string>): Mark {
     if (candidates.size === 0) return;
     if (typeof value === 'string') {
       // Paths can also be embedded in generated prompts, reports, or text written by older builds.
-      for (const match of value.matchAll(PNG_NAME)) candidates.delete(match[0].toLowerCase());
+      for (const match of value.matchAll(IMAGE_REFERENCE))
+        candidates.delete(match[0].toLowerCase());
       const text = value.trim();
       for (const { path } of atPathReferences(value)) await markPath(path, project);
       const imageCommand = /^\/image\s+(.+)$/su.exec(text)?.[1];
@@ -175,7 +188,7 @@ async function markArtifacts(
       targets.set(target, scanned.identity);
     } else if (
       dirname(target) === clipboard &&
-      MANAGED_NAME.test(target.slice(clipboard.length + 1))
+      CLIPBOARD_IMAGE_NAME.test(target.slice(clipboard.length + 1))
     ) {
       const stats = await lstat(target, { bigint: true });
       if (!stats.isFile()) throw fsError.unexpectedEntryType(target, 'regular clipboard image');

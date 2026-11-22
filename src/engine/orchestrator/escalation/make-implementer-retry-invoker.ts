@@ -96,7 +96,10 @@ export function makeImplementerRetryInvoker(opts: {
     writeGate,
     seat,
   }) => {
-    const imageContext = { config, modelCache: seat.ref.modelCache };
+    const imageContext = {
+      ...seat.ref,
+      config,
+    };
     const textHandler = createImplementerTextHandler(
       { bus: seat.ref.bus, phase: opts.phase },
       implementer,
@@ -141,11 +144,14 @@ export function makeImplementerRetryInvoker(opts: {
         plan: state.plan,
         approveWrite: writeGate?.approveWrite,
       };
-      const currentCall = (followup: boolean): ImplementerOptions => {
-        const { continuation: correction, images } = buildCorrectionInput(
+      const currentCall = async (followup: boolean): Promise<ImplementerOptions> => {
+        const { continuation: correction, images } = await buildCorrectionInput(
           state,
           task,
           imageContext,
+          (next) => {
+            state = next;
+          },
         );
         const guidance =
           followup || deliversAnswer === true ? unfinishedGuidance(state, task) : undefined;
@@ -173,16 +179,17 @@ export function makeImplementerRetryInvoker(opts: {
         ref: seat.ref,
         first: () =>
           invokeBuild(
-            () =>
+            async () =>
               implementer.retry({
-                ...currentCall(false),
+                ...(await currentCall(false)),
                 error: lastError,
                 attempt: attempts,
                 kind: opts.kind,
               }),
             attemptSignal,
           ),
-        pass: () => invokeBuild(() => implementer.implement(currentCall(true)), attemptSignal),
+        pass: () =>
+          invokeBuild(async () => implementer.implement(await currentCall(true)), attemptSignal),
         absorb,
         signal: attemptSignal,
         application: {

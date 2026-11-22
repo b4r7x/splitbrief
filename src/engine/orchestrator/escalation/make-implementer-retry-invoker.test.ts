@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -11,6 +13,7 @@ import {
 } from '#testing/helpers/orchestrator-factories.js';
 import { setupProject } from '#testing/helpers/queue.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { expectImagePathLine } from '#testing/helpers/user-message.js';
 import { briefCorrections } from '../../../core/state/lineage.js';
 import { loadState } from '../../../core/state/persistence.js';
 import { saveState } from '#testing/helpers/state-ops.js';
@@ -701,6 +704,8 @@ describe('makeImplementerRetryInvoker', () => {
     'uses the effective retry seat image fact (vision=%s) for its correction pass',
     async (vision) => {
       const ref = setupProject(directories);
+      const imagePath = join(ref.projectDir, 'retry-reference.png');
+      writeFileSync(imagePath, 'image');
       const task = makeTask();
       const state = makeImplState([task], { attempt: 2 });
       saveState(ref, state);
@@ -716,7 +721,7 @@ describe('makeImplementerRetryInvoker', () => {
             {
               id: 'retry-reference',
               kind: 'image' as const,
-              path: '/retry-reference.png',
+              path: imagePath,
               mimeType: 'image/png',
               sizeBytes: 12,
             },
@@ -780,11 +785,9 @@ describe('makeImplementerRetryInvoker', () => {
       const pass = implement.mock.calls[0]?.[0];
       expect(pass?.continuation?.steer).toContain('keep the parser shared');
       expect(pass?.images).toEqual(
-        vision
-          ? [expect.objectContaining({ id: 'retry-reference', path: '/retry-reference.png' })]
-          : undefined,
+        vision ? [expect.objectContaining({ id: 'retry-reference', path: imagePath })] : undefined,
       );
-      expect(pass?.continuation?.steer).toContain('[image:retry-reference] = /retry-reference.png');
+      expectImagePathLine(pass?.continuation?.steer, 'retry-reference', imagePath);
       expect(events.filter((event) => event.type === 'build_images_as_paths')).toEqual(
         vision ? [] : [expect.objectContaining({ taskId: 'T001', count: 1 })],
       );

@@ -77,7 +77,7 @@ import { gateAttemptChanges } from './gates/attempt.js';
 import { withAttemptRestoreScope } from './restore-scope.js';
 import { runImplementation } from './run-implementation.js';
 import type { StreamingSink } from './streaming-feed.js';
-import { attachedMessage } from '#testing/helpers/user-message.js';
+import { attachedMessage, expectImagePathLine } from '#testing/helpers/user-message.js';
 
 const directories: string[] = [];
 
@@ -1951,7 +1951,7 @@ describe('runImplementation corrections against the persisted head', () => {
     const pass = calls[1];
     expect(pass?.task.id).toBe(task.id);
     expect(pass?.continuation?.steer).toContain(message.text);
-    expect(pass?.continuation?.steer).toContain(`[image:correction-shot] = ${imagePath}`);
+    expectImagePathLine(pass?.continuation?.steer, 'correction-shot', imagePath);
     expect(pass?.images).toEqual(message.images);
     expect(pass?.continuation?.partial).toBeUndefined();
     expect(pass?.continuation?.extra).toContain('src/corrected.ts');
@@ -1993,11 +1993,13 @@ describe('runImplementation corrections against the persisted head', () => {
       });
       const implementer = makeImplementer();
       const message = attachedMessage(projectDir);
+      const imagePath = join(projectDir, 'seed.png');
+      writeFileSync(imagePath, 'image');
       message.images = [
         {
           id: 'seed-image',
           kind: 'image',
-          path: '/seed.png',
+          path: imagePath,
           mimeType: 'image/png',
           sizeBytes: 12,
         },
@@ -2035,15 +2037,12 @@ describe('runImplementation corrections against the persisted head', () => {
       });
 
       for (const saved of [result.state, loadState({ projectDir, sessionId })]) {
-        expect(saved?.lineages?.T070?.corrections).toEqual([
-          'first correction',
-          `${message.text}\n\nAttached image paths:\n[image:seed-image] = /seed.png`,
-        ]);
+        expect(saved?.lineages?.T070?.corrections).toEqual(['first correction', message.text]);
       }
       const steer = vi.mocked(implementer.implement).mock.calls[0]?.[0].continuation?.steer;
-      expect(steer).toContain('first correction');
+      const pathLine = expectImagePathLine(steer, 'seed-image', imagePath);
       expect(steer).toBe(
-        `first correction\n\n${message.text}\n\nAttached image paths:\n[image:seed-image] = /seed.png`,
+        `first correction\n\n${message.text}\n\nAttached image paths:\n${pathLine}`,
       );
       expect(vi.mocked(implementer.implement).mock.calls[0]?.[0].images).toBeUndefined();
       expect(events.filter((event) => event.type === 'build_images_as_paths')).toEqual([

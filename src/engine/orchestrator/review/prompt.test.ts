@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
@@ -103,6 +105,8 @@ it.each([
     const { prompt: sample } = await prepareReviewCall(context, []);
     const suffix = 'schema';
     const boundary = limit.max - sample('').length - suffix.length + 1;
+    const imagePath = join(projectDir, 'frame.png');
+    writeFileSync(imagePath, 'image');
     const { prompt, images } = await prepareReviewCall(
       {
         ...context,
@@ -117,7 +121,7 @@ it.each([
             {
               id: 'render',
               kind: 'image',
-              path: '/review/frame.png',
+              path: imagePath,
               mimeType: 'image/png',
               sizeBytes: 5,
             },

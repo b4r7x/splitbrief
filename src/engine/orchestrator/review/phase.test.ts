@@ -1,10 +1,14 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import type * as Fs from 'node:fs';
+import type * as FsPromises from 'node:fs/promises';
 import { imageLegend } from '../../../core/attachments/references.js';
 import { preparePrompt } from '../../runners/cli-tools/prompt-transport.js';
 import { CLI_PLANNER_ADAPTERS } from '../../runners/cli-tools/registry.js';
+import { inputLine } from '../../runners/cli-tools/claude-code/steering.js';
+import { prepareOpenAiMessages } from '../../providers/image-attach.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
@@ -16,7 +20,9 @@ import {
   makePlanner,
 } from '#testing/helpers/orchestrator-factories.js';
 import { makeMessage, setupProject } from '#testing/helpers/queue.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { expectCopiedImage } from '#testing/helpers/user-message.js';
 import {
   failedReviewVerdict,
   passingReviewVerdict,
@@ -31,6 +37,7 @@ import { loadState } from '../../../core/state/persistence.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { isQueuedMessagePendingReviewer } from '../../../core/queue/state.js';
 import { createQueueHandler } from '../queue/submit.js';
+import { buildCorrectionInput, recordSteerCorrection } from '../queue/build-corrections.js';
 import { enqueueUserMessage } from '../queue/enqueue.js';
 import { createWriteSequencer } from '../../../utils/serial-executor.js';
 import { runFinalReviewPhase } from './phase.js';
@@ -42,6 +49,32 @@ import { settleMidCallDeliveries, trackMidCallDelivery } from '../queue/mid-call
 import { transitionAndSave } from '../state-ops/transition.js';
 
 const git = vi.hoisted(() => ({ beforeStatus: undefined as (() => void) | undefined }));
+
+const imageRead = vi.hoisted(() => ({
+  observe: undefined as ((path: unknown, operation: 'probe' | 'read') => void) | undefined,
+}));
+
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof Fs>();
+  return {
+    ...fs,
+    accessSync: (...args: Parameters<typeof fs.accessSync>) => {
+      imageRead.observe?.(args[0], 'probe');
+      return fs.accessSync(...args);
+    },
+  };
+});
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>();
+  return {
+    ...fs,
+    readFile: (...args: Parameters<typeof fs.readFile>) => {
+      imageRead.observe?.(args[0], 'read');
+      return fs.readFile(...args);
+    },
+  };
+});
 
 vi.mock('simple-git', () => ({
   simpleGit: () => ({
@@ -60,6 +93,7 @@ const dirs: string[] = [];
 
 afterEach(() => {
   git.beforeStatus = undefined;
+  imageRead.observe = undefined;
   for (const dir of dirs) cleanupTempDir(dir);
   dirs.length = 0;
 });
@@ -150,6 +184,188 @@ async function deliverReviewPrompt(
 }
 
 describe('final review queue delivery', () => {
+  it.each(
+    (['BUILD text-only', 'BUILD image', 'REVIEW image'] as const).flatMap((seat) =>
+      (['fresh', 'resumed'] as const).flatMap((call) =>
+        (['present', 'missing before call', 'removed at read'] as const).map((file) => ({
+          seat,
+          call,
+          file,
+        })),
+      ),
+    ),
+  )(
+    '$seat / $call / $file delivers only images read into the call',
+    async ({ seat, call, file }) => {
+      const opts = setupReview('cli');
+      const images = ['first', 'second'].map((id): Attachment => {
+        const path = join(opts.projectDir, `${id}.png`);
+        writeFileSync(path, id);
+        return { id, kind: 'image', path, mimeType: 'image/png', sizeBytes: id.length };
+      });
+      const [first, second] = images;
+      if (first === undefined || second === undefined) throw new Error('Expected two images');
+      const message = { ...plainUserMessage('Compare the screenshots.'), images };
+      const task = makeTask();
+      let state: WorkflowState;
+      if (seat === 'REVIEW image') {
+        state = enqueueUserMessage({
+          ...opts,
+          message,
+          phase: 'final-review',
+          reviewNone: false,
+        }).state;
+      } else {
+        state = makeImplState([task]);
+        saveState(opts, state);
+        state = recordSteerCorrection({ ...opts, state, taskId: task.id, message });
+      }
+      const current = call === 'fresh' ? opts : { ...opts, ...makeBusRecorder() };
+      if (call === 'resumed') {
+        const saved = loadState(opts);
+        if (saved === null) throw new Error('Expected a saved correction');
+        state = saved;
+      }
+      if (file === 'missing before call') unlinkSync(second.path);
+      const reads: string[] = [];
+      const probes: string[] = [];
+      const canonicalDir = realpathSync(opts.projectDir);
+      imageRead.observe = (path, operation) => {
+        const image = images.find(
+          ({ path: original }) =>
+            path === original || path === join(canonicalDir, basename(original)),
+        );
+        if (image === undefined) return;
+        if (operation === 'probe') {
+          probes.push(image.id);
+        } else {
+          if (image === second && file === 'removed at read' && !reads.includes(image.id)) {
+            unlinkSync(image.path);
+          }
+          reads.push(image.id);
+        }
+      };
+
+      let payload = '';
+      if (seat === 'REVIEW image') {
+        const reviewer = makePlanner({
+          typedCall: (ctx) => ({
+            seat: ctx.seat,
+            typedOutput: 'fallback',
+            canResume: false,
+            invoke: async ({ prompt }) => {
+              payload = await inputLine(prompt, ctx.images);
+              return makeRunnerCallResult({
+                status: 'completed',
+                text: JSON.stringify(passingReviewVerdict(prompt)),
+              });
+            },
+          }),
+        });
+        const result = await runFinalReviewPhase({ ...current, state, reviewer });
+        expect.soft(result.reviewStatus, result.reviewText).toBe('written');
+      } else {
+        const input = await buildCorrectionInput(state, task, {
+          ...current,
+          config:
+            seat === 'BUILD text-only'
+              ? makeNoValidationConfig({
+                  implementer: { kind: 'shell', command: 'cat', model: 'fixture' },
+                })
+              : makeNoValidationConfig({ implementer: { kind: 'cli', tool: 'claude-code' } }),
+        });
+        const text = input.continuation?.steer ?? '';
+        payload =
+          seat === 'BUILD text-only'
+            ? text
+            : await inputLine(text, input.images).catch((cause: unknown) => String(cause));
+      }
+
+      const expected = file === 'present' ? images : [first];
+      if (seat === 'BUILD text-only' && file === 'present') unlinkSync(second.path);
+      const delivered = images.filter((image) =>
+        seat === 'BUILD text-only'
+          ? payload.split('\n').some((line) => {
+              const prefix = `[image:${image.id}] = `;
+              if (!line.startsWith(prefix)) return false;
+              const path = line.slice(prefix.length);
+              expect(path).not.toBe(image.path);
+              return readFileSync(path, 'utf8') === image.id;
+            })
+          : payload.includes(`"data":"${Buffer.from(image.id).toString('base64')}"`),
+      );
+      expect.soft(payload).toContain(message.text);
+      expect.soft(delivered.map(({ id }) => id)).toEqual(expected.map(({ id }) => id));
+      expect
+        .soft(payload.match(/Could not attach [^.]+\.png\./g) ?? [])
+        .toEqual(file === 'present' ? [] : ['Could not attach second.png.']);
+      const counts = current.events.flatMap((event) =>
+        event.type === 'build_images_as_paths' ? [event.count] : [],
+      );
+      expect.soft(counts).toEqual(seat === 'BUILD text-only' ? [expected.length] : []);
+      if (seat !== 'BUILD text-only') {
+        expect.soft(payload.match(/"type":"image"/g) ?? []).toHaveLength(expected.length);
+      }
+      expect.soft(reads.toSorted()).toEqual(images.map(({ id }) => id).toSorted());
+      expect(probes).toEqual([]);
+    },
+  );
+
+  it.each(['cli', 'api'] as const)(
+    'sends the %s verdict when a queued image has disappeared',
+    async (kind) => {
+      const opts = setupReview(kind);
+      const available: Attachment = {
+        id: 'available',
+        kind: 'image',
+        path: join(opts.projectDir, 'available.png'),
+        mimeType: 'image/png',
+        sizeBytes: 5,
+      };
+      const missing = { ...available, id: 'missing', path: join(opts.projectDir, 'missing.png') };
+      writeFileSync(available.path, 'image');
+      writeFileSync(missing.path, 'image');
+      const message = {
+        ...plainUserMessage('Compare both reference images before giving a verdict.'),
+        images: [missing, available, { ...missing, id: 'same-file' }],
+      };
+      enqueueUserMessage({ ...opts, message, phase: 'final-review', reviewNone: false });
+      unlinkSync(missing.path);
+      const delivered: string[] = [];
+      const reviewer = makePlanner({
+        typedCall: (ctx) => ({
+          seat: ctx.seat,
+          typedOutput: 'fallback',
+          canResume: false,
+          invoke: async ({ prompt }) => {
+            const images = [...(ctx.images ?? [])];
+            const transport =
+              kind === 'cli'
+                ? await inputLine(prompt, images)
+                : JSON.stringify(
+                    await prepareOpenAiMessages([{ role: 'user', content: prompt }], images),
+                  );
+            delivered.push(transport);
+            return makeRunnerCallResult({
+              status: 'completed',
+              text: JSON.stringify(passingReviewVerdict(prompt)),
+            });
+          },
+        }),
+      });
+
+      const result = await runFinalReviewPhase({ ...opts, reviewer });
+
+      expect(result.reviewStatus, result.reviewText).toBe('written');
+      expect(delivered).toHaveLength(1);
+      expect(delivered[0]).toContain(message.text);
+      expect(delivered[0]?.match(/Could not attach missing\.png\./g)).toHaveLength(1);
+      expect(delivered[0]).toContain('[image:available] = attached image 1');
+      expect(delivered[0]).not.toContain('[image:missing] = attached image');
+      expect(delivered[0]).toContain('aW1hZ2U=');
+    },
+  );
+
   it('L3: rebinds a v4 REVIEW message after the render image without changing its authored example', async () => {
     const opts = setupReview('cli');
     const image = {
@@ -202,7 +418,10 @@ describe('final review queue delivery', () => {
     expect(delivered[0]?.match(/^\[image:target\] = attached image 1$/gm)).toBeNull();
     expect(delivered[0]?.match(/^\[image:target\] = attached image 2$/gm)).toHaveLength(1);
     expect(delivered[0]?.match(/^\[image:render\] = attached image 1$/gm)).toHaveLength(1);
-    expect(delivered[0]).toContain(JSON.stringify([render.path, image.path]));
+    const paths: unknown[] = JSON.parse(delivered[0]?.split('\nAttached image paths\n')[1] ?? '[]');
+    expect(paths).toHaveLength(2);
+    expect(paths[0]).toBe(render.path);
+    expectCopiedImage(paths[1], image.path);
     expect(delivered[0]).toContain('Requirements.');
   });
 
@@ -267,7 +486,13 @@ describe('final review queue delivery', () => {
       expect(calls[0]?.text).toContain(message.text);
       expect(calls[0]?.images).toEqual(tool === 'shell' ? [] : [image.path]);
       if (tool !== 'shell') expect(calls[0]?.text).toContain(imageLegend([image]));
-      if (tool === 'cursor') expect(calls[0]?.text).toContain(JSON.stringify([image.path]));
+      if (tool === 'cursor') {
+        const paths: unknown[] = JSON.parse(
+          calls[0]?.text.split('\nAttached image paths\n')[1] ?? '[]',
+        );
+        expect(paths).toHaveLength(1);
+        expectCopiedImage(paths[0], image.path);
+      }
       if (tool === 'codex')
         expect(calls[0]?.args).toEqual(expect.arrayContaining(['--image', image.path]));
       await runFinalReviewPhase({ ...opts, state: accepted.state, config, reviewer });
@@ -290,12 +515,13 @@ describe('final review queue delivery', () => {
           {
             id: 'repair-shot',
             kind: 'image' as const,
-            path: '/outside/repair.png',
+            path: join(opts.projectDir, 'repair.png'),
             mimeType: 'image/png',
             sizeBytes: 5,
           },
         ],
       };
+      writeFileSync(join(opts.projectDir, 'repair.png'), 'image');
       const contexts: TypedCallContext[] = [];
       const prompts: string[] = [];
       const typedCall = typedCallPlanAndReview(
@@ -353,13 +579,14 @@ describe('final review queue delivery', () => {
           {
             id: 'queue-shot',
             kind: 'image' as const,
-            path: '/outside/shot.png',
+            path: join(opts.projectDir, 'shot.png'),
             mimeType: 'image/png',
             sizeBytes: 5,
           },
         ],
-        attachedInputs: [{ kind: 'image' as const, path: '/outside/shot.png' }],
+        attachedInputs: [{ kind: 'image' as const, path: join(opts.projectDir, 'shot.png') }],
       };
+      writeFileSync(join(opts.projectDir, 'shot.png'), 'image');
       enqueueUserMessage({ ...opts, message, phase: 'final-review', reviewNone: false });
       const contexts: TypedCallContext[] = [];
       const prompts: string[] = [];
@@ -400,12 +627,13 @@ describe('final review queue delivery', () => {
           {
             id: 'steer-shot',
             kind: 'image' as const,
-            path: '/outside/steer.png',
+            path: join(opts.projectDir, 'steer.png'),
             mimeType: 'image/png',
             sizeBytes: 5,
           },
         ],
       };
+      writeFileSync(join(opts.projectDir, 'steer.png'), 'image');
       const contexts: TypedCallContext[] = [];
       const typedCall = typedCallPlanAndReview(
         () => planFromTasks([]),
@@ -1026,4 +1254,41 @@ describe('final review queue delivery', () => {
     expect(result.reviewStatus).toBe('written');
     expect(prompts.map((prompt) => prompt.split(message.text).length - 1)).toEqual([0, 1, 1]);
   });
+});
+
+it('rr-r14 F2: REVIEW delivers the verdict request when an image disappears before encoding', async () => {
+  const opts = setupReview('cli');
+  const path = join(opts.projectDir, 'reference.png');
+  writeFileSync(path, 'image');
+  const message = {
+    ...plainUserMessage('Check the saved layout.'),
+    images: [
+      { id: 'reference', kind: 'image' as const, path, mimeType: 'image/png', sizeBytes: 5 },
+    ],
+  };
+  enqueueUserMessage({ ...opts, message, phase: 'final-review', reviewNone: false });
+  const received: string[] = [];
+  let removed = false;
+  const reviewer = makePlanner({
+    typedCall: (ctx) => ({
+      seat: ctx.seat,
+      typedOutput: 'fallback',
+      canResume: false,
+      invoke: async ({ prompt }) => {
+        if (!removed) {
+          unlinkSync(path);
+          removed = true;
+        }
+        received.push(await inputLine(prompt, ctx.images));
+        return makeRunnerCallResult({
+          status: 'completed',
+          text: JSON.stringify(passingReviewVerdict(prompt)),
+        });
+      },
+    }),
+  });
+
+  const review = await runFinalReviewPhase({ ...opts, reviewer });
+  expect(review.reviewStatus, review.reviewText).toBe('written');
+  expect(received[0]).toContain(message.text);
 });

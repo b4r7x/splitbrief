@@ -15,7 +15,7 @@ import { makeSession } from '#testing/helpers/factories/session.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import {
-  recordClipboardImage,
+  recordClipboardEntry,
   registerClipboardProject,
 } from '../../../src/core/attachments/clipboard-retention.js';
 import { createEvidenceLedger } from '../../../src/core/evidence/ledger-state.js';
@@ -136,7 +136,7 @@ it('preserves symlink refusal at every other secure write call site', async () =
       },
       {
         path: join(root, SPLITBRIEF_DIR, 'clipboard-retention', 'images', clipboardName),
-        write: () => recordClipboardImage(root, clipboardName, statSync(keeper, { bigint: true })),
+        write: () => recordClipboardEntry(root, clipboardName, statSync(keeper, { bigint: true })),
       },
       {
         path: join(projectDir, recordPath(ref)),

@@ -27,6 +27,7 @@ import {
 } from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { expectImagePathLine } from '#testing/helpers/user-message.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -317,8 +318,7 @@ globalThis.fetch = async (input, options) => {
             const state = loadState({ projectDir: target.projectDir, sessionId });
             const image = state?.messageQueue[0]?.images[0];
             if (image === undefined) throw new Error('Queued image was not persisted');
-            const pathLine = `[image:${image.id}] = ${imagePath}`;
-            expect(promptText(correction)).toContain(pathLine);
+            const pathLine = expectImagePathLine(promptText(correction), image.id, imagePath);
             const lastText =
               typeof last?.content === 'string'
                 ? last.content

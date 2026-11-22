@@ -41,6 +41,9 @@ export const LineageRecordSchema = z.object({
   /** Compact text keyed by its index in corrections. */
   correctionDisplayTexts: z.record(z.string(), z.string()).optional(),
   correctionImages: z.array(AttachmentSchema).optional(),
+  /** Attachment IDs keyed by correction index, for path rows rendered at dispatch. */
+  correctionImageIds: z.record(z.string(), z.array(z.string())).optional(),
+  pendingBuildImageIds: z.array(z.string()).optional(),
   /** The task start of the lineage's first dispatch; kept only while one of its briefs is open. */
   startSnapshot: ChangedFilesSnapshotSchema.optional(),
   /**

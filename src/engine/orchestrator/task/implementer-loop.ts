@@ -187,7 +187,10 @@ async function produce(
   absorbCorrections(input, shared);
   const invoke = async (followup: boolean): Promise<ImplementerResult> => {
     const changed = await changedDeclaredFiles(workspace.projectDir, task, taskStartSnapshot);
-    const correction = buildCorrectionInput(shared.state, task, wctx);
+    const correction = await buildCorrectionInput(shared.state, task, wctx, (state) => {
+      shared.state = state;
+      input.setTrackedState(state);
+    });
     const continuation = briefContinuation({
       changed,
       partial,

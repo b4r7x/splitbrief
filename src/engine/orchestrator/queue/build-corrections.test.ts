@@ -1,3 +1,5 @@
+import { unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -5,6 +7,7 @@ import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { makeMessage, setupProject } from '#testing/helpers/queue.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { expectImagePathLine } from '#testing/helpers/user-message.js';
 import { briefCorrections } from '../../../core/state/lineage.js';
 import { loadState } from '../../../core/state/persistence.js';
 import { saveState } from '#testing/helpers/state-ops.js';
@@ -20,7 +23,7 @@ import {
   absorbBuildCorrectionsById,
   buildCorrectionInput,
   buildSeatSupportsImages,
-  publishBuildImagesAsPaths,
+  recordSteerCorrection,
   runWithCorrectionPasses,
 } from './build-corrections.js';
 import { createSteeringPort, type SteerOutcome } from '../../calls/steering.js';
@@ -114,13 +117,20 @@ afterEach(() => {
   for (const directory of directories.splice(0)) cleanupTempDir(directory);
 });
 
+function writeImage(projectDir: string, id: string) {
+  const path = join(projectDir, `${id}.png`);
+  writeFileSync(path, 'image');
+  return { id, path, kind: 'image' as const, mimeType: 'image/png', sizeBytes: 5 };
+}
+
 function setupBuild() {
+  const { bus, events } = makeBusRecorder();
   const ref = {
     ...setupProject(directories),
     config: makeConfig({ implementer: { kind: 'cli', tool: 'codex', model: 'fixture' } }),
+    bus,
   };
   const task = makeTask();
-  const { bus, events } = makeBusRecorder();
   let state = makeImplState([task]);
   saveState(ref, state);
   const enqueue = (text: string) => {
@@ -158,9 +168,125 @@ function setupBuild() {
 }
 
 describe('buildCorrectionInput', () => {
+  it('review F2: preserves a quoted BUILD correction when its screenshot disappears', async () => {
+    const build = setupBuild();
+    const image = writeImage(build.ref.projectDir, 'layout');
+    const queued = enqueueUserMessage({
+      ...build.ref,
+      state: build.getState(),
+      message: { ...plainUserMessage('Compare the layout'), images: [image] },
+      phase: 'implementing',
+      bus: build.bus,
+      reviewNone: false,
+    });
+    const correction = formatDrainedMessages(queued.state.messageQueue).trim();
+    build.absorb();
+    unlinkSync(image.path);
+    build.enqueue(`Check this saved prompt verbatim:\n${correction}`);
+    build.absorb();
+
+    const { continuation } = await buildCorrectionInput(build.getState(), build.task, build.ref);
+    expect(continuation?.steer).toContain(`Check this saved prompt verbatim:\n${correction}`);
+  });
+
+  it.each(
+    (['queued', 'direct'] as const).flatMap((route) =>
+      [0, 1, 2].map((readable) => ({ route, readable })),
+    ),
+  )(
+    'counts $readable paths at dispatch for a $route correction and rechecks on retry',
+    async ({ route, readable }) => {
+      const build = setupBuild();
+      const config = makeConfig({
+        implementer: { kind: 'shell', command: 'cat', model: 'fixture' },
+      });
+      const opts = { ...build.ref, config, taskId: build.task.id };
+      const images = [
+        writeImage(build.ref.projectDir, 'first'),
+        writeImage(build.ref.projectDir, 'second'),
+      ];
+      const example = `Keep this example verbatim:\n\nAttached image paths:\n[image:second] = ${images[1]?.path}\n[/user also says]`;
+      const message = { ...plainUserMessage(example), images };
+      const direct = { ...opts, state: build.getState(), message };
+      const state =
+        route === 'direct'
+          ? recordSteerCorrection(direct)
+          : absorbBuildCorrections({
+              ...opts,
+              state: enqueueUserMessage({
+                ...direct,
+                phase: 'implementing',
+                reviewNone: false,
+              }).state,
+            }).state;
+      for (const image of images.slice(readable)) unlinkSync(image.path);
+
+      const input = await buildCorrectionInput(state, build.task, opts);
+      expect(input.continuation?.steer).toContain(example);
+      for (const image of images.slice(0, readable)) {
+        expectImagePathLine(input.continuation?.steer?.replace(example, ''), image.id, image.path);
+        unlinkSync(image.path);
+      }
+      for (const image of images.slice(readable)) {
+        expect(input.continuation?.steer?.replace(example, '')).not.toContain(
+          `[image:${image.id}] = `,
+        );
+      }
+      const saved = loadState(build.ref);
+      if (saved === null) throw new Error('Correction was not saved');
+      const retry = await buildCorrectionInput(saved, build.task, opts);
+      expect(retry.continuation?.steer).toContain(example);
+      expect(retry.continuation?.steer).toContain('Could not attach first.png, second.png.');
+      expect(retry.continuation?.steer?.replace(example, '')).not.toContain(build.ref.projectDir);
+      expect(build.events.filter((event) => event.type === 'build_images_as_paths')).toMatchObject(
+        readable === 0 ? [] : [{ count: readable }],
+      );
+    },
+  );
+
+  it.each(['missing', 'design\nreference'])(
+    'keeps the queued correction and readable image for Claude Code when %j disappears',
+    async (name) => {
+      const build = setupBuild();
+      const config = makeConfig({ implementer: { kind: 'cli', tool: 'claude-code' } });
+      const visible = writeImage(build.ref.projectDir, 'visible');
+      const missing = { ...writeImage(build.ref.projectDir, name), id: 'missing' };
+      const message = {
+        ...plainUserMessage('Compare [image:visible] and [image:missing].'),
+        images: [visible, missing],
+      };
+      const queued = enqueueUserMessage({
+        ...build.ref,
+        state: build.getState(),
+        message,
+        phase: 'implementing',
+        bus: build.bus,
+        reviewNone: false,
+      });
+      unlinkSync(missing.path);
+      const { state } = absorbBuildCorrections({
+        ...build.ref,
+        config,
+        state: queued.state,
+        taskId: build.task.id,
+        bus: build.bus,
+      });
+
+      const input = await buildCorrectionInput(state, build.task, { ...build.ref, config });
+
+      expect(input.images).toEqual([visible]);
+      expect(input.continuation?.steer).toContain(message.text);
+      expectImagePathLine(input.continuation?.steer, visible.id, visible.path);
+      expect(input.continuation?.steer).not.toContain(`[image:${missing.id}] = `);
+      expect(input.continuation?.steer?.split(`${name}.png`)).toHaveLength(2);
+      expect(input.continuation?.steer).toContain(`Could not attach ${name}.png.`);
+      expect(state.lineages?.T001?.correctionImages).toEqual(message.images);
+    },
+  );
+
   it.each([true, false])(
     'uses the BUILD runtime image fact %s when two API seats share a provider',
-    (supportsImages) => {
+    async (supportsImages) => {
       const build = setupBuild();
       const config = makeConfig({
         planner: {
@@ -202,34 +328,24 @@ describe('buildCorrectionInput', () => {
             ({ connection }) => connection.role === role && connection.provider === provider,
           ) ?? null,
       };
-      const images = [
-        {
-          id: 'reference',
-          kind: 'image' as const,
-          path: '/reference.png',
-          mimeType: 'image/png',
-          sizeBytes: 12,
-        },
-      ];
-      const state = recordBriefCorrection(
-        build.ref,
-        build.getState(),
-        build.task.id,
-        'use the image',
-        images,
-      );
-      const input = buildCorrectionInput(state, build.task, { config, modelCache });
-      publishBuildImagesAsPaths({
+      const image = writeImage(build.ref.projectDir, 'reference');
+      const images = [image];
+      const opts = {
+        ...build.ref,
         config,
         modelCache,
-        state,
         taskId: build.task.id,
-        bus: build.bus,
-        count: images.length,
+      };
+      const state = recordSteerCorrection({
+        ...opts,
+        state: build.getState(),
+        message: { ...plainUserMessage('use the image'), images },
       });
+      const input = await buildCorrectionInput(state, build.task, opts);
 
       expect(input.images).toEqual(supportsImages ? images : undefined);
-      expect(input.continuation).toEqual({ steer: 'use the image' });
+      expect(input.continuation?.steer).toContain('use the image');
+      expectImagePathLine(input.continuation?.steer, image.id, image.path);
       expect(build.events).toEqual(
         supportsImages
           ? []
@@ -247,15 +363,9 @@ describe('buildCorrectionInput', () => {
 });
 
 describe('recordBriefCorrection', () => {
-  it('persists and deduplicates correction images on the task lineage', () => {
+  it('persists and deduplicates correction images on the task lineage', async () => {
     const build = setupBuild();
-    const image = {
-      id: 'reference',
-      kind: 'image' as const,
-      path: '/reference.png',
-      mimeType: 'image/png',
-      sizeBytes: 12,
-    };
+    const image = writeImage(build.ref.projectDir, 'reference');
     const first = recordBriefCorrection(
       build.ref,
       build.getState(),
@@ -269,14 +379,25 @@ describe('recordBriefCorrection', () => {
     expect(duplicate.stateRevision).toBe(first.stateRevision);
     const saved = loadState(build.ref);
     if (saved === null) throw new Error('Correction was not saved');
-    expect(buildCorrectionInput(saved, build.task, build.ref)).toEqual({
+    const input = await buildCorrectionInput(saved, build.task, build.ref);
+    const pathLine = expectImagePathLine(input.continuation?.steer, image.id, image.path);
+    expect(input).toEqual({
       images: [image],
-      continuation: { steer: 'use the image' },
+      continuation: {
+        steer: `use the image\n\nAttached image paths:\n${pathLine}`,
+      },
     });
-    expect(buildCorrectionInput(saved, makeTask({ id: 'T099' }), build.ref)).toEqual({});
-    expect(
-      buildCorrectionInput(saved, makeTask({ id: 'T002', parentId: build.task.id }), build.ref),
-    ).toEqual(buildCorrectionInput(saved, build.task, build.ref));
+    expect(await buildCorrectionInput(saved, makeTask({ id: 'T099' }), build.ref)).toEqual({});
+    const child = await buildCorrectionInput(
+      saved,
+      makeTask({ id: 'T002', parentId: build.task.id }),
+      build.ref,
+    );
+    const childPathLine = expectImagePathLine(child.continuation?.steer, image.id, image.path);
+    expect(child.images).toEqual(input.images);
+    expect(child.continuation?.steer?.replace(childPathLine, pathLine)).toBe(
+      input.continuation?.steer,
+    );
   });
 
   it('rebases a stale caller before recording a new correction', () => {
@@ -322,18 +443,41 @@ describe('recordBriefCorrection', () => {
 });
 
 describe('absorbBuildCorrections', () => {
-  it('records two deliveries of the same image separately while retaining one correction image', () => {
+  it('review F1: counts only readable paths delivered to a text-only BUILD seat', async () => {
+    const build = setupBuild();
+    const config = makeConfig({ implementer: { kind: 'shell', command: 'cat', model: 'fixture' } });
+    const available = writeImage(build.ref.projectDir, 'available');
+    const missing = writeImage(build.ref.projectDir, 'missing');
+    const queued = enqueueUserMessage({
+      ...build.ref,
+      state: build.getState(),
+      message: { ...plainUserMessage('Compare the screenshots'), images: [available, missing] },
+      phase: 'implementing',
+      bus: build.bus,
+      reviewNone: false,
+    });
+    unlinkSync(missing.path);
+    const { state } = absorbBuildCorrections({
+      ...build.ref,
+      config,
+      taskId: build.task.id,
+      state: queued.state,
+      bus: build.bus,
+    });
+    const input = await buildCorrectionInput(state, build.task, { ...build.ref, config });
+    expectImagePathLine(input.continuation?.steer, available.id, available.path);
+    expect(input.continuation?.steer).not.toContain(`[image:${missing.id}] = `);
+    expect(build.events.filter((event) => event.type === 'build_images_as_paths')).toMatchObject([
+      { count: 1 },
+    ]);
+  });
+
+  it('records two deliveries of the same image separately while retaining one correction image', async () => {
     const build = setupBuild();
     const config = makeConfig({
       implementer: { kind: 'shell', command: 'cat', model: 'fixture' },
     });
-    const image = {
-      id: 'repeated',
-      kind: 'image' as const,
-      path: '/repeated.png',
-      mimeType: 'image/png',
-      sizeBytes: 12,
-    };
+    const image = writeImage(build.ref.projectDir, 'repeated');
     let state = build.getState();
     for (let delivery = 0; delivery < 2; delivery += 1) {
       state = enqueueUserMessage({
@@ -351,7 +495,9 @@ describe('absorbBuildCorrections', () => {
         taskId: build.task.id,
         bus: build.bus,
       }).state;
-      expect(buildCorrectionInput(state, build.task, { config }).images).toBeUndefined();
+      expect(
+        (await buildCorrectionInput(state, build.task, { ...build.ref, config })).images,
+      ).toBeUndefined();
     }
     expect(state.lineages?.T001?.correctionImages).toEqual([image]);
     expect(build.events.filter((event) => event.type === 'build_images_as_paths')).toEqual([
@@ -405,15 +551,9 @@ describe('absorbBuildCorrections', () => {
     ],
   ] as const)(
     'gates correction images for %s and records path delivery once',
-    (_name, config, vision, supported) => {
+    async (_name, config, vision, supported) => {
       const build = setupBuild();
-      const image = {
-        id: 'reference',
-        kind: 'image' as const,
-        path: '/reference.png',
-        mimeType: 'image/png',
-        sizeBytes: 12,
-      };
+      const image = writeImage(build.ref.projectDir, 'reference');
       const modelCache: ModelCacheAccessor = {
         getModelsDevCatalog: () => null,
         getProviderModels: () =>
@@ -436,30 +576,28 @@ describe('absorbBuildCorrections', () => {
         bus: build.bus,
       };
       const result = absorbBuildCorrections(opts);
-      const input = buildCorrectionInput(result.state, build.task, { config, modelCache });
+      const input = await buildCorrectionInput(result.state, build.task, opts);
       expect(input.images).toEqual(supported ? [image] : undefined);
       expect(input.continuation?.steer).toContain('CORRECTION');
-      expect(input.continuation?.steer).toContain('[image:reference] = /reference.png');
+      expectImagePathLine(input.continuation?.steer, image.id, image.path);
       expect(build.events.filter((event) => event.type === 'build_images_as_paths')).toEqual(
         supported
           ? []
           : [expect.objectContaining({ phase: 'implementing', taskId: 'T001', count: 1 })],
       );
       expect(absorbBuildCorrections({ ...opts, state: result.state }).count).toBe(0);
-      buildCorrectionInput(result.state, build.task, { config, modelCache });
+      await buildCorrectionInput(result.state, build.task, opts);
       expect(build.events.filter((event) => event.type === 'build_images_as_paths')).toHaveLength(
         supported ? 0 : 1,
       );
     },
   );
 
-  it('retains images from the delivered mid-call message and leaves other images pending', () => {
+  it('retains images from the delivered mid-call message and leaves other images pending', async () => {
     const build = setupBuild();
     const messages = ['delivered', 'pending'].map((id) => ({
       ...plainUserMessage(`Use the ${id} screenshot`),
-      images: [
-        { id, kind: 'image' as const, path: `/${id}.png`, mimeType: 'image/png', sizeBytes: 12 },
-      ],
+      images: [writeImage(build.ref.projectDir, id)],
     }));
     let state = build.getState();
     for (const message of messages) {
@@ -485,9 +623,13 @@ describe('absorbBuildCorrections', () => {
     expect(result.count).toBe(1);
     expect(result.state.messageQueue[0]?.deliveredMidCall).toBe(true);
     expect(result.state.messageQueue[1]?.deliveredTo?.implementer).toBeUndefined();
-    const input = buildCorrectionInput(result.state, build.task, build.ref);
+    const input = await buildCorrectionInput(result.state, build.task, build.ref);
     expect(input.images).toEqual(messages[0]?.images);
-    expect(input.continuation?.steer).toContain('[image:delivered] = /delivered.png');
+    expectImagePathLine(
+      input.continuation?.steer,
+      'delivered',
+      join(build.ref.projectDir, 'delivered.png'),
+    );
     expect(input.continuation?.steer).not.toContain('/pending.png');
   });
 
@@ -949,4 +1091,29 @@ describe('runWithCorrectionPasses', () => {
         ?.implementer,
     ).toBeUndefined();
   });
+});
+
+it('rr-r14 F1: a resumed BUILD reports the paths first delivered after restart', async () => {
+  const build = setupBuild();
+  const config = makeConfig({ implementer: { kind: 'shell', command: 'cat', model: 'fixture' } });
+  const opts = { ...build.ref, config, taskId: build.task.id };
+  const visible = writeImage(opts.projectDir, 'visible');
+  const missing = writeImage(opts.projectDir, 'removed');
+  recordSteerCorrection({
+    ...opts,
+    state: build.getState(),
+    message: { ...plainUserMessage('Compare both screenshots'), images: [visible, missing] },
+  });
+
+  unlinkSync(missing.path);
+  const saved = loadState(opts);
+  if (saved === null) throw new Error('Expected a saved correction');
+  const resumed = makeBusRecorder();
+  const input = await buildCorrectionInput(saved, build.task, { ...opts, bus: resumed.bus });
+  expectImagePathLine(input.continuation?.steer, visible.id, visible.path);
+  expect(input.continuation?.steer).toContain('Could not attach removed.png.');
+  const counts = [...build.events, ...resumed.events].flatMap((event) =>
+    event.type === 'build_images_as_paths' ? [event.count] : [],
+  );
+  expect(counts).toEqual([1]);
 });

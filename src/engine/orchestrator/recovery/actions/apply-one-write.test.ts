@@ -17,7 +17,6 @@ import { loadState } from '../../../../core/state/persistence.js';
 import { saveState } from '#testing/helpers/state-ops.js';
 import type { SessionRef } from '../../../../core/types/session-ref.js';
 import { plainUserMessage, type UserMessageInput } from '../../../../core/types/user-input.js';
-import { formatMessageInput } from '../../queue/prompt.js';
 import { recordBriefCorrection } from '../../state-ops/corrections.js';
 import { applyRecoveryAction } from './apply.js';
 import { buildReviewInputTooLargeRecoveryIssue } from '../builders/review-input.js';
@@ -434,15 +433,9 @@ describe('Try again on a brief with words', () => {
     });
     if (!result.ok) throw new Error('expected the retry to apply');
     const afterAction = saved(ref);
-    const retried = recordBriefCorrection(
-      ref,
-      result.state,
-      taskId('T001'),
-      formatMessageInput(words),
-      words.images,
-    );
+    const retried = recordBriefCorrection(ref, result.state, taskId('T001'), words, words.images);
 
-    expect(afterAction.lineages?.T001?.corrections).toEqual([formatMessageInput(words)]);
+    expect(afterAction.lineages?.T001?.corrections).toEqual([words.text]);
     expect(afterAction.lineages?.T001?.correctionImages).toEqual([image]);
     expect(retried.lineages?.T001).toEqual(afterAction.lineages?.T001);
   });

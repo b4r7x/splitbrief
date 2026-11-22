@@ -4,6 +4,7 @@ import type { Implementer, ImplementerFactoryOptions, InvokeOpts } from './types
 import { createChangeDetector } from '../change-detection.js';
 import { createImplementerBase } from './pipeline/run.js';
 import { invokeCliAdapter, toCliEnvironment } from '../runners/invoke-cli-adapter.js';
+import { callImagePath } from '../streaming/attachments.js';
 import { createCommandExistsAvailability } from '../availability.js';
 import { resolveCliModel } from '../../core/providers/automatic-model.js';
 import { callAdmittedCli, requireCliSeat } from '../runners/seat-gates.js';
@@ -93,6 +94,13 @@ export function createCliImplementer(
       const effectiveModel = resolveCliModel(config.model, toolName);
       const env =
         opts.sandboxEnv ?? (await createRunnerSandboxEnv(projectDir, config, 'implementer'));
+      const transport = descriptor.imageInput;
+      const imagePaths =
+        images === undefined
+          ? undefined
+          : transport === 'stdin'
+            ? images.map((image) => image.path)
+            : await Promise.all(images.map((image) => callImagePath(image)));
       const boundary =
         opts.checkoutDir === undefined
           ? undefined
@@ -101,9 +109,7 @@ export function createCliImplementer(
               checkoutDir: opts.checkoutDir,
               env,
               tool: toolName,
-              ...(adapter.descriptor.imageInput === 'path' && {
-                readFiles: images?.map((image) => image.path),
-              }),
+              ...(transport === 'path' && { readFiles: imagePaths }),
               ...(opts.skillRoots !== undefined && { skillRoots: opts.skillRoots }),
             });
 
@@ -117,7 +123,7 @@ export function createCliImplementer(
           variant: config.variant,
           installedVersion: gate.installedVersion,
           skillRoots: opts.skillRoots,
-          imagePaths: images?.map((image) => image.path),
+          imagePaths,
         });
         return invokeCliAdapter({
           adapter,

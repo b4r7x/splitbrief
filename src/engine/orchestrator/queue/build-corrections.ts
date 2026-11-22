@@ -8,14 +8,16 @@ import type { EventBus } from '../../events/types.js';
 import type { BundleApplyResult } from '../../implementers/file-bundle/contract.js';
 import type { ImplementerOptions } from '../../implementers/types.js';
 import { resolveSeatImageFact } from '../../providers/model/resolution.js';
+import { resolveCallImages } from '../call-images.js';
 import { persistApiApplyEvidence } from '../evidence/api-apply.js';
-import { recordBriefCorrection } from '../state-ops/corrections.js';
+import { acknowledgeBuildImages, recordBriefCorrection } from '../state-ops/corrections.js';
 import type { WorkflowContext, WorkflowPersistenceContext } from '../types.js';
 import { commitQueueMessagesDrained, readQueueForPrompt } from './drain.js';
 import { settleMidCallDeliveries } from './mid-call.js';
-import { formatDrainedMessages, formatMessageInput, imagesFromMessages } from './prompt.js';
+import { formatCallMessageInput, formatDrainedMessages, imagesFromMessages } from './prompt.js';
 
 type BuildImageContext = Pick<WorkflowContext, 'config' | 'modelCache'>;
+type BuildCorrectionContext = BuildImageContext & SessionRef & { bus: EventBus };
 
 export function buildSeatSupportsImages(wctx: BuildImageContext): boolean {
   const runner = wctx.config.implementer;
@@ -25,15 +27,13 @@ export function buildSeatSupportsImages(wctx: BuildImageContext): boolean {
   });
 }
 
-export function publishBuildImagesAsPaths(
-  opts: BuildImageContext &
-    Pick<WorkflowContext, 'bus'> & {
-      state: WorkflowState;
-      taskId: TaskId;
-      count: number;
-    },
-): void {
-  if (opts.count === 0 || buildSeatSupportsImages(opts)) return;
+export function publishBuildImagesAsPaths(opts: {
+  bus: EventBus;
+  state: WorkflowState;
+  taskId: TaskId;
+  count: number;
+}): void {
+  if (opts.count === 0) return;
   opts.bus.publish({
     type: 'build_images_as_paths',
     ts: Date.now(),
@@ -43,12 +43,9 @@ export function publishBuildImagesAsPaths(
   });
 }
 
-type BuildCorrectionOptions = BuildImageContext & {
-  projectDir: string;
-  sessionId: string;
+type BuildCorrectionOptions = BuildCorrectionContext & {
   state: WorkflowState;
   taskId: TaskId;
-  bus: EventBus;
 };
 
 /** The words sent into a cut brief attempt are a correction of that brief, read by its next call. */
@@ -56,25 +53,54 @@ export function recordSteerCorrection(
   opts: BuildCorrectionOptions & { message: UserMessageInput },
 ): WorkflowState {
   const { message } = opts;
-  const text = formatMessageInput(message);
-  if (!text.trim()) return opts.state;
-  const correction = { text, displayText: message.displayText };
-  const state = recordBriefCorrection(opts, opts.state, opts.taskId, correction, message.images);
-  publishBuildImagesAsPaths({ ...opts, state, count: message.images.length });
-  return state;
+  if (!message.text.trim() && message.images.length === 0) return opts.state;
+  return recordBriefCorrection(opts, opts.state, opts.taskId, message, message.images);
 }
 
-export function buildCorrectionInput(
+export async function buildCorrectionInput(
   state: WorkflowState,
   task: Task,
-  wctx: BuildImageContext,
-): Pick<ImplementerOptions, 'images' | 'continuation'> {
-  const lineage = state.lineages?.[lineageIdOf(task)];
+  wctx: BuildCorrectionContext,
+  onStateChange?: (state: WorkflowState) => void,
+): Promise<Pick<ImplementerOptions, 'images' | 'continuation'>> {
+  const lineageId = lineageIdOf(task);
+  const lineage = state.lineages?.[lineageId];
   const corrections = lineage?.corrections ?? [];
-  const images = lineage?.correctionImages;
+  const carried = lineage?.correctionImages ?? [];
+  const readsImages = carried.length > 0 && buildSeatSupportsImages(wctx);
+  const { images, readable, notice } = await resolveCallImages({
+    carried: [{ images: carried }],
+    readsImages,
+    projectDir: wctx.projectDir,
+  });
+  const entries = await Promise.all(
+    corrections.map((text, index) => {
+      const ids = lineage?.correctionImageIds?.[index];
+      if (ids === undefined) return text;
+      return formatCallMessageInput({
+        text,
+        images: readable.filter((image) => ids.includes(image.id)),
+      });
+    }),
+  );
+  if (notice !== undefined) entries.push(notice);
+  if (lineage?.pendingBuildImageIds !== undefined && readable.length > 0) {
+    const pending = new Set(lineage.pendingBuildImageIds);
+    const delivered = new Set(readable.map(({ id }) => id).filter((id) => pending.has(id)));
+    const receipt = acknowledgeBuildImages(wctx, state, lineageId, delivered);
+    onStateChange?.(receipt.state);
+    if (!readsImages) {
+      publishBuildImagesAsPaths({
+        bus: wctx.bus,
+        state: receipt.state,
+        taskId: task.id,
+        count: receipt.count,
+      });
+    }
+  }
   return {
-    ...(images !== undefined && buildSeatSupportsImages(wctx) && { images }),
-    ...(corrections.length > 0 && { continuation: { steer: corrections.join('\n\n') } }),
+    ...(images.length > 0 && { images }),
+    ...(entries.length > 0 && { continuation: { steer: entries.join('\n\n') } }),
   };
 }
 
@@ -106,7 +132,7 @@ export function absorbBuildCorrectionsById(
       (current) => current.id === message.id && current.deliveredTo?.implementer !== undefined,
     ),
   );
-  const text = formatDrainedMessages(delivered).trim();
+  const text = formatDrainedMessages(delivered, 'references').trim();
   const displayText = formatDrainedMessages(delivered, 'displayText').trim();
   const images = imagesFromMessages(delivered);
   const state = recordBriefCorrection(
@@ -115,8 +141,8 @@ export function absorbBuildCorrectionsById(
     opts.taskId,
     { text, displayText },
     images,
+    opts.via ?? 'queued',
   );
-  publishBuildImagesAsPaths({ ...opts, state, count: images.length });
   return {
     state,
     count: drained.count,

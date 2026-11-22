@@ -63,11 +63,11 @@ import fs from 'node:fs/promises';
 import { renameSync, statSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { basename } from 'node:path';
-import { registerClipboardProject, recordClipboardImage } from ${JSON.stringify(retention)};
+import { registerClipboardProject, recordClipboardEntry } from ${JSON.stringify(retention)};
 globalThis.fetch = async () => { throw new Error('Network disabled in replay'); };
 await registerClipboardProject(${JSON.stringify(project)});
 const image = ${JSON.stringify(image)};
-recordClipboardImage(process.env.HOME, basename(image), statSync(image, { bigint: true }));
+recordClipboardEntry(process.env.HOME, basename(image), statSync(image, { bigint: true }));
 const resolve = fs.realpath;
 let updated = false;
 fs.realpath = async (...args) => {

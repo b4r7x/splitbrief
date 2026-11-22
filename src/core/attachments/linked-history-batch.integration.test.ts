@@ -15,7 +15,7 @@ import { createDraftDocument } from '../composer/document.js';
 import { sha256Hex } from '../../utils/sha256.js';
 import {
   pruneClipboardImages,
-  recordClipboardImage,
+  recordClipboardEntry,
   registerClipboardProject,
 } from './clipboard-retention.js';
 
@@ -48,7 +48,7 @@ it('review F4: cleanup preserves an image added to history between deletions', a
       const images = ['first', 'second'].map((data) => {
         const path = join(clipboard, sha256Hex(data) + '.png');
         writeFileSync(path, data);
-        recordClipboardImage(home, basename(path), statSync(path, { bigint: true }));
+        recordClipboardEntry(home, basename(path), statSync(path, { bigint: true }));
         return path;
       });
       let referenced: string | undefined;

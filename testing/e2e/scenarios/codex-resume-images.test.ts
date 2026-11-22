@@ -21,6 +21,7 @@ import {
   rememberDetectedTools,
 } from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { expectCallImagePath, expectCopiedImage } from '#testing/helpers/user-message.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -360,12 +361,9 @@ Date.now = () =>
           expect(resumed.stdin.split(basename(imagePath))).toHaveLength(2);
           expect(resumed.stdin.split(WORDS)).toHaveLength(2);
         } else {
-          expect(resumed.argv.slice(exec, exec + 4)).toEqual([
-            'exec',
-            'resume',
-            '--image',
-            imagePath,
-          ]);
+          expect(resumed.argv.slice(exec, exec + 3)).toEqual(['exec', 'resume', '--image']);
+          const copy = expectCallImagePath(resumed.argv[exec + 3], imagePath);
+          if (mode === 'headless') expect(existsSync(copy)).toBe(false);
         }
         expect(resumed.argv.slice(-2)).toEqual([THREAD, '-']);
         expect(resumed.stdin).toContain(WORDS);
@@ -420,15 +418,13 @@ Date.now = () =>
           writeFileSync(advanceFollowUpClock, '');
           tui.write(PTY_SUBMIT_INPUT);
           await expect.poll(() => calls().length, WAIT).toBe(3);
-          const deliveries = calls()
-            .slice(1)
-            .map(({ argv, stdin }) => ({
-              command: argv.slice(argv.indexOf('exec'), argv.indexOf('exec') + 3),
-              messages: stdin.split(WORDS).length - 1,
-              legends: stdin.match(/= attached image 1/g)?.length ?? 0,
-            }));
-          const expected = { command: ['exec', '--image', imagePath], messages: 1, legends: 1 };
-          expect(deliveries).toEqual([expected, expected]);
+          for (const { argv, stdin } of calls().slice(1)) {
+            const exec = argv.indexOf('exec');
+            expect(argv.slice(exec, exec + 2)).toEqual(['exec', '--image']);
+            expectCopiedImage(argv[exec + 2], imagePath);
+            expect(stdin.split(WORDS)).toHaveLength(2);
+            expect(stdin.match(/= attached image 1/g)).toHaveLength(1);
+          }
           expect(loadState(ref())?.plannerSessionId).toBeNull();
         } else {
           await assertResumedCall();

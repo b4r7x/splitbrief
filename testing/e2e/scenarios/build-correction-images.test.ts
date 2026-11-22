@@ -7,7 +7,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -54,18 +54,24 @@ const CaptureSchema = z.object({
 });
 
 const BUILD_CASES = [
-  { tool: 'cursor', isolation: 'none', disappears: false },
-  { tool: 'cursor', isolation: 'worktree', disappears: false },
-  { tool: 'cursor', isolation: 'worktree', disappears: true },
-  { tool: 'codex', isolation: 'none', disappears: false },
+  { tool: 'cursor', isolation: 'none', disappears: false, removedAtOpen: false },
+  { tool: 'cursor', isolation: 'worktree', disappears: false, removedAtOpen: false },
+  { tool: 'cursor', isolation: 'none', disappears: true, removedAtOpen: false },
+  { tool: 'codex', isolation: 'none', disappears: false, removedAtOpen: false },
+  { tool: 'codex', isolation: 'none', disappears: false, removedAtOpen: true },
 ] as const;
 
 it.each(BUILD_CASES)(
-  '$tool BUILD reads its correction image ($isolation, disappears=$disappears)',
+  '$tool BUILD reads its correction image ($isolation, disappears=$disappears, removedAtOpen=$removedAtOpen)',
   runBuildScenario,
 );
 
-async function runBuildScenario({ tool, isolation, disappears }: (typeof BUILD_CASES)[number]) {
+async function runBuildScenario({
+  tool,
+  isolation,
+  disappears,
+  removedAtOpen,
+}: (typeof BUILD_CASES)[number]) {
   const target = createStopContinueFixture(() => '', { isolation });
   const home = createTrustHome('e2e-build-queue-home');
   let restorePath: (() => void) | undefined;
@@ -131,6 +137,7 @@ const list = prompt.split('\\nAttached image paths\\n').at(1);
 const images = codex
   ? args.flatMap((arg, index) => arg === '--image' ? [args[index + 1]] : [])
   : list === undefined ? [] : JSON.parse(list);
+if (call === 2 && ${removedAtOpen}) fs.unlinkSync(${JSON.stringify(imagePath)});
 const imageReads = [];
 const imageMisses = [];
 const read = (path, call_id) => {
@@ -322,15 +329,28 @@ if (!corrected) throw new Error('Checks ran before the BUILD correction pass');
           expect(correction.prompt).toContain(notePath);
           if (tool === 'codex') {
             expect(correction.args.indexOf('--image')).toBeGreaterThan(-1);
-            expect(correction.args[correction.args.indexOf('--image') + 1]).toBe(imagePath);
+            expect(correction.args[correction.args.indexOf('--image') + 1]).toBe(
+              correction.imageReads[0]?.path,
+            );
             expect(correction.args.filter((arg) => arg === '--image')).toHaveLength(1);
           } else {
             expect(correction.args).not.toContain('--image');
           }
           expect(first.imageReads).toEqual([]);
-          expect(correction.imageMisses).toEqual(disappears ? [imagePath] : []);
+          expect(correction.imageMisses).toEqual([]);
+          if (disappears) {
+            expect(correction.prompt.match(/Could not attach reference\.png\./g)).toHaveLength(1);
+            expect(correction.prompt.match(/reference\.png/g)).toHaveLength(1);
+          }
           expect(correction.imageReads).toEqual(
-            disappears ? [] : [{ path: imagePath, bytes: bytes.toString('hex') }],
+            disappears
+              ? []
+              : [
+                  {
+                    path: expect.stringContaining('/.splitbrief/clipboard/'),
+                    bytes: bytes.toString('hex'),
+                  },
+                ],
           );
           const outsideReads = log.filter(
             (entry) =>
@@ -339,9 +359,11 @@ if (!corrected) throw new Error('Checks ran before the BUILD correction pass');
               typeof entry.data.message === 'string' &&
               entry.data.message.includes('with read'),
           );
-          expect(
-            outsideReads.some((entry) => JSON.stringify(entry).includes('reference.png')),
-          ).toBe(false);
+          for (const { path } of correction.imageReads) {
+            expect(
+              outsideReads.some((entry) => JSON.stringify(entry).includes(basename(path))),
+            ).toBe(false);
+          }
           if (isolation === 'worktree') {
             expect(
               outsideReads.some((entry) => JSON.stringify(entry).includes('sibling.png')),

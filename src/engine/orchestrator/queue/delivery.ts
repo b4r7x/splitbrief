@@ -4,13 +4,18 @@ import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import type { WriteSequencer } from '../../../utils/serial-executor.js';
 import { deliverToRunningCall, type RunningCall, type SteerOutcome } from '../../calls/steering.js';
+import { resolveCallImages } from '../call-images.js';
 import { publishDroppedPlannerImages } from '../publish/runner.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import type { WorkflowContext } from '../types.js';
-import { absorbBuildCorrectionsById } from './build-corrections.js';
+import {
+  absorbBuildCorrectionsById,
+  buildSeatSupportsImages,
+  publishBuildImagesAsPaths,
+} from './build-corrections.js';
 import { commitQueueMessagesDrained, readQueueForPrompt, releaseQueuedMessage } from './drain.js';
-import { formatMessageInput, plannerSteerInput } from './prompt.js';
+import { formatCallMessageInput, plannerSteerInput } from './prompt.js';
 import type { QueueHandlerContext } from './types.js';
 
 type MidCallDelivery = Pick<QueueHandlerContext, 'getState' | 'setState' | 'bus'> &
@@ -33,29 +38,45 @@ type MidCallDelivery = Pick<QueueHandlerContext, 'getState' | 'setState' | 'bus'
 export function deliverMidCall(input: MidCallDelivery): Promise<void> {
   const { ref, call, seat, message } = input;
   return Promise.resolve()
-    .then(() => {
-      const { text, images, attachedInputs } =
-        seat === 'plan'
+    .then(async () => {
+      const readsImages = seat === 'build' && buildSeatSupportsImages(input);
+      const buildImages =
+        seat === 'build'
+          ? await resolveCallImages({ carried: [message], readsImages, projectDir: ref.projectDir })
+          : undefined;
+      const { text, images, attachedInputs } = buildImages
+        ? {
+            ...message,
+            images: buildImages.images,
+            text: [
+              await formatCallMessageInput({ text: message.text, images: buildImages.readable }),
+              ...(buildImages.notice === undefined ? [] : [buildImages.notice]),
+            ].join('\n\n'),
+          }
+        : seat === 'plan'
           ? plannerSteerInput(message, input.plannerSupportsImages)
-          : seat === 'build'
-            ? { ...message, text: formatMessageInput(message) }
-            : message;
+          : message;
       const turn = {
         id: message.id,
         text,
         ...(images.length > 0 && { images }),
         ...(attachedInputs.length > 0 && { attachedInputs }),
       };
-      return deliverToRunningCall(call, turn);
+      const pathCount = readsImages ? 0 : (buildImages?.readable.length ?? 0);
+      return deliverToRunningCall(call, turn).then((outcome) => ({ outcome, pathCount }));
     })
-    .then(async (outcome) => {
-      await input.serialize(() => recordDeliveryOutcome(input, outcome));
+    .then(async ({ outcome, pathCount }) => {
+      await input.serialize(() => recordDeliveryOutcome(input, outcome, pathCount));
       if (outcome === 'deferred' && seat === 'plan') await input.inject();
     })
     .finally(() => releaseQueuedMessage(ref, message.id, 'mid-call'));
 }
 
-function recordDeliveryOutcome(input: MidCallDelivery, outcome: SteerOutcome): void {
+function recordDeliveryOutcome(
+  input: MidCallDelivery,
+  outcome: SteerOutcome,
+  pathCount: number,
+): void {
   const { ref, call, seat, message, bus, setState } = input;
   releaseQueuedMessage(ref, message.id, 'mid-call');
   const current = rebaseOnPersistedWorkflowState(ref, input.getState() ?? input.enqueuedState, {
@@ -81,6 +102,14 @@ function recordDeliveryOutcome(input: MidCallDelivery, outcome: SteerOutcome): v
         modelCache: input.modelCache,
         via: 'mid-call',
       });
+      if (correction.count > 0) {
+        publishBuildImagesAsPaths({
+          bus,
+          state: correction.state,
+          taskId: buildTask.id,
+          count: pathCount,
+        });
+      }
       setState(correction.state);
     } else if (seat === 'plan') {
       const next = transitionAndSave(ref, current, {

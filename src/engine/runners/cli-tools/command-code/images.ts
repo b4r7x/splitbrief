@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
+import { withClipboardCallDirectory } from '../../../../core/attachments/clipboard-image.js';
 import { distinctImages } from '../../../../core/attachments/references.js';
 import { resolveAttachment } from '../../../../core/attachments/resolve.js';
 import { SPLITBRIEF_DIR } from '../../../../core/paths.js';
@@ -14,6 +15,7 @@ import { hasErrnoCode } from '../../../../utils/errno.js';
 import { error } from '../../../../utils/error.js';
 import { isWithinRoot } from '../../../../utils/path/within.js';
 import { includes } from '../../../../utils/type-guards.js';
+import { callImagePath, preparedImageBytes } from '../../../streaming/attachments.js';
 import type { CliInvocation, CliProtocolEvent } from '../contract.js';
 
 type AttachmentRead = (event: CliProtocolEvent) => CliProtocolEvent;
@@ -32,9 +34,22 @@ function readableRoots(invocation: CliInvocation, cwd: string): string[] {
   return roots;
 }
 
-export async function withCommandCodeImages<T>(
+export function withCommandCodeImages<T>(
   invocation: CliInvocation,
   run: (invocation: CliInvocation, mapRead?: AttachmentRead) => Promise<T>,
+): Promise<T> {
+  if (invocation.images?.some((image) => preparedImageBytes(image) !== undefined)) {
+    return withClipboardCallDirectory((directory) =>
+      runWithReadableImages(invocation, run, directory),
+    );
+  }
+  return runWithReadableImages(invocation, run);
+}
+
+async function runWithReadableImages<T>(
+  invocation: CliInvocation,
+  run: (invocation: CliInvocation, mapRead?: AttachmentRead) => Promise<T>,
+  clipboardDirectory?: string,
 ): Promise<T> {
   const cwd = await realpath(invocation.cwd);
   const roots = readableRoots(invocation, cwd);
@@ -43,6 +58,12 @@ export async function withCommandCodeImages<T>(
   let directory: string | undefined;
   try {
     for (const attachment of distinctImages(invocation.images ?? [])) {
+      if (clipboardDirectory !== undefined && preparedImageBytes(attachment) !== undefined) {
+        const path = await callImagePath(attachment, clipboardDirectory);
+        copies.set(path, attachment.path);
+        images.push({ ...attachment, path });
+        continue;
+      }
       const resolved = resolveAttachment({ attachment, projectDir: cwd });
       if (!resolved.ok) continue;
       const image = resolved.attachment;
@@ -77,7 +98,11 @@ export async function withCommandCodeImages<T>(
       copies.set(copy, image.path);
       images.push({ ...image, path: copy });
     }
-    const prepared = { ...invocation, images };
+    const args =
+      clipboardDirectory === undefined
+        ? invocation.args
+        : ['--add-dir', clipboardDirectory, ...invocation.args];
+    const prepared = { ...invocation, args, images };
     if (copies.size === 0) return await run(prepared);
     return await run(prepared, (event) => {
       if (event.type !== 'tool-use' || event.stage !== 'done' || event.name !== 'read_file') {

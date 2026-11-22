@@ -2,6 +2,7 @@ import { distinctImages, imageRef } from '../../../core/attachments/references.j
 import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
+import { callImagePath } from '../../streaming/attachments.js';
 
 export function imagesFromMessages(
   messages: readonly { images: readonly Attachment[] }[],
@@ -9,10 +10,24 @@ export function imagesFromMessages(
   return distinctImages(messages.flatMap((message) => message.images));
 }
 
+const IMAGE_PATHS_HEADING = '\n\nAttached image paths:\n';
+
+function imagePathLine(image: Attachment): string {
+  return `${imageRef(image)} = ${image.path}`;
+}
+
 export function formatMessageInput(message: Pick<UserMessageInput, 'text' | 'images'>): string {
   if (message.images.length === 0) return message.text;
-  const paths = message.images.map((image) => `${imageRef(image)} = ${image.path}`).join('\n');
-  return `${message.text}\n\nAttached image paths:\n${paths}`;
+  return message.text + IMAGE_PATHS_HEADING + message.images.map(imagePathLine).join('\n');
+}
+
+export async function formatCallMessageInput(
+  message: Pick<UserMessageInput, 'text' | 'images'>,
+): Promise<string> {
+  const images = await Promise.all(
+    message.images.map(async (image) => ({ ...image, path: await callImagePath(image) })),
+  );
+  return formatMessageInput({ text: message.text, images });
 }
 
 export function plannerSteerInput(

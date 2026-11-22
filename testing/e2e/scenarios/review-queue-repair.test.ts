@@ -7,6 +7,7 @@ import { isQueuedMessagePendingFirstDelivery } from '../../../src/core/queue/sta
 import { statePath } from '../../../src/core/state/file.js';
 import { loadState } from '../../../src/core/state/persistence.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
+import { expectCopiedImage } from '#testing/helpers/user-message.js';
 import {
   readReviewVerdictCalls,
   runReviewVerdictCli,
@@ -115,7 +116,8 @@ it.each([false, true])(
         expect(calls[0]?.prompt).not.toContain(CORRECTION);
         expect(calls[1]?.prompt).toContain(CORRECTION);
         if (validRepair) {
-          expect(calls[1]?.images).toEqual([imagePath]);
+          expect(calls[1]?.images).toHaveLength(1);
+          expectCopiedImage(calls[1]?.images[0], imagePath);
           expect(calls[1]?.prompt.split(imageLegend(images))).toHaveLength(2);
         }
         expect(calls[1]?.prompt).toContain('It failed validation:');

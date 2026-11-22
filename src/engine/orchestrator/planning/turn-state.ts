@@ -23,6 +23,7 @@ import {
   planRepairTurn,
   questionRoundLimit,
 } from '../../spec/prompts/plan-session.js';
+import { resolveCallImages } from '../call-images.js';
 import type { ContinuationSeed } from '../continuation/holder.js';
 import { type ContinuationLoopBodyArgs, withContinuationLoop } from '../continuation/loop.js';
 import { askPlannerSession } from '../planner-session.js';
@@ -38,13 +39,17 @@ import { transitionAndSave } from '../state-ops/transition.js';
 import { buildResumeContext } from '../transcript/rebuild.js';
 import type { PlannerCallbacksContext } from '../types.js';
 import { recordAnswers } from './answers.js';
-import { planCallImages, type PlanMessage } from './call-images.js';
 import { askOperator } from './call-loop.js';
 import { startPlannerHeartbeat } from './heartbeat.js';
 import type { PlanTurn } from './plan-session.js';
 import { drainAndFormat, formatPlanMessages, settlePlanningDeliveries } from './queue-drain.js';
 import type { PlanTurnText } from './turn-text.js';
 import type { PlanningTurnState } from './types.js';
+
+type PlanMessage = Readonly<{
+  id?: string | undefined;
+  images?: readonly Attachment[] | undefined;
+}>;
 
 type PlanLead = {
   text: string;
@@ -151,7 +156,7 @@ async function callPlanner(
             });
           const reported = { missing: shared.reportedMissingImages, warn };
           if (resumeRepair) {
-            const { notice } = planCallImages(
+            const { notice } = await resolveCallImages(
               { carried: lastCarried ?? [], readsImages: false, projectDir },
               reported,
             );
@@ -220,7 +225,7 @@ async function callPlanner(
               );
           const carried = [...history, ...promptMessages];
           lastCarried = carried;
-          const { images, notice } = planCallImages(
+          const { images, notice } = await resolveCallImages(
             { carried, readsImages: planner.capabilities.supportsImages, projectDir },
             { ...reported, drop: (readable) => droppedImages(input, shared, readable) },
           );

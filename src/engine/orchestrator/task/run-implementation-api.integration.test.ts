@@ -1,6 +1,6 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -41,7 +41,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) cleanupTempDir(dir);
 });
 
-it.each(['queue', 'seed', 'parked'] as const)(
+it.each(['queue', 'seed', 'parked', 'missing'] as const)(
   'sends a %s image correction through the real API implementer and keeps it for a cold retry',
   async (route) => {
     const projectDir = createTempDir('api-image-correction');
@@ -127,7 +127,7 @@ it.each(['queue', 'seed', 'parked'] as const)(
       implementer: createApiImplementer(config),
       isolation: makeCopyingIsolation(ref),
       callbacks: makeCallbacks({ onContinuationNeeded: async () => message }).callbacks,
-      ...(route === 'seed' && {
+      ...((route === 'seed' || route === 'missing') && {
         continuation: createContinuationHolder({
           step: { kind: 'brief', taskId: task.id, attempt: state.attempt },
           steer: message,
@@ -167,7 +167,10 @@ it.each(['queue', 'seed', 'parked'] as const)(
           {
             role: 'user',
             content: [
-              { type: 'text', text: expect.stringContaining(`[image:reference] = ${imagePath}`) },
+              {
+                type: 'text',
+                text: expect.stringMatching(/\[image:reference\] = .*\/\.splitbrief\/clipboard\//),
+              },
               {
                 type: 'image_url',
                 image_url: { url: `data:image/png;base64,${png.toString('base64')}` },
@@ -180,13 +183,23 @@ it.each(['queue', 'seed', 'parked'] as const)(
       expect(first.state.lineages?.T001?.correctionImages).toEqual(message.images);
       const persisted = loadState(ref);
       if (persisted === null) throw new Error('Correction state was not persisted');
+      if (route === 'missing') unlinkSync(imagePath);
       const second = await runImplementation({
         ...options,
         wctx: { ...wctx, implementer: createApiImplementer(config), continuation: undefined },
         state: persisted,
       });
-      expect(second.implResult.success).toBe(true);
-      expect(requests.at(-1)).toMatchObject(imageRequest);
+      expect(second.implResult.success, second.implResult.error).toBe(true);
+      if (route === 'missing') {
+        expect(requests).toHaveLength(2);
+        const correctionRequest = JSON.stringify(requests.at(-1));
+        expect(correctionRequest).toContain(message.text);
+        expect(correctionRequest.match(/Could not attach reference\.png\./g)).toHaveLength(1);
+        expect(correctionRequest.match(/reference\.png/g)).toHaveLength(1);
+        expect(correctionRequest).not.toContain('image_url');
+      } else {
+        expect(requests.at(-1)).toMatchObject(imageRequest);
+      }
       expect(readFileSync(join(workspace.projectDir, file), 'utf8')).toContain(
         `value = ${requests.length}`,
       );

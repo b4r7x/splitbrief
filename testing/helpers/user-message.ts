@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { formatAttachedText, resolveInputFile } from '../../src/core/attachments/resolve.js';
@@ -13,6 +13,27 @@ import { readRunEvents } from '../../src/engine/events/replay.js';
 import type { EngineEvent } from '../../src/engine/events/types.js';
 import { buildResumeContext } from '../../src/engine/orchestrator/transcript/rebuild.js';
 import { formatDrainedMessages } from '../../src/engine/orchestrator/queue/prompt.js';
+
+export function expectCallImagePath(path: unknown, source: string): string {
+  if (typeof path !== 'string') throw new Error(`No delivered image for ${source}`);
+  expect(path).toContain('/.splitbrief/clipboard/');
+  expect(path).not.toBe(source);
+  return path;
+}
+
+export function expectCopiedImage(path: unknown, source: string): string {
+  const copy = expectCallImagePath(path, source);
+  expect(readFileSync(copy)).toEqual(readFileSync(source));
+  return copy;
+}
+
+export function expectImagePathLine(text: string | undefined, id: string, source: string): string {
+  const prefix = `[image:${id}] = `;
+  const line = text?.split('\n').find((line) => line.startsWith(prefix));
+  expectCopiedImage(line?.slice(prefix.length), source);
+  if (line === undefined) throw new Error(`No delivered image line for ${id}`);
+  return line;
+}
 
 export function attachedMessage(projectDir: string): UserMessageInput {
   const path = join(projectDir, 'notes.md');

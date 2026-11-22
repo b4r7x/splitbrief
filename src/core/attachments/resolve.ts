@@ -155,11 +155,12 @@ function inspectInputFile(opts: ResolveAttachmentOpts): InspectInputFileResult {
   }
 }
 
-function inputFileFailure(err: unknown): { ok: false; reason: InputFileFailureReason } {
+export function inputFileFailure(err: unknown): { ok: false; reason: InputFileFailureReason } {
   if (hasErrnoCode(err, 'ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP')) {
     return { ok: false, reason: 'not-found' };
   }
   if (hasErrnoCode(err, 'EACCES', 'EPERM')) return { ok: false, reason: 'unreadable' };
+  if (hasErrnoCode(err, 'EISDIR')) return { ok: false, reason: 'not-a-file' };
   throw err;
 }
 

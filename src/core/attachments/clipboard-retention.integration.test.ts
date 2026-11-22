@@ -71,7 +71,7 @@ import { readSessionDraft, writeSessionDraft } from '../sessions/draft.js';
 import { appendMessage } from '../sessions/log/writer.js';
 import { statePath } from '../state/file.js';
 import { resolveAttachment } from './resolve.js';
-import { readClipboardImage } from './clipboard-image.js';
+import { readClipboardImage, storeCallImage } from './clipboard-image.js';
 
 vi.mock('ink', async (original) => ({
   ...(await original<typeof import('ink')>()),
@@ -824,6 +824,32 @@ describe('clipboard image retention at TUI shutdown', () => {
     expect(readFileSync(kept.path)).toEqual(PNGS[0]);
     expectReclaimed(discarded);
   });
+
+  it.each(['input', 'output'])(
+    'keeps the original through a saved tool %s copy path',
+    async (field) => {
+      const original = await save(PNGS[0]);
+      const ref = makeSession();
+      const log = join(sessionDir(projectDir, ref.sessionId), SESSION_LOG_FILE);
+      const copy = await storeCallImage(original, PNGS[0]);
+      appendEngineEvent(ref, {
+        type: 'runner_call_tool_use',
+        ts: 0,
+        toolUse: { [field]: { path: copy } },
+      });
+
+      await cleanExit();
+      expect(existsSync(original.path)).toBe(true);
+      expect(existsSync(copy)).toBe(false);
+
+      await cleanExit();
+      expect(readFileSync(original.path)).toEqual(PNGS[0]);
+
+      unlinkSync(log);
+      await cleanExit();
+      expectReclaimed(original);
+    },
+  );
 
   it.each([
     'tracked directory',
