@@ -1,3 +1,4 @@
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -74,10 +75,7 @@ describe('start command — readiness', () => {
     writeReadyReadinessFixtures(tmp);
     const stdoutChunks: string[] = [];
     let writesBeforeWorkflow = 0;
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
     runHeadlessMock.mockImplementation(async () => {
       writesBeforeWorkflow = stdoutChunks.length;
     });
@@ -109,10 +107,7 @@ describe('start command — readiness', () => {
     writeLiveSession(tmp, live);
     writeSessionLockfile(tmp, live);
     const stdoutChunks: string[] = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
 
     await runStart(['--project', tmp, '--json', 'implement X']);
 
@@ -146,10 +141,7 @@ describe('start command — readiness', () => {
       },
     ]);
     const stdoutChunks: string[] = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
 
     let captured: unknown;
     try {

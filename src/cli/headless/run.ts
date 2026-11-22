@@ -46,6 +46,8 @@ function buildNoopSinks() {
 
 export interface RunHeadlessOptions {
   prepared: PreparedExecution;
+  /** The signal scope of a JSON command that already opened its stream. */
+  invocationSignal?: AbortSignal | undefined;
   /** `--plain`: render the run as plain lines instead of NDJSON records. */
   plain?: boolean | undefined;
   /** `--skills`: the resolved skills every seat of this run carries. */
@@ -134,11 +136,18 @@ async function runPass(
 }
 
 export async function runHeadless(options: RunHeadlessOptions): Promise<void> {
-  const projectDir = options.prepared.session.ref.projectDir;
-  const sessionId = options.prepared.session.ref.sessionId;
+  if (options.invocationSignal !== undefined)
+    return runHeadlessPasses(options, options.invocationSignal);
+
   installTerminalOutputErrorGuard();
+  await withHeadlessStop((signal) => runHeadlessPasses(options, signal));
+}
+
+async function runHeadlessPasses(options: RunHeadlessOptions, signal: AbortSignal): Promise<void> {
+  const ref = options.prepared.session.ref;
+  const { projectDir, sessionId } = ref;
   const run: HeadlessRun = {
-    ref: { projectDir, sessionId },
+    ref,
     plain: options.plain === true,
     onSeatDown: options.onSeatDown,
     writeRecord: recordWriterFor(options.plain === true),
@@ -147,40 +156,40 @@ export async function runHeadless(options: RunHeadlessOptions): Promise<void> {
     lastError: undefined,
   };
 
-  // The handlers are installed before the pending-halt preflight: the preflight
-  // reads state and may stop, and an operator's interrupt must still land while
-  // it does.
-  const { stopped } = await withHeadlessStop(async (signal) => {
-    // An explicit `switch` with nothing to switch to is a usage error, named for
-    // the word the operator would have to add to the config.
-    if (options.onSeatDown === 'switch' && !configDeclaresFallback(options.prepared.config)) {
-      throw cliError(
-        '`--on-seat-down switch` needs a seat that declares `fallback`; this config declares none.',
-        2,
-      );
-    }
+  if (options.onSeatDown === 'switch' && !configDeclaresFallback(options.prepared.config)) {
+    throw cliError(
+      '`--on-seat-down switch` needs a seat that declares `fallback`; this config declares none.',
+      2,
+    );
+  }
 
-    const swapPolicy = headlessResumePolicy(options.prepared, options.allowUnverifiedAuth === true);
-    for (;;) {
-      await takeAutomaticSeatSwap(run, swapPolicy, signal, options._prepare);
-      if (await takeResumePreflight(run)) break;
-      await runPass(run, options, signal);
-      if (signal.aborted) return;
+  const swapPolicy = headlessResumePolicy(options.prepared, options.allowUnverifiedAuth === true);
+  let fallbackNoticePublished = false;
+  while (!signal.aborted) {
+    fallbackNoticePublished = await takeAutomaticSeatSwap(
+      run,
+      swapPolicy,
+      signal,
+      options._prepare,
+    );
+    if (signal.aborted) break;
+    if ((await takeResumePreflight(run)) || signal.aborted) break;
+    await runPass(run, options, signal);
+    if (signal.aborted) break;
 
-      // Another seat went down with its own intent, or a halt has a decided step: take it and
-      // re-enter. The loop ends when neither is pending.
-      const next = loadOwnedState(run.ref);
-      if (options.onSeatDown !== 'halt' && next?.pendingRecovery?.switchSeat?.auto !== undefined)
-        continue;
-      const decided = await takeDecidedStep(run, next);
-      if (decided?.ok !== true || decided.status === 'closed') break;
-      run.savedState = decided.state;
-    }
-  });
+    // Another seat went down with its own intent, or a halt has a decided step: take it and
+    // re-enter. The loop ends when neither is pending.
+    const next = loadOwnedState(run.ref);
+    if (options.onSeatDown !== 'halt' && next?.pendingRecovery?.switchSeat?.auto !== undefined)
+      continue;
+    const decided = await takeDecidedStep(run, next);
+    if (decided?.ok !== true || decided.status === 'closed') break;
+    run.savedState = decided.state;
+  }
 
-  if (stopped) {
+  if (signal.aborted) {
     const state = loadOwnedState(run.ref);
-    await publishHandoffNotice(run, state);
+    if (!fallbackNoticePublished) await publishHandoffNotice(run, state);
     if (
       state !== null &&
       deriveRunStatus({ state, liveness: 'not-alive', reviewNone: false }).kind === 'open'

@@ -1,6 +1,8 @@
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writeConfig } from '../../../core/config/load/io.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeWorkflowState, RUN_CREW } from '#testing/helpers/factories/workflow-state.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
@@ -16,6 +18,8 @@ import { configStore } from '../../../stores/project/config.js';
 import { sessionsStore } from '../../../stores/project/sessions.js';
 import { routerStore } from '../../../stores/navigation/router.js';
 import { sha256Hex } from '../../../utils/sha256.js';
+import { parseContinueActionOption } from '../../options/continue-action.js';
+import { continueCommand } from './command.js';
 import { settleReadyRun } from './settle.js';
 
 let projectDir = '';
@@ -29,7 +33,7 @@ afterEach(() => {
 
 describe('Apply halt activity', () => {
   it.each(['run command', 'continue command'] as const)(
-    'records the new halt time through the %s',
+    '%s records the new halt time and JSON continue frames the resolved saved session once',
     async (entry) => {
       projectDir = createTempDir('apply-halt');
       const ref = { projectDir, sessionId: 'apply-conflict' };
@@ -48,6 +52,7 @@ describe('Apply halt activity', () => {
         trackedFileCount: 1,
       });
       const config = makeConfig();
+      writeConfig(projectDir, config);
       const state = makeWorkflowState({
         ...RUN_CREW,
         startedAt: '2026-10-15T14:00:00.000Z',
@@ -68,7 +73,7 @@ describe('Apply halt activity', () => {
       sessionsStore.load(projectDir);
       clock.mockReturnValue(haltedAt);
       vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-      vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const stdout = mockStdoutWrite();
 
       if (entry === 'run command') {
         configStore.__testReset({ projectDir, config, diskConfig: config });
@@ -95,8 +100,24 @@ describe('Apply halt activity', () => {
         expect(sessionsStore.get().sessions[0]?.completedAt).toBe(haltedAt);
       } else {
         await expect(
-          settleReadyRun({ ...ref, state, action: 'apply', json: false, reviewNone: false }),
+          continueCommand(ref.sessionId, {
+            projectDir,
+            json: true,
+            action: parseContinueActionOption('apply'),
+          }),
         ).rejects.toMatchObject({ exitCode: 1 });
+        const records = stdout.mock.calls.map(([line]) => JSON.parse(String(line)));
+        expect(records).toEqual([
+          { type: 'session', sessionId: ref.sessionId },
+          expect.objectContaining({ type: 'recovery_required', reason: 'apply-conflict' }),
+          expect.objectContaining({
+            type: 'result',
+            sessionId: ref.sessionId,
+            exitCode: 1,
+            outcome: 'error',
+            status: { kind: 'open' },
+          }),
+        ]);
       }
 
       const halted = readSession(ref);

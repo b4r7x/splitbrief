@@ -10,6 +10,7 @@ import {
 import { recoveryFactString } from '../../core/schemas/recovery/facts.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import { sessionStatusWord } from '../../core/sessions/display.js';
+import { publicSessionReference } from '../../core/sessions/id.js';
 import { readSession } from '../../core/sessions/io.js';
 import { isAnsweredApplyRecovery, deriveRunStatus } from '../../core/sessions/run/status.js';
 import {
@@ -52,7 +53,7 @@ export function emitRecoveryAndFailIfPending({
     state?.pendingRecovery === undefined &&
     !canAnswerPlanningRoundWithDefaults(conversation)
   ) {
-    const resumeCommand = continueRunCommand(sessionId);
+    const resumeCommand = continueRunCommand(publicSessionReference(sessionId));
     const message = conversation.text.trim() || conversation.questions.map(questionLine).join('\n');
     writeRecord(
       {
@@ -69,7 +70,8 @@ export function emitRecoveryAndFailIfPending({
   }
   const issue = state?.pendingRecovery;
   if (!issue || isAnsweredApplyRecovery(issue)) return;
-  const resumeCommand = formatResumeCommand(sessionId, issue, reviewNone);
+  const reference = publicSessionReference(sessionId);
+  const resumeCommand = formatResumeCommand(reference, issue, reviewNone);
   // A seat-down halt is self-contained for a machine consumer: the finer cause,
   // the tool's own words, the request id, the reset and the declared fallback.
   const cause = recoveryFactString(issue.facts, 'cause');
@@ -114,7 +116,7 @@ export function emitRecoveryAndFailIfPending({
         : undefined;
   // Accept as is also runs with no panel, so a halt that offers it names that command too.
   const accept = issue.availableActions.includes('accept-as-is')
-    ? `\n${recoveryActionLabel('accept-as-is', issue)}: ${continueRunCommand(sessionId)} --action accept-as-is [--plain|--json]`
+    ? `\n${recoveryActionLabel('accept-as-is', issue)}: ${continueRunCommand(reference)} --action accept-as-is [--plain|--json]`
     : '';
   throw cliError(
     `${recoveryHaltLabel(haltOf(issue.reason))} (${issue.reason}): ${issue.message}${reset === undefined ? '' : ` (${reset})`}${diagnostic === undefined ? '' : `\n${diagnostic}`}${question === undefined ? '' : `\nQuestion: ${question}`}${cannot === undefined || cannotBy === undefined ? '' : `\n${cannotDetail(cannotBy, cannot)}`}\nRecommended: ${issue.recommendedAction}\nContinue with: ${resumeCommand}${continuesHeadless(issue) ? ' [--plain|--json]' : ''}${accept}`,

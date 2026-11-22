@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chmodSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { Command } from 'commander';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -22,13 +23,16 @@ import { loadState, saveState } from '../../core/state/persistence.js';
 import { recordSeatIdentities } from '../../core/state/seats/record.js';
 import { readConfigDocument } from '../../core/config/load/document.js';
 import { loadConfig, writeConfig } from '../../core/config/load/io.js';
-import { HeadlessJsonRecordSchema } from '../../engine/events/public-json.js';
+import {
+  HeadlessJsonRecordSchema,
+  writeHeadlessJsonRecord,
+} from '../../engine/events/public-json.js';
 import { reactivateExistingSession, writeActive } from '../../core/sessions/active-pointer.js';
 import { buildContextOverflowRecoveryIssue } from '../../engine/orchestrator/recovery/builders/context-overflow.js';
 import { buildSeatDownIssue } from '../../engine/orchestrator/recovery/builders/seat-down.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { formatResumeCommand } from '../../core/recovery/resume-command.js';
-import { runHeadless } from './run.js';
+import { runHeadless, type RunHeadlessOptions } from './run.js';
 import { emitRecoveryAndFailIfPending } from './outcome.js';
 import { saveSummary } from '../../core/sessions/io.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
@@ -72,7 +76,7 @@ import { defaultStartDeps, registerStartCommand } from '../commands/start/regist
 // `signal` arrives while the skipped run would be running; `onRun` sees each skipped pass.
 const skipTheRun: {
   enabled: boolean;
-  signal?: 'SIGINT' | 'SIGTERM' | undefined;
+  signal?: 'SIGINT' | 'SIGTERM' | 'SIGHUP' | undefined;
   onRun?: ((opts: RunWorkflowOptions) => void) | undefined;
 } = {
   enabled: false,
@@ -91,6 +95,25 @@ vi.mock('../../engine/orchestrator/run/workflow.js', async (importOriginal) => {
   };
 });
 
+function runThroughStart(options: RunHeadlessOptions): Promise<Command> {
+  const program = new Command().exitOverride();
+  registerStartCommand(program, {
+    ...defaultStartDeps,
+    prepareExecution: async () => ({ kind: 'prepared', execution: options.prepared }),
+    runHeadless: (dispatched) => runHeadless({ ...options, ...dispatched }),
+  });
+  return program.parseAsync(
+    [
+      'start',
+      options.prepared.runtime.feature,
+      '--project',
+      options.prepared.session.ref.projectDir,
+      options.plain === true ? '--plain' : '--json',
+    ],
+    { from: 'user' },
+  );
+}
+
 let stderrSpy: ReturnType<typeof vi.spyOn>;
 let dirs: string[] = [];
 
@@ -105,10 +128,7 @@ describe('runHeadless — every pending recovery status fails the run', () => {
     planner = makePlanner();
     implementer = makeImplementer();
     stdoutChunks = [];
-    stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    stdoutSpy = mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
   });
 
   afterEach(async () => {
@@ -151,7 +171,7 @@ describe('runHeadless — every pending recovery status fails the run', () => {
       );
       saveState({ projectDir, sessionId }, state);
 
-      const error = await runHeadless({
+      const error = await runThroughStart({
         prepared: preparedHeadlessExecution({
           projectDir,
           sessionId,
@@ -182,6 +202,16 @@ describe('runHeadless — every pending recovery status fails the run', () => {
         .split('\n')
         .filter((line) => line.trim().startsWith('{'))
         .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
+      expect(jsonLines[0]).toMatchObject({ type: 'readiness_report', sessionId });
+      expect(jsonLines.filter((record) => record.type === 'result')).toHaveLength(1);
+      expect(jsonLines.at(-2)).toMatchObject({ type: 'recovery_required', sessionId });
+      expect(jsonLines.at(-1)).toMatchObject({
+        type: 'result',
+        sessionId,
+        outcome: 'error',
+        exitCode: error.exitCode,
+        status: { kind: 'open' },
+      });
       expect(jsonLines).toContainEqual(
         expect.objectContaining({
           type: 'recovery_required',
@@ -437,10 +467,7 @@ describe('runHeadless — with a reviewer configured', () => {
   beforeEach(() => {
     stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     stdoutChunks = [];
-    stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    stdoutSpy = mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
   });
 
   afterEach(async () => {
@@ -531,7 +558,7 @@ describe('runHeadless — with a reviewer configured', () => {
     ensureSessionDir(projectDir, sessionId);
     writeActive({ projectDir, sessionId });
 
-    await runHeadless({
+    await runThroughStart({
       prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'no review' }),
       ...(plain && { plain: true }),
       _planner: makePlanner({
@@ -549,18 +576,31 @@ describe('runHeadless — with a reviewer configured', () => {
     return stdoutChunks.join('');
   }
 
-  it('--json None', async () => {
+  it('one result follows REVIEW None', async () => {
     const stdout = await runWithReviewNone('headless-none-json', false);
 
     const records = stdout
       .trim()
       .split('\n')
-      .filter((line) => line.trim().startsWith('{'))
+      .filter(Boolean)
       .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
     expect(
       records.flatMap((record) => (record.type === 'event' ? [record.data] : [])),
     ).toContainEqual(expect.objectContaining({ type: 'workflow_complete', review: 'none' }));
-    expect(records).toContainEqual(
+    expect(records[0]).toMatchObject({
+      type: 'readiness_report',
+      sessionId: 'sess-headless-none-json',
+    });
+    expect(records.filter((record) => record.type === 'result')).toHaveLength(1);
+    expect(records.at(-1)).toMatchObject({
+      type: 'result',
+      sessionId: 'sess-headless-none-json',
+      outcome: 'success',
+      exitCode: 0,
+      status: { kind: 'ready-to-apply', override: false },
+      reviewStatus: 'none',
+    });
+    expect(records.at(-2)).toMatchObject(
       expect.objectContaining({ type: 'ready_to_apply', override: false }),
     );
   }, 30_000);
@@ -621,7 +661,7 @@ describe('runHeadless — with a reviewer configured', () => {
 
     // `/bin/cat` echoes the prompt back, so the verdict never parses: the review
     // fails after its repair and the run exits 1 with a seat-protocol-error recovery.
-    const error = await runHeadless({
+    const error = await runThroughStart({
       prepared,
       _planner: planner,
       _implementer: makeImplementer(),
@@ -697,10 +737,7 @@ describe('headless PLAN defaults', () => {
     );
     ensureSessionDir(projectDir, sessionId);
     stdout = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdout.push(String(chunk));
-      return true;
-    });
+    mockStdoutWrite((chunk) => stdout.push(chunk));
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   });
 
@@ -842,6 +879,42 @@ describe('headless PLAN defaults', () => {
     expect(failure).toBeGreaterThan(reply);
   });
 
+  it('one result follows pending planner input', async () => {
+    const state = {
+      ...createInitialState('Change the greeting'),
+      pendingPlannerConversation: {
+        call: 'plan' as const,
+        text: 'Which module?',
+        questions: [{ id: 'module', type: 'input' as const, text: 'Which module?' }],
+        answers: [],
+        answered: false,
+      },
+    };
+    saveState({ projectDir, sessionId }, state);
+    await expect(
+      runThroughStart({
+        prepared: preparedHeadlessExecution({
+          projectDir,
+          sessionId,
+          feature: state.feature,
+          resumeState: state,
+        }),
+      }),
+    ).rejects.toMatchObject({ exitCode: 1 });
+
+    expect(records()).toEqual([
+      expect.objectContaining({ type: 'readiness_report', sessionId }),
+      expect.objectContaining({ type: 'input_required', sessionId }),
+      expect.objectContaining({
+        type: 'result',
+        sessionId,
+        outcome: 'error',
+        exitCode: 1,
+        status: { kind: 'open' },
+      }),
+    ]);
+  });
+
   it('consult without a default still needs the operator', async () => {
     const question = 'Which value must the greeting contain?';
     const consult = vi.fn(() => ({
@@ -899,17 +972,34 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
       .join('')
       .trim()
       .split('\n')
-      .filter((line) => line.trim().startsWith('{'))
+      .filter(Boolean)
       .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
+  }
+
+  function expectResult(
+    sessionId: string,
+    exitCode: number | undefined,
+    status: object,
+    other: object = {},
+  ) {
+    const output = records();
+    expect(output[0]).toMatchObject({ type: 'readiness_report', sessionId });
+    expect(output.filter((record) => record.type === 'result')).toHaveLength(1);
+    expect(output.at(-1)).toMatchObject({
+      type: 'result',
+      sessionId,
+      outcome: exitCode === 0 ? 'success' : 'error',
+      exitCode,
+      status,
+      ...other,
+    });
+    return output.slice(1, -1);
   }
 
   beforeEach(() => {
     stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     stdoutChunks = [];
-    stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    stdoutSpy = mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
     skipTheRun.enabled = true;
   });
 
@@ -942,7 +1032,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
   }
 
   async function runAndCatch(projectDir: string, sessionId: string) {
-    return runHeadless({
+    return runThroughStart({
       prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'finish me' }),
     }).then(
       () => {
@@ -952,7 +1042,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
     );
   }
 
-  it('exit 1 on failed review', async () => {
+  it('one result follows failed review', async () => {
     const { projectDir, sessionId } = seedFinishedSession('review-failed', {
       reviewStatus: 'failed',
     });
@@ -975,14 +1065,16 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
       exitCode: 1,
       message: 'Final review failed with 2 blocking findings; see review.md',
     });
-    expect(records()).toContainEqual({
+    expect(
+      expectResult(sessionId, error.exitCode, { kind: 'open' }, { reviewStatus: 'failed' }),
+    ).toContainEqual({
       type: 'final_review_failed',
       sessionId,
       blocking: 2,
     });
   });
 
-  it('a run left in final-review emits its own record, not the failed one', async () => {
+  it('one result follows incomplete review', async () => {
     const { projectDir, sessionId } = seedFinishedSession('review-incomplete', {
       phase: 'final-review',
     });
@@ -993,7 +1085,9 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
       exitCode: 1,
       message: 'Final review did not pass \u2014 workflow is incomplete.',
     });
-    expect(records()).toEqual([{ type: 'final_review_incomplete', sessionId }]);
+    expect(expectResult(sessionId, error.exitCode, { kind: 'open' })).toEqual([
+      { type: 'final_review_incomplete', sessionId },
+    ]);
   });
 
   it('cancelled session exits 1', async () => {
@@ -1016,11 +1110,24 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
     expect(error).toMatchObject({ exitCode: 1, message: 'Workflow was cancelled.' });
   });
 
-  it('a run that passed review in a workspace ends ready to apply and exits 0', async () => {
+  it('one result follows a completed checkout', async () => {
+    const { projectDir, sessionId } = seedFinishedSession('checkout-complete', {
+      reviewStatus: 'passed',
+      workspace: { kind: 'checkout', path: '/checkout', base: { snapshotId: 'base', head: null } },
+    });
+    await runThroughStart({
+      prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'finish me' }),
+    });
+    expect(
+      expectResult(sessionId, 0, { kind: 'closed', as: 'complete' }, { reviewStatus: 'passed' }),
+    ).toEqual([]);
+  });
+
+  it.each(['worktree', 'staged-copy'] as const)('one result follows a ready %s', async (kind) => {
     const { projectDir, sessionId } = seedFinishedSession('ready', {
       reviewStatus: 'passed',
       workspace: {
-        kind: 'worktree',
+        kind,
         path: '/nonexistent/splitbrief-ready-workspace',
         base: { snapshotId: 'workspace-base', head: null },
       },
@@ -1038,7 +1145,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
       },
     );
 
-    await runHeadless({
+    await runThroughStart({
       prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'finish me' }),
     });
 
@@ -1049,7 +1156,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
         `Discard with: splitbrief continue ${sessionId} --action discard`,
       ].join('\n'),
     );
-    expect(records()).toEqual([
+    expect(expectResult(sessionId, 0, { kind: 'ready-to-apply', override: false })).toEqual([
       {
         type: 'ready_to_apply',
         sessionId,
@@ -1060,7 +1167,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
     ]);
   });
 
-  it('a run the planner accepted as is in a workspace ends ready to apply as an override and exits 1', async () => {
+  it('one result follows accepted-as-is with a failed verdict', async () => {
     const { projectDir, sessionId } = seedFinishedSession('ready-override', {
       reviewStatus: 'failed',
       acceptedAsIs: {
@@ -1089,7 +1196,14 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
         `Discard with: splitbrief continue ${sessionId} --action discard`,
       ].join('\n'),
     );
-    expect(records()).toEqual([
+    expect(
+      expectResult(
+        sessionId,
+        error.exitCode,
+        { kind: 'ready-to-apply', override: true },
+        { reviewStatus: 'failed' },
+      ),
+    ).toEqual([
       {
         type: 'ready_to_apply',
         sessionId,
@@ -1123,7 +1237,14 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
       const error = await runAndCatch(projectDir, sessionId);
       expect(error).toMatchObject({ exitCode: 1 });
       expect(loadState({ projectDir, sessionId })?.reviewStatus).toBe('failed');
-      expect(records()).toEqual([
+      expect(
+        expectResult(
+          sessionId,
+          error.exitCode,
+          { kind: 'closed', as: 'complete' },
+          { reviewStatus: 'failed' },
+        ),
+      ).toEqual([
         { type: 'final_review_failed', sessionId, blocking: 0, accepted: { by: 'user' } },
       ]);
     },
@@ -1147,7 +1268,14 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
     const error = await runAndCatch(projectDir, sessionId);
 
     expect(error).toMatchObject({ exitCode: 1 });
-    expect(records()).toEqual([
+    expect(
+      expectResult(
+        sessionId,
+        error.exitCode,
+        { kind: 'ready-to-apply', override: true },
+        { reviewStatus: 'failed' },
+      ),
+    ).toEqual([
       {
         type: 'ready_to_apply',
         sessionId,
@@ -1164,7 +1292,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
     ]);
   });
 
-  it('a run whose state recorded a failure exits 1, whatever its session row says', async () => {
+  it('one result follows failed workflow', async () => {
     const { projectDir, sessionId } = seedFinishedSession('failed', {
       phase: 'implementing',
       lastFailure: {
@@ -1180,31 +1308,34 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
       exitCode: 1,
       message: 'Workflow failed \u2014 see the error output above.',
     });
-    expect(records()).toEqual([{ type: 'error', message: `Session ${sessionId} failed.` }]);
+    expect(expectResult(sessionId, error.exitCode, { kind: 'open' })).toEqual([
+      { type: 'error', message: `Session ${sessionId} failed.` },
+    ]);
   });
 
   it.each([
     ['SIGINT', 130],
     ['SIGTERM', 143],
-  ] as const)(
-    'a %s stops the run resumably, names the continue command and exits %i',
-    async (signal, code) => {
-      const { projectDir, sessionId } = seedFinishedSession(`signal-${signal}`, {
-        phase: 'implementing',
-      });
-      skipTheRun.signal = signal;
+    ['SIGHUP', 129],
+  ] as const)('%s closes this invocation as stopped with exit %i', async (signal, code) => {
+    const { projectDir, sessionId } = seedFinishedSession(`signal-${signal}`, {
+      phase: 'implementing',
+    });
+    skipTheRun.signal = signal;
 
-      await runHeadless({
-        prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'finish me' }),
-      });
+    await runThroughStart({
+      prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'finish me' }),
+    });
 
-      expect(process.exitCode).toBe(code);
-      expect(stderrSpy.mock.calls.map(([chunk]: [unknown]) => String(chunk))).toEqual([
-        `Run ${sessionId} stopped. Continue with: splitbrief continue ${sessionId}\n`,
-      ]);
-      expect(records()).toEqual([]);
-    },
-  );
+    expect(process.exitCode).toBe(code);
+    expect(stderrSpy.mock.calls.map(([chunk]: [unknown]) => String(chunk))).toEqual([
+      `Run ${sessionId} stopped. Continue with: splitbrief continue ${sessionId}\n`,
+    ]);
+    expect(records()).toEqual([
+      expect.objectContaining({ type: 'readiness_report', sessionId }),
+      { type: 'result', sessionId, outcome: 'stopped', exitCode: code, status: { kind: 'open' } },
+    ]);
+  });
 
   const STOPPED_EARLY = 'Workflow did not complete \u2014 the run stopped early.';
 
@@ -1232,7 +1363,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
       const error = await runAndCatch(projectDir, sessionId);
 
       expect(error).toMatchObject({ exitCode: 1, message });
-      expect(records()).toEqual([
+      expect(expectResult(sessionId, error.exitCode, { kind: 'open' })).toEqual([
         { type: 'error', message: `Session ${sessionId} did not complete (status: ${word}).` },
       ]);
     },
@@ -1246,10 +1377,7 @@ describe('runHeadless — a failure in a session folder that takes no new file',
   beforeEach(() => {
     stdoutChunks = [];
     stderrChunks = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
     vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
       stderrChunks.push(String(chunk));
       return true;
@@ -1332,7 +1460,7 @@ describe('runHeadless — a failure in a session folder that takes no new file',
     ensureSessionDir(projectDir, sessionId);
     writeActive({ projectDir, sessionId });
     const dir = sessionDir(projectDir, sessionId);
-    const error = await runHeadless({
+    const error = await runThroughStart({
       prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'read only' }),
       plain,
       _planner: makePlanner({ typedCall: typedCallFromTasks([makeTask({ id: 'T001' })]) }),
@@ -1405,9 +1533,15 @@ describe('runHeadless — a failure in a session folder that takes no new file',
         type: 'event',
         data: expect.objectContaining({ type: 'error', message: run.cause }),
       });
-      expect(records.at(-1)).toEqual({
+      expect(records.at(-2)).toEqual({
         type: 'error',
         message: `Session ${run.sessionId} failed.`,
+      });
+      expect(records.at(-1)).toMatchObject({
+        type: 'result',
+        sessionId: run.sessionId,
+        outcome: 'error',
+        exitCode: 1,
       });
       expect(`${run.stderr}${run.stdout}`).not.toMatch(/EACCES|\.tmp\./);
     },
@@ -1417,15 +1551,12 @@ describe('runHeadless — a failure in a session folder that takes no new file',
 
 describe('runHeadless — the seat-down policy and the record', () => {
   let stdoutChunks: string[];
-  let stdoutSpy: ReturnType<typeof vi.spyOn>;
+  let stdoutSpy: ReturnType<typeof mockStdoutWrite>;
 
   beforeEach(() => {
     stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     stdoutChunks = [];
-    stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    stdoutSpy = mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
     skipTheRun.enabled = true;
   });
 
@@ -1869,8 +2000,8 @@ describe('runHeadless — the seat-down policy and the record', () => {
     },
   );
 
-  it.each(['switch', 'halt', 'refused', 'plain-halt'] as const)(
-    'automatically switches a retained attempt without publishing a Continue notice',
+  it.each(['switch', 'halt', 'refused', 'plain-halt', 'stop-at-handoff'] as const)(
+    'handles %s on a retained attempt and reports its workspace once',
     async (decision) => {
       skipTheRun.enabled = false;
       const projectDir = createHeadlessGitProject(`headless-retained-${decision}`);
@@ -1926,14 +2057,24 @@ describe('runHeadless — the seat-down policy and the record', () => {
           return { success: true, output: 'done' };
         }),
       });
-      const running = runHeadless({
+      if (decision === 'stop-at-handoff') {
+        stdoutSpy.mockImplementation((chunk, encodingOrCallback, done) => {
+          const line = String(chunk);
+          stdoutChunks.push(line);
+          if (line.includes('Workspace kept at ')) process.emit('SIGTERM', 'SIGTERM');
+          const complete = typeof encodingOrCallback === 'function' ? encodingOrCallback : done;
+          complete?.();
+          return true;
+        });
+      }
+      const running = runThroughStart({
         prepared,
         _planner: makePlanner(),
         _implementer: implementer,
         ...((decision === 'halt' || decision === 'plain-halt') && { onSeatDown: 'halt' }),
         ...(decision === 'plain-halt' && { plain: true }),
         _prepare: async (input) =>
-          decision === 'refused'
+          decision === 'refused' || decision === 'stop-at-handoff'
             ? { kind: 'blocked', report: { ...prepared.report, status: 'blocked' } }
             : {
                 kind: 'prepared',
@@ -1946,7 +2087,21 @@ describe('runHeadless — the seat-down policy and the record', () => {
                 }),
               },
       });
-      if (decision === 'switch') await running;
+      if (decision === 'stop-at-handoff') {
+        try {
+          await expect(running).resolves.toBeDefined();
+          expect(process.exitCode).toBe(143);
+          expect(records().at(-1)).toMatchObject({
+            type: 'result',
+            outcome: 'stopped',
+            exitCode: 143,
+          });
+          expect(records().some((record) => record.type === 'recovery_required')).toBe(false);
+          expect(loadState(ref)?.pendingRecovery?.switchSeat?.auto).toBeDefined();
+        } finally {
+          process.exitCode = undefined;
+        }
+      } else if (decision === 'switch') await running;
       else await expect(running).rejects.toMatchObject({ exitCode: 1 });
       expect(workspaceDir).not.toBe('');
       expect(await readWorkspaceRecord(ref)).not.toBeNull();
@@ -2251,6 +2406,129 @@ describe('runHeadless — the seat-down policy and the record', () => {
     expect(error?.message).toContain('Access refused by Cursor Agent CLI');
   });
 
+  it.each([
+    ['entry', 'SIGINT', 130, false],
+    ['between passes', 'SIGTERM', 143, false],
+    ['entry', 'SIGHUP', 129, false],
+    ['between passes', 'SIGINT', 130, true],
+    ['entry', 'SIGTERM', 143, true],
+    ['between passes', 'SIGHUP', 129, true],
+  ] as const)(
+    'stops on %s fallback preparation after %s (exit %i, plain: %s)',
+    async (entry, signal, exitCode, plain) => {
+      const { projectDir, sessionId, state } = seedAutoSwitchSession('headless-stop-fallback');
+      const ref = { projectDir, sessionId };
+      const pendingRecovery = state.pendingRecovery;
+      if (entry === 'between passes') {
+        saveState(ref, { ...state, pendingRecovery: undefined });
+        skipTheRun.onRun = () => saveState(ref, state);
+      }
+      const prepared = preparedHeadlessExecution({
+        ...ref,
+        feature: state.feature,
+        resumeState: entry === 'entry' ? state : undefined,
+      });
+
+      try {
+        await expect(
+          runThroughStart({
+            prepared,
+            plain,
+            _prepare: async (input) => {
+              const aborted = new Promise<void>((resolve) =>
+                input.signal.addEventListener('abort', () => resolve(), { once: true }),
+              );
+              process.emit(signal, signal);
+              await aborted;
+              return { kind: 'aborted' };
+            },
+          }),
+        ).resolves.toBeDefined();
+
+        expect(process.exitCode).toBe(exitCode);
+        expect(loadState(ref)?.pendingRecovery).toEqual(pendingRecovery);
+        expect(loadConfig(projectDir).config.implementer).toMatchObject({ tool: 'opencode' });
+        if (plain) {
+          expect(stderrSpy.mock.calls.join('')).toContain(`Run ${sessionId} stopped.`);
+        } else {
+          const output = records();
+          expect(output.some((record) => record.type === 'recovery_required')).toBe(false);
+          expect(output.at(-1)).toMatchObject({
+            type: 'result',
+            sessionId,
+            outcome: 'stopped',
+            exitCode,
+          });
+        }
+      } finally {
+        process.exitCode = undefined;
+      }
+    },
+  );
+
+  it.each(['before write', 'after write'] as const)(
+    'stops %s and preserves the completed portion of the fallback',
+    async (boundary) => {
+      const { projectDir, sessionId, state } = seedAutoSwitchSession(
+        'headless-stop-fallback-write',
+      );
+      const ref = { projectDir, sessionId };
+      const prepared = preparedHeadlessExecution({
+        ...ref,
+        feature: state.feature,
+        resumeState: state,
+      });
+      const signal = 'SIGINT';
+      stdoutSpy.mockImplementation((chunk, encodingOrCallback, done) => {
+        const line = String(chunk);
+        stdoutChunks.push(line);
+        if (boundary === 'after write' && line.includes('"type":"seat_switched"')) {
+          process.emit(signal, signal);
+        }
+        const complete = typeof encodingOrCallback === 'function' ? encodingOrCallback : done;
+        complete?.();
+        return true;
+      });
+
+      try {
+        await expect(
+          runThroughStart({
+            prepared,
+            _prepare: async (input) => {
+              const execution = makePreparedExecution({
+                ...ref,
+                feature: state.feature,
+                config: input.effectiveConfig,
+                resumeState: input.resumeState,
+              });
+              if (boundary === 'before write') process.emit(signal, signal);
+              return { kind: 'prepared', execution };
+            },
+          }),
+        ).resolves.toBeDefined();
+
+        expect(process.exitCode).toBe(130);
+        expect(records().at(-1)).toMatchObject({
+          type: 'result',
+          outcome: 'stopped',
+          exitCode: 130,
+        });
+        expect(records().some((record) => record.type === 'recovery_required')).toBe(false);
+        const after = loadState(ref);
+        if (boundary === 'before write') {
+          expect(after?.pendingRecovery).toEqual(state.pendingRecovery);
+          expect(loadConfig(projectDir).config.implementer).toMatchObject({ tool: 'opencode' });
+        } else {
+          expect(after?.pendingRecovery).toBeUndefined();
+          expect(after?.seatSwitches).toHaveLength(1);
+          expect(loadConfig(projectDir).config.implementer).toMatchObject({ tool: 'claude-code' });
+        }
+      } finally {
+        process.exitCode = undefined;
+      }
+    },
+  );
+
   it('applies the declared fallback automatically and records the switch', async () => {
     const { projectDir, sessionId, state } = seedAutoSwitchSession('headless-auto-switch');
     const prepared = preparedHeadlessExecution({
@@ -2281,7 +2559,7 @@ describe('runHeadless — the seat-down policy and the record', () => {
     expect(loadConfig(projectDir).config.implementer).toMatchObject({ tool: 'claude-code' });
   });
 
-  it('takes the seat swap and ends when the decided step skips the last brief', async () => {
+  it('seat fallback re-enters without a second frame and the all-skipped close ends once', async () => {
     const { projectDir, sessionId, state: seeded } = seedAutoSwitchSession('headless-step-order');
     const ref = { projectDir, sessionId };
     recordSeatIdentities(ref, loadConfig(projectDir).config);
@@ -2312,13 +2590,21 @@ describe('runHeadless — the seat-down policy and the record', () => {
     skipTheRun.onRun = (opts) => {
       const seat = opts.prepared.config.implementer;
       const pending = opts.savedState?.pendingRecovery?.reason ?? 'none';
-      stdoutChunks.push(`run:${seat.kind === 'cli' ? seat.tool : seat.kind}:${pending}\n`);
+      writeHeadlessJsonRecord({
+        type: 'event',
+        data: {
+          type: 'info',
+          ts: 1,
+          phase: 'implementing',
+          message: `run:${seat.kind === 'cli' ? seat.tool : seat.kind}:${pending}`,
+        },
+      });
       const halt = halts.shift();
       const saved = loadState(ref);
       if (halt !== undefined && saved !== null) saveState(ref, { ...saved, pendingRecovery: halt });
     };
 
-    await runHeadless({
+    await runThroughStart({
       prepared: preparedHeadlessExecution({ ...ref, feature: state.feature, resumeState: state }),
       _prepare: async (input) => ({
         kind: 'prepared',
@@ -2337,11 +2623,14 @@ describe('runHeadless — the seat-down policy and the record', () => {
       .split('\n')
       .filter((line) => line.trim() !== '')
       .map((line) => {
-        if (line.startsWith('run:')) return line;
         const record = HeadlessJsonRecordSchema.parse(JSON.parse(line));
-        return record.type === 'event' ? record.data.type : record.type;
+        if (record.type !== 'event') return record.type;
+        if (record.data.type === 'info' && record.data.message.startsWith('run:'))
+          return record.data.message;
+        return record.data.type;
       });
     expect(order).toEqual([
+      'readiness_report',
       'recovery_action_selected',
       'task_skipped',
       'recovery_resolved',
@@ -2354,7 +2643,17 @@ describe('runHeadless — the seat-down policy and the record', () => {
       'task_skipped',
       'recovery_resolved',
       'info',
+      'result',
     ]);
+    const lines = stdoutChunks.join('').trimEnd().split('\n');
+    expect(JSON.parse(lines[0] ?? '')).toMatchObject({ type: 'readiness_report', sessionId });
+    expect(JSON.parse(lines.at(-1) ?? '')).toMatchObject({
+      type: 'result',
+      sessionId,
+      outcome: 'success',
+      exitCode: 0,
+      status: { kind: 'closed', as: 'ended' },
+    });
     expect(loadState(ref)?.closed).toMatchObject({ as: 'ended' });
   });
 
@@ -2543,10 +2842,7 @@ describe('headless protected writes', () => {
     });
     const stdoutChunks: string[] = [];
     const stderrChunks: string[] = [];
-    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdoutChunks.push(String(chunk));
-      return true;
-    });
+    const stdout = mockStdoutWrite((chunk) => stdoutChunks.push(chunk));
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
       stderrChunks.push(String(chunk));
       return true;

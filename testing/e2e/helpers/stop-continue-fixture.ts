@@ -31,9 +31,12 @@ import { parseContinueActionOption } from '../../../src/cli/options/continue-act
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { applyRecoveryAction } from '../../../src/engine/orchestrator/recovery/actions/apply.js';
 import { createRecoveryBus } from '../../../src/engine/orchestrator/recovery/bus.js';
+import { switchSeatAndPrepareResume } from '../../../src/engine/orchestrator/recovery/seat/switch/resume.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import type { OrchestratorCallbacks } from '../../../src/engine/orchestrator/types.js';
 import { prepareExecution } from '../../../src/engine/runners/prepare-execution/prepare.js';
+import type { PreparedExecution } from '../../../src/engine/runners/prepare-execution/prepared.js';
+import type { PreparationPolicy } from '../../../src/engine/runners/prepare-execution/types.js';
 import { canSignalProcess } from '../../../src/lib/process/liveness.js';
 import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -367,7 +370,16 @@ export async function continueWithCorrection(
   process.env.XDG_STATE_HOME = target.stateHome;
   try {
     let state: WorkflowState = readState(target, sessionId);
-    let config = loadConfig(projectDir).config;
+    const config = loadConfig(projectDir).config;
+    const policy = {
+      purpose: 'resume',
+      interaction: 'headless',
+      allowRepoRunners: true,
+      allowHooks: false,
+      unverifiedAuth: 'allowed',
+    } satisfies PreparationPolicy;
+    const signal = new AbortController().signal;
+    let prepared: PreparedExecution | undefined;
     if (action !== undefined) {
       const parsed = parseContinueActionOption(action);
       if (
@@ -376,38 +388,50 @@ export async function continueWithCorrection(
         parsed.action === 'discard'
       )
         throw new Error(`'${action}' does not answer a halt`);
-      const answered = await applyRecoveryAction({
-        projectDir,
-        sessionId,
-        state,
-        action: parsed.action,
-        bus: createRecoveryBus({ projectDir, sessionId }),
-        config,
-        ...(parsed.candidate !== undefined && { candidate: parsed.candidate }),
-      });
-      if (!answered.ok) throw new Error(answered.message);
-      state = answered.state;
-      config = answered.switchedConfig ?? config;
+      const bus = createRecoveryBus(ref);
+      if (parsed.action === 'switch-seat') {
+        const switched = await switchSeatAndPrepareResume({
+          ...ref,
+          state,
+          config,
+          candidate: parsed.candidate,
+          selection: 'command',
+          bus,
+          policy,
+          signal,
+        });
+        if (switched.kind === 'blocked') throw new Error(switched.message);
+        if (switched.kind === 'unswitched') throw new Error(`Seat switch ${switched.outcome}`);
+        state = switched.state;
+        prepared = switched.preparation.execution;
+      } else {
+        const answered = await applyRecoveryAction({
+          ...ref,
+          state,
+          action: parsed.action,
+          bus,
+          config,
+        });
+        if (!answered.ok) throw new Error(answered.message);
+        state = answered.state;
+      }
     }
-    const preparation = await prepareExecution({
-      existingSession: ref,
-      feature: state.feature,
-      effectiveConfig: config,
-      configWarnings: [],
-      policy: {
-        purpose: 'resume',
-        interaction: 'headless',
-        allowRepoRunners: true,
-        allowHooks: false,
-        unverifiedAuth: 'allowed',
-      },
-      signal: new AbortController().signal,
-      resumeState: state,
-    });
-    if (preparation.kind !== 'prepared')
-      throw new Error(`the resume was not prepared: ${preparation.kind}`);
+    if (prepared === undefined) {
+      const preparation = await prepareExecution({
+        existingSession: ref,
+        feature: state.feature,
+        effectiveConfig: config,
+        configWarnings: [],
+        policy,
+        signal,
+        resumeState: state,
+      });
+      if (preparation.kind !== 'prepared')
+        throw new Error(`the resume was not prepared: ${preparation.kind}`);
+      prepared = preparation.execution;
+    }
     await runWorkflow({
-      prepared: preparation.execution,
+      prepared,
       sinks: TEST_WORKFLOW_SINKS,
       savedState: state,
       steer: plainUserMessage(correction),

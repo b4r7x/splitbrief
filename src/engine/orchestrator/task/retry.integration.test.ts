@@ -33,7 +33,7 @@ import { failedRetry, type RetryResult } from '../escalation/types.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { cliDetectionsFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { error } from '../../../utils/error.js';
-import { applyRecoveryAction } from '../recovery/actions/apply.js';
+import { switchFromCommand } from '#testing/helpers/factories/seat-switch.js';
 import { requestConsult } from '../consult/request.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { createRunIsolation } from '../isolation/create.js';
@@ -831,20 +831,18 @@ describe('retryAndRecord — a planner out of quota on the consult', () => {
     const { projectDir, sessionId, result } = await consultHalted();
     const { bus, events } = makeBusRecorder();
 
-    const moved = await applyRecoveryAction({
+    const moved = await switchFromCommand({
       projectDir,
       sessionId,
       state: result.state,
-      action: 'switch-seat',
       candidate: { tool: 'claude-code', model: 'opus' },
       bus,
       config,
     });
 
-    expect(moved).toMatchObject({ ok: true, status: 'retry-current-task' });
-    if (!moved.ok) throw new Error('expected the swap to apply');
-    expect(moved.switchedConfig?.planner).toMatchObject({ tool: 'claude-code', model: 'opus' });
-    expect(moved.switchedConfig?.implementer).toEqual(config.implementer);
+    if (moved.kind !== 'switched') throw new Error('expected the swap to apply');
+    expect(moved.config.planner).toMatchObject({ tool: 'claude-code', model: 'opus' });
+    expect(moved.config.implementer).toEqual(config.implementer);
     expect(events).toContainEqual(
       expect.objectContaining({
         type: 'seat_switched',

@@ -3,6 +3,7 @@ import { CREW_SEAT_ROLES } from '../../../../../core/crew/seats.js';
 import { SeatAccountCauseSchema } from '../../../../../core/recovery/account-cause.js';
 import { formatRecoveryHeadline } from '../../../../../core/recovery/headline.js';
 import { recoveryFactString } from '../../../../../core/schemas/recovery/facts.js';
+import type { WorkflowState } from '../../../../../core/schemas/workflow/state.js';
 import { resolveSeatChangeIdentities } from '../../../../providers/model/display-names.js';
 import { NULL_CACHE } from '../../../../providers/model/runtime-snapshot.js';
 import { publishSeatSwitched } from '../../../publish/seat.js';
@@ -10,7 +11,7 @@ import { publishRecoveryResolved } from '../../../publish/recovery.js';
 import { publishReviewSeatRenderNote } from '../../../review/seat-note.js';
 import { transitionAndSave } from '../../../state-ops/transition.js';
 import { markRecoveryApplying } from '../../actions/shared.js';
-import type { ApplyRecoveryActionOptions, ApplySwitchSeatResult } from '../../actions/types.js';
+import type { ApplyRecoveryActionOptions } from '../../actions/types.js';
 import type { SeatSwitchPlan } from './plan.js';
 
 /**
@@ -24,7 +25,7 @@ export function commitSeatSwitch(
   opts: ApplyRecoveryActionOptions,
   plan: SeatSwitchPlan,
   choice: Readonly<{ auto: boolean; configRevision: string }>,
-): ApplySwitchSeatResult {
+): WorkflowState {
   const { issue, seat, candidate, from, switchedConfig } = plan;
   const switchId = randomUUID();
   const parsedCause = SeatAccountCauseSchema.safeParse(
@@ -105,18 +106,5 @@ export function commitSeatSwitch(
       implementerProfile: issue.selectedImplementerProfile,
     }),
   });
-  return {
-    ok: true,
-    action: 'switch-seat',
-    issue,
-    state,
-    ...(briefHalt
-      ? { status: 'retry-current-task' }
-      : { status: 'continued', correctionRecorded: false }),
-    switchedSeat: { seat, candidate },
-    switchedConfig,
-    ...(issue.selectedImplementerProfile !== undefined && {
-      implementerProfile: issue.selectedImplementerProfile,
-    }),
-  };
+  return state;
 }

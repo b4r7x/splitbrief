@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { Command } from 'commander';
 import {
   fakeDeps,
@@ -22,6 +24,8 @@ import { checkSessionLiveness } from '../../../src/core/sessions/lock/file.js';
 import { setupWorkflow } from '../../../src/cli/setup.js';
 import { runHeadless } from '../../../src/cli/headless/run.js';
 import type { ImplementerOptions } from '../../../src/engine/implementers/types.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { isHooksConfigTrusted } from '../../../src/core/hooks/trust.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
 import { readActive, writeActive } from '../../../src/core/sessions/active-pointer.js';
@@ -80,10 +84,7 @@ function hookedProject(): { tmp: string; preMark: string; postMark: string } {
 function captureOutput(): { stdout: string[]; stderr: string[] } {
   const stdout: string[] = [];
   const stderr: string[] = [];
-  vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    stdout.push(String(chunk));
-    return true;
-  });
+  mockStdoutWrite((chunk) => stdout.push(chunk));
   vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
     stderr.push(String(chunk));
     return true;
@@ -194,6 +195,111 @@ function haltedRun(tmp: string): string {
 describe('headless runs with workflow hooks this machine has not trusted', {
   timeout: 90_000,
 }, () => {
+  it.each([
+    ['resume', undefined, 'SIGTERM', 143],
+    ['continue', undefined, 'SIGINT', 130],
+    ['continue', 'retry', 'SIGHUP', 129],
+    ['continue', 'accept-as-is', 'SIGTERM', 143],
+    ['continue', 'apply', 'SIGINT', 130],
+    ['continue', 'apply-as-is', 'SIGHUP', 129],
+    ['continue', undefined, 'Ctrl+C', 130],
+  ] as const)(
+    '%s %s closes as stopped on %s at the hook question',
+    async (command, action, signal, exitCode) => {
+      const { tmp, preMark } = hookedProject();
+      const sessionId =
+        action === 'retry' || action === 'accept-as-is' ? haltedRun(tmp) : pausedRun(tmp);
+      const ref = { projectDir: tmp, sessionId };
+      const fixture = loadState(ref);
+      if (fixture === null) throw new Error('Missing seeded run');
+      if (action === 'apply' || action === 'apply-as-is') {
+        saveState(ref, {
+          ...fixture,
+          phase: 'complete',
+          reviewStatus: action === 'apply' ? 'passed' : 'failed',
+          workspace: {
+            kind: 'staged-copy',
+            path: join(tmp, 'workspace'),
+            base: { snapshotId: 'base', head: null },
+          },
+          ...(action === 'apply-as-is' && {
+            acceptedAsIs: { at: '2026-10-04T00:00:00.000Z', findings: ['missing test'] },
+          }),
+        });
+      }
+      const before = loadState(ref);
+      const hooks = loadConfig(tmp).config.hooks;
+      if (hooks === undefined) throw new Error('Missing declared hooks');
+      const input = Object.assign(new PassThrough(), { isTTY: true });
+      vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin);
+      const output = captureOutput();
+      const originalTTY = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY');
+      if (signal === 'Ctrl+C')
+        Object.defineProperty(process.stderr, 'isTTY', { value: true, configurable: true });
+      const question = Promise.withResolvers<void>();
+      const stderr = vi.mocked(process.stderr.write);
+      stderr.mockImplementation((chunk) => {
+        output.stderr.push(String(chunk));
+        if (String(chunk).includes('Trust these hooks for this project?')) question.resolve();
+        return true;
+      });
+      const run = seats();
+      const program = command === 'resume' ? resumeProgram(run) : continueProgram(run);
+      try {
+        const finished = program
+          .parseAsync(
+            [
+              command,
+              sessionId,
+              '--json',
+              '--project',
+              tmp,
+              ...(action === undefined ? [] : ['--action', action]),
+            ],
+            { from: 'user' },
+          )
+          .then(
+            () => 'stopped',
+            (cause: unknown) => cause,
+          );
+        await Promise.race([question.promise, finished]);
+        expect(output.stderr.join('')).toContain('Trust these hooks for this project?');
+        if (signal === 'Ctrl+C') input.write('\x03');
+        else process.emit(signal, signal);
+        const outcome = await Promise.race([
+          finished,
+          new Promise((resolve) => {
+            setImmediate(() => resolve('still waiting for input'));
+          }),
+        ]);
+        input.end();
+        await finished;
+
+        expect(outcome).toBe('stopped');
+        expect(process.exitCode).toBe(exitCode);
+        const records = output.stdout
+          .join('')
+          .trimEnd()
+          .split('\n')
+          .map((line) => JSON.parse(line));
+        expect(records).toEqual([
+          { type: 'session', sessionId },
+          expect.objectContaining({ type: 'result', sessionId, outcome: 'stopped', exitCode }),
+        ]);
+        expect(isHooksConfigTrusted(tmp, hooks)).toBe(false);
+        expect(existsSync(preMark)).toBe(false);
+        expect(loadState(ref)).toEqual(before);
+      } finally {
+        input.end();
+        if (signal === 'Ctrl+C') {
+          if (originalTTY === undefined) Reflect.deleteProperty(process.stderr, 'isTTY');
+          else Object.defineProperty(process.stderr, 'isTTY', originalTTY);
+        }
+        process.exitCode = undefined;
+      }
+    },
+  );
+
   it('start --plain --allow-hooks trusts the hooks and runs them around the brief', async () => {
     const { tmp, preMark, postMark } = hookedProject();
     const output = captureOutput();

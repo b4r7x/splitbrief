@@ -1,10 +1,6 @@
-import type { CrewSeatId } from '../../../../core/crew/identity.js';
 import type { Config } from '../../../../core/schemas/config.js';
 import type { RecoveryAction } from '../../../../core/schemas/enums.js';
-import type {
-  RecoveryIssue,
-  SeatSwapCandidate,
-} from '../../../../core/schemas/recovery/schemas.js';
+import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import type { UserMessageInput } from '../../../../core/types/user-input.js';
 import type { EventBus } from '../../../events/types.js';
@@ -35,8 +31,6 @@ export type ApplyRecoveryActionResult =
       issue: RecoveryIssue;
       state: WorkflowState;
       implementerProfile?: string | undefined;
-      switchedSeat?: Readonly<{ seat: CrewSeatId; candidate: SeatSwapCandidate }> | undefined;
-      switchedConfig?: Config | undefined;
       currentConfig?: Config | undefined;
     } & (
       | { status: 'continued'; correctionRecorded: boolean }
@@ -55,20 +49,6 @@ export type ApplyRecoveryActionResult =
 
 export type ApplyRecoveryActionBlocked = Extract<ApplyRecoveryActionResult, { ok: false }>;
 
-/**
- * What `switch-seat` resolves to. The shared result declares the swap fields
- * optional because no other action sets them; the one action that always does
- * narrows them back to required, so its caller reads the switched config
- * without a check for a state the producer cannot emit.
- */
-export type ApplySwitchSeatResult =
-  | (Extract<ApplyRecoveryActionResult, { ok: true }> &
-      Readonly<{
-        switchedSeat: Readonly<{ seat: CrewSeatId; candidate: SeatSwapCandidate }>;
-        switchedConfig: Config;
-      }>)
-  | ApplyRecoveryActionBlocked;
-
 export interface ApplyRecoveryActionOptions {
   projectDir: string;
   sessionId: string;
@@ -77,8 +57,6 @@ export interface ApplyRecoveryActionOptions {
   bus: EventBus;
   config?: Config | undefined;
   modelCache?: ModelCacheAccessor | undefined;
-  /** `switch-seat` only: which offered tool the seat moves to. Defaults to the first offer. */
-  candidate?: SeatSwapCandidate | undefined;
   /** `revise`, `continue` and a seat-level retry: what the operator wants changed. */
   comment?: UserMessageInput | undefined;
   /**

@@ -1,5 +1,6 @@
 import { readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { isPublicSessionReference, publicSessionReference } from '../../core/sessions/id.js';
 import { confinedReadLockfile } from '../../core/sessions/lock/file.js';
 import type { LockfileData } from '../../core/sessions/lock/status.js';
 import {
@@ -87,6 +88,15 @@ export async function resolveSessionAlias(
 ): Promise<string | undefined> {
   if (sessionId === undefined) return undefined;
   if (isNumericAlias(sessionId)) return resolveNumericAlias(sessionId, projectDir);
+  if (isPublicSessionReference(sessionId)) {
+    const matches = listValidSessionDirs(projectDir).filter(
+      (id) => publicSessionReference(id) === sessionId,
+    );
+    const [match] = matches;
+    if (match === undefined) throw cliError(`Run reference '${sessionId}' not found.`, 1);
+    if (matches.length !== 1) throw cliError(`Run reference '${sessionId}' is ambiguous.`, 1);
+    return match;
+  }
   return sessionId;
 }
 

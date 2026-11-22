@@ -2,6 +2,7 @@ import type { EffectiveConfigResult } from '../../../core/config/runtime/effecti
 import type { ReadinessReport } from '../../../core/readiness/types.js';
 import type { AttachedInput } from '../../../core/schemas/attachment.js';
 import type { WorkflowOpts } from '../../../core/types/config-options.js';
+import type { SessionRef } from '../../../core/types/session-ref.js';
 import { prepareExecution } from '../../../engine/runners/prepare-execution/prepare.js';
 import {
   type PreparationOutcome,
@@ -20,7 +21,7 @@ type StartPreparationInput = Readonly<{
   opts: WorkflowOpts;
   effectiveConfig?: EffectiveConfigResult | undefined;
   transport: 'interactive' | 'headless';
-  emitReadiness: (report: ReadinessReport) => void;
+  emitReadiness: (report: ReadinessReport, ref?: SessionRef) => void | Promise<void>;
   /** Where an interactive start asks for runner trust; without one it asks on the terminal. */
   onTieredApproval?: CustomRunnerAdmissionPolicy['onTieredApproval'];
   prepare?: typeof prepareExecution | undefined;
@@ -61,7 +62,11 @@ export async function prepareStartOutcome(
     const report = outcome.kind === 'prepared' ? outcome.execution.report : outcome.report;
     if (report !== undefined) {
       try {
-        input.emitReadiness(report);
+        if (outcome.kind === 'prepared') {
+          await input.emitReadiness(report, outcome.execution.session.ref);
+        } else {
+          await input.emitReadiness(report);
+        }
       } catch (cause) {
         if (outcome.kind === 'prepared') rollbackPreparedExecutionOwnership(outcome.execution);
         throw cause;
@@ -74,8 +79,10 @@ export async function prepareStartOutcome(
 export async function prepareStartExecution(
   input: StartPreparationInput,
 ): Promise<PreparedExecution> {
+  const outcome = await prepareStartOutcome(input);
+  if (outcome.kind === 'aborted') input.signal?.throwIfAborted();
   return preparedExecutionOrThrow(
-    await prepareStartOutcome(input),
+    outcome,
     input.transport === 'interactive' ? 'prose' : 'structured',
   );
 }

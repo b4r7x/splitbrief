@@ -1,6 +1,129 @@
+import { PassThrough } from 'node:stream';
+import { CALL_STDOUT_JSON_MAX_PUBLIC_PAYLOAD_BYTES } from '../../core/payload-bounds.js';
 import { describe, expect, it } from 'vitest';
-import { boundHeadlessJsonRecord } from './public-json.js';
+import { boundHeadlessJsonRecord, writeHeadlessJsonRecord } from './public-json.js';
 import type { EngineEventOf } from './types.js';
+
+describe('writeHeadlessJsonRecord', () => {
+  function capture() {
+    const out = new PassThrough();
+    let stdout = '';
+    out.setEncoding('utf8');
+    out.on('data', (line: string) => {
+      stdout += line;
+    });
+    return { out, lines: () => stdout.trimEnd().split('\n') };
+  }
+
+  it('identified opener and result survive public validation', () => {
+    const { out, lines } = capture();
+    const sessionId = '2026-11-20-example';
+    const readiness = {
+      type: 'readiness_report' as const,
+      sessionId,
+      report: { diagnostic: 'token sk-abcdefghijklmnopqrst' },
+    };
+    const result = {
+      type: 'result' as const,
+      sessionId,
+      outcome: 'error' as const,
+      exitCode: 1,
+      status: { kind: 'ready-to-apply' as const, override: true },
+      reviewStatus: 'failed' as const,
+    };
+    writeHeadlessJsonRecord(readiness, out);
+    writeHeadlessJsonRecord(result, out);
+    expect(lines().map((line) => JSON.parse(line))).toEqual([
+      { ...readiness, report: { diagnostic: 'token sk-***REDACTED***' } },
+      result,
+    ]);
+  });
+
+  it('keeps one safe reference and usable commands for a saved credential-shaped ID', () => {
+    const { out, lines } = capture();
+    const sessionId = '2026-11-20-pypi-abcdefghijklmnopqrstuvwxyz';
+    const command = `splitbrief continue ${sessionId}`;
+    writeHeadlessJsonRecord({ type: 'session', sessionId }, out);
+    writeHeadlessJsonRecord(
+      {
+        type: 'readiness_report',
+        sessionId,
+        report: Array.from({ length: 500 }, () => 'x'.repeat(1000)),
+      },
+      out,
+    );
+    writeHeadlessJsonRecord(
+      {
+        type: 'input_required',
+        sessionId,
+        call: 'plan',
+        message: sessionId,
+        questions: [],
+        resumeCommand: command,
+      },
+      out,
+    );
+    writeHeadlessJsonRecord(
+      {
+        type: 'ready_to_apply',
+        sessionId,
+        override: false,
+        applyCommand: `${command} --action apply`,
+        discardCommand: `${command} --action discard`,
+      },
+      out,
+    );
+    writeHeadlessJsonRecord({ type: 'final_review_failed', sessionId, blocking: 0 }, out);
+    writeHeadlessJsonRecord({ type: 'final_review_incomplete', sessionId }, out);
+    writeHeadlessJsonRecord({ type: 'result', sessionId, outcome: 'error', exitCode: 1 }, out);
+
+    const records = lines().map((line) => JSON.parse(line));
+    const reference = records[0]?.sessionId;
+    expect(reference).toMatch(/^run:[a-f0-9]{64}$/);
+    expect(records.map((record) => record.sessionId)).toEqual(Array(7).fill(reference));
+    expect(records[1]).toMatchObject({ type: 'warning', sessionId: reference });
+    expect(records[2]).toMatchObject({
+      resumeCommand: `splitbrief continue ${reference}`,
+      message: expect.stringContaining('***REDACTED***'),
+    });
+    expect(records[3]).toMatchObject({
+      applyCommand: `splitbrief continue ${reference} --action apply`,
+      discardCommand: `splitbrief continue ${reference} --action discard`,
+    });
+    expect(lines().join('')).not.toContain(sessionId);
+  });
+
+  it('an oversized opening readiness report retains its session id in the bounded warning', () => {
+    const { out, lines } = capture();
+    const sessionId = '2026-11-20-large-report';
+    const record = {
+      type: 'readiness_report' as const,
+      sessionId,
+      report: Array.from({ length: 500 }, () => 'x'.repeat(1000)),
+    };
+    writeHeadlessJsonRecord(record, out);
+    expect(lines()).toHaveLength(1);
+    expect(Buffer.byteLength(lines()[0] ?? '') + 1).toBeLessThanOrEqual(
+      CALL_STDOUT_JSON_MAX_PUBLIC_PAYLOAD_BYTES,
+    );
+    expect(JSON.parse(lines()[0] ?? '')).toMatchObject({
+      type: 'warning',
+      sessionId,
+      message: expect.stringContaining('Omitted oversized readiness_report record'),
+    });
+  });
+  it('an invalid opening readiness report retains its session id in the warning', () => {
+    const { out, lines } = capture();
+    const sessionId = '2026-11-20-invalid-report';
+    const record = { type: 'readiness_report' as const, sessionId, report: {}, extra: true };
+    writeHeadlessJsonRecord(record, out);
+    expect(JSON.parse(lines()[0] ?? '')).toEqual({
+      type: 'warning',
+      sessionId,
+      message: 'Omitted invalid readiness_report record',
+    });
+  });
+});
 
 describe('boundHeadlessJsonRecord', () => {
   it('redacts secrets before writing public records', () => {

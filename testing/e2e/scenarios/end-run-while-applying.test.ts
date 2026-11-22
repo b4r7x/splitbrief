@@ -46,10 +46,24 @@ describe('End run during Apply recovery', () => {
         expect(ended.stderr).toContain('Restore or retry Apply first');
         expect(ended.stderr).not.toContain('saved in');
         if (json) {
-          expect(JSON.parse(ended.stdout)).toEqual({
-            type: 'error',
-            message: 'Apply did not finish. Restore or retry Apply first, then end the run.',
-          });
+          expect(
+            ended.stdout
+              .trimEnd()
+              .split('\n')
+              .map((line) => JSON.parse(line)),
+          ).toEqual([
+            { type: 'session', sessionId: ref.sessionId },
+            {
+              type: 'error',
+              message: 'Apply did not finish. Restore or retry Apply first, then end the run.',
+            },
+            expect.objectContaining({
+              type: 'result',
+              sessionId: ref.sessionId,
+              exitCode: 1,
+              outcome: 'error',
+            }),
+          ]);
         } else {
           expect(ended.stdout).toBe('');
         }

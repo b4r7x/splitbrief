@@ -565,17 +565,20 @@ splitbrief start --json --allow-hooks "regenerate API client from openapi.yaml" 
   | tee events.ndjson
 ```
 
-**You'll see (NDJSON, one record per line):**
+**Example for a run ready to apply, with some fields omitted.**
 
 ```
+{"type":"readiness_report","sessionId":"2026-11-20-regenerate-api-client","report":{"status":"ready"}}
 {"type":"event","data":{"type":"workflow_started","ts":1745692800000,"phase":"planning","feature":"regenerate API client from openapi.yaml"}}
 {"type":"event","data":{"type":"plan_approved","ts":1745692840100,"phase":"reviewing-plan"}}
 {"type":"event","data":{"type":"task_completed","ts":1745692902300,"phase":"implementing","taskId":"T001"}}
 …
 {"type":"event","data":{"type":"workflow_complete","ts":1745692980000,"phase":"complete"}}
+{"type":"ready_to_apply","sessionId":"2026-11-20-regenerate-api-client","override":false,"applyCommand":"splitbrief continue 2026-11-20-regenerate-api-client --action apply","discardCommand":"splitbrief continue 2026-11-20-regenerate-api-client --action discard"}
+{"type":"result","sessionId":"2026-11-20-regenerate-api-client","outcome":"success","exitCode":0,"status":{"kind":"ready-to-apply","override":false},"reviewStatus":"passed"}
 ```
 
-Each event comes wrapped as `{"type":"event","data":<event>}`. The other records, such as `input_required`, `recovery_required` and `error`, carry their own `type` at the top. `--json` requires a feature argument and replaces the TUI sink with NDJSON-on-stdout. The on-disk JSONL log is still written. `--allow-hooks` skips the interactive trust prompt. The plan card is approved unattended; set `workflow.approve: none` in the CI config to skip it. Planning rounds use their default answers. Read `data.qa` on a `user_message` event for the questions and answers sent to the planner. A saved round that needs your reply emits `input_required` and exits with code 1. A seat call has no default end. Set the CI job's own timeout, or set `idleKillMs` or `timeout` on each seat. SIGINT and SIGTERM stop the run resumably, print `Run <id> stopped. Continue with: splitbrief continue <id>` on stderr, and exit `130` or `143`.
+A script can read the saved run ID on the first line and the command outcome on the last line. Each event comes wrapped as `{"type":"event","data":<event>}`. The other records, such as `input_required`, `recovery_required` and `error`, carry their own `type` at the top. `--json` requires a feature argument and replaces the TUI sink with NDJSON-on-stdout. The on-disk JSONL log is still written. `--allow-hooks` skips the interactive trust prompt. The plan card is approved unattended; set `workflow.approve: none` in the CI config to skip it. Planning rounds use their default answers. Read `data.qa` on a `user_message` event for the questions and answers sent to the planner. A saved round that needs your reply emits `input_required` and exits with code 1. A seat call has no default end. Set the CI job's own timeout, or set `idleKillMs` or `timeout` on each seat. SIGINT and SIGTERM stop the run resumably, print `Run <id> stopped. Continue with: splitbrief continue <id>` on stderr, and exit `130` or `143`.
 
 **Variations:** `CI=1` env var auto-disables fullscreen mode even without `--json`.
 

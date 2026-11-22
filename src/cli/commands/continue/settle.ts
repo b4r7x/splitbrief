@@ -28,6 +28,7 @@ export async function settleRequestedApply(args: {
   status: RunStatus;
   action: 'apply' | 'apply-as-is' | 'discard';
   opts: ContinueOpts;
+  invocationSignal?: AbortSignal | undefined;
 }): Promise<Resumed | undefined> {
   const { sessionId, state, action, opts } = args;
   if (args.status.kind !== 'ready-to-apply') {
@@ -36,7 +37,13 @@ export async function settleRequestedApply(args: {
       1,
     );
   }
-  const settled = { projectDir: opts.projectDir, sessionId, state, json: opts.json === true };
+  const settled = {
+    projectDir: opts.projectDir,
+    sessionId,
+    state,
+    json: opts.json === true,
+    invocationSignal: args.invocationSignal,
+  };
   if (action === 'discard') {
     await settleReadyRun({ ...settled, action: 'discard' });
     return undefined;
@@ -63,6 +70,7 @@ export async function settleRequestedApply(args: {
     projectDir: opts.projectDir,
     hooks: config.hooks,
     allowHooks: opts.allowHooks ?? false,
+    signal: args.invocationSignal,
   });
   if (accepted !== undefined) process.stderr.write(`${acceptedSentence(accepted)}\n`);
   const next = await settleReadyRun({
@@ -80,6 +88,7 @@ export async function settleReadyRun(
     sessionId: string;
     state: WorkflowState;
     json: boolean;
+    invocationSignal?: AbortSignal | undefined;
   } & ({ action: 'discard' } | { action: 'apply' | 'apply-as-is'; reviewNone: boolean }),
 ): Promise<WorkflowState | undefined> {
   const { projectDir, sessionId, state, json } = input;
@@ -108,14 +117,17 @@ export async function settleReadyRun(
   }
 
   // Apply has no stop: a signal lets it finish and write its exit record, then the process exits.
-  const { stopped, value: result } = await withHeadlessStop(() =>
+  const apply = () =>
     runApplyAtRest({
       wctx: { projectDir, sessionId, bus },
       state,
       reviewNone: input.reviewNone,
       overrideConfirmed: input.action === 'apply-as-is',
-    }),
-  );
+    });
+  const { stopped, value: result } =
+    input.invocationSignal === undefined
+      ? await withHeadlessStop(apply)
+      : { value: await apply(), stopped: input.invocationSignal.aborted };
   switch (result.outcome) {
     case 'applied':
       process.stderr.write(`Applied ${countNoun(result.files.length, 'file')} to your checkout.\n`);

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import YAML, { isMap, isNode, isScalar, isSeq } from 'yaml';
 import { fromYaml, loadedKey, toYaml } from './transform.js';
 import { readConfigDocument, type ConfigDocumentEdit } from './document.js';
@@ -123,15 +124,17 @@ function preserveSeatComments(next: unknown, previous: unknown): void {
  * block only — `planner`, `implementer`, the failing implementer profile or
  * `reviewer` — so every other seat and the file's own comments stay byte for byte.
  * A revision the file no longer carries is a conflict and writes nothing; the
- * block carries exactly the runner's fallback. The caller resolves the recovery only on
- * `saved`.
+ * block carries exactly the runner's fallback. Cancellation is honored until replacement
+ * starts. The caller can resolve recovery when the intended seat is visible.
  */
 export async function recordSeatOfRecord(
   projectDir: string,
   seat: SeatOfRecord,
   runner: SeatRunnerValue,
   expectedRevision: string,
+  signal?: AbortSignal,
 ): Promise<'saved' | 'conflict'> {
+  signal?.throwIfAborted();
   const snapshot = readConfigDocument(projectDir);
   if (snapshot.revision === null || snapshot.revision.rawSha256 !== expectedRevision) {
     return 'conflict';
@@ -140,12 +143,15 @@ export async function recordSeatOfRecord(
   const address = blockAddress(document, seat);
   const camelAddress = address.map((key) => loadedKey(key, []));
   const previous = narrowRecord(valueAt(document, camelAddress)) ?? {};
-  const value = snapshot.document.createNode(orderedSeatBlock(toYaml(runner), toYaml(previous)));
+  const block = orderedSeatBlock(toYaml(runner), toYaml(previous));
+  const value = snapshot.document.createNode(block);
   preserveSeatComments(value, valueAt(snapshot.document.contents, camelAddress));
   const edit: ConfigDocumentEdit = {
     path: address,
     value,
   };
-  const result = await transactConfigDocument(projectDir, snapshot.revision, [edit]);
-  return result.kind === 'saved' ? 'saved' : 'conflict';
+  const result = await transactConfigDocument(projectDir, snapshot.revision, [edit], signal);
+  if (result.kind === 'conflict') return 'conflict';
+  const visible = fromYaml(YAML.parse(readConfigDocument(projectDir).rawYaml));
+  return isDeepStrictEqual(valueAt(visible, camelAddress), fromYaml(block)) ? 'saved' : 'conflict';
 }

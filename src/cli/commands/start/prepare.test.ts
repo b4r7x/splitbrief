@@ -107,7 +107,7 @@ describe('start preparation', () => {
     expect(collect).toHaveBeenCalledOnce();
     expect(detect).toHaveBeenCalledOnce();
     expect(prepareSession).toHaveBeenCalledOnce();
-    expect(emit).toHaveBeenCalledWith(execution.report);
+    expect(emit).toHaveBeenCalledWith(execution.report, execution.session.ref);
     expect(execution.gates).toEqual([
       expect.objectContaining({
         kind: 'cli',
@@ -149,11 +149,15 @@ describe('start preparation', () => {
     expect(emit).toHaveBeenCalledWith(report);
   });
 
-  it('rolls back the exact prepared session when readiness emission fails', async () => {
+  it('failure writing the identified first record rolls back that exact session', async () => {
     const config = makeConfig();
     const projectDir = projectWithConfig(config);
     const report = readyReport(projectDir);
     let preparedSessionId: string | undefined;
+    const emit = vi.fn(() => {
+      expect(readActive(projectDir)).toBe(preparedSessionId);
+      throw new Error('output stream closed');
+    });
 
     await expect(
       prepareStartExecution({
@@ -161,9 +165,7 @@ describe('start preparation', () => {
         feature: 'failed readiness emission',
         opts: {},
         transport: 'headless',
-        emitReadiness: () => {
-          throw new Error('output stream closed');
-        },
+        emitReadiness: emit,
         prepare: async () => {
           const prepared = prepareNewSession({
             projectDir,
@@ -196,6 +198,7 @@ describe('start preparation', () => {
     ).rejects.toThrow('output stream closed');
 
     expect(preparedSessionId).toBeDefined();
+    expect(emit).toHaveBeenCalledWith(report, { projectDir, sessionId: preparedSessionId });
     expect(existsSync(sessionDir(projectDir, preparedSessionId as string))).toBe(false);
     expect(readActive(projectDir)).toBeNull();
   });

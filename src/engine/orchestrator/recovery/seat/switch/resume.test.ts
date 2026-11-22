@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { unlinkSync } from 'node:fs';
+import { unlinkSync, writeFileSync } from 'node:fs';
+import { rename } from 'node:fs/promises';
+import { setTimeout as deadline } from 'node:timers/promises';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -8,7 +10,11 @@ import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { ensureSessionDir } from '../../../../../core/sessions/spec-files.js';
-import { loadConfig, writeConfig } from '../../../../../core/config/load/io.js';
+import {
+  loadConfig,
+  transactConfigDocumentForTest,
+  writeConfig,
+} from '../../../../../core/config/load/io.js';
 import { configuredReviewerRunner } from '../../../../../core/config/accessors/reviewer-runner.js';
 import { configPath, readConfigDocument } from '../../../../../core/config/load/document.js';
 import { loadState, saveState } from '../../../../../core/state/persistence.js';
@@ -20,12 +26,16 @@ import type {
   PreparedExecution,
 } from '../../../../runners/prepare-execution/prepared.js';
 import type { prepareExecution } from '../../../../runners/prepare-execution/prepare.js';
+import { recordSeatOfRecord } from '../../../../../core/config/load/record-seat.js';
+import * as atomicWrite from '../../../../../lib/fs/atomic-write/write.js';
+import { SECURE_FILE_MODE } from '../../../../../lib/fs/secure.js';
 import { switchSeatAndPrepareResume } from './resume.js';
 import { seatRunnerValue } from './plan.js';
 
 let dirs: string[] = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const dir of dirs) cleanupTempDir(dir);
   dirs = [];
 });
@@ -574,6 +584,232 @@ describe('switchSeatAndPrepareResume', () => {
     expect(prepare).not.toHaveBeenCalled();
     expect(config).toEqual(profileTableConfig());
     expect(loadState({ projectDir, sessionId })).toEqual(state);
+  });
+
+  describe('cancellation at the config replacement boundary', () => {
+    const candidate = { tool: 'claude-code', model: 'sonnet' } as const;
+
+    function pendingSwitch(auto: boolean) {
+      const runner = { kind: 'cli', tool: 'codex' } as const;
+      const seat = auto ? 'build' : 'plan';
+      const ref = setup('interrupt-switch', true, {
+        config: makeConfig({ planner: runner, implementer: runner }),
+        switchSeat: { seat, candidates: [candidate] },
+      });
+      const before = loadConfig(ref.projectDir);
+      const issue = ref.state.pendingRecovery;
+      if (issue === undefined || before.revision === null) throw new Error('Missing halt');
+      const state: typeof ref.state = auto
+        ? {
+            ...ref.state,
+            pendingRecovery: {
+              ...issue,
+              switchSeat: {
+                seat,
+                candidates: [candidate],
+                auto: { candidate, configRevision: before.revision.rawSha256 },
+              },
+            },
+          }
+        : {
+            ...ref.state,
+            phase: 'planning',
+            pendingRecovery: { ...issue, taskId: undefined, affectedTaskIds: [] },
+          };
+      saveState(ref, state);
+      const stop = new AbortController();
+      const { bus, events } = makeBusRecorder();
+      return {
+        before,
+        stop,
+        events,
+        input: {
+          ...ref,
+          state,
+          candidate,
+          bus,
+          signal: stop.signal,
+          policy: RESUME_POLICY,
+          prepare: prepareReturning(preparedFor(ref.config)),
+        },
+      };
+    }
+
+    it('keeps the pending recovery when stopped during preparation', async () => {
+      const { before, stop, input, events } = pendingSwitch(true);
+      const preparing = Promise.withResolvers<void>();
+      const admitted = Promise.withResolvers<PreparationOutcome>();
+      const pending = switchSeatAndPrepareResume({
+        ...input,
+        prepare: () => {
+          preparing.resolve();
+          return admitted.promise;
+        },
+      });
+      await preparing.promise;
+      stop.abort();
+      admitted.resolve(preparedFor(input.config));
+
+      expect(await pending).toMatchObject({ kind: 'unswitched', outcome: 'aborted' });
+      expect(loadState(input)?.pendingRecovery).toEqual(input.state.pendingRecovery);
+      expect(loadConfig(input.projectDir).rawYaml).toBe(before.rawYaml);
+      expect(events.filter((event) => event.type === 'seat_switched')).toHaveLength(0);
+    });
+
+    it.each(['transaction queue', 'config lock'] as const)(
+      'cancels while waiting for the %s',
+      async (wait) => {
+        const { before, stop, input, events } = pendingSwitch(wait === 'config lock');
+        const path = configPath(input.projectDir);
+        const holding = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const attempted = Promise.withResolvers<void>();
+        const heldFailure = new Error('release config without changing its revision');
+        const heldWriter = () =>
+          atomicWrite.confinedAtomicWriteFileForTest(
+            path,
+            before.rawBytes,
+            { expectedRevision: before.revision, mode: SECURE_FILE_MODE },
+            {
+              compare: async () => {
+                holding.resolve();
+                await release.promise;
+                throw heldFailure;
+              },
+            },
+          );
+        const holder = (
+          wait === 'transaction queue'
+            ? transactConfigDocumentForTest(
+                input.projectDir,
+                before.revision,
+                [{ path: ['planner', 'model'], value: 'held-model' }],
+                heldWriter,
+              )
+            : heldWriter()
+        ).catch((cause: unknown) => cause);
+        await holding.promise;
+        if (wait === 'config lock') {
+          vi.spyOn(atomicWrite, 'confinedAtomicWriteFile').mockImplementation(
+            (target, bytes, opts) =>
+              atomicWrite.confinedAtomicWriteFileForTest(target, bytes, opts, {
+                beforeLockPublish: () => attempted.resolve(),
+              }),
+          );
+        }
+        const pending = switchSeatAndPrepareResume({
+          ...input,
+          writeSeat: (...args) => {
+            const writing = recordSeatOfRecord(...args);
+            if (wait === 'transaction queue') attempted.resolve();
+            return writing;
+          },
+        });
+        const watchdog = new AbortController();
+        try {
+          await attempted.promise;
+          stop.abort(new Error('cancel the waiting switch'));
+          const outcome = await Promise.race([
+            pending,
+            deadline(2_000, 'still waiting', { signal: watchdog.signal }),
+          ]);
+          expect(outcome).toMatchObject({ kind: 'unswitched', outcome: 'aborted' });
+          expect(loadState(input)?.pendingRecovery).toEqual(input.state.pendingRecovery);
+          expect(loadConfig(input.projectDir).rawYaml).toBe(before.rawYaml);
+          expect(events.filter((event) => event.type === 'seat_switched')).toHaveLength(0);
+        } finally {
+          watchdog.abort();
+          release.resolve();
+          await pending;
+          expect(await holder).toBe(heldFailure);
+        }
+      },
+    );
+
+    it('preserves the config and pending recovery when cancellation precedes replacement', async () => {
+      const { before, stop, input, events } = pendingSwitch(false);
+      vi.spyOn(atomicWrite, 'confinedAtomicWriteFile').mockImplementation((target, bytes, opts) =>
+        atomicWrite.confinedAtomicWriteFileForTest(target, bytes, opts, {
+          compare: () => stop.abort(new Error('cancel before replacement')),
+        }),
+      );
+
+      expect(await switchSeatAndPrepareResume(input)).toMatchObject({
+        kind: 'unswitched',
+        outcome: 'aborted',
+      });
+      expect(loadConfig(input.projectDir).rawYaml).toBe(before.rawYaml);
+      expect(loadState(input)?.pendingRecovery).toEqual(input.state.pendingRecovery);
+      expect(events.filter((event) => event.type === 'seat_switched')).toHaveLength(0);
+    });
+
+    it.each(['failed', 'successful'] as const)(
+      'keeps recovery pending when a different seat is visible after a %s directory sync',
+      async (sync) => {
+        const { input, events } = pendingSwitch(true);
+        const other = { tool: 'opencode', model: 'opencode/example' };
+        vi.spyOn(atomicWrite, 'confinedAtomicWriteFile').mockImplementation((target, bytes, opts) =>
+          atomicWrite.confinedAtomicWriteFileForTest(target, bytes, opts, {
+            fsync: async (handle, targetType) => {
+              if (targetType === 'directory') {
+                writeFileSync(
+                  target,
+                  Buffer.from(bytes)
+                    .toString('utf8')
+                    .replace('tool: claude-code', `tool: ${other.tool}`)
+                    .replace('model: sonnet', `model: ${other.model}`),
+                );
+                if (sync === 'failed') throw new Error('Could not confirm directory durability');
+              }
+              await handle.sync();
+            },
+          }),
+        );
+
+        expect(await switchSeatAndPrepareResume(input)).toMatchObject({
+          kind: 'unswitched',
+          outcome: 'conflict',
+        });
+        expect(loadConfig(input.projectDir).config.implementer).toMatchObject(other);
+        expect(loadState(input)?.pendingRecovery).toEqual(input.state.pendingRecovery);
+        expect(events.filter((event) => event.type === 'seat_switched')).toHaveLength(0);
+      },
+    );
+
+    it.each(['during replacement', 'after replacement', 'during directory sync'] as const)(
+      'records the new seat exactly once when cancellation arrives %s',
+      async (when) => {
+        const { stop, input, events } = pendingSwitch(when !== 'after replacement');
+        vi.spyOn(atomicWrite, 'confinedAtomicWriteFile').mockImplementation((target, bytes, opts) =>
+          atomicWrite.confinedAtomicWriteFileForTest(target, bytes, opts, {
+            rename: async (from, to) => {
+              if (when === 'during replacement') stop.abort();
+              await rename(from, to);
+              if (when === 'after replacement') stop.abort();
+            },
+            fsync: async (handle, targetType) => {
+              if (when === 'during directory sync' && targetType === 'directory') {
+                stop.abort();
+                throw new Error('Could not confirm directory durability');
+              }
+              await handle.sync();
+            },
+          }),
+        );
+
+        expect(await switchSeatAndPrepareResume(input)).toMatchObject({ kind: 'switched' });
+        const state = loadState(input);
+        expect(state?.pendingRecovery).toBeUndefined();
+        expect(state?.seatSwitches).toEqual([
+          expect.objectContaining({ toSeat: candidate, auto: when !== 'after replacement' }),
+        ]);
+        const config = loadConfig(input.projectDir).config;
+        expect(when === 'after replacement' ? config.planner : config.implementer).toMatchObject(
+          candidate,
+        );
+        expect(events.filter((event) => event.type === 'seat_switched')).toHaveLength(1);
+      },
+    );
   });
 
   it('writes nothing and keeps the halt when the operator stopped before the write', async () => {

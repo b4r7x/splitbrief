@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { continueRunCommand } from '../../core/recovery/resume-command.js';
+import { publicSessionReference } from '../../core/sessions/id.js';
 import { TaskIdSchema } from '../../core/schemas/task.js';
 import { ClarificationQuestionSchema } from '../../core/schemas/question.js';
 import {
   RecoveryActionSchema,
   RecoveryReasonSchema,
   RecoveryStatusSchema,
+  REVIEW_STATUSES,
 } from '../../core/schemas/enums.js';
 import { RedCheckSchema } from '../../core/schemas/workflow/review-record.js';
 import { boundConsumerPayload, type CallConsumerContext } from '../../core/payload-bounds.js';
@@ -26,7 +29,29 @@ export const HeadlessJsonRecordSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('readiness_report'),
+    sessionId: z.string().optional(),
     report: z.unknown(),
+  }),
+  z.strictObject({
+    type: z.literal('session'),
+    sessionId: z.string(),
+  }),
+  z.strictObject({
+    type: z.literal('result'),
+    sessionId: z.string(),
+    outcome: z.enum(['success', 'error', 'stopped']),
+    exitCode: z.number().int().nonnegative(),
+    status: z
+      .discriminatedUnion('kind', [
+        z.strictObject({ kind: z.enum(['running', 'open']) }),
+        z.strictObject({ kind: z.literal('ready-to-apply'), override: z.boolean() }),
+        z.strictObject({
+          kind: z.literal('closed'),
+          as: z.enum(['complete', 'ended', 'applied', 'undone', 'discarded']),
+        }),
+      ])
+      .optional(),
+    reviewStatus: z.enum(REVIEW_STATUSES).optional(),
   }),
   z.strictObject({
     type: z.literal('recovery_required'),
@@ -85,6 +110,7 @@ export const HeadlessJsonRecordSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('warning'),
+    sessionId: z.string().optional(),
     message: z.string(),
   }),
   z.strictObject({
@@ -103,13 +129,48 @@ export function boundHeadlessJsonRecord(
   record: HeadlessJsonRecord,
   opts: BoundHeadlessJsonRecordOptions = {},
 ): HeadlessJsonRecord {
-  const bounded = boundRecord(record, opts);
+  const publicRecord = withPublicSessionReference(record);
+  const bounded = boundRecord(publicRecord, opts);
   // A halt that names thousands of files still tells a script how to carry the run on.
-  if (bounded.type === 'warning' && record.type === 'recovery_required') {
-    const { files, ...withoutFiles } = record;
+  if (bounded.type === 'warning' && publicRecord.type === 'recovery_required') {
+    const { files, ...withoutFiles } = publicRecord;
     if (files?.length) return boundRecord(withoutFiles, opts);
   }
   return bounded;
+}
+
+function publicResumeCommand(command: string): string {
+  return command.replace(
+    /^splitbrief continue ([A-Za-z0-9._-]+)(?=[ ,]|$)/,
+    (_prefix, sessionId: string) => continueRunCommand(publicSessionReference(sessionId)),
+  );
+}
+
+function withPublicSessionReference(record: HeadlessJsonRecord): HeadlessJsonRecord {
+  if (
+    record.type === 'event' &&
+    record.data.type === 'recovery_prompted' &&
+    typeof record.data.resumeCommand === 'string'
+  ) {
+    const { data } = record;
+    return { ...record, data: { ...data, resumeCommand: publicResumeCommand(data.resumeCommand) } };
+  }
+  if (!('sessionId' in record) || record.sessionId === undefined) return record;
+  const sessionId = publicSessionReference(record.sessionId);
+  switch (record.type) {
+    case 'input_required':
+    case 'recovery_required':
+      return { ...record, sessionId, resumeCommand: publicResumeCommand(record.resumeCommand) };
+    case 'ready_to_apply':
+      return {
+        ...record,
+        sessionId,
+        applyCommand: publicResumeCommand(record.applyCommand),
+        discardCommand: publicResumeCommand(record.discardCommand),
+      };
+    default:
+      return { ...record, sessionId };
+  }
 }
 
 function boundRecord(
@@ -124,25 +185,36 @@ function boundRecord(
 
   const boundedPayload = boundConsumerPayload({ context, payload: boundedRecord });
   if (boundedPayload.oversized) {
-    return {
-      type: 'warning',
-      message: `Omitted oversized ${record.type} record exceeding ${boundedPayload.maxBytes} bytes`,
-    };
+    return omissionWarning(
+      record,
+      context,
+      `Omitted oversized ${record.type} record exceeding ${boundedPayload.maxBytes} bytes`,
+    );
   }
 
   const parsed = HeadlessJsonRecordSchema.safeParse(boundedPayload.payload);
   if (parsed.success) return parsed.data;
 
-  return {
-    type: 'warning',
-    message: `Omitted invalid ${record.type} record`,
-  };
+  return omissionWarning(record, context, `Omitted invalid ${record.type} record`);
+}
+
+function omissionWarning(
+  record: HeadlessJsonRecord,
+  context: CallConsumerContext,
+  message: string,
+): HeadlessJsonRecord {
+  if (record.type === 'readiness_report' || record.type === 'session') {
+    const { payload } = boundConsumerPayload({ context, payload: record.sessionId });
+    if (typeof payload === 'string') return { type: 'warning', message, sessionId: payload };
+  }
+  return { type: 'warning', message };
 }
 
 export function writeHeadlessJsonRecord(
   record: HeadlessJsonRecord,
   out: NodeJS.WritableStream = process.stdout,
   opts: BoundHeadlessJsonRecordOptions = {},
+  complete?: (error?: Error | null) => void,
 ): void {
-  out.write(JSON.stringify(boundHeadlessJsonRecord(record, opts)) + '\n');
+  out.write(JSON.stringify(boundHeadlessJsonRecord(record, opts)) + '\n', complete);
 }

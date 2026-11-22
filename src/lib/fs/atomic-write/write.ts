@@ -31,6 +31,8 @@ import type {
   ConfigRevision,
 } from './types.js';
 
+type AsyncAtomicWriteOptions = ConfinedAtomicWriteOptions & { signal?: AbortSignal | undefined };
+
 async function writeAll(
   handle: AtomicFileHandle,
   bytes: Uint8Array,
@@ -80,9 +82,11 @@ async function syncDirectory(
 async function confinedAtomicWriteFileWithOperations(
   path: string,
   sourceBytes: Uint8Array,
-  options: ConfinedAtomicWriteOptions,
+  options: AsyncAtomicWriteOptions,
   operations: AtomicWriteOperations,
 ): Promise<ConfinedAtomicWriteResult> {
+  const { signal } = options;
+  signal?.throwIfAborted();
   assertAtomicMode(options.mode);
   const bytes = Buffer.from(sourceBytes);
   const target = await canonicalAtomicTarget(path);
@@ -91,6 +95,7 @@ async function confinedAtomicWriteFileWithOperations(
     target,
     operations.beforeLockPublish,
     operations.beforeLockMove,
+    signal,
   );
 
   let tempPath: string | null = null;
@@ -100,6 +105,7 @@ async function confinedAtomicWriteFileWithOperations(
 
   try {
     try {
+      signal?.throwIfAborted();
       await assertAtomicDirectoryIdentity(target);
       tempPath = temporaryPath(target);
       const temporary = await operations.open(
@@ -140,6 +146,7 @@ async function confinedAtomicWriteFileWithOperations(
       }
       const plannedRevision = replacementRevision;
       await assertAtomicDirectoryIdentity(target);
+      signal?.throwIfAborted();
       if (options.expectedRevision === null) {
         try {
           await operations.link(tempPath, target.path);
@@ -188,7 +195,7 @@ async function confinedAtomicWriteFileWithOperations(
 export async function confinedAtomicWriteFile(
   path: string,
   bytes: Uint8Array,
-  options: ConfinedAtomicWriteOptions,
+  options: AsyncAtomicWriteOptions,
 ): Promise<ConfinedAtomicWriteResult> {
   return confinedAtomicWriteFileWithOperations(
     path,
@@ -203,7 +210,7 @@ export async function confinedAtomicWriteFile(
 export async function confinedAtomicWriteFileForTest(
   path: string,
   bytes: Uint8Array,
-  options: ConfinedAtomicWriteOptions,
+  options: AsyncAtomicWriteOptions,
   operations: ConfinedAtomicWriteTestOperations,
 ): Promise<ConfinedAtomicWriteResult> {
   return confinedAtomicWriteFileWithOperations(

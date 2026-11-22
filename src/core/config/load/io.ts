@@ -148,23 +148,29 @@ export function writeConfig(projectDir: string, config: Config): string {
 async function serializedConfigTransaction<T>(
   path: string,
   operation: () => Promise<T>,
+  signal: AbortSignal | undefined,
 ): Promise<T> {
+  signal?.throwIfAborted();
   const prior = configTransactions.get(path) ?? Promise.resolve();
-  let release: (() => void) | undefined;
-  const turn = new Promise<void>((resolveTurn) => {
-    release = resolveTurn;
-  });
-  const queued = prior.then(
-    () => turn,
-    () => turn,
-  );
+  const { promise: turn, resolve: release } = Promise.withResolvers<void>();
+  const queued = prior.then(() => turn);
   configTransactions.set(path, queued);
-  await prior.catch(() => undefined);
+  void queued.then(() => {
+    if (configTransactions.get(path) === queued) configTransactions.delete(path);
+  });
+  const cancelled = Promise.withResolvers<never>();
+  const abort = () => cancelled.reject(signal?.reason);
   try {
+    signal?.addEventListener('abort', abort, { once: true });
+    try {
+      await (signal === undefined ? prior : Promise.race([prior, cancelled.promise]));
+    } finally {
+      signal?.removeEventListener('abort', abort);
+    }
+    signal?.throwIfAborted();
     return await operation();
   } finally {
-    release?.();
-    if (configTransactions.get(path) === queued) configTransactions.delete(path);
+    release();
   }
 }
 
@@ -174,71 +180,78 @@ async function transactConfigDocumentWithWriter(
   edits: readonly ConfigDocumentEdit[],
   atomicWrite: ConfigDocumentAtomicWriter,
   allowRootReplacement: boolean,
+  signal?: AbortSignal,
 ): Promise<ConfigDocumentTransactionResult> {
   const transactionPath =
     canonicalConfigTarget(projectDir) ?? join(realpathSync(projectDir), CONFIG_RELATIVE_PATH);
-  return serializedConfigTransaction(transactionPath, async () => {
-    const snapshot = readConfigDocument(projectDir);
-    if (!configRevisionsMatch(expectedRevision, snapshot.revision)) {
-      return { kind: 'conflict', currentRevision: snapshot.revision };
-    }
-    if (edits.length === 0 && snapshot.revision !== null) {
-      return { kind: 'saved', revision: snapshot.revision, ignoreRuleAdded: false };
-    }
-    if (
-      expectedRevision !== null &&
-      !allowRootReplacement &&
-      edits.some((edit) => edit.path.length === 0)
-    ) {
-      throw configError.validationFailed(configPath(projectDir), [
-        'Root config replacement is reserved for explicit force initialization.',
-      ]);
-    }
+  return serializedConfigTransaction(
+    transactionPath,
+    async () => {
+      const snapshot = readConfigDocument(projectDir);
+      if (!configRevisionsMatch(expectedRevision, snapshot.revision)) {
+        return { kind: 'conflict', currentRevision: snapshot.revision };
+      }
+      if (edits.length === 0 && snapshot.revision !== null) {
+        return { kind: 'saved', revision: snapshot.revision, ignoreRuleAdded: false };
+      }
+      if (
+        expectedRevision !== null &&
+        !allowRootReplacement &&
+        edits.some((edit) => edit.path.length === 0)
+      ) {
+        throw configError.validationFailed(configPath(projectDir), [
+          'Root config replacement is reserved for explicit force initialization.',
+        ]);
+      }
 
-    const rawYaml = renderConfigDocumentEdits(snapshot, edits);
-    const intendedSnapshot: ConfigDocumentSnapshot = {
-      rawBytes: Buffer.from(rawYaml),
-      rawYaml,
-      document: parseDocument(rawYaml),
-      revision: snapshot.revision,
-    };
-    parseLoadedConfig(projectDir, intendedSnapshot);
-    confinedEnsureDir(projectDir, SPLITBRIEF_DIR);
+      const rawYaml = renderConfigDocumentEdits(snapshot, edits);
+      const intendedSnapshot: ConfigDocumentSnapshot = {
+        rawBytes: Buffer.from(rawYaml),
+        rawYaml,
+        document: parseDocument(rawYaml),
+        revision: snapshot.revision,
+      };
+      parseLoadedConfig(projectDir, intendedSnapshot);
+      confinedEnsureDir(projectDir, SPLITBRIEF_DIR);
 
-    const targetPath = canonicalConfigTarget(projectDir);
-    if (targetPath === null) throw configError.unreadable(CONFIG_RELATIVE_PATH);
-    // The save that creates the file owns the ignore rule. It lands first, so a failed rule write
-    // leaves no config behind and the retry is a creation again.
-    const ignoreRuleAdded =
-      (expectedRevision === null || allowRootReplacement) &&
-      (await ensureConfigGitignore(projectDir));
-    const result = await atomicWrite(targetPath, intendedSnapshot.rawBytes, {
-      expectedRevision,
-      mode: SECURE_FILE_MODE,
-    });
-    if (result.kind === 'conflict') {
-      const current = readConfigDocument(projectDir);
-      return { kind: 'conflict', currentRevision: current.revision };
-    }
-    if (result.kind === 'written') {
-      return { kind: 'saved', revision: result.revision, ignoreRuleAdded };
-    }
+      const targetPath = canonicalConfigTarget(projectDir);
+      if (targetPath === null) throw configError.unreadable(CONFIG_RELATIVE_PATH);
+      // The save that creates the file owns the ignore rule. It lands first, so a failed rule write
+      // leaves no config behind and the retry is a creation again.
+      const ignoreRuleAdded =
+        (expectedRevision === null || allowRootReplacement) &&
+        (await ensureConfigGitignore(projectDir));
+      const result = await atomicWrite(targetPath, intendedSnapshot.rawBytes, {
+        expectedRevision,
+        mode: SECURE_FILE_MODE,
+        signal,
+      });
+      if (result.kind === 'conflict') {
+        const current = readConfigDocument(projectDir);
+        return { kind: 'conflict', currentRevision: current.revision };
+      }
+      if (result.kind === 'written') {
+        return { kind: 'saved', revision: result.revision, ignoreRuleAdded };
+      }
 
-    const actual = readConfigDocument(projectDir);
-    if (actual.revision === null) throw configError.unreadable(CONFIG_RELATIVE_PATH);
-    parseLoadedConfig(projectDir, actual);
-    return {
-      kind: 'durability-uncertain',
-      observedRevision: actual.revision,
-      warning: DURABILITY_WARNING,
-    };
-  });
+      const actual = readConfigDocument(projectDir);
+      if (actual.revision === null) throw configError.unreadable(CONFIG_RELATIVE_PATH);
+      parseLoadedConfig(projectDir, actual);
+      return {
+        kind: 'durability-uncertain',
+        observedRevision: actual.revision,
+        warning: DURABILITY_WARNING,
+      };
+    },
+    signal,
+  );
 }
 
 export async function transactConfigDocument(
   projectDir: string,
   expectedRevision: ExpectedConfigRevision,
   edits: readonly ConfigDocumentEdit[],
+  signal?: AbortSignal,
 ): Promise<ConfigDocumentTransactionResult> {
   return transactConfigDocumentWithWriter(
     projectDir,
@@ -246,6 +259,7 @@ export async function transactConfigDocument(
     edits,
     confinedAtomicWriteFile,
     false,
+    signal,
   );
 }
 

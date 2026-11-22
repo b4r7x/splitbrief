@@ -1,3 +1,4 @@
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
@@ -101,10 +102,7 @@ beforeEach(() => {
   process.env.PATH = [binDir, originalPath ?? ''].filter(Boolean).join(delimiter);
   process.env.ANTHROPIC_API_KEY = API_KEY;
   process.env.HOME = homeDir;
-  vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    stdoutWrites.push(String(chunk));
-    return true;
-  });
+  mockStdoutWrite((chunk) => stdoutWrites.push(chunk));
 });
 
 afterEach(() => {

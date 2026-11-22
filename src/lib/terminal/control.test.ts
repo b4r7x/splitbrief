@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PassThrough } from 'node:stream';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { resetLoggerForTests } from '../logger.js';
@@ -9,6 +10,7 @@ import {
   restoreTerminalControl,
   setTerminalInputModes,
   terminalSequences,
+  waitForStdoutWrite,
   writeTerminalSequence,
 } from './control.js';
 
@@ -219,4 +221,31 @@ describe('terminal control', () => {
 
     expect(() => process.stderr.emit('error', fatal)).toThrow('write ENOSPC');
   });
+});
+
+it('skips an opening write if cancellation already arrived', async () => {
+  const signal = AbortSignal.abort(new Error('stop before write'));
+  const write = vi.fn((complete: () => void) => complete());
+
+  await expect(waitForStdoutWrite(write, signal)).rejects.toBe(signal.reason);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('interrupts a write without waiting for the stdout callback', async () => {
+  const controller = new AbortController();
+  const completed = Promise.withResolvers<() => void>();
+  const write = waitForStdoutWrite((complete) => {
+    completed.resolve(complete);
+  }, controller.signal);
+  const result = write.then(
+    () => 'written',
+    (cause: unknown) => cause,
+  );
+  const release = await completed.promise;
+  controller.abort(new Error('stop while writing'));
+  const beforeRelease = await Promise.race([result, nextTurn('waiting')]);
+  release();
+  await result;
+
+  expect(beforeRelease).toBe(controller.signal.reason);
 });

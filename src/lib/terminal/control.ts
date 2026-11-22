@@ -24,6 +24,7 @@ export function cursorUpSequence(rows: number): string {
 }
 
 let outputErrorGuardInstalled = false;
+const handledStdoutErrors = new WeakSet<Error>();
 
 export function isBrokenOutputError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 'EPIPE';
@@ -36,7 +37,9 @@ export function installTerminalOutputErrorGuard(): void {
     if (isBrokenOutputError(err)) return;
     throw err;
   };
-  process.stdout.on('error', guard);
+  process.stdout.on('error', (err: Error) => {
+    if (!handledStdoutErrors.delete(err)) guard(err);
+  });
   process.stderr.on('error', guard);
   // Ink's restore-cursor dependency writes to stderr at process exit, even when stdout owns the TUI.
   const stderrWrite = process.stderr.write.bind(process.stderr);
@@ -53,6 +56,34 @@ export function installTerminalOutputErrorGuard(): void {
       ? write(chunk, encodingOrCallback, callback)
       : write(chunk, encodingOrCallback ?? callback);
   };
+}
+
+export function waitForStdoutWrite(
+  write: (complete: (error?: Error | null) => void) => void,
+  signal: AbortSignal,
+  tryAfterAbort = false,
+): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const abort = () => reject(signal.reason);
+  if (signal.aborted && !tryAfterAbort) {
+    abort();
+    return promise;
+  }
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    write((error) => {
+      if (error == null) {
+        resolve();
+      } else {
+        handledStdoutErrors.add(error);
+        reject(error);
+      }
+    });
+    if (signal.aborted && process.stdout.writableLength > 0) abort();
+  } catch (cause) {
+    reject(cause);
+  }
+  return promise.finally(() => signal.removeEventListener('abort', abort));
 }
 
 // Returns whether the sequence was handed to stdout without a synchronous failure. A broken pipe

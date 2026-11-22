@@ -24,6 +24,7 @@ import { loadState, saveState } from '../../../core/state/persistence.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { Task } from '../../../core/schemas/task.js';
 import type { WorkflowContext } from '../types.js';
+import { switchFromCommand } from '#testing/helpers/factories/seat-switch.js';
 import { applyRecoveryAction } from '../recovery/actions/apply.js';
 import { retryAndRecord } from './retry.js';
 import { runSingleTask } from './step.js';
@@ -209,19 +210,18 @@ describe('consult seat recovery', () => {
       expect(reviewer.typedCall).not.toHaveBeenCalled();
 
       saveState(ref, halted);
-      const switched = await applyRecoveryAction({
+      const switched = await switchFromCommand({
         ...ref,
         bus,
         config,
         state: halted,
-        action: 'switch-seat',
         candidate: { tool: 'codex' },
       });
-      expect(switched.ok).toBe(true);
-      if (!switched.ok) throw new Error(switched.message);
-      expect(switched.switchedSeat).toEqual({ seat: 'plan', candidate: { tool: 'codex' } });
-      expect(switched.switchedConfig?.planner).toMatchObject({ kind: 'cli', tool: 'codex' });
-      expect(switched.switchedConfig?.reviewer).toEqual(config.reviewer);
+      if (switched.kind !== 'switched') throw new Error('expected the swap to apply');
+      expect(switched.seat).toBe('plan');
+      expect(switched.candidate).toEqual({ tool: 'codex' });
+      expect(switched.config.planner).toMatchObject({ kind: 'cli', tool: 'codex' });
+      expect(switched.config.reviewer).toEqual(config.reviewer);
       expect(switched.state.pendingRecovery).toBeUndefined();
       expect(switched.state.tasks[0]?.status).toBe('pending');
     },

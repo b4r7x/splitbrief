@@ -9,20 +9,18 @@ import type { ArtifactApprovalReview } from '../engine/runners/types.js';
 import { stripTerminalControls } from '../utils/display-text/sanitize.js';
 import { holdSlowProbeLines } from './slow-probe-line.js';
 
-type PromptForLine = (question: string) => Promise<string>;
-
 type CustomRunnerPromptOptions = Readonly<{
-  prompt?: PromptForLine | undefined;
+  prompt?: typeof promptForLine | undefined;
   write?: ((text: string) => void) | undefined;
 }>;
 
-export async function promptForLine(question: string): Promise<string> {
+export async function promptForLine(question: string, signal?: AbortSignal): Promise<string> {
   const releaseSlowProbeLines = holdSlowProbeLines();
   const readline = createInterface({ input: process.stdin, output: process.stderr });
   try {
     const eof = Symbol('eof');
     const closed = new Promise<typeof eof>((resolve) => readline.once('close', () => resolve(eof)));
-    const answer = await Promise.race([readline.question(question), closed]);
+    const answer = await Promise.race([readline.question(question, { signal }), closed]);
     return answer === eof ? '' : answer;
   } finally {
     readline.close();
@@ -37,6 +35,7 @@ function deny(reason: string): TieredApprovalResponse {
 export async function promptCustomRunnerDisclosure(
   input: Readonly<{
     request: TieredApprovalRequest;
+    signal?: AbortSignal | undefined;
     options?: CustomRunnerPromptOptions | undefined;
   }>,
 ): Promise<TieredApprovalResponse> {
@@ -45,7 +44,10 @@ export async function promptCustomRunnerDisclosure(
   write(`\n${input.request.actionDescription}\n\n`);
 
   try {
-    const phrase = await prompt(`Type ${CONFIRM_PHRASE} to trust this exact configured runner: `);
+    const phrase = await prompt(
+      `Type ${CONFIRM_PHRASE} to trust this exact configured runner: `,
+      input.signal,
+    );
     if (phrase.trim() !== CONFIRM_PHRASE) return deny('Configured runner trust was not confirmed.');
     return { decision: 'confirm', phrase: CONFIRM_PHRASE, reason: '' };
   } catch {

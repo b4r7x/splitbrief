@@ -10,6 +10,7 @@
 
 - Ctrl+P opens Commands. Ctrl+K deletes from the caret to the end of the current line.
 - Older configs with `approval.allowed_paths` or `approval.allowedPaths` load with a notice to remove the key. Protected writes still require confirmation.
+- When a run has a session, JSON output from start, resume and continue gives its ID on the first line and the command outcome on the last line.
 - Headless runs use the planner's default answers during planning. JSON output shows each question and its chosen answer.
 - Setup and the tool picker show "Needs sign-in" when a tool needs you to sign in.
 - Review packets list BUILD routes in settlement order, including briefs a validation hook skips after BUILD runs, and explain routing refusals.
@@ -97,6 +98,12 @@
 - PLAN keeps correction images through clarifications and retries.
 - REVIEW references queued screenshots and renders in the order it receives them.
 - Attachment examples in user text keep their original wording.
+- Headless JSON commands stop even when stdout is blocked.
+- Commands suggested in JSON output and recovery messages remain usable after credential redaction.
+- A seat switch keeps recovery pending if the replacement cannot run, you stop before the save, or another edit changes the seat during the save.
+- An interactive seat switch stops on `SIGTERM` while waiting for runner trust, leaving the switch available to retry.
+- After a seat switch saves the new seat, Ctrl+C lets SPLITBRIEF finish recording the switch before it stops.
+- Stop messages keep credentials out of the run label and continue command.
 - On Linux, SPLITBRIEF warns when Claude Code's sandbox packages are missing and shows how to install them. The run can still start.
 - A standalone `review` exits `2` after saving and printing a blocking verdict and exits `1` if it cannot complete. A failed `doctor --probe-seat` exits `1`.
 - Insert a line break in a draft or planner answer with Ctrl+J, Alt+Enter, or a backslash followed by Enter.

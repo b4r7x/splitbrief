@@ -73,6 +73,26 @@ describe('recovery EventBus boundary', () => {
     });
   });
 
+  it('writes a usable recovery-event command for a credential-shaped saved ID', () => {
+    const { output, writes } = writeCapture();
+    createStdoutJsonSink({ output })(
+      recoveryEvent({
+        resumeCommand: `splitbrief continue 2026-11-20-${SECRET}, then choose Retry in the recovery panel`,
+      }),
+    );
+    expect(readRecords(writes)).toEqual([
+      {
+        type: 'event',
+        data: expect.objectContaining({
+          type: 'recovery_prompted',
+          resumeCommand: expect.stringMatching(
+            /^splitbrief continue run:[a-f0-9]{64}, then choose Retry/,
+          ),
+        }),
+      },
+    ]);
+  });
+
   it('fails closed for direct-invalid recovery records without publishing raw content', () => {
     const bus = createEventBus();
     const { output, writes } = writeCapture();

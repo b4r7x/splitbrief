@@ -3,7 +3,7 @@ import { Command, InvalidArgumentError } from 'commander';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { createEventBus } from '../../engine/events/bus.js';
-import { applySwitchSeatRecoveryAction } from '../../engine/orchestrator/recovery/actions/switch-seat.js';
+import { planSwitchSeatRecoveryAction } from '../../engine/orchestrator/recovery/seat/switch/plan.js';
 import { parseContinueActionOption } from './continue-action.js';
 import { addWorkflowOptions } from './workflow.js';
 import { runCommand } from '#testing/helpers/commander.js';
@@ -49,17 +49,19 @@ describe('parseContinueActionOption', () => {
     if (option.action !== 'switch-seat') throw new Error('expected a seat switch');
     const state = makeImplState([], {
       pendingRecovery: makeRecoveryIssue({
+        reason: 'runner-usage-limit',
         availableActions: ['switch-seat'],
         switchSeat: { seat: 'build', candidates: [{ tool: 'claude-code' }] },
       }),
     });
 
     expect(
-      applySwitchSeatRecoveryAction({
+      planSwitchSeatRecoveryAction({
         projectDir: '/project',
         sessionId: 'parked-run',
         state,
         bus: createEventBus(),
+        selection: 'command',
         ...(option.candidate !== undefined && { candidate: option.candidate }),
       }),
     ).toMatchObject({

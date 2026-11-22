@@ -237,6 +237,36 @@ describe('the hook trust prompt authorizes a command, not a label', () => {
 });
 
 describe('promptHookTrust', () => {
+  it.each(['before', 'during'])(
+    'closes and propagates cancellation %s the question',
+    async (when) => {
+      const input = new PassThrough();
+      const output = new PassThrough();
+      const controller = new AbortController();
+      const reason = new Error('operator stopped');
+      if (when === 'before') controller.abort(reason);
+      const answer = promptHookTrust('Trust? [y/N] ', {
+        input,
+        output,
+        signal: controller.signal,
+      });
+      if (when === 'during') {
+        expect(output.read()?.toString()).toBe('Trust? [y/N] ');
+        controller.abort(reason);
+      }
+      const exit = await Promise.race([
+        answer.catch((cause: unknown) => cause),
+        new Promise((resolve) => {
+          setImmediate(() => resolve('still waiting for input'));
+        }),
+      ]);
+      input.end();
+      expect(exit).toBe(reason);
+      expect(input.listenerCount('data')).toBe(0);
+      if (when === 'before') expect(output.read()).toBeNull();
+    },
+  );
+
   it('resolves with the typed line', async () => {
     const input = new PassThrough();
     const output = new PassThrough();

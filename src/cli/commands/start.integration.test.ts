@@ -1,3 +1,4 @@
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -191,7 +192,7 @@ describe('start command — shorthand invocation', () => {
       writeEmptyDetectionCache(projectDir);
       return projectDir;
     }) as [string, string];
-    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const stdout = mockStdoutWrite();
     try {
       for (const [mode, projectDir] of [
         ['interactive', projects[0]],
@@ -230,7 +231,7 @@ describe('start command — shorthand invocation', () => {
 
   it('JSON start uses the shared headless preparation policy', async () => {
     writeConfigMarker(tmp);
-    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const stdout = mockStdoutWrite();
     try {
       const program = new Command();
       program.exitOverride();

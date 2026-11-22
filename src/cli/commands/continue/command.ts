@@ -4,16 +4,18 @@ import { renderApp } from '../../render/app.js';
 import { cliError } from '../../errors.js';
 import type { RunRecord } from '../../../core/sessions/run/record.js';
 import { runHeadless } from '../../headless/run.js';
+import { withJsonInvocation } from '../../headless/invocation.js';
 import { recordWriterFor } from '../../headless/outcome.js';
 import { resolveTargetRun } from '../../sessions/resolve.js';
 import { deriveRunStatus, type RunStatus } from '../../../core/sessions/run/status.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
-import { readConfigDocument } from '../../../core/config/load/document.js';
+import { installTerminalOutputErrorGuard } from '../../../lib/terminal/control.js';
 import {
   assertResumeTerminal,
   ensureHeadlessHooksTrusted,
   openOwnedRun,
   resumeSavedSession,
+  withRunStop,
 } from './resume.js';
 import { settleRequestedApply } from './settle.js';
 import { prepareExecution } from '../../../engine/runners/prepare-execution/prepare.js';
@@ -22,8 +24,8 @@ import {
   acceptAsIsAction,
   applyPendingRecoveryAction,
   endRunAction,
-  recordSwitchedSeat,
   restoreBackupAction,
+  prepareSeatSwitch,
 } from './actions.js';
 import type { ContinueOpts, Resumed } from './types.js';
 
@@ -76,6 +78,8 @@ async function runAction(
   sessionId: string,
   { state, status }: { state: WorkflowState; status: RunStatus },
   opts: ContinueOpts,
+  invocationSignal: AbortSignal | undefined,
+  prepare: typeof prepareExecution,
 ): Promise<Resumed | undefined> {
   const action = opts.action;
   switch (action?.action) {
@@ -84,17 +88,39 @@ async function runAction(
     case 'apply':
     case 'apply-as-is':
     case 'discard':
-      return settleRequestedApply({ sessionId, state, status, action: action.action, opts });
+      return settleRequestedApply({
+        sessionId,
+        state,
+        status,
+        action: action.action,
+        opts,
+        invocationSignal,
+      });
     case 'accept-as-is':
-      return acceptAsIsAction({ sessionId, state, action, opts });
+      return acceptAsIsAction({ sessionId, state, action: action.action, opts }, invocationSignal);
     case 'restore-backup':
-      return restoreBackupAction({ sessionId, state, action, opts });
+      return restoreBackupAction(
+        { sessionId, state, action: action.action, opts },
+        invocationSignal,
+      );
     default:
       assertResumeTerminal(opts);
-      await ensureHeadlessHooksTrusted(opts.projectDir, opts);
+      await ensureHeadlessHooksTrusted(opts.projectDir, opts, invocationSignal);
+      if (action?.action === 'switch-seat') {
+        return {
+          state,
+          seatSwitch: prepareSeatSwitch({
+            sessionId,
+            state,
+            opts,
+            candidate: action.candidate,
+            prepare,
+          }),
+        };
+      }
       return action === undefined
         ? { state }
-        : applyPendingRecoveryAction({ sessionId, state, action, opts });
+        : applyPendingRecoveryAction({ sessionId, state, action: action.action, opts });
   }
 }
 
@@ -111,16 +137,36 @@ export async function continueCommand(
   if (record === null) {
     throw cliError('no session to continue; start one with `splitbrief start`.', 1);
   }
+  if (opts.plain === true && opts.json !== true && opts.action?.action === 'switch-seat') {
+    installTerminalOutputErrorGuard();
+    await withRunStop(record.ref.sessionId, (signal) =>
+      continueResolvedRun(record, opts, deps, signal),
+    );
+    return;
+  }
+  await withJsonInvocation(
+    opts.json === true,
+    (invocation) => continueResolvedRun(record, opts, deps, invocation?.signal),
+    record.ref,
+  );
+}
+
+async function continueResolvedRun(
+  record: RunRecord,
+  opts: ContinueOpts,
+  deps: ContinueDeps,
+  invocationSignal: AbortSignal | undefined,
+): Promise<void> {
   if (await openOwnedRun(record, opts, deps.renderApp)) return;
   const { sessionId } = record.ref;
   const continuable = requireContinuableRecord(record, opts);
-  // The revision the operator answered the halt on, read before the switch is applied, so a
-  // config that changed underneath the halt is not overwritten by the write that follows.
-  const expectedRevision =
-    opts.action?.action === 'switch-seat'
-      ? readConfigDocument(opts.projectDir).revision?.rawSha256
-      : undefined;
-  const resumed = await runAction(sessionId, continuable, opts);
+  const resumed = await runAction(
+    sessionId,
+    continuable,
+    opts,
+    invocationSignal,
+    deps.prepareExecution,
+  );
   if (resumed === undefined) return;
 
   // A closed run has nothing left to re-enter: `end-run` recorded the close, or `accept-as-is`
@@ -129,22 +175,18 @@ export async function continueCommand(
     deriveRunStatus({ state: resumed.state, liveness: 'not-alive', reviewNone: false }).kind ===
     'closed'
   ) {
-    console.log(
-      `Run ${sessionId} closed.${closedChangesSuffix({ projectDir: opts.projectDir, sessionId }, resumed.state)}`,
-    );
+    const message = `Run ${sessionId} closed.${closedChangesSuffix(record.ref, resumed.state)}`;
+    if (opts.json === true) process.stderr.write(`${message}\n`);
+    else console.log(message);
     return;
   }
 
-  if (resumed.seatSwitch !== undefined && expectedRevision !== undefined) {
-    await recordSwitchedSeat(opts.projectDir, resumed.seatSwitch, expectedRevision);
-  }
-
   await resumeSavedSession({
-    projectDir: opts.projectDir,
+    projectDir: record.ref.projectDir,
     sessionId,
-    state: resumed.state,
+    ...resumed,
     opts,
-    seatSwitch: resumed.seatSwitch,
+    ...(invocationSignal !== undefined && { invocationSignal }),
     deps,
   });
 }

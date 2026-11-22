@@ -1,5 +1,6 @@
 import { constants } from 'node:fs';
 import { link, open } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { removeAtomicLockOwner } from './removal.js';
 import { fsError, SECURE_FILE_MODE } from '../../secure.js';
 import { assertAtomicDirectoryIdentity, isAlreadyExists } from '../target.js';
@@ -35,12 +36,14 @@ export async function acquireAtomicLock(
   target: AtomicTarget,
   beforePublish: (path: string) => void | Promise<void>,
   beforeMove: (path: string) => void | Promise<void>,
+  signal?: AbortSignal,
 ): Promise<AtomicLock> {
   const path = atomicLockPath(target);
   const owner = atomicLockOwner();
   const rawOwner = serializeAtomicLockOwner(owner);
   const candidatePath = atomicLockCandidatePath(path, owner);
   while (true) {
+    signal?.throwIfAborted();
     await assertAtomicDirectoryIdentity(target);
     let handle: AtomicFileHandle;
     try {
@@ -65,6 +68,7 @@ export async function acquireAtomicLock(
       try {
         await beforePublish(path);
         await assertAtomicDirectoryIdentity(target);
+        signal?.throwIfAborted();
         await link(candidatePath, path);
       } catch (err) {
         if (!isAlreadyExists(err)) throw err;
@@ -80,9 +84,10 @@ export async function acquireAtomicLock(
           )
             continue;
         }
-        await new Promise<void>((resolvePromise) =>
-          setTimeout(resolvePromise, ATOMIC_LOCK_RETRY_MS),
-        );
+        await delay(ATOMIC_LOCK_RETRY_MS, undefined, { signal }).catch((cause: unknown) => {
+          signal?.throwIfAborted();
+          throw cause;
+        });
         continue;
       }
       await assertAtomicDirectoryIdentity(target);

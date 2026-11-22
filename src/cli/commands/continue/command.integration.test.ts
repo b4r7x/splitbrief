@@ -1,3 +1,4 @@
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import {
   existsSync,
@@ -85,6 +86,23 @@ vi.mock(
     return { ...actual, writeConfinedEntryOrLink: vi.fn(actual.writeConfinedEntryOrLink) };
   },
 );
+
+function expectFrame(
+  stdout: string,
+  sessionId: string,
+  exitCode: number,
+  status: object,
+  outcome = exitCode === 0 ? 'success' : 'error',
+) {
+  const records = stdout
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  expect(records[0]).toEqual({ type: 'session', sessionId });
+  expect(records.filter((record) => record.type === 'result')).toHaveLength(1);
+  expect(records.at(-1)).toMatchObject({ type: 'result', sessionId, exitCode, outcome, status });
+  return records.slice(1, -1);
+}
 
 type HeadlessRun = {
   feature: string;
@@ -332,7 +350,7 @@ describe('continueCommand', () => {
     expect(headlessRuns).toHaveLength(1);
   });
 
-  it('refuses a run that closed on a passing review', async () => {
+  it('closed-run refusal frames the resolved saved session once', async () => {
     const projectDir = makeTmpProject();
     const sessionId = '2025-04-01-closed';
     const sessDir = makeSessionDir(projectDir, sessionId);
@@ -347,20 +365,39 @@ describe('continueCommand', () => {
       },
     );
 
-    await expect(continueCommand(sessionId, { projectDir, json: true }, deps)).rejects.toThrow(
-      /Run 2025-04-01-closed is closed \(complete\); nothing to resume\./,
-    );
+    const stdout = mockStdoutWrite();
+    try {
+      await expect(continueCommand(sessionId, { projectDir, json: true }, deps)).rejects.toThrow(
+        /Run 2025-04-01-closed is closed \(complete\); nothing to resume\./,
+      );
+      expect(
+        expectFrame(stdout.mock.calls.map(([line]) => String(line)).join(''), sessionId, 1, {
+          kind: 'closed',
+          as: 'complete',
+        }),
+      ).toEqual([expect.objectContaining({ type: 'error' })]);
+    } finally {
+      stdout.mockRestore();
+    }
     expect(headlessRuns).toHaveLength(0);
   });
 
-  it('resumes a reviewing-briefs session addressed by alias number', async () => {
+  it('continue by alias frames the resolved saved session once', async () => {
     const projectDir = makeTmpProject();
     const sessionId = '2025-04-01-parked';
     const sessDir = makeSessionDir(projectDir, sessionId);
     writeLockfile(sessDir, { exitedAt: Date.now(), sessionId });
     writeState(sessDir, 'reviewing-briefs');
 
-    await continueCommand('1', { projectDir, json: true }, deps);
+    const stdout = mockStdoutWrite();
+    try {
+      await continueCommand('1', { projectDir, json: true }, deps);
+      expectFrame(stdout.mock.calls.map(([line]) => String(line)).join(''), sessionId, 0, {
+        kind: 'open',
+      });
+    } finally {
+      stdout.mockRestore();
+    }
 
     expect(headlessRuns).toHaveLength(1);
     expect(headlessRuns[0]).toMatchObject({
@@ -541,7 +578,7 @@ describe('continueCommand', () => {
           return planFromTasks([makeTask()]);
         }),
       });
-      const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const stdout = mockStdoutWrite();
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       try {
         await continueFromCli(
@@ -733,7 +770,9 @@ describe('continueCommand', () => {
           },
         };
       }
-      return { kind: 'failed', error: new Error('Reached the runner boundary.') };
+      return switching
+        ? prepareResume(input)
+        : { kind: 'failed', error: new Error('Reached the runner boundary.') };
     });
 
     await continueCommand(
@@ -753,6 +792,12 @@ describe('continueCommand', () => {
           const ui = renderFeature(app, { cols: 90, rows: 25 });
           try {
             await vi.waitFor(() => expect(ui.lastFrame()).toContain('Alt+C use your checkout'));
+            if (switching) {
+              expect(loadState(ref)?.pendingRecovery).toEqual(state.pendingRecovery);
+              expect(readConfigDocument(projectDir).document.getIn(['implementer', 'tool'])).toBe(
+                'codex',
+              );
+            }
             await flushEffects();
             const { document } = readConfigDocument(projectDir);
             document.setIn(['reviewer', 'model'], 'updated-review');
@@ -784,6 +829,9 @@ describe('continueCommand', () => {
               if (tuneBuild) await saveBudget();
               ui.stdin.write('\r');
               await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(3));
+            }
+            if (switching) {
+              await vi.waitFor(() => expect(loadState(ref)?.pendingRecovery).toBeUndefined());
             }
           } finally {
             ui.unmount();
@@ -822,13 +870,14 @@ describe('continueCommand', () => {
       policy: { allowRepoRunners: true, allowHooks: true },
     });
     if (displaced) expect(call?.effectiveConfig.implementer).not.toHaveProperty('args');
-    expect(call?.resumeState?.pendingRecovery).toBeUndefined();
-    expect(call?.resumeState?.retryProfile).toEqual(
+    const continued = switching ? loadState(ref) : call?.resumeState;
+    expect(continued?.pendingRecovery).toBeUndefined();
+    expect(continued?.retryProfile).toEqual(
       action === 'plain' ? undefined : { profile: switching ? profile : 'primary', taskId: 'T001' },
     );
   });
 
-  it('applies skip/retry/switch-seat headlessly', async () => {
+  it('recovery before a pass frames the resolved saved session once', async () => {
     const projectDir = makeTmpProject();
     const cases = [
       { id: 'skip', action: 'skip', issue: {} as Partial<RecoveryIssue>, phase: 'implementing' },
@@ -861,11 +910,19 @@ describe('continueCommand', () => {
         },
       );
 
-      await continueCommand(
-        sessionId,
-        { projectDir, json: true, action: parseContinueActionOption(testCase.action) },
-        deps,
-      );
+      const stdout = mockStdoutWrite();
+      try {
+        await continueCommand(
+          sessionId,
+          { projectDir, json: true, action: parseContinueActionOption(testCase.action) },
+          deps,
+        );
+        expectFrame(stdout.mock.calls.map(([line]) => String(line)).join(''), sessionId, 0, {
+          kind: 'open',
+        });
+      } finally {
+        stdout.mockRestore();
+      }
 
       const resumed = headlessRuns.find((run) => run.sessionId === sessionId);
       expect(resumed, testCase.id).toBeDefined();
@@ -928,6 +985,111 @@ describe('continueCommand', () => {
     expect(loadState({ projectDir, sessionId })?.seatSwitches?.[0]?.to).toBe(
       'OpenAI Codex CLI · GPT-6-Luna',
     );
+  });
+
+  it('preserves the config and pending recovery when the explicit replacement cannot prepare', async () => {
+    const projectDir = makeTmpProject();
+    const ref = { projectDir, sessionId: 'replacement-cannot-prepare' };
+    makeSessionDir(projectDir, ref.sessionId);
+    const configFile = join(projectDir, SPLITBRIEF_DIR, CONFIG_FILE);
+    const before = writeConfig(
+      projectDir,
+      makeConfig({ implementer: { kind: 'cli', tool: 'codex' } }),
+    );
+    const issue = makeRecoveryIssue({
+      reason: 'runner-usage-limit',
+      availableActions: ['switch-seat', 'end-run'],
+      recommendedAction: 'switch-seat',
+      switchSeat: { seat: 'build', candidates: [{ tool: 'claude-code' }] },
+    });
+    saveState(ref, {
+      ...createInitialState('test-feature'),
+      ...RUN_CREW,
+      phase: 'implementing',
+      tasks: [makeTask()],
+      pendingRecovery: issue,
+    });
+    await expect(
+      continueCommand(
+        ref.sessionId,
+        {
+          projectDir,
+          json: true,
+          action: parseContinueActionOption('switch-seat:claude-code'),
+        },
+        {
+          ...deps,
+          prepareExecution: async () => ({
+            kind: 'failed',
+            error: new Error('Could not prepare the selected seat'),
+          }),
+        },
+      ),
+    ).rejects.toMatchObject({ message: 'Could not prepare the selected seat' });
+    expect(readFileSync(configFile, 'utf8')).toBe(before);
+    expect(loadState(ref)?.pendingRecovery).toEqual(issue);
+    expect(headlessRuns).toHaveLength(0);
+  });
+
+  it.each([
+    { name: 'stops before the config write', interrupt: true },
+    { name: 'releases the signal before mounting the TUI', interrupt: false },
+  ])('interactive seat switch $name', async ({ interrupt }) => {
+    const projectDir = makeTmpProject();
+    const sessionId = 'interactive-seat-switch';
+    const ref = { projectDir, sessionId };
+    makeSessionDir(projectDir, sessionId);
+    writeConfig(projectDir, makeConfig({ implementer: { kind: 'cli', tool: 'codex' } }));
+    const configFile = join(projectDir, SPLITBRIEF_DIR, CONFIG_FILE);
+    const before = readFileSync(configFile, 'utf8');
+    const issue = makeRecoveryIssue({
+      reason: 'runner-usage-limit',
+      seat: 'build',
+      selectedImplementerProfile: undefined,
+      availableActions: ['switch-seat', 'end-run'],
+      recommendedAction: 'switch-seat',
+      switchSeat: { seat: 'build', candidates: [{ tool: 'claude-code' }] },
+    });
+    saveState(ref, {
+      ...createInitialState('test-feature'),
+      ...RUN_CREW,
+      phase: 'implementing',
+      tasks: [makeTask()],
+      pendingRecovery: issue,
+    });
+    const listeners = process.listeners('SIGINT');
+    const exitCode = process.exitCode;
+    let listenersDuringPreparation = 0;
+    const prepare = vi.fn<ContinueDeps['prepareExecution']>(async (input) => {
+      listenersDuringPreparation = process.listenerCount('SIGINT');
+      if (interrupt) process.emit('SIGINT', 'SIGINT');
+      return prepareResume(input);
+    });
+    const render = vi.fn<ContinueDeps['renderApp']>(async () => {
+      expect(process.listeners('SIGINT')).toEqual(listeners);
+      expect(loadState(ref)?.pendingRecovery).toBeUndefined();
+    });
+    try {
+      await continueCommand(
+        sessionId,
+        { projectDir, action: parseContinueActionOption('switch-seat:claude-code') },
+        { ...deps, prepareExecution: prepare, renderApp: render },
+      );
+      if (interrupt) {
+        expect(prepare.mock.calls[0]?.[0].signal.aborted).toBe(true);
+        expect(process.exitCode).toBe(130);
+        expect(readFileSync(configFile, 'utf8')).toBe(before);
+        expect(loadState(ref)?.pendingRecovery).toEqual(issue);
+        expect(render).not.toHaveBeenCalled();
+      } else {
+        expect(prepare).toHaveBeenCalledOnce();
+        expect(render).toHaveBeenCalledOnce();
+        expect(listenersDuringPreparation).toBe(listeners.length + 1);
+      }
+      expect(process.listeners('SIGINT')).toEqual(listeners);
+    } finally {
+      process.exitCode = exitCode;
+    }
   });
 
   it('records the switched build seat, the file comment and its fallback kept', async () => {
@@ -1179,14 +1341,14 @@ describe('continueCommand', () => {
       applyPendingRecoveryAction({
         sessionId,
         state: observed,
-        action: { action: 'skip-current-task' },
+        action: 'skip-current-task',
         opts: { projectDir, json: true },
       }),
     ).rejects.toMatchObject({ kind: 'workflow-recovery-changed' });
     expect(loadState(ref)).toEqual(newer);
   });
 
-  it('ends a recovery run even when the halt does not offer end-run', async () => {
+  it('end-run frames the resolved saved session once even when the halt does not offer it', async () => {
     const projectDir = makeTmpProject();
     const sessionId = '2025-04-01-action-end-run';
     const sessDir = makeSessionDir(projectDir, sessionId);
@@ -1206,17 +1368,19 @@ describe('continueCommand', () => {
       },
     );
 
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    let logged: string[] = [];
+    const stdout = mockStdoutWrite();
     try {
       await continueCommand(
-        sessionId,
+        undefined,
         { projectDir, json: true, action: parseContinueActionOption('end-run') },
         deps,
       );
+      expectFrame(stdout.mock.calls.map(([line]) => String(line)).join(''), sessionId, 0, {
+        kind: 'closed',
+        as: 'ended',
+      });
     } finally {
-      logged = logSpy.mock.calls.map((call) => call.join(' '));
-      logSpy.mockRestore();
+      stdout.mockRestore();
     }
 
     expect(headlessRuns).toHaveLength(0);
@@ -1231,7 +1395,6 @@ describe('continueCommand', () => {
     expect(events.filter((event) => event.type === 'recovery_resolved')).toEqual([
       expect.objectContaining({ action: 'end-run', outcome: 'aborted' }),
     ]);
-    expect(logged.join('\n')).toContain('The files it wrote are still on disk.');
   });
 
   it('ends a stopped run without pending recovery and never re-enters it', async () => {
@@ -1382,7 +1545,7 @@ describe('continueCommand', () => {
     try {
       await continueCommand(
         sessionId,
-        { projectDir, json: true, action: parseContinueActionOption('end-run') },
+        { projectDir, plain: true, action: parseContinueActionOption('end-run') },
         deps,
       );
     } finally {
@@ -1833,7 +1996,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
 
   /** What the command wrote to each stream; stdout belongs to the NDJSON records alone. */
   function captureOutput(): { stdout: () => string; stderr: () => string; restore: () => void } {
-    const out = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const out = mockStdoutWrite();
     const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const text = (spy: typeof out): string =>
       spy.mock.calls.map((call) => String(call[0])).join('');
@@ -1890,7 +2053,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
     };
   }
 
-  it('applies a ready run: the checkout takes its files and the run closes applied', async () => {
+  it('apply frames the resolved saved session once and closes it applied', async () => {
     await withApplyRun({ 'a.txt': FIVE }, { sessionId: SESSION_ID }, async (run) => {
       writeFileSync(join(run.ws, 'a.txt'), 'ONE\ntwo\nthree\nfour\nfive\n');
       writeFileSync(join(run.ws, 'b.txt'), 'created by the run\n');
@@ -1904,7 +2067,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       }
 
       expect(output.stderr()).toContain('Applied 2 files to your checkout.');
-      expect(output.stdout()).toBe('');
+      expectFrame(output.stdout(), SESSION_ID, 0, { kind: 'closed', as: 'applied' });
 
       expect(read(run.dir, 'a.txt')).toBe('ONE\ntwo\nthree\nfour\nfive\n');
       expect(read(run.dir, 'b.txt')).toBe('created by the run\n');
@@ -1958,6 +2121,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       }
 
       expect(exitCode).toBe(143);
+      expectFrame(output.stdout(), SESSION_ID, 143, { kind: 'closed', as: 'applied' }, 'stopped');
       expect(output.stderr()).toBe('Applied 1 file to your checkout.\n');
       expect(read(run.dir, 'b.txt')).toBe('created by the run\n');
       expect(loadState({ projectDir: run.dir, sessionId: SESSION_ID })?.closed?.as).toBe('applied');
@@ -1965,7 +2129,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
     });
   });
 
-  it('discards a ready run: run.patch keeps its work and the checkout stays as it was', async () => {
+  it('discard frames the resolved saved session once and keeps its patch', async () => {
     await withApplyRun({ 'a.txt': FIVE }, { sessionId: SESSION_ID }, async (run) => {
       writeFileSync(join(run.ws, 'b.txt'), 'created by the run\n');
       saveReady(run);
@@ -1980,7 +2144,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       expect(output.stderr()).toBe(
         `Run ${SESSION_ID} discarded. Run changes not applied are saved in ${join(SPLITBRIEF_DIR, 'sessions', SESSION_ID, 'run.patch')}; apply them with git apply.\n`,
       );
-      expect(output.stdout()).toBe('');
+      expectFrame(output.stdout(), SESSION_ID, 0, { kind: 'closed', as: 'discarded' });
       expect(read(run.dir, 'a.txt')).toBe(FIVE);
       expect(existsSync(join(run.dir, 'b.txt'))).toBe(false);
       const patch = read(sessionDir(run.dir, SESSION_ID), 'run.patch');
@@ -2124,7 +2288,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       expect(output.stderr()).toContain(
         'the merged result goes through its checks and review again.',
       );
-      expect(output.stdout()).toBe('');
+      expectFrame(output.stdout(), SESSION_ID, 0, { kind: 'open' });
       expect(read(run.dir, 'a.txt')).toBe('one\ntwo\nthree\nfour\nFIVE\n');
       expect(headlessRuns).toHaveLength(1);
       expect(headlessRuns[0]?.state?.applyReview).toBeDefined();
@@ -2196,7 +2360,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       }
 
       expect(output.stderr()).toBe('');
-      expect(output.stdout()).toBe('');
+      expectFrame(output.stdout(), SESSION_ID, 1, { kind: 'ready-to-apply' });
       expect(stateFile(run.dir)).toBe(before);
       expect(existsSync(join(run.dir, 'b.txt'))).toBe(false);
     });
@@ -2216,7 +2380,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       }
 
       expect(output.stderr()).toBe(`${ACCEPTED_SENTENCE}\nApplied 1 file to your checkout.\n`);
-      expect(output.stdout()).toBe('');
+      expectFrame(output.stdout(), SESSION_ID, 0, { kind: 'closed', as: 'applied' });
       expect(read(run.dir, 'b.txt')).toBe('created by the run\n');
       expect(loadState(ref)?.closed?.as).toBe('applied');
       expect(readSession(ref)?.apply).toBe('applied');
@@ -2242,13 +2406,13 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       }
 
       expect(output.stderr()).toBe('');
-      expect(output.stdout()).toBe('');
+      expectFrame(output.stdout(), SESSION_ID, 1, { kind: 'ready-to-apply' });
       expect(stateFile(run.dir)).toBe(before);
       expect(existsSync(join(run.dir, 'b.txt'))).toBe(false);
     });
   });
 
-  it('accepts the failed final review of a worktree run as is: the red check is recorded and the run is ready to apply as is', async () => {
+  it('accept-as-is frames the resolved saved session once and keeps the ready-to-apply record', async () => {
     await withApplyRun({ 'a.txt': FIVE }, { sessionId: SESSION_ID }, async (run) => {
       writeFileSync(join(run.ws, 'b.txt'), 'created by the run\n');
       saveRedHalt(run.dir, { workspace: run.workspace });
@@ -2265,11 +2429,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       expect(state?.acceptedAsIs).toEqual({ ...ACCEPTED, at: expect.any(String) });
       expect(state?.pendingRecovery).toBeUndefined();
       expect(
-        output
-          .stdout()
-          .trimEnd()
-          .split('\n')
-          .map((line) => JSON.parse(line)),
+        expectFrame(output.stdout(), SESSION_ID, 0, { kind: 'ready-to-apply', override: true }),
       ).toEqual([
         expect.objectContaining({
           type: 'ready_to_apply',
@@ -2353,7 +2513,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       }
 
       expect(output.stderr()).toBe('');
-      expect(output.stdout()).toBe('');
+      expectFrame(output.stdout(), SESSION_ID, 1, {});
       expect(stateFile(run.dir)).toBe(before);
       expect(read(run.dir, 'a.txt')).toBe(FIVE);
       expect(existsSync(join(run.dir, 'b.txt'))).toBe(false);

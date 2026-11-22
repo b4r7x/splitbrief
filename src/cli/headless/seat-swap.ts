@@ -18,10 +18,10 @@ export async function takeAutomaticSeatSwap(
   policy: SeatSwapChoice['policy'],
   signal: AbortSignal,
   prepare: typeof prepareExecution | undefined,
-): Promise<void> {
+): Promise<boolean> {
   const before = loadOwnedState(run.ref);
   const auto = before?.pendingRecovery?.switchSeat?.auto;
-  if (before === null || auto === undefined || run.onSeatDown === 'halt') return;
+  if (before === null || auto === undefined || run.onSeatDown === 'halt') return false;
   const swapped = await applyOfferedSeatSwap({
     choice: { candidate: auto.candidate, policy },
     ...run.ref,
@@ -36,12 +36,14 @@ export async function takeAutomaticSeatSwap(
     run.prepared = swapped.prepared;
     run.savedState = swapped.state;
   }
+  if (signal.aborted) return false;
   // A swap that did not resolve the halt leaves the same intent pending; there
   // is no picker headlessly, so the halt is reported exactly as one no one
   // answered and the run stops.
   const after = loadOwnedState(run.ref);
   if (after !== null && after.pendingRecovery?.switchSeat?.auto !== undefined) {
     await publishHandoffNotice(run, after);
+    if (signal.aborted) return true;
     emitRecoveryAndFailIfPending({
       state: after,
       sessionId: run.ref.sessionId,
@@ -49,4 +51,5 @@ export async function takeAutomaticSeatSwap(
       writeRecord: run.writeRecord,
     });
   }
+  return false;
 }

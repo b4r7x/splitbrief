@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import {
@@ -216,10 +217,7 @@ async function parkProtectedPlan(implement: Implementer['implement'], fallback =
     });
     registerContinueCommand(program, deps);
     const output: string[] = [];
-    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      output.push(String(chunk));
-      return true;
-    });
+    const stdout = mockStdoutWrite((chunk) => output.push(chunk));
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const exitCode = process.exitCode;
     try {

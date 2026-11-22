@@ -3,10 +3,12 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeWorkflowState, RUN_CREW } from '#testing/helpers/factories/workflow-state.js';
 import { preparedHeadlessExecution } from '#testing/helpers/headless-project.js';
@@ -177,7 +179,7 @@ it('resume restores older saved skills and a repeated continue override applies 
 
 describe('splitbrief resume', () => {
   it.each(['--json', '--plain'])(
-    'resume %s answers an existing saved PLAN round once',
+    'resume %s frames the resolved saved session once and answers its PLAN round',
     async (mode) => {
       tmp = realpathSync(createTempDir('resume-saved-plan-round'));
       createTestGitRepo(tmp);
@@ -220,7 +222,7 @@ describe('splitbrief resume', () => {
           return planFromTasks([makeTask()]);
         }),
       });
-      vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const stdout = mockStdoutWrite();
       vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       const program = new Command();
       program.exitOverride();
@@ -256,6 +258,18 @@ describe('splitbrief resume', () => {
 
       await program.parseAsync(['resume', ref.sessionId, '--project', tmp, mode], { from: 'user' });
 
+      if (mode === '--json') {
+        const records = stdout.mock.calls.map(([line]) => JSON.parse(String(line)));
+        expect(records[0]).toEqual({ type: 'session', sessionId: ref.sessionId });
+        expect(records.filter((record) => record.type === 'result')).toHaveLength(1);
+        expect(records.at(-1)).toMatchObject({
+          type: 'result',
+          sessionId: ref.sessionId,
+          exitCode: 0,
+          outcome: 'success',
+          status: { kind: 'closed', as: 'complete' },
+        });
+      }
       expect(prompts).toHaveLength(1);
       expect(prompts[0]).toContain(`User:\n${answer}`);
       expect(loadState(ref)).toMatchObject({
@@ -263,6 +277,92 @@ describe('splitbrief resume', () => {
         userAnswers: [{ reply: text, answer }],
       });
       expect(readdirSync(sessionsRoot(tmp))).toEqual([ref.sessionId]);
+    },
+  );
+
+  it('preserves a saved run and skips resumption if the session opener fails', async () => {
+    tmp = realpathSync(createTempDir('resume-opening-write'));
+    const ref = { projectDir: tmp, sessionId: 'saved-opening-write' };
+    saveState(ref, makeWorkflowState());
+    writeActive(ref);
+    const before = loadState(ref);
+    const failure = Object.assign(new Error('write EIO'), { code: 'EIO' });
+    const callback = Promise.withResolvers<(() => void) | undefined>();
+    const chunks: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk, encodingOrCallback, done) => {
+      chunks.push(String(chunk));
+      const complete = typeof encodingOrCallback === 'function' ? encodingOrCallback : done;
+      callback.resolve(
+        complete === undefined
+          ? undefined
+          : () => {
+              complete(failure);
+              process.stdout.emit('error', failure);
+            },
+      );
+      return false;
+    });
+    const reenter = vi.fn(async () => {});
+    const program = new Command().exitOverride();
+    registerResumeCommand(program, { checkSessionLiveness, resumeSavedSession: reenter });
+
+    const finished = program
+      .parseAsync(['resume', ref.sessionId, '--project', tmp, '--json'], { from: 'user' })
+      .then(
+        () => undefined,
+        (cause: unknown) => cause,
+      );
+    (await callback.promise)?.();
+    await expect(finished).resolves.toBe(failure);
+    expect(reenter).not.toHaveBeenCalled();
+    expect(readdirSync(sessionsRoot(tmp))).toEqual([ref.sessionId]);
+    expect(loadState(ref)).toEqual(before);
+    expect(chunks.map((line) => JSON.parse(line))).toEqual([
+      { type: 'session', sessionId: ref.sessionId },
+    ]);
+  });
+
+  it.each([undefined, '1'])(
+    'resume selection %s frames the resolved saved session once before a halt',
+    async (selection) => {
+      tmp = realpathSync(createTempDir('resume-framed-halt'));
+      createTestGitRepo(tmp);
+      const ref = { projectDir: tmp, sessionId: '2026-11-20-resume-target' };
+      saveState(
+        ref,
+        makeWorkflowState({
+          phase: 'implementing',
+          pendingRecovery: makeRecoveryIssue(),
+        }),
+      );
+      writeActive(ref);
+      writeConfig(tmp, makeConfig());
+      const stdout = mockStdoutWrite();
+      const reenter = vi.fn();
+      const program = new Command();
+      program.exitOverride();
+      registerResumeCommand(program, { checkSessionLiveness, resumeSavedSession: reenter });
+
+      await expect(
+        program.parseAsync(
+          ['resume', ...(selection === undefined ? [] : [selection]), '--project', tmp, '--json'],
+          { from: 'user' },
+        ),
+      ).rejects.toMatchObject({ exitCode: 1 });
+
+      const records = stdout.mock.calls.map(([line]) => JSON.parse(String(line)));
+      expect(records).toEqual([
+        { type: 'session', sessionId: ref.sessionId },
+        expect.objectContaining({ type: 'recovery_required', sessionId: ref.sessionId }),
+        expect.objectContaining({
+          type: 'result',
+          sessionId: ref.sessionId,
+          outcome: 'error',
+          exitCode: 1,
+          status: { kind: 'open' },
+        }),
+      ]);
+      expect(reenter).not.toHaveBeenCalled();
     },
   );
 

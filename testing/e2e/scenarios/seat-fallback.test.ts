@@ -1,11 +1,26 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { setTimeout as deadline } from 'node:timers/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isMap, parseDocument } from 'yaml';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { configPath } from '../../../src/core/config/load/document.js';
+import { confinedAtomicWriteFileForTest } from '../../../src/lib/fs/atomic-write/write.js';
+import { SECURE_FILE_MODE } from '../../../src/lib/fs/secure.js';
+import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
-import { loadState } from '../../../src/core/state/persistence.js';
+import { publicSessionReference } from '../../../src/core/sessions/id.js';
+import { loadState, saveState } from '../../../src/core/state/persistence.js';
 import {
   readSeatIdentities,
   seatIdentitiesFromConfig,
@@ -15,8 +30,13 @@ import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import { makeTask } from '#testing/helpers/factories/task.js';
+import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
+import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
+import { spawnCli } from '../helpers/live-cli-harness.js';
 import {
   cli,
   createStopContinueFixture,
@@ -202,6 +222,349 @@ ${BUILD_REPLY}`,
     ]);
     expect(readFileSync(target.greetPath, 'utf8')).toBe(GREET_SOURCE);
     expect(readFileSync(join(target.projectDir, '.gitignore'))).toEqual(gitignore);
+  });
+
+  const switchModes = ['automatic fallback', 'explicit seat switch'] as const;
+
+  it.each(switchModes)('stops an %s at a held config lock', stopAtHeldConfigLock, 120_000);
+
+  async function stopAtHeldConfigLock(mode: (typeof switchModes)[number]) {
+    const { target, callsPath } = codexFixture(
+      () => `if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
+  console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
+  process.exit(1);
+}
+${BUILD_REPLY}`,
+    );
+    const config = loadConfig(target.projectDir).config;
+    writeConfig(target.projectDir, {
+      ...config,
+      implementer: {
+        kind: 'cli',
+        tool: 'codex',
+        model: PRIMARY_MODEL,
+        contextLength: 200_000,
+        fallback: { tool: 'codex', model: FALLBACK_MODEL },
+      },
+    });
+    const available = await detectAvailableCliTools({
+      projectDir: target.projectDir,
+      tools: ['codex'],
+    });
+    await rememberDetectedTools(target.projectDir, available);
+    let command = ['start', 'smoke'];
+    if (mode === 'explicit seat switch') {
+      const halted = await cli(target, ['start', 'smoke', '--on-seat-down', 'halt'], {
+        json: true,
+        timeoutMs: 60_000,
+      });
+      expect(halted.exitCode, halted.stderr).toBe(1);
+      const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+      if (sessionId === undefined) throw new Error('Missing saved run');
+      command = ['continue', sessionId, '--action', `switch-seat:codex:${FALLBACK_MODEL}`];
+    }
+    const before = loadConfig(target.projectDir);
+    const path = configPath(target.projectDir);
+    const holding = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const releaseReason = new Error('Release lock without replacing config');
+    const owner = confinedAtomicWriteFileForTest(
+      path,
+      before.rawBytes,
+      { mode: SECURE_FILE_MODE, expectedRevision: before.revision },
+      {
+        compare: async () => {
+          holding.resolve();
+          await release.promise;
+          throw releaseReason;
+        },
+      },
+    ).catch((cause: unknown) => cause);
+    await holding.promise;
+    const preload = join(target.tmpDir, 'interrupt-at-config-lock.mjs');
+    writeFileSync(
+      preload,
+      String.raw`
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+const link = fs.link;
+let waiting = false;
+fs.link = async (from, to) => {
+  try {
+    return await link(from, to);
+  } catch (error) {
+    if (!waiting && error.code === 'EEXIST' && to.endsWith('.config.yaml.cas.lock')) {
+      waiting = true;
+      process.stderr.write('Waiting for config lock\n');
+      process.kill(process.pid, 'SIGINT');
+    }
+    throw error;
+  }
+};
+syncBuiltinESMExports();
+`,
+    );
+    const child = spawn(
+      process.execPath,
+      [
+        '--import',
+        preload,
+        'dist/cli.js',
+        ...command,
+        '--json',
+        '--allow-repo-runners',
+        '--project',
+        target.projectDir,
+      ],
+      {
+        env: { ...process.env, XDG_STATE_HOME: target.stateHome },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    const closed = once(child, 'close');
+    const trying = Promise.withResolvers<void>();
+    const stderr = createInterface({ input: child.stderr });
+    let diagnostics = '';
+    let stdout = '';
+    stderr.on('line', (line) => {
+      diagnostics += line + '\n';
+      if (line === 'Waiting for config lock') trying.resolve();
+    });
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    const watchdog = new AbortController();
+    try {
+      await Promise.race([
+        trying.promise,
+        closed.then(() => {
+          throw new Error(diagnostics || 'Run left before waiting for config');
+        }),
+        deadline(30_000, undefined, { signal: watchdog.signal }).then(() => {
+          throw new Error(diagnostics || 'Run did not reach the config lock');
+        }),
+      ]);
+      const stopped = await Promise.race([
+        closed,
+        deadline(5_000, 'config wait did not stop', { signal: watchdog.signal }),
+      ]);
+      if (typeof stopped === 'string') throw new Error(stopped);
+      expect(stopped, diagnostics).toEqual([130, null]);
+      const records = stdout
+        .trim()
+        .split('\n')
+        .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
+      expect(records.at(-1)).toMatchObject({ type: 'result', outcome: 'stopped', exitCode: 130 });
+      const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+      if (sessionId === undefined) throw new Error('Missing saved run');
+      const state = loadState({ projectDir: target.projectDir, sessionId });
+      expect(state?.pendingRecovery).toMatchObject({
+        reason: 'runner-usage-limit',
+        switchSeat: { auto: { candidate: { tool: 'codex', model: FALLBACK_MODEL } } },
+      });
+      expect(state?.seatSwitches ?? []).toEqual([]);
+      expect(loadConfig(target.projectDir).rawYaml).toBe(before.rawYaml);
+      expect(recordedCalls(callsPath)).toEqual([{ model: PRIMARY_MODEL }]);
+    } finally {
+      watchdog.abort();
+      release.resolve();
+      expect(await owner).toBe(releaseReason);
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      await closed;
+      stderr.close();
+    }
+  }
+
+  function interruptedSwitchFixture(sessionId: string) {
+    const { target } = codexFixture(() => 'throw new Error("An interrupted run cannot build");');
+    const projectDir = realpathSync(target.projectDir);
+    const ref = { projectDir, sessionId };
+    const { config } = loadConfig(projectDir);
+    writeConfig(projectDir, {
+      ...config,
+      implementer: { kind: 'cli', tool: 'codex', model: PRIMARY_MODEL },
+    });
+    const candidate = { tool: 'codex', model: FALLBACK_MODEL };
+    const task = makeTask();
+    saveState(
+      ref,
+      makeImplState([task], {
+        pendingRecovery: makeRecoveryIssue({
+          reason: 'runner-usage-limit',
+          seat: 'build',
+          taskId: task.id,
+          selectedImplementerProfile: undefined,
+          availableActions: ['switch-seat', 'end-run'],
+          recommendedAction: 'switch-seat',
+          switchSeat: { seat: 'build', candidates: [candidate] },
+        }),
+      }),
+    );
+    return { target, ref, candidate };
+  }
+
+  it('stops an interactive seat switch on SIGTERM while runner trust is pending', async () => {
+    const { target, ref } = interruptedSwitchFixture('interrupted-trust-prompt');
+    const { projectDir, sessionId } = ref;
+    const before = loadConfig(projectDir).rawYaml;
+    const pendingRecovery = loadState(ref)?.pendingRecovery;
+    const preload = join(target.tmpDir, 'interactive-stdin.mjs');
+    writeFileSync(
+      preload,
+      "process.stdin.isTTY = true;\nglobalThis.fetch = async () => { throw new Error('Network disabled in fallback E2E'); };\n",
+    );
+    const child = spawn(
+      process.execPath,
+      [
+        '--import',
+        preload,
+        'dist/cli.js',
+        'continue',
+        sessionId,
+        '--action',
+        `switch-seat:codex:${FALLBACK_MODEL}`,
+        '--allow-repo-runners',
+        '--project',
+        projectDir,
+      ],
+      { env: { ...process.env, XDG_STATE_HOME: target.stateHome }, stdio: 'pipe' },
+    );
+    const closed = once(child, 'close');
+    const prompted = Promise.withResolvers<void>();
+    let diagnostics = '';
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      diagnostics += chunk;
+      if (diagnostics.includes('to trust this exact configured runner: ')) prompted.resolve();
+    });
+    let stdout = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    const watchdog = new AbortController();
+    try {
+      await Promise.race([
+        prompted.promise,
+        closed.then(() => {
+          throw new Error(`Run exited before asking for runner trust.\n${stdout}\n${diagnostics}`);
+        }),
+        deadline(30_000, undefined, { signal: watchdog.signal }).then(() => {
+          throw new Error(`Runner trust question did not appear.\n${diagnostics}`);
+        }),
+      ]);
+      expect(child.kill('SIGTERM')).toBe(true);
+      const stopped = await Promise.race([
+        closed,
+        deadline(5_000, 'Runner trust question stayed open after SIGTERM', {
+          signal: watchdog.signal,
+        }),
+      ]);
+      expect(stopped, diagnostics).toEqual([143, null]);
+      expect(diagnostics).toContain(`Run ${sessionId} stopped.`);
+      expect(stdout).toBe('');
+      expect(loadConfig(projectDir).rawYaml).toBe(before);
+      const state = loadState(ref);
+      expect(state?.pendingRecovery).toEqual(pendingRecovery);
+      expect(state?.seatSwitches ?? []).toEqual([]);
+    } finally {
+      watchdog.abort();
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      await closed;
+    }
+  });
+
+  async function interruptSwitchAfterReplacement(sessionId: string, flags: string[]) {
+    const { target, ref, candidate } = interruptedSwitchFixture(sessionId);
+    const { projectDir } = ref;
+    await trustDeclaredRunners({
+      projectDir,
+      config: loadConfig(projectDir).config,
+      pathEnv: process.env.PATH ?? '',
+    });
+    const path = configPath(projectDir);
+    const preload = join(target.tmpDir, 'interrupt-config-sync.mjs');
+    writeFileSync(
+      preload,
+      `import fs from 'node:fs/promises';
+import { once } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
+import { dirname } from 'node:path';
+process.stdin.isTTY = true;
+globalThis.fetch = async () => { throw new Error('Network disabled in fallback E2E'); };
+const config = ${JSON.stringify(path)};
+const { open, rename } = fs;
+let replaced = false;
+fs.rename = async (from, to) => {
+  await rename(from, to);
+  if (to === config) replaced = true;
+};
+fs.open = async (...args) => {
+  const handle = await open(...args);
+  if (replaced && args[0] === dirname(config)) {
+    replaced = false;
+    const sync = handle.sync.bind(handle);
+    handle.sync = async () => {
+      // The CLI always has a process exit handler. Keep the sync pending if it alone sees SIGINT.
+      const switchOwnsSignal = process.listenerCount('SIGINT') > 1;
+      const received = once(process, 'SIGINT');
+      process.stdin.resume();
+      process.kill(process.pid, 'SIGINT');
+      await received;
+      if (!switchOwnsSignal) await new Promise(() => {});
+      process.stdin.pause();
+      await sync();
+    };
+  }
+  return handle;
+};
+syncBuiltinESMExports();
+`,
+    );
+    const publicRef = publicSessionReference(sessionId);
+    const stopped = await spawnCli({
+      args: [
+        '--import',
+        preload,
+        'dist/cli.js',
+        'continue',
+        publicRef,
+        '--action',
+        `switch-seat:codex:${FALLBACK_MODEL}`,
+        '--allow-repo-runners',
+        '--project',
+        projectDir,
+        ...flags,
+      ],
+      stateHome: target.stateHome,
+      reapProjectDir: projectDir,
+      timeoutMs: 30_000,
+    });
+    expect(stopped.exitCode, stopped.stderr).toBe(130);
+    expect(loadConfig(projectDir).config.implementer).toMatchObject(candidate);
+    const state = loadState(ref);
+    expect(state?.pendingRecovery).toBeUndefined();
+    expect(state?.seatSwitches).toEqual([
+      expect.objectContaining({ seat: 'build', auto: false, toSeat: candidate }),
+    ]);
+    return { stopped, publicRef };
+  }
+
+  it('commits the interactive seat switch when SIGINT arrives after replacement', async () => {
+    const { stopped, publicRef } = await interruptSwitchAfterReplacement('interrupted-switch', []);
+    expect(stopped.stderr).toContain(
+      `Run ${publicRef} stopped. Continue with: splitbrief continue ${publicRef}`,
+    );
+    expect(stopped.stdout).toBe('');
+  });
+
+  it('prints only the public reference when SIGINT stops a plain seat switch', async () => {
+    const credential = `pypi-${'x'.repeat(100)}`;
+    const legacyId = `older-${credential}`;
+    const { stopped, publicRef } = await interruptSwitchAfterReplacement(legacyId, ['--plain']);
+    expect(publicRef).toMatch(/^run:[a-f0-9]{64}$/);
+    expect(stopped.stderr).toContain(
+      `Run ${publicRef} stopped. Continue with: splitbrief continue ${publicRef}`,
+    );
+    expect(stopped.stderr).not.toContain(credential);
   });
 
   it('switches BUILD to its fallback when the project remembers no detection', async () => {

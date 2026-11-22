@@ -7,9 +7,11 @@ import { checkSessionLiveness } from '../../core/sessions/lock/file.js';
 import { resolveTargetRun } from '../sessions/resolve.js';
 import { resolveRunConfig } from '../build-overrides.js';
 import { emitRecoveryAndFailIfPending, recordWriterFor } from '../headless/outcome.js';
+import { withJsonInvocation } from '../headless/invocation.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
 import { openOwnedRun, resumeSavedSession } from './continue/resume.js';
 import type { WorkflowOpts } from '../../core/types/config-options.js';
+import type { RunRecord } from '../../core/sessions/run/record.js';
 
 export interface ResumeDeps {
   checkSessionLiveness: typeof checkSessionLiveness;
@@ -36,9 +38,21 @@ export async function resumeCommand(
   if (record === null) {
     throw cliError('no active session to resume.');
   }
+  await withJsonInvocation(
+    opts.json === true,
+    (invocation) => resumeResolvedRun(record, opts, deps, invocation?.signal),
+    record.ref,
+  );
+}
 
+async function resumeResolvedRun(
+  record: RunRecord,
+  opts: { projectDir: string } & WorkflowOpts,
+  deps: ResumeDeps,
+  invocationSignal: AbortSignal | undefined,
+): Promise<void> {
   if (await openOwnedRun(record, opts)) return;
-  const { sessionId } = record.ref;
+  const { projectDir, sessionId } = record.ref;
   const hydrated = record.hydration;
 
   if (hydrated.kind === 'invalid') {
@@ -62,7 +76,13 @@ export async function resumeCommand(
     });
   }
 
-  await deps.resumeSavedSession({ projectDir, sessionId, state: hydrated.state, opts });
+  await deps.resumeSavedSession({
+    projectDir,
+    sessionId,
+    state: hydrated.state,
+    opts,
+    ...(invocationSignal !== undefined && { invocationSignal }),
+  });
 }
 
 export function registerResumeCommand(

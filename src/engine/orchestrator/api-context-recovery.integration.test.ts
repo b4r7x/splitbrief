@@ -38,6 +38,7 @@ import { error } from '../../utils/error.js';
 import type { EngineEvent } from '../events/types.js';
 import type { ApiContextDiagnostic } from '../providers/api/context-diagnostic.js';
 import { runPlanningSession } from './planning/session.js';
+import { switchFromCommand } from '#testing/helpers/factories/seat-switch.js';
 import { applyRecoveryAction } from './recovery/actions/apply.js';
 import { MAX_SUMMARY_LENGTH } from './recovery/builders/issue.js';
 import { buildPlannerCallFailedRecoveryIssue } from './recovery/builders/planner.js';
@@ -815,37 +816,33 @@ describe('a REVIEW seat out of quota', () => {
     const follows = await limited('review-swap-follows', followsPlan);
     const own = await limited('review-swap-own', ownSeat);
 
-    const movedInheritedReview = await applyRecoveryAction({
+    const movedInheritedReview = await switchFromCommand({
       ...follows.ref,
       state: follows.result.state,
-      action: 'switch-seat',
       candidate,
       bus: makeBusRecorder().bus,
       config: followsPlan,
     });
-    const movedReview = await applyRecoveryAction({
+    const movedReview = await switchFromCommand({
       ...own.ref,
       state: own.result.state,
-      action: 'switch-seat',
       candidate,
       bus: makeBusRecorder().bus,
       config: ownSeat,
     });
 
-    expect(movedInheritedReview).toMatchObject({ ok: true, status: 'continued' });
-    expect(movedReview).toMatchObject({ ok: true, status: 'continued' });
-    if (!movedInheritedReview.ok || !movedReview.ok)
+    if (movedInheritedReview.kind !== 'switched' || movedReview.kind !== 'switched')
       throw new Error('expected both swaps to apply');
-    expect(movedInheritedReview.switchedConfig?.planner).toEqual(followsPlan.planner);
-    expect(movedInheritedReview.switchedConfig?.reviewer).toMatchObject({
+    expect(movedInheritedReview.config.planner).toEqual(followsPlan.planner);
+    expect(movedInheritedReview.config.reviewer).toMatchObject({
       tool: 'claude-code',
       model: 'opus',
     });
-    expect(movedReview.switchedConfig?.reviewer).toMatchObject({
+    expect(movedReview.config.reviewer).toMatchObject({
       tool: 'claude-code',
       model: 'opus',
     });
-    expect(movedReview.switchedConfig?.planner).toEqual(ownSeat.planner);
+    expect(movedReview.config.planner).toEqual(ownSeat.planner);
     expect(movedInheritedReview.state.pendingRecovery).toBeUndefined();
   });
 });

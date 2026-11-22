@@ -8,6 +8,7 @@ import { releasePreparedExecutionOwnership } from '../../../engine/runners/prepa
 import { loadRememberedCatalog } from '../../bootstrap/discovery.js';
 import { matches } from '../../../utils/error.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
+import { withJsonInvocation } from '../../headless/invocation.js';
 import { prepareStartExecution } from './prepare.js';
 import type { RequiredFeatureDispatchArgs } from './types.js';
 
@@ -44,31 +45,29 @@ export async function runHeadlessStart(
     hooks: effectiveConfig.config.hooks,
     allowHooks: opts.allowHooks ?? false,
   });
-  const execution = await prepareStartExecution({
-    projectDir,
-    feature: enrichedFeature ?? feature,
-    plannerContext,
-    ...(attachedInputs !== undefined && { attachedInputs }),
-    opts,
-    effectiveConfig,
-    transport: 'headless',
-    emitReadiness: (report) => {
-      if (mode === 'json') {
-        writeHeadlessJsonRecord({
-          type: 'readiness_report',
-          report: serializeReadinessReportJson(report),
-        });
-      }
-    },
-    ...(deps.prepareExecution !== undefined && { prepare: deps.prepareExecution }),
-  });
-  releasePreparedExecutionOwnership(execution);
-  await deps.runHeadless({
-    prepared: execution,
-    ...(mode === 'plain' && { plain: true }),
-    ...(selectedSkills !== undefined && { selectedSkills }),
-    ...(opts.onSeatDown !== undefined && { onSeatDown: opts.onSeatDown }),
-    ...(opts.allowUnverifiedAuth === true && { allowUnverifiedAuth: true }),
-    ...(opts.allowProtectedWrites === true && { allowProtectedWrites: true }),
+  await withJsonInvocation(mode === 'json', async (invocation) => {
+    const execution = await prepareStartExecution({
+      projectDir,
+      feature: enrichedFeature ?? feature,
+      plannerContext,
+      ...(attachedInputs !== undefined && { attachedInputs }),
+      opts,
+      effectiveConfig,
+      transport: 'headless',
+      signal: invocation?.signal,
+      emitReadiness: (report, ref) =>
+        invocation?.open({ ref, report: serializeReadinessReportJson(report) }),
+      ...(deps.prepareExecution !== undefined && { prepare: deps.prepareExecution }),
+    });
+    releasePreparedExecutionOwnership(execution);
+    await deps.runHeadless({
+      prepared: execution,
+      invocationSignal: invocation?.signal,
+      ...(mode === 'plain' && { plain: true }),
+      ...(selectedSkills !== undefined && { selectedSkills }),
+      ...(opts.onSeatDown !== undefined && { onSeatDown: opts.onSeatDown }),
+      ...(opts.allowUnverifiedAuth === true && { allowUnverifiedAuth: true }),
+      ...(opts.allowProtectedWrites === true && { allowProtectedWrites: true }),
+    });
   });
 }

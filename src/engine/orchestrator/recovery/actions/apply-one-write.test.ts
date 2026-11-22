@@ -10,7 +10,6 @@ import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../../../core/paths.js';
 import { ensureSessionDir } from '../../../../core/sessions/spec-files.js';
-import type { RecoveryAction } from '../../../../core/schemas/enums.js';
 import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
 import { taskId } from '../../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
@@ -115,18 +114,19 @@ async function runStoppedAt(
 /** A reopened run replays an action it saved as applying, the way the recovery driver does. */
 async function reopen(
   ref: SessionRef,
-  takesNote: boolean,
+  testCase: NoteCase,
   words: UserMessageInput | undefined,
 ): Promise<void> {
   const state = saved(ref);
   const issue = state.pendingRecovery;
   if (issue?.status !== 'applying' || issue.selectedAction === undefined) return;
+  expect(issue.selectedAction).toBe(testCase.action);
   await applyRecoveryAction({
     ...ref,
     state,
-    action: issue.selectedAction,
+    action: testCase.action,
     bus: makeBusRecorder().bus,
-    ...(takesNote && words !== undefined && { comment: words }),
+    ...(testCase.takesNote && words !== undefined && { comment: words }),
   });
 }
 
@@ -134,7 +134,7 @@ type NoteCase = Readonly<{
   name: string;
   /** The state writes the action made before it became one write. */
   oldWrites: number;
-  action: RecoveryAction;
+  action: Parameters<typeof applyRecoveryAction>[0]['action'];
   comment: UserMessageInput | undefined;
   takesNote: boolean;
   setup: (ref: SessionRef) => WorkflowState;
@@ -362,7 +362,7 @@ describe('a note action saves its halt answer in one write', () => {
         const state = testCase.setup(ref);
         await runStoppedAt(stopAt, 'stop', () => runCase(ref, testCase, state));
 
-        await reopen(ref, testCase.takesNote, words);
+        await reopen(ref, testCase, words);
 
         expectNothingOrAll(testCase, saved(ref));
       },

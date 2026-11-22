@@ -1,3 +1,4 @@
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -70,10 +71,7 @@ describe('splitbrief start --plain', { timeout: 90_000 }, () => {
     writeReadyReadinessFixtures(tmp, { validation: true, approve: 'none' });
 
     const chunks: string[] = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      chunks.push(String(chunk));
-      return true;
-    });
+    mockStdoutWrite((chunk) => chunks.push(chunk));
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
     const task = makeTask({
@@ -153,10 +151,7 @@ describe('splitbrief start --plain', { timeout: 90_000 }, () => {
 
     const stdout: string[] = [];
     const stderr: string[] = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      stdout.push(String(chunk));
-      return true;
-    });
+    mockStdoutWrite((chunk) => stdout.push(chunk));
     vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
       stderr.push(String(chunk));
       return true;
@@ -232,10 +227,7 @@ describe('splitbrief start --plain', { timeout: 90_000 }, () => {
     saveState({ projectDir: tmp, sessionId }, state);
 
     const chunks: string[] = [];
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      chunks.push(String(chunk));
-      return true;
-    });
+    mockStdoutWrite((chunk) => chunks.push(chunk));
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
     // The JSON rendering answers this halt with a `recovery_required` record on
@@ -274,7 +266,7 @@ describe('splitbrief start --plain', { timeout: 90_000 }, () => {
       '---\nname: House style\ndescription: The house idiom\n---\n\nUse tabs.\n',
       'utf-8',
     );
-    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mockStdoutWrite();
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     mocks.runWorkflow.mockImplementationOnce(async () => makeSummary());
 
@@ -302,7 +294,7 @@ describe('splitbrief start --plain', { timeout: 90_000 }, () => {
   it('unknown --skills id exits 2 with Unknown skill:', async () => {
     const tmp = getStartCommandTmp();
     writeReadyReadinessFixtures(tmp, { validation: false });
-    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mockStdoutWrite();
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
     const program = new Command();

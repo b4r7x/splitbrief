@@ -1,12 +1,23 @@
 import { CONFIG_RELATIVE_PATH } from '../../../core/config/load/document.js';
-import { recordSeatOfRecord } from '../../../core/config/load/record-seat.js';
+import { loadConfig } from '../../../core/config/load/io.js';
+import { configError } from '../../../core/config/errors.js';
+import {
+  pickDefaultProfileName,
+  readImplementerProfileConfig,
+  updateDefaultImplementerConfig,
+  updateNamedImplementerConfig,
+} from '../../../core/config/accessors/implementer-profiles.js';
+import { resolveEffectiveConfig } from '../../../core/config/runtime/effective-config.js';
+import { workflowOptsToCLIOverrides } from '../../../core/config/runtime/overrides/from-options.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import { CREW_SEAT_LABELS } from '../../../core/crew/identity.js';
 import { acceptedSentence } from '../../../core/review/accepted.js';
 import type { Config } from '../../../core/schemas/config.js';
+import type { SeatSwapCandidate } from '../../../core/schemas/recovery/schemas.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import type { WorkflowOpts } from '../../../core/types/config-options.js';
 import { deriveRunStatus } from '../../../core/sessions/run/status.js';
-import { seatRunnerValue } from '../../../engine/orchestrator/recovery/seat/switch/plan.js';
+import { switchSeatAndPrepareResume } from '../../../engine/orchestrator/recovery/seat/switch/resume.js';
 import { applyRecoveryAction } from '../../../engine/orchestrator/recovery/actions/apply.js';
 import { createRecoveryBus } from '../../../engine/orchestrator/recovery/bus.js';
 import { endRunError } from '../../../engine/orchestrator/run/close.js';
@@ -14,22 +25,55 @@ import { withAtRestSession } from '../../../engine/orchestrator/run/liveness.js'
 import { readRecoveryActionState } from '../../../engine/orchestrator/recovery/actions/shared.js';
 import { endRunAtRest } from '../../../engine/orchestrator/run/end.js';
 import { finalizeRunAtRest } from '../../../engine/orchestrator/session-lifecycle/finalize.js';
+import type { prepareExecution } from '../../../engine/runners/prepare-execution/prepare.js';
+import type { PreparationOutcome } from '../../../engine/runners/prepare-execution/prepared.js';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
-import { loadRememberedCatalog } from '../../bootstrap/discovery.js';
+import { routerStore } from '../../../stores/navigation/router.js';
+import type { openApprovalPrompt } from '../../../stores/prompts/approval.js';
+import { addTuiEvent } from '../../../features/workflow/tui-sink.js';
 import { resolveRunConfig } from '../../build-overrides.js';
 import { cliError } from '../../errors.js';
 import { emitReadyToApply, recordWriterFor } from '../../headless/outcome.js';
 import type { RecoveryActionOption } from '../../options/continue-action.js';
+import { cliPreparationPolicy } from '../../preparation.js';
 import { assertResumeTerminal, ensureHeadlessHooksTrusted } from './resume.js';
 import { settleReadyRun } from './settle.js';
-import type { ContinueOpts, Resumed, SwitchedSeat } from './types.js';
+import type { ContinueOpts, Resumed } from './types.js';
 
-type RecoveryActionInput = {
+type RunActionInput = {
   sessionId: string;
   state: WorkflowState;
-  action: RecoveryActionOption;
   opts: ContinueOpts;
 };
+
+type RecoveryActionInput = RunActionInput & {
+  action: Exclude<RecoveryActionOption['action'], 'switch-seat'>;
+};
+
+function recoveryActionBus({ sessionId, opts }: RunActionInput, inRunScreen = false) {
+  return createRecoveryBus({
+    projectDir: opts.projectDir,
+    sessionId,
+    sink: (event) => {
+      if (inRunScreen) {
+        const route = routerStore.get();
+        if (
+          route.screen === 'workflow' &&
+          route.run.ref.projectDir === opts.projectDir &&
+          route.run.ref.sessionId === sessionId
+        ) {
+          addTuiEvent(event);
+        }
+        return;
+      }
+      if (event.type === 'warning') process.stderr.write(`${event.message}\n`);
+      if (event.type === 'info') {
+        if (opts.json === true) recordWriterFor(false)({ type: 'event', data: event });
+        else process.stderr.write(`${event.message}\n`);
+      }
+    },
+  });
+}
 
 /**
  * A recovery action answers the pending recovery before the run re-enters: the same
@@ -38,44 +82,20 @@ type RecoveryActionInput = {
  */
 async function applyClaimedRecoveryAction(
   args: RecoveryActionInput,
-): Promise<{ state: WorkflowState; config: Config; seatSwitch?: SwitchedSeat }> {
+): Promise<{ state: WorkflowState; config: Config }> {
   const projectDir = args.opts.projectDir;
-  if (args.action.action === 'switch-seat') await loadRememberedCatalog(projectDir);
   const { config } = resolveRunConfig({ projectDir, opts: args.opts });
   const ref = { projectDir, sessionId: args.sessionId };
   const result = await applyRecoveryAction({
     ...ref,
     state: readRecoveryActionState(ref, args.state),
-    action: args.action.action,
-    bus: createRecoveryBus({
-      projectDir,
-      sessionId: args.sessionId,
-      sink: (event) => {
-        if (event.type === 'warning') process.stderr.write(`${event.message}\n`);
-        if (event.type === 'info') {
-          if (args.opts.json === true) recordWriterFor(false)({ type: 'event', data: event });
-          else process.stderr.write(`${event.message}\n`);
-        }
-      },
-    }),
+    action: args.action,
+    bus: recoveryActionBus(args),
     config,
     modelCache: modelCacheStore,
-    ...(args.action.candidate !== undefined && { candidate: args.action.candidate }),
   });
   if (!result.ok) throw cliError(result.message, 1);
-  const { switchedSeat, switchedConfig, implementerProfile } = result;
-  return {
-    state: result.state,
-    config: switchedConfig ?? config,
-    ...(switchedSeat !== undefined &&
-      switchedConfig !== undefined && {
-        seatSwitch: {
-          ...switchedSeat,
-          profile: implementerProfile,
-          runner: seatRunnerValue(switchedConfig, switchedSeat.seat, implementerProfile),
-        },
-      }),
-  };
+  return { state: result.state, config };
 }
 
 export function applyPendingRecoveryAction(
@@ -89,7 +109,7 @@ export function applyPendingRecoveryAction(
   });
 }
 
-export async function endRunAction(args: Omit<RecoveryActionInput, 'action'>): Promise<Resumed> {
+export async function endRunAction(args: RunActionInput): Promise<Resumed> {
   const { projectDir } = args.opts;
   const bus = createRecoveryBus({
     projectDir,
@@ -109,12 +129,15 @@ export async function endRunAction(args: Omit<RecoveryActionInput, 'action'>): P
   return { state: closure.state };
 }
 
-export async function acceptAsIsAction(args: RecoveryActionInput): Promise<Resumed | undefined> {
+export async function acceptAsIsAction(
+  args: RecoveryActionInput,
+  invocationSignal?: AbortSignal,
+): Promise<Resumed | undefined> {
   // Only the accept of a task review leaves the run open. That run goes on, so it needs the
   // terminal and the hook trust every continue that goes on needs, asked before the accept writes.
   if (args.state.phase === 'implementing') {
     assertResumeTerminal(args.opts);
-    await ensureHeadlessHooksTrusted(args.opts.projectDir, args.opts);
+    await ensureHeadlessHooksTrusted(args.opts.projectDir, args.opts, invocationSignal);
   }
   const ref = { projectDir: args.opts.projectDir, sessionId: args.sessionId };
   return withAtRestSession(ref, async () => {
@@ -138,7 +161,10 @@ export async function acceptAsIsAction(args: RecoveryActionInput): Promise<Resum
   });
 }
 
-export async function restoreBackupAction(args: RecoveryActionInput): Promise<Resumed | undefined> {
+export async function restoreBackupAction(
+  args: RecoveryActionInput,
+  invocationSignal?: AbortSignal,
+): Promise<Resumed | undefined> {
   // The answered restore is finished by Apply at rest, so it reports what it put back the way
   // Apply reports what it wrote, and the run is then ready to apply.
   const answered = await applyPendingRecoveryAction(args);
@@ -149,25 +175,153 @@ export async function restoreBackupAction(args: RecoveryActionInput): Promise<Re
     action: 'apply',
     reviewNone: resolveReviewCadence(answered.config) === 'none',
     json: args.opts.json === true,
+    invocationSignal,
   });
   if (next === undefined) return undefined;
   return { state: next };
 }
 
-/**
- * The switch writes only its own seat into the config of record, through the
- * revision-checked writer, so the next continue lands on it without the flag.
- * The file keeps its comments and every other seat. Reported on stderr, where
- * the seat notices already go.
- */
-export async function recordSwitchedSeat(
-  projectDir: string,
-  switched: SwitchedSeat,
-  expectedRevision: string,
-): Promise<void> {
-  const { seat, profile, runner } = switched;
-  const written = await recordSeatOfRecord(projectDir, { seat, profile }, runner, expectedRevision);
-  if (written === 'saved') {
-    console.warn(`${CREW_SEAT_LABELS[seat]} seat recorded in ${CONFIG_RELATIVE_PATH}`);
-  }
+function switchedBuildOptions(opts: WorkflowOpts, candidate: SeatSwapCandidate): WorkflowOpts {
+  const {
+    implementer,
+    provider,
+    model: _model,
+    implementerModel: _implementerModel,
+    implementerCommand,
+    implementerArgs,
+    implementerOutputFormat,
+    ...compatible
+  } = opts;
+  const tool = implementer ?? provider;
+  const targetsSwitchedTool =
+    tool === undefined ? implementerCommand === undefined : tool === candidate.tool;
+  return {
+    ...compatible,
+    ...(targetsSwitchedTool && implementerArgs !== undefined && { implementerArgs }),
+    ...(targetsSwitchedTool &&
+      implementerOutputFormat !== undefined && { implementerOutputFormat }),
+  };
+}
+
+function buildRepairSettings(config: Config, profile: string | undefined) {
+  const runner = readImplementerProfileConfig(config, profile);
+  return {
+    contextLength: runner?.contextLength,
+    idleWarnMs: runner?.kind === 'api' ? undefined : runner?.idleWarnMs,
+    idleKillMs: runner?.kind === 'api' ? undefined : runner?.idleKillMs,
+    maxToolCalls: runner?.kind === 'api' ? undefined : runner?.maxToolCalls,
+  };
+}
+
+export function prepareSeatSwitch(
+  args: RunActionInput & {
+    candidate: SeatSwapCandidate | undefined;
+    prepare: typeof prepareExecution;
+  },
+) {
+  const { opts, sessionId, state, prepare, candidate } = args;
+  const { projectDir } = opts;
+  const headless = opts.json === true || opts.plain === true;
+  const issue = state.pendingRecovery;
+  const profile = issue?.selectedImplementerProfile;
+  const offer = issue?.switchSeat;
+  const chosen = candidate ?? offer?.candidates[0];
+  const { config: initialConfig } = loadConfig(projectDir);
+  const replacesDefaultBuild = ({ implementerProfiles }: Config) =>
+    offer?.seat === 'build' &&
+    (profile === undefined ||
+      implementerProfiles === undefined ||
+      profile === pickDefaultProfileName(implementerProfiles));
+  const options =
+    replacesDefaultBuild(initialConfig) && chosen !== undefined
+      ? switchedBuildOptions(opts, chosen)
+      : opts;
+  const initialSettings = new Map(Object.entries(buildRepairSettings(initialConfig, profile)));
+
+  return {
+    options,
+    async prepare(
+      signal: AbortSignal,
+      onTieredApproval?: typeof openApprovalPrompt,
+    ): Promise<PreparationOutcome> {
+      signal.throwIfAborted();
+      const { config: saved, loaderDiagnostics, revision } = loadConfig(projectDir);
+      const { config, warnings } = resolveEffectiveConfig({
+        base: saved,
+        overrides: workflowOptsToCLIOverrides(opts),
+        loaderDiagnostics,
+      });
+      const result = await switchSeatAndPrepareResume({
+        projectDir,
+        sessionId,
+        state,
+        config,
+        configWarnings: warnings,
+        candidate,
+        selection: 'command',
+        bus: recoveryActionBus(args, onTieredApproval !== undefined),
+        policy: cliPreparationPolicy({
+          purpose: 'resume',
+          interaction: headless ? 'headless' : 'interactive',
+          opts,
+          signal,
+          onTieredApproval,
+        }),
+        signal,
+        configure: ({ seat, switchedConfig, configRevision }) => {
+          if (seat !== 'build' || headless || revision?.rawSha256 !== configRevision) {
+            return switchedConfig;
+          }
+          // Settings edited during repair apply to the requested BUILD seat.
+          const current = buildRepairSettings(saved, profile);
+          const updates = Object.fromEntries(
+            Object.entries(current).filter(
+              ([key, value]) => value !== undefined && value !== initialSettings.get(key),
+            ),
+          );
+          const update = (runner: Config['implementer']) => ({ ...runner, ...updates });
+          if (profile === undefined || switchedConfig.implementerProfiles === undefined) {
+            return updateDefaultImplementerConfig(switchedConfig, update);
+          }
+          const updated = updateNamedImplementerConfig(switchedConfig, profile, update);
+          if (updated === null) throw configError.profileNotFound(profile);
+          return updated;
+        },
+        prepare: (input) => {
+          if (chosen === undefined || !replacesDefaultBuild(saved)) return prepare(input);
+          const effective = resolveEffectiveConfig({
+            base: input.effectiveConfig,
+            overrides: {
+              implementer: workflowOptsToCLIOverrides(switchedBuildOptions(opts, chosen))
+                .implementer,
+            },
+          });
+          return prepare({
+            ...input,
+            effectiveConfig: effective.config,
+          });
+        },
+      });
+      if (result.kind === 'blocked') return { kind: 'failed', error: cliError(result.message, 1) };
+      if (result.kind === 'unswitched') {
+        if (result.outcome === 'unadmitted') return result.preparation;
+        if (result.outcome === 'aborted') return { kind: 'aborted' };
+        return {
+          kind: 'failed',
+          error: cliError(
+            'The config changed during the seat switch. Open the run again and retry.',
+            1,
+          ),
+        };
+      }
+      if (result.wroteConfig)
+        console.warn(`${CREW_SEAT_LABELS[result.seat]} seat recorded in ${CONFIG_RELATIVE_PATH}`);
+      signal.throwIfAborted();
+      const { execution } = result.preparation;
+      return {
+        kind: 'prepared',
+        execution: { ...execution, runtime: { ...execution.runtime, resumeState: result.state } },
+      };
+    },
+  };
 }

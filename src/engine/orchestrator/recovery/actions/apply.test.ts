@@ -7,6 +7,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import { switchFromCommand } from '#testing/helpers/factories/seat-switch.js';
 import {
   readEvidenceLedger,
   writeEvidenceLedger,
@@ -774,16 +775,15 @@ describe('applyRecoveryAction: the run-level answers', () => {
     const state = plannerHaltState(projectDir, sessionId, issue);
     const { bus } = makeBusRecorder();
 
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       projectDir,
       sessionId,
       state,
-      action: 'switch-seat',
       bus,
       config: makeConfig(),
     });
 
-    expect(result).toMatchObject({ ok: true, status: 'continued' });
+    expect(result).toMatchObject({ kind: 'switched' });
     expect(result.state.pendingRecovery).toBeUndefined();
     expect(result.state.tasks[0]?.status).toBe(state.tasks[0]?.status);
   });
@@ -1031,7 +1031,7 @@ function usageLimitIssue(task: Task): RecoveryIssue {
   };
 }
 
-describe('applyRecoveryAction: switch-seat', () => {
+describe('switchSeatAndPrepareResume: command selection', () => {
   it('records the catalog name for both sides of a fallback switch', async () => {
     const ref = setupSession('catalog-seat-switch');
     const task = makeTask({ status: 'in_progress' });
@@ -1045,12 +1045,11 @@ describe('applyRecoveryAction: switch-seat', () => {
     const config = makeConfig({
       implementer: { kind: 'cli', tool: 'codex', model: 'gpt-6-luna', effort: 'low' },
     });
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       ...ref,
       state,
       config,
       bus: makeBusRecorder().bus,
-      action: 'switch-seat',
       candidate,
       modelCache: makeModelCacheAccessor({
         providerModels: { codex: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }] },
@@ -1082,16 +1081,14 @@ describe('applyRecoveryAction: switch-seat', () => {
     const state = { ...makeImplState([task]), pendingRecovery: issue };
     saveState(ref, state);
     const { bus, events } = makeBusRecorder();
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       ...ref,
       state,
       bus,
-      action: 'switch-seat',
       candidate: { tool: 'claude-code' },
       config: makeConfig({ implementer: runner }),
     });
-    expect(result.ok).toBe(true);
-    if (!result.ok) throw new Error(result.message);
+    expect(result.kind).toBe('switched');
     const headline = 'Prompt too large for OpenCode CLI on T400';
     expect(result.state.seatSwitches?.[0]).toMatchObject({ cause: 'context-overflow', headline });
     expect(events.find((event) => event.type === 'seat_switched')).toMatchObject({ headline });
@@ -1111,18 +1108,16 @@ describe('applyRecoveryAction: switch-seat', () => {
     saveState(ref, state);
     const { bus, events } = makeBusRecorder();
 
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       ...ref,
       state,
       bus,
-      action: 'switch-seat',
       candidate: { tool: 'claude-code' },
       config,
     });
 
     expect(result).toMatchObject({
-      ok: false,
-      status: 'blocked',
+      kind: 'blocked',
       code: 'fallback-read-failed',
       message: expect.stringContaining('config.yaml does not load'),
     });
@@ -1147,17 +1142,15 @@ describe('applyRecoveryAction: switch-seat', () => {
     const state = { ...makeImplState([task]), pendingRecovery: issue };
     saveState(ref, state);
     const { bus } = makeBusRecorder();
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       ...ref,
       state,
       bus,
-      action: 'switch-seat',
       candidate,
       config: makeConfig({ implementer: { kind: 'cli', tool: 'codex', fallback: candidate } }),
     });
-    expect(result.ok).toBe(true);
-    if (!result.ok) throw new Error(result.message);
-    expect(result.switchedConfig?.implementer.fallback).toEqual(candidate);
+    if (result.kind !== 'switched') throw new Error('Expected a seat switch');
+    expect(result.config.implementer.fallback).toEqual(candidate);
     expect(result.state.seatSwitches?.[0]?.auto).toBe(false);
   });
   it.each([undefined, 'high'] as const)(
@@ -1201,12 +1194,12 @@ describe('applyRecoveryAction: switch-seat', () => {
       const planned = planSwitchSeatRecoveryAction(opts);
       expect(planned.ok).toBe(true);
       if (!planned.ok) throw new Error(planned.message);
-      const result = commitSeatSwitch({ ...opts, action: 'switch-seat' }, planned.plan, {
+      const committed = commitSeatSwitch({ ...opts, action: 'switch-seat' }, planned.plan, {
         auto: true,
         configRevision: 'revision',
       });
 
-      expect(result.state.seatSwitches?.[0]).toMatchObject({
+      expect(committed.seatSwitches?.[0]).toMatchObject({
         from: `OpenCode CLI · DeepSeek V4.1 Flash · via deepseek${variant === undefined ? '' : ' · high'}`,
         to: 'OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · high',
         cause: 'runner-usage-limit',
@@ -1214,7 +1207,7 @@ describe('applyRecoveryAction: switch-seat', () => {
         headline: 'Balance spent on deepseek (OpenCode CLI)',
         auto: true,
       });
-      expect(loadState(ref)?.seatSwitches?.[0]).toEqual(result.state.seatSwitches?.[0]);
+      expect(loadState(ref)?.seatSwitches?.[0]).toEqual(committed.seatSwitches?.[0]);
       expect(
         EngineEventSchema.parse(events.find((event) => event.type === 'seat_switched')),
       ).toMatchObject({
@@ -1236,28 +1229,28 @@ describe('applyRecoveryAction: switch-seat', () => {
     const state = { ...base, pendingRecovery: issue };
     const { bus, events } = makeBusRecorder();
 
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       projectDir,
       sessionId,
       state,
-      action: 'switch-seat',
       bus,
       config: makeConfig(),
       candidate: { tool: 'opencode' },
     });
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.status).toBe('retry-current-task');
-    expect(result.action).toBe('switch-seat');
-    expect(result.switchedSeat).toEqual({ seat: 'build', candidate: { tool: 'opencode' } });
-    expect(result.switchedConfig?.implementer).toMatchObject({ kind: 'cli', tool: 'opencode' });
+    if (result.kind !== 'switched') throw new Error('Expected a seat switch');
+    expect(result.seat).toBe('build');
+    expect(result.candidate).toEqual({ tool: 'opencode' });
+    expect(result.config.implementer).toMatchObject({ kind: 'cli', tool: 'opencode' });
     expect(result.state.pendingRecovery).toBeUndefined();
     expect(result.state.currentTaskIndex).toBe(0);
     expect(result.state.seatSwitches?.[0]).toMatchObject({ seat: 'build', auto: false });
     expect(events.map((event) => event.type)).toEqual(
       expect.arrayContaining(['recovery_action_selected', 'seat_switched', 'recovery_resolved']),
     );
+    expect(events.find((event) => event.type === 'recovery_resolved')).toMatchObject({
+      outcome: 'retry-current-task',
+    });
     // A brief halt moves the seat without resetting the brief the halt named.
     expect(events.map((event) => event.type)).not.toContain('task_reset');
   });
@@ -1270,18 +1263,16 @@ describe('applyRecoveryAction: switch-seat', () => {
     saveState({ projectDir, sessionId }, { ...base, pendingRecovery: issue });
     const { bus } = makeBusRecorder();
 
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       projectDir,
       sessionId,
       state: { ...base, pendingRecovery: issue },
-      action: 'switch-seat',
       bus,
       config: makeConfig(),
     });
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.switchedSeat?.candidate).toEqual({ tool: 'claude-code' });
+    if (result.kind !== 'switched') throw new Error('Expected a seat switch');
+    expect(result.candidate).toEqual({ tool: 'claude-code' });
   });
 
   it('blocks a tool the issue never offered', async () => {
@@ -1292,18 +1283,17 @@ describe('applyRecoveryAction: switch-seat', () => {
     saveState({ projectDir, sessionId }, { ...base, pendingRecovery: issue });
     const { bus } = makeBusRecorder();
 
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       projectDir,
       sessionId,
       state: { ...base, pendingRecovery: issue },
-      action: 'switch-seat',
       bus,
       config: makeConfig(),
       candidate: { tool: 'cursor' },
     });
 
     expect(result).toMatchObject({
-      ok: false,
+      kind: 'blocked',
       code: 'candidate-not-offered',
       message: 'Cursor Agent CLI is not one of the tools offered for the build seat.',
     });
@@ -1320,18 +1310,17 @@ describe('applyRecoveryAction: switch-seat', () => {
     saveState({ projectDir, sessionId }, { ...base, pendingRecovery: issue });
     const { bus } = makeBusRecorder();
 
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       projectDir,
       sessionId,
       state: { ...base, pendingRecovery: issue },
-      action: 'switch-seat',
       bus,
       config: makeConfig(),
       candidate: { tool: 'claude-code', model: '' },
     });
 
     expect(result).toMatchObject({
-      ok: false,
+      kind: 'blocked',
       code: 'candidate-not-offered',
       message: 'Claude Code CLI cannot host the plan seat.',
     });
@@ -1345,20 +1334,19 @@ describe('applyRecoveryAction: switch-seat', () => {
     saveState({ projectDir, sessionId }, { ...base, pendingRecovery: withoutOffer });
     const { bus } = makeBusRecorder();
 
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       projectDir,
       sessionId,
       state: { ...base, pendingRecovery: withoutOffer },
-      action: 'switch-seat',
       bus,
       config: makeConfig(),
     });
 
-    expect(result).toMatchObject({ ok: false, code: 'seat-swap-unavailable' });
+    expect(result).toMatchObject({ kind: 'blocked', code: 'seat-swap-unavailable' });
   });
 });
 
-describe('applyRecoveryAction: a review seat switch and the render checks', () => {
+describe('switchSeatAndPrepareResume: render checks', () => {
   const textOnly = { tool: 'opencode', model: 'opencode-go/qwen3.7-max' } as const;
   const modelCache = makeModelCacheAccessor({
     providerModels: { opencode: [{ id: textOnly.model, supportsImages: false }] },
@@ -1386,16 +1374,15 @@ describe('applyRecoveryAction: a review seat switch and the render checks', () =
     const state = { ...makeImplState([task]), pendingRecovery: issue };
     saveState(ref, state);
     const { bus, events } = makeBusRecorder();
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       ...ref,
       state,
       bus,
-      action: 'switch-seat',
       candidate: tool === 'opencode' ? textOnly : { tool },
       modelCache,
       config: makeConfig({ reviewer: { kind: 'cli', tool: 'codex' } }),
     });
-    expect(result.ok).toBe(true);
+    expect(result.kind).toBe('switched');
     return events.filter((event) => event.type === 'info');
   }
 
@@ -1420,17 +1407,16 @@ describe('applyRecoveryAction: a review seat switch and the render checks', () =
     const state = { ...makeImplState([task]), pendingRecovery: issue };
     saveState(ref, state);
     const { bus, events } = makeBusRecorder();
-    const result = await applyRecoveryAction({
+    const result = await switchFromCommand({
       ...ref,
       state,
       bus,
-      action: 'switch-seat',
       candidate: { tool: 'claude-code' },
       modelCache,
       config: makeConfig({ reviewer: { kind: 'cli', ...textOnly } }),
     });
 
-    expect(result.ok).toBe(true);
+    expect(result.kind).toBe('switched');
     expect(events.filter((event) => event.type === 'seat_switched')).toEqual([
       expect.objectContaining({ seat: 'build' }),
     ]);

@@ -53,6 +53,7 @@ type CliPreparationPolicyInput = Readonly<{
   purpose: PreparationPolicy['purpose'];
   interaction: 'interactive' | 'headless';
   opts: WorkflowOpts;
+  signal?: AbortSignal | undefined;
   onTieredApproval?: CustomRunnerAdmissionPolicy['onTieredApproval'];
 }>;
 
@@ -80,7 +81,8 @@ export function cliPreparationPolicy(input: CliPreparationPolicyInput): Preparat
     modelCache: modelCacheStore,
     ...(input.interaction === 'interactive' && {
       onTieredApproval:
-        input.onTieredApproval ?? ((request) => promptCustomRunnerDisclosure({ request })),
+        input.onTieredApproval ??
+        ((request) => promptCustomRunnerDisclosure({ request, signal: input.signal })),
     }),
   };
 }

@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sessionsRoot } from '../paths.js';
+import { redactSecretsWithMetadata } from '../../utils/redact/secrets.js';
+import { sha256Hex } from '../../utils/sha256.js';
 import { slugify } from '../../utils/slugify.js';
 import { sessionError } from './errors.js';
 
@@ -13,12 +15,30 @@ export interface GenerateSessionIdInput {
   now?: Date | undefined;
 }
 
-function findUniqueId(projectDir: string, base: string): string {
-  const root = sessionsRoot(projectDir);
+function needsRedaction(value: string): boolean {
+  return redactSecretsWithMetadata(value).redacted;
+}
+
+export function isPublicSessionReference(value: string): boolean {
+  return /^run:[a-f0-9]{64}$/.test(value);
+}
+
+export function publicSessionReference(sessionId: string): string {
+  const redacted = ['', ' --action', ' --reviewer'].some((suffix) =>
+    needsRedaction(sessionId + suffix),
+  );
+  return redacted ? `run:${sha256Hex(sessionId)}` : sessionId;
+}
+
+function findUniqueId(projectDir: string, base: string, safeBase: string): string {
   const id = findUnusedId({
-    root,
+    root: sessionsRoot(projectDir),
     base,
-    suffixer: (candidateBase, collisionIndex) => `${candidateBase}-${collisionIndex + 1}`,
+    suffixer: (candidateBase, collisionIndex) => {
+      const suffix = `-${collisionIndex + 1}`;
+      const candidate = candidateBase + suffix;
+      return needsRedaction(candidate) ? safeBase + suffix : candidate;
+    },
     maxCollisionAttempts: MAX_COLLISION_ATTEMPTS - 1,
   });
   if (id !== null) return id;
@@ -31,8 +51,14 @@ export function generateSessionId(input: GenerateSessionIdInput): string {
   const month = String(now.getUTCMonth() + 1).padStart(2, '0');
   const day = String(now.getUTCDate()).padStart(2, '0');
   const date = `${year}-${month}-${day}`;
+  const safeBase = `${date}-run`;
   const slug = slugify(input.feature, MAX_SLUG_LENGTH) || 'unknown';
-  return findUniqueId(input.projectDir, `${date}-${slug}`);
+  const base = `${date}-${slug}`;
+  return findUniqueId(
+    input.projectDir,
+    needsRedaction(input.feature) || needsRedaction(base) ? safeBase : base,
+    safeBase,
+  );
 }
 
 export interface FindUnusedIdInput {

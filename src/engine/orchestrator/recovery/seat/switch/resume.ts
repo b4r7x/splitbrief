@@ -1,4 +1,5 @@
 import type { Config } from '../../../../../core/schemas/config.js';
+import type { EffectiveConfigWarning } from '../../../../../core/config/runtime/effective-config.js';
 import type { SeatSwapCandidate } from '../../../../../core/schemas/recovery/schemas.js';
 import { sameSeatCandidate, type CrewSeatId } from '../../../../../core/crew/identity.js';
 import type { WorkflowState } from '../../../../../core/schemas/workflow/state.js';
@@ -16,8 +17,12 @@ import { seatCandidateOfRunner } from './config.js';
 import { withAtRestSession } from '../../../run/liveness.js';
 import { readRecoveryActionState } from '../../actions/shared.js';
 
-/** Why a switch the caller asked for did not commit; the halt stays pending with its intent. */
-export type SwitchSeatResumeOutcome = 'aborted' | 'unadmitted' | 'conflict';
+type UnswitchedOutcome =
+  | { outcome: 'aborted' | 'conflict' }
+  | {
+      outcome: 'unadmitted';
+      preparation: Extract<PreparationOutcome, { kind: 'blocked' | 'failed' }>;
+    };
 
 export type SwitchSeatResumeResult =
   | Readonly<{
@@ -32,17 +37,18 @@ export type SwitchSeatResumeResult =
       seat: CrewSeatId;
       candidate: SeatSwapCandidate;
       config: Config;
+      wroteConfig: boolean;
       preparation: Extract<PreparationOutcome, { kind: 'prepared' }>;
     }>
-  | Readonly<{
-      kind: 'unswitched';
-      state: WorkflowState;
-      seat: CrewSeatId;
-      candidate: SeatSwapCandidate;
-      config: Config;
-      preparation: PreparationOutcome;
-      outcome: SwitchSeatResumeOutcome;
-    }>;
+  | Readonly<
+      {
+        kind: 'unswitched';
+        state: WorkflowState;
+        seat: CrewSeatId;
+        candidate: SeatSwapCandidate;
+        config: Config;
+      } & UnswitchedOutcome
+    >;
 
 export type SwitchSeatResumeInput = Readonly<{
   projectDir: string;
@@ -50,10 +56,13 @@ export type SwitchSeatResumeInput = Readonly<{
   state: WorkflowState;
   bus: EventBus;
   config: Config;
-  candidate: SeatSwapCandidate;
+  candidate?: SeatSwapCandidate | undefined;
+  selection?: 'command' | 'offer' | undefined;
+  configWarnings?: readonly EffectiveConfigWarning[] | undefined;
   policy: Extract<PreparationPolicy, { purpose: 'resume' }>;
   signal: AbortSignal;
   prepare?: typeof prepareExecution | undefined;
+  configure?: ((plan: SeatSwitchPlan) => Config) | undefined;
   /** The one-seat writer; a test drives a conflict or an abort here. */
   writeSeat?: typeof recordSeatOfRecord | undefined;
 }>;
@@ -61,8 +70,7 @@ export type SwitchSeatResumeInput = Readonly<{
 function unswitched(
   input: SwitchSeatResumeInput,
   plan: SeatSwitchPlan,
-  preparation: PreparationOutcome,
-  outcome: SwitchSeatResumeOutcome,
+  outcome: UnswitchedOutcome,
 ): SwitchSeatResumeResult {
   return {
     kind: 'unswitched',
@@ -70,8 +78,7 @@ function unswitched(
     seat: plan.seat,
     candidate: plan.candidate,
     config: plan.switchedConfig,
-    preparation,
-    outcome,
+    ...outcome,
   };
 }
 
@@ -90,7 +97,7 @@ function commit(
     config: input.config,
     modelCache: input.policy.modelCache,
   };
-  return commitSeatSwitch(opts, plan, { auto, configRevision }).state;
+  return commitSeatSwitch(opts, plan, { auto, configRevision });
 }
 
 /**
@@ -121,6 +128,7 @@ export async function switchSeatAndPrepareResume(
     bus: input.bus,
     config: input.config,
     candidate: input.candidate,
+    selection: input.selection,
   });
   if (!planned.ok) {
     return {
@@ -139,7 +147,7 @@ export async function switchSeatAndPrepareResume(
       existingSession: { projectDir: input.projectDir, sessionId: input.sessionId },
       feature: input.state.feature,
       effectiveConfig: config,
-      configWarnings: [],
+      configWarnings: input.configWarnings ?? [],
       policy: input.policy,
       signal: input.signal,
       resumeState: input.state,
@@ -164,32 +172,38 @@ export async function switchSeatAndPrepareResume(
     configOfRecord !== undefined &&
     record !== undefined &&
     (sameSeatCandidate(record, candidate) || !sameSeatCandidate(record, plan.from));
-  const selected = useRecordedSeat
+  const proposed = useRecordedSeat
     ? { ...plan, candidate: record, switchedConfig: configOfRecord }
     : plan;
+  const selected =
+    input.configure === undefined
+      ? proposed
+      : { ...proposed, switchedConfig: input.configure(proposed) };
   const preparation = await runPrepare(selected.switchedConfig);
-  if (preparation.kind !== 'prepared') {
-    return unswitched(
-      input,
-      plan,
-      preparation,
-      preparation.kind === 'aborted' ? 'aborted' : 'unadmitted',
-    );
-  }
-  if (input.signal.aborted) return unswitched(input, plan, preparation, 'aborted');
+  if (preparation.kind === 'aborted') return unswitched(input, plan, { outcome: 'aborted' });
+  if (preparation.kind !== 'prepared')
+    return unswitched(input, plan, { outcome: 'unadmitted', preparation });
+  if (input.signal.aborted) return unswitched(input, plan, { outcome: 'aborted' });
 
   return withAtRestSession(input, async () => {
-    if (input.signal.aborted) return unswitched(input, plan, preparation, 'aborted');
+    if (input.signal.aborted) return unswitched(input, plan, { outcome: 'aborted' });
     const current = { ...input, state: readRecoveryActionState(input, input.state) };
     // Without a config of record, the state and the admitted config carry the switch.
-    if (!useRecordedSeat && currentRevision !== undefined) {
-      const written = await (input.writeSeat ?? recordSeatOfRecord)(
-        input.projectDir,
-        { seat, profile },
-        seatRunnerValue(selected.switchedConfig, seat, profile),
-        currentRevision,
-      );
-      if (written !== 'saved') return unswitched(current, plan, preparation, 'conflict');
+    const wroteConfig = !useRecordedSeat && currentRevision !== undefined;
+    if (wroteConfig) {
+      try {
+        const written = await (input.writeSeat ?? recordSeatOfRecord)(
+          input.projectDir,
+          { seat, profile },
+          seatRunnerValue(selected.switchedConfig, seat, profile),
+          currentRevision,
+          input.signal,
+        );
+        if (written !== 'saved') return unswitched(current, plan, { outcome: 'conflict' });
+      } catch (cause) {
+        if (!input.signal.aborted || cause !== input.signal.reason) throw cause;
+        return unswitched(current, plan, { outcome: 'aborted' });
+      }
     }
     const auto = useRecordedSeat ? sameSeatCandidate(candidate, selected.candidate) : plan.auto;
     const state = commit(current, selected, currentRevision ?? '', auto);
@@ -199,6 +213,7 @@ export async function switchSeatAndPrepareResume(
       seat,
       candidate: selected.candidate,
       config: selected.switchedConfig,
+      wroteConfig,
       preparation,
     };
   });

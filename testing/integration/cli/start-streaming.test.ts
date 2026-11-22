@@ -1,3 +1,4 @@
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +34,7 @@ describe('start command — liveness record', () => {
   it('creates and then releases a liveness record across a real headless start run', async () => {
     const tmp = getStartCommandTmp();
     writeReadyReadinessFixtures(tmp, { validation: false });
-    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mockStdoutWrite();
 
     let midRunPid: number | undefined;
     let midRunExitedAt: number | undefined;

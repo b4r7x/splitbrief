@@ -45,17 +45,32 @@ describe('closed run continuation', () => {
 
       const json = await cli(target, ['continue', sessionId], { json: true, timeoutMs: 60_000 });
       expect(json.exitCode, json.stderr).toBe(1);
-      expect(JSON.parse(json.stdout)).toEqual({ type: 'error', message });
+      expect(
+        json.stdout
+          .trimEnd()
+          .split('\n')
+          .map((line) => JSON.parse(line)),
+      ).toEqual([
+        { type: 'session', sessionId },
+        { type: 'error', message },
+        expect.objectContaining({ type: 'result', sessionId, exitCode: 1, outcome: 'error' }),
+      ]);
 
       const ended = await cli(target, ['continue', sessionId, '--action', 'end-run'], {
         json: true,
         timeoutMs: 60_000,
       });
       expect(ended.exitCode, ended.stderr).toBe(1);
-      expect(JSON.parse(ended.stdout)).toEqual({
-        type: 'error',
-        message: `Run ${sessionId} is closed (${as}); nothing to end.`,
-      });
+      expect(
+        ended.stdout
+          .trimEnd()
+          .split('\n')
+          .map((line) => JSON.parse(line)),
+      ).toEqual([
+        { type: 'session', sessionId },
+        { type: 'error', message: `Run ${sessionId} is closed (${as}); nothing to end.` },
+        expect.objectContaining({ type: 'result', sessionId, exitCode: 1, outcome: 'error' }),
+      ]);
       expect(readFileSync(statePath, 'utf8')).toBe(before);
     },
   );

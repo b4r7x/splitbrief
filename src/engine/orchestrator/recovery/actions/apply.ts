@@ -12,7 +12,6 @@ import { withAtRestSession } from '../../run/liveness.js';
 import { recordBriefCorrection } from '../../state-ops/corrections.js';
 import { applyRetryLaterRecoveryAction } from './retry.js';
 import { applyRetrySameWorkerRecoveryAction } from './retry.js';
-import { applySwitchSeatRecoveryAction } from './switch-seat.js';
 import { applySkipCurrentTaskRecoveryAction } from './skip-task.js';
 import {
   applyReviseRecoveryAction,
@@ -24,7 +23,9 @@ import { blockRecoveryAction, markRecoveryApplying, readRecoveryActionState } fr
 import type { ApplyRecoveryActionOptions, ApplyRecoveryActionResult } from './types.js';
 
 export async function applyRecoveryAction(
-  input: ApplyRecoveryActionOptions,
+  input: ApplyRecoveryActionOptions & {
+    action: Exclude<ApplyRecoveryActionOptions['action'], 'switch-seat'>;
+  },
 ): Promise<ApplyRecoveryActionResult> {
   const { applying } = input.state;
   // An Apply cut off by a crash is halted, though no process lived to record it: the action answers
@@ -112,8 +113,6 @@ export async function applyRecoveryAction(
       }
       return applyRetrySameWorkerRecoveryAction(opts, issue);
     }
-    case 'switch-seat':
-      return applySwitchSeatRecoveryAction(opts);
     case 'retry-later':
       return applyRetryLaterRecoveryAction(opts, issue);
     default:
@@ -160,7 +159,7 @@ async function applyDecideForMeRecoveryAction(
  * as they do without the choice. Undefined, in the same tick, when the halt waits on the user.
  */
 export function applyDecidedRecovery(
-  opts: Omit<ApplyRecoveryActionOptions, 'action' | 'candidate' | 'comment' | 'entryConfig'>,
+  opts: Omit<ApplyRecoveryActionOptions, 'action' | 'comment' | 'entryConfig'>,
   entryConfig: () => Config,
   typed: UserMessageInput | undefined,
 ): Promise<ApplyRecoveryActionResult> | undefined {

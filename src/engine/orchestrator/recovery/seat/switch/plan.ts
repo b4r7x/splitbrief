@@ -4,6 +4,7 @@ import { configError } from '../../../../../core/config/errors.js';
 import type { SeatRunnerValue } from '../../../../../core/config/load/record-seat.js';
 import { type CrewSeatId, sameSeatCandidate } from '../../../../../core/crew/identity.js';
 import { getProviderDisplayName } from '../../../../../core/providers/catalog.js';
+import { allowedActionsForHalt, haltOf } from '../../../../../core/recovery/halt.js';
 import type { Config } from '../../../../../core/schemas/config.js';
 import type { RecoveryAction } from '../../../../../core/schemas/enums.js';
 import type {
@@ -42,7 +43,10 @@ export type SeatSwitchPlanResult =
  * a stop or a refusal in between leaves the halt pending.
  */
 export function planSwitchSeatRecoveryAction(
-  opts: Omit<ApplyRecoveryActionOptions, 'action'>,
+  opts: Omit<ApplyRecoveryActionOptions, 'action'> & {
+    candidate?: SeatSwapCandidate | undefined;
+    selection?: 'command' | 'offer' | undefined;
+  },
 ): SeatSwitchPlanResult {
   const action: RecoveryAction = 'switch-seat';
   const issue = opts.state.pendingRecovery;
@@ -58,8 +62,19 @@ export function planSwitchSeatRecoveryAction(
   }
 
   const offer = issue.switchSeat;
+  const explicit = opts.selection === 'command';
+  const available = issue.availableActions.includes(action);
+  if (explicit && (!available || !allowedActionsForHalt(haltOf(issue.reason)).includes(action))) {
+    return blockRecoveryAction({
+      ...opts,
+      action,
+      issue,
+      code: 'action-not-available',
+      message: `Recovery action "${action}" is not ${available ? 'allowed' : 'available'} for ${issue.reason}.`,
+    });
+  }
   const first = offer?.candidates[0];
-  if (!offer || first === undefined || !issue.availableActions.includes(action)) {
+  if (!offer || first === undefined || !available) {
     return blockRecoveryAction({
       ...opts,
       action,
@@ -70,6 +85,16 @@ export function planSwitchSeatRecoveryAction(
   }
 
   const chosen = opts.candidate ?? first;
+  if (explicit && !offer.candidates.some((candidate) => candidate.tool === chosen.tool)) {
+    return blockRecoveryAction({
+      ...opts,
+      action,
+      issue,
+      code: 'candidate-not-offered',
+      message: `${getProviderDisplayName(chosen.tool)} is not one of the tools offered for the ${offer.seat} seat.`,
+      publishSelected: true,
+    });
+  }
   if (!opts.config) {
     return blockRecoveryAction({
       ...opts,
@@ -99,7 +124,8 @@ export function planSwitchSeatRecoveryAction(
     });
   }
 
-  const auto = offer.auto !== undefined && sameSeatCandidate(offer.auto.candidate, chosen);
+  const auto =
+    !explicit && offer.auto !== undefined && sameSeatCandidate(offer.auto.candidate, chosen);
   const record = readSeatOfRecord({
     projectDir: opts.projectDir,
     config: opts.config,

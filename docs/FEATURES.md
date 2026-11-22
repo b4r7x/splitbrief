@@ -122,7 +122,7 @@ splitbrief start "add profile settings"
 splitbrief start --json "fix parser edge case"
 ```
 
-The `splitbrief doctor` readiness report is read-only. It makes no model call and writes nothing: no config, sessions, worktrees or snapshots. It runs no validation subprocess. Its one network call is the runner availability probe: a model-list request to the `api` endpoint each configured runner already targets, so an unreachable planner or default implementer is a blocker here instead of a `fetch failed` after the planning phase has been paid for. A local workflow start prepares every runner context it may select and persists that attempt's compact `.splitbrief/sessions/<id>/readiness.json` before execution begins. That file keeps each warning and blocker with its details and fix, and each warning appears as a Warning row under the request in the run transcript: its summary, its details and `Fix: <fix>`, one per line, in the words `splitbrief doctor` prints. If fresh preparation is blocked, cached success cannot create a session or start a process. In headless mode the readiness report is emitted as the first structured JSON line.
+The `splitbrief doctor` readiness report is read-only. It makes no model call and writes nothing: no config, sessions, worktrees or snapshots. It runs no validation subprocess. Its one network call is the runner availability probe: a model-list request to the `api` endpoint each configured runner already targets, so an unreachable planner or default implementer is a blocker here instead of a `fetch failed` after the planning phase has been paid for. A local workflow start prepares every runner context it may select and persists that attempt's compact `.splitbrief/sessions/<id>/readiness.json` before execution begins. That file keeps each warning and blocker with its details and fix, and each warning appears as a Warning row under the request in the run transcript: its summary, its details and `Fix: <fix>`, one per line, in the words `splitbrief doctor` prints. If fresh preparation is blocked, cached success cannot create a session or start a process. With `start --json`, the readiness report is the first line and carries the session ID when admission creates a run.
 
 `splitbrief doctor --probe-seat <plan|build|review>` is the one paid form. It sends one short prompt through that seat's CLI adapter, with the seat's own model and effort, in a temporary empty git repository. The call has a 60-second limit and a 64 KiB output limit. The command prints `Seat probe <seat>: <class>`: `passed`, or the failure class and the first error line. It appends one record to `.splitbrief/probes/<tool>-<date>.jsonl` and runs no readiness report. See [CLI-REFERENCE.md §Seat probe](./CLI-REFERENCE.md#seat-probe---probe-seat).
 
@@ -130,7 +130,7 @@ The `splitbrief doctor` readiness report is read-only. It makes no model call an
 
 **When to use.** Run `doctor` while setting up a repo, before CI automation, or when a start run is blocked by config/repo posture. Use the pre-start report to decide whether to continue through warnings such as dirty files, missing context length, or End-of-run checks turned off.
 
-**Events/output.** Human output groups checks into config, runners, context, validation, and repository. JSON output uses `{ type: "readiness_report", report: ... }`. Validation readiness is posture only: it reports whether End-of-run checks are on (`validation.configured`, `validation.end-checks-off`), the command a planner `test` check resolves, and a missing npm script, without running any command. With REVIEW None it reports End-of-run checks off, with no warning, and says that each brief runs its own checks, except a render check, and that no other check runs.
+**Events/output.** Human output groups checks into config, runners, context, validation, and repository. JSON output uses `{ type: "readiness_report", report: ... }` and adds `sessionId` for an admitted start. Validation readiness is posture only: it reports whether End-of-run checks are on (`validation.configured`, `validation.end-checks-off`), the command a planner `test` check resolves, and a missing npm script, without running any command. With REVIEW None it reports End-of-run checks off, with no warning, and says that each brief runs its own checks, except a render check, and that no other check runs.
 
 ### Validation pipeline + checkpoints
 
@@ -758,7 +758,7 @@ splitbrief start --json --allow-hooks "add lint rule for empty catch" > events.n
 - Pass `--allow-protected-writes` to confirm listed protected writes at plan approval. Set `workflow.approve: none` to skip the card and issue no confirmations.
 - All other behavior matches an interactive run.
 
-The first line is `{ type: "readiness_report", report: ... }`. After that, `createStdoutJsonSink` emits one JSON record per line; each engine event arrives as `{ type: "event", data: ... }`.
+After admission, the first line carries the saved `sessionId` with the readiness report. Each workflow event arrives as `{ type: "event", data: ... }`. The final `result` line carries the same ID, the command outcome and its exit code.
 
 ---
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { redactSecrets } from '../../utils/redact/secrets.js';
 import { generateSessionId } from './id.js';
 import { SPLITBRIEF_DIR } from '../paths.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -58,6 +59,19 @@ describe('generateSessionId', () => {
     const id = generateSessionId({ projectDir: dir, feature, now: new Date(isoDate) });
     expect(id).toBe(expectedId);
   });
+
+  it.each(['Fix PyPI package publishing workflow', 'pypi-abcdefghijklmnopqr'])(
+    'allocates two publicly readable IDs for %s',
+    (feature) => {
+      const projectDir = makeTmp();
+      const input = { projectDir, feature, now: new Date('2026-04-14T10:00:00Z') };
+      const first = generateSessionId(input);
+      mkSessionDir(projectDir, first);
+      const second = generateSessionId(input);
+      expect(second).not.toBe(first);
+      for (const id of [first, second]) expect(redactSecrets(id)).toBe(id);
+    },
+  );
 
   it('appends -2 on first collision', () => {
     const dir = makeTmp();

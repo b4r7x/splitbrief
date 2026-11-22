@@ -1,3 +1,4 @@
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -63,10 +64,7 @@ beforeEach(() => {
   stdoutWrites = [];
   // NDJSON is written to the real stdout boundary, outside runCommand's
   // Commander capture; intercept it only to keep this integration fixture quiet.
-  vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    stdoutWrites.push(String(chunk));
-    return true;
-  });
+  mockStdoutWrite((chunk) => stdoutWrites.push(chunk));
 });
 
 afterEach(() => {

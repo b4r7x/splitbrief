@@ -10,7 +10,10 @@ import { haltOf } from './halt.js';
 export const DECIDE_YOURSELF_ANSWER = 'Decide this yourself.';
 
 /** The step a halt takes by itself after Decide for me, and the answer a question takes with it. */
-export type DecidedRecovery = Readonly<{ action: RecoveryAction; answer?: string }>;
+export type DecidedRecovery = Readonly<{
+  action: Exclude<RecoveryAction, 'switch-seat'>;
+  answer?: string;
+}>;
 
 /**
  * The step the run takes in place of asking, once the user chose Decide for me: the planner's

@@ -15,11 +15,13 @@ export interface HookTrustOptions {
   projectDir: string;
   hooks: HooksConfig | undefined;
   allowHooks: boolean;
+  signal?: AbortSignal | undefined;
 }
 
 export interface PromptStreams {
   input: NodeJS.ReadableStream;
   output: NodeJS.WritableStream;
+  signal?: AbortSignal | undefined;
 }
 
 const TRUST_QUESTION = 'Trust these hooks for this project? [y/N] ';
@@ -29,18 +31,31 @@ export async function promptHookTrust(
   question: string,
   streams: PromptStreams = { input: process.stdin, output: process.stderr },
 ): Promise<string> {
-  const rl = createInterface({ input: streams.input, output: streams.output });
-  const eof = Symbol('eof');
-  const closed = new Promise<typeof eof>((resolve) => rl.once('close', () => resolve(eof)));
-  const raw = await Promise.race([rl.question(question), closed]);
-  rl.close();
-  return raw === eof ? '' : raw;
+  const { input, output, signal } = streams;
+  signal?.throwIfAborted();
+  const rl = createInterface({ input, output });
+  if (signal !== undefined) rl.once('SIGINT', () => process.emit('SIGINT', 'SIGINT'));
+  const closed = new Promise<string>((resolve) => rl.once('close', () => resolve('')));
+  const raw = await Promise.race([rl.question(question, { signal }), closed])
+    .catch((cause: unknown) => {
+      signal?.throwIfAborted();
+      throw cause;
+    })
+    .finally(() => rl.close());
+  signal?.throwIfAborted();
+  return raw;
 }
 
 export async function ensureHooksTrusted(
   opts: HookTrustOptions,
-  promptForTrust: (question: string) => Promise<string> = promptHookTrust,
+  promptForTrust: (question: string) => Promise<string> = (question) =>
+    promptHookTrust(question, {
+      input: process.stdin,
+      output: process.stderr,
+      signal: opts.signal,
+    }),
 ): Promise<void> {
+  opts.signal?.throwIfAborted();
   if (!opts.hooks) return;
   const ineligible = hookTrustIneligibility(opts.projectDir, opts.hooks);
   if (ineligible !== null) throw cliError(ineligible, 1);
@@ -65,6 +80,7 @@ export async function ensureHooksTrusted(
   // authorizes.
   const raw = await promptForTrust(`\n${disclosure}\n\n${TRUST_QUESTION}`);
 
+  opts.signal?.throwIfAborted();
   const answer = raw.trim().toLowerCase();
   if (answer !== 'y' && answer !== 'yes') {
     throw cliError(
