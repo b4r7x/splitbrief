@@ -81,7 +81,6 @@ describe('runSingleTask — pre_validation hooks', () => {
     const hooks: HooksConfig = {
       pre_validation: [
         {
-          kind: 'command',
           command: 'node',
           args: ['deny-validation.mjs'],
           timeout_ms: 30_000,
@@ -89,7 +88,7 @@ describe('runSingleTask — pre_validation hooks', () => {
         },
       ],
     };
-    markHooksConfigTrusted(projectDir, hooks);
+    markHooksConfigTrusted(projectDir, hooks, 'loaded');
 
     const wctx = await openRunWorkspace(
       makeWorkflowContext({
@@ -202,7 +201,6 @@ describe('runSingleTask — pre_validation hooks', () => {
     const hooks: HooksConfig = {
       pre_validation: [
         {
-          kind: 'command',
           command: 'node',
           args: ['deny-second-validation.mjs'],
           timeout_ms: 30_000,
@@ -210,7 +208,7 @@ describe('runSingleTask — pre_validation hooks', () => {
         },
       ],
     };
-    markHooksConfigTrusted(projectDir, hooks);
+    markHooksConfigTrusted(projectDir, hooks, 'loaded');
     const consult = vi.fn(() => guidanceConsult());
 
     const wctx = await openRunWorkspace(

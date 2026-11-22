@@ -69,7 +69,6 @@ function denyPrePlanningConfig(): Config {
     hooks: {
       pre_planning: [
         {
-          kind: 'command',
           command: 'node',
           args: ['.splitbrief/hooks/pre-planning.mjs'],
           timeout_ms: 30_000,
@@ -82,7 +81,7 @@ function denyPrePlanningConfig(): Config {
 
 function trustedDenyPrePlanningConfig(projectDir: string): Config {
   const config = denyPrePlanningConfig();
-  markHooksConfigTrusted(projectDir, config.hooks);
+  markHooksConfigTrusted(projectDir, config.hooks, 'loaded');
   return config;
 }
 

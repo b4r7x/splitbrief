@@ -418,14 +418,14 @@ describe('config defaults', () => {
       expect(loadConfig(dir).config).toEqual(config);
     });
 
-    it('preserves a user-supplied sessions.scope', () => {
+    it('loads a user-supplied project scope without a sessions block', () => {
       const dir = join(TMP, 'sessions-scope-project');
       writeConfigYaml(dir, {
         sessions: { scope: 'project' },
       });
 
       const { config } = loadConfig(dir);
-      expect(config.sessions?.scope).toBe('project');
+      expect(config).not.toHaveProperty('sessions');
     });
 
     it('rejects the removed sessions.scope global value', () => {

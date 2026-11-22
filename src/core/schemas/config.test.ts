@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultConfig } from '../config/load/defaults.js';
+import { mergeWithDefaults, createDefaultConfig } from '../config/load/defaults.js';
 import {
   API_PROVIDER_CATALOG,
   IMPLEMENTER_API_PROVIDER_IDS,
@@ -9,6 +9,7 @@ import {
 import { FORBIDDEN_API_PROVIDER_IDS } from '../providers/api-verdicts.js';
 import { STACKS } from '../validation/stacks/registry.js';
 import { STACK_IDS } from '../validation/stacks/types.js';
+import { validateConfig } from '../config/load/validation/config.js';
 import { ConfigSchema } from './config.js';
 import { ImplementerApiProviderIdSchema, PlannerApiProviderIdSchema } from './enums.js';
 
@@ -76,6 +77,23 @@ describe.each(['shell', 'agent'] as const)(
 );
 
 describe('ConfigSchema user config contracts', () => {
+  it('project session scope loads without an effective sessions setting', () => {
+    const { data, errors } = validateConfig(mergeWithDefaults({ sessions: { scope: 'project' } }));
+
+    expect(errors).toEqual([]);
+    expect(data).toEqual(validConfig);
+  });
+
+  it('a global session scope is refused', () => {
+    const { data, errors } = validateConfig(mergeWithDefaults({ sessions: { scope: 'global' } }));
+
+    expect(data).toBeUndefined();
+    expect(errors).toContainEqual({
+      path: 'sessions.scope',
+      message: expect.stringContaining('expected "project"'),
+    });
+  });
+
   it('parses `reviewer: none`', () => {
     expect(ConfigSchema.parse({ ...validConfig, reviewer: 'none' }).reviewer).toBe('none');
   });

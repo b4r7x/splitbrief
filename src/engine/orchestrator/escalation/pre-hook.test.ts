@@ -29,7 +29,6 @@ function hookAnswering(decision: 'allow' | 'deny'): HooksConfig {
   return {
     pre_escalation: [
       {
-        kind: 'command',
         command: 'node',
         args: [
           '-e',
@@ -45,7 +44,7 @@ function hookAnswering(decision: 'allow' | 'deny'): HooksConfig {
 async function escalate(hooks: HooksConfig | undefined) {
   const { projectDir, sessionId } = setupProject();
   projectDirs.push(projectDir);
-  if (hooks !== undefined) markHooksConfigTrusted(projectDir, hooks);
+  if (hooks !== undefined) markHooksConfigTrusted(projectDir, hooks, 'loaded');
   const bus = createEventBus();
   const events: EngineEvent[] = [];
   bus.subscribe((event) => events.push(event));

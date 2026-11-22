@@ -59,7 +59,6 @@ describe('brief gate', () => {
         if (stage === 'pre_validation') {
           hooks[stage] = [
             {
-              kind: 'command',
               command: 'node',
               args: ['validation-hook.mjs'],
               timeout_ms: 30_000,
@@ -67,7 +66,7 @@ describe('brief gate', () => {
             },
           ];
         }
-        markHooksConfigTrusted(ref.projectDir, hooks);
+        markHooksConfigTrusted(ref.projectDir, hooks, 'loaded');
         const task = makeTask({
           suggestedFiles: ['source.txt'],
           checks: [{ id: 'check', kind: 'cmd', value: 'node --version' }],
@@ -151,7 +150,6 @@ describe('brief gate', () => {
     const hooks: HooksConfig = {
       post_validation: [
         {
-          kind: 'command',
           command: 'node',
           args: ['--version'],
           timeout_ms: 300_000,
@@ -159,7 +157,7 @@ describe('brief gate', () => {
         },
       ],
     };
-    markHooksConfigTrusted(ref.projectDir, hooks);
+    markHooksConfigTrusted(ref.projectDir, hooks, 'loaded');
     const spawnHook = vi.spyOn(hookProcess, 'spawnWithTimeout').mockImplementation(async () => {
       writeFileSync(join(ref.projectDir, 'hook-output.txt'), 'user hook output\n');
       await hookFinished.promise;

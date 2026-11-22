@@ -22,7 +22,6 @@ const itUnix = process.platform === 'win32' ? it.skip : it;
 const hooks: HooksConfig = {
   pre_task: [
     {
-      kind: 'command',
       command: 'prettier',
       args: ['--check'],
       timeout_ms: 5000,
@@ -34,7 +33,6 @@ const hooks: HooksConfig = {
 const namedHooks: HooksConfig = {
   pre_task: [
     {
-      kind: 'command',
       name: 'format check',
       command: '/usr/bin/touch',
       args: ['PWNED'],
@@ -85,22 +83,22 @@ describe('ensureHooksTrusted', () => {
   });
 
   it('allows already trusted hooks config without prompting again', async () => {
-    markHooksConfigTrusted(tmp, hooks);
+    markHooksConfigTrusted(tmp, hooks, 'loaded');
     const prompt = answeringPrompt('y');
     await expect(
       ensureHooksTrusted({ projectDir: tmp, hooks, allowHooks: false }, prompt.fn),
     ).resolves.toBeUndefined();
-    expect(isHooksConfigTrusted(tmp, hooks)).toBe(true);
+    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(true);
     expect(prompt.questions).toEqual([]);
   });
 
   it('marks trusted and proceeds when --allow-hooks flag is set', async () => {
-    expect(isHooksConfigTrusted(tmp, hooks)).toBe(false);
+    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(false);
     const prompt = answeringPrompt('y');
     await expect(
       ensureHooksTrusted({ projectDir: tmp, hooks, allowHooks: true }, prompt.fn),
     ).resolves.toBeUndefined();
-    expect(isHooksConfigTrusted(tmp, hooks)).toBe(true);
+    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(true);
     expect(prompt.questions).toEqual([]);
   });
 
@@ -117,7 +115,7 @@ describe('ensureHooksTrusted', () => {
 
     expect(isCliError(caught)).toBe(true);
     expect((caught as Error).message).toMatch(/--allow-hooks/);
-    expect(isHooksConfigTrusted(tmp, hooks)).toBe(false);
+    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(false);
     expect(prompt.questions).toEqual([]);
   });
 
@@ -134,7 +132,7 @@ describe('ensureHooksTrusted', () => {
 
     expect(isCliError(caught)).toBe(true);
     expect((caught as Error).message).toMatch(/untrusted hooks/);
-    expect(isHooksConfigTrusted(tmp, hooks)).toBe(false);
+    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(false);
     expect(prompt.questions).toHaveLength(1);
   });
 
@@ -147,7 +145,7 @@ describe('ensureHooksTrusted', () => {
       await expect(
         ensureHooksTrusted({ projectDir: tmp, hooks, allowHooks: false }, prompt.fn),
       ).resolves.toBeUndefined();
-      expect(isHooksConfigTrusted(tmp, hooks)).toBe(true);
+      expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(true);
       expect(prompt.questions).toHaveLength(1);
     },
   );
@@ -165,7 +163,7 @@ describe('ensureHooksTrusted', () => {
 
     expect(isCliError(caught)).toBe(true);
     expect((caught as Error).message).toMatch(/untrusted hooks/);
-    expect(isHooksConfigTrusted(tmp, hooks)).toBe(false);
+    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(false);
   });
 
   itUnix('refuses --allow-hooks for a symlinked hook script and writes no receipt', async () => {
@@ -174,7 +172,6 @@ describe('ensureHooksTrusted', () => {
     const symlinked: HooksConfig = {
       pre_task: [
         {
-          kind: 'command',
           command: 'node',
           args: ['check.mjs'],
           timeout_ms: 5000,
@@ -193,7 +190,7 @@ describe('ensureHooksTrusted', () => {
 
     expect(isCliError(caught)).toBe(true);
     expect((caught as Error).message).toMatch(/not trust-eligible/);
-    expect(isHooksConfigTrusted(tmp, symlinked)).toBe(false);
+    expect(isHooksConfigTrusted(tmp, symlinked, 'loaded')).toBe(false);
     expect(prompt.questions).toEqual([]);
   });
 });
@@ -224,7 +221,6 @@ describe('the hook trust prompt authorizes a command, not a label', () => {
     const spoofed: HooksConfig = {
       pre_task: [
         {
-          kind: 'command',
           command: 'safe\u202e/hcnual',
           args: ['--x\u0007'],
           timeout_ms: 5000,

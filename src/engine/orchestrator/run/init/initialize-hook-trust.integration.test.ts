@@ -39,7 +39,6 @@ function makeCopyingIsolation(projectDir: string, sessionId: string): RunIsolati
 const HOOK: HooksConfig = {
   post_task: [
     {
-      kind: 'command',
       command: 'echo',
       args: ['ok'],
       timeout_ms: 5000,
@@ -220,7 +219,7 @@ describe('engine-level hook trust gate', () => {
 
   it('allows pre-trusted hooks without allowHooks', async () => {
     const projectDir = setupProjectDir('hook-trust-pretrusted');
-    markHooksConfigTrusted(projectDir, HOOK);
+    markHooksConfigTrusted(projectDir, HOOK, 'loaded');
     const args = makeInitArgs(projectDir, HOOK);
 
     const init = await initializeFromCaller(args);

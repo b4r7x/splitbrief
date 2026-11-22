@@ -1,6 +1,6 @@
 import { outputFormatConflict } from '../../errors.js';
 import { CLI_TOOL_CATALOG } from '../../../runners/cli-tool/catalog.js';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { ConfigSchema } from '../../../schemas/config.js';
 import { REMOVED_RUNNER_KINDS } from '../../../schemas/runner/fields.js';
 import { RETIRED_APPROVE_LEVELS } from '../../../schemas/enums.js';
@@ -248,8 +248,16 @@ export function retiredValueNotices(config: Record<string, unknown>): string[] {
   }).map(({ notice }) => notice);
 }
 
+const LoadedConfigSchema = ConfigSchema.extend({
+  sessions: z
+    .object({
+      scope: z.enum(['project']).optional(),
+    })
+    .optional(),
+}).transform(({ sessions: _sessions, ...config }) => config);
+
 export function validateConfig(config: Record<string, unknown>): ConfigValidation {
-  const result = ConfigSchema.safeParse(config, { reportInput: true });
+  const result = LoadedConfigSchema.safeParse(config, { reportInput: true });
 
   const removed = [...removedEntityErrors(config), ...removedTopLevelKeyErrors(config)];
   const named = new Set(removed.map(({ path }) => path));

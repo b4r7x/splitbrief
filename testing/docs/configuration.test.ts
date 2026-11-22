@@ -38,6 +38,15 @@ function doc(path: string): string {
 const configurationDoc = doc('docs/CONFIGURATION.md');
 const apiKeysDoc = doc('docs/API-KEYS.md');
 
+it('lists the effective hook fields in the glossary', () => {
+  const entry = doc('docs/CONCEPTS.md')
+    .split('\n')
+    .find((line) => line.startsWith('- **HookEntry**'));
+
+  expect(entry).toContain('`name`, `command`, `args`, `timeout_ms` and `on_failure`');
+  expect(entry).not.toMatch(/`kind:\s*'command'`/);
+});
+
 // The docs are read by people who then run the product, so every example the
 // docs present as a whole config is checked with the loader the product runs,
 // not with the schema alone: only the loader applies default merging, key

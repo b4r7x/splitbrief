@@ -36,7 +36,7 @@ function ctx() {
 }
 
 function trust(hooks: HooksConfig): HooksConfig {
-  markHooksConfigTrusted(projectDir, hooks);
+  markHooksConfigTrusted(projectDir, hooks, 'loaded');
   return hooks;
 }
 
@@ -180,7 +180,7 @@ describe('runPreHooks refuses an ineligible hook target', () => {
     const hooks: HooksConfig = {
       pre_task: [makeCommandHookEntry({ command: 'node', args: ['check.mjs'] })],
     };
-    markHooksConfigTrusted(projectDir, hooks);
+    markHooksConfigTrusted(projectDir, hooks, 'loaded');
 
     const result = await runPreHooks(hooks, 'pre_task', preTaskEvent, ctx());
 

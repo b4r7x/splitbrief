@@ -396,7 +396,6 @@ describe('runTaskLoop with a consult', { timeout: 90_000 }, () => {
           ? {
               pre_validation: [
                 {
-                  kind: 'command',
                   command: 'node',
                   args: ['deny-validation.mjs'],
                   timeout_ms: 30_000,
@@ -409,7 +408,7 @@ describe('runTaskLoop with a consult', { timeout: 90_000 }, () => {
         join(ref.projectDir, 'deny-validation.mjs'),
         "import { writeFileSync } from 'node:fs';\nwriteFileSync('hook-output.txt', 'hook output');\nconsole.log(JSON.stringify({ decision: 'deny', message: 'validation denied' }));\n",
       );
-      markHooksConfigTrusted(ref.projectDir, hooks);
+      markHooksConfigTrusted(ref.projectDir, hooks, 'loaded');
       const writeLater = async (opts: ImplementerOptions) => {
         writeFileSync(join(opts.projectDir, 'src/later.ts'), 'continued attempt\n');
         return { success: true, output: 'implemented' };

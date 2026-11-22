@@ -44,7 +44,7 @@ describe('resolveEffectiveConfig', () => {
     expect(() =>
       resolveEffectiveConfig({
         base,
-        overrides: { contextLength: -1 },
+        overrides: { implementer: { contextLength: -1 } },
       }),
     ).toThrow(/contextLength/);
   });

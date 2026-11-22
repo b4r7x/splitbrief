@@ -37,19 +37,8 @@ export function applyCLIOverrides(config: Config, overrides: CLIOverrides): Appl
   if (overrides.planner) {
     take(applyRunnerOverrides('planner', overrides.planner, next));
   }
-  if (overrides.implementer || overrides.contextLength !== undefined) {
-    take(
-      applyImplementerOverrides(
-        {
-          ...overrides.implementer,
-          ...(overrides.implementer?.contextLength !== undefined ||
-          overrides.contextLength !== undefined
-            ? { contextLength: overrides.implementer?.contextLength ?? overrides.contextLength }
-            : {}),
-        },
-        next,
-      ),
-    );
+  if (overrides.implementer) {
+    take(applyImplementerOverrides(overrides.implementer, next));
   }
   if (overrides.reviewer) {
     take(applyRunnerOverrides('reviewer', overrides.reviewer, next));

@@ -37,7 +37,6 @@ implementerProfiles:
   profiles: { codex-small: { kind: cli, ... }, small-cloud: { kind: api, ... } }
 validation:     { end_checks, test_command, render, ... }
 workflow:       { approve, git, isolation, ... }
-sessions:       { scope: project }
 # escalation:   retired; loads with one notice and is ignored (§16)
 hooks:          { pre_task, post_task, ... }
 palette:        { customActions: [...] }
@@ -868,11 +867,11 @@ hooks: {
 }
 
 type HookEntry =
-  { kind?: 'command'; name?: string; command: string; args?: string[];
+  { name?: string; command: string; args?: string[];
     timeout_ms?: number; on_failure?: 'block' | 'warn' | 'ignore' };
 ```
 
-`HookEntry` is preprocessed: a bare object without `kind` is treated as `kind: 'command'`. `command` rejects bare `sh` / `bash` / `/bin/sh` / `/bin/bash` — use a script file.
+Use a script file for shell hooks. SPLITBRIEF rejects shell launchers such as `sh` and `bash` as the hook command.
 
 YAML:
 
@@ -972,18 +971,9 @@ palette:
 
 ---
 
-## 11. `sessions`
+## 11. Session storage
 
-A top-level field (a sibling of `workflow`, not nested under it).
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `sessions.scope` | enum | `project` | `project` is the only accepted value. Workflow commands write session state under `<projectDir>/.splitbrief`. |
-
-```yaml
-sessions:
-  scope: project
-```
+SPLITBRIEF stores sessions in the project's `.splitbrief/` directory.
 
 ---
 
@@ -1192,8 +1182,7 @@ Runner identities that a `version: 3` config once accepted are rejected by name,
 
 ### Removed config keys
 
-The keys in the table below, and two removed **values** of keys that still exist (a hook entry's
-`kind: module`, `sessions.scope: global`), are gone from a `version: 3` config. There is no version
+The keys and values in the table below are invalid in a `version: 3` config. There is no version
 bump and no migration pass — every one of them fails the load. One load names them all: `validateConfig`
 collects every error and the thrown message carries one
 `  <path>: <message>` line per offending path, so a config carrying several is told about all of them
@@ -1206,11 +1195,11 @@ key.
 | You had | On load | Replacement |
 |---|---|---|
 | `workflow.persistTranscript` | rejected — `workflow.persistTranscript: Unknown config key …` | None. The transcript and `session.jsonl` are always written; persistence is no longer a policy. |
-| `hooks.builtin` | rejected — `hooks.builtin: Unknown config key …` | None. The built-in hook bundle is gone; write the check as an ordinary `kind: command` hook (§8). |
+| `hooks.builtin` | rejected — `hooks.builtin: Unknown config key …` | None. The built-in hook bundle is gone; write the check as a hook (§8). |
 | `hooks.pre_compact` | rejected — `hooks.pre_compact: Unknown config key …` | None. Transcript compaction is automatic and fires no hook; `HOOK_EVENTS` is the eleven events in §8. |
-| hook entry `kind: module` | rejected — `Invalid input: expected "command"` | `kind: command` — an executable and argv, the only hook kind. |
+| hook entry `kind: module` | rejected — `Invalid input: expected "command"` | Use a hook with an executable and arguments (§8). |
 | `approval.headless` | rejected — `approval.headless: Unknown config key …` | None, and this is a **behaviour change**: a run with no reply channel (`--json`, `--plain`) already fails closed on its own, and a run that has one is now always prompted. See §9. |
-| `sessions.scope: global` | rejected — `Invalid input: expected "project"` | `scope: project` — sessions live under the project's `.splitbrief/`. |
+| `sessions.scope: global` | rejected — `Invalid input: expected "project"` | Remove the `sessions` block. SPLITBRIEF stores sessions in the project's `.splitbrief/` directory. |
 | `trust` (the whole block, `trust.customRenderers`) | rejected — `trust: Unknown config key …` | None. Custom renderers are gone; nothing reads the flag. |
 | `otel` (the whole block) | rejected — `otel: Unknown config key …` | None. The OpenTelemetry sink, its packages and `--otel-exporter` are gone; use the JSON event stream (`--json`) or a `post_task` hook. |
 | `snapshots` (the whole block, including `snapshots.auto.*`) | rejected — `snapshots: Unknown config key …` | None. Snapshots are still taken as the baseline for change detection and for `/run reject`; the trigger points are fixed, not configurable, and there is no `splitbrief snapshot` command. Checkout rejection compares the baseline, the recorded run snapshot and the current files. It restores only recorded run changes that still match the run snapshot and leaves later user edits intact (see [`SLASH-COMMANDS-REFERENCE.md`](./SLASH-COMMANDS-REFERENCE.md)). |
@@ -1306,10 +1295,6 @@ palette:
     - id: accept-run
       label: "Accept current run"
       command: /run accept
-
-# ---------- Sessions ----------
-sessions:
-  scope: project
 ```
 
 What this run needs locally (never commit credential values):

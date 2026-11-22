@@ -21,7 +21,6 @@ function makeConfigWithOptionalSections(): Config {
     hooks: {
       pre_task: [
         {
-          kind: 'command',
           command: './scripts/pre-task.sh',
           args: [],
           timeout_ms: 30_000,

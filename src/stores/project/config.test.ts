@@ -999,8 +999,9 @@ describe('configStore.reloadShownConfig', () => {
     );
   });
 
-  it('names a thrown value that is not an Error on one line', () => {
+  it('keeps the loaded config and reports a non-Error failure on one line', () => {
+    const before = loadedConfig();
     expect(reloadAfterEdit('disk gone\n  twice')).toBe(`${KEEPS}disk gone; twice`);
-    expect(loadedConfig().sessions?.scope).toBe('project');
+    expect(loadedConfig()).toStrictEqual(before);
   });
 });

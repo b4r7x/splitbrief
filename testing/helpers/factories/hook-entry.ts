@@ -2,7 +2,6 @@ import type { HookCommandEntry } from '../../../src/core/schemas/hooks.js';
 
 export function makeCommandHookEntry(overrides?: Partial<HookCommandEntry>): HookCommandEntry {
   return {
-    kind: 'command',
     command: 'true',
     args: [],
     timeout_ms: 5000,

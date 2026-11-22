@@ -123,7 +123,7 @@ export async function runE2eWorkflow(
   const bus = createEventBus();
   const baseConfig = replaySafeConfig(loadAndOverrideConfig(ctx.projectDir));
   const hooks = baseConfig.hooks;
-  if (hooks !== undefined) markHooksConfigTrusted(ctx.projectDir, hooks);
+  if (hooks !== undefined) markHooksConfigTrusted(ctx.projectDir, hooks, 'loaded');
   const config = hooks === undefined ? baseConfig : ConfigSchema.parse({ ...baseConfig, hooks });
   const preparation = await prepareExecution({
     projectDir: ctx.projectDir,

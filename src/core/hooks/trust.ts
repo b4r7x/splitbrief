@@ -6,7 +6,11 @@ import {
   resolveTrustStorePath,
   trustedProjectIdentity,
 } from '../trust/receipt-store.js';
-import { findIneligibleHookTarget, hashHooksConfig } from './trust-digest.js';
+import {
+  findIneligibleHookTarget,
+  hashHooksConfig,
+  type HooksConfigSource,
+} from './trust-digest.js';
 
 const HOOK_TRUST_FILE = 'hooks.json';
 const HOOK_TRUST_VERSION = 1;
@@ -52,7 +56,11 @@ export function hookTrustIneligibility(projectDir: string, hooks: unknown): stri
  * the owner's trust store — never in the project. A repository that ships its
  * own receipt therefore grants itself nothing.
  */
-export function isHooksConfigTrusted(projectDir: string, hooks: unknown): boolean {
+export function isHooksConfigTrusted(
+  projectDir: string,
+  hooks: unknown,
+  source: HooksConfigSource = 'raw',
+): boolean {
   if (hookTrustIneligibility(projectDir, hooks) !== null) return false;
   const identity = trustedProjectIdentity(projectDir);
   if (identity === null) return false;
@@ -60,7 +68,7 @@ export function isHooksConfigTrusted(projectDir: string, hooks: unknown): boolea
   if (read.kind !== 'value') return false;
   const receipt = read.value.receipts.find((candidate) => candidate.projectIdentity === identity);
   if (receipt === undefined) return false;
-  return receipt.configDigest === hashHooksConfig(projectDir, hooks);
+  return receipt.configDigest === hashHooksConfig(projectDir, hooks, source);
 }
 
 /**
@@ -69,7 +77,11 @@ export function isHooksConfigTrusted(projectDir: string, hooks: unknown): boolea
  * leaves no receipt, so the next run asks again. Overwriting a store that
  * failed verification would discard whatever made it fail.
  */
-export function markHooksConfigTrusted(projectDir: string, hooks: unknown): void {
+export function markHooksConfigTrusted(
+  projectDir: string,
+  hooks: unknown,
+  source: HooksConfigSource = 'raw',
+): void {
   if (hookTrustIneligibility(projectDir, hooks) !== null) return;
   const identity = trustedProjectIdentity(projectDir);
   if (identity === null) return;
@@ -80,7 +92,7 @@ export function markHooksConfigTrusted(projectDir: string, hooks: unknown): void
   const receipt = HookTrustReceiptSchema.parse({
     version: HOOK_TRUST_VERSION,
     projectIdentity: identity,
-    configDigest: hashHooksConfig(projectDir, hooks),
+    configDigest: hashHooksConfig(projectDir, hooks, source),
     trustedAt: Date.now(),
   });
   const receipts = [

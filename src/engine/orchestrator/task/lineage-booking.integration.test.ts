@@ -141,7 +141,7 @@ async function runLineage(opts: {
 }) {
   const ref = setupProject();
   const hooks = opts.hooks?.(ref.projectDir);
-  if (hooks !== undefined) markHooksConfigTrusted(ref.projectDir, hooks);
+  if (hooks !== undefined) markHooksConfigTrusted(ref.projectDir, hooks, 'loaded');
   const failing = { value: true };
   scriptedCheck(failing);
   let consults = 0;
@@ -657,7 +657,6 @@ describe('the booking of a lineage after a rewrite or a split', { timeout: 90_00
           return {
             pre_validation: [
               {
-                kind: 'command',
                 command: 'node',
                 args: ['.deny-third-validation.mjs'],
                 timeout_ms: 30_000,
@@ -1207,7 +1206,6 @@ describe('the booking of a lineage after a rewrite or a split', { timeout: 90_00
           return {
             pre_validation: [
               {
-                kind: 'command',
                 command: 'node',
                 args: [hook],
                 timeout_ms: 30_000,

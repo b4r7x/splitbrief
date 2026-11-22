@@ -16,7 +16,6 @@ export const CLIOverridesSchema = z.object({
   planner: RunnerOverrideSchema.optional(),
   implementer: RunnerOverrideSchema.optional(),
   reviewer: RunnerOverrideSchema.optional(),
-  contextLength: z.number().optional(),
   plannerEffort: z.string().optional(),
   reviewerEffort: z.string().optional(),
   /** The `@<effort>` of a `--reviewer <tool>[:<model>][@<effort>]` seat spec. */

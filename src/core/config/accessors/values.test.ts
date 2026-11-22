@@ -6,7 +6,6 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 const mockConfig = makeConfig({
   planner: { kind: 'cli', tool: 'claude-code', model: 'claude-sonnet-4-6' },
   implementer: { temperature: 0.3 },
-  sessions: { scope: 'project' },
 });
 
 describe('getConfigValue', () => {
@@ -18,7 +17,6 @@ describe('getConfigValue', () => {
 
   it('reads top-level values', () => {
     expect(getConfigValue(mockConfig, 'version')).toBe(3);
-    expect(getConfigValue(mockConfig, 'sessions.scope')).toBe('project');
   });
 
   it('returns undefined for missing paths', () => {

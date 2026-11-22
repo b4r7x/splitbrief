@@ -59,7 +59,6 @@ type ConfigInput = {
   reviewer?: unknown;
   validation: Config['validation'];
   workflow: Config['workflow'];
-  sessions?: Config['sessions'];
   escalation?: Config['escalation'];
   hooks?: Config['hooks'];
   approval?: Config['approval'];
@@ -120,7 +119,6 @@ export function makeConfig(overrides?: ConfigOverrides): Config {
   };
   if (overrides?.reviewer !== undefined)
     base.reviewer = overrides.reviewer === 'none' ? 'none' : makePlannerConfig(overrides.reviewer);
-  if (overrides?.sessions !== undefined) base.sessions = overrides.sessions;
   if (overrides?.escalation !== undefined) base.escalation = overrides.escalation;
   if (overrides?.hooks !== undefined) base.hooks = overrides.hooks;
   if (overrides?.approval !== undefined) base.approval = overrides.approval;

@@ -39,7 +39,7 @@ function ctx() {
 }
 
 function trust(hooks: HooksConfig): HooksConfig {
-  markHooksConfigTrusted(projectDir, hooks);
+  markHooksConfigTrusted(projectDir, hooks, 'loaded');
   return hooks;
 }
 

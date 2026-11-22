@@ -4,6 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeConfigYaml } from '#testing/helpers/config-io.js';
+import { useTrustHome } from '#testing/helpers/trust-home.js';
+import { writeSecureFile } from '../../lib/fs/secure.js';
+import { loadConfig } from '../config/load/io.js';
+import { resolveTrustStorePath, trustedProjectIdentity } from '../trust/receipt-store.js';
+import { isHooksConfigTrusted, markHooksConfigTrusted } from './trust.js';
 import { findIneligibleHookTarget, hashHooksConfig } from './trust-digest.js';
 
 const itUnix = process.platform === 'win32' ? it.skip : it;
@@ -312,6 +318,75 @@ describe('hashHooksConfig', () => {
     expect(hashHooksConfig(projectDir, cfg)).toBe(
       'sha256:b7ab0997c2bb13fe4555ee31f027cc8e49675e7c08f99669c61dbe85df5392f7',
     );
+  });
+
+  it('keeps the receipt digest of raw hooks with omitted or explicit defaults', () => {
+    expect
+      .soft(hashHooksConfig(projectDir, { pre_task: [{ command: 'echo' }] }))
+      .toBe('sha256:edc2b654079fdf30d5ed0c95904101eed750584d49c6a82abe2c4b49c0c4f60b');
+    expect(
+      hashHooksConfig(projectDir, {
+        pre_task: [{ command: 'echo', args: [], on_failure: 'warn' }],
+      }),
+    ).toBe('sha256:c10d5ec094107cc546ea8e100cf367912ee2e04b29cc2e8b33e33fcac61c5be9');
+  });
+
+  describe('receipts for loaded hooks', () => {
+    let trustHome: ReturnType<typeof useTrustHome>;
+
+    beforeEach(() => {
+      trustHome = useTrustHome('hook-receipt-reload');
+      writeHookScript(originalScript);
+    });
+
+    afterEach(() => trustHome.restore());
+
+    it.each([
+      { spelling: 'omitted kind', fields: {} },
+      { spelling: 'explicit command kind', fields: { kind: 'command' } },
+    ])(
+      'a previously trusted command hook keeps its receipt after loading $spelling',
+      ({ fields }) => {
+        writeConfigYaml(projectDir, {
+          hooks: { pre_task: [{ ...scriptHookConfig.pre_task[0], ...fields }] },
+        });
+
+        const configDigest =
+          'sha256:27073dd512c6b9f4f77a51d46cc1c8a642f2eb755343fc60116dc9da5887aaa0';
+        writeSecureFile(
+          resolveTrustStorePath('hooks.json'),
+          JSON.stringify({
+            version: 1,
+            receipts: [
+              {
+                version: 1,
+                projectIdentity: trustedProjectIdentity(projectDir),
+                configDigest,
+                trustedAt: 0,
+              },
+            ],
+          }),
+        );
+
+        const { hooks } = loadConfig(projectDir).config;
+        expect(hashHooksConfig(projectDir, hooks, 'loaded')).toBe(configDigest);
+        expect(isHooksConfigTrusted(projectDir, hooks, 'loaded')).toBe(true);
+      },
+    );
+
+    it('an edited target invalidates that receipt', () => {
+      writeConfigYaml(projectDir, { hooks: scriptHookConfig });
+      markHooksConfigTrusted(projectDir, loadConfig(projectDir).config.hooks, 'loaded');
+      expect(isHooksConfigTrusted(projectDir, loadConfig(projectDir).config.hooks, 'loaded')).toBe(
+        true,
+      );
+
+      writeHookScript(foreignScript);
+
+      expect(isHooksConfigTrusted(projectDir, loadConfig(projectDir).config.hooks, 'loaded')).toBe(
+        false,
+      );
+    });
   });
 
   itUnix('pins the confinement-error digest for a `..`-spelled hook script', () => {

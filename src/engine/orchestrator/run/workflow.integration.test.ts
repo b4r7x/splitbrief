@@ -290,7 +290,7 @@ function prepareWorkflow(input: WorkflowTestOptions): RunWorkflowOptions {
   } = input;
   const hooks = inputConfig.hooks;
   if (hooks !== undefined && input.allowHooks === true) {
-    markHooksConfigTrusted(projectDir, hooks);
+    markHooksConfigTrusted(projectDir, hooks, 'loaded');
   }
   const config = parsePreparedConfig(hooks === undefined ? inputConfig : { ...inputConfig, hooks });
   const sessionId =

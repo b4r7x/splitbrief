@@ -72,7 +72,6 @@ describe('validateCommitAndAdvance — legacy commit hooks', () => {
     const hooks: HooksConfig = {
       pre_commit: [
         {
-          kind: 'command',
           command: 'touch',
           args: [sentinel],
           timeout_ms: 30_000,

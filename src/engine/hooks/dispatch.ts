@@ -31,7 +31,7 @@ export async function runTrustedHook(
 export function hookTrustRefusal(projectDir: string, hooks: HooksConfig): string | null {
   const ineligible = hookTrustIneligibility(projectDir, hooks);
   if (ineligible !== null) return ineligible;
-  if (isHooksConfigTrusted(projectDir, hooks)) return null;
+  if (isHooksConfigTrusted(projectDir, hooks, 'loaded')) return null;
   return 'hook configuration or hook files changed after trust; re-run with --allow-hooks or approve hooks again';
 }
 

@@ -12,7 +12,7 @@ import {
 import { PlannerConfigSchema } from './planner.js';
 import { ConfigSchema } from '../config.js';
 import { createDefaultConfig } from '../../config/load/defaults.js';
-import { readCustomCommandCatalog } from '../../config/custom-commands/catalog.js';
+import { findConfiguredCustomCommand } from '../../config/custom-commands/catalog.js';
 
 function implementerOnlyApiProviderIds() {
   const plannerIds = new Set<string>(PLANNER_API_PROVIDER_IDS);
@@ -88,7 +88,7 @@ describe('ImplementerConfigSchema', () => {
       ).toBe(false);
     }
   });
-  it('parses an inline agent and exposes the real persisted catalog independently', () => {
+  it('parses an inline agent alongside configured commands', () => {
     const implementer = ImplementerConfigSchema.parse({
       kind: 'agent',
       command: './tools/apply',
@@ -109,20 +109,12 @@ describe('ImplementerConfigSchema', () => {
     });
 
     expect(config.implementer).toEqual(implementer);
-    expect(readCustomCommandCatalog(config).configured).toEqual([
-      expect.objectContaining({
-        id: 'review',
-        contract: 'output',
-        executable: './tools/review',
-        argv: ['--json'],
-      }),
-    ]);
-    expect(readCustomCommandCatalog(config).legacy).toEqual([
-      expect.objectContaining({
-        kind: 'safe',
-        command: expect.objectContaining({ contract: 'direct', executable: './tools/apply' }),
-      }),
-    ]);
+    expect(config.customCommands?.review).toMatchObject({
+      contract: 'output',
+      executable: './tools/review',
+      argv: ['--json'],
+    });
+    expect(findConfiguredCustomCommand(config, implementer)).toBeUndefined();
   });
 });
 

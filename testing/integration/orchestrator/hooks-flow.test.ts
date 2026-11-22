@@ -25,7 +25,6 @@ import { preparedGates, testCliSeats } from '#testing/helpers/runner-gate.js';
 const DENY_PRE_TASK_HOOKS: HooksConfig = {
   pre_task: [
     {
-      kind: 'command',
       command: 'node',
       args: [
         '-e',
@@ -55,7 +54,6 @@ function postTaskMarkerHooks(projectDir: string): HooksConfig {
   return {
     post_task: [
       {
-        kind: 'command',
         command: 'node',
         args: [
           '-e',
@@ -73,7 +71,9 @@ function preparedExecution(
   feature: string,
   inputConfig: Config,
 ): PreparedExecution {
-  if (inputConfig.hooks !== undefined) markHooksConfigTrusted(projectDir, inputConfig.hooks);
+  if (inputConfig.hooks !== undefined) {
+    markHooksConfigTrusted(projectDir, inputConfig.hooks, 'loaded');
+  }
   const config = parsePreparedConfig(inputConfig);
   const sessionId = `hooks-${feature.replaceAll(' ', '-')}`;
   const preparationId = `${sessionId}-preparation`;

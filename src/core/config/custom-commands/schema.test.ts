@@ -9,7 +9,8 @@ import {
   normalizeCustomCommand,
 } from './schema.js';
 import { customCommandTuple, customCommandTupleForRunner, isCustomCommandRunner } from './tuple.js';
-import { findConfiguredCustomCommand, readCustomCommandCatalog } from './catalog.js';
+import { findConfiguredCustomCommand } from './catalog.js';
+import type { Config } from '../../schemas/config.js';
 
 const safeDefinition = {
   label: 'Review changes',
@@ -291,97 +292,61 @@ describe('custom command catalog schema', () => {
   });
 });
 
-describe('legacy custom command projection', () => {
-  it('deduplicates safe planner, top-level, default, and dormant rows without changing config', () => {
-    const config = {
+const matchingRunner = {
+  kind: 'shell',
+  command: safeDefinition.executable,
+  args: safeDefinition.argv,
+  outputFormat: safeDefinition.outputFormat,
+  idleWarnMs: safeDefinition.idleWarnMs,
+  idleKillMs: safeDefinition.idleKillMs,
+  env: safeDefinition.env,
+} satisfies Config['planner'];
+
+it.each([
+  { seat: 'configured match', runner: matchingRunner, id: 'review' },
+  { seat: 'different argv', runner: { ...matchingRunner, args: ['--text'] } },
+  { seat: 'different env', runner: { ...matchingRunner, env: ['OTHER_TOKEN'] } },
+  { seat: 'different format', runner: { ...matchingRunner, outputFormat: 'text' } },
+  { seat: 'inline shell', runner: { ...matchingRunner, command: './inline-review' } },
+  { seat: 'inline agent', runner: { ...matchingRunner, kind: 'agent' } },
+  { seat: 'CLI', runner: { kind: 'cli', tool: 'codex' } },
+  {
+    seat: 'API',
+    runner: {
+      kind: 'api',
+      provider: 'ollama',
+      service: 'ollama',
+      offering: 'local',
+      model: 'local',
+      apiBase: 'http://localhost:11434/v1',
+    },
+  },
+] satisfies { seat: string; runner: Config['planner']; id?: string }[])(
+  'configured lookup ignores unrelated inline seats and profiles ($seat)',
+  ({ runner, id }) => {
+    const reads: string[] = [];
+    const config: Config = {
       ...createDefaultConfig(),
-      planner: { kind: 'shell' as const, command: './review', args: ['--json'] },
-      implementer: {
-        kind: 'shell' as const,
-        command: './review',
-        args: ['--json'],
-        model: 'local',
+      customCommands: { review: safeDefinition },
+      get planner() {
+        reads.push('planner');
+        return matchingRunner;
       },
-      implementerProfiles: {
-        default: 'default-shell',
-        profiles: {
-          'default-shell': {
-            kind: 'shell' as const,
-            command: './review',
-            args: ['--json'],
-            model: 'local',
-          },
-          'dormant-direct': {
-            kind: 'agent' as const,
-            command: './review',
-            args: ['--json'],
-            model: 'local',
-          },
-        },
+      get reviewer() {
+        reads.push('reviewer');
+        return matchingRunner;
       },
-    };
-    const before = JSON.stringify(config);
-
-    const catalog = readCustomCommandCatalog(config);
-
-    expect(catalog.configured).toEqual([]);
-    expect(catalog.legacy).toHaveLength(2);
-    expect(catalog.legacy.filter((entry) => entry.kind === 'safe')).toHaveLength(2);
-    const safe = catalog.legacy.filter(
-      (entry): entry is Extract<(typeof catalog.legacy)[number], { kind: 'safe' }> =>
-        entry.kind === 'safe',
-    );
-    expect(safe.map((entry) => entry.command.contract)).toEqual(['direct', 'output']);
-    expect(safe.find((entry) => entry.command.contract === 'output')?.sources).toEqual([
-      'planner',
-      'implementer',
-      'implementerProfiles.default-shell',
-    ]);
-    expect(safe.find((entry) => entry.command.contract === 'direct')?.sources).toEqual([
-      'implementerProfiles.dormant-direct',
-    ]);
-    expect(JSON.stringify(config)).toBe(before);
-  });
-
-  it('projects a shell reviewer as a legacy source of its own', () => {
-    const config = {
-      ...createDefaultConfig(),
-      reviewer: { kind: 'shell' as const, command: './review-seat', args: ['--json'] },
-    };
-
-    const catalog = readCustomCommandCatalog(config);
-    const safe = catalog.legacy.filter(
-      (entry): entry is Extract<(typeof catalog.legacy)[number], { kind: 'safe' }> =>
-        entry.kind === 'safe',
-    );
-
-    expect(safe.map((entry) => entry.sources)).toEqual([['reviewer']]);
-  });
-
-  it('retains unsafe legacy command material only behind a process-local opaque ID', () => {
-    const credential = 'ghp_this_must_not_escape_the_legacy_projection';
-    const config = {
-      ...createDefaultConfig(),
-      planner: {
-        kind: 'shell' as const,
-        command: './review',
-        args: [`--token=${credential}`],
+      get implementer() {
+        reads.push('implementer');
+        return { ...matchingRunner, model: 'local' };
+      },
+      get implementerProfiles() {
+        reads.push('profiles');
+        return { profiles: { dormant: { ...matchingRunner, model: 'local' } } };
       },
     };
 
-    const first = readCustomCommandCatalog(config);
-    const second = readCustomCommandCatalog(config);
-    const unsafe = first.legacy.find((entry) => entry.kind === 'unsafe');
-    const secondUnsafe = second.legacy.find((entry) => entry.kind === 'unsafe');
-
-    expect(unsafe).toMatchObject({
-      kind: 'unsafe',
-      contract: 'output',
-      remediation: expect.stringContaining('environment reference'),
-      opaqueId: expect.stringMatching(/^legacy-unsafe-/),
-    });
-    expect(secondUnsafe).toMatchObject({ opaqueId: unsafe?.opaqueId });
-    expect(JSON.stringify(first)).not.toContain(credential);
-    expect(JSON.stringify(first)).not.toContain('digest');
-  });
-});
+    expect.soft(findConfiguredCustomCommand(config, runner)?.id).toBe(id);
+    expect(reads).toEqual([]);
+  },
+);

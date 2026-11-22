@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -238,6 +246,48 @@ function recordedCalls(callsPath: string): unknown[] {
     .split('\n')
     .map((line) => JSON.parse(line));
 }
+
+describe('e2e: explicit seat-down switch', { timeout: 240_000 }, () => {
+  it('explicit switch without a fallback exits 2', async () => {
+    const { target, codexCalls } = await codexSeatFixture(false, PRIMARY_MODEL);
+    const result = await cli(target, ['start', 'smoke', '--on-seat-down', 'switch'], {
+      timeoutMs: 90_000,
+    });
+
+    expect(result.exitCode, result.stderr).toBe(2);
+    expect(result.stderr).toContain(
+      '`--on-seat-down switch` needs a seat that declares `fallback`; this config declares none.',
+    );
+    expect(existsSync(codexCalls)).toBe(false);
+  });
+
+  it('explicit switch uses the declared fallback', async () => {
+    const { target, codexCalls, claudeCalls } = await codexSeatFixture(false, PRIMARY_MODEL);
+    const { config } = loadConfig(target.projectDir);
+    const implementer = config.implementer;
+    if (implementer.kind !== 'cli') throw new Error('expected a cli BUILD seat');
+    writeConfig(target.projectDir, {
+      ...config,
+      implementer: { ...implementer, fallback: { tool: 'claude-code', model: SWITCHED_MODEL } },
+    });
+    appendFileSync(join(target.projectDir, CONFIG_RELATIVE_PATH), 'sessions:\n  scope: project\n');
+
+    const result = await cli(target, ['start', 'smoke', '--on-seat-down', 'switch'], {
+      timeoutMs: 90_000,
+    });
+
+    expect(result.exitCode, `${result.stdout}\n${result.stderr}`).toBe(0);
+    expect(recordedCalls(codexCalls)).toEqual([{ model: PRIMARY_MODEL }]);
+    expect(recordedCalls(claudeCalls)).toEqual([
+      { model: SWITCHED_MODEL, prompt: expect.stringContaining(GREET_FILE) },
+    ]);
+    const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+    if (sessionId === undefined) throw new Error('expected a project-local session');
+    expect(loadState({ projectDir: target.projectDir, sessionId })?.seatSwitches).toEqual([
+      expect.objectContaining({ seat: 'build', cause: 'runner-usage-limit', auto: true }),
+    ]);
+  });
+});
 
 describe('e2e: seat down without a fallback, switched by hand', { timeout: 240_000 }, () => {
   it('records the whole BUILD Cursor refusal in --json and session.jsonl', async () => {

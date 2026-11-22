@@ -635,7 +635,6 @@ describe('applyConsultAnswer verify under a pre_validation hook', () => {
       const hooks: HooksConfig = {
         pre_validation: [
           {
-            kind: 'command',
             command: 'node',
             args: ['deny-validation.mjs'],
             timeout_ms: 30_000,
@@ -643,7 +642,7 @@ describe('applyConsultAnswer verify under a pre_validation hook', () => {
           },
         ],
       };
-      markHooksConfigTrusted(projectDir, hooks);
+      markHooksConfigTrusted(projectDir, hooks, 'loaded');
       const attempt = {
         ...(await getChangedFilesSnapshot(projectDir)),
         restoreFiles: ['src/greet.ts'],

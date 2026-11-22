@@ -804,7 +804,6 @@ describe('handleRetryAndEscalation', () => {
     const hooks: HooksConfig = {
       pre_escalation: [
         {
-          kind: 'command',
           command: 'node',
           args: ['deny-escalation.mjs'],
           timeout_ms: 30_000,
@@ -812,7 +811,7 @@ describe('handleRetryAndEscalation', () => {
         },
       ],
     };
-    markHooksConfigTrusted(projectDir, hooks);
+    markHooksConfigTrusted(projectDir, hooks, 'loaded');
 
     const { result, state: finalState } = await handleRetryAndEscalation({
       wctx: makeWctx({
@@ -988,7 +987,6 @@ describe('handleRetryAndEscalation', () => {
     const hooks: HooksConfig = {
       pre_validation: [
         {
-          kind: 'command',
           command: 'node',
           args: ['deny-validation.mjs'],
           timeout_ms: 30_000,
@@ -996,7 +994,7 @@ describe('handleRetryAndEscalation', () => {
         },
       ],
     };
-    markHooksConfigTrusted(projectDir, hooks);
+    markHooksConfigTrusted(projectDir, hooks, 'loaded');
     const { planner, prompts } = consultPlanner([
       {
         answer: {
@@ -1192,7 +1190,6 @@ describe('handleRetryAndEscalation step order', () => {
       hooks = {
         pre_escalation: [
           {
-            kind: 'command',
             command: 'node',
             args: ['deny-escalation.mjs'],
             timeout_ms: 30_000,
@@ -1200,7 +1197,7 @@ describe('handleRetryAndEscalation step order', () => {
           },
         ],
       };
-      markHooksConfigTrusted(ref.projectDir, hooks);
+      markHooksConfigTrusted(ref.projectDir, hooks, 'loaded');
     }
     const config = makeNoValidationConfig(hooks === undefined ? {} : { hooks });
 

@@ -44,13 +44,13 @@ export async function ensureHooksTrusted(
   if (!opts.hooks) return;
   const ineligible = hookTrustIneligibility(opts.projectDir, opts.hooks);
   if (ineligible !== null) throw cliError(ineligible, 1);
-  if (isHooksConfigTrusted(opts.projectDir, opts.hooks)) return;
+  if (isHooksConfigTrusted(opts.projectDir, opts.hooks, 'loaded')) return;
 
   const disclosure = formatHookTrustDisclosure(opts.projectDir, opts.hooks);
 
   if (opts.allowHooks) {
     process.stderr.write(`\n${disclosure}\n`);
-    markHooksConfigTrusted(opts.projectDir, opts.hooks);
+    markHooksConfigTrusted(opts.projectDir, opts.hooks, 'loaded');
     return;
   }
   if (!process.stdin.isTTY) {
@@ -72,7 +72,7 @@ export async function ensureHooksTrusted(
       1,
     );
   }
-  markHooksConfigTrusted(opts.projectDir, opts.hooks);
+  markHooksConfigTrusted(opts.projectDir, opts.hooks, 'loaded');
 }
 
 /**

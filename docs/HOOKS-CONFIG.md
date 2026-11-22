@@ -64,10 +64,6 @@ hooks:
 
 The schema is strict: it rejects unknown keys.
 
-### `kind` field
-
-Every hook entry is a `command` hook. `kind` may be written explicitly as `"command"`; when omitted it defaults to `"command"`.
-
 ### `command` restrictions
 
 Inline shell launchers are rejected. The schema matches a launcher by its basename, so every absolute or relative path to one is rejected too: `command` cannot be `sh`, `bash`, `zsh`, `dash`, `ash`, `ksh`, `mksh`, `fish`, `csh`, `tcsh`, `powershell`, `pwsh`, `cmd` (or `cmd.exe`), or `env`. `/usr/local/bin/bash` and `./bin/zsh` fail the same way as `bash`. Hook `args` also cannot contain those launchers or a shell-evaluation flag: `-c`, `--command`, a short-option cluster that contains `c` (`-ec`, `-xc`, `-lc`), `/c`, or `/C`. A package-manager command string is rejected the same way: `npx` and `npm exec` (also spelled `npm x`) run the command their `--call` option names inside one argv token, so the schema refuses that option wherever it belongs to the package manager — `--call`, `--c`, `--c=` and `-c=` included. Past the command region the same flag is a literal argument of the child command and still loads, and so does `npm --call exec`, where `exec` is npm's own option value.
@@ -136,7 +132,7 @@ Which placeholders resolve depends on the event type. Missing fields collapse to
 
 ## Subprocess protocol
 
-For `kind: command` hooks, SPLITBRIEF communicates with the child process over stdio using JSON. The same shape applies whether the hook is a shell script, a Node program, or a binary.
+SPLITBRIEF communicates with the hook process over stdio using JSON. The same shape applies whether the hook is a shell script, a Node program, or a binary.
 
 ### stdin — input to the hook
 

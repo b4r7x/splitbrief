@@ -65,7 +65,6 @@ function hookedProject(): { target: StopContinueFixture; hookMark: string } {
     hooks: {
       pre_task: [
         {
-          kind: 'command',
           command: 'node',
           args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(hookMark)}, '')`],
           timeout_ms: 30_000,
@@ -129,6 +128,22 @@ describe('e2e: a headless start with workflow hooks this machine has not trusted
     expect(existsSync(sessions) ? readdirSync(sessions) : []).toEqual([]);
   });
 
+  it('runs unchanged hooks without asking again when an earlier receipt approved them', async () => {
+    const { target, hookMark } = hookedProject();
+    const hook = loadConfig(target.projectDir).config.hooks?.pre_task?.[0];
+    if (hook === undefined) throw new Error('Missing pre_task hook');
+    markHooksConfigTrusted(target.projectDir, { pre_task: [{ ...hook, kind: 'command' }] });
+
+    const start = await builtCli(target, ['start', 'smoke', '--json']);
+
+    expect(start.exitCode, start.stderr + start.stdout).toBe(0);
+    expect(start.stderr).not.toContain(DISCLOSURE);
+    expect(existsSync(hookMark)).toBe(true);
+    expect(jsonEvents(start.stdout)).toContainEqual(
+      expect.objectContaining({ type: 'task_completed', taskId: 'T001' }),
+    );
+  });
+
   it('asks for hook approval again when the first executable on PATH changes', async () => {
     const { target, hookMark } = hookedProject();
     const command = 'splitbrief-replay-hook';
@@ -142,9 +157,9 @@ describe('e2e: a headless start with workflow hooks this machine has not trusted
     const { config } = loadConfig(target.projectDir);
     writeConfig(target.projectDir, {
       ...config,
-      hooks: { pre_task: [{ kind: 'command', command, args: [], on_failure: 'block' }] },
+      hooks: { pre_task: [{ command, args: [], on_failure: 'block' }] },
     });
-    markHooksConfigTrusted(target.projectDir, loadConfig(target.projectDir).config.hooks);
+    markHooksConfigTrusted(target.projectDir, loadConfig(target.projectDir).config.hooks, 'loaded');
     writeFileSync(executable, `${script}# updated hook\n`);
 
     const start = await builtCli(target, ['start', 'smoke', '--json']);
@@ -164,7 +179,6 @@ describe('e2e: a headless start with workflow hooks this machine has not trusted
         ...config.hooks,
         pre_validation: [
           {
-            kind: 'command',
             command: 'node',
             args: ['-e', `console.log(${JSON.stringify(denied)})`],
             timeout_ms: 30_000,
@@ -282,7 +296,6 @@ writeFileSync(${JSON.stringify(NOTES_FILE)}, ${JSON.stringify(NOTES_RUN)});
     hooks: {
       post_validation: [
         {
-          kind: 'command',
           command: 'node',
           args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(hookMark)}, '')`],
           timeout_ms: 30_000,

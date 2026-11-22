@@ -52,14 +52,13 @@ describe('runSingleTask — a stop during the pre_task hook', () => {
     const hooks: HooksConfig = {
       pre_task: [
         {
-          kind: 'command',
           command: 'node',
           args: ['wait-pre-task.mjs', startedFile],
           on_failure: 'block',
         },
       ],
     };
-    markHooksConfigTrusted(projectDir, hooks);
+    markHooksConfigTrusted(projectDir, hooks, 'loaded');
     const task = makeTask({ id: 'T001', action: 'create', suggestedFiles: ['src/hello.ts'] });
     const implementer = makeImplementer();
     const { bus, events } = makeBusRecorder();

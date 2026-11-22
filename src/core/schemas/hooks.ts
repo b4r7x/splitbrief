@@ -65,7 +65,7 @@ function enablesShellEvaluation(arg: string): boolean {
 
 const HookCommandEntrySchema = z
   .strictObject({
-    kind: z.literal('command').default('command'),
+    kind: z.literal('command').optional(),
     name: z.string().min(1).optional(),
     command: z.string().min(1),
     args: z.array(z.string()).default([]),
@@ -105,7 +105,8 @@ const HookCommandEntrySchema = z
         });
       }
     }
-  });
+  })
+  .transform(({ kind: _kind, ...entry }) => entry);
 
 export const HookEntrySchema = HookCommandEntrySchema;
 export type HookCommandEntry = z.infer<typeof HookCommandEntrySchema>;

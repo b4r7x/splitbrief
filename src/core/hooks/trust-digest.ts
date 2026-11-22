@@ -12,26 +12,43 @@ import { assertExistingPathConfined } from '../../lib/fs/confinement.js';
 import { canonicalJSON } from '../../utils/canonical-json.js';
 import { toErrorMessage } from '../../utils/format/errors.js';
 import { sha256Hex } from '../../utils/sha256.js';
-import { HookEventSchema, HooksConfigSchema } from '../schemas/hooks.js';
+import { HookEventSchema, HooksConfigSchema, type HooksConfig } from '../schemas/hooks.js';
 import { commandHookPlan, repoRelativeHookPath, type HookFileDigest } from './digest-plan.js';
 
-export function hashHooksConfig(projectDir: string, hooks: unknown): string {
+export type HooksConfigSource = 'raw' | 'loaded';
+
+export function hashHooksConfig(
+  projectDir: string,
+  hooks: unknown,
+  source: HooksConfigSource = 'raw',
+): string {
+  const parsed = HooksConfigSchema.safeParse(hooks);
+  const config = parsed.success ? parsed.data : undefined;
+  // Receipts for normalized configs include the former default kind.
+  const document =
+    source === 'loaded' && config !== undefined
+      ? Object.fromEntries(
+          Object.entries(config).map(([event, entries]) => [
+            event,
+            entries?.map((entry) => ({ kind: 'command', ...entry })),
+          ]),
+        )
+      : hooks;
   const json = canonicalJSON({
-    hooks: hooks ?? null,
-    commandScriptDigests: collectCommandScriptDigests(projectDir, hooks),
+    hooks: document ?? null,
+    commandScriptDigests: collectCommandScriptDigests(projectDir, config),
   });
   return `sha256:${sha256Hex(json)}`;
 }
 
-function collectCommandScriptDigests(projectDir: string, hooks: unknown): HookFileDigest[] {
-  const parsed = HooksConfigSchema.safeParse(hooks);
-  if (!parsed.success) return [];
-
+function collectCommandScriptDigests(
+  projectDir: string,
+  hooks: HooksConfig | undefined,
+): HookFileDigest[] {
   const digests: HookFileDigest[] = [];
   const seen = new Set<string>();
   for (const event of HookEventSchema.options) {
-    for (const entry of parsed.data[event] ?? []) {
-      if (entry.kind !== 'command') continue;
+    for (const entry of hooks?.[event] ?? []) {
       const plan = commandHookPlan(projectDir, entry.command, entry.args);
       const candidates = [
         ...plan.files.map((file) => hashHookFile(projectDir, file)),
@@ -66,7 +83,6 @@ export function findIneligibleHookTarget(
   if (!parsed.success) return null;
   for (const event of HookEventSchema.options) {
     for (const entry of parsed.data[event] ?? []) {
-      if (entry.kind !== 'command') continue;
       for (const file of commandHookPlan(projectDir, entry.command, entry.args).files) {
         const symlinkPath = symlinkedHookFile(projectDir, file);
         if (symlinkPath !== null) {

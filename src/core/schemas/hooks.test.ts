@@ -2,16 +2,33 @@ import { describe, it, expect } from 'vitest';
 import { HookEntrySchema, HooksConfigSchema } from './hooks.js';
 
 describe('HookEntrySchema', () => {
-  it('parses legacy command hook entries with runtime defaults and no time limit', () => {
-    const result = HookEntrySchema.parse({ command: './scripts/pre-task.sh' });
+  it.each([
+    { spelling: 'omitted', fields: {} },
+    { spelling: 'command', fields: { kind: 'command' } },
+  ])('parses $spelling without an effective kind', ({ fields }) => {
+    const result = HookEntrySchema.parse({ ...fields, command: './scripts/pre-task.sh' });
 
     expect(result).toEqual({
-      kind: 'command',
       command: './scripts/pre-task.sh',
       args: [],
       on_failure: 'warn',
     });
     expect(result.timeout_ms).toBeUndefined();
+  });
+
+  it('rejects unsupported hook kind and unsafe command', () => {
+    const unsupported = HookEntrySchema.safeParse({ kind: 'module', command: './check.mjs' });
+    const unsafe = HookEntrySchema.safeParse({ kind: 'command', command: '/bin/sh' });
+
+    expect(unsupported.error?.issues).toContainEqual(
+      expect.objectContaining({ path: ['kind'], message: expect.stringContaining('command') }),
+    );
+    expect(unsafe.error?.issues).toContainEqual(
+      expect.objectContaining({
+        path: ['command'],
+        message: expect.stringContaining('inline shell'),
+      }),
+    );
   });
 
   it('accepts a time limit above five minutes', () => {

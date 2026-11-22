@@ -109,11 +109,6 @@ export const ConfigSchema = z.object({
       showSpend: z.unknown().optional(),
     })
     .transform(({ showSpend: _showSpend, ...workflow }) => workflow),
-  sessions: z
-    .object({
-      scope: z.enum(['project']).optional(),
-    })
-    .optional(),
   /** Retired: loads with one notice and changes nothing. */
   escalation: z.unknown().optional(),
   hooks: HooksConfigSchema.optional(),

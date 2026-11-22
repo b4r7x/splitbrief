@@ -18,7 +18,6 @@ const scenario = {
     hooks: {
       pre_task: [
         {
-          kind: 'command',
           command: 'node',
           args: [DRIFT_SCRIPT],
           timeout_ms: 30_000,

@@ -561,7 +561,6 @@ describe('runTaskLoop with reported decisions', { timeout: 90_000 }, () => {
       const hooks: HooksConfig = {
         [event]: [
           {
-            kind: 'command',
             command: 'node',
             args: [path],
             timeout_ms: 30_000,
@@ -569,7 +568,7 @@ describe('runTaskLoop with reported decisions', { timeout: 90_000 }, () => {
           },
         ],
       };
-      markHooksConfigTrusted(projectDir, hooks);
+      markHooksConfigTrusted(projectDir, hooks, 'loaded');
       return hooks;
     }
 

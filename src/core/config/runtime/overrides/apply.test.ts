@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { configuredReviewerRunner } from '../../accessors/reviewer-runner.js';
 import { applyCLIOverrides } from './apply.js';
 import { workflowOptsToCLIOverrides } from './from-options.js';
+import { CLIOverridesSchema } from './schema.js';
 import type { Config } from '../../../schemas/config.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 
@@ -28,9 +29,35 @@ describe('applyCLIOverrides — plannerEffort', () => {
 });
 
 describe('applyCLIOverrides — contextLength', () => {
-  it('applies contextLength override', () => {
-    const { config: result } = applyCLIOverrides(baseConfig, { contextLength: 16384 });
-    expect(result.implementer.contextLength).toBe(16384);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('drops a top-level context length when parsing overrides', () => {
+    const overrides = CLIOverridesSchema.parse({ contextLength: 16384 });
+
+    expect(overrides).not.toHaveProperty('contextLength');
+    expect(applyCLIOverrides(baseConfig, overrides).config).toEqual(baseConfig);
+  });
+
+  it.each([
+    { seat: 'PLAN', opts: { plannerContextLength: 16384 }, expected: [16384, 8192, 4096] },
+    { seat: 'BUILD', opts: { implementerContextLength: 16384 }, expected: [2048, 16384, 4096] },
+    { seat: 'REVIEW', opts: { reviewerContextLength: 16384 }, expected: [2048, 8192, 16384] },
+    { seat: 'BUILD environment', opts: {}, env: '16384', expected: [2048, 16384, 4096] },
+    { seat: 'no override', opts: {}, expected: [2048, 8192, 4096] },
+  ])('only the named seat owns its context length ($seat)', ({ opts, env, expected }) => {
+    vi.stubEnv('SPLITBRIEF_CONTEXT_LENGTH', env);
+    const input = makeConfig({
+      planner: { kind: 'cli', tool: 'claude-code', contextLength: 2048 },
+      implementer: { contextLength: 8192 },
+      reviewer: { kind: 'cli', tool: 'codex', contextLength: 4096 },
+    });
+    const { config } = applyCLIOverrides(input, workflowOptsToCLIOverrides(opts));
+
+    expect([
+      config.planner.contextLength,
+      config.implementer.contextLength,
+      configuredReviewerRunner(config)?.contextLength,
+    ]).toEqual(expected);
   });
 
   it('preserves a configured approve level when no approve override is given', () => {

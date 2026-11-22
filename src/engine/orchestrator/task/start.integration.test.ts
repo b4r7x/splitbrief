@@ -55,7 +55,7 @@ describe('runPreTaskHooksAndPublish', () => {
             }),
           ],
         };
-        markHooksConfigTrusted(projectDir, hooks);
+        markHooksConfigTrusted(projectDir, hooks, 'loaded');
         const task = makeTask({ id: 'T002' });
         const { bus, events } = makeBusRecorder();
         const wctx = makeWorkflowContext({

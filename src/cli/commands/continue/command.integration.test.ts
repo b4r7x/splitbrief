@@ -1869,7 +1869,6 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
         hooks: {
           pre_task: [
             {
-              kind: 'command',
               command: 'node',
               args: ['--version'],
               timeout_ms: 5000,

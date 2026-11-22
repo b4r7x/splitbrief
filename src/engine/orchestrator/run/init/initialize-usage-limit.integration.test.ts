@@ -46,7 +46,7 @@ async function preparedTestExecution(
   input: Readonly<{ projectDir: string; sessionId: string; feature: string; inputConfig: Config }>,
 ): Promise<Readonly<{ config: Config; execution: PreparedExecution }>> {
   const hooks = input.inputConfig.hooks;
-  if (hooks !== undefined) markHooksConfigTrusted(input.projectDir, hooks);
+  if (hooks !== undefined) markHooksConfigTrusted(input.projectDir, hooks, 'loaded');
   const config = parsePreparedConfig(
     hooks === undefined ? input.inputConfig : { ...input.inputConfig, hooks },
   );

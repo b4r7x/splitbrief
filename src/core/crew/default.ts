@@ -27,7 +27,6 @@ function withoutPromptBudgets(overrides: CLIOverrides): CLIOverrides {
     planner: { ...overrides.planner, contextLength: undefined },
     implementer: { ...overrides.implementer, contextLength: undefined },
     reviewer: { ...overrides.reviewer, contextLength: undefined },
-    contextLength: undefined,
   };
 }
 
@@ -36,7 +35,6 @@ function promptBudgets(overrides: CLIOverrides): CLIOverrides {
     planner: { contextLength: overrides.planner?.contextLength },
     implementer: { contextLength: overrides.implementer?.contextLength },
     reviewer: { contextLength: overrides.reviewer?.contextLength },
-    contextLength: overrides.contextLength,
   };
 }
 
