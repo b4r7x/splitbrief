@@ -267,6 +267,7 @@ describe('invokeCommandRunner with timeout', () => {
         type: 'stream_event',
         event: {
           type: 'content_block_start',
+          index: 1,
           content_block: { type: 'tool_use', id: 'tool-real', name: 'Read', input: {} },
         },
       }),

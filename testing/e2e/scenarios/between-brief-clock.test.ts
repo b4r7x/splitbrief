@@ -129,7 +129,6 @@ globalThis.fetch = async () => { throw new Error('Network disabled'); };
       hooks: {
         pre_task: [
           {
-            kind: 'command',
             command: 'node',
             args: [hook, `\${event.taskId}`],
             timeout_ms: 60_000,

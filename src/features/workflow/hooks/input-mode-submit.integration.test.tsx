@@ -245,21 +245,19 @@ it('queues ordinary input while no question or review waits', async () => {
 });
 
 it('settles a superseded question without sending it the new answer', async () => {
-  const { ui, input, press } = await mountComposer();
-  const answers: string[] = [];
-  void input.setQuestionMode('First question').then(({ message }) => {
-    answers.push(message.displayText);
-  });
-  await ui.settled();
-  const next = input.setQuestionMode('Second question').then(({ message }) => {
-    answers.push(message.displayText);
-  });
-  await ui.settled();
-  const beforeSubmit = [...answers];
+  const { ui, input, press } = await mountComposer('');
+  const first = input.setQuestionMode('First question');
+  await expect.poll(ui.lastFrame).toContain('First question');
+  await press('Use a different adapter');
+  expect(composerLiveStore.get().text).toBe('Use a different adapter');
+
+  const next = input.setQuestionMode('Second question');
+  await expect(first).resolves.toEqual(plainAnswer(''));
+  await expect.poll(ui.lastFrame).toContain('Second question');
+  expect(composerLiveStore.get().text).toBe('');
+  await press(ANSWER);
   await press('\r');
-  await next;
-  expect(answers).toEqual(['', ANSWER]);
-  expect(beforeSubmit).toEqual(['']);
+  await expect(next).resolves.toEqual(plainAnswer(ANSWER));
 });
 
 it('keeps the pending question after a review answer of the wrong type', async () => {
