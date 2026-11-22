@@ -31,7 +31,7 @@
 - The halt panel shows the full PLAN and REVIEW contract headline at 80 columns, including the attempt count.
 - Apply honors reviewed deletions when a Git-ignored file replaces the deleted files' folder.
 - Final review includes files deleted when a folder becomes a file. Apply continues if your checkout already holds the same replacement, and Undo Apply lists conflicts under folders you replaced with files or circular symlinks.
-- Native CLI seats keep the tool’s final answer. Use output format flags only with shell or agent runners. Remove output format settings from native CLI seats. `start --json` reports format refusals as JSON errors.
+- Native CLI seats keep the tool’s final answer. Remove output format settings from native CLI seats. `start --json` reports format refusals as JSON errors.
 - The mouse wheel moves one transcript row at a time as new output arrives. Open Help updates when transcript details become available.
 - Stopping a configured `stream-json` runner keeps the command or file target in saved activity when the runner has sent its full input.
 - PLAN keeps screenshots with your messages through clarifications, restarts, and retries. Clearing a queued screenshot before delivery keeps it out of later calls. If a screenshot goes missing, PLAN names it and continues with the text and any readable images. REVIEW retries keep your instructions and label screenshots and renders in the order the reviewer receives them.
@@ -163,6 +163,7 @@
 
 ### Removed
 
+- Shorter runner option lists in `start`, `spec`, `resume`, and `continue` help.
 - Removes the usage screen and cost copying. JSON output and hook events omit token counts and cost fields.
 - Custom command setup moves to your project configuration. The seat picker and CLI help omit those options.
 - API call Timeout and Compaction format move from Settings to your project configuration.

@@ -271,14 +271,10 @@ function containsExcludedProviderId(doc: string, id: string): boolean {
 }
 
 describe('configuration documentation', () => {
-  it('states which runner kinds accept each output-format flag', () => {
-    for (const seat of ['planner', 'implementer', 'reviewer']) {
-      const row = configurationDoc
-        .split('\n')
-        .find((line) => line.startsWith(`| \`--${seat}-output-format `));
-      expect.soft(row, seat).toContain('`shell` and `agent` runners accept this flag.');
-      expect.soft(row, seat).toContain('`cli` and `api` runners refuse it.');
-    }
+  it('omits seat output format flags from user docs', () => {
+    const paths = ['README.md', 'docs/CLI-REFERENCE.md', 'docs/CONFIGURATION.md'];
+    const flag = /--(?:planner|implementer|reviewer)-output-format\b/;
+    expect(paths.filter((path) => flag.test(doc(path)))).toEqual([]);
   });
 
   it('keeps every bundled model row compatible-only, as the model catalog text states', () => {

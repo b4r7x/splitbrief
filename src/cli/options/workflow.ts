@@ -78,10 +78,13 @@ export function addRunnerOptions(cmd: Command): Command {
       parseEnvRefOption,
     )
     .option('--planner-args <arg>', 'Append planner CLI/shell argument (repeatable)', collectOption)
-    .option(
-      '--planner-output-format <format>',
-      'Planner shell or agent output format (stream-json, jsonl, text, or opencode)',
-      parseOutputFormatOption,
+    .addOption(
+      new Option(
+        '--planner-output-format <format>',
+        'Planner shell or agent output format (stream-json, jsonl, text, or opencode)',
+      )
+        .argParser(parseOutputFormatOption)
+        .hideHelp(hideCustomCommands),
     )
     .option(
       '--planner-context-length <number>',
@@ -110,10 +113,13 @@ export function addRunnerOptions(cmd: Command): Command {
       'Append implementer CLI/shell argument (repeatable)',
       collectOption,
     )
-    .option(
-      '--implementer-output-format <format>',
-      'Implementer shell or agent output format (stream-json, jsonl, text, or opencode)',
-      parseOutputFormatOption,
+    .addOption(
+      new Option(
+        '--implementer-output-format <format>',
+        'Implementer shell or agent output format (stream-json, jsonl, text, or opencode)',
+      )
+        .argParser(parseOutputFormatOption)
+        .hideHelp(hideCustomCommands),
     )
     .option(
       '--implementer-context-length <number>',
@@ -142,10 +148,13 @@ export function addRunnerOptions(cmd: Command): Command {
       'Append reviewer CLI/shell argument (repeatable)',
       collectOption,
     )
-    .option(
-      '--reviewer-output-format <format>',
-      'Reviewer shell or agent output format (stream-json, jsonl, text, or opencode)',
-      parseOutputFormatOption,
+    .addOption(
+      new Option(
+        '--reviewer-output-format <format>',
+        'Reviewer shell or agent output format (stream-json, jsonl, text, or opencode)',
+      )
+        .argParser(parseOutputFormatOption)
+        .hideHelp(hideCustomCommands),
     )
     .option(
       '--reviewer-context-length <number>',

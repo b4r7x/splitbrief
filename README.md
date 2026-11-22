@@ -235,8 +235,7 @@ Use any CLI tool that reads stdin and writes stdout. SPLITBRIEF does not sandbox
 planner:
   kind: shell
   command: my-tool
-  args: ["-p", "--output-format", "stream-json"]
-  outputFormat: stream-json  # stream-json | jsonl | text
+  args: ["-p"]
 ```
 
 Planner backends vary in supported features. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete capability matrix.
@@ -295,7 +294,6 @@ implementer:
   kind: shell
   command: my-custom-script
   args: ["--format", "markdown"]
-  outputFormat: text
   model: auto
 ```
 

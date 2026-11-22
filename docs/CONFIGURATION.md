@@ -1087,7 +1087,6 @@ Declared for workflow commands (`start`, `resume`, `continue`) plus command-spec
 | `--planner-api-base <url>` | Planner API base URL (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--planner-api-key-env <var>` | Planner API key env var, stored as `env:<var>` (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--planner-args <arg>` | Append a planner CLI/shell arg (repeatable; kind=cli/shell/agent); authority-bearing flags are refused before spawn | start, resume, continue |
-| `--planner-output-format <format>` | Planner output format (`stream-json` \| `jsonl` \| `text` \| `opencode`). `shell` and `agent` runners accept this flag. `cli` and `api` runners refuse it. | start, resume, continue |
 | `--planner-context-length <number>` | Planner context length in tokens. Every kind keeps the value; only the `api` kind uses it, as the application context its PLAN packet is measured against | start, resume, continue |
 | `--planner-effort <level>` | Planner effort hint (`off` \| `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` \| `ultra`). The seat's tool accepts a subset and reports what it rejects; dropped with a warning on seats that cannot send it. | start, resume, continue |
 | `--implementer <p>` | Implementer provider override | start, resume, continue |
@@ -1095,14 +1094,12 @@ Declared for workflow commands (`start`, `resume`, `continue`) plus command-spec
 | `--implementer-api-base <url>` | Implementer API base URL (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--implementer-api-key-env <var>` | Implementer API key env var, stored as `env:<var>` (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--implementer-args <arg>` | Append an implementer CLI/shell arg (repeatable; kind=cli/shell/agent) | start, resume, continue |
-| `--implementer-output-format <format>` | Implementer output format (`stream-json` \| `jsonl` \| `text` \| `opencode`). `shell` and `agent` runners accept this flag. `cli` and `api` runners refuse it. | start, resume, continue |
 | `--implementer-context-length <number>` | Implementer context length (tokens) | start, resume, continue |
 | `--reviewer <tool>` | Reviewer tool override | start, resume, continue |
 | `--reviewer-model <m>` | Reviewer model override | start, resume, continue |
 | `--reviewer-api-base <url>` | Reviewer API base URL (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--reviewer-api-key-env <var>` | Reviewer API key env var, stored as `env:<var>` (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--reviewer-args <arg>` | Append a reviewer CLI/shell arg (repeatable; kind=cli/shell/agent); authority-bearing flags are refused before spawn | start, resume, continue |
-| `--reviewer-output-format <format>` | Reviewer output format (`stream-json` \| `jsonl` \| `text` \| `opencode`). `shell` and `agent` runners accept this flag. `cli` and `api` runners refuse it. If REVIEW is set to None, select a reviewer before setting its output format. | start, resume, continue |
 | `--reviewer-context-length <number>` | Reviewer context length in tokens. Every kind keeps the value; only the `api` kind uses it, as the application context its REVIEW packet is measured against | start, resume, continue |
 | `--reviewer-effort <level>` | Reviewer effort hint (`off` \| `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` \| `ultra`). The seat's tool accepts a subset and reports what it rejects; dropped with a warning on seats that cannot send it. | start, resume, continue |
 | `--project <dir>` | Project directory (default cwd) | most commands |

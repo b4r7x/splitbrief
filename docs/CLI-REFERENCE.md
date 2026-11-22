@@ -80,13 +80,13 @@ The warning reads `The plan seat reads no files, so it cannot open <p1>, <p2>. P
 splitbrief start [feature] [files...] \
   [--planner <tool>] [--planner-model <model>] \
   [--planner-api-base <url>] [--planner-api-key-env <var>] [--planner-args <arg>] \
-  [--planner-output-format <format>] [--planner-context-length <number>] \
+  [--planner-context-length <number>] \
   [--implementer <provider>] [--implementer-model <model>] \
   [--implementer-api-base <url>] [--implementer-api-key-env <var>] [--implementer-args <arg>] \
-  [--implementer-output-format <format>] [--implementer-context-length <number>] \
+  [--implementer-context-length <number>] \
   [--reviewer <tool>] [--reviewer-model <model>] \
   [--reviewer-api-base <url>] [--reviewer-api-key-env <var>] [--reviewer-args <arg>] \
-  [--reviewer-output-format <format>] [--reviewer-context-length <number>] \
+  [--reviewer-context-length <number>] \
   [--model <model>] [--provider <provider>] \
   [--planner-effort <level>] [--reviewer-effort <level>] \
   [--skills <ids>] [--project <dir>] \
@@ -104,7 +104,6 @@ splitbrief start [feature] [files...] \
 | `--planner-api-base <url>` | string | from config | Planner API base URL. Applies only to `api` runners; ignored for other kinds, with a readiness warning. |
 | `--planner-api-key-env <var>` | string | from config | Environment variable holding the planner API key; stored as an `env:<var>` reference. A bare name is normalized to `env:<var>`. Applies only to `api` runners; ignored otherwise, with a readiness warning. |
 | `--planner-args <arg>` | string | from config | Append one planner CLI/shell argument. Repeatable; each use adds another argument. Applies to `cli`, `shell`, and `agent` runners. |
-| `--planner-output-format <format>` | enum | from config | Planner output format: `stream-json`, `jsonl`, `text`, or `opencode`. Applies to `shell` and `agent` runners. |
 | `--planner-context-length <number>` | number | from config | Planner context length in tokens. Consumed only by the `api` planner kind, where it sizes the request's `max_tokens` output budget; other kinds delegate the budget to their backend and ignore it. |
 | `--planner-effort <level>` | enum | — | Planner effort hint: `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`. The seat's tool accepts a subset and reports what it rejects. A seat whose tool takes no effort flag does not get the value: the readiness warning `--planner-effort is ignored: <reason>.` (`config.warning`) names it, with the fix `Remove the flag from the command.` |
 | `--implementer <provider>` | string | from config | Implementer provider: `claude-code`, `codex`, `opencode`, `kilo-code`, `cursor`, `command-code`, `antigravity`. `splitbrief start --help` prints the same list. A CLI tool id here always selects the CLI; an API provider that reuses a CLI tool's id is configured in `.splitbrief/config.yaml` (`kind: api`) and cannot be selected by this flag. |
@@ -112,14 +111,12 @@ splitbrief start [feature] [files...] \
 | `--implementer-api-base <url>` | string | from config | Implementer API base URL. Applies only to `api` runners; ignored for other kinds, with a readiness warning. |
 | `--implementer-api-key-env <var>` | string | from config | Environment variable holding the implementer API key; stored as an `env:<var>` reference. A bare name is normalized to `env:<var>`. Applies only to `api` runners; ignored otherwise, with a readiness warning. |
 | `--implementer-args <arg>` | string | from config | Append one implementer CLI/shell argument. Repeatable; each use adds another argument. Applies to `cli`, `shell`, and `agent` runners. |
-| `--implementer-output-format <format>` | enum | from config | Implementer output format: `stream-json`, `jsonl`, `text`, or `opencode`. Applies to `shell` and `agent` runners. |
 | `--implementer-context-length <number>` | number | from config | Implementer context length in tokens. |
 | `--reviewer <tool>` | string | from config | Reviewer tool. Same tools as `--planner`. Without any `--reviewer-*` flag and without a `reviewer` block in config, the planner keeps the review seat. `--reviewer` gives a None REVIEW a runner for that run. A CLI tool id here always selects the CLI; an API provider that reuses a CLI tool's id is configured in `.splitbrief/config.yaml` (`kind: api`) and cannot be selected by this flag. |
 | `--reviewer-model <model>` | string | from config | Reviewer model (CLI and API reviewers). |
 | `--reviewer-api-base <url>` | string | from config | Reviewer API base URL. Applies only to `api` runners; ignored for other kinds, with a readiness warning. |
 | `--reviewer-api-key-env <var>` | string | from config | Environment variable holding the reviewer API key; stored as an `env:<var>` reference. Applies only to `api` runners; ignored otherwise, with a readiness warning. |
 | `--reviewer-args <arg>` | string | from config | Append one reviewer CLI/shell argument. Repeatable. Applies to `cli`, `shell`, and `agent` runners. |
-| `--reviewer-output-format <format>` | enum | from config | Reviewer output format: `stream-json`, `jsonl`, `text`, or `opencode`. Applies to `shell` and `agent` runners. |
 | `--reviewer-context-length <number>` | number | from config | Reviewer context length in tokens. Consumed only by the `api` kind, where it sizes the request's `max_tokens` budget. |
 | `--reviewer-effort <level>` | enum | — | Reviewer effort hint: `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`. The seat's tool accepts a subset and reports what it rejects. Requires the review seat to have its own runner: with no `reviewer` block in config and no `--reviewer`, the run is refused with a message naming `--reviewer`. A None REVIEW is refused the same way. A configured reviewer whose tool takes no effort flag does not get the value: the readiness warning `--reviewer-effort is ignored: <reason>.` (`config.warning`) names it, with the fix `Remove the flag from the command.` |
 | `--model <model>` | string | — | Alias for `--implementer-model`. |
@@ -660,13 +657,13 @@ The run screen needs a terminal. When starting a continuation without a terminal
 splitbrief resume [session-id-or-number] \
   [--planner <tool>] [--planner-model <model>] \
   [--planner-api-base <url>] [--planner-api-key-env <var>] [--planner-args <arg>] \
-  [--planner-output-format <format>] [--planner-context-length <number>] \
+  [--planner-context-length <number>] \
   [--implementer <provider>] [--implementer-model <model>] \
   [--implementer-api-base <url>] [--implementer-api-key-env <var>] [--implementer-args <arg>] \
-  [--implementer-output-format <format>] [--implementer-context-length <number>] \
+  [--implementer-context-length <number>] \
   [--reviewer <tool>] [--reviewer-model <model>] \
   [--reviewer-api-base <url>] [--reviewer-api-key-env <var>] [--reviewer-args <arg>] \
-  [--reviewer-output-format <format>] [--reviewer-context-length <number>] \
+  [--reviewer-context-length <number>] \
   [--model <model>] [--provider <provider>] \
   [--planner-effort <level>] [--reviewer-effort <level>] \
   [--skills <ids>] [--project <dir>] \

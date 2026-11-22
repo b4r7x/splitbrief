@@ -85,7 +85,7 @@ describe('spec options and config notices', () => {
     const runnerFlags = workflowFlags.filter((flag) =>
       /^--(?:planner|implementer|reviewer)(?:-|$)/.test(flag ?? ''),
     );
-    expect(runnerFlags).toHaveLength(23);
+    expect(runnerFlags).toHaveLength(20);
     expect(new Set(flags(help))).toEqual(
       new Set([
         ...runnerFlags,
@@ -98,9 +98,11 @@ describe('spec options and config notices', () => {
       ]),
     );
     for (const role of ['planner', 'implementer', 'reviewer']) {
-      const spelling = `--${role}-command`;
-      expect(specCommand.options.find((option) => option.long === spelling)?.hidden).toBe(true);
-      expect(flags(help)).not.toContain(spelling);
+      for (const option of ['command', 'output-format']) {
+        const spelling = `--${role}-${option}`;
+        expect(specCommand.options.find((entry) => entry.long === spelling)?.hidden).toBe(true);
+        expect(flags(help)).not.toContain(spelling);
+      }
     }
     expect(help).not.toMatch(/--(?:action|plain|json)\b/);
   });

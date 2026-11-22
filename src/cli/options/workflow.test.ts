@@ -81,12 +81,13 @@ describe('runner selection help', () => {
     );
   });
 
-  it('omits custom command flags from start help', async () => {
+  it('omits custom command and seat output format flags from start help', async () => {
     const result = await runCommand(['start', '--help']);
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('--planner-model');
     expect(result.stdout).not.toMatch(/--(?:planner|implementer|reviewer)-command\b/);
+    expect(result.stdout.match(/--(?:planner|implementer|reviewer)-output-format\b/g)).toBeNull();
   });
 
   it('lists the surviving ids, and no removed or unlisted one', () => {
