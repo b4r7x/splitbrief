@@ -969,8 +969,20 @@ const BUILD_COMMAND_CODE_SEAT = {
   effort: 'high',
 } as const;
 
-const createHelpFixture: FixtureFactory = () =>
-  createOverlayFixture({ overlay: 'help', underlyingScreen: 'workflow' });
+const createHelpFixture: FixtureFactory = () => {
+  const fixture = createOverlayFixture({ overlay: 'help', underlyingScreen: 'workflow' });
+  let showComposerShortcuts = false;
+  return {
+    ...fixture,
+    setup: (context) => {
+      showComposerShortcuts = context.checkpoint.id === 'composer-shortcuts';
+      return fixture.setup(context);
+    },
+    afterMount: (write) => {
+      if (showComposerShortcuts) write('\u001b[F');
+    },
+  };
+};
 const HELP_DETAILS_TS = 1_783_958_400_000;
 /** Help over a run whose done brief holds a diff, at the end of the list: `ctrl+d` has details. */
 const createHelpDetailsFixture: FixtureFactory = () => ({

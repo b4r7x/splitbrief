@@ -1,18 +1,23 @@
 import { PassThrough } from 'node:stream';
 import { render } from 'ink';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { renderDockedComposer } from '#testing/helpers/composer.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
+import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
+import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { makeCtx } from '#testing/helpers/runtime-commands.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { addEvent } from '../../stores/workflow/actions/event.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { controlsStore } from '../../stores/ui/controls.js';
+import { configStore } from '../../stores/project/config.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
+import { stopStore } from '../../stores/workflow/stop.js';
 import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
 import { navigateCommands } from '../../core/runtime/commands/defs/navigate.js';
 import { viewCommands } from '../../core/runtime/commands/defs/view.js';
@@ -334,6 +339,141 @@ describe('HelpOverlay', () => {
     }
   });
 
+  async function readShortcutRows(screen: Screen) {
+    const commands = Array.from({ length: 24 }, (_, i) => command(`/cmd-${i}`, [screen]));
+    const ui = renderFeature(<HelpOverlay currentScreen={screen} commands={commands} />);
+    onTestFinished(ui.unmount);
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain('/cmd-0'));
+    ui.stdin.write(END);
+    await vi.waitFor(() => expect(ui.lastFrame()).not.toContain('/cmd-0'));
+    const frame = acrossNoticeEdges(ui.lastFrame().replace(/[█#]/gu, ''));
+    ui.unmount();
+    return frame;
+  }
+
+  const expectNewlineHelp = (frame: string) =>
+    expect(frame).toContain(
+      'ctrl+j, alt+enter Insert a newline while editing a draft or an existing /command. Use \\ then Enter, or Shift+Enter if supported.',
+    );
+  const expectImageHelp = (frame: string) =>
+    expect(frame).toContain(
+      'ctrl+v Paste an image on macOS in a writable draft if the PLAN seat supports images.',
+    );
+  const expectReferenceHelp = (frame: string) =>
+    expect(frame).toContain(
+      '@ Type @ at the start of a word in a writable draft to find project files.',
+    );
+
+  it.each([
+    { field: 'Home', screen: 'home', mode: 'normal', references: true },
+    { field: 'workflow composer', screen: 'workflow', mode: 'normal', references: true },
+    { field: 'planner question', screen: 'workflow', mode: 'question', references: false },
+    { field: 'review reply', screen: 'workflow', mode: 'review', references: false },
+  ] as const)('explains draft shortcuts for $field in Help at 80×24', async (row) => {
+    controlsStore.setInputMode(row.mode);
+    const frame = await readShortcutRows(row.screen);
+    expectNewlineHelp(frame);
+    expectImageHelp(frame);
+    if (row.references) expectReferenceHelp(frame);
+    else expect(frame).not.toContain('Type @');
+  });
+
+  it.each(['newline', 'image paste', 'file reference'] as const)(
+    'qualifies %s in Help on a closed result at 80×24',
+    async (action) => {
+      routerStore.init({
+        screen: 'workflow',
+        run: makeRunRecord(),
+        execution: { kind: 'at-rest' },
+      });
+      const frame = await readShortcutRows('workflow');
+      if (action === 'newline') expectNewlineHelp(frame);
+      if (action === 'image paste') expectImageHelp(frame);
+      if (action === 'file reference') expectReferenceHelp(frame);
+    },
+  );
+
+  it('leaves the draft shortcuts off Setup Help', async () => {
+    const frame = await readShortcutRows('setup');
+    expect(frame).not.toMatch(/ctrl\+j|ctrl\+v|ctrl\+enter|Type @/u);
+  });
+
+  describe.each(['running', 'parked'] as const)('send-now Help in a %s run', (status) => {
+    it.each([
+      { suggestions: 'closed', draft: 'Keep the tests.', visible: 'Keep the tests.' },
+      { suggestions: 'command', draft: '/us', visible: 'usage command' },
+      { suggestions: 'file', draft: '@src', visible: 'src/parser.ts' },
+      { suggestions: 'fuzzy', draft: '/hlp', visible: 'help command (fuzzy)' },
+    ])('qualifies Ctrl+Enter with $suggestions suggestions at 80×24', async (row) => {
+      const config = makeConfig();
+      const run = makeRunRecord({
+        status:
+          status === 'running'
+            ? { kind: 'running' }
+            : {
+                kind: 'open',
+                stop: { kind: 'stopped', on: { kind: 'failed' } },
+                resumeAt: { kind: 'planner', call: 'plan' },
+              },
+        hydration: { kind: 'loaded', state: makeWorkflowState() },
+      });
+      routerStore.init({
+        screen: 'workflow',
+        run,
+        execution:
+          status === 'parked'
+            ? { kind: 'at-rest' }
+            : {
+                kind: 'local',
+                prepared: makePreparedExecution({ ...run.ref, feature: run.feature, config }),
+              },
+      });
+      runViewStore.__testReset({ phase: 'implementing' });
+      lifecycleStore.__testReset({ status: status === 'running' ? 'running' : 'paused' });
+      if (status === 'parked') stopStore.__testReset({ phase: 'parked' });
+      configStore.__testReset({ config, projectDir: run.ref.projectDir });
+      const sent: string[] = [];
+      const commands: string[] = [];
+      const ui = renderDockedComposer({
+        commands: [command('/usage', ['workflow']), command('/help', ['workflow'])],
+        listProjectFiles: async () => ['src/parser.ts'],
+        currentScreen: 'workflow',
+        mode: 'normal',
+        hint: '',
+        onSendNow: (submission) => {
+          sent.push(submission.message.text);
+          return true;
+        },
+        onRuntimeCommand: (text) => commands.push(text),
+      });
+      onTestFinished(ui.unmount);
+      await flushEffects();
+      ui.stdin.write(row.draft);
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain(row.visible));
+      if (row.suggestions === 'fuzzy') {
+        const suggestion = ui
+          .lastFrame()
+          .split('\n')
+          .find((line) => line.includes(row.visible));
+        expect(suggestion).toContain('/help');
+        expect(suggestion).not.toContain('▌');
+      }
+      ui.stdin.write('\x1b[13;5u');
+      await vi.waitFor(() => {
+        if (row.suggestions === 'closed') expect(sent).toEqual([row.draft]);
+        if (row.suggestions === 'command') expect(commands).toEqual(['/usage']);
+        if (row.suggestions === 'file') expect(ui.lastFrame()).toContain('@src/parser.ts');
+        if (row.suggestions === 'fuzzy') expect(commands).toEqual(['/hlp']);
+      });
+      expect(sent).toEqual(row.suggestions === 'closed' ? [row.draft] : []);
+      ui.unmount();
+
+      expect(await readShortcutRows('workflow')).toContain(
+        'ctrl+enter In a live or paused run that takes corrections, accept a highlighted suggestion. With suggestions closed, send the draft. Requires extended keys.',
+      );
+    });
+  });
+
   it('shows workflow scroll and activity affordances', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
     const ui = renderFeature(
@@ -356,7 +496,7 @@ describe('HelpOverlay', () => {
     expect(frame).toContain('shift+↑/↓, pgup/pgdn, home/end');
     expect(frame).toContain('PageUp/PageDown');
     expect(frame).toContain('/scroll top|bottom');
-    expect(frame).not.toContain('ctrl+e');
+    expect(frame).not.toMatch(/\bctrl\+e\b/u);
 
     ui.unmount();
   });

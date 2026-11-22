@@ -7358,13 +7358,32 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
     }),
   ],
   help: [
+    defineScenario({
+      id: 'overlay-help',
+      title: 'Overlay · help',
+      surface: overlaySurface('help', 'workflow'),
+      checkpoint: [
+        {
+          id: 'ready',
+          title: 'Help ready',
+          kind: 'ready',
+          marker: 'Help · commands & shortcuts',
+        },
+        {
+          id: 'composer-shortcuts',
+          title: 'Help scrolled to composer shortcuts',
+          kind: 'ready',
+          marker: 'Type @ at the start',
+        },
+      ],
+      elements: [{ id: 'overlay-panel', title: 'Help panel' }],
+    }),
     ...overlayGroup({
       overlay: 'help',
       underlyingScreen: 'workflow',
       panelTitle: 'Help panel',
       checkpointTitle: 'Help ready',
       scenarios: [
-        { id: 'overlay-help', title: 'Overlay · help', marker: 'Help · commands & shortcuts' },
         {
           id: 'overlay-help-details',
           title: 'Overlay · help over a brief with a diff, at the end of the list',

@@ -61,6 +61,34 @@ const SHORTCUTS: ShortcutInfo[] = [
     description: 'Read preparation details',
     screens: ALL_SCREENS,
   },
+  {
+    id: 'newline',
+    key: 'ctrl+j, alt+enter',
+    description:
+      'Insert a newline while editing a draft or an existing /command. Use \\ then Enter, or Shift+Enter if supported.',
+    screens: ['home', 'workflow'],
+  },
+  {
+    id: 'send-now',
+    key: 'ctrl+enter',
+    description:
+      'In a live or paused run that takes corrections, accept a highlighted suggestion. With suggestions closed, send the draft. Requires extended keys.',
+    screens: ['workflow'],
+    inputModes: ['normal'],
+  },
+  {
+    id: 'paste-image',
+    key: 'ctrl+v',
+    description: 'Paste an image on macOS in a writable draft if the PLAN seat supports images.',
+    screens: ['home', 'workflow'],
+  },
+  {
+    id: 'file-reference',
+    key: '@',
+    description: 'Type @ at the start of a word in a writable draft to find project files.',
+    screens: ['home', 'workflow'],
+    inputModes: ['normal'],
+  },
   { id: 'toggle-diff', key: 'ctrl+d', description: 'Show or hide details', screens: ['workflow'] },
   {
     id: 'scroll',
