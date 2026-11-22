@@ -191,6 +191,7 @@ function applyRunnerCallEvent(state: RunnerCallCollectionState, event: RunnerCal
       appendWarning(state, unknownUpstreamWarningInput(event));
       return;
     case 'call_tool_use_delta':
+    case 'call_tool_input_recovered':
     case 'call_runtime_status':
     case 'call_stalled':
     case 'call_stall_cleared':

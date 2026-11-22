@@ -45,6 +45,7 @@ export interface RunnerCallRecorder {
     ts?: number | undefined;
   }) => void;
   toolUseDone: (opts: { toolUse: RunnerCallToolUse; ts?: number | undefined }) => void;
+  recoverOpenToolInputs: (openTools: ReadonlyMap<string, unknown>) => void;
   sessionId: (opts: {
     nativeSessionId: string;
     /** The model id the tool reports it runs, when it reports one. */

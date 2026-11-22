@@ -30,6 +30,7 @@
 - Final review includes files deleted when a folder becomes a file. Apply continues if your checkout already holds the same replacement, and Undo Apply lists conflicts under folders you replaced with files or circular symlinks.
 - Native CLI seats keep the tool’s final answer. Use output format flags only with shell or agent runners. Remove output format settings from native CLI seats. `start --json` reports format refusals as JSON errors.
 - The mouse wheel moves one transcript row at a time as new output arrives. Open Help updates when transcript details become available.
+- Stopping a configured `stream-json` runner keeps the command or file target in saved activity when the runner has sent its full input.
 - Hook approvals follow the executable found on PATH and refuse symlinks into the checkout. Approved external runners can use paths with spaces.
 - Hook approval follows the executable found on PATH and stops if SPLITBRIEF cannot verify its path. It names and refuses symlinks into or within the checkout, including paths under folders such as `..tools`.
 - Approved external runners can use paths with spaces.

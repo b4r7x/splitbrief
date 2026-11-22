@@ -94,6 +94,9 @@ export function thrownCollectResult(call: CollectCall, err: unknown): CollectRes
       });
     } else {
       const interrupted = cancellationSource === 'external';
+      if (interrupted && call.openTools !== undefined) {
+        recorder.recoverOpenToolInputs(call.openTools);
+      }
       recorder.finishFailed(
         interrupted
           ? { status: 'aborted', error: RUNNER_CALL_STOPPED_ERROR }

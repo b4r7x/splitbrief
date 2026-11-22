@@ -54,8 +54,8 @@ interface SpawnAndCollectOptions {
 }
 
 export async function spawnAndCollect(opts: SpawnAndCollectOptions): Promise<CollectResult> {
-  const parseLine = getLineParser(opts.format ?? 'text');
   const call = createCollectCall(opts);
+  const parseLine = getLineParser(opts.format ?? 'text', call.openTools);
   const { stream, recorder, parsedRecorder, cancellation } = call;
 
   try {
@@ -138,6 +138,7 @@ function createCollectCall(opts: SpawnAndCollectOptions): CollectCall {
     limitSignal: limitController.signal,
     cancellation,
     recorder,
+    openTools: opts.format === 'stream-json' ? new Map() : undefined,
     parsedRecorder,
     stream,
   };

@@ -3,7 +3,7 @@ import type { ParsedLine } from '../../runners/types.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import { createStreamedBlock } from '../final-text.js';
 import { createStreamParser } from './stream-json/parser.js';
-import type { StreamParseResult } from './stream-json/result.js';
+import type { OpenTools, StreamParseResult } from './stream-json/result.js';
 import { parseJsonlLine } from './jsonl.js';
 import { parseTextLine } from './text.js';
 import { parseOpencodeLine } from './opencode.js';
@@ -55,10 +55,13 @@ function createFinalRecordReconciler(): (r: StreamParseResult) => StreamParseRes
   };
 }
 
-export function getLineParser(format: OutputFormat): (line: string) => ParsedLine {
+export function getLineParser(
+  format: OutputFormat,
+  openTools?: OpenTools,
+): (line: string) => ParsedLine {
   switch (format) {
     case 'stream-json': {
-      const parse = createStreamParser();
+      const parse = createStreamParser(openTools);
       const reconcile = createFinalRecordReconciler();
       return (line) => streamParsedLine(reconcile(parse(line)));
     }

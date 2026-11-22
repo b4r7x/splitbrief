@@ -64,6 +64,7 @@ export function projectRunnerCallEvent(
         semantics: event.semantics ?? 'delta',
       };
     case 'call_stderr_delta':
+    case 'call_tool_input_recovered':
       return null;
     case 'call_tool_use_delta':
       return {

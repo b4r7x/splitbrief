@@ -80,7 +80,28 @@ export function projectRunnerCallActivity(
       });
       if (activity === null) return null;
       if (toolUseId === null) return incomplete ? null : activity;
-      return retainToolDeltaActivity(event.callId, toolUseId, { ...activity, stage }, incomplete);
+      return retainToolDeltaActivity(
+        event.callId,
+        toolUseId,
+        { ...activity, stage },
+        incomplete ? 'incomplete' : 'delta',
+      );
+    }
+    case 'call_tool_input_recovered': {
+      const { id, name, input } = event.toolUse;
+      if (id === null) return null;
+      const stage = 'updated';
+      const activity = toolActivity({
+        callId: event.callId,
+        sequence,
+        stage,
+        toolUseId: id,
+        name,
+        input,
+        rootDir,
+      });
+      if (activity === null) return null;
+      return retainToolDeltaActivity(event.callId, id, { ...activity, stage }, 'recovered');
     }
     case 'call_tool_use_done': {
       const activity = toolActivity({

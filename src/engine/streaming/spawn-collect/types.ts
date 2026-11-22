@@ -1,5 +1,6 @@
 import type { RunnerCallRecorder } from '../../calls/recorder/types.js';
 import type { RunnerCallResult } from '../../calls/types.js';
+import type { OpenTools } from '../parse/stream-json/result.js';
 import type { ParsedLineRecorder } from '../parsed-line-recorder.js';
 import type { InvocationCancellation } from './cancellation.js';
 import type { RedactedStream } from './redacted-stream.js';
@@ -18,6 +19,7 @@ export type CollectCall = Readonly<{
   limitSignal: AbortSignal;
   cancellation: InvocationCancellation;
   recorder: RunnerCallRecorder;
+  openTools: OpenTools | undefined;
   parsedRecorder: ParsedLineRecorder;
   stream: RedactedStream;
 }>;

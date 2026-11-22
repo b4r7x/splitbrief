@@ -175,6 +175,10 @@ export const RunnerCallEventSchema = z.discriminatedUnion('type', [
     channel: z.literal('tool'),
     toolUse: RunnerCallToolUseSchema,
   }),
+  callEvent('call_tool_input_recovered', {
+    channel: z.literal('tool'),
+    toolUse: RunnerCallToolUseSchema,
+  }),
   callEvent('call_session_id', {
     nativeSessionId: z.string().min(1).max(512),
     /** The model id the tool reports it runs; `model` stays the saved seat value. */

@@ -1,8 +1,9 @@
 import { parseLine } from './line.js';
 import type { OpenTools, StreamParseResult, StreamToolBlocks } from './result.js';
 
-export function createStreamParser(): (line: string) => StreamParseResult {
-  const openTools: OpenTools = new Map();
+export function createStreamParser(
+  openTools: OpenTools = new Map(),
+): (line: string) => StreamParseResult {
   const blocks: StreamToolBlocks = { byAgent: new Map(), nextAnonymousId: 0 };
   return (line) => {
     const parsed = parseLine(line, openTools, blocks);

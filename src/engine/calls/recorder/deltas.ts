@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sanitizeTerminalDiagnosticText } from '../../../utils/display-text/diagnostic.js';
+import { parseToolInputDelta } from '../activity/details.js';
 import { boundRunnerCallToolUse } from '../bounded-payload.js';
 import {
   RUNNER_CALL_STDERR_MAX_BYTES,
@@ -166,6 +167,42 @@ export function recordToolUseDone(
     kept,
   );
   stopAtToolUseLimit(state);
+}
+
+export function recordRecoveredToolInputs(
+  state: RunnerCallRecorderState,
+  openTools: Parameters<RunnerCallRecorder['recoverOpenToolInputs']>[0],
+): void {
+  if (openTools.size === 0) return;
+  const pending = new Map<string, { name: string | null; fragments: string[] }>();
+  for (const event of state.events.events()) {
+    if (event.type !== 'call_tool_use_delta') continue;
+    const { toolUseId, name, inputDelta } = event;
+    if (toolUseId === null || !openTools.has(toolUseId)) continue;
+    const input = pending.get(toolUseId);
+    // The first record announced the tool. Only later records contain streamed input.
+    if (input === undefined) pending.set(toolUseId, { name, fragments: [] });
+    else input.fragments.push(inputDelta);
+  }
+  for (const [id, { name, fragments }] of pending) {
+    if (name === null) continue;
+    const input = parseToolInputDelta(fragments.join(''));
+    if (input === null) continue;
+    const bounded = boundRunnerCallToolUse(
+      redactRunnerCallToolUse({ id, name, input }, state.redactCredential),
+    );
+    emit(
+      state,
+      {
+        type: 'call_tool_input_recovered',
+        ts: Date.now(),
+        ...state.context,
+        channel: 'tool',
+        toolUse: bounded.value,
+      },
+      false,
+    );
+  }
 }
 
 function stopAtToolUseLimit(state: RunnerCallRecorderState): void {

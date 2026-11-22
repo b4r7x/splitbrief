@@ -18,6 +18,7 @@ interface ActivityTargetDetails {
 interface ToolActivityMemory {
   details: ActivityTargetDetails;
   updated: boolean;
+  emittedTarget: boolean;
 }
 
 const memoryByCall = new Map<string, Map<string, ToolActivityMemory>>();
@@ -26,22 +27,27 @@ export function retainToolDeltaActivity<T extends ActivityTargetDetails>(
   callId: string,
   toolUseId: string,
   activity: T & { stage: 'started' | 'updated' },
-  incomplete: boolean,
+  inputState: 'delta' | 'incomplete' | 'recovered',
 ): (T & { stage: 'started' | 'updated' }) | null {
   let tools = memoryByCall.get(callId);
   const previous = tools?.get(toolUseId);
+  const recovered = inputState === 'recovered';
+  const hadEmittedTarget = previous?.emittedTarget === true;
+  if (recovered && (hadEmittedTarget || activity.target === undefined)) return null;
+
   const retained =
     activity.target === undefined && previous?.details.target !== undefined
       ? { ...activity, ...previous.details }
       : activity;
   const { kind, label, target, description, moreLines, redacted } = retained;
-  if (incomplete && target === undefined) return null;
+  if (inputState === 'incomplete' && target === undefined) return null;
   const learnedTarget =
     previous !== undefined &&
     !previous.updated &&
     previous.details.target === undefined &&
     target !== undefined;
   const updated = activity.stage === 'updated' || learnedTarget;
+  const emitRow = recovered || !updated || previous?.updated !== true;
   if (tools === undefined) {
     tools = new Map();
     memoryByCall.set(callId, tools);
@@ -56,10 +62,9 @@ export function retainToolDeltaActivity<T extends ActivityTargetDetails>(
       ...(moreLines !== undefined && { moreLines }),
     },
     updated: updated || previous?.updated === true,
+    emittedTarget: hadEmittedTarget || (emitRow && target !== undefined),
   });
-  return updated && previous?.updated === true
-    ? null
-    : { ...retained, stage: updated ? 'updated' : 'started' };
+  return emitRow ? { ...retained, stage: updated ? 'updated' : 'started' } : null;
 }
 
 export function releaseToolUseActivityMemory(callId: string, toolUseId: string | null): void {

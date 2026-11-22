@@ -6,7 +6,13 @@ import {
 } from '../output-limit.js';
 import { createRunnerCallCredentialRedactor } from '../status.js';
 import type { RunnerCallContext, RunnerCallEvent } from '../types.js';
-import { recordStderr, recordText, recordToolUseDelta, recordToolUseDone } from './deltas.js';
+import {
+  recordRecoveredToolInputs,
+  recordStderr,
+  recordText,
+  recordToolUseDelta,
+  recordToolUseDone,
+} from './deltas.js';
 import { emit, snapshot } from './emit.js';
 import { snapshotRunnerCallContext, streamedTextBytes, createTextLimiter } from './fields.js';
 import { finalResult, finishCompleted, finishFailed } from './finish.js';
@@ -75,6 +81,7 @@ export function createRunnerCallRecorder(opts: {
     stderr: (eventOpts) => recordStderr(state, eventOpts),
     toolUseDelta: (eventOpts) => recordToolUseDelta(state, eventOpts),
     toolUseDone: (eventOpts) => recordToolUseDone(state, eventOpts),
+    recoverOpenToolInputs: (openTools) => recordRecoveredToolInputs(state, openTools),
     sessionId: (eventOpts) => recordSessionId(state, eventOpts),
     warning: (eventOpts) => recordWarning(state, eventOpts),
     unknownUpstream: (eventOpts) => recordUnknownUpstream(state, eventOpts),

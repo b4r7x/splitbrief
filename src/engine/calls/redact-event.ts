@@ -25,6 +25,7 @@ export function redactRunnerCallEventInput(
         inputDelta: redact(input.inputDelta),
       };
     case 'call_tool_use_done':
+    case 'call_tool_input_recovered':
       return { ...input, toolUse: redactRunnerCallToolUse(input.toolUse, redact) };
     case 'call_session_id':
       return {
