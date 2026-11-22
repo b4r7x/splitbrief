@@ -1,5 +1,4 @@
 import type { Task } from '../../../core/schemas/task.js';
-import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
 import type { Planner, PriorMessage } from '../../planners/types.js';
@@ -25,7 +24,7 @@ export type PlanningTurnState = {
   resumedAnswer: UserMessageInput | undefined;
   /** The first turn returned: a planner on its own session heard the lead and the steer. */
   standingHeard: boolean;
-  previousQueue: readonly QueuedMessage[];
+  priorQueueIds: Set<string>;
   steerIds: string[];
   reportedDroppedImages: Set<string>;
   reportedMissingImages: Set<string>;

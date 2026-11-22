@@ -15,7 +15,11 @@ import { checkFullPlan } from './compile.js';
 import { handlePlanningFailure } from './failure.js';
 import { standingPlanCorrection } from './halt.js';
 import { runPlanSession } from './plan-session.js';
-import { formatPlanMessages, settlePlanningDeliveries } from './queue-drain.js';
+import {
+  formatPlanMessages,
+  queueIdsBeforeLastPlan,
+  settlePlanningDeliveries,
+} from './queue-drain.js';
 import { answerRound, askTurn } from './turn-state.js';
 import { earlierPlanning, planTurnText } from './turn-text.js';
 import type { PlanningPhaseOptions, PlanningProducerResult, PlanningTurnState } from './types.js';
@@ -84,7 +88,7 @@ export async function runPlanningSession(
     state: opts.state,
     resumedAnswer: pending === undefined ? undefined : steerAnswer,
     standingHeard: false,
-    previousQueue: [],
+    priorQueueIds: new Set(),
     steerIds: [],
     priorMessages: wctx.resumeHolder?.messages,
     reportedDroppedImages: new Set(),
@@ -126,6 +130,10 @@ export async function runPlanningSession(
       planner,
       lead,
       turnText,
+      earlierQueueIds:
+        shared.state.plan === undefined
+          ? new Set<string>()
+          : await queueIdsBeforeLastPlan(ref, shared.state.messageQueue),
       requestIds: [
         OPENING_REQUEST_ID,
         ...(pending === undefined &&

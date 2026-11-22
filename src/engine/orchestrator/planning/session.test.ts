@@ -6,6 +6,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
+import { makeLegacyV3State } from '#testing/helpers/factories/workflow-state.js';
 import { makeOpenAiSseResponse } from '#testing/helpers/faux/openai-sse.js';
 import {
   makeBusRecorder,
@@ -3763,13 +3764,14 @@ describe('the order of the turns of one planning session', () => {
     }
   });
 
-  it('A C3: fresh turns carry opening and answer images with the current queue', async () => {
+  it('carries earlier queued messages on every fresh PLAN turn', async () => {
     const ref = { projectDir: '', sessionId: 'sess-planning' };
     const calls: { prompt: string; images: string[] }[] = [];
     const order: string[] = [];
     let queuedTwo: string | undefined;
     const typedCall = typedCallAnswering((prompt, ctx) => {
       calls.push({ prompt, images: (ctx.images ?? []).map((image) => image.id) });
+      if (calls.length === 2) return questions(2);
       if (calls.length > 1) return makePlanProposal();
       const state = loadState(ref);
       if (state === null) throw new Error('state not saved');
@@ -3811,10 +3813,13 @@ describe('the order of the turns of one planning session', () => {
         ],
       }),
       callbacks: {
-        onPlannerReply: async () => imageMessage('ANSWER-ONE', screenshot('shot-answer')),
+        onPlannerReply: async ({ questions: asked }) =>
+          asked[0]?.id === 'q1a'
+            ? imageMessage('ANSWER-ONE', screenshot('shot-answer'))
+            : plainUserMessage('ANSWER-TWO'),
       },
       onEvent: (event) => {
-        if (event.type === 'user_message' && event.text.startsWith('ANSWER-ONE'))
+        if (event.type === 'user_message' && event.text.startsWith('ANSWER-'))
           order.push(`answer ${event.text}`);
         if (event.type === 'queue_drained') {
           order.push(`drained ${(event.ids ?? []).map(drainedName).join(', ')}`);
@@ -3822,18 +3827,24 @@ describe('the order of the turns of one planning session', () => {
       },
     });
 
-    expect(calls.map((call) => call.images)).toEqual([
+    expect.soft(calls.map((call) => call.images)).toEqual([
       ['shot-one', 'shot-attached'],
-      ['shot-two', 'shot-attached', 'shot-answer'],
+      ['shot-one', 'shot-two', 'shot-attached', 'shot-answer'],
+      ['shot-one', 'shot-two', 'shot-attached', 'shot-answer'],
     ]);
-    expect(calls[0]?.prompt).toContain('QUEUED-ONE');
-    expect(calls[1]?.prompt).toContain('QUEUED-TWO');
+    for (const [index, { prompt }] of calls.entries()) {
+      expect.soft(prompt.split('QUEUED-ONE'), `turn ${index + 1}`).toHaveLength(2);
+      expect
+        .soft(prompt.split('QUEUED-TWO'), `turn ${index + 1}`)
+        .toHaveLength(index === 0 ? 1 : 2);
+    }
     expect(calls[1]?.prompt).toContain('ANSWER-ONE');
-    expect(calls[1]?.prompt).not.toContain('QUEUED-ONE');
+    expect(calls[2]?.prompt).toContain('ANSWER-TWO');
     expect(order).toEqual([
       'drained one',
       expect.stringContaining('answer ANSWER-ONE'),
       'drained two',
+      'answer ANSWER-TWO',
     ]);
     expect(run.result.disposition).toBe('ready-for-tasks');
   });
@@ -4021,3 +4032,157 @@ describe('the order of the turns of one planning session', () => {
     }
   });
 });
+
+it('review F1: a second fresh turn after restart keeps the previously drained queue', async () => {
+  const ref = setupProject(dirs);
+  const initial = transition(createInitialState('greet people'), { type: 'START' });
+  saveState(ref, initial);
+  const { bus } = makeBusRecorder();
+  const image = screenshot('reference');
+  const words = 'Use the queued reference for the greeting.';
+  const queued = enqueueUserMessage({
+    ...ref,
+    bus,
+    state: initial,
+    phase: 'planning',
+    message: imageMessage(words, image),
+    reviewNone: false,
+  });
+  const wctx = {
+    ...ref,
+    config: makeConfig(),
+    bus,
+    metadata: TEST_METADATA,
+    sinks: TEST_SINKS,
+    callbacks: makeCallbacks().callbacks,
+  };
+  const stopped = await runPlanningPhase({
+    wctx: { ...wctx, callbacks: { ...wctx.callbacks, onPlannerReply: async () => undefined } },
+    state: queued.state,
+    feature: initial.feature,
+    planner: makePlanner({
+      capabilities: vision,
+      typedCall: scriptedTypedCall([questions(1)]).typedCall,
+    }),
+  });
+  expect(stopped.disposition).toBe('terminal');
+  const state = loadState(ref);
+  if (!state?.pendingPlannerConversation) throw new Error('Expected a pending planning question');
+  const resumed = scriptedTypedCall([questions(2), makePlanProposal()]);
+  await runPlanningPhase({
+    wctx: {
+      ...wctx,
+      callbacks: makeCallbacks({ onPlannerReply: async () => plainUserMessage('Use the default') })
+        .callbacks,
+      resumeHolder: await buildResumeContext({ ref }),
+    },
+    state,
+    feature: initial.feature,
+    planner: makePlanner({ capabilities: vision, typedCall: resumed.typedCall }),
+  });
+  const deliveries = resumed.prompts.map((prompt, index) => ({
+    words:
+      [prompt, ...(resumed.contexts[index]?.priorMessages ?? []).map((entry) => entry.content)]
+        .join('\n')
+        .split(words).length - 1,
+    images: (resumed.contexts[index]?.images ?? []).map(({ id }) => id),
+  }));
+  const expected = { words: 1, images: [image.id] };
+  expect(deliveries).toEqual([expected, expected]);
+});
+
+const freshCalls = [
+  { call: 'first after restart', preceding: [], restarts: true, clearedWords: 1 },
+  { call: 'second after restart', preceding: [questions(1)], restarts: true, clearedWords: 0 },
+  {
+    call: 'expired thread',
+    preceding: [sessionResumeExpiredError('native-1', 'Session expired')],
+    restarts: false,
+    clearedWords: 1,
+  },
+  { call: 'later turn', preceding: [uncoveredPlan], restarts: false, clearedWords: 0 },
+];
+
+const savedQueueCases = (['v3', 'current'] as const).flatMap((version) =>
+  freshCalls.flatMap((call) => [
+    { version, ...call, content: 'text only', expectedWords: 1, expectedImages: [] },
+    {
+      version,
+      ...call,
+      content: 'text with screenshot',
+      expectedWords: 1,
+      expectedImages: ['ref'],
+    },
+    {
+      version,
+      ...call,
+      content: 'cleared entry',
+      expectedWords: call.clearedWords,
+      expectedImages: [],
+    },
+  ]),
+);
+
+it.each(savedQueueCases)(
+  'fresh PLAN queue replay: $version, $call, $content',
+  async ({ version, call, preceding, restarts, content, expectedWords, expectedImages }) => {
+    const ref = setupProject(dirs);
+    const { bus } = makeBusRecorder();
+    const words = 'Use the queue reference for the greeting.';
+    const cleared = content === 'cleared entry';
+    const input =
+      content === 'text only' ? plainUserMessage(words) : imageMessage(words, screenshot('ref'));
+    const queued = queuedCorrection('queue-reference', input);
+    const expired = call === 'expired thread';
+    const initial = version === 'v3' ? makeLegacyV3State() : createInitialState('Add a greeting');
+    const stored: WorkflowState = {
+      ...initial,
+      phase: 'planning',
+      plannerSessionId: expired ? 'native-1' : null,
+      messageQueue: [cleared ? queued : { ...queued, drainedAt: queued.queuedAt }],
+    };
+    saveState(ref, cleared ? transition(stored, { type: 'CLEAR_QUEUE' }) : stored);
+    appendMessage(ref, {
+      role: 'user',
+      phase: 'planning',
+      text: input.displayText,
+      queuedAt: queued.queuedAt,
+      ...(version === 'current' && { queueMessageId: queued.id, images: input.images }),
+    });
+    const state = loadState(ref);
+    if (state === null) throw new Error('Expected a saved planning state');
+    const typed = scriptedTypedCall([...preceding, makePlanProposal()]);
+    const result = await runPlanningPhase({
+      wctx: {
+        ...ref,
+        config: makeConfig(),
+        bus,
+        metadata: TEST_METADATA,
+        sinks: TEST_SINKS,
+        callbacks: makeCallbacks({
+          onPlannerReply: async () => plainUserMessage('Use the default'),
+        }).callbacks,
+        ...(restarts && { resumeHolder: await buildResumeContext({ ref }) }),
+      },
+      state,
+      feature: state.feature,
+      planner: makePlanner({
+        capabilities: { ...vision, supportsSessionResume: expired },
+        typedCall: typed.typedCall,
+      }),
+    });
+
+    expect(result.disposition).toBe('ready-for-tasks');
+    expect(typed.prompts).toHaveLength(preceding.length + 1);
+    const prompt = typed.prompts.at(-1);
+    const context = typed.contexts.at(-1);
+    expect(prompt).toContain('# Plan the change');
+    const text = [prompt, ...(context?.priorMessages ?? []).map(({ content }) => content)].join(
+      '\n',
+    );
+    expect({
+      words: text.split(words).length - 1,
+      images: context?.images?.map(({ id }) => id) ?? [],
+    }).toEqual({ words: expectedWords, images: expectedImages });
+  },
+);

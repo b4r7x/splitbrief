@@ -18,10 +18,7 @@ import {
 import type { SessionLogEntry } from '../../../core/schemas/session-log.js';
 import { loadState } from '../../../core/state/persistence.js';
 import { isQueuedMessagePendingDelivery } from '../../../core/queue/state.js';
-import {
-  isStillPendingQueuedTranscriptMessage,
-  reconstructPlannerConversation,
-} from './rebuild.js';
+import { readStoredQueuedMessage, reconstructPlannerConversation } from './rebuild.js';
 import { pruneResumeUserMessages } from '../state-ops/corrections.js';
 
 const MIN_COMPACTION_KEEP_RECENT = 1;
@@ -99,8 +96,8 @@ export async function compactResumeTranscript(opts: {
   for await (const entry of readSessionLog(ref)) log.push(entry);
   const entries = log.filter((entry) => entry.kind === 'message');
   const pendingQueue = state?.messageQueue.filter(isQueuedMessagePendingDelivery) ?? [];
-  const firstPendingIndex = entries.findIndex((entry) =>
-    isStillPendingQueuedTranscriptMessage(entry, pendingQueue),
+  const firstPendingIndex = entries.findIndex(
+    (entry) => readStoredQueuedMessage(entry, pendingQueue) !== undefined,
   );
   const expanded = reconstructPlannerConversation(entries, state).expanded;
   const summary = findLatestSummary(log);

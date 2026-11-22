@@ -1,4 +1,5 @@
 import { attachmentShortName } from '../../../core/attachments/resolve.js';
+import { phaseStage } from '../../../core/phases/rail.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import {
@@ -53,6 +54,7 @@ type PlanningTurnInput = {
   wctx: PlannerCallbacksContext;
   planner: Planner;
   lead: string | undefined;
+  earlierQueueIds: ReadonlySet<string>;
   requestIds: string[];
   continuedLead: PlanLead;
   fullLead: PlanLead;
@@ -181,27 +183,27 @@ async function callPlanner(
                 records,
                 shared.steerIds.filter((id) => !call.steerIds.includes(id)),
               );
-          const queue = new Map<string, QueuedMessage>();
-          if (!onSession && turn.kind === 'repair') {
-            for (const message of shared.previousQueue) queue.set(message.id, message);
-          }
-          for (const message of call.queue) queue.set(message.id, message);
-          if (!onSession && (turn.kind === 'repair' || lastCarried !== undefined)) {
-            for (const message of shared.state.messageQueue) {
-              if (
-                message.deliveredViaNative &&
-                records.has(message.id) &&
-                (message.phase === 'planning' || message.phase === 'researching')
-              ) {
-                queue.set(message.id, message);
-              }
-            }
-          }
-          const queued = [...queue.values()];
+          const leadRecords = lead === undefined ? [] : leadMessages(lead, records);
+          const leadIds = new Set(leadRecords.map(({ id }) => id));
+          const drainedIds = new Set(call.queue.map(({ id }) => id));
+          const queued = onSession
+            ? call.queue
+            : shared.state.messageQueue.filter(
+                (message) =>
+                  drainedIds.has(message.id) ||
+                  shared.priorQueueIds.has(message.id) ||
+                  (!input.earlierQueueIds.has(message.id) &&
+                    !leadIds.has(message.id) &&
+                    records.has(message.id) &&
+                    phaseStage(message.phase) === 'plan' &&
+                    (message.drainedAt !== undefined ||
+                      message.deliveredTo?.implementer !== undefined ||
+                      message.deliveredViaNative)),
+              );
           const promptMessages = [
             ...queued,
             ...(short ? [] : messagesByIds(records, input.requestIds)),
-            ...(lead === undefined ? [] : leadMessages(lead, records)),
+            ...leadRecords,
             ...earlierSteers,
             ...messagesByIds(
               records,
@@ -318,7 +320,7 @@ export async function askTurn(
     },
   });
   shared.state = await settlePlanningDeliveries(ref, shared.state, wctx.signal);
-  shared.previousQueue = call.queue;
+  for (const { id } of call.queue) shared.priorQueueIds.add(id);
   shared.standingHeard = true;
   shared.priorMessages = undefined;
   return loop.value;

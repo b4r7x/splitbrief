@@ -37,6 +37,7 @@
 - PLAN keeps screenshots with your messages through clarifications, restarts, and retries. Clearing a queued screenshot before delivery keeps it out of later calls. If a screenshot goes missing, PLAN names it and continues with the text and any readable images. REVIEW retries keep your instructions and label screenshots and renders in the order the reviewer receives them.
 - Hook approval follows the executable found on PATH and stops if SPLITBRIEF cannot verify its path. It names and refuses symlinks into or within the checkout, including paths under folders such as `..tools`.
 - Approved external runners can use paths with spaces.
+- Fresh PLAN calls keep earlier queued instructions and screenshots through clarifications, plan repairs, and restarts. This includes older runs.
 - The BUILD byline clears the elapsed time between briefs and starts a new timer for the next brief. Planner consults show their own elapsed time.
 - The fallback picker keeps the check mark on the saved choice while you browse another tool's models.
 - Unchanged workflow hooks keep their existing approval.

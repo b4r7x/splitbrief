@@ -1,6 +1,7 @@
 import { sessionDir } from '../../../core/paths.js';
 import { isQueuedMessagePendingDelivery } from '../../../core/queue/state.js';
 import type { SessionLogMessageEntry } from '../../../core/schemas/session-log.js';
+import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { readCompactedMessages, readMessages } from '../../../core/sessions/log/reader.js';
 import { loadState } from '../../../core/state/persistence.js';
@@ -38,16 +39,16 @@ function isImplementerOutput(message: SessionLogMessageEntry): boolean {
   return message.role === 'assistant' && message.phase === 'implementing';
 }
 
-export function isStillPendingQueuedTranscriptMessage(
+export function readStoredQueuedMessage(
   message: SessionLogMessageEntry,
-  pendingQueue: WorkflowState['messageQueue'],
-): boolean {
-  if (message.role !== 'user') return false;
+  queue: readonly QueuedMessage[],
+): QueuedMessage | undefined {
+  if (message.role !== 'user') return undefined;
   if (message.queueMessageId !== undefined) {
-    return pendingQueue.some((queued) => queued.id === message.queueMessageId);
+    return queue.find((queued) => queued.id === message.queueMessageId);
   }
-  if (message.queuedAt === undefined || message.phase === undefined) return false;
-  return pendingQueue.some(
+  if (message.queuedAt === undefined || message.phase === undefined) return undefined;
+  return queue.find(
     (queued) =>
       queued.queuedAt === message.queuedAt &&
       queued.phase === message.phase &&
@@ -68,7 +69,6 @@ export function reconstructPlannerConversation(
   unmatched: NonNullable<WorkflowState['resumeUserMessages']>;
 } {
   const queue = state?.messageQueue ?? [];
-  const pendingQueue = queue.filter(isQueuedMessagePendingDelivery);
   const savedMessages = [...(state?.resumeUserMessages ?? [])];
   const answers = [
     ...(state?.userAnswers ?? []),
@@ -77,16 +77,13 @@ export function reconstructPlannerConversation(
   const messages: PriorMessage[] = [];
   const expanded = [...entries];
   for (const [entryIndex, message] of [...entries.entries()].reverse()) {
-    if (
-      isImplementerOutput(message) ||
-      isStillPendingQueuedTranscriptMessage(message, pendingQueue)
-    )
-      continue;
+    if (isImplementerOutput(message)) continue;
+    const queued = readStoredQueuedMessage(message, queue);
+    if (queued !== undefined && isQueuedMessagePendingDelivery(queued)) continue;
     let text = message.text;
     let images = message.images;
     if (message.role === 'user') {
-      if (message.queueMessageId !== undefined) {
-        const queued = queue.find((item) => item.id === message.queueMessageId);
+      if (message.queueMessageId !== undefined || message.queuedAt !== undefined) {
         if (queued !== undefined) text = queued.text;
         images = queued?.images;
       } else {
@@ -110,7 +107,10 @@ export function reconstructPlannerConversation(
       }
     }
     expanded[entryIndex] = { ...message, text };
-    const id = message.role === 'user' ? (message.queueMessageId ?? message.messageId) : undefined;
+    const id =
+      message.role === 'user'
+        ? (queued?.id ?? message.queueMessageId ?? message.messageId)
+        : undefined;
     messages.push({
       role: message.role,
       content: message.interrupted ? `${text}\n\n[turn interrupted]` : text,

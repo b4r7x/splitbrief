@@ -53,6 +53,8 @@ const WAIT = { timeout: 20_000 };
 const THREAD = 'codex-reported-image-thread';
 const QUESTION = 'Which reference should the greeting follow?';
 const DEFAULT = 'Follow the project style';
+const FOLLOW_UP = 'How should the greeting handle empty names?';
+const FOLLOW_UP_DEFAULT = 'Use a generic greeting';
 const WORDS = 'Use this reference';
 const FACT = 'Reference screenshot measures 1 by 1 pixel.';
 const MISSING_FACT = 'The screenshot is unavailable, so the plan follows the written request.';
@@ -65,7 +67,7 @@ function installCodex(
   callLog: string,
   release: string,
   expectedImage: Buffer,
-  replay: 'cold' | 'cleared' | 'continued',
+  replay: 'cold' | 'cleared' | 'continued' | 'fresh-turns',
 ) {
   writeFakeNodeCli(
     bin,
@@ -99,7 +101,9 @@ if (argv.includes('workspace-write')) {
   fs.appendFileSync(${JSON.stringify(callLog)}, JSON.stringify({ argv, stdin, cwd: process.cwd() }) + '\\n');
   const resumed = argv[exec + 1] === 'resume';
   if (!resumed && (replay === 'continued' || first)) {
-    if (replay !== 'cold') emit({ type: 'thread.started', thread_id: ${JSON.stringify(THREAD)} });
+    if (replay !== 'cold' && replay !== 'fresh-turns') {
+      emit({ type: 'thread.started', thread_id: ${JSON.stringify(THREAD)} });
+    }
     const release = ${JSON.stringify(release)};
     const ask = () => finish(JSON.stringify({ result: {
       kind: 'questions',
@@ -115,6 +119,13 @@ if (argv.includes('workspace-write')) {
       ask();
     }
   } else {
+    if (replay === 'fresh-turns' && !stdin.includes(${JSON.stringify(FOLLOW_UP_DEFAULT)})) {
+      finish(JSON.stringify({ result: {
+        kind: 'questions',
+        questions: [{ id: 'empty-name', text: ${JSON.stringify(FOLLOW_UP)}, choices: null, default: ${JSON.stringify(FOLLOW_UP_DEFAULT)} }],
+      } }));
+      return;
+    }
     if (replay === 'cleared' && resumed) {
       emit({ type: 'turn.failed', error: { message: 'Session not found' } });
       process.exitCode = 1;
@@ -122,7 +133,7 @@ if (argv.includes('workspace-write')) {
     }
     const thread = resumed ? argv.at(-2) : ${JSON.stringify(THREAD)};
     if (thread !== ${JSON.stringify(THREAD)} || argv.at(-1) !== '-') throw new Error('Wrong resume operands');
-    emit({ type: 'thread.started', thread_id: thread });
+    if (replay !== 'fresh-turns') emit({ type: 'thread.started', thread_id: thread });
     if (replay === 'cleared') {
       const plan = ${JSON.stringify(PLAN_ANSWER.result)};
       plan.summary = ${JSON.stringify(CLEARED_FACT)};
@@ -231,6 +242,11 @@ it.each([
   { source: 'the opening request after restart', isolation: 'none', mode: 'cold' },
   { source: 'a question answer', isolation: 'none', mode: 'answer' },
   { source: 'a queued turn', isolation: 'none', mode: 'queue' },
+  {
+    source: 'an earlier queued turn on successive fresh calls',
+    isolation: 'none',
+    mode: 'fresh-turns',
+  },
   { source: 'a queued turn with a missing screenshot', isolation: 'none', mode: 'missing' },
   {
     source: 'a queued screenshot cleared before an expired-thread replay',
@@ -250,6 +266,7 @@ it.each([
     const imagePath = join(tmp, 'reference screenshot.png');
     const release = join(tmp, 'show-question');
     const advanceClock = join(tmp, 'advance-clock');
+    const advanceFollowUpClock = join(tmp, 'advance-follow-up-clock');
     const callLog = join(tmp, 'calls.jsonl');
     const preload = join(tmp, 'fixture.mjs');
     const bin = join(tmp, 'bin');
@@ -268,7 +285,10 @@ it.each([
         `import { existsSync } from 'node:fs';
 globalThis.fetch = async () => { throw new Error('Network disabled in Codex resume image E2E'); };
 const now = Date.now;
-Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0);
+Date.now = () =>
+  now() +
+  (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0) +
+  (existsSync(${JSON.stringify(advanceFollowUpClock)}) ? 1000 : 0);
 `,
       );
       mkdirSync(bin);
@@ -277,7 +297,7 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
         callLog,
         release,
         image,
-        mode === 'cold' || mode === 'cleared' ? mode : 'continued',
+        mode === 'cold' || mode === 'cleared' || mode === 'fresh-turns' ? mode : 'continued',
       );
       restorePath = activateSafeCliShimPath(bin);
       const config = loadConfig(projectDir).config;
@@ -357,7 +377,13 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
       const request = mode === 'cold' ? [WORDS, '@' + imagePath] : ['Add a greeting helper'];
       await inTui(env, argv('start', ...request), async (tui) => {
         await expect.poll(() => calls().length, WAIT).toBe(1);
-        if (mode === 'queue' || mode === 'headless' || mode === 'missing' || mode === 'cleared') {
+        if (
+          mode === 'queue' ||
+          mode === 'headless' ||
+          mode === 'missing' ||
+          mode === 'cleared' ||
+          mode === 'fresh-turns'
+        ) {
           await attach(tui, imagePath);
           await expect
             .poll(() => loadState(ref())?.messageQueue[0]?.images?.[0]?.path, WAIT)
@@ -372,7 +398,9 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
         }
         writeFileSync(release, '');
         await expect.poll(tui.screen, WAIT).toContain('Question 1 of 1');
-        if (mode !== 'cold') expect(loadState(ref())?.plannerSessionId).toBe(THREAD);
+        if (mode !== 'cold' && mode !== 'fresh-turns') {
+          expect(loadState(ref())?.plannerSessionId).toBe(THREAD);
+        }
         if (mode === 'continue' || mode === 'headless' || mode === 'cold' || mode === 'cleared') {
           await tui.quit();
           expect(loadState(ref())?.pendingPlannerConversation?.answered).toBe(false);
@@ -387,7 +415,24 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
         } else {
           tui.write(PTY_SUBMIT_INPUT);
         }
-        await assertResumedCall();
+        if (mode === 'fresh-turns') {
+          await expect.poll(tui.screen, WAIT).toContain(FOLLOW_UP);
+          writeFileSync(advanceFollowUpClock, '');
+          tui.write(PTY_SUBMIT_INPUT);
+          await expect.poll(() => calls().length, WAIT).toBe(3);
+          const deliveries = calls()
+            .slice(1)
+            .map(({ argv, stdin }) => ({
+              command: argv.slice(argv.indexOf('exec'), argv.indexOf('exec') + 3),
+              messages: stdin.split(WORDS).length - 1,
+              legends: stdin.match(/= attached image 1/g)?.length ?? 0,
+            }));
+          const expected = { command: ['exec', '--image', imagePath], messages: 1, legends: 1 };
+          expect(deliveries).toEqual([expected, expected]);
+          expect(loadState(ref())?.plannerSessionId).toBeNull();
+        } else {
+          await assertResumedCall();
+        }
         await expect.poll(tui.screen, WAIT).toContain(mode === 'missing' ? MISSING_FACT : FACT);
         await tui.quit();
       });
@@ -456,7 +501,7 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
         events.filter(
           (event) => event.type === 'runner_call_session_id' && event.role === 'planner',
         ),
-      ).toHaveLength(mode === 'cold' ? 1 : 2);
+      ).toHaveLength(mode === 'cold' ? 1 : mode === 'fresh-turns' ? 0 : 2);
       expect(events).toContainEqual(
         expect.objectContaining({
           type: 'plan_compiled',
