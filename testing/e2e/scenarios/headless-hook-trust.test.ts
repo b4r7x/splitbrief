@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
@@ -167,6 +175,39 @@ describe('e2e: a headless start with workflow hooks this machine has not trusted
     expect(start.exitCode, start.stderr + start.stdout).toBe(1);
     expect(start.stderr).toContain(NO_TTY_REFUSAL);
     expect(existsSync(hookMark)).toBe(false);
+  });
+
+  it('names checkout directory and executable symlinks in the hook refusal', async () => {
+    const { target } = hookedProject();
+    const command = 'splitbrief-replay-hook';
+    const externalBin = join(target.tmpDir, 'bin');
+    const external = join(target.tmpDir, 'tools', 'fixture-check');
+    const executable = join(externalBin, command);
+    mkdirSync(externalBin);
+    mkdirSync(join(target.tmpDir, 'tools'));
+    writeFileSync(external, 'fixture\n', { mode: 0o755 });
+    symlinkSync(join(target.tmpDir, 'tools'), join(target.projectDir, 'checkout-bin'));
+    symlinkSync(external, join(target.projectDir, 'checkout-check'));
+    vi.stubEnv('PATH', [externalBin, process.env.PATH].join(delimiter));
+    const { config } = loadConfig(target.projectDir);
+    writeConfig(target.projectDir, {
+      ...config,
+      hooks: { pre_task: [{ command, args: [], on_failure: 'block' }] },
+    });
+
+    for (const [link, hookPath] of [
+      ['checkout-bin', 'checkout-bin/fixture-check'],
+      ['checkout-check', 'checkout-check'],
+    ] as const) {
+      symlinkSync(join(target.projectDir, hookPath), executable);
+      const start = await builtCli(target, ['start', 'smoke', '--json']);
+
+      expect(start.exitCode, start.stderr + start.stdout).toBe(1);
+      expect(start.stderr).toContain(`hook path uses a symlink at ${link};`);
+      expect(start.stderr).not.toContain('--allow-hooks');
+      expect(readActive(target.projectDir)).toBeNull();
+      rmSync(executable);
+    }
   });
 
   it('lists the route when BUILD ran but a pre_validation hook skipped the brief', async () => {

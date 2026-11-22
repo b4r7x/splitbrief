@@ -30,6 +30,8 @@
 - Final review includes files deleted when a folder becomes a file. Apply continues if your checkout already holds the same replacement, and Undo Apply lists conflicts under folders you replaced with files or circular symlinks.
 - Native CLI seats keep the tool’s final answer. Use output format flags only with shell or agent runners. Remove output format settings from native CLI seats. `start --json` reports format refusals as JSON errors.
 - Hook approvals follow the executable found on PATH and refuse symlinks into the checkout. Approved external runners can use paths with spaces.
+- Hook approval follows the executable found on PATH and stops if SPLITBRIEF cannot verify its path. It names and refuses symlinks into or within the checkout, including paths under folders such as `..tools`.
+- Approved external runners can use paths with spaces.
 - The BUILD byline clears the elapsed time between briefs and starts a new timer for the next brief. Planner consults show their own elapsed time.
 - The fallback picker keeps the check mark on the saved choice while you browse another tool's models.
 - Unchanged workflow hooks keep their existing approval.

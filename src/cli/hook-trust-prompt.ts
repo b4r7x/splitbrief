@@ -1,10 +1,6 @@
 import { createInterface } from 'node:readline/promises';
 import { resolve } from 'node:path';
-import {
-  hookTrustIneligibility,
-  isHooksConfigTrusted,
-  markHooksConfigTrusted,
-} from '../core/hooks/trust.js';
+import { checkHooksConfigTrust, markHooksConfigTrusted } from '../core/hooks/trust.js';
 import { HOOK_EVENTS, type HookEntry, type HooksConfig } from '../core/schemas/hooks.js';
 import { escapeTrustLiteral } from '../core/trust/literal.js';
 import { isPathLike } from '../core/trust/path-classification.js';
@@ -57,38 +53,35 @@ export async function ensureHooksTrusted(
 ): Promise<void> {
   opts.signal?.throwIfAborted();
   if (!opts.hooks) return;
-  const ineligible = hookTrustIneligibility(opts.projectDir, opts.hooks);
-  if (ineligible !== null) throw cliError(ineligible, 1);
-  if (isHooksConfigTrusted(opts.projectDir, opts.hooks, 'loaded')) return;
+  const trust = checkHooksConfigTrust(opts.projectDir, opts.hooks, 'loaded');
+  if (trust.kind === 'ineligible') throw cliError(trust.message, 1);
+  if (trust.kind === 'trusted') return;
 
   const disclosure = formatHookTrustDisclosure(opts.projectDir, opts.hooks);
 
   if (opts.allowHooks) {
     process.stderr.write(`\n${disclosure}\n`);
-    markHooksConfigTrusted(opts.projectDir, opts.hooks, 'loaded');
-    return;
-  }
-  if (!process.stdin.isTTY) {
-    throw cliError(
-      'Hook config is not trusted and no TTY available. Re-run with --allow-hooks to trust it (CI usage).',
-      1,
-    );
-  }
+  } else {
+    if (!process.stdin.isTTY) {
+      throw cliError(
+        'Hook config is not trusted and no TTY available. Re-run with --allow-hooks to trust it (CI usage).',
+        1,
+      );
+    }
 
-  // The disclosure is the question, not a preamble printed beside it: whatever
-  // surface answers this prompt cannot answer it without having shown what it
-  // authorizes.
-  const raw = await promptForTrust(`\n${disclosure}\n\n${TRUST_QUESTION}`);
-
-  opts.signal?.throwIfAborted();
-  const answer = raw.trim().toLowerCase();
-  if (answer !== 'y' && answer !== 'yes') {
-    throw cliError(
-      'Refusing to run with untrusted hooks. Edit .splitbrief/config.yaml or re-run and answer y.',
-      1,
-    );
+    // Keep the disclosure in the question so the user sees what they approve.
+    const raw = await promptForTrust(`\n${disclosure}\n\n${TRUST_QUESTION}`);
+    opts.signal?.throwIfAborted();
+    const answer = raw.trim().toLowerCase();
+    if (answer !== 'y' && answer !== 'yes') {
+      throw cliError(
+        'Refusing to run with untrusted hooks. Edit .splitbrief/config.yaml or re-run and answer y.',
+        1,
+      );
+    }
   }
-  markHooksConfigTrusted(opts.projectDir, opts.hooks, 'loaded');
+  const refusal = markHooksConfigTrusted(opts.projectDir, opts.hooks, 'loaded');
+  if (refusal !== null) throw cliError(refusal, 1);
 }
 
 /**

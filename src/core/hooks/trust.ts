@@ -6,11 +6,8 @@ import {
   resolveTrustStorePath,
   trustedProjectIdentity,
 } from '../trust/receipt-store.js';
-import {
-  findIneligibleHookTarget,
-  hashHooksConfig,
-  type HooksConfigSource,
-} from './trust-digest.js';
+import type { IneligibleHookTarget } from './digest-plan.js';
+import { inspectHooksConfig, type HooksConfigSource } from './trust-digest.js';
 
 const HOOK_TRUST_FILE = 'hooks.json';
 const HOOK_TRUST_VERSION = 1;
@@ -40,59 +37,62 @@ function parseHookTrustFile(value: unknown): HookTrustFile | null {
   return parsed.success ? parsed.data : null;
 }
 
-/**
- * A target the digest can only refuse (a symlinked hook script) is never trust-eligible: the
- * command still runs through the symlink, so neither an existing receipt nor `--allow-hooks`
- * may authorize it. The message names the target instead of suggesting approval.
- */
-export function hookTrustIneligibility(projectDir: string, hooks: unknown): string | null {
-  const target = findIneligibleHookTarget(projectDir, hooks);
-  if (target === null) return null;
-  return `hook target is not trust-eligible: ${target.reason} at ${target.path}; replace the symlink with the file it names`;
+function formatHookTrustRefusal(target: IneligibleHookTarget): string {
+  return `hook target is not trust-eligible: ${target.reason} at ${target.path}; use a direct path to the hook`;
 }
+
+type HooksTrust =
+  | { kind: 'ineligible'; message: string }
+  | { kind: 'trusted' }
+  | { kind: 'untrusted' };
 
 /**
  * A grant is a fact about this machine and this checkout, so it is looked up in
  * the owner's trust store — never in the project. A repository that ships its
  * own receipt therefore grants itself nothing.
  */
-export function isHooksConfigTrusted(
+export function checkHooksConfigTrust(
   projectDir: string,
   hooks: unknown,
   source: HooksConfigSource = 'raw',
-): boolean {
-  if (hookTrustIneligibility(projectDir, hooks) !== null) return false;
+): HooksTrust {
+  const inspection = inspectHooksConfig(projectDir, hooks, source);
+  const ineligible = inspection.findIneligibleTarget();
+  if (ineligible !== null) {
+    return { kind: 'ineligible', message: formatHookTrustRefusal(ineligible) };
+  }
   const identity = trustedProjectIdentity(projectDir);
-  if (identity === null) return false;
+  if (identity === null) return { kind: 'untrusted' };
   const read = readTrustStore(resolveTrustStorePath(HOOK_TRUST_FILE), parseHookTrustFile);
-  if (read.kind !== 'value') return false;
+  if (read.kind !== 'value') return { kind: 'untrusted' };
   const receipt = read.value.receipts.find((candidate) => candidate.projectIdentity === identity);
-  if (receipt === undefined) return false;
-  return receipt.configDigest === hashHooksConfig(projectDir, hooks, source);
+  if (receipt === undefined) return { kind: 'untrusted' };
+  return { kind: receipt.configDigest === inspection.digest() ? 'trusted' : 'untrusted' };
 }
 
 /**
  * Persisting the grant is best-effort in one direction only: an unresolvable
- * checkout, an ineligible target, or a store this process could not verify
- * leaves no receipt, so the next run asks again. Overwriting a store that
- * failed verification would discard whatever made it fail.
+ * checkout or a store this process could not verify leaves no receipt.
+ * An ineligible target also returns a refusal to the caller.
  */
 export function markHooksConfigTrusted(
   projectDir: string,
   hooks: unknown,
   source: HooksConfigSource = 'raw',
-): void {
-  if (hookTrustIneligibility(projectDir, hooks) !== null) return;
+): string | null {
+  const inspection = inspectHooksConfig(projectDir, hooks, source);
+  const ineligible = inspection.findIneligibleTarget();
+  if (ineligible !== null) return formatHookTrustRefusal(ineligible);
   const identity = trustedProjectIdentity(projectDir);
-  if (identity === null) return;
+  if (identity === null) return null;
   const path = resolveTrustStorePath(HOOK_TRUST_FILE);
   const read = readTrustStore(path, parseHookTrustFile);
-  if (read.kind === 'invalid') return;
+  if (read.kind === 'invalid') return null;
   const existing = read.kind === 'value' ? read.value.receipts : [];
   const receipt = HookTrustReceiptSchema.parse({
     version: HOOK_TRUST_VERSION,
     projectIdentity: identity,
-    configDigest: hashHooksConfig(projectDir, hooks, source),
+    configDigest: inspection.digest(),
     trustedAt: Date.now(),
   });
   const receipts = [
@@ -100,4 +100,5 @@ export function markHooksConfigTrusted(
     receipt,
   ].slice(-TRUST_STORE_MAX_RECEIPTS);
   writeSecureFile(path, `${JSON.stringify({ version: HOOK_TRUST_VERSION, receipts }, null, 2)}\n`);
+  return null;
 }

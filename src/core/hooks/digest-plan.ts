@@ -1,5 +1,16 @@
-import { realpathSync } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  parse,
+  relative,
+  resolve,
+  sep,
+} from 'node:path';
+import { isWithinRoot } from '../../utils/path/within.js';
 import { sha256Hex } from '../../utils/sha256.js';
 import { isRecord } from '../../utils/type-guards.js';
 import { readPackageJson } from '../project-meta.js';
@@ -21,10 +32,16 @@ export type HookFileDigest = {
   error?: string;
 };
 
+export type IneligibleHookTarget = { path: string; reason: string };
+
+export const SYMLINKED_HOOK_PATH = 'hook path uses a symlink';
+
 type HookDigestPlan = {
   files: string[];
   entries: HookFileDigest[];
 };
+
+type IneligibleExecutable = { kind: 'ineligible'; target: IneligibleHookTarget };
 
 function repoLocalScriptPathsFromTokens(projectDir: string, tokens: readonly string[]): string[] {
   const checkTokens = commandTokensAfterInterpreter(tokens);
@@ -86,16 +103,15 @@ export function commandHookPlan(
   projectDir: string,
   command: string,
   args: string[],
-): HookDigestPlan {
+): ({ kind: 'files' } & HookDigestPlan) | IneligibleExecutable {
   const tokens = [command, ...args].filter((token) => token.length > 0);
   const files: string[] = [];
   const entries: HookFileDigest[] = [];
 
-  const executable = tokens[0];
-  const executablePath = repoLocalExecutablePath(projectDir, executable);
-  if (executablePath !== null) {
-    files.push(executablePath);
-  }
+  const executable = repoLocalExecutablePath(projectDir, tokens[0]);
+  if (executable?.kind === 'ineligible') return executable;
+  const executablePath = executable?.path;
+  if (executablePath !== undefined) files.push(executablePath);
 
   for (const scriptName of packageManagerScriptNames(tokens)) {
     const plan = packageScriptPlan(projectDir, scriptName);
@@ -112,7 +128,7 @@ export function commandHookPlan(
   files.push(...nodePlan.files);
   entries.push(...nodePlan.entries);
 
-  return { files, entries };
+  return { kind: 'files', files, entries };
 }
 
 // Node runs a file the operand may not spell: `node check` runs `check.js`. Every candidate the
@@ -162,19 +178,67 @@ function nodeEntryCandidate(projectDir: string, token: string): string | null {
 function repoLocalExecutablePath(
   projectDir: string,
   executable: string | undefined,
-): string | null {
+): { kind: 'file'; path: string } | IneligibleExecutable | null {
   if (executable === undefined) return null;
   const resolved = resolveBareCommandOnPath(executable, projectDir);
   if (resolved !== null) {
+    const inspection = inspectExecutableSymlinks(projectDir, resolved);
+    if (inspection.kind === 'ineligible') return inspection;
     const relativePath = repoRelativeHookPath({ projectDir, path: resolved });
-    if (relativePath !== null) return relativePath;
-    if (projectRelative({ projectDir, target: realpathOrResolve(resolved) }) !== null) {
-      return resolved;
+    if (
+      relativePath !== null ||
+      isWithinRoot(inspection.projectRoot, realpathOrResolve(resolved))
+    ) {
+      return { kind: 'file', path: relativePath ?? resolved };
     }
   }
   return isPathLike(executable) && isRepoLocal(executable, projectDir)
-    ? (repoRelativeHookPath({ projectDir, path: executable }) ?? executable)
+    ? { kind: 'file', path: repoRelativeHookPath({ projectDir, path: executable }) ?? executable }
     : null;
+}
+
+const MAX_SYMLINK_HOPS = 40;
+
+function inspectExecutableSymlinks(
+  projectDir: string,
+  executablePath: string,
+): { kind: 'complete'; projectRoot: string } | IneligibleExecutable {
+  const { root } = parse(executablePath);
+  let parent = root;
+  const pending = executablePath.slice(root.length).split(sep).reverse();
+  let hops = 0;
+  const incomplete: IneligibleExecutable = {
+    kind: 'ineligible',
+    target: { path: executablePath, reason: 'cannot verify hook executable path' },
+  };
+  try {
+    const projectRoot = realpathSync.native(projectDir);
+    // A later '..' applies to the link's destination, so expand one component at a time.
+    while (pending.length > 0) {
+      const component = pending.pop();
+      if (!component || component === '.') continue;
+      const path = join(parent, component);
+      if (component === '..' || !lstatSync(path).isSymbolicLink()) {
+        parent = path;
+        continue;
+      }
+      const link = join(realpathSync.native(parent), component);
+      if (isWithinRoot(projectRoot, link)) {
+        return {
+          kind: 'ineligible',
+          target: { path: relative(projectRoot, link), reason: SYMLINKED_HOOK_PATH },
+        };
+      }
+      if (++hops > MAX_SYMLINK_HOPS) return incomplete;
+      const target = readlinkSync(path);
+      const targetRoot = parse(target).root;
+      if (targetRoot !== '') parent = targetRoot;
+      pending.push(...target.slice(targetRoot.length).split(sep).reverse());
+    }
+    return { kind: 'complete', projectRoot };
+  } catch {
+    return incomplete;
+  }
 }
 
 // The same project file has many spellings (`./tool`, `tool`, `/abs/project/tool`). The digest
@@ -193,10 +257,11 @@ export function repoRelativeHookPath(input: { projectDir: string; path: string }
   const lexicalTarget = filesystemTarget({ projectDir: root, path: resolve(root, path) });
   if (kernelTarget === lexicalTarget) {
     if (!isAbsolute(path)) return path;
-    const relativePath = relative(root, path);
-    if (!relativePath.startsWith('..') && !isAbsolute(relativePath)) return relativePath;
+    if (isWithinRoot(root, path)) return relative(root, path);
   }
-  return kernelTarget === null ? null : projectRelative({ projectDir, target: kernelTarget });
+  if (kernelTarget === null) return null;
+  const realRoot = realpathOrResolve(projectDir);
+  return isWithinRoot(realRoot, kernelTarget) ? relative(realRoot, kernelTarget) : null;
 }
 
 // The file the kernel opens for `path`: every symlinked parent is resolved as the filesystem
@@ -211,11 +276,6 @@ function filesystemTarget(input: { projectDir: string; path: string }): string |
   } catch {
     return null;
   }
-}
-
-function projectRelative(input: { projectDir: string; target: string }): string | null {
-  const relativePath = relative(realpathOrResolve(input.projectDir), input.target);
-  return relativePath.startsWith('..') || isAbsolute(relativePath) ? null : relativePath;
 }
 
 function realpathOrResolve(path: string): string {

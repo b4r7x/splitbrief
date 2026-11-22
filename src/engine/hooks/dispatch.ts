@@ -15,7 +15,7 @@ import { toErrorMessage } from '../../utils/format/errors.js';
 import { boundConsumerPayload } from '../../core/payload-bounds.js';
 import { isRecord } from '../../utils/type-guards.js';
 import { throwIfAborted } from '../../utils/abort.js';
-import { hookTrustIneligibility, isHooksConfigTrusted } from '../../core/hooks/trust.js';
+import { checkHooksConfigTrust } from '../../core/hooks/trust.js';
 
 export async function runTrustedHook(
   entry: HookEntry,
@@ -29,9 +29,9 @@ export async function runTrustedHook(
 }
 
 export function hookTrustRefusal(projectDir: string, hooks: HooksConfig): string | null {
-  const ineligible = hookTrustIneligibility(projectDir, hooks);
-  if (ineligible !== null) return ineligible;
-  if (isHooksConfigTrusted(projectDir, hooks, 'loaded')) return null;
+  const trust = checkHooksConfigTrust(projectDir, hooks, 'loaded');
+  if (trust.kind === 'ineligible') return trust.message;
+  if (trust.kind === 'trusted') return null;
   return 'hook configuration or hook files changed after trust; re-run with --allow-hooks or approve hooks again';
 }
 

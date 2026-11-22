@@ -14,14 +14,23 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
-import { hashHooksConfig } from './trust-digest.js';
+import { inspectHooksConfig } from './trust-digest.js';
 import { trustedProjectIdentity } from '../trust/receipt-store.js';
-import { hookTrustIneligibility, isHooksConfigTrusted, markHooksConfigTrusted } from './trust.js';
+import { checkHooksConfigTrust, markHooksConfigTrusted } from './trust.js';
 
 const itUnix = process.platform === 'win32' ? it.skip : it;
 
 const allowScript = 'export default () => ({ kind: "allow" });\n';
 const denyScript = 'export default () => ({ kind: "deny" });\n';
+
+function isHooksConfigTrusted(projectDir: string, hooks: unknown): boolean {
+  return checkHooksConfigTrust(projectDir, hooks).kind === 'trusted';
+}
+
+function hookTrustIneligibility(projectDir: string, hooks: unknown): string | null {
+  const trust = checkHooksConfigTrust(projectDir, hooks);
+  return trust.kind === 'ineligible' ? trust.message : null;
+}
 
 describe('trust', () => {
   let projectDir: string;
@@ -278,8 +287,61 @@ describe('trust', () => {
       vi.stubEnv('PATH', trustHome.home);
 
       expect(hookTrustIneligibility(projectDir, { pre_task: [{ command }] })).toEqual(
-        expect.stringContaining('symlink hook script'),
+        expect.stringContaining('hook path uses a symlink'),
       );
+    });
+
+    itUnix('refuses a PATH executable selected by an intermediate checkout symlink', () => {
+      const command = 'splitbrief-hook-check';
+      const external = join(trustHome.home, 'external-check');
+      const externalLink = join(trustHome.home, command);
+      const checkoutLink = join(projectDir, 'checkout-check');
+      const cfg = { pre_task: [{ command }] };
+      writeFileSync(external, 'fixture\n', { mode: 0o755 });
+      symlinkSync(external, join(trustHome.home, 'external-alias'));
+      symlinkSync('external-alias', externalLink);
+      vi.stubEnv('PATH', trustHome.home);
+      expect(hookTrustIneligibility(projectDir, cfg)).toBeNull();
+
+      symlinkSync(external, checkoutLink);
+      rmSync(externalLink);
+      symlinkSync(checkoutLink, externalLink);
+
+      expect(hookTrustIneligibility(projectDir, cfg)).toContain(
+        'hook path uses a symlink at checkout-check;',
+      );
+    });
+
+    itUnix('treats a checkout directory whose name begins with two dots as inside', () => {
+      const command = 'splitbrief-hook-check';
+      const outsideBin = join(trustHome.home, 'bin');
+      const alias = join(outsideBin, command);
+      const outside = join(trustHome.home, 'tools');
+      const ordinary = join(projectDir, 'tools');
+      const dotPrefixed = join(projectDir, '..tools');
+      const cfg = { pre_task: [{ command }] };
+      for (const dir of [outside, ordinary, dotPrefixed]) {
+        mkdirSync(dir);
+        writeFileSync(join(dir, 'check'), 'fixture\n', { mode: 0o755 });
+      }
+      mkdirSync(outsideBin);
+      vi.stubEnv('PATH', outsideBin);
+      symlinkSync('../tools/check', alias);
+      expect(hookTrustIneligibility(projectDir, cfg)).toBeNull();
+
+      rmSync(alias);
+      symlinkSync(join(ordinary, 'check'), alias);
+      expect(hookTrustIneligibility(projectDir, cfg)).toContain('hook path uses a symlink');
+
+      rmSync(alias);
+      symlinkSync(join(dotPrefixed, 'check'), alias);
+      expect(hookTrustIneligibility(projectDir, cfg)).toContain('hook path uses a symlink');
+
+      vi.stubEnv('PATH', dotPrefixed);
+      const direct = { pre_task: [{ command: 'check' }] };
+      const digest = inspectHooksConfig(projectDir, direct).digest();
+      writeFileSync(join(dotPrefixed, 'check'), 'updated fixture\n');
+      expect(inspectHooksConfig(projectDir, direct).digest()).not.toBe(digest);
     });
 
     itUnix(
@@ -326,7 +388,7 @@ describe('trust', () => {
             {
               version: 1,
               projectIdentity: trustedProjectIdentity(projectDir),
-              configDigest: hashHooksConfig(projectDir, cfg),
+              configDigest: inspectHooksConfig(projectDir, cfg).digest(),
               trustedAt: 0,
             },
           ],
@@ -371,7 +433,7 @@ describe('trust', () => {
       expect(parsed.version).toBe(1);
       expect(parsed.receipts).toHaveLength(1);
       expect(parsed.receipts[0].projectIdentity).toMatch(/^sha256:[a-f0-9]{64}$/);
-      expect(parsed.receipts[0].configDigest).toBe(hashHooksConfig(projectDir, cfg));
+      expect(parsed.receipts[0].configDigest).toBe(inspectHooksConfig(projectDir, cfg).digest());
       if (process.platform !== 'win32') {
         expect(statSync(receiptPath).mode & 0o777).toBe(0o600);
         expect(statSync(join(trustHome.home, '.splitbrief', 'trust')).mode & 0o777).toBe(0o700);
@@ -407,7 +469,7 @@ describe('trust', () => {
           {
             version: 1,
             projectIdentity: `sha256:${'0'.repeat(64)}`,
-            configDigest: hashHooksConfig(projectDir, hostile),
+            configDigest: inspectHooksConfig(projectDir, hostile).digest(),
             trustedAt: 0,
           },
         ],
@@ -419,7 +481,10 @@ describe('trust', () => {
       // The shape the receipt had while it lived in the project.
       writeFileSync(
         join(projectDir, '.splitbrief', 'hook-trust.json'),
-        JSON.stringify({ version: 1, trusted_hash: hashHooksConfig(projectDir, hostile) }),
+        JSON.stringify({
+          version: 1,
+          trusted_hash: inspectHooksConfig(projectDir, hostile).digest(),
+        }),
       );
 
       expect(isHooksConfigTrusted(projectDir, hostile)).toBe(false);

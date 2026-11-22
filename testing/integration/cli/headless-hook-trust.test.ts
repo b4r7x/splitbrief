@@ -25,7 +25,7 @@ import { setupWorkflow } from '../../../src/cli/setup.js';
 import { runHeadless } from '../../../src/cli/headless/run.js';
 import type { ImplementerOptions } from '../../../src/engine/implementers/types.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
-import { isHooksConfigTrusted } from '../../../src/core/hooks/trust.js';
+import { checkHooksConfigTrust } from '../../../src/core/hooks/trust.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
 import { readActive, writeActive } from '../../../src/core/sessions/active-pointer.js';
@@ -286,7 +286,7 @@ describe('headless runs with workflow hooks this machine has not trusted', {
           { type: 'session', sessionId },
           expect.objectContaining({ type: 'result', sessionId, outcome: 'stopped', exitCode }),
         ]);
-        expect(isHooksConfigTrusted(tmp, hooks)).toBe(false);
+        expect(checkHooksConfigTrust(tmp, hooks, 'loaded').kind).toBe('untrusted');
         expect(existsSync(preMark)).toBe(false);
         expect(loadState(ref)).toEqual(before);
       } finally {

@@ -13,61 +13,77 @@ import { canonicalJSON } from '../../utils/canonical-json.js';
 import { toErrorMessage } from '../../utils/format/errors.js';
 import { sha256Hex } from '../../utils/sha256.js';
 import { HookEventSchema, HooksConfigSchema, type HooksConfig } from '../schemas/hooks.js';
-import { commandHookPlan, repoRelativeHookPath, type HookFileDigest } from './digest-plan.js';
+import {
+  commandHookPlan,
+  repoRelativeHookPath,
+  SYMLINKED_HOOK_PATH,
+  type HookFileDigest,
+  type IneligibleHookTarget,
+} from './digest-plan.js';
 
 export type HooksConfigSource = 'raw' | 'loaded';
 
-export function hashHooksConfig(
+type CommandHookPlan = ReturnType<typeof commandHookPlan>;
+
+export function inspectHooksConfig(
   projectDir: string,
   hooks: unknown,
   source: HooksConfigSource = 'raw',
-): string {
+) {
   const parsed = HooksConfigSchema.safeParse(hooks);
   const config = parsed.success ? parsed.data : undefined;
-  // Receipts for normalized configs include the former default kind.
-  const document =
-    source === 'loaded' && config !== undefined
-      ? Object.fromEntries(
-          Object.entries(config).map(([event, entries]) => [
-            event,
-            entries?.map((entry) => ({ kind: 'command', ...entry })),
-          ]),
-        )
-      : hooks;
-  const json = canonicalJSON({
-    hooks: document ?? null,
-    commandScriptDigests: collectCommandScriptDigests(projectDir, config),
-  });
-  return `sha256:${sha256Hex(json)}`;
+  const plans = planHooksConfig(projectDir, config);
+  return {
+    findIneligibleTarget: () => findIneligibleHookTarget(projectDir, plans),
+    digest: () => {
+      // Receipts for normalized configs include the former default kind.
+      const document =
+        source === 'loaded' && config !== undefined
+          ? Object.fromEntries(
+              Object.entries(config).map(([event, entries]) => [
+                event,
+                entries?.map((entry) => ({ kind: 'command', ...entry })),
+              ]),
+            )
+          : hooks;
+      const json = canonicalJSON({
+        hooks: document ?? null,
+        commandScriptDigests: collectCommandScriptDigests(projectDir, plans),
+      });
+      return `sha256:${sha256Hex(json)}`;
+    },
+  };
+}
+
+function planHooksConfig(projectDir: string, hooks: HooksConfig | undefined): CommandHookPlan[] {
+  const plans: CommandHookPlan[] = [];
+  for (const event of HookEventSchema.options) {
+    for (const entry of hooks?.[event] ?? []) {
+      plans.push(commandHookPlan(projectDir, entry.command, entry.args));
+    }
+  }
+  return plans;
 }
 
 function collectCommandScriptDigests(
   projectDir: string,
-  hooks: HooksConfig | undefined,
+  plans: readonly CommandHookPlan[],
 ): HookFileDigest[] {
   const digests: HookFileDigest[] = [];
   const seen = new Set<string>();
-  for (const event of HookEventSchema.options) {
-    for (const entry of hooks?.[event] ?? []) {
-      const plan = commandHookPlan(projectDir, entry.command, entry.args);
-      const candidates = [
-        ...plan.files.map((file) => hashHookFile(projectDir, file)),
-        ...plan.entries,
-      ];
-      for (const digest of candidates) {
-        if (seen.has(digest.path)) continue;
-        seen.add(digest.path);
-        digests.push(digest);
-      }
+  for (const plan of plans) {
+    const candidates =
+      plan.kind === 'ineligible'
+        ? [{ path: plan.target.path, error: plan.target.reason }]
+        : [...plan.files.map((file) => hashHookFile(projectDir, file)), ...plan.entries];
+    for (const digest of candidates) {
+      if (seen.has(digest.path)) continue;
+      seen.add(digest.path);
+      digests.push(digest);
     }
   }
   return digests.toSorted((a, b) => a.path.localeCompare(b.path));
 }
-
-export type IneligibleHookTarget = {
-  path: string;
-  reason: string;
-};
 
 /**
  * A target the digest refuses to bind is not the same as a changed digest: dispatch runs the
@@ -75,19 +91,16 @@ export type IneligibleHookTarget = {
  * keep authorizing bytes the digest never saw when the target changes. Trust is withheld instead,
  * and no receipt is written.
  */
-export function findIneligibleHookTarget(
+function findIneligibleHookTarget(
   projectDir: string,
-  hooks: unknown,
+  plans: readonly CommandHookPlan[],
 ): IneligibleHookTarget | null {
-  const parsed = HooksConfigSchema.safeParse(hooks);
-  if (!parsed.success) return null;
-  for (const event of HookEventSchema.options) {
-    for (const entry of parsed.data[event] ?? []) {
-      for (const file of commandHookPlan(projectDir, entry.command, entry.args).files) {
-        const symlinkPath = symlinkedHookFile(projectDir, file);
-        if (symlinkPath !== null) {
-          return { path: symlinkPath, reason: 'symlink hook script' };
-        }
+  for (const plan of plans) {
+    if (plan.kind === 'ineligible') return plan.target;
+    for (const file of plan.files) {
+      const symlinkPath = symlinkedHookFile(projectDir, file);
+      if (symlinkPath !== null) {
+        return { path: symlinkPath, reason: SYMLINKED_HOOK_PATH };
       }
     }
   }

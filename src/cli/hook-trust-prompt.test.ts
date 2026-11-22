@@ -9,7 +9,7 @@ import {
   formatHookTrustDisclosure,
   promptHookTrust,
 } from './hook-trust-prompt.js';
-import { isHooksConfigTrusted, markHooksConfigTrusted } from '../core/hooks/trust.js';
+import { checkHooksConfigTrust, markHooksConfigTrusted } from '../core/hooks/trust.js';
 import { isCliError } from './errors.js';
 import type { HooksConfig } from '../core/schemas/hooks.js';
 
@@ -88,17 +88,17 @@ describe('ensureHooksTrusted', () => {
     await expect(
       ensureHooksTrusted({ projectDir: tmp, hooks, allowHooks: false }, prompt.fn),
     ).resolves.toBeUndefined();
-    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(true);
+    expect(checkHooksConfigTrust(tmp, hooks, 'loaded').kind).toBe('trusted');
     expect(prompt.questions).toEqual([]);
   });
 
   it('marks trusted and proceeds when --allow-hooks flag is set', async () => {
-    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(false);
+    expect(checkHooksConfigTrust(tmp, hooks, 'loaded').kind).toBe('untrusted');
     const prompt = answeringPrompt('y');
     await expect(
       ensureHooksTrusted({ projectDir: tmp, hooks, allowHooks: true }, prompt.fn),
     ).resolves.toBeUndefined();
-    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(true);
+    expect(checkHooksConfigTrust(tmp, hooks, 'loaded').kind).toBe('trusted');
     expect(prompt.questions).toEqual([]);
   });
 
@@ -115,7 +115,7 @@ describe('ensureHooksTrusted', () => {
 
     expect(isCliError(caught)).toBe(true);
     expect((caught as Error).message).toMatch(/--allow-hooks/);
-    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(false);
+    expect(checkHooksConfigTrust(tmp, hooks, 'loaded').kind).toBe('untrusted');
     expect(prompt.questions).toEqual([]);
   });
 
@@ -132,7 +132,7 @@ describe('ensureHooksTrusted', () => {
 
     expect(isCliError(caught)).toBe(true);
     expect((caught as Error).message).toMatch(/untrusted hooks/);
-    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(false);
+    expect(checkHooksConfigTrust(tmp, hooks, 'loaded').kind).toBe('untrusted');
     expect(prompt.questions).toHaveLength(1);
   });
 
@@ -145,7 +145,7 @@ describe('ensureHooksTrusted', () => {
       await expect(
         ensureHooksTrusted({ projectDir: tmp, hooks, allowHooks: false }, prompt.fn),
       ).resolves.toBeUndefined();
-      expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(true);
+      expect(checkHooksConfigTrust(tmp, hooks, 'loaded').kind).toBe('trusted');
       expect(prompt.questions).toHaveLength(1);
     },
   );
@@ -163,7 +163,7 @@ describe('ensureHooksTrusted', () => {
 
     expect(isCliError(caught)).toBe(true);
     expect((caught as Error).message).toMatch(/untrusted hooks/);
-    expect(isHooksConfigTrusted(tmp, hooks, 'loaded')).toBe(false);
+    expect(checkHooksConfigTrust(tmp, hooks, 'loaded').kind).toBe('untrusted');
   });
 
   itUnix('refuses --allow-hooks for a symlinked hook script and writes no receipt', async () => {
@@ -190,7 +190,7 @@ describe('ensureHooksTrusted', () => {
 
     expect(isCliError(caught)).toBe(true);
     expect((caught as Error).message).toMatch(/not trust-eligible/);
-    expect(isHooksConfigTrusted(tmp, symlinked, 'loaded')).toBe(false);
+    expect(checkHooksConfigTrust(tmp, symlinked, 'loaded').kind).toBe('ineligible');
     expect(prompt.questions).toEqual([]);
   });
 });

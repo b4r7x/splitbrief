@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,8 +17,8 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { writeSecureFile } from '../../lib/fs/secure.js';
 import { loadConfig } from '../config/load/io.js';
 import { resolveTrustStorePath, trustedProjectIdentity } from '../trust/receipt-store.js';
-import { isHooksConfigTrusted, markHooksConfigTrusted } from './trust.js';
-import { findIneligibleHookTarget, hashHooksConfig } from './trust-digest.js';
+import { inspectHooksConfig } from './trust-digest.js';
+import { checkHooksConfigTrust, markHooksConfigTrusted } from './trust.js';
 
 const itUnix = process.platform === 'win32' ? it.skip : it;
 
@@ -25,6 +33,7 @@ const fsControl = vi.hoisted(() => ({
   replacePath: null as string | null,
   replacementPath: null as string | null,
   swapAtLstat: false,
+  unreadableLink: null as string | null,
   lstatSawRegularFile: false,
   openPaths: [] as string[],
   openedFds: [] as number[],
@@ -45,6 +54,10 @@ vi.mock('node:fs', async (importOriginal) => {
   };
   return {
     ...actual,
+    readlinkSync(path: string) {
+      if (path === fsControl.unreadableLink) throw new Error('fixture link read failed');
+      return actual.readlinkSync(path);
+    },
     lstatSync(path: string, options?: unknown) {
       const stats = actual.lstatSync(path, options as never);
       if (path === fsControl.replacePath && stats.isFile()) {
@@ -78,9 +91,9 @@ vi.mock('node:fs', async (importOriginal) => {
 // A read of a FIFO that no writer opens blocks the whole process, so the digest runs in a child
 // that the spawn timeout can stop.
 const hashFifoHookScript = `
-const { hashHooksConfig } = await import(process.env.DIGEST_MODULE);
+const { inspectHooksConfig } = await import(process.env.DIGEST_MODULE);
 const hooks = { pre_task: [{ command: 'node', args: ['./check.mjs'] }] };
-process.stdout.write(hashHooksConfig(process.env.PROJECT_DIR, hooks));
+process.stdout.write(inspectHooksConfig(process.env.PROJECT_DIR, hooks).digest());
 `;
 
 let projectDir: string;
@@ -97,6 +110,7 @@ function resetFsControl(): void {
   fsControl.replacePath = null;
   fsControl.replacementPath = null;
   fsControl.swapAtLstat = false;
+  fsControl.unreadableLink = null;
   fsControl.lstatSawRegularFile = false;
   fsControl.openPaths.length = 0;
   fsControl.openedFds.length = 0;
@@ -109,6 +123,42 @@ function writeHookScript(content: string): string {
   writeFileSync(scriptPath, content);
   return scriptPath;
 }
+
+function hashHooksConfig(projectDir: string, hooks: unknown): string {
+  return inspectHooksConfig(projectDir, hooks).digest();
+}
+
+itUnix('refuses hook trust when reading the selected executable link fails', () => {
+  const trustHome = useTrustHome('splitbrief-unreadable-hook-link');
+  const command = 'splitbrief-hook-check';
+  const bin = realpathSync.native(trustHome.home);
+  const link = join(bin, command);
+  const cfg = { pre_task: [{ command }] };
+  try {
+    writeFileSync(join(bin, 'check'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    symlinkSync('check', link);
+    vi.stubEnv('PATH', bin);
+    expect(checkHooksConfigTrust(projectDir, cfg).kind).toBe('untrusted');
+
+    fsControl.unreadableLink = link;
+    expect(checkHooksConfigTrust(projectDir, cfg)).toEqual({
+      kind: 'ineligible',
+      message: expect.stringContaining('cannot verify hook executable path'),
+    });
+    markHooksConfigTrusted(projectDir, cfg);
+
+    fsControl.unreadableLink = null;
+    expect(checkHooksConfigTrust(projectDir, cfg).kind).toBe('untrusted');
+    markHooksConfigTrusted(projectDir, cfg);
+    expect(checkHooksConfigTrust(projectDir, cfg).kind).toBe('trusted');
+
+    fsControl.unreadableLink = link;
+    expect(checkHooksConfigTrust(projectDir, cfg).kind).toBe('ineligible');
+  } finally {
+    vi.unstubAllEnvs();
+    trustHome.restore();
+  }
+});
 
 describe('hashHooksConfig', () => {
   it('is canonical — key order does not affect hash', () => {
@@ -369,23 +419,23 @@ describe('hashHooksConfig', () => {
         );
 
         const { hooks } = loadConfig(projectDir).config;
-        expect(hashHooksConfig(projectDir, hooks, 'loaded')).toBe(configDigest);
-        expect(isHooksConfigTrusted(projectDir, hooks, 'loaded')).toBe(true);
+        expect(inspectHooksConfig(projectDir, hooks, 'loaded').digest()).toBe(configDigest);
+        expect(checkHooksConfigTrust(projectDir, hooks, 'loaded').kind).toBe('trusted');
       },
     );
 
     it('an edited target invalidates that receipt', () => {
       writeConfigYaml(projectDir, { hooks: scriptHookConfig });
       markHooksConfigTrusted(projectDir, loadConfig(projectDir).config.hooks, 'loaded');
-      expect(isHooksConfigTrusted(projectDir, loadConfig(projectDir).config.hooks, 'loaded')).toBe(
-        true,
-      );
+      expect(
+        checkHooksConfigTrust(projectDir, loadConfig(projectDir).config.hooks, 'loaded').kind,
+      ).toBe('trusted');
 
       writeHookScript(foreignScript);
 
-      expect(isHooksConfigTrusted(projectDir, loadConfig(projectDir).config.hooks, 'loaded')).toBe(
-        false,
-      );
+      expect(
+        checkHooksConfigTrust(projectDir, loadConfig(projectDir).config.hooks, 'loaded').kind,
+      ).toBe('untrusted');
     });
   });
 
@@ -551,9 +601,9 @@ describe('hashHooksConfig', () => {
 
     const linked = hashHooksConfig(projectDir, cfg);
 
-    expect(findIneligibleHookTarget(projectDir, cfg)).toEqual({
+    expect(inspectHooksConfig(projectDir, cfg).findIneligibleTarget()).toEqual({
       path: join('lib', 'index.js'),
-      reason: 'symlink hook script',
+      reason: 'hook path uses a symlink',
     });
 
     rmSync(join(projectDir, 'lib', 'index.js'));

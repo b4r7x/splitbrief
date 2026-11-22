@@ -1,6 +1,7 @@
 import { realpathSync, lstatSync } from 'node:fs';
-import { resolve, isAbsolute, sep, win32, relative, dirname } from 'node:path';
+import { resolve, isAbsolute, sep, win32, dirname } from 'node:path';
 import { error, matches } from '../../utils/error.js';
+import { isWithinRoot } from '../../utils/path/within.js';
 
 export const pathConfinementError = {
   absolutePath: (relativePath: string) =>
@@ -49,8 +50,7 @@ export function assertPathConfined(relativePath: string, rootDir: string): void 
 }
 
 export function isInsideRoot(root: string, target: string): boolean {
-  const rel = relative(root, target);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  return isWithinRoot(root, target);
 }
 
 export function assertNotHardlink(relativePath: string, fullPath: string): void {
