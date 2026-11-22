@@ -3088,7 +3088,6 @@ describe('runWorkflow — no run branch', () => {
   it('creates no branch in the project when a run starts', async () => {
     const projectDir = setupProject();
     const { callbacks } = makeCallbacks();
-    const events: EngineEvent[] = [];
     const controller = new AbortController();
     controller.abort();
 
@@ -3105,12 +3104,10 @@ describe('runWorkflow — no run branch', () => {
       config,
       callbacks,
       sinks: { setAbortHandler: () => {}, setQueueHandler: () => {} },
-      _eventSink: (e) => events.push(e),
       _planner: makePlanner(),
       signal: controller.signal,
     });
 
-    expect(events.find((e) => e.type === 'git_branch_created')).toBeUndefined();
     const after = await g.branch();
     expect(after.current).toBe(before.current);
     expect(after.all).toEqual(before.all);

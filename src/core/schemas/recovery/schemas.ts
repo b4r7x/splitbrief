@@ -158,21 +158,6 @@ export const RecoveryIssueSchema = z.preprocess(
     }),
 );
 
-export const TaskReviewRecoverySchema = z.preprocess(
-  readSavedRecoveryActions,
-  z
-    .object({
-      reason: RecoveryReasonSchema,
-      availableActions: z.array(RecoveryActionSchema).min(1),
-      recommendedAction: RecoveryActionSchema,
-      message: z.string(),
-    })
-    .refine(recommendedActionIsAvailable, {
-      path: ['recommendedAction'],
-      message: 'recommendedAction must be one of availableActions',
-    }),
-);
-
 export type RecoveryFact = z.infer<typeof RecoveryFactSchema>;
 export type SeatSwapCandidate = z.infer<typeof SeatSwapCandidateSchema>;
 export type SwitchSeatOffer = z.infer<typeof SwitchSeatOfferSchema>;

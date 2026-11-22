@@ -384,7 +384,7 @@ describe('createHookSink', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
-  it('runs nothing for a historical git_commit event, and still runs post_task and on_complete once', async () => {
+  it('runs live task and completion hooks with a retired post_commit hook configured', async () => {
     const commitMarker = join(projectDir, 'commit-hook-ran.txt');
     const hooks = trust({
       post_commit: [
@@ -401,21 +401,8 @@ describe('createHookSink', () => {
         makeCommandHookEntry({ command: 'false', name: 'complete-marker', on_failure: 'warn' }),
       ],
     });
-    const { bus, warnings, all } = makeBus();
+    const { bus, warnings } = makeBus();
     const sink = createHookSink(hooks, ctx, bus);
-
-    const gitCommitEvent: EngineEvent = {
-      type: 'git_commit',
-      ts: 1,
-      phase: 'implementing',
-      taskId: taskId('T001'),
-      message: 'feat(splitbrief): T001',
-    };
-    sink(gitCommitEvent);
-    await waitForNoActivity(all);
-    expect(existsSync(commitMarker)).toBe(false);
-    expect(warnings).toHaveLength(0);
-    expect(all).toHaveLength(0);
 
     sink(taskCompletedEvent);
     sink({ type: 'workflow_complete', ts: 2, phase: 'idle' });

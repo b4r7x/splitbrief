@@ -51,7 +51,6 @@ const BRIEF_EVENT_TYPES: Record<BriefEvent['type'], true> = {
   task_completed: true,
   task_skipped: true,
   task_escalating: true,
-  task_full_fail: true,
   task_reset: true,
   checks_run: true,
   workflow_complete: true,
@@ -151,13 +150,6 @@ function updateTaskMap(
     if (!existing || existing.status === 'in_progress') return taskMap;
     const next = new Map(taskMap);
     next.set(event.taskId, { ...existing, status: 'in_progress' });
-    return next;
-  }
-  if (event.type === 'task_full_fail') {
-    const existing = taskMap.get(event.taskId);
-    if (!existing || existing.status === 'failed') return taskMap;
-    const next = new Map(taskMap);
-    next.set(event.taskId, { ...existing, status: 'failed' });
     return next;
   }
   if (event.type === 'task_reset') {

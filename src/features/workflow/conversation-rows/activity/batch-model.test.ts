@@ -308,7 +308,7 @@ describe('activity batch tone resolution', () => {
   });
 
   it('paints a review call with the review-stage hue in every phase', () => {
-    for (const phase of ['final-review', 'analyzing'] as const) {
+    for (const phase of ['final-review', 'planning'] as const) {
       const tone = activityBatchTone([activity({ role: 'review', phase })]);
       expect(colorForTone(tone, theme)).toBe(theme.reviewer);
     }

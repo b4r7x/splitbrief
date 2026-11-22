@@ -31,16 +31,6 @@ export const PlannerEventSchemas = [
     elapsedMs: z.number(),
     callId: CallIdSchema.optional(),
   }),
-  phaseEvent('instant_plan_received').extend({ taskCount: z.number() }),
-  phaseEvent('clarifications_collected').extend({
-    count: z.number(),
-    clarifications: z.array(
-      z.looseObject({
-        question: z.string(),
-        answer: z.string(),
-      }),
-    ),
-  }),
   phaseEvent('clarification_answered').extend({
     answer: z.string(),
   }),
@@ -77,6 +67,5 @@ export const PlannerEventSchemas = [
   phaseEvent('plan_rejected'),
   phaseEvent('plan_regenerated').extend({ comment: z.string() }),
   phaseEvent('briefs_approved'),
-  phaseEvent('briefs_rejected'),
   ...RewindEventVariantSchemas,
 ] as const;

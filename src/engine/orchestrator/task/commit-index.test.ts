@@ -56,7 +56,7 @@ describe('validateCommitAndAdvance — index preservation', () => {
       const mtimeBefore = statSync(indexPath).mtimeMs;
       const state = makeCommitState();
       const task = firstCommitTask(state);
-      const { bus, events } = makeBusRecorder();
+      const { bus } = makeBusRecorder();
 
       const result = await validateCommitAndAdvance({
         task,
@@ -77,8 +77,6 @@ describe('validateCommitAndAdvance — index preservation', () => {
       expect(readFileSync(indexPath).equals(PARTIAL_STAGED_INDEX)).toBe(true);
       expect(statSync(indexPath).mtimeMs).toBe(mtimeBefore);
       expect(git.calls).toEqual([]);
-      expect(events.find((e) => e.type === 'git_commit')).toBeUndefined();
-      expect(events.find((e) => e.type === 'git_checkpoint')).toBeUndefined();
     });
   }
 });

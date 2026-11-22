@@ -52,7 +52,7 @@ export function groupEventsIntoSections<TEvent extends SectionableEvent>(
             ...(range.startEvent.file !== undefined && { file: range.startEvent.file }),
           },
         });
-      } else if (endEvent.type === 'task_skipped') {
+      } else {
         sections.push({
           type: 'completed-task',
           items: events.slice(range.startIdx, range.endIdx + 1),
@@ -65,20 +65,6 @@ export function groupEventsIntoSections<TEvent extends SectionableEvent>(
             duration: 0,
             ...(range.startEvent.file !== undefined && { file: range.startEvent.file }),
             reason: endEvent.reason,
-          },
-        });
-      } else if (endEvent.type === 'task_full_fail') {
-        sections.push({
-          type: 'completed-task',
-          items: events.slice(range.startIdx, range.endIdx + 1),
-          startIndex: range.startIdx,
-          summary: {
-            id: range.taskId,
-            title: range.startEvent.title,
-            method: 'failed',
-            retries: 0,
-            duration: 0,
-            ...(range.startEvent.file !== undefined && { file: range.startEvent.file }),
           },
         });
       }

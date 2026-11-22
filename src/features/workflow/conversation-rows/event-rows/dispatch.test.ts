@@ -1130,17 +1130,6 @@ describe('event row dispatch', () => {
     expect(texts.some((text) => text.endsWith('…'))).toBe(false);
   });
 
-  it('reads a retired approval toggle without a transcript row', () => {
-    const rows = eventRows({
-      event: { type: 'approval_mode_changed', ts: 0, mode: 'yolo' },
-      globalIndex: 0,
-      expanded: false,
-      ctx: { width: 80, viewportRows: 20, streaming },
-    });
-
-    expect(rows).toEqual([]);
-  });
-
   it('states the lineage attempt on a retry, without the allowance an old event carries', () => {
     const rows = eventRows({
       event: {
@@ -1667,27 +1656,6 @@ describe('event row dispatch', () => {
     },
   );
 
-  it('renders task_full_fail as a visible failed terminal row', () => {
-    const event: EngineEventOf<'task_full_fail'> = {
-      type: 'task_full_fail',
-      ts: 0,
-      phase: 'implementing',
-      taskId: taskId('T001'),
-    };
-
-    const rows = eventRows({
-      event,
-      globalIndex: 0,
-      expanded: false,
-      ctx: { width: 80, viewportRows: 20, streaming },
-    });
-
-    expect(rows.map(rowText)).toEqual(['Brief failed  T001']);
-    expect(rows[0]?.kind).toBe('summary');
-    expect(rows[0]?.segments).toContainEqual({ text: 'Brief failed  ', tone: 'error' });
-    expect(rows[0]?.segments).toContainEqual({ text: 'T001', tone: 'textDim' });
-  });
-
   it('calls a reset brief a brief and names its new state', () => {
     const rows = eventRows({
       event: { type: 'task_reset', phase: 'implementing', ts: 0, taskId: taskId('T001') },
@@ -2025,17 +1993,6 @@ describe('event row dispatch', () => {
       body: 'worker unavailable',
     },
     {
-      name: 'task_full_fail',
-      event: {
-        type: 'task_full_fail',
-        ts: 0,
-        phase: 'implementing',
-        taskId: taskId('T001'),
-      },
-      stateWord: 'Brief failed',
-      body: 'T001',
-    },
-    {
       name: 'implementer_generate_failed',
       event: {
         type: 'implementer_generate_failed',
@@ -2231,7 +2188,7 @@ describe('event row dispatch', () => {
       event: {
         type: 'user_message',
         ts: 1,
-        phase: 'clarifying',
+        phase: 'planning',
         text: '1. What should be refactored? Give a file/module/feature name or area of the codebase.\nI want you to first review the changes and then after review make tasks of fixes for implementer\n\n2. What kind of refactor?\nSimplify/clean up existing code',
         qa: [
           {
@@ -2289,7 +2246,7 @@ describe('event row dispatch', () => {
       event: {
         type: 'user_message',
         ts: 0,
-        phase: 'clarifying',
+        phase: 'planning',
         text: 'x',
         qa: [
           {
@@ -2322,7 +2279,7 @@ describe('event row dispatch', () => {
       event: {
         type: 'user_message',
         ts: 0,
-        phase: 'clarifying',
+        phase: 'planning',
         text: '1. Which module?\nsrc/auth.ts',
         qa: [{ question: 'Which module?', answer: 'src/auth.ts' }],
       },
@@ -2538,7 +2495,7 @@ describe('event row dispatch', () => {
       event: {
         type: 'user_message',
         ts: 0,
-        phase: 'clarifying',
+        phase: 'planning',
         text: '1. What should be refactored? Give a file/module/feature name or area of the codebase.\nReview',
         qa: [
           {
@@ -2566,7 +2523,7 @@ describe('event row dispatch', () => {
       event: {
         type: 'user_message',
         ts: 0,
-        phase: 'clarifying',
+        phase: 'planning',
         text: 'x',
         qa: Array.from({ length: 11 }, (_, index) => ({
           question: `Question ${index + 1}?`,

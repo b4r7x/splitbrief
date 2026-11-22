@@ -80,7 +80,7 @@ The diagram's `review passed` closure applies to older runs without a workspace 
 
 The diagram shows phase-level transitions only. `closed`, `interruptedStep`, `awaitingContinue`, `lastFailure`, `rewindPending` and `pendingRecovery` are overlays on any phase — they don't appear as nodes.
 
-**Retired phases.** `researching`, `specifying`, `reviewing-spec`, `clarifying`, `constitution-check`, `reviewing-briefs` and `analyzing` stay in the `Phase` enum so that an older `state.json` still loads. No new run enters them. An older run saved in one of them continues as one planning session: `BEGIN_PLANNING` is allowed from every one of them (and from `reviewing-plan`), and takes the run to `planning`.
+**Retired phases.** `researching`, `specifying`, `reviewing-spec` and `reviewing-briefs` stay in the `Phase` enum so that an older `state.json` still loads. No new run enters them. An older run saved in one of them continues as one planning session: `BEGIN_PLANNING` is allowed from every one of them (and from `reviewing-plan`), and takes the run to `planning`.
 
 ### 1.2 Complete transition table
 
@@ -106,7 +106,7 @@ Verified against the `transition()` reducer and the `phaseActions` map.
 | `final-review` | `REVIEW_DONE` | `complete` | Records `reviewStatus: 'passed' \| 'failed' \| 'none'` |
 | `complete` (review `failed`) or `final-review` (`review-failed` halt) | `REVIEW_CORRECTION` | `final-review` | The `revise` recovery action: queues the correction as a user triage input of kind `defect` with source `user`, and appends the note to `fixCycles.notes`. Refused after a passed review |
 
-There is no local retry; `workflow.max_retries` is retired and loads with one notice. The old `HINT_SUCCESS`, `HINT_FAIL` and `FULL_SUCCESS` transitions are gone from the reducer; old `escalated-hint`, `escalated-intermediate` and `escalated-full` completion values and the old `escalate`, `hint_failed` and `task_scope_widened` events stay parseable so a saved `state.json` and `session.jsonl` still load.
+There is no local retry; `workflow.max_retries` is retired and loads with one notice. The old `HINT_SUCCESS`, `HINT_FAIL` and `FULL_SUCCESS` transitions are gone from the reducer; old `escalated-hint`, `escalated-intermediate` and `escalated-full` completion values and the old `escalate` and `task_scope_widened` events stay parseable so a saved `state.json` and `session.jsonl` still load.
 
 Before final review, `runPreReviewChecks` runs every plan and task check separately. The collection prepares its validation context once and each test command once. Running and settled rows use that prepared command. Each publishes `full_suite` at `moment: plan` in the review phase, first `running`, then `done`, `not-run` or `refused`. A render alone carries `scenario`, and its row reads `Render <scenario>` with `rendered` or `failed` and its duration. The rail shows Review during collection. The byline and build block use each check's own clock. Every red plan or task check becomes a triage input; plan rows add no reviewer-check reds.
 
@@ -237,12 +237,9 @@ Each phase has three properties derived from the source sets. There is no resuma
 | `researching` | planner | yes | yes |
 | `specifying` | planner | yes | yes |
 | `reviewing-spec` | planner | no | no |
-| `clarifying` | planner | no | no |
-| `constitution-check` | planner | no | no |
 | `planning` | planner | yes | yes |
 | `reviewing-plan` | planner | no | no |
 | `reviewing-briefs` | planner | no | no |
-| `analyzing` | planner | no | no |
 | `implementing` | implementer | yes | yes |
 | `validating-task` | implementer | no | no |
 | `escalating` | implementer | yes | yes |
@@ -561,7 +558,7 @@ Recovery actions:
 | `skip-current-task` | Records evidence, restores the brief's attributed changes and those of any replaced attempts, marks the task `skipped`, and advances the index. In checkout mode the restoration uses recorded writes whose current entries still match. If every brief is skipped, the run closes as `ended` before final review. |
 | `end-run` | Uses the shared close path. Refuses an unfinished Apply: restore or retry Apply first. Unapplied workspace work stays in `run.patch`; a checkout-mode run writes no patch. The run closes as `ended` or `discarded`. See [Apply](#apply). |
 
-A *Needs you* halt allows `continue`, `retry-same-worker`, `revise`, `accept-as-is`, `restore-backup`, `skip-current-task` and `end-run`; a *Seat down* halt allows `retry-same-worker`, `switch-seat`, `retry-later` (with a reset only), `skip-current-task` and `end-run`. The retired actions of older files read through `RETIRED_RECOVERY_ACTIONS`: `revise-spec` as `revise`, `route-bigger-worker` as `retry-same-worker`, and `pause-run` and `planner-split-rebase` are dropped.
+A *Needs you* halt allows `continue`, `retry-same-worker`, `revise`, `accept-as-is`, `restore-backup`, `skip-current-task` and `end-run`; a *Seat down* halt allows `retry-same-worker`, `switch-seat`, `retry-later` (with a reset only), `skip-current-task` and `end-run`. The retired actions of older files read through `RETIRED_RECOVERY_ACTIONS`: `route-bigger-worker` reads as `retry-same-worker`, and `pause-run` is dropped.
 
 Recovery statuses: `awaiting-user` → `applying` (via `MARK_RECOVERY_APPLYING`) → cleared (via `RESOLVE_PENDING_RECOVERY`). A status `paused` saved by an older run reads as `awaiting-user`.
 

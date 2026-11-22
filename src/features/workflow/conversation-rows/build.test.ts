@@ -1453,7 +1453,13 @@ describe('buildConversationRows', () => {
       },
       makeTaskStart({ taskId: taskId('T003'), title: 'Failed brief', file: 'src/failed.ts' }),
       { type: 'error', ts: 7, phase: 'implementing', message: 'Failure evidence retained' },
-      { type: 'task_full_fail', ts: 8, phase: 'implementing', taskId: taskId('T003') },
+      makeTaskComplete({
+        ts: 8,
+        taskId: taskId('T003'),
+        title: 'Failed brief',
+        method: 'failed',
+        duration: 0,
+      }),
       suite('V1', 'final-review', 'pre-review'),
       suite('P1', 'final-review', 'plan'),
       { type: 'workflow_complete', ts: 9, phase: 'complete', review: 'failed' },
@@ -1557,7 +1563,7 @@ describe('buildConversationRows', () => {
           {
             type: 'planner_text',
             ts: 1,
-            phase: 'analyzing',
+            phase: 'planning',
             content: 'markdown',
             text: '# Add dark-mode toggle\n\nLooking into the request now.',
           },
@@ -3241,14 +3247,14 @@ describe('buildConversationRowsProjection event block cache', () => {
     const firstPlannerText: EngineEventOf<'planner_text'> = {
       type: 'planner_text',
       ts: 1,
-      phase: 'analyzing',
+      phase: 'planning',
       content: 'markdown',
       text: 'Looking into the request now.',
     };
     const secondPlannerText: EngineEventOf<'planner_text'> = {
       type: 'planner_text',
       ts: 2,
-      phase: 'analyzing',
+      phase: 'planning',
       content: 'markdown',
       text: 'Second update landed.',
     };

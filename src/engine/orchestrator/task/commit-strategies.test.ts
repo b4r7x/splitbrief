@@ -88,8 +88,6 @@ describe('validateCommitAndAdvance — legacy commit strategies', () => {
         expect(result.state.currentTaskIndex).toBe(1);
         expect(transitions.count).toBe(1);
         expect(events.filter((e) => e.type === 'task_completed')).toHaveLength(1);
-        expect(events.find((e) => e.type === 'git_commit')).toBeUndefined();
-        expect(events.find((e) => e.type === 'git_checkpoint')).toBeUndefined();
         expect(events.find((e) => e.type === 'warning')).toBeUndefined();
         expect(git.calls).toEqual([]);
       });

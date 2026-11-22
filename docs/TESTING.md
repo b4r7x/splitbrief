@@ -875,7 +875,7 @@ Verify: NDJSON on stdout, first line is `readiness_report`, the first model-back
 
 The M3 completion fixture asserts that no staging, commit, or index-checkpoint operation is requested.
 
-`src/engine/orchestrator/task/commit.test.ts` replaces `simple-git` with a recording mock. Accepted completion advances the task and records its outcome; rejected completion does not advance. The fixture asserts that neither path calls Git or emits `git_commit`/`git_checkpoint`. Its temporary directories contain state files, not committed repositories.
+`src/engine/orchestrator/task/commit.test.ts` replaces `simple-git` with a recording mock. Accepted completion advances the task and records its outcome; rejected completion does not advance. The fixture asserts that neither path calls Git. Its temporary directories contain state files, not committed repositories.
 
 ```bash
 npm test -- src/engine/orchestrator/task/commit.test.ts

@@ -461,7 +461,7 @@ describe('brief clock', () => {
     expect(lifecycleStore.get().briefClock).toBeNull();
   });
 
-  it.each(['task_completed', 'task_skipped', 'task_full_fail'] as const)(
+  it.each(['task_completed', 'task_skipped'] as const)(
     'clears the clock when %s ends the brief',
     (type) => {
       addEvent({ type: 'workflow_started', ts: 1_000, phase: 'implementing', feature: 'test' });
@@ -471,14 +471,7 @@ describe('brief clock', () => {
       addEvent(
         type === 'task_completed'
           ? makeTaskComplete({ ts: 3_000 })
-          : type === 'task_skipped'
-            ? makeTaskSkipped({ ts: 3_000 })
-            : {
-                type: 'task_full_fail',
-                ts: 3_000,
-                phase: 'implementing',
-                taskId: taskId('T001'),
-              },
+          : makeTaskSkipped({ ts: 3_000 }),
       );
 
       expect(lifecycleStore.get().briefClock).toBeNull();

@@ -191,7 +191,6 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   plan_rejected: { phase: 'reviewing-plan' },
   plan_regenerated: { phase: 'planning', comment: 'split the second brief' },
   briefs_approved: { phase: 'reviewing-briefs' },
-  briefs_rejected: { phase: 'reviewing-briefs' },
   rewind_to_spec: { phase: 'specifying', comment: 'start over' },
   rewind_to_plan: { phase: 'planning' },
   task_reset: { phase: 'implementing', taskId: 'T001' },
@@ -206,14 +205,6 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     representativePath: 'src/b.ts',
   },
   snapshot_created: { phase: 'implementing', snapshotId: 'snap-1', fileCount: 2 },
-  snapshot_restored: {
-    snapshotId: 'snap-1',
-    restoredCount: 2,
-    conflictedCount: 0,
-    forcedCount: 0,
-    forced: false,
-  },
-  snapshot_restore_conflict: { snapshotId: 'snap-1', conflictedPaths: ['src/b.ts'] },
   apply_started: {},
   apply_finished: {},
   run_rejected: {
@@ -234,7 +225,6 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     factors: ['one file'],
     missing: [],
   },
-  instant_plan_received: { phase: 'planning', taskCount: 1 },
   tasks_planned: {
     phase: 'planning',
     tasks: [
@@ -274,7 +264,6 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     reason: 'b consumes the export',
   },
   task_touched_not_suggested: { phase: 'implementing', taskId: 'T001', files: ['src/b.ts'] },
-  task_full_fail: { phase: 'implementing', taskId: 'T001', reason: 'retries exhausted' },
   review_fix_started: { phase: 'final-review', cycle: 1, taskIds: ['T001'] },
   task_settled: {
     phase: 'implementing',
@@ -282,17 +271,6 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     method: 'local',
     retryCount: 0,
   },
-  task_review_needed: {
-    phase: 'implementing',
-    taskId: 'T001',
-    taskTitle: 'Invert the entry',
-    status: 'done',
-    filesTouched: ['src/a.ts'],
-    validation: { passed: true, summary: 'all gates green', stages: [] },
-    evidence: { summary: 'diff reviewed', expected: [], observed: [] },
-    availableCommands: ['continue'],
-  },
-  hint_failed: { phase: 'escalating', taskId: 'T001' },
   consult_answered: {
     phase: 'escalating',
     taskId: 'T001',
@@ -393,15 +371,7 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     detail: 'runs the package script test, which this run changed',
   },
   escalate: { phase: 'escalating', taskId: 'T001', tier: 1 },
-  git_commit: { phase: 'implementing', taskId: 'T001', message: 'feat: invert the entry' },
-  git_checkpoint: { phase: 'implementing', taskId: 'T001', tag: 'splitbrief/T001' },
-  git_branch_created: { phase: 'idle', name: 'splitbrief/replay' },
-  clarifications_collected: {
-    phase: 'clarifying',
-    count: 1,
-    clarifications: [{ question: 'which log?', answer: 'session.jsonl' }],
-  },
-  clarification_answered: { phase: 'clarifying', answer: 'session.jsonl' },
+  clarification_answered: { phase: 'planning', answer: 'session.jsonl' },
   message_queued: {
     phase: 'implementing',
     id: 'msg-1',
@@ -437,13 +407,6 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     actionClass: 'package_change',
     reason: 'denied manifest change',
   },
-  approval_sticky_recorded: {
-    phase: 'implementing',
-    pattern: 'src/**',
-    scope: 'session',
-    actionClass: 'package_change',
-  },
-  approval_mode_changed: { mode: 'normal' },
   replay_started: { phase: 'idle', totalEvents: 2 },
   replay_complete: { phase: 'idle', totalEvents: 2, durationMs: 5 },
   info: { phase: 'planning', message: 'The revised plan passes its checks.' },

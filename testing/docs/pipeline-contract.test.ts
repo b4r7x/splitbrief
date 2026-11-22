@@ -41,7 +41,7 @@ it('documents validation failure as the sole action from validation to escalatio
   expect(rows).toEqual([
     '| `validating-task` | `VALIDATION_FAIL` | `escalating` | Keeps `attempt`. Every red goes to the consult |',
   ]);
-  expect(workflow).toContain('the old `escalate`, `hint_failed` and `task_scope_widened` events');
+  expect(workflow).toContain('the old `escalate` and `task_scope_widened` events');
 });
 
 it('shows planner availability and its optional reason in the interface example', () => {

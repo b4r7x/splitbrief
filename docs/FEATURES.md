@@ -180,7 +180,7 @@ Existing staged content, including partial staging, remains the user’s.
 validation: { end_checks: true, test_command: "npm test" }
 ```
 
-Events: `validate`. Historical `git_commit`, `git_checkpoint` and `git_branch_created` records remain replayable, but new runs never publish them.
+Historical `validate` events remain replayable.
 
 ### Retry + consult
 
@@ -190,7 +190,7 @@ Events: `validate`. Historical `git_commit`, `git_checkpoint` and `git_branch_cr
 
 **When to use.** Automatic. The retired `workflow.max_retries` and `escalation` block load with one notice each and change nothing; there is no intermediate model and no hint verdict to configure.
 
-Outcome events include `task_escalating`, `consult_answered`, `task_replaced`, `tasks_inserted` and `checks_run`; the old `task_retry`, `escalate`, `hint_failed`, `task_scope_widened` and `consult_bound_spent` events stay replayable for older runs. A consult is recorded with the brief’s outcome.
+Outcome events include `task_escalating`, `consult_answered`, `task_replaced`, `tasks_inserted` and `checks_run`; the old `task_retry`, `escalate`, `task_scope_widened` and `consult_bound_spent` events stay replayable for older runs. A consult is recorded with the brief’s outcome.
 
 ### Final review by the review seat
 
@@ -361,7 +361,7 @@ See [Seat down](./APPROVAL-AND-RECOVERY.md#seat-down) for conditions and detail 
 
 Set the seat's fallback in Settings › Fallback, or write it in `.splitbrief/config.yaml` using [Configuration §fallback](./CONFIGURATION.md#fallback).
 
-Older files can name retired actions; `RETIRED_RECOVERY_ACTIONS` reads `revise-spec` as `revise` and `route-bigger-worker` as `retry-same-worker`, and drops `pause-run` and `planner-split-rebase`. A halt you leave stays pending, and the run shows it again when you continue.
+Older files can name retired actions; `RETIRED_RECOVERY_ACTIONS` reads `route-bigger-worker` as `retry-same-worker` and drops `pause-run`. A halt you leave stays pending, and the run shows it again when you continue.
 
 **Resume/headless.** `splitbrief resume` shows pending recovery before any planner or implementer call. Headless JSON runs emit `recovery_required` with reason, task/files, available actions, and recommendation, then exit non-zero; both headless renderings print the recommended action and the exact `splitbrief continue <session> --action …` line to stderr. `continue --action <skip|retry|restore|switch-seat:<tool>[:<model>][@<word>]|accept-as-is>` answers a pending recovery without a TUI. These five actions need a pending recovery. `accept-as-is` answers a halt that offers Accept as is, and `--action apply-as-is` then applies the accepted run ([Accept as is](./APPROVAL-AND-RECOVERY.md#accept-as-is)). `--action end-run` closes an open run, with or without a pending recovery, as End run does on the run screen. End run and Discard refuse an unfinished Apply: restore or retry Apply first. A run ready to apply closes `discarded` and keeps `run.patch`. `restore` takes `restore-backup` and answers only an `apply-partial` halt. `--on-seat-down halt|switch` on `start`, `resume` and `continue` decides whether a declared `fallback` moves a seat on a seat-down halt ([Seat down](./APPROVAL-AND-RECOVERY.md#seat-down)).
 

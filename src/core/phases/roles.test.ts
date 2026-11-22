@@ -22,14 +22,10 @@ describe('isQueuePhase', () => {
     },
   );
 
-  it.each([
-    'idle',
-    'clarifying',
-    'reviewing-spec',
-    'reviewing-plan',
-    'reviewing-briefs',
-    'complete',
-  ] as const)('takes no queued words in %s', (phase) => {
-    expect(isQueuePhase(phase)).toBe(false);
-  });
+  it.each(['idle', 'reviewing-spec', 'reviewing-plan', 'reviewing-briefs', 'complete'] as const)(
+    'takes no queued words in %s',
+    (phase) => {
+      expect(isQueuePhase(phase)).toBe(false);
+    },
+  );
 });

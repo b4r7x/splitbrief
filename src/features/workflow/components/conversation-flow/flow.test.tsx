@@ -139,15 +139,6 @@ function makeTaskCompleted(): Extract<EngineEvent, { type: 'task_completed' }> {
   return makeTaskComplete({ ts: 0, title: 'Finished task', duration: 1 });
 }
 
-function makeTaskFullFail(): Extract<EngineEvent, { type: 'task_full_fail' }> {
-  return {
-    type: 'task_full_fail',
-    ts: 0,
-    phase: 'implementing',
-    taskId: taskId('T001'),
-  };
-}
-
 function makeRunnerActivity(): Extract<EngineEvent, { type: 'runner_call_activity' }> {
   return makeRunnerCallActivity('planner-read', {
     sequence: 2,
@@ -1099,22 +1090,6 @@ describe('ConversationFlow', () => {
 
     expect(calls.at(-1)).toBe('1 line above');
     expect(ui.lastFrame() ?? '').not.toContain('line above');
-
-    ui.unmount();
-  });
-
-  it('renders task_full_fail as a completed failed task in the runtime flow', () => {
-    const events: EngineEvent[] = [
-      { ...makeLongTaskStarted(), title: 'Failed runtime task' },
-      makeTaskFullFail(),
-    ];
-
-    const ui = renderConversation(events, 5, 80);
-    const frame = ui.lastFrame() ?? '';
-
-    expect(frame).toContain('Failed runtime task');
-    expect(frame).toContain('failed');
-    expect(frame).not.toContain('No events yet');
 
     ui.unmount();
   });

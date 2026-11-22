@@ -8,7 +8,7 @@ import {
 import type { EngineEvent, EngineEventOf } from '../../../../engine/events/types.js';
 import { makePlannerHeartbeat } from '#testing/helpers/events/planner.js';
 import { makeRunnerCallActivity } from '#testing/helpers/events/runner-call.js';
-import { makeTaskComplete, makeTaskStart } from '#testing/helpers/events/task.js';
+import { makeTaskComplete, makeTaskSkipped, makeTaskStart } from '#testing/helpers/events/task.js';
 import type { TranscriptWalkStep } from './types.js';
 import { walkTranscript } from './walk.js';
 
@@ -316,14 +316,9 @@ describe('walkTranscript: what a section opens and closes', () => {
     expect(rowEvents(events).filter((event) => event.type === 'task_started')).toEqual([]);
   });
 
-  it('opens a fold for a prompt after a brief that failed, though its last row read the same', () => {
-    const failed: EngineEvent = {
-      type: 'task_full_fail',
-      ts: 600,
-      phase: 'implementing',
-      taskId: T001,
-    };
-    const events: EngineEvent[] = [header, halt, failed, prompt('i-1', 700), choice('i-1', 800)];
+  it('opens a fold for a prompt after a skipped brief, though its last row read the same', () => {
+    const skipped = makeTaskSkipped({ taskId: T001, ts: 600 });
+    const events: EngineEvent[] = [header, halt, skipped, prompt('i-1', 700), choice('i-1', 800)];
     expect(rowEvents(events)).toEqual([halt]);
     expect(recoveries(events)).toEqual([
       { firstIndex: 3, issueId: 'i-1', prompted: prompt('i-1', 700), selected: choice('i-1', 800) },
@@ -370,28 +365,6 @@ describe('walkTranscript: one event', () => {
         batch: { callId: 'call-a', firstIndex: 0, events: [before, after], lastEvent: after },
       }),
     ]);
-  });
-
-  it('shows no row for the full fail of a settled brief', () => {
-    const failed: EngineEvent = {
-      type: 'task_full_fail',
-      ts: 600,
-      phase: 'implementing',
-      taskId: T001,
-    };
-    expect(rowEvents([header, note(300), failed])).toEqual([
-      expect.objectContaining({ type: 'planner_text' }),
-    ]);
-  });
-
-  it('shows the full fail of another brief inside a settled brief', () => {
-    const otherFailed: EngineEvent = {
-      type: 'task_full_fail',
-      ts: 600,
-      phase: 'implementing',
-      taskId: taskId('T002'),
-    };
-    expect(rowEvents([header, otherFailed, done])).toEqual([otherFailed, done]);
   });
 
   it('opens a fold for a prompt after a batch, though the halt before the batch read the same', () => {

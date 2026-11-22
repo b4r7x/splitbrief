@@ -13,7 +13,6 @@ import type {
   SeatWaitStartedEvent,
   TaskCompletedEvent,
   TaskEscalatingEvent,
-  TaskFullFailEvent,
   TaskResetEvent,
   TaskSkippedEvent,
   TaskStartedEvent,
@@ -34,7 +33,6 @@ it('gives the run view every field it folds from each engine event', () => {
   expectTypeOf<EngineEventOf<'task_completed'>>().toExtend<TaskCompletedEvent>();
   expectTypeOf<EngineEventOf<'task_skipped'>>().toExtend<TaskSkippedEvent>();
   expectTypeOf<EngineEventOf<'task_escalating'>>().toExtend<TaskEscalatingEvent>();
-  expectTypeOf<EngineEventOf<'task_full_fail'>>().toExtend<TaskFullFailEvent>();
   expectTypeOf<EngineEventOf<'task_reset'>>().toExtend<TaskResetEvent>();
   expectTypeOf<EngineEventOf<'checks_run'>>().toExtend<ChecksRunEvent>();
   expectTypeOf<EngineEventOf<'workflow_complete'>>().toExtend<WorkflowCompleteEvent>();

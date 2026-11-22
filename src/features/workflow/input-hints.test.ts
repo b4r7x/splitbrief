@@ -19,16 +19,12 @@ describe('queuePlaceholder', () => {
     reviewNone: false,
   };
 
-  it.each([
-    'researching',
-    'specifying',
-    'clarifying',
-    'constitution-check',
-    'planning',
-    'analyzing',
-  ] as const)('invites a message for the planner while %s', (phase) => {
-    expect(queuePlaceholder({ ...working, phase })).toBe('Message PLAN · read at its next call…');
-  });
+  it.each(['researching', 'specifying', 'planning'] as const)(
+    'invites a message for the planner while %s',
+    (phase) => {
+      expect(queuePlaceholder({ ...working, phase })).toBe('Message PLAN · read at its next call…');
+    },
+  );
 
   it('invites a message for the reviewer during the final review, where no brief runs', () => {
     expect(queuePlaceholder({ ...working, phase: 'final-review' })).toBe(

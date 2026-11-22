@@ -734,7 +734,7 @@ describe('applyRecoveryAction: the run-level answers', () => {
     const { projectDir, sessionId } = setupSession('recovery-revise-constitution');
     const issue = {
       ...reviseIssue('constitution-check-failed'),
-      phase: 'constitution-check' as const,
+      phase: 'planning' as const,
     };
     const state = plannerHaltState(projectDir, sessionId, issue);
     const { bus } = makeBusRecorder();

@@ -54,10 +54,6 @@ export function activeVerb(
     case 'reviewing-spec':
       if (plannerCall !== null) return activeVerb('specifying', reviewerLabel, plannerCall);
       return 'Reviewing spec…';
-    case 'clarifying':
-      return 'Clarifying…';
-    case 'constitution-check':
-      return 'Checking constitution…';
     case 'planning':
       if (plannerCall === 'tasks') return 'Compiling briefs…';
       if (plannerCall === 'plan' && plannerTurn === 'repair') return 'Repairing the plan…';
@@ -70,8 +66,6 @@ export function activeVerb(
       if (plannerCall !== null)
         return activeVerb('planning', reviewerLabel, plannerCall, plannerTurn);
       return 'Reviewing briefs…';
-    case 'analyzing':
-      return 'Analyzing…';
     case 'implementing':
       return 'Implementing…';
     case 'validating-task':

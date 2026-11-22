@@ -94,7 +94,7 @@ idle
  └─► complete
 ```
 
-The retired phases `researching`, `specifying`, `reviewing-spec`, `clarifying`, `constitution-check`, `reviewing-briefs` and `analyzing` stay in the enum so older states load; such a run continues as one planning session.
+The retired phases `researching`, `specifying`, `reviewing-spec` and `reviewing-briefs` stay in the enum so older states load; such a run continues as one planning session.
 
 **Live phases** (Stop now aborts the active call): `planning`, `implementing`, `escalating`, and `final-review`.
 
@@ -274,10 +274,10 @@ The orchestrator reads capabilities at run start and degrades gracefully per bac
 
 The engine publishes every observable step as an `EngineEvent` on a single `EventBus` (synchronous pub/sub). Sinks subscribe and receive the stream in registration order. The bus is the only broadcast channel between engine and the rest of the system.
 
-- **EngineEvent** — the type-dispatched event contract (snake_case `type`, mandatory `ts: number`, usually `phase: Phase`) defined as `EngineEventSchema`; the `EngineEvent` alias is its `z.infer`. `snapshot_restored`, `snapshot_restore_conflict`, and `approval_mode_changed` are phase-less. Single source of truth for every workflow event that crosses the engine boundary. Extended by adding a new Zod member to the contract — no separate registration step. The legacy `TuiEvent` / `OrchestratorEvent` types were removed in the 2026-04-20 release.
+- **EngineEvent** — the type-dispatched event contract (snake_case `type`, mandatory `ts: number`, usually `phase: Phase`) defined as `EngineEventSchema`; the `EngineEvent` alias is its `z.infer`. `run_rejected`, `apply_started` and `apply_finished` are phase-less. Single source of truth for every workflow event that crosses the engine boundary. Extended by adding a new Zod member to the contract — no separate registration step. The legacy `TuiEvent` / `OrchestratorEvent` types were removed in the 2026-04-20 release.
 - **EventBus** — synchronous pub/sub port, created by `createEventBus()`. `publish(event)` fans out to every subscribed sink inline, in registration order; a throw in one sink is caught and swallowed so it does not break fan-out to the others. Sinks that want operator-visible failures must publish their own warning before throwing.
 - **EventSink** — any subscriber that matches `(event: EngineEvent) => void`. Synchronous by contract, so ordering is preserved and a slow sink can delay later sinks. `attachRunSinks` registers the shipped sinks in this order: the optional TUI sink (`tuiSink`), the JSONL sink (`createJsonlSink`), the logger sink (`createLoggerSink`), the call-evidence sink (`createCallEvidenceSink`), in headless mode one stdout sink (`createStdoutJsonSink` for `--json`, `createStdoutTextSink` for `--plain`), the test-only observer `_eventSink`, and the hook sink when hooks are configured.
-- **Phase** — `'idle' | 'researching' | 'specifying' | 'reviewing-spec' | 'clarifying' | 'constitution-check' | 'planning' | 'reviewing-plan' | 'reviewing-briefs' | 'analyzing' | 'implementing' | 'validating-task' | 'escalating' | 'final-review' | 'complete'`. Phase-bearing `EngineEvent` variants carry the current `phase` so sinks (hook dispatcher, TUI router) can filter and group without having to reconstruct workflow position from event type alone.
+- **Phase** — `'idle' | 'researching' | 'specifying' | 'reviewing-spec' | 'planning' | 'reviewing-plan' | 'reviewing-briefs' | 'implementing' | 'validating-task' | 'escalating' | 'final-review' | 'complete'`. Phase-bearing `EngineEvent` variants carry the current `phase` so sinks (hook dispatcher, TUI router) can filter and group without having to reconstruct workflow position from event type alone.
 
 Gating callbacks (`onApprovalNeeded`, `onPlannerReply`, `onContinuationNeeded`, `onTieredApproval`) are a **separate** mechanism — they are discrete `await`-able request/response pairs supplied by the workflow host. `onComplete(summary)` is a synchronous completion notification. Use the bus for broadcast; use callbacks for gates.
 

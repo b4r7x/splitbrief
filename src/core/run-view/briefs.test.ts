@@ -155,14 +155,6 @@ describe('reduceBriefs', () => {
       taskId: taskId('T001'),
     });
     expect(briefs.taskMap.get('T001')!.status).toBe('in_progress');
-    apply(makeTaskStart({ taskId: taskId('T003'), title: 'Full fail task' }));
-    apply({
-      type: 'task_full_fail',
-      ts: Date.now(),
-      phase: 'escalating',
-      taskId: taskId('T003'),
-    });
-    expect(briefs.taskMap.get('T003')!.status).toBe('failed');
   });
 });
 

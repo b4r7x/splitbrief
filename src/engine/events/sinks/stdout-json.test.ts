@@ -35,7 +35,13 @@ describe('stdoutJsonSink', () => {
 
     const sink = createStdoutJsonSink();
     sink({ type: 'workflow_started', ts: 100, phase: 'idle', feature: 'x' });
-    sink({ type: 'instant_plan_received', ts: 200, phase: 'planning', taskCount: 3 });
+    sink({
+      type: 'planner_attachments_dropped',
+      ts: 200,
+      phase: 'planning',
+      count: 3,
+      reason: 'unsupported-backend',
+    });
 
     expect(writes).toHaveLength(2);
     expect(writes[0]).toMatch(/^\{"type":"event"/);
@@ -47,8 +53,8 @@ describe('stdoutJsonSink', () => {
       data: { type: 'workflow_started', ts: 100, phase: 'idle', feature: 'x' },
     });
     expect(
-      second.type === 'event' && second.data.type === 'instant_plan_received'
-        ? second.data.taskCount
+      second.type === 'event' && second.data.type === 'planner_attachments_dropped'
+        ? second.data.count
         : undefined,
     ).toBe(3);
 

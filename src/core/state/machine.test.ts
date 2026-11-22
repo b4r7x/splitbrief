@@ -196,16 +196,13 @@ describe('transition', () => {
     },
   );
 
-  it.each([
-    'reviewing-spec',
-    'clarifying',
-    'constitution-check',
-    'analyzing',
-    'reviewing-briefs',
-  ] as const)('BEGIN_PLANNING moves an old run parked in %s into the planning session', (phase) => {
-    const state: WorkflowState = { ...createInitialState('feat'), phase };
-    expect(transition(state, { type: 'BEGIN_PLANNING' }).phase).toBe('planning');
-  });
+  it.each(['reviewing-spec', 'reviewing-briefs'] as const)(
+    'BEGIN_PLANNING moves an old run parked in %s into the planning session',
+    (phase) => {
+      const state: WorkflowState = { ...createInitialState('feat'), phase };
+      expect(transition(state, { type: 'BEGIN_PLANNING' }).phase).toBe('planning');
+    },
+  );
 
   it.each([
     ['idle', 'VALIDATION_PASS'],
@@ -948,24 +945,9 @@ describe('transition', () => {
     expect(next.tasks).toEqual(tasks);
   });
 
-  it('does not leave analyzing through a legacy implementation transition', () => {
-    const state: WorkflowState = { ...createInitialState('feat'), phase: 'analyzing' };
-    expect(() => transition(state, { type: 'ANALYZE_DONE' } as never)).toThrow(
-      'Cannot apply ANALYZE_DONE while workflow is in analyzing.',
-    );
-  });
-
   it('PLAN_DONE straight from researching enters reviewing-plan', () => {
     const tasks = [makeTask({ id: 'T001' })];
     const state: WorkflowState = { ...createInitialState('feat'), phase: 'researching' };
-    const next = transition(state, { type: 'PLAN_DONE', tasks });
-    expect(next.phase).toBe('reviewing-plan');
-    expect(next.tasks).toEqual(tasks);
-  });
-
-  it('PLAN_DONE from analyzing returns to reviewing-plan', () => {
-    const tasks = [makeTask({ id: 'T001' })];
-    const state: WorkflowState = { ...createInitialState('feat'), phase: 'analyzing' };
     const next = transition(state, { type: 'PLAN_DONE', tasks });
     expect(next.phase).toBe('reviewing-plan');
     expect(next.tasks).toEqual(tasks);

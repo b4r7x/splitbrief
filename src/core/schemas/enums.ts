@@ -62,12 +62,9 @@ export const PHASES = [
   'researching',
   'specifying',
   'reviewing-spec',
-  'clarifying',
-  'constitution-check',
   'planning',
   'reviewing-plan',
   'reviewing-briefs',
-  'analyzing',
   'implementing',
   'validating-task',
   'escalating',
@@ -93,12 +90,7 @@ const TASK_COMPLETION_METHODS = [
   'failed',
   'skipped',
 ] as const;
-// 0.1.0 persisted 'mcp-tool' for a task the removed MCP tool marked done.
-// Nothing writes it any more, so reads map it onto the local completion it was.
-export const TaskCompletionMethodSchema = z.preprocess(
-  (value) => (value === 'mcp-tool' ? 'local' : value),
-  z.enum(TASK_COMPLETION_METHODS),
-);
+export const TaskCompletionMethodSchema = z.enum(TASK_COMPLETION_METHODS);
 export type TaskCompletionMethod = z.infer<typeof TaskCompletionMethodSchema>;
 
 export const VALIDATION_STAGES = ['typecheck', 'lint', 'test'] as const;
@@ -172,16 +164,10 @@ export const RECOVERY_ACTIONS = [
 export const RecoveryActionSchema = z.enum(RECOVERY_ACTIONS);
 export type RecoveryAction = z.infer<typeof RecoveryActionSchema>;
 
-/**
- * Actions older runs saved or logged that no halt offers now. An old run's `revise-spec` sent its
- * note to the planner as `revise` does, and a bigger worker was a retry on another profile; a pause
- * and a split request have no successor and are dropped from the lists that held them.
- */
+/** Actions older runs saved or logged that no halt offers now. */
 export const RETIRED_RECOVERY_ACTIONS: Readonly<Record<string, RecoveryAction | null>> = {
-  'revise-spec': 'revise',
   'route-bigger-worker': 'retry-same-worker',
   'pause-run': null,
-  'planner-split-rebase': null,
 };
 
 const RECOVERY_STATUSES = ['awaiting-user', 'applying'] as const;
@@ -206,11 +192,7 @@ export type CurrentCodeContextMode = z.infer<typeof CurrentCodeContextModeSchema
 
 /** Modes are retired: these parse what older runs saved, and nothing new is written. */
 export const WORKFLOW_MODES = ['quick', 'standard', 'speckit'] as const;
-export const RETIRED_WORKFLOW_MODE = 'instant' as const;
-export const WorkflowModeSchema = z.preprocess(
-  (value) => (value === RETIRED_WORKFLOW_MODE ? 'quick' : value),
-  z.enum(WORKFLOW_MODES),
-);
+export const WorkflowModeSchema = z.enum(WORKFLOW_MODES);
 export type WorkflowMode = z.infer<typeof WorkflowModeSchema>;
 
 export const APPROVE_LEVELS = ['plan', 'none'] as const;

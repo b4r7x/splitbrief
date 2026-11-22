@@ -36,7 +36,13 @@ describe('jsonlSink', () => {
   it('writes event-kind entries with on-disk shape (kind, ts ISO, type, phase, data)', () => {
     const sink = createJsonlSink({ projectDir, sessionId });
     sink({ type: 'workflow_started', ts: 100, phase: 'idle', feature: 'add x' });
-    sink({ type: 'instant_plan_received', ts: 200, phase: 'planning', taskCount: 3 });
+    sink({
+      type: 'planner_attachments_dropped',
+      ts: 200,
+      phase: 'planning',
+      count: 3,
+      reason: 'unsupported-backend',
+    });
 
     const lines = readLog();
     expect(lines).toHaveLength(2);
@@ -50,9 +56,9 @@ describe('jsonlSink', () => {
     expect(String(lines[0]?.['ts'])).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(lines[1]).toMatchObject({
       kind: 'event',
-      type: 'instant_plan_received',
+      type: 'planner_attachments_dropped',
       phase: 'planning',
-      data: { taskCount: 3 },
+      data: { count: 3, reason: 'unsupported-backend' },
     });
   });
 

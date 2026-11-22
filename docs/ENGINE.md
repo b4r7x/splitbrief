@@ -115,13 +115,13 @@ The bus is synchronous by design so fan-out order matches the pre-bus `addEvent`
 
 ### EngineEvent
 
-`EngineEventSchema` (the `EngineEvent` alias is `z.infer`d from it). It is dispatched by the mandatory `type` field (snake_case) and carries `ts` (epoch millis). Workflow events also carry `phase` when they occur inside a workflow phase; global events such as snapshot restore conflicts and approval-mode changes are phase-less. Event type names use snake_case to match the on-disk JSONL convention — no translation layer between memory and persistence.
+`EngineEventSchema` (the `EngineEvent` alias is `z.infer`d from it). It is dispatched by the mandatory `type` field (snake_case) and carries `ts` (epoch millis). Workflow events also carry `phase` when they occur inside a workflow phase. The `apply_started`, `apply_finished` and `run_rejected` events are phase-less. Event type names use snake_case to match the on-disk JSONL convention — no translation layer between memory and persistence.
 
 Events cover the full workflow lifecycle. A few examples:
 
 - `workflow_started` / `workflow_complete` — session boundaries
 - `plan_compiled` records each plan's goal, brief and criterion counts, and file paths. Replay reads these values from the event so an earlier plan keeps its own goal and counts after an edit.
-- `task_started` / `task_completed` / `task_full_fail` — task lifecycle with timing, method, retries
+- `task_started` / `task_completed` / `task_skipped` — task lifecycle with timing, method, retries
 - `review_started` / `review_completed` — review lifecycle with scope, seat, verdict, findings, and timing
 - `planner_text` — streaming planner output chunks. Planner document chunks set
   `content: 'markdown'`; plain logs omit it or use `content: 'plain'`. The text of a

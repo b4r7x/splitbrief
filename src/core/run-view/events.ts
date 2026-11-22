@@ -86,7 +86,6 @@ export type TaskCompletedEvent = {
 };
 export type TaskSkippedEvent = { type: 'task_skipped'; taskId: string };
 export type TaskEscalatingEvent = { type: 'task_escalating'; taskId: string };
-export type TaskFullFailEvent = { type: 'task_full_fail'; taskId: string };
 export type TaskResetEvent = { type: 'task_reset'; taskId: string };
 export type ChecksRunEvent = {
   type: 'checks_run';
@@ -105,7 +104,6 @@ export type BriefEvent =
   | TaskCompletedEvent
   | TaskSkippedEvent
   | TaskEscalatingEvent
-  | TaskFullFailEvent
   | TaskResetEvent
   | ChecksRunEvent
   | WorkflowCompleteEvent;

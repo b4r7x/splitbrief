@@ -1757,11 +1757,14 @@ const implementationRetryProjection: WorkflowFixtureProjection = {
     },
     FIXTURE_TASKS_PLANNED,
     {
-      type: 'task_full_fail',
+      type: 'task_completed',
       ts: FIXED_TS + 50,
       phase: 'implementing',
       taskId: WORKFLOW_FIXTURE_TASK_ID_2,
-      reason: WORKFLOW_FIXTURE_TEXT.failure,
+      title: 'Register the bounded fixture projection',
+      method: 'failed',
+      retries: 0,
+      duration: 0,
     },
     {
       type: 'task_started',
@@ -2958,13 +2961,7 @@ const taskStatusesProjection: WorkflowFixtureProjection = {
   events: reviewFixNarrowRailProjection.events.map((event): EngineEvent => {
     if (event.type !== 'task_completed') return event;
     if (event.taskId === 'T002') return { ...event, method: 'escalated-full' };
-    if (event.taskId === 'T003')
-      return {
-        type: 'task_full_fail',
-        ts: event.ts,
-        phase: event.phase,
-        taskId: event.taskId,
-      };
+    if (event.taskId === 'T003') return { ...event, method: 'failed' };
     if (event.taskId === 'T004')
       return {
         type: 'task_skipped',

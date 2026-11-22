@@ -209,9 +209,6 @@ describe('WorkflowModeSchema', () => {
   it.each(['quick', 'standard', 'speckit'])('accepts "%s"', (input) => {
     expect(WorkflowModeSchema.parse(input)).toBe(input);
   });
-  it('parses the retired instant name as quick', () => {
-    expect(WorkflowModeSchema.parse('instant')).toBe('quick');
-  });
   it('still rejects a value that was never a mode', () => {
     expect(WorkflowModeSchema.safeParse('instantaneous').success).toBe(false);
   });
@@ -273,9 +270,6 @@ describe('TaskCompletionMethodSchema', () => {
     'skipped',
   ])('accepts "%s"', (input) => {
     expect(TaskCompletionMethodSchema.parse(input)).toBe(input);
-  });
-  it('maps the 0.1.0 legacy "mcp-tool" method onto "local"', () => {
-    expect(TaskCompletionMethodSchema.parse('mcp-tool')).toBe('local');
   });
   it.each(['mcp', 'done', ''])('rejects "%s"', (input) => {
     expect(TaskCompletionMethodSchema.safeParse(input).success).toBe(false);

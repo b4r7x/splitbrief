@@ -102,7 +102,6 @@ describe('validateCommitAndAdvance — legacy commit hooks', () => {
     expect(existsSync(sentinel)).toBe(false);
     expect(spawned.commands).toEqual([]);
     expect(git.calls).toEqual([]);
-    expect(events.find((e) => e.type === 'git_commit')).toBeUndefined();
     expect(events.filter((e) => e.type === 'task_completed')).toHaveLength(1);
   });
 });

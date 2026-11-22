@@ -35,8 +35,10 @@ Inspect with `jq`:
 # All events across sessions
 cat .splitbrief/sessions/*/session.jsonl | jq .
 
-# Only failures
-jq 'select(.type == "task_full_fail" or .type == "error")' \
+# Engine errors and failures in calls, briefs and runs
+jq 'select(.type == "error" or .type == "run_failed"
+  or .type == "implementer_generate_failed" or .type == "runner_call_error"
+  or (.type == "task_completed" and .data.method == "failed"))' \
   .splitbrief/sessions/<id>/session.jsonl
 
 # Brief, plan and task check results

@@ -472,9 +472,7 @@ describe('resumeStep', () => {
     ['idle', 'quick'],
     ['researching', 'standard'],
     ['specifying', 'speckit'],
-    ['clarifying', 'speckit'],
     ['planning', 'standard'],
-    ['analyzing', 'speckit'],
   ] as const)('resumes a run in %s (mode %s) at its planning session', (phase, mode) => {
     expect(resumeStep(state({ phase, mode }), false)).toEqual({ kind: 'planner', call: 'plan' });
   });

@@ -239,11 +239,6 @@ export function createStdoutTextSink(opts: StdoutTextSinkOptions = {}): EventSin
       case 'task_completed':
         write(`task ${bounded.taskId}: done (${briefChecks(view, bounded.taskId)})`);
         return;
-      case 'task_full_fail':
-        write(
-          `task ${bounded.taskId}: failed (${bounded.reason ?? briefChecks(view, bounded.taskId)})`,
-        );
-        return;
       case 'task_skipped':
         write(`task ${bounded.taskId}: failed (skipped)`);
         return;

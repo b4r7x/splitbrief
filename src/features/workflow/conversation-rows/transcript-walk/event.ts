@@ -143,7 +143,7 @@ function showsNoRow(
     (event === started ||
       event.type === 'implementer_generate_running' ||
       (section.type === 'completed-task' &&
-        (event.type === 'task_skipped' || event.type === 'task_full_fail') &&
+        event.type === 'task_skipped' &&
         event.taskId === section.summary.id))
   );
 }

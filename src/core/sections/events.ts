@@ -25,9 +25,8 @@ type TaskCompletedEvent = {
   duration: number;
 };
 type TaskSkippedEvent = { type: 'task_skipped'; taskId: string; title: string; reason: string };
-type TaskFullFailEvent = { type: 'task_full_fail'; taskId: string };
 type TaskResetEvent = { type: 'task_reset'; taskId: string };
-export type TaskEndEvent = TaskCompletedEvent | TaskSkippedEvent | TaskFullFailEvent;
+export type TaskEndEvent = TaskCompletedEvent | TaskSkippedEvent;
 type WorkflowStartedEvent = { type: 'workflow_started'; feature: string };
 type FullSuiteEvent = {
   type: 'full_suite';
@@ -68,11 +67,7 @@ export function isTaskStartedEvent<TEvent extends SectionableEvent>(
 export function isTaskEndEvent<TEvent extends SectionableEvent>(
   event: TEvent,
 ): event is TEvent & TaskEndEvent {
-  return (
-    event.type === 'task_completed' ||
-    event.type === 'task_skipped' ||
-    event.type === 'task_full_fail'
-  );
+  return event.type === 'task_completed' || event.type === 'task_skipped';
 }
 
 export function isTaskResetEvent<TEvent extends SectionableEvent>(

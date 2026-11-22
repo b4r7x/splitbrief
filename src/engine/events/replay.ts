@@ -151,10 +151,6 @@ export function engineEventFromLogEntry(logged: SessionLogEventEntry): EngineEve
       delete data.usage;
     }
   }
-  if (entry.type === 'task_review_needed') {
-    data.seat ??= narrowRecord(data.cost) ?? undefined;
-    delete data.cost;
-  }
   return parseEngineEvent({
     ...data,
     type: entry.type,

@@ -227,7 +227,7 @@ describe('planner text rows', () => {
     const event: EngineEvent = {
       type: 'planner_text',
       ts: 0,
-      phase: 'analyzing',
+      phase: 'planning',
       content: 'markdown',
       text: '# Add dark-mode toggle\n\nLooking into the request now.',
     };
@@ -249,7 +249,7 @@ describe('planner text rows', () => {
     const event: EngineEvent = {
       type: 'planner_text',
       ts: 0,
-      phase: 'analyzing',
+      phase: 'planning',
       content: 'markdown',
       text: '# Add dark-mode toggle\n\nLooking into the request now.',
     };

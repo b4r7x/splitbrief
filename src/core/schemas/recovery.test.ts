@@ -65,19 +65,6 @@ describe('RecoveryIssueSchema', () => {
     expect(issue.selectedAction).toBeUndefined();
   });
 
-  it("maps an old run's revise-spec onto revise and keeps a retired cause readable", () => {
-    const issue = RecoveryIssueSchema.parse({
-      ...saved,
-      reason: 'constitution-check-failed',
-      availableActions: ['revise-spec', 'end-run'],
-      recommendedAction: 'revise-spec',
-    });
-
-    expect(issue.reason).toBe('constitution-check-failed');
-    expect(issue.availableActions).toEqual(['revise', 'end-run']);
-    expect(issue.recommendedAction).toBe('revise');
-  });
-
   it('drops an action the cause no longer offers on its halt', () => {
     const issue = RecoveryIssueSchema.parse({
       ...saved,
@@ -94,7 +81,7 @@ describe('RecoveryIssueSchema', () => {
     const issue = RecoveryIssueSchema.parse({
       ...saved,
       reason: 'scope-violation',
-      availableActions: ['pause-run', 'planner-split-rebase'],
+      availableActions: ['pause-run'],
       recommendedAction: 'pause-run',
     });
 

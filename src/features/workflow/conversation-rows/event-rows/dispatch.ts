@@ -8,7 +8,6 @@ import { glyph } from '../../../../lib/glyphs.js';
 import { assertNever } from '../../../../utils/type-guards.js';
 import { countNoun } from '../../../../utils/pluralize.js';
 import { runnerActivityBatchRowBlock } from '../activity/rows.js';
-import { borderedCardRowsBlock } from '../blocks/bordered-card.js';
 import { calloutRowsBlock, checkoutWarningBlock } from '../blocks/callout.js';
 import { segmentedRow } from '../row-format/rows.js';
 import type { ConversationRowBlock, ConversationRowSegment, RowBuildContext } from '../types.js';
@@ -169,16 +168,6 @@ export function eventRowBlock(options: {
         width: ctx.width,
         tone: 'textDim',
       });
-    case 'task_full_fail':
-      return cardRowsBlock({
-        keyPrefix,
-        label: 'Brief failed',
-        value: event.taskId,
-        width: ctx.width,
-        labelTone: 'error',
-        valueTone: 'textDim',
-        kind: 'summary',
-      });
     case 'task_retry':
       return wrappedTextBlock({
         keyPrefix,
@@ -257,30 +246,6 @@ export function eventRowBlock(options: {
       return planCompiledRowBlock(keyPrefix, event, ctx.width);
     case 'artifact_written':
       return artifactWrittenRowBlock(keyPrefix, event, ctx.width);
-    case 'git_commit':
-      return borderedCardRowsBlock({
-        keyPrefix,
-        label: 'Committed',
-        value: event.message,
-        width: ctx.width,
-        labelTone: 'success',
-      });
-    case 'git_checkpoint':
-      return borderedCardRowsBlock({
-        keyPrefix,
-        label: 'Checkpoint',
-        value: event.tag,
-        width: ctx.width,
-        labelTone: 'success',
-      });
-    case 'git_branch_created':
-      return cardRowsBlock({
-        keyPrefix,
-        label: 'Branch',
-        value: event.name,
-        width: ctx.width,
-        labelTone: 'success',
-      });
     case 'message_queued':
     case 'message_injected_native':
     case 'queue_drained':

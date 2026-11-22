@@ -317,10 +317,7 @@ describe('deriveLiveStatus', () => {
 
   it.each([
     ['specifying', 'planner'],
-    ['clarifying', 'planner'],
-    ['constitution-check', 'planner'],
     ['planning', 'planner'],
-    ['analyzing', 'planner'],
     ['validating-task', 'implementer'],
     ['escalating', 'textDim'],
     ['final-review', 'reviewer'],
@@ -338,17 +335,11 @@ describe('deriveLiveStatus', () => {
                 text:
                   phase === 'specifying'
                     ? 'Specifying…'
-                    : phase === 'clarifying'
-                      ? 'Clarifying…'
-                      : phase === 'constitution-check'
-                        ? 'Checking constitution…'
-                        : phase === 'planning'
-                          ? 'Planning…'
-                          : phase === 'analyzing'
-                            ? 'Analyzing…'
-                            : phase === 'validating-task'
-                              ? 'Validating…'
-                              : 'Waiting for the consult answer',
+                    : phase === 'planning'
+                      ? 'Planning…'
+                      : phase === 'validating-task'
+                        ? 'Validating…'
+                        : 'Waiting for the consult answer',
                 tone,
               },
             ],

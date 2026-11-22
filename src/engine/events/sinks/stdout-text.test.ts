@@ -369,7 +369,6 @@ describe('createStdoutTextSink', () => {
 
   it('prints a task review verdict and its blocking count once', () => {
     const lines = collect([
-      { type: 'task_full_fail', ts, phase: 'implementing', taskId: taskId('T002') },
       {
         type: 'review_completed',
         ts,
@@ -386,7 +385,6 @@ describe('createStdoutTextSink', () => {
 
     expect(lines).toEqual([
       'phase: implementing',
-      'task T002: failed (no checks)',
       'task review T002: failed (2 blocking)',
       'phase: complete',
       'done: 0 tasks',
@@ -593,41 +591,6 @@ describe('createStdoutTextSink', () => {
     ]);
 
     expect(lines.at(-1)).toBe('done: 2 tasks');
-  });
-
-  it('effect-invalid reason on task failed line', () => {
-    const lines = collect([
-      {
-        type: 'task_full_fail',
-        ts,
-        phase: 'implementing',
-        taskId: taskId('T002'),
-        reason: 'effect-invalid: src/unrelated.ts',
-      },
-    ]);
-
-    expect(lines).toEqual([
-      'phase: implementing',
-      'task T002: failed (effect-invalid: src/unrelated.ts)',
-    ]);
-  });
-
-  it('a failed task with no reason reads the checks its brief last ran', () => {
-    const lines = collect([
-      {
-        type: 'checks_run',
-        ts,
-        phase: 'implementing',
-        taskId: taskId('T002'),
-        results: [
-          { id: 'K1', status: 'pass' },
-          { id: 'K2', status: 'fail' },
-        ],
-      },
-      { type: 'task_full_fail', ts, phase: 'implementing', taskId: taskId('T002') },
-    ]);
-
-    expect(lines).toEqual(['phase: implementing', 'task T002: failed (1 of 2 checks passed)']);
   });
 
   it('a task that ran no check reads no checks', () => {

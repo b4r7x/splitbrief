@@ -17,7 +17,7 @@ export type BriefClockState = Readonly<{
   cut: boolean;
 }>;
 
-const BRIEF_ENDS = new Set(['task_completed', 'task_skipped', 'task_full_fail']);
+const BRIEF_ENDS = new Set(['task_completed', 'task_skipped']);
 const RUN_STOPS = new Set([
   'turn_interrupted',
   'recovery_prompted',

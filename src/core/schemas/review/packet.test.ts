@@ -254,7 +254,7 @@ describe('review packet seat identity kinds', () => {
 });
 
 describe('review packet recovery selections saved by older runs', () => {
-  it.each(['pause-run', 'planner-split-rebase', 'route-bigger-worker', 'revise-spec'])(
+  it.each(['pause-run', 'route-bigger-worker'])(
     'reads %s in events, outcomes and the current issue',
     (action) => {
       const base = ReviewPacketSchema.parse(packetBeforeVerdictFields());
@@ -278,12 +278,7 @@ describe('review packet recovery selections saved by older runs', () => {
           outcomes: [{ issueId: 'old-halt', action, status: 'continued' }],
         },
       });
-      const successor =
-        action === 'route-bigger-worker'
-          ? 'retry-same-worker'
-          : action === 'revise-spec'
-            ? 'revise'
-            : undefined;
+      const successor = action === 'route-bigger-worker' ? 'retry-same-worker' : undefined;
       expect(packet.recoveryDecisions.events[0]?.action).toBe(successor);
       expect(packet.recoveryDecisions.outcomes[0]?.action).toBe(successor);
       expect(packet.recoveryDecisions.currentIssue?.selectedAction).toBe(successor);
@@ -322,9 +317,7 @@ describe('review packet recovery selections saved by older runs', () => {
         ...base.recoveryDecisions,
         selectedActions: [
           selection('paused-halt', 'pause-run'),
-          selection('split-halt', 'planner-split-rebase'),
           selection('bigger-halt', 'route-bigger-worker'),
-          selection('revised-halt', 'revise-spec'),
           selection('skipped-halt', 'skip-current-task'),
         ],
       },
@@ -332,7 +325,6 @@ describe('review packet recovery selections saved by older runs', () => {
 
     expect(packet.recoveryDecisions.selectedActions).toEqual([
       expect.objectContaining({ issueId: 'bigger-halt', action: 'retry-same-worker' }),
-      expect.objectContaining({ issueId: 'revised-halt', action: 'revise' }),
       expect.objectContaining({ issueId: 'skipped-halt', action: 'skip-current-task' }),
     ]);
   });

@@ -44,12 +44,9 @@ describe('rail stage status', () => {
     'researching',
     'specifying',
     'reviewing-spec',
-    'clarifying',
-    'constitution-check',
     'planning',
     'reviewing-plan',
     'reviewing-briefs',
-    'analyzing',
   ] as const)('folds the pre-build phase %s into Plan', (phase) => {
     const stages = getRailStages(phase);
     expect(stages.map((state) => state.stage)).toEqual(['plan', 'build', 'review']);

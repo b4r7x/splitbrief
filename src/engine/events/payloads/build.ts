@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DriftFindingsSchema } from '../../../core/schemas/drift.js';
 import { TaskIdSchema } from '../../../core/schemas/task.js';
-import { noPhaseEvent, phaseEvent, stringArray } from './fields.js';
+import { phaseEvent, stringArray } from './fields.js';
 
 const validationStagesSchema = z.object({
   typecheck: z.boolean(),
@@ -46,17 +46,6 @@ export const BuildEventSchemas = [
     name: z.string().optional(),
     fileCount: z.number(),
     taskIndex: z.number().optional(),
-  }),
-  noPhaseEvent('snapshot_restored').extend({
-    snapshotId: z.string(),
-    restoredCount: z.number(),
-    conflictedCount: z.number(),
-    forcedCount: z.number(),
-    forced: z.boolean(),
-  }),
-  noPhaseEvent('snapshot_restore_conflict').extend({
-    snapshotId: z.string(),
-    conflictedPaths: stringArray,
   }),
   phaseEvent('implementer_generate_running').extend({
     taskId: TaskIdSchema,
@@ -107,15 +96,4 @@ export const BuildEventSchemas = [
     tool: z.string().optional(),
     model: z.string().optional(),
   }),
-  phaseEvent('git_commit').extend({
-    taskId: TaskIdSchema,
-    message: z.string(),
-    file: z.string().optional(),
-    files: stringArray.optional(),
-  }),
-  phaseEvent('git_checkpoint').extend({
-    taskId: TaskIdSchema,
-    tag: z.string(),
-  }),
-  phaseEvent('git_branch_created').extend({ name: z.string() }),
 ] as const;

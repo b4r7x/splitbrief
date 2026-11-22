@@ -57,12 +57,9 @@ export function getRailActiveIndex(phase: Phase): number {
     case 'researching':
     case 'specifying':
     case 'reviewing-spec':
-    case 'clarifying':
-    case 'constitution-check':
     case 'planning':
     case 'reviewing-plan':
     case 'reviewing-briefs':
-    case 'analyzing':
       return 0;
     case 'implementing':
     case 'validating-task':

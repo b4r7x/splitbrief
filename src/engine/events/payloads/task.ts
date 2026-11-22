@@ -4,7 +4,6 @@ import {
   FileActionSchema,
   TaskCompletionMethodSchema,
   TaskContextFitSchema,
-  TaskStatusSchema,
 } from '../../../core/schemas/enums.js';
 import { CheckResultSchema, TaskIdSchema } from '../../../core/schemas/task.js';
 import {
@@ -12,60 +11,9 @@ import {
   ConsultRecordSchema,
 } from '../../../core/schemas/workflow/consult-record.js';
 import { CONSULT_REASONS } from '../../../core/schemas/consult.js';
-import { TaskReviewRecoverySchema } from '../../../core/schemas/recovery/schemas.js';
 import { BriefExecutionSchema } from '../../../core/schemas/brief-execution.js';
 import { runnerCallContextFields } from '../../calls/schema.js';
 import { phaseEvent, stringArray, taskIdArray } from './fields.js';
-
-const TASK_REVIEW_COMMANDS = [
-  'continue',
-  'redo-task',
-  'edit-notes',
-  'revise-plan',
-  'abort',
-] as const;
-
-const taskReviewRequestFields = {
-  taskId: TaskIdSchema,
-  taskTitle: z.string(),
-  status: z.union([TaskStatusSchema, z.literal('recovery-required')]),
-  filesTouched: stringArray,
-  validation: z.looseObject({
-    passed: z.boolean().nullable(),
-    summary: z.string(),
-    stages: z.array(
-      z.looseObject({
-        stage: z.string(),
-        passed: z.boolean(),
-        errorSummary: z.string().optional(),
-      }),
-    ),
-  }),
-  evidence: z.looseObject({
-    path: z.string().optional(),
-    summary: z.string(),
-    expected: stringArray,
-    observed: stringArray,
-  }),
-  seat: z
-    .object({
-      tool: z.string().optional(),
-      model: z.string().optional(),
-      implementerProfile: z.string().optional(),
-    })
-    .optional(),
-  routing: z
-    .object({
-      selectedProfile: z.string().optional(),
-      fit: TaskContextFitSchema,
-      currentCodeTruncated: z.boolean(),
-      currentCodeContextMode: CurrentCodeContextModeSchema,
-      reason: z.string(),
-    })
-    .optional(),
-  recovery: TaskReviewRecoverySchema.optional(),
-  availableCommands: z.array(z.enum(TASK_REVIEW_COMMANDS)),
-} as const;
 
 export const TaskEventSchemas = [
   phaseEvent('all_tasks_done'),
@@ -133,13 +81,10 @@ export const TaskEventSchemas = [
     reason: z.string(),
   }),
   phaseEvent('task_touched_not_suggested').extend({ taskId: TaskIdSchema, files: stringArray }),
-  phaseEvent('task_full_fail').extend({ taskId: TaskIdSchema, reason: z.string().optional() }),
   z.object({
     ...phaseEvent('task_settled').shape,
     ...BriefExecutionSchema.partial({ taskTitle: true }).shape,
   }),
-  phaseEvent('task_review_needed').extend(taskReviewRequestFields),
-  phaseEvent('hint_failed').extend({ taskId: TaskIdSchema }),
   phaseEvent('consult_answered').extend({
     taskId: TaskIdSchema,
     /**

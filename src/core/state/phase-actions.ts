@@ -51,8 +51,6 @@ const phaseActions = {
   researching: ['PLAN_DONE', 'BEGIN_PLANNING'],
   specifying: ['PLAN_DONE', 'BEGIN_PLANNING'],
   'reviewing-spec': ['PLAN_DONE', 'BEGIN_PLANNING'],
-  clarifying: ['BEGIN_PLANNING'],
-  'constitution-check': ['BEGIN_PLANNING'],
   planning: ['PLAN_DONE', 'PLAN_COMPILED', 'BEGIN_IMPLEMENTATION'],
   'reviewing-plan': [
     'CORRECT_PLAN',
@@ -62,7 +60,6 @@ const phaseActions = {
     'BEGIN_PLANNING',
   ],
   'reviewing-briefs': ['BEGIN_IMPLEMENTATION', 'BEGIN_PLANNING'],
-  analyzing: ['PLAN_DONE', 'BEGIN_PLANNING'],
   implementing: [
     'START_TASK',
     'UPDATE_TASK_CODE',

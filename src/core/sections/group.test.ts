@@ -932,25 +932,6 @@ describe('groupEventsIntoSections', () => {
     },
   );
 
-  it('creates completed-task section for task-start + task-full-fail pair', () => {
-    const events = [
-      makeTaskStart({ taskId: taskId('T003'), title: 'Failed task', index: 2, file: 'src/a.ts' }),
-      { type: 'task_full_fail', ts: 10, phase: 'implementing', taskId: taskId('T003') } as const,
-    ];
-    const sections = groupEventsIntoSections(events);
-    expect(sections).toHaveLength(1);
-    const section = requireSection(sections, 0, 'completed-task');
-
-    expect(section.summary).toMatchObject({
-      title: 'Failed task',
-      method: 'failed',
-      retries: 0,
-      duration: 0,
-      file: 'src/a.ts',
-    });
-    expect(section.items).toEqual(events);
-  });
-
   it('creates active-task section for unclosed task-start', () => {
     const events = [
       makeTaskStart({ taskId: taskId('T001') }),

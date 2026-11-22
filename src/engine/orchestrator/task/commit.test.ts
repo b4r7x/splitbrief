@@ -146,8 +146,6 @@ describe('validateCommitAndAdvance', () => {
     expect(result.completed).toBe(false);
     expect(result.state).toEqual(state);
     expect(events.find((e) => e.type === 'task_completed')).toBeUndefined();
-    expect(events.find((e) => e.type === 'git_commit')).toBeUndefined();
-    expect(events.find((e) => e.type === 'git_checkpoint')).toBeUndefined();
     expect(events.find((e) => e.type === 'warning')).toBeUndefined();
   });
 

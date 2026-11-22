@@ -13,7 +13,7 @@ const PHASE_SEQUENCE: readonly Phase[] = [
   'researching',
   'specifying',
   'planning',
-  'analyzing',
+  'reviewing-plan',
   'implementing',
 ];
 

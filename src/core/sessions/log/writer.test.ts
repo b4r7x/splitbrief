@@ -27,6 +27,7 @@ import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js';
 import { resetLoggerForTests } from '../../../lib/logger.js';
 import { SPLITBRIEF_DIR, SESSIONS_DIR } from '../../paths.js';
+import type { EngineEventOf } from '../../../engine/events/types.js';
 
 let tmp: string;
 const SESSION_ID = '2024-01-01-test-feature';
@@ -119,14 +120,12 @@ describe('appendEngineEvent', () => {
 
   it('persists phase-less events in a schema-valid log entry', () => {
     const dir = makeTmp();
-    appendEngineEvent(
-      { projectDir: dir, sessionId: SESSION_ID },
-      {
-        ts: 1000,
-        type: 'approval_mode_changed',
-        mode: 'yolo',
-      },
-    );
+    const payload = { restored: ['src/x.ts'], removed: [], conflicted: [], missing: 0 };
+    appendEngineEvent({ projectDir: dir, sessionId: SESSION_ID }, {
+      ts: 1000,
+      type: 'run_rejected',
+      ...payload,
+    } satisfies EngineEventOf<'run_rejected'>);
 
     const raw = readFileSync(
       join(dir, SPLITBRIEF_DIR, SESSIONS_DIR, SESSION_ID, 'session.jsonl'),
@@ -135,7 +134,7 @@ describe('appendEngineEvent', () => {
     const entry = JSON.parse(raw.trim());
 
     expect(entry.phase).toBeUndefined();
-    expect(entry.data).toEqual({ mode: 'yolo' });
+    expect(entry.data).toEqual(payload);
     expect(SessionLogEventEntrySchema.safeParse(entry).success).toBe(true);
   });
 
@@ -171,7 +170,7 @@ describe('createSessionLogAppender', () => {
     const append = createSessionLogAppender({ projectDir: dir, sessionId: SESSION_ID });
 
     append({ kind: 'event', ts: '1', type: 'workflow_started', data: { feature: 'a' } });
-    append({ kind: 'event', ts: '2', type: 'instant_plan_received', data: { taskCount: 3 } });
+    append({ kind: 'event', ts: '2', type: 'plan_approved', data: {} });
     append({ kind: 'message', ts: '3', role: 'user', text: 'hi' });
 
     const raw = readFileSync(
@@ -181,7 +180,7 @@ describe('createSessionLogAppender', () => {
     const lines = raw.split('\n').filter(Boolean);
     expect(lines).toHaveLength(3);
     expect(JSON.parse(lines[0] ?? '').type).toBe('workflow_started');
-    expect(JSON.parse(lines[1] ?? '').type).toBe('instant_plan_received');
+    expect(JSON.parse(lines[1] ?? '').type).toBe('plan_approved');
     expect(JSON.parse(lines[2] ?? '').role).toBe('user');
   });
 
