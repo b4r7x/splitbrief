@@ -17,6 +17,7 @@ import { defaultShouldThrow } from './call-result.js';
 import { retryPrompt, taskPrompt } from './prompt.js';
 import { prepareCall } from './bundle-io.js';
 import { runPipeline } from './attempt.js';
+import type { CheckDirectEffect } from './types.js';
 
 const MAX_RETRY_TEMPERATURE = 2;
 
@@ -36,6 +37,7 @@ export interface ImplementerBaseConfig {
   buildRetryPrompt?(opts: RetryOptions): string;
 
   detectChanges?: ChangeDetector;
+  checkDirectEffect?: CheckDirectEffect;
   retryTemperatureStep?: number;
   shouldThrow?(err: unknown): boolean;
 
@@ -74,6 +76,7 @@ export function createImplementerBase(baseConfig: ImplementerBaseConfig): Implem
     createdByTask,
     failTask,
     detectChanges: baseConfig.detectChanges,
+    checkDirectEffect: baseConfig.checkDirectEffect,
     writesFiles,
     prependSystemPreamble,
     shouldThrow,

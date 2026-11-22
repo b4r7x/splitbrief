@@ -56,6 +56,9 @@
 - Planning warns when a correction screenshot disappears and still sends your answer.
 - A fresh plan repair sends each interruption instruction once.
 - Prompt limits account for image references.
+- Press Ctrl+D on a completed CLI BUILD to see its text changes and line counts, including after you reopen the run.
+- BUILD detects symlink edits when you redirect JSON output into the checkout.
+- Git change detection reports new and edited dependency files after an ignore rule is removed and continues if a directory disappears during capture.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.

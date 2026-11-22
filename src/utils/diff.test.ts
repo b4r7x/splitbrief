@@ -23,6 +23,35 @@ describe('computeDiff', () => {
     expect(result.linesRemoved).toBe(0);
   });
 
+  describe.each(['addition', 'deletion'] as const)('whole-file %s', (direction) => {
+    it.each([
+      { state: 'empty', content: '', rows: [] },
+      { state: 'unterminated line', content: 'x', rows: ['x'] },
+      { state: 'terminated line', content: 'x\n', rows: ['x'] },
+      { state: 'one blank line', content: '\n', rows: [''] },
+      { state: 'terminated text and a blank line', content: 'x\n\n', rows: ['x', ''] },
+    ])('counts real lines with $state', ({ content, rows }) => {
+      const addition = direction === 'addition';
+      const sign = addition ? '+' : '-';
+      expect(computeDiff(addition ? '' : content, addition ? content : '')).toEqual({
+        diff: rows.map((row) => `${sign} ${row}`).join('\n'),
+        linesAdded: addition ? rows.length : 0,
+        linesRemoved: addition ? 0 : rows.length,
+      });
+    });
+  });
+
+  it.each([
+    { from: 'x', to: 'x\n', row: '+ ', added: 1, removed: 0 },
+    { from: 'x\n', to: 'x', row: '- ', added: 0, removed: 1 },
+  ])('keeps a final-newline-only edit visible as $row', ({ from, to, row, added, removed }) => {
+    expect(computeDiff(from, to)).toEqual({
+      diff: `  x\n${row}`,
+      linesAdded: added,
+      linesRemoved: removed,
+    });
+  });
+
   it('returns empty diff when content is identical', () => {
     const content = 'const x = 1;\nconst y = 2;';
     const result = computeDiff(content, content);

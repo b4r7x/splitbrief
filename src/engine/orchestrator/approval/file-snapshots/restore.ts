@@ -6,7 +6,12 @@ import { error, matches } from '../../../../utils/error.js';
 import { isPathConfinementError, readCurrentFileContent } from './contents.js';
 import { writeConfinedEntry, writeConfinedSymlink } from './entry/write.js';
 import { sameFileEntry } from './entry/read.js';
-import { readConfinedEntry, type ChangeEntry, type FileSnapshotEntry } from './entry/read.js';
+import {
+  readConfinedEntry,
+  type ChangeEntry,
+  type ConfinedFileEntry,
+  type FileSnapshotEntry,
+} from './entry/read.js';
 import type { FileContentSnapshot, RestoreChangedFilesResult } from './types.js';
 
 export const restoreError = {
@@ -23,11 +28,11 @@ export const restoreError = {
 } as const;
 
 /** The stored bytes of a captured entry; a blob missing or not matching its hash is refused. */
-async function readStoredEntry(
+export async function readStoredEntry(
   store: string | undefined,
   file: string,
   stored: Readonly<{ sha256: string; mode: number }>,
-): Promise<ChangeEntry> {
+): Promise<ConfinedFileEntry> {
   if (store === undefined) throw restoreError.storeMissing(file);
   const blob = await readConfinedEntry(store, stored.sha256);
   if (blob.kind !== 'file' || blob.sha256 !== stored.sha256) {

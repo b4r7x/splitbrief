@@ -161,13 +161,17 @@ describe('createImplementerBase — bus events', () => {
       expect(events.find((event) => event.type === 'implementer_generate_done')).toMatchObject({
         file: 'src/text.js',
         files: ['src/text.js', 'test/text.test.js'],
-        ...(changeDetection === 'git-status' ? { linesAdded: 2, linesRemoved: 1 } : {}),
+        diff: [
+          'src/text.js',
+          '- dirty source',
+          '+ new source',
+          '  ',
+          'test/text.test.js',
+          '+ new test',
+        ].join('\n'),
+        linesAdded: 2,
+        linesRemoved: 1,
       });
-      if (changeDetection === 'file-hashes') {
-        expect(
-          events.find((event) => event.type === 'implementer_generate_done'),
-        ).not.toHaveProperty('linesAdded');
-      }
     },
   );
 

@@ -1022,6 +1022,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-cli-build-diff-expanded',
+      title: 'Workflow · expanded CLI BUILD diff',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'cli-build-diff-expanded',
+        title: 'Text changed by a CLI BUILD',
+        kind: 'implementation',
+        marker: 'ctrl+d to collapse',
+      },
+      elements: [{ id: 'transcript', title: 'Expanded BUILD diff' }],
+    }),
+    defineScenario({
       id: 'workflow-resuming',
       title: 'Workflow · a continued run before its first call',
       surface: screenSurface('workflow'),

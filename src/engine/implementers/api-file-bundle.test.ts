@@ -129,8 +129,8 @@ describe('api BUILD — file-bundle-v1 through the public pipeline', () => {
       noops: [],
       untouched: [],
       applied: [
-        { path: 'src/a.ts', action: 'create', beforeSha256: null, linesAdded: 2 },
-        { path: 'src/b.ts', action: 'create', beforeSha256: null, linesAdded: 2 },
+        { path: 'src/a.ts', action: 'create', beforeSha256: null, linesAdded: 1 },
+        { path: 'src/b.ts', action: 'create', beforeSha256: null, linesAdded: 1 },
       ],
     });
 
@@ -182,8 +182,7 @@ describe('api BUILD — file-bundle-v1 through the public pipeline', () => {
     expect(result.success).toBe(true);
     expect(done).toHaveLength(1);
     expect(done[0]?.file).toBe('src/a.ts');
-    // Two lines for `a`, three for `b`: the trailing newline is a line of its own.
-    expect(done[0]?.linesAdded).toBe(5);
+    expect(done[0]?.linesAdded).toBe(3);
     expect(done[0]?.linesRemoved).toBe(0);
     expect(done[0]?.diff).toContain('src/a.ts');
     expect(done[0]?.diff).toContain('src/b.ts');

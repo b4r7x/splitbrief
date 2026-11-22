@@ -2,11 +2,7 @@ import { distinctImages } from '../../core/attachments/references.js';
 import type { CliImplementerConfig } from '../../core/schemas/runner/implementer.js';
 import type { OutputFormat } from '../../core/schemas/enums.js';
 import type { Implementer, ImplementerFactoryOptions, InvokeOpts } from './types.js';
-import {
-  captureChangeDetectorBaseline,
-  createChangeDetector,
-  summarizeChanges,
-} from '../change-detection.js';
+import { createChangeDetector } from '../change-detection.js';
 import { createImplementerBase } from './pipeline/run.js';
 import { invokeCliAdapter, toCliEnvironment } from '../runners/invoke-cli-adapter.js';
 import { createCommandExistsAvailability } from '../availability.js';
@@ -109,10 +105,6 @@ export function createCliImplementer(
       const env =
         opts.sandboxEnv ?? (await createRunnerSandboxEnv(projectDir, config, 'implementer'));
       const adapter = resolveImplementerAdapter(toolName, config.outputFormat);
-      const effectBaseline = await captureChangeDetectorBaseline(projectDir, {
-        kind: opts.changeDetection,
-        ignoreProjectDir: opts.checkoutDir,
-      });
       const boundary =
         opts.checkoutDir === undefined
           ? undefined
@@ -128,73 +120,67 @@ export function createCliImplementer(
             });
 
       const configuredArgs = config.args ?? [];
-      const result = await callAdmittedCli(
-        requireCliSeat(toolName, cliSeat),
-        signal,
-        (executable, gate) => {
-          const baseArgs = adapter.baseArgs({
-            model: effectiveModel,
-            projectDir,
-            configuredArgs,
-            effort: config.effort,
-            variant: config.variant,
-            installedVersion: gate.installedVersion,
-            skillRoots: opts.skillRoots,
-            imagePaths: images?.map((image) => image.path),
-          });
-          return invokeCliAdapter({
-            adapter,
-            invocation: {
-              executable,
-              args: [...baseArgs, ...configuredArgs],
-              baseArgs,
-              environment: toCliEnvironment(env),
-              cwd: projectDir,
-              images,
-              timeoutMs: config.timeout,
-              signal,
-            },
-            prompt,
-            steering: opts.steering,
-            installedVersion: gate.installedVersion,
-            callContext: withCliInvocationIdentity({ tool: config.tool, callContext }),
-            onOutput,
-            onCallEvent: opts.onCallEvent,
-            idle: {
-              warnMs: config.idleWarnMs,
-              killMs: config.idleKillMs,
-            },
-            maxToolCalls: config.maxToolCalls,
-            toolUseGuard:
-              boundary === undefined
-                ? undefined
-                : isolationToolUseGuard(boundary, {
-                    onOutsideRead: (breach) => {
-                      if (opts.phase === undefined) return;
-                      options?.publisher?.publishWarning({
-                        phase: opts.phase,
-                        taskId: opts.task.id,
-                        message: `Task ${opts.task.id} ${formatIsolationBreach(breach)}`,
-                        safety: { category: 'implementer', code: 'isolation_outside_read' },
-                      });
-                    },
-                  }),
-          });
-        },
-      );
-      if (result.status === 'completed') {
-        return assertDeclaredEffect({
-          result,
-          changed: (await summarizeChanges(projectDir, effectBaseline)).files,
-          task: opts.task,
-          label: runnerLabel,
-          undeclaredWrites: opts.undeclaredWrites ?? 'gate',
-          allowNoChange: opts.allowNoChange === true,
+      return callAdmittedCli(requireCliSeat(toolName, cliSeat), signal, (executable, gate) => {
+        const baseArgs = adapter.baseArgs({
+          model: effectiveModel,
+          projectDir,
+          configuredArgs,
+          effort: config.effort,
+          variant: config.variant,
+          installedVersion: gate.installedVersion,
+          skillRoots: opts.skillRoots,
+          imagePaths: images?.map((image) => image.path),
         });
-      }
-      return result;
+        return invokeCliAdapter({
+          adapter,
+          invocation: {
+            executable,
+            args: [...baseArgs, ...configuredArgs],
+            baseArgs,
+            environment: toCliEnvironment(env),
+            cwd: projectDir,
+            images,
+            timeoutMs: config.timeout,
+            signal,
+          },
+          prompt,
+          steering: opts.steering,
+          installedVersion: gate.installedVersion,
+          callContext: withCliInvocationIdentity({ tool: config.tool, callContext }),
+          onOutput,
+          onCallEvent: opts.onCallEvent,
+          idle: {
+            warnMs: config.idleWarnMs,
+            killMs: config.idleKillMs,
+          },
+          maxToolCalls: config.maxToolCalls,
+          toolUseGuard:
+            boundary === undefined
+              ? undefined
+              : isolationToolUseGuard(boundary, {
+                  onOutsideRead: (breach) => {
+                    if (opts.phase === undefined) return;
+                    options?.publisher?.publishWarning({
+                      phase: opts.phase,
+                      taskId: opts.task.id,
+                      message: `Task ${opts.task.id} ${formatIsolationBreach(breach)}`,
+                      safety: { category: 'implementer', code: 'isolation_outside_read' },
+                    });
+                  },
+                }),
+        });
+      });
     },
 
+    checkDirectEffect: ({ opts, result, changed }) =>
+      assertDeclaredEffect({
+        result,
+        changed,
+        task: opts.task,
+        label: runnerLabel,
+        undeclaredWrites: opts.undeclaredWrites ?? 'gate',
+        allowNoChange: opts.allowNoChange === true,
+      }),
     detectChanges: createChangeDetector(runnerLabel),
 
     ...createCommandExistsAvailability(descriptor.executableAliases),

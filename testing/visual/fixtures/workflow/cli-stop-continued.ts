@@ -9,7 +9,7 @@ const BRIEF = taskId('T001');
 const GREET = 'src/greet.ts';
 const SEAT = { tool: 'codex', model: 'gpt-5-codex' } as const;
 
-const briefStarted = (ts: number): EngineEvent => ({
+const briefStarted = (ts: number): EngineEventOf<'task_started'> => ({
   type: 'task_started',
   ts,
   phase: 'implementing',
@@ -168,5 +168,40 @@ export const cliStopContinuedProjection: WorkflowFixtureProjection = {
     { type: 'workflow_resumed', ts: epoch + 80_000, phase: 'implementing' },
     briefStarted(epoch + 80_100),
     continued,
+  ],
+};
+
+export const cliBuildDiffExpandedProjection: WorkflowFixtureProjection = {
+  scenarioId: scenarioId('workflow-cli-build-diff-expanded'),
+  feature: 'Update the greeting',
+  inputMode: 'normal',
+  sidebarVisible: false,
+  config: { implementer: { kind: 'cli', ...SEAT } },
+  events: [
+    {
+      type: 'workflow_started',
+      ts: epoch,
+      phase: 'implementing',
+      feature: 'Update the greeting',
+    },
+    {
+      ...briefStarted(epoch + 100),
+      title: 'Update the greeting',
+      action: 'modify',
+      total: 1,
+      files: [GREET],
+    },
+    {
+      type: 'implementer_generate_done',
+      ts: epoch + 3_100,
+      phase: 'implementing',
+      taskId: BRIEF,
+      file: GREET,
+      files: [GREET],
+      diff: "- export const greet = () => 'hello';\n+ export const greet = () => 'welcome';",
+      linesAdded: 1,
+      linesRemoved: 1,
+      duration: 3_000,
+    },
   ],
 };

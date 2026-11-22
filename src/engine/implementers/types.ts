@@ -52,7 +52,7 @@ export interface ImplementerPublisher {
     file: string;
     files: string[];
     diff?: string | undefined;
-    /** Absent when the call's baseline kept no content to count against (a hash baseline). */
+    /** Line counts for the call's text changes. */
     linesAdded?: number | undefined;
     linesRemoved?: number | undefined;
     duration: number;
@@ -151,7 +151,7 @@ export interface RetryOptions extends ImplementerOptions {
   kind: RetryKind;
 }
 
-export interface InvokeOpts extends UndeclaredWritesPolicy {
+export interface InvokeOpts {
   images?: readonly Attachment[] | undefined;
   steering?: SteeringPort | undefined;
   callContext: RunnerCallContext;
@@ -165,8 +165,6 @@ export interface InvokeOpts extends UndeclaredWritesPolicy {
   signal?: AbortSignal | undefined;
   onCallEvent?: ((event: RunnerCallEvent) => void) | undefined;
   sandboxEnv?: NodeJS.ProcessEnv | undefined;
-  /** Baseline the caller's workspace declares; sniffed from the directory when absent. */
-  changeDetection?: ChangeDetectionKind | undefined;
   /**
    * The checkout the run promotes into, when this call works in an isolation
    * directory of its own. The call's tool uses may not reach it.
@@ -176,8 +174,6 @@ export interface InvokeOpts extends UndeclaredWritesPolicy {
   skillRoots?: readonly string[] | undefined;
   /** The workflow phase the call runs in; warnings the call publishes carry it. */
   phase?: Phase | undefined;
-  /** Carries `ImplementerOptions.allowNoChange` to the call's declared-effect gate. */
-  allowNoChange?: boolean | undefined;
 }
 
 export interface Implementer extends RunnerRuntime {

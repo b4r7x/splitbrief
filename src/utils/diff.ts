@@ -6,24 +6,20 @@ export function computeDiff(
 ): { diff: string; linesAdded: number; linesRemoved: number } {
   if (oldContent === newContent) return { diff: '', linesAdded: 0, linesRemoved: 0 };
 
-  const oldLines = oldContent === '' ? [] : oldContent.split('\n');
-  const newLines = newContent === '' ? [] : newContent.split('\n');
-
-  if (oldLines.length === 0) {
+  if (oldContent === '' || newContent === '') {
+    const added = oldContent === '';
+    const lines = (added ? newContent : oldContent).split('\n');
+    if (lines.at(-1) === '') lines.pop();
+    const sign = added ? '+' : '-';
     return {
-      diff: newLines.map((l) => `+ ${l}`).join('\n'),
-      linesAdded: newLines.length,
-      linesRemoved: 0,
-    };
-  }
-  if (newLines.length === 0) {
-    return {
-      diff: oldLines.map((l) => `- ${l}`).join('\n'),
-      linesAdded: 0,
-      linesRemoved: oldLines.length,
+      diff: lines.map((line) => `${sign} ${line}`).join('\n'),
+      linesAdded: added ? lines.length : 0,
+      linesRemoved: added ? 0 : lines.length,
     };
   }
 
+  const oldLines = oldContent.split('\n');
+  const newLines = newContent.split('\n');
   // Files > 5000 lines: classic LCS DP is quadratic in time and memory; fall back to positional diff
   if (oldLines.length > LARGE_FILE_THRESHOLD || newLines.length > LARGE_FILE_THRESHOLD) {
     return diffLinesSimple(oldLines, newLines);
@@ -127,4 +123,15 @@ function formatWithContext(
   });
 
   return { diff: lines.join('\n'), linesAdded, linesRemoved };
+}
+
+export function aggregateFileDiffs(
+  files: readonly ({ path: string } & ReturnType<typeof computeDiff>)[],
+  showPaths = files.length > 1,
+): ReturnType<typeof computeDiff> {
+  return {
+    diff: files.map((file) => (showPaths ? `${file.path}\n${file.diff}` : file.diff)).join('\n'),
+    linesAdded: files.reduce((total, file) => total + file.linesAdded, 0),
+    linesRemoved: files.reduce((total, file) => total + file.linesRemoved, 0),
+  };
 }

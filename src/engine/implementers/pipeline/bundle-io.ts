@@ -2,10 +2,11 @@ import type { ImplementerOptions, ImplementerResult } from '../types.js';
 import type { RunnerCallStatus } from '../../calls/types.js';
 import type { Task } from '../../../core/schemas/task.js';
 import { taskDeclaredPatterns } from '../../../core/scope/declared-set.js';
-import type { AppliedFile, BundleApplyResult, BundleBaseline } from '../file-bundle/contract.js';
+import type { BundleApplyResult, BundleBaseline } from '../file-bundle/contract.js';
 import { captureBundleBaseline } from '../file-bundle/baseline.js';
 import { parseFileBundle } from '../file-bundle/parse.js';
 import { applyFileBundle } from '../file-bundle/apply.js';
+import { aggregateFileDiffs } from '../../../utils/diff.js';
 import { orderChangedFiles } from '../../change-detection.js';
 import { worksInPlace } from './checkout-guard.js';
 import type { BundleSeat } from './types.js';
@@ -34,27 +35,6 @@ function refreshTaskCode(task: Task, baselines: readonly BundleBaseline[]): Task
     action: anchor?.operation ?? task.action,
     currentCode: anchor?.kind === 'text' ? anchor.content : undefined,
     currentCodeByFile: Object.keys(byFile).length > 0 ? byFile : undefined,
-  };
-}
-
-/**
- * One brief, one diff: the applied files in the order they landed, each named
- * when more than one changed so the card can tell them apart, and the line
- * counts summed over the whole bundle.
- */
-function aggregateApplied(applied: readonly AppliedFile[]): {
-  diff: string;
-  linesAdded: number;
-  linesRemoved: number;
-} {
-  const diff =
-    applied.length === 1
-      ? (applied[0]?.diff ?? '')
-      : applied.map((file) => `${file.path}\n${file.diff}`).join('\n');
-  return {
-    diff,
-    linesAdded: applied.reduce((total, file) => total + file.linesAdded, 0),
-    linesRemoved: applied.reduce((total, file) => total + file.linesRemoved, 0),
   };
 }
 
@@ -190,7 +170,7 @@ export async function applyBundleOutput(
   if (applyResult.status !== 'applied') return bundleFailure(seat, opts, text, applyResult);
 
   if (opts.phase) {
-    const aggregate = aggregateApplied(applyResult.applied);
+    const aggregate = aggregateFileDiffs(applyResult.applied);
     seat.publisher?.publishDone({
       phase: opts.phase,
       taskId: opts.task.id,

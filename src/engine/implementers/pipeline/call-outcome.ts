@@ -3,7 +3,7 @@ import type { RunnerCallResult } from '../../calls/types.js';
 import type { BundleBaseline } from '../file-bundle/contract.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
 import type { createTranscriptBuffer } from '../../streaming/transcript-buffer.js';
-import { summarizeChanges, type ChangeDetectorBaseline } from '../../change-detection.js';
+import { summarizeChanges, type readCallChanges } from '../../change-detection.js';
 import { runnerCallFailureMessage, runnerCallOutcome } from './call-result.js';
 import { processImplementerOutput } from './extracted-code.js';
 import { extractLastJsonObject } from '../../runners/extract-json.js';
@@ -25,8 +25,22 @@ type ReturnedCall = Readonly<{
   checkoutBefore: CheckoutRead | undefined;
   baselines: readonly BundleBaseline[];
   oldContent: string | null;
-  changeBaseline: ChangeDetectorBaseline | undefined;
+  readChanges: (() => ReturnType<typeof readCallChanges>) | undefined;
 }>;
+
+export function warnDiffReads(
+  seat: CallSeat,
+  { phase, task }: ImplementerOptions,
+  errors: readonly string[],
+): void {
+  if (!phase || errors.length === 0) return;
+  seat.publisher?.publishWarning({
+    phase,
+    taskId: task.id,
+    message: errors.join('\n'),
+    safety: { category: 'implementer', code: 'implementer_diff_read_failed' },
+  });
+}
 
 /**
  * A returned call as the implementer's result: the isolation audit first, then
@@ -135,10 +149,9 @@ async function writeOutput(
   outputText: string,
   report: ImplementerReport | undefined,
 ): Promise<ImplementerResult> {
-  const { opts, changeBaseline, startTime } = call;
+  const { opts, readChanges, startTime } = call;
   const { task, projectDir, config, phase } = opts;
 
-  let noChange = false;
   try {
     if (seat.outputContract === 'file-bundle-v1') {
       return await applyBundleOutput(seat, {
@@ -179,28 +192,41 @@ async function writeOutput(
       return { success: true, output: outputText };
     }
 
-    if (seat.detectChanges && changeBaseline) {
-      const changes = await seat.detectChanges(projectDir, changeBaseline);
-      noChange = !changes.changed;
-      if (noChange && opts.allowNoChange !== true) {
+    if (readChanges !== undefined && (seat.detectChanges || phase)) {
+      const changes = await readChanges();
+      const detected = await seat.detectChanges?.(changes.files);
+      if (detected?.changed === false && opts.allowNoChange !== true) {
         if (phase) {
           seat.publisher?.publishWarning({
             phase,
             taskId: task.id,
-            message: `Implementer ${getRunnerCatalogDisplayName(config.implementer)} wrote nothing for task ${task.id}: ${changes.output}`,
+            message: `Implementer ${getRunnerCatalogDisplayName(config.implementer)} wrote nothing for task ${task.id}: ${detected.output}`,
             safety: {
               category: 'implementer',
               code: 'implementer_wrote_nothing',
             },
           });
         }
-        seat.failTask(opts, changes.output);
+        seat.failTask(opts, detected.output);
         return {
           success: false,
           output: outputText,
-          error: changes.output,
+          error: detected.output,
           outcome: 'no-staged-change',
         };
+      }
+      if (phase && seat.publisher) {
+        const { errors, ...summary } = await summarizeChanges(changes, task.suggestedFiles);
+        if (errors !== undefined) warnDiffReads(seat, opts, errors);
+        seat.publisher.publishDone({
+          phase,
+          taskId: task.id,
+          file: task.suggestedFiles[0],
+          ...summary,
+          duration: Date.now() - startTime,
+          ...(detected?.changed === false && { noChange: true }),
+          kept: opts.continuation?.kept,
+        });
       }
     }
   } catch (err) {
@@ -213,18 +239,6 @@ async function writeOutput(
     };
   }
 
-  if (phase && changeBaseline !== undefined) {
-    const changes = await summarizeChanges(projectDir, changeBaseline, task.suggestedFiles);
-    seat.publisher?.publishDone({
-      phase,
-      taskId: task.id,
-      file: task.suggestedFiles[0],
-      ...changes,
-      duration: Date.now() - startTime,
-      ...(noChange && { noChange: true }),
-      kept: opts.continuation?.kept,
-    });
-  }
   return {
     success: true,
     output: outputText,

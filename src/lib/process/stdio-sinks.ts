@@ -1,4 +1,4 @@
-import { fstatSync, statSync, type Stats } from 'node:fs';
+import { fstatSync, lstatSync, type Stats } from 'node:fs';
 
 // When a headless run redirects its own output into the project
 // (`splitbrief start --json > run.ndjson 2> run.err`), those files grow with
@@ -29,7 +29,7 @@ export function stdioSinkKeys(fds: readonly number[]): ReadonlySet<string> {
 export function matchesStdioSink(keys: ReadonlySet<string>, path: string): boolean {
   if (keys.size === 0) return false;
   try {
-    return keys.has(fileKey(statSync(path)));
+    return keys.has(fileKey(lstatSync(path)));
   } catch {
     return false;
   }

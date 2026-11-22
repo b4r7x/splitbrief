@@ -29,7 +29,10 @@ import {
   checksFoldProjection,
   checksRunningProjection,
 } from './check-fold-projections.js';
-import { cliStopContinuedProjection } from './cli-stop-continued.js';
+import {
+  cliBuildDiffExpandedProjection,
+  cliStopContinuedProjection,
+} from './cli-stop-continued.js';
 import { approvalDraftDeletedProjection } from './approval-draft-deleted-projection.js';
 import {
   approvalWordNudgeProjection,
@@ -10164,6 +10167,7 @@ const projections = [
     scenarioId: scenarioId('workflow-brief-check-slow-provider'),
   },
   implementationProjection,
+  cliBuildDiffExpandedProjection,
   // The same run a moment after it was continued: the screen holds it and its engine has not
   // started its first call yet (`markWorkflowPaused`, applied by the registry).
   {

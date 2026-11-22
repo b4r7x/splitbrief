@@ -7,6 +7,7 @@ import { INTERNAL_SKIP_DIRS } from '../../core/paths.js';
 
 export type CollectTrackedFilesOptions = {
   ignoreProjectDir?: string | null | undefined;
+  onExcluded?: (path: string, reason: 'ignored' | 'unsupported') => void;
 };
 
 export async function hashFile(filePath: string): Promise<string | null> {
@@ -28,6 +29,9 @@ export async function* walkProjectEntries(
   opts: CollectTrackedFilesOptions = {},
 ): AsyncGenerator<ProjectEntry> {
   const ignoreDir = opts.ignoreProjectDir === undefined ? projectDir : opts.ignoreProjectDir;
+  // A trailing slash can match a rule for the directory's children.
+  const ignorePath = ({ kind, path }: ProjectEntry) =>
+    kind === 'directory' && ignoreDir !== projectDir ? `${path}/` : path;
   let level = [''];
   while (level.length > 0) {
     const candidates: ProjectEntry[] = [];
@@ -44,22 +48,23 @@ export async function* walkProjectEntries(
             : entry.isFile()
               ? 'file'
               : null;
-        if (kind === null) continue;
         const path = rel === '' ? entry.name : `${rel}/${entry.name}`;
+        if (kind === null) {
+          opts.onExcluded?.(path, 'unsupported');
+          continue;
+        }
         candidates.push({ path, kind });
       }
     }
     const ignored = new Set(
-      ignoreDir === null
-        ? []
-        : await checkIgnoredPaths(
-            ignoreDir,
-            candidates.map((entry) => (entry.kind === 'directory' ? `${entry.path}/` : entry.path)),
-          ),
+      ignoreDir === null ? [] : await checkIgnoredPaths(ignoreDir, candidates.map(ignorePath)),
     );
     level = [];
     for (const entry of candidates) {
-      if (ignored.has(entry.kind === 'directory' ? `${entry.path}/` : entry.path)) continue;
+      if (ignored.has(ignorePath(entry))) {
+        opts.onExcluded?.(entry.kind === 'directory' ? `${entry.path}/` : entry.path, 'ignored');
+        continue;
+      }
       if (entry.kind === 'directory') level.push(entry.path);
       yield entry;
     }

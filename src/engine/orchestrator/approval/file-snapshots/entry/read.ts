@@ -1,5 +1,5 @@
-import { lstat, readFile, readlink } from 'node:fs/promises';
-import type { Stats } from 'node:fs';
+import { lstat, readFile, readlink, realpath } from 'node:fs/promises';
+import { constants, type Stats } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import {
   assertPathConfined,
@@ -7,18 +7,18 @@ import {
   assertExistingPathConfined,
 } from '../../../../../lib/fs/confinement.js';
 import { fsError } from '../../../../../lib/fs/secure.js';
-import { isENOENT } from '../../../../../utils/errno.js';
+import { hasErrnoCode, isENOENT } from '../../../../../utils/errno.js';
 import { sha256Hex } from '../../../../../utils/sha256.js';
 
 /** In-memory snapshot value for one entry; never serialized to JSON. */
-export type FileSnapshotEntry =
-  | { kind: 'absent' }
-  | { kind: 'file'; bytes: Buffer; sha256: string; mode: number };
+export type FileSnapshotEntry = { kind: 'absent' } | (FileFingerprint & { bytes: Buffer });
 
+type FileFingerprint = { kind: 'file'; sha256: string; mode: number };
 export type ConfinedFileEntry = Extract<FileSnapshotEntry, { kind: 'file' }>;
 
 /** An entry as a change record holds it: a symlink by its target, the way git records it. */
 export type ChangeEntry = FileSnapshotEntry | { kind: 'symlink'; target: string };
+export type ChangeFingerprint = Exclude<ChangeEntry, ConfinedFileEntry> | FileFingerprint;
 
 export function assertRegularEntry(fullPath: string, stat: Stats): void {
   if (!stat.isFile()) {
@@ -57,14 +57,80 @@ export async function observeConfinedEntry(
   return { path: fullPath, mode: stat.mode & 0o777 };
 }
 
+async function readRegularEntry(path: string, mode: number): Promise<ConfinedFileEntry> {
+  const bytes = await readFile(path, { flag: constants.O_RDONLY | constants.O_NOFOLLOW });
+  return { kind: 'file', bytes, sha256: sha256Hex(bytes), mode };
+}
+
 export async function readConfinedEntry(
   projectDir: string,
   relativePath: string,
 ): Promise<FileSnapshotEntry> {
   const observed = await observeConfinedEntry(projectDir, relativePath);
   if (observed === null) return { kind: 'absent' };
-  const bytes = await readFile(observed.path);
-  return { kind: 'file', bytes, sha256: sha256Hex(bytes), mode: observed.mode };
+  return readRegularEntry(observed.path, observed.mode);
+}
+
+async function assertChangeParent(
+  projectDir: string,
+  relativePath: string,
+  fullPath: string,
+): Promise<void> {
+  const [root, parent] = await Promise.all([realpath(projectDir), realpath(dirname(fullPath))]);
+  if (parent !== resolve(root, dirname(relativePath))) {
+    throw pathConfinementError.symlinkParent(fullPath);
+  }
+}
+
+async function assertMissingChangeEntry(
+  projectDir: string,
+  relativePath: string,
+  cause: unknown,
+): Promise<void> {
+  if (!hasErrnoCode(cause, 'ENOENT', 'ENOTDIR')) throw cause;
+  for (let parent = dirname(relativePath); parent !== '.'; parent = dirname(parent)) {
+    let ancestor: Awaited<ReturnType<typeof lstatConfinedEntry>>;
+    try {
+      ancestor = await lstatConfinedEntry(projectDir, parent);
+    } catch (err) {
+      if (hasErrnoCode(err, 'ENOTDIR')) continue;
+      throw err;
+    }
+    if (ancestor === null) continue;
+    await assertChangeParent(projectDir, parent, ancestor.fullPath);
+    if (ancestor.stat.isSymbolicLink()) {
+      throw pathConfinementError.symlinkParent(resolve(projectDir, relativePath));
+    }
+    if (ancestor.stat.isFile() || (ancestor.stat.isDirectory() && isENOENT(cause))) return;
+    throw cause;
+  }
+  if (!isENOENT(cause)) throw cause;
+  await realpath(projectDir);
+}
+
+/** Checks the entry and its parent before opening a regular file. */
+export async function observeChangeEntry(
+  projectDir: string,
+  relativePath: string,
+): Promise<
+  | Exclude<ChangeEntry, ConfinedFileEntry>
+  | { kind: 'file'; path: string; mode: number }
+  | { kind: 'directory'; path: string }
+> {
+  assertPathConfined(relativePath, projectDir);
+  const fullPath = resolve(projectDir, relativePath);
+  let stat: Stats;
+  try {
+    stat = await lstat(fullPath);
+  } catch (cause) {
+    await assertMissingChangeEntry(projectDir, relativePath, cause);
+    return { kind: 'absent' };
+  }
+  await assertChangeParent(projectDir, relativePath, fullPath);
+  if (stat.isSymbolicLink()) return { kind: 'symlink', target: await readlink(fullPath) };
+  if (stat.isDirectory()) return { kind: 'directory', path: fullPath };
+  assertRegularEntry(fullPath, stat);
+  return { kind: 'file', path: fullPath, mode: stat.mode & 0o777 };
 }
 
 /** The confined entry, a symlink by its target and never read through. */
@@ -72,20 +138,21 @@ export async function readChangeEntry(
   projectDir: string,
   relativePath: string,
 ): Promise<ChangeEntry> {
-  const entry = await lstatConfinedEntry(projectDir, relativePath);
-  if (entry?.stat.isSymbolicLink()) {
-    assertExistingPathConfined(dirname(relativePath), projectDir);
-    return { kind: 'symlink', target: await readlink(entry.fullPath) };
+  const entry = await observeChangeEntry(projectDir, relativePath);
+  if (entry.kind === 'directory') {
+    throw fsError.invalidId('snapshot entry', entry.path, 'must be a regular file');
   }
-  return readConfinedEntry(projectDir, relativePath);
+  return entry.kind === 'file' ? readRegularEntry(entry.path, entry.mode) : entry;
 }
 
-export function sameFileEntry(a: FileSnapshotEntry, b: FileSnapshotEntry): boolean {
+type EntryFingerprint = FileFingerprint | { kind: 'absent' };
+
+export function sameFileEntry(a: EntryFingerprint, b: EntryFingerprint): boolean {
   if (a.kind === 'absent' || b.kind === 'absent') return a.kind === b.kind;
   return a.sha256 === b.sha256 && (a.mode & 0o777) === (b.mode & 0o777);
 }
 
-export function sameChangeEntry(a: ChangeEntry, b: ChangeEntry): boolean {
+export function sameChangeEntry(a: ChangeFingerprint, b: ChangeFingerprint): boolean {
   if (a.kind === 'symlink' || b.kind === 'symlink') {
     return a.kind === 'symlink' && b.kind === 'symlink' && a.target === b.target;
   }

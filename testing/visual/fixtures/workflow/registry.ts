@@ -699,6 +699,9 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
       },
     });
   }
+  if (projection.scenarioId === 'workflow-cli-build-diff-expanded') {
+    return () => ({ ...base(), afterMount: (write) => write.press('\u0004') });
+  }
   if (projection.scenarioId === 'workflow-selection-copy') {
     return () => ({
       ...base(),
@@ -1261,6 +1264,10 @@ const checkpointPredicates = [
   [
     checkpointId('implementation'),
     includesAll(WORKFLOW_FIXTURE_TEXT.implementation, 'briefs passed'),
+  ],
+  [
+    checkpointId('cli-build-diff-expanded'),
+    includesTranscript('- export const greet', '+ export const greet'),
   ],
   [
     checkpointId('crew-wide-review-none'),

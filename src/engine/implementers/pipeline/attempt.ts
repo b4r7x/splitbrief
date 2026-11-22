@@ -1,3 +1,9 @@
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SPLITBRIEF_DIR } from '../../../core/paths.js';
+import { confinedEnsureDir } from '../../../lib/fs/confined.js';
+import { isWithinRoot } from '../../../utils/path/within.js';
 import type { ImplementerOptions, ImplementerResult, InvokeOpts } from '../types.js';
 import type { RunnerCallContext, RunnerCallResult } from '../../calls/types.js';
 import type { TextChunkMarks } from '../../events/types.js';
@@ -9,10 +15,8 @@ import { formatErrorWithHint } from '../../error-hints.js';
 import { buildImplementerSystemPreamble } from '../../spec/prompts/system.js';
 import { buildLanguageContext } from '../../spec/prompts/language-context.js';
 import { createTranscriptBuffer } from '../../streaming/transcript-buffer.js';
-import {
-  captureChangeDetectorBaseline,
-  type ChangeDetectorBaseline,
-} from '../../change-detection.js';
+import { captureChangeDetectorBaseline, readCallChanges } from '../../change-detection.js';
+import { entryStoreDir } from '../../orchestrator/isolation/entry-snapshot.js';
 import { classifyHaltSignature } from '../../../core/pipeline-spec/halts.js';
 import {
   ABORTED_OUTCOME_TEXT,
@@ -37,18 +41,38 @@ import {
   worksInPlace,
   type CheckoutRead,
 } from './checkout-guard.js';
-import { callOutcome } from './call-outcome.js';
-import type { CallSeat } from './types.js';
+import { callOutcome, warnDiffReads } from './call-outcome.js';
+import type { CallSeat, CheckDirectEffect } from './types.js';
 
 /** What one attempt of a call takes from its implementer seat. */
 type AttemptSeat = CallSeat &
   Readonly<{
+    checkDirectEffect: CheckDirectEffect | undefined;
     writesFiles: ImplementerWriteMode;
     prependSystemPreamble: boolean;
     shouldThrow: (err: unknown) => boolean;
     backendKind: RunnerCallContext['backendKind'] | undefined;
     invoke: (opts: InvokeOpts) => Promise<RunnerCallResult>;
   }>;
+
+async function createCallStore({
+  projectDir,
+  fileIgnoreProjectDir,
+}: ImplementerOptions): Promise<string> {
+  const [temp, workspace, checkout] = await Promise.all([
+    realpath(tmpdir()),
+    realpath(projectDir),
+    realpath(fileIgnoreProjectDir ?? projectDir),
+  ]);
+  const prefix = 'splitbrief-build-diff-';
+  if (!isWithinRoot(workspace, temp) && !isWithinRoot(checkout, temp)) {
+    return mkdtemp(join(temp, prefix));
+  }
+  confinedEnsureDir(workspace, SPLITBRIEF_DIR);
+  const dir = join(workspace, SPLITBRIEF_DIR);
+  if ((await realpath(dir)) !== dir) throw new Error(`${dir} is a symbolic link.`);
+  return mkdtemp(join(dir, prefix));
+}
 
 export async function runPipeline(
   seat: AttemptSeat,
@@ -65,22 +89,42 @@ export async function runPipeline(
     checkoutDir === undefined
       ? undefined
       : await readCheckout(seat.publisher, opts, checkoutDir, opts.projectDir);
-  if (!worksInPlace(opts)) {
-    return runCall(seat, opts, rawPrompt, attempt, temperature, baselines, checkoutBefore);
-  }
+  const inPlace = worksInPlace(opts);
   const runKey =
-    opts.sessionId === undefined ? undefined : JSON.stringify([opts.projectDir, opts.sessionId]);
+    inPlace && opts.sessionId !== undefined
+      ? JSON.stringify([opts.projectDir, opts.sessionId])
+      : undefined;
   if (checkoutBefore !== undefined && runKey !== undefined)
     warnChangedBetweenCalls(seat.publisher, opts, checkoutBefore, runKey);
-  const result = await runCall(
-    seat,
-    opts,
-    rawPrompt,
-    attempt,
-    temperature,
-    baselines,
-    checkoutBefore,
-  );
+  const store =
+    seat.outputContract === 'direct' && opts.phase && seat.publisher
+      ? await createCallStore(opts).catch((cause: unknown) => {
+          warnDiffReads(seat, opts, [
+            `Could not save BUILD file contents. ${toErrorMessage(cause)}`,
+          ]);
+          return undefined;
+        })
+      : undefined;
+  let result: ImplementerResult;
+  try {
+    result = await runCall(
+      seat,
+      opts,
+      rawPrompt,
+      attempt,
+      temperature,
+      baselines,
+      checkoutBefore,
+      store,
+    );
+  } finally {
+    if (store !== undefined) {
+      await rm(store, { recursive: true, force: true }).catch((cause: unknown) => {
+        warnDiffReads(seat, opts, [`Could not remove BUILD file copies. ${toErrorMessage(cause)}`]);
+      });
+    }
+  }
+  if (!inPlace) return result;
   const after = await readCheckout(seat.publisher, opts, opts.projectDir, opts.projectDir);
   if (runKey === undefined) return result;
   recordInPlaceCall(runKey, checkoutBefore, after);
@@ -95,6 +139,7 @@ async function runCall(
   temperature: number | undefined,
   baselines: readonly BundleBaseline[],
   checkoutBefore: CheckoutRead | undefined,
+  store: string | undefined,
 ): Promise<ImplementerResult> {
   const languageContext = opts.languageContext ?? buildLanguageContext(undefined);
   const systemPreamble = buildImplementerSystemPreamble(
@@ -115,13 +160,27 @@ async function runCall(
     oldContent = await readTaskFileContent(projectDir, task.suggestedFiles[0]);
   }
 
-  let changeBaseline: ChangeDetectorBaseline | undefined;
-  if (seat.outputContract === 'direct') {
-    changeBaseline = await captureChangeDetectorBaseline(projectDir, {
-      kind: opts.changeDetection,
-      ignoreProjectDir: opts.fileIgnoreProjectDir,
-    });
-  }
+  const changeBaseline =
+    seat.outputContract === 'direct'
+      ? await captureChangeDetectorBaseline(projectDir, {
+          kind: opts.changeDetection,
+          ignoreProjectDir: opts.fileIgnoreProjectDir,
+          store,
+          acquisitionStore:
+            sessionId === undefined
+              ? undefined
+              : entryStoreDir({ projectDir: opts.fileIgnoreProjectDir ?? projectDir, sessionId }),
+        })
+      : undefined;
+  let callChanges: ReturnType<typeof readCallChanges> | undefined;
+  const readChanges =
+    changeBaseline === undefined
+      ? undefined
+      : () =>
+          (callChanges ??= readCallChanges(projectDir, changeBaseline).then((changes) => {
+            warnDiffReads(seat, opts, changes.errors);
+            return changes;
+          }));
 
   // Every writer's output is logged, so a stopped call leaves the partial a continue reads
   // back. The log is the checkout's, also when a direct writer works in a copy of it.
@@ -179,13 +238,15 @@ async function runCall(
           });
       },
       sandboxEnv: opts.sandboxEnv,
-      ...(opts.changeDetection !== undefined && { changeDetection: opts.changeDetection }),
-      undeclaredWrites: opts.undeclaredWrites,
-      ...(opts.allowNoChange === true && { allowNoChange: true }),
       ...(checkoutDir !== undefined && { checkoutDir }),
       ...(opts.context.skillRoots !== undefined && { skillRoots: opts.context.skillRoots }),
     });
-    callResult = invokeResult;
+    if (invokeResult.status === 'completed' && seat.checkDirectEffect && readChanges) {
+      const { files } = await readChanges();
+      callResult = seat.checkDirectEffect({ opts, result: invokeResult, changed: files });
+    } else {
+      callResult = invokeResult;
+    }
   } catch (err) {
     return thrownOutcome(seat, { opts, err, implBuffer, checkoutDir, checkoutBefore });
   }
@@ -200,7 +261,7 @@ async function runCall(
     checkoutBefore,
     baselines,
     oldContent,
-    changeBaseline,
+    readChanges,
   });
 }
 
