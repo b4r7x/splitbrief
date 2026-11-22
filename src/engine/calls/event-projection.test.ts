@@ -428,7 +428,7 @@ describe('projectRunnerCallEvent', () => {
     expect(EngineEventSchema.safeParse(activity).success).toBe(true);
   });
 
-  it('publishes a stable activity target while raw tool fragments stay unchanged', () => {
+  it('limits activity updates while raw tool fragments stay unchanged', () => {
     const callId = 'activity-target-call';
     const toolUseId = 'tool-read';
     const secret = 'sk-abcdefghijklmnopqrst';
@@ -438,10 +438,11 @@ describe('projectRunnerCallEvent', () => {
         stage: 'updated',
         target: 'src/app.ts',
       },
-      { inputDelta: `echo ${secret}`, stage: 'updated', target: 'src/app.ts' },
+      { inputDelta: `echo ${secret}` },
       { inputDelta: '', stage: 'started', target: 'src/app.ts' },
-      { inputDelta: '{"file_path":"src/next.ts"}', stage: 'updated', target: 'src/next.ts' },
-      { inputDelta: '{"description":"later"}', stage: 'updated', target: 'src/next.ts' },
+      { inputDelta: '{"file_path":"src/next.ts"}' },
+      { inputDelta: '{"description":"later"}' },
+      { inputDelta: '', stage: 'started', target: 'src/next.ts' },
     ] as const;
 
     for (const [index, step] of steps.entries()) {
@@ -460,7 +461,7 @@ describe('projectRunnerCallEvent', () => {
         { rootDir: '/project', phase: 'implementing', sequence: index + 1 },
       );
 
-      expect(events).toHaveLength(2);
+      expect(events).toHaveLength('stage' in step ? 2 : 1);
       expect(events[0]).toMatchObject({
         type: 'runner_call_tool_use',
         stage: 'delta',
@@ -471,6 +472,7 @@ describe('projectRunnerCallEvent', () => {
         inputDelta: step.inputDelta,
       });
       expect(events[0]).not.toHaveProperty('target');
+      if (!('stage' in step)) continue;
       expect(events[1]).toMatchObject({
         type: 'runner_call_activity',
         sequence: index + 1,

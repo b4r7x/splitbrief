@@ -41,6 +41,7 @@ export interface RunnerCallRecorder {
     inputDelta: string;
     /** `started` replays the input a tool was announced with: it starts a new tool use. */
     stage?: 'started' | 'delta' | undefined;
+    uncorrelated?: true | undefined;
     ts?: number | undefined;
   }) => void;
   toolUseDone: (opts: { toolUse: RunnerCallToolUse; ts?: number | undefined }) => void;

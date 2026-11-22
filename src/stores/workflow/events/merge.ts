@@ -1,7 +1,17 @@
+import { isInfrastructurePhaseEvent } from '../../../core/phases/of-event.js';
 import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
 import { endsBaseCommand, suiteCommandKey } from '../operations/state.js';
 import { foldModelEvidence, type OpenCallModels } from './model-reports.js';
 import type { EventsState } from './state.js';
+import { identifyFoldEvent, replaceTranscriptRow } from './occurrence.js';
+import {
+  type CurrentToolUpdates,
+  forgetToolUpdate,
+  indexToolUpdate,
+  isToolUpdate,
+  retainHistoricalToolUpdate,
+  toolUpdateIndex,
+} from './tool-updates.js';
 
 export const MAX_EVENTS = 10_000;
 export const MAX_MERGED_TEXT_LENGTH = 500_000;
@@ -29,8 +39,34 @@ function commandsEndedBy(event: EngineEvent): ((command: CommandEvent) => boolea
 
 type LogMerge =
   | { readonly kind: 'drop' }
-  | { readonly kind: 'replace'; readonly index: number; readonly event: EngineEvent }
+  | {
+      readonly kind: 'replace';
+      readonly index: number;
+      readonly event: EngineEvent;
+      readonly order?: 'latest';
+    }
   | { readonly kind: 'append' };
+
+const nextOccurrences = new WeakMap<EngineEvent[], number>();
+
+function nextOccurrence(log: EngineEvent[]): number {
+  return nextOccurrences.get(log) ?? log.length;
+}
+
+function copyLog(log: EngineEvent[]): EngineEvent[] {
+  const copy = log.slice();
+  nextOccurrences.set(copy, nextOccurrence(log));
+  return copy;
+}
+
+function appendLogRow(log: EngineEvent[], event: EngineEvent, occurrence: number): number {
+  if (isInfrastructurePhaseEvent(event)) {
+    log.push(event);
+    return occurrence;
+  }
+  log.push(identifyFoldEvent(event, occurrence));
+  return occurrence + 1;
+}
 
 const DROP_LOG_MERGE: LogMerge = { kind: 'drop' };
 const APPEND_LOG_MERGE: LogMerge = { kind: 'append' };
@@ -40,8 +76,19 @@ function mergeIntoLog(
   events: readonly EngineEvent[],
   event: EngineEvent,
   dropped?: readonly boolean[],
+  toolUpdates?: CurrentToolUpdates,
 ): LogMerge {
   if (event.type === 'runner_call_text_delta') return DROP_LOG_MERGE;
+  if (isToolUpdate(event)) {
+    const index = toolUpdateIndex(events, event, toolUpdates);
+    const previous = events[index];
+    if (previous?.type === 'runner_call_activity') {
+      const retained = retainHistoricalToolUpdate(previous, event);
+      return retained === previous
+        ? DROP_LOG_MERGE
+        : { kind: 'replace', index, event: retained, order: 'latest' };
+    }
+  }
   if (event.type !== 'planner_text') return APPEND_LOG_MERGE;
   for (let index = events.length - 1; index >= 0; index -= 1) {
     if (dropped?.[index] === true) continue;
@@ -120,30 +167,31 @@ export function mergeEvent(events: EngineEvent[], event: EngineEvent): EngineEve
   if (repeatsCallError(events, event)) return events;
   const ended = commandsEndedBy(event);
   if (ended !== null) {
-    events = events.slice();
+    events = copyLog(events);
     settleStoppedCommands(events, ended);
   }
   const commandIndex = commandReplacementIndex(events, event);
   if (commandIndex >= 0) {
-    const next = events.slice();
-    next[commandIndex] = event;
+    const next = copyLog(events);
+    replaceTranscriptRow(next, commandIndex, event);
     return next;
   }
   const merge = mergeIntoLog(events, event);
   if (merge.kind === 'drop') return events;
   if (merge.kind === 'replace') {
-    const next = events.slice();
-    next[merge.index] = merge.event;
+    const next = copyLog(events);
+    const updateOrder = merge.order === 'latest' ? nextOccurrence(next) : undefined;
+    replaceTranscriptRow(next, merge.index, merge.event, updateOrder);
+    if (updateOrder !== undefined) nextOccurrences.set(next, updateOrder + 1);
     return next;
   }
-  if (events.length >= MAX_EVENTS) {
-    const evictionIndex = Math.max(0, firstEvictableEventIndex(events));
-    const next = events.slice();
+  const next = copyLog(events);
+  if (next.length >= MAX_EVENTS) {
+    const evictionIndex = Math.max(0, firstEvictableEventIndex(next));
     next.splice(evictionIndex, 1);
-    next.push(event);
-    return next;
   }
-  return [...events, event];
+  nextOccurrences.set(next, appendLogRow(next, event, nextOccurrence(events)));
+  return next;
 }
 
 export function appendTranscriptEvent(state: EventsState, source: EngineEvent): EventsState {
@@ -152,8 +200,8 @@ export function appendTranscriptEvent(state: EventsState, source: EngineEvent): 
     {
       log: events,
       replace(index, row) {
-        if (events === state.events) events = events.slice();
-        events[index] = row;
+        if (events === state.events) events = copyLog(events);
+        replaceTranscriptRow(events, index, row);
       },
     },
     state.openCalls,
@@ -174,6 +222,8 @@ export function foldEventLog(events: EngineEvent[]): EventsState {
   const log: EngineEvent[] = [];
   const dropped: boolean[] = [];
   const runningCommands = new Map<string, number>();
+  const toolUpdates: CurrentToolUpdates = { callId: null, indices: new Map() };
+  let occurrence = 0;
   let openCalls: OpenCallModels = new Map();
   let live = 0;
   let evictable = 0;
@@ -183,7 +233,7 @@ export function foldEventLog(events: EngineEvent[]): EventsState {
     log,
     dropped,
     replace(index: number, row: EngineEvent) {
-      log[index] = row;
+      replaceTranscriptRow(log, index, row);
     },
   };
   for (const event of events) {
@@ -195,14 +245,19 @@ export function foldEventLog(events: EngineEvent[]): EventsState {
     if (ended !== null) settleStoppedCommands(log, ended, runningCommands);
     const commandIndex = commandReplacementIndex(log, projected, runningCommands);
     if (commandIndex >= 0) {
-      log[commandIndex] = projected;
+      replaceTranscriptRow(log, commandIndex, projected);
       updateRunningCommandIndex(runningCommands, projected, commandIndex);
       continue;
     }
-    const merge = mergeIntoLog(log, projected, dropped);
+    const merge = mergeIntoLog(log, projected, dropped, toolUpdates);
     if (merge.kind === 'drop') continue;
     if (merge.kind === 'replace') {
-      log[merge.index] = merge.event;
+      replaceTranscriptRow(
+        log,
+        merge.index,
+        merge.event,
+        merge.order === 'latest' ? occurrence++ : undefined,
+      );
       continue;
     }
     if (live >= MAX_EVENTS) {
@@ -222,16 +277,21 @@ export function foldEventLog(events: EngineEvent[]): EventsState {
       ) {
         runningCommands.delete(commandKey(evicted));
       }
+      if (evicted !== undefined && isToolUpdate(evicted))
+        forgetToolUpdate(toolUpdates, evicted, evictionIndex);
       dropped[evictionIndex] = true;
       live -= 1;
     }
     updateRunningCommandIndex(runningCommands, projected, log.length);
-    log.push(projected);
+    indexToolUpdate(toolUpdates, projected, log.length);
+    occurrence = appendLogRow(log, projected, occurrence);
     dropped.push(false);
     live += 1;
   }
 
-  return { events: log.filter((_, index) => dropped[index] !== true), openCalls };
+  const surviving = log.filter((_, index) => dropped[index] !== true);
+  nextOccurrences.set(surviving, occurrence);
+  return { events: surviving, openCalls };
 }
 
 // A run reopened at rest shows the calls its process left open as interrupted, read off its log
@@ -268,7 +328,7 @@ function settleStoppedCommands(
   for (const [key, index] of running) {
     const event = events[index];
     if ((event?.type === 'full_suite' || event?.type === 'validate') && ended(event)) {
-      events[index] = { ...event, status: 'stopped' };
+      replaceTranscriptRow(events, index, { ...event, status: 'stopped' });
       running.delete(key);
     }
   }

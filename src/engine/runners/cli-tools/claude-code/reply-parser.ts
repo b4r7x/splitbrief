@@ -14,7 +14,7 @@ export function createClaudeReplyParser(): (line: string) => StreamParseResult {
   let stopReason: string | undefined;
   let sessionId: string | undefined;
   let turnEnded = false;
-  const tools = new Map<string, { id: string | undefined; name: string; input: string }>();
+  const tools = new Map<string, string>();
   const chainText = (text: string) =>
     resumesCut ? carriedText + text : appendMessage(carriedText, text);
 
@@ -68,33 +68,29 @@ export function createClaudeReplyParser(): (line: string) => StreamParseResult {
             : chainText(messageText) || lastClosedText,
       }),
     };
-    if (parsed.toolUseStart !== undefined) {
-      const record: unknown = JSON.parse(line);
-      if (isRecord(record) && isRecord(record.event) && typeof record.event.index === 'number') {
-        for (const tool of parsed.toolUseStart) {
-          tools.set(`content-block-${record.event.index}`, {
-            id: tool.id,
-            name: tool.name,
-            input: '',
-          });
-        }
+    for (const tool of parsed.toolUseStart ?? []) {
+      if (tool.id !== undefined) tools.set(tool.id, '');
+    }
+    for (const delta of parsed.toolUseDelta ?? []) {
+      if (delta.id === undefined || delta.name === undefined) continue;
+      const previous = tools.get(delta.id);
+      if (previous === undefined) continue;
+      const text = previous + delta.inputDelta;
+      const input = parseToolInput(text);
+      if (input === null) {
+        tools.set(delta.id, text);
+      } else {
+        tools.delete(delta.id);
+        rebuilt.toolUseInput = [
+          ...(rebuilt.toolUseInput ?? []),
+          { id: delta.id, name: delta.name, input },
+        ];
       }
     }
-    if (parsed.toolUseDelta !== undefined) {
-      rebuilt.toolUseDelta = parsed.toolUseDelta.map((delta) => {
-        const tool = delta.id === undefined ? undefined : tools.get(delta.id);
-        if (tool === undefined) return delta;
-        tool.input += delta.inputDelta;
-        const input = parseToolInput(tool.input);
-        if (input !== null) {
-          rebuilt.toolUseInput = [
-            ...(rebuilt.toolUseInput ?? []),
-            { id: tool.id, name: tool.name, input },
-          ];
-        }
-        return { ...delta, id: tool.id, name: tool.name };
-      });
+    for (const tool of [...(parsed.toolUseInput ?? []), ...(parsed.toolUse ?? [])]) {
+      if (tool.id !== undefined) tools.delete(tool.id);
     }
+    if (parsed.toolInputClosed !== undefined) tools.delete(parsed.toolInputClosed);
     if (parsed.isResult) turnEnded = true;
     return rebuilt;
   };

@@ -18,6 +18,7 @@ import { buildActivityBatchViewModel } from './activity/batch-model.js';
 import {
   getCachedActivityBatchBlock,
   getCachedEventRowBlock,
+  pruneActivityBatchBlocks,
   rememberActivityBatchBlock,
   rememberEventRowBlock,
   type EventBlockCacheKey,
@@ -36,7 +37,7 @@ import {
 } from './markdown-rows/cache.js';
 import { settledRowBlock } from './blocks/settled-row.js';
 import { stageHeadingParts } from '../components/conversation-flow/stage-summary.js';
-import { isTranscriptRowlessEvent } from './event-rows/visibility.js';
+import { isTranscriptRowlessEvent } from '../../../stores/workflow/events/visibility.js';
 import { isRunnerCallTranscriptRowSuppressed } from './runner-call-classification.js';
 import { rowsBlock, sectionSpacerBlock } from './blocks/compose.js';
 import { segmentedRow } from './row-format/rows.js';
@@ -114,6 +115,7 @@ function buildConversationRowsProjectionWithContext(
   };
 
   const switchedActivity = new Map<CrewSeatId, string>();
+  const liveBatches = new Set<string>();
   let switchedBuild: string | undefined;
   const flushActivityBatch = ({
     batch,
@@ -122,21 +124,22 @@ function buildConversationRowsProjectionWithContext(
     settledSection,
   }: Extract<TranscriptWalkStep, { kind: 'activity-batch' }>): void => {
     const batchKey = activityBatchKey(batch.firstIndex, batch.callId);
-    const events = [...batch.events];
+    liveBatches.add(batchKey);
+    const { events } = batch;
     const expanded = inputs.expandedActivityBatches.has(batchKey);
     const seat = seatForRunningCall(batch.lastEvent);
     const switched = seat === null ? undefined : switchedActivity.get(seat);
     if (seat !== null) switchedActivity.delete(seat);
     const key = {
       batchKey,
-      count: events.length,
+      events,
       width: ctx.width,
       expanded,
       settled: settledSection !== undefined || callEnded,
       switched,
       modelReport,
     };
-    let block = getCachedActivityBatchBlock(batch.lastEvent, key);
+    let block = getCachedActivityBatchBlock(key);
     if (block === undefined) {
       const model = buildActivityBatchViewModel({ events, batchKey, expanded, modelReport });
       block = runnerActivityBatchRowBlock({
@@ -144,7 +147,7 @@ function buildConversationRowsProjectionWithContext(
         width: ctx.width,
       });
       if (key.settled && block !== null) block = withoutActiveRow(block);
-      rememberActivityBatchBlock(batch.lastEvent, key, block);
+      rememberActivityBatchBlock(key, block);
     }
     if (block !== null) {
       const stage = stageForBlock(events[0], settledSection, applying);
@@ -286,6 +289,7 @@ function buildConversationRowsProjectionWithContext(
     appendBlock(stageForBlock(event, step.settledSection, applying), block, event.type);
   }
 
+  pruneActivityBatchBlocks(liveBatches);
   return { blocks, renderableCount, totalRows, activeTaskHeaderKey, latestDiffKey, stageAnchors };
 }
 

@@ -223,6 +223,7 @@ export function redactCustomRunnerParsedLine(
       : {
           toolUseDelta: line.toolUseDelta.map((toolUse) => redactToolUseDelta(toolUse, redact)),
         }),
+    ...(line.toolInputClosed !== undefined && { toolInputClosed: redact(line.toolInputClosed) }),
     ...(line.toolUseDone === undefined
       ? {}
       : { toolUseDone: line.toolUseDone.map((toolUse) => redactToolUse(toolUse, redact)) }),

@@ -12,7 +12,12 @@ import {
   parseStreamEvent,
   SessionEvent,
 } from './events.js';
-import { type StreamParseResult, type OpenTools, EMPTY_RESULT } from './result.js';
+import {
+  type StreamParseResult,
+  type OpenTools,
+  type StreamToolBlocks,
+  EMPTY_RESULT,
+} from './result.js';
 import { parseSystemProgress, parseRateLimitEvent } from './system-frames.js';
 
 export function parseStreamLine(line: string): StreamParseResult {
@@ -21,6 +26,19 @@ export function parseStreamLine(line: string): StreamParseResult {
 
 function rememberTools(openTools: OpenTools | undefined, tools: readonly ToolUseInfo[]): void {
   for (const tool of tools) if (tool.id !== undefined) openTools?.set(tool.id, tool);
+}
+
+function closeToolBlocks(
+  blocks: StreamToolBlocks | undefined,
+  agent: string,
+  tools: readonly ToolUseInfo[],
+): void {
+  const active = blocks?.byAgent.get(agent);
+  if (active === undefined) return;
+  for (const [index, tool] of active) {
+    if (tool.id !== undefined && tools.some(({ id }) => id === tool.id)) active.delete(index);
+  }
+  if (active.size === 0) blocks?.byAgent.delete(agent);
 }
 
 /**
@@ -39,7 +57,11 @@ function closedTools(content: readonly unknown[], openTools: OpenTools | undefin
   return closed;
 }
 
-export function parseLine(line: string, openTools?: OpenTools): StreamParseResult {
+export function parseLine(
+  line: string,
+  openTools?: OpenTools,
+  blocks?: StreamToolBlocks,
+): StreamParseResult {
   if (!line.trim()) return EMPTY_RESULT;
 
   try {
@@ -67,12 +89,12 @@ export function parseLine(line: string, openTools?: OpenTools): StreamParseResul
           });
         }
       }
+      closeToolBlocks(blocks, subagentId ?? '', tools);
       rememberTools(openTools, tools);
       return {
         text: texts.length > 0 ? texts.join('') : undefined,
         channel: texts.length > 0 ? 'assistant' : undefined,
-        // A non-partial `assistant` record closes the message. Its text, when
-        // present, restates streamed deltas rather than appending to them.
+        // This assistant record restates the text of its streamed block.
         textSemantics: 'final',
         sessionId: assistant.data.session_id ?? undefined,
         // The input is whole, but the tool has not run yet: its `tool_result` closes it.
@@ -110,6 +132,7 @@ export function parseLine(line: string, openTools?: OpenTools): StreamParseResul
     if (user.success) {
       const closed = closedTools(user.data.message.content, openTools);
       if (closed.length > 0) {
+        closeToolBlocks(blocks, subagentId ?? '', closed);
         return {
           sessionId: user.data.session_id ?? undefined,
           toolUse: closed,
@@ -119,7 +142,7 @@ export function parseLine(line: string, openTools?: OpenTools): StreamParseResul
     }
 
     if (record) {
-      const streamEvent = parseStreamEvent(record);
+      const streamEvent = parseStreamEvent(record, blocks, subagentId);
       if (streamEvent) {
         rememberTools(openTools, streamEvent.toolUseStart ?? []);
         return subagentId === undefined ? streamEvent : { ...streamEvent, subagentId };

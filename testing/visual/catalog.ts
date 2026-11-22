@@ -1829,6 +1829,22 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-long-call-fold-expanded',
+      title: 'Workflow · diff open after a long tool call',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'long-call-fold-expanded',
+        title: 'Diff remains visible after the transcript reaches its limit',
+        kind: 'implementation',
+        marker: 'Keep this line visible',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'Transcript with the open diff' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-review-verify-rerun',
       title: 'Workflow · final review re-run before any fix brief',
       surface: screenSurface('workflow'),

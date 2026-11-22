@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MAX_EVENTS, MAX_MERGED_TEXT_LENGTH, mergeEvent, mergeEventLog } from './merge.js';
-import { eventsStore } from './state.js';
+import {
+  MAX_EVENTS,
+  MAX_MERGED_TEXT_LENGTH,
+  appendTranscriptEvent,
+  foldEventLog,
+  mergeEvent,
+  mergeEventLog,
+} from './merge.js';
+import { eventsStore, type EventsState } from './state.js';
 import { addEvent } from '../actions/event.js';
 import { resetWorkflow } from '../actions/reset.js';
 import { markCancellationRequested } from '../actions/interrupt.js';
@@ -8,7 +15,12 @@ import { operationsStore } from '../operations/state.js';
 import { taskId } from '../../../core/schemas/task.js';
 import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
 import { parseEngineEvent } from '../../../engine/events/schema.js';
-import type { RunnerCallWarningInput } from '../../../engine/calls/types.js';
+import { buildActivityBatchViewModel } from '../../../features/workflow/conversation-rows/activity/batch-model.js';
+import { groupEventsIntoSections } from '../../../core/sections/group.js';
+import { rowText } from '../../../features/workflow/conversation-rows/row-format/rows.js';
+import { buildConversationRowActions } from '../../../features/workflow/conversation-rows/row-actions/build.js';
+import { projectRunnerCallEvents } from '../../../engine/calls/event-projection.js';
+import type { RunnerCallEvent, RunnerCallWarningInput } from '../../../engine/calls/types.js';
 import { normalizeRunnerCallWarning } from '../../../engine/calls/warnings.js';
 import { makePlannerText, makePlannerStatus } from '#testing/helpers/events/planner.js';
 import {
@@ -17,6 +29,7 @@ import {
 } from '#testing/helpers/events/runner-call.js';
 import { makeTaskStart, makeValidate, makeRetry } from '#testing/helpers/events/task.js';
 import { makeRunnerActivity } from '#testing/helpers/events/workflow-activity.js';
+import { buildConversationRows } from '#testing/helpers/event-rows.js';
 
 function makeRunnerTextDelta(
   overrides?: Partial<EngineEventOf<'runner_call_text_delta'>>,
@@ -1066,5 +1079,246 @@ describe('eventsStore — append via addEvent', () => {
       expect(events).toHaveLength(1);
       expect((events[0] as { text: string }).text).toBe('ab');
     });
+  });
+});
+
+describe.each(['recorded', 'newly projected'] as const)('%s long tool call', (source) => {
+  it('a long call retains its activity summary beside an earlier request and warning', () => {
+    const request = {
+      type: 'user_message',
+      ts: 1,
+      phase: 'implementing',
+      text: 'Inspect the checkout',
+    } satisfies EngineEvent;
+    const warning = {
+      type: 'warning',
+      ts: 2,
+      phase: 'implementing',
+      message: 'Keep this checkout warning',
+    } satisfies EngineEvent;
+    const callId = `long-tool-${source}`;
+    const early = Array.from({ length: 4 }, (_, index) =>
+      makeRunnerActivity({
+        callId,
+        activityId: `${callId}:tool:early-${index}`,
+        sequence: index,
+        target: `src/early-${index}.ts`,
+        label: `reading src/early-${index}.ts`,
+        kind: 'read',
+      }),
+    );
+    const context = { callId, role: 'implementer', backendKind: 'cli' } as const;
+    const delta = {
+      ...context,
+      type: 'call_tool_use_delta',
+      channel: 'tool',
+      ts: 3,
+      toolUseId: 'long-tool',
+      name: 'Read',
+      inputDelta: '{"file_path":"src/long.ts"}',
+    } satisfies RunnerCallEvent;
+    const opts = { phase: 'implementing', rootDir: '/project' } as const;
+    const project =
+      source === 'newly projected'
+        ? (sequence: number) => projectRunnerCallEvents(delta, { ...opts, sequence })
+        : (sequence: number) => [
+            makeRunnerActivity({
+              ...context,
+              activityId: `${callId}:tool:long-tool`,
+              sequence,
+              stage: 'updated',
+              kind: 'read',
+              target: 'src/long.ts',
+              label: 'reading src/long.ts',
+            }),
+          ];
+    const log = [
+      request,
+      warning,
+      ...early,
+      ...Array.from({ length: MAX_EVENTS + 1 }, (_, index) => project(4 + index)).flat(),
+      ...projectRunnerCallEvents(
+        {
+          ...context,
+          type: 'call_tool_use_done',
+          channel: 'tool',
+          ts: 4,
+          toolUse: { id: 'long-tool', name: 'Read', input: { file_path: 'src/long.ts' } },
+        },
+        { ...opts, sequence: MAX_EVENTS + 5 },
+      ),
+    ];
+    const state = log.reduce<EventsState>(appendTranscriptEvent, {
+      events: [],
+      openCalls: new Map(),
+    });
+    const replay = foldEventLog(log).events;
+    expect(state.events).toEqual(replay);
+    expect(replay).toHaveLength(8);
+    expect(replay.slice(0, 2)).toEqual([request, warning]);
+    const activities = replay.filter((event) => event.type === 'runner_call_activity');
+    const model = buildActivityBatchViewModel({
+      batchKey: 'long',
+      events: activities,
+      expanded: true,
+    });
+    expect(model.headerCount).toBe(5);
+    expect(model.visibleItems.map(({ value }) => value)).toEqual([
+      'src/early-0.ts',
+      'src/early-1.ts',
+      'src/early-2.ts',
+      'src/early-3.ts',
+      'src/long.ts',
+    ]);
+  });
+});
+
+it('keeps a later recorded target without adding another activity row', () => {
+  const first = makeRunnerActivity({
+    callId: 'recorded-parallel',
+    activityId: 'recorded-parallel:tool:read',
+    stage: 'updated',
+    kind: 'read',
+    label: 'reading file',
+    target: undefined,
+    sequence: 1,
+  });
+  const parallel = makeRunnerActivity({
+    callId: 'recorded-parallel',
+    activityId: 'recorded-parallel:tool:write',
+    stage: 'updated',
+    kind: 'write',
+    label: 'editing src/second.ts',
+    target: 'src/second.ts',
+    sequence: 2,
+  });
+  const matched = { ...first, label: 'reading src/first.ts', target: 'src/first.ts', sequence: 3 };
+  const tail = { ...first, sequence: 4 };
+  const log = [first, parallel, matched, tail];
+  const live = log.reduce<EventsState>(appendTranscriptEvent, { events: [], openCalls: new Map() });
+  const replay = foldEventLog(log);
+  expect(live.events).toEqual(replay.events);
+  expect(replay.events).toEqual([
+    { ...first, label: matched.label, target: matched.target },
+    parallel,
+  ]);
+});
+
+it('shows a compacted tool update at its latest position within the same fold', () => {
+  const toolUpdate = (tool: string, sequence: number) =>
+    makeRunnerActivity({
+      ts: 1,
+      sequence,
+      activityId: `call-1:tool:${tool}`,
+      stage: 'updated',
+      kind: 'read',
+      label: `reading ${tool}.ts`,
+      target: `${tool}.ts`,
+    });
+  const read = toolUpdate('read', 0);
+  const warning = makeRunnerActivity({
+    activityId: 'call-1:warning:tool-output',
+    stage: 'warning',
+    kind: 'warning',
+    label: 'Tool reported a warning',
+    diagnosticPartial: 'Tool reported a warning',
+    target: undefined,
+  });
+  const before: EngineEvent[] = [
+    read,
+    toolUpdate('write', 1),
+    warning,
+    toolUpdate('search', 3),
+    toolUpdate('list', 4),
+  ];
+  const latest = {
+    ...read,
+    sequence: 8,
+    target: 'latest-read.ts',
+    label: 'reading latest-read.ts',
+  };
+  const input = (events: EngineEvent[]) => ({
+    sections: groupEventsIntoSections(events),
+    cols: 100,
+    viewportHeight: 30,
+    streaming: { taskId: null, lines: [], active: false },
+    expandedDiffs: new Set<string>(),
+    expandedActivityBatches: new Set<string>(),
+  });
+  const activityKey = (events: EngineEvent[]) =>
+    [...buildConversationRowActions(input(events)).values()].find(
+      (action) => action.type === 'toggle-activity-batch',
+    )?.key;
+  const initial = foldEventLog(before);
+  const key = activityKey(initial.events);
+  if (key === undefined) throw new Error('Expected a fold for the recorded activities');
+
+  for (const { events } of [
+    appendTranscriptEvent(initial, latest),
+    foldEventLog([...before, latest]),
+  ]) {
+    expect(activityKey(events)).toBe(key);
+    const withFold = input(events);
+    const collapsed = buildConversationRows(withFold).rows.map(rowText).join('\n');
+    expect(collapsed).toContain('+2 earlier');
+    expect(collapsed).toMatch(/search\.ts[\s\S]*list\.ts[\s\S]*latest-read\.ts/);
+    expect(collapsed).not.toContain('write.ts');
+
+    withFold.expandedActivityBatches.add(key);
+    const expanded = buildConversationRows(withFold).rows.map(rowText).join('\n');
+    expect(expanded).toMatch(
+      /write\.ts[\s\S]*Tool reported a warning[\s\S]*search\.ts[\s\S]*list\.ts[\s\S]*latest-read\.ts/,
+    );
+  }
+});
+
+describe.each(['live append', 'replay'] as const)('%s across a standalone warning', (mode) => {
+  it.each([false, true])('keeps the later update below the warning (expanded=%s)', (expanded) => {
+    const update = (tool: string, target: string, sequence: number) =>
+      makeRunnerActivity({
+        ts: 1,
+        sequence,
+        activityId: `call-1:tool:${tool}`,
+        stage: 'updated',
+        kind: 'read',
+        label: `reading ${target}`,
+        target,
+      });
+    const log: EngineEvent[] = [
+      update('a', 'old.ts', 1),
+      { type: 'warning', ts: 1, phase: 'implementing', message: 'Watch this checkout' },
+      update('b', 'second.ts', 2),
+      update('c', 'third.ts', 3),
+      update('d', 'fourth.ts', 4),
+      update('a', 'latest.ts', 5),
+    ];
+    const { events } =
+      mode === 'live append'
+        ? log.reduce<EventsState>(appendTranscriptEvent, { events: [], openCalls: new Map() })
+        : foldEventLog(log);
+    const input = {
+      sections: groupEventsIntoSections(events),
+      cols: 100,
+      viewportHeight: 30,
+      streaming: { taskId: null, lines: [], active: false },
+      expandedDiffs: new Set<string>(),
+      expandedActivityBatches: new Set<string>(),
+    };
+    if (expanded) {
+      for (const action of buildConversationRowActions(input).values()) {
+        if (action.type === 'toggle-activity-batch') input.expandedActivityBatches.add(action.key);
+      }
+    }
+    const rows = buildConversationRows(input).rows.map(rowText).join('\n');
+    expect(
+      rows.match(/old\.ts|Watch this checkout|second\.ts|third\.ts|fourth\.ts|latest\.ts/g),
+    ).toEqual([
+      'old.ts',
+      'Watch this checkout',
+      ...(expanded ? ['second.ts'] : []),
+      'third.ts',
+      'fourth.ts',
+      'latest.ts',
+    ]);
   });
 });

@@ -49,6 +49,7 @@ function toolInputKeyFromCompletedTool(toolUse: ToolUseInfo): string {
 
 function completedToolInputKeys(line: ParsedLine): readonly string[] {
   const keys = new Set<string>();
+  if (line.toolInputClosed !== undefined) keys.add(line.toolInputClosed);
   for (const toolUse of line.toolUse ?? []) {
     keys.add(toolInputKeyFromCompletedTool(toolUse));
   }

@@ -1,5 +1,4 @@
 import { SOFT_SEP } from '../../../../core/separators.js';
-import type { EngineEventOf } from '../../../../engine/events/types.js';
 import { sanitizeTerminalDisplayText } from '../../../../utils/display-text/sanitize.js';
 import { truncateTerminalDisplayText } from '../../../../utils/display-text/truncate.js';
 import { countNoun } from '../../../../utils/pluralize.js';
@@ -19,12 +18,6 @@ import type {
 
 const DEFAULT_DIAGNOSTIC_PREVIEW_MAX_CELLS = 80;
 const INTERNAL_RUNNER_INTERRUPTED_PATTERN = /\brunner_interrupted\b/g;
-
-export function isProtocolActivity(
-  input: Pick<EngineEventOf<'runner_call_activity'>, 'kind' | 'label'>,
-): boolean {
-  return input.kind === 'unknown' && /^tool StructuredOutput$/i.test(input.label.trim());
-}
 
 export function runnerActivityLedgerItem(
   input: RunnerActivityDisplayInput,

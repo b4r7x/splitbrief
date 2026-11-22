@@ -29,9 +29,8 @@ interface GroupedCheck {
 /** The tones whose counts lead the header, the most telling first. */
 const TELLING_TONES: readonly ConversationRowTone[] = [stateTone('failed'), stateTone('attention')];
 
-/** The key the fold state of a check group is stored under: the index of its first event. */
-export function checkGroupKey(firstIndex: number): string {
-  return `checks:${firstIndex}`;
+export function checkGroupKey(firstOccurrence: number): string {
+  return `checks:${firstOccurrence}`;
 }
 
 /**

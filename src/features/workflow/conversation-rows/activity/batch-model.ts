@@ -1,12 +1,14 @@
 import { stateTone } from '../../../../core/theme/state-tone.js';
 import type { EngineEventOf } from '../../../../engine/events/types.js';
+import {
+  transcriptOccurrence,
+  transcriptUpdateOrder,
+} from '../../../../stores/workflow/events/occurrence.js';
+import { isProtocolActivity } from '../../../../stores/workflow/events/visibility.js';
 import { countNoun } from '../../../../utils/pluralize.js';
 import type { ActivityDisplayValueFit } from '../../display/activity-text.js';
 import { formatRecordedSeatIdentity } from '../../display/recorded-seat-identity.js';
-import {
-  isProtocolActivity,
-  runnerActivityLedgerItem,
-} from '../../display/runner-activity/ledger-item.js';
+import { runnerActivityLedgerItem } from '../../display/runner-activity/ledger-item.js';
 import {
   runnerActivityModelRole,
   runnerActivityRoleLabel,
@@ -86,10 +88,19 @@ export function buildActivityBatchViewModel(input: {
   modelReport?: RunnerModelReport | undefined;
 }): ActivityBatchViewModel {
   const expanded = input.expanded === true;
-  const events = input.events.filter(
+  let events = input.events.filter(
     (event): event is VisibleRunnerActivityEvent =>
       event.kind !== 'session' && !isProtocolActivity(event),
   );
+  if (events.some((event) => transcriptUpdateOrder(event) !== undefined)) {
+    events = events
+      .map((event, index) => ({
+        event,
+        order: transcriptUpdateOrder(event) ?? transcriptOccurrence(event) ?? index,
+      }))
+      .sort((a, b) => a.order - b.order)
+      .map(({ event }) => event);
+  }
   const projection = expanded
     ? expandedActivityItemsProjection(events)
     : collapsedActivityItemsProjection(events, COLLAPSED_ACTIVITY_BATCH_ITEM_COUNT);

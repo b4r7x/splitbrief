@@ -25,6 +25,7 @@ function streamParsedLine(r: StreamParseResult): ParsedLine {
     ...(r.toolUse !== undefined ? { toolUse: r.toolUse } : {}),
     ...(toolUseStart !== undefined ? { toolUseStart } : {}),
     ...(r.toolUseDelta !== undefined ? { toolUseDelta: r.toolUseDelta } : {}),
+    ...(r.toolInputClosed !== undefined && { toolInputClosed: r.toolInputClosed }),
     ...(r.warning !== undefined ? { warning: r.warning } : {}),
     ...(r.isHeartbeat !== undefined ? { isHeartbeat: r.isHeartbeat } : {}),
   };

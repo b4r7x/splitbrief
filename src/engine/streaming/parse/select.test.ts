@@ -95,7 +95,17 @@ describe('wrapStreamParser field projections', () => {
     ).toEqual(expect.objectContaining({ toolUseStart: [{ id: 't1', name: 'Read', input: {} }] }));
   });
 
-  it('forwards toolUseDelta', () => {
+  it('forwards tool input under the id of its block start', () => {
+    parse(
+      jsonLine({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_start',
+          index: 1,
+          content_block: { type: 'tool_use', id: 't1', name: 'Read', input: {} },
+        },
+      }),
+    );
     expect(
       parse(
         jsonLine({
@@ -108,7 +118,7 @@ describe('wrapStreamParser field projections', () => {
         }),
       ),
     ).toEqual(
-      expect.objectContaining({ toolUseDelta: [{ id: 'content-block-1', inputDelta: '{}' }] }),
+      expect.objectContaining({ toolUseDelta: [{ id: 't1', name: 'Read', inputDelta: '{}' }] }),
     );
   });
 

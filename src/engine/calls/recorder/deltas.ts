@@ -98,19 +98,18 @@ export function recordToolUseDelta(
   state: RunnerCallRecorderState,
   eventOpts: Parameters<RunnerCallRecorder['toolUseDelta']>[0],
 ): void {
+  const active = eventOpts.uncorrelated === true ? null : state.activeToolUse;
   const toolUseId =
-    eventOpts.toolUseId ??
-    (eventOpts.stage === 'started' ||
-    state.activeToolUse === null ||
-    (eventOpts.name !== null &&
-      state.activeToolUse.name !== null &&
-      eventOpts.name !== state.activeToolUse.name)
-      ? randomUUID()
-      : state.activeToolUse.id);
-  state.activeToolUse = {
-    id: toolUseId,
-    name: eventOpts.name ?? state.activeToolUse?.name ?? null,
-  };
+    eventOpts.uncorrelated === true
+      ? null
+      : (eventOpts.toolUseId ??
+        (eventOpts.stage === 'started' ||
+        active === null ||
+        (eventOpts.name !== null && active.name !== null && eventOpts.name !== active.name)
+          ? randomUUID()
+          : active.id));
+  const name = eventOpts.name ?? (toolUseId === active?.id ? active.name : null);
+  if (toolUseId !== null) state.activeToolUse = { id: toolUseId, name };
   const accepted = state.toolDeltaLimiter.accept(state.redactCredential(eventOpts.inputDelta));
   if (accepted.text.length > 0 || accepted.limit === null) {
     emit(state, {
@@ -118,9 +117,10 @@ export function recordToolUseDelta(
       ts: eventOpts.ts ?? Date.now(),
       ...state.context,
       channel: 'tool',
-      toolUseId: state.activeToolUse.id,
-      name: state.activeToolUse.name,
+      toolUseId,
+      name,
       inputDelta: accepted.text,
+      ...(eventOpts.stage !== undefined && { stage: eventOpts.stage }),
     });
   }
   if (accepted.limit !== null) noteLimit(state, accepted.limit);

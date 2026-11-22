@@ -10,7 +10,7 @@ import { showsRunnerCallWarningOnPrimarySurface } from '../warnings.js';
 import {
   releaseCallActivityMemory,
   releaseToolUseActivityMemory,
-  retainToolDeltaTarget,
+  retainToolDeltaActivity,
   type RunnerCallActivityKind,
 } from './memory.js';
 
@@ -64,26 +64,23 @@ export function projectRunnerCallActivity(
     case 'call_tool_use_delta': {
       const name = event.name ?? event.toolUseId ?? 'unknown';
       const toolUseId = event.toolUseId;
+      const blank = event.inputDelta.trim().length === 0;
+      if (event.stage === 'delta' && blank) return null;
+      const stage = event.stage === 'started' || blank ? 'started' : 'updated';
+      const input = parseToolInputDelta(event.inputDelta);
+      const incomplete = event.stage === 'delta' && input === null;
       const activity = toolActivity({
         callId: event.callId,
         sequence,
-        stage: event.inputDelta.trim().length > 0 ? 'updated' : 'started',
+        stage,
         toolUseId,
         name,
-        input: parseToolInputDelta(event.inputDelta),
+        input,
         rootDir,
       });
-      if (activity === null || toolUseId === null) return activity;
-      const retained = retainToolDeltaTarget(event.callId, toolUseId, activity);
-      return {
-        ...activity,
-        kind: retained.kind,
-        label: retained.label,
-        redacted: retained.redacted,
-        ...(retained.target !== undefined && { target: retained.target }),
-        ...(retained.description !== undefined && { description: retained.description }),
-        ...(retained.moreLines !== undefined && { moreLines: retained.moreLines }),
-      };
+      if (activity === null) return null;
+      if (toolUseId === null) return incomplete ? null : activity;
+      return retainToolDeltaActivity(event.callId, toolUseId, { ...activity, stage }, incomplete);
     }
     case 'call_tool_use_done': {
       const activity = toolActivity({

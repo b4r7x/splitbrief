@@ -1,3 +1,4 @@
+import { getLineParser } from '../../streaming/parse/select.js';
 import { describe, expect, it } from 'vitest';
 import { matches } from '../../../utils/error.js';
 import {
@@ -273,4 +274,39 @@ describe('custom runner environment and redaction boundary', () => {
       data: { maxActive: CUSTOM_RUNNER_TOOL_INPUT_MAX_ACTIVE },
     });
   });
+});
+
+it('keeps unindexed fragments together through redaction and releases stopped indexed blocks', () => {
+  const credential = 'fragmented-tool-credential-20dc';
+  const suffix = credential.slice(11);
+  const parse = getLineParser('stream-json');
+  const toolInput = createCustomRunnerToolInputRedactor(createCustomRunnerRedactor([credential]));
+  const stream = (event: Record<string, unknown>) =>
+    toolInput.apply(parse(JSON.stringify({ type: 'stream_event', event })));
+  const delta = (partial_json: string, index?: number) =>
+    stream({
+      type: 'content_block_delta',
+      index,
+      delta: { type: 'input_json_delta', partial_json },
+    });
+  const unindexed = [
+    ...delta(`{"value":"${credential.slice(0, 11)}`),
+    ...delta(`${suffix}"}`),
+    ...toolInput.flush(),
+  ]
+    .flatMap((line) => line.toolUseDelta ?? [])
+    .map(({ inputDelta }) => inputDelta)
+    .join('');
+  expect.soft(unindexed).not.toContain(suffix);
+
+  for (let i = 0; i <= CUSTOM_RUNNER_TOOL_INPUT_MAX_ACTIVE; i += 1) {
+    stream({
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'tool_use', name: 'Read' },
+    });
+    delta('{"path":"src/example.ts"}', 0);
+    stream({ type: 'content_block_stop', index: 0 });
+  }
+  expect(toolInput.hasExceededCapacity()).toBe(false);
 });

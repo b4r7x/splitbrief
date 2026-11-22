@@ -64,6 +64,8 @@ export function recordCliProtocolEvent(
         toolUseId: event.id,
         name: event.name,
         inputDelta: event.inputDelta,
+        stage: 'delta',
+        ...(event.id === null && { uncorrelated: true }),
       });
       return;
     case 'tool-use':

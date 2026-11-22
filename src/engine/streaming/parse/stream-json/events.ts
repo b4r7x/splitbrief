@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRecord } from '../../../../utils/type-guards.js';
 import { firstString } from '../fields.js';
-import type { StreamParseResult } from './result.js';
+import type { StreamToolBlocks, StreamParseResult } from './result.js';
 
 export const TextBlock = z.object({ type: z.literal('text'), text: z.string() });
 export const ToolUseBlock = z.object({
@@ -60,11 +60,17 @@ export const ApiRetryEvent = z.object({
   error: z.string(),
 });
 
-export function parseStreamEvent(event: Record<string, unknown>): StreamParseResult | null {
+export function parseStreamEvent(
+  event: Record<string, unknown>,
+  blocks?: StreamToolBlocks,
+  agent = '',
+): StreamParseResult | null {
   if (event.type !== 'stream_event' || !isRecord(event.event)) return null;
   const streamEvent = event.event;
   const sessionId = firstString(event.session_id, streamEvent.session_id);
   const streamType = firstString(streamEvent.type);
+  const index = typeof streamEvent.index === 'number' ? streamEvent.index : undefined;
+  const active = blocks?.byAgent.get(agent);
 
   if (streamType === 'content_block_delta' && isRecord(streamEvent.delta)) {
     const delta = streamEvent.delta;
@@ -80,12 +86,27 @@ export function parseStreamEvent(event: Record<string, unknown>): StreamParseRes
     }
     if (delta.type === 'input_json_delta') {
       const inputDelta = typeof delta.partial_json === 'string' ? delta.partial_json : '';
-      const index = streamEvent.index;
+      const tool = index === undefined ? undefined : active?.get(index);
+      const id =
+        tool?.id ??
+        (index === undefined
+          ? undefined
+          : blocks === undefined
+            ? `content-block-${index}`
+            : `anonymous-stream-tool-${blocks.nextAnonymousId++}`);
+      const name =
+        tool?.name ?? (blocks !== undefined && index !== undefined ? 'tool_use' : undefined);
+      if (blocks !== undefined && id !== undefined && index !== undefined && tool === undefined) {
+        const pending = { id, name: 'tool_use', input: {} };
+        if (active === undefined) blocks.byAgent.set(agent, new Map([[index, pending]]));
+        else active.set(index, pending);
+      }
       return {
         sessionId,
         toolUseDelta: [
           {
-            ...(typeof index === 'number' ? { id: `content-block-${index}` } : {}),
+            ...(id !== undefined && { id }),
+            ...(name !== undefined && { name }),
             inputDelta,
           },
         ],
@@ -97,21 +118,34 @@ export function parseStreamEvent(event: Record<string, unknown>): StreamParseRes
     const block = streamEvent.content_block;
     if (block.type === 'tool_use') {
       const name = firstString(block.name) ?? 'tool_use';
-      const id = firstString(block.id);
-      return {
-        sessionId,
-        toolUseStart: [
-          {
-            ...(id !== undefined && { id }),
-            name,
-            input: isRecord(block.input) ? block.input : {},
-          },
-        ],
+      const id =
+        firstString(block.id) ??
+        (blocks !== undefined && index !== undefined
+          ? `anonymous-stream-tool-${blocks.nextAnonymousId++}`
+          : undefined);
+      const tool = {
+        ...(id !== undefined && { id }),
+        name,
+        input: isRecord(block.input) ? block.input : {},
       };
+      if (blocks !== undefined && index !== undefined) {
+        if (active === undefined) blocks.byAgent.set(agent, new Map([[index, tool]]));
+        else active.set(index, tool);
+      }
+      return { sessionId, toolUseStart: [tool] };
     }
   }
 
-  if (streamType === 'message_start') return { sessionId, isMessageStart: true };
+  if (streamType === 'content_block_stop' && index !== undefined) {
+    const id = active?.get(index)?.id;
+    active?.delete(index);
+    if (active?.size === 0) blocks?.byAgent.delete(agent);
+    return { sessionId, ...(id !== undefined && { toolInputClosed: id }) };
+  }
+  if (streamType === 'message_stop' || streamType === 'message_start') {
+    blocks?.byAgent.delete(agent);
+    if (streamType === 'message_start') return { sessionId, isMessageStart: true };
+  }
 
   if (streamType === 'message_delta') {
     const stopReason = isRecord(streamEvent.delta)

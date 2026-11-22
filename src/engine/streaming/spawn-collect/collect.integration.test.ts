@@ -421,6 +421,7 @@ describe('spawnAndCollect', () => {
         type: 'stream_event',
         event: {
           type: 'content_block_start',
+          index: 1,
           content_block: { type: 'tool_use', id: 'tool-real', name: 'Write', input: {} },
         },
       },
@@ -433,6 +434,14 @@ describe('spawnAndCollect', () => {
             type: 'input_json_delta',
             partial_json: `{"value":"${canary.slice(0, splitAt)}`,
           },
+        },
+      },
+      {
+        type: 'stream_event',
+        event: {
+          type: 'content_block_start',
+          index: 2,
+          content_block: { type: 'tool_use', id: 'tool-parallel', name: 'Read', input: {} },
         },
       },
       {
@@ -500,7 +509,8 @@ describe('spawnAndCollect', () => {
     ).toEqual([
       { toolUseId: 'tool-real', name: 'Write', inputDelta: '{}' },
       { toolUseId: 'tool-real', name: 'Write', inputDelta: '{"value":"' },
-      { toolUseId: 'tool-real', name: 'Write', inputDelta: '{"path":"src/app.ts"}' },
+      { toolUseId: 'tool-parallel', name: 'Read', inputDelta: '{}' },
+      { toolUseId: 'tool-parallel', name: 'Read', inputDelta: '{"path":"src/app.ts"}' },
       { toolUseId: 'tool-real', name: 'Write', inputDelta: '***REDACTED***"}' },
     ]);
     expect(observed).not.toContain(canary);
@@ -519,6 +529,7 @@ describe('spawnAndCollect', () => {
         type: 'stream_event',
         event: {
           type: 'content_block_start',
+          index: 1,
           content_block: { type: 'tool_use', id: 'tool-real', name: 'Write', input: {} },
         },
       },

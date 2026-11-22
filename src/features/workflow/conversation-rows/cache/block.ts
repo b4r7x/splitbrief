@@ -15,7 +15,7 @@ interface ActivityBatchCacheKey {
   modelReport?: RunnerModelReport | undefined;
   switched?: string | undefined;
   batchKey: string;
-  count: number;
+  events: readonly EngineEvent[];
   width: number;
   expanded: boolean;
   settled: boolean;
@@ -30,7 +30,7 @@ interface CacheEntry<Key> {
 // every changed event and the events array, so a changed event misses here by identity and an
 // evicted event's entry is GC'd with it.
 let eventBlocks = new WeakMap<EngineEvent, CacheEntry<EventBlockCacheKey>>();
-let activityBatchBlocks = new WeakMap<EngineEvent, CacheEntry<ActivityBatchCacheKey>>();
+const activityBatchBlocks = new Map<string, CacheEntry<ActivityBatchCacheKey>>();
 
 export function getCachedEventRowBlock(
   event: EngineEvent,
@@ -55,25 +55,29 @@ export function rememberEventRowBlock(
 }
 
 export function getCachedActivityBatchBlock(
-  lastEvent: EngineEvent,
   key: ActivityBatchCacheKey,
 ): ConversationRowBlock | null | undefined {
-  const entry = activityBatchBlocks.get(lastEvent);
+  const entry = activityBatchBlocks.get(key.batchKey);
   if (entry === undefined || !sameBatchKey(entry.key, key)) return undefined;
   return entry.block;
 }
 
 export function rememberActivityBatchBlock(
-  lastEvent: EngineEvent,
   key: ActivityBatchCacheKey,
   block: ConversationRowBlock | null,
 ): void {
-  activityBatchBlocks.set(lastEvent, { key, block });
+  activityBatchBlocks.set(key.batchKey, { key, block });
+}
+
+export function pruneActivityBatchBlocks(liveBatches: ReadonlySet<string>): void {
+  for (const batchKey of activityBatchBlocks.keys()) {
+    if (!liveBatches.has(batchKey)) activityBatchBlocks.delete(batchKey);
+  }
 }
 
 export function resetEventBlockCache(): void {
   eventBlocks = new WeakMap();
-  activityBatchBlocks = new WeakMap();
+  activityBatchBlocks.clear();
 }
 
 function sameEventKey(a: EventBlockCacheKey, b: EventBlockCacheKey): boolean {
@@ -91,8 +95,8 @@ function sameBatchKey(a: ActivityBatchCacheKey, b: ActivityBatchCacheKey): boole
   return (
     a.switched === b.switched &&
     a.modelReport === b.modelReport &&
-    a.batchKey === b.batchKey &&
-    a.count === b.count &&
+    a.events.length === b.events.length &&
+    a.events.every((event, index) => event === b.events[index]) &&
     a.width === b.width &&
     a.expanded === b.expanded &&
     a.settled === b.settled

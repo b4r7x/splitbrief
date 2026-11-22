@@ -158,6 +158,7 @@ describe('runner call records', () => {
           toolUseId: 'tool-1',
           name: 'Read',
           inputDelta: '{"path":',
+          stage: 'started',
         }),
         record('call_tool_use_delta', 18, {
           channel: 'tool',
@@ -180,6 +181,7 @@ describe('runner call records', () => {
           toolUseId: '<id-2>',
           name: 'Write',
           inputDelta: '{}',
+          stage: 'started',
         }),
         record('call_tool_use_delta', 21, {
           channel: 'tool',

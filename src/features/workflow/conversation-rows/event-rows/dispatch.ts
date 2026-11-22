@@ -41,7 +41,7 @@ import {
   validateRowBlock,
 } from './execution.js';
 import { plannerTextRowBlock } from './planner-text.js';
-import { isTranscriptRowlessEvent } from './visibility.js';
+import { isTranscriptRowlessEvent } from '../../../../stores/workflow/events/visibility.js';
 import { WORKFLOW_CANCEL_REASON_USER } from '../../../../engine/events/workflow-cancel.js';
 import { formatResetAt } from '../../../../core/recovery/reset-clock.js';
 import { stopPoint } from '../../display/step-words.js';

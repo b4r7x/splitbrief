@@ -1,4 +1,9 @@
+import { createClaudeParser } from '../../runners/cli-tools/claude-code/protocol.js';
+import { recordCliProtocolEvent } from '../../runners/cli-tools/process-invoke/protocol-event.js';
 import { describe, expect, it } from 'vitest';
+import { createParsedLineRecorder } from '../../streaming/parsed-line-recorder.js';
+import { getLineParser } from '../../streaming/parse/select.js';
+import { projectRunnerCallEvents } from '../event-projection.js';
 import { EngineEventSchema } from '../../events/schema.js';
 import { createRunnerAttemptCallbackBuffer } from '../callback-buffer.js';
 import { collectRunnerCallResult } from '../collector/collect.js';
@@ -911,13 +916,7 @@ describe('projectRunnerCallActivity', () => {
       target: 'src/app.ts',
       redacted: false,
     });
-    expect(project('{"file_path":', 2)).toMatchObject({
-      activityId: 'retain-call:tool:tool-read',
-      stage: 'updated',
-      kind: 'read',
-      label: 'reading src/app.ts',
-      target: 'src/app.ts',
-    });
+    expect(project('{"file_path":', 2)).toBeNull();
     expect(project('', 3)).toMatchObject({
       activityId: 'retain-call:tool:tool-read',
       stage: 'started',
@@ -925,13 +924,7 @@ describe('projectRunnerCallActivity', () => {
       label: 'reading src/app.ts',
       target: 'src/app.ts',
     });
-    expect(project('{"description":"later"}', 4)).toMatchObject({
-      activityId: 'retain-call:tool:tool-read',
-      stage: 'updated',
-      kind: 'read',
-      label: 'reading src/app.ts',
-      target: 'src/app.ts',
-    });
+    expect(project('{"description":"later"}', 4)).toBeNull();
     expect(project('', 5, null)).toMatchObject({
       activityId: 'retain-call:tool:tool-read',
       stage: 'started',
@@ -939,14 +932,8 @@ describe('projectRunnerCallActivity', () => {
       label: 'reading src/app.ts',
       target: 'src/app.ts',
     });
-    expect(project('{"file_path":"src/next.ts"}', 6)).toMatchObject({
-      activityId: 'retain-call:tool:tool-read',
-      stage: 'updated',
-      kind: 'read',
-      label: 'reading src/next.ts',
-      target: 'src/next.ts',
-    });
-    expect(project('{"file_path":', 7)).toMatchObject({
+    expect(project('{"file_path":"src/next.ts"}', 6)).toBeNull();
+    expect(project('', 7)).toMatchObject({
       label: 'reading src/next.ts',
       target: 'src/next.ts',
     });
@@ -970,11 +957,7 @@ describe('projectRunnerCallActivity', () => {
         label: 'task Explore',
         target: 'Explore',
       });
-      expect(project('{"prompt":')).toMatchObject({
-        kind: 'task',
-        label: 'task Explore',
-        target: 'Explore',
-      });
+      expect(project('{"prompt":')).toBeNull();
       expect(project('')).toMatchObject({
         kind: 'task',
         label: 'task Explore',
@@ -1067,7 +1050,8 @@ describe('projectRunnerCallActivity', () => {
       target: redacted,
       redacted: true,
     });
-    const fragment = command(`{"command":"echo ${secret}`);
+    expect(command(`{"command":"echo ${secret}`)).toBeNull();
+    const fragment = command('');
     expect(fragment).toMatchObject({
       kind: 'command',
       label: `running ${redacted}`,
@@ -1077,13 +1061,8 @@ describe('projectRunnerCallActivity', () => {
     expect(fragment?.label).not.toContain(secret);
     expect(fragment?.target).not.toContain('abcdefghijklmnopqrst');
 
-    expect(command(JSON.stringify({ command: 'npm test' }))).toMatchObject({
-      kind: 'command',
-      label: 'running npm test',
-      target: 'npm test',
-      redacted: false,
-    });
-    expect(command('{"command":')).toMatchObject({
+    expect(command(JSON.stringify({ command: 'npm test' }))).toBeNull();
+    expect(command('')).toMatchObject({
       kind: 'command',
       label: 'running npm test',
       target: 'npm test',
@@ -1125,14 +1104,7 @@ describe('projectRunnerCallActivity', () => {
     });
     expect(fragment?.description).not.toContain('abcdefghijklmnopqrst');
     expect(fragment?.label).not.toContain('abcdefghijklmnopqrst');
-    expect(project('{"command":')).toMatchObject({
-      kind: 'command',
-      label: 'running cat a.ts sed b.ts cat c.ts',
-      target: 'cat a.ts',
-      moreLines: 2,
-      description: sanitized,
-      redacted: true,
-    });
+    expect(project('{"command":')).toBeNull();
   });
 
   it('keeps activity targets isolated by call and by tool use', () => {
@@ -1154,7 +1126,8 @@ describe('projectRunnerCallActivity', () => {
       target: 'src/b.ts',
     });
 
-    expect(call('call-a', 'tool-1', 'Read', '{"file_path":')).toMatchObject({
+    expect(call('call-a', 'tool-1', 'Read', '{"file_path":')).toBeNull();
+    expect(call('call-a', 'tool-1', 'Read', '')).toMatchObject({
       activityId: 'call-a:tool:tool-1',
       kind: 'read',
       label: 'reading src/a.ts',
@@ -1167,7 +1140,8 @@ describe('projectRunnerCallActivity', () => {
       label: 'running npm test',
       target: 'npm test',
     });
-    expect(call('call-b', 'tool-1', 'Read', '{"description":"no path"}')).toMatchObject({
+    expect(call('call-b', 'tool-1', 'Read', '{"description":"no path"}')).toBeNull();
+    expect(call('call-b', 'tool-1', 'Read', '')).toMatchObject({
       activityId: 'call-b:tool:tool-1',
       kind: 'read',
       label: 'reading src/b.ts',
@@ -1245,7 +1219,8 @@ describe('projectRunnerCallActivity', () => {
     const forgotten = delta('tool-done', '{"file_path":');
     expect(forgotten).toMatchObject({ kind: 'read', label: 'reading file' });
     expect(forgotten?.target).toBeUndefined();
-    expect(delta('tool-keep', '{"command":', 'Bash')).toMatchObject({
+    expect(delta('tool-keep', '{"command":', 'Bash')).toBeNull();
+    expect(delta('tool-keep', '', 'Bash')).toMatchObject({
       kind: 'command',
       label: 'running npm test',
       target: 'npm test',
@@ -1276,11 +1251,8 @@ describe('projectRunnerCallActivity', () => {
       ).toBe(file);
     };
     const rememberedTarget = (callId: string, toolUseId: string) =>
-      projectRunnerCallActivity(
-        runnerToolUse({ callId, toolUseId, inputDelta: '{"file_path":' }),
-        2,
-        rootDir,
-      )?.target;
+      projectRunnerCallActivity(runnerToolUse({ callId, toolUseId, inputDelta: '' }), 2, rootDir)
+        ?.target;
 
     remember('completed-call', 'tool-1', 'src/one.ts');
     remember('completed-call', 'tool-2', 'src/two.ts');
@@ -1348,7 +1320,7 @@ describe('projectRunnerCallActivity', () => {
     remember('tool-2', 'src/two.ts');
     const rememberedTarget = (toolUseId: string) =>
       projectRunnerCallActivity(
-        runnerToolUse({ callId: 'started-call', toolUseId, inputDelta: '{"file_path":' }),
+        runnerToolUse({ callId: 'started-call', toolUseId, inputDelta: '' }),
         3,
         rootDir,
       )?.target;
@@ -1363,4 +1335,285 @@ describe('projectRunnerCallActivity', () => {
     expect(rememberedTarget('tool-1')).toBe('src/one.ts');
     expect(rememberedTarget('tool-2')).toBe('src/two.ts');
   });
+});
+
+it('one tool invocation with many partial inputs produces one updated activity', () => {
+  const events: RunnerCallEvent[] = [];
+  const recorder = createRunnerCallRecorder({
+    context: { ...runnerCallBase, callId: 'parallel-stream-tools', runnerName: 'claude-code' },
+    onEvent: (event) => events.push(event),
+  });
+  const apply = createParsedLineRecorder({ recorder });
+  const parse = getLineParser('stream-json');
+  const stream = (event: Record<string, unknown>) =>
+    apply.apply(parse(JSON.stringify({ type: 'stream_event', event })), {});
+  const user = (content: unknown[]) =>
+    apply.apply(parse(JSON.stringify({ type: 'user', message: { content } })), {});
+
+  const ids = ['toolu_read', 'toolu_write'];
+  for (const [index, id] of ids.entries()) {
+    stream({
+      type: 'content_block_start',
+      index,
+      content_block: { type: 'tool_use', id, name: index === 0 ? 'Read' : 'Write', input: {} },
+    });
+  }
+
+  const files = ['src/first.ts', 'src/second.ts'];
+  const inputs = files.map((file_path) => ({ file_path }));
+  for (const [index, input] of inputs.entries()) {
+    stream({
+      type: 'content_block_delta',
+      index,
+      delta: {
+        type: 'input_json_delta',
+        partial_json: JSON.stringify(input),
+      },
+    });
+  }
+  for (let i = 0; i < 30; i += 1) {
+    for (const index of [0, 1]) {
+      stream({
+        type: 'content_block_delta',
+        index,
+        delta: { type: 'input_json_delta', partial_json: i % 2 === 0 ? '{"unused":' : ' ' },
+      });
+    }
+  }
+  apply.apply(
+    parse(
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: ids.map((id, index) => ({
+            type: 'tool_use',
+            id,
+            name: index === 0 ? 'Read' : 'Write',
+            input: inputs[index],
+          })),
+        },
+      }),
+    ),
+    {},
+  );
+  user(ids.map((tool_use_id) => ({ type: 'tool_result', tool_use_id })));
+
+  const projected = events.flatMap((event, sequence) =>
+    projectRunnerCallEvents(event, { sequence, phase: 'implementing', rootDir: '/project' }),
+  );
+  const activities = projected.filter((event) => event.type === 'runner_call_activity');
+  expect(
+    activities
+      .filter(({ stage }) => stage === 'updated')
+      .map(({ activityId, target }) => ({
+        activityId,
+        target,
+      })),
+  ).toEqual(
+    ids.map((id, index) => ({
+      activityId: `parallel-stream-tools:tool:${id}`,
+      target: files[index],
+    })),
+  );
+  expect(
+    activities.filter(({ stage }) => stage === 'completed').map(({ target }) => target),
+  ).toEqual(files);
+  expect(activities.filter(({ stage }) => stage === 'started')).toHaveLength(4);
+  expect(events.filter(({ type }) => type === 'call_tool_use_delta')).toHaveLength(66);
+});
+
+it('releases the update limit when a call is cancelled without a tool result', () => {
+  const callId = 'cancelled-tool';
+  const first = runnerToolUse({ callId, toolUseId: 'tool-reused' });
+  expect(projectRunnerCallActivity(first, 1, '/project')?.stage).toBe('updated');
+  expect(projectRunnerCallActivity(first, 2, '/project')).toBeNull();
+  expect(
+    projectRunnerCallActivity(
+      {
+        ...runnerCallBase,
+        callId,
+        type: 'call_error',
+        status: 'aborted',
+        error: { code: 'cancelled', message: 'Cancelled' },
+        startedAt: 1_000,
+        endedAt: 2_000,
+        durationMs: 1_000,
+        partial: true,
+        nativeSessionId: null,
+      },
+      3,
+      '/project',
+    )?.stage,
+  ).toBe('aborted');
+  const next = runnerToolUse({
+    callId,
+    toolUseId: 'tool-reused',
+    inputDelta: '{"file_path":"src/new.ts"}',
+  });
+  expect(projectRunnerCallActivity(next, 1, '/project')?.target).toBe('src/new.ts');
+});
+
+it('keeps an open tool correlated when another tool reports its whole input', () => {
+  const callId = 'interleaved-assistant-input';
+  const events: RunnerCallEvent[] = [];
+  const recorder = createRunnerCallRecorder({
+    context: { ...runnerCallBase, callId, runnerName: 'claude-code' },
+    onEvent: (event) => events.push(event),
+  });
+  const parse = createClaudeParser();
+  const record = (event: Record<string, unknown>) => {
+    for (const signal of parse(JSON.stringify(event))) recordCliProtocolEvent(recorder, signal);
+  };
+  const stream = (event: Record<string, unknown>) => record({ type: 'stream_event', event });
+  const assistant = (tool: { id: string; name: string; input: Record<string, string> }) =>
+    record({ type: 'assistant', message: { content: [{ type: 'tool_use', ...tool }] } });
+  const read = { id: 'toolu_read', name: 'Read', input: { file_path: 'src/config.ts' } };
+  const bash = {
+    id: 'toolu_bash',
+    name: 'Bash',
+    input: { command: 'echo sk-abcdefghijklmnopqrst' },
+  };
+  for (const [index, tool] of [read, bash].entries()) {
+    stream({
+      type: 'content_block_start',
+      index,
+      content_block: { type: 'tool_use', id: tool.id, name: tool.name, input: {} },
+    });
+  }
+  const delta = (partial_json: string) =>
+    stream({
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'input_json_delta', partial_json },
+    });
+  delta('{"command":"echo ');
+  assistant(read);
+  delta('sk-abcdefghijklmnopqrst"}');
+  stream({ type: 'content_block_stop', index: 1 });
+
+  const activity = (records: RunnerCallEvent[]) =>
+    records
+      .flatMap((event, sequence) =>
+        projectRunnerCallEvents(event, { sequence, phase: 'implementing', rootDir: '/project' }),
+      )
+      .filter((event) => event.type === 'runner_call_activity');
+  const bashActivity = {
+    activityId: `${callId}:tool:${bash.id}`,
+    target: 'echo sk-***REDACTED***',
+  };
+  expect(events.filter((event) => event.type === 'call_tool_use_delta').at(-1)).toMatchObject({
+    toolUseId: bash.id,
+  });
+  expect(activity(events).filter(({ stage }) => stage === 'updated')).toContainEqual(
+    expect.objectContaining({ ...bashActivity, redacted: true }),
+  );
+
+  const beforeResult = events.length;
+  assistant(bash);
+  record({
+    type: 'user',
+    message: {
+      content: [read, bash].map(({ id }) => ({ type: 'tool_result', tool_use_id: id })),
+    },
+  });
+  expect(activity(events.slice(beforeResult)).filter(({ stage }) => stage === 'completed')).toEqual(
+    [
+      expect.objectContaining({
+        activityId: `${callId}:tool:${read.id}`,
+        target: read.input.file_path,
+      }),
+      expect.objectContaining(bashActivity),
+    ],
+  );
+});
+
+it('does not combine anonymous stream blocks when their indexes are reused', () => {
+  const parse = getLineParser('stream-json');
+  const events: RunnerCallEvent[] = [];
+  const recorder = createRunnerCallRecorder({
+    context: { ...runnerCallBase, callId: 'anonymous-stream-tools' },
+    onEvent: (event) => events.push(event),
+  });
+  const apply = createParsedLineRecorder({ recorder });
+  const stream = (event: Record<string, unknown>) =>
+    apply.apply(parse(JSON.stringify({ type: 'stream_event', event })));
+  const paths = [
+    ['src/a.ts', 'src/b.ts'],
+    ['src/c.ts', 'src/d.ts'],
+  ];
+  for (const message of paths) {
+    stream({ type: 'message_start' });
+    for (const index of message.keys()) {
+      stream({
+        type: 'content_block_start',
+        index,
+        content_block: { type: 'tool_use', name: 'Read' },
+      });
+    }
+    for (const [index, path] of message.entries()) {
+      stream({
+        type: 'content_block_delta',
+        index,
+        delta: { type: 'input_json_delta', partial_json: JSON.stringify({ path }) },
+      });
+      stream({ type: 'content_block_stop', index });
+    }
+  }
+  const activities = events
+    .flatMap((event, sequence) =>
+      projectRunnerCallEvents(event, { sequence, phase: 'implementing', rootDir: '/project' }),
+    )
+    .filter((event) => event.type === 'runner_call_activity')
+    .filter((event) => event.stage === 'updated');
+
+  const startedIds = events.flatMap((event) =>
+    event.type === 'call_tool_use_delta' && event.inputDelta === '{}'
+      ? [`anonymous-stream-tools:tool:${event.toolUseId}`]
+      : [],
+  );
+  expect(
+    activities
+      .filter(({ target }) => target !== undefined)
+      .map(({ activityId, target }) => ({
+        activityId,
+        target,
+      })),
+  ).toEqual(paths.flat().map((target, index) => ({ activityId: startedIds[index], target })));
+  expect(new Set(startedIds).size).toBe(4);
+});
+
+it('shows the settled target of fragmented input before a tool is cancelled', () => {
+  const events: RunnerCallEvent[] = [];
+  const context = { ...runnerCallBase, callId: 'cancel-after-input', runnerName: 'claude-code' };
+  const recorder = createRunnerCallRecorder({ context, onEvent: (event) => events.push(event) });
+  const parse = createClaudeParser();
+  const stream = (event: Record<string, unknown>) => {
+    for (const signal of parse(JSON.stringify({ type: 'stream_event', event }))) {
+      recordCliProtocolEvent(recorder, signal);
+    }
+  };
+  stream({
+    type: 'content_block_start',
+    index: 0,
+    content_block: { type: 'tool_use', id: 'toolu_bash', name: 'Bash', input: {} },
+  });
+  for (const partial_json of ['{"com', 'mand":"npm', ' test"}']) {
+    stream({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'input_json_delta', partial_json },
+    });
+  }
+  stream({ type: 'content_block_stop', index: 0 });
+  recorder.finishFailed({ status: 'aborted', error: { code: 'cancelled', message: 'Cancelled' } });
+
+  const activities = events
+    .flatMap((event, sequence) =>
+      projectRunnerCallEvents(event, { sequence, phase: 'implementing', rootDir: '/project' }),
+    )
+    .filter((event) => event.type === 'runner_call_activity');
+  expect(activities.filter(({ stage }) => stage === 'updated').map(({ target }) => target)).toEqual(
+    ['npm test'],
+  );
+  expect(activities.at(-1)).toMatchObject({ stage: 'aborted', kind: 'error' });
 });

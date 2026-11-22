@@ -24,6 +24,7 @@ export interface StreamParseResult {
   toolUseInput?: ToolUseInfo[] | undefined;
   toolUseStart?: ToolUseInfo[] | undefined;
   toolUseDelta?: ToolUseDeltaInfo[] | undefined;
+  toolInputClosed?: string | undefined;
   warning?: ParsedWarningInfo[] | undefined;
   /** A string `parent_tool_use_id`: the subagent id of the record, not the main loop. */
   subagentId?: string | undefined;
@@ -41,3 +42,8 @@ export const EMPTY_RESULT: StreamParseResult = Object.freeze({});
 
 /** The open tools by `tool_use_id`, so a `tool_result` closes a tool with its name and input. */
 export type OpenTools = Map<string, ToolUseInfo>;
+
+export interface StreamToolBlocks {
+  readonly byAgent: Map<string, Map<number, ToolUseInfo>>;
+  nextAnonymousId: number;
+}

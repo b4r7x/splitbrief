@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { taskId } from '../../../../core/schemas/task.js';
 import type { EngineEvent, EngineEventOf } from '../../../../engine/events/types.js';
-import { isTranscriptRowlessEvent } from './visibility.js';
+import { isTranscriptRowlessEvent } from '../../../../stores/workflow/events/visibility.js';
 
 describe('isTranscriptRowlessEvent', () => {
   it.each(['build', undefined] as const)('hides a steerable call with seat %s', (seat) => {

@@ -169,6 +169,7 @@ export const RunnerCallEventSchema = z.discriminatedUnion('type', [
     toolUseId: boundedId.nullable(),
     name: boundedName.nullable(),
     inputDelta: z.string(),
+    stage: z.enum(['started', 'delta']).optional(),
   }),
   callEvent('call_tool_use_done', {
     channel: z.literal('tool'),

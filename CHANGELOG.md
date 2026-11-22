@@ -26,6 +26,9 @@
 - The BUILD byline clears the elapsed time between briefs and starts a new timer for the next brief. Planner consults show their own elapsed time.
 - The fallback picker keeps the check mark on the saved choice while you browse another tool's models.
 - Unchanged workflow hooks keep their existing approval.
+- Open transcript folds stay open when earlier rows leave the log. Streamed input shows at most one activity update per tool use.
+- Parallel Claude Code tools keep their own targets. Older runs show the latest tool details among the newest activity rows. Long activity batches use less memory.
+- Tool updates stay in the order they arrived when a warning splits the activity into groups.
 - Retrying BUILD after signing in keeps the files BUILD wrote before it stopped.
 - Claude Code seat pickers show the account models from `CLAUDE_CONFIG_DIR` when it is set.
 - On Home, `/resume` opens Sessions so you can choose a run. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.

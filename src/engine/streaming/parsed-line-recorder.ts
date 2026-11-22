@@ -18,7 +18,6 @@ export function createParsedLineRecorder(opts: {
   onText?: ((text: string, marks?: TextChunkMarks) => void) | undefined;
 }): ParsedLineRecorder {
   let sessionId: string | null = null;
-  let activeToolUse: { id: string | null; name: string } | null = null;
   /**
    * Bounds only what streams live. The recorder receives every byte, cuts the
    * call's text past its own budget, and reports the cut only when the text the
@@ -101,7 +100,6 @@ export function createParsedLineRecorder(opts: {
 
       if (parsed.toolUseStart) {
         for (const toolUse of parsed.toolUseStart) {
-          activeToolUse = { id: toolUse.id ?? null, name: toolUse.name };
           opts.recorder.toolUseDelta({
             toolUseId: toolUse.id ?? null,
             name: toolUse.name,
@@ -113,21 +111,12 @@ export function createParsedLineRecorder(opts: {
 
       if (parsed.toolUseDelta) {
         for (const toolUse of parsed.toolUseDelta) {
-          const usesSyntheticId = toolUse.id?.startsWith('content-block-') === true;
-          const toolUseId =
-            usesSyntheticId && activeToolUse
-              ? activeToolUse.id
-              : (toolUse.id ?? activeToolUse?.id ?? null);
-          const name =
-            toolUse.name ??
-            (usesSyntheticId || toolUse.id === activeToolUse?.id
-              ? activeToolUse?.name
-              : undefined) ??
-            null;
           opts.recorder.toolUseDelta({
-            toolUseId,
-            name,
+            toolUseId: toolUse.id ?? null,
+            name: toolUse.name ?? null,
             inputDelta: toolUse.inputDelta,
+            stage: 'delta',
+            ...(toolUse.id === undefined && { uncorrelated: true }),
           });
         }
       }

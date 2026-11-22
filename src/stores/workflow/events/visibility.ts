@@ -1,5 +1,4 @@
-import type { EngineEvent } from '../../../../engine/events/types.js';
-import { isProtocolActivity } from '../../display/runner-activity/ledger-item.js';
+import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
 
 const TRANSCRIPT_ROWLESS_EVENT_TYPES = [
   'workflow_started',
@@ -79,6 +78,12 @@ type TranscriptRowlessEvent =
   | (Extract<EngineEvent, { type: 'workflow_complete' }> & { review?: 'passed' | 'failed' });
 
 const transcriptRowlessEventTypes: ReadonlySet<string> = new Set(TRANSCRIPT_ROWLESS_EVENT_TYPES);
+
+export function isProtocolActivity(
+  event: Pick<EngineEventOf<'runner_call_activity'>, 'kind' | 'label'>,
+): boolean {
+  return event.kind === 'unknown' && /^tool StructuredOutput$/i.test(event.label.trim());
+}
 
 export function isTranscriptRowlessEvent(event: EngineEvent): event is TranscriptRowlessEvent {
   return (

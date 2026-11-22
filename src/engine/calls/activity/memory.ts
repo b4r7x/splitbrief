@@ -6,15 +6,6 @@ export type RunnerCallActivityKind = Exclude<
   'session'
 >;
 
-interface RememberedActivityDetails {
-  kind: RunnerCallActivityKind;
-  label: string;
-  target: string;
-  redacted: boolean;
-  description?: string | undefined;
-  moreLines?: number | undefined;
-}
-
 interface ActivityTargetDetails {
   kind: RunnerCallActivityKind;
   label: string;
@@ -24,40 +15,51 @@ interface ActivityTargetDetails {
   moreLines?: number | undefined;
 }
 
-const memoryByCall = new Map<string, Map<string, RememberedActivityDetails>>();
+interface ToolActivityMemory {
+  details: ActivityTargetDetails;
+  updated: boolean;
+}
 
-export function retainToolDeltaTarget(
+const memoryByCall = new Map<string, Map<string, ToolActivityMemory>>();
+
+export function retainToolDeltaActivity<T extends ActivityTargetDetails>(
   callId: string,
   toolUseId: string,
-  activity: ActivityTargetDetails,
-): ActivityTargetDetails {
-  if (activity.target !== undefined) {
-    let tools = memoryByCall.get(callId);
-    if (tools === undefined) {
-      tools = new Map<string, RememberedActivityDetails>();
-      memoryByCall.set(callId, tools);
-    }
-    tools.set(toolUseId, {
-      kind: activity.kind,
-      label: activity.label,
-      target: activity.target,
-      redacted: activity.redacted,
-      ...(activity.description !== undefined && { description: activity.description }),
-      ...(activity.moreLines !== undefined && { moreLines: activity.moreLines }),
-    });
-    return activity;
+  activity: T & { stage: 'started' | 'updated' },
+  incomplete: boolean,
+): (T & { stage: 'started' | 'updated' }) | null {
+  let tools = memoryByCall.get(callId);
+  const previous = tools?.get(toolUseId);
+  const retained =
+    activity.target === undefined && previous?.details.target !== undefined
+      ? { ...activity, ...previous.details }
+      : activity;
+  const { kind, label, target, description, moreLines, redacted } = retained;
+  if (incomplete && target === undefined) return null;
+  const learnedTarget =
+    previous !== undefined &&
+    !previous.updated &&
+    previous.details.target === undefined &&
+    target !== undefined;
+  const updated = activity.stage === 'updated' || learnedTarget;
+  if (tools === undefined) {
+    tools = new Map();
+    memoryByCall.set(callId, tools);
   }
-
-  const remembered = memoryByCall.get(callId)?.get(toolUseId);
-  if (remembered === undefined) return activity;
-  return {
-    kind: remembered.kind,
-    label: remembered.label,
-    target: remembered.target,
-    redacted: remembered.redacted,
-    ...(remembered.description !== undefined && { description: remembered.description }),
-    ...(remembered.moreLines !== undefined && { moreLines: remembered.moreLines }),
-  };
+  tools.set(toolUseId, {
+    details: {
+      kind,
+      label,
+      redacted,
+      ...(target !== undefined && { target }),
+      ...(description !== undefined && { description }),
+      ...(moreLines !== undefined && { moreLines }),
+    },
+    updated: updated || previous?.updated === true,
+  });
+  return updated && previous?.updated === true
+    ? null
+    : { ...retained, stage: updated ? 'updated' : 'started' };
 }
 
 export function releaseToolUseActivityMemory(callId: string, toolUseId: string | null): void {

@@ -136,13 +136,12 @@ export function isReviewStartedEvent<TEvent extends SectionableEvent>(
   return event.type === 'review_started';
 }
 
-// The global render index survives appends and distinguishes events with identical timestamps.
 export function diffEventKey(
   event: SectionableEvent,
-  globalIndex: number,
+  occurrence: number,
   runRef?: SessionRef,
 ): string {
-  const eventKey = `${event.type}:${globalIndex}`;
+  const eventKey = `${event.type}:${occurrence}`;
   return runRef === undefined
     ? eventKey
     : `${JSON.stringify([runRef.projectDir, runRef.sessionId])}:${eventKey}`;

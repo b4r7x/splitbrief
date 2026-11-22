@@ -54,6 +54,9 @@ import { makeSummary } from '../../../helpers/factories/summary.js';
 import { CURSOR_MODEL_REFUSAL } from '../../../helpers/cursor-refusal.js';
 import { SessionLogEventEntrySchema } from '../../../../src/core/schemas/session-log.js';
 import { engineEventFromLogEntry } from '../../../../src/engine/events/replay.js';
+import { makeImplementerGenerate } from '../../../helpers/events/implementer.js';
+import { makeRunnerActivity } from '../../../helpers/events/workflow-activity.js';
+import { MAX_EVENTS } from '../../../../src/stores/workflow/events/merge.js';
 import { makeReviewFixInsertedEvents } from '../../../helpers/events/task.js';
 import {
   AGY_QUOTA_FILE,
@@ -421,6 +424,66 @@ function stoppedFixtureRoute(
     log,
   };
 }
+
+const longCallFoldProjection: WorkflowFixtureProjection = {
+  scenarioId: scenarioId('workflow-long-call-fold-expanded'),
+  feature: 'Keep the build result in view',
+  events: [],
+  inputMode: 'normal',
+  sidebarVisible: false,
+  get atRest() {
+    const feature = this.feature;
+    const baseline: EngineEvent = {
+      type: 'debug',
+      ts: FIXED_TS,
+      phase: 'implementing',
+      message: 'Build is running',
+    };
+    const state = makeWorkflowState({
+      feature,
+      phase: 'complete',
+      closed: { as: 'ended', at: new Date(FIXED_TS).toISOString() },
+    });
+    const recordedUpdate = (tool: number, sequence: number, target: string) =>
+      makeRunnerActivity({
+        ts: FIXED_TS + sequence,
+        sequence,
+        activityId: `call-1:tool:${tool}`,
+        stage: 'updated',
+        kind: 'read',
+        label: `reading ${target}`,
+        target,
+      });
+    return stoppedFixtureRoute(
+      this.scenarioId,
+      state,
+      [
+        baseline,
+        baseline,
+        baseline,
+        { type: 'user_message', ts: FIXED_TS, phase: 'implementing', text: feature },
+        makeImplementerGenerate({
+          ts: FIXED_TS,
+          file: 'src/build.ts',
+          diff: '+ Keep this line visible',
+        }),
+        ...Array.from({ length: MAX_EVENTS - 8 }, () => baseline),
+        recordedUpdate(1, 1, 'src/build.ts'),
+        {
+          type: 'warning',
+          ts: FIXED_TS + 1,
+          phase: 'implementing',
+          message: 'The checkout has local changes',
+        },
+        recordedUpdate(2, 2, 'src/config.ts'),
+        recordedUpdate(3, 3, 'src/format.ts'),
+        recordedUpdate(4, 4, 'src/report.ts'),
+        recordedUpdate(1, 5, 'src/build-result.ts'),
+      ],
+      makeSummary({ feature, totalTasks: 0, completedByLocal: 0 }),
+    );
+  },
+};
 
 const idleProjection: WorkflowFixtureProjection = {
   scenarioId: WORKFLOW_IDLE_ID,
@@ -10810,6 +10873,7 @@ export const workflowFixtureProjections: ReadonlyMap<ScenarioId, WorkflowFixture
   new Map(
     [
       ...projections,
+      longCallFoldProjection,
       spentB2ReplayProjection,
       retainedWorkspaceProjection,
       cliStopContinuedProjection,

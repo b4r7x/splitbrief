@@ -152,6 +152,9 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
       };
     };
   }
+  if (projection.scenarioId === 'workflow-long-call-fold-expanded') {
+    return () => ({ ...base(), afterMount: (write) => write.press('\x04') });
+  }
   if (projection.scenarioId === 'workflow-start-readiness-details') {
     return () => ({ ...base(), afterMount: (write) => write.press('\x0f') });
   }
@@ -1497,6 +1500,10 @@ const checkpointPredicates = [
         !text.includes('Warning')
       );
     },
+  ],
+  [
+    checkpointId('long-call-fold-expanded'),
+    includesTranscript('src/build.ts', 'Keep this line visible'),
   ],
   [checkpointId('final-review'), includesAll('3/3 briefs passed', 'Review · OpenAI Codex CLI')],
   [

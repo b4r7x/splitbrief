@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { taskId } from '../../../../core/schemas/task.js';
-import type { EngineEventOf } from '../../../../engine/events/types.js';
+import type { EngineEvent, EngineEventOf } from '../../../../engine/events/types.js';
+import { groupEventsIntoSections } from '../../../../core/sections/group.js';
+import {
+  appendTranscriptEvent,
+  foldEventLog,
+  MAX_EVENTS,
+} from '../../../../stores/workflow/events/merge.js';
+import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { rowText } from '../row-format/rows.js';
 import {
   type EventBlockCacheKey,
   getCachedActivityBatchBlock,
@@ -80,20 +88,37 @@ function eventKey(overrides?: Partial<EventBlockCacheKey>): EventBlockCacheKey {
 function batchKey(
   overrides?: Partial<{
     batchKey: string;
-    count: number;
+    events: readonly EngineEvent[];
     width: number;
     expanded: boolean;
     settled: boolean;
   }>,
-): { batchKey: string; count: number; width: number; expanded: boolean; settled: boolean } {
+): {
+  batchKey: string;
+  events: readonly EngineEvent[];
+  width: number;
+  expanded: boolean;
+  settled: boolean;
+} {
   return {
     batchKey: 'activity-0-call-1',
-    count: 3,
+    events: [],
     width: 80,
     expanded: false,
     settled: false,
     ...overrides,
   };
+}
+
+function renderActivity(events: EngineEvent[]) {
+  return buildConversationRows({
+    sections: groupEventsIntoSections(events),
+    cols: 80,
+    viewportHeight: 20,
+    streaming: { taskId: null, active: false, lines: [] },
+    expandedDiffs: new Set(),
+    expandedActivityBatches: new Set(),
+  }).rows.map(rowText);
 }
 
 describe('event row block cache', () => {
@@ -155,14 +180,13 @@ describe('event row block cache', () => {
 
   it('drops event and batch entries on reset', () => {
     const event = plannerText(1);
-    const lastEvent = activityEvent(2);
     rememberEventRowBlock(event, eventKey(), rowBlock('event-1'));
-    rememberActivityBatchBlock(lastEvent, batchKey(), rowBlock('batch'));
+    rememberActivityBatchBlock(batchKey(), rowBlock('batch'));
 
     resetEventBlockCache();
 
     expect(getCachedEventRowBlock(event, eventKey())).toBeUndefined();
-    expect(getCachedActivityBatchBlock(lastEvent, batchKey())).toBeUndefined();
+    expect(getCachedActivityBatchBlock(batchKey())).toBeUndefined();
   });
 });
 
@@ -171,31 +195,67 @@ describe('activity batch block cache', () => {
     resetEventBlockCache();
   });
 
-  it('reuses batch blocks by last-event identity', () => {
-    const lastEvent = activityEvent(3);
+  it('reuses a batch block when the event identities stay the same', () => {
+    const event = activityEvent(3);
     const block = rowBlock('batch');
-    rememberActivityBatchBlock(lastEvent, batchKey(), block);
+    rememberActivityBatchBlock(batchKey({ events: [event] }), block);
 
-    expect(getCachedActivityBatchBlock(lastEvent, batchKey())).toBe(block);
+    expect(getCachedActivityBatchBlock(batchKey({ events: [event] }))).toBe(block);
   });
 
   it.each([
     ['batchKey', batchKey({ batchKey: 'activity-9-call-2' })],
-    ['count', batchKey({ count: 4 })],
+    ['events', batchKey({ events: [activityEvent(2)] })],
     ['width', batchKey({ width: 60 })],
     ['expanded', batchKey({ expanded: true })],
     ['settled', batchKey({ settled: true })],
-  ] as const)('misses when batch %s changes for the same last event', (_field, changedKey) => {
-    const lastEvent = activityEvent(3);
-    rememberActivityBatchBlock(lastEvent, batchKey(), rowBlock('batch'));
+  ] as const)('misses when the batch %s changes', (_field, changedKey) => {
+    rememberActivityBatchBlock(batchKey(), rowBlock('batch'));
 
-    expect(getCachedActivityBatchBlock(lastEvent, changedKey)).toBeUndefined();
+    expect(getCachedActivityBatchBlock(changedKey)).toBeUndefined();
   });
 
   it('remembers null batch blocks, distinct from a miss', () => {
-    const lastEvent = activityEvent(3);
-    rememberActivityBatchBlock(lastEvent, batchKey(), null);
+    rememberActivityBatchBlock(batchKey(), null);
 
-    expect(getCachedActivityBatchBlock(lastEvent, batchKey())).toBeNull();
+    expect(getCachedActivityBatchBlock(batchKey())).toBeNull();
+  });
+
+  it('keeps only the latest rendered prefix until the live batch is evicted', () => {
+    const padding: EngineEvent = {
+      type: 'debug',
+      ts: 1,
+      phase: 'implementing',
+      message: 'padding',
+    };
+    const start = activityEvent(1);
+    const end = activityEvent(2);
+    const first = foldEventLog([start]);
+    const last = appendTranscriptEvent(first, end);
+    const keyFor = (events: EngineEvent[]) =>
+      batchKey({ batchKey: 'activity-batch:0:call-1', events });
+
+    renderActivity(first.events);
+    expect(getCachedActivityBatchBlock(keyFor(first.events))).toBeDefined();
+    renderActivity(last.events);
+    expect(getCachedActivityBatchBlock(keyFor(first.events))).toBeUndefined();
+    expect(getCachedActivityBatchBlock(keyFor(last.events))).toBeDefined();
+
+    const evicted = foldEventLog([start, end, ...Array<EngineEvent>(MAX_EVENTS).fill(padding)]);
+    expect(evicted.events).toHaveLength(MAX_EVENTS);
+    expect(evicted.events).not.toContainEqual(end);
+    renderActivity(evicted.events);
+    expect(getCachedActivityBatchBlock(keyFor(last.events))).toBeUndefined();
+  });
+
+  it('rebuilds a same-length batch when only an earlier event changes', () => {
+    const earlier = { ...activityEvent(1), target: 'npm run old-target' };
+    const replaced = { ...earlier, target: 'npm run new-target' };
+    const last = { ...activityEvent(2), target: 'npm run unchanged' };
+
+    expect(renderActivity([earlier, last]).join('\n')).toContain('npm run old-target');
+    const refreshed = renderActivity([replaced, last]).join('\n');
+    expect(refreshed).toContain('npm run new-target');
+    expect(refreshed).not.toContain('npm run old-target');
   });
 });

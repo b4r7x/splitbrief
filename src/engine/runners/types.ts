@@ -72,6 +72,7 @@ export type ParsedLine =
       toolUse?: ToolUseInfo[] | undefined;
       toolUseStart?: ToolUseInfo[] | undefined;
       toolUseDelta?: ToolUseDeltaInfo[] | undefined;
+      toolInputClosed?: string | undefined;
       toolUseDone?: ToolUseInfo[] | undefined;
       warning?: ParsedWarningInfo[] | undefined;
       isHeartbeat?: boolean | undefined;
@@ -87,6 +88,7 @@ export type ParsedLine =
       toolUse?: ToolUseInfo[] | undefined;
       toolUseStart?: ToolUseInfo[] | undefined;
       toolUseDelta?: ToolUseDeltaInfo[] | undefined;
+      toolInputClosed?: string | undefined;
       toolUseDone?: ToolUseInfo[] | undefined;
       warning?: ParsedWarningInfo[] | undefined;
       isHeartbeat?: boolean | undefined;

@@ -7,7 +7,7 @@ import {
   sameHeader,
 } from '../../../../stores/workflow/events/model-reports.js';
 import { COLLAPSED_ACTIVITY_BATCH_ITEM_COUNT } from '../activity/batch-model.js';
-import { isTranscriptRowlessEvent } from '../event-rows/visibility.js';
+import { isTranscriptRowlessEvent } from '../../../../stores/workflow/events/visibility.js';
 import { joinsRecovery, restatesHalt } from './recovery-folds.js';
 import type {
   RecoveryFold,

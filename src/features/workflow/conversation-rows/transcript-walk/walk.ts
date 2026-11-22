@@ -14,6 +14,7 @@ import {
   reissuedPlannerCallDiagnostics,
   heldConsultAnswers,
 } from './ended-calls.js';
+import { transcriptOccurrence } from '../../../../stores/workflow/events/occurrence.js';
 import { flush, walkEvent } from './event.js';
 import { automaticRecoveryFolds } from './recovery-folds.js';
 import { answeredResumes, carriedOnSeatChanges, keptWorkspaceNotice } from './resumes.js';
@@ -79,7 +80,13 @@ export function* walkTranscript(
     const scope = walkSection(section);
     yield* enterSection(walk, reads, scope);
     for (const [index, event] of section.items.entries())
-      yield* walkEvent(walk, reads, scope, event, section.startIndex + index);
+      yield* walkEvent(
+        walk,
+        reads,
+        scope,
+        event,
+        transcriptOccurrence(event) ?? section.startIndex + index,
+      );
     yield* leaveSection(walk, reads, section);
   }
   yield* flush(walk, reads, true);

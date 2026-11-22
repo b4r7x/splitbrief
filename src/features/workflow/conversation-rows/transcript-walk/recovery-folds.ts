@@ -3,7 +3,8 @@ import type { Section } from '../../../../core/sections/types.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
 import { movedProjectPath } from '../../../../core/sessions/moved-project.js';
 import type { EngineEventOf, EngineEvent } from '../../../../engine/events/types.js';
-import { isTranscriptRowlessEvent } from '../event-rows/visibility.js';
+import { transcriptOccurrence } from '../../../../stores/workflow/events/occurrence.js';
+import { isTranscriptRowlessEvent } from '../../../../stores/workflow/events/visibility.js';
 import type { RecoveryFold } from './types.js';
 
 type FailedCall = {
@@ -74,7 +75,7 @@ export function automaticRecoveryFolds(sections: readonly Section<EngineEvent>[]
         } else {
           issues.set(event.issueId, {
             recovery: {
-              firstIndex: section.startIndex + index,
+              firstIndex: transcriptOccurrence(event) ?? section.startIndex + index,
               issueId: event.issueId,
               prompted: event,
             },
