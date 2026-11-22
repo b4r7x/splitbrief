@@ -53,7 +53,7 @@ The runner picker (`/crew plan`, `/crew build`, `/crew review`) marks a tool tha
 
 An OpenCode or Kilo Code that holds no credential, but whose model listing serves a provider set up in its own config, is not marked, and its route rows for that provider read `available`. Setup, Settings › Fallback, `splitbrief doctor` and the start of a run accept it on a model its listing serves.
 
-OpenCode and Kilo Code call a `provider/model` route through that provider's credential, so each route row names that provider, the first part of the id, and shows its own state. `openrouter/deepseek/deepseek-v4.1-flash` reads `openrouter`, `github-copilot/gpt-5.5` reads `github-copilot`, and every model of Kilo's own gateway (`kilo/…`) reads `kilo`. The row states:
+OpenCode and Kilo Code call a `provider/model` route through that provider's credential, so each route row names that provider, the first part of the id, and shows its own state. `openrouter/deepseek/deepseek-v4.1-flash` reads `openrouter`, `openai/gpt-5.6-luna` reads `openai`, and every model of Kilo's own gateway (`kilo/…`) reads `kilo`. The row states:
 
 | Route word | Meaning |
 |---|---|
@@ -62,7 +62,7 @@ OpenCode and Kilo Code call a `provider/model` route through that provider's cre
 | `needs sign-in` | The tool has no credential for the provider, and its model listing serves no model of that provider. The tool's own gateway (`opencode/…`, `kilo/…`) always needs its credential. When the tool holds no credential at all, every route that its model listing does not serve reads `needs sign-in`. The tool reads **Needs sign-in** when its listing serves no provider besides its gateway, or was not read. The line under the lists names the sign-in command, for example `opencode auth login opencode-go`, or `signed in to no providers yet: opencode auth login opencode-go` when the tool holds no credential. |
 | `sign-in unknown` | The tool's credential listing could not be read, or the tool has no credential for the provider and its model listing was not read. The line under the lists reads `ctrl+r to read the model list` in the second case. Press `ctrl+r` to read both again. |
 
-Selecting a `needs sign-in` route, or saving a custom model on a provider that needs a sign-in, still saves the selection, and the save message adds the same sentence and command that `splitbrief doctor` gives: `OpenCode CLI has no credential for opencode-go — run opencode auth login opencode-go before start`. `splitbrief doctor` and the start of a run then warn about the seat, for example ``BUILD: OpenCode CLI has no credential for opencode-go.``, and name the same command. When OpenCode refuses a call on that route, the seat halts at once as **Seat down** with the same sentence and command, and a seat with a fallback moves to it. When the provider has a credential and OpenCode still refuses the model, the halt asks you to pick a listed model instead; see [Approval and recovery](./APPROVAL-AND-RECOVERY.md).
+Selecting a `needs sign-in` route, or saving a custom model on a provider that needs a sign-in, still saves the selection, and the save message adds the same sentence and command that `splitbrief doctor` gives: `OpenCode CLI has no credential for opencode-go — run opencode auth login opencode-go before start`. `splitbrief doctor` and the start of a run then warn about the seat, for example ``BUILD: OpenCode CLI has no credential for opencode-go.``, and name the same command. When OpenCode refuses a call on that route, the seat halts at once as **Seat down** with the same sentence and command, and a seat with a fallback moves to it. When the provider has a credential and OpenCode still refuses the model, the halt asks you to pick a listed model instead; see [Approval and recovery](./FEATURES.md#recovery-stops).
 
 Run the named command in your shell, or export the provider's environment variable (above), and the row stops being marked.
 
@@ -130,7 +130,9 @@ Which runners keep a private HOME, and which do not:
 | Antigravity, `session` channel, Linux / Windows | private | none — unsupported credential bridge; authentication remains unknown |
 | Codex, `session` channel, every platform | private, with Codex's sessions and history in it | your real `~/.codex/auth.json`, or `auth.json` in `CODEX_HOME` when you set it, live — reads **and writes** |
 | OpenCode and Kilo Code, `provider-dependent` channel | private, but that tool's own state directory is a link to the real one | that tool's real state directory, live — reads **and writes** |
-| Every `api`, `shell`, or `agent` runner | private | none |
+| API runner | private | none |
+
+A Codex seat does not load your `~/.codex/config.toml`, including its MCP servers, model providers and profiles. A Claude Code seat on Linux uses a private home, so it does not load settings from your home `~/.claude` directory.
 
 OpenCode 2's model listing, `opencode api GET /api/model --standalone`, is staged as an OpenCode run is. The picker therefore lists a provider only when a run can sign in to it: through a `*_API_KEY` variable of your shell, through OpenCode's own `auth.json`, or with no credential, as OpenCode's `opencode` provider does. When OpenCode is on a seat or a fallback, the listing also names the project directory, and OpenCode then loads the project's OpenCode config with its plugins and its local MCP servers. The listing runs in a neutral temporary directory, and the project directory goes in the `x-opencode-directory` header. A project whose crew does not use OpenCode is never named to the listing. A provider that signs in without an API key, such as Amazon Bedrock through an AWS profile or Google Vertex through `GOOGLE_APPLICATION_CREDENTIALS`, is not listed.
 
@@ -157,8 +159,7 @@ SPLITBRIEF builds a separate environment for each kind of child. Seats, readines
 
 | Child | What the child gets |
 |---|---|
-| Planner, reviewer and implementer of kind `cli`, `shell` or `agent`; readiness probe; catalog probe | The runtime keys (`LANG`, `LC_*`, `TZ`, `TERM`, `COLORTERM`, `TERM_PROGRAM*`, `NO_COLOR`, `FORCE_COLOR`, `COLUMNS`, `LINES`), a `PATH` with the project's own directories removed, the staged `HOME`, `XDG_*` and caches, a private `TMPDIR` outside the project (`<system tmp>/sb-<hash>`), and the credential variables of the runner (next table). |
-| `customCommands` runner | The runtime keys and the names in the command's `env` list. |
+| Planner, reviewer and implementer of kind `cli`; readiness probe; catalog probe | The runtime keys (`LANG`, `LC_*`, `TZ`, `TERM`, `COLORTERM`, `TERM_PROGRAM*`, `NO_COLOR`, `FORCE_COLOR`, `COLUMNS`, `LINES`), a `PATH` with the project's own directories removed, the staged `HOME`, `XDG_*` and caches, a private `TMPDIR` outside the project (`<system tmp>/sb-<hash>`), and the credential variables of the runner (next table). |
 | Plan check, reviewer check, base re-run, the checks of a fix task, `render` check, the formatter | All defined environment variables except credential names, selectors and helpers. Project settings such as `NODE_OPTIONS`, `DATABASE_URL`, `DISPLAY`, `XDG_RUNTIME_DIR` and `RAILS_ENV` stay. The real `HOME` and `USERPROFILE` stay; `PATH` keeps only absolute entries. Provider API keys, cloud credentials, tokens, AWS profiles, credential files, SSH sockets, Git helpers and npm userconfig selectors stay out. See [CONFIGURATION.md §What a check can reach](./CONFIGURATION.md#what-a-check-can-reach). |
 | `api` runner | nothing: the HTTP call runs in process |
 | Agent-skill recipe spawn (`skills/*/references/tool-recipes.md`) | The full environment of the agent session that runs the skill. |
@@ -170,14 +171,13 @@ The credential variables of a runner:
 |---|---|
 | `claude-code`, `codex`, `cursor`, `command-code`, `antigravity` | none: the tool uses the sign-in that it already has |
 | `opencode`, `kilo-code` | every `*_API_KEY` of the parent |
-| `shell`, `agent` (inline or in `customCommands`) | the names in the runner's `env` list |
 | `api` | the `apiKey: env:VAR` reference, or the provider's own variable |
 
 A seat or probe child gets no session variable of the parent agent (`CLAUDECODE`, `CLAUDE_CODE_*`) unless its `env` list names one, and it never gets `SSH_AUTH_SOCK`. A declared `env` list cannot name `SSH_AUTH_SOCK`, `HOME`, `PATH` or a code-loading variable.
 
 OpenCode and Kilo Code route to many providers. Besides their own sign-in state, they can use the provider keys of your shell, and their model listing reads the same keys. So they get every `*_API_KEY`. The cost: a model on one provider can read the keys of every other provider.
 
-No adapter adds an authentication flag to the command line. SPLITBRIEF blocks `--api-key` in a Cursor seat's `invocationArgs`. The `claude-code` implementer gets `--settings <JSON>`, and that JSON holds only `sandbox` and `permissions` keys ([the Claude Code implementer sandbox](./PLANNERS-AND-IMPLEMENTERS.md#posture-trust-and-auth)).
+No adapter adds an authentication flag to the command line. SPLITBRIEF blocks `--api-key` in a Cursor seat's `invocationArgs`. The `claude-code` implementer gets `--settings <JSON>`, and that JSON holds only `sandbox` and `permissions` keys ([the Claude Code implementer sandbox](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md#posture-trust-and-auth)).
 
 A tool can set variables of its own for its own shell. What the shell of each seat sees:
 

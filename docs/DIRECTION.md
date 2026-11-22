@@ -14,7 +14,7 @@ SPLITBRIEF is a CLI tool. CLI tools are loved when they respect the developer's 
 
 ### 2. Heartbeat over silence
 
-Any wait > 5 seconds must show proof of life: the current phase or a recent excerpt. The 60-second spinner is where trust dies. Users alt-tab, forget, and the session completes without them. Each reviewer check and each gate command at the run base publish `full_suite` running rows naming the check id and command. A reviewer check's byline and build block show its command and its clock. A gate command at the run base shows its id and clock at the end of the build block's counts line. While a reviewer check waits on the run of the same id at the run base, the byline and the activity line name that base command and its clock instead. The 60 seconds this principle names are now a threshold in the code: the Build progress block prints `last event 8s ago`, counting every second. Once a seat on a call has sent no output for 60 seconds (`UI_IDLE_WARN_MS`), the line names what the seat is doing: `No output for m:ss · running <command>` for a tool still open, `No output for m:ss · tools report when done` for a runner that reports tools only when they end, otherwise `No output for m:ss`. The watchdog's warn is `RUNNER_IDLE_WARN_MS` (five minutes by default, tunable per runner as `idleWarnMs`). It never ends the call.
+Any wait > 5 seconds must show proof of life: the current phase or a recent excerpt. The 60-second spinner is where trust dies. Users alt-tab, forget, and the session completes without them. Each reviewer check and each gate command at the run base publish `full_suite` running rows naming the check id and command. A reviewer check's byline and build block show its command and its clock. A gate command at the run base shows its id and clock at the end of the build block's counts line. The project gate finishes at the run base before the first brief starts. For a recorded wait in an older run, the byline and activity line show the base command and its clock. The 60 seconds this principle names are now a threshold in the code: the Build progress block prints `last event 8s ago`, counting every second. Once a seat on a call has sent no output for 60 seconds (`UI_IDLE_WARN_MS`), the line names what the seat is doing: `No output for m:ss · running <command>` for a tool still open, `No output for m:ss · tools report when done` for a runner that reports tools only when they end, otherwise `No output for m:ss`. The watchdog's warn is `RUNNER_IDLE_WARN_MS` (five minutes by default, tunable per runner as `idleWarnMs`). It never ends the call.
 
 ### 3. One command for session continuity
 
@@ -169,7 +169,7 @@ It owns:
 - evidence and drift reporting,
 - TUI visibility.
 
-It does not own a long-lived project-management database or generalized MCP tool execution, and it does not replace the capabilities of Claude Code, Codex, OpenCode, Kilo, or Copilot. The full non-goals list lives in [VISION.md](./VISION.md).
+It does not own a long-lived project-management database or generalized MCP tool execution, and it does not replace the capabilities of Claude Code, Codex, OpenCode, or Kilo. The full non-goals list lives in [VISION.md](./VISION.md).
 
 The core sentence is:
 
@@ -198,7 +198,7 @@ Two transports are first-class and supported equally:
 
 | Transport | Write mode | Example |
 |---|---|---|
-| Tool CLI driving a smaller model | `direct` — the agent writes files itself | Codex, Claude Code, OpenCode, Kilo, or Copilot pinned to a smaller model |
+| Tool CLI driving a smaller model | `direct` — the agent writes files itself | Codex, Claude Code, OpenCode, or Kilo pinned to a smaller model |
 | Model behind an OpenAI-compatible API | `extracted-code` — the model returns file contents, SPLITBRIEF writes them | Ollama, LM Studio, or a custom endpoint |
 
 SPLITBRIEF does not favour a transport. The user picks; both paths get the same prompt quality, the same isolation, and the same validation. Shell and agent subprocesses remain supported as the escape hatch for custom executors.
@@ -327,7 +327,7 @@ An implementer with `writesFiles: direct` needs somewhere to write that is not t
 - Project dependencies are reachable inside the worktree. A checkout without `node_modules` is a checkout where nothing runs: no typecheck, no tests, no useful self-check by the implementer.
 - The worktree carries `.splitbrief/config.yaml` and `.splitbrief/hooks/` over from the real project, so hook and config behaviour matches.
 - Worktree is the default, not the only option. A user may configure a different isolation strategy.
-- `staged-copy` stays, as an explicit value and as the fallback when the worktree is unavailable (no git, no commit, a failed worktree creation). Its snapshots need no git.
+- The project must be a Git repository with at least one commit. `staged-copy` stays available as an explicit value and as a fallback after worktree creation fails.
 - The per-task recursive copy into the system temp directory (`createStagedProject`) is no longer the default path.
 
 **The user chooses where the implementer writes.** `workflow.isolation` takes `worktree`, `staged-copy` or `none`. `worktree` stays the default. `none` lets the implementer of every transport edit the user's checkout directly; validation and review run there, and a passing review closes the run with no Apply. Some stacks only work in the checkout (linked workspace packages, editable installs, a shared build cache). For those, readiness recommends `none` once, and writing the key confirms the choice. SPLITBRIEF never switches the worktree to the checkout automatically. In `none`, SPLITBRIEF still audits git writes during a call, halts a write outside the checkout, and saves every byte it reverts.
@@ -405,7 +405,7 @@ Tools belong to the underlying runner. Truth belongs to SPLITBRIEF.
 
 That means:
 
-- Claude Code, Codex, OpenCode, Kilo, or Copilot may use their own tools and MCP clients when they are the planner or implementer.
+- Claude Code, Codex, OpenCode, or Kilo may use their own tools and MCP clients when they are the planner or implementer.
 - SPLITBRIEF should not become another tool-calling agent that independently reads, writes, browses, and shells around the worker.
 - SPLITBRIEF should run deterministic orchestration operations: file snapshots, git status/diff, validation commands, budget checks, drift checks, evidence writes, approval gates.
 - SPLITBRIEF exposes no server of its own. It ships no MCP server, and an external agent reaches a run's artifacts by reading the session directory, not by calling into SPLITBRIEF.

@@ -10,11 +10,11 @@ SPLITBRIEF — an orchestrator of two coding tools: one plans and reviews, the o
 
 - **Binary name:** `splitbrief`. The `npm run dev -- <cmd>` form is equivalent during local development.
 - **Working directory:** Most commands accept `--project <dir>`. When omitted, the project starts from the current working directory. Every command then canonicalizes it to the git toplevel, so a session started from `packages/web` is the same session `status`, `doctor` and `resume` see from the repository root, and `spec` never auto-creates a second config next to a nested `package.json`. An explicit `--project` pointing inside a repository prints a one-line relocation warning; a bare subdirectory invocation relocates silently.
-- **Runtime requirement:** the CLI reads `process.versions.node` before it parses anything and refuses a Node older than 22, the lowest major in `package.json`'s `engines.node` (`^22.0.0 || ^24.0.0`), with `splitbrief requires Node.js 22 or newer; this process is Node.js <version>.`
+- **Runtime requirement.** Use Node.js 22 or 24.
 - **Mistyped subcommands:** `start` is the default command, so a bare token becomes a feature description. To stop `splitbrief doctro` from buying a planner call, a single bare operand that is not a registered command but is within one edit of a short command name (≤ 4 characters) or two edits of a longer one is rejected: `unknown command 'doctro' — did you mean 'doctor'?`, exit `1`. Transpositions count as one edit. The guard only looks at an invocation whose leading operand run is exactly one whitespace-free token, so `splitbrief "fix the typo"`, `splitbrief fix the typo` and the explicit `splitbrief start doctro` all still run. The guard skips tokens that start with `@`; they are file references, and `start` handles their refusal.
 - **Exit codes:**
   - `0` — success.
-  - `1` — generic CLI failure. Almost every command throws via `cliError(message)` which defaults to `exitCode: 1`. The top-level handler prints `Error: <message>` to stderr and exits with the carried code.
+  - `1` — generic CLI failure. Read stderr for the error and any recovery instructions.
   - `2`: `start` refuses an `@file` input, an empty feature description before `@file` inputs, or a feature description that starts with `@`. Guardrail hooks also use this code.
   - `130`, `143`, `129`: a command stopped by SIGINT, SIGTERM or SIGHUP. Before it exits, it stops the tool checks it started, ends their tool processes and removes their temporary folders. A headless run (`--plain` or `--json`) stops resumably. See [Headless event stream](#headless-event-stream---json).
 - **Error format:** Command errors print `Error: <message>` in red on stderr. Blocked `doctor` readiness prints its report on stdout and exits `1` without a repeated error message. Use `doctor --json` to read readiness blockers programmatically.
@@ -31,18 +31,16 @@ SPLITBRIEF — an orchestrator of two coding tools: one plans and reviews, the o
 
 ## Command index
 
-| # | Command | Purpose |
+| Command | Description | Example |
 |---|---|---|
-| 1 | `splitbrief start` | Launch a workflow (TUI or headless). Also the default command: `splitbrief "feature"` works without `start`. |
-| 2 | `splitbrief spec` | Run the planning session only — write `plan.json`, `plan.md` and `tasks.md`, no implementation. |
-| 3 | `splitbrief init` | Create `.splitbrief/config.yaml` with detected models. |
-| 4 | `splitbrief status` | Show the state of the default run. |
-| 5 | `splitbrief resume` | Continue a saved run or watch one open elsewhere. |
-| 6 | `splitbrief continue` | Open a run or take a recovery or Apply action. |
-| 7 | `splitbrief doctor` | Check run readiness without creating a workflow session. |
-| 8 | `splitbrief review` | Review the working-tree diff in one reviewer call — no session, no planning. |
-
----
+| [start](#splitbrief-start) | Plan, build and review a change. | `splitbrief "add a health endpoint"` |
+| [spec](#splitbrief-spec) | Save the plan and briefs. | `splitbrief spec "add a health endpoint"` |
+| [init](#splitbrief-init) | Save a crew and config. | `splitbrief init` |
+| [status](#splitbrief-status) | Show the state of the default run. | `splitbrief status` |
+| [resume](#splitbrief-resume) | Open a saved run or watch an active one. | `splitbrief resume` |
+| [continue](#splitbrief-continue) | Open a run or take a recovery action. | `splitbrief continue --action retry` |
+| [doctor](#splitbrief-doctor) | Check project and crew readiness. | `splitbrief doctor` |
+| [review](#splitbrief-review) | Review the working-tree diff. | `splitbrief review` |
 
 ## splitbrief start
 
@@ -56,7 +54,7 @@ Launch a complete plan-and-implement workflow. Without a feature argument the TU
 
 Without a config, the TUI opens Setup and proposes detected ready tools. If a ready tool other than BUILD can review, the proposal uses it for REVIEW. Otherwise, REVIEW follows PLAN. Setup saves your choices to `.splitbrief/config.yaml`. A headless start (`--plain` or `--json`) saves a detected ready crew before starting; runner flags apply to that invocation. If detection finds no default crew, supplying every seat through runner flags saves that crew instead. In that case, REVIEW follows PLAN unless a flag sets it. If any seat is unavailable, start exits with a `splitbrief init` instruction and writes no config.
 
-**Shorthand.** `splitbrief "feature"` is equivalent to `splitbrief start "feature"` — `start` is the default command (`isDefault`). No subcommand required for the happy path.
+**Shorthand.** `splitbrief "feature"` is equivalent to `splitbrief start "feature"` — `start` is the default command.
 
 **`@file` syntax.** Put the feature description first, then the `@file` inputs. Example: `splitbrief "refactor auth" @context.md @screenshot.png`. A feature description cannot start with `@`. Example: `splitbrief "Implement @mentions in comments"`.
 
@@ -76,63 +74,11 @@ The warning reads `The plan seat reads no files, so it cannot open <p1>, <p2>. P
 
 ### Usage
 
-```
-splitbrief start [feature] [files...] \
-  [--planner <tool>] [--planner-model <model>] \
-  [--planner-api-base <url>] [--planner-api-key-env <var>] [--planner-args <arg>] \
-  [--planner-context-length <number>] \
-  [--implementer <provider>] [--implementer-model <model>] \
-  [--implementer-api-base <url>] [--implementer-api-key-env <var>] [--implementer-args <arg>] \
-  [--implementer-context-length <number>] \
-  [--reviewer <tool>] [--reviewer-model <model>] \
-  [--reviewer-api-base <url>] [--reviewer-api-key-env <var>] [--reviewer-args <arg>] \
-  [--reviewer-context-length <number>] \
-  [--model <model>] [--provider <provider>] \
-  [--planner-effort <level>] [--reviewer-effort <level>] \
-  [--skills <ids>] [--project <dir>] \
-  [--no-fullscreen] [--no-mouse] [--hover] \
-  [--allow-hooks] [--allow-repo-runners] [--allow-unverified-auth] [--on-seat-down <halt|switch>] \
-  [--json]
+```bash
+splitbrief start [feature] [files...] [flags]
 ```
 
-### Options
-
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--planner <tool>` | string | from config | Planner tool: `claude-code`, `codex`, `opencode`, `kilo-code`, `cursor`, `command-code`, `antigravity`. `splitbrief start --help` prints the same list. A CLI tool id here always selects the CLI; an API provider that reuses a CLI tool's id is configured in `.splitbrief/config.yaml` (`kind: api`) and cannot be selected by this flag. |
-| `--planner-model <model>` | string | from config | Planner model (CLI and API planners). |
-| `--planner-api-base <url>` | string | from config | Planner API base URL. Applies only to `api` runners; ignored for other kinds, with a readiness warning. |
-| `--planner-api-key-env <var>` | string | from config | Environment variable holding the planner API key; stored as an `env:<var>` reference. A bare name is normalized to `env:<var>`. Applies only to `api` runners; ignored otherwise, with a readiness warning. |
-| `--planner-args <arg>` | string | from config | Append one planner CLI/shell argument. Repeatable; each use adds another argument. Applies to `cli`, `shell`, and `agent` runners. |
-| `--planner-context-length <number>` | number | from config | Planner context length in tokens. Consumed only by the `api` planner kind, where it sizes the request's `max_tokens` output budget; other kinds delegate the budget to their backend and ignore it. |
-| `--planner-effort <level>` | enum | — | Planner effort hint: `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`. The seat's tool accepts a subset and reports what it rejects. A seat whose tool takes no effort flag does not get the value: the readiness warning `--planner-effort is ignored: <reason>.` (`config.warning`) names it, with the fix `Remove the flag from the command.` |
-| `--implementer <provider>` | string | from config | Implementer provider: `claude-code`, `codex`, `opencode`, `kilo-code`, `cursor`, `command-code`, `antigravity`. `splitbrief start --help` prints the same list. A CLI tool id here always selects the CLI; an API provider that reuses a CLI tool's id is configured in `.splitbrief/config.yaml` (`kind: api`) and cannot be selected by this flag. |
-| `--implementer-model <model>` | string | from config | Implementer model identifier. |
-| `--implementer-api-base <url>` | string | from config | Implementer API base URL. Applies only to `api` runners; ignored for other kinds, with a readiness warning. |
-| `--implementer-api-key-env <var>` | string | from config | Environment variable holding the implementer API key; stored as an `env:<var>` reference. A bare name is normalized to `env:<var>`. Applies only to `api` runners; ignored otherwise, with a readiness warning. |
-| `--implementer-args <arg>` | string | from config | Append one implementer CLI/shell argument. Repeatable; each use adds another argument. Applies to `cli`, `shell`, and `agent` runners. |
-| `--implementer-context-length <number>` | number | from config | Implementer context length in tokens. |
-| `--reviewer <tool>` | string | from config | Reviewer tool. Same tools as `--planner`. Without any `--reviewer-*` flag and without a `reviewer` block in config, the planner keeps the review seat. `--reviewer` gives a None REVIEW a runner for that run. A CLI tool id here always selects the CLI; an API provider that reuses a CLI tool's id is configured in `.splitbrief/config.yaml` (`kind: api`) and cannot be selected by this flag. |
-| `--reviewer-model <model>` | string | from config | Reviewer model (CLI and API reviewers). |
-| `--reviewer-api-base <url>` | string | from config | Reviewer API base URL. Applies only to `api` runners; ignored for other kinds, with a readiness warning. |
-| `--reviewer-api-key-env <var>` | string | from config | Environment variable holding the reviewer API key; stored as an `env:<var>` reference. Applies only to `api` runners; ignored otherwise, with a readiness warning. |
-| `--reviewer-args <arg>` | string | from config | Append one reviewer CLI/shell argument. Repeatable. Applies to `cli`, `shell`, and `agent` runners. |
-| `--reviewer-context-length <number>` | number | from config | Reviewer context length in tokens. Consumed only by the `api` kind, where it sizes the request's `max_tokens` budget. |
-| `--reviewer-effort <level>` | enum | — | Reviewer effort hint: `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`. The seat's tool accepts a subset and reports what it rejects. Requires the review seat to have its own runner: with no `reviewer` block in config and no `--reviewer`, the run is refused with a message naming `--reviewer`. A None REVIEW is refused the same way. A configured reviewer whose tool takes no effort flag does not get the value: the readiness warning `--reviewer-effort is ignored: <reason>.` (`config.warning`) names it, with the fix `Remove the flag from the command.` |
-| `--model <model>` | string | — | Alias for `--implementer-model`. |
-| `--provider <provider>` | string | — | Alias for `--implementer`. |
-| `--skills <ids>` | string | — | Comma-separated skill ids to attach to every seat for this run. Resolved against the same scan roots as the `/skills` picker before planning starts. An unknown id fails with `Unknown skill: <id> (scanned: <roots>)` and exit `2`. On `start` it applies in both modes and preselects the skills in the interactive picker. On `resume` and `continue` it applies in both modes, to that continue only — it is not saved, so a later continue without it uses the selection the run saved when it started. |
-| `--yolo` | removed | — | Rejected with a removed-flag error. Only a protected-path write asks; the plan card follows `workflow.approve`. |
-| `--project <dir>` | path | cwd | Project directory. |
-| `--no-fullscreen` | boolean | fullscreen on | Disable the alternate screen buffer. Useful when piping or debugging. |
-| `--no-mouse` | boolean | mouse on | Disable Ink mouse tracking — click, hover and scroll. Tracking runs only in fullscreen, so `--no-fullscreen` disables it too and leaves this flag a no-op. |
-| `--hover` | boolean | `false` | Opt in to hover highlighting under the mouse. Requires both mouse tracking and fullscreen; a no-op with `--no-mouse` or `--no-fullscreen`. |
-| `--allow-hooks` | boolean | `false` | Trust the hook config without prompting (CI). |
-| `--allow-repo-runners` | boolean | `false` | Grant this run every `shell`/`agent` runner command the project config declares, including profile runners, package-manager script indirection, and project-local PATH resolution. Headless runs have no other way past the trust prompt; the grant is not persisted. The run keeps the grant while SPLITBRIEF stays open: after a stop, Resume, `⏎`, `/resume` or `/sessions` continue it under the same grant. A new SPLITBRIEF process needs the flag again (`splitbrief continue --allow-repo-runners`). A command or argument that contains `{prompt}` fails config validation; SPLITBRIEF sends the prompt on stdin. |
-| `--allow-unverified-auth` | boolean | `false` | Let a headless run proceed when a compatible CLI runner's authentication could not be verified. Only affects headless runs (`--json` or `--plain`); interactive runs disclose the unverified state and prompt instead. |
-| `--json` | boolean | `false` | Headless: emit public NDJSON records to stdout, skip TUI. Workflow events are wrapped as `{ "type": "event", "data": <EngineEvent> }`. Requires a `feature`. |
-| `--plain` | boolean | `false` | Headless: emit one plain line per phase, task, reviewer check, review and completion instead of NDJSON (see [Plain output stream](#plain-output-stream---plain)). Requires a `feature`. Mutually exclusive with `--json`. |
-| `--on-seat-down <policy>` | enum | unset | Headless: `halt` stops on a seat-down halt; `switch` applies the seat's declared `fallback` at once. Unset applies a declared fallback too. `switch` with no declared fallback exits `2`. The swap goes through the TUI's own path, and a swap that leaves the halt pending exits `1` with `recovery_required`. See [Seat down](./APPROVAL-AND-RECOVERY.md#seat-down). |
+With no feature, open the app to browse or start a run. With a feature, use `--plain` or `--json` for unattended output. See [workflow flags](#common-flags-across-multiple-commands).
 
 ### Examples
 
@@ -173,7 +119,7 @@ splitbrief start --plain "fix flaky test in user.test.ts"
 
 - `splitbrief spec` — planning only, no implementation.
 - `splitbrief resume` — continue an interrupted run.
-- [WORKFLOW.md](./WORKFLOW.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [CONFIGURATION.md](./CONFIGURATION.md).
+- [Run guide](./FEATURES.md), [ARCHITECTURE.md](https://github.com/b4r7x/splitbrief/blob/main/docs/ARCHITECTURE.md), [CONFIGURATION.md](./CONFIGURATION.md).
 
 ### Behavior notes
 
@@ -201,12 +147,12 @@ Run only the planning session. It writes `plan.json`, `plan.md` and `tasks.md` t
 
 Without a config, spec saves a detected ready crew to `.splitbrief/config.yaml`. If no crew is ready, it asks you to run `splitbrief init` and leaves the config absent.
 
-The planning session is the same one `splitbrief start` runs ([WORKFLOW.md](./WORKFLOW.md#3-the-planning-session)): the planner answers with one typed plan, SPLITBRIEF checks it (`checkPlan`, plus the context fit when a Prompt budget is set), and a plan that fails its checks goes back to the planner once.
+The planning session is the same one `splitbrief start` runs ([Run guide](./FEATURES.md#the-planning-session)): the planner answers with one typed plan, SPLITBRIEF checks it, including context fit when you set a prompt budget, and a plan that fails its checks goes back to the planner once.
 
 ### Usage
 
 ```
-splitbrief spec <feature> [--project <dir>] [--allow-hooks] [--allow-repo-runners] [--allow-unverified-auth] [runner options]
+splitbrief spec <feature> [--project <dir>] [--allow-hooks] [--allow-unverified-auth] [runner options]
 ```
 
 ### Options
@@ -215,7 +161,6 @@ splitbrief spec <feature> [--project <dir>] [--allow-hooks] [--allow-repo-runner
 |---|---|---|---|
 | `--project <dir>` | path | cwd | Project directory. |
 | `--allow-hooks` | boolean | `false` | Trust the hook config without prompting (CI). |
-| `--allow-repo-runners` | boolean | `false` | Grant this run the planner runner command the project config declares. |
 | `--allow-unverified-auth` | boolean | `false` | Let headless planning proceed when a compatible CLI's sign-in could not be confirmed. |
 
 `spec` accepts the planner, implementer and reviewer overrides listed in the [start options](#options), including `--model` and `--provider` for the implementer. These overrides apply to the current invocation and leave an existing project config untouched. Only the planner runs. The implementer settings inform the plan.
@@ -247,7 +192,7 @@ splitbrief spec --allow-hooks "tighten zod schemas"
 ### See also
 
 - `splitbrief start` — full plan-and-implement.
-- [TASK-CONTRACT.md](./TASK-CONTRACT.md#the-plan-contract), [WORKFLOW.md](./WORKFLOW.md).
+- [The planning session](./FEATURES.md#the-planning-session).
 
 ### Behavior notes
 
@@ -272,7 +217,7 @@ splitbrief spec --allow-hooks "tighten zod schemas"
 splitbrief review [options]
 ```
 
-One reviewer call over the current diff. The command needs no session: it creates none, runs no planning phase and enters no state machine. It collects the diff, hands it to the review seat with the same review prompt a full run uses, and writes the review to `.splitbrief/reviews/<timestamp>/review.json` and `review.md`. A CLI review seat reads the diff from `change.diff` in that folder, which its prompt names; an API, shell or agent seat takes the diff in its prompt. Then it prints the rendered review, the verdict and the findings.
+One reviewer call over the current diff. The command needs no session: it creates none, runs no planning phase and enters no state machine. It collects the diff, hands it to the review seat with the same review prompt a full run uses, and writes the review to `.splitbrief/reviews/<timestamp>/review.json` and `review.md`. A CLI review seat reads the diff from `change.diff` in that folder, which its prompt names; an API seat takes the diff in its prompt. Then it prints the rendered review, the verdict and the findings.
 
 Without a config, review saves a detected ready crew to `.splitbrief/config.yaml`. If no crew is ready, it asks you to run `splitbrief init` and leaves the config absent.
 
@@ -283,7 +228,7 @@ The specification line in that prompt reads `none — review for correctness, sc
 ### Usage
 
 ```
-splitbrief review [--reviewer <tool>[:<model>][@<effort>]] [--base <ref>] [--project <dir>] [--allow-repo-runners] [--allow-unverified-auth]
+splitbrief review [--reviewer <tool>[:<model>][@<effort>]] [--base <ref>] [--project <dir>] [--allow-unverified-auth]
 ```
 
 ### Options
@@ -293,7 +238,6 @@ splitbrief review [--reviewer <tool>[:<model>][@<effort>]] [--base <ref>] [--pro
 | `--reviewer <spec>` | seat | the configured reviewer, else the planner; required while REVIEW is None | The review seat in the same grammar the skills use for `impl=` / `review=`: `<tool>[:<model>][@<effort>]`, split on the first `:` and the last `@`. `codex`, `codex@high`, `opencode:opencode-go/kimi-k3@high` are all valid. The `@` word is the variant on a variant-channel tool (opencode, kilo-code) and the effort on every other tool, as in `continue --action switch-seat:`. A seat whose tool takes neither does not get the word: stderr names it, for example `@high in --reviewer is ignored: the Cursor Agent CLI model id sets the effort.`, with the fix `Remove @high from --reviewer.` |
 | `--base <ref>` | git ref | working tree | Diff against this ref (`git diff <ref>` plus untracked files) instead of the uncommitted working tree. |
 | `--project <dir>` | path | cwd | Project directory. |
-| `--allow-repo-runners` | boolean | `false` | Grant this run the shell/agent runner commands the project config declares. |
 | `--allow-unverified-auth` | boolean | `false` | Let this review run headless when the review seat's CLI authentication could not be verified. A one-shot review runs no hooks, so there is no `--allow-hooks` to pass. |
 
 ### Examples
@@ -323,12 +267,12 @@ splitbrief review --project ../service-a
 ### See also
 
 - `splitbrief start` — the full loop, whose final review uses the same prompt with the run's spec and briefs.
-- [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md) — the three seats and how the review seat resolves.
+- [PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md) — the three seats and how the review seat resolves.
 
 ### Behavior notes
 
 - Refuses while REVIEW is None. Pass `--reviewer`.
-- The review seat resolves exactly once, through `resolveReviewerRunner`: a configured `reviewer:` block, or the planner holding the seat. `--reviewer` overrides that seat for this call only; nothing is written back to the config.
+- The configured REVIEW seat reviews the diff. If it follows PLAN, the planner reviews. `--reviewer` overrides that seat for this call only; nothing is written back to the config.
 - The reviewer runs in its tool's read-only mode (for Claude Code, `--permission-mode plan`).
 - A clean tree prints `nothing to review` and exits `0` before any runner is constructed — the command never spawns a tool with nothing to say.
 - Before the call the command prints one line that names the subject and the seat: `Reviewing the working tree (reviewer: <seat>)`, or `Reviewing changes since <ref> (reviewer: <seat>)` with `--base`.
@@ -365,11 +309,11 @@ With an empty credential store, a seat on `opencode/big-pickle` reports `OpenCod
 When doctor shows a route warning, it names the seat and the tool's sign-in command.
 
 ```
-  warning  BUILD: OpenCode CLI has no credential for ollama-cloud.
-           Fix: Run `opencode auth login ollama-cloud`, or choose another model in Settings > Crew > BUILD.
+  warning  BUILD: OpenCode CLI has no credential for openrouter.
+           Fix: Run `opencode auth login openrouter`, or choose another model in Settings > Crew > BUILD.
 ```
 
-`start` shows the same warning before the run spends a call. When OpenCode then refuses the route, the seat halts as **Seat down** with the same sentence; see [Approval and recovery](./APPROVAL-AND-RECOVERY.md).
+`start` shows the same warning before the run spends a call. When OpenCode then refuses the route, the seat halts as **Seat down** with the same sentence; see [Approval and recovery](./FEATURES.md#recovery-stops).
 
 With `validation.render` set, the REVIEW line says when the review seat cannot see images. That seat cannot verify the criteria of a render check. The sentence is a detail of the `ok` line. It is not a warning, and the exit code does not change:
 
@@ -478,7 +422,7 @@ CLI readiness, config validation, and provider posture checks map to stable `sta
 
 On Linux, Antigravity session authentication reports `auth-policy-denied`. Choose another tool in Settings > Crew, or use macOS. Other policy refusals use the account and access policy remedy above.
 
-CLI installation, trust, version, and auth mapping for admitted tools: [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md). Endpoint and credential rules: [CONFIGURATION.md](./CONFIGURATION.md), [API-KEYS.md](./API-KEYS.md).
+CLI installation, trust, version, and auth mapping for admitted tools: [PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md). Endpoint and credential rules: [CONFIGURATION.md](./CONFIGURATION.md), [API-KEYS.md](./API-KEYS.md).
 
 ### Runner outcome states (workflow commands)
 
@@ -489,12 +433,12 @@ During `start`, `spec`, `resume`, and other commands that invoke planners or imp
 | `output-budget-breach` | An API seat's answer reached the provider's output token limit before it was complete. | The provider ended the answer at its output token limit. Ask for a shorter answer or choose a model with a larger output limit, then retry. |
 | `no-staged-change` | Implementer completed without staging the expected working-tree change. | Make the requested change in the staged project, then retry. |
 
-Other distinguishable runner outcomes (`spawn-not-found`, `protocol-failure`, `incompatible-version`, `unauthenticated`, and others) are documented in [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md) and [ENGINE.md](./ENGINE.md). Symptom-oriented guidance: [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
+Other distinguishable runner outcomes (`spawn-not-found`, `protocol-failure`, `incompatible-version`, `unauthenticated`, and others) are documented in [PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md) and [ENGINE.md](https://github.com/b4r7x/splitbrief/blob/main/docs/ENGINE.md). Symptom-oriented guidance: [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
 
 ### See also
 
 - [FEATURES.md](./FEATURES.md) — when to run doctor and how readiness gates `start`.
-- [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md) — admitted CLI readiness states and runner contracts.
+- [PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md) — admitted CLI readiness states and runner contracts.
 - [CONFIGURATION.md](./CONFIGURATION.md) — endpoint policy, runner args, and conflicting-flag validation.
 - [API-KEYS.md](./API-KEYS.md) — credential resolution and provider families.
 - [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) — symptom to state ID to remediation.
@@ -503,13 +447,12 @@ Other distinguishable runner outcomes (`spawn-not-found`, `protocol-failure`, `i
 
 - A blocked readiness report exits `1`. It prints each blocker once in the report, with no repeated `Error:` message on stderr.
 - Missing config reports `splitbrief init`; legacy config warnings report `splitbrief init --reconfigure`, but `doctor` does not run setup commands.
-- Every load-time config notice is listed, one per retired key (`codebase`, `workflow.mode`, `workflow.approve: all|spec|default`, `workflow.task_review`, `workflow.brief_review`, `workflow.speckit`, `approval.tiers`, `validation.typecheck|lint|test|typecheck_command|lint_command`; see [CONFIGURATION.md §16](./CONFIGURATION.md#retired-keys-that-still-load)). The **Workflow** section explains whether you approve the plan in the TUI or approval is automatic. Context windows are sized automatically; an explicit limit below 32,000 tokens gets a warning.
-- A seat setting that the seat's tool does not apply is a warning: `runners.<seat>.effort-not-applied`, `runners.<seat>.variant-not-applied` and `runners.<seat>.tool-call-limit-not-applied`, where `<seat>` is `planner`, `reviewer` or `implementer`. Each warning names its fix, for example `Delete variant from planner in .splitbrief/config.yaml.` On OpenCode CLI 2.0.0 or later, an automatic seat with a variant gets `runners.<seat>.variant-not-applied` too, with the fix `Choose a model for PLAN in Settings > Crew > PLAN.` BUILD gets no effort warning, and a REVIEW that follows PLAN gets none of its own. See [CONFIGURATION.md §15](./CONFIGURATION.md#15-validation-behavior).
+- Every load-time config notice is listed, one per retired key (`codebase`, `workflow.mode`, `workflow.approve: all|spec|default`, `workflow.task_review`, `workflow.brief_review`, `workflow.speckit`, `approval.tiers`, `validation.typecheck|lint|test|typecheck_command|lint_command`; see [Migration guides](./MIGRATION.md#retired-keys-that-still-load)). The **Workflow** section explains whether you approve the plan in the TUI or approval is automatic. Context windows are sized automatically; an explicit limit below 32,000 tokens gets a warning.
+- A seat setting that the seat's tool does not apply is a warning: `runners.<seat>.effort-not-applied`, `runners.<seat>.variant-not-applied` and `runners.<seat>.tool-call-limit-not-applied`, where `<seat>` is `planner`, `reviewer` or `implementer`. Each warning names its fix, for example `Delete variant from planner in .splitbrief/config.yaml.` On OpenCode CLI 2.0.0 or later, an automatic seat with a variant gets `runners.<seat>.variant-not-applied` too, with the fix `Choose a model for PLAN in Settings > Crew > PLAN.` BUILD gets no effort warning, and a REVIEW that follows PLAN gets none of its own. See [Config validation](./CONFIGURATION.md#cli-overrides-and-validation).
 - On Linux, when an implementer profile is `cli` `claude-code`, the check `runners.sandbox.claude-code` looks for `bwrap` and `socat` on `PATH`. If either program is missing, `splitbrief doctor` names each missing program in a warning and gives an install command. On Debian and Ubuntu, run `sudo apt-get install bubblewrap socat`. The run can start with this warning. `splitbrief spec` and `splitbrief review` call no implementer, so they skip it. It does not start the sandbox. See [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#symptom-the-run-halted-with-tool-recipe-rejected-by-claude-code-cli-and-sandbox-required-but-unavailable).
 - Validation readiness is posture only. It reports whether End-of-run checks are on (`validation.configured`; `validation.end-checks-off` is a warning when they are off), the command a planner `test` check resolves, and a missing npm script. With REVIEW None the summary reads `End-of-run checks: off (REVIEW is None).`, its detail reads `Each brief runs its own checks, except a render check. No other check runs.`, and no warning shows. It runs no command. The `--probe-validation` flag was removed: the plan names the project gate during the run, so no fixed command set exists to probe before it.
 - Runner availability is probed for the `api` runners a run would call (`runners.availability.planner`, `runners.availability.implementer.<profile>`, and `runners.availability.reviewer` when a `reviewer` block is configured). Each probe is one model-list round trip against the endpoint the runner already targets. The probes run in parallel, and each waits up to one minute, the same limit as the tool checks. An unreachable planner or default implementer is a blocker — the planning phase runs before the implementer is first used — while a non-default profile is a warning. A runner that does not answer within the minute is reported as not answering in time, with the same severity as an unreachable one. A probe that could not run reports `not-probed` (info); it never reports available. When no probe runs at all, readiness says so and makes no claim (`runners.availability`).
 - The arg-vector preflight runs here too, so a blocker `start` would raise can be inspected without starting a run: a flag the installed binary's help does not advertise is a blocker (`runners.cli.<tool>.arg-vector.<role>`), a flag it marks deprecated is a warning, and a help text that cannot be read reports ok. See [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
-- A `shell` or `agent` runner reaches execution only through an owner-only trust receipt, so `doctor` replays that admission read-only (`runners.consent.planner`, `runners.consent.implementer.<profile>`, and `runners.consent.reviewer` when a `reviewer` block is configured) instead of only warning that the runner can execute commands. The verdict is reported for a run started the way `doctor` was started: on a TTY it is a warning naming the one-time confirmation `start` would prompt for, and with `--json` or a non-TTY stdin it is the blocker a non-interactive run receives. Nothing is written and no receipt is granted — `doctor` takes no `--allow-repo-runners`, so a run that passes that flag can be admitted where `doctor` reports a blocker, and the check's remediation names the flag.
 - Headless runner admission is replayed the same way: with `--json` or a non-TTY stdin, `doctor` runs the same `runners.preparation.*` checks `start --json` would fail on when a configured CLI runner lacks a trusted readiness identity or would otherwise be refused headless admission. Each check's remediation names `--allow-unverified-auth` when that flag would admit the run; `doctor` accepts no override flags, so a headless run that passes `--allow-unverified-auth` can proceed where `doctor` reports a blocker. Interactive `doctor` on a TTY does not emit these preparation blockers — interactive `start` discloses and prompts instead.
 - `doctor --json` never prints decorative section banners; checks are serialized semantically for parsers.
 
@@ -571,7 +514,7 @@ splitbrief init --reconfigure
 
 - [CONFIGURATION.md](./CONFIGURATION.md) — every config field.
 - [API-KEYS.md](./API-KEYS.md) — credential resolution.
-- [BOOTSTRAP.md](./BOOTSTRAP.md) — startup sequence.
+- [BOOTSTRAP.md](https://github.com/b4r7x/splitbrief/blob/main/docs/BOOTSTRAP.md) — startup sequence.
 
 ### Behavior notes
 
@@ -653,36 +596,11 @@ The run screen needs a terminal. When starting a continuation without a terminal
 
 ### Usage
 
-```
-splitbrief resume [session-id-or-number] \
-  [--planner <tool>] [--planner-model <model>] \
-  [--planner-api-base <url>] [--planner-api-key-env <var>] [--planner-args <arg>] \
-  [--planner-context-length <number>] \
-  [--implementer <provider>] [--implementer-model <model>] \
-  [--implementer-api-base <url>] [--implementer-api-key-env <var>] [--implementer-args <arg>] \
-  [--implementer-context-length <number>] \
-  [--reviewer <tool>] [--reviewer-model <model>] \
-  [--reviewer-api-base <url>] [--reviewer-api-key-env <var>] [--reviewer-args <arg>] \
-  [--reviewer-context-length <number>] \
-  [--model <model>] [--provider <provider>] \
-  [--planner-effort <level>] [--reviewer-effort <level>] \
-  [--skills <ids>] [--project <dir>] \
-  [--no-fullscreen] [--no-mouse] [--hover] \
-  [--allow-hooks] [--allow-repo-runners] [--json] [--plain]
+```bash
+splitbrief resume [session-id-or-number] [flags]
 ```
 
-### Options
-
-Resume accepts the same workflow override options as `start`. See [`splitbrief start`](#splitbrief-start) for the shared runner flags.
-
-| Flag | Notes |
-|---|---|
-| `<session-id-or-number>` | Session ID or numeric alias. Omit it to open the default run. |
-| `--json` | Resume the run in headless mode, streaming NDJSON to stdout. |
-| `--plain` | Resume the run in headless mode, writing plain lines to stdout. Mutually exclusive with `--json`. |
-| `--on-seat-down <halt\|switch>` | Headless seat-down policy, as on `start`: `halt` stops on a seat-down halt, `switch` applies the declared `fallback`. Unset applies a declared fallback too. |
-| `--skills <ids>` | Comma-separated skill ids for every seat. The list applies to that continue only: it is not saved, so a later continue without it uses the selection the run saved when it started. Applies in headless and interactive mode alike. |
-| Planner, implementer and reviewer flags | Override the persisted values for this run only. |
+Omit the session to open the default run. See [workflow flags](#common-flags-across-multiple-commands) for seat and output overrides.
 
 ### Examples
 
@@ -716,13 +634,13 @@ splitbrief resume --implementer claude-code --implementer-model claude-sonnet-4-
 - `splitbrief start` — fresh run.
 - `splitbrief continue` — continue a run by id or alias.
 - `splitbrief status` — see the current phase before continuing.
-- [WORKFLOW.md](./WORKFLOW.md) — schema migrations.
+- [Open or continue a saved run](./FEATURES.md#splitbrief-resume--splitbrief-continue).
 
 ### Behavior notes
 
 - The version guard rejects resume with: `saved state is from an older version and cannot be resumed. Please start a new workflow with 'splitbrief start'.`
 - A session with a pending recovery is not refused headlessly. `resume --plain` and `resume --json` print the issue, the recommended action and the `splitbrief continue … --action …` line to stderr and exit `1`; pass that action to `continue` to carry on.
-- A ready run is refused with `Run <id> is ready to apply.` and the two lines that apply or discard it (`splitbrief continue <id> --action apply|discard`). For a run accepted as is, the apply line names `--action apply-as-is`. A closed run is refused with `Run <id> is closed (<complete|ended|applied|undone|discarded>); nothing to resume.` A run killed during validation or escalation re-enters at the start of its brief. SPLITBRIEF restores the brief's changes from its task-start snapshot. In checkout mode it restores recorded writes whose current entries still match. See [run status](./WORKFLOW.md#run-status).
+- A ready run is refused with `Run <id> is ready to apply.` and the two lines that apply or discard it (`splitbrief continue <id> --action apply|discard`). For a run accepted as is, the apply line names `--action apply-as-is`. A closed run is refused with `Run <id> is closed (<complete|ended|applied|undone|discarded>); nothing to resume.` A run killed during validation or escalation re-enters at the start of its brief. SPLITBRIEF restores the brief's changes from its task-start snapshot. In checkout mode it restores recorded writes whose current entries still match. See [run status](./MENTAL-MODEL.md#sessions-and-persistence).
 - A continuation prints a short `Resuming: <feature> (task N/M)` line before the TUI mounts. A run with no briefs yet prints `Resuming: <feature>` with no position. `N` never exceeds `M`: a run whose briefs have all settled reads `M/M`.
 - The plan approval level comes from `workflow.approve`, else `plan`. Resume overwrites the level the run saved with that value. A run saved by an older release continues as one planning session if it stopped before its plan: its saved mode is ignored, and only the plan card (or nothing, under `approve: none`) opens before the build.
 
@@ -747,13 +665,12 @@ Without `--json` or `--plain`, a continue that carries the run on opens the run 
 | `<session-id-or-number>` | string \| number (positional) | default run | Session ID or numeric alias. When you pass `--action`, omitting the ID limits the action to the current default. |
 | `--project <dir>` | path | cwd | Project directory. |
 | `--allow-hooks` | boolean | `false` | Trust hook config without prompting. |
-| `--allow-repo-runners` | boolean | `false` | Trust repo-local shell/agent runner commands from project config for resumed workflow execution. |
 | `--action <skip\|retry\|restore\|switch-seat:<tool>[:<model>][@<word>]\|accept-as-is\|end-run\|apply\|apply-as-is\|discard>` | enum | — | `skip`, `retry`, `restore`, `switch-seat` and `accept-as-is` need a pending recovery and answer it. `switch-seat:<tool>[:<model>][@<word>]`: the `@<word>` is the variant on a variant-channel tool (opencode, kilo-code) and the effort on every other tool. `skip` means `skip-current-task`. `retry` means `retry-same-worker`. `restore` means `restore-backup`: after a partial Apply (`apply-partial`) it puts back the checkout files Apply replaced, from the Apply backup. No other halt offers it. It prints `Restored <n> files in your checkout.` on stderr, also with `--plain`, and leaves the run ready to apply, with the lines that apply or discard it. When it leaves files you changed after Apply, it also writes the warning `Restored Apply backup: <counts>; left as you changed them: <paths>` on stderr. `switch-seat:<tool>[:<model>]` moves the blocked seat. Without a model, the seat keeps no model and the tool runs its own default model. After a model refusal, `switch-seat:<tool>` on the seat's own tool drops the refused model, and `switch-seat:<tool>:<model>` names a listed model instead. `skip`, `retry` and `switch-seat` continue the run. `accept-as-is` answers a halt that offers **Accept as is**, as that row does on the run screen. With `--json`, the `recovery_required` record of such a halt lists `accept-as-is` in `availableActions`. The command records the accept and prints it on stderr in one sentence: `Run accepted as is with 1 red check and 2 open findings: V1 failed · npm test · <last output line>; <finding>; <finding>.` A worktree or staged-copy run is then ready to apply. The lines that apply or discard it follow on stderr. With `--json`, the command writes a `ready_to_apply` record with `override: true`, and its `applyCommand` ends in `--action apply-as-is`. A checkout run, or an older run without a workspace, closes, and the command prints `Run <id> closed.` as `end-run` does. In each case the command exits `0`. On a `review-input-too-large` halt, the same word is **Skip review**. At final review it gives the same results. After a task review it records the skip, and the run goes on. A halt that does not offer the row refuses the word: `Recovery action "accept-as-is" is not available for <reason>.` A run with no halt refuses it: `No pending recovery issue is available.` Each refusal exits `1` and leaves the run as it was. `end-run` closes an open run, with or without a pending recovery, as End run does on the run screen. If Apply did not finish, restore or retry Apply first. It prints `Run <id> closed.` and stops. With `--json` this line goes to stderr. For a checkout run, it adds ` The files it wrote are still on disk.` while files the run wrote are still in the checkout. A run that ended before its first brief started wrote no files, and a halt or a skip that put a brief's files back took them out, so the line does not show then. An older run without a workspace gets the line after a brief of the run started. On a run ready to apply, it closes the run `discarded` and keeps `run.patch`. An already closed run exits `1` with `Run <id> is closed (<as>); nothing to end.`. `apply` runs Apply on a run that is ready to apply. Apply merges the run workspace into the checkout. It prints `Applied <n> files to your checkout.` on stderr and closes the run `applied`. `apply` and `restore` first load `.splitbrief/config.yaml`: a config that does not load stops the command with exit `1` before it changes a file. `apply` and `apply-as-is` ask for hook trust before they change a file, so a refused command leaves the run ready to apply. Apply reads REVIEW from `.splitbrief/config.yaml`, or from `--reviewer` when the command passes it, each time it runs. If Apply changes the reviewed candidate, SPLITBRIEF runs its checks and whole-run review again, and prints `Your checkout changed files run <id> changed too; the merged result goes through its checks and review again.` on stderr. With REVIEW None it runs the checks only, and the line ends `goes through its checks again.` An Apply conflict halts with `Needs you (apply-conflict)`. A run accepted as is refuses `apply` with exit `1` and changes no file. The refusal names the word that applies the run: `Run <id> was accepted as is with <counts>; apply it as is with: splitbrief continue <id> --action apply-as-is`. `<counts>` reads, for example, `1 red check and 2 open findings`. `apply-as-is` applies a run that was accepted as is. It first prints the accept on stderr, in the sentence that `accept-as-is` prints, with each red check and each open finding. When the accept has a note, `Your note: <note>.` or `Planner's note: <note>.` follows the sentence. The word is the one confirmation that Apply needs for such a run. Apply then runs as it does for `apply`, with the same lines, results and exit codes. On a ready run that was not accepted as is, `apply-as-is` exits `1`, changes no file and reports `Run <id> was not accepted as is; apply it with: splitbrief continue <id> --action apply`. `discard` closes the run `discarded`. It keeps the run changes in `run.patch` in the session folder and prints `Run <id> discarded.` and the patch path on stderr. Discard does not apply the run result to the checkout. Apply and Discard keep stdout for the `--plain` and `--json` records. |
 | `--skills <ids>` | string | — | Comma-separated skill ids for every seat, in headless and interactive mode alike. The list applies to that continue only: it is not saved, so a later continue without it uses the selection the run saved when it started. |
 | `--json` | boolean | `false` | Continue the run in headless NDJSON mode. |
 | `--plain` | boolean | `false` | Continue the run in headless plain-line mode. Mutually exclusive with `--json`. |
-| `--on-seat-down <halt\|switch>` | enum | unset | Headless seat-down policy, as on `start`. See [Seat down](./APPROVAL-AND-RECOVERY.md#seat-down). |
-| Other resume flags | — | — | Runner overrides, `--no-fullscreen`, `--no-mouse`, `--hover`. `--yolo` was removed. |
+| `--on-seat-down <halt\|switch>` | enum | unset | Headless seat-down policy, as on `start`. See [Seat down](./FEATURES.md#seat-fallback). |
+| Other resume flags | — | — | Runner overrides, `--no-fullscreen`, `--no-mouse`, `--hover`. |
 
 ### Examples
 
@@ -807,7 +724,7 @@ splitbrief continue 2026-05-01-add-auth --action apply-as-is
 - `continue` uses the existing resume path when an action continues the run. This path supports `--json` and `--plain`.
 - `switch-seat` checks the requested tool before it saves the seat or clears the halt. If the check refuses the tool, `continue` shows the reason and keeps the halt, its choices, and the saved config.
 - `--action end-run` records the close in `state.json`. It closes an open run, with or without a pending recovery, as End run does on the run screen. It refuses an unfinished Apply: restore or retry Apply first. The run lists as `ended`. A run ready to apply closes `discarded` and keeps `run.patch`. The command returns `0` without starting more work. An already closed run exits `1` with `Run <id> is closed (<as>); nothing to end.`. Apply and Discard also return `0` when they settle the run.
-- The run continues from the state the recovery action leaves. After `accept-as-is` at final review, that state is ready to apply or closed, so the command stops there. Without `--action`, headless mode prints the pending recovery, recommended action, and exact `continue --action` command to stderr. It exits `1`. `resume --plain` behaves the same way.
+- After `accept-as-is` at final review, that state is ready to apply or closed, so the command stops there. Without `--action`, headless mode prints the pending recovery, recommended action, and exact `continue --action` command to stderr. It exits `1`. `resume --plain` behaves the same way.
 - Both commands compare the crew they are about to run against the crew the session last ran with (`.splitbrief/sessions/<id>/seats.json`). A seat that changed prints one stderr line per seat — `PLAN seat changed <old> → <new>; context will be rebuilt` for the plan seat, `…; no seat reviews the rest of the run` when REVIEW moves to None, and `…; the rest of the run uses the new seat` for the others. A moved plan seat also drops the saved planner session, because it cannot be replayed on a different tool, so the run rebuilds planner context from the transcript. The run itself re-records the crew once it starts, so a resume that never gets past preparation keeps the notice for the next attempt, and an in-app resume from the sessions overlay maintains the record the same way (it records the change as a seat row ending in `crew changed`). The record compares the configured ids (`Claude Code CLI · opus · max`), so a model the catalog renames never reads as a seat that moved; it also keeps each seat's tool and model ids and the runner kind the seat ran on, and the notice spells both sides the way the crew rows and the workflow header do (`Claude Code CLI · Opus 5.5 · max`) — a custom API provider that reuses a CLI tool's name is spelled as the provider, not as that CLI. The record also keeps whether the review seat follows PLAN, so a closed run names a reviewer set to the planner's tool and model as its own REVIEW seat; a resume that adds or removes that reviewer rewrites the record without a notice. A record written before the ids, the runner kind or the review seat's PLAN mark were kept gains them on the next run without a notice; should that run report a seat change, its notice keeps the recorded labels on both sides.
 
 ---
@@ -816,19 +733,36 @@ splitbrief continue 2026-05-01-add-auth --action apply-as-is
 
 ### Diagnostic state IDs and support
 
-Commands in this section share stable `stateId` / `state` identifiers and copyable `remediation` strings with `splitbrief doctor --json` (see [`splitbrief doctor`](#splitbrief-doctor)). Canonical references: [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md), [CONFIGURATION.md](./CONFIGURATION.md), [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
+Commands in this section share stable `stateId` / `state` identifiers and copyable `remediation` strings with `splitbrief doctor --json` (see [`splitbrief doctor`](#splitbrief-doctor)). Canonical references: [PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md), [CONFIGURATION.md](./CONFIGURATION.md), [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
 
 ### Common flags across multiple commands
 
-| Flag | Commands | Default | Notes |
+| Flag | Commands | Description | Example |
 |---|---|---|---|
-| `--project <dir>` | most | cwd | Project directory. |
-| `--allow-hooks` | `start`, `resume`, `continue`, `spec` | `false` | Skip the hook-trust prompt. CI flag. |
-| `--allow-repo-runners` | `start`, `resume`, `continue`, `spec`, `review` | `false` | Trust repo-local shell/agent runner execution from project config. Separate from hook trust. |
-| `--allow-unverified-auth` | `start`, `resume`, `continue`, `spec`, `review` | `false` | Let a headless command proceed when a compatible CLI's sign-in could not be confirmed. |
-| `--allow-protected-writes` | `start`, `resume`, `continue` | `false` | Confirm the exact protected writes listed on the plan when a headless run approves its plan card. |
-| `--plain` | `start`, `resume`, `continue` | `false` | Plain-line headless stream — `phase:`, `task:`, `reviewer checks:`, `reviewer check …:`, `review:` and `done:` lines. Refuses to run alongside `--json` (exit `2`). |
-| `--json` | `start`, `resume`, `continue`, `doctor` | `false` | Public NDJSON record stream for workflow commands; a single JSON object for `doctor`. The stream covers recovery actions, Apply, Discard and refusals for a resolved run. |
+| `--project <dir>` | Most commands | Use a different project directory. | `splitbrief doctor --project ../app` |
+| `--allow-hooks` | `start`, `resume`, `continue`, `spec` | Trust configured hooks for this run. | `splitbrief start --allow-hooks "fix the route"` |
+| `--allow-unverified-auth` | `start`, `resume`, `continue`, `spec`, `review` | Allow a headless command to proceed when a compatible CLI's sign-in could not be confirmed. | `splitbrief start --plain --allow-unverified-auth "fix the route"` |
+| `--allow-protected-writes` | `start`, `resume`, `continue` | Confirm the exact protected writes listed when a headless run approves its plan card. | `splitbrief start --json --allow-protected-writes "update the package version"` |
+| `--plain` | `start`, `resume`, `continue` | Write status lines without the TUI. Choose one of `--plain` and `--json`. | `splitbrief start --plain "fix the route"` |
+| `--json` | `start`, `resume`, `continue`, `doctor` | Write NDJSON for runs. For `doctor`, write one readiness report. | `splitbrief doctor --json` |
+| `--skills <ids>` | `start`, `resume`, `continue` | Attach comma-separated skill IDs to every seat for this invocation. | `splitbrief start --skills testing "fix the route"` |
+| `--on-seat-down <halt\|switch>` | `start`, `resume`, `continue` | Choose headless fallback policy. `halt` stops at the halt. `switch` requires a declared fallback. If omitted, the run uses an eligible declared fallback. | `splitbrief start --plain --on-seat-down halt "fix the route"` |
+| `--no-fullscreen`, `--no-mouse`, `--hover` | `start`, `resume`, `continue` | Control the TUI screen buffer and mouse interaction. Hover requires fullscreen and mouse tracking. | `splitbrief start --no-fullscreen` |
+
+For `start`, `resume` and `continue`, use the following flags to override a seat for this invocation. In the flag name, replace `<seat>` with `planner`, `implementer` or `reviewer`.
+
+| Flag | Description | Example |
+|---|---|---|
+| `--planner`, `--implementer`, `--reviewer` | Choose a coding tool. Use [config](./CONFIGURATION.md#kind-api) for a custom API endpoint. | `--reviewer codex` |
+| `--<seat>-model <model>` | Set the seat model. | `--planner-model opus` |
+| `--<seat>-args <arg>` | Append one tool argument. Repeat for more arguments. | `--planner-args --max-turns --planner-args 300` |
+| `--<seat>-api-base <url>` | Set the API endpoint URL. | `--implementer-api-base https://llm.example.com/v1` |
+| `--<seat>-api-key-env <var>` | Name the environment variable that holds the API key. | `--implementer-api-key-env ENDPOINT_KEY` |
+| `--<seat>-context-length <number>` | Set the seat's prompt budget in tokens. | `--implementer-context-length 32768` |
+| `--planner-effort`, `--reviewer-effort` | Set effort for a CLI tool with an effort flag. REVIEW needs a separate runner. | `--reviewer codex --reviewer-effort high` |
+| `--provider <provider>`, `--model <model>` | Aliases for `--implementer` and `--implementer-model`. | `--provider codex --model auto` |
+
+Use `splitbrief <command> --help` for the full flag list.
 
 ### Where state lives
 
@@ -842,7 +776,7 @@ Commands in this section share stable `stateId` / `state` identifiers and copyab
 | `.splitbrief/sessions/<id>/state.json` | orchestrator | Persisted machine state for `resume` / `status`. |
 | `.splitbrief/sessions/<id>/seats.json` | `start`, `resume`, `continue` | The crew the session last ran with, spelled as the crew rows spell it, so a resume can report a seat change. Rewritten by every run that starts, resumes included; a resume that never starts leaves it alone. |
 | `.splitbrief/sessions/<id>/session.jsonl` | orchestrator | Append-only transcript and event log. |
-| `.splitbrief/sessions/<id>/snapshots/<snap-id>/` | runtime `/run accept` | The run's snapshots: the run-start `baseline`, the `workspace-base` a workspace run starts from, the `pre-final-review` snapshot, the `post-task-<n>` snapshots of a checkout run and, for a run without a workspace, the accepted-run snapshot `/run accept` records, plus the run ledger. A workspace run restores from its Apply backup instead ([WORKFLOW.md §Apply](./WORKFLOW.md#apply)). |
+| `.splitbrief/sessions/<id>/snapshots/<snap-id>/` | runtime `/run accept` | The run's snapshots: the run-start `baseline`, the `workspace-base` a workspace run starts from, the `pre-final-review` snapshot, the `post-task-<n>` snapshots of a checkout run and, for a run without a workspace, the accepted-run snapshot `/run accept` records, plus the run ledger. A workspace run restores from its Apply backup instead ([Run guide](./FEATURES.md#apply-discard-and-undo)). |
 | `~/.splitbrief/trust/hooks.json` | `start`/`resume`/`continue`/`spec` trust prompt | Hook trust receipts, owner-only, keyed by checkout. Never inside the project. |
 | `$XDG_STATE_HOME/splitbrief/trees/<hash>/<session-id>/` | run isolation | The run's worktree, detached at the commit chosen before planning. SPLITBRIEF creates no branch for it. Defaults to `~/.local/state/splitbrief/trees/...` when `XDG_STATE_HOME` is unset; `<hash>` is the first 12 hex chars of `sha256(realpath(git-common-dir))` so every linked checkout shares one trees root. Outside `.git/` (direct-writing CLIs refuse paths there) and outside the project root (so project-rooted test globs never walk the second copy). `git worktree list` is how you find one that outlived its run. |
 
@@ -889,8 +823,8 @@ done: 3 tasks
 - `reviewer check <id>: passed (<command>)` or `reviewer check <id>: failed (<command>)` — the result of one reviewer check (`V1`, `V2`, …, a command of the project gate the plan names) in the run workspace.
 - `reviewer check <id>: refused (<detail>)` — the reviewer command policy refused the reviewer check, and `<detail>` names the rule, for example `runs a program by path` or `runs a setup command (pip install)`, or a package script, task file, build wrapper or interpreter script this run changed or the run base does not hold (`runs vendor/bin/phpunit, which the run base does not hold`).
 - `reviewer check <id>: not run (<detail>)` — the reviewer check did not run. An earlier reviewer check with new failures stops the later ones: `not run (V1 failed)`.
-- `base re-run <id>: passes` or `base re-run <id>: fails` — during the build, the project gate runs once at the run base with the same command text, one command at a time, and the line reports each command there. A base command that is refused or does not run reads `base re-run <id>: refused (<detail>)` or `base re-run <id>: not run (<detail>)`.
-- `reviewer check <id>: <m> new, <n> pre-existing (<command>)` — the reviewer check is red, the same command is red at the run base too, and `<m>` failures do not occur there. New failures stop the later reviewer checks. When the base command has not finished, the review waits for it.
+- `base re-run <id>: passes` or `base re-run <id>: fails` — the project gate runs once at the run base before the first brief with the same command text, one command at a time, and the line reports each command there. A base command that is refused or does not run reads `base re-run <id>: refused (<detail>)` or `base re-run <id>: not run (<detail>)`.
+- `reviewer check <id>: <m> new, <n> pre-existing (<command>)` — the reviewer check is red, the same command is red at the run base too, and `<m>` failures do not occur there. New failures stop the later reviewer checks.
 - `reviewer check <id>: <k> not verified at the run base · <reason> (<command>)` — the run base is red too, but `<k>` failures cannot be compared, and the line puts `<m> new, <n> pre-existing, ` before them when there are others: a timeout, or a red with no failing test name and no diagnostic line. Such a failure is never pre-existing. It stops the later reviewer checks, it reaches the reviewer as a pending input, and the reviewer decides.
 - `reviewer check <id>: pre-existing · all <n> failures also fail before this run's changes (<command>)` — every failure also occurs at the run base, so the run goes on (`the failure also fails …` for one).
 - `reviewer check <id> new: <test> · <test> · +<n> more` and `reviewer check <id> pre-existing: <test> · …` — under a red reviewer check line with counts, one line for each side names its failing tests: the first three, then the rest as `+<n> more`. A failure that is not verified at the run base gets no names line. A session from before this release prints these counts and names on its `base re-run` lines.
@@ -935,7 +869,7 @@ A quota halt ends the first line with the clock its limit resets on, spelled whe
 
 ### Planning session
 
-There are no workflow modes. Every run plans in one session: one typed planner call, plus one per question round (at most two rounds), plus at most one repair when the plan fails its checks. The plan card then waits for approval unless `workflow.approve: none`. `--mode` was removed; see [MIGRATION.md](./MIGRATION.md#removed-commands-and-flags). Detailed semantics in [WORKFLOW.md](./WORKFLOW.md#3-the-planning-session).
+There are no workflow modes. Every run plans in one session: one typed planner call, plus one per question round (at most two rounds), plus at most one repair when the plan fails its checks. The plan card then waits for approval unless `workflow.approve: none`. `--mode` was removed; see [MIGRATION.md](./MIGRATION.md#removed-commands-and-flags). Detailed semantics in [Run guide](./FEATURES.md#the-planning-session).
 
 ### Runner kinds
 
@@ -943,10 +877,8 @@ There are no workflow modes. Every run plans in one session: one typed planner c
 |---|---|---|
 | `cli` | Known tool subprocess | `claude-code`, `codex`, `opencode`, `kilo-code`, `cursor`, `command-code`, `antigravity` (binary `agy`) |
 | `api` | OpenAI-compatible HTTP endpoint | A custom endpoint in `.splitbrief/config.yaml` |
-| `shell` | Arbitrary command (stdin → stdout), no shell/network sandbox | Custom scripts in `.splitbrief/config.yaml` |
-| `agent` | Subprocess that writes files directly, no stdout extraction or shell/network sandbox | Custom file-writing tools in `.splitbrief/config.yaml` |
 
-Schemas and YAML shape live in [ARCHITECTURE.md](./ARCHITECTURE.md) and [CONFIGURATION.md](./CONFIGURATION.md). Built-in CLI tools may run their own auto/permission modes according to their upstream behavior; SPLITBRIEF surfaces warnings but does not sandbox shell or network access.
+Schemas and YAML shape live in [ARCHITECTURE.md](https://github.com/b4r7x/splitbrief/blob/main/docs/ARCHITECTURE.md) and [CONFIGURATION.md](./CONFIGURATION.md). Built-in CLI tools may run their own auto/permission modes according to their upstream behavior; SPLITBRIEF surfaces warnings but does not sandbox shell or network access.
 
 ### Getting help
 

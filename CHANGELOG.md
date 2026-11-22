@@ -9,6 +9,7 @@
 ### Changed
 
 - Recovery lists replacement tools found on PATH and shows their last known readiness. The panel and headless output show when a tool still needs a check.
+- The quickstart now starts with one command. The guides explain current plan approval, checks and recovery.
 - Ctrl+P opens Commands. Ctrl+K deletes from the caret to the end of the current line.
 - Use `/queue` to read the queue summary, including when you pick it from the command palette. Type `/queue clear` or select `clear` to remove pending messages.
 - Older configs with `approval.allowed_paths` or `approval.allowedPaths` load with a notice to remove the key. Protected writes still require confirmation.
@@ -27,14 +28,18 @@
 
 - Continuing an interrupted fallback keeps the run paused and explains the config change if you remove or disable REVIEW or remove or rename the BUILD profile.
 - Seat recovery uses the provider's quota reset and ignores retry delays from unrelated errors. Error hints and seat halts show the tool's diagnostic.
+- `continue` honors seat selection flags during fallback recovery. Choosing the halted runner retries it without recording a seat switch. Automatic switches keep the halted runner as the next fallback when it is a CLI runner.
+- Base checks finish before briefs start, so checks can reuse the same local port.
+- Headless runs continue automatic seat recovery while halt hooks run, then wait for halt and error hooks before exiting.
 - Readiness explains when a seat reaches its total time limit before or at the same time as its idle limit. Warnings show sub-second limits in milliseconds, and `doctor --json` and `start --json` include both exact limits in milliseconds.
 - The halt panel shows the full PLAN and REVIEW contract headline at 80 columns, including the attempt count.
 - Apply honors reviewed deletions when a Git-ignored file replaces the deleted files' folder.
 - Final review includes files deleted when a folder becomes a file. Apply continues if your checkout already holds the same replacement, and Undo Apply lists conflicts under folders you replaced with files or circular symlinks.
-- Native CLI seats keep the tool’s final answer. Remove output format settings from native CLI seats. `start --json` reports format refusals as JSON errors.
+- Native CLI seats keep the tool’s final answer. Remove output format settings and flags for these seats. `start --json` reports format refusals as JSON errors.
 - The mouse wheel moves one transcript row at a time as new output arrives. Open Help updates when transcript details become available.
 - Stopping a configured `stream-json` runner keeps the command or file target in saved activity when the runner has sent its full input.
 - PLAN keeps screenshots with your messages through clarifications, restarts, and retries. Clearing a queued screenshot before delivery keeps it out of later calls. If a screenshot goes missing, PLAN names it and continues with the text and any readable images. REVIEW retries keep your instructions and label screenshots and renders in the order the reviewer receives them.
+- BUILD and REVIEW keep your message and the screenshots they already read, even if the originals are moved or deleted. They name screenshots that could not be read. The BUILD transcript counts screenshot paths sent to a text-only seat, including after you continue a run. SPLITBRIEF removes unused screenshot copies when it exits cleanly, including in headless mode.
 - Hook approval follows the executable found on PATH and stops if SPLITBRIEF cannot verify its path. It names and refuses symlinks into or within the checkout, including paths under folders such as `..tools`.
 - Approved external runners can use paths with spaces.
 - Fresh PLAN calls keep earlier queued instructions and screenshots through clarifications, plan repairs, and restarts. This includes older runs.
@@ -79,14 +84,16 @@
 - When preparation asks you to choose isolation, press Alt+C to use your checkout or Alt+W to keep the worktree. SPLITBRIEF saves your choice if isolation is still unset and checks the request again with the current runner settings.
 - Continuing after a BUILD seat switch uses the selected tool's saved Prompt budget unless you pass an explicit budget.
 - A CLI usage-limit reset reported on the next line now lets SPLITBRIEF wait and resume at the reported time when there’s no eligible fallback.
-- Shell and agent runners use the executable approved for the run. If SPLITBRIEF can no longer verify it, the call stops.
-- Editing a project hook executable found on `PATH` requires approval again. Shell and agent runners reached through symlinks need the run grant when the executable or its directory is in the project.
+- Editing a project hook executable found on `PATH` requires approval again.
 - API review reports when the review text alone exceeds the prompt budget, even when images are attached.
 - A fresh plan repair sends each interruption instruction once.
 - Prompt limits account for image references.
 - Press Ctrl+D on a completed CLI BUILD to see its text changes and line counts, including after you reopen the run.
 - Isolated BUILD runs include files that `.gitignore` allows and skip ignored paths, including unreadable directories.
 - Staged-copy runs keep ignored untracked files out of review and Apply. Apply reports a conflict if you switch to a branch that deletes a tracked file the run edited.
+- Skip brief removes new files beside ignored files and keeps existing files the brief made visible by changing ignore rules.
+- A rewritten brief identifies which files to create or modify using the state at the start of the brief.
+- The run diff and Apply select the same file changes when BUILD changes an ignore rule.
 - BUILD detects symlink edits when you redirect JSON output into the checkout.
 - Git change detection reports new and edited dependency files after an ignore rule is removed and continues if a directory disappears during capture.
 - Skills picker changes take effect when you resume, answer a saved planner question, or continue automatically on a new seat. Planner retries also respect a cleared selection.
@@ -141,7 +148,7 @@
 - The run screen shows which work stopped and which briefs belong to an earlier plan. Command suggestions cover the action panel, and a run with no changed files offers **Close run**.
 - A blocked start keeps your draft and attachments on Home. Press Enter to retry with the current draft or Ctrl+D to read the diagnostic. A blocked Continue keeps the conversation visible.
 - Narrow halt menus keep action names and make room for the reason. The stop menu shows the full pause action at 60 columns.
-- Completion counts hidden entries and highlights every visible line of the selected entry. Each Help shortcut starts on its own row.
+- Completion shows how many entries are above and below the visible list. It highlights the selected entry. Each Help shortcut starts on its own row.
 - Setup keeps crew presets reachable on small terminals and lets you choose a remembered crew after a failed refresh. Continue checks the selected seats.
 - The runner picker keeps tool names and sign-in status readable at narrow widths. A refused config edit names the field to remove.
 - Clear Context length, Prompt budget or Test command in Settings and press Enter to restore `auto`.
@@ -170,6 +177,7 @@
 - Custom command setup moves to your project configuration. The seat picker and CLI help omit those options.
 - API call Timeout and Compaction format move from Settings to your project configuration.
 - SPLITBRIEF ignores temperature settings in older seat configurations.
+- Moved the workflow, concepts, approval and recovery, and task contract guides to the contributor docs.
 - SPLITBRIEF no longer sends a repository map to planners. API planners receive project instructions, attachments, and the contents of files named in the request.
 
 ## [0.2.0]
@@ -184,11 +192,11 @@ The first release on npm: `npm install -g splitbrief`. It runs on macOS, Linux a
 - The plan names the checks your project already runs, like `npm test`, `mvn test` or `make check`, and SPLITBRIEF runs them. A test that was already failing before the run is reported as pre-existing and isn't blamed on the new code. The run ends with a short summary, and you can open the full record.
 - When a brief fails, the planner looks at it and retries with guidance, rewrites the brief, splits it or asks you. Pick Decide for me and the run won't ask you anything until it ends. You can also type to the working seat at any time, and it reads your message at its next break.
 - Runs are saved as they go. Stop one from the `esc` menu, close the terminal, and continue later with `splitbrief continue`, `/resume` or Enter, or from a script with `--plain` or `--json`. Use `splitbrief resume <session-id>` in another terminal to watch a run without taking control. A seat that hits its usage limit moves to the fallback you set in Settings, or waits for the reset when the tool names one.
-- The same pipeline ships as agent skills (`npx skills add b4r7x/splitbrief`), so Claude Code, Codex, Cursor, Copilot and the other tools can run it from inside a session.
+- The same pipeline ships as agent skills (`npx skills add b4r7x/splitbrief`), so Claude Code, Codex, Cursor and the other tools can run it from inside a session.
 
 ### Removed
 
 - The workflow modes (`quick`, `standard`, `speckit` and `instant`) and the escalation ladder. One way to plan turned out to be enough, and a failed brief now goes straight to the planner instead of climbing rungs to get there.
 - Cost predictions, budget gates and savings figures, because a guess is not a bill. When prices are known, the run shows what it spent.
 - Sticky approvals and `--yolo`. Only the plan and a write to a protected path ask now, so there is little left to skip.
-- Detached runs, the RPC and MCP servers, the `explain`, `handoff`, `export` and `stats` commands, the `aider` tool and the `agent-sdk` runner. They were more code than use. Aider still runs as a `shell` runner.
+- Detached runs, the RPC and MCP servers, the `explain`, `handoff`, `export` and `stats` commands, the `aider` tool and the `agent-sdk` runner. They were more code than use.

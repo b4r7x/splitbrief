@@ -41,7 +41,7 @@ for (const [width, height] of [
     await page.screenshot({ path: `${output}-docs.png` });
     await page.locator('.docs-back-top').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${output}-docs-footer.png` });
-    await page.goto('/docs/getting-started/#3-installation');
+    await page.goto('/docs/getting-started/#1-install-splitbrief');
     await page.screenshot({ path: `${output}-docs-install.png` });
     await page
       .locator('.docs-table')

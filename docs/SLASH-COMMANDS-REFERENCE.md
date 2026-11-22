@@ -1,293 +1,98 @@
 # Slash Commands Reference
 
-The complete reference for every slash command available in the SPLITBRIEF TUI. This document is the exhaustive lookup — every entry of the runtime command registry is documented here, grouped by purpose, with usage, screen availability, behaviour, and cross-references.
+Use these commands in the SPLITBRIEF app.
 
-If you only want a short overview, see [`FEATURES.md`](./FEATURES.md#slash-commands-palette). If you are adding a new command, follow the dispatch rules below.
+## Commands
 
-## How dispatch works
+Type `/` to show commands you can use. Press Tab to complete a command or Enter to run it. If you enter an unknown name, SPLITBRIEF suggests a similar one.
 
-Type `/` in the TUI to open the command picker. The picker lists the commands whose names start with the typed word, and `Enter` runs the highlighted row. When no name starts with the typed word, the picker shows one close command as a suggestion. The command palette (`Ctrl+P`) ranks commands by fuzzy match instead.
+| Command | Screens | Purpose | Example |
+|---|---|---|---|
+| `/activity` | Workflow | Expand or collapse the last activity group. | `/activity` |
+| `/copy` | Workflow | Copy the latest assistant message or the planner command. | `/copy message` |
+| `/crew` | All | Choose a tool and model for a seat. | `/crew build` |
+| `/end` | Workflow | Close the run and keep unapplied work. | `/end` |
+| `/help` | All | Show commands and shortcuts for this screen. | `/help` |
+| `/home` | Workflow | Go home. If this terminal drives the run, it stops the run first. | `/home` |
+| `/image` | Home, Workflow | Attach, list or remove images. | `/image ./screenshots/bug.png` |
+| `/palette` | All | Search available commands and actions. | `/palette` |
+| [`/queue`](#queue-clear) | Workflow | Show or clear undelivered messages. | `/queue clear` |
+| `/quit` | All | Stop active work, save the run and exit. | `/quit` |
+| `/refresh` | All | Check for installed tools and models again. | `/refresh` |
+| `/resume` | Home, Workflow | Open Sessions from Home, or continue a saved run. | `/resume` |
+| `/run` | Workflow | Apply, discard, accept or undo run changes. | `/run accept` |
+| `/scroll` | Workflow | Scroll the conversation. | `/scroll bottom` |
+| `/sessions` | All | Browse saved runs. | `/sessions` |
+| `/settings` | All | Edit crew and workflow settings. | `/settings` |
+| `/sidebar` | Workflow | Show or hide the workflow sidebar. | `/sidebar` |
+| `/skills` | All | Select skills for the run. | `/skills testing-standards` |
+| `/steer` | Workflow | Send a correction now. If a call is active, SPLITBRIEF stops it first. | `/steer Add the missing check.` |
+| `/stop` | Workflow | Open Stop options. | `/stop` |
+| `/tasks` | Workflow | Open the brief list. | `/tasks` |
 
-Dispatch resolves a typed line in three steps:
-
-1. SPLITBRIEF matches the full command name, ignoring case. `/exit` runs `/quit`, `/model` runs `/crew`, and `/new` runs `/home`. Each alias takes the same arguments and works on the same screens as its command.
-2. If no exact match, a removed name gets a pointer to its replacement (`removedCommandPointer`) instead of `Unknown command`.
-3. Otherwise `suggestRuntimeCommand` may suggest a close command in the error message — it does not auto-execute. Example: `/hepl` can suggest `/help`.
-
-Each command declares `validScreens`. The screens are `home`, `workflow`, and `setup`. Invoking a command on the wrong screen surfaces an error through the `feedbackStore`. The constant `ALL_SCREENS` is shorthand for "available everywhere".
-
-Each command may also declare a `guard`, which returns one true sentence when the command cannot run right now (wrong phase, no vision on the PLAN seat) and `undefined` otherwise. The command palette, the composer `/` picker and the help overlay hide guarded-out rows. A change to the plan is requested on the plan card, or with `/steer <text>` while the card waits.
-
-A typed command that SPLITBRIEF refuses stays in the composer. SPLITBRIEF refuses an unknown name, a command for another screen, a command that its `guard` blocks, a command with arguments that it cannot use, a command that takes no argument but has words after its name, a line that holds an image, and a command that the run cannot take as it stands, such as `/steer` while a stop is in progress. A command that takes no argument shows its usage instead of running, for example `/resume takes no argument. Usage: /resume` or `/end takes no argument. Usage: /end`, and the line stays in the composer. A command sends no image: a line that holds one dispatches nothing and keeps its text and its image, and the reason names the remedy — `A command sends no image. Remove the command, then press ctrl+⏎.` where the composer can send the image once the command text is gone, and `A command sends no image. Remove the image.` where it cannot. The feedback line names the one reason, so you can correct the line and press `Enter` again. The command list stays closed over the line that comes back until you edit it. A command that the command palette fills in over your draft gives the draft back when `Enter` sends the command or `Esc` closes its list, and the command list stays closed over that draft until you edit it too. A report is not a refusal: `/copy` with nothing to copy and `/queue clear` on an empty queue say so in neutral text, and their line does not come back. When the composer holds other text at that moment, that text stays as it is, and `↑` recalls the refused line; while a planner question, a recovery panel or a review other than the plan card waits, `↑` recalls it after you answer. A command that you type in the answer field of a planner question goes back to that answer field when SPLITBRIEF refuses it, and the composer text stays as it is. A command that runs leaves its field empty. A command that a menu row or the command palette sends puts nothing in the composer.
-
-Handlers reach the engine and stores through the `RuntimeCommandContext` interface, assembled by `createCommandContext`; the TUI only supplies the callbacks. The registry itself never imports stores directly; this keeps the command list testable in isolation.
-
-The slash commands — enumerated by the runtime command registry, the single source of truth — are 21 commands. Every one declares a `category` from a closed set — `navigate`, `crew`, `workflow`, `view`, `io` — and is in exactly one; the command palette and the sections below group by it.
-
-A composer line is a slash command only when its first word is `/name` without another `/`; `/Users/me/notes.md` goes to the planner as text. A slash command runs in every composer mode, also while a question or a recovery menu waits for an answer; no seat ever reads it as a message. The command list opens there too; only a comment on an approval card gets no list. While the list is open, Tab fills in the highlighted row.
-
----
-
-## Navigate
-
-Commands that open an overlay or change which screen is active. `category: 'navigate'` in the registry; the command palette renders them under **Navigate**.
-
-### `/help`
-
-- **Purpose**: Open the help overlay — the slash commands you can run now, grouped by category, then the key bindings for the current screen.
-- **Screens**: all.
-- **Args**: none.
-- **Shortcut**: `Ctrl+/`.
-- **Example**: `/help`
-- **Behavior**: Opens the `help` overlay. Help uses the same filter as the command palette (`buildCommandItems`). It leaves out `hidden` commands, commands for another screen and commands that a `guard` blocks now. Command rows follow the five categories, and a **Keyboard shortcuts** section follows them. Help lists `ctrl+d` when there are preparation details or a conversation row has details to show or hide. Category headings appear when the list has room for at least 13 rows. Shorter lists keep the same command order. Press `Esc` to close.
-- **Implementation**: opens overlay via `overlayStore.open`.
-- **See also**: `/palette`.
-
-### `/palette`
-
-- **Purpose**: Open the command palette — a searchable, keyboard-driven list of every palette-eligible slash command. Useful when you don't remember the exact command name.
-- **Screens**: all.
-- **Args**: none.
-- **Shortcut**: `Ctrl+P`.
-- **Example**: `/palette`
-- **Behavior**: Opens the `command-palette` overlay. `/palette` itself is `hidden`, so it is typeable but never listed inside the palette. Palette sources are assembled from labeled runtime commands, live tasks, recent sessions, and `palette.customActions` from config. With an empty query the rows are grouped by `category`. `Enter` on a command that takes an argument prefills `/name ` in the composer instead of running it bare. A typed draft is kept and comes back once that command is sent or cleared.
-- **Implementation**: opens overlay via `overlayStore.open`.
-- **See also**: `/help`.
-
-### `/skills`
-
-- **Purpose**: Pick the skills every seat carries for the session. Skills are instruction bundles that bias the planner, the implementer and the reviewer toward specific kinds of work (testing, refactoring, security review, etc.).
-- **Screens**: all. A new run saves its skill selection when it starts. When you continue, the run uses the saved selection unless you choose skills for that continue. Opening the run again from `/sessions`, home or the palette restores the saved selection.
-- **Args**: optional, and repeatable on one line — one or more whitespace-separated skill ids, from the ids `ctx.listSkills()` reports. Matching is fuzzy (`match: 'fuzzy'`), so a partial id resolves as long as it is unambiguous. The `/` menu completes them project-first, then already-selected global skills, then the rest, each row showing the skill's name and description, so a skill can be found by what it is for rather than by its id. Unknown ids print `"Unknown skill: <x>"` (`"Unknown skills: …"` for several). A line that attaches or detaches no skill is refused with that reason and stays in the composer. A line that changes one skill and also names an unknown id runs: it reports the change and the unknown id, and it does not come back.
-- **Shortcut**: `Ctrl+S` (home screen only).
-- **Example**: `/skills`, `/skills testing-standards`, `/skills testing-standards security-review`
-- **Behavior**: Every invocation re-runs discovery first (`refreshSkills`), so a skill directory added since startup is present whether you open the picker or toggle by id. Bare `/skills` then opens the `skills` overlay; with arguments it toggles each named skill instead and reports through feedback (`Attached: …`, `Detached: …`). Toggling accumulates: `/skills alpha` then `/skills bravo` leaves both attached. The command palette lists one `Skill · <name>` row per discovered skill, hinted `attached` when it is selected, which toggles it directly. Skills have their own **Skills** section after the commands, the tasks and the sessions. Selection lives in `skillsStore` for the session only and is not written to `config.yaml`; headless and resumed runs select the same skills with `--skills <id,…>`. Picking `/skills` in the command palette prefills `/skills ` in the composer, the same as every other argument-taking command.
-- **Implementation**: opens overlay via `overlayStore.open`.
-- **See also**: `/settings`, `/crew`.
-
-For Claude Code, Codex, OpenCode, Cursor, Command Code, and Antigravity, SPLITBRIEF points the seat to `AGENTS.md` when a readable workspace copy matches the selected root instructions. Other seats receive the selected instructions if they fit in the remaining skill budget. The same applies when the workspace file is unavailable or differs.
-
-### `/sessions`
-
-- **Purpose**: Browse past runs. Opens the sessions overlay backed by `.splitbrief/sessions/`; `⏎` opens the run on the workflow screen at rest, with its history replayed, whatever the run did — an open run is continued from there, a closed one is read.
-- **Screens**: all.
-- **Row time**: Each row shows the latest stop or end time, else the start time.
-- **Args**: none.
-- **Example**: `/sessions`
-- **Behavior**: Opens the `sessions` overlay. Selecting a run reads its record, replays its `session.jsonl` into the workflow stores and opens the workflow screen at rest; the only refusal is a local run this process is already driving.
-- **Implementation**: opens overlay via `overlayStore.open`.
-- **See also**: `/home`, `/settings`.
-
-### `/settings`
-
-- **Purpose**: Open the settings overlay: Crew, Fallback, validation, workflow defaults, hooks.
-- **Screens**: all.
-- **Args**: none.
-- **Shortcut**: `Ctrl+,`.
-- **Example**: `/settings`
-- **Behavior**: Opens the `settings` overlay. Crew is first, with one read-only row per seat: PLAN, BUILD, REVIEW. Enter opens the seat's tool/model picker. Fallback is directly below Crew, with one fallback row per seat. Enter opens the same picker in its fallback slot; None clears the fallback. See [Configuration §fallback](./CONFIGURATION.md#fallback) for REVIEW inheritance and picker rules. The section order is Crew → Fallback → Tuning → Workflow → Validation. The Workflow group carries Plan approval (`plan` or `none`), Review cadence (`end` or `task`), Compaction format and Isolation. While REVIEW is None, Review cadence and End-of-run checks are read-only: Enter or Space on either row changes nothing, the help gives the reason, and it shows as an error notice only in a terminal too short for the help. Space cycles Isolation through `worktree`, `staged copy` and `your checkout`, saving `workflow.isolation` as `worktree`, `staged-copy` or `none`. Mutations are persisted to project config on save. A run keeps the settings it started with. A Settings save while a run is open or checks its tools says `<setting> · <value> applies at the next run or Resume`. Resume in Session options reads the saved file.
-- **Implementation**: opens the overlay via `overlayStore.open`; a focus of `seat:<id>`, `fallback:<seat>` or `filter:<text>` is parsed by `parseSettingsFocus`.
-- **See also**: `/crew`, `/skills`.
-
-### `/home`
-
-- **Purpose**: Go back to the home screen. If this terminal drives the run, leaving stops it. A run in another terminal keeps running.
-- **Screens**: `workflow`.
-- **Args**: none.
-- **Example**: `/home`
-- **Behavior**: Calls `routerStore.navigate({ to: 'home' })`. The home screen shows the prompt input and recent sessions. While Apply writes to your checkout from this window, `/home` waits: the byline reads `Returns home when Apply finishes`, and a halted Apply keeps you on the run. In another window that has the run open, `/home` goes home at once.
-- **See also**: `/sessions`, `/quit`.
-
-### `/quit`
-
-- **Purpose**: Stop the run safely, save the session, then exit. The TUI tears down and any in-flight subprocesses are killed via the process registry.
-- **Screens**: all.
-- **Args**: none.
-- **Shortcut**: `Ctrl+Q`. `Ctrl+C` can also quit after confirmation. A press while stopping or applying requests quit after the work finishes. See [Global keys](#global-any-screen).
-- **Example**: `/quit`
-- **Behavior**: During a stop, `/quit` queues the exit. The byline keeps the current stop message. It shows `Waiting for processes to exit` during termination and `Finishing cleanup and saving` during cleanup. SPLITBRIEF exits when the run is parked or ended. If cleanup fails, SPLITBRIEF stays open and shows `/stop to retry`. The command runs without confirmation. Use `/home` to return home. While a run is active, use `Esc` to open the stop menu.
-- **See also**: `/home`, `/end`.
-
----
-
-## Crew
-
-Commands that decide who does the work and how: the three seats and tool detection. `category: 'crew'` in the registry.
+## Command details
 
 ### `/crew [plan|build|review]`
 
-- **Purpose**: Change who fills a seat. One command for all three seats — `PLAN`, `BUILD`, `REVIEW`.
-- **Screens**: all.
-- **Args**: optional. One of `plan`, `build`, `review` (the `CREW_SEAT_IDS` tuple, re-exported for commands as `CREW_COMMAND_SEATS`). Any other value prints `"Unknown seat: <x>. Valid: plan, build, review"`.
-- **Example**: `/crew`, `/crew plan`, `/crew build`, `/crew review`
-- **Behavior**: Bare `/crew` opens the `settings` overlay focused on the Crew section with the cursor on `plan` (`seat:plan`). `/crew <seat>` opens that seat's picker in the `seat` slot directly (`planner-picker`, `implementer-picker`, `reviewer-picker`, via `seatPickerOverlayFor`). Esc from a directly opened picker returns to the screen it came from. Each Crew row shows one identity, with tool and model separated by ` · `. The row mirrors effort and shows no fallback line. Enter opens the same picker and returns to Crew with the seat updated. The sub-screen titles name the seat, for example `Custom model · PLAN`. Saving writes the seat's tool, model and effort to `.splitbrief/config.yaml`. During a live run the panel says where the seat changes: `<SEAT> seat changes after T001` under a running brief, `after the next brief` while the plan is made, and `at the next review or fix brief` in the final review; the composer key legend says the same while the change waits. A seat that you save back to the seat the run uses is no change: the panel shows `Saved <SEAT> · <identity> to .splitbrief/config.yaml`, the legend goes, and the run does not stop at the next boundary. The running brief finishes on its original seat, then the run prepares the next brief on the saved config. In the final review the review that runs finishes on its seat, its checks included, then the run takes the saved seat before the next review or fix brief: the review that runs again after your answer or your correction, and the first fix brief, run on it. After you save a seat during a live run, the header and the sidebar keep naming the seat the run uses until that seat's change point, then the saved seat. This holds through a question, the plan checks, the plan card, the running brief and its checks, and a consult inside the brief; a stop parked inside a call keeps that call's seat, and a stop that ends the run, or a halt, shows the saved seat. A shell or agent seat reads `Custom Shell · <model>` or `Agent · <model>` on every surface. A seat saved while the run waits paused is taken when you continue it: after a pause between briefs the next brief runs on it, and after a stop inside a brief that brief picks up again on it. A seat saved while a halt waits is taken when the run goes on: Try again or a correction runs on it. The header shows a usage-limit reset clock beside a seat only while that seat has the tool and model that hit the limit; after you save another tool or model, the clock stays in the halt title, for example `Seat down · Usage limit on Claude Code · resets 17:00`. Change <SEAT> tool on the halt switches to the row you take in its picker; Esc keeps the halt and the saved seat. With no `reviewer` block, the REVIEW Crew row shows `= PLAN · <identity>`. With `reviewer: none` it shows `None`, and no seat reviews the run. Set a fallback separately in Settings › Fallback; a saved fallback applies at the next halt in any phase.
-- **Implementation**: overlay routing via `seatPickerOverlayFor`; effort delivery rules in [`CONFIGURATION.md`](./CONFIGURATION.md).
-- **See also**: `/settings`, `/refresh`.
+Use `/crew` to open Crew. Add `plan`, `build` or `review` to open the picker for that seat. A saved seat takes over at the next safe point described in the picker. To set a fallback, open Settings › Fallback.
 
-### `/refresh`
+### `/skills`
 
-- **Purpose**: Re-run tool detection — probes the system for the catalog's installed CLIs (`LISTED_CLI_TOOL_IDS`: claude-code, codex, opencode, kilo-code, cursor, command-code, antigravity) and any other CLI tool your config names, the API endpoints that your config names, and refreshes the availability cache so newly installed tools become selectable in the seat pickers.
-- **Screens**: all.
-- **Args**: none.
-- **Example**: `/refresh`
-- **Behavior**: Immediately prints `"Refreshing tool detection…"`, then reports the outcome of the refresh on completion. Detection runs asynchronously; the picker overlays read from the cache on next open.
-- **Implementation**: calls `refreshDetection` through the command context.
-- **See also**: `/crew`.
+Use `/skills` to open the picker. Add one or more skill IDs to toggle them. A new run saves its skill selection when it starts. When you continue, the run uses the saved selection unless you pass `--skills`.
 
----
-
-## Workflow
-
-Commands that act on the active run: stop, resume or end the run, manage the queue, and settle the run's written changes. `category: 'workflow'` in the registry. Most are restricted to the `workflow` screen. A change to the plan is requested on the plan card (the Request changes row); there is no rewind command.
-
-### `/stop`
-
-- **Purpose**: Open the inline session-options menu immediately above the workflow composer — the same menu `Esc` opens on a live run.
-- **Screens**: `workflow`.
-- **Args**: none.
-- **Example**: `/stop`
-- **Behavior**: The rows follow the run's state: a live run offers `Stop now`, `Pause after this brief` (or `Keep running` when a pause is pending) and `End run`; a parked or stopped run offers `Resume`, `End run` and `Back to sessions`; a failed stop offers `Retry stop` alone; while this window's Apply writes, the menu offers only `Back to sessions`, which goes home once Apply finishes. `↑↓` selects, `Enter` executes, `Tab` dismisses back to the composer without touching the run or the draft. Nothing stops, resumes or ends until a row is confirmed.
-- **Implementation**: rows from `readStopMenuRows`.
-- A live run waiting on the recovery panel offers only `Stop now` and `End run`. It cannot finish a brief, so it offers no pause.
-- **See also**: `/resume`, `/end`.
-
-### `/resume`
-
-- **Purpose**: Open Sessions from Home or continue the run on the workflow screen.
-- **Screens**: `home`, `workflow`.
-- **Phase guard**: On Home, `/resume` is always available. On the workflow screen, it is available in `isRunLivePhase(phase)` — a call in progress, a waiting plan card (`reviewing-plan`) or a brief's checks (`validating-task`) — or when an open run is at rest (`isOpenRunAtRest`). Apply blocks it while it writes. A closed run shows `No run to resume in this phase`.
-- **Args**: none. A line with words after `/resume` is refused with `/resume takes no argument. Usage: /resume`, and the line stays in the composer.
-- **Example**: `/resume`
-- **Behavior**: On Home, opens Sessions. Select a run to open it. On the workflow screen, a park held by this process continues in place. After another process releases the run, you can continue its saved step. A run at rest re-enters its saved step. A refusal shows its one reason on the feedback line, such as `Finish stopping before resuming.` while a stop is in progress, or `Nothing to resume: the run has not stopped.` while a call runs, a waiting plan card or a brief's checks hold the run, or a question or a recovery panel waits, and the line stays in the composer. The call that runs goes on. `/resume` takes no words: a correction to the step uses `/steer <text>`. Bare Enter continues an open run at rest and a run parked in this process. Ready workspace runs instead offer [the result menu](./FEATURES.md#run-result-menu).
-- **Implementation**: the park itself is `stopStore`.
-- **See also**: `/sessions`, `/end`, `/quit`.
-
-### `/end`
-
-- **Purpose**: Close the run and preserve unapplied workspace work. See [Apply](./WORKFLOW.md#apply).
-- **Screens**: `workflow`.
-- **Phase guard**: a phase where the run is live (`isRunLivePhase`): a call in progress, a waiting plan card (`reviewing-plan`) or a brief's checks (`validating-task`). An open run at rest on the screen passes in any phase — a gate it waits at included (`isOpenRunAtRest`). Elsewhere the feedback line reads `"No run to end in this phase"`. A run at rest whose Apply did not finish is refused (`isApplyUnfinishedAtRest`): the palette, `/help` and `/` completion do not list `/end`, and a typed `/end` reads `"Apply did not finish. Restore or retry Apply first, then end the run."`.
-- **Args**: none. A line with words after `/end`, such as `/end now`, is refused with `/end takes no argument. Usage: /end`, and the line stays in the composer.
-- **Example**: `/end`
-- **Behavior**: Calls `ctx.endRun()` through the same close path as the stop menu. Over a waiting plan card it closes the run as the card row **End run** does, and during a brief's checks as **End run** in the stop menu does. End run on a ready workspace run means Discard. Earlier End run closes as `ended`. End run refuses an unfinished Apply: restore or retry Apply first. Session options then offer no End run. The refusal preserves the workspace, Apply backup and recovery. The close path preserves unapplied work before removing the workspace. With no active run, it reports `No active run to end.`. When the project folder of the run moved away, it reports `The project folder <path> is gone. Start SPLITBRIEF where the project is now.`, and the run stays on the screen. See [Apply](./WORKFLOW.md#apply).
-- **See also**: `/resume`, `/run`.
-
-### `/steer <text>`
-
-- **Purpose**: Send a correction now; a running call stops first.
-- **Screens**: `workflow`.
-- **Args**: The correction text.
-- **Example**: `/steer Keep the current files and add the missing check.`
-- **Phase guard**: a phase where the run is live (`isRunLivePhase`): a call in progress, a waiting plan card (`reviewing-plan`) or a brief's checks (`validating-task`). An open run at rest on the screen passes in any phase. Elsewhere the feedback line reads `"No run to steer in this phase"`.
-- **Shortcut**: `ctrl+⏎` with text in the composer, also called `ctrl+enter`. The key and the command take one path (`requestSteer`).
-- **Behavior**: `requestSteer` keeps the text until the stop completes, then continues with the text as the step's steer. While a brief's checks run, it stops the checks and continues the run with the text. While the plan card waits, it sends the text as the change request and stops nothing. Enter on a draft does the same, except that a draft of only `approve` approves the plan. While a planner question waits, it sends the text as the answer to the round, as Enter on a composer draft does, and stops nothing. While a recovery panel (`Needs you`, `Seat down`) waits, it sends the text as the typed correction, as Enter on a composer draft does, and stops nothing. A refusal shows its one reason on the feedback line, and the line stays in the composer: `Finish stopping before steering.` while a stop is in progress, `This halt takes no typed correction. Choose an action.` on a recovery panel that takes no typed correction, or the reason why the run cannot continue, such as `Cannot continue: this run is ready to apply; choose Apply or Discard (/run accept, /run reject confirm).`. A line that holds an image is refused before any correction is sent, and the line and the image stay: `A command sends no image. Remove the command, then press ctrl+⏎.` where the composer can send the image once `/steer` and its text are gone, and `A command sends no image. Remove the image.` where it cannot. A terminal without extended keys reports `ctrl+⏎` as Enter, which queues the message. `/steer` works in every terminal.
-- **Implementation**: `requestSteer`.
-- **See also**: `/queue`, `/resume`, `/stop`.
+For Claude Code, Codex, OpenCode, Cursor, Command Code, and Antigravity, SPLITBRIEF points the seat to `AGENTS.md` when a readable workspace copy matches the selected root instructions. Other seats receive the selected instructions if they fit in the remaining skill budget. The same applies when the workspace file is unavailable or differs.
 
 ### `/queue [clear]`
 
-- **Purpose**: Inspect the queued count or clear messages awaiting first delivery to any seat.
-- **Screens**: `workflow`.
-- **Delivery**: Enter with text queues a message for the seat of the active stage. See [Message queue](./ENGINE.md#message-queue) for delivery rules, corrections, retries, and verdicts. See [Mid-call steering](./PLANNERS-AND-IMPLEMENTERS.md#mid-call-steering) for tool support and transport details.
-- **Args**: Press Enter after picking `/queue` in the palette to see the summary. To clear, type `/queue clear` or use the arrow keys to select `clear` and press Enter.
-- **Example**: `/queue`, `/queue clear`.
-- **Behavior**: `/queue` shows the byline summary, such as `2 queued for BUILD on T003`, or `Queue is empty`. `/queue clear` reports the number removed or shows `Queue is already empty`. The queued count drops at first delivery to any seat. A message that REVIEW read also goes to the next fix brief's BUILD call without changing the count again. Clearing removes only messages awaiting first delivery and preserves delivered history. See [Queued count](./ENGINE.md#queued-count).
-- **Implementation**: depth read from `lifecycleStore.get().queueDepth`; clearing routes through `requestClearQueue()`.
-- **See also**: `/steer`, `/stop`.
+`/queue` shows the byline summary of undelivered messages. `/queue clear` reports the number removed. Messages a seat already received remain in the run history.
 
 ### `/run accept|reject`
 
-- **Purpose**: Apply or discard an isolated run, undo a completed Apply, or accept or reject a checkout run. Older runs without a recorded workspace keep the snapshot ledger.
-- **Screens**: `workflow`, at rest. Apply and rejection are unavailable while the run is active. Rejection refuses closed runs in every isolation mode, except undo of a completed Apply in a worktree or staged-copy run.
-- **Args**: `accept` or `reject`. `reject` requires the literal `confirm`. An Accept as is override also requires `accept confirm`.
-- **Example**: `/run accept`, `/run accept confirm`, `/run reject confirm`.
-- **Behavior on a worktree or staged-copy run**: `accept` starts [Apply](./WORKFLOW.md#apply) when the run is ready to apply. It writes no accepted-run snapshot entry. `accept` reads `.splitbrief/config.yaml` again first: a config that does not load shows its error, and Apply does not start. Apply reads REVIEW from `.splitbrief/config.yaml`, or from `--reviewer` when the command that opened the run screen passes it, each time it runs. A changed candidate returns to checks and review, and the notice reads `Your checkout changed files this run changed too; the merged result needs its checks and review again. Continue the run to start them.` With REVIEW None it returns to its checks only, and the notice reads `needs its checks again`. Before Apply, `reject confirm` means Discard. Discard refuses an unfinished Apply: restore or retry Apply first. After a completed Apply, `reject confirm` undoes Apply from its backup. It restores only paths that still match the applied result and names later edits it leaves intact. The run stays closed and records the undo; a second undo is refused. See [Partial Apply recovery](./APPROVAL-AND-RECOVERY.md#partial-apply-recovery) for restoring an unfinished Apply.
-- **Behavior on a checkout run**: `accept` closes an open run as `ended`, with its current files. A closed run refuses acceptance and rejection. `reject confirm` compares the baseline, the latest recorded run snapshot and the current checkout. The run records a run snapshot after each brief settles and when the run comes to rest, so a run that stopped or halted before its review can also be rejected. It restores or deletes only recorded run changes that still match the run snapshot. A file it recreates gets the mode that the baseline recorded. Later user edits and files outside that recorded change stay untouched. Each rejection is a `Rejected` row in the run's transcript, live and on reopen (the `run_rejected` event): it counts the replaced files it put back and the created files it removed (for example `Put back 1 replaced file, removed 2 created files.`), names up to five paths left as you changed them and counts the rest, and names the saved folder. The feedback line only points at that row. A changed path that now holds a symlink or directory is a conflict. Rejection saves replaced files with their modes under `.splitbrief/sessions/<id>/reverted/<stamp>/`. A rejection with no conflicts or missing snapshot files closes the run as `discarded`; it writes no `run.patch`, and the summary of the closed run reads the same counts, summed over every rejection of the run. Otherwise the run stays open. A stopped brief no longer counts the files the rejection put back as its kept partial changes, and the run no longer lists them. A brief that passed and had a file put back is open again: the run waits before the first such brief (`Stopped before T<id>`), and continuing it builds that brief again. This is also true when the run was halted on a later brief or on the final review: that halt ends. You can also reject the run again. Only a run killed before its first brief settled has no recorded run snapshot. Rejection then reports `No run snapshot to reject.` and changes no files.
-- **Behavior on an older run**: `accept` seals its snapshot ledger and reports the accepted snapshot id. An open run's `reject confirm` uses the same snapshot comparison as checkout runs. It saves the replaced files first and records the same `Rejected` row. It reports missing snapshots, accepted runs and later edits instead of overwriting them. A closed run refuses rejection.
+Use `/run accept` when a run is ready to apply. Use `/run accept confirm` to apply an isolated run you accepted as is. Use `/run reject confirm` to discard an isolated result or undo a completed Apply when the backup is available. See [Apply, discard and undo](./FEATURES.md#apply-discard-and-undo).
 
----
+### `/quit`
 
-## View
-
-Commands that change what the workflow screen shows without touching the run. `category: 'view'` in the registry.
-
-### `/scroll <top|bottom|page-up|page-down>`
-
-- **Purpose**: Move the workflow conversation without relying on terminal-delivered navigation keys.
-- **Screens**: `workflow`.
-- **Args**: required. `top` jumps to the start of the conversation. `bottom` jumps to the newest rows and follows new output. `page-up` and `page-down` move one screenful and keep one row of overlap where possible.
-- **Example**: `/scroll top`, `/scroll bottom`, `/scroll page-up`, `/scroll page-down`.
-- **Behavior**: The command scrolls the conversation in terminal rows. Use it when your terminal does not forward `Home`, `End`, `PageUp`, or `PageDown`.
-- **See also**: `/activity`, `/sidebar`.
-
-### `/activity`
-
-- **Purpose**: Expand or collapse the last folded rows of the workflow conversation.
-- **Screens**: `workflow`.
-- **Args**: none.
-- **Shortcut**: `Ctrl+O`; `/activity` is the guaranteed command path.
-- **Example**: `/activity`
-- **Behavior**: Expands the lowest folded row of the transcript, or collapses it if it is already expanded. A folded row is an activity block with hidden rows, a group of checks in a review, or the summary of a closed run. Only the lowest folded row shows the key, such as `+3 earlier · ctrl+o`; a folded row above it shows only what it hides, such as `+3 earlier`. A click expands or collapses the row that you click. If the transcript has no folded row, the feedback line says so.
-- **Implementation**: the command context selects a target from `readConversationRowActions()` with `findLatestConversationRowAction()`, then calls `toggleFoldedRows()`.
-- **See also**: `/scroll`, `/sidebar`.
-
-### `/sidebar`
-
-- **Purpose**: Show or hide the workflow sidebar.
-- **Screens**: `workflow`.
-- **Args**: none.
-- **Example**: `/sidebar`
-- **Behavior**: Toggles the workflow sidebar and reports `"Sidebar shown"` or `"Sidebar hidden"` on the feedback line. On small terminals the command reports that the sidebar is hidden instead of claiming it was shown. There is no global shortcut so normal composer text-editing chords stay unclaimed.
-- **Implementation**: command context toggles `controlsStore.sidebarVisible`.
-- **See also**: `/scroll`, `/activity`.
-
-### `/tasks`
-
-- **Purpose**: Show the brief list. The advertised way to reach every brief at any width, so the list is never behind a chord the legend does not name.
-- **Screens**: `workflow`.
-- **Args**: none.
-- **Example**: `/tasks`
-- **Behavior**: Names a destination rather than a switch: it shows the sidebar and a second call leaves it on screen (the sidebar primitive is a toggle, so a toggle that hid it is undone), then reports `"Brief list shown"`. At or below 120 columns there is no sidebar to open, so the command answers with the list itself — `"Briefs: T001 passed, T002 running, T003 queued"`, or `"No briefs planned yet"` before the plan lands — and settled briefs appear as rows in the transcript. The queued block lists pending briefs.
-- **Implementation**: toggles `controlsStore.sidebarVisible` through the command context, and reads the briefs from the run view (`runViewStore`) through the context's `listBriefs` port.
-- **See also**: `/sidebar`, `/scroll`.
-
-## Input & output
-
-Commands that move data in or out: clipboard copies and image attachments. `category: 'io'` in the registry.
+Press `Ctrl+Q` or run `/quit` to stop, save and exit. If a stop is in progress, the byline keeps the current stop message. It shows `Waiting for processes to exit`, then `Finishing cleanup and saving`. SPLITBRIEF exits when the run is parked or ended. If cleanup fails, SPLITBRIEF stays open and shows `/stop to retry`.
 
 ### `/copy [message|command]`
 
-- **Purpose**. Copy the latest assistant message or the configured planner runner command to the system clipboard.
-- **Screen**. Workflow.
-- **Arguments**. Use `message` for the latest assistant message or `command` for the configured planner runner command. With no argument, `/copy` uses `message`. Any other value prints `"Invalid copy target: <x>. Valid: message, command"`.
-- **Examples**. `/copy`, `/copy message`, `/copy command`.
-- **Behavior**: Resolves the raw value (never the sanitized display copy) and writes it to the clipboard. When the target has no value the feedback line reads `"Nothing to copy"`. A confirmed native or tmux copy reads `"Copied (native)"` / `"Copied (tmux-buffer)"`; an OSC-52 escape the terminal may silently drop reads `"Copy escape sent; verify your clipboard (some terminals block it)"`; a failure reads `"Could not copy"`.
-- **See also**: `/image`.
+Use `/copy` or `/copy message` to copy the latest assistant message. Use `/copy command` to copy the configured planner command.
 
 ### `/image <path>|list|remove`
 
-- **Purpose**: Attach, list, or remove images (PNG, JPG, etc.) for the next planner call. Useful for "here is a screenshot of the bug" workflows.
-- **Screens**: `home`, `workflow`.
-- **Guard**: The PLAN seat must [support images](./FEATURES.md#image-support-for-plan-and-review). If PLAN cannot see images, use `/crew plan` to choose a seat that can.
-- **Composer feedback**: Drop, paste, and sending a resolved `@x.png` use the composer's vision check. With a loaded configuration, each reports `"Cannot attach: PLAN seat <seat identity> cannot see images — /crew plan"`. Without a loaded configuration, drop and paste report `"Cannot attach image: the planner cannot see images. Choose a vision model with /crew plan."`. Without a loaded configuration, sending `@x.png` reports `"Cannot send image: the planner cannot see images. Choose a vision model with /crew plan."`.
-- **Args**: a file path, or one of `list` / `remove` (the `IMAGE_ACTIONS` tuple). No argument behaves like `list`; `remove` takes a 1-based index or the attachment's ID.
-- **Example**: `/image ./screenshots/bug.png`, `/image list`, `/image remove 1`, `/image remove att_a8f3c2`
-- **Behavior**:
-  - `list` (or no argument) with nothing pending: `"No image attachments pending. Usage: /image <path>"`; otherwise `"Pending attachments: 1: <path>, 2: <path>"`.
-  - A path on success: `"Attached: <resolved-path>"`. File refusals use the messages below. Composer drop uses the same messages. Only refused composer sends append ` File: <base name>.`, with at most 24 terminal cells for the base name. Sending the directory reference `@/Users/me/notes/` reports `"Cannot send: not a regular file. Name a file, not a directory. File: notes."`.
-  - `remove` without a target: `"Usage: /image remove <index|id>"`. On success `"Removed: <input>"`, on no match `"No attachment matched: <input>"`.
+Use `/image ./screenshots/bug.png` to attach an image. Use `/image list` to see attachments. Run `/image remove 1` to remove the first attachment, or pass its ID. See [Image attachments](./FEATURES.md#image-attachments) for input support.
 
-| Reason | Feedback |
-|---|---|
-| `not-found` | `Cannot attach image: file not found. Check the path and try again.` |
-| `not-a-file` | `Cannot attach image: not a regular file. Name a file, not a directory.` |
-| `too-large` | `Cannot attach image: file is larger than 10 MiB. Choose a smaller file.` |
-| `unreadable` | `Cannot attach image: cannot read the file. Check its permissions.` |
-| `not-image` | `Cannot attach image: choose a PNG, JPEG, GIF, WebP, or BMP file.` |
+### `/steer <text>`
 
-- **See also**: `/crew`.
+Use `/steer Add the missing check.` to send a correction. During a call, SPLITBRIEF stops the call and resumes it with your correction. At the plan card or a question, the text goes to the existing prompt.
 
----
+<a id="activity"></a>
+
+<a id="end"></a>
+
+<a id="help"></a>
+
+<a id="home"></a>
+
+<a id="palette"></a>
+
+<a id="refresh"></a>
+
+<a id="resume"></a>
+
+<a id="scroll"></a>
+
+<a id="sessions"></a>
+
+<a id="settings"></a>
+
+<a id="sidebar"></a>
+
+<a id="stop"></a>
+
+<a id="tasks"></a>
+
+<a id="scroll-topbottompage-uppage-down"></a>
 
 ## Keyboard shortcuts
 
@@ -342,9 +147,9 @@ macOS terminals do not always forward physical `PageUp`, `PageDown`, `Home`, or 
 | `Home` | Jump to top of conversation |
 | `End` | Jump to bottom of conversation |
 | `/scroll top` | Command path to jump to top of conversation |
-| `/scroll bottom` | Command path to jump to bottom of conversation |
-| `/scroll page-up` | Command path to scroll conversation up by one page |
-| `/scroll page-down` | Command path to scroll conversation down by one page |
+| `/scroll bottom` | Jump to the newest rows and follow new output |
+| `/scroll page-up` | Move up one screenful, with one row of overlap where possible |
+| `/scroll page-down` | Move down one screenful, with one row of overlap where possible |
 | `Ctrl+O` | Expand or collapse the last folded rows |
 | `/activity` | Expand or collapse the last folded rows |
 
@@ -377,9 +182,7 @@ While the plan card waits, `↑`/`↓` move the cursor over its rows and a bare 
 
 ### Inline editor (`plan.json`)
 
-`Ctrl+E`, `e` and `edit` at the plan card all open the same file, the run's `plan.json`, in a full-surface exclusive overlay. The editor is protocol-free and single-owner — while it is open it owns keyboard input and no other handler competes. `Ctrl+S` checks the text before it writes: the JSON, the plan schema and `checkPlan` (the engine checks the context fit after the save). A text that fails stays open with the reason in red, `Not saved: <first message> (+N more)`, on up to three rows. When the project folder moved away, `Ctrl+S` and `Ctrl+O` keep the editor open with `Not saved: the project folder <path> is gone`. A valid save writes `plan.json`, closes the editor and settles the card with the edit; the engine compiles the edited plan and shows the card again, or restores `plan.json` and publishes `The edited plan was not applied: …`.
-
-The keymap is protocol-free and is the single source of truth (`resolveEditorKeyAction`); the chords below are asserted against that resolver, so this table cannot drift.
+Press `Ctrl+E` at the plan card to open `plan.json`. Use these shortcuts while the editor is open.
 
 | Key | Action |
 |---|---|
@@ -410,63 +213,16 @@ The workflow screen is also the run's home at rest. An open run takes a correcti
 
 ---
 
-## Cross-reference: shortcuts declared in the keybinding registry
+## Stop and quit with Ctrl+C
 
-The `SHORTCUTS` table of the keybinding registry is the single source of truth for the labels rendered next to slash commands in the help overlay and command palette. Some entries are advisory (the actual handler is elsewhere), but the registry is what the UI reads:
-
-| ID | Key | Description | Screens |
-|---|---|---|---|
-| `exit` | `ctrl+c` | Stop live work. At rest, clear the draft before pressing twice to quit. | workflow |
-| `exit` | `ctrl+c` | Clear the draft. Press twice on an empty prompt to quit. | home |
-| `exit` | `ctrl+c` | Press twice to quit | setup |
-| `command-palette` | `ctrl+p` | Command palette | all |
-| `help` | `ctrl+/` | Help | all |
-| `quit` | `ctrl+q` | Quit | all |
-| `stop` | `esc` | Options → stop → back to sessions | workflow |
-| `recent-sessions` | `ctrl+r` | Focus recent sessions | home |
-| `skills` | `ctrl+s` | Skills picker | home |
-| `settings` | `ctrl+,` | Settings | all |
-| `close-overlay` | `esc` | Close overlay | home, setup |
-| `preparation-details` | `ctrl+d` | Read preparation details | all |
-| `toggle-diff` | `ctrl+d` | Show or hide details | workflow |
-| `scroll` | `shift+↑/↓, pgup/pgdn, home/end` | Scroll; PageUp/PageDown; /scroll top\|bottom | workflow |
-| `review-edit` | `ctrl+e` | Open editor in review mode only | workflow |
-| `activity` | `ctrl+o` | Expand or collapse the last folded rows | workflow |
-
----
-
-## Index by command name
-
-Alphabetical, for fast lookup.
-
-- [`/activity`](#activity) — expand or collapse the last folded rows.
-- [`/copy`](#copy-messagecommand) copies the latest assistant message or planner command to the system clipboard.
-- [`/crew`](#crew-planbuildreview) — change who fills the `PLAN`, `BUILD`, or `REVIEW` seat.
-- [`/end`](#end) — close the run, saving unapplied changes.
-- [`/help`](#help) — open the help overlay.
-- [`/home`](#home) — navigate to the home screen.
-- [`/image`](#image-pathlistremove) — attach, list, or remove images for the next planner call.
-- [`/palette`](#palette) — open the command palette.
-- [`/queue`](#queue-clear) — inspect or clear messages awaiting first delivery to any seat.
-- [`/quit`](#quit) — exit the application.
-- [`/refresh`](#refresh) — re-run tool detection.
-- [`/resume`](#resume) — open Sessions from Home or continue the current run.
-- [`/run`](#run-acceptreject) — accept or roll back what this run wrote.
-- [`/scroll`](#scroll-topbottompage-uppage-down) — move the workflow conversation by command.
-- [`/sessions`](#sessions) — browse past sessions.
-- [`/settings`](#settings) — open the settings overlay (Crew first).
-- [`/sidebar`](#sidebar) — show or hide the workflow sidebar.
-- [`/stop`](#stop) — open the inline session-options menu.
-- [`/skills`](#skills) — pick skills for every seat, bare or by id.
-- [`/steer`](#steer-text) — send a correction now; a running call stops first.
-- [`/tasks`](#tasks) — show the brief list.
-
----
+| Key | Description | Screen |
+|---|---|---|
+| `ctrl+c` | Stop live work. At rest, clear the draft before pressing twice to quit. | workflow |
+| `ctrl+c` | Clear the draft. Press twice on an empty prompt to quit. | home |
+| `ctrl+c` | Press twice to quit | setup |
 
 ## See also
 
 - [`FEATURES.md`](./FEATURES.md#slash-commands-palette) — the shorter overview document, useful as a quick refresher.
-- [`docs/WORKFLOW.md`](./WORKFLOW.md) — workflow phases, the planning session, and the plan card.
-- [`docs/CONCEPTS.md`](./CONCEPTS.md) — shared vocabulary (phase, queue, run status, stop reason, step, etc.).
-- [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md) — how the TUI, stores, engine, and runners are layered.
-- [`docs/STORES-AND-UI.md`](./STORES-AND-UI.md#store-groups) — `configStore`, `overlayStore`, `feedbackStore`, `lifecycleStore`, `routerStore`, `attachmentsStore`.
+- [Run guide](./FEATURES.md) — workflow phases, the planning session, and the plan card.
+- [Mental model](./MENTAL-MODEL.md#glossary) — shared vocabulary (phase, queue, run status, stop reason, step, etc.).

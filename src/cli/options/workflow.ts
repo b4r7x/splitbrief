@@ -31,7 +31,7 @@ const LISTED_IMPLEMENTER_TOOL_IDS = [
 ].filter(isListedRunnerId);
 
 export const ALLOW_REPO_RUNNERS_HELP =
-  'Grant this run the shell/agent runner commands the project config declares (headless use)';
+  'Grant this run permission to execute commands declared for its seats (headless use)';
 
 /**
  * Every flag spelling that consumes the next argv token, read off the live
@@ -77,7 +77,7 @@ export function addRunnerOptions(cmd: Command): Command {
       'Planner API key environment variable',
       parseEnvRefOption,
     )
-    .option('--planner-args <arg>', 'Append planner CLI/shell argument (repeatable)', collectOption)
+    .option('--planner-args <arg>', 'Append planner CLI argument (repeatable)', collectOption)
     .addOption(
       new Option(
         '--planner-output-format <format>',
@@ -110,7 +110,7 @@ export function addRunnerOptions(cmd: Command): Command {
     )
     .option(
       '--implementer-args <arg>',
-      'Append implementer CLI/shell argument (repeatable)',
+      'Append implementer CLI argument (repeatable)',
       collectOption,
     )
     .addOption(
@@ -143,11 +143,7 @@ export function addRunnerOptions(cmd: Command): Command {
       'Reviewer API key environment variable',
       parseEnvRefOption,
     )
-    .option(
-      '--reviewer-args <arg>',
-      'Append reviewer CLI/shell argument (repeatable)',
-      collectOption,
-    )
+    .option('--reviewer-args <arg>', 'Append reviewer CLI argument (repeatable)', collectOption)
     .addOption(
       new Option(
         '--reviewer-output-format <format>',

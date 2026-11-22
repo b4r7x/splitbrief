@@ -36,15 +36,14 @@ Lifecycle events fire during a workflow. Each can have multiple hooks declared.
 | `post_validation`| After brief gate checks or plan and task checks before the final review, once per task that owns them (`checks_run` event) | `taskId`, `results` (`{ id, status }[]`)                         |
 | `pre_escalation` | Before the planner's consult runs           | `taskId`                                                             |
 | `on_error`       | Any unrecoverable engine error              | `message`                                                            |
-| `on_halt`        | `recovery_prompted` event — the run stopped and is waiting for a decision | `reason`, `taskId`, `headline`, `headlineSpans`, `recommendedAction`, `resumeCommand`, `issue` (the halt), `at` (the step the run resumes at) (`sessionId` rides in `context`) |
+| `on_halt`        | `recovery_prompted` event when the run raises a recovery issue | `reason`, `taskId`, `headline`, `headlineSpans`, `recommendedAction`, `resumeCommand`, `issue` (the halt), `at` (the step the run resumes at) (`sessionId` rides in `context`) |
 | `on_complete`    | `workflow_complete` event                   | (none)                                                               |
 
 `pre_validation` fires when a brief gate has checks to run. In `review: task` cadence, the gate runs the task's checks and its due checks. The gate also runs the checks of the red a fix task answers, or the checks a consult `verify` names. In `review: end` cadence, the gate runs the task's own checks, except a `render` check. The `pre_validation` payload is a `validate` event with `status: 'running'` and `taskId`, and no stages.
 `post_validation` fires on every `checks_run` event: after a brief gate's checks, and after the plan and task checks that run before the final review, once per task that owns them. Each result's `status` is `pass`, `fail`, `not-runnable`, `refused` or `unknown`. Only `pass` and `fail` mean that the check ran.
 The pre-review run of the reviewer checks (`V1`, `V2`, …, the project gate the plan names) fires neither validation hook. It publishes `full_suite` events.
 
-
-`pre_*` hooks **block** the workflow until they finish. `post_*` and `on_*` hooks are fire-and-forget — failures log a warning but don't gate the flow.
+`pre_*` hooks **block** the workflow until they finish. `post_*` and `on_*` hooks run asynchronously and log a warning on failure. Automatic seat recovery can continue while hooks run. A headless command waits for its running `on_halt` and `on_error` hooks before it exits after a failure.
 
 ## Configuration shape
 
@@ -199,7 +198,7 @@ Post hooks fire after the action has already happened. A `deny` returned from `p
 
 Hooks for the **same event** run **sequentially**, in `.splitbrief/config.yaml` declaration order. There is no fan-out or parallelism.
 
-Hooks for **different events** never overlap — the orchestrator runs one task at a time, so `post_task` for task N completes before `pre_task` for task N+1 starts. A hung or slow hook at one event does not race with hooks at another event for the same task.
+Hooks for different events can overlap when a `post_*` or `on_*` hook is still running.
 
 If a `pre_*` hook returns `decision: "deny"` (or fails with `on_failure: block`), the remaining hooks for that event are skipped and the action is aborted.
 
@@ -268,7 +267,7 @@ The trust digest has these limits:
 - Workspace lists and workspace package manifests are not in the digest. A change to them does not ask for trust again, and an unreadable workspace list does not refuse the hook.
 - For a package script, the digest holds the root script text and the `pre` and `post` scripts that the package manager runs with it. The files that those scripts run are not in the digest, so a change to such a file alone does not ask for trust again.
 - The recipes of `make` and other task runners are not in the digest.
-- A file that an API or shell implementer wrote before a stop, without a write receipt, counts as an outside edit, also when its bytes match. The external-edit check treats it as your change.
+- A file that an API implementer wrote before a stop, without a write receipt, counts as an outside edit, also when its bytes match. The external-edit check treats it as your change.
 - A missing, incomplete or older receipt never proves that SPLITBRIEF wrote a file. The external-edit check treats such a file as your change.
 
 ## Writing your first hook
@@ -294,12 +293,3 @@ splitbrief start --allow-hooks "add login form"
 3. After each task succeeds, the hook writes its ID to the subprocess output.
 
 For a custom hook, write a script that returns exit 0 on success or non-zero on failure. Optional: write JSON to stdout (`{"decision":"deny","message":"..."}`) for explicit denials with a message.
-
-## Design decisions
-
-Alternatives that were considered and rejected when the hook system was designed:
-
-- **JS modules only (no shell).** Type-safe and in-process, but excludes users who want to wire up `prettier`, a secret scanner, or a Slack notifier without writing TypeScript against a not-yet-public SDK. Shell / script hooks cover the common case.
-- **Reuse Claude Code's hooks file format.** Their schema (`~/.claude/settings.json`, `PreToolUse(tool_name)` matchers) is shaped around tool-call lifecycles, not a workflow lifecycle. Forcing the same shape would lie about what SPLITBRIEF exposes — our events are workflow-shaped (`pre_task`, `post_validation`, `on_complete`). Tool calls belong to the configured planner or implementer runner, while SPLITBRIEF hooks stay at deterministic workflow boundaries.
-- **Auto-trust hook config (no `--allow-hooks` prompt).** Simpler UX, but a malicious diff that adds a hook becomes RCE on the next `splitbrief start`. Unacceptable. Explicit trust (hash + prompt) is the cost of safety.
-- **Parallel / async fan-out within an event.** Lower latency, but deny short-circuiting is order-dependent — a later hook should never run after an earlier one has already aborted the action. The latency win is hypothetical; five hooks on one event is already pathological.

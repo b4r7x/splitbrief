@@ -89,7 +89,7 @@ function softwareApplication() {
     url: absoluteUrl(''),
     applicationCategory: 'DeveloperApplication',
     operatingSystem: 'macOS, Linux, Windows through WSL',
-    softwareRequirements: 'Node.js 22 or later',
+    softwareRequirements: 'Node.js 22 or 24',
     license: `${site.repository}/blob/main/LICENSE`,
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },

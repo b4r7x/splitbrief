@@ -218,9 +218,9 @@ With `workflow.review: task`, a brief runs its own checks and its due checks. Wi
 
 ## Usage limits
 
-A provider limit is the run's business, not a tool defect. **SPLITBRIEF itself must notice it**, halt with `runner-usage-limit` and offer the answers in the recovery panel. There is no automatic seat switch; the babysitter answers the panel.
+SPLITBRIEF detects provider usage limits and account refusals. It can switch a seat to its configured fallback once per run. The recovery panel asks for a decision when no fallback is available.
 
-- Use the declared, authorized fallback through the panel and picker. Use a named model, never `model: auto`.
+- If the run pauses and the user has authorized another tool, use the recovery picker to switch. Select a named model.
 - Without an available fallback, park the run and report the provider's reset time when known. Do not repeatedly retry a known limit.
 - If the supervisor shares that provider, ensure the run is parked before supervision becomes unavailable.
 

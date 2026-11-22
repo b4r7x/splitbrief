@@ -1,8 +1,6 @@
 # SPLITBRIEF — Mental model
 
-Read this first. It explains what SPLITBRIEF does, how it thinks, and why it's built the way it is. No code, no file paths — just the concept. Everything else in these docs builds on this page.
-
----
+SPLITBRIEF coordinates planning, implementation and review. Each run saves the plan, changes and checks in your project.
 
 ## The core idea
 
@@ -15,9 +13,7 @@ SPLITBRIEF orchestrates two coding tools. One plans and reviews, the other execu
 - a **tool CLI** driving a smaller model, which writes files itself
 - an **API model**, which returns file contents that SPLITBRIEF writes
 
-You choose the transport. SPLITBRIEF does not favour one over the other.
-
-The planner thinks, the implementer types, and the implementer never certifies its own work. The advantage compounds when the two tools come from different labs: a reviewer from a different model family does not inherit the implementer's blind spots.
+You can choose a different model provider for implementation and review.
 
 ---
 
@@ -32,7 +28,7 @@ The Task Brief is the contract between planner and implementer. Each brief descr
 - What's in scope and out of scope
 - When to stop and ask instead of guessing
 
-The implementer sees only its own brief. It has no access to the plan or other tasks. This is deliberate — small models lose coherence when given too much context. A self-contained brief keeps them focused.
+SPLITBRIEF gives the implementer the brief for the task it is building.
 
 Task Briefs are the durable contract. The planner writes them as one typed plan: acceptance criteria, checks, and the tasks that serve them. SPLITBRIEF checks that plan before anyone approves it, and the briefs compiled from it are what actually drives implementation.
 
@@ -45,37 +41,17 @@ A typical run, step by step:
 1. User types `splitbrief start "add email validation"`
 2. The planner reads the codebase and may ask questions, each with a default, for at most 2 rounds
 3. The planner answers one typed plan — criteria, checks, and Task Briefs, one per slice, ordered by dependency and grouped in batches
-4. SPLITBRIEF checks the plan deterministically (every criterion has a check and a task, the dependencies make sense, every task fits the implementer's context); a failing plan goes back to the planner once
+4. SPLITBRIEF checks the plan deterministically (every criterion has a check and a task, the dependencies make sense, every task fits the prompt budget if you set one); a failing plan goes back to the planner once
 5. User reviews the plan on one plan card: approve, request changes, edit `plan.json`, or end the run. Approving also confirms the protected writes the plan lists
 6. For each task, the implementer writes in the run workspace. SPLITBRIEF checks the changed files there and runs the task's own fast checks, such as its test file or the typecheck. Before the final review SPLITBRIEF runs the project gate that the plan names. With `workflow.review: task`, a task review runs no gate.
 7. If validation fails, the planner is consulted for one typed answer, also for a fix task the reviewer wrote — guidance, a rewritten or split brief, a re-run of the checks, or one question for the user
 8. If the ladder cannot go on (a question nobody answers, a seat that says the brief cannot be done, a failed consult call, a runner halt): enter recovery — the user can try again with an answer, switch the seat, skip the task or end the run. Each halt shows as *Needs you* (a decision only you can make) or *Seat down* (the seat cannot run)
 9. The review seat reviews the final result against the briefs and the request — the planner, unless a `reviewer` is configured. With REVIEW None no seat reviews and this step does not run
-10. The summary is written to disk. A passing workspace review, or the end of a REVIEW None run, makes the result [ready to apply](./WORKFLOW.md#apply).
+10. The summary is written to disk. A passing workspace review, or the end of a REVIEW None run, makes the result [ready to apply](./FEATURES.md#apply-discard-and-undo).
 
 The user can stop a run at any time. `esc` opens the stop options. `ctrl+c` stops now. The stop options keep file changes.
 
-The user can queue messages for PLAN during planning, BUILD during a brief, and REVIEW during the final review. With a matching steerable call attached, the receiving seat reads the message after its current tool. Otherwise, it reads pending messages at its next safe break. See [Message queue](./ENGINE.md#message-queue) for delivery and recovery. The user can also request changes on the plan or skip individual tasks.
-
----
-
-## Four layers
-
-The code is organized in four layers with strict import boundaries:
-
-**CLI** — Parses arguments, boots stores, starts the TUI or runs headless. When you type `splitbrief start`, this layer handles everything before the workflow engine takes over.
-
-**Stores** — Module-scoped singletons holding UI and application state. React components subscribe through `store.use(selector)` and non-React CLI/TUI wiring can read with `store.get()`. Stores have no external dependencies — no React, no engine imports.
-
-**Engine** — Runs the workflow: creates planner and implementer, manages phase transitions, emits events, persists state. It receives callbacks and sinks from the host instead of importing stores or UI code. This is what lets the full workflow run under Vitest without bringing up a terminal.
-
-**UI** — React 19 + Ink 6 terminal interface. The workflow screen hosts `runWorkflow()` through runner hooks, supplies callbacks for human gates, and renders store state updated by the TUI event sink.
-
-**How they talk to each other:**
-
-The engine publishes events (like `task_completed` or `planner_status`) through the EventBus. The TUI sink forwards each event into workflow actions, which update split workflow stores. React components subscribe to store slices and re-render.
-
-When the workflow needs a human decision — approve the plan, answer a question, confirm a protected write — the engine awaits a callback. The UI fulfills the callback by switching input mode and resolving the promise when the user answers. These gating callbacks are separate from the EventBus: events are fire-and-forget broadcasts, callbacks are blocking request/response pairs.
+The user can queue messages for PLAN during planning, BUILD during a brief, and REVIEW during the final review. With a matching steerable call attached, the receiving seat reads the message after its current tool. Otherwise, it reads pending messages at its next safe break. See [Message queue](./SLASH-COMMANDS-REFERENCE.md#queue-clear) for delivery and recovery. The user can also request changes on the plan or skip individual tasks.
 
 ---
 
@@ -92,12 +68,12 @@ Every run is a durable record, kept in a folder on disk under `.splitbrief/sessi
 - **state.json** — Current phase, task progress, and how the run stopped. Overwritten on every phase transition. This is the source of truth for continuing it.
 - **session.jsonl** — Every event and message, append-only. The full audit log.
 - **plan.json / plan.md / tasks.md** — The typed plan the planner answered and SPLITBRIEF checked, and its two renderings. A run planned by an older engine also holds `research.md` and `spec.md`.
-- **summary.json** — Final cost, timing, outcomes. Written once at the end.
+- **summary.json** — Run timing and outcomes. Written once at the end.
 - **snapshots/** — Content-addressed working-tree snapshots for undo.
 
 A project can have several sessions running at once. Each isolated run has its own workspace. One process drives each session, and other terminals can open it in a read-only view.
 
-**An open run is continuable.** A park, gate, halt, error or killed process keeps its place. A passing workspace review, or the end of a REVIEW None run, makes it ready to apply; a ready run awaits Apply or Discard. Apply, Discard or End run closes it. Older runs keep their status rules. See [Run status](./WORKFLOW.md#run-status).
+**An open run is continuable.** A park, gate, halt, error or killed process keeps its place. A passing workspace review, or the end of a REVIEW None run, makes it ready to apply; a ready run awaits Apply or Discard. Apply, Discard or End run closes it.
 
 `splitbrief resume` opens the default run. Both `resume` and `continue` accept a session ID or numeric alias. Open another process's run to watch it. After that process exits, you can continue saved work. If the backend supports session persistence, it reconnects to the saved thread. Otherwise it rebuilds context from the JSONL log. See the [CLI reference](./CLI-REFERENCE.md#splitbrief-resume).
 
@@ -105,22 +81,9 @@ There is no separate results screen. A run stays on the screen it was already on
 
 ---
 
-## Four runner kinds
+## Runner kinds
 
-The planner, the implementer and the reviewer are pluggable. The same four backend kinds work for each seat:
-
-**cli** — Spawns a CLI tool as a subprocess. Claude Code, Codex, OpenCode, Kilo Code, Cursor, Command Code, Antigravity.
-
-**api** — Calls an OpenAI-compatible HTTP endpoint, for example a custom endpoint of your own.
-
-**shell** — Runs an arbitrary command with stdin/stdout piping; no shell/network sandbox.
-
-**agent** — Subprocess that writes files directly to disk (no code extraction from response); no shell/network sandbox.
-
-
-The orchestrator never branches on backend type. It calls the planner's typed call (`requestTyped`) and `implementer.implement()`. The factory dispatches to the right backend based on `config.planner.kind` and `config.implementer.kind`. Each backend exposes a capabilities struct — the orchestrator reads capabilities, not backend identity, to decide what's possible.
-
----
+Set a seat to `cli` to run an installed coding tool, or use `api` to call an OpenAI-compatible endpoint. Set the tool and model for each seat in [Configuration](./CONFIGURATION.md).
 
 ## Where the implementer works
 
@@ -128,7 +91,7 @@ Both transports use the same run workspace.
 
 SPLITBRIEF creates one worktree or staged copy per run before planning. The planner, tasks, retries, validation and review use that directory. If another run is working directly in your checkout, the isolated run starts from the Git commit at HEAD.
 
-Your checkout receives the assessed result once, at [Apply](./WORKFLOW.md#apply). That section defines the merge, checks, hash guard, backup and Discard path.
+Your checkout receives the assessed result once, at [Apply](./FEATURES.md#apply-discard-and-undo). That section defines the merge, checks, hash guard, backup and Discard path.
 
 A worktree isolates files, not runtime and not trust. It shares the ports, the database, the hooks, and the config of the checkout it came from. It is not a security boundary.
 
@@ -136,7 +99,7 @@ A worktree isolates files, not runtime and not trust. It shares the ports, the d
 
 ## Validation and consult
 
-SPLITBRIEF owns correctness through validation and the final review. With REVIEW None, only each brief's own checks run, except renders. No check runs before the first task. The planner reads the project and names the project gate in the plan; SPLITBRIEF runs it under the reviewer command policy (`validation.end_checks`, on by default), which runs any installed program and refuses only the dangerous ones. `workflow.review` sets when: `end` runs the gate at the final review, and each task's own checks, except renders, after the task; `task` runs each task's own checks and due checks after it, and the gate only at the final review. During the build the gate also runs once, with the same command text, on a disposable copy of the run base, and a red reviewer check is compared with that result. Matching failures are pre-existing and start no fix. A failure it cannot compare, such as a timeout, is never pre-existing: the reviewer decides. The review reports them before Apply. The implementer's own checks can improve its work, but do not decide acceptance.
+SPLITBRIEF runs the checks and presents the review for your decision. With REVIEW None, only each brief's own checks run, except renders. The planner reads the project and names the project gate in the plan; SPLITBRIEF runs it under the reviewer command policy (`validation.end_checks`, on by default), which runs any installed program and refuses only the dangerous ones. `workflow.review` sets when: `end` runs the gate at the final review, and each task's own checks, except renders, after the task; `task` runs each task's own checks and due checks after it, and the gate only at the final review. The gate also runs once with the same command text on a disposable copy of the run base and finishes before the first brief starts. SPLITBRIEF compares a red reviewer check with that result. Matching failures are pre-existing and start no fix. A failure it cannot compare, such as a timeout, is never pre-existing: the reviewer decides. The review reports them before Apply. The implementer's own checks can improve its work, but do not decide acceptance.
 
 If validation fails, SPLITBRIEF asks the planner, read-only, for one typed answer. The planner sees the error message:
 
@@ -159,10 +122,19 @@ The workflow pauses at two kinds of point for human review:
 
 ---
 
-## What to read next
+## Glossary
 
-Now that you have the mental model:
+| Term | Meaning |
+|---|---|
+| Crew | Your PLAN, BUILD and REVIEW seats, with their tools and models. |
+| Task Brief | The instructions, files, acceptance criteria and checks for one task. |
+| Consult | The planner's decision about how to recover after a failed or blocked brief. |
+| Run workspace | The worktree or staged copy where an isolated run plans, builds, checks and reviews. |
+| Session | The saved record of one run. Open it later with `splitbrief resume`. |
+| Apply | The action that brings an isolated run's changes into your checkout. |
 
-- **[HOW-IT-WORKS.md](./HOW-IT-WORKS.md)** — The same flow from above, but with file paths, function names, and data flow diagrams. Read this to understand where things happen in the code.
-- **[WORKFLOW.md](./WORKFLOW.md)** — The state machine: every phase, every transition, every edge case.
-- **[ENGINE.md](./ENGINE.md)** — How the orchestrator runs, how the EventBus works, how engine and UI communicate.
+## Next steps
+
+- [Features](./FEATURES.md) covers plan approval, check results, recovery and Apply.
+- [Configuration](./CONFIGURATION.md) lists seat and workspace settings.
+- [Usage examples](./USAGE-EXAMPLES.md) shows common tasks.

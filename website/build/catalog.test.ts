@@ -5,9 +5,7 @@ import { renderGuide } from './markdown.js';
 const userGuides = [
   'GETTING-STARTED',
   'MENTAL-MODEL',
-  'WORKFLOW',
   'FEATURES',
-  'CONCEPTS',
   'CLI-REFERENCE',
   'SLASH-COMMANDS-REFERENCE',
   'CONFIGURATION',
@@ -16,8 +14,6 @@ const userGuides = [
   'API-KEYS',
   'HOOKS-CONFIG',
   'SKILLS',
-  'APPROVAL-AND-RECOVERY',
-  'TASK-CONTRACT',
   'MIGRATION',
 ];
 
@@ -184,26 +180,29 @@ describe('repository documentation', () => {
     );
     expect(slashCommands?.label).toBe('Slash commands');
     expect(slashCommands?.title).toBe('Slash Commands Reference');
-    expect(readableLink('./WORKFLOW.md#apply', 'WORKFLOW.md §Apply', page, catalog.titles)).toBe(
-      'Workflow §Apply',
-    );
-    expect(readableLink('./VISION.md', 'docs/VISION.md', page, catalog.titles)).toBe(
-      'Vision & Strategic Direction',
+    expect(
+      readableLink(
+        './FEATURES.md#apply-discard-and-undo',
+        'FEATURES.md §Apply, discard and undo',
+        page,
+        catalog.titles,
+      ),
+    ).toBe('Features §Apply, discard and undo');
+    expect(readableLink('./CONFIGURATION.md', 'docs/CONFIGURATION.md', page, catalog.titles)).toBe(
+      'Configuration Reference',
     );
     expect(readableLink('./HOW-IT-WORKS.md', '`HOW-IT-WORKS.md`', page, catalog.titles)).toBe(
       'How it works',
     );
-    expect(readableLink('./WORKFLOW.md', 'the workflow', page, catalog.titles)).toBeUndefined();
+    expect(readableLink('./FEATURES.md', 'the run guide', page, catalog.titles)).toBeUndefined();
     const { article: indexArticle } = renderGuide(index, catalog);
-    const onboarding = indexArticle.slice(
-      indexArticle.indexOf('<blockquote>'),
-      indexArticle.indexOf('</blockquote>'),
-    );
+    const onboarding =
+      indexArticle.match(/<h2 id="get-started">Get started<\/h2>([\s\S]*?)(?=<h2\b)/)?.[1] ?? '';
     expect(
-      [...onboarding.matchAll(/<li><a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]),
+      [...onboarding.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]),
     ).toEqual([
+      ['getting-started/', 'Getting started'],
       ['mental-model/', 'Mental model'],
-      ['workflow/', 'Workflow'],
     ]);
     for (const { page, ...rendered } of catalog.pages.map((page) => ({
       page,

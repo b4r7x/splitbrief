@@ -43,7 +43,7 @@ describe('--allow-repo-runners', () => {
     const help = addWorkflowOptions(new Command()).helpInformation().replace(/\s+/g, ' ');
 
     expect(help).toContain(
-      'Grant this run the shell/agent runner commands the project config declares (headless use)',
+      'Grant this run permission to execute commands declared for its seats (headless use)',
     );
     expect(help).not.toContain('Grant repo-local legacy runners');
   });

@@ -50,7 +50,7 @@ describe('validateConfig', () => {
       expect(validateConfig(config).errors).toEqual([
         {
           path: `${block}.kind`,
-          message: 'Runner kind "agent-sdk" was removed; use kind cli, api, shell, or agent.',
+          message: 'Runner kind "agent-sdk" was removed. Use kind: cli or kind: api.',
         },
       ]);
     },
@@ -67,7 +67,7 @@ describe('validateConfig', () => {
 
     expect(validateConfig(config).errors).toContainEqual({
       path: 'implementerProfiles.profiles.sdk.kind',
-      message: 'Runner kind "agent-sdk" was removed; use kind cli, api, shell, or agent.',
+      message: 'Runner kind "agent-sdk" was removed. Use kind: cli or kind: api.',
     });
   });
 

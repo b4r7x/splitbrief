@@ -61,18 +61,18 @@ test('the guide has source content, working contents links and copyable npm comm
   await expect(page.locator('body')).toHaveClass(/docs-enhanced/);
   const installation = page
     .getByRole('navigation', { name: 'On this page' })
-    .getByRole('link', { name: 'Installation', exact: true });
+    .getByRole('link', { name: 'Install SPLITBRIEF', exact: true });
   await installation.click();
   await expect(
-    page.getByRole('heading', { name: '3. Installation', exact: true }),
+    page.getByRole('heading', { name: '1. Install SPLITBRIEF', exact: true }),
   ).toBeInViewport();
   const npm = page.locator('.docs-code').filter({ hasText: 'npm install -g splitbrief' });
   await npm.getByRole('button').click();
   await expect(page.getByRole('status')).toHaveText('Commands copied.');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    'npm install -g splitbrief\nsplitbrief --help',
+    'npm install -g splitbrief',
   );
-  await expect(page.locator('.docs-article')).toContainText('npx splitbrief start "your change"');
+  await expect(page.locator('.docs-article')).toContainText('npx splitbrief "your change"');
   await expect(page.locator('a[href^="./"][href*=".md"], a[href^="../"][href*=".md"]')).toHaveCount(
     0,
   );
@@ -90,9 +90,9 @@ test('mobile docs keep the contents collapsible and wide code within the article
     await expect(page.locator('body')).toHaveClass(/docs-enhanced/);
     await expect(page.locator('.docs-contents details')).not.toHaveAttribute('open', '');
     await page.locator('.docs-contents summary').click();
-    await page.getByRole('link', { name: 'Installation', exact: true }).click();
+    await page.getByRole('link', { name: 'Install SPLITBRIEF', exact: true }).click();
     await expect(
-      page.getByRole('heading', { name: '3. Installation', exact: true }),
+      page.getByRole('heading', { name: '1. Install SPLITBRIEF', exact: true }),
     ).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   }
@@ -109,11 +109,13 @@ test('the complete guide is static HTML and readable without JavaScript', async 
   const page = await context.newPage();
   await page.goto(`${baseURL}/docs/getting-started/`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Build from source', exact: true })).toBeVisible();
-  await expect(page.locator('.docs-code button').first()).toBeHidden();
-  await page.getByRole('link', { name: 'Installation', exact: true }).click();
   await expect(
-    page.getByRole('heading', { name: '3. Installation', exact: true }),
+    page.getByRole('heading', { name: '2. Sign in to your coding tools', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.docs-code button').first()).toBeHidden();
+  await page.getByRole('link', { name: 'Install SPLITBRIEF', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: '1. Install SPLITBRIEF', exact: true }),
   ).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   await context.close();

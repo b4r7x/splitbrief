@@ -13,7 +13,7 @@ The skills execute in the working tree.
 
 Non-interactive, one skill into several agents:
 
-    npx skills add b4r7x/splitbrief -s splitbrief -a claude-code -a cursor -a opencode -a codex -a github-copilot -a antigravity -a command-code -a kilo -y
+    npx skills add b4r7x/splitbrief -s splitbrief -a claude-code -a cursor -a opencode -a codex -a antigravity -a command-code -a kilo -y
 
 skills.sh installs into each agent's own skills directory (`.claude/skills`, `.agents/skills`, `.commandcode/skills`, `.kilo/skills`, `.kilocode/skills`, …). Add `-g` for a user-wide install. The picker lists the skills under one `Splitbrief` group row (from `.claude-plugin/marketplace.json`).
 
@@ -55,7 +55,7 @@ A single brief file selects one task. Unmet dependencies pause execution; comple
 A prose plan becomes the typed contract before dispatch, with its stated outcome preserved.
 A review request alone never authorizes source changes or execution of its appended fixes.
 
-The family routing table lives only in [family-map.md](../skills/splitbrief/references/family-map.md).
+The family routing table lives only in [family-map.md](https://github.com/b4r7x/splitbrief/blob/main/skills/splitbrief/references/family-map.md).
 
 ## Grammar
 
@@ -90,8 +90,8 @@ Examples:
 `splitbrief-run` also accepts `error: <review.md>` for repair and `--status <run dir>` for inspection.
 Standalone review takes `intent:` and `scope:` as described in its entry file.
 
-The Markdown contract and BRIEF_HOME_OF_FIELD placement live in [brief-format.md](../skills/splitbrief/references/brief-format.md).
-The typed plan and conversion procedure live in [planning.md](../skills/splitbrief/references/planning.md).
+The Markdown contract and BRIEF_HOME_OF_FIELD placement live in [brief-format.md](https://github.com/b4r7x/splitbrief/blob/main/skills/splitbrief/references/brief-format.md).
+The typed plan and conversion procedure live in [planning.md](https://github.com/b4r7x/splitbrief/blob/main/skills/splitbrief/references/planning.md).
 The implementer receives the self-contained raw Markdown brief. The planner retains typed fields in `plan.json`.
 CLI `tasks.md` requires its adjacent `plan.json`; it omits criteria, protected operations, and numeric batches.
 
@@ -112,7 +112,7 @@ An explicit plan approval confirms only the listed protected paths and operation
 | task | additionally after each completed task | completed tasks and criteria due so far; pending criteria stay pending |
 
 There is no batch review cadence and no batch-boundary suite.
-Before final review, run every registered check on the current candidate. Then run the project gate that the plan names: the commands that the project's scripts or CI run to verify a change, the reviewer checks `V1`, `V2`, …. When the plan names no gate, no reviewer check runs and one row says so. Run the reviewer checks in order under the reviewer command policy, and refuse a reviewer check whose package script, task file, build wrapper or interpreter script this run changed or the run base does not hold. Stop at the first reviewer check with new failures. A task-cadence review runs no gate. Run the project gate once at the run base during the build, with the same command text, one command at a time, and keep each result. Compare a red reviewer check with that result; wait for a base command that has not finished, and do not run it a second time. Report matching failures as pre-existing. A timeout, or a red with no failure keys, is never pre-existing: report it as not verified at the run base. Send every new or not verified red to the reviewer as a pending input. With `validation.end_checks: false`, no reviewer check runs; plan and task checks still run.
+Before final review, run every registered check on the current candidate. Then run the project gate that the plan names: the commands that the project's scripts or CI run to verify a change, the reviewer checks `V1`, `V2`, …. When the plan names no gate, no reviewer check runs and one row says so. Run the reviewer checks in order under the reviewer command policy, and refuse a reviewer check whose package script, task file, build wrapper or interpreter script this run changed or the run base does not hold. Stop at the first reviewer check with new failures. A task-cadence review runs no gate. Run the project gate once at the run base before the first brief, with the same command text, one command at a time, and keep each result. Compare a red reviewer check with the saved result. Report matching failures as pre-existing. A timeout, or a red with no failure keys, is never pre-existing: report it as not verified at the run base. Send every new or not verified red to the reviewer as a pending input. With `validation.end_checks: false`, no reviewer check runs; plan and task checks still run.
 Fix cycles run until the review passes, at end and at task cadence. A review answer that fixes nothing, a fix cycle that leaves the same blockers, or a review that fails with no blocker goes to the planner. The planner re-runs checks, writes a new fix brief, accepts the open blockers with a note, asks the user, or says it cannot. Its cannot halts the run as needs you.
 The skills run the same review as the CLI: the end/task cadence, the decisions ledger, one typed review answer with verdict and fix work, and reviewer questions about product changes.
 Render checks run only in the CLI.
@@ -142,7 +142,7 @@ Standalone skill records cannot serve as engine session state for `resume`.
 
 ## Recovery and review
 
-Recovery actions, persistent bounds, and review fix work live in [recovery.md](../skills/splitbrief/references/recovery.md).
+Recovery actions, persistent bounds, and review fix work live in [recovery.md](https://github.com/b4r7x/splitbrief/blob/main/skills/splitbrief/references/recovery.md).
 Reported deviations reach later briefs, consults, and reviews through the decisions ledger in planning.md.
 Recorded validation decides task completion. The implementer report remains advisory.
 The review contract derives pass from complete task and criterion coverage with no blocking findings.

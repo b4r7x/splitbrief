@@ -43,22 +43,22 @@
                     <h2>Turn a request into a plan.</h2>
                     <p class="explanation">Your planning tool reads the repository and works out what needs to change. SPLITBRIEF saves that context before implementation starts.</p>
                     <div class="read-list"><span class="tick">✓</span> Repository rules, existing code, types and tests</div>
-                    <div class="artifact-row"><code>research.md</code><span>What is already here</span><b>✓</b></div>
-                    <div class="artifact-row"><code>spec.md</code><span data-reveal="0.005,0.045">The behavior you agree on</span><b data-reveal="0.005,0.045">✓</b></div>
-                    <div class="artifact-row"><code>plan.md</code><span data-reveal="0.05,0.10">The order of the changes</span><b data-reveal="0.05,0.10">✓</b></div>
-                    <p class="document-note" data-reveal="0.075,0.12">You review the spec before the work moves on.</p>
+                    <div class="artifact-row"><code>plan.json</code><span>The saved plan</span><b>✓</b></div>
+                    <div class="artifact-row"><code>plan.md</code><span data-reveal="0.005,0.045">The plan you read</span><b data-reveal="0.005,0.045">✓</b></div>
+                    <div class="artifact-row"><code>tasks.md</code><span data-reveal="0.05,0.10">The briefs for BUILD</span><b data-reveal="0.05,0.10">✓</b></div>
+                    <p class="document-note" data-reveal="0.075,0.12">You approve the plan before the build.</p>
                   </section>
                   <section class="document-section" id="brief">
                     <p class="section-eyebrow">02 / TASK BRIEF <span>the handoff</span></p>
                     <h2>Give the next tool a complete job.</h2>
-                    <p class="explanation">The planner compiles each change into a self-contained Task Brief. The implementer gets everything it needs for that task.</p>
+                    <p class="explanation">SPLITBRIEF compiles the plan into Task Briefs. The implementer gets everything it needs for that task.</p>
                     <dl class="brief-fields">
                       <div><dt>Scope</dt><dd>Files it may change. Boundaries it must keep.</dd></div>
                       <div data-reveal="0.18,0.215"><dt>Context</dt><dd>Code, types, signatures and ordered steps.</dd></div>
                       <div data-reveal="0.22,0.255"><dt>Checks</dt><dd>Acceptance criteria and validation commands.</dd></div>
                       <div data-reveal="0.26,0.285"><dt>Stop if</dt><dd>An assumption fails. Return to the planner.</dd></div>
                     </dl>
-                    <p class="approval" data-reveal="0.285,0.31"><span>✓</span> You approve the briefs before execution.</p>
+                    <p class="approval" data-reveal="0.285,0.31"><span>✓</span> The plan card includes the briefs.</p>
                   </section>
                   <section class="document-section" id="build">
                     <p class="section-eyebrow">03 / IMPLEMENTER <span>smaller tool</span></p>
@@ -66,13 +66,13 @@
                     <p class="explanation">SPLITBRIEF sends the approved brief to your implementation tool. It follows the instructions and changes the declared files.</p>
                     <div class="handoff" data-reveal="0.36,0.395"><span><small>PLANNER</small>Task Brief</span><span class="handoff-link" aria-hidden="true">········→</span><span><small>IMPLEMENTER</small>Working changes</span></div>
                     <div class="build-progress" aria-hidden="true"><span></span></div>
-                    <p class="document-note" data-reveal="0.40,0.44">It receives this brief — not the full spec, the whole plan or the other tasks.</p>
+                    <p class="document-note" data-reveal="0.40,0.44">The implementer receives a brief for the task it is building.</p>
                     <div class="receipt" data-reveal="0.445,0.48"><span>task / T001</span><span>✓ ready for validation</span></div>
                   </section>
                   <section class="document-section" id="check">
                     <p class="section-eyebrow">04 / VALIDATION <span>SPLITBRIEF</span></p>
                     <h2>Check the work. Keep the evidence.</h2>
-                    <p class="explanation">After implementation, SPLITBRIEF runs the configured checks in your project. A failure goes back with the brief for another attempt.</p>
+                    <p class="explanation">After implementation, SPLITBRIEF runs the configured checks in your project. The planner decides what to do when a check fails.</p>
                     <div class="check-row"><span>typecheck</span><span>✓ passed</span></div>
                     <div class="check-row" data-reveal="0.53,0.555"><span>lint</span><span>✓ passed</span></div>
                     <div class="check-row" data-reveal="0.56,0.585"><span>tests</span><span>× acceptance check failed</span></div>
@@ -81,9 +81,9 @@
                   </section>
                   <section class="document-section" id="review">
                     <p class="section-eyebrow">05 / REVIEW <span>stronger tool</span></p>
-                    <h2>Bring the planner back to the diff.</h2>
-                    <p class="explanation">Passing checks is one part of the job. The reviewer reads the finished changes against the spec and the briefs.</p>
-                    <div class="review-check"><span>✓</span><div>The requested behavior is there.<small>Compare the result with the spec.</small></div></div>
+                    <h2>Review the changes against the plan.</h2>
+                    <p class="explanation">Passing checks is one part of the job. The reviewer reads the finished changes against the plan and the briefs.</p>
+                    <div class="review-check"><span>✓</span><div>The requested behavior is there.<small>Compare the result with the plan.</small></div></div>
                     <div class="review-check" data-reveal="0.74,0.775"><span>✓</span><div>The agreed scope is intact.<small>Check the diff against the briefs.</small></div></div>
                     <div class="review-check" data-reveal="0.78,0.815"><span>✓</span><div>The evidence supports the result.<small>Inspect the validation output.</small></div></div>
                     <p class="document-note" data-reveal="0.815,0.84">The planner is the reviewer by default. You can configure a separate one.</p>
@@ -166,7 +166,7 @@
                 <p class="section-eyebrow" data-decode>03 / GET STARTED</p>
                 <h2 id="install-heading" data-decode>Start your next change.</h2>
                 <p class="section-lead" data-decode>Install once. Work in any repository.</p>
-                <p class="detail-description" data-decode>Node.js 22+ · macOS, Linux or inside WSL · a Git repository</p>
+                <p class="detail-description" data-decode>Node.js 22 or 24 · macOS, Linux or WSL · a Git repository with at least one commit</p>
                 <div class="install-tabs" role="tablist" aria-label="Installation method">
                   <button type="button" role="tab" id="tab-npm" aria-controls="install-npm" aria-selected="true" data-install-tab>npm</button>
                   <button type="button" role="tab" id="tab-source" aria-controls="install-source" aria-selected="false" tabindex="-1" data-install-tab>From source</button>

@@ -38,7 +38,7 @@ The "typing" side. Responsibilities:
 
 1. Receive a self-contained task prompt (signature, types, tests, constraints, implementation steps, code context).
 2. Produce code: either whole-file write or search/replace markers.
-3. Return code for SPLITBRIEF to write (`api`, `shell`), or write directly (`cli`, `agent`). Both paths use the run workspace.
+3. Return code for SPLITBRIEF to write (`api`), or write directly (`cli`). Both paths use the run workspace.
 
 **Isolation directory**: the run workspace used by every writer. In checkout mode it is the checkout itself. See [Run workspace](#run-workspace) and [isolation checks](./APPROVAL-AND-RECOVERY.md#isolation-checks).
 
@@ -53,23 +53,21 @@ The middle layer. Zero React, zero Ink — pure logic. Owns:
 - Validation pipeline (plan checks, then the reviewer checks).
 - Filesystem snapshots and manual Git review. An index checkpoint is a retired Git feature; filesystem snapshots remain supported.
 - Event emission through the EventBus to subscribed sinks: TUI, JSONL, logger, call evidence, stdout JSON or stdout text, and hooks. See [ENGINE.md §Sinks](./ENGINE.md#sinks).
+- `run_rejected`, `apply_started` and `apply_finished` events have no `phase`.
 
 ---
 
 ## Runner kinds
 
-Both the planner and the implementer are configured with a `kind` field. There are four kinds — each corresponds to a different way of invoking a model. The runner factory dispatches on this field.
+Both the planner and the implementer are configured with a `kind` field. The kind selects how to invoke the model.
 
 | Kind | What it is | Example | Write mode as implementer | When to use |
 |------|-----------|---------|---------------------------|-------------|
 | `cli` | A known CLI tool invoked as a subprocess (stream-json or jsonl parsed) | `claude-code`, `codex`, `opencode`, `kilo-code`, `cursor`, `command-code`, `antigravity` | `direct` | Default planner path; uses existing subscriptions. As an implementer, one of the two first-class transports — a known tool pointed at a smaller model |
 | `api` | Any OpenAI-compatible HTTP endpoint | Custom endpoint | `extracted-code` | The other first-class implementer transport — a weaker model behind an endpoint, local or remote |
-| `shell` | An arbitrary command. Prompt → stdin, code → stdout. No shell/network sandbox | Any custom script | `extracted-code` | Users who want to plug in a tool we don't know |
-| `agent` | A command that writes files directly to disk. No stdout extraction or shell/network sandbox | A complete coding agent used as an implementer | `direct` | When the tool handles file writing itself |
 
 Write mode follows the runner kind. Config rejects a `capabilities.writesFiles` value that differs from the kind's mode. See [Write modes](./PLANNERS-AND-IMPLEMENTERS.md#write-modes). [Run workspace and Apply](./HOW-IT-WORKS.md#run-workspace-and-apply) defines their execution directory.
 
-All four kinds implement the same `Planner` / `Implementer` interface. The orchestrator doesn't care which kind is active.
 
 ---
 
@@ -124,7 +122,7 @@ The **run workspace** is one worktree or staged copy shared by all tasks, retrie
 
 **Checkout mode** is `workflow.isolation: none`. The implementer of every transport works in your checkout itself, and checks and review run there. Readiness warns about uncommitted changes and names the `reverted/` backup folder. An attempt revert restores only paths that attempt changed and leaves your other uncommitted files untouched. The run records `workspace.kind: 'checkout'` once. It has no Apply: a passing review closes it, and closing it writes no `run.patch`. Every revert SPLITBRIEF makes there first saves the replaced files under `.splitbrief/sessions/<id>/reverted/<stamp>/`. See [Implementer isolation](./CONFIGURATION.md#implementer-isolation).
 
-**Staged copy** is one project copy per run. It is the `staged-copy` value and the fallback when the worktree is unavailable. Its task-start and attempt snapshots are **entry snapshots**: each file's hash and mode, with the bytes stored once in the content-addressed store `.splitbrief/sessions/<id>/entries/`. They need no git, so a no-git project runs and restarts from that store. A no-git checkout in checkout mode uses the same snapshots.
+**Staged copy** makes one project copy per run. The project must be a Git repository with at least one commit. SPLITBRIEF saves a snapshot of the files before each brief and attempt so it can restore them.
 
 **Workspace-base** is the named snapshot captured when the run workspace is created. Apply uses it as the merge base. It includes captured uncommitted files. See [the three Apply states](./HOW-IT-WORKS.md#run-workspace-and-apply).
 
@@ -175,7 +173,7 @@ A **stack** is the language toolchain a planner `test` check takes its command f
 
 A test check that resolves to no command is `not-runnable` (not a pass); a required one halts with `required-checks-unrunnable`. When the stack narrows the test command to the check's file and the workspace holds no test file for it, the check fails, so the builder or the reviewer answers it. An explicit `validation.test_command`, a discovered command and a `package.json` test script that chains commands run as written, without adding the check's file, so such a check runs the whole command and can pass.
 
-A red reviewer check whose failures are also red on a disposable run base copy, with the same command text, is *failed but pre-existing*. The project gate runs at the run base once, beside the build; the review only reads its result. A plan or task check with the same command text is compared the same way, and its pre-existing failures do not fail its brief. The evidence ledger carries `preExisting` keys in check entries, and the base re-run's exit code and output in `base`. The Checks Log reports these keys to the reviewer, and only new failures become pending inputs. A timeout, or a red with no failing test name and no diagnostic line, has no key to compare. When the run base is red too, such a red is *not verified at the run base*: it stays new, becomes a pending input, and the reviewer decides.
+A red reviewer check whose failures are also red on a disposable run base copy, with the same command text, is *failed but pre-existing*. The project gate runs at the run base once before the first brief. The review reads its result. A plan or task check with the same command text is compared the same way, and its pre-existing failures do not fail its brief. The evidence ledger carries `preExisting` keys in check entries, and the base re-run's exit code and output in `base`. The Checks Log reports these keys to the reviewer, and only new failures become pending inputs. A timeout, or a red with no failing test name and no diagnostic line, has no key to compare. When the run base is red too, such a red is *not verified at the run base*: it stays new, becomes a pending input, and the reviewer decides.
 
 ---
 
@@ -270,24 +268,12 @@ The orchestrator reads capabilities at run start and degrades gracefully per bac
 
 ---
 
-## EventBus, EngineEvent, EventSink
-
-The engine publishes every observable step as an `EngineEvent` on a single `EventBus` (synchronous pub/sub). Sinks subscribe and receive the stream in registration order. The bus is the only broadcast channel between engine and the rest of the system.
-
-- **EngineEvent** — the type-dispatched event contract (snake_case `type`, mandatory `ts: number`, usually `phase: Phase`) defined as `EngineEventSchema`; the `EngineEvent` alias is its `z.infer`. `run_rejected`, `apply_started` and `apply_finished` are phase-less. Single source of truth for every workflow event that crosses the engine boundary. Extended by adding a new Zod member to the contract — no separate registration step. The legacy `TuiEvent` / `OrchestratorEvent` types were removed in the 2026-04-20 release.
-- **EventBus** — synchronous pub/sub port, created by `createEventBus()`. `publish(event)` fans out to every subscribed sink inline, in registration order; a throw in one sink is caught and swallowed so it does not break fan-out to the others. Sinks that want operator-visible failures must publish their own warning before throwing.
-- **EventSink** — any subscriber that matches `(event: EngineEvent) => void`. Synchronous by contract, so ordering is preserved and a slow sink can delay later sinks. `attachRunSinks` registers the shipped sinks in this order: the optional TUI sink (`tuiSink`), the JSONL sink (`createJsonlSink`), the logger sink (`createLoggerSink`), the call-evidence sink (`createCallEvidenceSink`), in headless mode one stdout sink (`createStdoutJsonSink` for `--json`, `createStdoutTextSink` for `--plain`), the test-only observer `_eventSink`, and the hook sink when hooks are configured.
-- **Phase** — `'idle' | 'researching' | 'specifying' | 'reviewing-spec' | 'planning' | 'reviewing-plan' | 'reviewing-briefs' | 'implementing' | 'validating-task' | 'escalating' | 'final-review' | 'complete'`. Phase-bearing `EngineEvent` variants carry the current `phase` so sinks (hook dispatcher, TUI router) can filter and group without having to reconstruct workflow position from event type alone.
-
-Gating callbacks (`onApprovalNeeded`, `onPlannerReply`, `onContinuationNeeded`, `onTieredApproval`) are a **separate** mechanism — they are discrete `await`-able request/response pairs supplied by the workflow host. `onComplete(summary)` is a synchronous completion notification. Use the bus for broadcast; use callbacks for gates.
-
 ## Headless mode
 
 `splitbrief start --json "feature"` runs the workflow without the Ink TUI. Workflow host callbacks are stubbed: the plan card is approved unattended, planning questions take their defaults, and continuations answer empty. With `--allow-protected-writes`, plan approval confirms the exact protected writes the plan lists. An unconfirmed protected write fails with `APPROVAL_REQUIRED`. Stdout carries one JSON record per line. For an identified run, read `sessionId` on the first line and the command outcome on the last `result` line. Workflow events arrive as `{ "type": "event", "data": <event> }`. Records such as `input_required` and `ready_to_apply` tell you what to do next. The headless driver calls `runWorkflow({ headless: true })`. Intended for CI, logging pipelines, and programmatic integration. See [MIGRATION.md §Headless mode](./MIGRATION.md).
 
 ## Hooks (workflow)
 
-Workflow lifecycle hooks let users run custom commands at well-known moments (pre/post task and validation, etc.). Built on top of the EventBus — `post_*`/`on_*` are a fire-and-forget sink; `pre_*` hooks run sequentially at the orchestrator call site and a `deny` outcome short-circuits the upcoming action. Hooks are declared under `hooks:` in `.splitbrief/config.yaml`. See [HOOKS-CONFIG.md](./HOOKS-CONFIG.md) — **not** to be confused with React hooks ([HOOKS.md](./HOOKS.md)).
 
 - **HookEvent** — the lifecycle trigger keys: `'pre_planning' | 'pre_task' | 'post_task' | 'pre_validation' | 'post_validation' | 'pre_escalation' | 'on_error' | 'on_halt' | 'on_complete'`. `pre_*` hooks block the upcoming action (a `deny` outcome short-circuits it); `post_*` and `on_*` hooks are fire-and-forget through the EventBus sink. The retired keys `pre_commit` and `post_commit` never fire: an empty list loads and is dropped, and a list with entries fails the config load.
 - **HookEntry** has the fields `name`, `command`, `args`, `timeout_ms` and `on_failure`. Set `on_failure` to `block`, `warn` or `ignore`. The `name` and `timeout_ms` fields are optional. The timeout has no default or maximum. Press Esc to stop a running hook.
@@ -359,12 +345,12 @@ Typed event schema: `EngineEventSchema`, with the `EngineEvent` alias. The sessi
 
 ```yaml
 version: 3
-planner:     # discriminated union on `kind` — cli | api | shell | agent
+planner:     # discriminated union on `kind` — cli | api
   kind: cli
   tool: claude-code
   model: claude-opus-4-5
 
-implementer: # same four kinds
+implementer: # same seat kinds
   kind: api
   provider: custom-endpoint
   service: custom-endpoint

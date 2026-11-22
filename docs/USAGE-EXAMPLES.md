@@ -1,8 +1,6 @@
 # SPLITBRIEF Cookbook — Usage Examples
 
-A task-oriented reference for "how do I do X?". Every recipe is copy-paste ready against the current CLI surface and slash-command catalog. Where a recipe references a config field, the field name matches the config schema.
-
-If you're new to SPLITBRIEF, read this in order: recipes 1–5 cover the basic workflow, 6–9 cover cost, 10–11 cover safety, then jump to whatever you need.
+Recipes 1–5 cover the basic workflow, 6–7 cover crew setup, and 8–9 cover safety. Recipes 10–15 cover run control, 16–19 cover headless use, and 20–21 cover advanced workflows. Recipes 22–24 cover the TUI. Recipe 25 covers standalone review.
 
 > **Conventions.** Commands assume you're in the project root. Long YAML examples elide unrelated config; the loader fills in defaults. The TUI snippets below ("You'll see") use the same line shapes the workflow renders today; exact spacing and color may vary by terminal.
 
@@ -12,51 +10,16 @@ These examples do not configure automatic staging, commits, or index checkpoints
 
 ## Basic flows
 
-### 1. First time setup
+### 1. First run
 
-**When:** the project doesn't have a `.splitbrief/` directory yet.
-
-**Run:**
+Install SPLITBRIEF and sign in to your coding tools. Start from a Git repository with at least one commit.
 
 ```bash
 npm install -g splitbrief
-
-cd your-project
-splitbrief init                        # choose your crew
-splitbrief doctor                      # verify config, CLI auth, and validation readiness
-splitbrief start "add a hello-world endpoint"
+splitbrief "add a hello-world endpoint"
 ```
 
-**You'll see:**
-
-```
-Set up your crew
-
-No config. Setup saves .splitbrief/config.yaml.
-
-Crew
-▌ PLAN      Claude Code CLI · auto
-  BUILD     Claude Code CLI · auto
-  REVIEW    = PLAN
-
-  Continue
-```
-
-`= PLAN` means that the planner reviews the run. Choose **None** in the REVIEW picker to run with no review.
-
-When Continue is your first save, home shows:
-
-```
-Saved your crew to .splitbrief/config.yaml · Added .splitbrief/ to .gitignore
-```
-
-`init` opens the crew screen. Until you save, it writes nothing in your checkout. The first save creates `.splitbrief/` with `.splitbrief/config.yaml` (`version: 3`) and adds `.splitbrief/` to `.gitignore` when git does not ignore it yet. `splitbrief init --yes` saves a detected ready crew without the screen and prints the same two facts. The default planner is the admitted `claude-code` CLI (see the [canonical CLI runner matrix](./PLANNERS-AND-IMPLEMENTERS.md#canonical-cli-runner-matrix)). Each `splitbrief start` saves its own session under `.splitbrief/sessions/<session-id>/`. Run `splitbrief doctor` after setup or runner changes — it is read-only and surfaces remediation copy for non-ready CLI/API states without starting a workflow.
-
-**Variations:** `splitbrief init --reconfigure` overwrites an existing config. To initialize another project, run `splitbrief init` from that project directory.
-
-**See also:** [docs/CONFIGURATION.md](./CONFIGURATION.md), [docs/PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md), [docs/BOOTSTRAP.md](./BOOTSTRAP.md), [docs/API-KEYS.md](./API-KEYS.md).
-
----
+Choose your crew in Setup and select **Continue**. Run `splitbrief doctor` to check readiness, or run `splitbrief init` to save your crew separately. See [Getting started](./GETTING-STARTED.md).
 
 ### 2. Fix a typo
 
@@ -87,9 +50,7 @@ workflow_complete
 
 Every run plans in one session; a small change simply gets a small plan. With `approve: none` the checked plan goes straight to the build.
 
-**Variations:** Leave `approve` unset (it defaults to `plan`) to see the plan card first. `--mode` and `--approve` were removed: they fail the command with a one-line pointer (`--approve was removed: set workflow.approve (plan or none) in the config`).
-
-**See also:** [docs/WORKFLOW.md](./WORKFLOW.md#3-the-planning-session), recipe 3.
+**See also:** [Run guide](./FEATURES.md#the-planning-session), recipe 3.
 
 ---
 
@@ -107,7 +68,6 @@ splitbrief spec "add an isAdult helper that returns true when age >= 18"
 
 ```
 Planning feature: add an isAdult helper that returns true when age >= 18 (planner: Claude Code CLI)
-
 
 Planning complete.
   Session: 2026-10-02-add-an-isadult-helper
@@ -153,7 +113,7 @@ The plan card is on by default (`approve: plan`). Its rows carry no letter keys:
 
 **Variations:** `workflow.approve: none` skips the card. A correction (`comment split T002 in two`) goes back to the planning session, which answers with a new plan; the card shows again.
 
-**See also:** [docs/APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#the-plan-card), recipe 5.
+**See also:** [Run guide](./FEATURES.md#the-plan-card), recipe 5.
 
 ---
 
@@ -187,7 +147,7 @@ The planner may ask questions, for at most two rounds; every question has a defa
 
 **Variations:** Give the planner more context with `@file` arguments, or attach project skills with `/skills` (recipe 21).
 
-**See also:** [docs/TASK-CONTRACT.md](./TASK-CONTRACT.md#the-plan-contract), recipe 9.
+**See also:** [Protected-path confirmation](./FEATURES.md#protected-path-confirmation), recipe 9.
 
 ---
 
@@ -246,10 +206,9 @@ implementer: custom-endpoint · your-implementer-model
 validate · tsc ✓ lint ✓ test ✓
 ```
 
+**Variations:** The implementer can also be a CLI tool on a smaller model: `kind: cli` with a `tool:` and a `model:`. Swap the planner `tool` using the [canonical CLI runner matrix](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md#canonical-cli-runner-matrix).
 
-**Variations:** The implementer can also be a CLI tool on a smaller model: `kind: cli` with a `tool:` and a `model:`. Swap the planner `tool` using the [canonical CLI runner matrix](./PLANNERS-AND-IMPLEMENTERS.md#canonical-cli-runner-matrix).
-
-**See also:** [docs/CONFIGURATION.md](./CONFIGURATION.md) §implementer / §implementerProfiles, [docs/PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md), [docs/API-KEYS.md](./API-KEYS.md).
+**See also:** [docs/CONFIGURATION.md](./CONFIGURATION.md) §implementer / §implementerProfiles, [docs/PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md), [docs/API-KEYS.md](./API-KEYS.md).
 
 ---
 
@@ -267,7 +226,7 @@ validation:
   end_checks: true
 ```
 
-`claude-code` is a supported CLI runner (see the [canonical CLI runner matrix](./PLANNERS-AND-IMPLEMENTERS.md#canonical-cli-runner-matrix)). With no `implementer` block, Claude Code also builds.
+`claude-code` is a supported CLI runner (see the [canonical CLI runner matrix](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md#canonical-cli-runner-matrix)). With no `implementer` block, Claude Code also builds.
 
 **Run:**
 
@@ -284,10 +243,9 @@ implementer: claude-code (cli)
 validate · tsc ✓ lint ✓ test ✓
 ```
 
+**Variations:** Swap `tool` for any admitted CLI in the [canonical CLI runner matrix](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md#canonical-cli-runner-matrix); `splitbrief init` auto-detects installed tools. For an implementer behind your own endpoint, use recipe 6.
 
-**Variations:** Swap `tool` for any admitted CLI in the [canonical CLI runner matrix](./PLANNERS-AND-IMPLEMENTERS.md#canonical-cli-runner-matrix); `splitbrief init` auto-detects installed tools. For an implementer behind your own endpoint, use recipe 6.
-
-**See also:** [docs/PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md), [docs/CONFIGURATION.md](./CONFIGURATION.md) §planner / §implementer, [docs/API-KEYS.md](./API-KEYS.md).
+**See also:** [docs/PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md), [docs/CONFIGURATION.md](./CONFIGURATION.md) §planner / §implementer, [docs/API-KEYS.md](./API-KEYS.md).
 
 ---
 
@@ -319,7 +277,7 @@ A confirmation holds for that path for the rest of the run. A plan that lists th
 
 **Variations:** A `--json` or `--plain` run has no reply channel. Pass `--allow-protected-writes` to confirm the protected writes the plan lists when the run approves its plan; any other protected write fails closed with `APPROVAL_REQUIRED`.
 
-**See also:** [docs/APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#protected-path-confirmation), recipe 25.
+**See also:** [Run guide](./FEATURES.md#protected-path-confirmation), recipe 25.
 
 ---
 
@@ -346,7 +304,7 @@ The drift report compares the briefs with the run's diff and evidence. An `out_o
 
 **Variations:** Inspect the final deterministic report directly: `cat .splitbrief/sessions/<id>/drift-report.json | jq`. The summary of a closed run shows a `Scope` row with the counts, such as `1 error · 1 warning`, when the report found an error or a warning. Its whole record (`ctrl+o`) always has a `Scope` row: `clean`, the counts, or `not checked`.
 
-**See also:** [docs/TASK-CONTRACT.md](./TASK-CONTRACT.md) §Drift detection rules.
+**See also:** [Mental model](./MENTAL-MODEL.md#the-task-brief) §Drift detection rules.
 
 ---
 
@@ -412,7 +370,7 @@ A non-empty `comment <text>` (or `c`, then the text) sends the correction and th
 
 **Variations:** `/revise-spec` and `/revise-plan` were removed; typing either prints `request changes on the plan`. A correction typed at an open run at rest steers the step it continues.
 
-**See also:** [docs/WORKFLOW.md](./WORKFLOW.md#3-the-planning-session), [docs/SLASH-COMMANDS-REFERENCE.md](./SLASH-COMMANDS-REFERENCE.md#the-plan-card).
+**See also:** [Run guide](./FEATURES.md#the-planning-session), [docs/SLASH-COMMANDS-REFERENCE.md](./SLASH-COMMANDS-REFERENCE.md#the-plan-card).
 
 ---
 
@@ -438,7 +396,7 @@ Each notice is a `warning` line in the `Config` section of the report. `splitbri
 
 The config still loads: each retired key is ignored, and a retired `approve` value loads as `plan`. Delete the keys (or set `approve: plan`, the default) and the notices stop.
 
-**Variations:** The full list of retired keys and their notices is in [docs/CONFIGURATION.md](./CONFIGURATION.md#retired-keys-that-still-load).
+**Variations:** The full list of retired keys and their notices is in [Migration guides](./MIGRATION.md#retired-keys-that-still-load).
 
 **See also:** [docs/CONFIGURATION.md](./CONFIGURATION.md#5-workflow).
 
@@ -548,7 +506,7 @@ No option writes the run's changes into your checkout or reverts it: the briefs 
 
 **Variations:** `/resume` continues an open run — typed instructions steer it, and a blank Enter resumes a parked run and a continuable run at rest; `/end` closes a parked one. From the shell, `splitbrief resume` re-enters the active saved run and `splitbrief continue <session-id>` works when the active pointer is gone. Every open run is continuable, one stopped in its planning session included; a run killed during validation or escalation re-enters at the start of the brief it was on. Only a closed run is refused. A saved v3 state migrates to the current version when it loads; an older state does not resume.
 
-**See also:** [docs/FEATURES.md](./FEATURES.md#stopping-a-run), [docs/WORKFLOW.md § What it continues on](./WORKFLOW.md#what-it-continues-on), [§ Every stop, and what continuing it does](./WORKFLOW.md#every-stop-and-what-continuing-it-does).
+**See also:** [Stopping a run](./FEATURES.md#stopping-a-run) and [Recovery stops](./FEATURES.md#recovery-stops).
 
 ---
 
@@ -696,7 +654,7 @@ The second command prints the same sentence first, and the word is the confirmat
 
 **Variations:** `--action` is a `continue` flag; `resume` has no equivalent, and a bare `splitbrief resume --plain` on a session with a pending recovery prints the same lines and exits `1`. A halt that offers Accept as is prints one more line, `Accept as is: splitbrief continue <session> --action accept-as-is [--plain|--json]`. An action the issue does not allow exits `1` with `Recovery action "<action>" is not available for <reason>.` With `--json`, the `recovery_required` record of the halt lists the actions that the halt offers in `availableActions`. A value that is not a continue action exits `2` with `'<value>' is not a continue action. Use skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], accept-as-is, end-run, apply, apply-as-is, or discard.` A recovery whose recommended action is a row of the recovery panel prints `Continue with: splitbrief continue <session>, then choose <row> in the recovery panel` instead — `Continue`, for example — with no `[--plain|--json]`, because the panel needs the TUI.
 
-**See also:** [docs/CLI-REFERENCE.md](./CLI-REFERENCE.md#splitbrief-continue), [docs/APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md).
+**See also:** [docs/CLI-REFERENCE.md](./CLI-REFERENCE.md#splitbrief-continue), [Run guide](./FEATURES.md#recovery-stops).
 
 ---
 
@@ -858,59 +816,21 @@ Captured at 80x24 on the workflow screen, in a project with two skills. Their `S
 
 **Notes:**
 - The palette is disabled while another overlay (help, settings, skills) is active.
-- Commands whose `validScreens` excludes your current screen are hidden from the list.
 - With an empty query the commands are grouped under the five command categories — `Navigate`, `Crew`, `Workflow`, `View`, `Input & output`. Skills have their own `Skills` section after the commands, the tasks and the sessions. The headers collapse when the panel has fewer than 12 list slots (60x18), and the panel itself grows with the terminal instead of sitting at a fixed width.
 - `/crew` opens Settings on the Crew section with `plan` focused; `/crew plan`, `/crew build` and `/crew review` skip Settings and open that seat's picker; the seat's tool and model are changed from there, and its effort travels with the model.
-- Effort is no longer its own command — it is chosen with the model in the seat picker, and the crew row mirrors it read-only. Which backends can spend a level: [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md) and [CONFIGURATION.md](./CONFIGURATION.md).
+- Effort is no longer its own command — it is chosen with the model in the seat picker, and the crew row mirrors it read-only. Which backends can spend a level: [PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md) and [CONFIGURATION.md](./CONFIGURATION.md).
 
-**See also:** [docs/SLASH-COMMANDS-REFERENCE.md](./SLASH-COMMANDS-REFERENCE.md), [docs/PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md).
-
----
-
-### 23. Confirm a destructive file write
-
-**When:** a file write is classified as `destructive` (a control-plane path under `.git/**` or `.splitbrief/**`). A protected write always asks; no setting turns it off.
-
-**You'll see:**
-
-```
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Destructive action:               ┃
-┃                                   ┃
-┃ Write to a protected project file ┃
-┃ .splitbrief/state.json            ┃
-┃ this cannot be undone ─────────── ┃
-┃                                   ┃
-┃ ▌    Confirm                      ┃
-┃   r  Confirm with a reason        ┃
-┃   x  Deny                         ┃
-┃                                   ┃
-┃ ↑↓ select · ⏎ confirm · esc deny  ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-```
-
-**Steps:**
-1. `↑↓` move the highlight and `⏎` takes the highlighted row; the gate opens on Confirm. Pressing `⏎` approves the write and the evidence trail records that no reason was stated.
-2. To record why instead, move to `r` first, type a reason (e.g. `repairing session metadata`), then press `⏎`.
-
-**Key assignment:** every protected-path prompt confirms on `⏎` over the highlighted row. On the `destructive` class the Confirm row carries no key of its own — `y` does not approve a control-plane write; it moves the highlight to Confirm and answers with `⏎ confirms this write · esc deny`, which keeps the way out visible at the moment the user mis-keyed. The other protected classes — `package_change` (titled `Change a package manifest:`) and `sensitive_change` (CI configuration, env and key files, titled `Change a CI or secret file:`) — also confirm on `y`.
-
-**Rejection cases:**
-- `x`, `n`, `⏎` on the highlighted `x` row, or Escape → action denied (`user_cancelled`).
-- When the gate opens with the keys, keystrokes buffered before it appeared are discarded for 150 ms, so typeahead cannot confirm a write.
-
-**Notes:**
-- A confirmation holds for that path for the rest of the run; it is recorded in the run's `evidence.json`, not in a grants file.
-- There are no sticky grants and no tier overrides.
-- A write gate that opens while you type in the composer leaves the keys there: `⏎` queues your text and the gate keeps waiting. The option letters stay visible while you type. Press Tab, or `⏎` on an empty composer, to move to the gate. Use Page Up and Page Down to read a long confirmation.
-
-**See also:** [docs/APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md#protected-path-confirmation), recipe 9.
+**See also:** [docs/SLASH-COMMANDS-REFERENCE.md](./SLASH-COMMANDS-REFERENCE.md), [docs/PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md).
 
 ---
+
+### 23. Answer a confirmation prompt
+
+Read the operation and path before you confirm. If you decline a protected write, SPLITBRIEF restores the file in the run workspace. See [Recipe 8](#8-confirm-a-protected-file-write) for the confirmation steps.
 
 ### 24. Adapt the plan from a rejection
 
-**When:** the implementer proposed an action you rejected, and you want the planner to take that rejection into account on the next run. Planner and implementer roles: [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md).
+**When:** the implementer proposed an action you rejected, and you want the planner to take that rejection into account on the next run. Planner and implementer roles: [PLANNERS-AND-IMPLEMENTERS.md](https://github.com/b4r7x/splitbrief/blob/main/docs/PLANNERS-AND-IMPLEMENTERS.md).
 
 **Setup (`.splitbrief/config.yaml`):**
 
@@ -983,10 +903,10 @@ Nothing is written under `.splitbrief/sessions/`, and `.splitbrief/active` is un
 
 ## See also
 
-- [docs/WORKFLOW.md](./WORKFLOW.md) — phase machine, modes, abort/queue/continue.
+- [Features](./FEATURES.md) covers planning, checks and recovery.
 - [docs/CONFIGURATION.md](./CONFIGURATION.md) — every config field with type, default, description.
 - [docs/SLASH-COMMANDS-REFERENCE.md](./SLASH-COMMANDS-REFERENCE.md) — full reference for the runtime slash commands.
 - [docs/HOOKS-CONFIG.md](./HOOKS-CONFIG.md) — hook events, payloads, security model.
-- [docs/ARCHITECTURE.md](./ARCHITECTURE.md) — canonical inventory of CLI commands, runners, sinks, paths.
+- [docs/ARCHITECTURE.md](https://github.com/b4r7x/splitbrief/blob/main/docs/ARCHITECTURE.md) — canonical inventory of CLI commands, runners, sinks, paths.
 - [docs/TROUBLESHOOTING.md](./TROUBLESHOOTING.md#diagnostic-modes) — JSONL inspection, headless mode.
-- [docs/TASK-CONTRACT.md](./TASK-CONTRACT.md) — Task Brief schema, drift-report rules, evidence vocabulary.
+- [Mental model](./MENTAL-MODEL.md#the-task-brief) — Task Brief schema, drift-report rules, evidence vocabulary.

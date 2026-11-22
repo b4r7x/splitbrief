@@ -7,6 +7,7 @@ import {
   CLI_TOOL_CATALOG,
   CLI_TOOL_IDS,
   CLI_TOOL_TRUST,
+  isListedCliTool,
 } from '../../src/core/runners/cli-tool/catalog.js';
 import { EXCLUDED_CLI_TOOL_IDS } from '../../src/core/runners/cli-tool/custom-only.js';
 import {
@@ -18,6 +19,7 @@ import type { CliToolId } from '../../src/core/runners/cli-tool/types.js';
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const DOC_PATH = join(REPO_ROOT, 'docs/PLANNERS-AND-IMPLEMENTERS.md');
 const DOC = readFileSync(DOC_PATH, 'utf8');
+const listedToolIds = CLI_TOOL_IDS.filter(isListedCliTool);
 
 const ADMITTED_SUPPORT_HEADING = '##### Admitted support summary';
 const POSTURE_HEADING = '##### Posture, trust, and auth';
@@ -118,10 +120,10 @@ describe('canonical CLI runner matrix docs', () => {
     expect(DOC).toContain('#### Canonical CLI runner matrix');
   });
 
-  it('keeps admitted support rows aligned with runtime IDs and versions', () => {
+  it('keeps support rows aligned with listed tool IDs and versions', () => {
     const support = admittedSupportSection();
 
-    for (const id of CLI_TOOL_IDS) {
+    for (const id of listedToolIds) {
       const descriptor = CLI_TOOL_CATALOG[id];
       const row = new RegExp(`\\| \`${id}\` \\|`, 'm');
 
@@ -145,13 +147,17 @@ describe('canonical CLI runner matrix docs', () => {
     const admittedRows = [...support.matchAll(/^\| `([^`]+)` \|/gm)]
       .map((match) => match[1])
       .filter((id) => id !== 'tool');
-    expect(admittedRows).toEqual([...CLI_TOOL_IDS]);
+    expect(admittedRows).toEqual(listedToolIds);
   });
 
   it('keeps posture and trust rows aligned with runtime catalog postures', () => {
     const posture = postureSection();
+    const ids = [...posture.matchAll(/^\| `([^`]+)` \|/gm)]
+      .map((match) => match[1])
+      .filter((id) => id !== 'tool');
+    expect(ids).toEqual(listedToolIds);
 
-    for (const id of CLI_TOOL_IDS) {
+    for (const id of listedToolIds) {
       const descriptor = CLI_TOOL_CATALOG[id];
       const row = new RegExp(`\\| \`${id}\` \\|`, 'm');
 

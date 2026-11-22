@@ -161,11 +161,11 @@ it('describes the byline clocks between briefs, during a brief, and outside BUIL
 
 it('publishes the Ctrl+C shortcut for each screen', () => {
   const shortcuts = readFileSync(join(projectRoot, 'docs/SLASH-COMMANDS-REFERENCE.md'), 'utf8');
-  const rows = shortcuts.split('\n').filter((line) => line.startsWith('| `exit` | `ctrl+c` |'));
+  const rows = shortcuts.split('\n').filter((line) => line.startsWith('| `ctrl+c` |'));
   const registryRows = ALL_SCREENS.flatMap((screen) =>
     getShortcutsForScreen(screen)
       .filter(({ id }) => id === 'exit')
-      .map(({ key, description }) => `| \`exit\` | \`${key}\` | ${description} | ${screen} |`),
+      .map(({ key, description }) => `| \`${key}\` | ${description} | ${screen} |`),
   );
   expect(rows.sort()).toEqual(registryRows.sort());
 });

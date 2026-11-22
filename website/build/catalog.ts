@@ -11,9 +11,7 @@ const github = `${site.repository}/blob/main/`;
 const published = [
   'GETTING-STARTED',
   'MENTAL-MODEL',
-  'WORKFLOW',
   'FEATURES',
-  'CONCEPTS',
   'CLI-REFERENCE',
   'SLASH-COMMANDS-REFERENCE',
   'CONFIGURATION',
@@ -22,8 +20,6 @@ const published = [
   'API-KEYS',
   'HOOKS-CONFIG',
   'SKILLS',
-  'APPROVAL-AND-RECOVERY',
-  'TASK-CONTRACT',
   'MIGRATION',
 ];
 export const sources = [
@@ -38,8 +34,6 @@ const descriptions: Record<string, string> = {
     'Guides and references for SPLITBRIEF: install it, configure the planner and implementer, and follow a run.',
   'docs/CLI-REFERENCE.md':
     'Complete reference for every splitbrief command: start, spec, review, doctor, init, status, resume and continue.',
-  'docs/TASK-CONTRACT.md':
-    'The Task Brief contract: the plan.json shape, the brief schema, plan checks, evidence and the state.json v4 boundary.',
   'CHANGELOG.md': 'Release notes for SPLITBRIEF: what changed in each version.',
 };
 

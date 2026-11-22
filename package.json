@@ -23,9 +23,7 @@
     "dist/",
     "docs/GETTING-STARTED.md",
     "docs/MENTAL-MODEL.md",
-    "docs/WORKFLOW.md",
     "docs/FEATURES.md",
-    "docs/CONCEPTS.md",
     "docs/CLI-REFERENCE.md",
     "docs/SLASH-COMMANDS-REFERENCE.md",
     "docs/CONFIGURATION.md",
@@ -34,8 +32,6 @@
     "docs/API-KEYS.md",
     "docs/HOOKS-CONFIG.md",
     "docs/SKILLS.md",
-    "docs/APPROVAL-AND-RECOVERY.md",
-    "docs/TASK-CONTRACT.md",
     "docs/MIGRATION.md",
     "./README.md",
     "CHANGELOG.md",
@@ -94,7 +90,6 @@
     "coding",
     "orchestrator",
     "opus",
-    "ollama",
     "local-model"
   ],
   "imports": {

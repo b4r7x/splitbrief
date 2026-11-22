@@ -8,53 +8,9 @@ For hooks, remove reads of token counts and costs from hook arguments. Use `post
 
 Older runs still open from their saved files. Older configuration files can contain `workflow.show_spend`. SPLITBRIEF ignores it, and you can delete the entry.
 
-Two releases changed enough to need one. The [run contract](#the-run-contract-2026-09) is the recent one; the EventBus release is below it. For the main changes of each release, see [`CHANGELOG.md`](../CHANGELOG.md) at the repository root.
-
----
-
 ## The run contract (2026-09)
 
-A run is now a durable, continuable record until the user closes it. Nothing resets to `idle`, gates no longer reject, and budget gating is gone. Existing session directories and configs still load; the changes below are for integrators and for anyone with scripts or saved configs naming the old vocabulary.
-
-### Action renames
-
-| Was | Now |
-|---|---|
-| `CANCEL` | `CLOSE_RUN` — records `closed: { at, as: 'ended' }`, clears the park and the halt, leaves `phase` alone |
-| `REJECT_SPEC` / `REJECT_PLAN` / `REJECT_BRIEFS` | deleted. A gate offers Approve · Request changes · Edit · End run; anything else re-opens it |
-| `CONSTITUTION_CHECK_FAIL` | deleted — a hard violation raises a `constitution-check-failed` recovery instead |
-| `ABORT_PENDING_RECOVERY` | deleted — `end-run` closes the run through `CLOSE_RUN` |
-| `ACKNOWLEDGE_BUDGET_PAUSE` | deleted with budget gating |
-| `ABORT_TURN` / `CONTINUE_TURN` | replaced by `INTERRUPT_STEP` / `RESUME_STEP`, which record *which* step was cut and where |
-| `resetToIdle` | deleted. `idle` is the pre-`START` phase; nothing returns to it |
-| recovery action `abort-workflow` | `end-run` |
-| recovery reason `implementer-timeout-repeated` | `runner-timeout-repeated` |
-
-New actions: `CLOSE_RUN`, `INTERRUPT_STEP`, `RESUME_STEP`, `BEGIN_PLANNING`. New recovery reasons: `planner-call-failed`, `planner-returned-no-briefs`, `constitution-check-failed`, `brief-review-no-progress`, `brief-quality-unrepaired`. New recovery actions: `revise`, `revise-spec`.
-
-`spec_rejected` and `plan_rejected` keep their wire names so old logs replay; they now record that a gate ended the run rather than approving it. The `recovery_resolved` outcome literal for `end-run` is still `aborted`, for the same reason. A gate that passes publishes `spec_approved`, `plan_approved` or `briefs_approved`; `spec_approved` and `briefs_approved` are new event types. End run at the briefs gate publishes the new `briefs_rejected`.
-
-### Removed events
-
-`cost_prediction`, `budget_warning`, `budget_paused`, `budget_exceeded`. A consumer that switched on them should drop those arms; `cost_update` is unchanged and is the only spend event. New: `turn_interrupted` carries an optional `at` (`mid-step` | `boundary`; a stop at a gate is `boundary`, because it cuts nothing) and an optional `step`, the step the stop parked, and `replay_started` / `replay_complete` wrap a log read back into an event array.
-
-### Removed config keys
-
-`workflow.maxBudget`, `workflow.budgetPauseThreshold`, `workflow.costGate`, `implementerProfiles.profiles.*.costTier`, `implementerProfiles.profiles.*.pricePer1M`, and the `implementer.model: auto:cheapest` marker. Each is a load error, not a silent ignore — see [CONFIGURATION.md §Removed config keys](./CONFIGURATION.md#removed-config-keys). New: `workflow.showSpend` (default `true`).
-
-### `Session.status` values
-
-`open` | `complete` | `ended`, derived by `deriveRunStatus` rather than taken from the exit path. The legacy literals `interrupted`, `failed` and `cancelled` still parse and map to `open` (`failed` additionally sets `stop: 'stopped'`). A row also carries optional `phase`, `mode` and `stop` (`waiting-for-you` | `stopped`); an older row's `paused`, `waiting`, `halted`, `input-required`, `failed` or `interrupted` reads as the kind it put the run in.
-
-`WorkflowState` gains three optional fields — `closed`, `interruptedStep`, `lastFailure` — with no `stateVersion` bump; a state written before them reads identically. `budgetPauseAcknowledgedAtCost` joins the legacy strip list.
-
-### Planner interface
-
-`Planner.plan()` and `Planner.quickPlan()` are gone, and with them `PlanOptions`. The `runPhase()` call that replaced them is gone too: a planner implements `typedCall()`, and the planning session calls it through `requestTyped` with `PlanAnswerSchema`, so each turn returns typed questions or a typed plan. See [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md).
-
-### Removed UI surface
-
-The summary screen is gone, and with it the `summary` route, `loadSummaryContext` and the resume verdict module. A run that stops stays on the run screen; a closed run ends its own transcript with a summary of the run. The cost drilldown overlay, its `Ctrl+G` binding and the `/cost` command are also gone.
+A run is now a durable, continuable record until the user closes it. Update scripts that use the commands or flags below.
 
 ### Removed commands and flags
 
@@ -81,68 +37,67 @@ Each removed name fails with a message that names its replacement or says why it
 
 ---
 
-## EventBus architecture (2026-04-20 release)
+## Headless output and hooks
 
-## TL;DR
+Use `splitbrief start --json "your change"` to stream newline-delimited JSON. Read [CLI reference](./CLI-REFERENCE.md#headless-event-stream---json) for record types and exit codes.
 
-If you're a **user** of SPLITBRIEF (running `splitbrief start ...` from the CLI), no action needed. Existing config and session files work unchanged.
+Use `--allow-hooks` in a script to grant project hooks for the run. See [Workflow hooks](./HOOKS-CONFIG.md) for hook arguments and responses.
 
-If you're an **integrator** (building on the engine API):
-- `OrchestratorCallbacks.onEvent` is gone. Subscribe to the EventBus via `_eventSink` instead, or write a sink module.
-- Replace legacy `appendEvent` with the JSONL sink from `createJsonlSink`.
+## Config changes in version 3
 
-## Config schema additions
+Remove a retired key when the loader reports it. Replace a rejected key or value before you run again.
 
-All optional. Add only if you want the feature.
+### Retired keys that still load
 
-### Hooks
-```yaml
-hooks:
-  pre_task:
-    - command: "npx"
-      args: ["prettier", "--check", "${event.file}"]
-```
+| You had | Notice | What to do |
+|---|---|---|
+| `workflow.mode` (any value, including the older `instant` and `full`) | `workflow.mode was retired and is ignored: every run plans in one session. Delete workflow.mode.` | Delete the key. |
+| `workflow.approve: all`, `spec` or `default` | `workflow.approve "<value>" was retired; using "plan": the plan waits for your approval before the build. Set approve to plan or none.` | Set `approve: plan`, or delete the key: `plan` is the default. |
+| `workflow.task_review` (`taskReview`) | `workflow.task_review was retired and is ignored: the build no longer stops for your review after each brief. Delete workflow.task_review.` | Delete the key. |
+| `workflow.brief_review` (`briefReview`, any value, including `rich`) | `workflow.brief_review was retired and is ignored: you review the briefs on the plan card. Delete workflow.brief_review.` | Delete the key. |
+| `workflow.speckit` (the whole block) | `workflow.speckit was retired and is ignored: every run plans in one session. Delete workflow.speckit.` | Delete the block. |
+| `approval.tiers` (the whole block, any key) | `approval.tiers was retired and is ignored: a write to a protected path always asks, and no other write does. Delete approval.tiers.` | Delete the block. |
+| `approval.allowed_paths` (`allowedPaths`) | `approval.allowed_paths was retired and is ignored. Remove approval.allowed_paths or approval.allowedPaths from your config.` | Delete the key. |
+| `approval.enabled` (any value) | `approval.enabled was retired and is ignored: a write to a protected path always asks, and no other write does. Delete approval.enabled.` | Delete the key. |
+| `workflow.drift_chain_threshold` (`driftChainThreshold`) | `workflow.drift_chain_threshold was retired and is ignored: SPLITBRIEF no longer scores drift chains; the reviewer reads the files a brief touched but did not suggest. Delete workflow.drift_chain_threshold.` | Delete the key. |
+| `workflow.max_retries` (`maxRetries`) | `workflow.max_retries was retired and is ignored: the planner decides every retry. Delete workflow.max_retries.` | Delete the key. The planner's consult follows every failed attempt. |
+| `codebase` (the whole block) | `codebase was retired and is ignored. Delete codebase.` | Delete the block. |
+| `escalation` (the whole block, any key) | `escalation was retired and is ignored: the planner's consult replaces the intermediate tier. Delete escalation.` | Delete the block. |
+| `validation.typecheck`, `validation.lint`, `validation.test` (any value) | `validation.<key> was retired and is ignored: the plan names the project gate, and validation.end_checks turns it on or off. Delete validation.<key>.` | Delete the keys. Set `validation.end_checks: false` to run no reviewer check. Plan and task checks still run. |
+| `validation.typecheck_command`, `validation.lint_command` (`typecheckCommand`, `lintCommand`) | `validation.<key> was retired and is ignored: the plan names the project gate, and validation.end_checks turns it on or off. Delete validation.<key>.` | Delete the keys. The planner names the type check and the linter in the project gate, from the project's own scripts and CI. |
+| `validation.approve_checks` (`approveChecks`, any value) | `validation.approve_checks was retired and is ignored: the plan names the project gate, and the plan card shows it. Delete validation.approve_checks.` | Delete the key. The plan card shows the gate commands before the build. |
 
-First run with hooks defined will prompt for trust. CI: pass `--allow-hooks`.
+### Removed identities
 
-## CLI flag additions
+| You had | Load error | Migration |
+|---|---|---|
+| `kind: agent-sdk` | `Runner kind "agent-sdk" was removed. Use kind: cli or kind: api.` | `kind: api` against your own endpoint — set `provider`/`service` to your own name, plus `offering`, `apiBase`, and an inline `apiKey`. |
+| `provider:` `anthropic`, `deepseek`, `groq`, `openai`, `openrouter`, `together` | `API provider "<id>" was removed. Configure it as a custom endpoint: set provider/service to your own name plus apiBase and an inline apiKey (docs/CONFIGURATION.md).` | Same custom-endpoint shape as above — see [API configuration](./CONFIGURATION.md#kind-api). The removed id is refused even though custom names are otherwise free, so pick a new one. |
+| `tool: aider` | `CLI tool "aider" was removed; supported tools are <the tools that seat accepts>.` | Choose another CLI tool. |
 
-- `--json` (start, resume, continue) — headless NDJSON mode
-- `--allow-hooks` (start, resume, continue, spec) — trust hooks without prompting
+### Removed config keys
 
-## Breaking changes for integrators
+A version 3 config fails to load if it contains any key or value below. SPLITBRIEF lists each problem in the same error message.
 
-If you wrap SPLITBRIEF programmatically (not as CLI):
+| You had | On load | Replacement |
+|---|---|---|
+| `workflow.persistTranscript` | rejected — `workflow.persistTranscript: Unknown config key …` | None. The transcript and `session.jsonl` are always written; persistence is no longer a policy. |
+| `hooks.builtin` | rejected — `hooks.builtin: Unknown config key …` | None. The built-in hook bundle is gone; write the check as a hook (see [Hooks](./HOOKS-CONFIG.md)). |
+| `hooks.pre_compact` | rejected — `hooks.pre_compact: Unknown config key …` | None. Transcript compaction is automatic and does not fire a hook. See [Hook events](./HOOKS-CONFIG.md#hook-events). |
+| hook entry `kind: module` | rejected — `Invalid input: expected "command"` | Use a hook with an executable and arguments (see [Hooks](./HOOKS-CONFIG.md)). |
+| `approval.headless` | rejected — `approval.headless: Unknown config key …` | Remove the key. For a headless run, use `--allow-protected-writes` to confirm the exact writes listed in the plan. See [Approval](./CONFIGURATION.md#9-approval). |
+| `sessions.scope: global` | rejected — `Invalid input: expected "project"` | Remove the `sessions` block. SPLITBRIEF stores sessions in the project's `.splitbrief/` directory. |
+| `trust` (the whole block, `trust.customRenderers`) | rejected — `trust: Unknown config key …` | None. Custom renderers are gone; nothing reads the flag. |
+| `otel` (the whole block) | rejected — `otel: Unknown config key …` | None. The OpenTelemetry sink, its packages and `--otel-exporter` are gone; use the JSON event stream (`--json`) or a `post_task` hook. |
+| `snapshots` (the whole block, including `snapshots.auto.*`) | rejected — `snapshots: Unknown config key …` | None. Snapshots are still taken as the baseline for change detection and for `/run reject`; the trigger points are fixed, not configurable, and there is no `splitbrief snapshot` command. Checkout rejection compares the baseline, the recorded run snapshot and the current files. It restores only recorded run changes that still match the run snapshot and leaves later user edits intact (see [`SLASH-COMMANDS-REFERENCE.md`](./SLASH-COMMANDS-REFERENCE.md)). |
+| `plannerEstimateReview` | rejected — `plannerEstimateReview: Unknown config key …` | None. The estimate-review gate is gone; the plan card (see [workflow settings](./CONFIGURATION.md#5-workflow)) is the remaining stop before implementation. |
+| `autoSplitOverflow` | rejected — `autoSplitOverflow: Unknown config key …` | None. An overflowing task is reported rather than split automatically; re-plan or narrow the feature description. |
+| `compiler` (the whole block) | rejected — `compiler: Unknown key "compiler" — briefs compile from the plan directly; remove the "compiler" block.` | None. Briefs compile from the plan directly. |
+| `workflow.maxBudget` (`max_budget`) | rejected — `workflow.maxBudget: Unknown config key …` | None. |
+| `workflow.budgetPauseThreshold` (`budget_pause_threshold`) | rejected — `workflow.budgetPauseThreshold: Unknown config key …` | None. There is no budget pause to threshold. |
+| `workflow.costGate` (`cost_gate`) | rejected — `workflow.costGate: Unknown config key …` | None. The cost-approval gate is gone; the plan card (see [workflow settings](./CONFIGURATION.md#5-workflow)) is the remaining stop before implementation. |
+| `implementerProfiles.profiles.*.costTier` (`cost_tier`) | rejected — `cost_tier: Unknown config key …` | None. Routing is by capability — context window, then name — never by price. |
+| `implementerProfiles.profiles.*.pricePer1M` (`price_per1_m`) | rejected — `price_per1_m: Unknown config key …` | None. Profiles carry no price. |
+| `authChannel` (`auth_channel`) in a `cli` runner block: `planner`, `reviewer`, `implementer` or `implementerProfiles.profiles.*` | rejected — `planner.authChannel: Unknown config key …` | None. Remove the line. SPLITBRIEF runs each tool with the sign-in that the tool already has. |
 
-- **Event subscription replaced `callbacks.onEvent(event)`.** There are two supported paths:
-  1. Pass `_eventSink: (event: EngineEvent) => void` in the `runWorkflow` config — the sink is subscribed to the internal bus at workflow init and receives every event.
-  2. Add a custom sink module next to the shipped JSONL, logger and stdout JSON sinks, then wire it where the run sets up its sinks. UI-facing sinks belong outside the engine; the shipped TUI sink is part of the workflow UI.
-  The run subscribes the sink from `createJsonlSink({ projectDir, sessionId })` to its EventBus to write `session.jsonl`.
-- **`TuiEvent` and `OrchestratorEvent` are removed.** Use the `EngineEvent` alias; its discriminated-union schema (`EngineEventSchema`) is the single source of truth. Workflow sub-stores consume `EngineEvent` directly; the workflow-TUI sink (`tuiSink`) is a pass-through, not a mapper.
-- `EngineEvent` variant names are snake_case (e.g. `task_started`, not `task-start`).
-
-If you query session JSONL files programmatically:
-- Event `type` strings are now snake_case throughout (was already snake_case in JSONL — no change).
-
-## New CLI surface
-
-- `splitbrief start --json "..."` runs the workflow without the Ink TUI and streams `EngineEvent` as NDJSON on stdout. `resume` and `continue` support the same headless mode for interrupted sessions.
-- `--allow-hooks` bypasses the interactive hook-trust prompt — required in CI / non-TTY.
-
-## Headless mode (--json flag)
-
-New `--json` flag on workflow commands. Disables the Ink TUI, emits an NDJSON `EngineEvent` stream on stdout (one JSON document per line, parseable by `jq` or any NDJSON consumer), approves the plan card unattended, answers each planner question with its default (a question without a usable default writes an `input_required` record and exits non-zero), refuses a write to a protected path because no one is there to confirm it, and emits recovery before exiting non-zero.
-
-Exit codes:
-- `0` — workflow completed successfully (`workflow_complete` emitted).
-- non-zero — workflow failed; the value reflects the `exitCode` carried by the terminal event. Cancellation, unrecoverable errors, and validation exhaustion each map to distinct non-zero codes.
-
-Use case: CI integration, logging pipelines, headless servers, agent-to-agent handoff.
-
-Example:
-
-```bash
-splitbrief start --json "feature-name" | jq .
-splitbrief start --json --allow-hooks "feature-name" > run.ndjson
-splitbrief resume --json
-```
+`implementer.model: auto:cheapest` does not fail the load. Nothing parses the marker any more, so the loader keeps `auto:cheapest` as a literal model id. The run then asks the tool or the endpoint for a model with that id. Name a concrete model, or write `auto` to use the tool's own selection.

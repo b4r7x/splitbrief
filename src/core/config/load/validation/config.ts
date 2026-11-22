@@ -67,7 +67,7 @@ function removedKindError(path: string, block: unknown): ConfigError | undefined
   if (!includes(REMOVED_RUNNER_KINDS, kind)) return undefined;
   return {
     path: `${path}.kind`,
-    message: `Runner kind "${kind}" was removed; use kind cli, api, shell, or agent.`,
+    message: `Runner kind "${kind}" was removed. Use kind: cli or kind: api.`,
   };
 }
 
@@ -83,7 +83,7 @@ function runnerBlockEntries(config: Record<string, unknown>): [string, unknown][
 }
 
 // A removed kind never reaches the runner refinements — the discriminated union
-// rejects the discriminator first, with a message that only lists the survivors.
+// rejects the discriminator first, so this supplies the migration message.
 function removedEntityErrors(config: Record<string, unknown>): ConfigError[] {
   const errors: ConfigError[] = [];
   for (const [path, block] of runnerBlockEntries(config)) {

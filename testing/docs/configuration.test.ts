@@ -277,6 +277,12 @@ describe('configuration documentation', () => {
     expect(paths.filter((path) => flag.test(doc(path)))).toEqual([]);
   });
 
+  it('explains how to remove output format overrides from native CLI seats', () => {
+    expect(configurationDoc).toContain(
+      'Remove `output_format` or `outputFormat` from any `kind: cli` seat or profile.',
+    );
+  });
+
   it('keeps every bundled model row compatible-only, as the model catalog text states', () => {
     const labels = new Set(
       Object.values(KNOWN_MODELS).flatMap((models) =>

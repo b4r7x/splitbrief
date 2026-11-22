@@ -150,6 +150,6 @@ describe('/queue documentation', () => {
     const section = /^### `\/queue \[clear\]`\n([\s\S]*?)(?=^### )/m.exec(reference)?.[1];
     expect(section).toContain('`/queue` shows the byline summary');
     expect(section).toContain('`/queue clear` reports the number removed');
-    expect(/^\s*- \[`\/queue`\]\(#([^)]*)\)/m.exec(reference)?.[1]).toBe('queue-clear');
+    expect(/^\| \[`\/queue`\]\(#([^)]*)\)/m.exec(reference)?.[1]).toBe('queue-clear');
   });
 });

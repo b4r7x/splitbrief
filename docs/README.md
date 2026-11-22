@@ -1,85 +1,25 @@
 # SPLITBRIEF docs
 
-> **New here?** Read in this order:
-> 1. [MENTAL-MODEL.md](./MENTAL-MODEL.md) — what SPLITBRIEF is and how it thinks
-> 2. [HOW-IT-WORKS.md](./HOW-IT-WORKS.md) — the complete data flow with file paths
-> 3. [WORKFLOW.md](./WORKFLOW.md) — the state machine, phases, the planning session
+SPLITBRIEF pairs one coding tool for planning and review with another for implementation. Start with the first-run guide.
 
-**SPLITBRIEF** orchestrates two coding tools. One plans and reviews, the other executes, and SPLITBRIEF holds the contract, the isolation, the validation, the retries, the escalation, and the evidence between them. What a run spent is reported after it finishes; it is not the promise.
+## Get started
 
----
+- [Getting started](./GETTING-STARTED.md) covers installation, sign-in and your first change.
+- [Mental model](./MENTAL-MODEL.md) explains seats, Task Briefs and sessions.
 
-## Understanding the system
+## Using SPLITBRIEF
 
-Read these to learn how SPLITBRIEF works. Each doc builds on the previous one.
+- [Usage examples](./USAGE-EXAMPLES.md) shows common workflows.
+- [Features](./FEATURES.md) explains planning, checks, recovery and Apply.
+- [Troubleshooting](./TROUBLESHOOTING.md) helps you diagnose a blocked run.
+- [Skills](./SKILLS.md) explains how to run the workflow inside a coding tool session.
 
-| Doc | What it covers |
-|-----|---------------|
-| [MENTAL-MODEL.md](./MENTAL-MODEL.md) | The concept: two roles, Task Brief contract, four layers, one planning session, runs. No code. |
-| [CONCEPTS.md](./CONCEPTS.md) | Concepts & glossary: shared vocabulary used throughout the code and the other docs. |
-| [HOW-IT-WORKS.md](./HOW-IT-WORKS.md) | The same flow with file paths and function names. CLI entry → stores → TUI → engine → planning → tasks → review. |
-| [WORKFLOW.md](./WORKFLOW.md) | The state machine: every phase, every transition, the run contract, stopping and continuing, rewind. |
-| [ENGINE.md](./ENGINE.md) | The orchestrator, EventBus, sinks, callbacks vs events, abort handling, message queue. |
-| [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md) | Four runner kinds, planner/implementer interfaces, and Task Brief structure. |
-| [STORES-AND-UI.md](./STORES-AND-UI.md) | Store factory, store groups, how events reach React, screens, overlays. |
-| [APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md) | The plan card, protected-path confirmation, the retry-and-consult ladder, recovery system, drift detection. |
-| [SUBSYSTEMS.md](./SUBSYSTEMS.md) | Hooks, snapshots, planning context, runtime commands, detection, compaction, evidence ledger, session lifecycle. |
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | How the code is organized: design rationale plus a verified inventory of events, commands, paths, and public API surface. |
+## Reference
 
-## Doing things
-
-| You want to… | Go to |
-|---|---|
-| Get SPLITBRIEF running | [GETTING-STARTED.md](./GETTING-STARTED.md) |
-| Add a command, event, store, or backend | [EXTENDING.md](./EXTENDING.md) |
-| Look up a CLI command or flag | [CLI-REFERENCE.md](./CLI-REFERENCE.md) |
-| Look up a slash command | [SLASH-COMMANDS-REFERENCE.md](./SLASH-COMMANDS-REFERENCE.md) |
-| Configure SPLITBRIEF | [CONFIGURATION.md](./CONFIGURATION.md) |
-| Fix something or read the logs of a failed run | [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) |
-| See recipes and examples | [USAGE-EXAMPLES.md](./USAGE-EXAMPLES.md) |
-| Write or run tests | [TESTING.md](./TESTING.md) |
-| Install the pipeline as agent skills | [SKILLS.md](./SKILLS.md) |
-| Develop SPLITBRIEF with SPLITBRIEF itself | [DOGFOODING.md](./DOGFOODING.md) |
-| Cut a release | [RELEASING.md](./RELEASING.md) |
-
-## Rules and conventions
-
-These enforce consistency across the codebase. Read the relevant one before touching its area.
-
-| Rule | Doc |
-|------|-----|
-| Zero runtime classes, ESM `.js` imports, kebab-case files | [CODE-STANDARD.md](./CODE-STANDARD.md) |
-| Where to put files, the cut rule (file size triggers) | [STRUCTURE.md](./STRUCTURE.md) |
-| `utils/` vs `lib/` vs `core/` vs `engine/` vs `features/` | [LAYERS.md](./LAYERS.md) |
-| Zero re-export-only `index.ts` | [NO-BARRELS.md](./NO-BARRELS.md) |
-| Error taxonomy, error at boundaries | [ERRORS.md](./ERRORS.md) |
-| Where to put types, Zod schema placement | [TYPES.md](./TYPES.md) |
-| Store conventions, zero memoization | [STORES-AND-UI.md](./STORES-AND-UI.md#store-rules) |
-| React hook conventions | [HOOKS.md](./HOOKS.md) |
-| Pre-merge grep gates | [INVARIANTS.md](./INVARIANTS.md) |
-| The SOTA review bar: judgment calls no grep gate catches | [CODE-STANDARD.md](./CODE-STANDARD.md) |
-
-## Deep dives
-
-Specialized subsystem docs linked from the main chapters above.
-
-- [HOOKS-CONFIG.md](./HOOKS-CONFIG.md) — Workflow hook schema, dispatch, substitution, trust model
-- [TASK-CONTRACT.md](./TASK-CONTRACT.md) — Plan contract, Task Brief schema, plan checks, evidence
-- [BOOTSTRAP.md](./BOOTSTRAP.md) — Startup steps and ordering
-- [API-KEYS.md](./API-KEYS.md) — Provider keys and secret hygiene
-- [WORKFLOW-CONVERSATION-SCROLL.md](./WORKFLOW-CONVERSATION-SCROLL.md) — Row-based scroll model for the workflow conversation
-
-## Direction and history
-
-- [VISION.md](./VISION.md) — Product north star
-- [DIRECTION.md](./DIRECTION.md) — UX principles, engineering decisions, [implementer direction](./DIRECTION.md#implementer-direction)
-- [FUTURE.md](./FUTURE.md) — Open questions, longer-horizon backlog
-- [FEATURES.md](./FEATURES.md) — Feature catalog
-- [CHANGELOG.md](../CHANGELOG.md) — Release notes
-- [MIGRATION.md](./MIGRATION.md) — Migration guides: the 2026-04-20 EventBus release and the 2026-09 run contract
-
-## Project-level
-
-- [`../README.md`](../README.md) — Install and quick start
-- [`CLAUDE.md`](https://github.com/b4r7x/splitbrief/blob/main/CLAUDE.md) — Agent instructions
-- [`CONTRIBUTING.md`](https://github.com/b4r7x/splitbrief/blob/main/CONTRIBUTING.md) — Development setup
+- [CLI commands](./CLI-REFERENCE.md)
+- [Slash commands and shortcuts](./SLASH-COMMANDS-REFERENCE.md)
+- [Configuration](./CONFIGURATION.md)
+- [API keys](./API-KEYS.md)
+- [Workflow hooks](./HOOKS-CONFIG.md)
+- [Migration guides](./MIGRATION.md)
+- [Changelog](../CHANGELOG.md)
