@@ -1,5 +1,5 @@
 import { Text, useInput, useStdout } from 'ink';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   getActiveFilteredStdin,
   setActiveFilteredStdin,
@@ -53,6 +53,27 @@ describe('filtered stdin render harness lifecycle', () => {
 });
 
 describe('filtered stdin render harness terminal', () => {
+  it('waits for held input to finish without polling the event loop', async () => {
+    const seen: string[] = [];
+    const harness = renderThroughFilteredStdin(<KeyProbe seen={seen} />);
+    try {
+      await harness.settled();
+      harness.pressBytes('\x1b[A\x1b[B');
+      expect(seen).toHaveLength(1);
+
+      const immediate = vi.spyOn(globalThis, 'setImmediate');
+      const settled = harness.settled();
+      const polls = immediate.mock.calls.length;
+      immediate.mockRestore();
+      await settled;
+
+      expect(polls).toBe(0);
+      expect(seen).toHaveLength(2);
+    } finally {
+      harness.unmount();
+    }
+  });
+
   it.each([
     { terminal: 'answers that it brackets a paste', dependencies: {}, keys: ['ok', '⏎'] },
     { terminal: 'gives no answer', dependencies: { terminalAnswers: false }, keys: ['ok\r'] },

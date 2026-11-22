@@ -68,11 +68,6 @@ async function readTreeEntryAtRef(
   return tree.split('\0').find((entry) => entry.slice(entry.indexOf('\t') + 1) === file);
 }
 
-export async function readFileModeAtHead(dir: string, file: string): Promise<number | null> {
-  const row = await readTreeEntryAtRef(dir, 'HEAD', file);
-  return row === undefined ? null : Number.parseInt(row.slice(0, 6), 8);
-}
-
 /** Read restoration material without checking out or modifying any index; a symlink by its target. */
 export async function readEntryAtRef(
   dir: string,

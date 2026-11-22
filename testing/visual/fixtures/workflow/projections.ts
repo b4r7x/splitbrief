@@ -124,7 +124,10 @@ import {
 } from '../../../../src/engine/orchestrator/recovery/builders/seat-down.js';
 import type { SeatSwapContext } from '../../../../src/engine/orchestrator/recovery/seat/swap-context.js';
 import { parseUsageLimitReset } from '../../../../src/engine/runners/seat-failure/reset-time.js';
-import { getRunnerCatalogDisplayName } from '../../../../src/core/config/accessors/runner-config.js';
+import {
+  getRunnerCatalogDisplayName,
+  getRunnerDisplayName,
+} from '../../../../src/core/config/accessors/runner-config.js';
 import { timedOutMessage } from '../../../../src/lib/process/errors.js';
 import { executableChangedMessage } from '../../../../src/engine/runners/cli-executable/identity.js';
 import { cliToolCheckError } from '../../../../src/engine/runners/seat-gates.js';
@@ -6610,9 +6613,9 @@ const crewChangedSeatProjection: WorkflowFixtureProjection = {
 // The BUILD and REVIEW seats moved in the crew, REVIEW to a tool that cannot see images while the
 // plan has a render check: the two crew change rows, then the one neutral note the run publishes.
 const NO_IMAGE_REVIEW_RUNNER = {
-  kind: 'cli',
-  tool: 'antigravity',
-  model: 'gemini-3.8-flash-high',
+  kind: 'shell',
+  command: './review.sh',
+  model: 'auto',
 } as const;
 const NO_IMAGE_REVIEW_SEAT_CREW: VisualConfigOverrides = {
   ...crewChangedSeatProjection.config,
@@ -6628,31 +6631,27 @@ const reviewSeatNoImageProjection: WorkflowFixtureProjection = {
   ...crewChangedSeatProjection,
   scenarioId: scenarioId('workflow-seat-review-no-image'),
   config: NO_IMAGE_REVIEW_SEAT_CREW,
-  events: crewChangedSeatProjection.events.flatMap((event): EngineEvent[] =>
-    event.type === 'review_started'
-      ? [finalReviewStarted(event.ts, NO_IMAGE_REVIEW_RUNNER)]
-      : event.type !== 'seat_switched'
-        ? [event]
-        : [
-            event,
-            {
-              ...event,
-              seat: 'review',
-              from: 'Claude Code CLI · Claude Sonnet 4',
-              to: 'Google Antigravity CLI · Gemini 3.8 Flash · high',
-            },
-            ...(NO_IMAGE_REVIEW_SEAT_NOTE === undefined
-              ? []
-              : [
-                  {
-                    type: 'info' as const,
-                    ts: event.ts,
-                    phase: event.phase,
-                    message: NO_IMAGE_REVIEW_SEAT_NOTE,
-                  },
-                ]),
-          ],
-  ),
+  events: crewChangedSeatProjection.events.flatMap((event): EngineEvent[] => {
+    if (event.type !== 'review_started') return [event];
+    const { ts, phase } = event;
+    return [
+      {
+        type: 'seat_switched',
+        ts,
+        phase,
+        seat: 'review',
+        from: 'Claude Code CLI · Claude Sonnet 4',
+        to: getRunnerCatalogDisplayName(NO_IMAGE_REVIEW_RUNNER),
+        cause: 'crew-changed',
+        auto: false,
+        configRevision: 'visual-config-revision',
+      },
+      ...(NO_IMAGE_REVIEW_SEAT_NOTE === undefined
+        ? []
+        : [{ type: 'info' as const, ts, phase, message: NO_IMAGE_REVIEW_SEAT_NOTE }]),
+      finalReviewStarted(ts, { tool: getRunnerDisplayName(NO_IMAGE_REVIEW_RUNNER) }),
+    ];
+  }),
 };
 
 const SPENT_B2_REPLAY_LOG = `

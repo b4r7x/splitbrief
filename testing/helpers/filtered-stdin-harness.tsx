@@ -9,7 +9,7 @@ import {
   setActiveFilteredStdin,
 } from '../../src/lib/terminal/filtered-stdin/active.js';
 import type { FilteredStdin, InputHold } from '../../src/lib/terminal/filtered-stdin/types.js';
-import { flushEffects, tick } from './ink.js';
+import { flushEffects } from './ink.js';
 
 // Bridges raw terminal bytes through the real FilteredStdin (mouse filter +
 // bracketed-paste stripper) into a real Ink render, the way src/cli/render/stdin.ts and
@@ -101,6 +101,7 @@ export function renderThroughFilteredStdin(
   const stdout = makeCaptureStdout(viewport);
   const previousActiveFilteredStdin = getActiveFilteredStdin();
   const turns = { open: 0, taken: 0 };
+  let pending: PromiseWithResolvers<void> | undefined;
 
   const { source, filtered, instance } = withMutedStdout(() => {
     const source = makeSourceStdin();
@@ -114,9 +115,15 @@ export function renderThroughFilteredStdin(
         filtered.holdInput((release) => {
           turns.open += 1;
           turns.taken += 1;
+          pending ??= Promise.withResolvers<void>();
           hold(() => {
             turns.open -= 1;
             release();
+            // Releasing this turn can start the next one synchronously.
+            if (turns.open === 0) {
+              pending?.resolve();
+              pending = undefined;
+            }
           });
         });
       const paced = (
@@ -153,7 +160,7 @@ export function renderThroughFilteredStdin(
       source.write(Buffer.from(bytes, 'utf8'));
     },
     settled: async () => {
-      while (turns.open > 0) await tick();
+      await pending?.promise;
       await flushEffects();
     },
     turns: () => turns.taken,

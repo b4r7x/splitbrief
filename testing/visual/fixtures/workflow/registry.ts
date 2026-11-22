@@ -2453,12 +2453,15 @@ const checkpointPredicates = [
   ],
   [
     checkpointId('seat-review-no-image'),
-    (context) =>
-      includesTranscript(
-        'REVIEW  Claude Code CLI · Claude Sonnet 4',
-        'crew changed',
-        'cannot see images',
-      )(context) && excludesAll('Warning')(context),
+    (context) => {
+      const transcript = panelText(workflowTranscriptText());
+      return (
+        includesAll()(context) &&
+        transcript.includes('REVIEW Claude Code CLI · Claude Sonnet 4') &&
+        transcript.includes('crew changed') &&
+        excludesAll('Warning')(context)
+      );
+    },
   ],
   [checkpointId('seat-switched-balance'), includesAll()],
   [

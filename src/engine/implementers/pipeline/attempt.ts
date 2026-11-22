@@ -9,7 +9,7 @@ import type { RunnerCallContext, RunnerCallResult } from '../../calls/types.js';
 import type { TextChunkMarks } from '../../events/types.js';
 import type { BundleBaseline } from '../file-bundle/contract.js';
 import type { ImplementerWriteMode } from '../../../core/schemas/runner/implementer.js';
-import { assertPathConfined } from '../../../lib/fs/confinement.js';
+import { assertPathConfined, pathConfinementError } from '../../../lib/fs/confinement.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
 import { formatErrorWithHint } from '../../error-hints.js';
 import { buildImplementerSystemPreamble } from '../../spec/prompts/system.js';
@@ -70,7 +70,7 @@ async function createCallStore({
   }
   confinedEnsureDir(workspace, SPLITBRIEF_DIR);
   const dir = join(workspace, SPLITBRIEF_DIR);
-  if ((await realpath(dir)) !== dir) throw new Error(`${dir} is a symbolic link.`);
+  if ((await realpath(dir)) !== dir) throw pathConfinementError.symlinkParent(dir);
   return mkdtemp(join(dir, prefix));
 }
 

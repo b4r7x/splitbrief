@@ -623,8 +623,15 @@ describe('TwoColumnPicker input order', () => {
     // The cursor starts on `auto` at index 1, behind the launcher, and ↓ wraps at the list end.
     const landsOn = ALPHA_ROWS[((1 + count) % (ALPHA_ROWS.length + 1)) - 1];
     const steps = Array.from({ length: count }, () => DOWN);
-    const { end } = await run({ id: '', name: '', column: R, start: '>auto', steps }, 'burst');
-    expect(end.frame).toContain(`>${landsOn}`);
+    const ui = mount(<Harness log={[]} column={R} />);
+    await ui.settled();
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('>auto');
+
+    const before = ui.turns();
+    await deliverSteps(ui, VIEWPORT, steps, 'burst');
+
+    expect(ui.turns() - before).toBe(count);
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain(`>${landsOn}`);
   });
 
   // Each right column action meets the state that the action before it left: a cycle steps the

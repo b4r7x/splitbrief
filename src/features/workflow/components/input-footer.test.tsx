@@ -369,17 +369,22 @@ describe('InputFooter', () => {
   });
 
   it('derives the elapsed live-status time from the run view phaseFirstSeen, not the events store', () => {
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
     terminalSizeStore.__testReset({ cols: 120, rows: 24, isSmall: false });
     runViewStore.__testReset({
-      phase: 'implementing',
-      phaseFirstSeen: { implementing: Date.now() - 30_000 },
+      phase: 'final-review',
+      phaseFirstSeen: { 'final-review': Date.now() - 30_000 },
     });
     lifecycleStore.__testReset({ status: 'running', startedAt: Date.now() - 300_000 });
 
     const ui = renderFeature(<InputFooter />);
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
 
-    expect(frame).toMatch(/Implementing… 0:\d\d/);
+    expect(frame).toContain('Review · reviewing changes 0:30');
 
     ui.unmount();
     terminalSizeStore.reset();
@@ -541,11 +546,16 @@ describe('InputFooter', () => {
   });
 
   it('starts the stage clock again when a run parked in this process resumes', () => {
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(4_000_000);
     terminalSizeStore.__testReset({ cols: 120, rows: 24, isSmall: false });
     const now = Date.now();
     runViewStore.__testReset({
-      phase: 'implementing',
-      phaseFirstSeen: { implementing: now - 3_000_000 },
+      phase: 'final-review',
+      phaseFirstSeen: { 'final-review': now - 3_000_000 },
     });
     lifecycleStore.__testReset({ status: 'running', startedAt: now - 3_600_000 });
     markWaitStarted(now - 2_900_000);
@@ -555,7 +565,7 @@ describe('InputFooter', () => {
 
     const ui = renderFeature(<InputFooter />);
 
-    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toMatch(/Implementing… 0:4\d/);
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('Review · reviewing changes 0:45');
 
     ui.unmount();
     terminalSizeStore.reset();

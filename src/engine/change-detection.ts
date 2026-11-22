@@ -16,6 +16,7 @@ import {
 import { isProcessOutputSink } from '../lib/process/stdio-sinks.js';
 import { aggregateFileDiffs, computeDiff } from '../utils/diff.js';
 import { hasErrnoCode } from '../utils/errno.js';
+import { error } from '../utils/error.js';
 import { toErrorMessage } from '../utils/format/errors.js';
 import {
   assertRegularEntry,
@@ -31,7 +32,7 @@ function hasGitMetadata(projectDir: string): boolean {
   return existsSync(join(projectDir, '.git'));
 }
 
-type Preimage = { store: string } | { error: string };
+type Preimage = { store: string } | { cause: unknown };
 type FileObservation = Extract<ChangeFingerprint, { kind: 'file' }> & {
   binary: boolean;
   preimage?: Preimage;
@@ -110,7 +111,7 @@ async function retainPreimage(
     return { store };
   } catch (cause) {
     await rm(temporary, { force: true });
-    return { error: toErrorMessage(cause) };
+    return { cause };
   }
 }
 
@@ -367,7 +368,7 @@ export async function summarizeChanges(
     if (start.kind === 'file') {
       try {
         const preimage = start.preimage;
-        if (preimage !== undefined && 'error' in preimage) throw new Error(preimage.error);
+        if (preimage !== undefined && 'cause' in preimage) throw preimage.cause;
         const blob = await readStoredEntry(preimage?.store, path, start);
         const text = textBytes(blob.bytes);
         if (text === undefined) continue;
@@ -382,7 +383,7 @@ export async function summarizeChanges(
       try {
         const current = await readChangeEntry(changes.projectDir, path);
         if (current.kind !== 'file' || current.sha256 !== end.sha256) {
-          throw new Error('The file changed during comparison.');
+          throw error('build-diff-file-changed', 'The file changed during comparison.', { path });
         }
         const text = textBytes(current.bytes);
         if (text === undefined) continue;
