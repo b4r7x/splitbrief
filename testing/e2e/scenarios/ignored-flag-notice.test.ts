@@ -232,11 +232,13 @@ child.on('exit', code => process.exit(code ?? 1));
   it('prints no notice on a headless first run that finds no crew', async () => {
     fixture = createStopContinueFixture(() => '', { builtCli: true });
     unlinkSync(configPath(fixture.projectDir));
+    const home = join(fixture.tmpDir, 'home');
+    mkdirSync(home);
     mkdirSync(join(fixture.tmpDir, 'bin'));
     const restorePath = activateSafeCliShimPath(join(fixture.tmpDir, 'bin'));
     try {
       vi.stubEnv('NODE_OPTIONS', `--import=${offlineFetch(fixture.tmpDir)}`);
-      vi.stubEnv('HOME', join(fixture.tmpDir, 'home'));
+      vi.stubEnv('HOME', home);
 
       const run = await cli(fixture, ['start', ...FLAGS, 'Add a greeting helper']);
 

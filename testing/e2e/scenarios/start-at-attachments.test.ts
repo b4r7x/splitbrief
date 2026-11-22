@@ -408,7 +408,7 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', result, is_erro
       if (mode === 'TUI') {
         await submitImageOnHome(path, bin);
       } else {
-        const run = await cli(fixture, ['start', 'smoke', `@${path}`]);
+        const run = await cli({ ...fixture, builtCli: true }, ['start', 'smoke', `@${path}`]);
         expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
         expect(run.stderr).not.toContain('the planner takes no images');
       }
@@ -440,7 +440,12 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', result, is_erro
           id: 'read-missing',
           output: { error: { message: 'File not found' } },
         }),
-        expect.objectContaining({ id: 'read-image', output: { success: { path, fileSize: 68 } } }),
+        expect.objectContaining({
+          id: 'read-image',
+          output: {
+            success: { path: expect.stringContaining('/.splitbrief/clipboard/'), fileSize: 68 },
+          },
+        }),
       ]);
       expect(
         readFileSync(received, 'utf8')
@@ -449,7 +454,7 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', result, is_erro
           .map((line) => JSON.parse(line)),
       ).toEqual([
         {
-          path,
+          path: expect.stringContaining('/.splitbrief/clipboard/'),
           bytes: TUI_SHOTS_PNG.toString('hex'),
           args: expect.not.arrayContaining(['--image']),
           references: [expect.stringMatching(/^\[image:[^\]]+\] = attached image 1$/)],
@@ -567,10 +572,8 @@ async function submitImageOnHome(path: string, bin: string): Promise<void> {
       requirement: 'required',
       argv: [
         '--import',
-        'tsx',
-        '--import',
         join(fixture.tmpDir, 'offline.mjs'),
-        'src/cli.ts',
+        'dist/cli.js',
         '--project',
         fixture.projectDir,
       ],
@@ -744,14 +747,15 @@ if (args.includes('--version')) { console.log(${JSON.stringify(CLI_TOOL_CATALOG[
 if (args.includes('status')) { console.log(JSON.stringify({ authenticated: true, user: 'fixture' })); process.exit(0); }
 const prompt = fs.readFileSync(0, 'utf8');
 const first = prompt !== '' && !fs.existsSync(${JSON.stringify(captured)});
+const paths = JSON.parse(prompt.split('\\nAttached image paths\\n')[1] ?? '[]');
+const opened = paths.map(path => ({ path, bytes: fs.readFileSync(path).toString('hex') }));
 if (${disappears} && first) {
-  const paths = JSON.parse(prompt.split('\\nAttached image paths\\n')[1]);
-  if (paths.length !== 1 || !fs.readFileSync(paths[0]).equals(fs.readFileSync(${JSON.stringify(path)}))) {
+  if (opened.length !== 1 || opened[0].bytes !== fs.readFileSync(${JSON.stringify(path)}).toString('hex')) {
     throw new Error('The opening call did not receive the correction file');
   }
   fs.unlinkSync(${JSON.stringify(path)});
 }
-if (prompt !== '') fs.appendFileSync(${JSON.stringify(captured)}, JSON.stringify(prompt) + '\\n');
+if (prompt !== '') fs.appendFileSync(${JSON.stringify(captured)}, JSON.stringify({ prompt, opened }) + '\\n');
 console.log(JSON.stringify({
   type: 'result',
   subtype: 'success',
@@ -801,25 +805,34 @@ console.log(JSON.stringify({
           })
         : await cli(fixture, ['continue', sessionId]);
       expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
-      const prompts: string[] = readFileSync(captured, 'utf8')
+      const calls: { prompt: string; opened: { path: string; bytes: string }[] }[] = readFileSync(
+        captured,
+        'utf8',
+      )
         .trimEnd()
         .split('\n')
         .map((line) => JSON.parse(line));
-      expect(prompts).toHaveLength(repair || disappears ? 2 : 1);
-      for (const [index, prompt] of prompts.entries()) {
+      expect(calls).toHaveLength(repair || disappears ? 2 : 1);
+      for (const [index, { prompt, opened }] of calls.entries()) {
         expect(prompt).toContain(`Keep the design references.\n\n${example}`);
         if (supportsImages && (!disappears || index === 0)) {
-          if (!disappears) expect(prompt).toContain(JSON.stringify([path]));
+          expect(opened).toHaveLength(1);
+          expect(opened[0]?.bytes).toBe(TUI_SHOTS_PNG.toString('hex'));
+          const delivered = opened[0]?.path;
+          if (delivered === undefined) throw new Error('The planner did not receive a screenshot');
+          expect(delivered).toContain('/.splitbrief/clipboard/call-images-');
+          expect(existsSync(delivered)).toBe(false);
           expect(prompt.match(/^\[image:queued-design\] = attached image \d+$/gm)).toEqual([
             '[image:queued-design] = attached image 1',
           ]);
         } else {
+          expect(opened).toEqual([]);
           expect(prompt).not.toContain(path);
           if (disappears) expect(prompt).not.toContain('Attached image paths');
         }
       }
       if (disappears) {
-        expect(prompts[1]).toContain('Keep the blue accent.');
+        expect(calls[1]?.prompt).toContain('Keep the blue accent.');
         const { events } = await readRunEvents(ref);
         expect(events).toContainEqual(
           expect.objectContaining({

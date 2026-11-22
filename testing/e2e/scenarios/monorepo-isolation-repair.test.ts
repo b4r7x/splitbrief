@@ -447,7 +447,9 @@ it('stops an oversized brief at the saved budget when recovery replaces --implem
         },
         { timeout: 20_000 },
       );
-      await expect.poll(screen).toContain('Context overflow on T001');
+      await expect
+        .poll(screen)
+        .toContain('Seat down · T001 does not fit a capable implementer context');
     },
   );
   if (result) context.skip(result.reason);
