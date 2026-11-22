@@ -18,6 +18,7 @@ import { ensureSecureDir, fsError, writeSecureFile } from '../../lib/fs/secure.j
 import { warnError } from '../../lib/warn.js';
 import { isENOENT } from '../../utils/errno.js';
 import { sha256Hex } from '../../utils/sha256.js';
+import { HISTORY_BACKUP_PREFIX } from '../composer/input-history-file.js';
 import { SPLITBRIEF_DIR } from '../paths.js';
 import { clipboardHome } from './clipboard-home.js';
 import { CLIPBOARD_DIR, unreferencedClipboardImages } from './clipboard-references.js';
@@ -28,14 +29,21 @@ const ADMISSION = join(RETENTION, 'admission.sqlite');
 const OWNERS = join(RETENTION, 'owners');
 const PROJECTS = join(RETENTION, 'projects');
 const IMAGES = join(RETENTION, 'images');
+const BACKUPS = join(RETENTION, 'backups');
 const PNG_NAME = /^[a-f0-9]{64}\.png$/;
 const OWNER_NAME = /^[a-f0-9-]{36}\.sqlite$/;
-const PROJECT_NAME = /^[a-f0-9]{64}\.json$/;
+const RECORD_NAME = /^[a-f0-9]{64}\.json$/;
 const IdentitySchema = z.string().regex(/^\d+:\d+:-?\d+$/);
 const ImageIdentitySchema = z.string().regex(/^\d+:\d+:-?\d+:-?\d+$/);
 const ProjectSchema = z.object({
   path: z.string().refine(isAbsolute),
   identity: IdentitySchema,
+});
+
+const BackupRecordSchema = z.strictObject({
+  backup: z.string().startsWith(HISTORY_BACKUP_PREFIX),
+  identity: ImageIdentitySchema,
+  images: z.array(z.string().regex(PNG_NAME)),
 });
 
 type Owner = { name: string; projects: Set<string>; release: () => void };
@@ -176,7 +184,7 @@ function sweepOwners(home: string, owner: Owner | undefined): boolean {
 function readProjects(home: string): string[] {
   assertWritablePathConfined(PROJECTS, home);
   return readdirSync(join(home, PROJECTS))
-    .filter((name) => PROJECT_NAME.test(name))
+    .filter((name) => RECORD_NAME.test(name))
     .map((name) => {
       const contents = readEntry(home, join(PROJECTS, name));
       if (contents === undefined) throw clipboardRetentionError.projectDisappeared();
@@ -198,6 +206,44 @@ function ownedClipboardImages(home: string): Map<string, string> {
     if (data !== undefined) images.set(name, ImageIdentitySchema.parse(data));
   }
   return images;
+}
+
+function pinnedByHistoryBackups(home: string, owned: ReadonlyMap<string, string>): Set<string> {
+  assertWritablePathConfined(BACKUPS, home);
+  const directory = join(home, BACKUPS);
+  ensureSecureDir(directory);
+  const records = new Map<string, z.infer<typeof BackupRecordSchema>>();
+  for (const name of readdirSync(directory)) {
+    if (!RECORD_NAME.test(name)) continue;
+    const path = join(BACKUPS, name);
+    const contents = readEntry(home, path);
+    if (contents === undefined) continue;
+    const record = BackupRecordSchema.parse(JSON.parse(contents));
+    if (sha256Hex(record.backup) + '.json' !== name) {
+      throw fsError.unexpectedEntryType(join(home, path), 'matching history backup record');
+    }
+    records.set(name, record);
+  }
+
+  const pinned = new Set<string>();
+  for (const backup of readdirSync(join(home, SPLITBRIEF_DIR))) {
+    if (!backup.startsWith(HISTORY_BACKUP_PREFIX)) continue;
+    const path = join(home, SPLITBRIEF_DIR, backup);
+    const stat = lstatSync(path, { bigint: true });
+    if (!stat.isFile()) throw fsError.unexpectedEntryType(path, 'regular history backup file');
+    const identity = imageIdentity(stat);
+    const name = sha256Hex(backup) + '.json';
+    const previous = records.get(name);
+    records.delete(name);
+    const record =
+      previous?.identity === identity ? previous : { backup, identity, images: [...owned.keys()] };
+    if (record !== previous) writeEntry(home, join(BACKUPS, name), JSON.stringify(record));
+    for (const image of record.images) {
+      if (owned.has(image)) pinned.add(image);
+    }
+  }
+  for (const name of records.keys()) unlinkSync(join(directory, name));
+  return pinned;
 }
 
 function removeOwnedImage(home: string, name: string, fileIdentity: string): void {
@@ -225,6 +271,7 @@ export async function pruneClipboardImages(exitStillOrderly: () => boolean): Pro
     try {
       if (!sweepOwners(home, owner)) return;
       const images = ownedClipboardImages(home);
+      const pinned = pinnedByHistoryBackups(home, images);
       if (images.size === 0) return;
       assertWritablePathConfined(CLIPBOARD_DIR, home);
       if (realpathSync(join(home, CLIPBOARD_DIR)) !== join(home, CLIPBOARD_DIR)) return;
@@ -232,7 +279,7 @@ export async function pruneClipboardImages(exitStillOrderly: () => boolean): Pro
       const unreferenced = await unreferencedClipboardImages(
         home,
         projects,
-        new Set(images.keys()),
+        new Set([...images.keys()].filter((name) => !pinned.has(name))),
       );
       // A project can disappear during an asynchronous scan.
       readProjects(home);

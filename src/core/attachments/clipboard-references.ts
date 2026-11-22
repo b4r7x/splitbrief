@@ -8,11 +8,7 @@ import { fsError } from '../../lib/fs/secure.js';
 import { hasErrnoCode, isENOENT } from '../../utils/errno.js';
 import { atPathReferences } from '../composer/at-path.js';
 import { normalizeRestoredDraft } from '../composer/document.js';
-import {
-  HISTORY_FILE,
-  readHistoryEvidence,
-  readHistoryFile,
-} from '../composer/input-history-file.js';
+import { HISTORY_FILE, readHistoryFile } from '../composer/input-history-file.js';
 import {
   SESSION_LOG_FILE,
   STATE_FILE,
@@ -263,14 +259,19 @@ export async function unreferencedClipboardImages(
   candidates: Set<string>,
 ): Promise<Set<string>> {
   const clipboard = await realpath(join(home, CLIPBOARD_DIR));
-  const history = readHistoryEvidence(readHistoryFile(join(home, HISTORY_FILE)));
-  if (history.kind === 'unknown') throw history.error;
-  const historyEntries =
-    history.kind === 'complete' ? history.entries.map(normalizeRestoredDraft) : [];
+  const historyPath = join(home, HISTORY_FILE);
+  const history = readHistoryFile(historyPath);
+  if (history.kind === 'unreadable') throw history.error;
+  if (history.kind === 'legacy' || (history.kind === 'complete' && !history.exact)) {
+    throw fsError.unexpectedEntryType(historyPath, 'complete version 1 history file');
+  }
+  const historyReferences =
+    history.kind === 'complete'
+      ? [history.entries, history.entries.map(normalizeRestoredDraft)]
+      : [];
   const mark = createMarker(clipboard, candidates);
   for (const project of projects) {
-    if (history.kind === 'complete') await mark(history.raw, project);
-    await mark(historyEntries, project);
+    await mark(historyReferences, project);
     if (!(await checkDirectory(join(project, SPLITBRIEF_DIR)))) continue;
     const sessions = sessionsRoot(project);
     if (!(await checkDirectory(sessions))) continue;

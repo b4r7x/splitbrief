@@ -232,6 +232,7 @@ describe('e2e: composer attachments', () => {
     'legacy JSON prompt',
     'legacy JSON instruction',
     'truncated history',
+    'truncated history backup',
   ] as const)(
     'discarded clipboard images are reclaimed and a recalled image still reaches the planner — %s',
     async (kind) => {
@@ -247,12 +248,16 @@ describe('e2e: composer attachments', () => {
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
           'base64',
         ),
-      ];
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      ] as const;
       const paths = pngs.map((png) =>
         join(home, SPLITBRIEF_DIR, 'clipboard', sha256Hex(png) + '.png'),
       );
-      const [discarded, kept] = paths;
-      if (!discarded || !kept) throw new Error('The clipboard needs two images');
+      const [discarded, kept, later] = paths;
+      if (!discarded || !kept || !later) throw new Error('The clipboard needs three images');
       appendFileSync(
         offlinePath,
         `
@@ -331,6 +336,20 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
           });
         };
 
+        const discardLaterImage = async () => {
+          await runComposerScenario(undefined, async (screen, write) => {
+            writeFileSync(clipboard, pngs[2].toString('base64'));
+            write('\x16');
+            await expect.poll(screen, { timeout: 20_000 }).toContain('[image #1]');
+            expect(readFileSync(later)).toEqual(pngs[2]);
+            write('\x7f');
+            await expect.poll(screen, { timeout: 20_000 }).not.toContain('[image #1]');
+          });
+          expect(existsSync(later), 'image discarded after the first pin survived').toBe(false);
+          expect(readFileSync(discarded)).toEqual(pngs[0]);
+          expect(readFileSync(kept)).toEqual(pngs[1]);
+        };
+
         const legacyPrompt = "smoke @Sam's.png";
         const jsonPrompt =
           kind === 'legacy JSON prompt'
@@ -340,6 +359,19 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
               : undefined;
         const history = join(home, SPLITBRIEF_DIR, 'history');
         const historyHeader = '{"version":1,"entries":[';
+        const backup = join(home, SPLITBRIEF_DIR, 'history.backup-truncated');
+        const restoredHistory = JSON.stringify({
+          version: 1,
+          entries: [
+            {
+              version: 1,
+              parts: [
+                { kind: 'text', text: 'smoke @Sa' },
+                { kind: 'text', text: "m's.png" },
+              ],
+            },
+          ],
+        });
         await runComposerScenario(undefined, async (screen, write) => {
           writeFileSync(clipboard, pngs[0]?.toString('base64') ?? '');
           write('\x16');
@@ -356,24 +388,35 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
             await expect.poll(screen, { timeout: 20_000 }).not.toContain('[image #1]');
             symlinkSync(kept, join(fixture.projectDir, "Sam's.png"));
             const lines = jsonPrompt ? [jsonPrompt, legacyPrompt] : [legacyPrompt];
-            writeFileSync(
-              history,
-              kind === 'truncated history' ? historyHeader : lines.join('\n') + '\u001b[0m\n',
-            );
+            if (kind === 'truncated history backup') {
+              writeFileSync(history, JSON.stringify({ version: 1, entries: [] }));
+              writeFileSync(backup, restoredHistory.slice(0, -1));
+            } else {
+              writeFileSync(
+                history,
+                kind === 'truncated history' ? historyHeader : lines.join('\n') + '\u001b[0m\n',
+              );
+            }
           } else {
             await submit(screen, write);
           }
         });
+        expect(existsSync(kept), 'clipboard image referenced by history was removed').toBe(true);
         expect(existsSync(discarded), 'discarded image after orderly exit').toBe(
           kind !== 'pasted image',
         );
-        expect(existsSync(kept), 'clipboard image referenced by history was removed').toBe(true);
 
         if (kind === 'truncated history') {
           writeFileSync(
             history,
             JSON.stringify({ version: 1, entries: [createDraftDocument(legacyPrompt)] }),
           );
+        }
+        if (kind === 'truncated history backup') {
+          await discardLaterImage();
+          expect(readFileSync(backup, 'utf8')).toBe(restoredHistory.slice(0, -1));
+          writeFileSync(history, restoredHistory);
+          unlinkSync(backup);
         }
         await runComposerScenario(undefined, async (screen, write) => {
           write('\x1b[A');
@@ -400,12 +443,24 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
           write(PTY_SUBMIT_INPUT);
           await expect.poll(screen, { timeout: 20_000 }).toContain('Attached files · 1');
         });
+        if (kind === 'truncated history backup') {
+          expect(existsSync(discarded), 'orphan survived backup removal').toBe(false);
+        }
         if (kind === 'legacy text migration') {
           expect(JSON.parse(readFileSync(history, 'utf8'))).toMatchObject({ version: 1 });
           expect(existsSync(discarded), 'cleanup ran on the migration exit').toBe(true);
           await runComposerScenario(undefined, async () => {});
-          expect(existsSync(discarded), 'cleanup skipped the next clean exit').toBe(false);
-          expect(readFileSync(kept)).toEqual(pngs[1]);
+          expect(existsSync(discarded), 'cleanup ran with a legacy backup').toBe(true);
+          const backups = readdirSync(join(home, SPLITBRIEF_DIR)).filter((name) =>
+            name.startsWith('history.backup-'),
+          );
+          expect(backups).toHaveLength(1);
+          await discardLaterImage();
+          for (const backup of backups) unlinkSync(join(home, SPLITBRIEF_DIR, backup));
+          await runComposerScenario(undefined, async () => {});
+          expect(existsSync(discarded), 'cleanup skipped the exit after backup removal').toBe(
+            false,
+          );
         }
       } finally {
         vi.unstubAllEnvs();

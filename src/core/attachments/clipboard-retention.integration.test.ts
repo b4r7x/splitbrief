@@ -190,6 +190,10 @@ const PNGS = [
     'base64',
   ),
 ] as const;
+const LATER_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+  'base64',
+);
 const originalPlatform = process.platform;
 let home: ReturnType<typeof useTrustHome>;
 let projectDir: string;
@@ -572,6 +576,15 @@ describe('clipboard image retention at TUI shutdown', () => {
       ['old text', () => writeFileSync(history, 'A real legacy prompt\n')],
       ['version 2', () => writeFileSync(history, '{"version":2,"entries":[]}')],
       ['array', () => writeFileSync(history, '[]')],
+      [
+        'extra envelope field',
+        () => writeFileSync(history, '{"version":1,"entries":[],"extra":true}'),
+      ],
+      [
+        'extra draft field',
+        () =>
+          writeFileSync(history, '{"version":1,"entries":[{"version":1,"parts":[],"extra":true}]}'),
+      ],
       ['invalid UTF-8', () => writeFileSync(history, invalidUtf8)],
       ['directory', () => mkdirSync(history)],
       ['link', () => symlinkSync(other, history)],
@@ -608,7 +621,7 @@ describe('clipboard image retention at TUI shutdown', () => {
     expectReclaimed(discarded);
   });
 
-  it('B4 defers when a flush replaces unknown startup history', async () => {
+  it('B4 defers while a backup from unknown startup history remains', async () => {
     const kept = await save(PNGS[0]);
     writeConfig(projectDir, makeConfig());
     for (const content of ['{"version"', 'A real legacy prompt\n']) {
@@ -624,39 +637,174 @@ describe('clipboard image retention at TUI shutdown', () => {
       expect.soft(existsSync(discarded.path), content).toBe(true);
       if (existsSync(discarded.path)) expect(readFileSync(discarded.path)).toEqual(PNGS[1]);
       await cleanExit();
+      expect.soft(existsSync(discarded.path), content).toBe(true);
+      const backups = readdirSync(dirname(history)).filter((name) =>
+        name.startsWith('history.backup-'),
+      );
+      expect(backups).toHaveLength(1);
+      for (const backup of backups) unlinkSync(join(dirname(history), backup));
+      await cleanExit();
       expectReclaimed(discarded);
     }
   });
 
-  it('C2 marks paths in fields that history and log schemas strip', async () => {
-    const document = createDraftDocument('A saved prompt');
+  it('pins the images present when cleanup first sees a backup made during migration', async () => {
+    const archived = await save(PNGS[0]);
+    const discarded = await save(PNGS[1]);
+    writeConfig(projectDir, makeConfig());
+    writeFileSync(history, JSON.stringify({ version: 2, entries: [imageDraft(archived)] }));
+    loadProjectState(projectDir, {});
+    inputHistoryStore.pushDocumentSubmission(createDraftDocument('new prompt'), {
+      currentScreen: 'home',
+    });
+    await cleanExit();
+
+    loadProjectState(projectDir, {});
+    await cleanExit();
+    expect(readFileSync(archived.path)).toEqual(PNGS[0]);
+    expect(existsSync(discarded.path), 'the orphan predates the first pin').toBe(true);
+  });
+
+  it('A1 pins existing images for any backup bytes and reclaims later discards', async () => {
+    const alias = "Sam's.png";
+    const firstImage = await save(PNGS[0]);
+    symlinkSync(firstImage.path, join(projectDir, alias));
+    writeHistory(createDraftDocument('new prompt'));
+    const entries = [
+      {
+        version: 1,
+        parts: [
+          { kind: 'text', text: 'Use @Sa' },
+          { kind: 'text', text: "m's.png" },
+        ],
+      },
+    ];
+    const exact = Buffer.from(JSON.stringify({ version: 1, entries }));
+    const backups: [string, string | Buffer][] = [
+      ['exact envelope', exact],
+      ['version 2 envelope', JSON.stringify({ version: 2, entries })],
+      ['extra envelope field', JSON.stringify({ version: 1, entries, extra: true })],
+      ['damaged draft key', exact.toString().replace('"parts"', '"part"')],
+      ['plain text', 'Use @' + alias + '\n'],
+      ['non-UTF-8 bytes', Buffer.concat([Buffer.from([0xff]), exact])],
+      ['empty backup', ''],
+      ...Array.from({ length: exact.length }, (_, end): [string, Buffer] => [
+        'truncated backup',
+        exact.subarray(0, end),
+      ]),
+    ];
+    const failures = new Set<string>();
+    for (const [shape, bytes] of backups) {
+      const { kept, discarded } = await fixtures();
+      const name = 'history.backup-archived';
+      const path = join(dirname(history), name);
+      const record = join(
+        dirname(history),
+        'clipboard-retention',
+        'backups',
+        sha256Hex(name) + '.json',
+      );
+      writeFileSync(path, bytes);
+      await cleanExit();
+      if (!existsSync(kept.path)) failures.add(shape + ': backup image removed on first exit');
+      if (!existsSync(discarded.path)) failures.add(shape + ': orphan removed on first exit');
+
+      const later = await save(LATER_PNG);
+      await cleanExit();
+      if (existsSync(later.path)) failures.add(shape + ': later discard survived');
+      if (!existsSync(kept.path) || !existsSync(discarded.path))
+        failures.add(shape + ': original image lost while backup remained');
+
+      unlinkSync(path);
+      await cleanExit();
+      expectReclaimed(discarded);
+      expect(existsSync(record)).toBe(false);
+    }
+    expect([...failures]).toEqual([]);
+  });
+
+  it('A2 pins later images when a backup is replaced under the same name', async () => {
+    const kept = await save(PNGS[0]);
+    writeHistory(createDraftDocument('new prompt'));
+    const path = join(dirname(history), 'history.backup-rewritten');
+    writeFileSync(path, JSON.stringify({ version: 1, entries: [imageDraft(kept)] }));
+    await cleanExit();
+
+    expect(readFileSync(kept.path)).toEqual(PNGS[0]);
+    const later = await save(PNGS[1]);
+    const replacement = join(dirname(history), 'replacement');
+    writeFileSync(replacement, JSON.stringify({ version: 1, entries: [imageDraft(later)] }));
+    renameSync(replacement, path);
+    await cleanExit();
+
+    expect(existsSync(later.path), 'rewritten backup must pin the later image').toBe(true);
+  });
+
+  it('A3 keeps all images when a backup entry or pin record is damaged', async () => {
+    const { kept, discarded } = await fixtures();
+    writeHistory(createDraftDocument('new prompt'));
+    const name = 'history.backup-damaged';
+    const path = join(dirname(history), name);
+    const registry = join(dirname(history), 'clipboard-retention', 'backups');
+    const record = join(registry, sha256Hex(name) + '.json');
+    const cases = [
+      ['directory', () => mkdirSync(path)],
+      ['link', () => symlinkSync(history, path)],
+      ['FIFO', () => execFileSync('mkfifo', [path])],
+    ] as const;
+    for (const [label, create] of cases) {
+      create();
+      await cleanExit();
+      expect([existsSync(kept.path), existsSync(discarded.path)], label).toEqual([true, true]);
+      rmSync(path, { recursive: true });
+    }
+
+    writeFileSync(path, JSON.stringify({ version: 1, entries: [] }));
+    mkdirSync(registry, { recursive: true });
+    writeFileSync(record, JSON.stringify({ backup: name, identity: '1:2:3:4', images: null }));
+    await cleanExit();
+
+    expect([existsSync(kept.path), existsSync(discarded.path)], 'damaged pin record').toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it('A4 pins a backup without opening it', async () => {
+    const kept = await save(PNGS[0]);
+    writeHistory(createDraftDocument('new prompt'));
+    const path = join(dirname(history), 'history.backup-opaque');
+    writeFileSync(path, 'older history');
+    Object.assign(blockedFs, { operation: 'open', path, hits: 0 });
+    try {
+      await cleanExit();
+      expect(blockedFs.hits).toBe(0);
+    } finally {
+      blockedFs.operation = '';
+    }
+    expect(readFileSync(kept.path)).toEqual(PNGS[0]);
+  });
+
+  it('C2 marks paths in fields that the session log schema strips', async () => {
+    const { kept, discarded } = await fixtures();
     const ref = makeSession();
     const log = join(sessionDir(projectDir, ref.sessionId), SESSION_LOG_FILE);
-    for (const field of ['history entry', 'session log', 'history envelope']) {
-      const { kept, discarded } = await fixtures();
-      const extra = { path: kept.path };
-      const entries = field === 'history entry' ? [{ ...document, extra }] : [document];
-      writeFileSync(
-        history,
-        JSON.stringify(
-          field === 'history envelope' ? { version: 1, entries, extra } : { version: 1, entries },
-        ),
-      );
-      if (field === 'session log') {
-        writeFileSync(
-          log,
-          JSON.stringify({ kind: 'message', ts: 0, role: 'user', text: 'A saved prompt', extra }) +
-            '\n',
-        );
-      }
+    writeHistory(createDraftDocument('A saved prompt'));
+    writeFileSync(
+      log,
+      JSON.stringify({
+        kind: 'message',
+        ts: 0,
+        role: 'user',
+        text: 'A saved prompt',
+        extra: { path: kept.path },
+      }) + '\n',
+    );
 
-      await cleanExit();
+    await cleanExit();
 
-      expect.soft(existsSync(kept.path), field).toBe(true);
-      if (existsSync(kept.path)) expect(readFileSync(kept.path)).toEqual(PNGS[0]);
-      expect.soft(existsSync(discarded.path), field).toBe(false);
-      if (existsSync(log)) unlinkSync(log);
-    }
+    expect(readFileSync(kept.path)).toEqual(PNGS[0]);
+    expectReclaimed(discarded);
   });
 
   it.each([

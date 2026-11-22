@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
+import { createDraftDocument } from '../../../src/core/composer/document.js';
 import { writeConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
@@ -47,7 +48,7 @@ async function withHome(
   fullscreen: boolean,
   drive: (home: Home) => Promise<void>,
   skip: (reason: string) => void,
-  pasteWord = true,
+  { pasteWord = true, history }: { pasteWord?: boolean; history?: string } = {},
 ): Promise<void> {
   await withTempDir(label, async (dir) => {
     const home = join(dir, 'home');
@@ -55,6 +56,10 @@ async function withHome(
     const binDir = join(dir, 'bin');
     mkdirSync(home);
     mkdirSync(binDir);
+    if (history !== undefined) {
+      mkdirSync(join(home, '.splitbrief'));
+      writeFileSync(join(home, '.splitbrief', 'history'), history);
+    }
     mkdirSync(join(projectDir, '.git', 'objects'), { recursive: true });
     mkdirSync(join(projectDir, '.git', 'refs', 'heads'), { recursive: true });
     writeFileSync(join(projectDir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
@@ -348,10 +353,96 @@ it.for([true, false])(
         });
       },
       (reason) => context.skip(reason),
-      false,
+      { pasteWord: false },
     );
   },
 );
+
+const legacyPrompt = '{"version":"1.0.0"} update the entry point';
+const invalidEnvelope = '{"version":1,"entries":[{"version":2,"parts":[]}]}';
+const truncatedEnvelope = '{"entries":[null],"version":1';
+
+it.for([
+  {
+    kind: 'old prompt beginning with JSON',
+    history: legacyPrompt + '\nan older prompt',
+    prompt: legacyPrompt,
+  },
+  {
+    kind: 'damaged history envelope',
+    history: invalidEnvelope,
+    prompt: invalidEnvelope,
+  },
+  {
+    kind: 'malformed JSON followed by an instruction and an older prompt',
+    history: '{"version":1,} fix the trailing comma\nship the docs',
+    prompt: '{"version":1,} fix the trailing comma',
+    olderPrompt: 'ship the docs',
+  },
+  {
+    kind: 'JSON array followed by an older prompt',
+    history: '["src","docs"]\nship the docs',
+    prompt: '["src","docs"]',
+    olderPrompt: 'ship the docs',
+  },
+  {
+    kind: 'prompt with an unclosed JSON object',
+    history: '{"version":1 fix the missing brace\nship the docs',
+    prompt: '{"version":1 fix the missing brace',
+    olderPrompt: 'ship the docs',
+  },
+  {
+    kind: 'prompt with a numeric Markdown link',
+    history: '[1](docs/setup.md) needs an update\nship the docs',
+    prompt: '[1](docs/setup.md) needs an update',
+    olderPrompt: 'ship the docs',
+  },
+  {
+    kind: 'prompt with an unclosed JSON object with multiple fields',
+    history: '{"version":1,"entries":[] fix the missing brace\nship the docs',
+    prompt: '{"version":1,"entries":[] fix the missing brace',
+    olderPrompt: 'ship the docs',
+  },
+  {
+    kind: 'prompt with a numeric Markdown link with a leading zero',
+    history: '[01](docs/setup.md) needs an update\nship the docs',
+    prompt: '[01](docs/setup.md) needs an update',
+    olderPrompt: 'ship the docs',
+  },
+  {
+    kind: 'truncated entries-first envelope',
+    history: truncatedEnvelope,
+    prompt: truncatedEnvelope,
+  },
+  {
+    kind: 'version 1 history envelope with extra fields',
+    history: JSON.stringify({
+      version: 1,
+      extra: true,
+      entries: [
+        { ...createDraftDocument('A recent prompt'), extra: true },
+        createDraftDocument('An earlier prompt'),
+      ],
+    }),
+    prompt: 'A recent prompt',
+    olderPrompt: 'An earlier prompt',
+  },
+])('recalls a prompt with Up from a $kind', async ({ history, prompt, olderPrompt }, context) => {
+  await withHome(
+    'composer-history-recall',
+    true,
+    async ({ write, box }) => {
+      write('\x1b[A');
+      await vi.waitFor(() => expect(box()).toBe('› ' + prompt), { timeout: 5_000 });
+      if (olderPrompt !== undefined) {
+        write('\x1b[A');
+        await vi.waitFor(() => expect(box()).toBe('› ' + olderPrompt), { timeout: 5_000 });
+      }
+    },
+    (reason) => context.skip(reason),
+    { history },
+  );
+});
 
 // A stop from outside gives the terminal back to the shell, and `fg` sends the SIGCONT that takes
 // it again.

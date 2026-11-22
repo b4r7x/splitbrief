@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createDraftDocument } from '../../core/composer/document.js';
 import { prepareDraftSubmission } from '../../core/composer/submission.js';
 import type { DraftDocument } from '../../core/schemas/draft-document.js';
@@ -41,7 +50,7 @@ afterEach(() => {
   cleanupTempDir(tmpHome);
 });
 
-function seedHistoryFile(content: string): void {
+function seedHistoryFile(content: string | Buffer): void {
   mkdirSync(join(tmpHome, '.splitbrief'), { recursive: true });
   writeFileSync(historyFile, content);
 }
@@ -49,6 +58,29 @@ function seedHistoryFile(content: string): void {
 function savedTexts(): string[] {
   const envelope = JSON.parse(readFileSync(historyFile, 'utf-8')) as { entries: DraftDocument[] };
   return envelope.entries.map(draftDocumentText);
+}
+
+function historyBackups(): Buffer[] {
+  const dir = dirname(historyFile);
+  return readdirSync(dir)
+    .filter((name) => name.startsWith('history.backup-'))
+    .map((name) => readFileSync(join(dir, name)));
+}
+
+async function recallAndSaveHistory(expected: string[]): Promise<void> {
+  const { installHistoryPersistence, inputHistoryStore, loadHistoryFromDisk } = await loadModules();
+  expect.soft(loadHistoryFromDisk().map(draftDocumentText)).toEqual(expected);
+  const stop = installHistoryPersistence();
+  try {
+    expect.soft(inputHistoryStore.get().entries.map(draftDocumentText)).toEqual(expected);
+    inputHistoryStore.pushDocumentSubmission(createDraftDocument('new prompt'), {
+      currentScreen: 'home',
+    });
+  } finally {
+    stop();
+  }
+  expect.soft(savedTexts()).toEqual(['new prompt', ...expected]);
+  expect.soft(loadHistoryFromDisk().map(draftDocumentText)).toEqual(['new prompt', ...expected]);
 }
 
 /** Import a fresh module tree (post-resetModules) so the store and the
@@ -117,46 +149,199 @@ describe('loadHistoryFromDisk', () => {
     expect(entries.at(-1)).toBe(`older-${MAX_INPUT_HISTORY - 2}`);
   });
 
-  it('A1 recalls the same drafts as HEAD for the review probes', async () => {
-    const entries = [createDraftDocument('A saved prompt')];
-    const current = JSON.stringify({ version: 1, entries });
-    const reversed = JSON.stringify({ entries, version: 1 });
+  it('recalls and resaves old prompts that begin with JSON', async () => {
     const entriesPrompt = '{"entries":["alpha","beta"]}';
     const manifest = '{"name":"demo","version":"1.0.0"}';
-    const instruction = manifest + ' bump to 2.0';
     const invalidSnippet = '{"name":"demo",} remove the trailing comma';
-    const older = 'fix login bug';
-    const legacy = (...prompts: string[]) => prompts.map(createDraftDocument);
-    const probes: readonly [string, DraftDocument[]][] = [
-      ['{"version"', legacy('{"version"')],
-      ['{"version":1,"entries":', []],
-      ['{"entries":[],"version":2}', legacy('{"entries":[],"version":2}')],
-      ['{"version":2,"entries":[]}', []],
-      [reversed, legacy(reversed)],
-      [
-        '{"format":"history","version":1,"entries":[',
-        legacy('{"format":"history","version":1,"entries":['),
-      ],
-      ['{"format":"history",', legacy('{"format":"history",')],
-      [entriesPrompt + '\n' + older, legacy(entriesPrompt, older)],
-      [manifest, legacy(manifest)],
-      [instruction + '\n' + older, legacy(instruction, older)],
-      [invalidSnippet + '\n' + older, legacy(invalidSnippet, older)],
-      ['{"version":"1.0.0","entries":["app.js"]} update the entry point\n' + older, []],
-      [current.slice(0, -1) + ',"extra":{"path":"example.png"}}', entries],
+    const prompts = [
+      '{"version":"1.0.0","entries":["app.js"]} update the entry point',
+      entriesPrompt,
+      manifest,
+      manifest + ' bump to 2.0',
+      invalidSnippet,
+      'fix login bug',
     ];
     const { installHistoryPersistence, inputHistoryStore, loadHistoryFromDisk } =
       await loadModules();
-    for (const [content, expected] of probes) {
-      seedHistoryFile(content);
-      expect.soft(loadHistoryFromDisk(), content).toEqual(expected);
-      const dispose = installHistoryPersistence();
-      try {
-        expect.soft(inputHistoryStore.get().entries, content).toEqual(expected);
-      } finally {
-        dispose();
-      }
+    for (const expected of [
+      prompts,
+      ['{"version":"1.0.0"} replace {old} with {new} in app.js', 'fix login bug'],
+    ]) {
+      seedHistoryFile(expected.join('\n'));
+      expect.soft(loadHistoryFromDisk().map(draftDocumentText)).toEqual(expected);
+      const stop = installHistoryPersistence();
+      expect.soft(inputHistoryStore.get().entries.map(draftDocumentText)).toEqual(expected);
+      inputHistoryStore.pushDocumentSubmission(createDraftDocument('new prompt'), {
+        currentScreen: 'home',
+      });
+      stop();
+      expect.soft(savedTexts()).toEqual(['new prompt', ...expected]);
     }
+  });
+
+  it.each([
+    {
+      label: 'an unclosed object with multiple fields',
+      prompt: '{"version":1,"entries":[] fix the missing brace',
+    },
+    {
+      label: 'a numeric Markdown link with a leading zero',
+      prompt: '[01](docs/setup.md) needs an update',
+    },
+  ])('recalls both prompts when the newest starts with $label', async ({ prompt }) => {
+    const prompts = [prompt, 'ship the docs'];
+    const content = prompts.join('\n');
+    seedHistoryFile(content);
+
+    await recallAndSaveHistory(prompts);
+
+    expect(historyBackups()).toEqual([Buffer.from(content)]);
+  });
+
+  it.each([
+    { label: '{', prompt: '{ revise the wording }' },
+    { label: '[', prompt: '[clarify the acceptance criteria]' },
+    { label: '{"version"', prompt: '{"version" check this field' },
+    { label: '[n](…)', prompt: '[1](docs/setup.md) needs an update' },
+    { label: '[0n](…)', prompt: '[02](docs/setup.md) needs another update' },
+    { label: 'a truncated envelope', prompt: '{"version":1,"entries":[{"version":1,' },
+  ])('recalls prompts beginning with $label and backs up their exact bytes', async ({ prompt }) => {
+    const prompts = [prompt + '  ', '  ship the café docs\t'];
+    const content = Buffer.from(prompts.join('\r\n') + '\r\n');
+    seedHistoryFile(content);
+
+    await recallAndSaveHistory(prompts);
+
+    expect(historyBackups()).toEqual([content]);
+  });
+
+  const readable = createDraftDocument('A readable prompt with } and " inside');
+  it.each([
+    { label: 'a standalone array', content: '["src","docs"]' },
+    { label: 'a foreign version', content: '{"version":2,"entries":[]}' },
+    {
+      label: 'an envelope with an invalid entry',
+      content: JSON.stringify({ version: 1, entries: [readable, { version: 2, parts: [] }] }),
+    },
+    {
+      label: 'an envelope followed by an instruction',
+      content: '{"version":1,"entries":[]}fix the manifest',
+    },
+    {
+      label: 'a malformed object',
+      content: '{"version":1,} fix the trailing comma',
+    },
+    {
+      label: 'an object with a corrupt separator',
+      content: '{"version"=1,"entries":[' + JSON.stringify(readable) + ']}',
+    },
+    {
+      label: 'an entries-first envelope missing the last brace',
+      content: '{"entries":[' + JSON.stringify(readable) + '],"version":1',
+    },
+  ])('recalls $label as text and backs up the original bytes', async ({ content }) => {
+    seedHistoryFile(content);
+
+    await recallAndSaveHistory([content]);
+
+    expect(historyBackups()).toEqual([Buffer.from(content)]);
+  });
+
+  it('B1 recalls entries from an envelope with extra fields and backs up the original bytes', async () => {
+    const earlier = createDraftDocument('An earlier prompt');
+    const content = Buffer.from(
+      JSON.stringify({
+        version: 1,
+        entries: [readable, { ...earlier, extra: true }],
+        extra: true,
+      }) + '\r\n',
+    );
+    seedHistoryFile(content);
+
+    await recallAndSaveHistory([draftDocumentText(readable), draftDocumentText(earlier)]);
+
+    expect(historyBackups()).toEqual([content]);
+  });
+
+  it('recalls readable text and backs up the original bytes when UTF-8 is invalid', async () => {
+    const content = Buffer.concat([
+      Buffer.from('{"version":1,"entries":[{"version":1,"parts":[{"kind":"text","text":"broken'),
+      Buffer.from([0xff]),
+      Buffer.from('"}]}]}\nship the café docs'),
+    ]);
+    seedHistoryFile(content);
+
+    await recallAndSaveHistory([
+      '{"version":1,"entries":[{"version":1,"parts":[{"kind":"text","text":"broken�"}]}]}',
+      'ship the café docs',
+    ]);
+
+    expect(historyBackups()).toEqual([content]);
+  });
+});
+
+describe('linked history', () => {
+  const content = JSON.stringify({
+    version: 1,
+    entries: [createDraftDocument('a linked prompt')],
+  });
+
+  function linkHistory(): string {
+    mkdirSync(dirname(historyFile), { recursive: true });
+    const target = join(tmpHome, 'linked-history');
+    symlinkSync(target, historyFile);
+    return target;
+  }
+
+  it('recalls a readable history link without a read diagnostic', async () => {
+    const target = linkHistory();
+    writeFileSync(target, content);
+    const { loadHistoryFromDisk } = await loadModules();
+    const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
+    enableDebugLog(tmpHome);
+
+    expect(loadHistoryFromDisk().map(draftDocumentText)).toEqual(['a linked prompt']);
+    expect(loggedDiagnostics(tmpHome)).toEqual([]);
+  });
+
+  it('reports a dangling history link until the target becomes readable', async () => {
+    const target = linkHistory();
+    const { loadHistoryFromDisk } = await loadModules();
+    const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
+    enableDebugLog(tmpHome);
+
+    expect(loadHistoryFromDisk()).toEqual([]);
+    const diagnostics = loggedDiagnostics(tmpHome);
+    expect(diagnostics).toEqual([
+      expect.stringMatching(/Could not read ~\/\.splitbrief\/history.*no such file or directory/),
+    ]);
+
+    writeFileSync(target, content);
+    expect(loadHistoryFromDisk().map(draftDocumentText)).toEqual(['a linked prompt']);
+    expect(loggedDiagnostics(tmpHome)).toEqual(diagnostics);
+  });
+
+  it('refuses to save through a readable history link and reports only the save failure', async () => {
+    const target = linkHistory();
+    writeFileSync(target, content);
+    const { installHistoryPersistence, inputHistoryStore } = await loadModules();
+    const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
+    enableDebugLog(tmpHome);
+
+    const stop = installHistoryPersistence();
+    inputHistoryStore.pushDocumentSubmission(createDraftDocument('new prompt'), {
+      currentScreen: 'home',
+    });
+
+    expect(stop()).toBe(false);
+    expect(realpathSync(historyFile)).toBe(realpathSync(target));
+    expect(readFileSync(target, 'utf8')).toBe(content);
+    expect(historyBackups()).toEqual([]);
+    expect(loggedDiagnostics(tmpHome)).toEqual([
+      expect.stringMatching(
+        /Could not save ~\/\.splitbrief\/history.*refusing to write through symlink/,
+      ),
+    ]);
   });
 });
 
@@ -428,19 +613,15 @@ describe('installHistoryPersistence', () => {
     ['truncated JSON', '{"version":1,"entries":[{"version":1,'],
     ['an invalid entry', '{"version":1,"entries":[{"version":2,"parts":"$(touch pwned)"}]}'],
   ])(
-    'starts empty and writes the cause to the debug log when the versioned envelope holds %s',
+    'recalls the file as text without a read diagnostic when it has %s',
     async (_name, content) => {
       seedHistoryFile(content);
       const { loadHistoryFromDisk } = await loadModules();
       const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
       enableDebugLog(tmpHome);
 
-      expect(loadHistoryFromDisk()).toEqual([]);
-      expect(loggedDiagnostics(tmpHome)).toContainEqual(
-        expect.stringContaining(
-          'Could not read ~/.splitbrief/history, so earlier prompts are not available: ',
-        ),
-      );
+      expect(loadHistoryFromDisk().map(draftDocumentText)).toEqual([content]);
+      expect(loggedDiagnostics(tmpHome)).toEqual([]);
       expect(readFileSync(historyFile, 'utf-8')).toBe(content);
       expect(existsSync(join(tmpHome, 'pwned'))).toBe(false);
     },
