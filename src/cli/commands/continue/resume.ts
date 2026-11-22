@@ -13,6 +13,8 @@ import type { RunRecord } from '../../../core/sessions/run/record.js';
 import { sessionError } from '../../../core/sessions/errors.js';
 import { hydrateRun } from '../../../features/workflow/run-history.js';
 import { keepRunTerms } from '../../../features/workflow/resume/policy.js';
+import { workflowOptsToCLIOverrides } from '../../../core/config/runtime/overrides/from-options.js';
+import { loadConfig } from '../../../core/config/load/io.js';
 import { skillsStore } from '../../../stores/project/skills.js';
 import { resolveSelectedSkills } from '../../options/skills.js';
 import { runHeadless } from '../../headless/run.js';
@@ -148,7 +150,7 @@ export async function ensureHeadlessHooksTrusted(
   if (opts.json !== true && opts.plain !== true) return;
   await ensureHooksTrusted({
     projectDir,
-    hooks: resolveRunConfig({ projectDir, opts }).config.hooks,
+    hooks: loadConfig(projectDir).config.hooks,
     allowHooks: opts.allowHooks ?? false,
     signal,
   });
@@ -242,6 +244,8 @@ export async function resumeSavedSession(
     );
     await deps.runHeadless({
       prepared: execution,
+      ...(state.pendingRecovery?.switchSeat?.auto !== undefined &&
+        seatSwitch === undefined && { resumeOverrides: workflowOptsToCLIOverrides(opts) }),
       ...(args.invocationSignal !== undefined && { invocationSignal: args.invocationSignal }),
       ...(opts.plain === true && { plain: true }),
       ...(selectedSkills !== undefined && { selectedSkills }),

@@ -114,7 +114,7 @@ async function takeSeatSwap(loop: RunLoop): Promise<'next-step' | 'next-pass' | 
   const { ref } = loop.input.prepared.session;
   configStore.reloadIfChanged();
   const swappedSeat = state.pendingRecovery?.switchSeat?.seat;
-  const savedConfig = configStore.get().config;
+  const { config: savedConfig, overrides } = configStore.get();
   const swapped = await applyOfferedSeatSwap({
     choice: switchSeat,
     projectDir: ref.projectDir,
@@ -124,6 +124,9 @@ async function takeSeatSwap(loop: RunLoop): Promise<'next-step' | 'next-pass' | 
       savedConfig === null || swappedSeat === undefined
         ? loop.prepared.config
         : swapBaseConfig(savedConfig, loop.prepared.config, swappedSeat),
+    ...(loop.prepared.runtime.resumeState?.pendingRecovery?.id === state.pendingRecovery?.id && {
+      configOverrides: overrides,
+    }),
     prepared: loop.prepared,
     savedState: state,
     signal: controller.signal,

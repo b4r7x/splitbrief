@@ -13,6 +13,7 @@ import type { CrewSeatId } from '../../../../../core/crew/identity.js';
 import type { RunnerConfig } from '../../../../../core/config/accessors/runner-config.js';
 import type { SeatRunnerValue } from '../../../../../core/config/load/record-seat.js';
 import { runnerEffortChannel } from '../../../../../core/runners/effort-channel.js';
+import { fallbackRunner } from '../../../../../core/crew/fallback.js';
 import { carriedSeatSettings } from '../../../../../core/config/runtime/carried-settings.js';
 import { assertNever } from '../../../../../utils/type-guards.js';
 
@@ -42,8 +43,29 @@ function configWithSwitchedBuildSeat(
     : updateNamedImplementerConfig(config, implementerProfile, update);
 }
 
-/** The halted seat as `config.yaml` has it, read when the halt is answered. */
-type SeatRecord = Readonly<{ seat: RunnerConfig | undefined }>;
+/** The current saved seat and the runner recorded at the halt. */
+type SeatRecord = Readonly<{
+  seat: RunnerConfig | undefined;
+  halted?: SeatSwapCandidate | undefined;
+  fromNonCli?: true | undefined;
+}>;
+
+function reverseFallback(existing: RunnerConfig, record: SeatRecord | undefined) {
+  const runner =
+    record?.halted === undefined
+      ? existing
+      : record.fromNonCli
+        ? undefined
+        : fallbackRunner(record.halted);
+  if (runner?.kind !== 'cli') return undefined;
+  const channel = runnerEffortChannel(runner);
+  return {
+    tool: runner.tool,
+    ...(runner.model !== undefined && { model: runner.model }),
+    ...(channel === 'effort-flag' && runner.effort !== undefined && { effort: runner.effort }),
+    ...(channel === 'variant' && runner.variant !== undefined && { variant: runner.variant }),
+  };
+}
 
 /**
  * The moved seat keeps the settings and the declared fallback of the seat of record, so a save
@@ -56,23 +78,7 @@ function switchedRunner(
   record: SeatRecord | undefined,
 ) {
   const ofRecord = record === undefined ? existing : record.seat;
-  const channel = runnerEffortChannel(existing);
-  const fallback = auto
-    ? existing.kind === 'cli'
-      ? {
-          tool: existing.tool,
-          ...(existing.model !== undefined && { model: existing.model }),
-          ...(channel === 'effort-flag' &&
-            existing.effort !== undefined && {
-              effort: existing.effort,
-            }),
-          ...(channel === 'variant' &&
-            existing.variant !== undefined && {
-              variant: existing.variant,
-            }),
-        }
-      : undefined
-    : ofRecord?.fallback;
+  const fallback = auto ? reverseFallback(existing, record) : ofRecord?.fallback;
   return {
     kind: 'cli',
     ...carriedSeatSettings(ofRecord, { kind: 'cli', id: candidate.tool }),

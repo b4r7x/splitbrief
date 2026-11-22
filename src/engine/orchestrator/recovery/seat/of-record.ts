@@ -7,7 +7,7 @@ import {
 } from '../../../../core/config/accessors/implementer-profiles.js';
 import { resolveReviewerRunner } from '../../../../core/config/accessors/reviewer-runner.js';
 import type { RunnerConfig } from '../../../../core/config/accessors/runner-config.js';
-import { loadConfig } from '../../../../core/config/load/io.js';
+import { loadConfig, type ConfigLoaderDiagnostic } from '../../../../core/config/load/io.js';
 import type { CrewSeatId } from '../../../../core/crew/identity.js';
 import { CREW_SEAT_ROLES } from '../../../../core/crew/seats.js';
 import type { Config } from '../../../../core/schemas/config.js';
@@ -63,6 +63,7 @@ type SeatOfRecordReadResult =
       kind: 'read';
       seat: RunnerConfig | undefined;
       config: Config;
+      loaderDiagnostics: ConfigLoaderDiagnostic[];
       configRevision: string | undefined;
     }>
   | Readonly<{ kind: 'read-failed' }>;
@@ -91,5 +92,11 @@ export function readSeatOfRecord(
     input.seat === 'build'
       ? readImplementerProfileConfig(configOfRecord, input.implementerProfile)
       : readActiveRunner({ config: configOfRecord, role: CREW_SEAT_ROLES[input.seat] });
-  return { kind: 'read', seat, config: configOfRecord, configRevision: loaded.revision?.rawSha256 };
+  return {
+    kind: 'read',
+    seat,
+    config: configOfRecord,
+    loaderDiagnostics: loaded.loaderDiagnostics,
+    configRevision: loaded.revision?.rawSha256,
+  };
 }

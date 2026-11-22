@@ -10,7 +10,8 @@ import {
 import { resolveEffectiveConfig } from '../../../core/config/runtime/effective-config.js';
 import { workflowOptsToCLIOverrides } from '../../../core/config/runtime/overrides/from-options.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
-import { CREW_SEAT_LABELS } from '../../../core/crew/identity.js';
+import { CREW_SEAT_LABELS, type CrewSeatId } from '../../../core/crew/identity.js';
+import { CREW_SEAT_ROLES } from '../../../core/crew/seats.js';
 import { acceptedSentence } from '../../../core/review/accepted.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { SeatSwapCandidate } from '../../../core/schemas/recovery/schemas.js';
@@ -181,26 +182,54 @@ export async function restoreBackupAction(
   return { state: next };
 }
 
-function switchedBuildOptions(opts: WorkflowOpts, candidate: SeatSwapCandidate): WorkflowOpts {
-  const {
-    implementer,
-    provider,
-    model: _model,
-    implementerModel: _implementerModel,
-    implementerCommand,
-    implementerArgs,
-    implementerOutputFormat,
-    ...compatible
-  } = opts;
-  const tool = implementer ?? provider;
-  const targetsSwitchedTool =
-    tool === undefined ? implementerCommand === undefined : tool === candidate.tool;
-  return {
-    ...compatible,
-    ...(targetsSwitchedTool && implementerArgs !== undefined && { implementerArgs }),
-    ...(targetsSwitchedTool &&
-      implementerOutputFormat !== undefined && { implementerOutputFormat }),
-  };
+const seatSwitchFlags = {
+  plan: {
+    tool: 'planner',
+    model: 'plannerModel',
+    command: 'plannerCommand',
+    args: 'plannerArgs',
+    format: 'plannerOutputFormat',
+    effort: 'plannerEffort',
+  },
+  review: {
+    tool: 'reviewer',
+    model: 'reviewerModel',
+    command: 'reviewerCommand',
+    args: 'reviewerArgs',
+    format: 'reviewerOutputFormat',
+    effort: 'reviewerEffort',
+  },
+  build: {
+    tool: 'implementer',
+    model: 'implementerModel',
+    command: 'implementerCommand',
+    args: 'implementerArgs',
+    format: 'implementerOutputFormat',
+    effort: undefined,
+  },
+} as const;
+
+function switchedSeatOptions(
+  opts: WorkflowOpts,
+  seat: CrewSeatId,
+  candidate: SeatSwapCandidate,
+): WorkflowOpts {
+  const flags = seatSwitchFlags[seat];
+  const tool = opts[flags.tool] ?? (seat === 'build' ? opts.provider : undefined);
+  const compatible = { ...opts };
+  delete compatible[flags.tool];
+  delete compatible[flags.model];
+  delete compatible[flags.command];
+  if (seat === 'build') {
+    delete compatible.provider;
+    delete compatible.model;
+  }
+  if (tool === undefined ? opts[flags.command] !== undefined : tool !== candidate.tool) {
+    delete compatible[flags.args];
+    delete compatible[flags.format];
+  }
+  if (candidate.effort !== undefined && flags.effort !== undefined) delete compatible[flags.effort];
+  return compatible;
 }
 
 function buildRepairSettings(config: Config, profile: string | undefined) {
@@ -225,16 +254,17 @@ export function prepareSeatSwitch(
   const issue = state.pendingRecovery;
   const profile = issue?.selectedImplementerProfile;
   const offer = issue?.switchSeat;
+  const seat = offer?.seat;
   const chosen = candidate ?? offer?.candidates[0];
   const { config: initialConfig } = loadConfig(projectDir);
-  const replacesDefaultBuild = ({ implementerProfiles }: Config) =>
-    offer?.seat === 'build' &&
-    (profile === undefined ||
-      implementerProfiles === undefined ||
-      profile === pickDefaultProfileName(implementerProfiles));
+  const replacesFlaggedSeat = ({ implementerProfiles }: Config) =>
+    seat !== 'build' ||
+    profile === undefined ||
+    implementerProfiles === undefined ||
+    profile === pickDefaultProfileName(implementerProfiles);
   const options =
-    replacesDefaultBuild(initialConfig) && chosen !== undefined
-      ? switchedBuildOptions(opts, chosen)
+    seat !== undefined && chosen !== undefined && replacesFlaggedSeat(initialConfig)
+      ? switchedSeatOptions(opts, seat, chosen)
       : opts;
   const initialSettings = new Map(Object.entries(buildRepairSettings(initialConfig, profile)));
 
@@ -246,9 +276,17 @@ export function prepareSeatSwitch(
     ): Promise<PreparationOutcome> {
       signal.throwIfAborted();
       const { config: saved, loaderDiagnostics, revision } = loadConfig(projectDir);
+      const role = seat === undefined ? undefined : CREW_SEAT_ROLES[seat];
+      const overrides = workflowOptsToCLIOverrides(opts);
+      const replaces = role !== undefined && replacesFlaggedSeat(saved);
+      if (replaces) {
+        delete overrides[role];
+        if (role === 'planner') delete overrides.plannerEffort;
+        if (role === 'reviewer') delete overrides.reviewerEffort;
+      }
       const { config, warnings } = resolveEffectiveConfig({
         base: saved,
-        overrides: workflowOptsToCLIOverrides(opts),
+        overrides,
         loaderDiagnostics,
       });
       const result = await switchSeatAndPrepareResume({
@@ -288,12 +326,14 @@ export function prepareSeatSwitch(
           return updated;
         },
         prepare: (input) => {
-          if (chosen === undefined || !replacesDefaultBuild(saved)) return prepare(input);
+          if (seat === undefined || chosen === undefined || !replaces) return prepare(input);
+          const compatible = workflowOptsToCLIOverrides(switchedSeatOptions(opts, seat, chosen));
           const effective = resolveEffectiveConfig({
             base: input.effectiveConfig,
             overrides: {
-              implementer: workflowOptsToCLIOverrides(switchedBuildOptions(opts, chosen))
-                .implementer,
+              [role]: compatible[role],
+              ...(role === 'planner' && { plannerEffort: compatible.plannerEffort }),
+              ...(role === 'reviewer' && { reviewerEffort: compatible.reviewerEffort }),
             },
           });
           return prepare({

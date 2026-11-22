@@ -1,6 +1,7 @@
 import { readActiveRunner } from '../../../../../core/config/accessors/active-runner.js';
 import { readImplementerProfileConfig } from '../../../../../core/config/accessors/implementer-profiles.js';
 import { configError } from '../../../../../core/config/errors.js';
+import type { ConfigLoaderDiagnostic } from '../../../../../core/config/load/io.js';
 import type { SeatRunnerValue } from '../../../../../core/config/load/record-seat.js';
 import { type CrewSeatId, sameSeatCandidate } from '../../../../../core/crew/identity.js';
 import { isSeatIdentity } from '../../../../../core/crew/seat-ids.js';
@@ -32,6 +33,7 @@ export type SeatSwitchPlan = Readonly<{
   auto: boolean;
   configRevision: string | undefined;
   configOfRecord: Config;
+  loaderDiagnostics: ConfigLoaderDiagnostic[];
   recordedSeat: ReturnType<typeof resolveRecoverySeat>;
 }>;
 
@@ -174,7 +176,11 @@ export function planSwitchSeatRecoveryAction(
     chosen,
     failingProfile,
     auto,
-    record,
+    {
+      seat: record.seat,
+      halted: offer.from,
+      fromNonCli: autoOffer?.fromNonCli,
+    },
   );
   if (switchedConfig === null) {
     return blockRecoveryAction({
@@ -220,6 +226,7 @@ export function planSwitchSeatRecoveryAction(
       auto,
       configRevision: record.configRevision,
       configOfRecord: record.config,
+      loaderDiagnostics: record.loaderDiagnostics,
       recordedSeat,
     },
   };

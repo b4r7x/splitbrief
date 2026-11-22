@@ -1,3 +1,4 @@
+import type { CLIOverrides } from '../../../core/config/runtime/overrides/schema.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { SeatSwapCandidate } from '../../../core/schemas/recovery/schemas.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
@@ -29,6 +30,7 @@ export type ApplyOfferedSeatSwapInput = Readonly<{
   sessionId: string;
   bus: EventBus;
   config: Config;
+  configOverrides?: CLIOverrides | undefined;
   prepared: PreparedExecution;
   savedState: WorkflowState | undefined;
   signal?: AbortSignal | undefined;
@@ -71,6 +73,7 @@ export async function applyOfferedSeatSwap(
     state: savedState,
     bus: input.bus,
     config: input.config,
+    configOverrides: input.configOverrides,
     candidate: choice.candidate,
     policy: choice.policy,
     signal: input.signal ?? new AbortController().signal,

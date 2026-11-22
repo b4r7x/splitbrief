@@ -6,7 +6,7 @@ import {
   fallbackBlockedReason,
   fallbackRunner,
 } from '../../../../core/crew/fallback.js';
-import type { CrewSeatId } from '../../../../core/crew/identity.js';
+import { sameSeatCandidate, type CrewSeatId } from '../../../../core/crew/identity.js';
 import { CREW_SEAT_ROLES, probedCliTools } from '../../../../core/crew/seats.js';
 import type { SavedCatalog } from '../../../../core/discovery/catalog-read-merge.js';
 import type { CliToolDetection } from '../../../../core/discovery/detection/tool.js';
@@ -251,12 +251,12 @@ async function readSeatSwapContext(
         }),
   ]);
   throwIfAborted(input.signal);
-  const seatIdentity =
+  const recordedSeat =
     record.kind === 'read' &&
     configRevision !== undefined &&
     fallback !== undefined &&
     blockedReason === undefined
-      ? resolveRecoverySeat(record.config, input.seat, input.implementerProfile)?.identity
+      ? resolveRecoverySeat(record.config, input.seat, input.implementerProfile)
       : undefined;
   const detectedTools: DetectedSeatTool[] = tools.flatMap((cli) => {
     const state = cliDetectionState(cli);
@@ -281,7 +281,7 @@ async function readSeatSwapContext(
     blockedReason,
     configRevision,
     fallbackReadFailed,
-    seatIdentity,
+    recordedSeat,
     routeAuth,
   });
   if (
@@ -301,7 +301,7 @@ function buildSeatSwapContext(
     blockedReason,
     configRevision,
     fallbackReadFailed,
-    seatIdentity,
+    recordedSeat,
     routeAuth,
   }: Readonly<{
     detectedTools: readonly DetectedSeatTool[];
@@ -309,7 +309,7 @@ function buildSeatSwapContext(
     blockedReason: string | undefined;
     configRevision: string | undefined;
     fallbackReadFailed: true | undefined;
-    seatIdentity: RecoverySeatIdentity | undefined;
+    recordedSeat: ReturnType<typeof resolveRecoverySeat>;
     routeAuth: RouteAuthState | undefined;
   }>,
 ): SeatSwapContext | undefined {
@@ -332,18 +332,22 @@ function buildSeatSwapContext(
     routeAuth === undefined
   )
     return undefined;
+  const from = seatCandidateOfRunner(input.runner);
+  const recordedFrom =
+    recordedSeat === undefined ? undefined : seatCandidateOfRunner(recordedSeat.runner);
   return {
     seat: input.seat,
     ...(input.modelCache !== undefined && { modelCache: input.modelCache }),
     currentTool,
     ...(input.runner.model !== undefined && { currentModel: input.runner.model }),
-    from: seatCandidateOfRunner(input.runner),
+    from,
     detectedTools,
     ...(fallback !== undefined && { fallback }),
     ...(blockedReason !== undefined && { fallbackBlockedReason: blockedReason }),
     ...(fallbackReadFailed !== undefined && { fallbackReadFailed }),
     ...(configRevision !== undefined && { configRevision }),
-    ...(seatIdentity !== undefined && { seatIdentity }),
+    ...(recordedSeat !== undefined && { seatIdentity: recordedSeat.identity }),
+    ...(recordedFrom !== undefined && !sameSeatCandidate(from, recordedFrom) && { recordedFrom }),
     ...(routeAuth !== undefined && { routeAuth }),
   };
 }
@@ -366,6 +370,8 @@ export type SeatSwapContext = Readonly<{
   currentModel?: string | undefined;
   /** The seat the halted call ran on, as the offer records it. */
   from?: SeatSwapCandidate | undefined;
+  /** The file's runner when it differs from the runner that halted. */
+  recordedFrom?: SeatSwapCandidate | undefined;
   modelCache?: ModelCacheAccessor | undefined;
   detectedTools: readonly DetectedSeatTool[];
   fallback?: SeatSwapCandidate | undefined;

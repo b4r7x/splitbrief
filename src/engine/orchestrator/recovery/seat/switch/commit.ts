@@ -15,27 +15,16 @@ import type { ApplyRecoveryActionOptions } from '../../actions/types.js';
 import type { SeatSwitchPlan } from './plan.js';
 
 /**
- * The state half of a seat switch, run only once the seat's block is already in
- * `config.yaml`: the halt resolves, the switch is appended to `seatSwitches` and
- * `seat_switched` reaches the transcript. A halt that names a brief resolves
- * with `RESTART_ATTEMPT_ON_SEAT`, so the attempt and its parked step survive the
- * move; a seat-level halt re-issues its step the way a retry does.
+ * Resolve the halt after preparing its chosen runner. A brief resumes its
+ * parked attempt, and a seat-level halt re-issues its step. A switch also
+ * records the change and publishes it to the transcript.
  */
 export function commitSeatSwitch(
   opts: ApplyRecoveryActionOptions,
   plan: SeatSwitchPlan,
-  choice: Readonly<{ auto: boolean; configRevision: string }>,
+  choice: Readonly<{ auto: boolean; configRevision: string }> | undefined,
 ): WorkflowState {
   const { issue, seat, candidate, from, switchedConfig } = plan;
-  const switchId = randomUUID();
-  const parsedCause = SeatAccountCauseSchema.safeParse(
-    issue.reason === 'runner-unauthenticated' ? 'auth' : recoveryFactString(issue.facts, 'cause'),
-  );
-  const switchCause = {
-    cause: issue.reason,
-    ...(parsedCause.success && { accountCause: parsedCause.data }),
-    headline: formatRecoveryHeadline(issue),
-  };
   const briefHalt = issue.taskId !== undefined;
   let state = markRecoveryApplying(opts, issue);
   state =
@@ -56,51 +45,62 @@ export function commitSeatSwitch(
           },
           { expectedRevision: state.stateRevision ?? 0 },
         );
-  state = transitionAndSave(
-    opts,
-    state,
-    {
-      type: 'RECORD_SEAT_SWITCH',
-      switchId,
-      seat,
-      ...resolveSeatChangeIdentities({
+  if (choice !== undefined) {
+    const switchId = randomUUID();
+    const parsedCause = SeatAccountCauseSchema.safeParse(
+      issue.reason === 'runner-unauthenticated' ? 'auth' : recoveryFactString(issue.facts, 'cause'),
+    );
+    const switchCause = {
+      cause: issue.reason,
+      ...(parsedCause.success && { accountCause: parsedCause.data }),
+      headline: formatRecoveryHeadline(issue),
+    };
+    state = transitionAndSave(
+      opts,
+      state,
+      {
+        type: 'RECORD_SEAT_SWITCH',
+        switchId,
+        seat,
+        ...resolveSeatChangeIdentities({
+          from,
+          to: candidate,
+          role: CREW_SEAT_ROLES[seat],
+          cache: opts.modelCache ?? NULL_CACHE,
+        }),
+        fromSeat: from,
+        toSeat: candidate,
+        ...switchCause,
+        auto: choice.auto,
+        configRevision: choice.configRevision,
+      },
+      { expectedRevision: state.stateRevision ?? 0 },
+    );
+    publishSeatSwitched(
+      { bus: opts.bus, phase: state.phase },
+      {
+        switchId,
+        seat,
         from,
         to: candidate,
-        role: CREW_SEAT_ROLES[seat],
-        cache: opts.modelCache ?? NULL_CACHE,
-      }),
-      fromSeat: from,
-      toSeat: candidate,
-      ...switchCause,
-      auto: choice.auto,
-      configRevision: choice.configRevision,
-    },
-    { expectedRevision: state.stateRevision ?? 0 },
-  );
-  publishSeatSwitched(
-    { bus: opts.bus, phase: state.phase },
-    {
-      switchId,
+        ...switchCause,
+        auto: choice.auto,
+        configRevision: choice.configRevision,
+      },
+    );
+    publishReviewSeatRenderNote({
+      bus: opts.bus,
       seat,
-      from,
-      to: candidate,
-      ...switchCause,
-      auto: choice.auto,
-      configRevision: choice.configRevision,
-    },
-  );
-  publishReviewSeatRenderNote({
-    bus: opts.bus,
-    seat,
-    state,
-    config: switchedConfig,
-    modelCache: opts.modelCache,
-  });
+      state,
+      config: switchedConfig,
+      modelCache: opts.modelCache,
+    });
+  }
   publishRecoveryResolved({
     bus: opts.bus,
     phase: state.phase,
     issue,
-    action: 'switch-seat',
+    action: opts.action,
     outcome: briefHalt ? 'retry-current-task' : 'continued',
     ...(issue.selectedImplementerProfile !== undefined && {
       implementerProfile: issue.selectedImplementerProfile,

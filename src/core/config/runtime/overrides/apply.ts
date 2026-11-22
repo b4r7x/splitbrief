@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { EFFORT_LEVELS, EffortLevelSchema } from '../../../schemas/enums.js';
 import { configError } from '../../errors.js';
 import type { Config } from '../../../schemas/config.js';
+import type { ActiveRunnerRole } from '../../../runners/seat-roles.js';
 import { readActiveRunner } from '../../accessors/active-runner.js';
 import {
   applyImplementerOverrides,
@@ -12,7 +13,7 @@ import {
   type AppliedOverrides,
   type IgnoredFlag,
 } from './runner.js';
-import type { CLIOverrides } from './schema.js';
+import type { CLIOverrides, RunnerOverrides } from './schema.js';
 
 function parseOverrideOrThrow<T>(
   schema: z.ZodType<T>,
@@ -27,21 +28,37 @@ function parseOverrideOrThrow<T>(
   return parsed.data;
 }
 
-export function applyCLIOverrides(config: Config, overrides: CLIOverrides): AppliedOverrides {
+function selectsRunner({ tool, model, command }: RunnerOverrides): boolean {
+  return tool !== undefined || model !== undefined || command !== undefined;
+}
+
+export function applyCLIOverrides(config: Config, overrides: CLIOverrides) {
   let next = config;
   const ignoredFlags: IgnoredFlag[] = [];
-  const take = (applied: AppliedOverrides) => {
+  const selectedRunners = new Set<ActiveRunnerRole>();
+  const take = (applied: AppliedOverrides, selection?: ActiveRunnerRole) => {
     ignoredFlags.push(...applied.ignoredFlags);
+    if (selection !== undefined && applied.config !== next) selectedRunners.add(selection);
     next = applied.config;
   };
   if (overrides.planner) {
-    take(applyRunnerOverrides('planner', overrides.planner, next));
+    take(
+      applyRunnerOverrides('planner', overrides.planner, next),
+      selectsRunner(overrides.planner) ? 'planner' : undefined,
+    );
   }
   if (overrides.implementer) {
-    take(applyImplementerOverrides(overrides.implementer, next));
+    take(
+      applyImplementerOverrides(overrides.implementer, next),
+      selectsRunner(overrides.implementer) ? 'implementer' : undefined,
+    );
   }
   if (overrides.reviewer) {
-    take(applyRunnerOverrides('reviewer', overrides.reviewer, next));
+    const inheritsSelection = next.reviewer === undefined && selectedRunners.has('planner');
+    take(
+      applyRunnerOverrides('reviewer', overrides.reviewer, next),
+      selectsRunner(overrides.reviewer) || inheritsSelection ? 'reviewer' : undefined,
+    );
   }
   if (overrides.plannerEffort !== undefined) {
     const input = { name: '--planner-effort', fix: REMOVE_FLAG_FIX };
@@ -51,7 +68,7 @@ export function applyCLIOverrides(config: Config, overrides: CLIOverrides): Appl
       input.name,
       EFFORT_LEVELS,
     );
-    take(applyPlannerEffort(next, effort, input));
+    take(applyPlannerEffort(next, effort, input), 'planner');
   }
   if (overrides.reviewerEffort !== undefined) {
     const input = { name: '--reviewer-effort', fix: REMOVE_FLAG_FIX };
@@ -61,17 +78,20 @@ export function applyCLIOverrides(config: Config, overrides: CLIOverrides): Appl
       input.name,
       EFFORT_LEVELS,
     );
-    take(applyReviewerEffort(next, effort, input));
+    take(applyReviewerEffort(next, effort, input), 'reviewer');
   }
   if (overrides.reviewerSpecEffort !== undefined) {
     const level = overrides.reviewerSpecEffort;
     const input = { name: `@${level} in --reviewer`, fix: `Remove @${level} from --reviewer.` };
     const effort = parseOverrideOrThrow(EffortLevelSchema, level, input.name, EFFORT_LEVELS);
-    take(applyReviewerEffort(next, effort, input));
+    take(applyReviewerEffort(next, effort, input), 'reviewer');
   }
   if (overrides.reviewerSpecVariant !== undefined) {
     const reviewer = readActiveRunner({ config: next, role: 'reviewer' });
     next = { ...next, reviewer: { ...reviewer, variant: overrides.reviewerSpecVariant } };
+    selectedRunners.add('reviewer');
   }
-  return { config: next, ignoredFlags };
+  if (next.reviewer === undefined && selectedRunners.has('planner'))
+    selectedRunners.add('reviewer');
+  return { config: next, ignoredFlags, selectedRunners };
 }

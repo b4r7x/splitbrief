@@ -1,3 +1,4 @@
+import type { CLIOverrides } from '../../core/config/runtime/overrides/schema.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
 import {
   applyOfferedSeatSwap,
@@ -18,6 +19,7 @@ export async function takeAutomaticSeatSwap(
   policy: SeatSwapChoice['policy'],
   signal: AbortSignal,
   prepare: typeof prepareExecution | undefined,
+  configOverrides: CLIOverrides | undefined,
 ): Promise<boolean> {
   const before = loadOwnedState(run.ref);
   const auto = before?.pendingRecovery?.switchSeat?.auto;
@@ -27,6 +29,7 @@ export async function takeAutomaticSeatSwap(
     ...run.ref,
     bus: recoveryBus(run),
     config: run.prepared.config,
+    configOverrides,
     prepared: run.prepared,
     savedState: before,
     signal,

@@ -29,6 +29,8 @@ import * as atomicWrite from '../../../../../lib/fs/atomic-write/write.js';
 import { SECURE_FILE_MODE } from '../../../../../lib/fs/secure.js';
 import { switchSeatAndPrepareResume } from './resume.js';
 import { seatRunnerValue } from './plan.js';
+import { resolveEffectiveConfig } from '../../../../../core/config/runtime/effective-config.js';
+import type { CLIOverrides } from '../../../../../core/config/runtime/overrides/schema.js';
 
 let dirs: string[] = [];
 
@@ -108,6 +110,277 @@ function profileTableConfig() {
 function prepareReturning(outcome: PreparationOutcome) {
   return vi.fn(async () => outcome) as unknown as typeof prepareExecution;
 }
+
+describe('continue reviewer flags', () => {
+  const halted = { tool: 'codex', model: 'gpt-5-codex' } as const;
+  const filePlanner = { tool: 'codex', model: 'gpt-5.1-codex' } as const;
+  const fallback = { tool: 'codex', model: 'gpt-6.1-sol' } as const;
+
+  async function resumeReview(configOverrides: CLIOverrides, inherited: boolean, comment = false) {
+    const config = makeConfig({
+      planner: { kind: 'cli', ...filePlanner, fallback },
+      ...(inherited ? {} : { reviewer: { kind: 'cli', ...halted, fallback } }),
+    });
+    const ref = setup('continue-review-flags', true, {
+      config,
+      switchSeat: {
+        seat: 'review',
+        seatIdentity: { kind: inherited ? 'review-from-plan' : 'review' },
+        from: halted,
+        candidates: [fallback],
+      },
+    });
+    const document = loadConfig(ref.projectDir);
+    const offer = ref.state.pendingRecovery?.switchSeat;
+    if (!document.revision || !offer) throw new Error('Missing fallback offer or revision');
+    offer.auto = {
+      candidate: fallback,
+      configRevision: document.revision.rawSha256,
+      ...(inherited && { recordedFrom: filePlanner }),
+    };
+    saveState(ref, ref.state);
+    if (comment) writeFileSync(configPath(ref.projectDir), `${document.rawYaml}\n# Same crew\n`);
+    const result = await switchSeatAndPrepareResume({
+      ...ref,
+      config: resolveEffectiveConfig({ base: config, overrides: configOverrides }).config,
+      configOverrides,
+      bus: makeBusRecorder().bus,
+      signal: new AbortController().signal,
+      policy: RESUME_POLICY,
+      prepare: async (input) => preparedFor(input.effectiveConfig),
+    });
+    if (result.kind !== 'switched') throw new Error(`Unexpected switch result: ${result.kind}`);
+    return {
+      prepared: result.config.reviewer,
+      planner: result.config.planner,
+      saved: loadConfig(ref.projectDir).config.reviewer,
+    };
+  }
+
+  it('review F1: retries the halted model when continue explicitly selects it', async () => {
+    const { prepared } = await resumeReview({ reviewer: { model: halted.model } }, false);
+    expect(prepared).toMatchObject(halted);
+  });
+
+  it('review F2: saves the reviewer that halted as the reverse fallback after a comment', async () => {
+    const { saved } = await resumeReview({}, true, true);
+    expect(saved).toMatchObject({ ...fallback, fallback: halted });
+    for (const [inherited, comment] of [
+      [true, false],
+      [false, false],
+      [false, true],
+    ] as const) {
+      const result = await resumeReview({}, inherited, comment);
+      expect(result.saved, `inherited=${inherited}, comment=${comment}`).toMatchObject({
+        ...fallback,
+        fallback: halted,
+      });
+    }
+  });
+
+  it('review F4: reviewer settings keep the model inherited from the continue planner flag', async () => {
+    const model = 'gpt-6.2-astra';
+    const { prepared } = await resumeReview(
+      { planner: { model }, reviewer: { args: ['--color=never'] } },
+      true,
+    );
+    expect(prepared).toMatchObject({ model, args: ['--color=never'] });
+    const inherited = await resumeReview({ planner: { model } }, true);
+    expect(inherited.prepared).toBeUndefined();
+    expect(inherited.planner).toMatchObject({ model });
+    const explicit = await resumeReview(
+      { planner: { model }, reviewer: { model: halted.model } },
+      true,
+    );
+    expect(explicit.prepared).toMatchObject(halted);
+  });
+
+  it('review F5: an ignored effort flag keeps the automatic reviewer fallback', async () => {
+    const config = makeConfig({
+      reviewer: { kind: 'shell', command: 'review', fallback },
+    });
+    const ref = setup('ignored-reviewer-effort', true, {
+      config,
+      switchSeat: {
+        seat: 'review',
+        seatIdentity: { kind: 'review' },
+        from: halted,
+        candidates: [fallback],
+      },
+    });
+    const revision = loadConfig(ref.projectDir).revision;
+    const offer = ref.state.pendingRecovery?.switchSeat;
+    if (!revision || !offer) throw new Error('Missing reviewer offer');
+    offer.auto = {
+      candidate: fallback,
+      configRevision: revision.rawSha256,
+      recordedFrom: { tool: 'shell' },
+    };
+    saveState(ref, ref.state);
+    const configOverrides = { reviewerEffort: 'high' };
+    const effective = resolveEffectiveConfig({ base: config, overrides: configOverrides });
+    expect(effective.warnings).toContainEqual(expect.objectContaining({ kind: 'ignored-flag' }));
+    const result = await switchSeatAndPrepareResume({
+      ...ref,
+      config: effective.config,
+      configOverrides,
+      bus: makeBusRecorder().bus,
+      signal: new AbortController().signal,
+      policy: RESUME_POLICY,
+      prepare: async (input) => preparedFor(input.effectiveConfig),
+    });
+    expect(result.state.seatSwitches?.[0]).toMatchObject({ toSeat: fallback, auto: true });
+    const omitted = await resumeReview({}, true);
+    expect(omitted.prepared).toMatchObject(fallback);
+    const applicable = await resumeReview({ reviewerEffort: 'high' }, false);
+    expect(applicable.prepared).toMatchObject({ ...halted, effort: 'high' });
+  });
+
+  it('review rr-h8m F1: a continue flag that repeats the halted runner records no seat switch', async () => {
+    const config = makeConfig({
+      planner: { kind: 'cli', ...filePlanner, fallback },
+      reviewer: { kind: 'cli', ...halted, fallback },
+    });
+    const ref = setup('repeat-halted-reviewer', true, {
+      config,
+      switchSeat: {
+        seat: 'review',
+        seatIdentity: { kind: 'review' },
+        from: halted,
+        candidates: [fallback],
+      },
+    });
+    const revision = loadConfig(ref.projectDir).revision;
+    const offer = ref.state.pendingRecovery?.switchSeat;
+    if (!revision || !offer) throw new Error('Missing fallback offer or revision');
+    offer.auto = { candidate: fallback, configRevision: revision.rawSha256 };
+    saveState(ref, ref.state);
+    const configOverrides = { reviewer: { model: halted.model } };
+    const recorder = makeBusRecorder();
+    const prepare = vi.fn(async (input: Parameters<typeof prepareExecution>[0]) =>
+      preparedFor(input.effectiveConfig),
+    );
+    const result = await switchSeatAndPrepareResume({
+      ...ref,
+      config: resolveEffectiveConfig({ base: config, overrides: configOverrides }).config,
+      configOverrides,
+      bus: recorder.bus,
+      signal: new AbortController().signal,
+      policy: RESUME_POLICY,
+      prepare,
+    });
+    expect(prepare.mock.calls[0]?.[0].effectiveConfig.reviewer).toMatchObject(halted);
+    expect(result.state.pendingRecovery).toBeUndefined();
+    expect({
+      seatSwitches: result.state.seatSwitches ?? [],
+      seatSwitched: recorder.events.filter((event) => event.type === 'seat_switched'),
+    }).toEqual({ seatSwitches: [], seatSwitched: [] });
+  });
+});
+
+describe('continue runner precedence', () => {
+  const halted = { tool: 'codex', model: 'gpt-5-codex' } as const;
+  const fallback = { tool: 'codex', model: 'gpt-6.1-sol' } as const;
+  const saved = { tool: 'codex', model: 'gpt-5.2-codex' } as const;
+  const otherModel = { tool: 'codex', model: 'gpt-6.2-astra' } as const;
+  const otherTool = { tool: 'claude-code' } as const;
+  const choices = [
+    { flag: 'none', override: undefined, unchanged: fallback, changed: saved },
+    { flag: 'same model', override: { model: halted.model }, unchanged: halted, changed: halted },
+    {
+      flag: 'other model',
+      override: { model: otherModel.model },
+      unchanged: otherModel,
+      changed: otherModel,
+    },
+    { flag: 'other tool', override: otherTool, unchanged: otherTool, changed: otherTool },
+  ];
+
+  it.each(
+    (['review', 'build'] as const).flatMap((seat) =>
+      (['unchanged', 'changed'] as const).flatMap((edit) =>
+        choices.map(({ flag, override, ...expected }) => ({
+          seat,
+          edit,
+          flag,
+          override,
+          expected: expected[edit],
+        })),
+      ),
+    ),
+  )(
+    '$seat with $edit config and $flag runs $expected',
+    async ({ seat, edit, override, expected }) => {
+      const profile = seat === 'build' ? 'primary' : undefined;
+      const configFor = (model: string) => {
+        const runner = { kind: 'cli', tool: halted.tool, model, fallback } as const;
+        return seat === 'review'
+          ? makeConfig({ reviewer: runner })
+          : makeConfig({
+              implementer: runner,
+              implementerProfiles: {
+                default: 'primary',
+                profiles: { primary: runner, other: { kind: 'cli', ...otherTool } },
+              },
+            });
+      };
+      const ref = setup('continue-runner-precedence', true, {
+        config: configFor(halted.model),
+        ...(profile !== undefined && { selectedImplementerProfile: profile }),
+        switchSeat: {
+          seat,
+          seatIdentity:
+            profile === undefined ? { kind: 'review' } : { kind: 'build-profile', profile },
+          from: halted,
+          candidates: [fallback],
+        },
+      });
+      const revision = loadConfig(ref.projectDir).revision;
+      const offer = ref.state.pendingRecovery?.switchSeat;
+      if (!revision || !offer) throw new Error('Missing fallback offer or revision');
+      offer.auto = {
+        candidate: fallback,
+        configRevision: revision.rawSha256,
+        recordedFrom: halted,
+      };
+      saveState(ref, ref.state);
+      if (edit === 'changed') writeConfig(ref.projectDir, configFor(saved.model));
+      const before = loadConfig(ref.projectDir);
+      const configOverrides =
+        seat === 'review' ? { reviewer: override } : { implementer: override };
+      const prepare = vi.fn(async (input: Parameters<typeof prepareExecution>[0]) =>
+        preparedFor(input.effectiveConfig),
+      );
+      const result = await switchSeatAndPrepareResume({
+        ...ref,
+        config: resolveEffectiveConfig({ base: before.config, overrides: configOverrides }).config,
+        configOverrides,
+        bus: makeBusRecorder().bus,
+        signal: new AbortController().signal,
+        policy: RESUME_POLICY,
+        prepare,
+      });
+      const prepared = prepare.mock.calls[0]?.[0].effectiveConfig;
+      if (!prepared) throw new Error('Missing runner preparation');
+      const runner = seatRunnerValue(prepared, seat, profile);
+      expect({
+        tool: runner.kind === 'cli' ? runner.tool : runner.kind,
+        model: runner.model,
+      }).toEqual({
+        model: undefined,
+        ...expected,
+      });
+      expect(result).toMatchObject({ kind: 'switched', candidate: expected });
+      if (expected === halted) {
+        expect(result.state.seatSwitches ?? []).toEqual([]);
+      } else {
+        expect(result.state.seatSwitches?.[0]?.auto).toBe(expected === fallback);
+      }
+      if (expected !== fallback)
+        expect(loadConfig(ref.projectDir).rawBytes).toEqual(before.rawBytes);
+    },
+  );
+});
 
 describe('switchSeatAndPrepareResume', () => {
   it('names the seat the halted call ran on, not the seat the config holds now', async () => {

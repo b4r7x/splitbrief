@@ -152,14 +152,19 @@ export function automaticSeatSwitch(
   seatSwitches: readonly SeatSwitchRecord[] | undefined,
 ): NonNullable<SwitchSeatOffer['auto']> | undefined {
   if (seatSwap === undefined) return undefined;
-  const { fallback, configRevision } = seatSwap;
+  const { fallback, configRevision, recordedFrom } = seatSwap;
   if (fallback === undefined || configRevision === undefined) return undefined;
   if (automaticSwitchUsed(seatSwitches, seatSwap.seat)) return undefined;
   if (seatSwap.fallbackBlockedReason !== undefined) return undefined;
   const first = switchSeatOffer(seatSwap)?.candidates[0];
   if (first === undefined || first.readiness === 'unchecked' || !sameSeatCandidate(first, fallback))
     return undefined;
-  return { candidate: fallback, configRevision };
+  return {
+    candidate: fallback,
+    configRevision,
+    ...(recordedFrom !== undefined && { recordedFrom }),
+    ...(seatSwap.from !== undefined && seatSwap.currentTool === '' && { fromNonCli: true }),
+  };
 }
 
 /**

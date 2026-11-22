@@ -946,6 +946,96 @@ describe('continueCommand', () => {
     }
   });
 
+  it('review F3: an explicit reviewer switch keeps the continue effort flag', async () => {
+    const projectDir = makeTmpProject();
+    const ref = { projectDir, sessionId: 'continue-effort' };
+    makeSessionDir(projectDir, ref.sessionId);
+    writeConfig(projectDir, makeConfig({ reviewer: { kind: 'cli', tool: 'codex' } }));
+    const candidate = { tool: 'codex', model: 'gpt-6.1-sol' };
+    saveState(
+      ref,
+      makeWorkflowState({
+        ...RUN_CREW,
+        phase: 'final-review',
+        tasks: [makeTask()],
+        pendingRecovery: makeRecoveryIssue({
+          reason: 'runner-usage-limit',
+          availableActions: ['switch-seat'],
+          recommendedAction: 'switch-seat',
+          switchSeat: { seat: 'review', candidates: [candidate] },
+        }),
+      }),
+    );
+    const preparations: PrepareExecutionInput[] = [];
+    await continueCommand(
+      ref.sessionId,
+      {
+        projectDir,
+        json: true,
+        action: parseContinueActionOption(`switch-seat:codex:${candidate.model}`),
+        reviewerEffort: 'high',
+      },
+      createDeps({
+        prepareExecution: async (input) => {
+          preparations.push(input);
+          return prepareResume(input);
+        },
+      }),
+    );
+    expect(preparations[0]?.effectiveConfig.reviewer).toMatchObject({
+      ...candidate,
+      effort: 'high',
+    });
+
+    for (const seat of ['review', 'plan', 'build'] as const) {
+      for (const model of [undefined, candidate.model]) {
+        const ref = { projectDir: makeTmpProject(), sessionId: `continue-${seat}-settings` };
+        makeSessionDir(ref.projectDir, ref.sessionId);
+        writeConfig(ref.projectDir, makeConfig());
+        saveState(
+          ref,
+          makeWorkflowState({
+            ...RUN_CREW,
+            phase: seat === 'review' ? 'final-review' : 'implementing',
+            tasks: [makeTask()],
+            pendingRecovery: makeRecoveryIssue({
+              reason: 'runner-usage-limit',
+              availableActions: ['switch-seat'],
+              recommendedAction: 'switch-seat',
+              switchSeat: { seat, candidates: [{ tool: candidate.tool }] },
+            }),
+          }),
+        );
+        const prepare = vi.fn(prepareResume);
+        const flags = {
+          review: { reviewerEffort: 'high' },
+          plan: { plannerEffort: 'high' },
+          build: { implementerContextLength: 100_000 },
+        } as const;
+        await continueCommand(
+          ref.sessionId,
+          {
+            projectDir: ref.projectDir,
+            json: true,
+            action: parseContinueActionOption(
+              `switch-seat:${candidate.tool}${model ? `:${model}` : ''}`,
+            ),
+            ...flags[seat],
+          },
+          createDeps({ prepareExecution: prepare }),
+        );
+        const role = { review: 'reviewer', plan: 'planner', build: 'implementer' } as const;
+        const runner = prepare.mock.calls[0]?.[0].effectiveConfig[role[seat]];
+        expect(runner, `${seat} ${model ?? 'default model'}`).toMatchObject({
+          tool: candidate.tool,
+          ...(model !== undefined && { model }),
+          ...(seat === 'build' ? { contextLength: 100_000 } : { effort: 'high' }),
+        });
+        if (model === undefined) expect(runner).not.toHaveProperty('model');
+      }
+    }
+  });
+
   it('records the remembered catalog name when continuing on a fallback', async () => {
     const projectDir = makeTmpProject();
     const sessionId = 'catalog-fallback-continue';

@@ -6,6 +6,7 @@ import { configError } from '../errors.js';
 import { applyCLIOverrides } from './overrides/apply.js';
 import type { IgnoredFlag } from './overrides/runner.js';
 import type { CLIOverrides } from './overrides/schema.js';
+import type { ActiveRunnerRole } from '../../runners/seat-roles.js';
 
 export type EffectiveConfigWarning =
   | ConfigLoaderDiagnostic
@@ -24,8 +25,11 @@ export function resolveEffectiveConfig(opts: {
   base: Config;
   overrides?: CLIOverrides | undefined;
   loaderDiagnostics?: ConfigLoaderDiagnostic[] | undefined;
-}): EffectiveConfigResult {
-  const { config, ignoredFlags } = applyCLIOverrides(opts.base, opts.overrides ?? {});
+}): EffectiveConfigResult & { selectedRunners: ReadonlySet<ActiveRunnerRole> } {
+  const { config, ignoredFlags, selectedRunners } = applyCLIOverrides(
+    opts.base,
+    opts.overrides ?? {},
+  );
   const { errors, data } = validateConfig(config);
 
   if (errors.length > 0) {
@@ -39,6 +43,7 @@ export function resolveEffectiveConfig(opts: {
 
   return {
     config: data,
+    selectedRunners,
     warnings: [
       ...ignoredFlags.map((flag) => ({ kind: 'ignored-flag' as const, ...flag })),
       ...(opts.loaderDiagnostics ?? []),

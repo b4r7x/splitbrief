@@ -48,6 +48,8 @@ export const SeatSwapAutoSchema = z
   .object({
     candidate: SeatSwapCandidateSchema,
     configRevision: z.string(),
+    recordedFrom: SeatSwapCandidateSchema.optional(),
+    fromNonCli: z.literal(true).optional(),
   })
   .strict();
 
