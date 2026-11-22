@@ -27,8 +27,8 @@ type RunCheckpointContext = RunSnapshotContext &
 export async function ensureRunBaselineSnapshot(
   ctx: RunSnapshotContext,
   source?: Pick<
-    Parameters<typeof createSnapshot>[0],
-    'sourceDir' | 'ignoreProjectDir' | 'gitignore'
+    CreateSnapshotOptions,
+    'sourceDir' | 'ignoreProjectDir' | 'trackedHead' | 'gitignore'
   >,
 ): Promise<void> {
   try {

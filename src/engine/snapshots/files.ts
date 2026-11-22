@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { checkIgnoredPaths } from '../../lib/git/files.js';
+import { dirname, join, resolve } from 'node:path';
+import { checkIgnoredPaths, listTrackedPathsAtRef } from '../../lib/git/files.js';
 import { INTERNAL_SKIP_DIRS } from '../../core/paths.js';
 
 export type CollectTrackedFilesOptions = {
   ignoreProjectDir?: string | null | undefined;
+  trackedHead?: string | undefined;
   onExcluded?: (path: string, reason: 'ignored' | 'unsupported') => void;
 };
 
@@ -32,6 +33,17 @@ export async function* walkProjectEntries(
   const sourceGitDir =
     ignoreDir === null || ignoreDir === projectDir ? undefined : resolve(ignoreDir, '.git');
   const gitDir = sourceGitDir !== undefined && existsSync(sourceGitDir) ? sourceGitDir : undefined;
+  const tracked =
+    opts.trackedHead === undefined || ignoreDir === null
+      ? undefined
+      : new Set(await listTrackedPathsAtRef(ignoreDir, opts.trackedHead));
+  const trackedDirectories = new Set<string>();
+  for (const path of tracked ?? []) {
+    for (let parent = dirname(path); parent !== '.'; parent = dirname(parent)) {
+      if (trackedDirectories.has(parent)) break;
+      trackedDirectories.add(parent);
+    }
+  }
   const ignorePath = ({ kind, path }: ProjectEntry) =>
     kind === 'directory' && gitDir === undefined && ignoreDir !== projectDir ? `${path}/` : path;
   let level = [''];
@@ -63,8 +75,12 @@ export async function* walkProjectEntries(
         ? []
         : await checkIgnoredPaths(
             gitDir === undefined ? ignoreDir : projectDir,
-            candidates.map(ignorePath),
-            gitDir,
+            candidates
+              .filter(({ kind, path }) =>
+                kind === 'directory' ? !trackedDirectories.has(path) : !tracked?.has(path),
+              )
+              .map(ignorePath),
+            { gitDir, noIndex: tracked !== undefined },
           ),
     );
     level = [];

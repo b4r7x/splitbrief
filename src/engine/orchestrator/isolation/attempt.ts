@@ -103,8 +103,7 @@ async function acquireWorkspace(
       ).targetBaseline;
   const snapshot = resumed
     ? retained.snapshot
-    : (pendingApproval ??
-      (await captureWorkspaceSnapshot(dir, ref, undefined, state.pinned ? null : projectDir)));
+    : (pendingApproval ?? (await captureWorkspaceSnapshot(dir, ref)));
   const sandboxEnv = resumed
     ? await state.sandboxEnvs.resumedEnv(dir, input.role, input.config)
     : await state.sandboxEnvs.workspaceEnv(

@@ -71,18 +71,25 @@ export async function listGitlinkPaths(dir: string): Promise<string[]> {
   }
 }
 
+export async function listTrackedPathsAtRef(dir: string, ref: string): Promise<string[]> {
+  return runGit('ls-tree', async () =>
+    parseNulSeparated(await getGitForDir(dir).raw(['ls-tree', '-r', '--name-only', '-z', ref])),
+  );
+}
+
 export async function checkIgnoredPaths(
   dir: string,
   paths: string[],
-  gitDir?: string,
+  opts: { gitDir?: string | undefined; noIndex?: boolean } = {},
 ): Promise<string[]> {
   if (paths.length === 0) return [];
+  const { gitDir, noIndex } = opts;
   const repoArgs = gitDir === undefined ? [] : ['--git-dir', gitDir, '--work-tree', resolve(dir)];
   const chunks: string[] = [];
   try {
     return await spawnPipe({
       command: gitBinary(),
-      args: [...repoArgs, 'check-ignore', '--stdin', '-z'],
+      args: [...repoArgs, 'check-ignore', ...(noIndex ? ['--no-index'] : []), '--stdin', '-z'],
       cwd: dir,
       detached: true,
       stdin: paths.join('\0'),

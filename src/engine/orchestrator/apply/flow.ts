@@ -218,7 +218,11 @@ export async function recheckChangedMerge(
   shared: ApplyState,
 ): Promise<ApplyResult | undefined> {
   const { wctx, workspace, states, reviewNone } = run;
-  const ours = await captureWorkspaceState(workspace.path, states.workspaceIgnoreDir, states.base);
+  const ours = await captureWorkspaceState(
+    workspace.path,
+    states.workspaceEntryOptions,
+    states.base,
+  );
   const reviewed = shared.state.reviewedCandidate ?? candidateOf(states);
   const now = candidateOf({ base: states.base, ours });
   const changed = [...new Set([...Object.keys(reviewed), ...Object.keys(now)])]

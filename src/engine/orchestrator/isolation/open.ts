@@ -274,12 +274,7 @@ async function openWorkspace(
     initialTargetBaseline,
     pinned: state.pinned,
   });
-  const snapshot = await captureWorkspaceSnapshot(
-    dir,
-    ref,
-    undefined,
-    state.pinned ? null : projectDir,
-  );
+  const snapshot = await captureWorkspaceSnapshot(dir, ref);
   const keptFiles =
     state.retainedAttempt === null
       ? []

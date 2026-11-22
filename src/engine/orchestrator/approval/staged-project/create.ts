@@ -171,7 +171,7 @@ export async function createStagedProject(input: {
         ? await copyProjectFiles(projectDir, stagedProjectDir, gitRoot)
         : await copyPinnedTree(projectDir, stagedProjectDir, pinnedHead);
     const baselineFileHashes = await captureProjectFileHashes(stagedProjectDir, {
-      ignoreProjectDir: pinnedHead === undefined ? projectDir : null,
+      ignoreProjectDir: projectDir,
     });
     const sandboxEnv = config
       ? await createRunnerSandboxEnv(stagedProjectDir, config[role], role)
@@ -182,7 +182,7 @@ export async function createStagedProject(input: {
       snapshot: {
         ...snapshot,
         baselineFileHashes,
-        ignoreProjectDir: pinnedHead === undefined ? projectDir : null,
+        ignoreProjectDir: projectDir,
         symlinks,
       },
       targetBaseline:

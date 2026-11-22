@@ -18,7 +18,10 @@ import { createTestGitRepo } from '#testing/helpers/git.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { createRunIsolation } from './create.js';
 import { readWorkspaceRecord } from './retention.js';
+import { reserveWorkspaceSeed } from './seed.js';
 import { isolationWorktreeRoot, sessionDir } from '../../../core/paths.js';
+import { readHeadSha } from '../../../lib/git/repository.js';
+import { beginCheckoutWriter } from '../../checkout-writers.js';
 import { createSnapshot } from '../../snapshots/create.js';
 import { reconcileWorkspaceToBase } from './run-base/reader.js';
 import { hashFile } from '../../snapshots/files.js';
@@ -66,6 +69,35 @@ describe('staged attempt conformance', () => {
     expect(lstatSync(join(next.projectDir, 'mode.bin')).mode & 0o777).toBe(0o644);
     expect(readFileSync(join(next.projectDir, 'mode.bin'))).toEqual(original);
     await continued.dispose();
+  });
+
+  it('leaves ignored files out of an attempt in a staged copy pinned by another live run', async () => {
+    const projectDir = createTempDir('staged-pinned-ignore');
+    dirs.push(projectDir);
+    createTestGitRepo(projectDir, { '.gitignore': '*.log\n', 'source.txt': 'checkout\n' });
+    const ref = { projectDir, sessionId: 'pinned-ignore' };
+    const otherRun = beginCheckoutWriter({ projectDir, sessionId: 'other-run' });
+    try {
+      await reserveWorkspaceSeed(ref, 'staged-copy');
+      const isolation = createRunIsolation({
+        ...ref,
+        strategy: 'staged-copy',
+        onFallback: vi.fn(),
+      });
+      const config = makeConfig();
+      const attempt = await isolation.acquire({
+        role: 'implementer',
+        config,
+        brief: makeAttemptBrief(),
+      });
+      expect((await isolation.open({ config })).head).toBe(await readHeadSha(projectDir));
+      writeFileSync(join(attempt.projectDir, 'source.txt'), 'attempt\n');
+      writeFileSync(join(attempt.projectDir, 'debug.log'), 'generated\n');
+      expect(await attempt.changedFiles()).toEqual(['source.txt']);
+      await isolation.dispose();
+    } finally {
+      otherRun.finish();
+    }
   });
 
   it.each(['dependency-link', 'creation-failure'])(

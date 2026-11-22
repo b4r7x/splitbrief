@@ -26,7 +26,7 @@ import { workspaceSnapshotIgnoreDir } from '../run/workspace.js';
 export async function currentCandidateId(
   workspaceDir: string,
   baseline: ChangedFilesBaseline,
-  ignoreProjectDir?: string | null,
+  ignoreProjectDir?: string,
 ): Promise<string> {
   const changed = await changedFilesSinceBaseline(workspaceDir, baseline, ignoreProjectDir);
   const files = [...new Set([...baseline.fingerprints.keys(), ...changed])];

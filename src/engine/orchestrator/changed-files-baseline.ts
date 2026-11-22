@@ -85,7 +85,7 @@ async function captureHead(projectDir: string): Promise<string | null> {
 async function candidateChangedFiles(
   projectDir: string,
   head: string | null,
-  ignoreProjectDir?: string | null,
+  ignoreProjectDir?: string,
 ): Promise<string[]> {
   if (!existsSync(join(projectDir, '.git'))) {
     return listWorkspaceEntries(projectDir, { ignoreProjectDir });
@@ -131,7 +131,7 @@ export async function fingerprintFiles(
 export async function captureChangedFilesBaseline(
   projectDir: string,
   files?: string[],
-  ignoreProjectDir?: string | null,
+  ignoreProjectDir?: string,
 ): Promise<ChangedFilesBaseline> {
   const head = await captureHead(projectDir);
   const changedFiles =
@@ -157,7 +157,7 @@ export async function captureChangedFilesBaseline(
 export async function changedFilesSinceBaseline(
   projectDir: string,
   baseline: ChangedFilesBaseline,
-  ignoreProjectDir?: string | null,
+  ignoreProjectDir?: string,
 ): Promise<string[]> {
   const candidates = await candidateChangedFiles(projectDir, baseline.head, ignoreProjectDir);
   const files = [...new Set([...candidates, ...baseline.fingerprints.keys()])].sort();
@@ -173,7 +173,7 @@ export async function refreshChangedFilesBaseline(opts: {
   projectDir: string;
   baseline: ChangedFilesBaseline;
   absorbedFiles: Set<string>;
-  ignoreProjectDir?: string | null | undefined;
+  ignoreProjectDir?: string | undefined;
 }): Promise<ChangedFilesBaseline> {
   const candidates = await candidateChangedFiles(
     opts.projectDir,

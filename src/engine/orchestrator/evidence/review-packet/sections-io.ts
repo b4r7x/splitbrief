@@ -124,8 +124,10 @@ async function compareWorkspace(workspaceDir: string, runBase: RunBase | undefin
   const entries = await captureWorkspaceComparison({
     ...runBase,
     workspaceDir,
-    // A pinned copy contains the commit's entries even when the checkout changed its ignore list.
-    workspaceIgnoreDir: runBase.head === null ? runBase.projectDir : null,
+    workspaceEntryOptions: {
+      ignoreProjectDir: runBase.projectDir,
+      trackedHead: runBase.head ?? undefined,
+    },
   });
   return { ...entries, changedFiles: Object.keys(candidateOf(entries)).sort() };
 }

@@ -19,7 +19,7 @@ import {
 import type { EventBus } from '../events/types.js';
 import type { Phase } from '../../core/schemas/enums.js';
 import { acquireSnapshotLock } from './lock.js';
-import { hashFile, walkProjectEntries } from './files.js';
+import { type CollectTrackedFilesOptions, hashFile, walkProjectEntries } from './files.js';
 import { encodeSnapshotPath, generateSnapshotId } from './path-codec.js';
 import { hasBaseline, readManifest, writeManifest } from './manifest.js';
 import { sha256Hex } from '../../utils/sha256.js';
@@ -29,11 +29,13 @@ const GITIGNORE_PATH = '.gitignore';
 
 type SourceFile = { bytes: Buffer; mode: number };
 
-export type CreateSnapshotOptions = {
+export type CreateSnapshotOptions = Pick<
+  CollectTrackedFilesOptions,
+  'ignoreProjectDir' | 'trackedHead'
+> & {
   projectDir: string;
   sessionId: string;
   sourceDir?: string | undefined;
-  ignoreProjectDir?: string | null | undefined;
   gitignore?: SourceFile | null | undefined;
   phase: SnapshotPhase;
   name?: string;
@@ -137,6 +139,7 @@ export async function createSnapshot(opts: CreateSnapshotOptions): Promise<Creat
     const symlinks: NonNullable<SnapshotManifest['symlinks']> = [];
     for await (const entry of walkProjectEntries(sourceDir, {
       ignoreProjectDir: opts.ignoreProjectDir,
+      trackedHead: opts.trackedHead,
     })) {
       if (gitignore === null && entry.path === GITIGNORE_PATH) continue;
       if (entry.kind === 'file') trackedPaths.push(entry.path);

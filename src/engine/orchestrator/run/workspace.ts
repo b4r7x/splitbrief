@@ -13,20 +13,11 @@ import type { RunIsolation } from '../isolation/types.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import { ensureRunBaselineSnapshot } from './snapshots.js';
 
-export function stagedCopySnapshotIgnoreDir(
-  projectDir: string,
-  head: string | null,
-): string | null {
-  return head === null ? projectDir : null;
-}
-
 export function workspaceSnapshotIgnoreDir(
   projectDir: string,
   workspace: WorkflowState['workspace'],
-): string | null | undefined {
-  return workspace?.kind === 'staged-copy'
-    ? stagedCopySnapshotIgnoreDir(projectDir, workspace.base.head)
-    : undefined;
+): string | undefined {
+  return workspace?.kind === 'staged-copy' ? projectDir : undefined;
 }
 
 export async function ensureRunWorkspace(
@@ -61,7 +52,8 @@ export async function ensureRunWorkspace(
           sourceDir: prepared.projectDir,
           ...(prepared.kind === 'worktree' && { gitignore: await readSeedGitignore(ref) }),
           ...(prepared.kind === 'staged-copy' && {
-            ignoreProjectDir: stagedCopySnapshotIgnoreDir(ref.projectDir, prepared.head),
+            ignoreProjectDir: ref.projectDir,
+            trackedHead: prepared.head ?? undefined,
           }),
         }
       : undefined;

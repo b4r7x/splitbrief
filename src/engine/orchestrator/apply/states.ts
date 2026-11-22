@@ -5,7 +5,7 @@ import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { error } from '../../../utils/error.js';
 import { sha256Hex } from '../../../utils/sha256.js';
 import { resolveValidatedBlobPath } from '../../snapshots/blob-resolver.js';
-import { walkProjectEntries } from '../../snapshots/files.js';
+import { type CollectTrackedFilesOptions, walkProjectEntries } from '../../snapshots/files.js';
 import { readManifest } from '../../snapshots/manifest.js';
 import {
   type AcquisitionBaseline,
@@ -31,10 +31,12 @@ export type BaseEntry =
   | { kind: 'file'; sha256: string; blob: string | null; mode: number | undefined }
   | { kind: 'symlink'; target: string };
 
+type WorkspaceEntryOptions = Pick<CollectTrackedFilesOptions, 'ignoreProjectDir' | 'trackedHead'>;
+
 export type ApplyStates = {
   projectDir: string;
   workspaceDir: string;
-  workspaceIgnoreDir: string | null | undefined;
+  workspaceEntryOptions: WorkspaceEntryOptions;
   base: ReadonlyMap<string, BaseEntry>;
   ours: ReadonlyMap<string, SideEntry>;
   theirs: ReadonlyMap<string, SideEntry>;
@@ -87,11 +89,11 @@ async function captureCheckoutState(projectDir: string): Promise<{
 
 export async function captureWorkspaceState(
   workspaceDir: string,
-  ignoreProjectDir: string | null | undefined,
+  workspaceEntryOptions: WorkspaceEntryOptions,
   base: ReadonlyMap<string, BaseEntry>,
 ): Promise<ReadonlyMap<string, SideEntry>> {
   const entries = new Map<string, SideEntry>();
-  for await (const entry of walkProjectEntries(workspaceDir, { ignoreProjectDir })) {
+  for await (const entry of walkProjectEntries(workspaceDir, workspaceEntryOptions)) {
     if (isInternalGitStatusPath(entry.path) || entry.kind === 'directory') continue;
     if (entry.kind === 'symlink') {
       entries.set(entry.path, {
@@ -117,9 +119,9 @@ export async function captureWorkspaceComparison(input: {
   sessionId: string;
   snapshotId: string;
   workspaceDir: string;
-  workspaceIgnoreDir: string | null | undefined;
+  workspaceEntryOptions: WorkspaceEntryOptions;
 }): Promise<Pick<ApplyStates, 'base' | 'ours'>> {
-  const { projectDir, sessionId, snapshotId, workspaceDir, workspaceIgnoreDir } = input;
+  const { projectDir, sessionId, snapshotId, workspaceDir, workspaceEntryOptions } = input;
   const manifest = await readManifest(projectDir, sessionId, snapshotId);
   const baseline =
     snapshotId === SNAPSHOT_BASELINE_ID
@@ -151,7 +153,7 @@ export async function captureWorkspaceComparison(input: {
     if (!isInternalGitStatusPath(path)) base.set(path, { kind: 'symlink', target });
   }
 
-  const ours = await captureWorkspaceState(workspaceDir, workspaceIgnoreDir, base);
+  const ours = await captureWorkspaceState(workspaceDir, workspaceEntryOptions, base);
   return { base, ours };
 }
 
@@ -162,7 +164,10 @@ async function captureApplyComparison(input: {
 }): Promise<Omit<ApplyStates, 'checkoutBlockers'>> {
   const { projectDir, sessionId, workspace } = input;
   const workspaceDir = workspace.path;
-  const workspaceIgnoreDir = workspaceSnapshotIgnoreDir(projectDir, workspace);
+  const workspaceEntryOptions = {
+    ignoreProjectDir: workspaceSnapshotIgnoreDir(projectDir, workspace),
+    trackedHead: workspace.kind === 'staged-copy' ? (workspace.base.head ?? undefined) : undefined,
+  };
   const [checkout, workspaceComparison] = await Promise.all([
     captureCheckoutState(projectDir),
     captureWorkspaceComparison({
@@ -170,13 +175,13 @@ async function captureApplyComparison(input: {
       sessionId,
       snapshotId: workspace.base.snapshotId,
       workspaceDir,
-      workspaceIgnoreDir,
+      workspaceEntryOptions,
     }),
   ]);
   return {
     projectDir,
     workspaceDir,
-    workspaceIgnoreDir,
+    workspaceEntryOptions,
     ...workspaceComparison,
     theirs: checkout.entries,
     theirsBaseline: checkout.baseline,
@@ -291,7 +296,7 @@ function verifySideEntries(
 export async function verifyApplyStates(states: ApplyStates): Promise<void> {
   const [checkout, ours] = await Promise.all([
     captureCheckoutState(states.projectDir),
-    captureWorkspaceState(states.workspaceDir, states.workspaceIgnoreDir, states.base),
+    captureWorkspaceState(states.workspaceDir, states.workspaceEntryOptions, states.base),
   ]);
   verifySideEntries('theirs', states.theirs, checkout.entries);
   verifySideEntries('ours', states.ours, ours);

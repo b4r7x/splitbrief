@@ -17,7 +17,7 @@ import { runBriefs, runFixTasks } from './fix-tasks.js';
 import { recheckMergedCandidate, buildIntegrationSection } from './integration-recheck.js';
 import { recordRunSnapshotForRun } from './snapshots.js';
 import type { BuildReviewRun, BuildReviewState } from './types.js';
-import { stagedCopySnapshotIgnoreDir } from './workspace.js';
+import { workspaceSnapshotIgnoreDir } from './workspace.js';
 
 type BuildReviewResult = { summary: Summary; completed: boolean; state: WorkflowState };
 
@@ -63,9 +63,7 @@ export async function buildAndReview(
     projectDir: wctx.projectDir,
     sessionId: wctx.sessionId,
     sourceDir: wctx.workspaceDir,
-    ...(workspace?.kind === 'staged-copy' && {
-      ignoreProjectDir: stagedCopySnapshotIgnoreDir(wctx.projectDir, workspace.base.head),
-    }),
+    ignoreProjectDir: workspaceSnapshotIgnoreDir(wctx.projectDir, workspace),
     bus: wctx.bus,
     phase: shared.state.phase,
   });

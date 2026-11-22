@@ -51,7 +51,7 @@ export function entryStoreDir(ref: SessionRef): string {
 
 export async function captureEntrySnapshot(
   dir: string,
-  opts: { ignoreProjectDir: string | null; store: string },
+  opts: { ignoreProjectDir: string; store: string },
 ): Promise<ChangedFilesSnapshot> {
   const entries = await listWorkspaceEntries(dir, { ignoreProjectDir: opts.ignoreProjectDir });
   await mkdir(opts.store, { recursive: true, mode: 0o700 });
@@ -130,7 +130,6 @@ export async function captureWorkspaceSnapshot(
   dir: string,
   ref: SessionRef,
   onEmbeddedRepo?: (dir: string) => void,
-  ignoreProjectDir: string | null = ref.projectDir,
 ): Promise<ChangedFilesSnapshot> {
   const store = entryStoreDir(ref);
   const checkoutRevision =
@@ -139,7 +138,7 @@ export async function captureWorkspaceSnapshot(
       : undefined;
   const snapshot = (await gitDescribes(dir))
     ? await getChangedFilesSnapshot(dir, onEmbeddedRepo, { store })
-    : await captureEntrySnapshot(dir, { ignoreProjectDir, store });
+    : await captureEntrySnapshot(dir, { ignoreProjectDir: ref.projectDir, store });
   return checkoutRevision === undefined ? snapshot : { ...snapshot, checkoutRevision };
 }
 
