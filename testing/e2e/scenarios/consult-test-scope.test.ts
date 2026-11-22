@@ -332,8 +332,12 @@ Date.now = () => now() + (existsSync(path) ? Number(readFileSync(path, 'utf8')) 
           child.write('\r');
         }
         if (answer === 'follow-up choice' || answer === 'follow-up composer') {
-          await expect.poll(screen, STEERING_WAIT).toContain(FOLLOW_UP);
-          const pending = screen();
+          const pending = await vi.waitFor(() => {
+            const panel = screen().match(/Question 1 of 1[\s\S]*?⏎ send answers/u)?.[0] ?? '';
+            expect(panel).toContain(FOLLOW_UP);
+            expect(panel).toContain(`▌ ${PERMISSION}`);
+            return panel;
+          }, STEERING_WAIT);
           writeFileSync(advanceClock, '2');
           if (answer === 'follow-up composer') {
             child.write('\x1b');
