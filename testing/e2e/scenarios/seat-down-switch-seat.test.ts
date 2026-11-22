@@ -24,6 +24,7 @@ import {
 } from '../../../src/core/paths.js';
 import { ReviewPacketSchema } from '../../../src/core/schemas/review/packet.js';
 import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { readSeatIdentities } from '../../../src/core/state/seats/record.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
@@ -994,7 +995,7 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
 });
 
 describe('e2e: a setting saved while the brief runs', { timeout: 150_000 }, () => {
-  it('announces no pause when the save changes no seat of a seat left to its tool', async () => {
+  it('keeps an automatic BUILD seat running when an unrelated setting is saved', async () => {
     const { target, halted } = await codexHaltFixture(false, 'auto');
     expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
     vi.stubGlobal('fetch', async () => {
@@ -1005,7 +1006,11 @@ describe('e2e: a setting saved while the brief runs', { timeout: 150_000 }, () =
       config: loadConfig(target.projectDir).config,
       pathEnv: process.env.PATH ?? '',
     });
-    const { screen, runWorkflow: engine } = await openHaltedRun(target, {
+    const {
+      screen,
+      ref,
+      runWorkflow: engine,
+    } = await openHaltedRun(target, {
       heading: 'Seat down',
       prepare: ({ ref, state }) => preparedResume(ref, state),
       // The retried brief starts its implementer call and keeps it open for the test to read.
@@ -1015,42 +1020,39 @@ describe('e2e: a setting saved while the brief runs', { timeout: 150_000 }, () =
       },
     });
     const frame = () => stripAnsiStyles(screen.lastFrame());
-    const press = async (key: string) => {
-      screen.stdin.write(key);
-      await flushEffects();
-      await tick(100);
-    };
     try {
-      await press('\u001B[A');
-      await press('\r');
-      await vi.waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
+      expect(readSeatIdentities(ref)?.ids?.build).toMatchObject({ tool: 'codex', model: 'auto' });
+      await vi.waitFor(() => expect(frame()).toContain('Try again'));
+      screen.stdin.write('r');
       await vi.waitFor(() => expect(frame()).toContain('Implementing…'));
       expect(lifecycleStore.get().status).toBe('running');
-      // Preparation names the model codex keeps in its own config; the saved seat stays on auto.
       expect(engine.mock.calls[0]?.[0].prepared.config.implementer).toMatchObject({
         tool: 'codex',
-        model: PRIMARY_MODEL,
+        model: 'auto',
       });
       const current = configStore.get().config;
       if (current === null) throw new Error('the screen loaded no config');
-      expect(current.implementer).toMatchObject({ tool: 'codex', model: 'auto' });
+      expect(current.workflow.approve).toBe('none');
 
       const intents: string[] = [];
       const offStop = stopStore.subscribe(() => intents.push(stopStore.get().intent));
       const firstFrame = screen.frames.length;
-      const saved = await configStore.save({
-        ...current,
-        workflow: { ...current.workflow, approve: 'none' },
-      });
-      await flushEffects();
-      await tick(200);
-      offStop();
+      const saved = await configStore
+        .save({ ...current, workflow: { ...current.workflow, approve: 'plan' } })
+        .finally(offStop);
 
       expect(saved.kind).toBe('saved');
+      const persisted = loadConfig(target.projectDir).config;
+      expect(persisted.workflow.approve).toBe('plan');
+      expect(persisted.implementer).toMatchObject({ tool: 'codex', model: 'auto' });
+      await flushEffects();
+      expect(lifecycleStore.get().status).toBe('running');
+      expect(frame()).toContain('Implementing…');
       const shown = screen.frames.slice(firstFrame).map(stripAnsiStyles).join('\n');
       expect(shown).not.toContain('Pause requested');
       expect(shown).not.toContain('Finishing T001');
       expect(intents).not.toContain('pause-after-brief');
+      expect(stopStore.get().seatChange).toBe(false);
     } finally {
       screen.unmount();
     }
