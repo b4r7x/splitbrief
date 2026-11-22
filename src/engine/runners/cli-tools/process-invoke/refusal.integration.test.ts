@@ -61,6 +61,7 @@ function invoke(
 }
 
 const cursorRefusal = CURSOR_REFUSAL_CHUNKS.join('').trim();
+const unreadCodexPrompt = 'x'.repeat(1_048_576);
 const phraseSplit = cursorRefusal.indexOf('weekly usage') + 'weekly us'.length;
 const cutCursorRefusal = [
   cursorRefusal.slice(0, phraseSplit),
@@ -221,7 +222,7 @@ it('reads the adjacent reset on an early child exit', async () => {
     try {
       const result = await invoke(dir, `#!/bin/sh\n${handshake.body}\nexec 0<&-\nexit 1`, {
         adapter: codexImplementerAdapter,
-        unreadPrompt: 'x'.repeat(2 * 1024 * 1024),
+        unreadPrompt: unreadCodexPrompt,
         onEvent: handshake.onEvent,
       });
       expect(result.error).toMatchObject({ code: 'usage-limit', message: chunks.join('') });
@@ -372,7 +373,7 @@ it('diagnoses a coloured refusal when the child exits before reading stdin', asy
     ].join('\n');
     const result = await invoke(dir, body, {
       adapter: codexImplementerAdapter,
-      unreadPrompt: 'x'.repeat(2 * 1024 * 1024),
+      unreadPrompt: unreadCodexPrompt,
     });
     expect(result.error).toMatchObject(signInError);
   });

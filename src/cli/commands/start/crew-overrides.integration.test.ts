@@ -290,26 +290,9 @@ describe('first-run seat override parity', () => {
               setupError = cause;
             }
             let headlessConfig: Config | undefined;
-            const deps: StartDeps = {
-              initStores: async () => {},
-              renderApp: async () => {},
-              runHeadless: async () => {},
-              prepareExecution: async (input) => {
-                headlessConfig = input.effectiveConfig;
-                return { kind: 'failed', error: new Error('Reached preparation') };
-              },
-            };
             let headlessError: unknown;
             try {
-              await runHeadlessStart({
-                deps,
-                projectDir,
-                feature: 'Seat parity',
-                enrichedFeature: undefined,
-                plannerContext: undefined,
-                opts,
-                mode: 'plain',
-              });
+              headlessConfig = (await ensureHeadlessConfig({ projectDir, overrides }))?.config;
             } catch (cause) {
               headlessError = cause;
             }

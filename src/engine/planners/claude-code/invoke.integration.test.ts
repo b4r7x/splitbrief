@@ -738,7 +738,12 @@ process.stdout.write(JSON.stringify({
         message: {
           role: 'user',
           content: [
-            { type: 'text', text: 'describe the screenshot' },
+            {
+              type: 'text',
+              text:
+                'describe the screenshot\n\nImages referenced above, in attachment order:\n' +
+                `[image:${firstPath}] = attached image 1\n[image:${secondPath}] = attached image 2`,
+            },
             {
               type: 'image',
               source: {

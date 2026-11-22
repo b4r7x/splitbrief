@@ -11,6 +11,7 @@ import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeNoValidationConfig } from '#testing/helpers/factories/config.js';
+import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import {
   disposeWctxIsolations,
   makeCheckoutIsolation,
@@ -1775,11 +1776,14 @@ describe('runTasksAndReview', { timeout: 120_000 }, () => {
   });
 
   describe('a review seat with no image input and unverified render criteria', () => {
-    const NO_IMAGE_REVIEWER = { kind: 'cli', tool: 'antigravity' } as const;
+    const NO_IMAGE_REVIEWER = { kind: 'cli', tool: 'opencode', model: 'text-only' } as const;
+    const modelCache = makeModelCacheAccessor({
+      providerModels: { opencode: [{ id: NO_IMAGE_REVIEWER.model, supportsImages: false }] },
+    });
 
     async function haltOnUnverified(
       criteria: { id: string; text: string; checkIds: string[] }[],
-      reviewer: { kind: 'cli'; tool: 'antigravity' | 'claude-code' } = NO_IMAGE_REVIEWER,
+      reviewer: NonNullable<Config['reviewer']> = NO_IMAGE_REVIEWER,
     ) {
       const { projectDir, sessionId, head } = setupProject();
       const tasks = [makeTask({ id: 'T001', suggestedFiles: ['src/alpha.ts'], status: 'done' })];
@@ -1804,6 +1808,7 @@ describe('runTasksAndReview', { timeout: 120_000 }, () => {
           };
         },
         onComplete: vi.fn(),
+        modelCache,
         config: makeNoValidationConfig({
           workflow: {},
           reviewer,
