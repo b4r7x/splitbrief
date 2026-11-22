@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -321,27 +323,87 @@ describe('linked history', () => {
     expect(loggedDiagnostics(tmpHome)).toEqual(diagnostics);
   });
 
-  it('refuses to save through a readable history link and reports only the save failure', async () => {
+  it('saves through the history link and recalls the new prompt after restart', async () => {
     const target = linkHistory();
     writeFileSync(target, content);
-    const { installHistoryPersistence, inputHistoryStore } = await loadModules();
+    const first = await loadModules();
     const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
     enableDebugLog(tmpHome);
 
-    const stop = installHistoryPersistence();
-    inputHistoryStore.pushDocumentSubmission(createDraftDocument('new prompt'), {
+    const stop = first.installHistoryPersistence();
+    first.inputHistoryStore.pushDocumentSubmission(createDraftDocument('new prompt'), {
       currentScreen: 'home',
     });
+    expect.soft(stop()).toBeUndefined();
 
-    expect(stop()).toBe(false);
+    vi.resetModules();
+    const second = await loadModules();
+    teardown = second.installHistoryPersistence();
+    expect
+      .soft(second.inputHistoryStore.get().entries.map(draftDocumentText))
+      .toEqual(['new prompt', 'a linked prompt']);
+    expect(lstatSync(historyFile).isSymbolicLink()).toBe(true);
     expect(realpathSync(historyFile)).toBe(realpathSync(target));
-    expect(readFileSync(target, 'utf8')).toBe(content);
+    expect.soft(statSync(target).mode & 0o777).toBe(0o600);
     expect(historyBackups()).toEqual([]);
-    expect(loggedDiagnostics(tmpHome)).toEqual([
-      expect.stringMatching(
-        /Could not save ~\/\.splitbrief\/history.*refusing to write through symlink/,
-      ),
-    ]);
+    expect.soft(loggedDiagnostics(tmpHome)).toEqual([]);
+  });
+
+  it.each([
+    ['dangling', /no such file or directory/],
+    ['directory', /regular history file/],
+    ['foreign-owned', /owned by the current user/],
+  ])('warns once and leaves a %s history link untouched', async (kind, reason) => {
+    const target = linkHistory();
+    if (kind === 'directory') mkdirSync(target);
+    if (kind === 'foreign-owned') writeFileSync(target, content);
+    const sibling = target + '.lock';
+    writeFileSync(sibling, 'Keep this unrelated file');
+    const { installHistoryPersistence, inputHistoryStore } = await loadModules();
+    const { installDiagnosticSink } = await import('../../lib/warn.js');
+    const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
+    enableDebugLog(tmpHome);
+    const warnings: string[] = [];
+    const removeSink = installDiagnosticSink((message) => warnings.push(message));
+    const owner =
+      kind === 'foreign-owned'
+        ? vi.spyOn(process, 'getuid').mockReturnValue(statSync(target).uid + 1)
+        : undefined;
+    try {
+      const stop = installHistoryPersistence();
+      inputHistoryStore.pushDocumentSubmission(createDraftDocument('first prompt'), {
+        currentScreen: 'home',
+      });
+      vi.advanceTimersByTime(300);
+      inputHistoryStore.pushDocumentSubmission(createDraftDocument('second prompt'), {
+        currentScreen: 'home',
+      });
+      expect(stop()).toBe(false);
+    } finally {
+      owner?.mockRestore();
+      removeSink();
+    }
+
+    expect(lstatSync(historyFile).isSymbolicLink()).toBe(true);
+    if (kind === 'directory') expect(readdirSync(target)).toEqual([]);
+    else if (kind === 'foreign-owned') expect(readFileSync(target, 'utf8')).toBe(content);
+    else expect(existsSync(target)).toBe(false);
+    expect.soft(existsSync(sibling)).toBe(true);
+    if (existsSync(sibling)) expect(readFileSync(sibling, 'utf8')).toBe('Keep this unrelated file');
+    expect(historyBackups()).toEqual([]);
+    expect.soft(loggedDiagnostics(tmpHome)).toEqual([expect.stringMatching(reason)]);
+    expect.soft(warnings).toEqual([expect.stringMatching(reason)]);
+  });
+
+  it('backs up linked legacy history where clipboard cleanup can find it', async () => {
+    const target = linkHistory();
+    const legacy = Buffer.from('an older prompt  \r\n');
+    writeFileSync(target, legacy);
+
+    await recallAndSaveHistory(['an older prompt  ']);
+
+    expect(lstatSync(historyFile).isSymbolicLink()).toBe(true);
+    expect(historyBackups()).toEqual([legacy]);
   });
 });
 
@@ -422,6 +484,20 @@ describe('installHistoryPersistence', () => {
     vi.advanceTimersByTime(300);
 
     expect(savedTexts()).toEqual(['workflow prompt persists', 'home feature persists']);
+  });
+
+  it('merges pending submissions with a synced direct history file', async () => {
+    seedHistoryFile(JSON.stringify({ version: 1, entries: [createDraftDocument('Earlier')] }));
+    const { installHistoryPersistence, inputHistoryStore } = await loadModules();
+    teardown = installHistoryPersistence();
+
+    seedHistoryFile(JSON.stringify({ version: 1, entries: [createDraftDocument('Synced')] }));
+    inputHistoryStore.pushDocumentSubmission(createDraftDocument('Local'), {
+      currentScreen: 'home',
+    });
+    vi.advanceTimersByTime(300);
+
+    expect(savedTexts()).toEqual(['Local', 'Synced']);
   });
 
   it('debounces: multiple pushes within 300ms produce a single disk write', async () => {

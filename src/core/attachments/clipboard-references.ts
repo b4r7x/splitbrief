@@ -253,18 +253,23 @@ async function markSession(ref: SessionRef, clipboard: string, mark: Mark): Prom
   await mark(readSessionDraft(ref), projectDir);
 }
 
-export async function unreferencedClipboardImages(
-  home: string,
-  projects: readonly string[],
-  candidates: Set<string>,
-): Promise<Set<string>> {
-  const clipboard = await realpath(join(home, CLIPBOARD_DIR));
-  const historyPath = join(home, HISTORY_FILE);
+function readClipboardHistory(historyPath: string) {
   const history = readHistoryFile(historyPath);
   if (history.kind === 'unreadable') throw history.error;
   if (history.kind === 'legacy' || (history.kind === 'complete' && !history.exact)) {
     throw fsError.unexpectedEntryType(historyPath, 'complete version 1 history file');
   }
+  return history;
+}
+
+export async function unreferencedClipboardImages(
+  home: string,
+  projects: readonly string[],
+  candidates: Set<string>,
+): Promise<{ unreferenced: Set<string>; assertHistoryUnchanged: () => void }> {
+  const clipboard = await realpath(join(home, CLIPBOARD_DIR));
+  const historyPath = join(home, HISTORY_FILE);
+  const history = readClipboardHistory(historyPath);
   const historyReferences =
     history.kind === 'complete'
       ? [history.entries, history.entries.map(normalizeRestoredDraft)]
@@ -284,5 +289,19 @@ export async function unreferencedClipboardImages(
     for (const sessionId of listSessionIds(project))
       await markSession({ projectDir: project, sessionId }, clipboard, mark);
   }
-  return candidates;
+  return {
+    unreferenced: candidates,
+    assertHistoryUnchanged: () => {
+      const current = readClipboardHistory(historyPath);
+      if (history.kind === 'missing' && current.kind === 'missing') return;
+      if (
+        history.kind === 'complete' &&
+        current.kind === 'complete' &&
+        history.targetPath === current.targetPath &&
+        history.bytes.equals(current.bytes)
+      )
+        return;
+      throw clipboardRetentionError.historyChanged(historyPath);
+    },
+  };
 }

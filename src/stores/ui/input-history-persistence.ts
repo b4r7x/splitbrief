@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { clipboardHome } from '../../core/attachments/clipboard-home.js';
 import {
   HISTORY_FILE,
+  isHistoryLinkError,
   readHistoryFile,
   writeHistoryFile,
 } from '../../core/composer/input-history-file.js';
@@ -31,59 +32,53 @@ function redactDocument(document: DraftDocument): DraftDocument {
 function recallHistory(file: ReturnType<typeof readHistoryFile>): DraftDocument[] {
   if (file.kind === 'missing') return [];
   if (file.kind === 'unreadable') {
-    warnError(HISTORY_NOT_READ, file.error);
+    warnError(HISTORY_NOT_READ, file.error, isHistoryLinkError(file.error) ? 'at-exit' : undefined);
     return [];
   }
   return normalizeInputHistoryEntries(file.entries);
 }
 
 export function loadHistoryFromDisk(): DraftDocument[] {
-  return recallHistory(readHistoryFile(historyFile(), { followSymlinks: true }));
+  return recallHistory(readHistoryFile(historyFile()));
 }
 
 export function installHistoryPersistence(): () => false | undefined {
   const previousFailed = activeTeardown?.() === false;
   const path = historyFile();
-  const history = readHistoryFile(path, { followSymlinks: true });
+  const history = readHistoryFile(path);
   let failed =
     previousFailed ||
     (history.kind !== 'missing' && (history.kind !== 'complete' || !history.exact));
   inputHistoryStore.hydrate(recallHistory(history));
 
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
-  let pendingEntries: DraftDocument[] | null = null;
+  const pendingEntries: DraftDocument[] = [];
   let disposed = false;
+  let warnedAboutLink = history.kind === 'unreadable' && isHistoryLinkError(history.error);
 
   const flushPendingWrite = () => {
-    if (pendingEntries === null) return;
-    const entries = pendingEntries;
-    pendingEntries = null;
+    if (pendingEntries.length === 0) return;
     try {
-      writeHistoryFile(path, normalizeInputHistoryEntries(entries.map(redactDocument)));
+      writeHistoryFile(path, (current) =>
+        normalizeInputHistoryEntries([...pendingEntries, ...current].map(redactDocument)),
+      );
+      pendingEntries.length = 0;
     } catch (err) {
       failed = true;
-      warnError(
-        `Could not save ~/${HISTORY_FILE}, so recent prompts are not kept for the next start`,
-        err,
-      );
+      const linkError = isHistoryLinkError(err);
+      if (linkError && warnedAboutLink) return;
+      warnedAboutLink ||= linkError;
+      warnError(`Could not save ~/${HISTORY_FILE}`, err, linkError ? 'at-exit' : undefined);
     }
   };
 
-  const scheduleDebouncedWrite = (entries: DraftDocument[]) => {
-    pendingEntries = [...entries];
+  const unsubscribe = inputHistoryStore.subscribeToSubmissions((document) => {
+    pendingEntries.unshift(document);
     if (saveTimer !== null) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       saveTimer = null;
       flushPendingWrite();
     }, DEBOUNCE_MS);
-  };
-
-  let persistedEntries = inputHistoryStore.get().entries;
-  const unsubscribe = inputHistoryStore.subscribe(() => {
-    const entries = inputHistoryStore.get().entries;
-    if (entries === persistedEntries) return;
-    persistedEntries = entries;
-    scheduleDebouncedWrite(entries);
   });
 
   const teardown = () => {

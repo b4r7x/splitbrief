@@ -557,6 +557,26 @@ describe('clipboard image retention at TUI shutdown', () => {
     expectReclaimed(discarded);
   });
 
+  it('keeps the referenced image and reclaims an orphan with linked history', async () => {
+    const { kept, discarded } = await fixtures();
+    const target = join(home.home, 'saved-history');
+    symlinkSync('../saved-history', history);
+
+    await cleanExit();
+    expect(readFileSync(discarded.path)).toEqual(PNGS[1]);
+
+    writeFileSync(target, '{"version":1,"entries":[],"extra":true}');
+    await cleanExit();
+    expect(readFileSync(discarded.path)).toEqual(PNGS[1]);
+    expect(readFileSync(kept.path)).toEqual(PNGS[0]);
+
+    writeFileSync(target, JSON.stringify({ version: 1, entries: [imageDraft(kept)] }));
+    await cleanExit();
+
+    expect(readFileSync(kept.path)).toEqual(PNGS[0]);
+    expectReclaimed(discarded);
+  });
+
   it('B3 defers on unknown history at exit and collects after a valid save', async () => {
     const kept = await save(PNGS[0]);
     writeConfig(projectDir, makeConfig());
@@ -565,8 +585,6 @@ describe('clipboard image retention at TUI shutdown', () => {
     await cleanExit();
     const complete = readFileSync(history);
     writeSessionDraft(makeSession(), imageDraft(kept));
-    const other = join(dirname(history), 'valid-history');
-    writeFileSync(other, complete);
     const invalidUtf8 = Buffer.concat([
       Buffer.from('{"version":1,"entries":[{"version":1,"parts":[{"kind":"text","text":"'),
       Buffer.from([0xff]),
@@ -587,7 +605,6 @@ describe('clipboard image retention at TUI shutdown', () => {
       ],
       ['invalid UTF-8', () => writeFileSync(history, invalidUtf8)],
       ['directory', () => mkdirSync(history)],
-      ['link', () => symlinkSync(other, history)],
     ] as const;
     for (const [label, seed] of cases) {
       const discarded = await save(PNGS[1]);
@@ -869,6 +886,29 @@ describe('clipboard image retention at TUI shutdown', () => {
       await cleanExit();
     }
     expectReclaimed(discarded);
+  });
+
+  it('review F2: cleanup keeps an image added to linked history during the scan', async () => {
+    const { kept } = await fixtures();
+    const target = join(home.home, 'saved-history');
+    const note = join(projectDir, 'shopping-list.txt');
+    writeFileSync(note, 'Shopping list');
+    symlinkSync(target, history);
+    writeHistory(createDraftDocument('@' + note));
+    const updated = JSON.stringify({ version: 1, entries: [imageDraft(kept)] });
+    writeFileSync(target + '.new', updated);
+    linkResolution.beforeResolve = (path) => {
+      if (path !== note) return;
+      delete linkResolution.beforeResolve;
+      renameSync(target + '.new', target);
+    };
+    try {
+      await cleanExit();
+      expect(readFileSync(history, 'utf8')).toBe(updated);
+      expect(existsSync(kept.path), 'image in the updated history').toBe(true);
+    } finally {
+      delete linkResolution.beforeResolve;
+    }
   });
 
   it('defers collection when a linked directory gains a reference in a scanned descendant', async () => {

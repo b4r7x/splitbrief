@@ -17,6 +17,7 @@ export const MAX_INPUT_HISTORY = 50;
 const initial: InputHistoryState = { entries: [], workflowEntries: [] };
 
 const store = createStore<InputHistoryState>(initial);
+const submissionListeners = new Set<(document: DraftDocument) => void>();
 
 export interface InputHistorySubmissionOptions {
   currentScreen: Screen;
@@ -85,16 +86,25 @@ function pushDocumentSubmission(
   const normalized = normalizeDraftDocument(document);
   if (isBlankDocument(normalized)) return;
 
-  store.set((state) => {
-    const entries = putEntry(state.entries, normalized) ?? state.entries;
-    const workflowEntries =
-      opts.currentScreen === 'home'
-        ? state.workflowEntries
-        : (putEntry(state.workflowEntries, normalized) ?? state.workflowEntries);
+  const state = store.get();
+  const entries = putEntry(state.entries, normalized);
+  const workflowEntries =
+    opts.currentScreen === 'home'
+      ? state.workflowEntries
+      : (putEntry(state.workflowEntries, normalized) ?? state.workflowEntries);
 
-    if (entries === state.entries && workflowEntries === state.workflowEntries) return state;
-    return { entries, workflowEntries };
-  });
+  if (entries === null && workflowEntries === state.workflowEntries) return;
+  store.set({ entries: entries ?? state.entries, workflowEntries });
+  if (entries !== null) {
+    for (const listener of submissionListeners) listener(normalized);
+  }
+}
+
+function subscribeToSubmissions(listener: (document: DraftDocument) => void): () => void {
+  submissionListeners.add(listener);
+  return () => {
+    submissionListeners.delete(listener);
+  };
 }
 
 function hydrate(entries: readonly (string | DraftDocument)[]): void {
@@ -119,5 +129,6 @@ export function getInputHistoryDocuments(
 export const inputHistoryStore = {
   ...storeBase(store),
   pushDocumentSubmission,
+  subscribeToSubmissions,
   hydrate,
 };

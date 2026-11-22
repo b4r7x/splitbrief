@@ -42,6 +42,7 @@
 - Pressing Enter as a planner question opens sends your draft as the answer to that question.
 - Pressing Enter as the plan card opens sends your draft as a change request. A draft containing only `approve` approves the plan.
 - Prompt history recalls older prompts and backs up the original file before updating it. Clipboard cleanup keeps earlier images while a history backup exists and removes later discards.
+- Prompt history saves through symbolic links, preserves synced prompts, and retries failed saves on quit. Clipboard cleanup stops if history changes during cleanup.
 - Retrying BUILD after signing in keeps the files BUILD wrote before it stopped.
 - Claude Code seat pickers show the account models from `CLAUDE_CONFIG_DIR` when it is set.
 - On Home, `/resume` opens Sessions so you can choose a run. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.

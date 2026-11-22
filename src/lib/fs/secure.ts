@@ -57,7 +57,11 @@ export function nameWriteTarget(err: unknown, target: string): unknown {
   return err;
 }
 
-export function writeSecureFile(filePath: string, content: string): void {
+export function writeSecureFile(
+  filePath: string,
+  content: string,
+  beforeRename?: () => void,
+): void {
   ensureSecureDir(dirname(filePath));
   rejectSymlinkTarget(filePath);
 
@@ -67,6 +71,7 @@ export function writeSecureFile(filePath: string, content: string): void {
 
   try {
     writeFileSync(tmpPath, content, { mode: SECURE_FILE_MODE, flag: 'wx' });
+    beforeRename?.();
     renameSync(tmpPath, filePath);
   } catch (err) {
     rmSync(tmpPath, { force: true });

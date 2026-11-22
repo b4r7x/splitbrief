@@ -276,7 +276,7 @@ export async function pruneClipboardImages(exitStillOrderly: () => boolean): Pro
       assertWritablePathConfined(CLIPBOARD_DIR, home);
       if (realpathSync(join(home, CLIPBOARD_DIR)) !== join(home, CLIPBOARD_DIR)) return;
       const projects = readProjects(home);
-      const unreferenced = await unreferencedClipboardImages(
+      const { unreferenced, assertHistoryUnchanged } = await unreferencedClipboardImages(
         home,
         projects,
         new Set([...images.keys()].filter((name) => !pinned.has(name))),
@@ -286,6 +286,7 @@ export async function pruneClipboardImages(exitStillOrderly: () => boolean): Pro
       if (!exitStillOrderly()) return;
       for (const [name, fileIdentity] of images) {
         if (!unreferenced.has(name)) continue;
+        assertHistoryUnchanged();
         try {
           removeOwnedImage(home, name, fileIdentity);
         } catch (error) {

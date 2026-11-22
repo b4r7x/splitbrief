@@ -5,6 +5,8 @@ export const clipboardRetentionError = {
     error('clipboard-artifact-changed', `Session artifact changed at ${path}`, { path }),
   savedDataChanged: (path: string) =>
     error('clipboard-saved-data-changed', `Saved session data changed at ${path}`, { path }),
+  historyChanged: (path: string) =>
+    error('clipboard-history-changed', `Prompt history changed at ${path}`, { path }),
   invalidSavedText: (path: string) =>
     error('clipboard-invalid-saved-text', `Invalid text in saved session data at ${path}`, {
       path,
