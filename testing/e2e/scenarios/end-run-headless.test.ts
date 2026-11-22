@@ -3,7 +3,8 @@ import { join, relative } from 'node:path';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkflowScreen } from '../../../src/app/screens/workflow.js';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionDir } from '../../../src/core/paths.js';
 import { readSession } from '../../../src/core/sessions/io.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
@@ -18,7 +19,6 @@ import { filesRows } from '../../../src/features/workflow/closed/copy/change-fac
 import { briefRowParts } from '../../../src/features/workflow/closed/copy/stage-facts.js';
 import { deriveSummaryView } from '../../../src/features/workflow/closed/view-model.js';
 import { walkTranscript } from '../../../src/features/workflow/conversation-rows/transcript-walk/walk.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
 import { rereadRunAtRest } from '../../../src/features/workflow/run-requests/end-run.js';
 import { showRunDiff } from '../../../src/features/workflow/result/show-diff.js';
@@ -34,7 +34,7 @@ import { eventsStore } from '../../../src/stores/workflow/events/state.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { checkoutEntries } from '#testing/helpers/checkout.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import {

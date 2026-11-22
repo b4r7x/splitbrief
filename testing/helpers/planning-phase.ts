@@ -12,7 +12,7 @@ import {
 } from './orchestrator-factories.js';
 import { createTempDir } from './temp-dir.js';
 import { ensureSessionDir } from '../../src/core/sessions/spec-files.js';
-import { saveState } from '../../src/core/state/persistence.js';
+import { saveState } from './state-ops.js';
 import { runPlanningPhase } from '../../src/engine/orchestrator/planning/run.js';
 import { runPlanningPhases } from '../../src/engine/orchestrator/run/phases.js';
 import { createEvidenceLedger } from '../../src/core/evidence/ledger-state.js';

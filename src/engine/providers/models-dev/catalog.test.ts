@@ -1,6 +1,5 @@
-import http from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchModelsDevCatalog, getModelsForProvider } from './catalog.js';
+import { fetchModelsDevCatalogWithCache, getModelsForProvider } from './catalog.js';
 import { getModelsDevEntries } from '../model/resolution.js';
 import type { ModelsDevCatalog } from '../../../core/schemas/models-dev.js';
 import { setupFetchMock } from '#testing/helpers/fetch-mock.js';
@@ -72,47 +71,6 @@ const FIXTURE: ModelsDevCatalog = {
     },
   },
 };
-
-type RequestRecord = Readonly<{
-  method: string;
-  pathname: string;
-  authorization: string | undefined;
-  ifNoneMatch: string | undefined;
-}>;
-
-async function withModelsDevServer(
-  handler: (request: http.IncomingMessage, response: http.ServerResponse) => void,
-  run: (input: Readonly<{ sourceUrl: string; requests: RequestRecord[] }>) => Promise<void>,
-): Promise<void> {
-  const requests: RequestRecord[] = [];
-  const server = http.createServer((request, response) => {
-    requests.push({
-      method: request.method ?? '',
-      pathname: new URL(request.url ?? '/', 'http://models-dev.invalid').pathname,
-      authorization:
-        typeof request.headers.authorization === 'string'
-          ? request.headers.authorization
-          : undefined,
-      ifNoneMatch:
-        typeof request.headers['if-none-match'] === 'string'
-          ? request.headers['if-none-match']
-          : undefined,
-    });
-    handler(request, response);
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    throw new Error('Expected a TCP Models.dev test server address.');
-  }
-
-  try {
-    await run({ sourceUrl: `http://127.0.0.1:${address.port}/api.json`, requests });
-  } finally {
-    server.closeAllConnections();
-    if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
-  }
-}
 
 describe('getModelsForProvider', () => {
   it('maps Models.dev models to DetectedModel[] with paid and sparse pricing fields', () => {
@@ -380,50 +338,34 @@ describe('getModelsForProvider', () => {
   });
 });
 
-describe('fetchModelsDevCatalog', () => {
+describe('the cached Models.dev catalog', () => {
   setupFetchMock();
   let cacheDir: string;
 
   beforeEach(() => {
-    cacheDir = createTempDir('models-dev-fetch');
+    cacheDir = createTempDir('models-dev-cached-catalog');
   });
 
-  afterEach(() => {
-    cleanupTempDir(cacheDir);
+  afterEach(() => cleanupTempDir(cacheDir));
+
+  it('fetches and reuses a parsed catalog', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(FIXTURE));
+    const options = { cacheDir, now: () => 1_700_000_000_000 };
+    expect(await fetchModelsDevCatalogWithCache(options)).toMatchObject({
+      kind: 'fresh',
+      snapshot: { catalog: FIXTURE },
+    });
+    expect(await fetchModelsDevCatalogWithCache(options)).toMatchObject({
+      kind: 'cached',
+      snapshot: { catalog: FIXTURE },
+    });
   });
 
-  it('returns parsed catalog on success', async () => {
-    vi.unstubAllGlobals();
-    await withModelsDevServer(
-      (_request, response) => {
-        response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(JSON.stringify(FIXTURE));
-      },
-      async ({ sourceUrl, requests }) => {
-        expect(await fetchModelsDevCatalog({ cacheDir, sourceUrl })).toEqual(FIXTURE);
-        expect(requests).toEqual([
-          {
-            method: 'GET',
-            pathname: '/api.json',
-            authorization: undefined,
-            ifNoneMatch: undefined,
-          },
-        ]);
-      },
-    );
-  });
-
-  it('throws on non-ok response', async () => {
-    vi.mocked(globalThis.fetch).mockResolvedValue(new Response('error', { status: 500 }));
-
-    await expect(fetchModelsDevCatalog({ cacheDir })).rejects.toThrow('HTTP 500');
-  });
-
-  it('throws on network error', async () => {
-    vi.mocked(globalThis.fetch).mockRejectedValue(new TypeError('network error'));
-
-    await expect(fetchModelsDevCatalog({ cacheDir })).rejects.toThrow(
-      'Models.dev catalog request failed.',
-    );
+  it('reports a failed catalog request without a cache', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('error', { status: 500 }));
+    expect(await fetchModelsDevCatalogWithCache({ cacheDir })).toMatchObject({
+      kind: 'failed',
+      failure: { kind: 'http-error', message: expect.stringContaining('HTTP 500') },
+    });
   });
 });

@@ -2,13 +2,6 @@ import { SOFT_SEP } from '../../../../core/separators.js';
 import { stateTone } from '../../../../core/theme/state-tone.js';
 import type { BuildProgressSpan, BuildProgress } from './types.js';
 
-export function passedCountSpans(count: string) {
-  return [
-    { text: `${count} `, tone: 'textDim' },
-    { text: 'passed', tone: stateTone('passed') },
-  ] satisfies BuildProgressSpan[];
-}
-
 export function passedFractionSpans(count: string) {
   return [{ text: `${count} passed`, tone: 'textDim' }] satisfies BuildProgressSpan[];
 }

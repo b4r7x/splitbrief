@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { appendEngineEvent } from '../../../src/core/sessions/log/writer.js';
+import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import { mountShowDiffEditor } from '#testing/helpers/show-diff-editor.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 

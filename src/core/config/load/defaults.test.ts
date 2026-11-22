@@ -2,12 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { initConfig, loadConfig, writeConfig } from './io.js';
+import { initConfig, loadConfig } from './io.js';
 import { createDefaultConfig, mergeWithDefaults } from './defaults.js';
 import { resolveImplementerProfiles } from '../accessors/implementer-profiles.js';
 import { SPLITBRIEF_DIR } from '../../paths.js';
 import { expectApi } from '#testing/helpers/config-narrowing.js';
-import { writeConfigYaml, writeConfigYamlText } from '#testing/helpers/config-io.js';
+import { writeConfigYaml, writeConfigYamlText, writeConfig } from '#testing/helpers/config-io.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 
 vi.mock('../../../lib/git/files.js', async (importOriginal) => ({

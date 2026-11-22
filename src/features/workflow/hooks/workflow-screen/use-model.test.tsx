@@ -12,7 +12,7 @@ import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { prepareWorkflowExecution } from '#testing/helpers/workflow-screen.js';
 import { taskId } from '../../../../core/schemas/task.js';
-import { saveState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { sessionDir } from '../../../../core/paths.js';
 import { writeLockfile } from '../../../../core/sessions/lock/file.js';
 import { HEARTBEAT_STALENESS_MS } from '../../../../core/sessions/lock/status.js';

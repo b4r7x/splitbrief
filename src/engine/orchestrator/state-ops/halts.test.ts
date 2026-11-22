@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
-import { makeState, setupProject } from '#testing/helpers/state-ops.js';
+import { makeState, setupProject, saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { formatRecoveryHeadline } from '../../../core/recovery/headline.js';
 import { formatResumeCommand } from '../../../core/recovery/resume-command.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { createEventBus } from '../../events/bus.js';
 import type { EngineEvent } from '../../events/types.js';
 import { parkStoppedRun, raisePendingRecovery } from './halts.js';

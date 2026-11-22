@@ -89,7 +89,7 @@ If you're a **user** of SPLITBRIEF (running `splitbrief start ...` from the CLI)
 
 If you're an **integrator** (building on the engine API):
 - `OrchestratorCallbacks.onEvent` is gone. Subscribe to the EventBus via `_eventSink` instead, or write a sink module.
-- Legacy `appendEvent` removed; use `appendEngineEvent`.
+- Replace legacy `appendEvent` with the JSONL sink from `createJsonlSink`.
 
 ## Config schema additions
 
@@ -117,7 +117,7 @@ If you wrap SPLITBRIEF programmatically (not as CLI):
 - **Event subscription replaced `callbacks.onEvent(event)`.** There are two supported paths:
   1. Pass `_eventSink: (event: EngineEvent) => void` in the `runWorkflow` config — the sink is subscribed to the internal bus at workflow init and receives every event.
   2. Add a custom sink module next to the shipped JSONL, logger and stdout JSON sinks, then wire it where the run sets up its sinks. UI-facing sinks belong outside the engine; the shipped TUI sink is part of the workflow UI.
-  The existing on-disk append remains available via the JSONL sink and `appendEngineEvent(ref, event)`. The JSONL sink is unchanged by the 2026-04-20 release.
+  The run subscribes the sink from `createJsonlSink({ projectDir, sessionId })` to its EventBus to write `session.jsonl`.
 - **`TuiEvent` and `OrchestratorEvent` are removed.** Use the `EngineEvent` alias; its discriminated-union schema (`EngineEventSchema`) is the single source of truth. Workflow sub-stores consume `EngineEvent` directly; the workflow-TUI sink (`tuiSink`) is a pass-through, not a mapper.
 - `EngineEvent` variant names are snake_case (e.g. `task_started`, not `task-start`).
 

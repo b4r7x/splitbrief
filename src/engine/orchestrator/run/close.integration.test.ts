@@ -16,7 +16,8 @@ import { SPLITBRIEF_DIR, sessionDir } from '../../../core/paths.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { createInitialState } from '../../../core/state/machine.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { resetLoggerForTests } from '../../../lib/logger.js';
 import {
   CLOSE_RUN_SESSION_ID,

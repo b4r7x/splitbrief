@@ -10,7 +10,8 @@ import {
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { isQueuedMessagePendingFirstDelivery } from '../../../src/core/queue/state.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { loadState } from '../../../src/core/state/persistence.js';

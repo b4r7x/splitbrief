@@ -9,7 +9,8 @@ import {
 } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { markHooksConfigTrusted } from '../../../src/core/hooks/trust.js';
 import {
   reviewPacketJsonPath,

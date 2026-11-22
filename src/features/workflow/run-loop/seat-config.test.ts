@@ -4,7 +4,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { configPath } from '../../../core/config/load/document.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { configStore } from '../../../stores/project/config.js';
 import { nextEntryReviewNone } from './seat-config.js';
 

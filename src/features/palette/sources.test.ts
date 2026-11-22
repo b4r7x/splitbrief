@@ -9,7 +9,7 @@ import { SCROLL_COMMAND_TARGETS } from '../../core/runtime/commands/types.js';
 import type { Phase } from '../../core/schemas/enums.js';
 import type { Screen } from '../../core/navigation/types.js';
 import { createInitialState } from '../../core/state/machine.js';
-import { saveState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { loadOwnerWorkflowState } from '../../core/state/resume-hydration.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
 import { overlayStore } from '../../stores/ui/overlay.js';

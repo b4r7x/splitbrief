@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';

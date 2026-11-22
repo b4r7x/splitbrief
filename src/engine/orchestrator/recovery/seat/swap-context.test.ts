@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { emitRecoveryAndFailIfPending, recordWriterFor } from '../../../../cli/headless/outcome.js';
 import { getSplitbriefPath } from '../../../../core/paths.js';
 import { configPath } from '../../../../core/config/load/document.js';
-import { writeConfig } from '../../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { formatRecoveryPrompt } from '../../../../features/workflow/recovery/prompt-text.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';

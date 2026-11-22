@@ -9,7 +9,7 @@ import {
   toEngineEventEntry,
 } from '../../../src/core/sessions/log/writer.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { acquireLiveness } from '../../../src/engine/orchestrator/run/liveness.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';

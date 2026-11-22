@@ -8,7 +8,7 @@ import { resetLoggerForTests } from '../../lib/logger.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
-import { writeConfig } from '../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { saveRememberedCatalogs } from '../../engine/detection/cache/store.js';
 import { resolveSeatDisplayName } from '../../engine/providers/model/display-names.js';
 import {

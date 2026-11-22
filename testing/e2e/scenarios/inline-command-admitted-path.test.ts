@@ -10,7 +10,8 @@ import {
 import { delimiter, dirname, join, resolve } from 'node:path';
 import XtermHeadless from '@xterm/headless';
 import { afterEach, expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { inlineRunnerCommand } from '../../../src/core/config/custom-commands/schema.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { resolveCustomExecutable } from '../../../src/engine/runners/cli-executable/custom.js';

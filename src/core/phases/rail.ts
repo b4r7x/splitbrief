@@ -15,17 +15,6 @@ export interface RailStageState {
   status: RailStageStatus;
 }
 
-// The pipeline is dual-encoded by hue and position: plan is the planner's output, build is the
-// implementer's, review is the validator's. The two seams between those roles are the
-// cost handoffs the rail makes visible.
-export type RailRole = 'planner' | 'implementer' | 'validator';
-
-export function railStageRole(stage: RailStage): RailRole {
-  if (stage === 'build') return 'implementer';
-  if (stage === 'review' || stage === 'apply') return 'validator';
-  return 'planner';
-}
-
 export function railStageSeat(stage: RailStage): CrewSeatId | null {
   switch (stage) {
     case 'plan':

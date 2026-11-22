@@ -11,7 +11,7 @@ import { expect, it } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { sha256Hex } from '../../../src/utils/sha256.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';

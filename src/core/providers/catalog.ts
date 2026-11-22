@@ -54,25 +54,11 @@ function providerInfoFromCliDescriptor(descriptor: CliToolDescriptor): ProviderI
   });
 }
 
-export type KnownProviderBaseURLs = Readonly<Record<ApiProviderId, string>>;
-
-function providerBaseURLs(): KnownProviderBaseURLs {
-  return Object.freeze(
-    mapRecord(API_PROVIDER_CATALOG, (descriptor) => {
-      const baseURL = defaultBaseURL(descriptor);
-      if (baseURL === undefined) throw endpointPolicyError.unsupported();
-      return baseURL;
-    }),
-  );
-}
-
 function apiProviderInfoCatalog(): Readonly<Record<ApiProviderId, ProviderInfo>> {
   return Object.freeze(
     mapRecord(API_PROVIDER_CATALOG, (descriptor) => providerInfoFromApiDescriptor(descriptor)),
   );
 }
-
-export const KNOWN_PROVIDER_BASE_URLS = providerBaseURLs();
 
 export function getKnownProviderBaseURL(providerId: ApiProviderId): string {
   const descriptor = API_PROVIDER_CATALOG[providerId];
@@ -155,11 +141,6 @@ export function parseRunnerIdentityKey(key: string): { kind: RunnerKind | undefi
     if (isRunnerKind(kind)) return { kind, id: key.slice(separator + 1) };
   }
   return { kind: undefined, id: key };
-}
-
-export function getProviderBaseURL(id: string): string {
-  if (!isProviderId(id)) return '';
-  return providerInfo(id).baseURL ?? '';
 }
 
 function getProviderApiKeyEnv(id: string): string | undefined {

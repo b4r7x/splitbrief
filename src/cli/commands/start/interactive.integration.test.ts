@@ -24,7 +24,7 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { App, type AppProps } from '../../../app/root.js';
 import { sessionSelectDeps } from '../../../app/prepare-resume.js';
 import { refreshSkills } from '../../../app/refresh-skills.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { MODELS_DEV_CATALOG_URL } from '../../../engine/providers/models-dev/store.js';
 import { configStore } from '../../../stores/project/config.js';
 import { skillsStore } from '../../../stores/project/skills.js';

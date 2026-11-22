@@ -22,8 +22,8 @@ import type { ImplementerOptions } from '../../../src/engine/implementers/types.
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
 import type { Summary } from '../../../src/core/schemas/summary.js';
 import { createInitialState, transition } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
-import { writeActive } from '../../../src/core/sessions/active-pointer.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import { buildRetryExhaustedRecoveryIssue } from '../../../src/engine/orchestrator/recovery/builders/retry.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
 import type { RunWorkflowOptions } from '../../../src/engine/orchestrator/run/init/options.js';

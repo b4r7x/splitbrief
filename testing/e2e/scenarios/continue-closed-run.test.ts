@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sessionDir } from '../../../src/core/paths.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import {
   cli,

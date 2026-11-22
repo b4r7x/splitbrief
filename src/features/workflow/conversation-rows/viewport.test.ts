@@ -3,7 +3,7 @@ import type { Section } from '../../../core/sections/types.js';
 import type { EngineEvent } from '../../../engine/events/types.js';
 import type { StreamingOutputState } from '../../../stores/workflow/streaming-output.js';
 import type { WorkflowTask } from '../../../core/run-view/briefs.js';
-import { rowText } from './row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import { computeConversationRowScroll } from './scroll.js';
 import { conversationViewportWindow, splitConversationViewport } from './viewport.js';
 

@@ -14,7 +14,7 @@ import {
 import { buildConversationRowsProjection } from './build.js';
 import { computeConversationRowsWindowFromProjection } from './scroll.js';
 import { activityBatchKey } from './activity/batch-key.js';
-import { rowText } from './row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 
 const applyConfirmation: EngineEventOf<'warning'> = {
   type: 'warning',

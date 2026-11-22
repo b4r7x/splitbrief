@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { withApplyRun } from '#testing/helpers/apply-run.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { sha256Hex } from '../../../utils/sha256.js';
 import { checkoutWriterRevision, expectedForeignCheckoutWrites } from '../../checkout-writers.js';
 import { ABSENT_CHECKOUT_ENTRY, fileCheckoutFingerprint } from '../isolation/checkout-entries.js';

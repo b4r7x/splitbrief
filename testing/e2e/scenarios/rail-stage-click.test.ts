@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { appendEngineEvent } from '../../../src/core/sessions/log/writer.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { appendEngineEvent } from '#testing/helpers/session-log.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { loadState } from '../../../src/core/state/persistence.js';
 import { mountShowDiffEditor } from '#testing/helpers/show-diff-editor.js';
 import {
   APPLY_RECHECK_NOTICE,

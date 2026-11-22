@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
-import { saveState } from '../../../src/core/state/persistence.js';
 import { createEventBus } from '../../../src/engine/events/bus.js';
 import { runApplyAtRest } from '../../../src/engine/orchestrator/apply/at-rest.js';
 import { withAttemptRestoreScope } from '../../../src/engine/orchestrator/task/restore-scope.js';

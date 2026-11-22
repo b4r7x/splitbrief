@@ -12,10 +12,11 @@ import { createTestGitRepo } from '#testing/helpers/git.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { configPath } from '../../../src/core/config/load/document.js';
 import { SPLITBRIEF_DIR } from '../../../src/core/paths.js';
-import { saveState } from '../../../src/core/state/persistence.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
 import { cli, createStopContinueFixture, readState } from '../helpers/stop-continue-fixture.js';
 

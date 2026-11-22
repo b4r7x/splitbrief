@@ -9,7 +9,7 @@ import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { readEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { runBaseTreesRoot } from '../../../core/paths.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { processError } from '../../../lib/process/errors.js';
 import * as commandRunner from '../../../lib/process/spawn/run-command.js';
 import type { EngineEvent, EngineEventOf } from '../../events/types.js';

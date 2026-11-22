@@ -20,7 +20,7 @@ import type { EscalationContext } from '../escalation/types.js';
 import type { ValidationCommandRunner, Validator } from '../validation/types.js';
 import { makeConfig, makeNoValidationConfig } from '#testing/helpers/factories/config.js';
 import { makeCommandRunner } from '#testing/helpers/validation-fixtures.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { processError } from '../../../lib/process/errors.js';
 import type { EngineEventOf } from '../../events/types.js';
 import { runTaskChecks } from './checks.js';

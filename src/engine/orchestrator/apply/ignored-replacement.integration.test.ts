@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { withApplyRun } from '#testing/helpers/apply-run.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { runApply } from './run.js';
 import { captureReviewedCandidate } from './states.js';
 

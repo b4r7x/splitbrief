@@ -8,7 +8,6 @@ import {
   getRailStages,
   isRailCurrent,
   railStageCompletionTimesFromPhaseFirstSeen,
-  railStageRole,
 } from '../../../core/phases/rail.js';
 import {
   RAIL_MARKER_SLOT_WIDTH,
@@ -117,14 +116,6 @@ describe('isRailCurrent', () => {
     expect(isRailCurrent('cancelled')).toBe(true);
     expect(isRailCurrent('done')).toBe(false);
     expect(isRailCurrent('pending')).toBe(false);
-  });
-});
-
-describe('railStageRole', () => {
-  it('binds plan to planner, build to implementer, review to validator', () => {
-    expect(railStageRole('plan')).toBe('planner');
-    expect(railStageRole('build')).toBe('implementer');
-    expect(railStageRole('review')).toBe('validator');
   });
 });
 

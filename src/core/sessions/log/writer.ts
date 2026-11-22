@@ -119,10 +119,3 @@ export function appendMessage(
   };
   appendLine(ref, entry);
 }
-
-export function appendEngineEvent<TEvent extends { type: string; ts: number }>(
-  ref: SessionRef,
-  event: TEvent,
-): void {
-  appendLine(ref, toEngineEventEntry(event));
-}

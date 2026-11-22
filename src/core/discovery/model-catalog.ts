@@ -97,21 +97,7 @@ export type ModelOption = ModelMembership &
     metadata: readonly ModelMetadata[];
   }>;
 
-export function areModelKeysEqual({
-  left,
-  right,
-}: Readonly<{
-  left: ModelKey;
-  right: ModelKey;
-}>): boolean {
-  return (
-    left.runnerId === right.runnerId &&
-    left.sourceProviderId === right.sourceProviderId &&
-    left.selectionId === right.selectionId
-  );
-}
-
-export function formatConservativeModelDisplay(selectionId: string): string {
+function formatConservativeModelDisplay(selectionId: string): string {
   return selectionId;
 }
 

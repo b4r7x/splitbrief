@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { createDefaultConfig } from '../../core/config/load/defaults.js';
-import { writeConfig } from '../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { configStore } from './config.js';
 import { editsForSave, persistedConfigForSave } from './config-persistence.js';
 

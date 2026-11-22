@@ -5,7 +5,6 @@ import {
   type EndpointPolicyFetch,
 } from '../../../lib/http/policy-fetch.js';
 import { throwIfAborted } from '../../../utils/abort.js';
-import { error } from '../../../utils/error.js';
 import { parseModelsDevPayload } from './parse.js';
 import {
   cacheFailure,
@@ -79,10 +78,6 @@ export interface ModelsDevCatalogCacheOptions {
   readonly sourceUrl?: string | undefined;
   readonly timeoutMs?: number | undefined;
   readonly signal?: AbortSignal | undefined;
-}
-
-export function modelsDevCatalogFailureError(failure: ModelsDevCacheFailure): Error {
-  return error(`models-dev-cache-${failure.kind}`, failure.message, failure);
 }
 
 function withinCacheTtl(snapshot: ModelsDevCatalogSnapshot, now: number): boolean {

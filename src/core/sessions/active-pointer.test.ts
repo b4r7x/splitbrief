@@ -4,14 +4,13 @@ import { join } from 'node:path';
 import {
   readActive,
   readActiveRecord,
-  writeActive,
-  clearActive,
   clearActiveReceipt,
   createActiveSessionReceipt,
   reactivateExistingSession,
   withSessionMutationLock,
   writeActiveReceiptLocked,
 } from './active-pointer.js';
+import { writeActive, clearActive } from '#testing/helpers/active-pointer.js';
 import { HEARTBEAT_STALENESS_MS } from './lock/status.js';
 import { LOCKFILE, sessionDir, STATE_FILE } from '../paths.js';
 import { createInitialState } from '../state/machine.js';
@@ -221,7 +220,7 @@ describe('reactivateExistingSession', () => {
 });
 
 describe('clearActive', () => {
-  it('projects v1 active records while exact clear is generation bound and legacy write and clear fail closed', () => {
+  it('legacy fixture operation preserves receipt-owned pointer', () => {
     const dir = makeTmp();
     const ref = { projectDir: dir, sessionId: '2026-04-14-prepared' };
     const receipt = {
@@ -248,17 +247,17 @@ describe('clearActive', () => {
     expect(readActive(dir)).toBeNull();
   });
 
-  it('deletes the active file when the pointer names the given session', () => {
+  it('legacy fixture operation preserves matching legacy pointer semantics', () => {
     const dir = makeTmp();
     mkdirSync(join(dir, '.splitbrief'), { recursive: true });
     writeActive({ projectDir: dir, sessionId: '2026-04-14-feature' });
-    clearActive({ projectDir: dir, sessionId: '2026-04-14-feature' });
+    expect(clearActive({ projectDir: dir, sessionId: '2026-04-14-feature' })).toBe(true);
     expect(readActive(dir)).toBeNull();
   });
 
-  it('is a no-op if active file does not exist', () => {
+  it('legacy fixture operation preserves absent pointer', () => {
     const dir = makeTmp();
-    expect(() => clearActive({ projectDir: dir, sessionId: '2026-04-14-feature' })).not.toThrow();
+    expect(clearActive({ projectDir: dir, sessionId: '2026-04-14-feature' })).toBe(false);
   });
 
   it('preserves an empty legacy active file as a non-matching pointer', () => {
@@ -270,13 +269,13 @@ describe('clearActive', () => {
     expect(readActive(dir)).toBeNull();
   });
 
-  it('preserves the pointer when it names a different session (compare-and-clear ownership)', () => {
+  it('legacy fixture operation preserves other legacy pointer', () => {
     const dir = makeTmp();
     mkdirSync(join(dir, '.splitbrief'), { recursive: true });
     writeActive({ projectDir: dir, sessionId: '2026-04-14-session-b' });
 
     // A stale cleanup from session A must not delete a pointer now owned by session B.
-    clearActive({ projectDir: dir, sessionId: '2026-04-14-session-a' });
+    expect(clearActive({ projectDir: dir, sessionId: '2026-04-14-session-a' })).toBe(false);
 
     expect(readActive(dir)).toBe('2026-04-14-session-b');
   });
@@ -303,7 +302,7 @@ describe('clearActive', () => {
     expect(readActive(dir)).toBe('2026-04-14-session-b');
   });
 
-  it('does not clear a same-id active pointer with a newer inode', () => {
+  it('legacy fixture operation preserves changed-during-claim pointer', () => {
     const dir = makeTmp();
     mkdirSync(join(dir, '.splitbrief'), { recursive: true });
     const active = join(dir, '.splitbrief', 'active');
@@ -320,7 +319,7 @@ describe('clearActive', () => {
       }),
     ).toThrow('active session changed');
 
-    expect(readActive(dir)).toBe(ref.sessionId);
+    expect(readFileSync(active, 'utf8')).toBe(`${ref.sessionId}\n`);
   });
 
   it('preserves a newer active pointer published after the old pointer is claimed', () => {

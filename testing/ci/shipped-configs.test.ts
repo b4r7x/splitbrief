@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { API_PROVIDER_CATALOG } from '../../src/core/providers/api-catalog.js';
 import { AUTOMATIC_MODEL, isAutomaticModel } from '../../src/core/providers/automatic-model.js';
-import { initConfig, loadConfig, writeConfig } from '../../src/core/config/load/io.js';
+import { initConfig, loadConfig } from '../../src/core/config/load/io.js';
 import { createDefaultConfig } from '../../src/core/config/load/defaults.js';
 import type { Config } from '../../src/core/schemas/config.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
-import { writeConfigYamlText } from '#testing/helpers/config-io.js';
+import { writeConfigYamlText, writeConfig } from '#testing/helpers/config-io.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 
 vi.mock('../../src/lib/git/files.js', async (importOriginal) => ({

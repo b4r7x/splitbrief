@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { deriveBuildProgress, UI_IDLE_WARN_MS, type DeriveBuildProgressInput } from './derive.js';
 import { buildProgressRows } from './rows.js';
-import { passedCountSpans } from './counts.js';
 import { getChromeContentWidth, buildProgressRowCount } from '../../layout/chrome-rows.js';
 import { EMPTY_RUN_VIEW, type RunView } from '../../../../core/run-view/reduce.js';
 import type { Phase } from '../../../../core/schemas/enums.js';
@@ -1205,13 +1204,6 @@ describe('buildProgressRowCount', () => {
 });
 
 describe('buildProgressRows', () => {
-  it('keeps the sidebar passed count in success', () => {
-    expect(passedCountSpans('3')).toEqual([
-      { text: '3 ', tone: 'textDim' },
-      { text: 'passed', tone: 'success' },
-    ]);
-  });
-
   it.each([
     [
       'final-review',

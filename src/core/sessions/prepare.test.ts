@@ -21,12 +21,8 @@ import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { tryClaimDatabaseLock } from '../../lib/fs/ownership-lock.js';
 import { activeFile, LOCKFILE, READINESS_FILE, sessionDir, STATE_FILE } from '../paths.js';
 import { createInitialState } from '../state/machine.js';
-import {
-  ACTIVE_MUTATION_LOCK,
-  readActive,
-  writeActive,
-  type PreparedNewSession,
-} from './active-pointer.js';
+import { ACTIVE_MUTATION_LOCK, readActive, type PreparedNewSession } from './active-pointer.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import type { SessionPreparationOperation } from './errors.js';
 import {
   createSessionPreparationCandidate,

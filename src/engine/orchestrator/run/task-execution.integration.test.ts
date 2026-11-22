@@ -1,7 +1,8 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
 
 import { writeSpecFile } from '../../../core/sessions/spec-files.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { describe, expect, it, afterEach, vi } from 'vitest';
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,7 +56,7 @@ import { deriveRunStatus } from '../../../core/sessions/run/status.js';
 import { createEvidenceLedger } from '../../../core/evidence/ledger-state.js';
 import { readEvidenceLedger, writeEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import type { EvidenceLedger } from '../../../core/schemas/evidence.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { transition } from '../../../core/state/machine.js';
 import { createSteeringPort } from '../../calls/steering.js';
 import type { TypedCallContext } from '../../planners/types.js';

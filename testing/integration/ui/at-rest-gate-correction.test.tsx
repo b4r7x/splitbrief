@@ -24,7 +24,7 @@ import { makePlanner } from '#testing/helpers/orchestrator-factories.js';
 import { makePlanProposal } from '#testing/helpers/factories/plan.js';
 import { scriptedTypedCall } from '#testing/helpers/typed-planner.js';
 import { formatTasks } from '../../../src/engine/spec/formatter.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { sessionDir } from '../../../src/core/paths.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';

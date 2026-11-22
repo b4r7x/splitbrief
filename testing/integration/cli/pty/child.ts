@@ -12,7 +12,7 @@ import type { Summary } from '../../../../src/core/schemas/summary.js';
 import { PLAN_FILE, PLAN_JSON_FILE, sessionDir } from '../../../../src/core/paths.js';
 import { ensureSessionDir, writeSpecFile } from '../../../../src/core/sessions/spec-files.js';
 import { resumeStep } from '../../../../src/core/sessions/run/status.js';
-import { saveState } from '../../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import type { EngineEvent } from '../../../../src/engine/events/types.js';
 import type { RunWorkflowOptions } from '../../../../src/engine/orchestrator/run/init/options.js';
 import { transitionAndSave } from '../../../../src/engine/orchestrator/state-ops/transition.js';

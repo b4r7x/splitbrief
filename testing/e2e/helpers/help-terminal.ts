@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import XtermHeadless from '@xterm/headless';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capability.js';
 import type { PtyRequirement } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';

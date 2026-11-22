@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  areModelKeysEqual,
-  formatConservativeModelDisplay,
-  resolveModelDisplayName,
-  type ModelKey,
-  type ModelOption,
-} from './model-catalog.js';
+import { resolveModelDisplayName, type ModelOption } from './model-catalog.js';
 
 function confirmedCliOption(opts: {
   selectionId: string;
@@ -32,60 +26,6 @@ function confirmedCliOption(opts: {
   };
 }
 
-describe('areModelKeysEqual', () => {
-  it('keeps provider-qualified twins, aliases, snapshots, and same-text runner IDs distinct', () => {
-    const apiModel: ModelKey = {
-      runnerId: 'custom-endpoint',
-      sourceProviderId: 'custom-endpoint',
-      selectionId: 'custom-endpoint/acme/model-x',
-    };
-    const floating: ModelKey = {
-      runnerId: 'opencode',
-      sourceProviderId: 'opencode',
-      selectionId: 'acme/model-x',
-    };
-
-    expect([
-      areModelKeysEqual({ left: apiModel, right: { ...apiModel } }),
-      areModelKeysEqual({
-        left: apiModel,
-        right: {
-          ...apiModel,
-          sourceProviderId: 'other-provider',
-        },
-      }),
-      areModelKeysEqual({
-        left: apiModel,
-        right: {
-          ...apiModel,
-          selectionId: 'other-provider/acme/model-x',
-        },
-      }),
-      areModelKeysEqual({
-        left: apiModel,
-        right: {
-          ...apiModel,
-          selectionId: 'custom-endpoint/acme/model-x-20260101',
-        },
-      }),
-      areModelKeysEqual({
-        left: floating,
-        right: {
-          ...floating,
-          selectionId: 'default',
-        },
-      }),
-      areModelKeysEqual({
-        left: apiModel,
-        right: {
-          ...apiModel,
-          runnerId: 'codex',
-        },
-      }),
-    ]).toEqual([true, false, false, false, false, false]);
-  });
-});
-
 describe('ModelOption contract', () => {
   it('keeps aliases and snapshots selectable when they share models.dev metadata', () => {
     const metadata: ModelOption['metadata'][number] = {
@@ -103,7 +43,7 @@ describe('ModelOption contract', () => {
       metadata: [metadata],
     });
 
-    expect(areModelKeysEqual({ left: alias.key, right: snapshot.key })).toBe(false);
+    expect(alias.key).not.toEqual(snapshot.key);
     expect([alias, snapshot].map((option) => option.key.selectionId)).toEqual([
       'sonnet',
       'claude-sonnet-4-6-20260201',
@@ -196,6 +136,10 @@ describe('ModelOption contract', () => {
       resolveModelDisplayName(catalog),
       resolveModelDisplayName(fallback),
     ]).toEqual(['Native Model X', 'Runtime Model X', 'Catalog Model X', id]);
-    expect(formatConservativeModelDisplay(id)).toBe(id);
   });
+});
+
+it('preserves the raw ID of a model without a display name', () => {
+  const selectionId = 'vendor/unknown-model-20261122';
+  expect(resolveModelDisplayName(confirmedCliOption({ selectionId }))).toBe(selectionId);
 });

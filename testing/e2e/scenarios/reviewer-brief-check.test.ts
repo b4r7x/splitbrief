@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { readEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import type { PlanProposal } from '../../../src/core/schemas/plan.js';

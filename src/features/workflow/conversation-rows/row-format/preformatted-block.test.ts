@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { glyph } from '../../../../lib/glyphs.js';
 import { preformattedOutputBlock } from './preformatted-block.js';
-import { rowText } from './rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import { wrapWidthFor } from './markers.js';
 import type { ConversationRow } from '../types.js';
 

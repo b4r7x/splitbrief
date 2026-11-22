@@ -19,15 +19,18 @@ import {
 } from '#testing/helpers/headless-project.js';
 import { createInitialState, transition } from '../../core/state/machine.js';
 import { ensureSessionDir } from '../../core/sessions/spec-files.js';
-import { loadState, saveState } from '../../core/state/persistence.js';
+import { loadState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import { recordSeatIdentities } from '../../core/state/seats/record.js';
 import { readConfigDocument } from '../../core/config/load/document.js';
-import { loadConfig, writeConfig } from '../../core/config/load/io.js';
+import { loadConfig } from '../../core/config/load/io.js';
 import {
   HeadlessJsonRecordSchema,
   writeHeadlessJsonRecord,
 } from '../../engine/events/public-json.js';
-import { reactivateExistingSession, writeActive } from '../../core/sessions/active-pointer.js';
+import { reactivateExistingSession } from '../../core/sessions/active-pointer.js';
 import { buildContextOverflowRecoveryIssue } from '../../engine/orchestrator/recovery/builders/context-overflow.js';
 import { buildSeatDownIssue } from '../../engine/orchestrator/recovery/builders/seat-down.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';

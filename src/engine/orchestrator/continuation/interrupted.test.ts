@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { dirs, setupProjectDir } from '#testing/helpers/continuation.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { appendEngineEvent, appendMessage } from '../../../core/sessions/log/writer.js';
+import { appendMessage } from '../../../core/sessions/log/writer.js';
+import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import { createTranscriptBuffer } from '../../streaming/transcript-buffer.js';
 import { readInterruptedPartial } from './interrupted.js';
 

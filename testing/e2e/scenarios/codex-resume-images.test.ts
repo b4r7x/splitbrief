@@ -14,14 +14,15 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import {
   detectionPresentation,
   rememberDetectedTools,
 } from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
@@ -30,7 +31,6 @@ import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';

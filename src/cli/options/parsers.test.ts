@@ -2,23 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { InvalidArgumentError } from 'commander';
 import {
   parseGitRefOption,
-  parseNumberOption,
   parseOutputFormatOption,
   parsePositiveIntegerOption,
   parseSeatDownPolicyOption,
 } from './parsers.js';
 import { parseWorkflowOptions } from '#testing/helpers/workflow-options.js';
-
-describe('parseNumberOption', () => {
-  it('parses a finite numeric string', () => {
-    expect(parseNumberOption('128000')).toBe(128000);
-  });
-
-  it('throws InvalidArgumentError on non-numeric input', () => {
-    expect(() => parseNumberOption('abc')).toThrow(InvalidArgumentError);
-    expect(() => parseNumberOption('abc')).toThrow(/not a valid number/);
-  });
-});
 
 describe('parsePositiveIntegerOption', () => {
   it('parses positive integer strings', () => {

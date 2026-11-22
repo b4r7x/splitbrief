@@ -83,13 +83,15 @@ const activeMutationError = {
     error('active-mutation-timeout', 'Timed out waiting to update the active session', {
       projectDir,
     }),
-  conflict: (projectDir: string) =>
-    error('active-mutation-conflict', 'The active session changed during an update', {
-      projectDir,
-    }),
   invalid: (filePath: string) =>
     error('active-mutation-invalid', 'The active session file is invalid', { filePath }),
 } as const;
+
+export function activeMutationConflict(projectDir: string): Error {
+  return error('active-mutation-conflict', 'The active session changed during an update', {
+    projectDir,
+  });
+}
 
 function assertGenerationReceipt(
   value: unknown,
@@ -233,7 +235,7 @@ function writeActiveBytesLocked(
       try {
         linkSync(temporary, target);
       } catch {
-        throw activeMutationError.conflict(projectDir);
+        throw activeMutationConflict(projectDir);
       }
       removeFileBestEffort(temporary);
       return;
@@ -263,20 +265,6 @@ function writeActiveBytesLocked(
   }
 }
 
-export function writeActive(ref: SessionRef, options: ActiveMutationOptions = {}): void {
-  const { projectDir, sessionId } = ref;
-  validateSessionId(sessionId);
-  withSessionMutationLock(projectDir, () => {
-    const target = activeFile(projectDir);
-    const snapshot = activeSnapshot(target);
-    const current = snapshot === null ? null : parseActiveBytes(target, snapshot.bytes);
-    if (current?.kind === 'v1') {
-      throw activeMutationError.conflict(projectDir);
-    }
-    writeActiveBytesLocked(projectDir, snapshot, `${sessionId}\n`, options);
-  });
-}
-
 function sameReceipt(left: ActiveSessionReceipt, right: ActiveSessionReceipt): boolean {
   return left.sessionId === right.sessionId && left.generation === right.generation;
 }
@@ -286,9 +274,9 @@ function restoreClaimOrConflict(projectDir: string, claim: string, target: strin
     linkSync(claim, target);
     unlinkSync(claim);
   } catch {
-    throw activeMutationError.conflict(projectDir);
+    throw activeMutationConflict(projectDir);
   }
-  throw activeMutationError.conflict(projectDir);
+  throw activeMutationConflict(projectDir);
 }
 
 function claimAndClearActiveLocked(
@@ -314,19 +302,41 @@ function claimAndClearActiveLocked(
   unlinkSync(claim);
 }
 
+type ActiveMutation = { kind: 'write'; bytes: string } | { kind: 'clear' };
+
+export function mutateActiveLocked(
+  projectDir: string,
+  select: (current: ActiveSessionRecord | null) => ActiveMutation | null,
+  options: ActiveMutationOptions,
+): boolean {
+  const target = activeFile(projectDir);
+  const snapshot = activeSnapshot(target);
+  const current = snapshot === null ? null : parseActiveBytes(target, snapshot.bytes);
+  const mutation = select(current);
+  if (mutation === null) return false;
+  if (mutation.kind === 'write') {
+    writeActiveBytesLocked(projectDir, snapshot, mutation.bytes, options);
+    return true;
+  }
+  if (snapshot === null) return false;
+  claimAndClearActiveLocked(projectDir, snapshot, options);
+  return true;
+}
+
 export function writeActiveReceiptLocked(
   ref: SessionRef,
   receipt: ActiveSessionReceipt,
   options: ActiveMutationOptions = {},
 ): void {
   assertActiveReceipt(ref, receipt);
-  const target = activeFile(ref.projectDir);
-  const snapshot = activeSnapshot(target);
-  const current = snapshot === null ? null : parseActiveBytes(target, snapshot.bytes);
-  if (current?.kind === 'v1' && sameReceipt(current.receipt, receipt)) {
-    return;
-  }
-  writeActiveBytesLocked(ref.projectDir, snapshot, `${JSON.stringify(receipt)}\n`, options);
+  mutateActiveLocked(
+    ref.projectDir,
+    (current) =>
+      current?.kind === 'v1' && sameReceipt(current.receipt, receipt)
+        ? null
+        : { kind: 'write', bytes: `${JSON.stringify(receipt)}\n` },
+    options,
+  );
 }
 
 export function clearActiveReceiptLocked(
@@ -335,13 +345,12 @@ export function clearActiveReceiptLocked(
   options: ActiveMutationOptions = {},
 ): boolean {
   assertActiveReceipt(ref, receipt);
-  const target = activeFile(ref.projectDir);
-  const snapshot = activeSnapshot(target);
-  if (snapshot === null) return false;
-  const current = parseActiveBytes(target, snapshot.bytes);
-  if (current?.kind !== 'v1' || !sameReceipt(current.receipt, receipt)) return false;
-  claimAndClearActiveLocked(ref.projectDir, snapshot, options);
-  return true;
+  return mutateActiveLocked(
+    ref.projectDir,
+    (current) =>
+      current?.kind === 'v1' && sameReceipt(current.receipt, receipt) ? { kind: 'clear' } : null,
+    options,
+  );
 }
 
 export function clearActiveReceipt(
@@ -365,18 +374,4 @@ export function reactivateExistingSession(
 ): ActiveSessionReceipt {
   withSessionMutationLock(ref.projectDir, () => writeActiveReceiptLocked(ref, receipt));
   return receipt;
-}
-
-export function clearActive(ref: SessionRef, options: ActiveMutationOptions = {}): boolean {
-  const { projectDir, sessionId } = ref;
-  validateSessionId(sessionId);
-  return withSessionMutationLock(projectDir, () => {
-    const target = activeFile(projectDir);
-    const snapshot = activeSnapshot(target);
-    if (snapshot === null) return false;
-    const current = parseActiveBytes(target, snapshot.bytes);
-    if (current?.kind !== 'legacy' || current.sessionId !== sessionId) return false;
-    claimAndClearActiveLocked(projectDir, snapshot, options);
-    return true;
-  });
 }

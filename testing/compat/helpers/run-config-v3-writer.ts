@@ -10,6 +10,7 @@ type ConfigDocumentEdit = {
 };
 
 type WriterInput = {
+  identity: 'current' | 'frozen';
   identityRoot: string;
   projectDir: string;
   rawYaml: string;
@@ -17,8 +18,7 @@ type WriterInput = {
   operation: 'write' | 'load';
 };
 
-type ConfigIoModule = {
-  loadConfig: (projectDir: string) => unknown;
+type ConfigWriterModule = {
   writeConfigDocument: (
     projectDir: string,
     rawYaml: string,
@@ -65,8 +65,13 @@ function readInput(raw: string | undefined): WriterInput {
   if (operation !== 'write' && operation !== 'load') {
     throw new Error('Expected operation to be write or load.');
   }
+  const identity = readString(parsed, 'identity');
+  if (identity !== 'current' && identity !== 'frozen') {
+    throw new Error('Expected identity to be current or frozen.');
+  }
 
   return {
+    identity,
     identityRoot: readString(parsed, 'identityRoot'),
     projectDir: readString(parsed, 'projectDir'),
     rawYaml: readString(parsed, 'rawYaml'),
@@ -75,12 +80,8 @@ function readInput(raw: string | undefined): WriterInput {
   };
 }
 
-function isConfigIoModule(value: unknown): value is ConfigIoModule {
-  return (
-    isRecord(value) &&
-    typeof value.loadConfig === 'function' &&
-    typeof value.writeConfigDocument === 'function'
-  );
+function isConfigWriterModule(value: unknown): value is ConfigWriterModule {
+  return isRecord(value) && typeof value.writeConfigDocument === 'function';
 }
 
 function sha256(value: string): string {
@@ -94,18 +95,25 @@ function errorMessage(error: unknown): string {
 export async function runConfigV3Writer(): Promise<void> {
   try {
     const input = readInput(process.argv[2]);
-    const sourcePath = resolve(input.identityRoot, 'src/core/config/load/io.ts');
+    const modulePath =
+      input.operation === 'write' && input.identity === 'current'
+        ? 'testing/helpers/config-io.ts'
+        : 'src/core/config/load/io.ts';
+    const sourcePath = resolve(input.identityRoot, modulePath);
     const imported: unknown = await import(pathToFileURL(sourcePath).href);
-    if (!isConfigIoModule(imported)) {
-      throw new Error('The supplied identity does not export the config document writer.');
-    }
 
     if (input.operation === 'load') {
+      if (!isRecord(imported) || typeof imported.loadConfig !== 'function') {
+        throw new Error('The supplied identity does not export the config loader.');
+      }
       imported.loadConfig(input.projectDir);
       process.stdout.write(JSON.stringify({ kind: 'loaded' }));
       return;
     }
 
+    if (!isConfigWriterModule(imported)) {
+      throw new Error('The supplied identity does not export the config document writer.');
+    }
     const text = imported.writeConfigDocument(input.projectDir, input.rawYaml, input.edits);
     process.stdout.write(JSON.stringify({ kind: 'saved', sha256: sha256(text) }));
   } catch (error) {

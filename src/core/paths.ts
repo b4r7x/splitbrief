@@ -94,9 +94,6 @@ export const SESSION_LOG_FILE = 'session.jsonl';
 /** The run's workspace diff against its base; Show diff and a close without Apply write it. */
 export const RUN_PATCH_FILE = 'run.patch';
 export const CONFIG_FILE = 'config.yaml';
-export const CLARIFICATIONS_FILE = 'clarifications.md';
-export const CONSTITUTION_CHECK_FILE = 'constitution-check.json';
-export const ANALYZE_FILE = 'analyze.json';
 export const EVIDENCE_FILE = 'evidence.json';
 export const DRIFT_REPORT_FILE = 'drift-report.json';
 export const BRIEF_QUALITY_FILE = 'brief-quality.json';

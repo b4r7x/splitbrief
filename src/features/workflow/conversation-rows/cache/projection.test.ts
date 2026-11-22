@@ -10,7 +10,7 @@ import {
   getConversationRowsWindowProjection,
   resetConversationRowsProjectionCache,
 } from './projection.js';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 
 const streaming: StreamingOutputState = { taskId: null, lines: [], active: false };
 

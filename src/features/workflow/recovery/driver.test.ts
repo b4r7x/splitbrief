@@ -10,13 +10,14 @@ import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { plainUserMessage, type UserMessageInput } from '../../../core/types/user-input.js';
 import { attachmentsStore } from '../../../stores/workflow/attachments.js';
 import type { ApprovalReviewResult } from '../../../core/approval/types.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { configPath } from '../../../core/config/load/document.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
 import { taskId } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { reactivateExistingSession } from '../../../core/sessions/active-pointer.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
 import type { PreparedExecution } from '../../../engine/runners/prepare-execution/prepared.js';
 import { configStore } from '../../../stores/project/config.js';
 import {

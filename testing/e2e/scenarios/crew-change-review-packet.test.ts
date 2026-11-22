@@ -1,14 +1,16 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createEvidenceLedger } from '../../../src/core/evidence/ledger-state.js';
 import { writeEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
 import { sessionDir } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { ReviewPacketSchema } from '../../../src/core/schemas/review/packet.js';
 import type { BriefExecution } from '../../../src/core/schemas/brief-execution.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';

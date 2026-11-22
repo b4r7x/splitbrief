@@ -6,7 +6,7 @@ import type { Plan } from '../../../../core/schemas/plan.js';
 import type { Check, Task } from '../../../../core/schemas/task.js';
 import { processError } from '../../../../lib/process/errors.js';
 import * as commandRunner from '../../../../lib/process/spawn/run-command.js';
-import { saveState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { makePlanner, makeWctx } from '#testing/helpers/orchestrator-factories.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { runPreReview } from '../../review/checks/gate.js';

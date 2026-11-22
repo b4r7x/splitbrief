@@ -4,7 +4,7 @@ import {
   repliedQuestionsRowBlock,
   unansweredQuestionsRowBlock,
 } from './answered-questions.js';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 
 describe('answeredQuestionsRowBlock', () => {
   it('keeps question labels in the planner tone and padding and answers in text', () => {

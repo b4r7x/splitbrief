@@ -5,7 +5,7 @@ import { truncateTerminalDisplayText } from '../../../../utils/display-text/trun
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { checkGroupKey, checkGroupRowBlock } from './check-group.js';
 import { fullSuiteRowBlock } from '../event-rows/execution.js';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import type { ConversationRow, ConversationRowBlock } from '../types.js';
 
 type Check = EngineEventOf<'full_suite'>;

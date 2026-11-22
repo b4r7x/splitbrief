@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import XtermHeadless from '@xterm/headless';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { deriveRunStatus } from '../../../src/core/sessions/run/status.js';
 import { loadState } from '../../../src/core/state/persistence.js';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { foldRow, withFoldHint } from './fold-row.js';
-import { rowText } from './row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 
 const HELD = ['+15 briefs', '62 files', '3 reviews'];
 

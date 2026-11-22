@@ -9,12 +9,11 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { createJsonlSink } from '../../../src/engine/events/sinks/jsonl.js';
 import { createApiPlanner } from '../../../src/engine/planners/api.js';
 import { runPlanningPhase } from '../../../src/engine/orchestrator/planning/run.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import { InputFooter } from '../../../src/features/workflow/components/input-footer.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { createCassetteReplayer, loadCassette } from '#testing/helpers/cassette/replayer.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { renderFeature } from '#testing/helpers/ink.js';
 import {

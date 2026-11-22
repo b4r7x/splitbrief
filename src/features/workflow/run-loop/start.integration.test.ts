@@ -9,7 +9,7 @@ import { makeImplState, RUN_CREW } from '#testing/helpers/factories/workflow-sta
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { createProcessScope } from '../../../lib/process/registry.js';

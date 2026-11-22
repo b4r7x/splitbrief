@@ -1,6 +1,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { configPath, readConfigDocument } from '../core/config/load/document.js';
-import { loadConfig, writeConfig } from '../core/config/load/io.js';
+import { loadConfig } from '../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { buildIsolationChecks } from '../core/readiness/checks/isolation.js';
 import type { Config } from '../core/schemas/config.js';
 import type { WorkflowState } from '../core/schemas/workflow/state.js';

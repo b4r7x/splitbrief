@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { loadConfig, writeConfig } from './io.js';
+import { loadConfig } from './io.js';
 import { configPath } from './document.js';
 import { createDefaultConfig } from './defaults.js';
 import { SPLITBRIEF_DIR } from '../../paths.js';
@@ -18,6 +18,7 @@ import {
   optionalSectionsYaml,
   writeConfigYaml,
   writeConfigYamlText,
+  writeConfig,
 } from '#testing/helpers/config-io.js';
 import { realPickerOption } from '#testing/helpers/runner-picker.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';

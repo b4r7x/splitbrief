@@ -16,7 +16,9 @@ import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { deriveRunStatus } from '../../../core/sessions/run/status.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { abortError, composeAbortSignal } from '../../../utils/abort.js';
@@ -32,7 +34,6 @@ import { interruptedError } from '../../planners/claude-code/invoke.js';
 import type { PlannerCallbacksContext } from '../types.js';
 
 import { handlePlanningFailure } from './failure.js';
-import { writeConfig } from '../../../core/config/load/io.js';
 import { runPlanningSession } from './session.js';
 import { createCliPlanner } from '../../planners/cli.js';
 import { callPlanner } from '#testing/helpers/planner-call.js';

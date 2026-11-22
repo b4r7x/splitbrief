@@ -7,7 +7,7 @@ import { saveRememberedCatalogs } from '../../../src/engine/detection/cache/stor
 import { configWithSwitchedSeat } from '../../../src/engine/orchestrator/recovery/seat/switch/config.js';
 import { SPLITBRIEF_DIR, sessionDir } from '../../../src/core/paths.js';
 import { createInitialState, transition } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { recordSeatIdentities } from '../../../src/core/state/seats/record.js';
 import { reconcileSeatIdentities } from '../../../src/core/state/seats/changes.js';
 import type { WorkflowState } from '../../../src/core/schemas/workflow/state.js';

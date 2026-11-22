@@ -121,8 +121,7 @@ export function reviewActivityParts(
         identity: null,
         suffix: [{ text: runnerActivityRoleLabel(operation.role), tone: 'textDim' }],
       };
-    // Only the review seat's own call runs in the final review (`isReviewSeatCall`); a planner
-    // operation there is the stage's planner_status marker, not a call.
+    // A planner operation during final review is the stage's planner_status marker.
     case 'planner':
     case 'implementer':
       return REVIEW_WAITING_ACTIVITY;

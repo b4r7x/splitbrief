@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { STATE_FILE, sessionDir } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
@@ -10,10 +11,9 @@ import { WORKSPACE_KEPT_CODE } from '../../../src/core/sessions/workspace-notice
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import type { EngineEvent } from '../../../src/engine/events/types.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
 import { eventsStore } from '../../../src/stores/workflow/events/state.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import {

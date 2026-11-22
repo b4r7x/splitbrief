@@ -34,8 +34,7 @@ import { handleWorkflowMouseWheel } from './use-mouse-scroll.js';
 import { ReviewView } from '../components/review/view.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
 import { getSections } from '../../../stores/workflow/actions/sections.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
-import { rowText } from '../conversation-rows/row-format/rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 
 const CTRL_O = '\x0f';
 const CTRL_B = '\x02';

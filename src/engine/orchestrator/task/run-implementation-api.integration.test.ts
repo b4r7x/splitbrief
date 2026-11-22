@@ -20,7 +20,8 @@ import { createApiImplementer } from '../../implementers/api.js';
 import { createContinuationHolder } from '../continuation/holder.js';
 import { runImplementation } from './run-implementation.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { enqueueUserMessage } from '../queue/enqueue.js';
 import { makeCallbacks } from '#testing/helpers/orchestrator-factories.js';
 

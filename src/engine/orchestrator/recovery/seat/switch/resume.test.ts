@@ -10,14 +10,12 @@ import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { ensureSessionDir } from '../../../../../core/sessions/spec-files.js';
-import {
-  loadConfig,
-  transactConfigDocumentForTest,
-  writeConfig,
-} from '../../../../../core/config/load/io.js';
+import { loadConfig } from '../../../../../core/config/load/io.js';
+import { transactConfigDocumentForTest, writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { configuredReviewerRunner } from '../../../../../core/config/accessors/reviewer-runner.js';
 import { configPath, readConfigDocument } from '../../../../../core/config/load/document.js';
-import { loadState, saveState } from '../../../../../core/state/persistence.js';
+import { loadState } from '../../../../../core/state/persistence.js';
 import type { Config } from '../../../../../core/schemas/config.js';
 import type { SwitchSeatOffer } from '../../../../../core/schemas/recovery/schemas.js';
 import type { PreparationPolicy } from '../../../../runners/prepare-execution/types.js';

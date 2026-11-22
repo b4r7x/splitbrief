@@ -1,5 +1,5 @@
 import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import * as detection from '../../detection/detect.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';

@@ -35,11 +35,13 @@ import {
   planFromTasks,
   typedCallPlanAndReview,
 } from '#testing/helpers/typed-planner.js';
-import { loadState, saveState } from '../../../../core/state/persistence.js';
+import { loadState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { transition } from '../../../../core/state/machine.js';
 import { briefCorrections } from '../../../../core/state/lineage.js';
 import { blockingKeys, reviewOutcomeOf } from '../../../../core/review/verdict.js';
-import { loadConfig, writeConfig } from '../../../../core/config/load/io.js';
+import { loadConfig } from '../../../../core/config/load/io.js';
 import { deriveRunStatus } from '../../../../core/sessions/run/status.js';
 import { recoveryActionLabel } from '../../../../core/recovery/action-label.js';
 import { createEvidenceLedger } from '../../../../core/evidence/ledger-state.js';

@@ -10,7 +10,8 @@ import { listSessions, readSession } from '../../../src/core/sessions/io.js';
 import { RecentSessionsList } from '../../../src/features/home/recent-sessions/list.js';
 import { renderFeature } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import {
   formatRejectRunMessage,
   runRejectFacts,
@@ -19,10 +20,9 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { stopByline } from '../../../src/features/workflow/stop/copy.js';
 import { openRunBylineParts } from '../../../src/features/workflow/closed/open-byline.js';
 import { outcomeLineSpans } from '../../../src/features/workflow/closed/outcome.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import { getSections } from '../../../src/stores/workflow/actions/sections.js';
 import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import type { RunRecord } from '../../../src/core/sessions/run/record.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';

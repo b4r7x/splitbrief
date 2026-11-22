@@ -1,6 +1,7 @@
 import chalk from 'chalk';
 import { afterEach, expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { paint } from '../../../src/core/theme/paint.js';
 import { resolveTheme } from '../../../src/core/theme/resolve.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';

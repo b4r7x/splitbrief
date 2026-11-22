@@ -3,14 +3,13 @@ import { defaultTheme } from '../../../../components/theme.js';
 import type { EngineEventOf } from '../../../../engine/events/types.js';
 import type { StreamingOutputState } from '../../../../stores/workflow/streaming-output.js';
 import { taskId } from '../../../../core/schemas/task.js';
-import { eventRows } from '#testing/helpers/event-rows.js';
+import { eventRows, rowText } from '#testing/helpers/event-rows.js';
 import { ACTIVITY_LABEL_PAD, displayActivityLabel } from './rows.js';
 import { colorForTone } from '../../../../core/theme/tone-color.js';
 import { glyph } from '../../../../lib/glyphs.js';
 import { buildActivityBatchViewModel } from './batch-model.js';
 import { runnerActivityBatchRowBlock } from './rows.js';
 import { rowLeading } from '../row-format/markers.js';
-import { rowText } from '../row-format/rows.js';
 import type { ConversationRow } from '../types.js';
 
 function activityLine(label: Parameters<typeof displayActivityLabel>[0], value: string): string {

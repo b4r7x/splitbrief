@@ -9,7 +9,8 @@ import { makeBusRecorder, makeWctx } from '#testing/helpers/orchestrator-factori
 import { withApplyRun, type ApplyRun } from '#testing/helpers/apply-run.js';
 import { setupGitSessionProject } from '#testing/helpers/git-session.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { loadState, saveState } from '../../../../core/state/persistence.js';
+import { loadState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { CheckSchema } from '../../../../core/schemas/task.js';
 import { isQueuedMessagePendingDelivery } from '../../../../core/queue/state.js';
 import { processError } from '../../../../lib/process/errors.js';

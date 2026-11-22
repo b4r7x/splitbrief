@@ -13,7 +13,7 @@ import {
   SUMMARY_FILE,
   TASKS_FILE,
 } from '../../../src/core/paths.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createJsonlSink } from '../../../src/engine/events/sinks/jsonl.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';

@@ -32,3 +32,7 @@ export function eventRows(options: Parameters<typeof eventRowBlock>[0]): Convers
   const block = eventRowBlock(options);
   return block === null ? [] : block.createRows(0, block.rowCount);
 }
+
+export function rowText(rowValue: ConversationRow): string {
+  return rowValue.segments.map((segment) => segment.text).join('');
+}

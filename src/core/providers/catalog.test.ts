@@ -4,7 +4,6 @@ import { API_PROVIDER_CATALOG } from './api-catalog.js';
 import { PROVIDER_IDS } from '../schemas/enums.js';
 import {
   PROVIDER_CATALOG,
-  getProviderBaseURL,
   getProviderDisplayName,
   getRunnerIdentityDisplayName,
 } from './catalog.js';
@@ -39,7 +38,6 @@ describe('provider catalog', () => {
     });
     expect(API_PROVIDER_CATALOG).not.toHaveProperty('cursor');
     expect(getProviderDisplayName('cursor')).toBe(CLI_TOOL_CATALOG.cursor.displayName);
-    expect(getProviderBaseURL('cursor')).toBe('');
   });
 
   it('projects admitted Command Code as a CLI, not an API provider', () => {
@@ -52,6 +50,5 @@ describe('provider catalog', () => {
     expect(getProviderDisplayName('command-code')).toBe(
       CLI_TOOL_CATALOG['command-code'].displayName,
     );
-    expect(getProviderBaseURL('command-code')).toBe('');
   });
 });

@@ -15,7 +15,7 @@ import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { taskId } from '../../core/schemas/task.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
-import { writeConfig } from '../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { plainTheme, resolveTheme } from '../../core/theme/resolve.js';
 import { paint } from '../../core/theme/paint.js';
 

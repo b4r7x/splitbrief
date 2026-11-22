@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
 import { mountShowDiffEditor } from '#testing/helpers/show-diff-editor.js';
-import { appendEngineEvent } from '../../../src/core/sessions/log/writer.js';
+import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 
 it('review F1: Help shows the details shortcut when the open run receives a diff', async () => {

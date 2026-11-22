@@ -11,7 +11,8 @@ import { configStore } from '../../stores/project/config.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { ensureSessionDir } from '../../core/sessions/spec-files.js';
 import { reactivateExistingSession } from '../../core/sessions/active-pointer.js';
-import { loadState, saveState } from '../../core/state/persistence.js';
+import { loadState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import type { UserMessageInput } from '../../core/types/user-input.js';
 import { readRunEvents } from '../../engine/events/replay.js';
 import {

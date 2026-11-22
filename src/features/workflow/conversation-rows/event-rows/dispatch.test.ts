@@ -9,7 +9,7 @@ import type { EngineEvent, EngineEventOf } from '../../../../engine/events/types
 import type { StreamingOutputState } from '../../../../stores/workflow/streaming-output.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { glyph } from '../../../../lib/glyphs.js';
-import { eventRows } from '#testing/helpers/event-rows.js';
+import { eventRows, rowText } from '#testing/helpers/event-rows.js';
 import {
   makeRunnerCallCompleted,
   makeRunnerCallError,
@@ -19,7 +19,6 @@ import { ACTIVITY_LABEL_PAD, displayActivityLabel } from '../activity/rows.js';
 import { configStore } from '../../../../stores/project/config.js';
 import { eventRowBlock } from './dispatch.js';
 import { recoveryRowBlock } from './recovery.js';
-import { rowText } from '../row-format/rows.js';
 import { rowLeadingCells } from '../row-format/markers.js';
 import type { ConversationRow } from '../types.js';
 

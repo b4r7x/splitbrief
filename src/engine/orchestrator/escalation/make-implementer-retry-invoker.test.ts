@@ -12,7 +12,8 @@ import {
 import { setupProject } from '#testing/helpers/queue.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { briefCorrections } from '../../../core/state/lineage.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { readEvidenceLedger, writeEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { createEvidenceLedger } from '../../../core/evidence/ledger-state.js';
 import { createEventBus } from '../../events/bus.js';

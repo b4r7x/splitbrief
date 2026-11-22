@@ -235,7 +235,7 @@ React components subscribe to individual store slices via `store.use(selector)`.
 
 Every workflow run produces files on disk under `.splitbrief/sessions/<id>/`:
 
-**`state.json`** — the source of truth for resume. Overwritten on every phase transition via `transitionAndSave()`, which calls `saveState()`. Contains the current phase, task list with statuses, brief execution history, message queue, and any pending recovery state.
+**`state.json`** is the source of truth for resume. On a phase transition, `transitionAndSave()` calls `mutateState()` to persist the new state. The file contains the current phase, task list with statuses, brief execution history, message queue, and any pending recovery state.
 
 **`session.jsonl`** — the full event log, append-only. The JSONL sink writes every `EngineEvent` as it's published. This is the audit trail and the source for context rebuild when resuming with a stateless backend.
 

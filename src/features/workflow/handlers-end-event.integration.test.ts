@@ -11,7 +11,8 @@ import { makeCtx, runCommandInTest } from '#testing/helpers/runtime-commands.js'
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { ensureSessionDir } from '../../core/sessions/spec-files.js';
 import { createInitialState, transition } from '../../core/state/machine.js';
-import { loadState, saveState } from '../../core/state/persistence.js';
+import { loadState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { readRunRecord } from '../../core/sessions/run/record-io.js';
 import { readSession } from '../../core/sessions/io.js';
 import { readActive, reactivateExistingSession } from '../../core/sessions/active-pointer.js';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { foldRow } from './fold-row.js';
 import { materializeConversationRowsWindow } from './materialize-window.js';
-import { rowText } from './row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import type { ConversationRowBlock } from './types.js';
 
 describe('materializeConversationRowsWindow', () => {

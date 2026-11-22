@@ -12,7 +12,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appendEngineEvent, appendMessage, createSessionLogAppender } from './writer.js';
+import { appendMessage, createSessionLogAppender } from './writer.js';
+import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import {
   SESSION_LOG_MAX_ENTRY_BYTES,
   SESSION_LOG_MAX_STRING_BYTES,

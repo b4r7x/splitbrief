@@ -19,7 +19,7 @@ import {
 import { hydrateRun, readRunHistory } from '../../../src/features/workflow/run-history.js';
 import { rereadRunAtRest } from '../../../src/features/workflow/run-requests/end-run.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { getSplitbriefPath } from '../../../src/core/paths.js';
 import { saveRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import { createRecoveryBus } from '../../../src/engine/orchestrator/recovery/bus.js';

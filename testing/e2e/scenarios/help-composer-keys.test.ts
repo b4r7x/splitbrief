@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { withHelpTerminal } from '../helpers/help-terminal.js';
 
 const viewport = { cols: 80, rows: 24 };

@@ -10,7 +10,7 @@ import {
   defaultStartDeps,
   registerStartCommand,
 } from '../../../src/cli/commands/start/register.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { saveSummary } from '../../../src/core/sessions/io.js';
 import {
   createDetectionService,

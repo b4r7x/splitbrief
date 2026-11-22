@@ -7,7 +7,8 @@ import {
 } from '#testing/helpers/orchestrator-task-context.js';
 import type { ResolvedImplementerProfile } from '../../../core/config/accessors/implementer-profiles.js';
 import { getRunnerModelName } from '../../../core/config/accessors/runner-config.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { transition } from '../../../core/state/machine.js';
 import { taskId } from '../../../core/schemas/task.js';
 import { DEFAULT_UNKNOWN_CONTEXT_LENGTH } from '../../../core/tokens/context-length.js';

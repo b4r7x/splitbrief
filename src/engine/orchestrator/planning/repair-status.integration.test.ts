@@ -18,7 +18,8 @@ import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { planQuestionsFrom, scriptedTypedCall } from '#testing/helpers/typed-planner.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { abortError } from '../../../utils/abort.js';
 import { reduceLifecycle } from '../../../stores/workflow/actions/event.js';
 import {

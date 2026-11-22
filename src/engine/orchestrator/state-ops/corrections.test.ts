@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { setupProject } from '#testing/helpers/state-ops.js';
+import { setupProject, saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createInitialState } from '../../../core/state/machine.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { recordResumeUserMessage } from './corrections.js';
 

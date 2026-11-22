@@ -13,12 +13,7 @@ import {
 } from './api-catalog.js';
 import { normalizeProviderEndpoint } from './endpoint-policy.js';
 import { FORBIDDEN_API_PROVIDER_IDS } from './api-verdicts.js';
-import {
-  getKnownProviderBaseURL,
-  KNOWN_PROVIDER_BASE_URLS,
-  PROVIDER_CATALOG,
-  resolveDefaultApiBase,
-} from './catalog.js';
+import { getKnownProviderBaseURL, PROVIDER_CATALOG, resolveDefaultApiBase } from './catalog.js';
 import { CLI_TOOL_CATALOG, CLI_TOOL_IDS } from '../runners/cli-tool/catalog.js';
 
 afterEach(() => {
@@ -70,10 +65,6 @@ describe('API provider catalog', () => {
   it('derives every provider view from the canonical descriptors', () => {
     const descriptors = Object.values(API_PROVIDER_CATALOG);
 
-    expect(Object.keys(KNOWN_PROVIDER_BASE_URLS).toSorted()).toEqual(
-      descriptors.map(({ id }) => id).toSorted(),
-    );
-
     for (const descriptor of descriptors) {
       const providerInfo = Object.values(PROVIDER_CATALOG).find(({ id }) => id === descriptor.id);
 
@@ -85,9 +76,6 @@ describe('API provider catalog', () => {
       });
 
       if (descriptor.endpointPolicy.kind === 'loopback') {
-        expect(KNOWN_PROVIDER_BASE_URLS[descriptor.id]).toBe(
-          descriptor.endpointPolicy.defaultBaseURL,
-        );
         expect(getKnownProviderBaseURL(descriptor.id)).toBe(
           descriptor.endpointPolicy.defaultBaseURL,
         );

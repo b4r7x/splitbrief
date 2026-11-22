@@ -8,7 +8,8 @@ import {
   S9_RENDER_CHECKS,
   writeTuiShotsRender,
 } from '#testing/helpers/tui-shots-renders.js';
-import { createEvidenceLedger, withUpdatedTask } from '../../../core/evidence/ledger-state.js';
+import { createEvidenceLedger } from '../../../core/evidence/ledger-state.js';
+import { withUpdatedTask } from '#testing/helpers/evidence-ledger.js';
 import { seatSupportsImages } from '../../../core/runners/capabilities.js';
 import { deriveReviewOutcome, verificationKey } from '../../../core/review/verdict.js';
 import { taskId, type Check } from '../../../core/schemas/task.js';

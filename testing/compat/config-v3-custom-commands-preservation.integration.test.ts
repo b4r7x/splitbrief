@@ -63,6 +63,7 @@ const frozenSourceRoot = join(testDirectory, 'fixtures', 'v3-pre-change-writer')
 
 const writerRootFilePaths = [
   'src/core/config/load/io.ts',
+  'testing/helpers/config-io.ts',
   'src/lib/fs/confined.ts',
   'src/features/runners/config-transforms/level-notices.ts',
   'src/features/runners/config-transforms/seat-selection.ts',
@@ -185,6 +186,7 @@ function invokeHelper(
       'tsx',
       helperPath,
       JSON.stringify({
+        identity: identity.label,
         identityRoot: identity.sourceRoot,
         projectDir,
         rawYaml,

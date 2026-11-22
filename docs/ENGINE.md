@@ -25,7 +25,7 @@ flowchart TD
   E --> F[saveFinalSession]
   B -->|planner unavailable| G[early return with summary]
   E -->|signal aborted| F
-  A -->|catch| H[recordLastFailure + saveState + killProcessScope + partial summary]
+  A -->|catch| H[killProcessScope + recordLastFailure via commitWorkflowState + partial summary]
 ```
 
 ### Orchestrator subdirectories
@@ -253,7 +253,7 @@ The full path from engine to pixel:
 
 Two complementary paths:
 
-**`saveState()`** — writes `state.json` on every phase transition via `transitionAndSave()`. This is the continuation source of truth: `splitbrief resume` reads it to know what phase, which tasks, and what progress. It's overwritten, not appended.
+`transitionAndSave()` calls `mutateState()` to replace `state.json` with the new state after a phase transition. `splitbrief resume` reads this file to recover the current phase, tasks, and progress.
 
 The state-file reader reads the bytes and identity from one open file. It reuses a parsed state only when the content digest and file identity match the cached revision. The orchestrator's state operations compare the revision before writing, and `commitWorkflowState` stamps `WORKFLOW_STATE_VERSION`. No caller writes `state.json` directly or infers a revision from an event stream.
 

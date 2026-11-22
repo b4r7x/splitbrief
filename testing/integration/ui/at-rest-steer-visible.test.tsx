@@ -17,7 +17,7 @@ import { handleSessionSelect } from '../../../src/stores/navigation/session-sele
 import { loadOwnerWorkflowState } from '../../../src/core/state/resume-hydration.js';
 import { hydrateRun, readRunHistory } from '../../../src/features/workflow/run-history.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { sessionDir } from '../../../src/core/paths.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';

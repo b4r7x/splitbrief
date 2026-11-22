@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { writeActive } from '../../../src/core/sessions/active-pointer.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
 it('review F8: resume --json includes the tool error from an older seat halt', async () => {

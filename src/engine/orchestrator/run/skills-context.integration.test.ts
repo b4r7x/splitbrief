@@ -26,7 +26,7 @@ import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { makePlanProposal } from '#testing/helpers/factories/plan.js';
 import { planQuestionsFrom, typedCallAnswering } from '#testing/helpers/typed-planner.js';
 import { createInitialState } from '../../../core/state/machine.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { createRunIsolation } from '../isolation/create.js';
 import { runPlanningSession } from '../planning/session.js';

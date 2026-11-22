@@ -14,8 +14,8 @@ import { CONFIRM_PHRASE } from '../../../core/approval/types.js';
 import {
   readActiveRecord,
   reactivateExistingSession,
-  writeActive,
 } from '../../../core/sessions/active-pointer.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import { LOCKFILE, sessionDir, STATE_FILE } from '../../../core/paths.js';
 import { createInitialState } from '../../../core/state/machine.js';
 import { makeSessionLockfile } from '#testing/helpers/factories/session-lockfile.js';

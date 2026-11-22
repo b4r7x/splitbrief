@@ -136,18 +136,6 @@ function inspect(boundary: IsolationBoundary, toolUse: ToolUse, cwd: string): In
   return { breaches, cwd: reading.cwd };
 }
 
-/**
- * The first path this tool use reaches outside its isolation boundary, if any,
- * read from `cwd` — the isolation directory unless an earlier `cd` moved on.
- */
-export function findIsolationBreach(
-  boundary: IsolationBoundary,
-  toolUse: ToolUse,
-  cwd: string = boundary.isolationDir,
-): IsolationBreach | null {
-  return inspect(boundary, toolUse, cwd).breaches[0] ?? null;
-}
-
 const ACCESS_VERBS: Readonly<Record<PathAccess, string>> = {
   read: 'read',
   list: 'listed',

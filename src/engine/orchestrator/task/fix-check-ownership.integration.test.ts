@@ -6,7 +6,7 @@ import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeBusRecorder, makeWctx } from '#testing/helpers/orchestrator-factories.js';
 import { withApplyRun, type ApplyRun } from '#testing/helpers/apply-run.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { transition } from '../../../core/state/machine.js';
 import { taskId, type Check, type Task } from '../../../core/schemas/task.js';
 import type { TriageInput } from '../../../core/schemas/review/verdict.js';

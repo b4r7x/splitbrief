@@ -17,8 +17,9 @@ import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js'
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { failedReviewVerdict, passingReviewVerdict } from '#testing/helpers/typed-planner.js';
-import { writeConfig } from '../../../core/config/load/io.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import type { EngineEvent } from '../../events/types.js';
 import {

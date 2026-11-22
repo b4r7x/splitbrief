@@ -24,7 +24,7 @@ import { handleFailedImplementation } from './implementation-result.js';
 import { runnerCallOutcome } from '../../implementers/pipeline/call-result.js';
 import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
 import { cliDetectionsFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { CliImplementerConfig } from '../../../core/schemas/runner/implementer.js';

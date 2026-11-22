@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { expect, it, vi } from 'vitest';
 import { App } from '../../../src/app/root.js';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../../src/core/paths.js';
 import { toEngineEventEntry } from '../../../src/core/sessions/log/writer.js';
@@ -11,7 +12,6 @@ import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
 import { InputFooter } from '../../../src/features/workflow/components/input-footer.js';
 import { loadEvents } from '../../../src/stores/workflow/actions/load.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import { MAX_EVENTS } from '../../../src/stores/workflow/events/merge.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { eventsStore } from '../../../src/stores/workflow/events/state.js';
@@ -23,7 +23,7 @@ import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js
 import { renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import {
   makeRunnerCallActivity,
   makeRunnerCallCompleted,

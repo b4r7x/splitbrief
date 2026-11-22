@@ -5,7 +5,7 @@ import { makeBusRecorder, makeWctx } from '#testing/helpers/orchestrator-factori
 import { setupProject } from '#testing/helpers/planning-phase.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createInitialState } from '../../../core/state/machine.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { readEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { runPlanApproval } from '../planning/approval.js';
 import { gateAction } from './gate-action.js';

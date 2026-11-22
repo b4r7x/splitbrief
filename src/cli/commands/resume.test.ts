@@ -5,7 +5,7 @@ import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { Command } from 'commander';
 import { registerResumeCommand, resumeCommand, type ResumeDeps } from './resume.js';
 import { resumeSavedSession } from './continue/resume.js';
-import { writeActive } from '../../core/sessions/active-pointer.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import { currentProcessStartTimeMs } from '../../lib/process/start-time.js';
 import { checkSessionLiveness } from '../../core/sessions/lock/file.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';

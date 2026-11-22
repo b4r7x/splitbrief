@@ -5,8 +5,7 @@ import { SESSIONS_DIR, SPLITBRIEF_DIR, reviewPacketMarkdownPath } from '../../..
 import { readinessCheckLines } from '../../../src/core/readiness/format.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { buildConversationRowActions } from '../../../src/features/workflow/conversation-rows/row-actions/build.js';
 import { readReadinessArtifact } from '../../../src/engine/orchestrator/evidence/review-packet/artifacts.js';
 import { makeE2eScenarioConfig } from '../helpers/config.js';

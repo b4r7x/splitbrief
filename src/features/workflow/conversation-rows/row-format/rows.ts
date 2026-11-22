@@ -23,10 +23,6 @@ export function blankRow(key: string): ConversationRow {
   return row({ key, text: '', kind: 'spacer' });
 }
 
-export function rowText(rowValue: ConversationRow): string {
-  return rowValue.segments.map((segment) => segment.text).join('');
-}
-
 export function segmentedRow(
   key: string,
   segments: ConversationRowSegment[],

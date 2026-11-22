@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { parseJsonlLine } from '../../../src/lib/fs/read.js';
 import { createLineBuffer } from '../../../src/lib/process/line-buffer.js';
 import * as processLifecycle from '../../../src/lib/process/spawn/lifecycle.js';

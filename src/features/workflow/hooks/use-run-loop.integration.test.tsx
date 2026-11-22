@@ -29,7 +29,8 @@ import { questionsText } from '../../../core/state/planning-conversation.js';
 import type { PlannerConfig } from '../../../core/schemas/runner/planner.js';
 import { buildContextOverflowRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/context-overflow.js';
 import { buildRequiredChecksUnrunnableRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/checks.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { readConfigDocument } from '../../../core/config/load/document.js';
 import { makeImplementer, makePlanner } from '#testing/helpers/orchestrator-factories.js';
 import {
@@ -83,7 +84,7 @@ import {
   readActiveRecord,
 } from '../../../core/sessions/active-pointer.js';
 import { ensureSplitbriefDir, ensureSessionDir } from '../../../core/sessions/spec-files.js';
-import { saveState, loadState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { saveSummary } from '../../../core/sessions/io.js';
 import { createInitialState } from '../../../core/state/machine.js';
 import { sessionDir } from '../../../core/paths.js';

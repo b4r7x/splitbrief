@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { listSessions, saveSummary, readSession } from './io.js';
 import { SPLITBRIEF_DIR, SESSIONS_DIR, LOCKFILE, sessionDir } from '../paths.js';
 import { HEARTBEAT_STALENESS_MS } from './lock/status.js';
-import { saveState } from '../state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js';
 import { makeSession } from '#testing/helpers/factories/session.js';

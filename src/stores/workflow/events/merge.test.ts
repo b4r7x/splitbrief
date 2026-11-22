@@ -17,7 +17,6 @@ import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js
 import { parseEngineEvent } from '../../../engine/events/schema.js';
 import { buildActivityBatchViewModel } from '../../../features/workflow/conversation-rows/activity/batch-model.js';
 import { groupEventsIntoSections } from '../../../core/sections/group.js';
-import { rowText } from '../../../features/workflow/conversation-rows/row-format/rows.js';
 import { buildConversationRowActions } from '../../../features/workflow/conversation-rows/row-actions/build.js';
 import { projectRunnerCallEvents } from '../../../engine/calls/event-projection.js';
 import type { RunnerCallEvent, RunnerCallWarningInput } from '../../../engine/calls/types.js';
@@ -29,7 +28,7 @@ import {
 } from '#testing/helpers/events/runner-call.js';
 import { makeTaskStart, makeValidate, makeRetry } from '#testing/helpers/events/task.js';
 import { makeRunnerActivity } from '#testing/helpers/events/workflow-activity.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 
 function makeRunnerTextDelta(
   overrides?: Partial<EngineEventOf<'runner_call_text_delta'>>,

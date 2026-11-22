@@ -1,6 +1,20 @@
+import {
+  applyConfigDocumentEdits,
+  CONFIG_RELATIVE_PATH,
+  type ConfigDocumentEdit,
+} from '../../src/core/config/load/document.js';
+import {
+  transactConfigDocument,
+  type ConfigDocumentTransactionResult,
+} from '../../src/core/config/load/io.js';
+import { toYaml } from '../../src/core/config/load/transform.js';
+import type { Config } from '../../src/core/schemas/config.js';
+import type { ExpectedConfigRevision } from '../../src/lib/fs/atomic-write/types.js';
+import type { confinedAtomicWriteFile } from '../../src/lib/fs/atomic-write/write.js';
+import { confinedEnsureDir, confinedWriteFile } from '../../src/lib/fs/confined.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import YAML from 'yaml';
+import YAML, { parseDocument } from 'yaml';
 import { SPLITBRIEF_DIR } from '../../src/core/paths.js';
 
 export function writeConfigYamlText(projectDir: string, text: string) {
@@ -32,4 +46,33 @@ export function optionalSectionsYaml(): Record<string, unknown> {
       feed_rejections_to_planner: false,
     },
   };
+}
+
+function writeFixtureConfig(projectDir: string, text: string): string {
+  confinedEnsureDir(projectDir, SPLITBRIEF_DIR);
+  confinedWriteFile(projectDir, CONFIG_RELATIVE_PATH, text);
+  return text;
+}
+
+export function writeConfig(projectDir: string, config: Config): string {
+  return writeFixtureConfig(projectDir, YAML.stringify(toYaml(config)));
+}
+
+export function writeConfigDocument(
+  projectDir: string,
+  rawYaml: string,
+  edits: readonly ConfigDocumentEdit[],
+): string {
+  const doc = parseDocument(rawYaml);
+  applyConfigDocumentEdits(doc, edits);
+  return writeFixtureConfig(projectDir, doc.toString());
+}
+
+export async function transactConfigDocumentForTest(
+  projectDir: string,
+  expectedRevision: ExpectedConfigRevision,
+  edits: readonly ConfigDocumentEdit[],
+  atomicWrite: typeof confinedAtomicWriteFile,
+): Promise<ConfigDocumentTransactionResult> {
+  return transactConfigDocument(projectDir, expectedRevision, edits, undefined, atomicWrite);
 }

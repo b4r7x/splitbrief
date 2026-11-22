@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { readEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
 import {
   REVIEW_PACKET_MARKDOWN_FILE,
@@ -17,13 +18,12 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import type { EngineEvent } from '../../../src/engine/events/types.js';
 import { recordRows } from '../../../src/features/workflow/closed/copy/rows.js';
 import { deriveSummaryView } from '../../../src/features/workflow/closed/view-model.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import { readStopMenuRows } from '../../../src/features/workflow/stop/options.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { reduceBriefs, selectRunningBrief } from '../../../src/core/run-view/briefs.js';
 import { runViewStore } from '../../../src/stores/workflow/run-view.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';

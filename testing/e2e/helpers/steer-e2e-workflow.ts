@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../../src/core/paths.js';
 import type { CliImplementerConfig } from '../../../src/core/schemas/runner/implementer.js';
 import { SessionLogEntrySchema } from '../../../src/core/schemas/session-log.js';

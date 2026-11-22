@@ -7,7 +7,8 @@ import {
   installCompatibleCliShim,
 } from '#testing/helpers/compatible-cli-shim.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { transcriptText } from '../helpers/transcript-text.js';
 import { loadState } from '../../../src/core/state/persistence.js';

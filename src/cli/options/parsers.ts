@@ -6,14 +6,6 @@ export function collectOption(value: string, previous: string[] | undefined): st
   return [...(previous ?? []), value];
 }
 
-export function parseNumberOption(value: string): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    throw new InvalidArgumentError(`'${value}' is not a valid number.`);
-  }
-  return parsed;
-}
-
 export function parsePositiveIntegerOption(value: string): number {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) {

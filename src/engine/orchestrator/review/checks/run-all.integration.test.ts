@@ -19,7 +19,7 @@ import { runBaseTreesRoot } from '../../../../core/paths.js';
 import type { Config } from '../../../../core/schemas/config.js';
 import type { Task } from '../../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
-import { saveState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { processError } from '../../../../lib/process/errors.js';
 import { resetLoggerForTests } from '../../../../lib/logger.js';
 import * as commandRunner from '../../../../lib/process/spawn/run-command.js';

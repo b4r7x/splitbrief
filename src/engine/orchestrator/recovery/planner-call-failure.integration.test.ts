@@ -22,7 +22,8 @@ import {
   setupTaskProject,
 } from '#testing/helpers/orchestrator-task-context.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { DEFAULT_PROCESS_OUTPUT_MAX_BYTES } from '../../../lib/process/spawn/types.js';
 import { errorOutput } from '../../implementers/pipeline/call-result.js';
 import { requestConsult } from '../consult/request.js';

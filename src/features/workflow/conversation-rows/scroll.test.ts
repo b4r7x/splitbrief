@@ -8,7 +8,7 @@ import {
   buildConversationRowActions,
   findLatestConversationRowAction,
 } from './row-actions/build.js';
-import { rowText } from './row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import type { ConversationRowsProjection } from './types.js';
 import {
   computeConversationRowScroll,

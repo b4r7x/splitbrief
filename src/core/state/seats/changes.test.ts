@@ -6,7 +6,7 @@ import { setupSeatSession } from '#testing/helpers/seat-session.js';
 import { REVIEW_NONE } from '../../crew/identity.js';
 import { SEATS_FILE, sessionDir } from '../../paths.js';
 import { createInitialState, transition } from '../machine.js';
-import { saveState } from '../persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import {
   readSeatIdentities,
   readSeatIdentityRecord,

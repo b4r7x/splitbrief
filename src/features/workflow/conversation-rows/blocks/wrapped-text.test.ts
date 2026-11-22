@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { promptTextBlock, wrappedTextBlock } from './wrapped-text.js';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import { rowLeadingCells } from '../row-format/markers.js';
 
 function textBlock(input: Parameters<typeof wrappedTextBlock>[0]) {

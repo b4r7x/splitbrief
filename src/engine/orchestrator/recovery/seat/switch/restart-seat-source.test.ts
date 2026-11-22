@@ -6,9 +6,11 @@ import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
-import { loadConfig, writeConfig } from '../../../../../core/config/load/io.js';
+import { loadConfig } from '../../../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { ensureSessionDir } from '../../../../../core/sessions/spec-files.js';
-import { loadState, saveState } from '../../../../../core/state/persistence.js';
+import { loadState } from '../../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { switchSeatAndPrepareResume } from './resume.js';
 
 const candidate = { tool: 'codex', model: 'gpt-6.1-sol' } as const;

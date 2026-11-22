@@ -7,7 +7,8 @@ import { makeBusRecorder, makePlanner } from '#testing/helpers/orchestrator-fact
 import { setupProject } from '#testing/helpers/queue.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createSteeringPort } from '../../calls/steering.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
 import {
   createProcessScope,

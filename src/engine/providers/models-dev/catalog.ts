@@ -8,7 +8,6 @@ import {
   type ModelsDevCatalogCacheOptions,
   type ModelsDevCatalogCacheOutcome,
   refreshModelsDevCatalogCache,
-  modelsDevCatalogFailureError,
 } from './cache.js';
 
 /** A models.dev vendor: the runner id itself, or the lab a runner fronts. */
@@ -30,21 +29,6 @@ export async function fetchModelsDevCatalogWithCache(
   options: ModelsDevCatalogCacheOptions = {},
 ): Promise<ModelsDevCatalogCacheOutcome> {
   return refreshModelsDevCatalogCache(options);
-}
-
-export async function fetchModelsDevCatalog(
-  options: ModelsDevCatalogCacheOptions = {},
-): Promise<ModelsDevCatalog> {
-  const outcome = await fetchModelsDevCatalogWithCache(options);
-  switch (outcome.kind) {
-    case 'cached':
-    case 'fresh':
-    case 'not-modified':
-    case 'stale':
-      return outcome.snapshot.catalog;
-    case 'failed':
-      throw modelsDevCatalogFailureError(outcome.failure);
-  }
 }
 
 /**

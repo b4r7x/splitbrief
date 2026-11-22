@@ -14,7 +14,7 @@ import {
   TREES_DIR,
 } from '../paths.js';
 import { createInitialState } from '../state/machine.js';
-import { writeActive } from '../sessions/active-pointer.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import { HEARTBEAT_STALENESS_MS } from '../sessions/lock/status.js';
 import { makeSessionLockfile } from '#testing/helpers/factories/session-lockfile.js';
 import { prepareExecution } from '../../engine/runners/prepare-execution/prepare.js';

@@ -12,11 +12,13 @@ import {
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { ensureSessionDir } from '../../../../../core/sessions/spec-files.js';
-import { loadConfig, writeConfig } from '../../../../../core/config/load/io.js';
+import { loadConfig } from '../../../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { buildRunnerConfig } from '../../../../../core/config/runtime/build-runner.js';
 import type { Config } from '../../../../../core/schemas/config.js';
 import { readConfigDocument } from '../../../../../core/config/load/document.js';
-import { loadState, saveState } from '../../../../../core/state/persistence.js';
+import { loadState } from '../../../../../core/state/persistence.js';
 import { appendMessage } from '../../../../../core/sessions/log/writer.js';
 import {
   readSeatIdentities,

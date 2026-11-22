@@ -13,7 +13,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App, type AppProps } from '../../../src/app/root.js';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { CONFIG_RELATIVE_PATH } from '../../../src/core/config/load/document.js';
 import {
   reviewPacketJsonPath,
@@ -23,7 +25,7 @@ import {
   sessionsRoot,
 } from '../../../src/core/paths.js';
 import { ReviewPacketSchema } from '../../../src/core/schemas/review/packet.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
 import { readSeatIdentities } from '../../../src/core/state/seats/record.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';

@@ -6,7 +6,7 @@ import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import type { ReviewVerdict } from '../../../src/core/schemas/review/verdict.js';
 import { safeChildEnvironment } from '../../integration/cli/pty/run.js';

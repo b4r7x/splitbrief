@@ -18,7 +18,8 @@ import { handleSessionSelect } from '../../../src/stores/navigation/session-sele
 import { loadOwnerWorkflowState } from '../../../src/core/state/resume-hydration.js';
 import { hydrateRun, readRunHistory } from '../../../src/features/workflow/run-history.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { plainUserMessage } from '../../../src/core/types/user-input.js';
 import type { RecoveryIssue } from '../../../src/core/schemas/recovery/schemas.js';
 import type { WorkflowState } from '../../../src/core/schemas/workflow/state.js';

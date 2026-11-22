@@ -27,7 +27,7 @@ const { routerStore } = await import('../../../src/stores/navigation/router.js')
 const { lifecycleStore } = await import('../../../src/stores/workflow/lifecycle/state.js');
 const { runViewStore } = await import('../../../src/stores/workflow/run-view.js');
 const { createInitialState, transition } = await import('../../../src/core/state/machine.js');
-const { saveState } = await import('../../../src/core/state/persistence.js');
+const { saveState } = await import('#testing/helpers/state-ops.js');
 const { requestBoundaryPause } = await import(
   '../../../src/features/workflow/run-requests/boundary.js'
 );

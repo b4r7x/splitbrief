@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { createProductionDetectionDeps } from './deps.js';
-import { resolveDetectionSourceContexts } from './service/results.js';
 
 function requestUrl(input: string | URL | Request): string {
   if (input instanceof Request) return input.url;
@@ -81,14 +80,14 @@ describe('createProductionDetectionDeps', () => {
       },
     });
 
-    const contextsA = resolveDetectionSourceContexts({
-      deps: createProductionDetectionDeps({ config: configA, projectDir: '/projects/a' }),
+    const contextsA = createProductionDetectionDeps({
+      config: configA,
       projectDir: '/projects/a',
-    });
-    const contextsB = resolveDetectionSourceContexts({
-      deps: createProductionDetectionDeps({ config: configB, projectDir: '/projects/b' }),
+    }).sourceContexts;
+    const contextsB = createProductionDetectionDeps({
+      config: configB,
       projectDir: '/projects/b',
-    });
+    }).sourceContexts;
 
     expect(contextsA.readiness).not.toBe(contextsB.readiness);
     expect(contextsA.modelsDev).not.toBe(contextsB.modelsDev);

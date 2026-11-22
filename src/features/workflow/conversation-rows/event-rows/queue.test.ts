@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import type { ConversationRow, ConversationRowBlock } from '../types.js';
 import { queueRowBlock } from './queue.js';
 

@@ -8,7 +8,7 @@ import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { setupSeatWaitProject } from '#testing/helpers/seat-wait-project.js';
 import type { RunnerConfig } from '../../../../core/config/accessors/runner-config.js';
-import { writeConfig } from '../../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { CREW_SEAT_IDS } from '../../../../core/crew/identity.js';
 import { seatIdsOf } from '../../../../core/crew/seat-ids.js';
 import type { CliToolDetection } from '../../../../core/discovery/detection/tool.js';

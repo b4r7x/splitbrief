@@ -16,7 +16,8 @@ import {
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { makePlanner } from '#testing/helpers/orchestrator-factories.js';
-import { loadConfig, writeConfig } from '../../core/config/load/io.js';
+import { loadConfig } from '../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { configPath } from '../../core/config/load/document.js';
 import { PLAN_FILE, PLAN_JSON_FILE, SPLITBRIEF_DIR, TASKS_FILE } from '../../core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../core/runners/cli-tool/catalog.js';

@@ -6,7 +6,8 @@ import { chmodSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { dispatchNativeInjection } from './native-injection.js';
 import { createEventBus } from '../../events/bus.js';
-import { saveState, loadState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { transition } from '../../../core/state/machine.js';
 import type { EngineEvent } from '../../events/types.js';
 

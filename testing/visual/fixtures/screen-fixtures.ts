@@ -13,7 +13,8 @@ import { routerStore } from '../../../src/stores/navigation/router.js';
 import { continueRunInPlace } from '../../../src/stores/navigation/session-select.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { resolveEffectiveConfig } from '../../../src/core/config/runtime/effective-config.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import {
   configPath,
   readConfigDocument,
@@ -80,7 +81,6 @@ import type { WorkflowState } from '../../../src/core/schemas/workflow/state.js'
 import type { SkillMeta } from '../../../src/core/skills/types.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
 import { listProjectFiles } from '../../../src/lib/fs/listing.js';
-import { saveState } from '../../../src/core/state/persistence.js';
 import {
   seatIdentitiesFromConfig,
   writeSeatIdentities,

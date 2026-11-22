@@ -1,11 +1,11 @@
 import { readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { makeState, setupProject } from '#testing/helpers/state-ops.js';
+import { makeState, setupProject, saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { commitWorkflowState } from '../../engine/orchestrator/state-ops/commit.js';
 import { readStateHead } from '../../engine/orchestrator/state-ops/head.js';
 import { readRawState, serializedState, statePath } from './file.js';
-import { loadState, saveState } from './persistence.js';
+import { loadState } from './persistence.js';
 
 const boundary = vi.hoisted((): { beforeBytes?: () => void } => ({}));
 vi.mock('node:fs', async (importOriginal) => {

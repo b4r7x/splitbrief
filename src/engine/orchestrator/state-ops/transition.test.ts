@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
-import { makeQueuedMessage, setupProject } from '#testing/helpers/state-ops.js';
+import { makeQueuedMessage, setupProject, saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { clearPendingQueue } from '../queue/clear.js';
 import { transitionAndSave } from './transition.js';
 

@@ -24,7 +24,7 @@ import { streamingOutputStore } from '../../../../src/stores/workflow/streaming-
 import { PLAN_JSON_FILE, SESSION_LOG_FILE, sessionDir } from '../../../../src/core/paths.js';
 import { plainUserMessage } from '../../../../src/core/types/user-input.js';
 import { hydrateRun } from '../../../../src/features/workflow/run-history.js';
-import { saveState } from '../../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { PREVIEW_UNAVAILABLE, type FixtureContext, type FixtureFactory } from '../common.js';
 import {
   createWorkflowBaseFixture,

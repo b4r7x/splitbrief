@@ -14,7 +14,7 @@ import { initializeWorkflow } from './initialize.js';
 import { createRunIsolation } from '../../isolation/create.js';
 import type { RunIsolation } from '../../isolation/types.js';
 import { markHooksConfigTrusted } from '../../../../core/hooks/trust.js';
-import { writeConfig } from '../../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { runHeadlessStart } from '../../../../cli/commands/start/streaming.js';
 import type { HooksConfig } from '../../../../core/schemas/hooks.js';
 import { ensureSessionDir } from '../../../../core/sessions/spec-files.js';

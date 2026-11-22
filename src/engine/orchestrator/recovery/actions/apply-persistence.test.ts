@@ -11,7 +11,8 @@ import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js
 import type { Task } from '../../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { eventPhase } from '../../../../core/phases/of-event.js';
-import { loadState, saveState } from '../../../../core/state/persistence.js';
+import { loadState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { briefCorrections } from '../../../../core/state/lineage.js';
 import { createEventBus } from '../../../events/bus.js';
 import { createJsonlSink } from '../../../events/sinks/jsonl.js';

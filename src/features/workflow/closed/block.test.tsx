@@ -20,7 +20,7 @@ import { glyph } from '../../../lib/glyphs.js';
 import { configStore } from '../../../stores/project/config.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { ConversationRowView } from '../components/conversation-flow/row-view.js';
-import { rowText } from '../conversation-rows/row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import { computeConversationRowScroll } from '../conversation-rows/scroll.js';
 import type { ConversationRow } from '../conversation-rows/types.js';
 import { closedBlockKey, closedTranscriptBlock } from './block.js';

@@ -2,7 +2,7 @@ import { imageLegend } from '../../../core/attachments/references.js';
 import { inputTooLargeRefusal } from '../../runners/input-limit.js';
 import { createContinuationHolder } from '../continuation/holder.js';
 import { enqueueUserMessage } from '../queue/enqueue.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 
 import { execFileSync } from 'node:child_process';
@@ -22,7 +22,7 @@ import {
 } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { cliDetectionsFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import {
   passingReviewVerdict,
   planFromTasks,

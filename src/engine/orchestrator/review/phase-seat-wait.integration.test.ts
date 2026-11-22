@@ -22,7 +22,7 @@ import {
   REVIEWER_NODE_EXIT_TRACE,
 } from '#testing/helpers/reviewer-exit-trace.js';
 import { passingReviewVerdict } from '#testing/helpers/typed-planner.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { cliDetectionsFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { ensureSessionDir, writeSpecFile } from '../../../core/sessions/spec-files.js';
 import { SPEC_FILE } from '../../../core/paths.js';

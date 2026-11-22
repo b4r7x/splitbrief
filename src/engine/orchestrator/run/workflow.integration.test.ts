@@ -65,17 +65,15 @@ import {
 import { ORPHAN_SESSION_GRACE_MS } from '../../../core/sessions/orphans.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
 import { makeImplStateWithMetadata } from '#testing/helpers/factories/workflow-state.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import { listSessions, readSession, saveSummary } from '../../../core/sessions/io.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
 import { markExited } from '../../../core/sessions/lock/file.js';
 import { loadOwnerWorkflowState } from '../../../core/state/resume-hydration.js';
 import { deriveRunStatus } from '../../../core/sessions/run/status.js';
-import {
-  reactivateExistingSession,
-  readActive,
-  writeActive,
-} from '../../../core/sessions/active-pointer.js';
+import { reactivateExistingSession, readActive } from '../../../core/sessions/active-pointer.js';
 import { generateSessionId } from '../../../core/sessions/id.js';
 import { buildRetryExhaustedRecoveryIssue } from '../recovery/builders/retry.js';
 import { applyRecoveryAction } from '../recovery/actions/apply.js';

@@ -3,12 +3,14 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { join, resolve } from 'node:path';
 import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
 import { activeFile, SESSION_LOG_FILE, sessionDir } from '../../../src/core/paths.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { writeSessionDraft } from '../../../src/core/sessions/draft.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';

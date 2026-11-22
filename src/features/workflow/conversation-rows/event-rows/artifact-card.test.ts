@@ -4,7 +4,7 @@ import type { EngineEventOf } from '../../../../engine/events/types.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { configStore } from '../../../../stores/project/config.js';
 import type { ConversationRow } from '../types.js';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import { artifactWrittenRowBlock } from './artifact-card.js';
 
 const PROJECT_DIR = '/repo';

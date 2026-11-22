@@ -18,7 +18,8 @@ import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { prepareExecution } from '../../runners/prepare-execution/prepare.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import type { RunnerCallEvent } from '../../calls/types.js';
 import { resolveCliExecutable } from '../../runners/cli-executable/resolve.js';
 import { sandboxRoot } from '../../runners/sandbox/state/paths.js';
@@ -36,7 +37,7 @@ import { createQueueHandler } from '../../orchestrator/queue/submit.js';
 import { settleMidCallDeliveries } from '../../orchestrator/queue/mid-call.js';
 import { drainAndFormat } from '../../orchestrator/planning/queue-drain.js';
 import { createWriteSequencer } from '../../../utils/serial-executor.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { dispatchNativeInjection } from '../../orchestrator/queue/native-injection.js';
 import type { PlannerCallEventCallbacks } from '../types.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';

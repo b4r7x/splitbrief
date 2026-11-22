@@ -7,12 +7,11 @@ import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { EMPTY_RUN_VIEW } from '../../../src/core/run-view/reduce.js';
 import { settleRunView } from '../../../src/core/run-view/settle.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
-import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import { deriveSummaryView } from '../../../src/features/workflow/closed/view-model.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
 import { stopByline } from '../../../src/features/workflow/stop/copy.js';
 import { eventsStore } from '../../../src/stores/workflow/events/state.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import {

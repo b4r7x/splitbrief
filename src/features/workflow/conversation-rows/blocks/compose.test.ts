@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wrappedSegmentsBlock } from './compose.js';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 
 describe('wrappedSegmentsBlock', () => {
   it('keeps seat and separator tones while wrapping and windowing once', () => {

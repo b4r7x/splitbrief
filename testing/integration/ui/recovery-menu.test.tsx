@@ -13,7 +13,8 @@ import { makeWorkflowState, RUN_CREW } from '#testing/helpers/factories/workflow
 import { WorkflowScreen } from '../../../src/app/screens/workflow.js';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import type { Summary } from '../../../src/core/schemas/summary.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import { configStore } from '../../../src/stores/project/config.js';

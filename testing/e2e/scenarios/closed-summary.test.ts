@@ -13,7 +13,7 @@ import {
 import { saveSummary } from '../../../src/core/sessions/io.js';
 import { readSessionDraft, writeSessionDraft } from '../../../src/core/sessions/draft.js';
 import { toEngineEventEntry } from '../../../src/core/sessions/log/writer.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import {

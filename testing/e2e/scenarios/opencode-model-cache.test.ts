@@ -1,7 +1,8 @@
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { loadRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import { createDetectionService } from '../../../src/engine/detection/service/create.js';
 import { refreshDetectionForCurrentConfig } from '../../../src/engine/detection/store-publication.js';

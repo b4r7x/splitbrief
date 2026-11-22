@@ -12,14 +12,13 @@ import {
   configRevisionsMatch,
   ensureConfigGitignore,
   readConfigDocument,
-  applyConfigDocumentEdits,
   renderConfigDocumentEdits,
   type ConfigDocumentEdit,
   type ConfigDocumentSnapshot,
 } from './document.js';
 import { SPLITBRIEF_DIR, CONFIG_FILE } from '../../paths.js';
 import { checkConfigPermissions } from '../../../lib/fs/secure.js';
-import { confinedWriteFile, confinedEnsureDir } from '../../../lib/fs/confined.js';
+import { confinedEnsureDir } from '../../../lib/fs/confined.js';
 import { confinedAtomicWriteFile } from '../../../lib/fs/atomic-write/write.js';
 import type { ConfigRevision, ExpectedConfigRevision } from '../../../lib/fs/atomic-write/types.js';
 import { SECURE_FILE_MODE } from '../../../lib/fs/secure.js';
@@ -138,13 +137,6 @@ export function loadConfig(projectDir: string): LoadConfigResult {
   return { ...parseLoadedConfig(projectDir, snapshot), ...snapshot };
 }
 
-export function writeConfig(projectDir: string, config: Config): string {
-  const text = YAML.stringify(toYaml(config));
-  confinedEnsureDir(projectDir, SPLITBRIEF_DIR);
-  confinedWriteFile(projectDir, CONFIG_RELATIVE_PATH, text);
-  return text;
-}
-
 async function serializedConfigTransaction<T>(
   path: string,
   operation: () => Promise<T>,
@@ -252,37 +244,16 @@ export async function transactConfigDocument(
   expectedRevision: ExpectedConfigRevision,
   edits: readonly ConfigDocumentEdit[],
   signal?: AbortSignal,
+  atomicWrite: ConfigDocumentAtomicWriter = confinedAtomicWriteFile,
 ): Promise<ConfigDocumentTransactionResult> {
   return transactConfigDocumentWithWriter(
     projectDir,
     expectedRevision,
     edits,
-    confinedAtomicWriteFile,
+    atomicWrite,
     false,
     signal,
   );
-}
-
-export async function transactConfigDocumentForTest(
-  projectDir: string,
-  expectedRevision: ExpectedConfigRevision,
-  edits: readonly ConfigDocumentEdit[],
-  atomicWrite: ConfigDocumentAtomicWriter,
-): Promise<ConfigDocumentTransactionResult> {
-  return transactConfigDocumentWithWriter(projectDir, expectedRevision, edits, atomicWrite, false);
-}
-
-export function writeConfigDocument(
-  projectDir: string,
-  rawYaml: string,
-  edits: readonly ConfigDocumentEdit[],
-): string {
-  const doc = parseDocument(rawYaml);
-  applyConfigDocumentEdits(doc, edits);
-  const text = doc.toString();
-  confinedEnsureDir(projectDir, SPLITBRIEF_DIR);
-  confinedWriteFile(projectDir, CONFIG_RELATIVE_PATH, text);
-  return text;
 }
 
 export async function initConfig(

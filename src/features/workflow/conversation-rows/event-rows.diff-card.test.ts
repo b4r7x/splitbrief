@@ -3,8 +3,7 @@ import { taskId } from '../../../core/schemas/task.js';
 import type { EngineEventOf } from '../../../engine/events/types.js';
 import type { StreamingOutputState } from '../../../stores/workflow/streaming-output.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
-import { eventRows } from '#testing/helpers/event-rows.js';
-import { rowText } from './row-format/rows.js';
+import { eventRows, rowText } from '#testing/helpers/event-rows.js';
 import type { ConversationRow, ConversationRowSegment } from './types.js';
 
 const streaming: StreamingOutputState = { taskId: null, lines: [], active: false };

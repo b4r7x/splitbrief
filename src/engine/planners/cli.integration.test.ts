@@ -40,7 +40,7 @@ import {
   TEST_SINKS,
 } from '#testing/helpers/orchestrator-factories.js';
 import { ensureSessionDir } from '../../core/sessions/spec-files.js';
-import { saveState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createInitialState, transition } from '../../core/state/machine.js';
 import { runPlanningPhase } from '../orchestrator/planning/run.js';
 import { diagnosePlannerCallFailure } from '../orchestrator/recovery/planner-call-failure.js';

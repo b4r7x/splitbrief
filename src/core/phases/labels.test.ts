@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRoleLabel, formatStageLabel } from './labels.js';
+import { formatStageLabel } from './labels.js';
 import { PHASES, type Phase } from '../schemas/enums.js';
 
 // Literal expected labels, not recomputed with the implementation's algorithm, so
@@ -34,13 +34,5 @@ describe('formatStageLabel', () => {
 
   it('labels final-review with the rail stage word', () => {
     expect(formatStageLabel('final-review')).toBe('Review');
-  });
-});
-
-describe('formatRoleLabel', () => {
-  it('capitalizes planner, implementer, validator', () => {
-    expect(formatRoleLabel('planner')).toBe('Planner');
-    expect(formatRoleLabel('implementer')).toBe('Implementer');
-    expect(formatRoleLabel('validator')).toBe('Validator');
   });
 });

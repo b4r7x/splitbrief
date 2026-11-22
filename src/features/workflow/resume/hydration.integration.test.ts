@@ -6,7 +6,7 @@ import { createTestGitRepo } from '#testing/helpers/git.js';
 import { ensureSplitbriefDir, ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { STATE_FILE, sessionDir } from '../../../core/paths.js';
 import { createInitialState } from '../../../core/state/machine.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { projectGoneMessage } from '../../../core/state/resume-hydration.js';
 import { hydrateResume, resumeFailureMessage } from './hydration.js';
 

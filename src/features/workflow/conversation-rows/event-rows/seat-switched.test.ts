@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineEventOf } from '../../../../engine/events/types.js';
 import { glyph } from '../../../../lib/glyphs.js';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import type { ConversationRow, ConversationRowBlock } from '../types.js';
 import { seatSwitchedRowBlock } from './seat-switched.js';
 

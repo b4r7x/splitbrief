@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInitialState, transition } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import type { WorkflowState } from '../../../src/core/schemas/workflow/state.js';
 import { plainUserMessage } from '../../../src/core/types/user-input.js';
 import type { EngineEvent } from '../../../src/engine/events/types.js';
@@ -22,7 +23,7 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
-import { appendEngineEvent, appendMessage } from '../../../src/core/sessions/log/writer.js';
+import { appendMessage } from '../../../src/core/sessions/log/writer.js';
 import { reactivateExistingSession } from '../../../src/core/sessions/active-pointer.js';
 import { createPlannerBase } from '../../../src/engine/planners/base.js';
 import {

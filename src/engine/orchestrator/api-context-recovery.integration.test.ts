@@ -26,7 +26,8 @@ import { REVIEW_FILE, SPEC_FILE, TASKS_FILE, sessionDir } from '../../core/paths
 import { createEvidenceLedger } from '../../core/evidence/ledger-state.js';
 import { writeEvidenceLedger } from '../../core/evidence/ledger-storage.js';
 import { createInitialState } from '../../core/state/machine.js';
-import { loadState, saveState } from '../../core/state/persistence.js';
+import { loadState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { allowedActionsForHalt, haltOf } from '../../core/recovery/halt.js';
 import { RecoveryIssueSchema, type RecoveryIssue } from '../../core/schemas/recovery/schemas.js';
 import { deriveRunStatus } from '../../core/sessions/run/status.js';

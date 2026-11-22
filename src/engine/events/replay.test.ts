@@ -16,7 +16,7 @@ import { createJsonlSink } from './sinks/jsonl.js';
 import { recordSteer } from '../orchestrator/continuation/loop.js';
 import { ensureSessionDir } from '../../core/sessions/spec-files.js';
 import { createInitialState } from '../../core/state/machine.js';
-import { saveState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 
 const TS = 1_764_000_000_000;
 const REPO_ROOT = join(import.meta.dirname, '../../..');

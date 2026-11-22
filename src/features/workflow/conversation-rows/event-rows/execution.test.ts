@@ -4,7 +4,7 @@ import { reusedNote } from '../../../../core/validation/reused-note.js';
 import type { EngineEventOf } from '../../../../engine/events/types.js';
 import { ELLIPSIS } from '../../../../utils/display-text/truncate.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
-import { rowText } from '../row-format/rows.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import { wrapWidthFor } from '../row-format/markers.js';
 import { fullSuiteRowBlock, implementerDoneRowBlock } from './execution.js';
 

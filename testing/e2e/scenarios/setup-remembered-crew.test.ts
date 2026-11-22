@@ -16,7 +16,7 @@ import { configStore } from '../../../src/stores/project/config.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
 import { overlayStore } from '../../../src/stores/ui/overlay.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 
 it('chooses a crew after a later refresh fails and checks readiness on Continue', async () => {
   const wasTty = process.stdin.isTTY;

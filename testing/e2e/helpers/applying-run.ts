@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { sessionDir } from '../../../src/core/paths.js';
 import { reactivateExistingSession } from '../../../src/core/sessions/active-pointer.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { applyBackupDir, writeApplyBackup } from '../../../src/engine/orchestrator/apply/backup.js';
 import { captureAcquisitionBaseline } from '../../../src/engine/orchestrator/approval/file-snapshots/entry/baseline.js';
 import { buildApplyPartialRecoveryIssue } from '../../../src/engine/orchestrator/recovery/builders/apply.js';

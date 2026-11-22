@@ -25,7 +25,9 @@ import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { attachmentFailureText } from '../../../src/core/attachments/failure.js';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { configPath } from '../../../src/core/config/load/document.js';
 import {
   PLAN_JSON_FILE,
@@ -36,7 +38,7 @@ import {
 import { sha256Hex } from '../../../src/utils/sha256.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { createInitialState, transition } from '../../../src/core/state/machine.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
 import { plainUserMessage } from '../../../src/core/types/user-input.js';
 import { enqueueUserMessage } from '../../../src/engine/orchestrator/queue/enqueue.js';
 import { formatDrainedMessages } from '../../../src/engine/orchestrator/queue/prompt.js';

@@ -11,7 +11,8 @@ import {
 import { setupProject } from '#testing/helpers/planning-phase.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { taskId } from '../../../core/schemas/task.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { addEvent } from '../../../stores/workflow/actions/event.js';
 import { loadEvents } from '../../../stores/workflow/actions/load.js';
 import {

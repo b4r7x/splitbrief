@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join, resolve } from 'node:path';
 import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { SPLITBRIEF_DIR } from '../../../src/core/paths.js';
 import { fixCyclesOf } from '../../../src/core/state/selectors.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';

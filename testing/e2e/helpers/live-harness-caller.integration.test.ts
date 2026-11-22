@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reviewPacketJsonPath } from '../../../src/core/paths.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { makeReviewPacket } from '#testing/helpers/factories/review-packet.js';

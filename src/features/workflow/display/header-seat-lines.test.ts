@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
@@ -47,7 +47,6 @@ import { groupEventsIntoSections } from '../../../core/sections/group.js';
 import { configStore } from '../../../stores/project/config.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { InputFooter } from '../components/input-footer.js';
-import { rowText } from '../conversation-rows/row-format/rows.js';
 import { deriveBuildProgress } from './build-progress/derive.js';
 
 const opus = { kind: 'cli', tool: 'claude-code', model: 'opus' } as const;

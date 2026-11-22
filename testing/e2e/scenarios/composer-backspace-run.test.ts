@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';

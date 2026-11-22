@@ -4,7 +4,8 @@ import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { buildIsolationChecks } from '../../../core/readiness/checks/isolation.js';
 import { readConfigDocument } from '../../../core/config/load/document.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { configStore } from '../../../stores/project/config.js';
 import { routerStore } from '../../../stores/navigation/router.js';
 import type { PreparationOutcome } from '../../../engine/runners/prepare-execution/prepared.js';
@@ -16,7 +17,6 @@ import type { ReadinessReport } from '../../../core/readiness/types.js';
 import { resumeSavedSession } from './resume.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
-import { writeConfig } from '../../../core/config/load/io.js';
 import { saveRememberedCatalogs } from '../../../engine/detection/cache/store.js';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
 import {

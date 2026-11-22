@@ -12,7 +12,7 @@ import {
 } from '#testing/helpers/headless-project.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
-import { writeActive } from '../../../src/core/sessions/active-pointer.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import { sessionDir, SPLITBRIEF_DIR } from '../../../src/core/paths.js';
 import {
   readLockfile,

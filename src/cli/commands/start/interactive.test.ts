@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { readConfigDocument } from '../../../core/config/load/document.js';
-import { writeConfig } from '../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { buildIsolationChecks } from '../../../core/readiness/checks/isolation.js';
 import type { PrepareExecutionInput } from '../../../engine/runners/prepare-execution/prepare.js';
 import { configStore } from '../../../stores/project/config.js';

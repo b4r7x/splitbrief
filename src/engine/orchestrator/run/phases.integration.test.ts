@@ -32,9 +32,6 @@ import {
   typedCallPlanAndReview,
 } from '#testing/helpers/typed-planner.js';
 import {
-  ANALYZE_FILE,
-  CLARIFICATIONS_FILE,
-  CONSTITUTION_CHECK_FILE,
   PLAN_FILE,
   RESEARCH_FILE,
   SPEC_FILE,
@@ -43,7 +40,8 @@ import {
 } from '../../../core/paths.js';
 import { writeSpecFile } from '../../../core/sessions/spec-files.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createValidator } from '../validation/run.js';
 import { createContinuationHolder } from '../continuation/holder.js';
 import type { OrchestratorCallbacks, WorkflowContext, WorkflowSinks } from '../types.js';
@@ -1074,13 +1072,13 @@ describe('runPlanningPhases', () => {
     writeSpecFile(ref, RESEARCH_FILE, PLANNER_DOCUMENT_FIXTURES.research, TEST_METADATA);
     writeSpecFile(ref, SPEC_FILE, PLANNER_DOCUMENT_FIXTURES.spec, TEST_METADATA);
     if (mode === 'speckit') {
-      writeSpecFile(ref, CLARIFICATIONS_FILE, '# Clarifications\n', TEST_METADATA);
-      writeSpecFile(ref, CONSTITUTION_CHECK_FILE, '{"passed":true,"violations":[]}');
+      writeSpecFile(ref, 'clarifications.md', '# Clarifications\n', TEST_METADATA);
+      writeSpecFile(ref, 'constitution-check.json', '{"passed":true,"violations":[]}');
     }
     if (opts.phase !== 'reviewing-spec') {
       writeSpecFile(ref, PLAN_FILE, PLANNER_DOCUMENT_FIXTURES.plan, TEST_METADATA);
       writeSpecFile(ref, TASKS_FILE, REAL_TASKS_MD, TEST_METADATA);
-      if (mode === 'speckit') writeSpecFile(ref, ANALYZE_FILE, '{}');
+      if (mode === 'speckit') writeSpecFile(ref, 'analyze.json', '{}');
     }
     const onApprovalNeeded = vi
       .fn<OrchestratorCallbacks['onApprovalNeeded']>()

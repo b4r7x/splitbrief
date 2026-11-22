@@ -2,7 +2,9 @@ import { createContinuationHolder } from '../continuation/holder.js';
 import { prepareDraftSubmission } from '../../../core/composer/submission.js';
 import { encodeImagePaths } from '../../runners/cli-tools/prompt-transport.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { withUpdatedTask } from '#testing/helpers/evidence-ledger.js';
 import { enqueueUserMessage } from '../queue/enqueue.js';
 import { chmodSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -30,7 +32,7 @@ import {
   planFromTasks,
   typedCallPlanAndReview,
 } from '#testing/helpers/typed-planner.js';
-import { createEvidenceLedger, withUpdatedTask } from '../../../core/evidence/ledger-state.js';
+import { createEvidenceLedger } from '../../../core/evidence/ledger-state.js';
 import { writeEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { PLAN_FILE, rendersDir, sessionDir } from '../../../core/paths.js';
 import { writeSpecFile } from '../../../core/sessions/spec-files.js';

@@ -4,19 +4,17 @@ import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, symlinkSync
 import { join } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 const itUnix = process.platform === 'win32' ? it.skip : it;
-import {
-  initConfig,
-  loadConfig,
-  transactConfigDocument,
-  transactConfigDocumentForTest,
-  writeConfig,
-  writeConfigDocument,
-} from './io.js';
+import { initConfig, loadConfig, transactConfigDocument } from './io.js';
 import { CONFIG_RELATIVE_PATH, configPath, readConfigDocument } from './document.js';
 import { createDefaultConfig } from './defaults.js';
 import { toYaml } from './transform.js';
 import { SPLITBRIEF_DIR, TREES_DIR } from '../../paths.js';
-import { writeConfigYaml } from '#testing/helpers/config-io.js';
+import {
+  writeConfigYaml,
+  transactConfigDocumentForTest,
+  writeConfig,
+  writeConfigDocument,
+} from '#testing/helpers/config-io.js';
 import { confinedAtomicWriteFileForTest } from '../../../lib/fs/atomic-write/write.js';
 
 vi.mock('../../../lib/git/files.js', async (importOriginal) => ({

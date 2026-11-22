@@ -1,13 +1,12 @@
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { makeQueuedMessage, setupProject } from '#testing/helpers/state-ops.js';
+import { makeQueuedMessage, setupProject, saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { sessionDir } from '../../../core/paths.js';
 import { resumeStep } from '../../../core/sessions/run/status.js';
 import { createInitialState } from '../../../core/state/machine.js';
 import { statePath } from '../../../core/state/file.js';
-import { saveState } from '../../../core/state/persistence.js';
 import { commitWorkflowState } from './commit.js';
 import { stateOpsError } from './errors.js';
 import { transitionAndSave, transitionsAndSave } from './transition.js';

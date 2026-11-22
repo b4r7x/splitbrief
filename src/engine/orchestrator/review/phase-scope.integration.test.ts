@@ -33,7 +33,7 @@ import {
 import { REVIEW_CHANGES_FILE } from '../../../core/evidence/review-changes.js';
 import { ReviewPacketSchema } from '../../../core/schemas/review/packet.js';
 import type { Check } from '../../../core/schemas/task.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { applyConsultAnswer } from '../consult/apply.js';
 import { getChangedFilesSnapshot } from '../approval/file-snapshots/capture.js';
 import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';

@@ -12,7 +12,7 @@ import { TASKS_FILE, sessionDir } from '../../../src/core/paths.js';
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { createInitialState, transition } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import type { WorkflowState } from '../../../src/core/schemas/workflow/state.js';
 import { createEventBus } from '../../../src/engine/events/bus.js';
 import { createJsonlSink } from '../../../src/engine/events/sinks/jsonl.js';

@@ -8,7 +8,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { HomeScreen } from '../../app/screens/home.js';
-import { writeConfig } from '../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { configPath, readConfigDocument } from '../../core/config/load/document.js';
 import { collectReadiness } from '../../core/readiness/collect.js';
 import { flattenReadinessChecks } from '../../core/readiness/status.js';

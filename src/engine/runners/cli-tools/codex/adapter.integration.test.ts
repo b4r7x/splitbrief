@@ -14,7 +14,7 @@ import { codexProtocolEvents } from './protocol.js';
 import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/codex.js';
 import { codexImplementerAdapter, codexPlannerAdapter } from './adapter.js';
 import { CODEX_NATIVE_MODEL_CATALOG_PROBE } from './adapter.js';
-import { writeConfig } from '../../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { invokeCliAdapter } from '../../invoke-cli-adapter.js';
 import type { CliProtocolEvent } from '../contract.js';

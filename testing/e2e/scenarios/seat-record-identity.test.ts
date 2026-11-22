@@ -2,12 +2,14 @@ import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
 import { PLAN_FILE, REVIEW_FILE, TASKS_FILE, sessionDir } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
 import {
   readSeatIdentities,
   seatIdentitiesFromConfig,

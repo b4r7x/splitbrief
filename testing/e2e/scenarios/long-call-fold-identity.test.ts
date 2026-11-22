@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { SESSION_LOG_FILE, sessionDir } from '../../../src/core/paths.js';
 import { saveSummary } from '../../../src/core/sessions/io.js';
 import { toEngineEventEntry } from '../../../src/core/sessions/log/writer.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import type { EngineEvent } from '../../../src/engine/events/types.js';
 import { MAX_EVENTS } from '../../../src/stores/workflow/events/merge.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';

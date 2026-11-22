@@ -14,10 +14,9 @@ import {
   AGY_QUOTA_TASK_ID,
   haltAndSwitch,
 } from '#testing/helpers/events/agy-quota.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
 import { makeRunnerActivity } from '#testing/helpers/events/workflow-activity.js';
-import { rowText } from './row-format/rows.js';
 import {
   buildConversationRowActions,
   findLatestConversationRowAction,

@@ -27,7 +27,7 @@ import { saveSummary } from '../../core/sessions/io.js';
 import { LOCKFILE_PING_INTERVAL_MS } from '../../engine/orchestrator/run/heartbeat.js';
 import { sessionsStore } from '../../stores/project/sessions.js';
 import { prepareNewSession } from '../../core/sessions/prepare.js';
-import { saveState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { loadOwnerWorkflowState } from '../../core/state/resume-hydration.js';
 import { createInitialState } from '../../core/state/machine.js';
 import { PLANNER_INHERITANCE } from '../../core/crew/identity.js';

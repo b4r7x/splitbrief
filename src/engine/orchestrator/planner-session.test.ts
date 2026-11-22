@@ -5,7 +5,8 @@ import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js'
 import { makeBusRecorder, makePlanner } from '#testing/helpers/orchestrator-factories.js';
 import { makeResearchingState, setupProject } from '#testing/helpers/queue.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { loadState, saveState } from '../../core/state/persistence.js';
+import { loadState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { error } from '../../utils/error.js';
 import { createSteeringPort, deliverToRunningCall } from '../calls/steering.js';
 import { sessionResumeExpiredError } from '../session-expiry.js';

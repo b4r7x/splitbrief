@@ -15,7 +15,6 @@ import {
 import type {
   DetectionDeps,
   DetectionSourceContexts,
-  ResolvedDetectionSourceContexts,
   DetectionRefreshOutcomes,
   DetectionServiceResult,
 } from './types.js';
@@ -50,28 +49,6 @@ export function sourceContext(
     runner: `unconfigured-${input.source}`,
     configGeneration: `${dependencyContext}:${input.projectDir ?? 'process'}`,
   });
-}
-
-export function resolveDetectionSourceContexts(
-  input: Readonly<{ deps: DetectionDeps; projectDir: string | undefined }>,
-): ResolvedDetectionSourceContexts {
-  return {
-    readiness: sourceContext({
-      deps: input.deps,
-      projectDir: input.projectDir,
-      source: 'readiness',
-    }),
-    modelsDev: sourceContext({
-      deps: input.deps,
-      projectDir: input.projectDir,
-      source: 'modelsDev',
-    }),
-    cliModels: sourceContext({
-      deps: input.deps,
-      projectDir: input.projectDir,
-      source: 'cliModels',
-    }),
-  };
 }
 
 export function sourceError(source: 'readiness' | 'cli-models'): DetectionSourceError {

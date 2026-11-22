@@ -47,20 +47,6 @@ export function recomputeValidationSummary(
   return summary;
 }
 
-export function withUpdatedTask(
-  ledger: EvidenceLedger,
-  taskId: string,
-  updater: (task: EvidenceTask) => EvidenceTask,
-): EvidenceLedger {
-  const tasks = ledger.tasks.map((t) => (t.id === taskId ? updater({ ...t }) : t));
-  return {
-    ...ledger,
-    tasks,
-    validationSummary: recomputeValidationSummary(tasks),
-    generatedAt: nowIso(),
-  };
-}
-
 /**
  * Writes one task into the ledger by id: a task the ledger already knows is replaced, and a task
  * appended after the ledger was created — a fix brief — is added rather than dropped.

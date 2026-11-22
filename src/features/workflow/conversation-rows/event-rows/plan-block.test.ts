@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
-import { eventRows } from '#testing/helpers/event-rows.js';
+import { eventRows, rowText } from '#testing/helpers/event-rows.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
@@ -17,7 +17,6 @@ import { compilePlan } from '../../../../engine/orchestrator/planning/compile.js
 import { configStore } from '../../../../stores/project/config.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { rowLeadingCells } from '../row-format/markers.js';
-import { rowText } from '../row-format/rows.js';
 
 const first = makePlanProposal({
   summary:

@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { existsSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { saveState, loadState } from './persistence.js';
+import { loadState } from './persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createInitialState } from './machine.js';
 import { taskId } from '../schemas/task.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';

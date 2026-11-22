@@ -21,7 +21,7 @@ import { sessionDir, STATE_FILE } from '../../../../core/paths.js';
 import type { IsolationStrategy } from '../../../../core/schemas/enums.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { transition } from '../../../../core/state/machine.js';
-import { saveState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import type { SessionRef } from '../../../../core/types/session-ref.js';
 import { createRunIsolation } from '../../isolation/create.js';
 import { captureWorkspaceSnapshot } from '../../isolation/entry-snapshot.js';

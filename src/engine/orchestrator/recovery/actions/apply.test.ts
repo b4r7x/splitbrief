@@ -2,7 +2,8 @@ import { plainUserMessage, type UserMessageInput } from '../../../../core/types/
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { configPath, readConfigDocument } from '../../../../core/config/load/document.js';
-import { writeConfig } from '../../../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -25,7 +26,7 @@ import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js
 import type { Task } from '../../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import type { ReviewRecord } from '../../../../core/schemas/workflow/review-record.js';
-import { loadState, saveState } from '../../../../core/state/persistence.js';
+import { loadState } from '../../../../core/state/persistence.js';
 import { writeSeatIdentities } from '../../../../core/state/seats/record.js';
 import { seatWaitToolWord } from '../../../../core/sessions/seat-wait-line.js';
 import type { CrewSeatId } from '../../../../core/crew/identity.js';

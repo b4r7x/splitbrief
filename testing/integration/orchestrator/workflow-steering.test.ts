@@ -22,7 +22,8 @@ import {
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
 import { createInitialState, transition } from '../../../src/core/state/machine.js';
 import { briefCorrections } from '../../../src/core/state/lineage.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { reactivateExistingSession } from '../../../src/core/sessions/active-pointer.js';
 import { appendMessage } from '../../../src/core/sessions/log/writer.js';
 import type { Phase } from '../../../src/core/schemas/enums.js';

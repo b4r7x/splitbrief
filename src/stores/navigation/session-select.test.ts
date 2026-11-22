@@ -15,7 +15,7 @@ import {
   readActiveRecord,
   reactivateExistingSession,
 } from '../../core/sessions/active-pointer.js';
-import { saveState } from '../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { loadOwnerWorkflowState } from '../../core/state/resume-hydration.js';
 import type { UserMessageInput } from '../../core/types/user-input.js';
 import type { RunRecord } from '../../core/sessions/run/record.js';

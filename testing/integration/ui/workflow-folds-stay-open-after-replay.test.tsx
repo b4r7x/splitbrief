@@ -7,7 +7,7 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { WorkflowScreen } from '../../../src/app/screens/workflow.js';
 import { taskId } from '../../../src/core/schemas/task.js';
-import { appendEngineEvent } from '../../../src/core/sessions/log/writer.js';
+import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import type { EngineEvent } from '../../../src/engine/events/types.js';
 import { readRunHistory } from '../../../src/features/workflow/run-history.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';

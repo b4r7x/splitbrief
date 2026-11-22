@@ -23,7 +23,8 @@ import {
 import { sessionDir, sessionsRoot } from '../../../core/paths.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { createInitialState } from '../../../core/state/machine.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { reactivateExistingSession } from '../../../core/sessions/active-pointer.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
 import { readSession } from '../../../core/sessions/io.js';

@@ -6,7 +6,17 @@ import { createTestGitRepo } from '#testing/helpers/git.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { createDefaultConfig } from './defaults.js';
 import { configPath } from './document.js';
-import { initConfig } from './io.js';
+import { initConfig, loadConfig } from './io.js';
+import {
+  transactConfigDocumentForTest,
+  writeConfig,
+  writeConfigDocument,
+} from '#testing/helpers/config-io.js';
+import { readConfigDocument } from './document.js';
+import {
+  confinedAtomicWriteFile,
+  confinedAtomicWriteFileForTest,
+} from '../../../lib/fs/atomic-write/write.js';
 
 const dirs: string[] = [];
 
@@ -88,4 +98,102 @@ describe('initConfig in a clean checkout', () => {
       expect(checkoutStatus(repoDir)).toBe(' M .gitignore\n');
     },
   );
+});
+
+describe('moved config helpers', () => {
+  function fixtureDir(): string {
+    const dir = createTempDir('config-fixture');
+    dirs.push(dir);
+    return dir;
+  }
+
+  const edits = [{ path: ['workflow', 'approve'], value: 'none' }];
+
+  it('preserve typed YAML', () => {
+    const dir = fixtureDir();
+    const config = createDefaultConfig();
+    config.approval = { ...config.approval, feedRejectionsToPlanner: false };
+    const text = writeConfig(dir, config);
+
+    expect(text).toContain('feed_rejections_to_planner: false');
+    expect(readFileSync(configPath(dir), 'utf8')).toBe(text);
+    expect(loadConfig(dir).config.approval?.feedRejectionsToPlanner).toBe(false);
+  });
+
+  it('preserve document edit', () => {
+    const dir = fixtureDir();
+    const raw =
+      '# project settings\nversion: 3\nworkflow:\n  approve: plan # keep this note\n  run_end_checks: false\n';
+    const text = writeConfigDocument(dir, raw, edits);
+
+    expect(text).toBe(raw.replace('approve: plan', 'approve: none'));
+    expect(readFileSync(configPath(dir), 'utf8')).toBe(text);
+  });
+
+  it('preserve conflict', async () => {
+    const dir = fixtureDir();
+    const before = writeConfig(dir, createDefaultConfig());
+    const { revision } = readConfigDocument(dir);
+    const result = await transactConfigDocumentForTest(dir, revision, edits, async () => ({
+      kind: 'conflict',
+      observedRevision: revision,
+    }));
+
+    expect(result).toEqual({ kind: 'conflict', currentRevision: revision });
+    expect(readFileSync(configPath(dir), 'utf8')).toBe(before);
+  });
+
+  it('preserve durability warning', async () => {
+    const dir = fixtureDir();
+    writeConfig(dir, createDefaultConfig());
+    const { revision } = readConfigDocument(dir);
+    const result = await transactConfigDocumentForTest(
+      dir,
+      revision,
+      edits,
+      (path, bytes, options) =>
+        confinedAtomicWriteFileForTest(path, bytes, options, {
+          fsync: async (handle, target) => {
+            if (target === 'directory')
+              throw Object.assign(new Error('sync failed'), { code: 'EIO' });
+            await handle.sync();
+          },
+        }),
+    );
+
+    expect(result).toEqual({
+      kind: 'durability-uncertain',
+      observedRevision: readConfigDocument(dir).revision,
+      warning: expect.stringContaining('durability'),
+    });
+    expect(readFileSync(configPath(dir), 'utf8')).toContain('approve: none');
+  });
+
+  it('preserve writer failure', async () => {
+    const dir = fixtureDir();
+    const before = writeConfig(dir, createDefaultConfig());
+    const { revision } = readConfigDocument(dir);
+    const failure = new Error('fixture writer failed');
+    await expect(
+      transactConfigDocumentForTest(dir, revision, edits, async () => {
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
+    expect(readFileSync(configPath(dir), 'utf8')).toBe(before);
+  });
+
+  it('preserve protection against replacing an existing root', async () => {
+    const dir = fixtureDir();
+    const before = writeConfig(dir, createDefaultConfig());
+    const { revision } = readConfigDocument(dir);
+    await expect(
+      transactConfigDocumentForTest(
+        dir,
+        revision,
+        [{ path: [], value: {} }],
+        confinedAtomicWriteFile,
+      ),
+    ).rejects.toThrow('Root config replacement is reserved for explicit force initialization.');
+    expect(readFileSync(configPath(dir), 'utf8')).toBe(before);
+  });
 });

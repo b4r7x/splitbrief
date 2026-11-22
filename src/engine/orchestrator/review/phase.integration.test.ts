@@ -44,7 +44,9 @@ import {
 } from '../../../core/paths.js';
 import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { withUpdatedTask } from '#testing/helpers/evidence-ledger.js';
 import type { Plan } from '../../../core/schemas/plan.js';
 import { ReviewRecordSchema } from '../../../core/schemas/workflow/review-record.js';
 import { taskId, type Task } from '../../../core/schemas/task.js';
@@ -56,7 +58,7 @@ import { getRunnerCatalogDisplayName } from '../../../core/config/accessors/runn
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { Summary } from '../../../core/schemas/summary.js';
 import { ReviewPacketSchema } from '../../../core/schemas/review/packet.js';
-import { createEvidenceLedger, withUpdatedTask } from '../../../core/evidence/ledger-state.js';
+import { createEvidenceLedger } from '../../../core/evidence/ledger-state.js';
 import { readEvidenceLedger, writeEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { appendReviewChanges } from '../../../core/evidence/review-changes.js';
 import { readConfinedEntry } from '../approval/file-snapshots/entry/read.js';

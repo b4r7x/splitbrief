@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Plan } from '../../../../core/schemas/plan.js';
 import { CheckSchema, type Check, type Task } from '../../../../core/schemas/task.js';
 import type { EvidenceLedger } from '../../../../core/schemas/evidence.js';
-import { saveState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { processError } from '../../../../lib/process/errors.js';
 import * as commandRunner from '../../../../lib/process/spawn/run-command.js';
 import { makePlanner, makeWctx } from '#testing/helpers/orchestrator-factories.js';

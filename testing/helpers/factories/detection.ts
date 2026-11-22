@@ -37,7 +37,7 @@ import {
   cliReadinessFactsFromDetection,
 } from '../../../src/core/readiness/cli-remediation.js';
 
-export const PROBE_EXECUTABLE = Object.freeze({
+const PROBE_EXECUTABLE = Object.freeze({
   path: '/opt/splitbrief/bin/cli-tool',
   fingerprint: Object.freeze({ dev: 1, ino: 2, size: 3, mtimeMs: 4 }),
 });

@@ -28,8 +28,10 @@ import { loadConfig } from '../../../src/core/config/load/io.js';
 import { checkHooksConfigTrust } from '../../../src/core/hooks/trust.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
-import { readActive, writeActive } from '../../../src/core/sessions/active-pointer.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { loadState } from '../../../src/core/state/persistence.js';
 import { transition } from '../../../src/core/state/machine.js';
 import { buildRetryExhaustedRecoveryIssue } from '../../../src/engine/orchestrator/recovery/builders/retry.js';
 

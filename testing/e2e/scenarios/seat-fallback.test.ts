@@ -13,14 +13,16 @@ import { setTimeout as deadline } from 'node:timers/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isMap, parseDocument } from 'yaml';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { configPath } from '../../../src/core/config/load/document.js';
 import { confinedAtomicWriteFileForTest } from '../../../src/lib/fs/atomic-write/write.js';
 import { SECURE_FILE_MODE } from '../../../src/lib/fs/secure.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { publicSessionReference } from '../../../src/core/sessions/id.js';
-import { loadState, saveState } from '../../../src/core/state/persistence.js';
+import { loadState } from '../../../src/core/state/persistence.js';
 import {
   readSeatIdentities,
   seatIdentitiesFromConfig,

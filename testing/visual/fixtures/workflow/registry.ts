@@ -12,7 +12,8 @@ import { toEngineEventEntry } from '../../../../src/core/sessions/log/writer.js'
 import { hydrateRun } from '../../../../src/features/workflow/run-history.js';
 import { endRunAtRest } from '../../../../src/engine/orchestrator/run/end.js';
 import { createRecoveryBus } from '../../../../src/engine/orchestrator/recovery/bus.js';
-import { saveState } from '../../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { rowText } from '#testing/helpers/event-rows.js';
 import { writeEvidenceLedger } from '../../../../src/core/evidence/ledger-storage.js';
 import { WORKFLOW_STATE_VERSION } from '../../../../src/core/schemas/workflow/state.js';
 import {
@@ -29,7 +30,6 @@ import {
   getConversationRowsProjection,
   getConversationRowsWindowProjection,
 } from '../../../../src/features/workflow/conversation-rows/cache/projection.js';
-import { rowText } from '../../../../src/features/workflow/conversation-rows/row-format/rows.js';
 import type { ConversationRow } from '../../../../src/features/workflow/conversation-rows/types.js';
 import { displayActivityLabel } from '../../../../src/features/workflow/conversation-rows/activity/rows.js';
 import { getSections } from '../../../../src/stores/workflow/actions/sections.js';

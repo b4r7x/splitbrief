@@ -14,12 +14,13 @@ import { makeWorkflowState, RUN_CREW } from '#testing/helpers/factories/workflow
 import { preparedHeadlessExecution } from '#testing/helpers/headless-project.js';
 import { makeImplementer, makePlanner } from '#testing/helpers/orchestrator-factories.js';
 import { planFromTasks, typedCallAnswering } from '#testing/helpers/typed-planner.js';
-import { writeConfig } from '../../core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { sessionsRoot } from '../../core/paths.js';
 import type { ClarificationQuestion } from '../../core/schemas/question.js';
-import { writeActive } from '../../core/sessions/active-pointer.js';
 import { checkSessionLiveness } from '../../core/sessions/lock/file.js';
-import { loadState, saveState } from '../../core/state/persistence.js';
+import { loadState } from '../../core/state/persistence.js';
 import { questionsText } from '../../core/state/planning-conversation.js';
 import { createInitialState } from '../../core/state/machine.js';
 import { createEventBus } from '../../engine/events/bus.js';

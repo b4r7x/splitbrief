@@ -7,7 +7,7 @@ import { App, type AppProps } from '../../../src/app/root.js';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';

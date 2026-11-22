@@ -3,7 +3,8 @@ import { analyzeBriefDrift } from './analyze.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { ACCEPTED_SCOPE_CASES } from '#testing/helpers/factories/scope-attribution-cases.js';
 import { SCOPE_ENTRY_CASES } from '#testing/helpers/scope-entries.js';
-import { createEvidenceLedger, withUpdatedTask } from '../../../core/evidence/ledger-state.js';
+import { createEvidenceLedger } from '../../../core/evidence/ledger-state.js';
+import { withUpdatedTask } from '#testing/helpers/evidence-ledger.js';
 import { isInDeclaredSet, taskDeclaredPatterns } from '../../../core/scope/declared-set.js';
 
 describe('analyzeBriefDrift', () => {

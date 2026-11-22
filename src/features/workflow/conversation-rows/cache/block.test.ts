@@ -7,8 +7,7 @@ import {
   foldEventLog,
   MAX_EVENTS,
 } from '../../../../stores/workflow/events/merge.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
-import { rowText } from '../row-format/rows.js';
+import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import {
   type EventBlockCacheKey,
   getCachedActivityBatchBlock,

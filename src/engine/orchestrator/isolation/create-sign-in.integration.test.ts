@@ -21,7 +21,7 @@ import { createDefaultConfig } from '../../../core/config/load/defaults.js';
 import { sessionDir, SPLITBRIEF_DIR } from '../../../core/paths.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { Task } from '../../../core/schemas/task.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { clearBridgedCliState } from '../../runners/sandbox/state/bridge.js';
 import { sandboxRoot, sandboxTempDir } from '../../runners/sandbox/state/paths.js';
 import * as keptWork from '../kept-work.js';

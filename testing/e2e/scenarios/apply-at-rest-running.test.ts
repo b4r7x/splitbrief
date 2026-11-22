@@ -17,7 +17,7 @@ import { sessionDir } from '../../../src/core/paths.js';
 import { sessionLockfilePath } from '../../../src/core/sessions/lock/status.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { acquireLiveness } from '../../../src/engine/orchestrator/run/liveness.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';

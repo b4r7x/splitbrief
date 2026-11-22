@@ -39,7 +39,9 @@ import { createEventBus } from '../../../events/bus.js';
 import { WORKFLOW_USER_CANCELLED_ABORT_REASON } from '../../../events/workflow-cancel.js';
 import { readRunEvents } from '../../../events/replay.js';
 import { createJsonlSink } from '../../../events/sinks/jsonl.js';
-import { loadState, saveState } from '../../../../core/state/persistence.js';
+import { loadState } from '../../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { createEvidenceLedger } from '../../../../core/evidence/ledger-state.js';
 import { writeEvidenceLedger } from '../../../../core/evidence/ledger-storage.js';
 import { hashTaskBrief } from '../../../../core/evidence/brief-hash.js';
@@ -65,7 +67,7 @@ import {
   type PreparedExecution,
 } from '../../../runners/prepare-execution/prepared.js';
 import { markHooksConfigTrusted } from '../../../../core/hooks/trust.js';
-import { loadConfig, writeConfig } from '../../../../core/config/load/io.js';
+import { loadConfig } from '../../../../core/config/load/io.js';
 import { configWithSwitchedSeat } from '../../recovery/seat/switch/config.js';
 import { switchSeatAndPrepareResume } from '../../recovery/seat/switch/resume.js';
 import { createRecoveryBus } from '../../recovery/bus.js';

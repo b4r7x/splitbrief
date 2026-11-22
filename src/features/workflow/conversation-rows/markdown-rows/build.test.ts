@@ -15,9 +15,8 @@ import {
   markdownConversationRowsCacheKey,
 } from './cache.js';
 import { markdownConversationRowsProjection, resetMarkdownConversationRowsCache } from './build.js';
-import { markdownConversationRows } from '#testing/helpers/event-rows.js';
+import { markdownConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { markdownPlannerTextRowBlock } from '../blocks/planner-markdown.js';
-import { rowText } from '../row-format/rows.js';
 
 // The transcript path resolves its own glyphs inside the chunker, so both sides of every
 // review-versus-transcript comparison below have to sit on the same pinned tier.

@@ -7,9 +7,9 @@ import { runCommand } from '#testing/helpers/commander.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { makeSessionLockfile } from '#testing/helpers/factories/session-lockfile.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
-import { saveState } from '../../../src/core/state/persistence.js';
 import {
   activeFile,
   LOCKFILE,

@@ -10,7 +10,7 @@ import { cursorProtocolEvents } from '../../runners/cli-tools/cursor/protocol.js
 import { kiloImplementerProtocolEvents } from '../../runners/cli-tools/kilo-code.js';
 import { opencodeProtocolEvents } from '../../runners/cli-tools/opencode/adapter.js';
 import { createIsolationBoundary, type IsolationBoundary } from './boundary.js';
-import { findIsolationBreach, formatIsolationBreach, isolationToolUseGuard } from './breach.js';
+import { formatIsolationBreach, isolationToolUseGuard } from './breach.js';
 
 const FIXTURES = join(import.meta.dirname, '../../../../testing/fixtures');
 const ARTIFACTS = join(import.meta.dirname, '../../../../.test-artifacts');
@@ -28,8 +28,8 @@ function fixtureToolUses(
 }
 
 function breachOf(boundary: IsolationBoundary, name: string, input: Record<string, unknown>) {
-  const breach = findIsolationBreach(boundary, { name, input });
-  return breach === null ? null : formatIsolationBreach(breach);
+  const { guard, reads } = loggingGuard(boundary);
+  return guard({ name, input })?.message ?? reads[0] ?? null;
 }
 
 function loggingGuard(boundary: IsolationBoundary) {
@@ -432,7 +432,7 @@ describe('isolation boundary on the committed stream fixtures', () => {
     });
     const toolUses = fixtureToolUses(file, parse);
     expect(toolUses.length).toBeGreaterThan(0);
-    for (const toolUse of toolUses) expect(findIsolationBreach(boundary, toolUse)).toBeNull();
+    for (const { name, input } of toolUses) expect(breachOf(boundary, name, input)).toBeNull();
   });
 });
 
@@ -912,74 +912,35 @@ describe('isolation breach excerpts and path lengths', () => {
   ] as const;
 
   it('shows no excerpt for a write tool with a path under 200 characters', () => {
-    const breach = findIsolationBreach(boundary, {
-      name: 'write_to_file',
-      input: { TargetFile: '/Users/alice/outside/file.ts' },
-    });
-    expect(breach).not.toBeNull();
-    expect(breach?.excerpt).toBe('');
-    expect(formatIsolationBreach(breach!)).toBe(
-      'wrote to ~/outside/file.ts (outside the workspace) with write_to_file',
-    );
+    expect(
+      breachOf(boundary, 'write_to_file', { TargetFile: '/Users/alice/outside/file.ts' }),
+    ).toBe('wrote to ~/outside/file.ts (outside the workspace) with write_to_file');
   });
 
   it('names the file once for a path over 200 characters with no excerpt and no second cut copy', () => {
     const segment = 'a'.repeat(220);
     const longPath = `/Users/alice/outside/${segment}.ts`;
-    const breach = findIsolationBreach(boundary, {
-      name: 'write_to_file',
-      input: { TargetFile: longPath },
-    });
-    expect(breach).not.toBeNull();
-    expect(breach?.excerpt).toBe('');
-    const formatted = formatIsolationBreach(breach!);
-    expect(formatted).toBe(
+    expect(breachOf(boundary, 'write_to_file', { TargetFile: longPath })).toBe(
       `wrote to ~/outside/${segment}.ts (outside the workspace) with write_to_file`,
     );
-    expect(formatted).not.toContain('…');
-    expect(formatted.indexOf(segment)).toBe(formatted.lastIndexOf(segment));
   });
 
   it('keeps and cuts a shell command excerpt at 200 characters with ellipsis for Bash and run_command', () => {
     const segment = 'b'.repeat(210);
     const target = `/Users/alice/outside/${segment}.ts`;
-
-    const bashBreach = findIsolationBreach(boundary, {
-      name: 'Bash',
-      input: { command: `echo hello > ${target}` },
-    });
-    expect(bashBreach).not.toBeNull();
     const expectedBashExcerpt = `echo hello > ~/outside/${segment}.ts`.slice(0, 199) + '…';
-    expect(bashBreach?.excerpt).toBe(expectedBashExcerpt);
-    expect(bashBreach?.excerpt.length).toBe(200);
-    expect(bashBreach?.excerpt.endsWith('…')).toBe(true);
-    expect(formatIsolationBreach(bashBreach!)).toBe(
+    const expectedRunExcerpt = `touch ~/outside/${segment}.ts`.slice(0, 199) + '…';
+
+    expect(breachOf(boundary, 'Bash', { command: `echo hello > ${target}` })).toBe(
       `wrote to ~/outside/${segment}.ts (outside the workspace) with Bash: ${expectedBashExcerpt}`,
     );
-
-    const runBreach = findIsolationBreach(boundary, {
-      name: 'run_command',
-      input: { CommandLine: `touch ${target}` },
-    });
-    expect(runBreach).not.toBeNull();
-    const expectedRunExcerpt = `touch ~/outside/${segment}.ts`.slice(0, 199) + '…';
-    expect(runBreach?.excerpt).toBe(expectedRunExcerpt);
-    expect(runBreach?.excerpt.length).toBe(200);
-    expect(runBreach?.excerpt.endsWith('…')).toBe(true);
-    expect(formatIsolationBreach(runBreach!)).toBe(
+    expect(breachOf(boundary, 'run_command', { CommandLine: `touch ${target}` })).toBe(
       `wrote to ~/outside/${segment}.ts (outside the workspace) with run_command: ${expectedRunExcerpt}`,
     );
   });
 
   it.each(WRITE_TOOLS)('gives no excerpt for write tool %s when it reports only a path', (tool) => {
-    const breach = findIsolationBreach(boundary, {
-      name: tool,
-      input: { path: '/Users/alice/outside/target.ts' },
-    });
-    expect(breach).not.toBeNull();
-    expect(breach?.access).toBe('write');
-    expect(breach?.excerpt).toBe('');
-    expect(formatIsolationBreach(breach!)).toBe(
+    expect(breachOf(boundary, tool, { path: '/Users/alice/outside/target.ts' })).toBe(
       `wrote to ~/outside/target.ts (outside the workspace) with ${tool}`,
     );
   });

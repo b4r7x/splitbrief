@@ -8,7 +8,7 @@ import { makeWorkflowState, RUN_CREW } from '#testing/helpers/factories/workflow
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../../core/paths.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
-import { saveState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import * as stagedProject from '../approval/staged-project/promote.js';
 import { activeApply, awaitActiveWorkflowShutdown } from '../session-lifecycle/shutdown.js';
 import { runApplyAtRest } from './at-rest.js';

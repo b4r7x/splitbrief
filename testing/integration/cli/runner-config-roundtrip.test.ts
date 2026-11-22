@@ -18,10 +18,9 @@ import {
   commitImplementerSelection,
   commitPlannerTierSelection,
 } from '../../../src/features/runners/config-transforms/seat-selection.js';
-import { optionalSectionsYaml, writeConfigYaml } from '#testing/helpers/config-io.js';
+import { optionalSectionsYaml, writeConfigYaml, writeConfig } from '#testing/helpers/config-io.js';
 import { realPickerOption, realPickerOptions } from '#testing/helpers/runner-picker.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { writeConfig } from '../../../src/core/config/load/io.js';
 import { createDefaultConfig } from '../../../src/core/config/load/defaults.js';
 import { getRunnerDisplayName } from '../../../src/core/config/accessors/runner-config.js';
 import {

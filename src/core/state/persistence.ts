@@ -1,26 +1,15 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WorkflowState } from '../schemas/workflow/state.js';
-import { WorkflowStateSchema, WORKFLOW_STATE_VERSION } from '../schemas/workflow/state.js';
 import type { SessionRef } from '../types/session-ref.js';
-import { LEGACY_STATE_VERSION, legacyWorkflowStateSchema } from './migration/legacy-state.js';
 import { mapV3State } from './migration/map-v3.js';
 import { STATE_FILE, sessionDir } from '../paths.js';
-import {
-  classifyStateVersion,
-  readRawState,
-  readStateFile,
-  serializedState,
-  statePath,
-} from './file.js';
-import { rejectSymlinkTarget, SECURE_FILE_MODE } from '../../lib/fs/secure.js';
-import { confinedEnsureDir } from '../../lib/fs/confined.js';
+import { classifyStateVersion, readStateFile, statePath } from './file.js';
+import { rejectSymlinkTarget } from '../../lib/fs/secure.js';
 import { revisionsMatch } from '../../lib/fs/atomic-write/revision.js';
 import type { ConfigRevision } from '../../lib/fs/atomic-write/types.js';
-import { confinedAtomicWriteFileSync } from '../../lib/fs/atomic-write/write-sync.js';
 import { assertExistingPathConfined } from '../../lib/fs/confinement.js';
 import { warnStderr } from '../../lib/warn.js';
-import { assertSessionDirConfined } from '../sessions/confinement.js';
 import { sessionRelativePath } from '../sessions/ownership-marker.js';
 
 const STATE_CACHE_MAX_ENTRIES = 64;
@@ -34,39 +23,6 @@ function cacheRevision(filePath: string, revision: ConfigRevision, state: Workfl
     if (oldest === undefined) break;
     stateCache.delete(oldest);
   }
-}
-
-export function saveState(ref: SessionRef, state: WorkflowState): void {
-  assertSessionDirConfined(ref.projectDir, ref.sessionId);
-  const parsed =
-    state.stateVersion === WORKFLOW_STATE_VERSION
-      ? WorkflowStateSchema.safeParse(state)
-      : state.stateVersion === LEGACY_STATE_VERSION
-        ? legacyWorkflowStateSchema.safeParse(state)
-        : null;
-  if (!parsed?.success) return;
-
-  const current = readRawState(ref);
-  if (current.kind === 'malformed' && current.revision === undefined) return;
-  const expectedRevision =
-    current.kind === 'present'
-      ? current.raw.revision
-      : current.kind === 'malformed'
-        ? (current.revision ?? null)
-        : null;
-
-  confinedEnsureDir(ref.projectDir, sessionRelativePath(ref.sessionId));
-  const filePath = statePath(ref);
-  const write = confinedAtomicWriteFileSync(filePath, serializedState(parsed.data), {
-    expectedRevision,
-    mode: SECURE_FILE_MODE,
-  });
-  if (write.kind !== 'written') return;
-  if (state.stateVersion !== WORKFLOW_STATE_VERSION) {
-    stateCache.delete(filePath);
-    return;
-  }
-  cacheRevision(filePath, write.revision, parsed.data);
 }
 
 export function loadState(ref: SessionRef): WorkflowState | null {

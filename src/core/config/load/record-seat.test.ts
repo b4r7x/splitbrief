@@ -6,7 +6,8 @@ import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { CONFIG_FILE, SPLITBRIEF_DIR } from '../../paths.js';
 import { readConfigDocument } from './document.js';
-import { loadConfig, writeConfig } from './io.js';
+import { loadConfig } from './io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { recordSeatOfRecord } from './record-seat.js';
 
 let tmp = '';

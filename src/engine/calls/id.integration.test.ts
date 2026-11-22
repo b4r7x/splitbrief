@@ -11,7 +11,7 @@ const SESSION_ID = '2026-10-13-resumed-calls';
 
 const PROCESS_SCRIPT = `
 import { join } from 'node:path';
-import { appendEngineEvent } from './src/core/sessions/log/writer.ts';
+import { appendEngineEvent } from './testing/helpers/session-log.ts';
 import { executableReceipt } from './testing/helpers/custom-command-based.ts';
 import { makeConfig } from './testing/helpers/factories/config.ts';
 import { makeTask } from './testing/helpers/factories/task.ts';

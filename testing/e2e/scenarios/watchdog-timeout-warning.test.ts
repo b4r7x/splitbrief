@@ -5,7 +5,8 @@ import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { prepareStartOutcome } from '../../../src/cli/commands/start/prepare.js';
 import { panelModel } from '../../../src/components/preparation-problem.js';
-import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { flattenReadinessChecks } from '../../../src/core/readiness/status.js';
 import { listSessions } from '../../../src/core/sessions/io.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';

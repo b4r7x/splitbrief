@@ -27,7 +27,7 @@ import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js';
 import { resetLoggerForTests } from '../../lib/logger.js';
 import { activeFile, READINESS_FILE, sessionDir, sessionsRoot } from '../paths.js';
-import { writeActive } from './active-pointer.js';
+import { writeActive } from '#testing/helpers/active-pointer.js';
 import {
   discardOrphanSessionDirectory,
   ORPHAN_SESSION_GRACE_MS,

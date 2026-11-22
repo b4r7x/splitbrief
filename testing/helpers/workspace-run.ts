@@ -4,7 +4,7 @@ import { createDefaultConfig } from '../../src/core/config/load/defaults.js';
 import { ensureSessionDir } from '../../src/core/sessions/spec-files.js';
 import type { WorkflowState } from '../../src/core/schemas/workflow/state.js';
 import { createInitialState } from '../../src/core/state/machine.js';
-import { saveState } from '../../src/core/state/persistence.js';
+import { saveState } from './state-ops.js';
 import { reconcileWorkspaceToBase } from '../../src/engine/orchestrator/isolation/run-base/reader.js';
 import { createRunIsolation } from '../../src/engine/orchestrator/isolation/create.js';
 import { createSnapshot } from '../../src/engine/snapshots/create.js';

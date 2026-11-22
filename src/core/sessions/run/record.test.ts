@@ -8,7 +8,7 @@ import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { RESEARCH_FILE, sessionDir } from '../../paths.js';
 import type { WorkflowState } from '../../schemas/workflow/state.js';
-import { saveState } from '../../state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { saveSummary } from '../io.js';
 import { loadRunRecord } from './record.js';
 import { defaultRunRecordDeps, readRunRecord } from './record-io.js';

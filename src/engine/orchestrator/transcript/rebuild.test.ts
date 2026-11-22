@@ -6,7 +6,8 @@ import { enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js
 import { resetLoggerForTests } from '../../../lib/logger.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { sessionDir, SESSION_LOG_FILE } from '../../../core/paths.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
+import { loadState } from '../../../core/state/persistence.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { createInitialState } from '../../../core/state/machine.js';
 import { plainUserMessage, type UserMessageInput } from '../../../core/types/user-input.js';
 import { buildResumeContext } from './rebuild.js';
