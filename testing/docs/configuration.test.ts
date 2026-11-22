@@ -280,7 +280,12 @@ describe('configuration documentation', () => {
       .filter((sentence) => CLI_AUTO_DENIALS.some((pattern) => pattern.test(sentence)));
 
     expect(offending).toEqual([]);
-    expect(configurationDoc).toContain('Omitting `model` and writing `model: auto` are equivalent');
+    expect(configurationDoc).toContain(
+      'Set `model: auto` or omit the field to let the tool choose.',
+    );
+    expect(configurationDoc).toContain(
+      "SPLITBRIEF omits `--model` and saves the seat's automatic selection with the run. The tool chooses its model in the run environment.",
+    );
   });
 
   it('scopes implementer model requiredness to the runner kinds that have it', () => {

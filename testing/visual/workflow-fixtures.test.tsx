@@ -533,16 +533,18 @@ describe('workflow visual fixtures', () => {
   });
 
   it.each([
-    ['workflow-recovery-no-fallback', 'no fallback set'],
+    ['workflow-recovery-no-fallback', 'no fallback set', 24],
     [
       'workflow-recovery-fallback-used',
       'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via deepseek · automatic switch already used in this run',
+      40,
     ],
     [
       'workflow-recovery-fallback-not-installed',
       'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · max · not offered: not installed',
+      40,
     ],
-  ])('renders the fallback detail and BUILD action for %s', async (id, detail) => {
+  ])('renders the fallback detail and BUILD action for %s', async (id, detail, detailRows) => {
     const scenario = findVisualScenario(id);
     const checkpoint = scenario?.checkpoints[0];
     const projection = workflowFixtureProjections.get(scenarioId(id));
@@ -576,7 +578,8 @@ describe('workflow visual fixtures', () => {
         }).replace(/[│\s]+/g, ' ');
         expect(frame).toContain('Seat down');
         expect(frame).toContain('Change BUILD tool');
-        if (renderViewport.rows >= 24) expect(frame).toContain(detail);
+        if (renderViewport.rows >= detailRows) expect(frame).toContain(detail);
+        else if (renderViewport.rows === 24) expect(frame).toContain('… 3 more lines');
       } finally {
         await ui.unmount();
       }

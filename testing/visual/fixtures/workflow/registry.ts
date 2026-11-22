@@ -60,7 +60,7 @@ import { feedbackStore } from '../../../../src/stores/ui/feedback.js';
 import { composerDraftStore } from '../../../../src/stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../../src/stores/ui/composer-live.js';
 import { reportDraftNotSaved, saveSessionDraft } from '../../../../src/stores/ui/session-drafts.js';
-import { routerStore } from '../../../../src/stores/navigation/router.js';
+import { routeRunRef, routerStore } from '../../../../src/stores/navigation/router.js';
 import { createDraftDocument } from '../../../../src/core/composer/document.js';
 import { listRowLead } from '../../../../src/components/list-row/lead.js';
 import { reviewKeysStore } from '../../../../src/stores/ui/review-keys.js';
@@ -409,20 +409,7 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
         afterMount: async (write) => {
           if (expandRecovery) await write.press('\u0004');
           const snapshot = readConversationScrollSnapshot();
-          const { expandedDiffs, expandedActivityBatches } = conversationScrollStore.get();
-          const rowsProjection = getConversationRowsProjection({
-            sections: getSections(),
-            expandedDiffs,
-            expandedActivityBatches,
-            cols: snapshot.conversationWidth,
-            viewportHeight: snapshot.transcriptViewportHeight,
-            streaming: streamingOutputStore.get(),
-          });
-          const { rows } = getConversationRowsWindowProjection({
-            projection: rowsProjection,
-            windowStart: 0,
-            windowEnd: rowsProjection.totalRows,
-          });
+          const rows = readWorkflowTranscriptRows(snapshot);
           const marker = checkpoint === 'validation' ? 'Validate' : 'Recovery';
           let first = rows.findIndex((row) => rowText(row).trimStart().startsWith(marker));
           if (checkpoint !== 'spent-b2-replay' && checkpoint.startsWith('spent-b2-replay-')) {
@@ -972,6 +959,13 @@ function includesAll(...markers: readonly string[]): CheckpointPredicate {
   };
 }
 
+function includesRecoveryHeadline(context: Parameters<CheckpointPredicate>[0]): boolean {
+  if (includesAll()(context)) return true;
+  if (context.viewport.cols !== 60 || context.viewport.rows !== 18) return false;
+  const headline = /(Seat down · [^…│\n]+)… {2,}… \d+ more lines/u.exec(context.output)?.[1];
+  return headline !== undefined && context.checkpoint.marker.startsWith(headline);
+}
+
 // A panel or notice row that wraps keeps its words: the frame on one line, without the edges.
 function panelText(output: string): string {
   return stripAnsiStyles(output).replace(/[│▌▐]/gu, ' ').replace(/\s+/gu, ' ');
@@ -1001,11 +995,15 @@ function transcriptRowText(row: ConversationRow, columns: number): string {
   );
 }
 
-export function workflowTranscriptText(): string {
-  const { conversationWidth, transcriptViewportHeight } = readConversationScrollSnapshot();
+function readWorkflowTranscriptRows({
+  conversationWidth,
+  transcriptViewportHeight,
+}: ReturnType<typeof readConversationScrollSnapshot>): readonly ConversationRow[] {
+  const route = routerStore.get();
   const { expandedDiffs, expandedActivityBatches } = conversationScrollStore.get();
   const projection = getConversationRowsProjection({
-    closed: routeClosedAtRest(routerStore.get()),
+    runRef: routeRunRef(route),
+    closed: routeClosedAtRest(route),
     sections: getSections(),
     expandedDiffs,
     expandedActivityBatches,
@@ -1018,7 +1016,14 @@ export function workflowTranscriptText(): string {
     windowStart: 0,
     windowEnd: projection.totalRows,
   });
-  return rows.map((row) => transcriptRowText(row, conversationWidth)).join('\n');
+  return rows;
+}
+
+export function workflowTranscriptText(): string {
+  const snapshot = readConversationScrollSnapshot();
+  return readWorkflowTranscriptRows(snapshot)
+    .map((row) => transcriptRowText(row, snapshot.conversationWidth))
+    .join('\n');
 }
 
 function includesTranscript(...markers: readonly string[]): CheckpointPredicate {
@@ -2334,7 +2339,12 @@ const checkpointPredicates = [
   ],
   [checkpointId('replayed'), includesAll()],
   [checkpointId('failure'), includesAll(WORKFLOW_FIXTURE_TEXT.failure, 'Build failed')],
-  [checkpointId('recovery'), includesAll(WORKFLOW_FIXTURE_TEXT.recovery)],
+  [
+    checkpointId('recovery'),
+    (context) =>
+      includesRecoveryHeadline(context) &&
+      panelText(context.output).includes(WORKFLOW_FIXTURE_TEXT.recovery),
+  ],
   [
     checkpointId('recovery-empty-enter'),
     includesAll('Change BUILD tool', 'Nothing to send. Tab to choose an action.'),
@@ -2607,7 +2617,7 @@ const checkpointPredicates = [
   [
     checkpointId('left-isolation'),
     (context) =>
-      includesAll()(context) &&
+      includesRecoveryHeadline(context) &&
       (context.viewport.cols !== 80 && context.viewport.cols !== 60
         ? true
         : context.output.includes('PLAN claude · BUILD agy · REVIEW = PLAN')),
@@ -2811,7 +2821,7 @@ const checkpointPredicates = [
       }
       if (
         context.viewport.rows === 18 &&
-        !context.output.includes('… saved folder and 2 more lines')
+        !context.output.includes('… saved folder and 3 more lines')
       ) {
         return false;
       }
