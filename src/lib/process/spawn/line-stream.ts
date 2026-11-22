@@ -1,6 +1,7 @@
 import { createBoundedOutput, type BoundedOutputMetadata } from '../bounded-output.js';
 import { processError } from '../errors.js';
 import { isENOENT } from '../../../utils/errno.js';
+import { stripTerminalControls } from '../../../utils/display-text/sanitize.js';
 import { createLineBuffer } from '../line-buffer.js';
 import { spawnPipe } from './lifecycle.js';
 import { isFatalSignal } from './fatal.js';
@@ -44,8 +45,22 @@ export async function spawnWithStdin(opts: {
     maxBytes: DEFAULT_PROCESS_STDERR_MAX_BYTES,
     policy: 'tail',
   });
+  const stdin = opts.stdin;
+  let stdinLines: Set<string> | undefined;
+  let stdoutTailIsStdinEcho = false;
+  let onLine: LineStreamCallback<string> | undefined = opts.onLine;
   const stdoutBuf = createLineBuffer((line) => {
-    const result = opts.onLine(line);
+    if (stdin !== undefined) {
+      // The buffer handles LF and CRLF. Recovery also treats bare CR as a line break.
+      const lastVisibleLine = line
+        .split('\r')
+        .findLast((segment) => stripTerminalControls(segment).trim() !== '');
+      if (lastVisibleLine !== undefined) {
+        stdinLines ??= new Set(stdin.split(/\r?\n/u));
+        stdoutTailIsStdinEcho = stdinLines.has(lastVisibleLine);
+      }
+    }
+    const result = onLine?.(line);
     return isFatalSignal(result) ? result : undefined;
   });
 
@@ -61,6 +76,7 @@ export async function spawnWithStdin(opts: {
       stderr: stderrText,
       output,
       detail: stderrText.trim() ? undefined : opts.errorDetail?.(),
+      ...(stdoutTailIsStdinEcho && { stdoutTailIsStdinEcho: true }),
     });
   };
 
@@ -71,7 +87,7 @@ export async function spawnWithStdin(opts: {
     cwd: opts.cwd,
     env: opts.env,
     detached: true,
-    stdin: opts.stdin,
+    stdin,
     signal: opts.signal,
     idle: opts.idle,
     onStdout: (chunk) => {
@@ -107,6 +123,8 @@ export async function spawnWithStdin(opts: {
       typeof err.data?.code === 'number' &&
       err.data.code !== 0
     ) {
+      onLine = undefined;
+      stdoutBuf.flush();
       throw exitFailure(err.data.code, true);
     }
     throw err;

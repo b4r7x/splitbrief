@@ -22,6 +22,8 @@ import {
 } from '#testing/helpers/orchestrator-task-context.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
 import { loadState, saveState } from '../../../core/state/persistence.js';
+import { DEFAULT_PROCESS_OUTPUT_MAX_BYTES } from '../../../lib/process/spawn/types.js';
+import { errorOutput } from '../../implementers/pipeline/call-result.js';
 import { requestConsult } from '../consult/request.js';
 import { handlePlanningFailure } from '../planning/failure.js';
 import { publishReviewFailure } from '../review/failure.js';
@@ -29,6 +31,7 @@ import { haltVerdictlessReview } from '../review/loop/halts.js';
 import { handleTaskPlannerCallFailure } from '../task/planner-failure.js';
 
 const LIMIT_LINE = "Error: You've hit your usage limit. Your limit resets at 3pm.";
+const RETRY_AFTER_LINE = 'Error: HTTP 429 Too Many Requests. Retry-After: 172800';
 const BASH_EXECUTABLE = executableReceipt('/bin/bash');
 
 let projectDir: string;
@@ -84,9 +87,10 @@ async function failedTypedCall(
   planner: ReturnType<typeof createCommandPlanner>,
   seat: 'planner' | 'reviewer',
   dir: string,
+  prompt = 'q',
 ): Promise<unknown> {
   return requestTyped({
-    prompt: 'q',
+    prompt,
     schema: z.object({ answer: z.string() }),
     jsonSchema: { type: 'object' },
     schemaName: 'probe',
@@ -190,6 +194,119 @@ describe('seatFailureFromError — a consult whose seat prints its limit only on
     const deadline = seatResetWaitDeadline(seatFailureFromError(err), now);
 
     expect(deadline).toEqual(new Date(2026, 9, 22, 15, 0));
+  });
+});
+
+describe('a two-day reset on the last stdout line of a command seat', () => {
+  async function failedCallWithPromptOutput(
+    promptLine: string,
+    stdoutScript: string,
+  ): Promise<unknown> {
+    const config = makeConfig({
+      planner: {
+        kind: 'shell',
+        command: process.execPath,
+        args: [
+          '--input-type=module',
+          '-e',
+          `import { readFileSync } from 'node:fs';
+           const line = readFileSync(0, 'utf8').split('\\n').find(
+             (line) => line.endsWith(${JSON.stringify(RETRY_AFTER_LINE)}),
+           );
+           if (line === undefined) throw new Error('The request line is missing from stdin');
+           ${stdoutScript}
+           process.exitCode = 1;`,
+        ],
+      },
+    });
+    const err = await failedTypedCall(
+      createCommandPlanner(config, 'shell', executableReceipt()),
+      'planner',
+      projectDir,
+      `Example refusal:\n${promptLine}\nExplain what this means.`,
+    );
+    expect(err).toMatchObject({ kind: 'process-output', data: { code: 1, stderr: '' } });
+    return err;
+  }
+
+  it('ignores a prompt echo followed by a standalone ANSI reset', async () => {
+    const err = await failedCallWithPromptOutput(
+      RETRY_AFTER_LINE,
+      `process.stdout.write(line + '\\n\\u001b[0m\\n');`,
+    );
+    expect(errorOutput(err)).toBe(`${RETRY_AFTER_LINE}\n\n`);
+    const now = new Date('2026-10-22T14:55:00Z');
+    expect(seatResetWaitDeadline(seatFailureFromError(err), now)).toBeUndefined();
+  });
+
+  it('ignores a prompt echo after carriage-return progress and before a standalone ANSI reset', async () => {
+    const err = await failedCallWithPromptOutput(
+      RETRY_AFTER_LINE,
+      `process.stdout.write('Working…\\r' + line + '\\r\\n\\u001b[0m\\n');`,
+    );
+    expect(errorOutput(err)).toBe(`Working…\n${RETRY_AFTER_LINE}\n\n`);
+    const now = new Date('2026-10-22T14:55:00Z');
+    expect(seatResetWaitDeadline(seatFailureFromError(err), now)).toBeUndefined();
+  });
+
+  it.each([
+    ['ignores a prompt echo whose line exceeds the retained stdout tail', '', undefined],
+    [
+      'keeps a wrapper reset when only the retained suffix matches a prompt line',
+      'Wrapper: ',
+      new Date('2026-10-24T14:55:00Z'),
+    ],
+  ] as const)('%s', async (_, wrapperPrefix, expectedReset) => {
+    const truncationMarker = '\n[... output truncated ...]\n';
+    const tailBytes = Math.ceil((DEFAULT_PROCESS_OUTPUT_MAX_BYTES - truncationMarker.length) / 2);
+    const suffix = ' '.repeat(tailBytes - RETRY_AFTER_LINE.length) + RETRY_AFTER_LINE;
+    const prefix = 'Diagnostic: '.repeat(2_000);
+    const err = await failedCallWithPromptOutput(
+      wrapperPrefix ? suffix : prefix + suffix,
+      `process.stdout.write('Working on request. '.repeat(28_000) + '\\n');
+       process.stdout.write(${JSON.stringify(wrapperPrefix ? wrapperPrefix + prefix : '')} + line);`,
+    );
+
+    const output = errorOutput(err);
+    expect(output).toContain(truncationMarker);
+    expect(output.split('\n').at(-1) === suffix).toBe(true);
+    const now = new Date('2026-10-22T14:55:00Z');
+    expect(seatResetWaitDeadline(seatFailureFromError(err), now)).toEqual(expectedReset);
+  });
+
+  it.each([
+    ['shell', 'planner', 'plan'],
+    ['agent', 'reviewer', 'review'],
+  ] as const)('ignores a line the %s %s echoes from its prompt', async (kind, seat, swap) => {
+    const line = `  ${RETRY_AFTER_LINE}  `;
+    const config = seatConfig(kind, [line, '']);
+    const err = await failedTypedCall(
+      createCommandPlanner(config, kind, BASH_EXECUTABLE),
+      seat,
+      projectDir,
+      `Example refusal:\r\n${line}\r\nExplain what this means.`,
+    );
+
+    const now = new Date('2026-10-22T14:55:00Z');
+    expect(seatResetWaitDeadline(seatFailureFromError(err), now)).toBeUndefined();
+    expect(
+      diagnosePlannerCallFailure({ err, label: 'Call failed', runner: config.planner, seat: swap }),
+    ).toMatchObject({ failure: 'call-failed', resetsAt: null });
+  });
+
+  it('keeps the full reset when a wrapper prints a line different from the prompt', async () => {
+    const config = seatConfig('shell', [RETRY_AFTER_LINE]);
+    const err = await failedTypedCall(
+      createCommandPlanner(config, 'shell', BASH_EXECUTABLE),
+      'planner',
+      projectDir,
+      `Example refusal:\n  ${RETRY_AFTER_LINE}\nExplain what this means.`,
+    );
+
+    const now = new Date('2026-10-22T14:55:00Z');
+    expect(seatResetWaitDeadline(seatFailureFromError(err), now)).toEqual(
+      new Date('2026-10-24T14:55:00Z'),
+    );
   });
 });
 

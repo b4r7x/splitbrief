@@ -237,8 +237,8 @@ export function isSeatDown(classification: SeatFailureClassification): boolean {
  * provider type a failed call's own error carries. A `shell` or
  * `agent` seat that exits non-zero keeps its stdout out of the message, so when
  * those words name neither an account refusal nor a limit, the last line it
- * printed is matched against the halt phrases; when it names one, that line is
- * the words the halt quotes and reads its reset from. Only that exit is read so:
+ * printed is matched against the halt phrases unless it echoes the prompt.
+ * A matching refusal supplies the halt's words and reset. Only that exit is read so:
  * the output a timeout or a cut call keeps is the model's own text.
  */
 export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
@@ -266,7 +266,11 @@ export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
     ...(typeof providerType === 'string' && { providerType }),
     source: 'thrown',
   });
-  if (isSeatDown(classification) || !processError.isExitCode(err)) {
+  if (
+    isSeatDown(classification) ||
+    !processError.isExitCode(err) ||
+    err.data.stdoutTailIsStdinEcho
+  ) {
     return { words, classification, source: 'thrown' };
   }
   const lastLine = errorOutput(err).trimEnd().split('\n').at(-1)?.trim() ?? '';

@@ -27,6 +27,7 @@ export interface ExitCodeErrorOptions {
   stderr: string;
   output?: string | undefined;
   detail?: string | undefined;
+  stdoutTailIsStdinEcho?: true | undefined;
   /** True when the spawner cut either stream to its byte cap. */
   truncated?: boolean | undefined;
 }
@@ -120,6 +121,7 @@ export const processError = {
       code: opts.code,
       stderr,
       output,
+      ...(opts.stdoutTailIsStdinEcho === true && { stdoutTailIsStdinEcho: true as const }),
       ...(opts.truncated === true && { truncated: true as const }),
     });
   },
@@ -153,6 +155,7 @@ export interface ProcessOutputErrorData {
   code: number | null;
   stderr: string;
   output: string;
+  stdoutTailIsStdinEcho?: true | undefined;
   truncated?: true | undefined;
 }
 
