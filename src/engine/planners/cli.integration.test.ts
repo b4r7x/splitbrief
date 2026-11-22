@@ -1146,28 +1146,6 @@ Create \`src/text.test.ts\` with vitest tests for the \`titleCase\` function cre
     expect(readArgv(argvFile)).not.toContain('--model');
   });
 
-  it('keeps the tool-default parser despite a configured outputFormat', async () => {
-    // The adapter's own parser is authoritative: configuring outputFormat: 'text'
-    // on a codex planner must not switch parsing, so a JSONL result still parses
-    // as a structured record instead of becoming the raw line as text.
-    installShim('codex', [
-      JSON.stringify({
-        type: 'item.completed',
-        item: { type: 'agent_message', text: 'response' },
-      }),
-    ]);
-
-    const planner = createCliPlanner(
-      makeConfig({
-        planner: { kind: 'cli', tool: 'codex', outputFormat: 'text' },
-      }),
-    );
-
-    const result = await planner.review('prompt', projectDir, { onOutput: vi.fn() });
-
-    expect(result.text).toBe('response');
-  });
-
   it('gives same-input retries and concurrent identical runs distinct attempt identities', async () => {
     installShim('codex', [
       JSON.stringify({

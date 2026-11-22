@@ -66,7 +66,7 @@ export async function streamCompletion(
   messages: ChatMessage[],
   opts: StreamCompletionOptions,
 ): Promise<RunnerCallResult> {
-  const { temperature, onProgress, endpoint, maxTokens, signal, effort } = opts;
+  const { onProgress, endpoint, maxTokens, signal, effort } = opts;
   const policy = resolveCompletionPolicy(endpoint, model, opts.policy);
   const credentialValues = opts.credentialValues ?? [];
   const explicitRedactor = createRunnerCallCredentialRedactor(credentialValues);
@@ -119,7 +119,7 @@ export async function streamCompletion(
             model,
             policy,
             messages: toProviderMessages(messages, policy),
-            ...temperatureField(policy, temperature),
+            ...temperatureField(policy, opts.temperature),
             stream: true,
             ...tokenLimitFields(policy, maxTokens),
             ...effortField(policy, effort),

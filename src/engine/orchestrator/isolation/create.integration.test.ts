@@ -105,7 +105,6 @@ const API_PLANNER: Config['planner'] = {
   model: 'qwen2.5-coder:7b',
   apiBase: 'http://localhost:11434/v1',
   contextLength: 32768,
-  temperature: 0.2,
 };
 
 beforeEach(() => {

@@ -163,7 +163,6 @@ const ROUTES: ReadonlyArray<{
         kind: 'cli',
         tool: 'codex',
         contextLength: 8192,
-        temperature: 0.3,
       }),
   },
   {
@@ -225,7 +224,6 @@ describe('CLI invocation identity at dispatch', () => {
         tool: 'opencode',
         model: 'anthropic/claude-sonnet-4-5',
         contextLength: 8192,
-        temperature: 0.3,
       }),
     );
 

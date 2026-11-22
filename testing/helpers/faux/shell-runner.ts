@@ -39,7 +39,6 @@ export function makeShellRunnerConfig(overrides?: Parameters<typeof makeConfig>[
       args: ['-e', nodeCliScript(`process.stdout.write(${JSON.stringify(CODE_RESPONSE)})`)],
       model: 'fake-model',
       contextLength: 4096,
-      temperature: 0,
     },
     ...overrides,
     validation: {

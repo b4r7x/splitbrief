@@ -476,9 +476,9 @@ describe('initializeWorkflow', () => {
       'PLAN: the effort setting is not applied: the OpenCode CLI variant sets the effort.',
       'Fix: Delete effort from planner in .splitbrief/config.yaml, or choose a tool that takes an effort in Settings > Crew > PLAN.',
     ].join('\n');
-    const REVIEW_TEMPERATURE_WARNING = [
-      'REVIEW: the temperature setting is not applied: Claude Code CLI takes no temperature.',
-      'Fix: Delete temperature from reviewer in .splitbrief/config.yaml.',
+    const REVIEW_VARIANT_WARNING = [
+      'REVIEW: the variant setting is not applied: Claude Code CLI has no variant.',
+      'Fix: Delete variant from reviewer in .splitbrief/config.yaml.',
     ].join('\n');
     const opencodePlanner = { kind: 'cli', tool: 'opencode', effort: 'high' } as const;
 
@@ -576,12 +576,12 @@ describe('initializeWorkflow', () => {
               projectDir,
               makeConfig({
                 planner: opencodePlanner,
-                reviewer: { kind: 'cli', tool: 'claude-code', temperature: 0.2 },
+                reviewer: { kind: 'cli', tool: 'claude-code', variant: 'high' },
               }),
             ),
           });
           expect(swapped.init.ok).toBe(true);
-          expect(told().slice(firstCount)).toEqual([REVIEW_TEMPERATURE_WARNING]);
+          expect(told().slice(firstCount)).toEqual([REVIEW_VARIANT_WARNING]);
         });
       },
     );

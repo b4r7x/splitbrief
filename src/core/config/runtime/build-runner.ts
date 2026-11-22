@@ -171,12 +171,10 @@ function buildCliConfig(
     );
   }
   const args = opts.args ?? carried.args;
-  const outputFormat = opts.outputFormat ?? carried.outputFormat;
   const config: Record<string, unknown> = {
     kind: 'cli',
     tool,
     ...(args !== undefined && { args }),
-    ...(outputFormat !== undefined && { outputFormat }),
     ...spreadWatchdogs(resolveWatchdogs(opts, carried)),
     ...spreadGenParams(gen),
     ...spreadFallback(opts.existing),

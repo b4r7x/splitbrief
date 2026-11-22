@@ -417,7 +417,7 @@ describe('config loading', () => {
 
       const { config } = loadConfig(dir);
       expect(expectCli(config.planner).tool).toBe('codex');
-      expect(config.implementer.temperature).toBe(0.7);
+      expect(config.implementer).not.toHaveProperty('temperature');
       expect((config.implementer as { provider: string }).provider).toBe('ollama');
       expect(config.validation.testCommand).toBe('make test');
       expect(config.validation.endChecks).toBe(true);

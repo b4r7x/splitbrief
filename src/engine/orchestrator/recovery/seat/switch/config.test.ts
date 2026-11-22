@@ -377,7 +377,6 @@ describe('configWithSwitchedSeat', () => {
         model: 'opus',
         effort: 'high',
         args: ['--verbose'],
-        outputFormat: 'stream-json',
         customModels: ['opus-preview'],
         contextLength: 200_000,
         timeout: 1_800_000,

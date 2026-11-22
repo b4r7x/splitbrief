@@ -18,7 +18,7 @@ import { createCliImplementer as createCliImplementerImpl } from './cli.js';
 import type { ImplementerFactoryOptions } from './types.js';
 import { makeConfig, defaultContext } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
-import { prependPath, trustedShimGate } from '#testing/helpers/command-shim.js';
+import { prependPath, trustedShimGate, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import {
@@ -99,7 +99,6 @@ const cliClaudeImplementer: CliImplementerConfig = {
   kind: 'cli',
   tool: 'claude-code',
   contextLength: 8192,
-  temperature: 0.3,
 };
 
 function makeClaudeConfig(): Config {
@@ -110,7 +109,6 @@ const cliCodexImplementer: CliImplementerConfig = {
   kind: 'cli',
   tool: 'codex',
   contextLength: 8192,
-  temperature: 0.3,
 };
 
 function makeCodexConfig(): Config {
@@ -129,6 +127,73 @@ afterEach(() => {
   restorePath();
   cleanupTempDir(shimDir);
   cleanupTempDir(projectDir);
+});
+
+const nativeAnswer = 'The greeting now keeps its final newline.';
+const openCodeAnswer = { type: 'text', part: { type: 'text', text: nativeAnswer } };
+
+it.each([
+  { tool: 'opencode', command: 'opencode', event: openCodeAnswer },
+  { tool: 'kilo-code', command: 'kilo', event: openCodeAnswer },
+  {
+    tool: 'copilot',
+    command: 'copilot',
+    event: { type: 'assistant.message', data: { text: nativeAnswer } },
+  },
+] as const)(
+  'native $tool returns its final text and its native failure',
+  async ({ tool, command, event }) => {
+    const seat: CliImplementerConfig = { kind: 'cli', tool };
+    const call = {
+      task: makeTask(),
+      projectDir,
+      config: makeConfig({ implementer: seat }),
+      context: { ...defaultContext, dir: projectDir },
+      onOutput: () => {},
+      allowNoChange: true,
+    };
+    writeFakeNodeCli(shimDir, command, `console.log(${JSON.stringify(JSON.stringify(event))});`);
+    expect(await createCliImplementer(seat).implement(call)).toMatchObject({
+      success: true,
+      output: nativeAnswer,
+    });
+
+    const message = 'The tool could not open the greeting file.';
+    const failure = JSON.stringify({ type: 'error', error: { message } });
+    writeFakeNodeCli(
+      shimDir,
+      command,
+      `console.log(${JSON.stringify(failure)}); process.exitCode = 7;`,
+    );
+    expect(await createCliImplementer(seat).implement(call)).toMatchObject({
+      success: false,
+      error: expect.stringContaining(message),
+    });
+  },
+);
+
+it('native Claude Code returns its final text and its native failure', async () => {
+  const call = {
+    task: makeTask({ suggestedFiles: ['src/hello.ts'] }),
+    projectDir,
+    config: makeClaudeConfig(),
+    context: { ...defaultContext, dir: projectDir },
+    onOutput: () => {},
+    allowNoChange: true,
+  };
+  installClaudeShimWithLines('src/hello.ts', [
+    JSON.stringify({ type: 'result', result: nativeAnswer }),
+  ]);
+  expect(await createCliImplementer(cliClaudeImplementer).implement(call)).toMatchObject({
+    success: true,
+    output: nativeAnswer,
+  });
+
+  installClaudeShimWithLines('src/hello.ts', []);
+  expect(await createCliImplementer(cliClaudeImplementer).implement(call)).toMatchObject({
+    success: false,
+    error: expect.stringContaining('without its required terminal result'),
+  });
 });
 
 it('attaches the shared steering port to the fallback implementer after a Codex refusal', async () => {
@@ -199,7 +264,6 @@ it('steers OpenCode through the implementer sandbox with bridged credentials and
     kind: 'cli',
     tool: 'opencode',
     contextLength: 8192,
-    temperature: 0.3,
   };
   const port = createSteeringPort();
   let delivery: Promise<SteerOutcome> | undefined;
@@ -507,30 +571,6 @@ describe('createCliImplementer (claude-code)', () => {
     expect(result.success).toBe(false);
     expect(result.outcome).toBe('usage-limit');
     expect(result.error).toContain('Individual quota reached');
-  });
-
-  it('refuses a configured outputFormat that would replace the structured-terminal parser', async () => {
-    installRecordingShim('claude', 'src/hello.ts');
-    const implementerConfig: CliImplementerConfig = {
-      ...cliClaudeImplementer,
-      outputFormat: 'text',
-    };
-    const config = makeConfig({ implementer: implementerConfig });
-
-    const implementer = createCliImplementer(implementerConfig);
-    const result = await implementer.implement({
-      task: makeTask(),
-      projectDir,
-      config,
-      context: { ...defaultContext, dir: projectDir },
-      onOutput: () => {},
-    });
-
-    // REQ-018: user configuration cannot replace the backend's terminal
-    // protocol; the refusal happens before any spawn.
-    expect(result.success).toBe(false);
-    expect(result.error).toContain('outputFormat');
-    expect(existsSync(join(shimDir, 'argv.txt'))).toBe(false);
   });
 
   it('by default an undeclared src/unrelated.ts write succeeds and stays on disk', async () => {
@@ -936,7 +976,6 @@ describe('createCliImplementer (opencode arg vector)', () => {
     kind: 'cli',
     tool: 'opencode',
     contextLength: 8192,
-    temperature: 0.3,
   };
 
   it('spawns opencode with the `run` subcommand as the first arg and the prompt on stdin', async () => {
@@ -1174,7 +1213,6 @@ describe('createCliImplementer (cursor account refusal)', () => {
     tool: 'cursor',
     model: 'claude-haiku-5-5-thinking-high',
     contextLength: 32768,
-    temperature: 0.3,
   };
 
   it.each([
@@ -1223,7 +1261,6 @@ describe('createCliImplementer (timeout surfacing)', () => {
     kind: 'cli',
     tool: 'opencode',
     contextLength: 8192,
-    temperature: 0.3,
     timeout: 50,
   };
 
@@ -1256,7 +1293,6 @@ describe('createCliImplementer (a held answer and the configured timeout)', () =
     kind: 'cli',
     tool: 'antigravity',
     contextLength: 8192,
-    temperature: 0.3,
   };
   const antigravityResult = JSON.stringify({
     event: 'result',

@@ -968,24 +968,20 @@ describe('createImplementerBase — retry', () => {
   afterEach(cleanupProject);
 
   it.each([
-    ['correction', 2, 'tsc failed', 0.4, 'Your previous attempt passed its checks.'],
-    ['consult', 1, 'lint failed', 0.2, 'Your previous attempt had an error.'],
+    ['correction', 2, 'tsc failed', 'Your previous attempt passed its checks.'],
+    ['consult', 1, 'lint failed', 'Your previous attempt had an error.'],
   ] as const)(
-    'succeeds on retry for kind "%s" at attempt %i, prompting with the error and setting the temperature',
-    async (kind, attempt, error, expectedTemperature, framing) => {
+    'succeeds on retry for kind "%s" at attempt %i, prompting with the error',
+    async (kind, attempt, error, framing) => {
       let seenPrompt = '';
-      let seenTemperature: number | undefined;
       const invoke = vi.fn().mockImplementation(async (opts) => {
         seenPrompt = opts.prompt;
-        seenTemperature = opts.temperature;
         return makeRunnerCallResult({
           status: 'completed',
           text: '```ts\nconst x = 1;\n```',
         });
       });
-      const implementer = createImplementerBase(
-        makeBaseConfig({ invoke, retryTemperatureStep: 0.1 }),
-      );
+      const implementer = createImplementerBase(makeBaseConfig({ invoke }));
       const task = makeTask({ id: 'T001', suggestedFiles: ['src/retry.ts'], action: 'create' });
 
       const result = await implementer.retry({
@@ -1002,7 +998,6 @@ describe('createImplementerBase — retry', () => {
       expect(result.success).toBe(true);
       expect(seenPrompt).toContain(error);
       expect(seenPrompt).toContain(framing);
-      expect(seenTemperature).toBe(expectedTemperature);
     },
   );
 });

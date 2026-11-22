@@ -12,7 +12,6 @@ export function makeBaseConfig(): Config {
       offering: 'local',
       model: 'llama3',
       contextLength: 8192,
-      temperature: 0.3,
     },
   });
 }

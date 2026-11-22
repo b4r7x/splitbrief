@@ -20,7 +20,6 @@ function makeConfig(extra?: Partial<AgentConfig>): Config {
     implementer: {
       model: 'test',
       contextLength: 8192,
-      temperature: 0.3,
       kind: 'agent',
       command: 'echo',
       ...extra,

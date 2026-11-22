@@ -271,7 +271,7 @@ describe('SettingsOverlay', () => {
 
   it('offers Context length while keeping advanced API and workflow settings in YAML', async () => {
     seed({
-      implementer: { kind: 'api', temperature: 0.4, timeout: 5000, contextLength: 8192 },
+      implementer: { kind: 'api', timeout: 5000, contextLength: 8192 },
       workflow: { compactionFormat: 'structured' },
     });
     const ui = renderAt(120, 50);

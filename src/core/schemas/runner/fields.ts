@@ -65,7 +65,6 @@ const CommandFieldSchema = z
 const CommandArgsSchema = z.array(z.string().refine(...noPromptPlaceholder));
 
 export const RUNNER_IDLE_WARN_MS = 300_000;
-export const DEFAULT_IMPLEMENTER_TEMPERATURE = 0.3;
 
 const WatchdogFields = {
   idleWarnMs: z.number().int().positive().optional(),
@@ -93,7 +92,6 @@ export const CliRunnerFields = {
   kind: z.literal('cli'),
   tool: removedCliToolGuard(CLI_TOOL_IDS).pipe(CliToolIdSchema),
   args: z.array(z.string()).optional(),
-  outputFormat: OutputFormatSchema.optional(),
   ...WatchdogFields,
 };
 
@@ -163,7 +161,6 @@ export const GenerationCommonFields = {
   model: z.string().min(1),
   customModels: z.array(z.string()).optional(),
   contextLength: z.number().int().positive().optional(),
-  temperature: z.number().min(0).max(2).optional(),
   timeout: z.number().positive().optional(),
   effort: EffortLevelSchema.optional(),
   variant: z.string().min(1).optional(),

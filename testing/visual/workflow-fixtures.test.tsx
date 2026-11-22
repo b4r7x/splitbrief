@@ -56,6 +56,26 @@ import { AGY_QUOTA_LEAD } from '#testing/helpers/events/agy-quota.js';
 
 const VIEWPORT = viewport({ cols: 80, rows: 24 });
 
+it('shows the default Copilot model on the BUILD task and its final answer', async () => {
+  const scenario = findVisualScenario('workflow-native-build-final-text');
+  const checkpoint = scenario?.checkpoints[0];
+  if (scenario === undefined || checkpoint === undefined)
+    throw new Error('Missing Copilot fixture');
+  const handle = await mountGalleryScenario({
+    scenario,
+    checkpoint,
+    viewport: viewport({ cols: 120, rows: 40 }),
+  });
+  try {
+    const frame = stripAnsiStyles(await handle.waitForCheckpoint());
+    expect(frame).toContain('The greeting now keeps its final newline.');
+    const transcript = workflowTranscriptText().replace(/\s+/g, ' ');
+    expect(transcript).toMatch(/projections\.ts \(modify\).*?Copilot\S*(?: CLI)? · auto/iu);
+  } finally {
+    await handle.unmount();
+  }
+});
+
 it.each([
   'workflow-seat-switched',
   'workflow-seat-switched-manual',

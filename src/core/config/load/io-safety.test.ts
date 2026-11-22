@@ -344,8 +344,8 @@ describe('config load safety', () => {
       expect(() => loadConfig(dir)).toThrow(/implementer\.command/);
     });
 
-    it('throws mentioning expected type when temperature is a string', () => {
-      const dir = join(TMP, 'wrong-type-temperature');
+    it('throws mentioning expected type when timeout is a string', () => {
+      const dir = join(TMP, 'wrong-type-timeout');
       writeConfigYaml(dir, {
         version: 3,
         implementer: {
@@ -353,7 +353,7 @@ describe('config load safety', () => {
           provider: 'ollama',
           model: 'llama3',
           api_base: 'http://localhost:11434/v1',
-          temperature: 'hot',
+          timeout: 'hot',
         },
       });
 
@@ -363,7 +363,7 @@ describe('config load safety', () => {
       } catch (err) {
         thrownMessage = (err as Error).message;
       }
-      expect(thrownMessage).toContain('implementer.temperature');
+      expect(thrownMessage).toContain('implementer.timeout');
       expect(thrownMessage).toMatch(/number|type/i);
     });
 

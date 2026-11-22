@@ -28,6 +28,7 @@
 - The halt panel shows the full PLAN and REVIEW contract headline at 80 columns, including the attempt count.
 - Apply honors reviewed deletions when a Git-ignored file replaces the deleted files' folder.
 - Final review includes files deleted when a folder becomes a file. Apply continues if your checkout already holds the same replacement, and Undo Apply lists conflicts under folders you replaced with files or circular symlinks.
+- Native CLI seats keep the tool’s final answer. Use output format flags only with shell or agent runners. Remove output format settings from native CLI seats. `start --json` reports format refusals as JSON errors.
 - Hook approvals follow the executable found on PATH and refuse symlinks into the checkout. Approved external runners can use paths with spaces.
 - The BUILD byline clears the elapsed time between briefs and starts a new timer for the next brief. Planner consults show their own elapsed time.
 - The fallback picker keeps the check mark on the saved choice while you browse another tool's models.
@@ -157,7 +158,8 @@
 
 - Removes the usage screen and cost copying. JSON output and hook events omit token counts and cost fields.
 - Custom command setup moves to your project configuration. The seat picker and CLI help omit those options.
-- Temperature, API call Timeout and Compaction format move from Settings to your project configuration.
+- API call Timeout and Compaction format move from Settings to your project configuration.
+- SPLITBRIEF ignores temperature settings in older seat configurations.
 - SPLITBRIEF no longer sends a repository map to planners. API planners receive project instructions, attachments, and the contents of files named in the request.
 
 ## [0.2.0]

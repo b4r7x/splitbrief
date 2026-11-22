@@ -144,7 +144,6 @@ describe('full workflow OpenCode CLI implementer', { timeout: 90_000 }, () => {
         tool: 'opencode',
         model: 'opencode/test-cheap-model',
         contextLength: 4096,
-        temperature: 0.1,
       },
       implementerProfiles: {
         default: 'opencode-cli',
@@ -155,7 +154,6 @@ describe('full workflow OpenCode CLI implementer', { timeout: 90_000 }, () => {
             tool: 'opencode',
             model: 'opencode/test-cheap-model',
             contextLength: 4096,
-            temperature: 0.1,
           },
         },
       },

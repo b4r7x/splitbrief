@@ -231,7 +231,6 @@ describe('direct API invocation identity', () => {
       apiBase: 'http://localhost:1234/v1',
       model: 'some-model',
       messages: [{ role: 'user', content: 'hello' }],
-      temperature: 0.2,
       onProgress: () => {},
       onCallEvent: (event) => events.push(event),
     });

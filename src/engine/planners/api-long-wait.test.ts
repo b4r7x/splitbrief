@@ -45,7 +45,6 @@ function plannerConfig(): Config {
       model: 'test',
       apiBase: 'http://localhost:11434/v1',
       contextLength: 8192,
-      temperature: 0.3,
     },
     validation: { endChecks: true, testCommand: 'npm test' },
     workflow: { compactionFormat: 'auto' },

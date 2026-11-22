@@ -7088,6 +7088,49 @@ const implementationNarrationProjection: WorkflowFixtureProjection = {
   ],
 };
 
+const COPILOT_BUILD_SEAT = { kind: 'cli', tool: 'copilot', model: undefined } as const;
+const COPILOT_BUILD_IDENTITY = {
+  backendKind: COPILOT_BUILD_SEAT.kind,
+  model: COPILOT_BUILD_SEAT.model,
+  axes: seatAxisWords(COPILOT_BUILD_SEAT),
+};
+
+const nativeBuildFinalTextProjection: WorkflowFixtureProjection = {
+  ...implementationNarrationProjection,
+  scenarioId: scenarioId('workflow-native-build-final-text'),
+  config: { implementer: COPILOT_BUILD_SEAT },
+  events: [
+    ...implementationNarrationProjection.events
+      .slice(0, 4)
+      .map(
+        (event): EngineEvent =>
+          event.type === 'task_started'
+            ? { ...event, ...COPILOT_BUILD_IDENTITY, tool: COPILOT_BUILD_SEAT.tool }
+            : event,
+      ),
+    {
+      type: 'runner_call_started',
+      ts: FIXED_TS + 160,
+      phase: 'implementing',
+      taskId: WORKFLOW_FIXTURE_TASK_ID,
+      callId: 'visual-copilot-build',
+      role: 'implementer',
+      runnerName: COPILOT_BUILD_SEAT.tool,
+      ...COPILOT_BUILD_IDENTITY,
+      attempt: 0,
+      sequence: 0,
+    },
+    {
+      type: 'planner_text',
+      ts: FIXED_TS + 200,
+      phase: 'implementing',
+      role: 'implementer',
+      content: 'markdown',
+      text: 'The greeting now keeps its final newline.',
+    },
+  ],
+};
+
 const implementationSubagentTextProjection: WorkflowFixtureProjection = {
   ...implementationNarrationProjection,
   scenarioId: WORKFLOW_IMPLEMENTATION_SUBAGENT_TEXT_ID,
@@ -10539,6 +10582,7 @@ const projections = [
   implementationEscalatedProjection,
   implementationExtractedCodeProjection,
   implementationNarrationProjection,
+  nativeBuildFinalTextProjection,
   implementationSubagentTextProjection,
   implementationParallelSubagentsProjection,
   implementationCommandCodeProjection,

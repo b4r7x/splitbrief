@@ -7,6 +7,7 @@ import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { makeOpenAiSseResponse } from '#testing/helpers/faux/openai-sse.js';
 import { localCatalogResponse, withLocalCatalog } from '#testing/helpers/faux/local-catalog.js';
 import { watchSlowProbeLines } from '../../cli/slow-probe-line.js';
+import { createApiPlanner } from '../planners/api.js';
 import { createApiImplementer } from './api.js';
 
 const remoteImplementerSeat = {
@@ -328,27 +329,48 @@ describe('api implementer — OpenAI-compatible path', () => {
     expect(existsSync(join(projectDir, 'src/failed.ts'))).toBe(false);
   }, 20_000);
 
-  it('keeps temperature off the wire for an api seat, declared or not', async () => {
-    const code = '```ts\nexport const x = 1;\n```';
-    fetchMock.mockResolvedValue(makeOpenAiSseResponse([{ content: code }]));
-
-    const cfg = makeConfig({
-      implementer: { ...remoteImplementerSeat, temperature: undefined },
-    });
-    const implementer = createApiImplementer(cfg);
-    const task = makeTask({ id: 'T016', suggestedFiles: ['src/temperature.ts'], action: 'create' });
-
-    await implementer.implement({
-      task,
+  it.each(['planner', 'reviewer'] as const)('ordinary %s sends no temperature', async (seat) => {
+    fetchMock.mockResolvedValue(makeOpenAiSseResponse([{ content: 'Finished.' }]));
+    const config = makeConfig({ planner: { ...remoteImplementerSeat, kind: 'api' } });
+    const call = createApiPlanner(config).typedCall({
+      seat,
       projectDir,
-      config: cfg,
+      callbacks: { onOutput: () => {} },
+    });
+
+    await call.invoke({ prompt: 'Check the greeting.' });
+
+    const init = fetchMock.mock.calls.at(-1)?.[1] as RequestInit | undefined;
+    const body: unknown = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({ model: remoteImplementerSeat.model, stream: true });
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('reasoning_effort');
+  });
+
+  it.each(['first BUILD', 'retried BUILD'])('ordinary %s sends no temperature', async (attempt) => {
+    fetchMock.mockResolvedValue(
+      makeOpenAiSseResponse([{ content: bundle('src/greet.ts', 'create', 'export const x = 1;') }]),
+    );
+    const config = makeConfig({ implementer: remoteImplementerSeat });
+    const implementer = createApiImplementer(config);
+    const call = {
+      task: makeTask({ suggestedFiles: ['src/greet.ts'], action: 'create' }),
+      projectDir,
+      config,
       context: defaultContext,
       onOutput: vi.fn(),
-    });
+    };
+    const result =
+      attempt === 'first BUILD'
+        ? await implementer.implement(call)
+        : await implementer.retry({ ...call, kind: 'correction', attempt: 2, error: 'Try again.' });
 
-    const init = fetchMock.mock.calls.at(-1)?.[1] as { body?: string } | undefined;
-    const body = JSON.parse(String(init?.body)) as { temperature?: number };
-    expect(body.temperature).toBeUndefined();
+    expect(result.success).toBe(true);
+    const init = fetchMock.mock.calls.at(-1)?.[1] as RequestInit | undefined;
+    const body: unknown = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({ model: remoteImplementerSeat.model, stream: true });
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('reasoning_effort');
   });
 
   async function reasoningEffortSent(
@@ -385,7 +407,7 @@ describe('api implementer — OpenAI-compatible path', () => {
     );
 
     const cfg = makeConfig({
-      implementer: { ...remoteImplementerSeat, temperature: 0.2 },
+      implementer: remoteImplementerSeat,
     });
     const implementer = createApiImplementer(cfg);
     const task = makeTask({ id: 'T005', suggestedFiles: ['src/retry.ts'], action: 'create' });

@@ -1,6 +1,5 @@
 import { distinctImages } from '../../core/attachments/references.js';
 import type { CliImplementerConfig } from '../../core/schemas/runner/implementer.js';
-import type { OutputFormat } from '../../core/schemas/enums.js';
 import type { Implementer, ImplementerFactoryOptions, InvokeOpts } from './types.js';
 import { createChangeDetector } from '../change-detection.js';
 import { createImplementerBase } from './pipeline/run.js';
@@ -9,10 +8,8 @@ import { createCommandExistsAvailability } from '../availability.js';
 import { resolveCliModel } from '../../core/providers/automatic-model.js';
 import { callAdmittedCli, requireCliSeat } from '../runners/seat-gates.js';
 import { createRunnerSandboxEnv } from '../runners/sandbox/env.js';
-import { withOutputFormat } from '../runners/cli-tools/output-format.js';
 import { withCliInvocationIdentity } from '../runners/invocation-identity.js';
 import { lookupCliImplementerAdapter } from '../runners/cli-tools/registry.js';
-import type { CliImplementerAdapter } from '../runners/cli-tools/contract.js';
 import type { RunnerCallResult } from '../calls/types.js';
 import type { Task } from '../../core/schemas/task.js';
 import { undeclaredFiles } from '../../core/scope/declared-set.js';
@@ -75,22 +72,14 @@ function assertDeclaredEffect(input: {
   return input.result;
 }
 
-function resolveImplementerAdapter(
-  toolName: CliImplementerConfig['tool'],
-  outputFormat: OutputFormat | undefined,
-): CliImplementerAdapter {
-  const adapter = lookupCliImplementerAdapter(toolName);
-  return outputFormat === undefined ? adapter : withOutputFormat(adapter, outputFormat);
-}
-
 export function createCliImplementer(
   config: CliImplementerConfig,
   options?: ImplementerFactoryOptions,
 ): Implementer {
   const toolName = config.tool;
   const cliSeat = options?.cliSeat;
-  const registryAdapter = lookupCliImplementerAdapter(toolName);
-  const descriptor = registryAdapter.descriptor;
+  const adapter = lookupCliImplementerAdapter(toolName);
+  const descriptor = adapter.descriptor;
   const runnerLabel = descriptor.displayName;
 
   return createImplementerBase({
@@ -104,7 +93,6 @@ export function createCliImplementer(
       const effectiveModel = resolveCliModel(config.model, toolName);
       const env =
         opts.sandboxEnv ?? (await createRunnerSandboxEnv(projectDir, config, 'implementer'));
-      const adapter = resolveImplementerAdapter(toolName, config.outputFormat);
       const boundary =
         opts.checkoutDir === undefined
           ? undefined

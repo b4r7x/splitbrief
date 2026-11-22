@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Config } from '../../core/schemas/config.js';
 import { resolveImplementerProfiles } from '../../core/config/accessors/implementer-profiles.js';
 import { requireReviewSeat } from '../../core/config/accessors/reviewer-runner.js';
+import { applyCLIOverrides } from '../../core/config/runtime/overrides/apply.js';
 import type { RunnerCallEvent } from '../calls/types.js';
 import { createConfiguredCustomPlanner } from '../planners/command-invoke.js';
 import { createImplementer, createPlanner, createReviewer } from './factory.js';
@@ -151,6 +152,51 @@ function expectWholePrompt(received: Received, prompt: string): void {
 }
 
 describe('a shell or agent seat built from config', () => {
+  it('decodes PLAN and REVIEW answers using the output-format flag', async () => {
+    const projectDir = createTempDir('seat-output-format');
+    try {
+      const answer = 'Decoded the answer from JSONL.';
+      const record = JSON.stringify({
+        type: 'item.completed',
+        item: { type: 'agent_message', text: answer },
+      });
+      const command = {
+        command: process.execPath,
+        args: ['-e', `require('node:fs').readFileSync(0); console.log(${JSON.stringify(record)});`],
+      };
+      const base = makeConfig({ planner: { kind: 'shell', ...command } });
+      const format = { outputFormat: 'jsonl' } as const;
+      const { config } = applyCLIOverrides(base, { planner: format });
+      const planner = await createPlanner(
+        config,
+        authorityFor(config, { role: 'planner' }, config.planner),
+      );
+      const plan = await planner
+        .typedCall({ seat: 'planner', projectDir, callbacks: { onOutput: () => {} } })
+        .invoke({ prompt: 'Plan a change.' });
+      expect.soft(plan).toMatchObject({ text: answer });
+
+      for (const [reviewerBase, overrides] of [
+        [base, format],
+        [
+          { ...base, reviewer: 'none' },
+          { ...format, ...command, tool: 'shell' },
+        ],
+        [
+          { ...base, reviewer: 'none' },
+          { ...format, ...command, tool: 'agent' },
+        ],
+      ] as const) {
+        const review = applyCLIOverrides(reviewerBase, { reviewer: overrides }).config;
+        expect.soft(await callSeat('reviewer', review, projectDir, 'Review the change.')).toEqual({
+          text: answer,
+        });
+      }
+    } finally {
+      cleanupTempDir(projectDir);
+    }
+  });
+
   it.each(CONFIG_SEATS)(
     'gives the %s %s command the whole prompt on stdin and its configured args unchanged',
     async (seat, kind) => {

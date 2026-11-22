@@ -109,7 +109,6 @@ function implementerConfig(): CliImplementerConfig {
     tool: 'opencode',
     model: 'opencode/test-direct-writer',
     contextLength: 4096,
-    temperature: 0.1,
   };
 }
 

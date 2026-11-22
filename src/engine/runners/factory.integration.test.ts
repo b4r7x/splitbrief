@@ -400,24 +400,6 @@ describe('createPlanner', () => {
     expect(written).not.toContain('The planner variant setting');
   });
 
-  it('does not warn about temperature for the api planner kind', async () => {
-    const stderrWrite = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    const config = withPlanner({
-      kind: 'api',
-      provider: 'ollama',
-      service: 'ollama',
-      offering: 'local',
-      apiBase: 'http://localhost:11434/v1',
-      model: 'test',
-      temperature: 0.7,
-    });
-
-    await createPlanner(config);
-
-    const written = stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join('');
-    expect(written).not.toContain('The planner temperature setting');
-  });
-
   describe('claude-code idle wiring', () => {
     let shimDir: string;
     let restorePath: () => void;
@@ -570,24 +552,6 @@ describe('createImplementer', () => {
 
     const written = stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join('');
     expect(written).not.toContain('The implementer variant setting');
-  });
-
-  it('does not warn about temperature for the api implementer kind', async () => {
-    const stderrWrite = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    const config = withImplementer({
-      kind: 'api',
-      provider: 'ollama',
-      service: 'ollama',
-      offering: 'local',
-      apiBase: 'http://localhost:11434/v1',
-      model: 'test',
-      temperature: 0.3,
-    });
-
-    await createImplementer(config);
-
-    const written = stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join('');
-    expect(written).not.toContain('The implementer temperature setting');
   });
 });
 

@@ -54,7 +54,6 @@ describe('dispatchStreamCompletion', () => {
       apiBase: 'http://localhost:1234/v1',
       model: 'some-model',
       messages: [{ role: 'user', content: 'hello' }],
-      temperature: 0.2,
       onProgress: (text) => progress.push(text),
     });
 
@@ -78,7 +77,6 @@ describe('dispatchStreamCompletion', () => {
       apiBase: 'http://localhost:1234/v1',
       model: 'some-model',
       messages: [{ role: 'user', content: 'hello' }],
-      temperature: 0.2,
       onProgress: (text) => progress.push(text),
       onCallEvent: (event) => events.push(event),
     });

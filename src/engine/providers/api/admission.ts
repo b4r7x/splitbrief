@@ -1,16 +1,11 @@
 import { isApiProviderId } from '../../../core/providers/api-catalog.js';
-import type { EffortLevel } from '../../../core/schemas/enums.js';
 import { throwIfAborted } from '../../../utils/abort.js';
 import { error } from '../../../utils/error.js';
-import {
-  resolveOpenAICompatPolicy,
-  resolveEffectiveRequestOptions,
-} from '../openai-compat-policy.js';
 import { apiConnectionContextKey, probeSelectedProviderModel } from '../selected-model.js';
 import type { ProviderOverrides } from '../types.js';
 import type { ChatMessage } from '../openai-stream/request.js';
 import { measureApiBudget } from './budget.js';
-import { type ApiContextOmittedRequestOption, apiContextError } from './context-diagnostic.js';
+import { apiContextError } from './context-diagnostic.js';
 import {
   type ApiBudgetRole,
   type ApiBudgetMeasurement,
@@ -57,31 +52,8 @@ export type ApiCallRefusalCode =
 
 export type ApiBudgetFit = Extract<ApiBudgetMeasurement, { kind: 'fits' }>;
 
-type ApiRequestOptions = Readonly<{
-  temperature?: number | undefined;
-  effort?: EffortLevel | undefined;
-}>;
-
-function omittedRequestOptions(
-  prepared: PreparedApiSeat,
-  requestOptions: ApiRequestOptions | undefined,
-): readonly ApiContextOmittedRequestOption[] | undefined {
-  if (requestOptions === undefined) return undefined;
-  const policy = resolveOpenAICompatPolicy({
-    provider: prepared.provider,
-    model: prepared.selectionId,
-    apiBase: prepared.apiBase,
-  });
-  const effective = resolveEffectiveRequestOptions({ policy, ...requestOptions });
-  const omitted: ApiContextOmittedRequestOption[] = [];
-  if (effective.temperature.state === 'omitted-unsupported') omitted.push('temperature');
-  if (effective.effort.state === 'omitted-unsupported') omitted.push('reasoning_effort');
-  return omitted;
-}
-
 type ApiContextMetadata = Readonly<{
   budgetSource?: ApiRuntimeContext['budgetSource'] | undefined;
-  omittedRequestOptions?: readonly ApiContextOmittedRequestOption[] | undefined;
 }>;
 
 export type ApiCallAdmission =
@@ -123,9 +95,6 @@ export const apiBudgetError = {
           ...(metadata?.budgetSource !== undefined && {
             budgetSource: metadata.budgetSource,
           }),
-          ...(metadata?.omittedRequestOptions !== undefined && {
-            omittedRequestOptions: [...metadata.omittedRequestOptions],
-          }),
         })
       : error(
           'api-context-budget-insufficient',
@@ -160,7 +129,6 @@ export async function admitApiCall(
     messages: readonly ChatMessage[];
     context?: ApiRuntimeContext | undefined;
     buildTargets?: readonly ApiBudgetBuildTarget[] | undefined;
-    requestOptions?: ApiRequestOptions | undefined;
     signal?: AbortSignal | undefined;
   }>,
 ): Promise<ApiCallAdmission> {
@@ -230,7 +198,6 @@ export async function admitApiCall(
       code: 'context-budget-insufficient',
       error: apiBudgetError.contextInsufficient(prepared.seat, measurement, prepared.selectionId, {
         budgetSource: resolution.context.budgetSource,
-        omittedRequestOptions: omittedRequestOptions(prepared, options.requestOptions),
       }),
     };
   }

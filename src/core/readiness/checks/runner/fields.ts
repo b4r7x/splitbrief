@@ -132,13 +132,6 @@ export function droppedRunnerFieldChecks(
     );
   }
   checks.push(...variantWithoutModelChecks(config, slot, runner, route.installedVersion));
-  if (runner.temperature !== undefined && runner.kind !== 'api') {
-    notApplied(
-      'temperature',
-      `the temperature setting is not applied: ${tool} takes no temperature`,
-      `Delete temperature from ${key} in .splitbrief/config.yaml.`,
-    );
-  }
   if (
     (runner.kind === 'shell' || runner.kind === 'agent') &&
     runner.maxToolCalls !== undefined &&

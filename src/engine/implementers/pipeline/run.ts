@@ -11,15 +11,12 @@ import type { RunnerCallContext, RunnerCallResult } from '../../calls/types.js';
 import { selectBuildOutputContract, type BuildOutputContract } from '../file-bundle/contract.js';
 import { DEFAULT_AVAILABILITY } from '../../availability.js';
 import type { ChangeDetector } from '../../change-detection.js';
-import { DEFAULT_IMPLEMENTER_TEMPERATURE } from '../../../core/schemas/runner/fields.js';
 import type { ImplementerWriteMode } from '../../../core/schemas/runner/implementer.js';
 import { defaultShouldThrow } from './call-result.js';
 import { retryPrompt, taskPrompt } from './prompt.js';
 import { prepareCall } from './bundle-io.js';
 import { runPipeline } from './attempt.js';
 import type { CheckDirectEffect } from './types.js';
-
-const MAX_RETRY_TEMPERATURE = 2;
 
 export interface ImplementerBaseConfig {
   extractsCode: boolean;
@@ -38,24 +35,11 @@ export interface ImplementerBaseConfig {
 
   detectChanges?: ChangeDetector;
   checkDirectEffect?: CheckDirectEffect;
-  retryTemperatureStep?: number;
   shouldThrow?(err: unknown): boolean;
 
   isAvailable?: () => Promise<boolean>;
   unavailabilityReason?: () => string | undefined;
   publisher?: ImplementerPublisher | undefined;
-}
-
-function retryTemperature(
-  base: number | undefined,
-  step: number | undefined,
-  attempt: number,
-): number | undefined {
-  if (step == null) return undefined;
-  return Math.min(
-    (base ?? DEFAULT_IMPLEMENTER_TEMPERATURE) + step * attempt,
-    MAX_RETRY_TEMPERATURE,
-  );
 }
 
 export function createImplementerBase(baseConfig: ImplementerBaseConfig): Implementer {
@@ -111,7 +95,7 @@ export function createImplementerBase(baseConfig: ImplementerBaseConfig): Implem
         prepared.opts.continuation === undefined
           ? base
           : composeContinuation({ basePrompt: base, ...prepared.opts.continuation });
-      return runPipeline(seat, prepared.opts, prompt, 0, undefined, prepared.baselines);
+      return runPipeline(seat, prepared.opts, prompt, 0, prepared.baselines);
     },
 
     async retry(opts: RetryOptions): Promise<ImplementerResult> {
@@ -123,22 +107,7 @@ export function createImplementerBase(baseConfig: ImplementerBaseConfig): Implem
         retryOpts.continuation === undefined
           ? base
           : composeContinuation({ basePrompt: base, ...retryOpts.continuation });
-      const temperature =
-        retryOpts.kind === 'consult'
-          ? retryOpts.config.implementer.temperature
-          : retryTemperature(
-              retryOpts.config.implementer.temperature,
-              baseConfig.retryTemperatureStep,
-              retryOpts.attempt,
-            );
-      return runPipeline(
-        seat,
-        retryOpts,
-        prompt,
-        retryOpts.attempt,
-        temperature,
-        prepared.baselines,
-      );
+      return runPipeline(seat, retryOpts, prompt, retryOpts.attempt, prepared.baselines);
     },
 
     ...DEFAULT_AVAILABILITY,

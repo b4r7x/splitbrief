@@ -1,5 +1,5 @@
 import { outputFormatConflict } from '../../errors.js';
-import { CLI_TOOL_CATALOG } from '../../../runners/cli-tool/catalog.js';
+import { CLI_TOOL_CATALOG, isCliToolId } from '../../../runners/cli-tool/catalog.js';
 import { z } from 'zod';
 import { ConfigSchema } from '../../../schemas/config.js';
 import { REMOVED_RUNNER_KINDS } from '../../../schemas/runner/fields.js';
@@ -93,26 +93,16 @@ function removedEntityErrors(config: Record<string, unknown>): ConfigError[] {
   return errors;
 }
 
-// These backends end a run with a native terminal event, and that event is their
-// parser's contract: substituting a text parser would let a bare process exit pass
-// as completed. The engine adapter refuses the substitution too
-// (src/engine/runners/cli-tools/output-format.ts), but a config that can never run
-// must fail at load, before any runner is built.
-export const STRUCTURED_TERMINAL_TOOL_IDS = [
-  'antigravity',
-  'claude-code',
-  'codex',
-  'command-code',
-  'cursor',
-] as const;
-
 function outputFormatConflictError(path: string, block: unknown): ConfigError | undefined {
   const runner = narrowRecord(block);
   if (runner?.kind !== 'cli' || runner.outputFormat === undefined) return undefined;
-  if (!includes(STRUCTURED_TERMINAL_TOOL_IDS, runner.tool)) return undefined;
+  const tool =
+    typeof runner.tool === 'string' && isCliToolId(runner.tool)
+      ? CLI_TOOL_CATALOG[runner.tool].displayName
+      : 'The CLI runner';
   return {
     path: `${path}.outputFormat`,
-    message: outputFormatConflict(CLI_TOOL_CATALOG[runner.tool].displayName, path),
+    message: outputFormatConflict(tool, path),
   };
 }
 
@@ -256,12 +246,46 @@ const LoadedConfigSchema = ConfigSchema.extend({
     .optional(),
 }).transform(({ sessions: _sessions, ...config }) => config);
 
-export function validateConfig(config: Record<string, unknown>): ConfigValidation {
-  const result = LoadedConfigSchema.safeParse(config, { reportInput: true });
+function withoutTemperature(block: unknown): unknown {
+  const runner = narrowRecord(block);
+  if (runner === null || !('temperature' in runner)) return block;
+  const { temperature: _temperature, ...remaining } = runner;
+  return remaining;
+}
 
-  const removed = [...removedEntityErrors(config), ...removedTopLevelKeyErrors(config)];
-  const named = new Set(removed.map(({ path }) => path));
-  const errors: ConfigValidation['errors'] = [...removed, ...outputFormatConflictErrors(config)];
+function withoutRetiredRunnerSettings(config: Record<string, unknown>): Record<string, unknown> {
+  const profilesBlock = narrowRecord(config.implementerProfiles);
+  const profiles = narrowRecord(profilesBlock?.profiles);
+  return {
+    ...config,
+    ...Object.fromEntries(
+      RUNNER_BLOCKS.filter((key) => key in config).map((key) => [
+        key,
+        withoutTemperature(config[key]),
+      ]),
+    ),
+    ...(profiles !== null && {
+      implementerProfiles: {
+        ...profilesBlock,
+        profiles: Object.fromEntries(
+          Object.entries(profiles).map(([name, runner]) => [name, withoutTemperature(runner)]),
+        ),
+      },
+    }),
+  };
+}
+
+export function validateConfig(config: Record<string, unknown>): ConfigValidation {
+  const result = LoadedConfigSchema.safeParse(withoutRetiredRunnerSettings(config), {
+    reportInput: true,
+  });
+
+  const errors = [
+    ...removedEntityErrors(config),
+    ...removedTopLevelKeyErrors(config),
+    ...outputFormatConflictErrors(config),
+  ];
+  const named = new Set(errors.map(({ path }) => path));
 
   if (!result.success) {
     for (const issue of result.error.issues) {

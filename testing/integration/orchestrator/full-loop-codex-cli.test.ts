@@ -170,7 +170,6 @@ async function runCodexLoop(opts: {
         tool: 'codex',
         model: 'codex/test-cheap-model',
         contextLength: 4096,
-        temperature: 0.1,
       },
       validation: {
         endChecks: true,

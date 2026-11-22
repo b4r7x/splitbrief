@@ -161,7 +161,6 @@ export interface InvokeOpts {
   config: Config;
   onOutput: (text: string, opts?: TextChunkMarks) => void;
   systemPreamble: string;
-  temperature?: number;
   signal?: AbortSignal | undefined;
   onCallEvent?: ((event: RunnerCallEvent) => void) | undefined;
   sandboxEnv?: NodeJS.ProcessEnv | undefined;

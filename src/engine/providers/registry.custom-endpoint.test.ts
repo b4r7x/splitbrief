@@ -116,7 +116,6 @@ describe('custom OpenAI-compatible endpoint', () => {
       apiBase: provider.baseURL,
       model: CUSTOM_MODEL,
       messages: [{ role: 'user', content: 'hello' }],
-      temperature: 0.2,
       onProgress: () => {},
     });
 

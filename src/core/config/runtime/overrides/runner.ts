@@ -44,7 +44,6 @@ export function existingToOpts(existing: PlannerConfig | ImplementerConfig): Bui
       kind: 'cli',
       tool: existing.tool,
       ...('args' in existing && { args: existing.args }),
-      ...('outputFormat' in existing && { outputFormat: existing.outputFormat }),
     };
   }
   if (existing.kind === 'api') {
@@ -102,6 +101,18 @@ export function applyRunnerOverrides(
       };
     }
     case 'reviewer': {
+      if (
+        config.reviewer === 'none' &&
+        overrides.outputFormat !== undefined &&
+        overrides.tool === undefined &&
+        overrides.command === undefined
+      ) {
+        throw configError.invalidOverride(
+          '--reviewer-output-format',
+          overrides.outputFormat,
+          `REVIEW is set to None. ${REMOVE_FLAG_FIX}`,
+        );
+      }
       const { runner, ignoredFlags } = buildRunnerFromOverrides(
         'reviewer',
         overrides,
@@ -178,6 +189,13 @@ function buildRunnerFromOverrides(
         ? { kind: 'shell' as const }
         : existingToOpts(existing);
   const kind = baseOpts.kind ?? existing.kind;
+  if (outputFormat !== undefined && kind !== 'shell' && kind !== 'agent') {
+    throw configError.invalidOverride(
+      `--${role}-output-format`,
+      outputFormat,
+      `The flag only applies to shell and agent runners. ${REMOVE_FLAG_FIX}`,
+    );
+  }
   const ignoredFlags = unusableProviderFlags({ role, kind, tool, apiBase, apiKey });
   const applies =
     tool !== undefined ||

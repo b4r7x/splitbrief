@@ -21,8 +21,8 @@ describe('preparedExecutionOrThrow', () => {
 
   function specOutcome(projectDir: string) {
     const config = makeConfig({
-      planner: { kind: 'cli', tool: 'claude-code', temperature: 0.2 },
-      implementer: { kind: 'shell', command: 'node', model: 'test', temperature: 0.2 },
+      planner: { kind: 'cli', tool: 'claude-code', variant: 'high' },
+      implementer: { kind: 'shell', command: 'node', model: 'test' },
     });
     const execution = makePreparedExecution({
       projectDir,
@@ -91,8 +91,8 @@ describe('preparedExecutionOrThrow', () => {
     expect(stderr).toEqual([
       `${IGNORED_FLAG}\n`,
       'Fix: Remove the flag from the command.\n',
-      'PLAN: the temperature setting is not applied: Claude Code CLI takes no temperature.\n',
-      'Fix: Delete temperature from planner in .splitbrief/config.yaml.\n',
+      'PLAN: the variant setting is not applied: Claude Code CLI has no variant.\n',
+      'Fix: Delete variant from planner in .splitbrief/config.yaml.\n',
     ]);
   });
 

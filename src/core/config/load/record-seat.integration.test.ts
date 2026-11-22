@@ -214,7 +214,6 @@ describe('recorded seat order', () => {
   service: ollama
   timeout: 60
   context_length: 200000
-  temperature: 0.3
   custom_models:
     - old-model # Keep the custom model.
   fallback:

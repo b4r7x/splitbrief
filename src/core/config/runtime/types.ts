@@ -13,7 +13,6 @@ export interface BuildRunnerOpts {
   args?: string[] | undefined;
   outputFormat?: OutputFormat | undefined;
   contextLength?: number | undefined;
-  temperature?: number | undefined;
   timeout?: number | undefined;
   customModels?: string[] | undefined;
   effort?: EffortLevel | undefined;

@@ -306,7 +306,6 @@ function implementerConfig(
     kind: 'cli' as const,
     tool: toolId,
     contextLength: 8192,
-    temperature: 0.2,
     ...overrides,
   };
 }

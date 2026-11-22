@@ -810,7 +810,6 @@ async function apiCall(input: InvokeInput, inFlight: () => void) {
     },
   };
   return streamCompletion(client, 'planner-model', [{ role: 'user', content: input.prompt }], {
-    temperature: 0,
     onProgress: input.callbacks.onOutput,
     ...(input.signal !== undefined && { signal: input.signal }),
   });

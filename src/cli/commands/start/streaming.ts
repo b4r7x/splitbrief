@@ -23,16 +23,21 @@ export async function runHeadlessStart(
   const { deps, projectDir, feature, enrichedFeature, plannerContext, attachedInputs, opts, mode } =
     args;
   const setup = await setupWorkflow({ ...opts, project: projectDir });
-  const initialInvocation = setup.needsSetup
-    ? await ensureHeadlessConfig({ projectDir, overrides: workflowOptsToCLIOverrides(opts) })
-    : undefined;
   const selectedSkills = args.skillSelection?.selected;
-  await loadRememberedCatalog(projectDir);
   let effectiveConfig: ReturnType<typeof resolveRunConfig>;
   try {
+    const initialInvocation = setup.needsSetup
+      ? await ensureHeadlessConfig({ projectDir, overrides: workflowOptsToCLIOverrides(opts) })
+      : undefined;
+    await loadRememberedCatalog(projectDir);
     effectiveConfig = initialInvocation ?? resolveRunConfig({ projectDir, opts });
   } catch (err) {
-    if (mode !== 'json' || !matches('config-validation-failed')(err)) throw err;
+    if (
+      mode !== 'json' ||
+      !(matches('config-validation-failed')(err) || matches('config-invalid-override')(err))
+    ) {
+      throw err;
+    }
     writeHeadlessJsonRecord({
       type: 'error',
       message: toErrorMessage(err, { preserveLineBreaks: true }),

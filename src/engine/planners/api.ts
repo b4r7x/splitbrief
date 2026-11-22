@@ -101,7 +101,6 @@ export async function invokeApiTransport(opts: {
     provider: string;
     apiBase?: string | undefined;
     apiKey: string;
-    temperature?: number | undefined;
   };
   prompt: string;
   images?: Attachment[] | undefined;
@@ -130,7 +129,6 @@ export async function invokeApiTransport(opts: {
       model: opts.model,
     },
     messages,
-    requestOptions: { temperature: opts.planner.temperature ?? 0.3 },
     context: opts.apiContext,
     ...(opts.signal !== undefined && { signal: opts.signal }),
   });
@@ -144,7 +142,6 @@ export async function invokeApiTransport(opts: {
     apiBase: opts.planner.apiBase ?? '',
     model: opts.model,
     messages,
-    temperature: opts.planner.temperature ?? 0.3,
     onProgress: opts.onOutput,
     maxTokens,
     runtimeObservation: admission.context,
@@ -231,7 +228,6 @@ export function createApiPlanner(
           provider,
           apiBase: resolved.baseURL,
           apiKey: resolved.apiKey(),
-          temperature: plannerCfg.temperature,
         },
         prompt: p,
         onOutput: callbacks.onOutput,

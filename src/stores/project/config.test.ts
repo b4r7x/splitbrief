@@ -54,7 +54,7 @@ function writeConfigYaml(extras: Record<string, unknown> = {}) {
       api_base: 'http://localhost:11434/v1',
       model: 'qwen2.5-coder:7b',
       context_length: 8192,
-      temperature: 0.3,
+      timeout: 300,
     },
     validation: { end_checks: true, test_command: 'npm test' },
     workflow: {
@@ -361,16 +361,16 @@ describe('configStore.save', () => {
       ...loadedConfig(),
       implementer: {
         ...loadedConfig().implementer,
-        temperature: 0.7,
+        timeout: 700,
       },
     });
 
     expect(result.ok).toBe(true);
     expect(loadedConfig().implementer.model).toBe('cli-override');
-    expect(loadedConfig().implementer.temperature).toBe(0.7);
+    expect(loadedConfig().implementer.timeout).toBe(700);
     const { config: diskConfig } = loadConfig(tmpDir);
     expect(diskConfig.implementer.model).toBe('qwen2.5-coder:7b');
-    expect(diskConfig.implementer.temperature).toBe(0.7);
+    expect(diskConfig.implementer.timeout).toBe(700);
   });
 
   it('does not persist an unchanged implementer model override', async () => {

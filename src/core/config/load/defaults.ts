@@ -1,5 +1,4 @@
 import { CONFIG_VERSION, type Config } from '../../schemas/config.js';
-import { DEFAULT_IMPLEMENTER_TEMPERATURE } from '../../schemas/runner/fields.js';
 import { getKnownProviderBaseURL } from '../../providers/catalog.js';
 import { API_PROVIDER_CATALOG } from '../../providers/api-catalog.js';
 import { narrowRecord } from '../../../utils/type-guards.js';
@@ -34,7 +33,6 @@ function ollamaImplementerDefaults(): Record<string, unknown> {
     offering: provider.offering,
     model: 'qwen3-coder:30b',
     apiBase: getKnownProviderBaseURL(provider.id),
-    temperature: DEFAULT_IMPLEMENTER_TEMPERATURE,
   };
 }
 

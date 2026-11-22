@@ -104,7 +104,6 @@ describe('full workflow custom-endpoint API implementer', { timeout: 90_000 }, (
         apiKey: 'test-key',
         model: 'custom/test-cheap-model',
         contextLength: 4096,
-        temperature: 0.1,
       },
       validation: {
         endChecks: true,

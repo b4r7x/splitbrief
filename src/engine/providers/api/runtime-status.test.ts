@@ -155,7 +155,6 @@ describe('runtime status through the installed SDK and operations', () => {
         apiBase: provider.baseURL,
         model: SELECTION_ID,
         messages: [{ role: 'user', content: 'fixture request' }],
-        temperature: 0,
         runtimeObservation,
         onProgress: () => firstText.resolve(),
         onCallEvent: (event) => {
@@ -228,7 +227,6 @@ describe('runtime status through the installed SDK and operations', () => {
       apiBase: provider.baseURL,
       model: SELECTION_ID,
       messages: [],
-      temperature: 0,
       onProgress: () => {},
       signal: controller.signal,
       onCallEvent: (event) => events.push(event),
@@ -265,7 +263,6 @@ describe('runtime status through the installed SDK and operations', () => {
         apiBase: provider.baseURL,
         model: SELECTION_ID,
         messages: [{ role: 'user', content: 'fixture' }],
-        temperature: 0,
         onProgress: () => {},
         runtimeObservation,
         onCallEvent: (event) => events.push(event),

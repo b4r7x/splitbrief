@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { retiredValueNotices, validateConfig } from './config.js';
+import { fromYaml } from '../transform.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 
 const savedEnv: Record<string, string | undefined> = {};
@@ -600,23 +601,68 @@ describe('validateConfig', () => {
     });
   });
 
-  it('names the tool and the field to remove when a config save is refused', () => {
-    const config = makeConfig({
-      planner: { kind: 'cli', tool: 'claude-code', outputFormat: 'text' },
-    });
+  const runnerBlocks = [
+    { seat: 'PLAN', path: 'planner', block: 'planner' },
+    { seat: 'BUILD', path: 'implementer', block: 'implementer' },
+    { seat: 'REVIEW', path: 'reviewer', block: 'reviewer' },
+    { seat: 'named BUILD', path: 'implementerProfiles.profiles.fast', block: 'profile' },
+  ];
 
-    expect(validateConfig(config).errors).toContainEqual({
-      path: 'planner.outputFormat',
-      message: expect.stringMatching(
-        /^Claude Code CLI .+outputFormat[^.]*remove it from planner\.?$/iu,
-      ),
+  function validateRunnerBlock(block: string, runner: Record<string, unknown>) {
+    const config = makeConfig();
+    const written =
+      block === 'profile'
+        ? { implementer_profiles: { profiles: { fast: runner } } }
+        : { [block]: runner };
+    return validateConfig({ ...config, ...fromYaml(written) });
+  }
+
+  it.each(runnerBlocks)('retires temperature on $seat', ({ block, path }) => {
+    const runner = { kind: 'cli', tool: 'opencode' };
+    const { errors, data } = validateRunnerBlock(block, { ...runner, temperature: 0.7 });
+
+    expect(errors).toEqual([]);
+    expect(data).toHaveProperty(path, runner);
+    expect(validateRunnerBlock(block, runner).data).toEqual(data);
+    expect(validateRunnerBlock(block, { ...runner, other_field: true }).errors).toContainEqual({
+      path: `${path}.otherField`,
+      message: expect.stringContaining('Unknown config key'),
     });
-    expect(
-      validateConfig(
-        makeConfig({ planner: { kind: 'cli', tool: 'opencode', outputFormat: 'text' } }),
-      ).errors,
-    ).toEqual([]);
   });
+
+  it.each(
+    runnerBlocks.flatMap((row) =>
+      ['outputFormat', 'output_format'].map((spelling) => ({ ...row, spelling })),
+    ),
+  )(
+    'rejects native CLI output format on $seat with the owning path ($spelling)',
+    ({ block, path, spelling }) => {
+      const { errors } = validateRunnerBlock(block, {
+        kind: 'cli',
+        tool: 'opencode',
+        [spelling]: 'text',
+      });
+
+      expect(errors).toEqual([
+        { path: `${path}.outputFormat`, message: expect.stringMatching(/OpenCode.+remove/i) },
+      ]);
+    },
+  );
+
+  it.each(['antigravity', 'claude-code', 'codex', 'command-code', 'cursor'])(
+    'rejects the structured-terminal override for %s',
+    (tool) => {
+      const { errors } = validateRunnerBlock('planner', {
+        kind: 'cli',
+        tool,
+        output_format: 'text',
+      });
+      const issue = errors.find(({ path }) => path === 'planner.outputFormat');
+
+      expect(issue?.message).toContain('outputFormat');
+      expect(issue?.message).toMatch(/remove/i);
+    },
+  );
 
   it('rejects {prompt} in command strings', () => {
     const result = validateConfig({

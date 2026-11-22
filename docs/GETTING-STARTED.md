@@ -210,7 +210,6 @@ implementer:
   apiKey: <paste-your-endpoint-key>
   model: your-implementer-model
   contextLength: 16384
-  temperature: 0.3
 
 validation:
   end_checks: true

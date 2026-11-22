@@ -6,7 +6,6 @@ import { initConfig, loadConfig, writeConfig } from './io.js';
 import { createDefaultConfig, mergeWithDefaults } from './defaults.js';
 import { resolveImplementerProfiles } from '../accessors/implementer-profiles.js';
 import { SPLITBRIEF_DIR } from '../../paths.js';
-import { DEFAULT_IMPLEMENTER_TEMPERATURE } from '../../schemas/runner/fields.js';
 import { expectApi } from '#testing/helpers/config-narrowing.js';
 import { writeConfigYaml, writeConfigYamlText } from '#testing/helpers/config-io.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -192,7 +191,6 @@ describe('config defaults', () => {
         offering: 'local',
         model: 'qwen3-coder:30b',
         apiBase: 'http://localhost:11434/v1',
-        temperature: DEFAULT_IMPLEMENTER_TEMPERATURE,
       });
     });
 
@@ -472,7 +470,6 @@ describe('config defaults', () => {
       const implementer = expectApi(config.implementer);
       expect(implementer.model).toBe('llama3');
       expect(implementer.contextLength).toBeUndefined();
-      expect(implementer.temperature).toBe(DEFAULT_IMPLEMENTER_TEMPERATURE);
     });
   });
 });

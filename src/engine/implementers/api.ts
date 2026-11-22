@@ -20,7 +20,6 @@ import { prepareOpenAiMessages } from '../providers/image-attach.js';
 import { dispatchStreamCompletion } from '../providers/dispatch-stream.js';
 import { toStreamClient } from '../providers/openai-stream/client.js';
 import type { StreamClient } from '../providers/openai-stream/request.js';
-import { DEFAULT_IMPLEMENTER_TEMPERATURE } from '../../core/schemas/runner/fields.js';
 import { apiInvocationEvidence } from '../runners/invocation-identity.js';
 import { admitApiCall, apiBudgetError, type PreparedApiSeat } from '../providers/api/admission.js';
 import { apiBuildTargets } from '../providers/api/budget.js';
@@ -101,7 +100,6 @@ export function createApiImplementer(
     async invoke(opts: InvokeOpts) {
       const { prompt, config, onOutput, signal, systemPreamble } = opts;
       const impl = assertImplementerKind(config, 'api');
-      const temperature = opts.temperature ?? impl.temperature ?? DEFAULT_IMPLEMENTER_TEMPERATURE;
 
       const model = resolveAutoModel(impl.model, impl.provider);
       if (!model) throw providerError.missingModel('implementer');
@@ -137,7 +135,6 @@ export function createApiImplementer(
         dispatch: { provider: impl.provider, apiBase: impl.apiBase, model },
         messages,
         buildTargets: apiBuildTargets(opts.task),
-        requestOptions: { temperature },
         ...(signal !== undefined && { signal }),
       });
       if (admission.kind === 'refused') throw admission.error;
@@ -151,7 +148,6 @@ export function createApiImplementer(
         apiBase: provider.baseURL,
         model,
         messages,
-        temperature,
         onProgress: onOutput,
         maxTokens,
         runtimeObservation: admission.context,
@@ -163,7 +159,6 @@ export function createApiImplementer(
       });
     },
 
-    retryTemperatureStep: 0.1,
     // Each availability gate re-probes the model list, so a verdict is never
     // cached across tasks.
     async isAvailable() {

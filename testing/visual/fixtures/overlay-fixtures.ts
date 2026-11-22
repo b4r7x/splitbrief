@@ -2018,7 +2018,7 @@ const createSaveRefusedFixture: FixtureFactory = () => ({
     reportConfigSaveFailure(
       await configStore.save({
         ...config,
-        planner: { ...config.planner, outputFormat: 'text' },
+        planner: { ...config.planner, args: ['{prompt}'] },
       }),
     );
   },

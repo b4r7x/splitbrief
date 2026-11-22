@@ -12,7 +12,6 @@ interface StreamDispatchOpts {
   apiBase: string;
   model: string;
   messages: ChatMessage[];
-  temperature: number;
   onProgress: (text: string) => void;
   maxTokens?: number | undefined;
   signal?: AbortSignal | undefined;
@@ -35,7 +34,6 @@ export async function dispatchStreamCompletion(
     apiBase,
     model,
     messages,
-    temperature,
     onProgress,
     maxTokens,
     signal,
@@ -49,7 +47,6 @@ export async function dispatchStreamCompletion(
   } = opts;
 
   return streamCompletion(client, model, messages, {
-    temperature,
     onProgress,
     endpoint: { provider, apiBase },
     // The OpenAI-compatible transport receives the client separately from

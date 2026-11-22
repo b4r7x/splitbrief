@@ -118,7 +118,6 @@ const TRANSPORTS: Transport[] = [
         implementer: {
           model: 'test',
           contextLength: 8192,
-          temperature: 0.3,
           kind: 'agent',
           command: 'bash',
           args: [
@@ -168,7 +167,6 @@ const TRANSPORTS: Transport[] = [
         implementer: {
           model: 'test',
           contextLength: 8192,
-          temperature: 0.3,
           kind: 'shell',
           command: '/bin/sh',
           args: ['-c', `cat >/dev/null; printf '\`\`\`\\n${LEAKED.trimEnd()}\\n\`\`\`\\n'`],

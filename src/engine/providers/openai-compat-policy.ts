@@ -1,6 +1,3 @@
-import type { EffortLevel } from '../../core/schemas/enums.js';
-import { effortField, temperatureField, tokenLimitFields } from './openai-stream/request.js';
-
 export const OPENAI_COMPAT_STANDARD_FINISH_REASONS = Object.freeze([
   'stop',
   'length',
@@ -47,53 +44,4 @@ export function resolveOpenAICompatPolicy(
   _options: ResolveOpenAICompatPolicyOptions,
 ): OpenAICompatPolicy {
   return CONSERVATIVE_POLICY;
-}
-
-export type OpenAICompatControl<T> =
-  | { readonly state: 'not-configured' }
-  | { readonly state: 'sent'; readonly value: T }
-  | { readonly state: 'omitted-unsupported'; readonly configured: T };
-
-export interface EffectiveRequestOptions {
-  readonly tokenField: OpenAICompatTokenField;
-  readonly maxTokens: number | undefined;
-  readonly temperature: OpenAICompatControl<number>;
-  readonly effort: OpenAICompatControl<EffortLevel>;
-  readonly extraBody: OpenAICompatExtraBody;
-  readonly finishReasons: readonly OpenAICompatFinishReason[];
-}
-
-export interface ResolveEffectiveRequestOptionsInput {
-  readonly policy: OpenAICompatPolicy;
-  readonly temperature?: number | undefined;
-  readonly effort?: EffortLevel | undefined;
-  readonly maxTokens?: number | undefined;
-}
-
-function control<T>(
-  configured: T | undefined,
-  send: (value: T) => T | undefined,
-): OpenAICompatControl<T> {
-  if (configured === undefined) return { state: 'not-configured' };
-  const sent = send(configured);
-  if (sent === undefined) return { state: 'omitted-unsupported', configured };
-  return { state: 'sent', value: sent };
-}
-
-// Every field is derived by the same helpers that build the wire body, so a
-// configured control can never be reported as effective while the request omits
-// it — including a temperature the BUILD retry ladder incremented.
-export function resolveEffectiveRequestOptions(
-  input: ResolveEffectiveRequestOptionsInput,
-): EffectiveRequestOptions {
-  const { policy } = input;
-  const tokenLimit = tokenLimitFields(policy, input.maxTokens);
-  return {
-    tokenField: policy.tokenField,
-    maxTokens: tokenLimit.max_completion_tokens ?? tokenLimit.max_tokens,
-    temperature: control(input.temperature, (value) => temperatureField(policy, value).temperature),
-    effort: control(input.effort, (value) => effortField(policy, value).reasoning_effort),
-    extraBody: policy.extraBody,
-    finishReasons: policy.finishReasons,
-  };
 }

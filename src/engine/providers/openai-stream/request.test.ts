@@ -82,18 +82,27 @@ describe('streamCompletion request body', () => {
     expect(capturedBody?.reasoning_effort).toBe('high');
   });
 
-  it('keeps max_tokens and temperature under a sampling policy', async () => {
-    const capturedBody = await captureBody('sampling-model', [{ role: 'user', content: 'hi' }], {
-      temperature: 0.2,
-      onProgress: () => {},
-      maxTokens: 4096,
-      policy: samplingPolicy,
-    });
-
-    expect(capturedBody?.max_tokens).toBe(4096);
-    expect(capturedBody).not.toHaveProperty('max_completion_tokens');
-    expect(capturedBody?.temperature).toBe(0.2);
-  });
+  it.each(['omit', 'verbatim'] as const)(
+    'candidate conformance still honors its explicit policy (%s)',
+    async (temperature) => {
+      const policy = { ...samplingPolicy, temperature };
+      const body = await captureBody('sampling-model', [{ role: 'user', content: 'hi' }], {
+        temperature: 0.2,
+        onProgress: () => {},
+        maxTokens: 4096,
+        policy,
+      });
+      if (body === undefined) throw new Error('Expected an outbound candidate request');
+      const request = toOpenAIRequest(body);
+      expect(request.max_tokens).toBe(4096);
+      expect(request).not.toHaveProperty('max_completion_tokens');
+      if (temperature === 'verbatim') {
+        expect(request.temperature).toBe(0.2);
+      } else {
+        expect(request).not.toHaveProperty('temperature');
+      }
+    },
+  );
 
   it.each(['xhigh', 'max'] as const)(
     'clamps %s reasoning_effort to high under a clamping policy',

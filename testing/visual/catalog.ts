@@ -1411,6 +1411,21 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-native-build-final-text',
+      title: 'Workflow · Copilot BUILD final answer',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'native-build-final-text',
+        title: 'Final answer in the BUILD transcript',
+        kind: 'implementation',
+        marker: 'The greeting now keeps its final newline.',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'Implementation transcript' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-implementation-subagent-text',
       title: 'Workflow · a build sub-agent speaking after a held key prefix',
       surface: screenSurface('workflow'),

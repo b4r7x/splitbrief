@@ -56,9 +56,9 @@ The planner is the expensive model that compiles a Task Brief. It is a discrimin
 
 ```ts
 type PlannerConfig =
-  | { kind: 'cli';       tool: CliToolId; args?: string[]; outputFormat?: OutputFormat;
+  | { kind: 'cli';       tool: CliToolId; args?: string[];
       model?: string; customModels?: string[]; contextLength?: number;
-      temperature?: number; timeout?: number; effort?: EffortLevel; variant?: string }
+      timeout?: number; effort?: EffortLevel; variant?: string }
   | { kind: 'api';       provider: string; service: string; offering: ApiOffering;
       apiBase: string; apiKey?: string; model?: string; ...common }
   | { kind: 'shell';     command: string; args?: string[]; outputFormat?: OutputFormat;
@@ -76,7 +76,6 @@ Every variant is `.strict()` — unknown fields fail validation with a `ConfigEr
 | `model` | string | — | Model identifier, or `auto`. Planner: optional. Implementer: required for `api`, `shell`, and `agent`; optional for `cli`, where you can omit the field or set `model: auto` to let the tool choose (see [CLI configuration](#kind-cli)). |
 | `customModels` | string[] | — | Extra model IDs merged into the provider catalog so they appear in pickers. |
 | `contextLength` | int > 0 | kind-dependent | Prompt budget. Unset (`auto`): SPLITBRIEF never stops a plan, a brief or a review on its size estimate; the tool or the provider handles its own context, and the model window only orders the choice of an implementer profile. Set: a task, brief or API packet whose estimate does not fit this number stops before the call. Every kind keeps the value. A planner or reviewer uses it only on the `api` kind, as the budget that its PLAN or REVIEW packet is measured against. Readiness reports the planner value on every kind. This field never changes the server. |
-| `temperature` | 0..2 | — | Sampling temperature. Every kind accepts the field, but SPLITBRIEF does not send it. The `api` kind omits it from every request for every provider (`resolveOpenAICompatPolicy`), so the server's own default applies. The `cli`, `shell` and `agent` kinds drop it, with the readiness warning `runners.<seat>.temperature-not-applied` ([§15](#15-validation-behavior)). |
 | `timeout` | ms | none | Total wall-clock budget for a call. No seat call (`api`, `cli`, `shell`, `agent`; planner, implementer and reviewer) has a default total, interactive or headless. Without a YAML `timeout`, a seat call has no total time limit. An `api` seat has no other deadline: no first-response or stream-idle limit applies. The check of the provider's model list is not a call: it waits up to one minute before the start, at the start and before each brief. After ten seconds the screen names the provider and the check, and Esc stops it. A set `timeout` is an opt-in limit, and it applies on every seat kind and every subprocess path. A `timeout` that fires after the final result line of a `cli` tool with a structured terminal ends the call with that result, not as a timeout ([PLANNERS-AND-IMPLEMENTERS.md §cli](./PLANNERS-AND-IMPLEMENTERS.md#cli)). On BUILD, two timeouts or idle cuts in a row on one brief halt the run as `runner-timeout-repeated` (*Seat down*), on every seat kind, `api` included. On PLAN, one timeout or cut halts as `planner-call-failed` (*Seat down*); on REVIEW, as `review-failed` with no verdict (*Needs you*: Try again, End run). In the interactive screen, an idle cut on a `shell` or `agent` planner or reviewer stops the call and waits for you instead: Resume or a typed note runs it again. Readiness warns about the `timeout` / `idleKillMs` pair only when both are set. |
 | `idleWarnMs` | ms | `300000` | Inactivity watchdog warn threshold: after this much output silence on a running call, the byline shows a "still working" warning; any stdout/stderr output clears it and resets the timer. The warn never ends the call. From 60 s of silence, the build block's freshness line reads `No output for m:ss · running <command>` when the tool stream reports an open tool, `No output for m:ss · tools report when done` for `opencode` and `kilo-code`, and `No output for m:ss` otherwise. The clock continues to count until output arrives. Press Esc to stop the call resumably; Resume runs the seat again. A lone `idleWarnMs` of any size is valid. |
 | `idleKillMs` | ms | none | Opt-in watchdog cut: at this much output silence, SPLITBRIEF stops the runner's process group (SIGTERM, then SIGKILL after a grace window) and marks the call failed. It applies on every subprocess path, `shell` and `agent` planners and reviewers included. An idle cut that fires after the final result line of a `cli` tool with a structured terminal ends the call with that result instead ([PLANNERS-AND-IMPLEMENTERS.md §cli](./PLANNERS-AND-IMPLEMENTERS.md#cli)). Only byte silence counts: a running child process (a test, a build or another command) is not progress. The transcript shows one error row, for example `<tool> sent no output for 30:00; SPLITBRIEF stopped it`, and on BUILD the retry ladder continues. On BUILD, two timeouts or idle cuts in a row on one brief halt the run as `runner-timeout-repeated` (*Seat down*). On PLAN, one timeout or cut halts as `planner-call-failed` (*Seat down*); on REVIEW, as `review-failed` with no verdict (*Needs you*: Try again, End run). In the interactive screen, an idle cut on a `shell` or `agent` planner or reviewer stops the call and waits for you instead: Resume or a typed note runs it again. A lone `idleKillMs` must be at least the effective warn: `idleWarnMs` when set, else `300000`. Set `idleKillMs` or `timeout` for an unattended run. |
@@ -180,7 +179,8 @@ CLI model pickers can show stale cached rows after a shorter successful read. Th
 | `tool` | enum | yes | `claude-code` \| `codex` \| `opencode` \| `kilo-code` \| `cursor` \| `command-code` \| `antigravity` |
 | `model` | string | no | A model ID or `auto`. Set `model: auto` or omit the field to let the tool choose. |
 | `args` | string[] | no | Extra argv appended to the tool invocation. Every token is validated against the adapter-owned authority set: a flag that would override role, permissions, sandbox, cwd or added roots, config sources, tools, hooks/plugins/MCP, session selection, prompt transport, output format, terminal protocol, final-output path, updates, or approval behavior is refused before spawn. Command Code has a turn cap of its own; SPLITBRIEF sends `--max-turns 2147483647`, so a call does not stop at it. To set a cap, add `--max-turns <n>` to `args`, with digits only, for example `args: ['--max-turns', '300']`; your value wins. |
-| `outputFormat` | enum | no | `stream-json` \| `jsonl` \| `text` \| `opencode`. Selects the parser for the configured-command and legacy command paths. An admitted CLI's parser and terminal protocol are adapter-owned: the backend's native parser stays authoritative, and an implementer `outputFormat` that would replace a structured terminal contract refuses before spawn. |
+
+Native CLI runners use the tool's own output format. Remove `output_format` or `outputFormat` from any `kind: cli` seat or profile.
 
 **Automatic model selection.** SPLITBRIEF omits `--model` and saves the seat's automatic selection with the run. The tool chooses its model in the run environment. When a call reports a model, SPLITBRIEF shows it in the seat details. Readiness can show the following host selections with their source.
 
@@ -268,7 +268,6 @@ planner:
   customModels:
     - your-secondary-model
   contextLength: 200000
-  temperature: 0.5   # accepted, but SPLITBRIEF does not send it
   timeout: 300000
 ```
 
@@ -286,7 +285,7 @@ When the command exits non-zero, SPLITBRIEF reads its stderr and the last line i
 |---|---|:---:|---|
 | `command` | non-empty string | yes | Executable path (relative to project or absolute). Availability is an existence/executability check (`fs.access` with `X_OK`, or a `$PATH` lookup for bare names) — SPLITBRIEF never runs your command with `--version`, so the script is not invoked until planning starts. |
 | `args` | string[] | no | Argv. An argument that contains `{prompt}` fails the load: SPLITBRIEF sends the prompt on stdin. |
-| `outputFormat` | enum | no | Same values as `cli` |
+| `outputFormat` | enum | no | stdout parser. Use `stream-json`, `jsonl`, `text`, or `opencode`. |
 | `env` | string[] | no | Uppercase names of the environment variables the command needs, for example `['MY_AGENT_TOKEN']`. The command runs in its staged runner environment: a private `HOME` and `TMPDIR`, your `PATH` without the project's own directories, the locale and terminal keys, and these names. No other variable of your shell reaches it ([API-KEYS.md §Child environment](./API-KEYS.md#child-environment)). |
 | `capabilities` | partial object | no | **Planner and reviewer only.** Declares optional planner features such as `supportsSessionResume` and `supportsSelfSummarisation` so the orchestrator skips features the wrapper cannot provide. `supportsSessionResume: true`, `supportsEffort: true` and `supportsImages: true` are rejected on `shell`/`agent` planners and reviewers — the command-based adapter has no session-handle contract and no channel to deliver an effort hint or image attachments to the subprocess (use a `cli`/`api` planner or reviewer instead). The value `false` is accepted for each of them. Ignored (and rejected) on `implementer` — implementer write behavior is set via profile `capabilities.writesFiles`. |
 
@@ -368,7 +367,7 @@ Same discriminated union as `planner` — the four kinds, the same [common gener
 | `shell` | [`kind: shell`](#kind-shell) | Needs the same [runner command trust](#runner-command-trust) grant as a `shell` planner. |
 | `agent` | [`kind: agent`](#kind-agent) | Same trust grant. |
 
-The reviewer is a planner-tier seat and shares the planner's admission set, so a provider or tool that the planner may not use is rejected in this block too. The seat is built on the planner backends (`createReviewer`), so effort follows the same channel matrix as on the planner: `cli` `claude-code`, `codex` and `command-code` take the `effort` field on the tool's own effort argument, `cli` `opencode` and `kilo-code` take a named preset in `variant` instead, `cli` `cursor` and `antigravity` read their effort out of the selected model id, and only the `api`, `shell` and `agent` kinds have no channel at all. An `effort` or `variant` the backend cannot deliver is cleared with a toast when the seat is changed in the TUI. A value that the TUI did not clear is dropped, with a readiness warning ([§15](#15-validation-behavior)). A `temperature` outside the `api` kind is dropped with a readiness warning too, but a seat change in the TUI carries it forward untouched. With no `reviewer` block the review seat inherits the planner's effort and shows it read-only; make the seat independent before changing it.
+The reviewer is a planner-tier seat and shares the planner's admission set, so a provider or tool that the planner may not use is rejected in this block too. The seat is built on the planner backends (`createReviewer`), so effort follows the same channel matrix as on the planner: `cli` `claude-code`, `codex` and `command-code` take the `effort` field on the tool's own effort argument, `cli` `opencode` and `kilo-code` take a named preset in `variant` instead, `cli` `cursor` and `antigravity` read their effort out of the selected model id, and only the `api`, `shell` and `agent` kinds have no channel at all. An `effort` or `variant` the backend cannot deliver is cleared with a toast when the seat is changed in the TUI. A value that the TUI did not clear is dropped, with a readiness warning ([§15](#15-validation-behavior)). With no `reviewer` block the review seat inherits the planner's effort and shows it read-only; make the seat independent before changing it.
 
 ### Falling back to the planner
 
@@ -480,7 +479,6 @@ implementer:
   apiKey: <paste-your-endpoint-key>
   model: your-implementer-model
   contextLength: 200000
-  temperature: 0.3   # accepted, but SPLITBRIEF does not send it
   timeout: 240000
 ```
 
@@ -490,7 +488,7 @@ For PLAN and REVIEW, reserve 2048 output tokens and add an input-estimation marg
 
 An `api` call has no first-response or stream-idle deadline. Only the seat `timeout` bounds the call, from dispatch to the last stream chunk, when you set it. Without it, the call runs until the stream ends or you press Esc. Cancellation closes the application request, but does not prove remote generation has stopped. SPLITBRIEF never reconfigures or unloads the server in response.
 
-`resolveEffectiveRequestOptions` records whether controls were sent, not configured, or omitted as unsupported. Current OpenAI-compatible policy sends the budgeted `max_tokens` but omits temperature, effort/reasoning controls and stream-usage requests. A configured value or retry temperature increment is not evidence that the server received it.
+OpenAI-compatible requests send the budgeted `max_tokens` when an output limit is available. Remove `temperature` from older configs. SPLITBRIEF ignores that setting.
 
 **When to use:**
 - *Coding-agent CLI on a smaller model* — you already pay for a Claude Code / Codex subscription and want the implementer step to run there on a smaller model than the planner uses.
@@ -1089,7 +1087,7 @@ Declared for workflow commands (`start`, `resume`, `continue`) plus command-spec
 | `--planner-api-base <url>` | Planner API base URL (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--planner-api-key-env <var>` | Planner API key env var, stored as `env:<var>` (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--planner-args <arg>` | Append a planner CLI/shell arg (repeatable; kind=cli/shell/agent); authority-bearing flags are refused before spawn | start, resume, continue |
-| `--planner-output-format <format>` | Planner output format (`stream-json` \| `jsonl` \| `text` \| `opencode`); an admitted CLI keeps its own native parser and terminal protocol | start, resume, continue |
+| `--planner-output-format <format>` | Planner output format (`stream-json` \| `jsonl` \| `text` \| `opencode`). `shell` and `agent` runners accept this flag. `cli` and `api` runners refuse it. | start, resume, continue |
 | `--planner-context-length <number>` | Planner context length in tokens. Every kind keeps the value; only the `api` kind uses it, as the application context its PLAN packet is measured against | start, resume, continue |
 | `--planner-effort <level>` | Planner effort hint (`off` \| `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` \| `ultra`). The seat's tool accepts a subset and reports what it rejects; dropped with a warning on seats that cannot send it. | start, resume, continue |
 | `--implementer <p>` | Implementer provider override | start, resume, continue |
@@ -1097,14 +1095,14 @@ Declared for workflow commands (`start`, `resume`, `continue`) plus command-spec
 | `--implementer-api-base <url>` | Implementer API base URL (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--implementer-api-key-env <var>` | Implementer API key env var, stored as `env:<var>` (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--implementer-args <arg>` | Append an implementer CLI/shell arg (repeatable; kind=cli/shell/agent) | start, resume, continue |
-| `--implementer-output-format <format>` | Implementer output format (`stream-json` \| `jsonl` \| `text` \| `opencode`) | start, resume, continue |
+| `--implementer-output-format <format>` | Implementer output format (`stream-json` \| `jsonl` \| `text` \| `opencode`). `shell` and `agent` runners accept this flag. `cli` and `api` runners refuse it. | start, resume, continue |
 | `--implementer-context-length <number>` | Implementer context length (tokens) | start, resume, continue |
 | `--reviewer <tool>` | Reviewer tool override | start, resume, continue |
 | `--reviewer-model <m>` | Reviewer model override | start, resume, continue |
 | `--reviewer-api-base <url>` | Reviewer API base URL (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--reviewer-api-key-env <var>` | Reviewer API key env var, stored as `env:<var>` (kind=api only; warns + ignored otherwise) | start, resume, continue |
 | `--reviewer-args <arg>` | Append a reviewer CLI/shell arg (repeatable; kind=cli/shell/agent); authority-bearing flags are refused before spawn | start, resume, continue |
-| `--reviewer-output-format <format>` | Reviewer output format (`stream-json` \| `jsonl` \| `text` \| `opencode`) | start, resume, continue |
+| `--reviewer-output-format <format>` | Reviewer output format (`stream-json` \| `jsonl` \| `text` \| `opencode`). `shell` and `agent` runners accept this flag. `cli` and `api` runners refuse it. If REVIEW is set to None, select a reviewer before setting its output format. | start, resume, continue |
 | `--reviewer-context-length <number>` | Reviewer context length in tokens. Every kind keeps the value; only the `api` kind uses it, as the application context its REVIEW packet is measured against | start, resume, continue |
 | `--reviewer-effort <level>` | Reviewer effort hint (`off` \| `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` \| `ultra`). The seat's tool accepts a subset and reports what it rejects; dropped with a warning on seats that cannot send it. | start, resume, continue |
 | `--project <dir>` | Project directory (default cwd) | most commands |
@@ -1134,7 +1132,7 @@ Config is validated on every load.
 - Non-fatal warnings are readiness warnings. Each one shows as a Warning row under your request when a run starts, and the row stays. In `--plain` it prints on stderr. When a run continues, each config notice, ignored flag and seat setting of the list below shows once under the resume line. `splitbrief spec` and `splitbrief review` print these on stderr, the seat settings for the seat they call only. When a start stops, press Ctrl+D to read these notices under **Warnings**. `splitbrief doctor` lists each one, apart from an ignored flag, because `doctor` takes no runner flags. The warnings are:
   - The config file notices (`config.warning`): the config file permission warning on POSIX (`config-file-permissions`; see §1 **Permissions**) and the notice of each retired key (§16).
   - An ignored runner flag (`config.warning`), for example `--planner-api-key-env is ignored: the planner 'cli' runner does not use it.`, with the fix `Remove the flag from the command.` An effort flag for a seat whose tool takes no effort flag is an ignored flag too, for example `--planner-effort is ignored: the OpenCode CLI variant sets the effort.` ([CLI-REFERENCE.md](./CLI-REFERENCE.md#splitbrief-start)).
-  - A seat setting that the seat's tool does not apply: `runners.<seat>.effort-not-applied`, `runners.<seat>.variant-not-applied`, `runners.<seat>.temperature-not-applied` and `runners.<seat>.tool-call-limit-not-applied`, where `<seat>` is `planner`, `reviewer` or `implementer`. The rules are in the `effort`, `variant`, `temperature` and `maxToolCalls` rows of [Common generation fields](#common-generation-fields). Each warning names its fix, for example `Delete variant from planner in .splitbrief/config.yaml.` BUILD gets no effort warning. A REVIEW that follows PLAN gets no warning of its own, because the setting belongs to PLAN.
+  - A seat setting that the seat's tool does not apply: `runners.<seat>.effort-not-applied`, `runners.<seat>.variant-not-applied` and `runners.<seat>.tool-call-limit-not-applied`, where `<seat>` is `planner`, `reviewer` or `implementer`. The rules are in the `effort`, `variant` and `maxToolCalls` rows of [Common generation fields](#common-generation-fields). Each warning names its fix, for example `Delete variant from planner in .splitbrief/config.yaml.` BUILD gets no effort warning. A REVIEW that follows PLAN gets no warning of its own, because the setting belongs to PLAN.
 
 Unknown top-level keys are tolerated, apart from the removed root keys named in §16, which fail the load; unknown nested keys in strict blocks (`workflow` and its `git` block, `hooks`, `approval`, every runner config, `PlannerCapabilities`) fail validation. The retired keys of §16 are not unknown: each loads with one notice. Each unrecognized key is reported at its own dotted path — `workflow.autoApproveSpec: Unknown config key …`, not just `workflow` — and every error found in one load is reported together, one line per path, so a config with several problems is not corrected one attempt at a time.
 
@@ -1250,7 +1248,6 @@ implementer:
   apiKey: <paste-your-endpoint-key>
   model: your-implementer-model
   contextLength: 32768
-  temperature: 0.3   # accepted, but SPLITBRIEF does not send it
   timeout: 240000
 
 # ---------- Validation: reviewer checks on, pinned test command ----------

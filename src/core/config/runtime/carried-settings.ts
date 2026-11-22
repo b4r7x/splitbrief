@@ -7,7 +7,6 @@ import type { BuildRunnerOpts, PlannerCapabilities } from './types.js';
 interface GenerationParams {
   model?: string | undefined;
   contextLength?: number | undefined;
-  temperature?: number | undefined;
   timeout?: number | undefined;
   customModels?: string[] | undefined;
   effort?: EffortLevel | undefined;
@@ -22,7 +21,6 @@ export interface RunnerTarget {
 export interface CarriedSeatSettings {
   timeout?: number;
   contextLength?: number;
-  temperature?: number;
   customModels?: string[];
   idleWarnMs?: number;
   idleKillMs?: number;
@@ -83,17 +81,17 @@ export function carriedSeatSettings(
   target: RunnerTarget,
 ): CarriedSeatSettings {
   const same = existingAtTarget({ existing }, target);
+  const command = same?.kind === 'shell' || same?.kind === 'agent' ? same : undefined;
   const subprocess = same?.kind === 'api' ? undefined : same;
   return {
     ...(existing?.timeout !== undefined && { timeout: existing.timeout }),
     ...(same?.contextLength !== undefined && { contextLength: same.contextLength }),
-    ...(same?.temperature !== undefined && { temperature: same.temperature }),
     ...(same?.customModels !== undefined && { customModels: same.customModels }),
     ...(subprocess?.idleWarnMs !== undefined && { idleWarnMs: subprocess.idleWarnMs }),
     ...(subprocess?.idleKillMs !== undefined && { idleKillMs: subprocess.idleKillMs }),
     ...(subprocess?.maxToolCalls !== undefined && { maxToolCalls: subprocess.maxToolCalls }),
     ...(subprocess?.args !== undefined && { args: subprocess.args }),
-    ...(subprocess?.outputFormat !== undefined && { outputFormat: subprocess.outputFormat }),
+    ...(command?.outputFormat !== undefined && { outputFormat: command.outputFormat }),
   };
 }
 
@@ -108,7 +106,6 @@ export function resolveGenerationParams(
   return {
     model: opts.model ?? sameTarget?.model,
     contextLength: opts.contextLength ?? carried.contextLength,
-    temperature: opts.temperature ?? carried.temperature,
     timeout: opts.timeout ?? carried.timeout,
     customModels: opts.customModels ?? carried.customModels,
     effort: state === 'changed' ? undefined : (opts.effort ?? sameTarget?.effort),
@@ -122,7 +119,6 @@ export function spreadGenParams(
   return {
     ...(gen.model !== undefined && { model: gen.model }),
     ...(gen.contextLength !== undefined && { contextLength: gen.contextLength }),
-    ...(gen.temperature !== undefined && { temperature: gen.temperature }),
     ...(gen.timeout !== undefined && { timeout: gen.timeout }),
     ...(gen.customModels !== undefined && { customModels: gen.customModels }),
     ...(gen.effort !== undefined && { effort: gen.effort }),

@@ -249,12 +249,10 @@ describe('buildRunnerConfig', () => {
           apiBase: 'http://localhost:11434/v1',
           model: 'qwen2.5:7b',
           contextLength: 8192,
-          temperature: 0.3,
         },
       });
       expect(result.model).toBe('qwen2.5:7b');
       expect(result.contextLength).toBe(8192);
-      expect(expectApi(result).temperature).toBe(0.3);
     });
 
     it('opts.model overrides existing.model', () => {
@@ -272,7 +270,7 @@ describe('buildRunnerConfig', () => {
       expect(result.model).toBe('new-model');
     });
 
-    it('switching tool drops contextLength and temperature', () => {
+    it('switching tool drops contextLength', () => {
       const result = buildRunnerConfig('implementer', {
         kind: 'api',
         tool: 'lm-studio',
@@ -285,13 +283,11 @@ describe('buildRunnerConfig', () => {
           apiBase: 'http://localhost:11434/v1',
           model: 'qwen2.5:7b',
           contextLength: 8192,
-          temperature: 0.3,
         },
       });
 
       const api = expectApi(result);
       expect(api.contextLength).toBeUndefined();
-      expect(api.temperature).toBeUndefined();
     });
 
     it('switching model on the same target preserves every other generation field', () => {
@@ -304,7 +300,6 @@ describe('buildRunnerConfig', () => {
         apiKey: 'env:OLLAMA_LOCAL_API_KEY',
         model: 'old-model',
         contextLength: 8192,
-        temperature: 0.3,
         timeout: 120000,
         customModels: ['old-model', 'other-model'],
         effort: 'high' as const,
@@ -332,13 +327,11 @@ describe('buildRunnerConfig', () => {
           apiBase: 'http://localhost:11434/v1',
           model: 'qwen2.5:7b',
           contextLength: 8192,
-          temperature: 0.3,
         },
       });
 
       const api = expectApi(result);
       expect(api.contextLength).toBe(8192);
-      expect(api.temperature).toBe(0.3);
     });
 
     it('admits only the dedicated environment reference when constructing local Ollama', () => {
@@ -379,7 +372,6 @@ describe('buildRunnerConfig', () => {
           apiBase: 'http://localhost:11434/v1',
           model: 'old-model',
           contextLength: 8192,
-          temperature: 0.3,
           timeout: 120000,
           customModels: ['old-model', 'other-model'],
         },

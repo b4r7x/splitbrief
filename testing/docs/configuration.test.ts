@@ -271,6 +271,16 @@ function containsExcludedProviderId(doc: string, id: string): boolean {
 }
 
 describe('configuration documentation', () => {
+  it('states which runner kinds accept each output-format flag', () => {
+    for (const seat of ['planner', 'implementer', 'reviewer']) {
+      const row = configurationDoc
+        .split('\n')
+        .find((line) => line.startsWith(`| \`--${seat}-output-format `));
+      expect.soft(row, seat).toContain('`shell` and `agent` runners accept this flag.');
+      expect.soft(row, seat).toContain('`cli` and `api` runners refuse it.');
+    }
+  });
+
   it('keeps every bundled model row compatible-only, as the model catalog text states', () => {
     const labels = new Set(
       Object.values(KNOWN_MODELS).flatMap((models) =>

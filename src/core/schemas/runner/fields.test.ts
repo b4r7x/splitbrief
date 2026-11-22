@@ -31,7 +31,6 @@ describe('createRunnerConfigSchema', () => {
         tool: 'codex',
         model: 'gpt-5',
         args: ['--quiet'],
-        outputFormat: 'jsonl',
       }).success,
       schema.safeParse({
         kind: 'api',
@@ -45,6 +44,7 @@ describe('createRunnerConfigSchema', () => {
         kind: 'shell',
         command: './run-planner',
         args: ['--json'],
+        outputFormat: 'jsonl',
         model: 'local-shell',
       }).success,
       schema.safeParse({

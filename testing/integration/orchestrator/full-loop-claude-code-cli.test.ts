@@ -129,7 +129,6 @@ describe('full workflow Claude Code CLI implementer', { timeout: 90_000 }, () =>
         tool: 'claude-code',
         model: 'claude-sonnet-4-20250514',
         contextLength: 4096,
-        temperature: 0.1,
       },
       validation: {
         endChecks: true,

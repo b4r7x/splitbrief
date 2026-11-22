@@ -491,26 +491,26 @@ child.on('exit', code => process.exit(code ?? 1));
     const config = loadConfig(fixture.projectDir).config;
     writeConfig(fixture.projectDir, {
       ...config,
-      planner: { ...config.planner, temperature: 0.2 },
+      planner: { ...config.planner, variant: 'high' },
     });
-    const summary = 'PLAN: the temperature setting is not applied: ';
-    const fix = 'Fix: Delete temperature from planner in .splitbrief/config.yaml.';
+    const summary = 'PLAN: the variant setting is not applied: ';
+    const fix = 'Fix: Delete variant from planner in .splitbrief/config.yaml.';
 
     const spec = await cli(fixture, ['spec', 'Add a greeting helper']);
 
     expect(spec.exitCode, spec.stderr).toBe(0);
-    expect(linesWith(spec.stderr, 'the temperature setting is not applied')).toEqual([
+    expect(linesWith(spec.stderr, 'the variant setting is not applied')).toEqual([
       expect.stringMatching(new RegExp(`^${summary}`)),
     ]);
-    expect(linesWith(spec.stderr, 'Fix: Delete temperature')).toEqual([fix]);
+    expect(linesWith(spec.stderr, 'Fix: Delete variant')).toEqual([fix]);
 
     writeFileSync(join(fixture.projectDir, 'notes.txt'), 'a change to review\n');
     const review = await cli(fixture, ['review']);
 
-    expect(linesWith(review.stderr, 'the temperature setting is not applied')).toEqual([
+    expect(linesWith(review.stderr, 'the variant setting is not applied')).toEqual([
       expect.stringMatching(new RegExp(`^${summary}`)),
     ]);
-    expect(linesWith(review.stderr, 'Fix: Delete temperature')).toEqual([fix]);
+    expect(linesWith(review.stderr, 'Fix: Delete variant')).toEqual([fix]);
   });
 
   it('names an effort flag the PLAN tool does not take as an ignored flag, not as a config key', async () => {

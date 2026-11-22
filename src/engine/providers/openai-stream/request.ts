@@ -145,10 +145,9 @@ export function tokenLimitFields(
 
 export function temperatureField(
   policy: OpenAICompatPolicy,
-  temperature: number,
+  temperature: number | undefined,
 ): Pick<StreamRequestBody, 'temperature'> {
-  if (policy.temperature === 'omit') return {};
-  return { temperature };
+  return policy.temperature === 'verbatim' && temperature !== undefined ? { temperature } : {};
 }
 
 export function effortField(

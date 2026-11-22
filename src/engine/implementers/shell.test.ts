@@ -20,7 +20,6 @@ function makeConfig(extra?: Partial<ShellConfig>): Config {
     implementer: {
       model: 'test',
       contextLength: 8192,
-      temperature: 0.3,
       kind: 'shell',
       command: 'my-ai-tool',
       outputFormat: 'text',

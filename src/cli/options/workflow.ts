@@ -80,7 +80,7 @@ export function addRunnerOptions(cmd: Command): Command {
     .option('--planner-args <arg>', 'Append planner CLI/shell argument (repeatable)', collectOption)
     .option(
       '--planner-output-format <format>',
-      'Planner output format: stream-json, jsonl, text, or opencode',
+      'Planner shell or agent output format (stream-json, jsonl, text, or opencode)',
       parseOutputFormatOption,
     )
     .option(
@@ -112,7 +112,7 @@ export function addRunnerOptions(cmd: Command): Command {
     )
     .option(
       '--implementer-output-format <format>',
-      'Implementer output format: stream-json, jsonl, text, or opencode',
+      'Implementer shell or agent output format (stream-json, jsonl, text, or opencode)',
       parseOutputFormatOption,
     )
     .option(
@@ -144,7 +144,7 @@ export function addRunnerOptions(cmd: Command): Command {
     )
     .option(
       '--reviewer-output-format <format>',
-      'Reviewer output format: stream-json, jsonl, text, or opencode',
+      'Reviewer shell or agent output format (stream-json, jsonl, text, or opencode)',
       parseOutputFormatOption,
     )
     .option(

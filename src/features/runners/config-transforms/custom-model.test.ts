@@ -107,7 +107,6 @@ describe('removeCustomModel', () => {
         apiBase: 'http://localhost:11434/v1',
         model: 'my-custom-impl',
         contextLength: 8192,
-        temperature: 0.3,
         customModels: ['my-custom-impl', 'other-impl-model'],
       },
     };
@@ -185,7 +184,6 @@ describe('removeCustomModel', () => {
         apiBase: 'http://localhost:11434/v1',
         model: 'the-only-custom',
         contextLength: 8192,
-        temperature: 0.3,
         customModels: ['the-only-custom'],
       },
     };

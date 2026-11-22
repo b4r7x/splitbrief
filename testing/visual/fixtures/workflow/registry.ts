@@ -1296,6 +1296,7 @@ const checkpointPredicates = [
     },
   ],
   [checkpointId('implementation-narration'), implementerMarkdown('src/registry.ts')],
+  [checkpointId('native-build-final-text'), includesTranscript()],
   // `Checking tests` scrolls out of a 60x18 transcript, so the frame pins the activity block,
   // and the transcript text proves that the main word ends whole above that block.
   [

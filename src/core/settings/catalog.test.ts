@@ -16,7 +16,6 @@ const apiConfig: Config = {
     offering: 'local',
     model: 'qwen3-coder:30b',
     apiBase: 'http://localhost:11434/v1',
-    temperature: 0.3,
   },
 };
 

@@ -85,7 +85,7 @@ It is deliberately narrower than `Planner` — a reviewer cannot run the plannin
 
 The port carries no identity fields on purpose. No runner backend knows its own tool or model, so the identity in a failed-review message comes from the config accessor that resolved the seat (`resolveReviewerRunner`), not from the runner object.
 
-`createReviewer()` builds the seat on the planner backends: it resolves the runner, then hands `loadPlanner()` a config whose planner slot holds the reviewer. A configured `effort`, `variant`, or `temperature` a backend cannot deliver is dropped, with the same readiness warning the planner gets (`runners.reviewer.effort-not-applied`, `.variant-not-applied`, `.temperature-not-applied`; `buildRunnerChecks`).
+`createReviewer()` builds the seat on the planner backends: it resolves the runner, then hands `loadPlanner()` a config whose planner slot holds the reviewer. A configured `effort` or `variant` a backend cannot deliver is dropped, with the same readiness warning the planner gets (`runners.reviewer.effort-not-applied` and `.variant-not-applied`; `buildRunnerChecks`).
 
 ### Which calls the reviewer makes
 
@@ -264,7 +264,7 @@ interface Implementer extends RunnerRuntime {
 }
 ```
 
-`implement()` executes a single task. `retry()` re-executes with error context; configured temperature changes apply only when the transport supports them. `unavailabilityReason()` -- optional, mirroring the Planner interface -- returns a human-readable cause for the most recent `isAvailable()` returning false (e.g. "the endpoint is unreachable"), which the unavailable-implementer recovery carries when the runner can state one.
+`implement()` executes a single task. `retry()` re-executes with error context. `unavailabilityReason()` -- optional, mirroring the Planner interface -- returns a human-readable cause for the most recent `isAvailable()` returning false (e.g. "the endpoint is unreachable"), which the unavailable-implementer recovery carries when the runner can state one.
 
 The implementer seat carries both effort channels to the wire, not just the flag one. The CLI implementer hands the seat's `effort` and `variant` to the adapter's build-args input. Six adapters emit: `claude-code`, `copilot` and `command-code` emit `--effort <level>`; `codex` emits `-c model_reasoning_effort=<level>`; `kilo-code` emits `--variant <name>` after the `--model` pair, and so does `opencode` below 2.0.0; from 2.0.0 on `opencode` rejects `--variant`, so its adapter spells the variant into the model as `--model <provider/model>#<name>`, keyed on the release the start gate admitted. An adapter without a given channel ignores that field, so the caller never branches on tool. The full channel matrix lives in [CONFIGURATION.md](./CONFIGURATION.md) under the `effort` field.
 
@@ -348,7 +348,7 @@ Wraps a backend-specific `invoke()` with:
    - `direct` (`extractsCode: false`): detect file changes via `detectChanges()` against the baseline captured before the call. The isolated workspace declares which baseline that is rather than letting the detector sniff the directory: a linked worktree carries git metadata but is seeded with your uncommitted work, so it is compared by file-content hashes, and a retry that rewrites the file the previous attempt already wrote is seen as a change. No change at all is a `no-staged-change` failure, not a silent success: the detector's negative result carries the distinct `reason: 'no-files-changed'`, and the pipeline publishes one coded warning (`category: implementer`, `code: implementer_wrote_nothing`) naming the runner and the task. The warning lands in `session.jsonl` and in the review packet's warnings list, while the retry and consult behaviour stays exactly as before — the task still fails. Three calls may change nothing (`allowNoChange`): the first attempt of an appended review fix task, whose code is already on disk; the first call that continues a cut attempt whose declared files already changed since the brief started; and an attempt that delivers your answer or correction to the kept work (`deliversAnswer`): a correction sent while the checks ran. Such a call completes, publishes no warning, and marks its `implementer_generate_done` event `noChange: true`. A stderr usage limit still outranks it.
 5. **Publish result** -- `publishDone` with diff metrics (lines added/removed, duration) or `publishFailed`.
 
-For retries, `buildRetryPrompt()` prepends the error message with escalating framing -- attempt 1 says "fix it", attempt 2 says "rephrase", attempt 3 says "try a completely different approach". Configured temperature increases by `retryTemperatureStep` per attempt only affect transports that support the field; current API requests omit it.
+For retries, `buildRetryPrompt()` prepends the error message with escalating framing -- attempt 1 says "fix it", attempt 2 says "rephrase", attempt 3 says "try a completely different approach".
 
 The implementer base normalizes backend output into `RunnerCallResult` before processing files. A non-completed status returns a failed `ImplementerResult` with partial output and usage preserved; user aborts, timeouts, truncation, refusals, unsupported tools, and incomplete streams are not collapsed into generic success/failure strings.
 
@@ -388,7 +388,7 @@ Copilot is present but hidden: a config that names it runs, and no surface offer
 
 The local API providers `ollama`, `lm-studio` and `llama-cpp` are present but hidden: a config that names one runs, and no surface offers them (`HIDDEN_API_PROVIDER_IDS` in `src/core/providers/hidden.ts`). Turning them back on is one edit of that list, which becomes `[]`, plus the implementer default of `createDefaultConfig()`. The first-run crew (`selectDefaultCrew`) takes CLI tools only.
 
-Every planner call declares its transport before dispatch: the current call's final response (`stdout-final`) or an exact declared-file lease. The candidate is that call's authoritative final output; session files, project-root artifacts, markdown-linked paths, prose mentions, stderr, and earlier attempts are evidence at most, never content. Claude Code continues a session it already minted with `--resume`. Output is parsed line by line via each tool's protocol parser; a configured `outputFormat` cannot replace a structured terminal contract. A tool with a structured terminal (`claude-code`, `codex`, `cursor`, `command-code`, `antigravity`) ends its call with its final result line. The tool then gets two seconds to exit by itself, and its exit code and stderr still count in that time. A tool that is still running after two seconds is stopped with its process group, and the call ends with the result it printed. A configured `timeout` or idle cut that fires after that result line also ends the call with the result.
+Every planner call declares its transport before dispatch: the current call's final response (`stdout-final`) or an exact declared-file lease. The candidate is that call's authoritative final output; session files, project-root artifacts, markdown-linked paths, prose mentions, stderr, and earlier attempts are evidence at most, never content. Claude Code continues a session it already minted with `--resume`. SPLITBRIEF reads each CLI tool's native output protocol. A tool with a structured terminal (`claude-code`, `codex`, `cursor`, `command-code`, `antigravity`) ends its call with its final result line. The tool then gets two seconds to exit by itself, and its exit code and stderr still count in that time. A tool that is still running after two seconds is stopped with its process group, and the call ends with the result it printed. A configured `timeout` or idle cut that fires after that result line also ends the call with the result.
 
 The implementer writes files directly (`writesFiles: 'direct'`) inside the run's isolation directory, and change detection runs there. Claude Code uses the shared `invokeCliAdapter()` transport. A CLI configured with a smaller model than the planner's is one of the two canonical implementer setups -- see [Write modes](#write-modes).
 
@@ -556,7 +556,7 @@ The planner uses `dispatchStreamCompletion()`, which streams the OpenAI-compatib
 
 Every newly dispatched API BUILD call uses file-bundle-v1, including single-file tasks, retries, and continuation.
 
-The API implementer retains `writesFiles: 'extracted-code'` because SPLITBRIEF applies the returned text. The backend selects the grammar before dispatch; response text never selects a fallback. Shell/command extracted output keeps `legacy-code-v1`, and direct writers keep `direct`. See [TASK-CONTRACT.md](./TASK-CONTRACT.md#api-build-file-bundles) for limits and partial-apply evidence. Application budgets and effective request options are described in [CONFIGURATION.md](./CONFIGURATION.md). Current API transport omits configured temperature and effort controls, including retry temperature increments.
+The API implementer retains `writesFiles: 'extracted-code'` because SPLITBRIEF applies the returned text. The backend selects the grammar before dispatch; response text never selects a fallback. Shell/command extracted output keeps `legacy-code-v1`, and direct writers keep `direct`. See [TASK-CONTRACT.md](./TASK-CONTRACT.md#api-build-file-bundles) for limits and partial-apply evidence. Application budgets and effective request options are described in [CONFIGURATION.md](./CONFIGURATION.md).
 
 PLAN receives an explicit packet of instructions, project metadata, required artifacts and supplied source text. Its manifest names included, omitted, missing and unsupported sections. A path alone does not grant filesystem access. The call requires readable source for existing files named in the request. A configured Prompt budget also limits the size of the packet. This is a text transport with no shell, search or autonomous tool loop.
 
@@ -682,7 +682,6 @@ type GenerationCommon = {
   model: string
   customModels?: string[]
   contextLength?: number
-  temperature?: number       // 0–2
   timeout?: number           // ms; opt-in, no default on cli/shell/agent seats
   effort?: EffortLevel
   variant?: string           // named preset for the `variant` effort channel

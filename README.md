@@ -195,7 +195,6 @@ implementer:
   apiBase: https://api.example.test/v1
   apiKey: <paste-your-endpoint-key>
   contextLength: 32768
-  temperature: 0.3           # accepted; SPLITBRIEF does not send it to the server
 
 validation:
   end_checks: true

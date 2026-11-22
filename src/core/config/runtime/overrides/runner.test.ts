@@ -42,10 +42,56 @@ describe('split seat tool flags', () => {
   });
 });
 
+const format = { outputFormat: 'jsonl' } as const;
+
+it.each([
+  { seat: 'planner', kind: 'cli', runner: { kind: 'cli', tool: 'opencode' } },
+  { seat: 'implementer', kind: 'cli', runner: { kind: 'cli', tool: 'opencode' } },
+  { seat: 'reviewer', kind: 'cli', runner: { kind: 'cli', tool: 'opencode' } },
+  { seat: 'planner', kind: 'shell', runner: { kind: 'shell', command: 'node' } },
+  { seat: 'implementer', kind: 'agent', runner: { kind: 'agent', command: 'node', model: 'test' } },
+  { seat: 'reviewer', kind: 'shell', runner: { kind: 'shell', command: 'node' } },
+] as const)('routes $seat-output-format by effective runner kind ($kind)', ({ seat, runner }) => {
+  const apply = () => applyCLIOverrides(makeConfig({ [seat]: runner }), { [seat]: format });
+  if (runner.kind === 'cli') {
+    expect(apply).toThrow(new RegExp(`--${seat}-output-format.+Remove`, 'i'));
+  } else {
+    expect(apply().config[seat]).toMatchObject(format);
+  }
+});
+
+it('routes implementer-output-format by effective runner kind (API)', () => {
+  expect(() => applyCLIOverrides(baseConfig, { implementer: format })).toThrow(
+    /--implementer-output-format.+Remove/i,
+  );
+});
+
+it('routes reviewer-output-format by effective runner kind (inherited REVIEW)', () => {
+  const config = makeConfig({ planner: { kind: 'cli', tool: 'opencode' } });
+  expect(() => applyCLIOverrides(config, { reviewer: format })).toThrow(
+    /--reviewer-output-format.+Remove/i,
+  );
+});
+
+it('routes implementer-output-format by effective runner kind (changed runner)', () => {
+  const config = makeConfig({
+    implementer: { kind: 'agent', command: 'node', model: 'test', outputFormat: 'text' },
+  });
+  const selected = { tool: 'opencode' };
+  expect(() => applyCLIOverrides(config, { implementer: { ...selected, ...format } })).toThrow(
+    /--implementer-output-format.+Remove/i,
+  );
+  expect(applyCLIOverrides(config, { implementer: selected }).config.implementer).toEqual(
+    expect.objectContaining({ kind: 'cli', tool: 'opencode' }),
+  );
+  expect(
+    applyCLIOverrides(config, { implementer: selected }).config.implementer,
+  ).not.toHaveProperty('outputFormat');
+});
+
 const commonGeneration = {
   customModels: ['model-primary', 'model-fallback'],
   contextLength: 131_072,
-  temperature: 0.4,
   timeout: 240_000,
   effort: 'high' as const,
 };
@@ -70,7 +116,6 @@ const sameTargetCases: readonly (
       tool: 'claude-code',
       model: 'claude-opus-4-6',
       args: ['--permission-mode', 'plan'],
-      outputFormat: 'stream-json',
       ...watchdogs,
       ...commonGeneration,
     },
@@ -120,7 +165,6 @@ const sameTargetCases: readonly (
       kind: 'cli',
       tool: 'codex',
       args: ['--sandbox', 'workspace-write'],
-      outputFormat: 'jsonl',
       ...watchdogs,
       ...commonGeneration,
     },
@@ -376,7 +420,6 @@ describe('applyCLIOverrides — runner commands', () => {
         customModels: ['gpt-5.4', 'gpt-5-codex'],
         effort: 'high',
         contextLength: 250_000,
-        outputFormat: 'jsonl',
       },
     });
 
@@ -437,7 +480,6 @@ describe('applyCLIOverrides — runner commands', () => {
         tool: 'opencode',
         model: 'opencode/test-cheap-model',
         args: ['--reasoning', 'medium'],
-        outputFormat: 'opencode',
       },
     });
 
@@ -446,7 +488,6 @@ describe('applyCLIOverrides — runner commands', () => {
       tool: 'opencode',
       model: 'opencode/test-cheap-model',
       args: ['--reasoning', 'medium'],
-      outputFormat: 'opencode',
     });
   });
 
@@ -478,7 +519,6 @@ describe('applyCLIOverrides — runner commands', () => {
         tool: 'opencode',
         model: 'opencode/test-cheap-model',
         args: ['--reasoning', 'medium'],
-        outputFormat: 'opencode',
         contextLength: 131_072,
       },
     });
@@ -493,7 +533,6 @@ describe('applyCLIOverrides — runner commands', () => {
         tool: 'opencode',
         model: 'opencode/test-cheap-model',
         args: ['--reasoning', 'medium'],
-        outputFormat: 'opencode',
         contextLength: 131_072,
       },
     });

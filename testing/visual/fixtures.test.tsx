@@ -359,7 +359,6 @@ const CONFIG_BEFORE_THE_OVERRIDE_PARAMETER = makeConfig({
     model: 'qwen2.5-coder:7b',
     apiBase: 'http://127.0.0.1:11434/v1',
     contextLength: 32_768,
-    temperature: 0.2,
   },
 });
 

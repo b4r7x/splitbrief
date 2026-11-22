@@ -79,7 +79,6 @@ export async function runPipeline(
   opts: ImplementerOptions,
   rawPrompt: string,
   attempt: number,
-  temperature: number | undefined,
   baselines: readonly BundleBaseline[],
 ): Promise<ImplementerResult> {
   // A writer handed its own workspace may not touch the checkout it came from; one that works
@@ -107,16 +106,7 @@ export async function runPipeline(
       : undefined;
   let result: ImplementerResult;
   try {
-    result = await runCall(
-      seat,
-      opts,
-      rawPrompt,
-      attempt,
-      temperature,
-      baselines,
-      checkoutBefore,
-      store,
-    );
+    result = await runCall(seat, opts, rawPrompt, attempt, baselines, checkoutBefore, store);
   } finally {
     if (store !== undefined) {
       await rm(store, { recursive: true, force: true }).catch((cause: unknown) => {
@@ -136,7 +126,6 @@ async function runCall(
   opts: ImplementerOptions,
   rawPrompt: string,
   attempt: number,
-  temperature: number | undefined,
   baselines: readonly BundleBaseline[],
   checkoutBefore: CheckoutRead | undefined,
   store: string | undefined,
@@ -224,7 +213,6 @@ async function runCall(
       onOutput: wrappedOnOutput,
       systemPreamble,
       phase,
-      ...(temperature !== undefined && { temperature }),
       signal: opts.signal,
       steering: opts.steering,
       images: opts.images,

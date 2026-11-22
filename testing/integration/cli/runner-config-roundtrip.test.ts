@@ -42,7 +42,6 @@ const dirs: string[] = [];
 const commonGeneration = {
   customModels: ['model-primary', 'model-fallback'],
   contextLength: 131_072,
-  temperature: 0.4,
   timeout: 240_000,
   effort: 'high' as const,
 };

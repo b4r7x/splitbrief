@@ -6,7 +6,7 @@ import type { OpenAICompatPolicy } from '../openai-compat-policy.js';
 import type { StreamCompletionEndpoint, OpenAIResponseFormat } from './request.js';
 
 export interface StreamCompletionOptions {
-  temperature: number;
+  temperature?: number | undefined;
   onProgress: (text: string) => void;
   endpoint?: StreamCompletionEndpoint | undefined;
   maxTokens?: number | undefined;

@@ -41,7 +41,7 @@ function stringifyRedacted(value: unknown): string {
 }
 
 export function outputFormatConflict(toolName: string, block: string): string {
-  return `${toolName} rejects outputFormat, so remove it from ${block}.`;
+  return `${toolName} uses its native output format. Remove outputFormat or output_format from ${block}.`;
 }
 
 export function unknownSeatToolMessage(tool: string): string {

@@ -1228,7 +1228,7 @@ describe('buildRunnerChecks settings that a seat does not apply', () => {
     ).toEqual([]);
   });
 
-  it('warns for a variant, a temperature and a tool-call limit that the seat does not apply', () => {
+  it('warns for a variant and a tool-call limit that the seat does not apply', () => {
     expect(
       notApplied(makeConfig({ planner: { kind: 'cli', tool: 'claude-code', variant: 'max' } })),
     ).toEqual([
@@ -1237,17 +1237,6 @@ describe('buildRunnerChecks settings that a seat does not apply', () => {
         severity: 'warning',
         summary: 'PLAN: the variant setting is not applied: Claude Code CLI has no variant.',
         fix: 'Delete variant from planner in .splitbrief/config.yaml.',
-      }),
-    ]);
-    expect(
-      notApplied(makeConfig({ planner: { kind: 'cli', tool: 'claude-code', temperature: 0.2 } })),
-    ).toEqual([
-      expect.objectContaining({
-        id: 'runners.planner.temperature-not-applied',
-        severity: 'warning',
-        summary:
-          'PLAN: the temperature setting is not applied: Claude Code CLI takes no temperature.',
-        fix: 'Delete temperature from planner in .splitbrief/config.yaml.',
       }),
     ]);
     expect(

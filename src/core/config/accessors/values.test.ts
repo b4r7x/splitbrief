@@ -5,14 +5,14 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 
 const mockConfig = makeConfig({
   planner: { kind: 'cli', tool: 'claude-code', model: 'claude-sonnet-4-6' },
-  implementer: { temperature: 0.3 },
+  implementer: { timeout: 300 },
 });
 
 describe('getConfigValue', () => {
   it('reads nested dot-path values', () => {
     expect(getConfigValue(mockConfig, 'planner.tool')).toBe('claude-code');
     expect(getConfigValue(mockConfig, 'workflow.compactionFormat')).toBe('auto');
-    expect(getConfigValue(mockConfig, 'implementer.temperature')).toBe(0.3);
+    expect(getConfigValue(mockConfig, 'implementer.timeout')).toBe(300);
   });
 
   it('reads top-level values', () => {
@@ -50,10 +50,10 @@ describe('applyEdits', () => {
   it('applies multiple edits at once', () => {
     const updated = applyEdits(mockConfig, {
       'workflow.mode': 'quick',
-      'implementer.temperature': 0.7,
+      'implementer.timeout': 700,
     });
     expect(updated.workflow.mode).toBe('quick');
-    expect(updated.implementer.temperature).toBe(0.7);
+    expect(updated.implementer.timeout).toBe(700);
   });
 
   it('refuses to edit a reviewer field while the seat inherits the planner', () => {
@@ -79,8 +79,8 @@ describe('applyEdits', () => {
   });
 
   it('creates intermediate objects for new paths', () => {
-    const updated = applyEdits(mockConfig, { 'planner.outputFormat': 'stream-json' });
-    expect((updated.planner as Record<string, unknown>).outputFormat).toBe('stream-json');
+    const updated = applyEdits(mockConfig, { 'planner.timeout': 500 });
+    expect(updated.planner.timeout).toBe(500);
   });
 
   it('does not mutate the original config', () => {

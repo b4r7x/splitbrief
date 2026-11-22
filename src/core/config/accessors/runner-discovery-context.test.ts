@@ -15,7 +15,6 @@ function apiSeat(overrides: Readonly<{ apiBase: string; apiKey?: string }>) {
     model: 'qwen2.5-coder:7b',
     apiBase: overrides.apiBase,
     contextLength: 32768,
-    temperature: 0.2,
     ...(overrides.apiKey === undefined ? {} : { apiKey: overrides.apiKey }),
   };
 }
