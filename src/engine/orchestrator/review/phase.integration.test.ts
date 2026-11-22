@@ -64,6 +64,7 @@ import { enqueueUserMessage } from '../queue/enqueue.js';
 import { isQueuedMessagePendingReviewer } from '../../../core/queue/state.js';
 import { runTasksAndReview } from '../run/task-execution.js';
 import { createValidator } from '../validation/run.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
 
 let dirs: string[] = [];
 
@@ -2867,6 +2868,8 @@ describe('runFinalReviewPhase', () => {
 });
 
 describe('review record', () => {
+  isolateCliPathPerTest();
+
   it('counts the fix cycle already spent in the review record, and on the ledger only the fix cycles that ran a fix brief', async () => {
     const { projectDir, sessionId, runStartHead } = setupProject();
     writeSpecFile({ projectDir, sessionId }, SPEC_FILE, '# Spec\n', null);

@@ -193,16 +193,17 @@ it('reads no Tab or letter in the read whose slash handed the keys to the compos
   ui.unmount();
 });
 
-// The seat's picker is the one place its tool and model are chosen, so the swap row hands the
-// prompt straight to the driver that opens it — a tool list here would name tools without models.
-it('takes the seat swap in one press and never lists the offered tools itself', async () => {
+it('lists offered readiness and takes the seat swap in one press', async () => {
   const onResolve = vi.fn();
   const ui = mount(onResolve, 80, seatSwapIssue());
   await flushEffects();
+  expect(stripAnsiStyles(ui.lastFrame())).toContain('OpenCode CLI · not checked yet');
+  ui.stdin.write('\u001b[6~');
+  await flushEffects();
+  expect(stripAnsiStyles(ui.lastFrame())).toContain('OpenAI Codex CLI · not checked yet');
   ui.stdin.write('\r');
   await flushEffects();
   expect(onResolve).toHaveBeenCalledExactlyOnceWith('w');
-  expect(stripAnsiStyles(ui.lastFrame())).not.toContain('OpenCode');
   ui.unmount();
 });
 
@@ -1415,11 +1416,15 @@ it.each([12, 13, 14, 15, 16])(
     const rows = frameRows(ui);
     expect(rows).toHaveLength(panelBoxRows(terminalRows));
     expect(rows.some((row) => row.includes('Seat down'))).toBe(true);
-    expect(rows.some((row) => /… \d+ more lines/.test(row))).toBe(true);
+    expect(panelText(rows)).toContain('pgup/pgdn details');
     expect(actionShown(rows, issue, 'switch-seat'), rows.join('\n')).toBe(true);
     expect(rows.some((row) => row.includes('recommended'))).toBe(true);
     expectHiddenActionsMarked(rows, issue);
     expect(rows.some((row) => row.includes('↑↓ select · ⏎ confirm'))).toBe(true);
+    ui.stdin.write('\u001b[F');
+    await flushEffects();
+    expect(panelText(frameRows(ui))).toContain('OpenAI Codex CLI · not checked yet');
+    expect(actionShown(frameRows(ui), issue, 'switch-seat')).toBe(true);
     ui.unmount();
   },
 );

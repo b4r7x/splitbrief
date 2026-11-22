@@ -22,6 +22,9 @@ import { createCliImplementer } from '../../implementers/cli.js';
 import { formatRecoveryPrompt } from '../../../features/workflow/recovery/prompt-text.js';
 import { runTaskLoop } from './loop.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 afterEach(cleanupTaskProjects);
 

@@ -1,6 +1,7 @@
 import type { ConfiguredProviderOutcome } from '../../../src/engine/detection/provider-outcomes.js';
 import type { ConfiguredProviderPublication } from '../../../src/engine/detection/lane-channel.js';
 import * as discovery from '../../../src/engine/detection/detect.js';
+import * as detectionService from '../../../src/engine/detection/service/create.js';
 import { modelCacheStore } from '../../../src/stores/discovery/model-cache/state.js';
 import { detectionStore } from '../../../src/stores/discovery/detection.js';
 import type {
@@ -220,12 +221,28 @@ export async function rememberDetectedTools(
 ): Promise<void> {
   const { onTestFinished, vi } = await import('vitest');
   const original = discovery.detectAvailableCliTools;
-  const toolCheck = vi
-    .spyOn(discovery, 'detectAvailableCliTools')
-    .mockImplementation((options) =>
-      options?.projectDir === projectDir ? Promise.resolve(cliTools) : original(options),
+  const originalReadiness = detectionService.readCliToolReadiness;
+  const previousReadiness = vi.isMockFunction(originalReadiness)
+    ? originalReadiness.getMockImplementation()
+    : originalReadiness;
+  const readiness = vi
+    .spyOn(detectionService, 'readCliToolReadiness')
+    .mockImplementation((input) =>
+      input.projectDir === projectDir
+        ? { tools: cliTools, ageMs: undefined }
+        : previousReadiness?.(input),
     );
-  onTestFinished(() => toolCheck.mockRestore());
+  const toolCheck = vi.spyOn(discovery, 'detectAvailableCliTools').mockImplementation((options) => {
+    if (options?.projectDir !== projectDir) return original(options);
+    const tools = options.tools;
+    return Promise.resolve(
+      tools === undefined ? cliTools : cliTools.filter(({ tool }) => tools.includes(tool)),
+    );
+  });
+  onTestFinished(() => {
+    toolCheck.mockRestore();
+    readiness.mockRestore();
+  });
   if (catalogs.length > 0) await rememberCliCatalogs(projectDir, catalogs);
 }
 

@@ -1,5 +1,5 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, onTestFinished, vi } from 'vitest';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import {
   chmodSync,
@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -24,6 +25,7 @@ import {
   makePlanner,
 } from '#testing/helpers/orchestrator-factories.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { makePlanProposal } from '#testing/helpers/factories/plan.js';
 import { scriptedTypedCall } from '#testing/helpers/typed-planner.js';
 import {
@@ -81,7 +83,7 @@ import { readStateHead } from '../state-ops/head.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { createJsonlSink } from '../../events/sinks/jsonl.js';
 import { canSignalProcess } from '../../../lib/process/liveness.js';
-import { registerProcess } from '../../../lib/process/registry.js';
+import { killProcess, registerProcess } from '../../../lib/process/registry.js';
 import { readProcessStartTimeMs } from '../../../lib/process/start-time.js';
 import { readRunnerPids, recordRunnerPid } from '../../../core/sessions/runner-pids.js';
 import { simpleGit } from 'simple-git';
@@ -118,6 +120,9 @@ import {
   typedCallPlanAndReview,
   guidanceConsult,
 } from '#testing/helpers/typed-planner.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 // A state.json write SPLITBRIEF renamed into place but could not confirm on disk (a failing disk,
 // EIO on a network mount): every write once `unconfirmed` is set, or only the `next` write made
@@ -1828,6 +1833,7 @@ describe('runWorkflow — smoke', () => {
     'awaits process shutdown before persisting a failure summary',
     async () => {
       const projectDir = setupProject();
+      await rememberDetectedTools(projectDir, []);
       const sessionId = 'process-shutdown-failure-sid';
       const summaryPath = join(sessionDir(projectDir, sessionId), 'summary.json');
       const observedEarlySummaryPath = join(projectDir, 'summary-observed-before-exit');
@@ -1860,7 +1866,15 @@ describe('runWorkflow — smoke', () => {
         ],
         { stdio: ['ignore', 'pipe', 'ignore'] },
       );
-      await new Promise<void>((resolve) => child.stdout?.once('data', () => resolve()));
+      onTestFinished(async () => {
+        if (child.pid !== undefined) await killProcess(child);
+      });
+      await Promise.race([
+        once(child.stdout, 'data'),
+        once(child, 'close').then(() => {
+          throw new Error('Process shutdown fixture exited before it was ready');
+        }),
+      ]);
 
       const { callbacks } = makeCallbacks({
         onPlannerReply: vi.fn(async () => {

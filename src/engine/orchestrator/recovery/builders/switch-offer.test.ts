@@ -12,7 +12,7 @@ describe('switchSeatOffer', () => {
           { tool: 'claude-code', ready: true },
         ],
       }),
-    ).toEqual({ seat: 'build', candidates: [{ tool: 'claude-code' }] });
+    ).toEqual({ seat: 'build', candidates: [{ tool: 'claude-code', readiness: 'ready' }] });
   });
 
   it('offers nothing when no ready tool can host the seat', () => {
@@ -39,7 +39,7 @@ describe('switchSeatOffer', () => {
       }),
     ).toEqual({
       seat: 'build',
-      candidates: [{ tool: 'codex', model: 'gpt-5-mini', effort: 'high' }],
+      candidates: [{ tool: 'codex', model: 'gpt-5-mini', effort: 'high', readiness: 'ready' }],
     });
   });
 
@@ -56,7 +56,7 @@ describe('switchSeatOffer', () => {
         },
         { characters: 1_048_577 },
       ),
-    ).toEqual({ seat: 'review', candidates: [{ tool: 'opencode' }] });
+    ).toEqual({ seat: 'review', candidates: [{ tool: 'opencode', readiness: 'ready' }] });
   });
 
   it('offers nothing when every ready tool limits the prompt below its size', () => {
@@ -88,7 +88,11 @@ describe('switchSeatOffer', () => {
       ),
     ).toEqual({
       seat: 'review',
-      candidates: [{ tool: 'opencode' }, { tool: 'cursor' }, { tool: 'codex' }],
+      candidates: [
+        { tool: 'opencode', readiness: 'ready' },
+        { tool: 'cursor', readiness: 'ready' },
+        { tool: 'codex', readiness: 'ready' },
+      ],
     });
   });
 
@@ -103,7 +107,15 @@ describe('switchSeatOffer', () => {
       }),
     ).toEqual({
       seat: 'plan',
-      candidates: [{ tool: 'claude-code', model: 'opus', effort: 'xhigh', variant: 'xhigh' }],
+      candidates: [
+        {
+          tool: 'claude-code',
+          model: 'opus',
+          effort: 'xhigh',
+          variant: 'xhigh',
+          readiness: 'ready',
+        },
+      ],
     });
   });
 });

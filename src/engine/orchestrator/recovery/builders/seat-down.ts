@@ -13,7 +13,7 @@ import { isSeatIdentity } from '../../../../core/crew/seat-ids.js';
 import { CREW_SEAT_ROLES } from '../../../../core/crew/seats.js';
 import { formatAccountCause, accountCauseAdvice } from '../../../../core/recovery/account-cause.js';
 import { routeNoCredential } from '../../../../core/runners/route-auth.js';
-import type { Phase, RecoveryAction } from '../../../../core/schemas/enums.js';
+import type { Phase } from '../../../../core/schemas/enums.js';
 import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
 import type { Task } from '../../../../core/schemas/task.js';
 import type { SeatSwitchRecord } from '../../../../core/schemas/workflow/seat.js';
@@ -67,7 +67,8 @@ function fallbackDetail(opts: SeatDownRecoveryOptions, identity: string | undefi
   const fallback = opts.seatSwap?.fallback;
   if (fallback === undefined) return 'no fallback set';
   const blockedReason = opts.seatSwap?.fallbackBlockedReason;
-  if (blockedReason !== undefined) return `fallback: ${identity} · not offered: ${blockedReason}`;
+  if (blockedReason !== undefined)
+    return `fallback: ${identity} · automatic switch unavailable (${blockedReason})`;
   if (automaticSwitchUsed(opts.seatSwitches, opts.seat)) {
     return `fallback: ${identity} · automatic switch already used in this run`;
   }
@@ -155,11 +156,11 @@ export function buildSeatDownIssue(opts: SeatDownRecoveryOptions): RecoveryIssue
               seat: opts.seatSwap?.seat ?? opts.seat,
             })
         : usageLimitAdvice({ tool: displayName, seat: opts.seatSwap?.seat ?? opts.seat });
-  // A seat that cannot work recommends the move that gets it working: a detected
-  // seat to switch to, then a named reset's wait, then the same-seat retry.
-  const preferences: RecoveryAction[] = [];
-  if (offer !== undefined) preferences.push('switch-seat');
-  if (resetAt !== undefined) preferences.push('retry-later');
+  const first = offer?.candidates[0];
+  const preferences =
+    first?.readiness !== 'ready' && auto === undefined
+      ? (['retry-later', 'switch-seat'] as const)
+      : (['switch-seat', 'retry-later'] as const);
 
   return createRecoveryIssue({
     id: opts.id,

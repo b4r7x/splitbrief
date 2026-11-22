@@ -70,6 +70,9 @@ import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js'
 import { evidenceLedgerPath, readEvidenceLedger } from '../../core/evidence/ledger-storage.js';
 import { createImplementerBase } from '../../engine/implementers/pipeline/run.js';
 import { defaultStartDeps, registerStartCommand } from '../commands/start/register.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 // The two terminal guards read state and session after the run; skipping the run
 // itself is what makes them reachable without driving a whole workflow.

@@ -565,7 +565,7 @@ describe('workflow visual fixtures', () => {
     ],
     [
       'workflow-recovery-fallback-not-installed',
-      'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · max · not offered: not installed',
+      'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · max · automatic switch unavailable (not installed)',
       40,
     ],
   ])('renders the fallback detail and BUILD action for %s', async (id, detail, detailRows) => {
@@ -603,7 +603,13 @@ describe('workflow visual fixtures', () => {
         expect(frame).toContain('Seat down');
         expect(frame).toContain('Change BUILD tool');
         if (renderViewport.rows >= detailRows) expect(frame).toContain(detail);
-        else if (renderViewport.rows === 24) expect(frame).toContain('… 3 more lines');
+        else if (renderViewport.rows === 24) {
+          expect(frame).toContain('pgup/pgdn details');
+          ui.stdin.write('\u001b[6~');
+          await vi.waitFor(() => {
+            expect(stripAnsiStyles(ui.lastFrame() ?? '')).toMatch(/CLI[^\n]* · ready/);
+          });
+        }
       } finally {
         await ui.unmount();
       }

@@ -59,6 +59,9 @@ import {
 import { runSingleTask } from './step.js';
 import { retryAndRecord } from './retry.js';
 import { handleTaskPlannerCallFailure } from './planner-failure.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 vi.mock('../escalation/handle.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../escalation/handle.js')>();

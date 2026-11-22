@@ -1,4 +1,8 @@
-import type { RecoveryIssue, SeatSwapCandidate } from '../schemas/recovery/schemas.js';
+import type {
+  RecoveryIssue,
+  SeatSwapCandidate,
+  SeatSwapOfferCandidate,
+} from '../schemas/recovery/schemas.js';
 import { recoveryFactString } from '../schemas/recovery/facts.js';
 import { recoveryActionLabel } from './action-label.js';
 
@@ -44,6 +48,13 @@ export function continuesHeadless(issue: RecoveryIssue): boolean {
   return continueAction(issue) !== undefined;
 }
 
+export function recommendedSwapCandidate(issue: RecoveryIssue): SeatSwapOfferCandidate | undefined {
+  return issue.recommendedAction === 'switch-seat' &&
+    recoveryFactString(issue.facts, 'question') === undefined
+    ? issue.switchSeat?.candidates[0]
+    : undefined;
+}
+
 function continueAction(issue: RecoveryIssue): string | undefined {
   // Only the recovery panel takes the answer to a seat's question; a bare retry asks it again.
   if (recoveryFactString(issue.facts, 'question') !== undefined) return undefined;
@@ -55,7 +66,7 @@ function continueAction(issue: RecoveryIssue): string | undefined {
     case 'end-run':
       return 'end-run';
     case 'switch-seat': {
-      const candidate = issue.switchSeat?.candidates[0];
+      const candidate = recommendedSwapCandidate(issue);
       return candidate === undefined ? undefined : switchSeatAction(candidate);
     }
     default:

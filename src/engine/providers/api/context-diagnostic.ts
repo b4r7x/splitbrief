@@ -8,8 +8,6 @@ import { isRecord, typedEntries } from '../../../utils/type-guards.js';
 const TokenCount = z.number().int().nonnegative().optional();
 const BudgetSource = z.enum(['configured', 'observed-active', 'application-default']);
 const OmittedRequestOption = z.enum(['temperature', 'reasoning_effort']);
-export type ApiContextOmittedRequestOption = z.infer<typeof OmittedRequestOption>;
-
 export const ApiContextDiagnosticSchema = z
   .object({
     code: z.literal('insufficient-context'),

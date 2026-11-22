@@ -27,6 +27,7 @@ import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js'
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { prependPath, trustedShimGate } from '#testing/helpers/command-shim.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
 import {
@@ -41,6 +42,8 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { typedCallFromTasks } from '#testing/helpers/typed-planner.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+
+isolateCliPathPerTest();
 
 const TARGET = 'src/greet.ts';
 const SOURCE = 'export const greet = (name: string): string => name;\n';

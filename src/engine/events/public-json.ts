@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { continueRunCommand } from '../../core/recovery/resume-command.js';
+import {
+  SeatSwapOfferCandidateSchema,
+  SwitchSeatOfferSchema,
+} from '../../core/schemas/recovery/schemas.js';
 import { publicSessionReference } from '../../core/sessions/id.js';
 import { TaskIdSchema } from '../../core/schemas/task.js';
 import { ClarificationQuestionSchema } from '../../core/schemas/question.js';
@@ -66,6 +70,8 @@ export const HeadlessJsonRecordSchema = z.discriminatedUnion('type', [
     availableActions: z.array(RecoveryActionSchema),
     recommendedAction: RecoveryActionSchema,
     resumeCommand: z.string(),
+    switchSeat: SwitchSeatOfferSchema.pick({ seat: true, candidates: true }).optional(),
+    recommendedTool: SeatSwapOfferCandidateSchema.optional(),
     /** A seat-down halt's finer cause, tool words, request id, reset and declared fallback. */
     cause: z.string().optional(),
     providerMessage: z.string().optional(),

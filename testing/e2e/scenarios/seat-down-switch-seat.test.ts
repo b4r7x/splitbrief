@@ -133,14 +133,15 @@ process.exit(1);`,
   writeFakeNodeCli(
     binDir,
     'claude',
-    `const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+    `const { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
   console.log('claude 2.1.296');
   process.exit(0);
 }
 if (args[0] === 'auth') {
-  console.log(JSON.stringify({ loggedIn: true }));
+  appendFileSync(${JSON.stringify(`${claudeCalls}.auth`)}, 'checked\\n');
+  console.log(JSON.stringify({ loggedIn: !existsSync(${JSON.stringify(`${claudeCalls}.signed-out`)}) }));
   process.exit(0);
 }
 if (args[0] !== '-p') throw new Error('Unexpected claude invocation: ' + args.join(' '));
@@ -184,6 +185,7 @@ async function codexSeatFixture(
 ) {
   fixture = createStopContinueFixture(() => '', {
     isolation: 'none',
+    builtCli: true,
     consult: () =>
       `(prompt) => /^# Consult on a failing task$/m.test(prompt) ? ${JSON.stringify(GUIDANCE)} : undefined`,
   });
@@ -235,12 +237,14 @@ async function codexHaltFixture(
   haltedCallWrote = false,
   implementerModel = PRIMARY_MODEL,
   refusal?: string,
+  beforeStart?: (target: StopContinueFixture) => void,
 ) {
   const { target, codexCalls, claudeCalls, codexHold } = await codexSeatFixture(
     haltedCallWrote,
     implementerModel,
     refusal,
   );
+  beforeStart?.(target);
   const options = { timeoutMs: 90_000, reapProjectDir: target.projectDir };
   const halted = await cli(target, ['start', 'smoke'], options);
   const sessions = readdirSync(sessionsRoot(target.projectDir));
@@ -295,6 +299,42 @@ describe('e2e: explicit seat-down switch', { timeout: 240_000 }, () => {
     expect(loadState({ projectDir: target.projectDir, sessionId })?.seatSwitches).toEqual([
       expect.objectContaining({ seat: 'build', cause: 'runner-usage-limit', auto: true }),
     ]);
+  });
+
+  it('reports an eligible declared fallback as ready when headless policy halts', async () => {
+    const { target } = await codexSeatFixture(false, PRIMARY_MODEL);
+    const { config } = loadConfig(target.projectDir);
+    const fallback = { tool: 'claude-code' };
+    writeConfig(target.projectDir, { ...config, implementer: { ...config.implementer, fallback } });
+    writeFakeNodeCli(
+      join(target.tmpDir, 'bin'),
+      'claude',
+      `const [command] = process.argv.slice(2);
+if (command === '--version') console.log('claude 2.1.296');
+else if (command === 'auth') console.log('{}');
+else throw new Error('Unexpected claude invocation: ' + command);`,
+    );
+
+    const halted = await cli(target, ['start', 'smoke', '--on-seat-down', 'halt'], {
+      json: true,
+      timeoutMs: 90_000,
+    });
+    expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
+    const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+    if (sessionId === undefined) throw new Error('Missing halted session');
+    const state = loadState({ projectDir: target.projectDir, sessionId });
+    expect(state?.pendingRecovery?.switchSeat?.auto?.candidate).toEqual(fallback);
+
+    const recovery = halted.stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .find((record) => record.type === 'recovery_required');
+    expect.soft(halted.stderr.split('\n')).toContain('Recommended tool · Claude Code CLI · ready');
+    expect(recovery).toMatchObject({
+      sessionId,
+      recommendedTool: { ...fallback, readiness: 'ready' },
+    });
   });
 });
 
@@ -378,17 +418,31 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
       false,
       PRIMARY_MODEL,
       'payment required',
+      ({ tmpDir }) => {
+        const unrelatedProbe = join(tmpDir, 'opencode-probed');
+        const claudeCalls = join(tmpDir, 'claude-calls.jsonl');
+        rmSync(`${claudeCalls}.auth`, { force: true });
+        writeFileSync(`${claudeCalls}.signed-out`, 'signed out');
+        writeFakeNodeCli(
+          join(tmpDir, 'bin'),
+          'opencode',
+          `require('node:fs').writeFileSync(${JSON.stringify(unrelatedProbe)}, 'started'); process.exit(1);`,
+        );
+      },
     );
     const ref = { projectDir: target.projectDir, sessionId };
     const haltState = loadState(ref);
 
     expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
+    expect(existsSync(join(target.tmpDir, 'opencode-probed'))).toBe(false);
     expect(halted.stderr).toContain('Seat down (runner-usage-limit)');
     expect.soft(halted.stderr).toContain('Account issue with');
     expect.soft(halted.stderr).toContain('Check your account settings');
     expect(halted.stderr).toContain(
       `Continue with: splitbrief continue ${sessionId} --action switch-seat:claude-code`,
     );
+    expect.soft(halted.stderr).toContain('Recommended tool · Claude Code CLI · not checked yet');
+    expect(existsSync(`${claudeCalls}.auth`)).toBe(false);
     expect(haltState?.pendingRecovery).toMatchObject({
       reason: 'runner-usage-limit',
       status: 'awaiting-user',
@@ -410,6 +464,18 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
     expect(haltState?.seatSwitches ?? []).toEqual([]);
     expect(recordedCalls(codexCalls)).toEqual([{ model: PRIMARY_MODEL }]);
     expect(existsSync(claudeCalls)).toBe(false);
+
+    const refused = await cli(
+      target,
+      ['continue', sessionId, '--action', 'switch-seat:claude-code'],
+      options,
+    );
+    expect(refused.exitCode, refused.stderr).toBe(1);
+    expect(refused.stderr).toMatch(/sign in|unauthenticated/i);
+    expect(existsSync(`${claudeCalls}.auth`)).toBe(true);
+    expect(loadState(ref)?.pendingRecovery).toEqual(haltState?.pendingRecovery);
+    expect(existsSync(claudeCalls)).toBe(false);
+    rmSync(`${claudeCalls}.signed-out`);
 
     const oldRoutes = readFileSync(
       join(import.meta.dirname, '../../fixtures/session-log/review-after-pause.jsonl'),
@@ -519,9 +585,11 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
     if (sessionId === undefined) throw new Error('Missing halted session');
     const ref = { projectDir: target.projectDir, sessionId };
     expect(loadState(ref)?.pendingRecovery?.switchSeat).toMatchObject({
-      candidates: [fallback],
+      candidates: expect.arrayContaining([expect.objectContaining(fallback)]),
       auto: { candidate: fallback },
     });
+
+    expect(loadState(ref)?.pendingRecovery?.switchSeat?.candidates[0]).toMatchObject(fallback);
 
     writeFakeNodeCli(join(target.tmpDir, 'bin'), 'codex', "console.log('codex 0.1.0');");
     const refused = await cli(target, ['continue', sessionId], options);

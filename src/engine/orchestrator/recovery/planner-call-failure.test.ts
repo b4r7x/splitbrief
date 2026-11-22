@@ -25,6 +25,14 @@ vi.mock('../../detection/runner-evidence/detect.js', async (importOriginal) => (
   ...evidence,
 }));
 
+beforeEach(() => {
+  vi.stubEnv('PATH', '');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 it('carries the catalog name through the planner halt and fallback context', async () => {
   await withTempDir('catalog-planner-halt', async (projectDir) => {
     await rememberDetectedTools(projectDir, [cliDetectionFor('ready', 'codex')]);
@@ -351,8 +359,9 @@ describe('a model refusal on a planner-tier seat', () => {
     });
   });
 
-  it('reads no credential for a halt that is not a model refusal', async () => {
+  it('does not re-read the route for a non-model halt', async () => {
     await withTempDir('planner-halt-no-probe', async (projectDir) => {
+      await rememberDetectedTools(projectDir, [cliDetectionFor('ready', 'opencode')]);
       const config = makeConfig({ planner: runner });
       await plannerCallHaltIssue({
         modelCache: undefined,
@@ -381,6 +390,7 @@ describe('a model refusal on a planner-tier seat', () => {
       seat: 'plan',
     });
     await withTempDir('planner-halt-call-failed-row', async (projectDir) => {
+      await rememberDetectedTools(projectDir, [cliDetectionFor('ready', 'opencode')]);
       const config = makeConfig({ planner: runner });
       const issue = await plannerCallHaltIssue({
         modelCache: undefined,

@@ -216,7 +216,10 @@ describe('an OpenCode route refusal (provider.no-route)', () => {
     expect(runnerDefectRow(issue, 'OpenCode CLI', noRoute)).toBe(issue.message);
     expect(issue.switchSeat?.auto).toBeUndefined();
     // The seat's own tool is offered without a model: taking it opens the picker on that tool.
-    expect(issue.switchSeat?.candidates).toEqual([fallback, { tool: 'opencode' }]);
+    expect(issue.switchSeat?.candidates).toEqual([
+      { ...fallback, readiness: 'ready' },
+      { tool: 'opencode', readiness: 'ready' },
+    ]);
     expect(issue.recommendedAction).toBe('switch-seat');
     expect(issue.details).toContain(`OpenCode CLI reported: ${noRoute}`);
     // A model refusal is named as one, never as a command line the tool rejected.
@@ -264,7 +267,10 @@ describe('an OpenCode route refusal (provider.no-route)', () => {
       createdAt,
     });
 
-    expect(issue.switchSeat).toEqual({ seat: 'build', candidates: [{ tool: 'opencode' }] });
+    expect(issue.switchSeat).toEqual({
+      seat: 'build',
+      candidates: [{ tool: 'opencode', readiness: 'ready' }],
+    });
     expect(issue.recommendedAction).toBe('switch-seat');
     expectValidRecoveryIssue(issue);
   });
@@ -401,7 +407,10 @@ describe('buildMissingModelRecoveryIssue', () => {
     expect(issue.recommendedAction).toBe('switch-seat');
     expect(issue.switchSeat).toEqual({
       seat: 'build',
-      candidates: [{ tool: 'claude-code', model: 'sonnet' }, { tool: 'codex' }],
+      candidates: [
+        { tool: 'claude-code', model: 'sonnet', readiness: 'ready' },
+        { tool: 'codex', readiness: 'ready' },
+      ],
     });
     expectValidRecoveryIssue(issue);
   });
@@ -447,7 +456,10 @@ describe('buildRepeatedTimeoutRecoveryIssue', () => {
       'end-run',
     ]);
     expect(issue.recommendedAction).toBe('switch-seat');
-    expect(issue.switchSeat).toEqual({ seat: 'build', candidates: [{ tool: 'claude-code' }] });
+    expect(issue.switchSeat).toEqual({
+      seat: 'build',
+      candidates: [{ tool: 'claude-code', readiness: 'ready' }],
+    });
     expectValidRecoveryIssue(issue);
   });
 });
@@ -500,7 +512,10 @@ describe('buildRunnerCheckFailedRecoveryIssue', () => {
       'end-run',
     ]);
     expect(issue.recommendedAction).toBe('retry-same-worker');
-    expect(issue.switchSeat).toEqual({ seat: 'build', candidates: [{ tool: 'claude-code' }] });
+    expect(issue.switchSeat).toEqual({
+      seat: 'build',
+      candidates: [{ tool: 'claude-code', readiness: 'ready' }],
+    });
     expectValidRecoveryIssue(issue);
   });
 });
@@ -537,7 +552,10 @@ describe('buildRunnerInputTooLargeRecoveryIssue', () => {
 
     expect(issue.availableActions).toEqual(['switch-seat', 'skip-current-task', 'end-run']);
     expect(issue.recommendedAction).toBe('switch-seat');
-    expect(issue.switchSeat).toEqual({ seat: 'build', candidates: [{ tool: 'claude-code' }] });
+    expect(issue.switchSeat).toEqual({
+      seat: 'build',
+      candidates: [{ tool: 'claude-code', readiness: 'ready' }],
+    });
     expectValidRecoveryIssue(issue);
   });
 

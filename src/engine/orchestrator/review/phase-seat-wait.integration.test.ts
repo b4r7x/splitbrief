@@ -48,6 +48,9 @@ import { buildPlannerCallFailedRecoveryIssue } from '../recovery/builders/planne
 import { prependPath, trustedShimGate } from '#testing/helpers/command-shim.js';
 import { CURSOR_MODEL_REFUSAL, writeCursorRefusalShim } from '#testing/helpers/cursor-refusal.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 const CODEX_REVIEWER = makeNoValidationConfig({ reviewer: { kind: 'cli', tool: 'codex' } });
 const RESET_IN_BOUND = 'HTTP 429: rate limit reached (retry-after: 120)';

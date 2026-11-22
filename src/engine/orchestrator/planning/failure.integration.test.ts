@@ -47,10 +47,14 @@ import { planningMutationError } from '../../planners/mutation-error.js';
 import { settleMidCallDeliveries } from '../queue/mid-call.js';
 import { createQueueHandler } from '../queue/submit.js';
 import { transitionAndSave } from '../state-ops/transition.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 let dirs: string[] = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of dirs) cleanupTempDir(dir);
   dirs = [];
 });
@@ -87,6 +91,7 @@ describe('handlePlanningFailure', () => {
   describe.each(foregroundFailures)('%s failure during recovery discovery', (_branch, err) => {
     it.each(discoveryStates)('uses the current run state after %s', async (row) => {
       const ref = setupProject();
+      await rememberDetectedTools(ref.projectDir, []);
       const state = transitionAndSave(ref, createInitialState('feature'), { type: 'START' });
       const { bus, events } = makeBusRecorder();
       const config = makeConfig({ planner: { kind: 'cli', tool: 'claude-code' } });
@@ -192,6 +197,7 @@ describe('handlePlanningFailure', () => {
   });
 
   it('gives aborted PLAN writes the same saved recovery actions as ordinary PLAN writes', async () => {
+    vi.stubEnv('PATH', '/usr/bin:/bin');
     for (const replacement of [false, true]) {
       const actions = replacement
         ? ['retry-same-worker', 'switch-seat', 'end-run']
@@ -314,6 +320,7 @@ describe('handlePlanningFailure', () => {
   );
 
   it('offers the prepared planner fallback when no config of record exists', async () => {
+    vi.stubEnv('PATH', '/usr/bin:/bin');
     const ref = setupProject();
     await rememberDetectedTools(
       ref.projectDir,
@@ -338,6 +345,7 @@ describe('handlePlanningFailure', () => {
 
   it('aborted planning publishes no `error` event; non-abort failures still do', async () => {
     const { projectDir, sessionId } = setupProject();
+    await rememberDetectedTools(projectDir, []);
     const state = { ...createInitialState('feature'), phase: 'planning' as const };
     const { bus: abortBus, events: abortEvents } = makeBusRecorder();
 
@@ -465,6 +473,7 @@ describe('handlePlanningFailure', () => {
   });
 
   it('raises a plan-seat recovery the operator can answer', async () => {
+    vi.stubEnv('PATH', '/usr/bin:/bin');
     const { projectDir, sessionId } = setupProject();
     await rememberDetectedTools(projectDir, []);
     const state = { ...createInitialState('feature'), phase: 'planning' as const };
@@ -491,6 +500,7 @@ describe('handlePlanningFailure', () => {
 
   it('surfaces the planner tool diagnosis and the login command for an auth failure', async () => {
     const { projectDir, sessionId } = setupProject();
+    await rememberDetectedTools(projectDir, []);
     const state = { ...createInitialState('feature'), phase: 'planning' as const };
     const { bus, events } = makeBusRecorder();
     // Captured verbatim from `codex exec --json` (codex-cli 0.146.0, 2026-08-06);
@@ -527,6 +537,7 @@ describe('handlePlanningFailure', () => {
 
   it('surfaces the reset time for a planner usage limit instead of login advice', async () => {
     const { projectDir, sessionId } = setupProject();
+    await rememberDetectedTools(projectDir, []);
     const state = { ...createInitialState('feature'), phase: 'planning' as const };
     const { bus, events } = makeBusRecorder();
     // Captured live from `codex exec --json` on 2026-08-06 against an account
@@ -574,6 +585,7 @@ describe('handlePlanningFailure', () => {
 
   it('a halted planner call keeps its phase so the step can be re-issued', async () => {
     const { projectDir, sessionId } = setupProject();
+    await rememberDetectedTools(projectDir, []);
     const state = { ...createInitialState('feature'), phase: 'planning' as const };
     const { bus, events } = makeBusRecorder();
     const err = error('runner-call-failed', 'Planner planner call failed', {
@@ -695,6 +707,7 @@ describe('a planning halt while the run holds a plan correction', () => {
   });
 
   it('adds no line to a halt that offers End run only', async () => {
+    vi.stubEnv('PATH', '/usr/bin:/bin');
     const issue = await haltIssue(
       error('input-too-large', 'Prompt is too long', {
         error: { code: 'input-too-large', message: 'Prompt is too long' },
@@ -858,6 +871,7 @@ async function runFirstPlannerCall(
   opts: { stop: boolean },
 ) {
   const { projectDir, sessionId } = setupProject();
+  await rememberDetectedTools(projectDir, []);
   const state: WorkflowState = {
     ...transition(createInitialState('feature'), { type: 'START' }),
     mode: 'standard',

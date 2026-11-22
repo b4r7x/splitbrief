@@ -155,7 +155,13 @@ describe('buildReviewInputTooLargeRecoveryIssue', () => {
 
     expect(issue.availableActions).toEqual(['switch-seat', 'accept-as-is', 'end-run']);
     expect(issue.recommendedAction).toBe('switch-seat');
-    expect(issue.switchSeat).toEqual({ seat: 'review', candidates: [{ tool: 'opencode' }] });
+    expect(issue.switchSeat).toEqual({
+      seat: 'review',
+      candidates: [
+        { tool: 'opencode', readiness: 'ready' },
+        { tool: 'claude-code', readiness: 'not-ready' },
+      ],
+    });
     expect(RecoveryIssueSchema.safeParse(issue).success).toBe(true);
   });
 

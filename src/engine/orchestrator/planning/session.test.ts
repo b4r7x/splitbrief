@@ -2,7 +2,7 @@ import { appendMessage } from '../../../core/sessions/log/writer.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
@@ -69,7 +69,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 const dirs: string[] = [];
+beforeEach(() => {
+  vi.stubEnv('PATH', '');
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   statFailure.code = undefined;
   resetLoggerForTests();
   for (const dir of dirs.splice(0)) cleanupTempDir(dir);

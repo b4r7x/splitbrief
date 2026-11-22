@@ -6,7 +6,9 @@ import {
   continueRunCommand,
   formatResumeCommand,
   continuesHeadless,
+  recommendedSwapCandidate,
 } from '../../core/recovery/resume-command.js';
+import { formatSwapCandidateReadiness } from '../../core/recovery/swap-candidate-readiness.js';
 import { recoveryFactString } from '../../core/schemas/recovery/facts.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import { sessionStatusWord } from '../../core/sessions/display.js';
@@ -72,6 +74,14 @@ export function emitRecoveryAndFailIfPending({
   if (!issue || isAnsweredApplyRecovery(issue)) return;
   const reference = publicSessionReference(sessionId);
   const resumeCommand = formatResumeCommand(reference, issue, reviewNone);
+  const recommendedTool = recommendedSwapCandidate(issue);
+  const alternatives =
+    issue.switchSeat?.candidates.map((candidate) =>
+      candidate === recommendedTool
+        ? `Recommended tool · ${formatSwapCandidateReadiness(candidate)}`
+        : formatSwapCandidateReadiness(candidate),
+    ) ?? [];
+  const toolLines = alternatives.length === 0 ? '' : `\n${alternatives.join('\n')}`;
   // A seat-down halt is self-contained for a machine consumer: the finer cause,
   // the tool's own words, the request id, the reset and the declared fallback.
   const cause = recoveryFactString(issue.facts, 'cause');
@@ -95,6 +105,15 @@ export function emitRecoveryAndFailIfPending({
       availableActions: issue.availableActions,
       recommendedAction: issue.recommendedAction,
       resumeCommand,
+      ...(issue.switchSeat !== undefined && {
+        switchSeat: { seat: issue.switchSeat.seat, candidates: issue.switchSeat.candidates },
+      }),
+      ...(recommendedTool !== undefined && {
+        recommendedTool: {
+          ...recommendedTool,
+          readiness: recommendedTool.readiness ?? 'unchecked',
+        },
+      }),
       ...(cause !== undefined && { cause }),
       ...(providerMessage !== undefined && { providerMessage }),
       ...(requestId !== undefined && { requestId }),
@@ -119,7 +138,7 @@ export function emitRecoveryAndFailIfPending({
     ? `\n${recoveryActionLabel('accept-as-is', issue)}: ${continueRunCommand(reference)} --action accept-as-is [--plain|--json]`
     : '';
   throw cliError(
-    `${recoveryHaltLabel(haltOf(issue.reason))} (${issue.reason}): ${issue.message}${reset === undefined ? '' : ` (${reset})`}${diagnostic === undefined ? '' : `\n${diagnostic}`}${question === undefined ? '' : `\nQuestion: ${question}`}${cannot === undefined || cannotBy === undefined ? '' : `\n${cannotDetail(cannotBy, cannot)}`}\nRecommended: ${issue.recommendedAction}\nContinue with: ${resumeCommand}${continuesHeadless(issue) ? ' [--plain|--json]' : ''}${accept}`,
+    `${recoveryHaltLabel(haltOf(issue.reason))} (${issue.reason}): ${issue.message}${reset === undefined ? '' : ` (${reset})`}${diagnostic === undefined ? '' : `\n${diagnostic}`}${question === undefined ? '' : `\nQuestion: ${question}`}${cannot === undefined || cannotBy === undefined ? '' : `\n${cannotDetail(cannotBy, cannot)}`}\nRecommended: ${issue.recommendedAction}${toolLines}\nContinue with: ${resumeCommand}${continuesHeadless(issue) ? ' [--plain|--json]' : ''}${accept}`,
     1,
   );
 }

@@ -17,7 +17,6 @@ import {
   isCliToolId,
   PROVIDER_ORACLE_TOOL_IDS,
 } from '../../../../core/runners/cli-tool/catalog.js';
-import type { CliToolId } from '../../../../core/runners/cli-tool/types.js';
 import { type RouteAuthState, routeAuthState } from '../../../../core/runners/route-auth.js';
 import { runnerRoleForActiveRole } from '../../../../core/runners/seat-roles.js';
 import type { Config } from '../../../../core/schemas/config.js';
@@ -25,6 +24,7 @@ import type { SeatSwapCandidate } from '../../../../core/schemas/recovery/schema
 import type { SeatSwitchRecord } from '../../../../core/schemas/workflow/seat.js';
 import type { ReviewerConfig } from '../../../../core/schemas/runner/reviewer.js';
 import { includes } from '../../../../utils/type-guards.js';
+import { throwIfAborted } from '../../../../utils/abort.js';
 import { loadRememberedCatalogs } from '../../../detection/cache/store.js';
 import type { RememberedCliCatalog } from '../../../detection/cache/schema.js';
 import { cliSeatDiscoveryContext } from '../../../detection/cli-context.js';
@@ -35,7 +35,9 @@ import {
   freshRouteCatalog,
 } from '../../../detection/route-catalog.js';
 import { detectRunnerEvidence } from '../../../detection/runner-evidence/detect.js';
+import { readCliToolReadiness } from '../../../detection/service/create.js';
 import type { ModelCacheAccessor } from '../../../providers/model/runtime-snapshot.js';
+import { findExternalCliTools } from '../../../runners/cli-executable/resolve.js';
 import { automaticSeatSwitch, seatRouteRefusal } from '../builders/switch-offer.js';
 import { readSeatOfRecord } from './of-record.js';
 import { seatCandidateOfRunner } from './switch/config.js';
@@ -107,6 +109,7 @@ async function fallbackDecision(
     fallback: SeatFallback;
     remembered: readonly RememberedCliCatalog[];
     live: CliToolDetection | undefined;
+    refreshRoute: boolean;
     signal: AbortSignal | undefined;
   }>,
 ): Promise<string | undefined> {
@@ -117,6 +120,7 @@ async function fallbackDecision(
   if (runner?.kind !== 'cli') return fallbackBlockedReason(fallback, live, catalog);
   const state = live === undefined ? undefined : cliDetectionState(live);
   if (
+    input.refreshRoute &&
     (state === 'ready' || state === 'unauthenticated') &&
     routeReadsCatalog(
       routeAuthState({
@@ -182,6 +186,7 @@ async function readSeatSwapContext(
   input: SeatSwapInput,
   automatic?: AutomaticSwap,
 ): Promise<SeatSwapContext | undefined> {
+  throwIfAborted(input.signal);
   const record = readSeatOfRecord(input);
   const fallback = record.kind === 'read' ? record.seat?.fallback : undefined;
   const configRevision = record.kind === 'read' ? record.configRevision : undefined;
@@ -199,80 +204,95 @@ async function readSeatSwapContext(
     !isSeatIdentity({ tool: currentTool, model: input.runner.model }, fallback);
   if (!maySwitch && automatic?.offerManual === false) return undefined;
 
-  const detect = (tools: readonly CliToolId[]) =>
-    detectAvailableCliTools({ projectDir: input.projectDir, tools, signal: input.signal });
-  const rememberedRead = loadRememberedCatalogs(input.projectDir);
-  const decide = (
-    remembered: readonly RememberedCliCatalog[],
-    live: CliToolDetection | undefined,
-  ) =>
-    fallback === undefined ? undefined : fallbackDecision({ ...input, fallback, remembered, live });
-  const withRecord = (
-    tools: readonly CliToolDetection[],
-    blockedReason: string | undefined,
-    routeAuth: RouteAuthState | undefined,
-  ) =>
-    buildSeatSwapContext(input, {
-      tools,
-      fallback,
-      blockedReason,
-      configRevision,
-      fallbackReadFailed,
-      routeAuth,
-    });
-
-  let checked: { tools: CliToolDetection[]; blockedReason: string | undefined } | undefined;
-  let freshRoute: RouteAuthState | undefined;
-  if (maySwitch) {
-    const [remembered, tools] = await Promise.all([rememberedRead, detect([fallbackTool])]);
-    const blockedReason = await decide(
-      remembered,
-      tools.find((tool) => tool.tool === fallbackTool),
-    );
-    checked = { tools, blockedReason };
-    freshRoute = missingModel ? await haltRouteAuth(input, remembered, tools) : undefined;
-    const targeted = withRecord(tools, blockedReason, freshRoute);
-    if (
-      (!missingModel || seatRouteRefusal(targeted).kind === 'signed-out') &&
-      automaticSeatSwitch(targeted, automatic.seatSwitches) !== undefined
-    )
-      return targeted;
-  }
-  if (automatic?.offerManual === false) return undefined;
-
-  const offerTools = [...probedCliTools(input.config)];
-  if (fallback !== undefined && isCliToolId(fallback.tool) && !offerTools.includes(fallback.tool)) {
-    offerTools.push(fallback.tool);
-  }
-  const [remembered, otherTools] = await Promise.all([
-    rememberedRead,
-    detect(
-      checked === undefined ? offerTools : offerTools.filter((tool) => tool !== fallback?.tool),
-    ),
+  const observed = readCliToolReadiness(input);
+  const knownInstalled = new Set(
+    observed?.tools
+      .filter((tool) => cliDetectionState(tool) !== 'unavailable')
+      .map((tool) => tool.tool),
+  );
+  const [remembered, checked, onPath] = await Promise.all([
+    loadRememberedCatalogs(input.projectDir),
+    maySwitch
+      ? detectAvailableCliTools({
+          projectDir: input.projectDir,
+          tools: [fallbackTool],
+          signal: input.signal,
+        })
+      : [],
+    automatic?.offerManual === false
+      ? []
+      : findExternalCliTools(
+          input.projectDir,
+          probedCliTools(input.config).filter(
+            (tool) => tool !== currentTool && !knownInstalled.has(tool),
+          ),
+        ),
   ]);
-  const tools = [...(checked?.tools ?? []), ...otherTools];
-  const routeAuth = freshRoute ?? (await haltRouteAuth(input, remembered, tools));
-  const blockedReason =
-    checked === undefined
-      ? await decide(
+  const fallbackRead = (maySwitch ? checked : observed?.tools)?.find(
+    (tool) => tool.tool === fallbackTool,
+  );
+  const tools = [
+    ...(observed?.tools ?? []).filter((tool) => !checked.some((row) => row.tool === tool.tool)),
+    ...checked,
+  ];
+  const [routeAuth, blockedReason] = await Promise.all([
+    haltRouteAuth(input, remembered, tools),
+    fallback === undefined || (!maySwitch && onPath.some((tool) => tool === fallbackTool))
+      ? undefined
+      : fallbackDecision({
+          ...input,
+          fallback,
           remembered,
-          tools.find((tool) => tool.tool === fallback?.tool),
-        )
-      : checked.blockedReason;
-  return withRecord(tools, blockedReason, routeAuth);
+          live: fallbackRead,
+          refreshRoute: maySwitch,
+        }),
+  ]);
+  throwIfAborted(input.signal);
+  const detectedTools: DetectedSeatTool[] = tools.flatMap((cli) => {
+    const state = cliDetectionState(cli);
+    if (state === 'unavailable' && !knownInstalled.has(cli.tool)) return [];
+    const age = checked.some((row) => row === cli) ? undefined : observed?.ageMs;
+    return [
+      {
+        tool: cli.tool,
+        ready: state === 'ready',
+        ...(age !== undefined && { readinessAgeMs: age }),
+      },
+    ];
+  });
+  const context = buildSeatSwapContext(input, {
+    detectedTools: [
+      ...detectedTools,
+      ...onPath
+        .filter((tool) => !detectedTools.some((row) => row.tool === tool))
+        .map((tool) => ({ tool })),
+    ],
+    fallback,
+    blockedReason,
+    configRevision,
+    fallbackReadFailed,
+    routeAuth,
+  });
+  if (
+    automatic?.offerManual === false &&
+    ((missingModel && seatRouteRefusal(context).kind !== 'signed-out') ||
+      automaticSeatSwitch(context, automatic.seatSwitches) === undefined)
+  )
+    return undefined;
+  return context;
 }
 
 function buildSeatSwapContext(
   input: SeatSwapInput,
   {
-    tools,
+    detectedTools,
     fallback,
     blockedReason,
     configRevision,
     fallbackReadFailed,
     routeAuth,
   }: Readonly<{
-    tools: readonly CliToolDetection[];
+    detectedTools: readonly DetectedSeatTool[];
     fallback: SeatFallback | undefined;
     blockedReason: string | undefined;
     configRevision: string | undefined;
@@ -281,18 +301,13 @@ function buildSeatSwapContext(
   }>,
 ): SeatSwapContext | undefined {
   const currentTool = currentSeatTool(input.runner);
-  let detectedTools: DetectedSeatTool[] = tools.flatMap((cli) => {
-    const state = cliDetectionState(cli);
-    return state === 'unavailable' ? [] : [{ tool: cli.tool, ready: state === 'ready' }];
-  });
-  if (fallback !== undefined && blockedReason === undefined) {
+  const fallbackDetection = detectedTools.find((tool) => tool.tool === fallback?.tool);
+  if (fallback !== undefined && blockedReason === undefined && fallbackDetection !== undefined) {
     detectedTools = [
       {
-        tool: fallback.tool,
-        ...(fallback.model !== undefined && { model: fallback.model }),
-        ...(fallback.effort !== undefined && { effort: fallback.effort }),
-        ...(fallback.variant !== undefined && { variant: fallback.variant }),
-        ready: true,
+        ...fallbackDetection,
+        ...fallback,
+        ...(fallbackDetection.ready !== undefined && { ready: true }),
       },
       ...detectedTools.filter((tool) => tool.tool !== fallback.tool),
     ];
@@ -319,26 +334,17 @@ function buildSeatSwapContext(
   };
 }
 
-/**
- * One row of the discovery snapshot as the recovery context carries it: a tool
- * the machine detected for this seat, whether that detection came back ready to
- * run, and the model, effort and variant when the row is the seat's declared
- * fallback rather than a bare detection.
- */
-export type DetectedSeatTool = Readonly<{
-  tool: string;
-  model?: string | undefined;
-  effort?: SeatSwapCandidate['effort'];
-  variant?: string | undefined;
-  ready: boolean;
-}>;
+type DetectedSeatTool = SeatSwapCandidate &
+  Readonly<{
+    /** Absent when only the executable name is known. */
+    ready?: boolean | undefined;
+    readinessAgeMs?: number | undefined;
+  }>;
 
 /**
  * What a seat-down halt needs to offer a swap: which seat went down, the
- * identity it was on, the detection snapshot to pick a replacement from, and —
- * when the seat declared a fallback the last readiness pass cannot run — why
- * that fallback is not offered. A declared fallback the snapshot saw ready or
- * unverified leads `detectedTools`, so the offer lists it first.
+ * identity it was on, the replacement tools found in discovery or on PATH,
+ * and any reason that prevents an automatic switch to the declared fallback.
  */
 export type SeatSwapContext = Readonly<{
   seat: CrewSeatId;

@@ -42,6 +42,9 @@ import { registerContinueCommand } from '../../../cli/commands/continue/register
 import { resumeSavedSession } from '../../../cli/commands/continue/resume.js';
 import { runHeadless } from '../../../cli/headless/run.js';
 import type { Implementer } from '../../implementers/types.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 let projectDir = '';
 afterEach(() => cleanupTempDir(projectDir));

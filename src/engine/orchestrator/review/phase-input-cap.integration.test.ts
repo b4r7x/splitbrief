@@ -57,6 +57,9 @@ import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import { prependPath, trustedShimGate, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 const CODEX_CAP = 1_048_576;
 // Captured live from `codex exec` (gpt-6.1-sol) on 2026-10-05.
@@ -596,7 +599,10 @@ describe('final review input cap', () => {
     expect(issue?.switchSeat).toEqual({
       seat: 'review',
       from: { tool: 'codex' },
-      candidates: [{ tool: 'claude-code' }, { tool: 'opencode' }],
+      candidates: [
+        { tool: 'claude-code', readiness: 'ready' },
+        { tool: 'opencode', readiness: 'ready' },
+      ],
     });
     expect(issue?.availableActions).toEqual(['switch-seat', 'accept-as-is', 'end-run']);
     expect(issue?.recommendedAction).toBe('switch-seat');
@@ -632,7 +638,10 @@ describe('final review input cap', () => {
     expect(issue?.switchSeat).toEqual({
       seat: 'review',
       from: { tool: 'claude-code' },
-      candidates: [{ tool: 'opencode' }, { tool: 'codex' }],
+      candidates: [
+        { tool: 'opencode', readiness: 'ready' },
+        { tool: 'codex', readiness: 'ready' },
+      ],
     });
     expect(issue?.recommendedAction).toBe('switch-seat');
   });
@@ -770,7 +779,10 @@ describe('an OpenCode reviewer whose provider refuses the credential', () => {
         reason: 'runner-unauthenticated',
         auto: { tool: 'claude-code' },
       });
-      expect(issue?.switchSeat?.candidates).toContainEqual({ tool: 'claude-code' });
+      expect(issue?.switchSeat?.candidates).toContainEqual({
+        tool: 'claude-code',
+        readiness: 'ready',
+      });
       expect(issue?.details.join('\n')).toContain('Invalid credential');
     } finally {
       restorePath();

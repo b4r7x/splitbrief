@@ -31,6 +31,7 @@ import { loadState, saveState } from '../../../core/state/persistence.js';
 import { createContinuationHolder } from '../continuation/holder.js';
 import { createJsonlSink } from '../../events/sinks/jsonl.js';
 import { enqueueUserMessage } from '../queue/enqueue.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -460,6 +461,8 @@ describe('runSingleTask — checks log per validation attempt', { timeout: 60_00
 describe('runSingleTask — a brief keeps its corrections on every attempt', {
   timeout: 60_000,
 }, () => {
+  isolateCliPathPerTest();
+
   const correction = 'keep the exported name';
 
   /** One guidance answer, then the planner fails: the retry it earns is the one the brief gets. */

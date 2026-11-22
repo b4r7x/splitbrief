@@ -1,9 +1,9 @@
-import { realpath, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, realpath, stat } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
-import type {
-  CliExecutableReceipt,
-  CliExecutableIdentity,
-} from '../../../core/discovery/detection/executable.js';
+import type { CliExecutableIdentity } from '../../../core/discovery/detection/executable.js';
+import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
+import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import { error, matches } from '../../../utils/error.js';
 import { isWithinRoot } from '../../../utils/path/within.js';
 import { customExecutableNames } from '../../../lib/process/command-path.js';
@@ -22,15 +22,60 @@ import type {
   ResolvedCliExecutable,
 } from './types.js';
 
-async function firstExecutable(
-  directory: string,
-  command: string,
-): Promise<CliExecutableReceipt | null> {
-  for (const name of customExecutableNames(command, process.env.PATHEXT)) {
-    const identity = await executableIdentity(join(directory, name));
-    if (identity) return identity;
+async function firstCliOnPath<T extends { path: string }>(
+  input: Readonly<{ command: string; projectPath: string; realProjectPath: string }>,
+  read: (candidate: string) => Promise<T | null>,
+): Promise<{ candidate: T; requiresExactTrust: boolean } | null> {
+  const { command, projectPath, realProjectPath } = input;
+  const names = customExecutableNames(command, process.env.PATHEXT);
+  for (const entry of (process.env.PATH ?? '').split(delimiter)) {
+    const unsafeEntry = !isAbsolute(entry);
+    const directory = unsafeEntry ? resolve(projectPath, entry) : resolve(entry);
+    for (const name of names) {
+      const candidate = await read(join(directory, name));
+      if (candidate === null) continue;
+      return {
+        candidate,
+        requiresExactTrust:
+          unsafeEntry ||
+          isWithinRoot(projectPath, directory) ||
+          isWithinRoot(realProjectPath, candidate.path),
+      };
+    }
   }
   return null;
+}
+
+async function readInstalledExecutable(candidate: string): Promise<{ path: string } | null> {
+  try {
+    await access(candidate, constants.R_OK | constants.X_OK);
+    const path = await realpath(candidate);
+    return (await stat(path)).isFile() ? { path } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Finds manual choices without reading executable contents or running CLI checks. */
+export async function findExternalCliTools(
+  projectDir: string,
+  tools: readonly CliToolId[],
+): Promise<CliToolId[]> {
+  const projectPath = resolve(projectDir);
+  const realProjectPath = await canonicalProjectDir(projectDir);
+  const found = await Promise.all(
+    tools.map(async (tool) => {
+      for (const command of CLI_TOOL_CATALOG[tool].executableAliases) {
+        const match = await firstCliOnPath(
+          { command, projectPath, realProjectPath },
+          readInstalledExecutable,
+        );
+        if (match !== null) return match.requiresExactTrust ? undefined : tool;
+      }
+      return undefined;
+    }),
+  );
+  return found.filter((tool) => tool !== undefined);
 }
 
 export async function sanitizedRuntimePath(projectDir: string): Promise<string> {
@@ -92,18 +137,15 @@ export async function resolveCliExecutable(
     return identity;
   }
 
-  for (const entry of (process.env.PATH ?? '').split(delimiter)) {
-    const unsafeEntry = entry.length === 0 || !isAbsolute(entry);
-    const directory = unsafeEntry ? resolve(projectDir, entry || '.') : resolve(entry);
-    const identity = await firstExecutable(directory, command);
-    if (!identity) continue;
-
-    const requiresExactTrust =
-      unsafeEntry ||
-      isWithinRoot(projectPath, directory) ||
-      isWithinRoot(realProjectPath, identity.path);
-    assertTrustedIdentity({ command, identity, trust, requiresExactTrust });
-    return identity;
+  const match = await firstCliOnPath({ command, projectPath, realProjectPath }, executableIdentity);
+  if (match !== null) {
+    assertTrustedIdentity({
+      command,
+      identity: match.candidate,
+      trust,
+      requiresExactTrust: match.requiresExactTrust,
+    });
+    return match.candidate;
   }
 
   if (trust !== null && trust !== undefined) {

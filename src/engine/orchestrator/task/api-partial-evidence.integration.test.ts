@@ -30,6 +30,9 @@ import { validateCommitAndAdvance } from './commit.js';
 import { handleFailedImplementation } from './implementation-result.js';
 import { runImplementation } from './run-implementation.js';
 import type { RunImplementationResult } from './run-implementation.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 afterEach(cleanupTaskProjects);
 

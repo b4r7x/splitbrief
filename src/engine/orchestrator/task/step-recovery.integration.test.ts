@@ -32,6 +32,9 @@ import { runSingleTask } from './step.js';
 import { applyRecoveryAction } from '../recovery/actions/apply.js';
 import * as escalationHandle from '../escalation/handle.js';
 import { failedRetry } from '../escalation/types.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 afterEach(() => {
   vi.restoreAllMocks();

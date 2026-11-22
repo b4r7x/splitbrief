@@ -17,6 +17,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
+import { hermeticPath } from '#testing/helpers/compatible-cli-shim.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { makeBusRecorder, makeCallbacks } from '#testing/helpers/orchestrator-factories.js';
 import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
@@ -193,7 +194,7 @@ function setup(): {
   const binDir = createTempDir('fake-planner-clis-bin');
   dirs.push(binDir);
   const logs = installPlannerClis(binDir);
-  vi.stubEnv('PATH', `${binDir}:${process.env.PATH ?? ''}`);
+  vi.stubEnv('PATH', hermeticPath([binDir]));
   return { ref: { projectDir, sessionId: 'sess-planner-context' }, ...logs };
 }
 

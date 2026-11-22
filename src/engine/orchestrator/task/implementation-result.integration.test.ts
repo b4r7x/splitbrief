@@ -41,6 +41,9 @@ import { CURSOR_MODEL_REFUSAL, writeCursorRefusalShim } from '#testing/helpers/c
 import { applyRecoveryAction } from '../recovery/actions/apply.js';
 import { loadState } from '../../../core/state/persistence.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 afterEach(cleanupTaskProjects);
 
@@ -462,7 +465,9 @@ describe('handleFailedImplementation — the automatic seat switch intent', () =
     const { next, events } = await haltWith(state);
 
     expect(next.pendingRecovery?.switchSeat?.auto).toBeUndefined();
-    expect(next.pendingRecovery?.switchSeat?.candidates).toEqual([{ tool: 'claude-code' }]);
+    expect(next.pendingRecovery?.switchSeat?.candidates).toEqual([
+      { tool: 'claude-code', readiness: 'ready' },
+    ]);
     expect(events.find((event) => event.type === 'error')?.message).toContain(
       'Add credit or change the BUILD tool',
     );
@@ -953,7 +958,9 @@ describe('runTaskLoop — a Cursor seat that refuses the account is a seat-down 
     expectSeatDownOnFirstAttempt(run);
     expect(run.state.pendingRecovery?.switchSeat?.auto).toBeUndefined();
     expect(run.state.pendingRecovery?.recommendedAction).toBe('switch-seat');
-    expect(run.state.pendingRecovery?.switchSeat?.candidates).toEqual([{ tool: 'claude-code' }]);
+    expect(run.state.pendingRecovery?.switchSeat?.candidates).toEqual([
+      { tool: 'claude-code', readiness: 'ready' },
+    ]);
     expect(run.state.pendingRecovery?.availableActions).toEqual(
       expect.arrayContaining(['switch-seat', 'retry-same-worker', 'skip-current-task', 'end-run']),
     );

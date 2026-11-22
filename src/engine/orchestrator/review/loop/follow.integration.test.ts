@@ -82,6 +82,9 @@ vi.mock('../../../detection/runner-evidence/detect.js', async (importOriginal) =
 import { followReviewAnswer, reviewPassed } from './follow.js';
 import { haltVerdictlessReview } from './halts.js';
 import { followPendingReview, runScheduledReview } from './scheduled.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 const CODEX_INPUT_TOO_LARGE =
   'Error: turn/start: turn/start failed: Input exceeds the maximum length of 1048576 characters. (code -32602), data: {"input_error_code":"input_too_large","max_chars":1048576,"actual_chars":1106026}';

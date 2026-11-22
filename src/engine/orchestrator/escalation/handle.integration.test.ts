@@ -47,6 +47,9 @@ import { enqueueUserMessage } from '../queue/enqueue.js';
 import { CORRECTION_AFTER_CHECKS } from '../task/gates/brief.js';
 import { addEvent } from '../../../stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 vi.setConfig({ testTimeout: 60_000 });
 

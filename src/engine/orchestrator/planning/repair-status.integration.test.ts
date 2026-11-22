@@ -33,6 +33,9 @@ import { WORKFLOW_USER_CANCELLED_ABORT_REASON } from '../../events/workflow-canc
 import { createCliPlanner } from '../../planners/cli.js';
 import { invokeCliAdapter } from '../../runners/invoke-cli-adapter.js';
 import { runPlanningPhase } from './run.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 vi.mock('../../runners/invoke-cli-adapter.js', { spy: true });
 

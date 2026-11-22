@@ -31,6 +31,7 @@ let dirs: string[] = [];
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   resetLoggerForTests();
   for (const d of dirs) cleanupTempDir(d);
   dirs = [];
@@ -340,6 +341,7 @@ describe('mid-call delivery', () => {
   it.each(['direct', 'deferred', 'cleared', 'aborted'])(
     'saves eligible recovery actions when a %s queued planner turn writes a file',
     async (route) => {
+      vi.stubEnv('PATH', '');
       for (const replacement of [false, true]) {
         const ref = setupProject(dirs);
         await rememberDetectedTools(

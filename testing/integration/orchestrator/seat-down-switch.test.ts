@@ -20,7 +20,7 @@ import { makePreparedExecution } from '#testing/helpers/factories/prepared-execu
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { cliDetectionFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { writeConfigYamlText } from '#testing/helpers/config-io.js';
-import { prependPath } from '#testing/helpers/command-shim.js';
+import { hermeticPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makeRunnerGate } from '#testing/helpers/runner-gate.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
@@ -64,13 +64,10 @@ const RESUME_POLICY: Extract<PreparationPolicy, { purpose: 'resume' }> = {
 };
 
 const dirs: string[] = [];
-const restores: Array<() => void> = [];
-let originalPath: string | undefined;
 let originalXdgStateHome: string | undefined;
 
 beforeEach(() => {
   resetAllStores();
-  originalPath = process.env.PATH;
   originalXdgStateHome = process.env.XDG_STATE_HOME;
   const stateHome = createTempDir('seat-down-switch-state');
   dirs.push(stateHome);
@@ -80,9 +77,6 @@ beforeEach(() => {
 afterEach(async () => {
   await settleTrackedWorkflows();
   vi.unstubAllEnvs();
-  while (restores.length > 0) restores.pop()?.();
-  if (originalPath === undefined) delete process.env.PATH;
-  else process.env.PATH = originalPath;
   if (originalXdgStateHome === undefined) delete process.env.XDG_STATE_HOME;
   else process.env.XDG_STATE_HOME = originalXdgStateHome;
   while (dirs.length > 0) cleanupTempDir(dirs.pop() as string);
@@ -215,7 +209,7 @@ async function runToFirstSeatDown(
   if (opencode === 'success') {
     writeOpencodeSuccessShim(shimDir, route === 'gateway' ? AUTH_LISTING : '[]');
   } else writeOpencodeFailureShim(shimDir);
-  restores.push(prependPath(shimDir));
+  vi.stubEnv('PATH', hermeticPath([shimDir]));
 
   const fallback = {
     tool: 'opencode',
@@ -495,7 +489,9 @@ describe('a spent implementer switches to its declared fallback', { timeout: 90_
     expect(second.pendingRecovery?.reason).toBe('runner-usage-limit');
     expect(second.pendingRecovery?.taskId).toBe('T001');
     // Only the other ready tool is offered; the run already auto-switched the build seat once.
-    expect(second.pendingRecovery?.switchSeat?.candidates).toEqual([{ tool: 'claude-code' }]);
+    expect(second.pendingRecovery?.switchSeat?.candidates).toEqual([
+      { tool: 'claude-code', readiness: 'ready' },
+    ]);
     expect(second.pendingRecovery?.switchSeat?.auto).toBeUndefined();
     expect(second.seatSwitches).toHaveLength(1);
   });

@@ -1,15 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { emitRecoveryAndFailIfPending, recordWriterFor } from '../../../../cli/headless/outcome.js';
 import { getSplitbriefPath } from '../../../../core/paths.js';
 import { configPath } from '../../../../core/config/load/document.js';
 import { writeConfig } from '../../../../core/config/load/io.js';
+import { formatRecoveryPrompt } from '../../../../features/workflow/recovery/prompt-text.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import * as detectionService from '../../../detection/service/create.js';
 import { buildSeatDownIssue } from '../builders/seat-down.js';
 import { switchSeatOffer } from '../builders/switch-offer.js';
 import { readSeatOfRecord } from './of-record.js';
-import { loadSeatSwapContext } from './swap-context.js';
+import { loadSeatDownSwapContext, loadSeatSwapContext } from './swap-context.js';
 import type { CliProviderAuth } from '../../../../core/discovery/detection/auth.js';
 
 const evidence = vi.hoisted(() => ({ detectRunnerEvidence: vi.fn() }));
@@ -26,6 +30,7 @@ vi.mock('../../../detection/detect.js', async (importOriginal) => ({
 let dirs: string[] = [];
 
 beforeEach(() => {
+  vi.stubEnv('PATH', '');
   live.detectAvailableCliTools.mockResolvedValue([]);
 });
 
@@ -54,6 +59,7 @@ async function projectRememberingOpencode(
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of dirs) cleanupTempDir(dir);
   dirs = [];
   evidence.detectRunnerEvidence.mockReset();
@@ -155,7 +161,7 @@ describe('loadSeatSwapContext', () => {
     expect(switchSeatOffer(context)).toEqual({
       seat: 'build',
       from: { tool: 'codex' },
-      candidates: [{ tool: 'claude-code' }],
+      candidates: [{ tool: 'claude-code', readiness: 'ready' }],
     });
   });
 
@@ -198,7 +204,7 @@ describe('loadSeatSwapContext', () => {
     expect(switchSeatOffer(context)).toEqual({
       seat: 'build',
       from: { tool: 'ollama', model: 'qwen2.5-coder:7b' },
-      candidates: [{ tool: 'codex' }],
+      candidates: [{ tool: 'codex', readiness: 'ready' }],
     });
   });
 
@@ -473,16 +479,22 @@ describe('loadSeatSwapContext', () => {
     expect(switchSeatOffer(context)).toEqual({
       seat: 'build',
       from: { tool: 'codex' },
-      candidates: [{ tool: 'claude-code', model: 'sonnet', effort: 'high' }],
+      candidates: [{ tool: 'claude-code', model: 'sonnet', effort: 'high', readiness: 'ready' }],
     });
-    expect(live.detectAvailableCliTools).toHaveBeenCalledOnce();
+    expect(live.detectAvailableCliTools).not.toHaveBeenCalled();
   });
 
-  it('offers an unverified fallback and never duplicates its bare detection', async () => {
-    const projectDir = await projectWithRememberedTools('seat-swap-fallback-unverified', [
-      cliDetectionFor('ready', 'codex'),
-      cliDetectionFor('unverified', 'claude-code'),
-    ]);
+  it.each([
+    { snapshot: 'fresh', ageMs: undefined },
+    { snapshot: 'expired', ageMs: 600_001 },
+  ])('offers an unverified fallback once as ready with a $snapshot snapshot', async ({ ageMs }) => {
+    const projectDir = createTempDir('seat-swap-fallback-unverified');
+    dirs.push(projectDir);
+    const readiness = vi.spyOn(detectionService, 'readCliToolReadiness').mockReturnValue({
+      tools: [cliDetectionFor('ready', 'codex'), cliDetectionFor('unverified', 'claude-code')],
+      ageMs,
+    });
+    onTestFinished(() => readiness.mockRestore());
 
     const context = await loadSeatSwapContext({
       modelCache: undefined,
@@ -500,11 +512,75 @@ describe('loadSeatSwapContext', () => {
     });
 
     expect(context?.detectedTools.filter((tool) => tool.tool === 'claude-code')).toEqual([
-      { tool: 'claude-code', model: 'sonnet', ready: true },
+      {
+        tool: 'claude-code',
+        model: 'sonnet',
+        ready: true,
+        ...(ageMs !== undefined && { readinessAgeMs: ageMs }),
+      },
     ]);
   });
 
-  it('names why a declared fallback is not offered', async () => {
+  it.each(['recovery prompt', 'headless text', 'headless JSON'] as const)(
+    'shows an eligible unverified fallback as ready in %s',
+    async (surface) => {
+      const projectDir = createTempDir('seat-swap-fallback-output');
+      dirs.push(projectDir);
+      const fallback = { tool: 'claude-code' };
+      const config = makeConfig({ implementer: { kind: 'cli', tool: 'codex', fallback } });
+      writeConfig(projectDir, config);
+      live.detectAvailableCliTools.mockResolvedValue([
+        cliDetectionFor('unverified', 'claude-code'),
+      ]);
+      const seatSwap = await loadSeatDownSwapContext(
+        {
+          projectDir,
+          config,
+          seat: 'build',
+          runner: config.implementer,
+          modelCache: undefined,
+          signal: undefined,
+        },
+        undefined,
+      );
+      const issue = buildSeatDownIssue({
+        seat: 'build',
+        runner: config.implementer,
+        phase: 'implementing',
+        classification: { class: 'account', cause: 'balance' },
+        words: 'payment required',
+        seatSwap,
+        createdAt: '2026-10-22T12:00:00.000Z',
+      });
+      expect(issue.switchSeat?.auto?.candidate).toEqual(fallback);
+      const line = 'Claude Code CLI · ready';
+      if (surface === 'recovery prompt') {
+        expect(formatRecoveryPrompt(issue).split('\n')).toContain(line);
+        return;
+      }
+
+      const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      onTestFinished(() => stdout.mockRestore());
+      const plain = surface === 'headless text';
+      expect(() =>
+        emitRecoveryAndFailIfPending({
+          state: makeWorkflowState({ pendingRecovery: issue }),
+          sessionId: 'seat-halt',
+          reviewNone: false,
+          writeRecord: recordWriterFor(plain),
+        }),
+      ).toThrow(plain ? `Recommended tool · ${line}\n` : 'Seat down');
+      if (!plain) {
+        const record = JSON.parse(stdout.mock.calls.map(([chunk]) => String(chunk)).join(''));
+        expect(record).toMatchObject({
+          type: 'recovery_required',
+          recommendedTool: { ...fallback, readiness: 'ready' },
+        });
+      }
+    },
+  );
+
+  it('keeps a signed-out fallback tool as a manual choice', async () => {
     const projectDir = await projectWithRememberedTools('seat-swap-fallback-blocked', [
       cliDetectionFor('ready', 'codex'),
       cliDetectionFor('unauthenticated', 'claude-code'),
@@ -526,7 +602,10 @@ describe('loadSeatSwapContext', () => {
 
     expect(context?.fallbackBlockedReason).toBe('unauthenticated');
     expect(context?.detectedTools).toContainEqual({ tool: 'claude-code', ready: false });
-    expect(switchSeatOffer(context)).toBeUndefined();
+    expect(switchSeatOffer(context)?.candidates).toEqual([
+      { tool: 'claude-code', readiness: 'not-ready' },
+    ]);
+    expect(live.detectAvailableCliTools).not.toHaveBeenCalled();
   });
 
   it('stops the live fallback check when its signal aborts', async () => {
@@ -548,15 +627,20 @@ describe('loadSeatSwapContext', () => {
     const controller = new AbortController();
     const runner = { kind: 'cli', tool: 'codex', fallback: { tool: 'claude-code' } } as const;
 
+    const config = makeConfig({ implementer: runner });
+    writeConfig(projectDir, config);
     let outcome = 'pending';
-    void loadSeatSwapContext({
-      modelCache: undefined,
-      signal: controller.signal,
-      projectDir,
-      seat: 'build',
-      runner,
-      config: makeConfig({ implementer: runner }),
-    }).then(
+    void loadSeatDownSwapContext(
+      {
+        modelCache: undefined,
+        signal: controller.signal,
+        projectDir,
+        seat: 'build',
+        runner,
+        config,
+      },
+      undefined,
+    ).then(
       () => {
         outcome = 'resolved';
       },
@@ -612,7 +696,9 @@ describe('loadSeatSwapContext', () => {
 
       expect(context?.fallbackBlockedReason).toBe(blocked);
       expect(switchSeatOffer(context)?.candidates).toEqual(
-        blocked === undefined ? [fallback] : undefined,
+        blocked === undefined
+          ? [{ ...fallback, readiness: 'ready' }]
+          : [{ tool: fallback.tool, readiness: 'not-ready' }],
       );
     },
   );
@@ -664,14 +750,17 @@ describe('loadSeatSwapContext', () => {
             );
           }
           live.detectAvailableCliTools.mockResolvedValue([detection]);
-          const context = await loadSeatSwapContext({
-            modelCache: undefined,
-            signal: undefined,
-            projectDir,
-            seat: 'build',
-            runner,
-            config,
-          });
+          const context = await loadSeatDownSwapContext(
+            {
+              modelCache: undefined,
+              signal: undefined,
+              projectDir,
+              seat: 'build',
+              runner,
+              config,
+            },
+            undefined,
+          );
           const issue = buildSeatDownIssue({
             seat: 'build',
             runner,
@@ -754,18 +843,23 @@ describe('loadSeatSwapContext', () => {
 
     expect(context?.fallbackBlockedReason).toBe('not installed');
   });
-  describe('a fallback the last readiness pass has no ready row for is confirmed live', () => {
+  describe('the declared automatic fallback is checked before it is used', () => {
     const runner = { kind: 'cli', tool: 'codex', fallback: { tool: 'claude-code' } } as const;
 
     async function contextIn(projectDir: string) {
-      return loadSeatSwapContext({
-        modelCache: undefined,
-        signal: undefined,
-        projectDir,
-        seat: 'build',
-        runner,
-        config: makeConfig({ implementer: runner }),
-      });
+      const config = makeConfig({ implementer: runner });
+      writeConfig(projectDir, config);
+      return loadSeatDownSwapContext(
+        {
+          modelCache: undefined,
+          signal: undefined,
+          projectDir,
+          seat: 'build',
+          runner,
+          config,
+        },
+        undefined,
+      );
     }
 
     it('offers the fallback a live check finds ready when the project remembers no detection', async () => {
@@ -780,7 +874,7 @@ describe('loadSeatSwapContext', () => {
       expect(switchSeatOffer(context)).toEqual({
         seat: 'build',
         from: { tool: 'codex' },
-        candidates: [{ tool: 'claude-code' }],
+        candidates: [{ tool: 'claude-code', readiness: 'ready' }],
       });
     });
 
@@ -794,10 +888,12 @@ describe('loadSeatSwapContext', () => {
       const context = await contextIn(projectDir);
 
       expect(context?.fallbackBlockedReason).toBeUndefined();
-      expect(switchSeatOffer(context)?.candidates).toEqual([{ tool: 'claude-code' }]);
+      expect(switchSeatOffer(context)?.candidates).toEqual([
+        { tool: 'claude-code', readiness: 'ready' },
+      ]);
     });
 
-    it('checks the available tools and reports a missing fallback', async () => {
+    it('checks only the fallback and reports it missing', async () => {
       const projectDir = createTempDir('seat-swap-fallback-live-missing');
       dirs.push(projectDir);
       live.detectAvailableCliTools.mockResolvedValue([
@@ -808,7 +904,7 @@ describe('loadSeatSwapContext', () => {
 
       expect(live.detectAvailableCliTools).toHaveBeenCalledTimes(1);
       expect(live.detectAvailableCliTools).toHaveBeenCalledWith(
-        expect.objectContaining({ projectDir, tools: expect.arrayContaining(['claude-code']) }),
+        expect.objectContaining({ projectDir, tools: ['claude-code'] }),
       );
       expect(context?.fallbackBlockedReason).toBe('not installed');
       expect(switchSeatOffer(context)).toBeUndefined();
@@ -824,14 +920,19 @@ describe('loadSeatSwapContext', () => {
         live.detectAvailableCliTools.mockResolvedValue([
           cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
         ]);
-        const context = await loadSeatSwapContext({
-          modelCache: undefined,
-          signal: undefined,
-          projectDir,
-          seat: 'build',
-          runner: configRunner,
-          config: makeConfig({ implementer: configRunner }),
-        });
+        const config = makeConfig({ implementer: configRunner });
+        writeConfig(projectDir, config);
+        const context = await loadSeatDownSwapContext(
+          {
+            modelCache: undefined,
+            signal: undefined,
+            projectDir,
+            seat: 'build',
+            runner: configRunner,
+            config,
+          },
+          undefined,
+        );
         return { projectDir, context };
       }
 
@@ -848,7 +949,7 @@ describe('loadSeatSwapContext', () => {
           expect.objectContaining({ projectDir, includeCatalog: true, catalogNamesProject: true }),
         );
         expect(context?.fallbackBlockedReason).toBeUndefined();
-        expect(switchSeatOffer(context)?.candidates).toEqual([fallback]);
+        expect(switchSeatOffer(context)?.candidates).toEqual([{ ...fallback, readiness: 'ready' }]);
       });
 
       it('names why it does not take it when the fresh model list cannot be read', async () => {
@@ -860,7 +961,9 @@ describe('loadSeatSwapContext', () => {
         const { context } = await haltWithNoCredential('seat-swap-fallback-live-route-unread');
 
         expect(context?.fallbackBlockedReason).toBe('unauthenticated');
-        expect(switchSeatOffer(context)).toBeUndefined();
+        expect(switchSeatOffer(context)?.candidates).toEqual([
+          { tool: fallback.tool, readiness: 'not-ready' },
+        ]);
       });
     });
   });

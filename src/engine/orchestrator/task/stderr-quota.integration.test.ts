@@ -24,6 +24,9 @@ import { antigravityImplementerAdapter } from '../../runners/cli-tools/antigravi
 import { invokeProcessCli } from '../../runners/cli-tools/process-invoke/invoke.js';
 import { runTaskLoop } from './loop.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 const QUOTA_LINE =
   'error: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h6m30s.';

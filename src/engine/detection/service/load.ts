@@ -19,7 +19,7 @@ import type {
   DetectionServiceState,
 } from './types.js';
 
-const READINESS_TTL_MS = 5 * 60 * 1_000;
+export const READINESS_TTL_MS = 5 * 60 * 1_000;
 // The catalog lane is keyed by tool and executable context, so a snapshot
 // inside the window belongs to the same executable that produced it.
 const CLI_MODELS_TTL_MS = 5 * 60 * 1_000;

@@ -17,8 +17,7 @@ import { includes, isRecord } from '../../../utils/type-guards.js';
 export const RecoveryFactSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
 /**
- * One seat a quota-blocked run could move to: a detected, ready tool other
- * than the one that hit the limit. The model is present only when the
+ * One seat a halted run could move to. The model is present only when the
  * candidate names a specific one; absent means the seat keeps its own default.
  * The effort and variant are present when the picker chose them for the swap.
  */
@@ -31,6 +30,12 @@ export const SeatSwapCandidateSchema = z
   })
   .strict();
 
+export const SeatSwapOfferCandidateSchema = SeatSwapCandidateSchema.extend({
+  // Older saved offers have no readiness observation.
+  readiness: z.enum(['ready', 'not-ready', 'unchecked']).optional(),
+  readinessAgeMs: z.number().nonnegative().optional(),
+});
+
 export const SeatSwapAutoSchema = z
   .object({
     candidate: SeatSwapCandidateSchema,
@@ -39,15 +44,14 @@ export const SeatSwapAutoSchema = z
   .strict();
 
 /**
- * The seat-swap offer a `runner-usage-limit` issue carries when other ready
- * tools exist. Absent — never present-but-empty — when the machine has none.
+ * The seat-swap offer a halt carries when other tools are available to try.
  * `from` is the seat the halted call ran on; a halt saved before it was recorded has none.
  */
 export const SwitchSeatOfferSchema = z
   .object({
     seat: z.enum(CREW_SEAT_IDS),
     from: SeatSwapCandidateSchema.optional(),
-    candidates: z.array(SeatSwapCandidateSchema).min(1),
+    candidates: z.array(SeatSwapOfferCandidateSchema).min(1),
     auto: SeatSwapAutoSchema.optional(),
   })
   .strict();
@@ -160,5 +164,6 @@ export const RecoveryIssueSchema = z.preprocess(
 
 export type RecoveryFact = z.infer<typeof RecoveryFactSchema>;
 export type SeatSwapCandidate = z.infer<typeof SeatSwapCandidateSchema>;
+export type SeatSwapOfferCandidate = z.infer<typeof SeatSwapOfferCandidateSchema>;
 export type SwitchSeatOffer = z.infer<typeof SwitchSeatOfferSchema>;
 export type RecoveryIssue = z.infer<typeof RecoveryIssueSchema>;

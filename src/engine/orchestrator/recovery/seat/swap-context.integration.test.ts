@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
@@ -14,11 +14,16 @@ import { CREW_SEAT_ROLES } from '../../../../core/crew/seats.js';
 import { ensureSessionDir } from '../../../../core/sessions/spec-files.js';
 import { loadState, saveState } from '../../../../core/state/persistence.js';
 import { buildSeatDownIssue } from '../builders/seat-down.js';
-import { loadSeatSwapContext } from './swap-context.js';
+import { loadSeatDownSwapContext, loadSeatSwapContext } from './swap-context.js';
 import { switchSeatAndPrepareResume } from './switch/resume.js';
 
 const dirs: string[] = [];
+beforeEach(() => {
+  vi.stubEnv('PATH', '');
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of dirs.splice(0)) cleanupTempDir(dir);
 });
 
@@ -45,14 +50,17 @@ describe('fallback of record', () => {
         projectDir,
         makeConfig({ planner: { ...runner, fallback }, implementer: { ...runner, fallback } }),
       );
-      const context = await loadSeatSwapContext({
-        projectDir,
-        modelCache: undefined,
-        signal: undefined,
-        seat,
-        runner,
-        config,
-      });
+      const context = await loadSeatDownSwapContext(
+        {
+          projectDir,
+          modelCache: undefined,
+          signal: undefined,
+          seat,
+          runner,
+          config,
+        },
+        undefined,
+      );
       const issue = buildSeatDownIssue({
         seat,
         runner,
@@ -63,7 +71,7 @@ describe('fallback of record', () => {
         createdAt: '2026-10-10T12:00:00.000Z',
       });
       expect(context?.fallback).toEqual(fallback);
-      expect(issue.switchSeat?.candidates[0]).toEqual(fallback);
+      expect(issue.switchSeat?.candidates[0]).toEqual({ ...fallback, readiness: 'ready' });
       expect(issue.switchSeat?.auto).toEqual({
         candidate: fallback,
         configRevision: loadConfig(projectDir).revision?.rawSha256,
@@ -190,7 +198,9 @@ describe('fallback of record', () => {
     });
     expect(context?.fallback).toBeUndefined();
     expect(issue.switchSeat?.auto).toBeUndefined();
-    expect(issue.switchSeat?.candidates).not.toContainEqual(runner.fallback);
+    expect(issue.switchSeat?.candidates).not.toContainEqual(
+      expect.objectContaining(runner.fallback),
+    );
     expect(issue.details[1]).toBe('fallback: not read · config.yaml does not load');
     expect(issue.facts?.fallback).toBeUndefined();
     const sessionId = 'invalid-config-manual-switch';

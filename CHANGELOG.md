@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Recovery lists replacement tools found on PATH and shows their last known readiness. The panel and headless output show when a tool still needs a check.
 - Ctrl+P opens Commands. Ctrl+K deletes from the caret to the end of the current line.
 - Use `/queue` to read the queue summary, including when you pick it from the command palette. Type `/queue clear` or select `clear` to remove pending messages.
 - Older configs with `approval.allowed_paths` or `approval.allowedPaths` load with a notice to remove the key. Protected writes still require confirmation.

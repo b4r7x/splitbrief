@@ -29,6 +29,9 @@ import { applyRecoveryAction } from '../recovery/actions/apply.js';
 import { retryAndRecord } from './retry.js';
 import { runSingleTask } from './step.js';
 import { planningMutationError } from '../../planners/mutation-error.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 afterEach(cleanupTaskProjects);
 

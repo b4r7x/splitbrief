@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { installClaudeShim } from '#testing/helpers/claude-cli-shim.js';
 import { invokeTestClaude } from '#testing/helpers/claude-planner-steer-test-invoke.js';
 import { prependPath } from '#testing/helpers/command-shim.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
 import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
@@ -29,6 +30,8 @@ import { handlePlanningFailure } from '../planning/failure.js';
 import { publishReviewFailure } from '../review/failure.js';
 import { haltVerdictlessReview } from '../review/loop/halts.js';
 import { handleTaskPlannerCallFailure } from '../task/planner-failure.js';
+
+isolateCliPathPerTest();
 
 const LIMIT_LINE = "Error: You've hit your usage limit. Your limit resets at 3pm.";
 const RETRY_AFTER_LINE = 'Error: HTTP 429 Too Many Requests. Retry-After: 172800';

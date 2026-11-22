@@ -6,14 +6,15 @@ import { writeFileSync, chmodSync, readFileSync, existsSync, unlinkSync } from '
 import { dirname, join } from 'node:path';
 import { createCliPlanner as createCliPlannerImpl } from './cli.js';
 import { makeConfig as makeBaseConfig } from '#testing/helpers/factories/config.js';
+import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { makePlanProposal } from '#testing/helpers/factories/plan.js';
 import {
-  prependPath,
   trustedShimGate,
   writeCommandShim,
   writeFakeCli,
   writeFakeNodeCli,
 } from '#testing/helpers/command-shim.js';
+import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import type { Attachment } from '../../core/schemas/attachment.js';
 import { probeActivitySnapshot, subscribeProbeActivity } from '../probe-activity.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -183,7 +184,7 @@ beforeEach(() => {
   projectDir = createTempDir('cli-planner-project');
   createTestGitRepo(projectDir);
   shimDir = createTempDir('cli-planner-shim');
-  restorePath = prependPath(shimDir);
+  restorePath = activateSafeCliShimPath(shimDir);
 });
 
 afterEach(() => {
@@ -840,6 +841,7 @@ Create the mismatch fallback file.
   });
 
   it('halts the planning session when the CLI planner writes the project', async () => {
+    await rememberDetectedTools(projectDir, []);
     const output = JSON.stringify({
       type: 'text',
       sessionID: 'ses-open',

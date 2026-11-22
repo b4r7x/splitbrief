@@ -37,6 +37,9 @@ import { runHeldCorrection } from './held-correction.js';
 import { handleRetryAndEscalation } from './handle.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import type { EscalationContext } from './types.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 let dirs: string[] = [];
 afterEach(async () => {

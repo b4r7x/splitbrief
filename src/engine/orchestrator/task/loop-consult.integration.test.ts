@@ -36,6 +36,9 @@ import type { HooksConfig } from '../../../core/schemas/hooks.js';
 import { createSnapshot } from '../../snapshots/create.js';
 import { ensureRunBaselineSnapshot } from '../run/snapshots.js';
 import type { WorkflowContext } from '../types.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 let dirs: string[] = [];
 

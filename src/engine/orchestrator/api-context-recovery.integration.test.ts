@@ -44,6 +44,9 @@ import { MAX_SUMMARY_LENGTH } from './recovery/builders/issue.js';
 import { buildPlannerCallFailedRecoveryIssue } from './recovery/builders/planner.js';
 import { buildReviewFailedRecoveryIssue } from './recovery/builders/review-failed.js';
 import { runTasksAndReview } from './run/task-execution.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 const universe = vi.hoisted(() => ({ fullDiff: '', changedFiles: [] as string[] }));
 const drift = vi.hoisted(() => ({ fails: false }));
@@ -802,12 +805,12 @@ describe('a REVIEW seat out of quota', () => {
     expect(follows.issue?.switchSeat).toEqual({
       seat: 'review',
       from: { tool: 'codex' },
-      candidates: [{ tool: 'claude-code' }],
+      candidates: [{ tool: 'claude-code', readiness: 'ready' }],
     });
     expect(own.issue?.switchSeat).toEqual({
       seat: 'review',
       from: { tool: 'codex' },
-      candidates: [{ tool: 'claude-code' }],
+      candidates: [{ tool: 'claude-code', readiness: 'ready' }],
     });
   });
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
@@ -8,12 +8,14 @@ import { seatProtocolHaltIssue } from './protocol-halt.js';
 let dirs: string[] = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of dirs) cleanupTempDir(dir);
   dirs = [];
 });
 
 async function projectWithTools(): Promise<string> {
   const projectDir = createTempDir('seat-protocol-halt');
+  vi.stubEnv('PATH', '');
   dirs.push(projectDir);
   await rememberDetectedTools(projectDir, [
     cliDetectionFor('ready', 'claude-code'),
@@ -45,7 +47,7 @@ describe('seatProtocolHaltIssue', () => {
     expect(issue.switchSeat).toEqual({
       seat: 'review',
       from: { tool: 'claude-code' },
-      candidates: [{ tool: 'codex' }],
+      candidates: [{ tool: 'codex', readiness: 'ready' }],
     });
   });
 
@@ -63,7 +65,7 @@ describe('seatProtocolHaltIssue', () => {
     expect(issue.switchSeat).toEqual({
       seat: 'review',
       from: { tool: 'codex' },
-      candidates: [{ tool: 'claude-code' }],
+      candidates: [{ tool: 'claude-code', readiness: 'ready' }],
     });
   });
 });

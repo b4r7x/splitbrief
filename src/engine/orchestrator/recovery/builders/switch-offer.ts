@@ -18,7 +18,7 @@ import {
 import { runnerRoleForActiveRole } from '../../../../core/runners/seat-roles.js';
 import type {
   SwitchSeatOffer,
-  SeatSwapCandidate,
+  SeatSwapOfferCandidate,
 } from '../../../../core/schemas/recovery/schemas.js';
 import type { SeatSwitchRecord } from '../../../../core/schemas/workflow/seat.js';
 import { includes } from '../../../../utils/type-guards.js';
@@ -28,7 +28,7 @@ import type { PromptLength } from '../../../runners/input-limit.js';
 import type { SeatSwapContext } from '../seat/swap-context.js';
 
 /**
- * The ready tools this seat could move to, current identity excluded, each
+ * The tools this seat could move to, current identity excluded, each
  * identity named once, and only tools the seat's own role admits — the seat's
  * schema would refuse the rest after the operator picked one. Returns undefined —
  * never an empty offer — when the machine has nothing else detected, so the
@@ -42,22 +42,27 @@ export function switchSeatOffer(
   const hostable = seatHostableTools(context.seat);
   const role = seatRunnerRole(context.seat);
   const seen = new Set<string>();
-  const candidates: SeatSwapCandidate[] = [];
+  const candidates: SeatSwapOfferCandidate[] = [];
   for (const detected of context.detectedTools) {
-    if (!detected.ready) continue;
     if (!includes(hostable, detected.tool)) continue;
     if (isSeatIdentity({ tool: context.currentTool, model: context.currentModel }, detected))
       continue;
     const identity = `${detected.tool}\u0000${detected.model ?? ''}`;
     if (seen.has(identity)) continue;
     seen.add(identity);
-    candidates.push({
-      tool: detected.tool,
-      ...(detected.model !== undefined && { model: detected.model }),
-      ...(detected.effort !== undefined && { effort: detected.effort }),
-      ...(detected.variant !== undefined && { variant: detected.variant }),
-    });
+    candidates.push(offerCandidate(detected));
   }
+  const priority = (candidate: SeatSwapOfferCandidate) => {
+    if (
+      context.fallback !== undefined &&
+      context.fallbackBlockedReason === undefined &&
+      sameSeatCandidate(candidate, context.fallback)
+    )
+      return 0;
+    if (candidate.readiness === 'ready') return 1;
+    return candidate.readiness === 'unchecked' ? 2 : 3;
+  };
+  candidates.sort((a, b) => priority(a) - priority(b));
   const offered =
     promptSize === undefined ? candidates : takingPrompt(candidates, role, promptSize);
   if (offered.length === 0) return undefined;
@@ -68,14 +73,32 @@ export function switchSeatOffer(
   };
 }
 
+function offerCandidate({
+  tool,
+  model,
+  effort,
+  variant,
+  ready,
+  readinessAgeMs,
+}: SeatSwapContext['detectedTools'][number]): SeatSwapOfferCandidate {
+  return {
+    tool,
+    ...(model !== undefined && { model }),
+    ...(effort !== undefined && { effort }),
+    ...(variant !== undefined && { variant }),
+    readiness: ready === undefined ? 'unchecked' : ready ? 'ready' : 'not-ready',
+    ...(readinessAgeMs !== undefined && { readinessAgeMs }),
+  };
+}
+
 /** The candidates whose tool takes a prompt of this size: tools without a limit first. */
 function takingPrompt(
-  candidates: readonly SeatSwapCandidate[],
+  candidates: readonly SeatSwapOfferCandidate[],
   role: 'planner' | 'implementer',
   promptSize: PromptLength,
-): SeatSwapCandidate[] {
-  const unlimited: SeatSwapCandidate[] = [];
-  const fitting: SeatSwapCandidate[] = [];
+): SeatSwapOfferCandidate[] {
+  const unlimited: SeatSwapOfferCandidate[] = [];
+  const fitting: SeatSwapOfferCandidate[] = [];
   for (const candidate of candidates) {
     const limit = cliPromptLimit(role, candidate.tool);
     if (limit === undefined) unlimited.push(candidate);
@@ -104,10 +127,16 @@ function modelRefusalSeatOffer(context: SeatSwapContext | undefined): SwitchSeat
   if (context === undefined || !includes(seatHostableTools(context.seat), context.currentTool)) {
     return offer;
   }
+  const current = context.detectedTools.find(
+    (tool) => tool.tool === context.currentTool && tool.model === undefined,
+  );
   return {
     seat: context.seat,
     ...(context.from !== undefined && { from: context.from }),
-    candidates: [...(offer?.candidates ?? []), { tool: context.currentTool }],
+    candidates: [
+      ...(offer?.candidates ?? []),
+      offerCandidate(current ?? { tool: context.currentTool }),
+    ],
   };
 }
 
@@ -126,8 +155,10 @@ export function automaticSeatSwitch(
   const { fallback, configRevision } = seatSwap;
   if (fallback === undefined || configRevision === undefined) return undefined;
   if (automaticSwitchUsed(seatSwitches, seatSwap.seat)) return undefined;
+  if (seatSwap.fallbackBlockedReason !== undefined) return undefined;
   const first = switchSeatOffer(seatSwap)?.candidates[0];
-  if (first === undefined || !sameSeatCandidate(first, fallback)) return undefined;
+  if (first === undefined || first.readiness === 'unchecked' || !sameSeatCandidate(first, fallback))
+    return undefined;
   return { candidate: fallback, configRevision };
 }
 

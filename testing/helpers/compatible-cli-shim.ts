@@ -140,10 +140,19 @@ export function disposeNodeRuntime(): void {
 /**
  * The hermetic test PATH: the shim directories, this process's node runtime directory,
  * then the system directories. `safeChildEnvironment` gives it to PTY children; the test
- * process gets it only through `activateSafeCliShimPath`.
+ * process gets it through `isolateCliPathPerTest` or `activateSafeCliShimPath`.
  */
 export function hermeticPath(shimDirectories: readonly string[]): string {
   return [...new Set([...shimDirectories, nodeRuntime(), '/usr/bin', '/bin'])].join(delimiter);
+}
+
+export function activateHermeticCliPath(shimDirectories: readonly string[]): () => void {
+  const originalPath = process.env.PATH;
+  process.env.PATH = hermeticPath(shimDirectories);
+  return () => {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+  };
 }
 
 /** Places a test shim first on a deliberately small, absolute parent PATH. */
@@ -151,12 +160,7 @@ export function activateSafeCliShimPath(directory: string): () => void {
   if (!isAbsolute(directory)) {
     throw new Error('Compatible CLI shim PATH entries must be absolute.');
   }
-  const originalPath = process.env.PATH;
-  process.env.PATH = hermeticPath([directory]);
-  return () => {
-    if (originalPath === undefined) delete process.env.PATH;
-    else process.env.PATH = originalPath;
-  };
+  return activateHermeticCliPath([directory]);
 }
 
 /** Puts the shim first on the hermetic PATH and points HOME at its session sign-in. */

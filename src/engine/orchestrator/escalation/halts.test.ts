@@ -1,7 +1,7 @@
 import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
 import { writeConfig } from '../../../core/config/load/io.js';
 import * as detection from '../../detection/detect.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
@@ -19,7 +19,12 @@ import { buildSeatHalt, raiseSeatHalt } from './halts.js';
 
 const projectDirs: string[] = [];
 
+beforeEach(() => {
+  vi.stubEnv('PATH', '');
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of projectDirs.splice(0)) cleanupTempDir(dir);
 });
 

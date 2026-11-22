@@ -73,6 +73,25 @@ describe('buildSeatDownIssue', () => {
     expectValidRecoveryIssue(issue);
   });
 
+  it('recommends the named reset when the only replacement still needs a check', () => {
+    const issue = buildSeatDownIssue({
+      seat: 'build',
+      runner: codexRunner,
+      classification: { class: 'rate-limited', resetAt: codexReset },
+      words: codexLimit,
+      phase: 'implementing',
+      createdAt,
+      seatSwap: {
+        seat: 'build',
+        currentTool: 'codex',
+        detectedTools: [{ tool: 'claude-code' }],
+      },
+    });
+
+    expect(issue.switchSeat?.candidates).toEqual([{ tool: 'claude-code', readiness: 'unchecked' }]);
+    expect(issue.recommendedAction).toBe('retry-later');
+  });
+
   it('names the declared fallback and its model on the halt', () => {
     const issue = buildSeatDownIssue({
       seat: 'build',
@@ -111,7 +130,9 @@ describe('buildSeatDownIssue', () => {
       createdAt,
     });
 
-    expect(issue.details[1]).toBe('fallback: Claude Code CLI · not offered: unauthenticated');
+    expect(issue.details[1]).toBe(
+      'fallback: Claude Code CLI · automatic switch unavailable (unauthenticated)',
+    );
   });
 
   it('takes the automatic intent and headless identity from the context fallback', () => {
@@ -272,7 +293,7 @@ describe('buildSeatDownIssue', () => {
     expectValidRecoveryIssue(withoutOffer);
   });
 
-  it('offers the other detected ready tools as seats to switch to', () => {
+  it('offers both detected tools with the ready tool first', () => {
     const issue = buildSeatDownIssue({
       seat: 'build',
       runner: codexRunner,
@@ -294,7 +315,10 @@ describe('buildSeatDownIssue', () => {
 
     expect(issue.switchSeat).toEqual({
       seat: 'build',
-      candidates: [{ tool: 'claude-code', model: 'sonnet' }],
+      candidates: [
+        { tool: 'claude-code', model: 'sonnet', readiness: 'ready' },
+        { tool: 'opencode', readiness: 'not-ready' },
+      ],
     });
     expect(issue.details.join('\n')).not.toContain('claude-code');
     expect(issue.resetAt).toMatch(/^2026-08-08T/);
@@ -309,7 +333,7 @@ describe('buildSeatDownIssue', () => {
     expectValidRecoveryIssue(issue);
   });
 
-  it('omits the seat switch when nothing else is detected ready', () => {
+  it('recommends the reset while offering a tool that is not ready', () => {
     const issue = buildSeatDownIssue({
       seat: 'build',
       runner: codexRunner,
@@ -328,8 +352,9 @@ describe('buildSeatDownIssue', () => {
       },
     });
 
-    expect(issue.switchSeat).toBeUndefined();
-    expect(issue.availableActions).not.toContain('switch-seat');
+    expect(issue.switchSeat?.candidates).toEqual([{ tool: 'opencode', readiness: 'not-ready' }]);
+    expect(issue.availableActions).toContain('switch-seat');
+    expect(issue.recommendedAction).toBe('retry-later');
     expectValidRecoveryIssue(issue);
   });
 });
@@ -379,7 +404,7 @@ describe('a seat whose account the provider refuses', () => {
     ]);
     expect(issue.switchSeat).toEqual({
       seat: 'build',
-      candidates: [{ tool: 'claude-code', model: 'sonnet' }],
+      candidates: [{ tool: 'claude-code', model: 'sonnet', readiness: 'ready' }],
     });
     expect(issue.details).toContain(`OpenCode CLI reported: ${balance}`);
     expectValidRecoveryIssue(issue);
@@ -462,7 +487,7 @@ describe('a seat whose account the provider refuses', () => {
     ]);
     expect(issue.switchSeat).toEqual({
       seat: 'build',
-      candidates: [{ tool: 'claude-code', model: 'sonnet' }],
+      candidates: [{ tool: 'claude-code', model: 'sonnet', readiness: 'ready' }],
     });
     expect(issue.details).toContain('OpenCode CLI reported: HTTP 403 Forbidden');
     expectValidRecoveryIssue(issue);

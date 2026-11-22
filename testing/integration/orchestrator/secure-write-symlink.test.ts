@@ -90,6 +90,7 @@ it('preserves symlink refusal at every other secure write call site', async () =
       path: string;
       write: () => unknown;
       failure?: RegExp;
+      returned?: null;
     }> = [
       {
         path: join(session, RUNNER_PIDS_FILE),
@@ -104,6 +105,7 @@ it('preserves symlink refusal at every other secure write call site', async () =
       {
         path: resolveTrustStorePath('hooks.json'),
         write: () => markHooksConfigTrusted(projectDir, {}),
+        returned: null,
       },
       {
         path: join(session, REVIEW_CHANGES_FILE),
@@ -167,11 +169,11 @@ it('preserves symlink refusal at every other secure write call site', async () =
       },
     ];
 
-    for (const { path, write, failure } of rows) {
+    for (const { path, write, failure, returned } of rows) {
       mkdirSync(dirname(path), { recursive: true });
       symlinkSync(keeper, path);
       const result = Promise.resolve().then(write);
-      if (failure === undefined) await expect.soft(result, path).resolves.toBeUndefined();
+      if (failure === undefined) await expect.soft(result, path).resolves.toBe(returned);
       else await expect.soft(result, path).rejects.toThrow(failure);
       expect.soft(lstatSync(path).isSymbolicLink(), path).toBe(true);
       expect.soft(readFileSync(keeper, 'utf8'), path).toBe('keep these bytes');

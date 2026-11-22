@@ -1,6 +1,7 @@
 import { formatTruncatedList } from '../../../core/formatting.js';
 import { isAskedDetail, isRecoveryQuestion } from '../../../core/recovery/causes.js';
 import { formatResetAt, stripRecoveryResetClause } from '../../../core/recovery/reset-clock.js';
+import { formatSwapCandidateReadiness } from '../../../core/recovery/swap-candidate-readiness.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { glyph } from '../../../lib/glyphs.js';
@@ -198,7 +199,7 @@ function formatDetailLines(issue: RecoveryIssue): string[] {
     const available = context.availableTokens.toLocaleString('en-US');
     details.unshift(`The call needs ${needed} tokens. The call can take at most ${available}.`);
   }
-  return details;
+  return [...details, ...(issue.switchSeat?.candidates.map(formatSwapCandidateReadiness) ?? [])];
 }
 
 function formatDetailLine(detail: string): string {

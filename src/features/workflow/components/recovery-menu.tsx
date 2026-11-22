@@ -15,6 +15,7 @@ import { PromptBody } from './prompt-body.js';
 import { recoveryMenuActionLabel, recoveryMenuRows } from '../recovery/menu-label.js';
 import { correctionActionFor } from '../recovery/actions.js';
 import { fitRecoveryMenu } from '../prompt-rows/recovery.js';
+import { countPromptBodyRows } from '../prompt-rows/body.js';
 import { isCommandDraft } from '../../../core/composer/submission.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
@@ -104,8 +105,14 @@ export function RecoveryMenu({
             : [{ key: 'tab', verb: 'edit the words' }]),
       ])
     : `${composerLegend}${SOFT_SEP}${RESULT_MENU_UNFOCUSED_LEGEND}`;
-  const paged = question !== undefined && question.height < question.lines.length;
-  const panelLegend = focused && paged ? `pgup/pgdn question${SOFT_SEP}${legend}` : legend;
+  const pagedQuestion = question !== undefined && question.height < question.lines.length;
+  const pagedDetails =
+    question === undefined &&
+    issue.switchSeat !== undefined &&
+    fit.summaryRows > 0 &&
+    countPromptBodyRows(fit.summary, fit.innerWidth) > fit.summaryRows;
+  const scrollHint = pagedQuestion ? 'pgup/pgdn question' : pagedDetails ? 'pgup/pgdn details' : '';
+  const panelLegend = focused && scrollHint !== '' ? `${scrollHint}${SOFT_SEP}${legend}` : legend;
   return (
     <InlineMenuPanel
       width={width}
@@ -115,7 +122,13 @@ export function RecoveryMenu({
       legend={fit.legend ? panelLegend : undefined}
     >
       {fit.summaryRows > 0 && (
-        <PromptBody prompt={fit.summary} height={fit.summaryRows} width={fit.innerWidth} />
+        <PromptBody
+          key={issue.id}
+          prompt={fit.summary}
+          height={fit.summaryRows}
+          width={fit.innerWidth}
+          scrollFocused={pagedDetails ? focused : undefined}
+        />
       )}
       {fit.divided && <Text color={t.border}>{'─'.repeat(fit.innerWidth)}</Text>}
       <Box flexDirection={inline ? 'row' : 'column'} flexGrow={1} overflow="hidden">
@@ -124,7 +137,7 @@ export function RecoveryMenu({
             <ScrollableDocument
               key={issue.id}
               height={question.height}
-              isActive={focused && paged}
+              isActive={focused && pagedQuestion}
               showScrollIndicators={false}
               rows={question.lines.map((line, index) => ({
                 key: String(index),

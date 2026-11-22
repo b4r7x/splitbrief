@@ -25,9 +25,3 @@ export function useHaltRanOn(): SeatIds | null {
   const ref = routerStore.use((state) => (state.screen === 'workflow' ? state.run.ref : null));
   return haltRanOn(halt, ref);
 }
-
-/** The same seat over the stores, for the click-zone snapshot that reads outside React. */
-export function readHaltRanOn(): SeatIds | null {
-  const route = routerStore.get();
-  return haltRanOn(runViewStore.get().halt, route.screen === 'workflow' ? route.run.ref : null);
-}

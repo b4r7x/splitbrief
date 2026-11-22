@@ -73,6 +73,9 @@ import * as commandRunner from '../../../lib/process/spawn/run-command.js';
 import { formatRetryPrompt } from '../../spec/prompts/task.js';
 import type { ModelCacheAccessor } from '../../providers/model/runtime-snapshot.js';
 import { NO_VISION_REVIEW } from '../review/renders.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 /** How many times the session transcript holds this user turn. */
 async function userTurns(ref: { projectDir: string; sessionId: string }, text: string) {

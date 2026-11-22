@@ -13,6 +13,9 @@ import { cannotConsult, consultCallAnswering } from '#testing/helpers/typed-plan
 import { createCommandImplementer } from '../../../implementers/command-invoke.js';
 import { createImplementerPublisher } from '../../publish/runner.js';
 import { runSingleTask } from '../step.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 afterEach(cleanupTaskProjects);
 

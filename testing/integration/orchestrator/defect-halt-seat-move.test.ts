@@ -25,6 +25,9 @@ import { createTestGitRepo } from '#testing/helpers/git.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
 import { typedCallFromTasks } from '#testing/helpers/typed-planner.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 const TARGET = 'src/seat.ts';
 const FIRST_CALL = 'export const seat = 0;\n';
@@ -130,12 +133,12 @@ describe('a BUILD call that left its isolation directory', { timeout: 90_000 }, 
       taskId: 'T001',
     });
     const candidate = halted.pendingRecovery?.switchSeat?.candidates[0];
-    expect(candidate).toEqual({ tool: 'claude-code' });
+    expect(candidate).toEqual({ tool: 'claude-code', readiness: 'ready' });
     if (candidate === undefined) throw new Error('the halt offered no other BUILD tool');
 
     const { bus } = makeBusRecorder();
     const moved = await applyOfferedSeatSwap({
-      choice: { candidate, policy: RESUME_POLICY },
+      choice: { candidate: { tool: candidate.tool }, policy: RESUME_POLICY },
       projectDir,
       sessionId,
       bus,

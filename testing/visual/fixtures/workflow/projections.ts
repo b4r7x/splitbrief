@@ -4164,7 +4164,11 @@ function cursorRefusalRecoveryIssue(): RecoveryIssue {
     seatSwap: {
       seat: 'build',
       currentTool: 'cursor',
-      detectedTools: [{ tool: 'claude-code', ready: true }],
+      detectedTools: [
+        { tool: 'claude-code', ready: true, readinessAgeMs: 600_001 },
+        { tool: 'opencode', ready: false },
+        { tool: 'codex' },
+      ],
     },
     createdAt: new Date(FIXED_TS).toISOString(),
   });

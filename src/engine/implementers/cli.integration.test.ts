@@ -18,7 +18,8 @@ import { createCliImplementer as createCliImplementerImpl } from './cli.js';
 import type { ImplementerFactoryOptions } from './types.js';
 import { makeConfig, defaultContext } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
-import { prependPath, trustedShimGate, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
+import { trustedShimGate, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
+import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import {
@@ -119,7 +120,7 @@ beforeEach(() => {
   projectDir = createTempDir('splitbrief-cli-impl');
   createTestGitRepo(projectDir);
   shimDir = createTempDir('splitbrief-cli-impl-shim');
-  restorePath = prependPath(shimDir);
+  restorePath = activateSafeCliShimPath(shimDir);
 });
 
 afterEach(() => {

@@ -53,7 +53,10 @@ describe('buildLeftIsolationRecoveryIssue', () => {
       'end-run',
     ]);
     expect(issue.recommendedAction).toBe('retry-same-worker');
-    expect(issue.switchSeat).toEqual({ seat: 'build', candidates: [{ tool: 'codex' }] });
+    expect(issue.switchSeat).toEqual({
+      seat: 'build',
+      candidates: [{ tool: 'codex', readiness: 'ready' }],
+    });
     expectValidRecoveryIssue(issue);
   });
 });

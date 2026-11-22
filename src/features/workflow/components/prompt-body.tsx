@@ -6,6 +6,7 @@ import { clipPromptBodyRows, promptBodyRows, type PromptBodyLine } from '../prom
 import { stateTone } from '../../../core/theme/state-tone.js';
 import { FACT_INDENT, passHeadlinePrefix, type PromptRow } from '../recovery/prompt-text.js';
 import { TextSpans } from '../../../components/text-spans.js';
+import { ScrollableDocument } from '../../../components/scrollable-document/document.js';
 
 type Theme = ReturnType<typeof useTheme>;
 
@@ -140,21 +141,33 @@ export function PromptBody({
   prompt,
   height,
   width,
+  scrollFocused,
 }: {
   prompt: string | readonly PromptRow[];
   height: number;
   width: number;
+  scrollFocused?: boolean | undefined;
 }) {
   const t = useTheme();
   if (height <= 0) return null;
 
   const promptWidth = Math.max(MIN_PROMPT_WIDTH, width);
-  const rows = clipPromptBodyRows(promptBodyRows(prompt, promptWidth), height);
+  const fullRows = promptBodyRows(prompt, promptWidth);
+  const rows = scrollFocused === undefined ? clipPromptBodyRows(fullRows, height) : fullRows;
   const nodes = renderPromptRows(rows, promptWidth, t);
 
   return (
     <Box flexDirection="column" height={height} width={width} overflow="hidden">
-      {nodes}
+      {scrollFocused === undefined ? (
+        nodes
+      ) : (
+        <ScrollableDocument
+          height={height}
+          isActive={scrollFocused}
+          showScrollIndicators={false}
+          rows={nodes.map((node, index) => ({ key: String(index), node }))}
+        />
+      )}
     </Box>
   );
 }

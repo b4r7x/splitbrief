@@ -22,6 +22,9 @@ import type { Implementer } from '../../../src/engine/implementers/types.js';
 import type { Planner } from '../../../src/engine/planners/types.js';
 import { runHeadless } from '../../../src/cli/headless/run.js';
 import { typedCallAnswering } from '#testing/helpers/typed-planner.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 let stderrSpy: ReturnType<typeof vi.spyOn>;
 let dirs: string[] = [];

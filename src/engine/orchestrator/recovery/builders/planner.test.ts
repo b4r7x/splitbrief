@@ -43,7 +43,7 @@ describe('buildPlannerCallFailedRecoveryIssue', () => {
     expectValidRecoveryIssue(issue);
   });
 
-  it('adds the seat swap only when another ready tool was detected', () => {
+  it('offers the ready tool before the tool that is not ready', () => {
     const issue = buildPlannerCallFailedRecoveryIssue({
       diagnosis: { failure: 'call-failed', message: 'Planning failed.' },
       phase: 'planning',
@@ -54,7 +54,10 @@ describe('buildPlannerCallFailedRecoveryIssue', () => {
 
     expect(issue.switchSeat).toEqual({
       seat: 'plan',
-      candidates: [{ tool: 'claude-code' }],
+      candidates: [
+        { tool: 'claude-code', readiness: 'ready' },
+        { tool: 'opencode', readiness: 'not-ready' },
+      ],
     });
     expect(issue.availableActions).toEqual(['retry-same-worker', 'switch-seat', 'end-run']);
     expect(issue.recommendedAction).toBe('retry-same-worker');
@@ -146,7 +149,10 @@ describe('buildPlannerCallFailedRecoveryIssue', () => {
       expect(issue.details).toContain(
         'The run stopped instead of spending retries on a model the tool refuses.',
       );
-      expect(issue.switchSeat?.candidates).toEqual([{ tool: 'claude-code' }, { tool: 'opencode' }]);
+      expect(issue.switchSeat?.candidates).toEqual([
+        { tool: 'claude-code', readiness: 'ready' },
+        { tool: 'opencode', readiness: 'unchecked' },
+      ]);
       expect(issue.recommendedAction).toBe('switch-seat');
       expectValidRecoveryIssue(issue);
     });
@@ -165,7 +171,10 @@ describe('buildPlannerCallFailedRecoveryIssue', () => {
     it("offers the seat's own tool when the machine has no other", () => {
       const issue = halt({ kind: 'configured', source: 'listed' }, []);
 
-      expect(issue.switchSeat).toEqual({ seat: 'plan', candidates: [{ tool: 'opencode' }] });
+      expect(issue.switchSeat).toEqual({
+        seat: 'plan',
+        candidates: [{ tool: 'opencode', readiness: 'unchecked' }],
+      });
       expect(issue.recommendedAction).toBe('switch-seat');
     });
   });
@@ -306,6 +315,7 @@ describe('buildPlannerCallFailedRecoveryIssue', () => {
     expect(withFallback.switchSeat?.candidates[0]).toEqual({
       tool: 'claude-code',
       model: 'sonnet',
+      readiness: 'ready',
     });
     expect(withFallback.recommendedAction).toBe('switch-seat');
     expectValidRecoveryIssue(withFallback);

@@ -1,6 +1,9 @@
 import { createDetectionCoordinator } from '../coordinator/create.js';
+import { withinTtl } from '../coordinator/snapshots.js';
+import type { Config } from '../../../core/schemas/config.js';
+import { createProductionDetectionDeps } from '../deps.js';
 import { createLaneChannel } from '../lane-channel.js';
-import { loadLanes } from './load.js';
+import { loadLanes, READINESS_TTL_MS } from './load.js';
 import { sourceContext, uninitializedResult } from './results.js';
 import type {
   DetectionServiceResult,
@@ -90,6 +93,17 @@ export function createDetectionService() {
     modelsDevCacheOutcomes: new Map(),
   };
   return {
+    readCliToolReadiness(input: Readonly<{ projectDir: string; config: Config }>) {
+      const { readiness: contextKey } = createProductionDetectionDeps(input).sourceContexts;
+      const snapshot = state.coordinator.snapshot({ source: 'readiness', contextKey });
+      if (snapshot === undefined) return undefined;
+      const now = state.clock();
+      const old = snapshot.stale || !withinTtl({ snapshot, now, ttlMs: READINESS_TTL_MS });
+      return {
+        tools: snapshot.value.cliTools,
+        ageMs: old ? Math.max(0, now - snapshot.fetchedAt) : undefined,
+      };
+    },
     loadDetection: (input: DetectionRefreshInput) => loadDetection(state, input),
     refreshDetection: (input?: DetectionRefreshInput) => refreshDetection(state, input),
     getPendingSave: () => state.pendingSave,
@@ -98,6 +112,8 @@ export function createDetectionService() {
 }
 
 const defaultService = createDetectionService();
+
+export const readCliToolReadiness = defaultService.readCliToolReadiness;
 
 export function getDefaultDetectionService(): DetectionService {
   return defaultService;

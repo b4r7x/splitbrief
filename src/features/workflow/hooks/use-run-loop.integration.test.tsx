@@ -100,6 +100,9 @@ import { raisePendingRecovery } from '../../../engine/orchestrator/state-ops/hal
 import { seatIdentitiesFromConfig, writeSeatIdentities } from '../../../core/state/seats/record.js';
 import { readActiveRunner } from '../../../core/config/accessors/active-runner.js';
 import { CREW_SEAT_ROLES } from '../../../core/crew/seats.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+
+isolateCliPathPerTest();
 
 // Harness mounts the run loop with a bogus planner command so that
 // runWorkflow exits fast via the "planner not available" branch in

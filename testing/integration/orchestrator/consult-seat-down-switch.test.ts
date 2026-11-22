@@ -29,11 +29,14 @@ import { createTestGitRepo } from '#testing/helpers/git.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
 import { seedValidationProject } from '#testing/helpers/validation-project.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
 import {
   guidanceConsult,
   planFromTasks,
   typedCallPlanAndConsult,
 } from '#testing/helpers/typed-planner.js';
+
+isolateCliPathPerTest();
 
 const TARGET = 'src/loop.ts';
 const FIRST_ATTEMPT = 'export const loop = "from-initial";\n';
