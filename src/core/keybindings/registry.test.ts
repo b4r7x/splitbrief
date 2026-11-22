@@ -92,7 +92,7 @@ describe('workflow scroll shortcut', () => {
     expect(labels).toEqual(
       expect.arrayContaining([
         'ctrl+c',
-        'ctrl+k',
+        'ctrl+p',
         'ctrl+/',
         'ctrl+q',
         'ctrl+r',

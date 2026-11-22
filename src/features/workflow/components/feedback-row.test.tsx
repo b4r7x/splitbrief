@@ -171,7 +171,7 @@ describe('FeedbackRow', () => {
 
   it("marks a caller's key hint with the legend grammar, fitted to the legend budget", () => {
     const ui = renderFeature(
-      <FeedbackRow keyHint="esc home · ctrl+k commands · /sessions · /help" />,
+      <FeedbackRow keyHint="esc home · ctrl+p commands · /sessions · /help" />,
     );
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
 
@@ -181,7 +181,7 @@ describe('FeedbackRow', () => {
 
     terminalSizeStore.__testReset({ cols: 34, rows: 24, isSmall: false });
     const narrow = renderFeature(
-      <FeedbackRow keyHint="esc home · ctrl+k commands · /sessions · /help" />,
+      <FeedbackRow keyHint="esc home · ctrl+p commands · /sessions · /help" />,
     );
     const narrowFrame = stripAnsiStyles(narrow.lastFrame() ?? '');
     expect(narrowFrame.startsWith(KEY_LEGEND_LEADING)).toBe(true);
@@ -561,7 +561,7 @@ describe('FeedbackRow', () => {
     controlsStore.setInputMode('normal');
 
     const ui = renderFeature(
-      <FeedbackRow keyHint="esc home · ctrl+k commands · /sessions · /help" />,
+      <FeedbackRow keyHint="esc home · ctrl+p commands · /sessions · /help" />,
     );
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
 

@@ -212,7 +212,7 @@ describe('inline stop menu in the routed workflow', () => {
     screen.stdin.write('\x1b');
     await vi.waitFor(() => expect(stopStore.get().phase).toBe('parked'));
     await flushEffects();
-    screen.stdin.write('\x0b');
+    screen.stdin.write('\x10');
     await vi.waitFor(() => expect(frame()).toContain('Type a command…'));
     await flushEffects();
     screen.stdin.write('stop');

@@ -20,6 +20,7 @@ import {
 import { useStores } from '../stores/use-many.js';
 import { assertNever } from '../utils/type-guards.js';
 import { SEAT_PICKER_OVERLAYS, type OverlayType } from '../core/navigation/types.js';
+import { COMMAND_PALETTE_KEY } from '../core/keybindings/registry.js';
 import { requestQuit, requestLeaveSession } from '../features/workflow/run-requests/departure.js';
 import { requestStopNow } from '../features/workflow/run-requests/stop-resume.js';
 import { activeApply } from '../engine/orchestrator/session-lifecycle/shutdown.js';
@@ -260,7 +261,8 @@ function handleShortcutKeys(
   route: ReturnType<typeof routerStore.get>,
 ): AppKeyAction {
   const screen = route.screen;
-  if (key.ctrl && input === 'k') return { type: 'open-overlay', overlay: 'command-palette' };
+  if (key.ctrl && input === COMMAND_PALETTE_KEY)
+    return { type: 'open-overlay', overlay: 'command-palette' };
   if (key.ctrl && input === 's' && screen === 'home')
     return { type: 'open-overlay', overlay: 'skills' };
   if (input === '\x1f' || (key.ctrl && input === '/'))

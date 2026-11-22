@@ -38,6 +38,7 @@ import {
 } from '../engine/orchestrator/session-lifecycle/shutdown.js';
 import { approvalPromptStore, openApprovalPrompt } from '../stores/prompts/approval.js';
 import { continueRunInPlace, sessionSelectStore } from '../stores/navigation/session-select.js';
+import { preparationStore } from '../stores/navigation/preparation.js';
 import { configStore } from '../stores/project/config.js';
 import { skillsStore } from '../stores/project/skills.js';
 import { SessionPreparation } from './session-preparation.js';
@@ -48,6 +49,9 @@ import { recoveryNoticeStore } from '../stores/workflow/recovery-notice.js';
 import { departureStore } from '../stores/workflow/departure.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { preparedGates, testCliSeats } from '#testing/helpers/runner-gate.js';
+import { questionPromptStore } from '../stores/prompts/question.js';
+import { PROMPT_TYPEAHEAD_GRACE_MS } from '../lib/terminal/typeahead-grace.js';
+import { useRuntimeCommands } from './command-context.js';
 
 // Comfortably past the escape-debounce defer (DEFAULT_DELAY_MS in escape-debounce.ts)
 // so the deferred arm flushes without copying that module-private literal here.
@@ -173,6 +177,21 @@ async function listDraftProjectFiles() {
 function SessionPreparationKeysHarness({ exit }: { exit: () => void }) {
   useAppKeys({ exit });
   return <SessionPreparation />;
+}
+
+function RuntimeComposerKeys({ exit }: { exit: () => void }) {
+  useAppKeys({ exit });
+  const { commands, handleRuntimeCommand } = useRuntimeCommands({ exit, phase: 'idle' });
+  return (
+    <Composer
+      currentScreen="workflow"
+      mode="normal"
+      hint=""
+      commands={commands}
+      onRuntimeCommand={(raw) => handleRuntimeCommand(raw, 'workflow')}
+      listProjectFiles={listDraftProjectFiles}
+    />
+  );
 }
 
 async function writeCtrlC(ui: { stdin: { write: (d: string) => void } }) {
@@ -913,6 +932,35 @@ describe('useAppKeys: ESC stop ladder', () => {
     ui.unmount();
   });
 
+  it('Escape closes the question panel over a draft, then opens the stop sheet', async () => {
+    controlsStore.setInputMode('question');
+    const ui = renderFeature(<DraftKeys exit={vi.fn()} screen="workflow" />);
+    onTestFinished(ui.unmount);
+    await writeKey(ui, 'keep this reply');
+    await flushEffects();
+    expect(composerLiveStore.get().text).toBe('keep this reply');
+
+    questionPromptStore.setQuestions([{ id: 'scope', type: 'input', text: 'Which files?' }]);
+    vi.advanceTimersByTime(PROMPT_TYPEAHEAD_GRACE_MS);
+    await writeEsc(ui);
+    await flushEffects();
+    vi.advanceTimersByTime(PAST_DEBOUNCE_MS);
+    await flushEffects();
+
+    expect(questionPromptStore.get().questions).toEqual([]);
+    expect(questionPromptStore.get().focus).toBe('composer');
+    expect(overlayStore.get().active).toBe('none');
+    expect(composerLiveStore.get().text).toBe('keep this reply');
+
+    await writeEsc(ui);
+    await flushEffects();
+    vi.advanceTimersByTime(PAST_DEBOUNCE_MS);
+    await flushEffects();
+
+    expect(overlayStore.get().active).toBe('stop-sheet');
+    expect(composerLiveStore.get().text).toBe('keep this reply');
+  });
+
   it('esc in the plan card comment returns to the card rows, and the next esc opens the sheet', async () => {
     runViewStore.__testReset({ phase: 'reviewing-plan' });
     lifecycleStore.__testReset({ status: 'running' });
@@ -1272,7 +1320,7 @@ describe('useAppKeys: ESC stop ladder', () => {
     // The routine check takes no page: the run stays on its screen and this owner paints nothing.
     expect(ui.lastFrame() ?? '').toBe('');
 
-    await writeKey(ui, '\x0b');
+    await writeKey(ui, '\x10');
     await tick();
     expect(overlayStore.get().active).toBe('none');
     expect(routerStore.get()).toBe(exactRoute);
@@ -1390,7 +1438,6 @@ describe('useAppKeys: keystroke binding', () => {
   });
 
   it.each([
-    { name: 'Ctrl+K', input: '\x0b', overlay: 'command-palette' },
     { name: 'Ctrl+,', input: '\x1b[44;5u', overlay: 'settings' },
     { name: 'Ctrl+/ (legacy \\x1f)', input: '\x1f', overlay: 'help' },
     { name: 'Ctrl+/ (kitty CSI-u)', input: '\x1b[47;5u', overlay: 'help' },
@@ -1406,6 +1453,80 @@ describe('useAppKeys: keystroke binding', () => {
 
     expect(overlayStore.get().active).toBe(overlay);
     ui.unmount();
+  });
+
+  it.each(['Home', 'Setup', 'live workflow', 'at-rest workflow'] as const)(
+    'Ctrl+P opens the palette on %s',
+    async (screen) => {
+      if (screen === 'Home') routerStore.navigate({ to: 'home' });
+      else if (screen === 'Setup') routerStore.navigate({ to: 'setup' });
+      else {
+        routerStore.navigate({
+          to: 'workflow',
+          run: makeRunRecord(),
+          execution: screen === 'live workflow' ? localExecution('test') : { kind: 'at-rest' },
+        });
+      }
+      const ui = renderFeature(<Harness exit={vi.fn()} />);
+      onTestFinished(ui.unmount);
+
+      await writeKey(ui, '\x10');
+      await flushEffects();
+
+      expect(overlayStore.get().active).toBe('command-palette');
+    },
+  );
+
+  it.each([
+    { name: 'Home', screen: 'home' },
+    { name: 'the workflow composer', screen: 'workflow' },
+  ] as const)('Ctrl+K removes only the suffix of the current line on $name', async ({ screen }) => {
+    if (screen === 'workflow') {
+      routerStore.navigate({
+        to: 'workflow',
+        run: makeRunRecord(),
+        execution: localExecution('test'),
+      });
+      lifecycleStore.__testReset({ status: 'running' });
+    }
+    const ui = renderThroughFilteredStdin(<DraftKeys exit={vi.fn()} screen={screen} />);
+    onTestFinished(ui.unmount);
+
+    await ui.settled();
+    for (const bytes of ['keep suffix', '\n', 'next', '\x1b[A', '\x0b']) {
+      ui.pressBytes(bytes);
+      await ui.settled();
+    }
+
+    expect.soft(composerLiveStore.get().text).toBe('keep\nnext');
+    expect(overlayStore.get().active).toBe('none');
+  });
+
+  it('/palette opens Commands while preparation owns the shortcut', async () => {
+    routerStore.navigate({ to: 'workflow', run: makeRunRecord(), execution: { kind: 'at-rest' } });
+    const pending = Promise.withResolvers<PreparationOutcome>();
+    const { attempt, promise } = preparationStore.submit({
+      origin: 'continue',
+      stage: 'Checking tools',
+      prepare: () => pending.promise,
+      onPrepared: vi.fn(),
+    });
+    onTestFinished(async () => {
+      preparationStore.cancel(attempt);
+      pending.resolve({ kind: 'aborted' });
+      await promise;
+    });
+    const ui = renderFeature(<RuntimeComposerKeys exit={vi.fn()} />);
+    onTestFinished(ui.unmount);
+    expect(sessionSelectStore.get().preparation.kind).toBe('preparing');
+
+    await writeKey(ui, '\x10');
+    await flushEffects();
+    expect(overlayStore.get().active).toBe('none');
+
+    await writeKey(ui, '/palette');
+    await writeKey(ui, '\r');
+    await vi.waitFor(() => expect(overlayStore.get().active).toBe('command-palette'));
   });
 
   describe('skills rescan', () => {
@@ -1463,7 +1584,7 @@ describe('useAppKeys: keystroke binding', () => {
       const ui = renderFeature(<Harness exit={vi.fn()} />);
       await tick(20);
 
-      await writeKey(ui, '\x0b');
+      await writeKey(ui, '\x10');
       // Long enough for a rescan to have landed: the Ctrl+S scan above runs against the same
       // two temp directories and resolves well inside this window.
       await tick(100);
@@ -1474,7 +1595,7 @@ describe('useAppKeys: keystroke binding', () => {
     });
   });
 
-  it('Ctrl+K when an overlay is already open does not open command-palette', async () => {
+  it('Ctrl+P keeps the current overlay open', async () => {
     const exit = vi.fn();
     overlayStore.open('settings');
     await tick(20);
@@ -1482,14 +1603,14 @@ describe('useAppKeys: keystroke binding', () => {
     const ui = renderFeature(<Harness exit={exit} />);
     await tick(20);
 
-    await writeKey(ui, '\x0b');
+    await writeKey(ui, '\x10');
     await tick(20);
 
     expect(overlayStore.get().active).toBe('settings');
     ui.unmount();
   });
 
-  it('Ctrl+K while a tiered approval prompt is pending does not open an overlay over it', async () => {
+  it('Ctrl+P leaves a pending approval prompt in focus', async () => {
     const exit = vi.fn();
     void openApprovalPrompt({
       tier: 'confirm',
@@ -1500,7 +1621,7 @@ describe('useAppKeys: keystroke binding', () => {
     const ui = renderFeature(<Harness exit={exit} />);
     await tick(20);
 
-    await writeKey(ui, '\x0b');
+    await writeKey(ui, '\x10');
     await tick(20);
 
     expect(overlayStore.get().active).toBe('none');

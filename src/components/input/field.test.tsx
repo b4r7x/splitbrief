@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import { Box, Text } from 'ink';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DEFAULT_RENDER_VIEWPORT, flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { COMMANDS } from '#testing/helpers/composer.js';
@@ -9,12 +9,16 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import type { InputMode } from '../../core/navigation/types.js';
 import { composerLiveStore } from '../../stores/ui/composer-live.js';
 import { completionStore } from '../../stores/ui/completion.js';
+import { inputHistoryStore } from '../../stores/ui/input-history.js';
 import { configStore } from '../../stores/project/config.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
 import { Composer } from '../composer/view.js';
 import { MultilineInput } from './field.js';
 import type { InputEdit } from './atoms.js';
 import type { InputAtom } from './atoms.js';
+import { PlannerQuestion } from '../../features/workflow/components/planner-question.js';
+import { questionPromptStore } from '../../stores/prompts/question.js';
+import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../lib/terminal/typeahead-grace.js';
 
 const CTRL_R = '\x12';
 const CTRL_U = '\x15';
@@ -22,6 +26,7 @@ const CTRL_B = '\x02';
 const CTRL_E = '\x05';
 const CTRL_F = '\x06';
 const CTRL_W = '\x17';
+const CTRL_K = '\x0b';
 const ALT_A = '\x1ba';
 // Ctrl+/ as the legacy control byte on terminals without the kitty protocol.
 const CTRL_SLASH_LEGACY = '\x1f';
@@ -347,6 +352,149 @@ describe('Composer multiline keys through filtered stdin', () => {
     expect(composerLiveStore.get().text).toBe('');
     expect(ui.onSubmit).not.toHaveBeenCalled();
     expect(ui.onSendNow).not.toHaveBeenCalled();
+  });
+});
+
+describe('Ctrl+K removes only the suffix of the current line', () => {
+  it.each([
+    { position: 'in the middle', before: 'keep', suffix: ' suffix', after: '\nnext' },
+    { position: 'at the start', before: 'above\n', suffix: 'whole line', after: '\nnext' },
+    {
+      position: 'across soft wraps',
+      before: 'keep',
+      suffix: ' the rest of this long line',
+      after: '\nnext',
+      columns: 8,
+    },
+    { position: 'with Unicode', before: 'e\u0301😀', suffix: '👩‍💻界', after: '\na\u0308' },
+  ])('$position', async ({ before, suffix, after, columns = DEFAULT_RENDER_VIEWPORT.cols }) => {
+    const onChange = vi.fn();
+    function Field() {
+      const [value, setValue] = useState(before + suffix + after);
+      return (
+        <MultilineInput
+          value={value}
+          onChange={(text, edit) => {
+            onChange(text, edit);
+            setValue(text);
+          }}
+          initialCursorIndex={before.length}
+          columns={columns}
+          rows={1}
+          maxRows={6}
+        />
+      );
+    }
+    const ui = renderFeature(<Field />);
+    onTestFinished(ui.unmount);
+    await flushEffects();
+
+    ui.stdin.write(CTRL_K);
+    await flushEffects();
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(before + after, {
+      start: before.length,
+      end: before.length + suffix.length,
+      text: '',
+      kind: 'text',
+      caret: before.length,
+    });
+
+    ui.stdin.write('!');
+    await flushEffects();
+    expect(onChange).toHaveBeenLastCalledWith(
+      before + '!' + after,
+      expect.objectContaining({ start: before.length }),
+    );
+  });
+
+  it.each([
+    { position: 'at the end of the final line', before: 'above\nkeep', after: '' },
+    { position: 'before a newline', before: 'keep', after: '\nnext' },
+    { position: 'in an empty field', before: '', after: '' },
+  ])('publishes no edit $position', async ({ before, after }) => {
+    const onChange = vi.fn();
+    const ui = renderFeature(
+      <MultilineInput
+        value={before + after}
+        onChange={onChange}
+        initialCursorIndex={before.length}
+        columns={DEFAULT_RENDER_VIEWPORT.cols}
+        rows={1}
+      />,
+    );
+    onTestFinished(ui.unmount);
+    await flushEffects();
+
+    ui.stdin.write(CTRL_K);
+    await flushEffects();
+    expect(onChange).not.toHaveBeenCalled();
+
+    ui.stdin.write('!');
+    await flushEffects();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      before + '!' + after,
+      expect.objectContaining({ start: before.length }),
+    );
+  });
+
+  it.each(['home', 'workflow'] as const)(
+    'restores the draft after Ctrl+K at the end of recalled history on %s',
+    async (currentScreen) => {
+      const ui = mountComposer({ currentScreen });
+      onTestFinished(ui.unmount);
+      inputHistoryStore.hydrate(['earlier prompt']);
+      await ui.settled();
+
+      ui.pressBytes('unsent draft');
+      await ui.settled();
+      ui.pressBytes('\x1b[A');
+      await ui.settled();
+      expect(composerLiveStore.get().text).toBe('earlier prompt');
+
+      ui.pressBytes(CTRL_K);
+      await ui.settled();
+      expect(composerLiveStore.get().text).toBe('earlier prompt');
+
+      ui.pressBytes('\x1b[B');
+      await ui.settled();
+      expect(composerLiveStore.get().text).toBe('unsent draft');
+    },
+  );
+
+  it('in the planner write field', async () => {
+    resetAllStores();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      questionPromptStore.clearHint();
+    });
+    questionPromptStore.setQuestions([{ id: 'scope', type: 'input', text: 'Which files?' }]);
+    vi.setSystemTime(Date.now() + PROMPT_TYPEAHEAD_GRACE_MS);
+    const ui = renderThroughFilteredStdin(
+      <PlannerQuestion
+        width={100}
+        height={16}
+        disabled={false}
+        onAnswer={vi.fn()}
+        onCompose={vi.fn()}
+        onDecide={vi.fn()}
+        onPrevious={vi.fn()}
+      />,
+    );
+    onTestFinished(ui.unmount);
+    await ui.settled();
+
+    for (const bytes of ['keep suffix', '\n', 'next', '\x1b[A']) {
+      ui.pressBytes(bytes);
+      await ui.settled();
+    }
+    expect(questionPromptStore.get().drafts[0]?.text).toBe('keep suffix\nnext');
+    ui.pressBytes(CTRL_K);
+    await ui.settled();
+
+    expect(questionPromptStore.get().drafts[0]?.text).toBe('keep\nnext');
+    expect(questionPromptStore.get().focus).toBe('answer');
   });
 });
 

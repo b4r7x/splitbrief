@@ -6,11 +6,13 @@ import {
   TOOLS_NOT_CHECKED_TITLE,
 } from '../../core/discovery/copy.js';
 import { SOFT_SEP } from '../../core/separators.js';
+import { COMMAND_PALETTE_CHORD } from '../../core/keybindings/registry.js';
 import { RECENT_SESSIONS_HINT } from './recent-sessions/list.js';
 import type { HomeToolCheck } from './tool-check.js';
 
-const DEFAULT_HOME_HINT = `/help${SOFT_SEP}/crew${SOFT_SEP}/settings${SOFT_SEP}/skills${SOFT_SEP}ctrl+k commands`;
-const HOME_HINT = `/help${SOFT_SEP}/crew${SOFT_SEP}/settings${SOFT_SEP}/skills${SOFT_SEP}ctrl+r recent${SOFT_SEP}ctrl+k commands`;
+const HOME_ACTIONS = `/help${SOFT_SEP}/crew${SOFT_SEP}/settings${SOFT_SEP}/skills`;
+const DEFAULT_HOME_HINT = `${HOME_ACTIONS}${SOFT_SEP}${COMMAND_PALETTE_CHORD} commands`;
+const HOME_HINT = `${HOME_ACTIONS}${SOFT_SEP}ctrl+r recent${SOFT_SEP}${COMMAND_PALETTE_CHORD} commands`;
 
 interface HomeComposerHintInput {
   interactionBlocked: boolean;

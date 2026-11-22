@@ -248,6 +248,7 @@ export function MultilineInput({
       columns,
     });
     if (editResult) {
+      if (action === 'delete-line-forward' && editResult.value === currentValue) return;
       commit(editResult.value, editResult.cursor);
       if (action === 'delete-line-backward' && editResult.value !== currentValue) {
         suppressUntilRef.current = Date.now() + MULTI_BYTE_SUPPRESS_MS;

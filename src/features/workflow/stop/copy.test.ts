@@ -34,7 +34,7 @@ function input(overrides: Partial<StopBylineInput> = {}): StopBylineInput {
   };
 }
 
-const PARKED_HINT = '⏎ to continue · esc home · ctrl+k commands · /sessions · /help';
+const PARKED_HINT = '⏎ to continue · esc home · ctrl+p commands · /sessions · /help';
 const STOPPING_HINT = 'esc back after stop · ctrl+c quit after stop';
 
 it('keeps a check seat word and separators distinct during a requested pause', () => {

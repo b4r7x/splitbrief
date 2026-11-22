@@ -6,7 +6,7 @@ If you only want a short overview, see [`FEATURES.md`](./FEATURES.md#slash-comma
 
 ## How dispatch works
 
-Type `/` in the TUI to open the command picker. The picker lists the commands whose names start with the typed word, and `Enter` runs the highlighted row. When no name starts with the typed word, the picker shows one close command as a suggestion. The command palette (`Ctrl+K`) ranks commands by fuzzy match instead.
+Type `/` in the TUI to open the command picker. The picker lists the commands whose names start with the typed word, and `Enter` runs the highlighted row. When no name starts with the typed word, the picker shows one close command as a suggestion. The command palette (`Ctrl+P`) ranks commands by fuzzy match instead.
 
 Dispatch resolves a typed line in three steps:
 
@@ -48,7 +48,7 @@ Commands that open an overlay or change which screen is active. `category: 'navi
 - **Purpose**: Open the command palette — a searchable, keyboard-driven list of every palette-eligible slash command. Useful when you don't remember the exact command name.
 - **Screens**: all.
 - **Args**: none.
-- **Shortcut**: `Ctrl+K`.
+- **Shortcut**: `Ctrl+P`.
 - **Example**: `/palette`
 - **Behavior**: Opens the `command-palette` overlay. `/palette` itself is `hidden`, so it is typeable but never listed inside the palette. Palette sources are assembled from labeled runtime commands, live tasks, recent sessions, and `palette.customActions` from config. With an empty query the rows are grouped by `category`. `Enter` on a command that takes an argument prefills `/name ` in the composer instead of running it bare. A typed draft is kept and comes back once that command is sent or cleared.
 - **Implementation**: opens overlay via `overlayStore.open`.
@@ -292,18 +292,20 @@ Commands that move data in or out: clipboard copies and image attachments. `cate
 
 ## Keyboard shortcuts
 
-Most slash commands have no dedicated keybinding — open the command palette with `Ctrl+K` and type. The keys below are bound directly in the input handlers and run without going through the slash dispatcher.
+Most slash commands have no dedicated keybinding — open the command palette with `Ctrl+P` and type. The keys below are bound directly in the input handlers and run without going through the slash dispatcher.
 
 ### Global (any screen)
 
 | Key | Action |
 |---|---|
-| `Ctrl+K` | Open command palette |
+| `Ctrl+P` | Open command palette |
 | `Ctrl+/` | Open help overlay (sent as control character `\x1f`) |
 | `Ctrl+,` | Open settings overlay |
 | `Ctrl+Q` | Stop the run safely, save the session, exit |
 | `Ctrl+C` | Stop live work, clear the focused draft on Home or in a run at rest, or confirm quit. During stopping or Apply, press once to quit when it finishes |
 | `Esc` | Open the stop menu (live workflow); on an open planner question, close the question panel first; a second Escape stops now; once the run is stopping or parked, the next Escape goes home; go home on a run at rest; while this window's Apply writes, go home once Apply finishes; otherwise close the topmost overlay |
+
+In a focused text field, `Ctrl+K` deletes from the caret to the end of the current line. It keeps the line break and the next line.
 
 On Home or in a run at rest, the first `Ctrl+C` clears your draft when the composer has the keys. This includes text, attached images, and folded pastes. A first press on an empty composer shows `Press ctrl+c again to quit`. The first press also arms quit in Setup or while a panel has the keys. Press again within two seconds to quit after cleanup and saving. Typing or completing a paste cancels the confirmation.
 
@@ -418,7 +420,7 @@ The `SHORTCUTS` table of the keybinding registry is the single source of truth f
 | `exit` | `ctrl+c` | Stop live work. At rest, clear the draft before pressing twice to quit. | workflow |
 | `exit` | `ctrl+c` | Clear the draft. Press twice on an empty prompt to quit. | home |
 | `exit` | `ctrl+c` | Press twice to quit | setup |
-| `command-palette` | `ctrl+k` | Command palette | all |
+| `command-palette` | `ctrl+p` | Command palette | all |
 | `help` | `ctrl+/` | Help | all |
 | `quit` | `ctrl+q` | Quit | all |
 | `stop` | `esc` | Options → stop → back to sessions | workflow |

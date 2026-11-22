@@ -91,7 +91,7 @@ implementer:
         try {
           await shows(/Describe your feature/);
 
-          child.write('\x0b');
+          child.write('\x10');
           await shows(/Type a command/);
           child.write(commandQuery);
           await shows(/› Add custom command/);

@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Ctrl+P opens Commands. Ctrl+K deletes from the caret to the end of the current line.
 - Older configs with `approval.allowed_paths` or `approval.allowedPaths` load with a notice to remove the key. Protected writes still require confirmation.
 - Headless runs use the planner's default answers during planning. JSON output shows each question and its chosen answer.
 - Setup and the tool picker show "Needs sign-in" when a tool needs you to sign in.

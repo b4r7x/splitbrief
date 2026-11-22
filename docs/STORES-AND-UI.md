@@ -459,6 +459,8 @@ Each type maps to a component in `renderOverlay()`. All six picker overlays rend
 
 The command palette is the `palette` feature: it assembles the sources and ranks the results, and its overlay entry is a page.
 
+`Ctrl+P` opens the palette when no overlay or pending approval has the keys and session preparation is idle. Entering `/palette` also opens it wherever the composer accepts commands.
+
 ### Runner picker
 
 Runner selection is the `runners` feature, and its picker entry is the `runners` overlay page. One `ToolModelPicker` serves the three roles and the two slots above. Do not fork a per-role or per-slot picker. `ToolModelPicker` is a component name, not a `tool-picker` folder boundary. Settings › Fallback opens the fallback slot through `fallbackActivate`. The picker's expanded model row is the one place a seat's `effort`, `fast` and `thinking` are chosen (`OptionAxisName`); every other surface mirrors that choice read-only.

@@ -1330,7 +1330,7 @@ function createPalettePrefillFixture(cleared: boolean): FixtureLifecycle {
     },
     teardown: home.teardown,
     afterMount: async (write) => {
-      for (const key of ['\x0b', 'crew', '\r']) await write.press(key);
+      for (const key of ['\x10', 'crew', '\r']) await write.press(key);
       if (cleared) for (const _ of '/crew ') await write.press('\b');
     },
   };
@@ -1789,7 +1789,7 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
     () => ({
       ...createHomeFixture(),
       afterMount: async (write) => {
-        for (const key of ['/he', '\x0b', 'crew', '\r', 'zzz', '\r']) await write.press(key);
+        for (const key of ['/he', '\x10', 'crew', '\r', 'zzz', '\r']) await write.press(key);
       },
     }),
   ],

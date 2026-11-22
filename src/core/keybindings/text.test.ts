@@ -22,6 +22,10 @@ describe('resolveTextEditingKeyAction', () => {
     expect(resolve(input, key)).toBe(expected);
   });
 
+  it('Ctrl+K maps to delete-line-forward', () => {
+    expect(resolve('k', { ctrl: true })).toBe('delete-line-forward');
+  });
+
   it('maps modifier deletion chords', () => {
     expect(resolve('', { meta: true, backspace: true })).toBe('delete-word-backward');
     expect(resolve('', { ctrl: true, backspace: true })).toBe('delete-word-backward');

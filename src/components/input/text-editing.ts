@@ -119,10 +119,16 @@ function moveToLineStart(value: string, cursor: number, columns?: number): EditR
   return { value: nfc.value, cursor: lineStart };
 }
 
-function moveToLineEnd(value: string, cursor: number): EditResult {
-  const nfc = toNfc(value, cursor);
-  const nextNewline = nfc.value.indexOf('\n', nfc.cursor);
-  return { value: nfc.value, cursor: nextNewline === -1 ? nfc.value.length : nextNewline };
+function moveToLineEnd(value: string, cursor: number): number {
+  const nextNewline = value.indexOf('\n', cursor);
+  return nextNewline === -1 ? value.length : nextNewline;
+}
+
+function deleteLineForward(value: string, cursor: number): EditResult {
+  return {
+    value: value.slice(0, cursor) + value.slice(moveToLineEnd(value, cursor)),
+    cursor,
+  };
 }
 
 function moveCharBackward(value: string, cursor: number): EditResult {
@@ -165,8 +171,12 @@ const editHandlers: Record<
   'delete-word-backward': deleteWordBackward,
   'delete-word-forward': deleteWordForward,
   'delete-line-backward': deleteLineBackward,
+  'delete-line-forward': deleteLineForward,
   'move-line-start': moveToLineStart,
-  'move-line-end': moveToLineEnd,
+  'move-line-end': (value, cursor) => {
+    const nfc = toNfc(value, cursor);
+    return { value: nfc.value, cursor: moveToLineEnd(nfc.value, nfc.cursor) };
+  },
   'move-char-backward': moveCharBackward,
   'move-char-forward': moveCharForward,
   'delete-char-backward': deleteCharBackward,

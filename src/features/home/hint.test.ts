@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { deriveHomeComposerHint } from './hint.js';
 
-const DEFAULT_HOME_HINT = '/help · /crew · /settings · /skills · ctrl+k commands';
-const HOME_HINT = '/help · /crew · /settings · /skills · ctrl+r recent · ctrl+k commands';
+const DEFAULT_HOME_HINT = '/help · /crew · /settings · /skills · ctrl+p commands';
+const HOME_HINT = '/help · /crew · /settings · /skills · ctrl+r recent · ctrl+p commands';
 const RECENT_SESSIONS_HINT = '↑↓ select · ⏎ open · y copy · esc back';
 
 const AT_REST = {

@@ -10,6 +10,8 @@ interface ShortcutInfo {
 }
 
 export const ACTIVITY_DESCRIPTION = 'Expand or collapse the last folded rows';
+export const COMMAND_PALETTE_KEY = 'p';
+export const COMMAND_PALETTE_CHORD = `ctrl+${COMMAND_PALETTE_KEY}`;
 
 const SHORTCUTS: ShortcutInfo[] = [
   {
@@ -30,7 +32,12 @@ const SHORTCUTS: ShortcutInfo[] = [
     description: 'Press twice to quit',
     screens: ['setup'],
   },
-  { id: 'command-palette', key: 'ctrl+k', description: 'Command palette', screens: ALL_SCREENS },
+  {
+    id: 'command-palette',
+    key: COMMAND_PALETTE_CHORD,
+    description: 'Command palette',
+    screens: ALL_SCREENS,
+  },
   { id: 'help', key: 'ctrl+/', description: 'Help', screens: ALL_SCREENS },
   { id: 'quit', key: 'ctrl+q', description: 'Quit', screens: ALL_SCREENS },
   {

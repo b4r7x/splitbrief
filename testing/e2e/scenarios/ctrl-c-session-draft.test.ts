@@ -162,7 +162,7 @@ it.each(['mixed keys', 'covered draft', 'completed paste', 'delayed paste', 'par
         if (state === 'covered draft') {
           write(draft);
           await expect.poll(screen, paint).toContain(draft);
-          write('\x0b');
+          write('\x10');
           await expect.poll(screen, paint).toContain('Type a command');
           write(ctrlC + '\x1b[27u');
           await expect.poll(screen, paint).not.toContain('Type a command');

@@ -138,7 +138,7 @@ describe('e2e: a command taken from the palette over a typed home draft', {
               child.write(DRAFT);
               await shows(`› ${DRAFT}`);
               const pickCrew = async () => {
-                child.write('\x0b');
+                child.write('\x10');
                 await shows('Type a command…');
                 child.write('crew');
                 await shows(/▌ \/crew/);
@@ -296,7 +296,7 @@ describe('e2e: a command refused after the palette filled it in over a typed / d
             child.write('/he');
             await shows('› /he');
             await shows('tab fill');
-            child.write('\x0b');
+            child.write('\x10');
             await shows('Type a command…');
             child.write('crew');
             await shows(/▌ \/crew/);
@@ -411,7 +411,7 @@ describe('e2e: a typed home draft while a run is opened from the recent sessions
             child.write(DRAFT);
             await shows(`› ${DRAFT}`);
             if (held) {
-              child.write('\x0b');
+              child.write('\x10');
               await shows('Type a command…');
               child.write('crew');
               await shows(/▌ \/crew/);

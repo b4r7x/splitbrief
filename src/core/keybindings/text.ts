@@ -4,6 +4,7 @@ export type TextEditingKeyAction =
   | 'delete-word-backward'
   | 'delete-word-forward'
   | 'delete-line-backward'
+  | 'delete-line-forward'
   | 'move-line-start'
   | 'move-line-end'
   | 'move-char-backward'
@@ -17,6 +18,7 @@ export function resolveTextEditingKeyAction(
   if (signature.ctrl) {
     if (signature.key === 'w') return 'delete-word-backward';
     if (signature.key === 'u') return 'delete-line-backward';
+    if (signature.key === 'k') return 'delete-line-forward';
     if (signature.key === 'a') return 'move-line-start';
     if (signature.key === 'e') return 'move-line-end';
     if (signature.key === 'b') return 'move-char-backward';

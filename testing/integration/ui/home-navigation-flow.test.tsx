@@ -230,7 +230,7 @@ describe('home navigation flow (through real App)', () => {
       const frame = ui.lastFrame() ?? '';
       expect(frame).not.toContain('esc back');
       expect(frame).not.toContain(FOCUS_BAR);
-      expect(frame).toContain('ctrl+k commands');
+      expect(frame).toContain('ctrl+p commands');
     });
     await flushEffects();
     ui.stdin.write('hello');

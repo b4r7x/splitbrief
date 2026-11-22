@@ -1978,7 +1978,7 @@ describe('Composer image attach gate', () => {
 
 describe('Composer attachment affordances', () => {
   const BACKSPACE = '\b';
-  const HOME_LEGEND = '/help · /crew · /settings · ctrl+k commands';
+  const HOME_LEGEND = '/help · /crew · /settings · ctrl+p commands';
 
   function attachment(id: string) {
     return {

@@ -260,7 +260,7 @@ describe('visual contract boundaries', () => {
     expect(containsHostPath('\\Users\\alice\\private.txt')).toBe(true);
     expect(containsHostPath('~/private.txt')).toBe(true);
     for (const terminalUi of [
-      '/help · /settings · /skills · ctrl+k commands',
+      '/help · /settings · /skills · ctrl+p commands',
       '/help · /crew · /settings · /skills…',
       "/ _` | | '_ \\| __| | | |/ __| '_ \\",
       '\\__,_|_| .__/ \\__|\\__, |\\___|_| |_|',

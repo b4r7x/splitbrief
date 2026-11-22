@@ -2,6 +2,7 @@ import { stateTone, type StateTone } from '../../../core/theme/state-tone.js';
 import type { SummaryView } from './view-model.js';
 import { fitKeyLegend } from '../../../components/key-legend.js';
 import { SOFT_SEP } from '../../../core/separators.js';
+import { COMMAND_PALETTE_CHORD } from '../../../core/keybindings/registry.js';
 import { truncateTerminalDisplayText } from '../../../utils/display-text/truncate.js';
 import { segmentsForRowText } from '../../../utils/display-text/width.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
@@ -143,14 +144,19 @@ function attentionByline(view: SummaryView): string {
   return '';
 }
 
-const LEGEND_KEYS = ['esc home', 'ctrl+k commands', '/sessions', '/help'] as const;
+const LEGEND_KEYS = [
+  'esc home',
+  `${COMMAND_PALETTE_CHORD} commands`,
+  '/sessions',
+  '/help',
+] as const;
 const SCROLL_KEY = 'shift+↑↓ scroll';
 
 /**
  * `canGoHome` is false while something else on the screen owns Escape — a tool check beside the
  * composer, say. The key leaves the legend rather than promising an exit it would not take.
  * `canOpenCommands` is false while a tool check to continue the run holds the app shortcuts:
- * ctrl+k leaves the legend rather than naming a key that does nothing.
+ * the Commands shortcut leaves the legend.
  */
 export function legendText(
   input: Readonly<{

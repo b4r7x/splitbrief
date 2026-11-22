@@ -690,7 +690,7 @@ A related case does not halt at startup. When SPLITBRIEF itself runs inside anot
 4. With text in the composer, `esc` opens the same sheet and leaves the draft in place — the composer swallows no part of the key.
 5. Restart with `/resume` (type instructions first if you want to steer) or from the shell with `splitbrief continue <session-id>`; a continuable run at rest continues on a bare `⏎`, and a blank `⏎` resumes a run parked in this process exactly as `/resume` does; typed text steers it. `/end` closes a parked run; after that nothing picks it up.
 
-**Prevention:** None needed — the legend row states the live keys (`esc stop options · ctrl+c stop now · ctrl+k commands · /help`), and a cancelled call still never spends an attempt or a consult: an aborted implementer call stops the retry loop, and the attempt counter rolls back to the value it had before it.
+**Prevention:** None needed — the legend row states the live keys (`esc stop options · ctrl+c stop now · ctrl+p commands · /help`), and a cancelled call still never spends an attempt or a consult: an aborted implementer call stops the retry loop, and the attempt counter rolls back to the value it had before it.
 
 **See also:** [docs/FEATURES.md](./FEATURES.md#stopping-a-run), [docs/APPROVAL-AND-RECOVERY.md](./APPROVAL-AND-RECOVERY.md).
 

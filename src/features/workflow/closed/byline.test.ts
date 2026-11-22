@@ -9,23 +9,23 @@ import { NOW, bylineText, joinedByline, openRunByline } from '#testing/helpers/b
 describe('legendText', () => {
   it('names the keys the screen answers to', () => {
     expect(legendText({ overflow: false, width: WIDE })).toBe(
-      'esc home · ctrl+k commands · /sessions · /help',
+      'esc home · ctrl+p commands · /sessions · /help',
     );
   });
 
   it('adds the scroll key next to esc only when the body overflows', () => {
     expect(legendText({ overflow: true, width: WIDE })).toBe(
-      'esc home · shift+↑↓ scroll · ctrl+k commands · /sessions · /help',
+      'esc home · shift+↑↓ scroll · ctrl+p commands · /sessions · /help',
     );
   });
 
   it('drops whole keys rather than half-naming one', () => {
     const fitted = legendText({ overflow: false, width: 30 });
-    expect(fitted).toBe('esc home · ctrl+k commands');
+    expect(fitted).toBe('esc home · ctrl+p commands');
     expect(fitted).not.toContain('…');
   });
 
-  it('drops ctrl+k commands while the app shortcuts are off', () => {
+  it('drops ctrl+p commands while the app shortcuts are off', () => {
     expect(legendText({ overflow: false, width: WIDE, canOpenCommands: false })).toBe(
       'esc home · /sessions · /help',
     );

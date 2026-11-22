@@ -113,7 +113,7 @@ Here is what happens, step by step:
 5. Each successful task records evidence without changing Git staging or commits. Review the changes and commit them manually.
 6. After all tasks complete, the review seat does a final review, unless you chose None for REVIEW — the planner unless you assigned a reviewer: it diffs the actual changes against the brief and writes `review.md`. A deterministic drift report flags anything the agent touched outside the planned scope.
 
-Use `/quit` or `Ctrl-Q` to exit. State is on disk. Resume later with `splitbrief resume`. Press `Ctrl+K` inside the TUI at any time to open the command palette — a searchable list of all slash commands.
+Use `/quit` or `Ctrl-Q` to exit. State is on disk. Resume later with `splitbrief resume`. Press `Ctrl+P` or enter `/palette` to search for commands.
 
 In the composer or a planner answer field, press `Ctrl+J` or `Alt+Enter` (`Option+Enter` on macOS) to insert a line break. You can also type `\` and press `Enter` to replace that backslash with a line break. `Shift+Enter` inserts a line break when your terminal reports it as a separate key. Press `Enter` to send the text.
 
@@ -266,7 +266,7 @@ Explicit non-goals, so you don't go looking:
 
 These features are active by default unless noted:
 
-- **Command palette (Ctrl+K)** — searchable overlay listing all slash commands with descriptions. See [FEATURES.md §Command palette overlay](./FEATURES.md#command-palette-overlay-ctrlk).
+- **Command palette (Ctrl+P)** — searchable overlay listing all slash commands with descriptions. See [FEATURES.md §Command palette overlay](./FEATURES.md#command-palette-overlay-ctrlp).
 - **Plan editor** — at the plan card, `Ctrl+E`, `e` and `edit` open `plan.json` in the in-app editor, which re-validates the plan before it saves; `Ctrl+O` there hands the file to an external editor. `VISUAL` is an explicit override; otherwise SPLITBRIEF prefers GUI editors before terminal fallbacks. See [FEATURES.md §Editing plan.json](./FEATURES.md#editing-planjson).
 - **Protected-path confirmation** — a write to a protected path asks once per run, unless the approved plan lists it. See [FEATURES.md §Protected-path confirmation](./FEATURES.md#protected-path-confirmation).
 

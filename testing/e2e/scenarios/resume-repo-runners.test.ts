@@ -26,7 +26,7 @@ import { wholeFrames } from '../helpers/whole-frames.js';
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 160, rows: 40 };
 const TRUST_POLICY_REFUSAL = 'outside the current trust policy';
-const AT_REST_LEGEND = 'esc home · shift+↑↓ scroll · ctrl+k commands · /sessions · /help';
+const AT_REST_LEGEND = 'esc home · shift+↑↓ scroll · ctrl+p commands · /sessions · /help';
 let fixture: StopContinueFixture;
 let environment: Readonly<Record<string, string>>;
 let offlinePath: string;
@@ -252,7 +252,7 @@ it('shows a blocked Continue in the workflow footer with the transcript still vi
   });
 });
 
-it('drops ctrl+k commands from the legend while the tools check to continue the run', {
+it('drops ctrl+p commands from the legend while the tools check to continue the run', {
   timeout: 240_000,
 }, async (context) => {
   const home = join(fixture.tmpDir, 'home');
@@ -319,7 +319,7 @@ if (args[0] === 'auth' && args[1] === 'list') {
         },
         { timeout: 10_000 },
       );
-      expect(legendRow()).not.toContain('ctrl+k commands');
+      expect(legendRow()).not.toContain('ctrl+p commands');
 
       child.write('\x1b');
       await vi.waitFor(() => expect(screen()).not.toContain('Checking tools'), {

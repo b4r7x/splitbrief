@@ -374,7 +374,7 @@ describe('e2e: a stop that settles under text typed in the composer', {
       async ({ screen, write }, run) => {
         run.release();
         await expect.poll(screen, PAINT).toContain(STOPPED);
-        write('\x0b');
+        write('\x10');
         await expect.poll(screen, PAINT).toContain('Type a command…');
         write('stop');
         await expect.poll(screen, PAINT).toMatch(/▌ \/stop/);

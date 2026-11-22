@@ -96,14 +96,14 @@ describe('buildInputFooterByline', () => {
         cols: 120,
         lead: [{ text: 'Paused', tone: 'warning' }],
         leadClock: '0:42',
-        hintText: 'ctrl+k commands',
+        hintText: 'ctrl+p commands',
         queuedText: '2 queued',
       }),
     ).toEqual([
       { text: 'Paused', tone: 'warning' },
       { text: ' 0:42', tone: 'textDim' },
       { text: ' · ', tone: 'textDim' },
-      { text: 'ctrl+k commands', tone: 'textDim' },
+      { text: 'ctrl+p commands', tone: 'textDim' },
       { text: ' · ', tone: 'textDim' },
       { text: '2 queued', tone: 'info' },
     ]);

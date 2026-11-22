@@ -29,7 +29,7 @@ const EDIT_ACTIVE = '▌ Edit plan.json';
 const DOWN = '\x1b[B';
 const CTRL_ENTER = '\x1b[13;5u';
 const CTRL_SLASH = '\x1f';
-const CTRL_K = '\x0b';
+const CTRL_P = '\x10';
 const ESC = '\x1b';
 
 const TOTAL_FILE = 'src/total.mjs';
@@ -535,7 +535,7 @@ it(
       await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
       write('rename the helper');
       await expect.poll(screen, PATIENCE).toContain('› rename the helper');
-      await throughOverlay(tui, CTRL_K, ESC);
+      await throughOverlay(tui, CTRL_P, ESC);
 
       write(PTY_SUBMIT_INPUT);
       await vi.waitFor(() => expect(replanned(run)).toBe(true), PATIENCE);

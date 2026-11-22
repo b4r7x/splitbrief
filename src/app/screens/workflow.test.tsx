@@ -185,7 +185,7 @@ function AppKeysWith({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** The Ctrl+K palette over the screen, fed by the real command registry, as the app root mounts it. */
+/** The Ctrl+P palette over the screen, fed by the real command registry, as the app root mounts it. */
 function WithPalette({ children }: { children: ReactNode }) {
   const phase = runViewStore.use((state) => state.phase);
   const { commands, handleRuntimeCommand } = useRuntimeCommands({ exit: () => {}, phase });

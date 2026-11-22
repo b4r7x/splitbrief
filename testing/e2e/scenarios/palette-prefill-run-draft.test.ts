@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import XtermHeadless from '@xterm/headless';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
-import { sessionsRoot } from '../../../src/core/paths.js';
+import { sessionsRoot, SPLITBRIEF_DIR } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { readSessionDraft } from '../../../src/core/sessions/draft.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
@@ -23,6 +23,8 @@ import {
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 100, rows: 30 };
 const DRAFT = 'keep the scanner screen as it is';
+const DRAFT_ROW = new RegExp(`^ *│ › ${DRAFT} +│ *$`, 'mu');
+const HISTORY_ENTRY = 'an earlier prompt';
 let fixture: StopContinueFixture | undefined;
 
 afterEach(() => {
@@ -52,7 +54,15 @@ describe('e2e: a command taken from the palette over a typed run draft', {
       title: 'offers no /usage row and refuses /usage in the composer',
       command: 'usage',
     },
-  ] as const)('$title when the run is left and reopened', async (step, context) => {
+    {
+      title: 'edits a draft then opens Commands without losing it',
+      command: 'edit-draft',
+    },
+    {
+      title: 'restores a draft after Ctrl+K at the end of recalled history',
+      command: 'restore-draft',
+    },
+  ] as const)('$title', async (step, context) => {
     fixture = createStopContinueFixture(escapingImplementerScript);
     const target = fixture;
     if (step.command === 'usage') {
@@ -73,6 +83,10 @@ describe('e2e: a command taken from the palette over a typed run draft', {
     const binDir = join(target.tmpDir, 'bin');
     mkdirSync(home);
     mkdirSync(binDir);
+    if (step.command === 'restore-draft') {
+      mkdirSync(join(home, SPLITBRIEF_DIR));
+      writeFileSync(join(home, SPLITBRIEF_DIR, 'history'), `${HISTORY_ENTRY}\n`);
+    }
     for (const tool of Object.values(CLI_TOOL_CATALOG)) {
       writeFakeNodeCli(binDir, tool.command, 'process.exit(1);');
     }
@@ -146,8 +160,35 @@ describe('e2e: a command taken from the palette over a typed run draft', {
           await openRun();
 
           await shows('Type a correction…');
-          if (step.command === 'usage') {
+          if (step.command === 'edit-draft') {
+            child.write(`${DRAFT}x`);
+            await shows(`› ${DRAFT}x`);
+            child.write('\x1b[D');
+            await shows(`› ${DRAFT} x`);
             child.write('\x0b');
+            await shows(DRAFT_ROW);
+
+            child.write('\x10');
+            await shows('Type a command…');
+            child.write('\x1b');
+            await shows(DRAFT_ROW);
+            return;
+          }
+          if (step.command === 'restore-draft') {
+            child.write(DRAFT);
+            await shows(DRAFT_ROW);
+            child.write('\x1b[A');
+            await shows('› /sessions');
+            child.write('\x1b[A');
+            await shows(`› ${HISTORY_ENTRY}`);
+            child.write('\x0b\x1b[B');
+            await shows('› /sessions');
+            child.write('\x1b[B');
+            await shows(DRAFT_ROW);
+            return;
+          }
+          if (step.command === 'usage') {
+            child.write('\x10');
             await shows('Type a command…');
             for (const query of ['brws', 'bps', 'brpa']) {
               child.write(query);
@@ -177,7 +218,7 @@ describe('e2e: a command taken from the palette over a typed run draft', {
           }
           child.write(DRAFT);
           await shows(`› ${DRAFT}`);
-          child.write('\x0b');
+          child.write('\x10');
           await shows('Type a command…');
           child.write(step.command);
           await shows(`▌ /${step.command}`);

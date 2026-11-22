@@ -821,7 +821,7 @@ The receipt goes to `~/.splitbrief/trust/hooks.json`, keyed by this checkout —
 
 **Run:**
 
-Press `Ctrl+K` from any screen.
+Press `Ctrl+P` or enter `/palette` in the composer.
 
 **You'll see:**
 

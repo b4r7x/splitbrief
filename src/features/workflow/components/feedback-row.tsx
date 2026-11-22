@@ -3,6 +3,7 @@ import { sessionSelectStore } from '../../../stores/navigation/session-select.js
 import { ThemeText as Text, useTheme } from '../../../components/theme.js';
 import { Box } from 'ink';
 import { SOFT_SEP } from '../../../core/separators.js';
+import { COMMAND_PALETTE_CHORD } from '../../../core/keybindings/registry.js';
 import { feedbackStore, type FeedbackState } from '../../../stores/ui/feedback.js';
 import { approvalPromptStore } from '../../../stores/prompts/approval.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
@@ -25,7 +26,7 @@ import { useStopByline } from '../stop/use-byline.js';
 
 // The keys a run answers to while it is working. `esc` opens the stop sheet rather than stopping,
 // so the word on the row is the sheet, not the stop.
-export const RUNNING_LEGEND = `esc stop options${SOFT_SEP}ctrl+c stop now${SOFT_SEP}ctrl+k commands${SOFT_SEP}/help`;
+export const RUNNING_LEGEND = `esc stop options${SOFT_SEP}ctrl+c stop now${SOFT_SEP}${COMMAND_PALETTE_CHORD} commands${SOFT_SEP}/help`;
 
 function summarizeDisplayLine(text: string): string {
   const safeText = sanitizeTerminalDisplayText(text, { preserveLineBreaks: true });
