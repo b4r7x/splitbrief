@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import chalk from 'chalk';
 import { defaultTheme, ThemeProvider } from '../../../components/theme.js';
@@ -32,7 +33,7 @@ function seed(config: Config = makeConfig()): void {
 
 /** A discovery result has landed once: `fetchedAt` is what makes the seats warm. */
 function warmDiscovery(): void {
-  detectionStore.hydrate({
+  seedStaleDiscovery({
     providers: [],
     cliTools: [],
     fetchedAt: 100,

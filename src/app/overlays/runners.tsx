@@ -1,3 +1,4 @@
+import { detectionStore } from '../../stores/discovery/detection.js';
 import { useEffect } from 'react';
 import { useInput } from 'ink';
 import {
@@ -8,7 +9,7 @@ import {
 import { OverlayPanel } from '../../components/overlays/panel.js';
 import { ThemeText as Text, useTheme } from '../../components/theme.js';
 import { arrowSep, SOFT_SEP } from '../../core/separators.js';
-import { CLOSE_HINT, formatKeyHints } from '../../components/key-legend.js';
+import { CANCEL_HINT, formatKeyHints } from '../../components/key-legend.js';
 import { BOOT_MANIFEST_TITLE } from '../../core/discovery/copy.js';
 import { BootManifest } from '../../features/runners/boot-manifest.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
@@ -67,6 +68,7 @@ export function ToolModelPicker({
     (_input, key) => {
       if (!key.escape) return;
       if (coldDiscovery) {
+        detectionStore.cancelRefresh();
         overlayStore.close();
         return;
       }
@@ -84,7 +86,7 @@ export function ToolModelPicker({
       <OverlayPanel
         title={BOOT_MANIFEST_TITLE}
         density="compact"
-        hint={formatKeyHints([CLOSE_HINT])}
+        hint={formatKeyHints([CANCEL_HINT])}
       >
         <BootManifest />
       </OverlayPanel>

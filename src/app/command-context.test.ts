@@ -14,7 +14,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeBriefBoundaryEvents } from '#testing/helpers/events/task.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
-import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
+import { detectionPresentation, cliDetectionFor } from '#testing/helpers/factories/detection.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { resetAllStores, seedBriefs } from '#testing/helpers/stores.js';
 import { routerStore } from '../stores/navigation/router.js';
@@ -469,7 +469,11 @@ describe('buildCommandContext', () => {
 
     expect(summary.status).not.toBe('uninitialized');
     expect(
-      detectionStore.get().cliTools.some((tool) => tool.installedVersion === 'old-dependency-2'),
+      detectionStore
+        .get()
+        .cliTools.some(
+          (tool) => detectionPresentation(tool).installedVersion === 'old-dependency-2',
+        ),
     ).toBe(false);
     expect(
       detectionStore

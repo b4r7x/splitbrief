@@ -12,7 +12,7 @@ import { stubSignInHome } from '#testing/helpers/sign-in-home.js';
 import type { AuthFact } from '../../../../core/discovery/runner-evidence.js';
 import type { CliDeclaredProbeContract, CliProbeOutput } from './contract.js';
 import { providerOracleAuthFact } from './provider-oracle.js';
-import { probeCliReadiness } from './readiness.js';
+import { readFixtureReadiness } from '#testing/helpers/runner-readiness-fixture.js';
 import { probeDeclaredCliReadinessEvidence } from './declared-readiness.js';
 import { lookupCliReadinessProbe } from '../registry.js';
 import { resolveCliExecutable } from '../../cli-executable/resolve.js';
@@ -131,7 +131,9 @@ async function fakeOpencode(dir: string, oracleBody: string): Promise<CliExecuta
   };
 }
 
-function opencodeProbe(options: { authNotRun?: boolean } = {}): CliDeclaredProbeContract {
+function opencodeProbe(
+  options: { authNotRun?: boolean | undefined; version?: string | undefined } = {},
+): CliDeclaredProbeContract {
   const version = {
     command: ['opencode', '--version'] as const,
     cwd: 'neutral' as const,
@@ -148,7 +150,7 @@ function opencodeProbe(options: { authNotRun?: boolean } = {}): CliDeclaredProbe
       kind: 'version',
       parse: ({ stdout }) =>
         stdout.includes(OPENCODE_TESTED_VERSION)
-          ? { kind: 'success', value: OPENCODE_TESTED_VERSION }
+          ? { kind: 'success', value: options.version ?? OPENCODE_TESTED_VERSION }
           : { kind: 'malformed' },
     },
     auth: options.authNotRun
@@ -168,7 +170,7 @@ async function probeOpencode(
   options: Readonly<{
     oracleBody?: string;
     authNotRun?: boolean;
-    classifyVersion?: () => 'compatible' | 'incompatible' | 'unverified';
+    version?: string;
   }>,
 ): Promise<CliReadinessResult> {
   return withTempDir('readiness-oracle', async (dir) => {
@@ -179,15 +181,10 @@ async function probeOpencode(
     vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
     vi.stubEnv('XDG_DATA_HOME', join(home, '.local', 'share'));
     const executable = await fakeOpencode(dir, options.oracleBody ?? 'process.exit(0);');
-    return probeCliReadiness({
+    return readFixtureReadiness({
       tool: 'opencode',
       executable,
-      probe: opencodeProbe(
-        options.authNotRun === undefined ? {} : { authNotRun: options.authNotRun },
-      ),
-      ...(options.classifyVersion === undefined
-        ? {}
-        : { classifyVersion: options.classifyVersion }),
+      probe: opencodeProbe({ authNotRun: options.authNotRun, version: options.version }),
     });
   });
 }
@@ -216,7 +213,7 @@ async function probeOpencodeWithoutBridgedState(
       dir,
       `process.stdout.write(process.env.FOO_API_KEY ? ${JSON.stringify(ORACLE_READ_OUTPUT)} : ${JSON.stringify(ORACLE_EMPTY_OUTPUT)}); process.exit(0);`,
     );
-    return probeCliReadiness({
+    return readFixtureReadiness({
       tool: 'opencode',
       executable,
       probe: opencodeProbe(),
@@ -232,9 +229,34 @@ describe('CLI readiness probe', () => {
     vi.unstubAllEnvs();
   });
 
+  it.each([
+    { version: '0.40.0', state: 'compatible' },
+    { version: '999.0.0', state: 'compatible' },
+    { version: '0.0.1', state: 'incompatible' },
+    { version: 'unreadable', state: 'unverified' },
+  ])('uses the canonical version policy for $version', async ({ version, state }) => {
+    const executable = await nodeExecutable();
+    const probe = declaredProbe({ versionScript: `console.log(${JSON.stringify(version)})` });
+    const result = await readFixtureReadiness({
+      tool: 'codex',
+      executable,
+      probe: {
+        ...probe,
+        version: {
+          ...probe.version,
+          parse: ({ stdout }) => {
+            const value = stdout.trim();
+            return value === 'unreadable' ? { kind: 'malformed' } : { kind: 'success', value };
+          },
+        },
+      },
+    });
+    expect(result.compatibility).toBe(state);
+  });
+
   it('fails closed before probing when the trusted executable identity drifts', async () => {
     const identity = await nodeExecutable();
-    const result = await probeCliReadiness({
+    const result = await readFixtureReadiness({
       tool: 'codex',
       executable: {
         path: identity.path,
@@ -257,12 +279,12 @@ describe('CLI readiness probe', () => {
       vi.stubEnv('COPILOT_CACHE_HOME', hostCache);
       const versionScript = `console.log(process.env.COPILOT_CACHE_HOME === ${JSON.stringify(hostCache)} ? 'copilot 0.40.0' : 'copilot unseen')`;
 
-      const copilot = await probeCliReadiness({
+      const copilot = await readFixtureReadiness({
         tool: 'copilot',
         executable,
         probe: declaredProbe({ versionScript }),
       });
-      const codex = await probeCliReadiness({
+      const codex = await readFixtureReadiness({
         tool: 'codex',
         executable,
         probe: declaredProbe({ versionScript }),
@@ -285,7 +307,7 @@ describe('CLI readiness probe', () => {
 
       try {
         await expect(
-          probeCliReadiness({
+          probeDeclaredCliReadinessEvidence({
             tool: 'codex',
             executable,
             probe: declaredProbe({
@@ -314,7 +336,7 @@ describe('CLI readiness probe', () => {
       const authMarker = join(directory, 'auth-ran');
       await stubSignInHome(join(directory, 'home'), ['codex']);
 
-      const result = await probeCliReadiness({
+      const result = await readFixtureReadiness({
         tool: 'codex',
         executable,
         probe: declaredProbe({
@@ -429,24 +451,24 @@ describe('CLI readiness probe', () => {
         };
         await stubSignInHome(join(directory, 'home'), ['codex']);
 
-        const exact = await probeCliReadiness({
+        const exact = await probeDeclaredCliReadinessEvidence({
           tool: 'codex',
           executable,
           probe: declaredProbe({ authCommand: ['codex', 'login', 'status'] }),
         });
-        expect(exact).toMatchObject({ auth: 'authenticated', status: 'ready' });
+        expect(exact).toMatchObject({ auth: 'verified' });
         expect(existsSync(exactMarker)).toBe(true);
 
         for (const authCommand of [
           ['codex', 'login'] as const,
           ['codex', 'login', 'status', '--json'] as const,
         ]) {
-          const rejected = await probeCliReadiness({
+          const rejected = await probeDeclaredCliReadinessEvidence({
             tool: 'codex',
             executable,
             probe: declaredProbe({ authCommand }),
           });
-          expect(rejected.auth).toBe('authenticated');
+          expect(rejected.auth).toBe('verified');
         }
         expect(existsSync(rejectedMarker)).toBe(false);
       });
@@ -458,7 +480,7 @@ describe('CLI readiness probe', () => {
       const executable = await nodeExecutable();
       await stubSignInHome(join(directory, 'home'), ['codex']);
       const ready = join(directory, 'ready.pid');
-      const pending = probeCliReadiness({
+      const pending = readFixtureReadiness({
         tool: 'codex',
         executable,
         probe: declaredProbe({
@@ -489,7 +511,7 @@ describe('CLI readiness probe', () => {
         const executable = await nodeExecutable();
         const descendantPidFile = join(directory, 'cancelled-descendant.pid');
         const controller = new AbortController();
-        const pending = probeCliReadiness({
+        const pending = probeDeclaredCliReadinessEvidence({
           tool: 'codex',
           executable,
           signal: controller.signal,
@@ -542,7 +564,7 @@ describe('CLI readiness probe', () => {
           `fs.writeFileSync(${JSON.stringify(ready + '.tmp')}, process.ppid + "\\n" + process.pid);`,
           `fs.renameSync(${JSON.stringify(ready + '.tmp')}, ${JSON.stringify(ready)});`,
         ].join('\n');
-        const pending = probeCliReadiness({
+        const pending = readFixtureReadiness({
           tool: 'codex',
           executable,
           // The descendant starts its own session, so the group kill cannot reach
@@ -603,7 +625,7 @@ describe('CLI readiness probe', () => {
 
         try {
           await expect(
-            probeCliReadiness({
+            probeDeclaredCliReadinessEvidence({
               tool: 'codex',
               executable,
               probe: declaredProbe({
@@ -639,7 +661,7 @@ describe('CLI readiness probe', () => {
         // running the whole suite at once; the elapsed assertion below still holds.
         probeLimit.ms = 8_000;
         const startedAt = Date.now();
-        const result = await probeCliReadiness({
+        const result = await readFixtureReadiness({
           tool: 'codex',
           executable,
           probe: declaredProbe({
@@ -681,7 +703,7 @@ describe('CLI readiness probe', () => {
         'process.stdout.write(hasSnapshot && !process.env.OPENAI_API_KEY ? "verified" : "invalid");',
       ].join(' ');
 
-      const result = await probeCliReadiness({
+      const result = await readFixtureReadiness({
         tool: 'codex',
         executable,
         probe: declaredProbe({ authScript }),
@@ -696,7 +718,7 @@ describe('CLI readiness probe', () => {
       const executable = await nodeExecutable();
       vi.stubEnv('HOME', hostHome);
 
-      const result = await probeCliReadiness({
+      const result = await readFixtureReadiness({
         tool: 'codex',
         executable,
         probe: declaredProbe(),
@@ -711,7 +733,7 @@ describe('CLI readiness probe', () => {
       const executable = await nodeExecutable();
       await stubSignInHome(join(directory, 'home'), ['codex']);
 
-      const result = await probeCliReadiness({
+      const result = await readFixtureReadiness({
         tool: 'codex',
         executable,
         probe: declaredProbe({
@@ -728,7 +750,7 @@ describe('CLI readiness probe', () => {
     await withTempDir('readiness-probe-help-only', async (directory) => {
       const executable = await nodeExecutable();
       await stubSignInHome(join(directory, 'home'), ['codex']);
-      const result = await probeCliReadiness({
+      const result = await readFixtureReadiness({
         tool: 'codex',
         executable,
         probe: declaredProbe({
@@ -788,7 +810,7 @@ describe('CLI readiness probe', () => {
     itUnix('keeps the facts read under an unverified version', async () => {
       const result = await probeOpencode({
         oracleBody: `process.stdout.write(${JSON.stringify(ORACLE_READ_OUTPUT)}); process.exit(0);`,
-        classifyVersion: () => 'unverified',
+        version: 'unreadable',
       });
 
       expect(result.status).toBe('unverified');
@@ -809,7 +831,7 @@ describe('CLI readiness probe', () => {
       async () => {
         const result = await probeOpencode({
           authNotRun: true,
-          classifyVersion: () => 'incompatible',
+          version: '0.0.1',
         });
 
         expect(result.providerAuth).toEqual({ kind: 'unreadable', reason: 'version-mismatch' });
@@ -817,8 +839,8 @@ describe('CLI readiness probe', () => {
     );
 
     itUnix('downgrades auth to not-checked on an incompatible version', async () => {
-      const compatible = await probeOpencode({ classifyVersion: () => 'compatible' });
-      const incompatible = await probeOpencode({ classifyVersion: () => 'incompatible' });
+      const compatible = await probeOpencode({});
+      const incompatible = await probeOpencode({ version: '0.0.1' });
 
       expect(compatible.auth).toBe('authenticated');
       expect(incompatible.auth).toBe('not-checked');
@@ -881,7 +903,7 @@ describe('CLI readiness probe', () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         const armedAt = Date.now();
 
-        const pending = probeCliReadiness({
+        const pending = readFixtureReadiness({
           tool: 'codex',
           executable,
           probe: lookupCliReadinessProbe({ tool: 'codex', role: 'planner' }),
@@ -919,7 +941,7 @@ describe('CLI readiness probe', () => {
         projectDir: '/neutral/project',
       });
 
-      const pending = probeCliReadiness({
+      const pending = readFixtureReadiness({
         tool: 'codex',
         executable,
         probe: lookupCliReadinessProbe({ tool: 'codex', role: 'planner' }),
@@ -936,10 +958,9 @@ describe('CLI readiness probe', () => {
       const authStarted = join(directory, 'auth-started');
       const executable = await nodeExecutable();
 
-      const pending = probeCliReadiness({
+      const pending = readFixtureReadiness({
         tool: 'codex',
         executable,
-        classifyVersion: () => 'compatible',
         probe: declaredProbe({
           authScript: `require('node:fs').writeFileSync(${JSON.stringify(authStarted)}, ''); setInterval(() => {}, 1_000)`,
         }),

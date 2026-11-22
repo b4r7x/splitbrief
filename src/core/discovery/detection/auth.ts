@@ -1,7 +1,5 @@
 import { z } from 'zod';
 import { assertNever } from '../../../utils/type-guards.js';
-import { PROVIDER_ORACLE_TOOL_IDS } from '../../runners/cli-tool/catalog.js';
-import type { CliToolId } from '../../runners/cli-tool/types.js';
 
 /**
  * One per-provider authentication fact reported by a CLI's own credential
@@ -46,25 +44,6 @@ export const CliProviderAuthSchema = z.discriminatedUnion('kind', [
 export type CliProviderAuth = z.infer<typeof CliProviderAuthSchema>;
 
 const NO_PROVIDER_AUTH_FACTS: readonly CliProviderAuthFact[] = [];
-
-/**
- * Reads a persisted `providerAuth` payload of any vintage: the union itself,
- * the legacy bare fact array, or nothing at all. An oracle tool with nothing
- * recorded was never probed; a tool without an oracle has no fact to record.
- */
-export function normalizeProviderAuth(
-  input: Readonly<{ tool: CliToolId; providerAuth: unknown }>,
-): CliProviderAuth | undefined {
-  const union = CliProviderAuthSchema.safeParse(input.providerAuth);
-  if (union.success) return union.data;
-  const legacy = CliProviderAuthFactsSchema.safeParse(input.providerAuth);
-  if (legacy.success) {
-    return legacy.data.length === 0 ? { kind: 'empty' } : { kind: 'read', facts: legacy.data };
-  }
-  return PROVIDER_ORACLE_TOOL_IDS.some((id) => id === input.tool)
-    ? { kind: 'unreadable', reason: 'not-probed' }
-    : undefined;
-}
 
 /**
  * The facts a reader may count, or `undefined` when the listing said nothing

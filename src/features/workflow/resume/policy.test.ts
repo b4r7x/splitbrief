@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterEach, expect, it } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
@@ -17,7 +18,7 @@ it('retains run permissions and resolves resumed seat labels from the current ca
     allowHooks: true,
   });
   const policy = runResumePolicy(prepared.runtime);
-  modelCacheStore.hydrateDetection({
+  seedStaleDiscovery({
     providers: [],
     cliTools: [],
     fetchedAt: 1,

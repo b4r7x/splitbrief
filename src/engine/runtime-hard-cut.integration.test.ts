@@ -18,26 +18,11 @@ import { runViewStore } from '../stores/workflow/run-view.js';
 import { addEvent } from '../stores/workflow/actions/event.js';
 import { resetWorkflow } from '../stores/workflow/actions/reset.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
-import type { DetectionCacheSnapshot } from './detection/cache/schema.js';
-import { loadDetectionCacheSnapshot, saveDetectionCache } from './detection/cache/store.js';
+import { CATALOG_CACHE_PATH } from './detection/cache/schema.js';
+import { loadRememberedCatalogs, saveRememberedCatalogs } from './detection/cache/store.js';
 import { workflowOptsToCLIOverrides } from '../core/config/runtime/overrides/from-options.js';
 import { createWorktree } from './orchestrator/isolation/worktree/create.js';
 import { removeWorktree } from './orchestrator/isolation/worktree/remove.js';
-
-const HARD_CUT_CONTEXT = 'runtime-hard-cut-context-v1';
-
-function hardCutSnapshot(): DetectionCacheSnapshot {
-  const observedAt = Date.now();
-  return {
-    contextKey: HARD_CUT_CONTEXT,
-    fetchedAt: observedAt,
-    validatedAt: observedAt,
-    generation: 0,
-    requestId: 0,
-    providers: [],
-    cliTools: [],
-  };
-}
 
 const PRIOR_STATE_DIRS = [
   '.diptych', // brand-contract-negative
@@ -70,13 +55,11 @@ describe('runtime hard cut', () => {
     const projectDir = join(root, 'state-write');
     await mkdir(join(projectDir, SPLITBRIEF_DIR), { recursive: true });
 
-    await saveDetectionCache({ projectDir, snapshot: hardCutSnapshot() });
+    await saveRememberedCatalogs(projectDir, []);
 
-    const cachePath = join(projectDir, SPLITBRIEF_DIR, 'detection-cache.json');
+    const cachePath = join(projectDir, CATALOG_CACHE_PATH);
     expect(existsSync(cachePath)).toBe(true);
-    expect(
-      await loadDetectionCacheSnapshot({ projectDir, contextKey: HARD_CUT_CONTEXT }),
-    ).toMatchObject({ providers: [], cliTools: [] });
+    expect(await loadRememberedCatalogs(projectDir)).toEqual([]);
     for (const priorDir of PRIOR_STATE_DIRS) {
       expect(existsSync(join(projectDir, priorDir))).toBe(false);
     }
@@ -96,9 +79,7 @@ describe('runtime hard cut', () => {
       await writeFile(priorPath, cache);
     }
 
-    expect(
-      await loadDetectionCacheSnapshot({ projectDir, contextKey: HARD_CUT_CONTEXT }),
-    ).toBeNull();
+    expect(await loadRememberedCatalogs(projectDir)).toEqual([]);
     expect(existsSync(join(projectDir, SPLITBRIEF_DIR))).toBe(false);
     for (const priorDir of PRIOR_STATE_DIRS) {
       expect(await readFile(join(projectDir, priorDir, 'detection-cache.json'), 'utf8')).toBe(

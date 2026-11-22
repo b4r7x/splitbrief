@@ -19,13 +19,10 @@ import { createDefaultConfig } from '../../core/config/load/defaults.js';
 import type { Config } from '../../core/schemas/config.js';
 import { detectCapabilities } from '../../engine/providers/capabilities.js';
 import * as capabilitiesModule from '../../engine/providers/capabilities.js';
-import {
-  loadDetectionCacheSnapshot,
-  saveDetectionCache,
-} from '../../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../engine/detection/cache/store.js';
+import { cliReadinessFactsFromDetection } from '../../core/readiness/cli-remediation.js';
 import * as detectionServiceCreate from '../../engine/detection/service/create.js';
 import type {
-  DetectionLoadInput,
   DetectionRefreshInput,
   DetectionServiceResult,
 } from '../../engine/detection/service/types.js';
@@ -33,7 +30,6 @@ import * as cliDiscoveryModule from '../../engine/providers/discovery.js';
 import * as modelsDevCacheModule from '../../engine/providers/models-dev/cache.js';
 import type { ModelsDevCatalogSnapshot } from '../../engine/providers/models-dev/cache.js';
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
-import { detectionContextsForCurrentConfig } from '../../engine/detection/store-publication.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { writeConfigYaml } from '#testing/helpers/config-io.js';
 
@@ -171,7 +167,7 @@ describe('initStores', () => {
     expect(modelCacheStore.get().modelsDevFetchedAt).toBe(rememberedCatalog.fetchedAt);
   }, 30_000);
 
-  it('publishes remembered detection before background refresh settles', async () => {
+  it('publishes remembered models before background refresh settles', async () => {
     const dir = makeProjectDir();
     const config = {
       ...createDefaultConfig(),
@@ -180,7 +176,6 @@ describe('initStores', () => {
     } as const;
     writeConfigYaml(dir, toYaml(config));
 
-    const rememberedCli = cliDetectionFor('ready', 'claude-code');
     const capabilities = Promise.withResolvers<Awaited<ReturnType<typeof detectCapabilities>>>();
     vi.spyOn(capabilitiesModule, 'detectCapabilities').mockReturnValue(capabilities.promise);
 
@@ -189,7 +184,7 @@ describe('initStores', () => {
     const refresh = backgroundRefresh.promise.finally(() => {
       refreshSettled = true;
     });
-    const loadDetection = vi.fn(async ({ deps, onLane }: DetectionLoadInput) => {
+    const loadDetection = vi.fn(async ({ deps, onLane }: DetectionRefreshInput) => {
       const result = await refresh;
       onLane?.({
         lane: 'readiness',
@@ -218,43 +213,18 @@ describe('initStores', () => {
 
     const initialization = initStores(dir);
     await vi.waitFor(() => expect(configStore.get().config).not.toBeNull());
-    const contexts = detectionContextsForCurrentConfig({
-      config: requireConfig(),
-      projectDir: dir,
-    });
-    expect(contexts.readiness.length).toBeGreaterThan(512);
-    await saveDetectionCache({
-      projectDir: dir,
-      snapshot: {
-        contextKey: contexts.readiness,
-        fetchedAt: 100,
-        validatedAt: 110,
-        generation: 3,
-        requestId: 7,
-        providers: [{ provider: 'ollama', available: true, isLocal: true }],
-        cliTools: [rememberedCli],
-      },
-    });
-    expect(
-      await loadDetectionCacheSnapshot({ projectDir: dir, contextKey: contexts.readiness }),
-    ).not.toBeNull();
+    const savedModels = [{ id: 'project-model', displayName: 'Project Model' }];
+    await saveRememberedCatalogs(dir, [{ tool: 'codex', models: savedModels, probedAt: 100 }]);
     capabilities.resolve(undefined);
     await vi.waitFor(() => expect(loadDetection).toHaveBeenCalledOnce());
 
-    const remembered = detectionStore.get();
-    expect(remembered.refresh.readiness).toMatchObject({
-      outcome: 'stale',
+    expect(detectionStore.get().refresh.readiness).toMatchObject({
+      outcome: 'uninitialized',
       refreshing: true,
-      fetchedAt: 100,
-      validatedAt: 110,
+      fetchedAt: null,
     });
-    expect(remembered.providers).toEqual([{ provider: 'ollama', available: true, isLocal: true }]);
-    expect(remembered.cliTools).toEqual([
-      {
-        ...rememberedCli,
-        executable: null,
-      },
-    ]);
+    expect(detectionStore.get().cliTools).toEqual([]);
+    expect(modelCacheStore.getCliCatalogRuntime({ tool: 'codex' })?.models).toEqual(savedModels);
 
     await initialization;
     expect(refreshSettled).toBe(false);
@@ -262,90 +232,6 @@ describe('initStores', () => {
     backgroundRefresh.resolve({ providers: [], cliTools: [], catalog: null, cliModels: [] });
     await vi.waitFor(() => expect(refreshSettled).toBe(true));
     await vi.waitFor(() => expect(detectionStore.get().refresh.readiness.outcome).toBe('fresh'));
-  }, 30_000);
-
-  it('replaces a foreign-context snapshot when the live readiness lane lands', async () => {
-    const dir = makeProjectDir();
-    writeConfigYaml(
-      dir,
-      toYaml({
-        ...createDefaultConfig(),
-        planner: { kind: 'cli', tool: 'claude-code' },
-        implementer: { kind: 'cli', tool: 'claude-code', model: 'claude-sonnet-4-6' },
-      }),
-    );
-
-    const remembered = cliDetectionFor('ready', 'claude-code', { installedVersion: '0.40.0' });
-    const live = cliDetectionFor('ready', 'claude-code', { installedVersion: '9.9.9' });
-    const capabilities = Promise.withResolvers<Awaited<ReturnType<typeof detectCapabilities>>>();
-    vi.spyOn(capabilitiesModule, 'detectCapabilities').mockReturnValue(capabilities.promise);
-
-    const laneGate = Promise.withResolvers<void>();
-    const loadDetection = vi.fn(async ({ deps, onLane }: DetectionLoadInput) => {
-      await laneGate.promise;
-      // A fresh process counts its own lanes from 1, well below the
-      // generation the remembered record carries.
-      onLane?.({
-        lane: 'readiness',
-        outcome: {
-          kind: 'fresh',
-          origin: 'request',
-          snapshot: {
-            source: 'readiness',
-            contextKey: deps.sourceContexts?.readiness ?? 'missing-readiness-context',
-            generation: 1,
-            requestId: 1,
-            fetchedAt: 300,
-            validatedAt: 300,
-            stale: false,
-            value: { providers: [], cliTools: [live] },
-          },
-        },
-      });
-      return { providers: [], cliTools: [live], catalog: null, cliModels: [] };
-    });
-    vi.spyOn(detectionServiceCreate, 'getDefaultDetectionService').mockReturnValue({
-      loadDetection,
-      refreshDetection: vi.fn(),
-      shutdown: async () => {},
-    });
-
-    const initialization = initStores(dir);
-    await vi.waitFor(() => expect(configStore.get().config).not.toBeNull());
-    await saveDetectionCache({
-      projectDir: dir,
-      snapshot: {
-        contextKey: 'written-under-another-config',
-        fetchedAt: 100,
-        validatedAt: 110,
-        generation: 3,
-        requestId: 3,
-        providers: [],
-        cliTools: [remembered],
-      },
-    });
-    capabilities.resolve(undefined);
-    await vi.waitFor(() => expect(loadDetection).toHaveBeenCalledOnce());
-
-    // Warm start: the foreign record renders as stale rows while lanes refresh.
-    const hydrated = detectionStore.get();
-    expect(hydrated.cliTools).toMatchObject([{ installedVersion: '0.40.0' }]);
-    expect(hydrated.refresh.readiness).toMatchObject({
-      outcome: 'stale',
-      refreshing: true,
-      fetchedAt: 100,
-    });
-
-    laneGate.resolve();
-    await initialization;
-
-    await vi.waitFor(() => {
-      expect(detectionStore.get().cliTools).toMatchObject([{ installedVersion: '9.9.9' }]);
-      expect(detectionStore.get().refresh.readiness).toMatchObject({
-        outcome: 'fresh',
-        refreshing: false,
-      });
-    });
   }, 30_000);
 
   it('loads config from disk into configStore (cli planner / cli implementer)', async () => {
@@ -392,7 +278,11 @@ describe('initStores', () => {
     expect(
       detectionStore
         .get()
-        .cliTools.some((tool) => tool.installedVersion === cliTools[0]?.installedVersion),
+        .cliTools.some(
+          (tool) =>
+            cliReadinessFactsFromDetection(tool).installedVersion ===
+            'contextless-cache-only-version',
+        ),
     ).toBe(false);
     expect(
       detectionStore

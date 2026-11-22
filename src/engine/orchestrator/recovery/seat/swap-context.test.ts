@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { getSplitbriefPath } from '../../../../core/paths.js';
-import { saveDetectionCache } from '../../../detection/cache/store.js';
 import { configPath } from '../../../../core/config/load/document.js';
 import { writeConfig } from '../../../../core/config/load/io.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -26,6 +25,10 @@ vi.mock('../../../detection/detect.js', async (importOriginal) => ({
 
 let dirs: string[] = [];
 
+beforeEach(() => {
+  live.detectAvailableCliTools.mockResolvedValue([]);
+});
+
 /** The project remembers OpenCode with this credential listing and this saved model list. */
 async function projectRememberingOpencode(
   name: string,
@@ -35,26 +38,18 @@ async function projectRememberingOpencode(
   const projectDir = createTempDir(name);
   dirs.push(projectDir);
   mkdirSync(getSplitbriefPath(projectDir), { recursive: true });
-  await saveDetectionCache({
+  await rememberDetectedTools(
     projectDir,
-    snapshot: {
-      contextKey: 'readiness-remembered',
-      fetchedAt: Date.now(),
-      validatedAt: Date.now(),
-      generation: 1,
-      requestId: 1,
-      providers: [],
-      cliTools: [cliDetectionFor('ready', 'opencode', { providerAuth })],
-      cliCatalogs: [
-        {
-          tool: 'opencode',
-          models: models.map((id) => ({ id })),
-          namesProject: true,
-          probedAt: Date.now(),
-        },
-      ],
-    },
-  });
+    [cliDetectionFor('ready', 'opencode', { providerAuth })],
+    [
+      {
+        tool: 'opencode',
+        models: models.map((id) => ({ id })),
+        namesProject: true,
+        probedAt: Date.now(),
+      },
+    ],
+  );
   return projectDir;
 }
 
@@ -164,7 +159,7 @@ describe('loadSeatSwapContext', () => {
     });
   });
 
-  it('marks a tool that is not ready so the offer drops it', async () => {
+  it('omits an unavailable tool from the offer', async () => {
     const projectDir = await projectWithRememberedTools('seat-swap-unready', [
       cliDetectionFor('ready', 'codex'),
       cliDetectionFor('unavailable', 'claude-code'),
@@ -179,7 +174,9 @@ describe('loadSeatSwapContext', () => {
       config: makeConfig(),
     });
 
-    expect(context?.detectedTools).toContainEqual({ tool: 'claude-code', ready: false });
+    expect(context?.detectedTools).not.toContainEqual(
+      expect.objectContaining({ tool: 'claude-code' }),
+    );
     expect(switchSeatOffer(context)).toBeUndefined();
   });
 
@@ -205,7 +202,7 @@ describe('loadSeatSwapContext', () => {
     });
   });
 
-  it('offers no other tool when the project has no remembered detection, and keeps the route', async () => {
+  it('keeps the halted route when no other tool is installed', async () => {
     const projectDir = createTempDir('seat-swap-no-cache');
     dirs.push(projectDir);
 
@@ -297,30 +294,22 @@ describe('loadSeatSwapContext', () => {
       dirs.push(projectDir);
       mkdirSync(getSplitbriefPath(projectDir), { recursive: true });
       const route = 'ollama-cloud/glm-5';
-      await saveDetectionCache({
+      await rememberDetectedTools(
         projectDir,
-        snapshot: {
-          contextKey: 'readiness-remembered',
-          fetchedAt: Date.now(),
-          validatedAt: Date.now(),
-          generation: 1,
-          requestId: 1,
-          providers: [],
-          cliTools: [
-            cliDetectionFor('ready', 'opencode', {
-              providerAuth: { kind: 'read', facts: [{ provider: 'OpenCode Go', source: 'api' }] },
-            }),
-          ],
-          cliCatalogs: [
-            {
-              tool: 'opencode',
-              models: models.map((id) => ({ id })),
-              namesProject,
-              probedAt: Date.now(),
-            },
-          ],
-        },
-      });
+        [
+          cliDetectionFor('ready', 'opencode', {
+            providerAuth: { kind: 'read', facts: [{ provider: 'OpenCode Go', source: 'api' }] },
+          }),
+        ],
+        [
+          {
+            tool: 'opencode',
+            models: models.map((id) => ({ id })),
+            namesProject,
+            probedAt: Date.now(),
+          },
+        ],
+      );
       const runner = { kind: 'cli', tool: 'opencode', model: route } as const;
 
       const context = await loadSeatSwapContext({
@@ -449,7 +438,7 @@ describe('loadSeatSwapContext', () => {
     });
   });
 
-  it("leads with the seat's declared fallback when the pass saw its tool ready", async () => {
+  it("leads with the seat's declared fallback when its tool checks ready", async () => {
     const projectDir = await projectWithRememberedTools('seat-swap-fallback-ready', [
       cliDetectionFor('ready', 'codex'),
       cliDetectionFor('ready', 'claude-code'),
@@ -486,7 +475,7 @@ describe('loadSeatSwapContext', () => {
       from: { tool: 'codex' },
       candidates: [{ tool: 'claude-code', model: 'sonnet', effort: 'high' }],
     });
-    expect(live.detectAvailableCliTools).not.toHaveBeenCalled();
+    expect(live.detectAvailableCliTools).toHaveBeenCalledOnce();
   });
 
   it('offers an unverified fallback and never duplicates its bare detection', async () => {
@@ -592,29 +581,21 @@ describe('loadSeatSwapContext', () => {
       const projectDir = createTempDir('seat-swap-fallback-no-credential');
       dirs.push(projectDir);
       mkdirSync(getSplitbriefPath(projectDir), { recursive: true });
-      await saveDetectionCache({
+      await rememberDetectedTools(
         projectDir,
-        snapshot: {
-          contextKey: 'readiness-remembered',
-          fetchedAt: Date.now(),
-          validatedAt: Date.now(),
-          generation: 1,
-          requestId: 1,
-          providers: [],
-          cliTools: [
-            cliDetectionFor('ready', 'codex'),
-            cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
-          ],
-          cliCatalogs: [
-            {
-              tool: 'opencode',
-              models: models.map((id) => ({ id })),
-              namesProject,
-              probedAt: Date.now(),
-            },
-          ],
-        },
-      });
+        [
+          cliDetectionFor('ready', 'codex'),
+          cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
+        ],
+        [
+          {
+            tool: 'opencode',
+            models: models.map((id) => ({ id })),
+            namesProject,
+            probedAt: Date.now(),
+          },
+        ],
+      );
       const fallback = { tool: 'opencode', model: 'ollama/llama3' };
       live.detectAvailableCliTools.mockResolvedValue([
         cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
@@ -816,7 +797,7 @@ describe('loadSeatSwapContext', () => {
       expect(switchSeatOffer(context)?.candidates).toEqual([{ tool: 'claude-code' }]);
     });
 
-    it('checks only the fallback tool, and calls a missing one not installed', async () => {
+    it('checks the available tools and reports a missing fallback', async () => {
       const projectDir = createTempDir('seat-swap-fallback-live-missing');
       dirs.push(projectDir);
       live.detectAvailableCliTools.mockResolvedValue([
@@ -826,10 +807,9 @@ describe('loadSeatSwapContext', () => {
       const context = await contextIn(projectDir);
 
       expect(live.detectAvailableCliTools).toHaveBeenCalledTimes(1);
-      expect(live.detectAvailableCliTools).toHaveBeenCalledWith({
-        projectDir,
-        tools: ['claude-code'],
-      });
+      expect(live.detectAvailableCliTools).toHaveBeenCalledWith(
+        expect.objectContaining({ projectDir, tools: expect.arrayContaining(['claude-code']) }),
+      );
       expect(context?.fallbackBlockedReason).toBe('not installed');
       expect(switchSeatOffer(context)).toBeUndefined();
     });

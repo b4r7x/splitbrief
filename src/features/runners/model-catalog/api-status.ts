@@ -96,11 +96,19 @@ export function deriveApiStatus(
   const qualification = compatibilityStatus(descriptor);
   if (qualification) return qualification;
 
+  const activeRole = role === undefined ? undefined : seatPickerLane(role);
+  if (
+    detections.pendingProviders?.some(
+      (connection) => connection.role === activeRole && connection.provider === descriptor.id,
+    )
+  ) {
+    return { state: 'checking', remediation: 'Checking the server…' };
+  }
   const configured =
-    role === undefined
+    activeRole === undefined
       ? undefined
       : findConfiguredProviderRuntime(detections, {
-          role: seatPickerLane(role),
+          role: activeRole,
           provider: descriptor.id,
         });
   if (configured !== undefined && configured !== null) {

@@ -16,7 +16,10 @@ import { factSpans } from '../../../src/features/workflow/closed/copy/rows.js';
 import { deriveSummaryView } from '../../../src/features/workflow/closed/view-model.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -121,7 +124,10 @@ describe('e2e: the review tool refuses its input as too long', { timeout: 240_00
       projectDir: target.projectDir,
       tools: ['claude-code'],
     });
-    expect(tools[0]?.diagnostic.state, JSON.stringify(tools[0]?.diagnostic)).toBe('ready');
+    expect(
+      detectionPresentation(tools[0])?.diagnostic.state,
+      JSON.stringify(detectionPresentation(tools[0])?.diagnostic),
+    ).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
     writeFileSync(

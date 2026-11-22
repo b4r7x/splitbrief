@@ -100,7 +100,8 @@ export function needsSignInVariantNote(
   const auth = routeAuthState({
     tool: toolId,
     model: fullId,
-    providerAuth: detectionStore.get().cliTools.find((d) => d.tool === toolId)?.providerAuth,
+    providerAuth: detectionStore.get().cliTools.find((d) => d.tool === toolId)?.evidence
+      .providerAuth,
     catalog: modelCacheStore.getCliCatalogRuntime({ tool: toolId }),
   });
   if (auth.kind === 'needs-sign-in' || (auth.kind === 'unknown' && auth.reason === 'empty')) {

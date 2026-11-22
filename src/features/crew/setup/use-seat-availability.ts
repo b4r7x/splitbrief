@@ -1,3 +1,4 @@
+import { cliDetectionState } from '../../../core/readiness/cli-remediation.js';
 import { useEffect, useState } from 'react';
 import type { CliReadinessState } from '../../../core/discovery/detection/tool.js';
 import type { CrewSeat } from '../../../core/crew/seats.js';
@@ -51,10 +52,8 @@ export function useSeatAvailability(config: Config) {
     const runner = seat.runner;
     const cli =
       runner?.kind === 'cli' && detection.cliTools.find((tool) => tool.tool === runner.tool);
-    seatStatuses.set(
-      seat.id,
-      cli && cli.diagnostic.state !== 'ready' ? cli.diagnostic.state : 'unavailable',
-    );
+    const state = cli ? cliDetectionState(cli) : 'unavailable';
+    seatStatuses.set(seat.id, state === 'ready' ? 'unavailable' : state);
   }
   return { seatStatuses, canContinue: checked && unavailableSeats.length === 0 };
 }

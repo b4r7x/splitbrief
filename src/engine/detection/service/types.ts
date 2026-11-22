@@ -1,9 +1,19 @@
 import type { ModelsDevCatalog } from '../../../core/schemas/models-dev.js';
 import type { ModelsDevCatalogCacheOutcome } from '../../providers/models-dev/cache.js';
-import type { DetectionLaneListener, LaneChannel } from '../lane-channel.js';
-import type { ModelsDevCatalogRequest, ModelsDevRefreshOutcome } from '../models-dev-lane.js';
-import type { ConfiguredProviderConnection } from '../provider-outcomes.js';
 import type {
+  ConfiguredProviderPublication,
+  DetectionLaneListener,
+  LaneChannel,
+} from '../lane-channel.js';
+import type { ModelsDevCatalogRequest, ModelsDevRefreshOutcome } from '../models-dev-lane.js';
+import type { RunnerReadinessReads } from '../runner-evidence/readiness-read.js';
+import type {
+  ConfiguredProviderConnection,
+  ConfiguredProviderOutcome,
+} from '../provider-outcomes.js';
+import type {
+  ConfiguredProviderSource,
+  ConfiguredProviderSnapshot,
   DetectionCoordinator,
   DetectionProjection,
   CliModelSnapshot,
@@ -26,14 +36,23 @@ export interface ResolvedDetectionSourceContexts {
 
 export interface DetectionLaneRequest {
   readonly signal: AbortSignal;
+  readonly readinessReads?: RunnerReadinessReads | undefined;
 }
 
 export interface CliModelsLaneRequest extends DetectionLaneRequest {
   readonly mode: 'automatic' | 'manual';
 }
 
+export interface ConfiguredProviderRead {
+  readonly source: ConfiguredProviderSource;
+  readonly contextKey: string;
+  readonly connections: readonly ConfiguredProviderConnection[];
+  read(signal: AbortSignal): Promise<ConfiguredProviderSnapshot>;
+}
+
 export interface DetectionDeps {
   detectAll(input: DetectionLaneRequest): Promise<DetectionProjection>;
+  readonly configuredProviders?: readonly ConfiguredProviderRead[] | undefined;
   fetchModelsDevCatalog(input: ModelsDevCatalogRequest): Promise<ModelsDevCatalogCacheOutcome>;
   discoverAllCliTools(input: CliModelsLaneRequest): Promise<CliModelSnapshot>;
   readonly offline?: boolean | undefined;
@@ -43,12 +62,14 @@ export interface DetectionDeps {
 
 export interface DetectionRefreshOutcomes {
   readonly readiness: DetectionSourceOutcome<DetectionProjection>;
+  readonly configuredProviders?: readonly ConfiguredProviderPublication[] | undefined;
   readonly modelsDev: ModelsDevRefreshOutcome;
   readonly cliModels: DetectionSourceOutcome<CliModelSnapshot>;
 }
 
 export interface DetectionServiceResult extends DetectionProjection {
   readonly catalog: ModelsDevCatalog | null;
+  readonly configuredProviderOutcomes?: readonly ConfiguredProviderOutcome[] | undefined;
   readonly cliModels: CliModelSnapshot;
   /** Present for coordinator-backed refreshes; legacy fixture results may omit it. */
   readonly generation?: number | undefined;
@@ -58,10 +79,8 @@ export interface DetectionServiceResult extends DetectionProjection {
 
 export interface DetectionRefreshInput {
   readonly deps: DetectionDeps;
+  readonly signal?: AbortSignal | undefined;
   readonly projectDir?: string | undefined;
-}
-
-export interface DetectionLoadInput extends DetectionRefreshInput {
   /**
    * Receives each lane the moment it settles, including any lane that settled
    * before this listener joined a load already in flight. Lane latency spans two
@@ -73,7 +92,7 @@ export interface DetectionLoadInput extends DetectionRefreshInput {
 }
 
 export interface DetectionService {
-  loadDetection(input: DetectionLoadInput): Promise<DetectionServiceResult>;
+  loadDetection(input: DetectionRefreshInput): Promise<DetectionServiceResult>;
   /**
    * A manual refresh must carry dependencies derived from the current runner
    * configuration. The service deliberately retains no prior dependencies.

@@ -32,6 +32,7 @@ import { overlayStore } from '../../../stores/ui/overlay.js';
 import { pickerViewStore } from '../../../stores/ui/picker-view.js';
 import { useStores } from '../../../stores/use-many.js';
 import { includes } from '../../../utils/type-guards.js';
+import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitize.js';
 import {
   type PickerModelCounts,
   readPickerRunner,
@@ -87,7 +88,7 @@ export interface PickerCatalog {
   currentCommand: string | undefined;
   currentCommandKind: 'shell' | 'agent' | undefined;
   customModels: string[];
-  /** Live discovery lane state: cold means no readiness result has ever landed. */
+  /** Whether discovery has supplied enough information to open the picker. */
   discovery: Readonly<{ cold: boolean; refreshing: boolean }>;
   /** The user asked to see the wider catalog after a recovery row. */
   browseCatalog: boolean;
@@ -157,6 +158,8 @@ export function usePickerCatalog(
       cliTools,
       providers,
       providerOutcomes,
+      checkingCliTools: refresh.readiness.refreshing,
+      pendingProviders: refresh.pendingProviders,
       cliCatalog: (tool) => modelCacheStore.getCliCatalogRuntime({ tool }),
     },
     undefined,
@@ -211,7 +214,7 @@ export function usePickerCatalog(
   const authOf = (item: PickerOption | undefined): CliProviderAuth | undefined => {
     const tool = toolIdOf(item);
     return item?.providerDependent === true && tool !== undefined
-      ? cliTools.find((detection) => detection.tool === tool)?.providerAuth
+      ? cliTools.find((detection) => detection.tool === tool)?.evidence.providerAuth
       : undefined;
   };
   const toolCatalogOf = (item: PickerOption | undefined): SavedCatalog | null | undefined => {
@@ -233,12 +236,17 @@ export function usePickerCatalog(
     const toolCatalog = toolCatalogOf(item);
     const tool = toolIdOf(item);
     const customModels = customModelsOf(item);
+    const hostModel =
+      item?.kind !== 'cli'
+        ? undefined
+        : cliTools.find((detection) => detection.tool === tool)?.selectedModel;
     const models = buildRightModels({
       role: lane,
       customModels,
       currentItem: item,
       cache: modelCacheStore,
       persistedModel,
+      hostModel: hostModel === undefined ? undefined : sanitizeTerminalDisplayText(hostModel),
       tool,
       providerAuth: auth,
       catalog: toolCatalog,
@@ -281,10 +289,15 @@ export function usePickerCatalog(
     return rowIndexForModel(catalogFor(item).rows, persistedModel);
   };
 
+  const hasCatalog =
+    cliCatalogOutcomes.some((outcome) => (outcome.models?.length ?? 0) > 0) ||
+    providerOutcomes.some((outcome) => (outcome.models?.length ?? 0) > 0) ||
+    Object.keys(modelCacheStore.get().modelsDevCatalog ?? {}).length > 0;
+  const toolsRefreshing =
+    refresh.readiness.refreshing || refresh.modelsDev.refreshing || refresh.cliModels.refreshing;
   const discovery = {
-    cold: refresh.readiness.fetchedAt === null,
-    refreshing:
-      refresh.readiness.refreshing || refresh.modelsDev.refreshing || refresh.cliModels.refreshing,
+    cold: toolsRefreshing && refresh.readiness.fetchedAt === null && !hasCatalog,
+    refreshing: toolsRefreshing || refresh.pendingProviders.length > 0,
   };
 
   const isCurrentTool = currentItem?.isCurrent ?? false;

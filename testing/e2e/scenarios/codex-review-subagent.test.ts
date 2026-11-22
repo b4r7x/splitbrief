@@ -10,7 +10,10 @@ import type { EngineEventOf } from '../../../src/engine/events/types.js';
 import { buildActivityBatchViewModel } from '../../../src/features/workflow/conversation-rows/activity/batch-model.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
@@ -106,7 +109,7 @@ process.exit(0);`,
     projectDir: target.projectDir,
     tools: ['codex'],
   });
-  expect(tools[0]?.diagnostic.state).toBe('ready');
+  expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
   await rememberDetectedTools(target.projectDir, tools);
 
   const preload = join(target.tmpDir, 'offline.mjs');

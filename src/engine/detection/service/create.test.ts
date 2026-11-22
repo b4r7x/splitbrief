@@ -11,6 +11,11 @@ import type {
   CliToolDetection,
   ProviderDetection,
 } from '../../../core/discovery/detection/tool.js';
+import * as declaredProbe from '../../runners/cli-tools/probe/declared-readiness.js';
+import * as executableIdentity from '../../runners/cli-executable/identity.js';
+import { detectRunnerEvidence } from '../runner-evidence/detect.js';
+import { createRunnerReadinessReads } from '../runner-evidence/readiness-read.js';
+import type { CliExecutableReceipt } from '../../../core/discovery/detection/executable.js';
 import type { CliReadinessFacts } from '../../../core/schemas/readiness.js';
 import type { DetectedModel } from '../../../core/discovery/detection/model.js';
 import type { ProbeOutcome } from '../../../core/discovery/runner-evidence.js';
@@ -21,11 +26,9 @@ import { detectionContextKey } from '../types.js';
 import { scopedCliCatalogConnection } from '../cli-catalog-outcomes.js';
 import { createProductionDetectionDeps } from '../deps.js';
 import * as cacheStore from '../cache/store.js';
-import {
-  loadDetectionCacheSnapshot,
-  loadRememberedSnapshot,
-  saveDetectionCache,
-} from '../cache/store.js';
+import { loadRememberedCatalogs } from '../cache/store.js';
+import { CATALOG_CACHE_PATH } from '../cache/schema.js';
+import { cliReadinessFactsFromDetection } from '../../../core/readiness/cli-remediation.js';
 import { detectionStore } from '../../../stores/discovery/detection.js';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
 import type { ModelsDevCatalogCacheOutcome } from '../../providers/models-dev/cache.js';
@@ -66,6 +69,11 @@ function modelsDevOutcome(catalog: ModelsDevCatalog): ModelsDevCatalogCacheOutco
     },
   };
 }
+
+const codexCatalog = {
+  connection: { tool: 'codex', contextKey: 'codex-context' },
+  outcome: { kind: 'success', value: [{ id: 'model-a' }] },
+} as const;
 
 function makeDeps(overrides: Partial<DetectionDeps> = {}): DetectionDeps {
   let generation = 0;
@@ -112,40 +120,6 @@ function sourceContexts(): ResolvedDetectionSourceContexts {
     modelsDev: sourceContext('models-dev'),
     cliModels: sourceContext('cli-models'),
   };
-}
-
-function legacyPrivateCache(version: 1 | 2): string {
-  if (version === 1) {
-    return JSON.stringify({
-      version,
-      timestamp: 1_700_000_000_000,
-      planners: [{ tool: 'codex', error: 'legacy-v1-service-private-planner-diagnostic-canary' }],
-      implementers: [
-        {
-          provider: 'ollama',
-          models: [{ id: 'legacy-v1-service-private-model-canary' }],
-          error: 'legacy-v1-service-private-provider-diagnostic-canary',
-        },
-      ],
-    });
-  }
-  return JSON.stringify({
-    version,
-    timestamp: 1_700_000_000_000,
-    providers: [
-      {
-        provider: 'ollama',
-        models: [{ id: 'legacy-v2-service-private-model-canary' }],
-        error: 'legacy-v2-service-private-provider-diagnostic-canary',
-      },
-    ],
-    cliTools: [
-      {
-        tool: 'codex',
-        diagnostic: { remediation: 'legacy-v2-service-private-cli-diagnostic-canary' },
-      },
-    ],
-  });
 }
 
 function projectSourceContexts(
@@ -226,33 +200,6 @@ describe('createDetectionService', () => {
     },
   );
 
-  it('refuses probes when shutdown interrupts the initial cache read', async () => {
-    const observations: string[] = [];
-    const deps = makeDeps({
-      detectAll: async () => {
-        observations.push('readiness');
-        return { providers: [], cliTools: [] };
-      },
-      fetchModelsDevCatalog: async () => {
-        observations.push('models-dev');
-        return modelsDevOutcome({});
-      },
-      discoverAllCliTools: async () => {
-        observations.push('cli-models');
-        return [];
-      },
-    });
-    const refresh = service.loadDetection({ deps, projectDir: tempDir });
-
-    await service.shutdown();
-    const result = outcomes(await refresh);
-
-    expect(observations).toEqual([]);
-    expect(result.readiness).toMatchObject({ kind: 'not-run', reason: 'cancelled' });
-    expect(result.modelsDev).toMatchObject({ kind: 'not-run', reason: 'cancelled' });
-    expect(result.cliModels).toMatchObject({ kind: 'not-run', reason: 'cancelled' });
-  });
-
   it('shuts down without waiting for an observation that has not settled', async () => {
     const remote = Promise.withResolvers<ModelsDevCatalogCacheOutcome>();
     const signals: AbortSignal[] = [];
@@ -295,9 +242,9 @@ describe('createDetectionService', () => {
       await refresh;
       await service.getPendingSave();
       expect(service.getPendingSave()).toBe(acceptedSaves);
-      await expect(
-        readFile(join(tempDir, SPLITBRIEF_DIR, 'detection-cache.json')),
-      ).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(readFile(join(tempDir, CATALOG_CACHE_PATH))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
     } finally {
       remote.resolve(modelsDevOutcome({}));
       await refresh;
@@ -305,13 +252,14 @@ describe('createDetectionService', () => {
   });
 
   it('settles the cache saves accepted before shutdown', async () => {
-    await service.loadDetection({ deps: makeDeps(), projectDir: tempDir });
+    await service.loadDetection({
+      deps: makeDeps({ discoverAllCliTools: async () => [codexCatalog] }),
+      projectDir: tempDir,
+    });
     const acceptedSaves = service.getPendingSave();
     expect(service.shutdown()).toBe(acceptedSaves);
     await acceptedSaves;
-    expect(await loadRememberedSnapshot(tempDir)).toMatchObject({
-      cliTools: [{ installedVersion: 'gen-1' }],
-    });
+    expect(await loadRememberedCatalogs(tempDir)).toMatchObject([{ tool: 'codex' }]);
   });
 
   beforeEach(async () => {
@@ -328,7 +276,7 @@ describe('createDetectionService', () => {
     modelCacheStore.reset();
   });
 
-  it('hydrates a project snapshot and keeps the public and CLI source snapshots available', async () => {
+  it('keeps the in-memory readiness and catalog snapshots available', async () => {
     const catalog = {
       anthropic: {
         id: 'anthropic',
@@ -375,7 +323,7 @@ describe('createDetectionService', () => {
         cliModels: { kind: 'fresh' },
       },
     });
-    expect(second.cliTools[0]?.installedVersion).toBe('gen-1');
+    expect(second.cliTools.map(cliReadinessFactsFromDetection)[0]?.installedVersion).toBe('gen-1');
     expect(outcomes(second).readiness).toMatchObject({ kind: 'fresh', origin: 'snapshot' });
   });
 
@@ -428,8 +376,12 @@ describe('createDetectionService', () => {
     });
     const second = await service.loadDetection({ deps, projectDir: '/projects/bravo' });
 
-    expect(first.cliTools[0]?.installedVersion).toBe('observation-1');
-    expect(second.cliTools[0]?.installedVersion).toBe('observation-2');
+    expect(first.cliTools.map(cliReadinessFactsFromDetection)[0]?.installedVersion).toBe(
+      'observation-1',
+    );
+    expect(second.cliTools.map(cliReadinessFactsFromDetection)[0]?.installedVersion).toBe(
+      'observation-2',
+    );
     expect(observations).toBe(2);
     expect(JSON.stringify(second)).not.toContain('ALPHA_API_KEY');
   });
@@ -599,98 +551,17 @@ describe('createDetectionService', () => {
     }
   });
 
-  it('hydrates compatible disk readiness as stale evidence with its original observation time', async () => {
-    const clock = createClock();
-    const cachedAt = clock.now() - 30_000;
-    await saveDetectionCache({
-      projectDir: tempDir,
-      snapshot: {
-        contextKey: sourceContext('readiness'),
-        fetchedAt: cachedAt,
-        validatedAt: cachedAt + 1_000,
-        generation: 4,
-        requestId: 9,
-        providers: [makeProvider()],
-        cliTools: [makeCliTool({ installedVersion: 'disk-version' })],
-      },
-    });
-    const deps = makeDeps({ now: clock.now, offline: true, sourceContexts: sourceContexts() });
-
-    const result = await service.loadDetection({ deps, projectDir: tempDir });
-
-    expect(result.cliTools[0]?.installedVersion).toBe('disk-version');
-    expect(outcomes(result).readiness).toMatchObject({
-      kind: 'stale',
-      snapshot: {
-        contextKey: sourceContext('readiness'),
-        fetchedAt: cachedAt,
-        stale: true,
-      },
-    });
-  });
-
-  it('does not hydrate a disk snapshot whose context no longer matches', async () => {
-    await saveDetectionCache({
-      projectDir: tempDir,
-      snapshot: {
-        contextKey: 'different-context-v1',
-        fetchedAt: 1_700_000_000_000,
-        validatedAt: 1_700_000_000_000,
-        generation: 4,
-        requestId: 9,
-        providers: [makeProvider()],
-        cliTools: [makeCliTool({ installedVersion: 'wrong-context' })],
-      },
-    });
-    const deps = makeDeps({ offline: true });
-
-    const result = await service.loadDetection({ deps, projectDir: tempDir });
-
-    expect(result.cliTools).toEqual([]);
-    expect(outcomes(result).readiness).toMatchObject({ kind: 'not-run', reason: 'offline' });
-  });
-
-  it.each([
-    { name: 'v1 offline', version: 1, offline: true, expectedOutcome: 'not-run' },
-    { name: 'v1 failed', version: 1, offline: false, expectedOutcome: 'failed' },
-    { name: 'v2 offline', version: 2, offline: true, expectedOutcome: 'not-run' },
-    { name: 'v2 failed', version: 2, offline: false, expectedOutcome: 'failed' },
-  ] as const)(
-    'scrubs a legacy private cache before the following readiness refresh is $name',
-    async ({ version, offline, expectedOutcome }) => {
-      const cacheDir = join(tempDir, SPLITBRIEF_DIR);
-      const cachePath = join(cacheDir, 'detection-cache.json');
-      await mkdir(cacheDir, { recursive: true });
-      await writeFile(cachePath, legacyPrivateCache(version), 'utf8');
-
-      const deps = makeDeps({
-        offline,
-        sourceContexts: sourceContexts(),
-        ...(offline
-          ? {}
-          : {
-              detectAll: async () => {
-                throw new Error('Readiness network failure.');
-              },
-            }),
-      });
-      const result = await service.loadDetection({ deps, projectDir: tempDir });
-      await service.getPendingSave();
-
-      expect(outcomes(result).readiness).toMatchObject({ kind: expectedOutcome });
-      await expect(readFile(cachePath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-    },
-  );
-
   it('keeps a prior in-memory success when the disk cache later becomes malformed', async () => {
     const deps = makeDeps();
     const first = await service.loadDetection({ deps, projectDir: tempDir });
     await service.getPendingSave();
-    await writeFile(join(tempDir, SPLITBRIEF_DIR, 'detection-cache.json'), 'malformed', 'utf8');
+    await writeFile(join(tempDir, CATALOG_CACHE_PATH), 'malformed', 'utf8');
 
     const result = await service.loadDetection({ deps, projectDir: tempDir });
 
-    expect(result.cliTools[0]?.installedVersion).toBe(first.cliTools[0]?.installedVersion);
+    expect(result.cliTools.map(cliReadinessFactsFromDetection)[0]?.installedVersion).toBe(
+      first.cliTools.map(cliReadinessFactsFromDetection)[0]?.installedVersion,
+    );
     expect(outcomes(result).readiness).toMatchObject({ kind: 'fresh', origin: 'snapshot' });
   });
 
@@ -711,13 +582,16 @@ describe('createDetectionService', () => {
 
     const result = await service.loadDetection({ deps, projectDir: tempDir });
     await service.getPendingSave();
-    const cache = await readFile(join(tempDir, SPLITBRIEF_DIR, 'detection-cache.json'), 'utf8');
+    const cache = await readFile(join(tempDir, CATALOG_CACHE_PATH), 'utf8');
 
     expect(result.cliModels).toMatchObject([
       { outcome: { kind: 'success', value: [{ id: rememberedModelId }] } },
     ]);
     expect(cache).not.toContain('opaque-cli-executable-context');
-    expect(JSON.parse(cache).cliCatalogs).toEqual([
+    expect(cache).not.toContain('cli-tool');
+    expect(cache).not.toContain('fingerprint');
+    expect(cache).not.toContain('authenticated');
+    expect(JSON.parse(cache).catalogs).toEqual([
       {
         tool: 'codex',
         models: [{ id: rememberedModelId }],
@@ -778,7 +652,7 @@ describe('createDetectionService', () => {
       await service.getPendingSave();
 
       const runtime = modelCacheStore.getCliCatalogRuntime({ tool: 'opencode' });
-      const disk = (await loadRememberedSnapshot(tempDir))?.cliCatalogs?.find(
+      const disk = (await loadRememberedCatalogs(tempDir))?.find(
         (catalog) => catalog.tool === 'opencode',
       );
       const expectedModels = (index === 2 ? ['model-a'] : ['model-a', 'model-b']).map((id) => ({
@@ -797,7 +671,7 @@ describe('createDetectionService', () => {
     }
   });
 
-  it('merges disk catalogs across restarts and preserves missing marks through failed reads', async () => {
+  it('a fresh catalog keeps first-miss, second-miss and failed-read behavior across restart', async () => {
     const clock = createClock();
     let read: ProbeOutcome<readonly DetectedModel[]> = {
       kind: 'success',
@@ -876,12 +750,12 @@ describe('createDetectionService', () => {
       await restarted.getPendingSave();
       await restarted.shutdown();
       if (step.complete) probedAt = clock.now();
-      const snapshot = await loadRememberedSnapshot(tempDir);
-      const catalog = snapshot?.cliCatalogs?.find((entry) => entry.tool === 'codex');
+      const snapshot = await loadRememberedCatalogs(tempDir);
+      const catalog = snapshot?.find((entry) => entry.tool === 'codex');
       expect(catalog?.models).toEqual(step.models);
       expect(catalog?.missingOnce ?? []).toEqual(step.missingOnce);
       expect(catalog?.probedAt).toBe(probedAt);
-      expect(snapshot?.cliCatalogs?.find((entry) => entry.tool === 'opencode')?.models).toEqual([
+      expect(snapshot?.find((entry) => entry.tool === 'opencode')?.models).toEqual([
         { id: 'untouched' },
       ]);
     }
@@ -909,14 +783,14 @@ describe('createDetectionService', () => {
     models = [{ id: 'model-a' }];
     await service.refreshDetection({ deps, projectDir: tempDir });
     await service.getPendingSave();
-    const previous = await loadRememberedSnapshot(tempDir);
-    expect(previous?.cliCatalogs?.[0]?.missingOnce).toEqual(['model-b']);
+    const previous = await loadRememberedCatalogs(tempDir);
+    expect(previous?.[0]?.missingOnce).toEqual(['model-b']);
     clock.advance(5 * 60 * 1_000 - 500);
     const replayed = await service.loadDetection({ deps, projectDir: tempDir });
     await service.getPendingSave();
     expect(outcomes(replayed).readiness).toMatchObject({ kind: 'fresh', origin: 'request' });
     expect(outcomes(replayed).cliModels).toMatchObject({ kind: 'fresh', origin: 'snapshot' });
-    expect((await loadRememberedSnapshot(tempDir))?.cliCatalogs).toEqual(previous?.cliCatalogs);
+    expect(await loadRememberedCatalogs(tempDir)).toEqual(previous);
   });
 
   it('remembers a cold empty success without a confirmed probe time', async () => {
@@ -932,7 +806,7 @@ describe('createDetectionService', () => {
       projectDir: tempDir,
     });
     await service.getPendingSave();
-    expect((await loadRememberedSnapshot(tempDir))?.cliCatalogs).toEqual([
+    expect(await loadRememberedCatalogs(tempDir)).toEqual([
       { tool: 'codex', models: [], probedAt: 0 },
     ]);
   });
@@ -957,7 +831,7 @@ describe('createDetectionService', () => {
       await restarted.loadDetection({ deps, projectDir: tempDir });
       await restarted.getPendingSave();
       await restarted.shutdown();
-      return (await loadRememberedSnapshot(tempDir))?.cliCatalogs?.[0]?.namesProject;
+      return (await loadRememberedCatalogs(tempDir))?.[0]?.namesProject;
     };
 
     expect(await savedNamesProject()).toBe(true);
@@ -965,29 +839,7 @@ describe('createDetectionService', () => {
     expect(await savedNamesProject()).toBeUndefined();
   });
 
-  it('persists the provider auth facts a CLI probe read', async () => {
-    const providerAuth = {
-      kind: 'read',
-      facts: [{ provider: 'Anthropic', source: 'oauth' }],
-    } as const;
-    const deps = makeDeps({
-      sourceContexts: sourceContexts(),
-      detectAll: async () => ({
-        providers: [],
-        cliTools: [{ ...makeCliTool(), providerAuth }],
-      }),
-    });
-
-    await service.loadDetection({ deps, projectDir: tempDir });
-    await service.getPendingSave();
-    const cache = JSON.parse(
-      await readFile(join(tempDir, SPLITBRIEF_DIR, 'detection-cache.json'), 'utf8'),
-    );
-
-    expect(cache.cliTools[0].providerAuth).toEqual(providerAuth);
-  });
-
-  it('persists the fresh CLI probe of a new process even when readiness answers from disk', async () => {
+  it('records a fresh listing from a new process and preserves a first miss', async () => {
     let probe = 0;
     const makeProbeDeps = () =>
       makeDeps({
@@ -1007,10 +859,8 @@ describe('createDetectionService', () => {
     await restarted.loadDetection({ deps: makeProbeDeps(), projectDir: tempDir });
     await restarted.getPendingSave();
 
-    const cache = JSON.parse(
-      await readFile(join(tempDir, SPLITBRIEF_DIR, 'detection-cache.json'), 'utf8'),
-    );
-    expect(cache.cliCatalogs).toEqual([
+    const cache = JSON.parse(await readFile(join(tempDir, CATALOG_CACHE_PATH), 'utf8'));
+    expect(cache.catalogs).toEqual([
       {
         tool: 'codex',
         models: [{ id: 'probe-model-2' }, { id: 'probe-model-1' }],
@@ -1053,9 +903,8 @@ describe('createDetectionService', () => {
       { connection: { tool: 'command-code' }, outcome: { kind: 'timeout' } },
       { connection: { tool: 'codex' }, outcome: { kind: 'success' } },
     ]);
-    const snapshot = await loadRememberedSnapshot(tempDir);
-    expect(snapshot?.fetchedAt).toBe(probedAt + 60_000);
-    expect(snapshot?.cliCatalogs).toEqual(
+    const snapshot = await loadRememberedCatalogs(tempDir);
+    expect(snapshot).toEqual(
       expect.arrayContaining([
         {
           tool: 'codex',
@@ -1066,7 +915,7 @@ describe('createDetectionService', () => {
         { tool: 'command-code', models: remembered, probedAt },
       ]),
     );
-    expect(snapshot?.cliCatalogs).toHaveLength(2);
+    expect(snapshot).toHaveLength(2);
   });
 
   it('reuses the cli-models snapshot inside its TTL instead of re-probing', async () => {
@@ -1104,15 +953,16 @@ describe('createDetectionService', () => {
     const first = await service.loadDetection({ deps });
     clock.advance(100);
     const automatic = await service.loadDetection({ deps });
-    const beforeManual = automatic.cliTools[0]?.installedVersion;
+    const beforeManual = automatic.cliTools.map(cliReadinessFactsFromDetection)[0]
+      ?.installedVersion;
     const manual = await service.refreshDetection({ deps });
 
-    expect(first.cliTools[0]?.installedVersion).toBe('gen-1');
+    expect(first.cliTools.map(cliReadinessFactsFromDetection)[0]?.installedVersion).toBe('gen-1');
     expect(automatic).toMatchObject({
       outcomes: { readiness: { kind: 'fresh', origin: 'snapshot' } },
     });
     expect(beforeManual).toBe('gen-1');
-    expect(manual.cliTools[0]?.installedVersion).toBe('gen-2');
+    expect(manual.cliTools.map(cliReadinessFactsFromDetection)[0]?.installedVersion).toBe('gen-2');
     expect(outcomes(manual).readiness).toMatchObject({ kind: 'fresh', origin: 'request' });
   });
 
@@ -1205,6 +1055,144 @@ describe('createDetectionService', () => {
     expect(failed.checkedAt).not.toBe(first.snapshot.fetchedAt);
   });
 
+  it('another project or executable gets independent evidence', async () => {
+    const first = {
+      path: '/trusted/codex',
+      fingerprint: { dev: 1, ino: 2, size: 3, mtimeMs: 4 },
+      executableIdentity: {
+        canonicalPath: '/trusted/codex',
+        realPath: '/trusted/codex',
+        platformFileId: '1:2',
+        fingerprint: `1:2:3:4:sha256:${'1'.repeat(64)}`,
+        resolvedAt: 100,
+      },
+    } satisfies CliExecutableReceipt;
+    const replacement: CliExecutableReceipt = {
+      ...first,
+      executableIdentity: {
+        ...first.executableIdentity,
+        fingerprint: `1:2:3:4:sha256:${'2'.repeat(64)}`,
+      },
+    };
+    const check = vi
+      .spyOn(executableIdentity, 'revalidateCliExecutableIdentity')
+      .mockResolvedValue('match');
+    const probe = vi
+      .spyOn(declaredProbe, 'probeDeclaredCliReadinessEvidence')
+      .mockResolvedValueOnce({ version: { kind: 'success', value: '0.160.0' }, auth: 'verified' })
+      .mockResolvedValueOnce({ version: { kind: 'success', value: '0.160.0' }, auth: 'unknown' })
+      .mockResolvedValueOnce({ version: { kind: 'success', value: '0.161.0' }, auth: 'missing' });
+    const clock = createClock();
+    const readinessReads = createRunnerReadinessReads();
+    const context = {
+      kind: 'cli',
+      id: 'codex',
+      role: 'planner',
+      authChannel: 'session',
+      credentialPresent: false,
+      configGeneration: 'config',
+    } as const;
+    const detect = (projectDir: string, executable: CliExecutableReceipt) =>
+      detectRunnerEvidence({
+        context,
+        projectDir,
+        readinessReads,
+        now: clock.now,
+        resolveExecutable: async () => executable,
+      });
+    try {
+      expect(await detect('/projects/first', first)).toMatchObject({ auth: 'verified' });
+      expect(await detect('/projects/first', first)).toMatchObject({ auth: 'verified' });
+      expect(await detect('/projects/second', first)).toMatchObject({ auth: 'unknown' });
+      expect(await detect('/projects/first', replacement)).toMatchObject({
+        auth: 'missing',
+        compatibility: { installedVersion: '0.161.0' },
+      });
+      expect(probe).toHaveBeenCalledTimes(3);
+      probe.mockRejectedValue(new Error('Probe cleanup failed'));
+      expect(await detect('/projects/cleanup-failure', first)).toMatchObject({ auth: 'unknown' });
+      expect(await detect('/projects/cleanup-failure', first)).toMatchObject({ auth: 'unknown' });
+      expect(probe).toHaveBeenCalledTimes(4);
+    } finally {
+      check.mockRestore();
+      probe.mockRestore();
+    }
+  });
+
+  it.each(['timeout', 'not-run'] as const)(
+    'creates no catalog on a first %s listing',
+    async (kind) => {
+      const deps = makeDeps({
+        discoverAllCliTools: async () => [
+          { connection: codexCatalog.connection, outcome: { kind } },
+        ],
+      });
+      const result = await service.loadDetection({ deps, projectDir: tempDir });
+      await service.getPendingSave();
+
+      expect(result.cliTools).toHaveLength(1);
+      await expect(readFile(join(tempDir, CATALOG_CACHE_PATH))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+    },
+  );
+
+  it('keeps in-memory readiness when the catalog save fails', async () => {
+    await mkdir(join(tempDir, CATALOG_CACHE_PATH));
+    const contexts = sourceContexts();
+    const request = detectionStore.beginRefresh({ contexts });
+    const result = await service.loadDetection({
+      projectDir: tempDir,
+      deps: makeDeps({ sourceContexts: contexts, discoverAllCliTools: async () => [codexCatalog] }),
+      onLane: (lane) => detectionStore.publishLane({ lane, request }),
+    });
+    await service.getPendingSave();
+
+    expect(await loadRememberedCatalogs(tempDir)).toEqual([]);
+    expect(detectionStore.get().cliTools).toEqual(result.cliTools);
+    expect(detectionStore.get().refresh.readiness.outcome).toBe('fresh');
+  });
+
+  it.each(['success', 'failure'] as const)(
+    'publishes readiness while the catalog is pending (%s)',
+    async (catalogResult) => {
+      const catalog = Promise.withResolvers<[]>();
+      const readinessPublished = Promise.withResolvers<void>();
+      const contexts = sourceContexts();
+      const clock = createClock();
+      const deps = makeDeps({
+        sourceContexts: contexts,
+        now: clock.now,
+        discoverAllCliTools: () => catalog.promise,
+      });
+      const request = detectionStore.beginRefresh({ contexts });
+      const load = service.loadDetection({
+        deps,
+        onLane: (lane) => {
+          detectionStore.publishLane({ lane, request });
+          if (lane.lane === 'readiness') readinessPublished.resolve();
+        },
+      });
+
+      await readinessPublished.promise;
+      expect(detectionStore.get().cliTools).toHaveLength(1);
+      expect(detectionStore.get().refresh.readiness).toMatchObject({
+        outcome: 'fresh',
+        fetchedAt: clock.now(),
+      });
+      expect(detectionStore.get().refresh.cliModels.refreshing).toBe(true);
+
+      if (catalogResult === 'success') catalog.resolve([]);
+      else catalog.reject(new Error('Listing failed'));
+      const result = await load;
+      expect(outcomes(result).cliModels.kind).toBe(
+        catalogResult === 'success' ? 'fresh' : 'failed',
+      );
+      expect(detectionStore.get().cliTools).toEqual(result.cliTools);
+      expect(detectionStore.get().refresh.readiness.outcome).toBe('fresh');
+    },
+  );
+
   it('publishes each lane as it settles instead of behind the slowest one', async () => {
     const contexts = sourceContexts();
     const catalog: ModelsDevCatalog = {
@@ -1266,8 +1254,11 @@ describe('createDetectionService', () => {
     expect(detectionStore.get().refresh.cliModels.refreshing).toBe(false);
   });
 
-  it('persists the detection cache even when a lane listener throws', async () => {
-    const deps = makeDeps({ sourceContexts: sourceContexts() });
+  it('persists the model catalog even when a lane listener throws', async () => {
+    const deps = makeDeps({
+      sourceContexts: sourceContexts(),
+      discoverAllCliTools: async () => [codexCatalog],
+    });
     enableDebugLog(tempDir);
 
     const result = await service.loadDetection({
@@ -1282,14 +1273,49 @@ describe('createDetectionService', () => {
     // Publication is best-effort notification. A store or UI listener must not
     // be able to reject the load and take `queueSave` down with it.
     expect(result.cliTools).toHaveLength(1);
-    const cache = JSON.parse(
-      await readFile(join(tempDir, SPLITBRIEF_DIR, 'detection-cache.json'), 'utf8'),
-    );
-    expect(cache.cliTools).toHaveLength(1);
+    const cache = JSON.parse(await readFile(join(tempDir, CATALOG_CACHE_PATH), 'utf8'));
+    expect(cache.catalogs).toHaveLength(1);
     expect(loggedDiagnostics(tempDir)).toContainEqual(
       expect.stringContaining('Could not show a tool check result'),
     );
   });
+
+  it.each([false, true])(
+    'cancels a discovery wait without aborting another reader (shared: %s)',
+    async (shared) => {
+      const owner = new AbortController();
+      const started = Promise.withResolvers<AbortSignal>();
+      const readiness = Promise.withResolvers<Awaited<ReturnType<DetectionDeps['detectAll']>>>();
+      const deps = makeDeps({
+        detectAll: async ({ signal }) => {
+          started.resolve(signal);
+          signal.addEventListener('abort', () => readiness.reject(signal.reason), { once: true });
+          return readiness.promise;
+        },
+      });
+      const onLane = vi.fn();
+      const input = { deps, signal: owner.signal, onLane };
+      const first = service.loadDetection(input);
+      const probe = await started.promise;
+      const second = shared ? service.loadDetection({ deps }) : undefined;
+      owner.abort();
+      try {
+        await vi.waitFor(() =>
+          expect(onLane).toHaveBeenCalledWith(
+            expect.objectContaining({
+              lane: 'readiness',
+              outcome: expect.objectContaining({ kind: 'not-run', reason: 'cancelled' }),
+            }),
+          ),
+        );
+        expect(probe.aborted).toBe(!shared);
+      } finally {
+        readiness.resolve({ providers: [], cliTools: [] });
+        await Promise.all([first, second]);
+      }
+      if (second !== undefined) expect((await second).outcomes?.readiness.kind).toBe('fresh');
+    },
+  );
 
   it('replays already-settled lanes to a listener that joins a load in flight', async () => {
     const gate = Promise.withResolvers<void>();
@@ -1401,7 +1427,7 @@ describe('createDetectionService', () => {
     });
   });
 
-  it('stamps each load with its own generation and saves only the newer of two overlapping loads', async () => {
+  it('cancelled or stale generation cannot overwrite its successor', async () => {
     const contextsFor = (name: string): ResolvedDetectionSourceContexts => ({
       readiness: sourceContext(`${name}-readiness`),
       modelsDev: sourceContext(`${name}-models-dev`),
@@ -1447,12 +1473,9 @@ describe('createDetectionService', () => {
       cliModels: { kind: 'not-run', reason: 'superseded' },
     });
     expect(newerResult.generation).toBeGreaterThan(1);
-    expect(
-      await loadDetectionCacheSnapshot({
-        projectDir: tempDir,
-        contextKey: contextsFor('newer').readiness,
-      }),
-    ).toMatchObject({ cliTools: [{ installedVersion: 'newer' }] });
+    expect(newerResult.cliTools.map(cliReadinessFactsFromDetection)).toMatchObject([
+      { installedVersion: 'newer' },
+    ]);
   });
 
   it('counts a started load and a manual refresh, not a load that joins one in flight, into the generation of a refresh without deps', async () => {
@@ -1467,8 +1490,8 @@ describe('createDetectionService', () => {
     expect(afterRefresh.generation).toBe(2);
   });
 
-  it('saves a readiness request once when two loads share it', async () => {
-    const save = vi.spyOn(cacheStore, 'saveDetectionCache');
+  it('saves a catalog request once when two loads share it', async () => {
+    const save = vi.spyOn(cacheStore, 'saveRememberedCatalogs');
     try {
       const gate = Promise.withResolvers<void>();
       const readinessStarted = Promise.withResolvers<void>();
@@ -1477,6 +1500,7 @@ describe('createDetectionService', () => {
       let readinessProbes = 0;
       const contexts = sourceContexts();
       const shared = {
+        discoverAllCliTools: async () => [codexCatalog],
         detectAll: async () => {
           readinessProbes += 1;
           readinessStarted.resolve();

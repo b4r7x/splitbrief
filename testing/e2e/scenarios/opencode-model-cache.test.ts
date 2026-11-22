@@ -2,7 +2,7 @@ import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
-import { loadRememberedSnapshot } from '../../../src/engine/detection/cache/store.js';
+import { loadRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import { createDetectionService } from '../../../src/engine/detection/service/create.js';
 import { refreshDetectionForCurrentConfig } from '../../../src/engine/detection/store-publication.js';
 import { refreshPickerDetection } from '../../../src/features/runners/refresh-detection.js';
@@ -159,9 +159,8 @@ exit 1
         .toEqual({ state: step.state, models: step.held, missingOnce: step.missingOnce });
       expect.soft(runtime, `step ${step.label}: successful read`).not.toHaveProperty('failure');
 
-      const snapshot = await loadRememberedSnapshot(projectDir);
-      if (snapshot === null) throw new Error(`step ${step.label}: expected a disk cache`);
-      const remembered = snapshot.cliCatalogs?.find((catalog) => catalog.tool === 'opencode');
+      const snapshot = await loadRememberedCatalogs(projectDir);
+      const remembered = snapshot.find((catalog) => catalog.tool === 'opencode');
       if (remembered === undefined) {
         throw new Error(`step ${step.label}: expected a remembered catalog`);
       }

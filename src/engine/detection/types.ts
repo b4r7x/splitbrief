@@ -1,10 +1,15 @@
+import type { ActiveRunnerRole } from '../../core/runners/seat-roles.js';
 import type { ModelsDevCatalog } from '../../core/schemas/models-dev.js';
 import type { CliToolDetection, ProviderDetection } from '../../core/discovery/detection/tool.js';
 import type { ConfiguredProviderOutcome } from './provider-outcomes.js';
 import type { ScopedCliCatalogAttempt } from './cli-catalog-outcomes.js';
 
-export const DETECTION_SOURCE_IDS = ['readiness', 'models-dev', 'cli-models'] as const;
-export type DetectionSourceId = (typeof DETECTION_SOURCE_IDS)[number];
+export type ConfiguredProviderSource = `configured-provider:${ActiveRunnerRole}`;
+export type DetectionSourceId =
+  | 'readiness'
+  | 'models-dev'
+  | 'cli-models'
+  | ConfiguredProviderSource;
 
 export const DETECTION_SOURCE_ERROR_KINDS = [
   'request-failed',
@@ -26,7 +31,6 @@ export interface DetectionSourceError {
 export interface DetectionProjection {
   readonly providers: ProviderDetection[];
   readonly cliTools: CliToolDetection[];
-  readonly configuredProviderOutcomes?: readonly ConfiguredProviderOutcome[] | undefined;
 }
 
 /** Memory-only, exact tool/context catalog probe outcomes. */
@@ -75,6 +79,7 @@ type SourceRequestBase<Value extends object> = Readonly<{
   ttlMs: number;
   mode: 'automatic' | 'manual';
   offline?: boolean | undefined;
+  signal?: AbortSignal | undefined;
   load: (signal: AbortSignal) => Promise<Value>;
   error: (cause: unknown) => DetectionSourceError;
 }>;
@@ -88,10 +93,16 @@ export type ModelsDevSourceRequest = SourceRequestBase<ModelsDevCatalog> &
 export type CliModelsSourceRequest = SourceRequestBase<CliModelSnapshot> &
   Readonly<{ source: 'cli-models' }>;
 
+export type ConfiguredProviderSnapshot = readonly ConfiguredProviderOutcome[];
+
+export type ConfiguredProviderSourceRequest = SourceRequestBase<ConfiguredProviderSnapshot> &
+  Readonly<{ source: ConfiguredProviderSource }>;
+
 export type DetectionSourceRequest =
   | ReadinessSourceRequest
   | ModelsDevSourceRequest
-  | CliModelsSourceRequest;
+  | CliModelsSourceRequest
+  | ConfiguredProviderSourceRequest;
 
 type SourceHydrationBase<Value extends object> = Readonly<{
   contextKey: string;
@@ -122,6 +133,9 @@ export interface DetectionCoordinator {
   refresh(input: ReadinessSourceRequest): Promise<DetectionSourceOutcome<DetectionProjection>>;
   refresh(input: ModelsDevSourceRequest): Promise<DetectionSourceOutcome<ModelsDevCatalog>>;
   refresh(input: CliModelsSourceRequest): Promise<DetectionSourceOutcome<CliModelSnapshot>>;
+  refresh(
+    input: ConfiguredProviderSourceRequest,
+  ): Promise<DetectionSourceOutcome<ConfiguredProviderSnapshot>>;
   snapshot(
     input: Readonly<{ source: 'readiness'; contextKey: string }>,
   ): DetectionSourceSnapshot<DetectionProjection> | undefined;
@@ -131,6 +145,7 @@ export interface DetectionCoordinator {
   snapshot(
     input: Readonly<{ source: 'cli-models'; contextKey: string }>,
   ): DetectionSourceSnapshot<CliModelSnapshot> | undefined;
+  retainConfiguredProviders(active: ReadonlySet<ConfiguredProviderSource>): void;
   shutdown(): void;
   invalidate(input: Readonly<{ source: DetectionSourceId; contextKey: string }>): void;
   hydrate(input: ReadinessSourceHydration): void;

@@ -1,3 +1,4 @@
+import { cliDetectionState } from '../readiness/cli-remediation.js';
 import { resolveImplementerProfiles } from '../config/accessors/implementer-profiles.js';
 import { readActiveRunner } from '../config/accessors/active-runner.js';
 import type { CliToolId } from '../runners/cli-tool/types.js';
@@ -99,7 +100,7 @@ export function computeCrewPresets(
   // route its model list serves, so only a ready tool fills it.
   const toolReady = (tool: CliToolId) =>
     input.detection.cliTools.some(
-      (detection) => detection.tool === tool && detection.diagnostic.state === 'ready',
+      (detection) => detection.tool === tool && cliDetectionState(detection) === 'ready',
     );
   return CREW_PRESET_DECLARATIONS.map((preset) => {
     const { seats, kept } = presetSeats(input.config, preset);

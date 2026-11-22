@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import {
   existsSync,
   readFileSync,
@@ -61,7 +62,8 @@ import {
   trackToolCheck,
 } from '../../engine/probe-activity.js';
 import { PreparationDetails } from '../preparation-gate.js';
-import { SetupScreen } from './setup.js';
+import { SetupScreen, type SetupScreenDeps } from './setup.js';
+import { readRunRecord } from '../../core/sessions/run/record-io.js';
 import { PRESET_SECTION } from '../../features/crew/setup/list-plan.js';
 import { testCliSeats } from '#testing/helpers/runner-gate.js';
 
@@ -661,7 +663,7 @@ describe('SetupScreen', () => {
   it('opens the remembered crews after a failed refresh before the first save', async () => {
     await withTempDir('setup-remembered-crews', async (projectDir) => {
       configStore.load(projectDir);
-      detectionStore.hydrate({
+      seedStaleDiscovery({
         ...INSTALLED_RUNNERS,
         fetchedAt: 1,
         validatedAt: 1,
@@ -702,7 +704,7 @@ describe('SetupScreen', () => {
       configStore.load(projectDir);
       detectionStore.reset();
       expect(
-        detectionStore.hydrate({
+        seedStaleDiscovery({
           cliTools: [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'opencode')],
           providers: [],
           fetchedAt: 1,
@@ -876,6 +878,46 @@ describe('SetupScreen', () => {
     ui.unmount();
   });
 
+  it('retries a cancelled first tool check and advances to the crew', async () => {
+    await withTempDir('setup-cancelled-discovery', async (projectDir) => {
+      configStore.load(projectDir);
+      const request = beginDiscovery();
+      const retry: SetupScreenDeps['refreshPickerDetection'] = async () => {
+        freshDiscovery(beginDiscovery(), 1);
+      };
+      const ui = renderFeature(
+        <SetupScreen
+          deps={{
+            prepareExecution: async (input) => preparedOutcome(input),
+            readRunRecord,
+            refreshPickerDetection: retry,
+          }}
+        />,
+      );
+      try {
+        await vi.waitFor(() => expect(ui.lastFrame()).toContain('Checking your tools…'));
+        detectionStore.publishLane({
+          request,
+          lane: {
+            lane: 'readiness',
+            outcome: {
+              kind: 'not-run',
+              source: 'readiness',
+              contextKey: request.contexts.readiness,
+              reason: 'cancelled',
+            },
+          },
+        });
+        await vi.waitFor(() => expect(ui.lastFrame()).toContain('Tool check cancelled'));
+        expect(ui.lastFrame()).toContain('r retry');
+        ui.stdin.write('r');
+        await vi.waitFor(() => expect(ui.lastFrame()).toContain(CREW_TITLE));
+      } finally {
+        ui.unmount();
+      }
+    });
+  });
+
   it.each([
     { cols: 60, rows: 18 },
     { cols: 39, rows: 18 },
@@ -944,7 +986,7 @@ describe('SetupScreen', () => {
       },
     });
     expect(
-      detectionStore.hydrate({
+      seedStaleDiscovery({
         ...INSTALLED_RUNNERS,
         fetchedAt: 10,
         validatedAt: 10,

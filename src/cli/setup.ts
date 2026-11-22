@@ -1,3 +1,4 @@
+import { cliDetectionState } from '../core/readiness/cli-remediation.js';
 import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadConfig, initConfig } from '../core/config/load/io.js';
@@ -110,10 +111,10 @@ export async function ensureHeadlessConfig(input: {
   const { catalogs } = await readConfiguredCliRoutes({
     projectDir,
     config: configToCheck,
-    cliReadiness: detection.cliTools.map(({ tool, diagnostic, providerAuth }) => ({
-      tool,
-      status: diagnostic.state,
-      providerAuth,
+    cliReadiness: detection.cliTools.map((row) => ({
+      tool: row.tool,
+      status: cliDetectionState(row),
+      providerAuth: row.evidence.providerAuth,
     })),
     routeCatalogs: new Map(),
   });

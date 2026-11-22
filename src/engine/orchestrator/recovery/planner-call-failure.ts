@@ -37,7 +37,7 @@ import {
   type PlannerCallFailureRecoveryOptions,
   type PlannerSeatFailure,
 } from './builders/planner.js';
-import { loadSeatSwapContext } from './seat/swap-context.js';
+import { loadSeatDownSwapContext, loadSeatSwapContext } from './seat/swap-context.js';
 
 /**
  * What the classifier read from a seat-down failure: the classification and the
@@ -273,14 +273,18 @@ export async function plannerCallHaltIssue(
     }>,
 ): Promise<RecoveryIssue> {
   const { projectDir, config, modelCache, signal, swap, ...halt } = input;
-  const seatSwap = await loadSeatSwapContext({
+  const swapInput = {
     projectDir,
     config,
     modelCache,
     signal,
     ...swap,
     refusal: halt.diagnosis.words,
-  });
+  };
+  const seatSwap =
+    halt.diagnosis.seatDown !== undefined || halt.diagnosis.failure === 'missing-model'
+      ? await loadSeatDownSwapContext(swapInput, halt.seatSwitches)
+      : await loadSeatSwapContext(swapInput);
   return buildPlannerCallFailedRecoveryIssue({
     ...halt,
     runner: swap.runner,

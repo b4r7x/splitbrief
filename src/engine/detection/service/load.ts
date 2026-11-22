@@ -1,5 +1,5 @@
-import { loadDetectionCacheSnapshot } from '../cache/store.js';
-import type { LaneChannel } from '../lane-channel.js';
+import { createRunnerReadinessReads } from '../runner-evidence/readiness-read.js';
+import type { ConfiguredProviderPublication, LaneChannel } from '../lane-channel.js';
 import { refreshModelsDev, modelsDevCatalogValue } from '../models-dev-lane.js';
 import {
   sourceContext,
@@ -32,10 +32,12 @@ export async function loadLanes(
     mode: 'automatic' | 'manual';
     generation: number;
     channel: LaneChannel;
+    signal: AbortSignal | undefined;
   }>,
 ): Promise<DetectionServiceResult> {
   state.clock = input.deps.now ?? Date.now;
   const coordinator = state.coordinator;
+  const readinessReads = createRunnerReadinessReads();
   const readinessContext = sourceContext({
     deps: input.deps,
     projectDir: input.projectDir,
@@ -51,33 +53,31 @@ export async function loadLanes(
     projectDir: input.projectDir,
     source: 'cliModels',
   });
-  if (input.mode === 'automatic' && input.projectDir !== undefined) {
-    const existing = coordinator.snapshot({ source: 'readiness', contextKey: readinessContext });
-    const cached =
-      existing === undefined
-        ? await loadDetectionCacheSnapshot({
-            projectDir: input.projectDir,
-            contextKey: readinessContext,
-          })
-        : null;
-    if (cached !== null) {
-      coordinator.hydrate({
-        source: 'readiness',
-        contextKey: readinessContext,
-        value: cloneProjection(cached),
-        fetchedAt: cached.fetchedAt,
-        validatedAt: cached.validatedAt,
-        generation: cached.generation,
-        requestId: cached.requestId,
-        stale: true,
-      });
-    }
+  const providerReads = input.deps.configuredProviders;
+  if (!input.signal?.aborted) {
+    coordinator.retainConfiguredProviders(new Set(providerReads?.map((read) => read.source)));
   }
-
-  // Each lane announces itself the moment it settles; the whole result is
-  // still awaited below so persistence keeps pairing readiness with the CLI
-  // lane.
-  const [readiness, modelsDev, cliModels] = await Promise.all([
+  const configuredProviders = providerReads?.map(
+    async ({ source, contextKey, connections, read }): Promise<ConfiguredProviderPublication> => {
+      const outcome = await coordinator.refresh({
+        source,
+        contextKey,
+        ttlMs: READINESS_TTL_MS,
+        mode: input.mode,
+        offline: input.deps.offline,
+        signal: input.signal,
+        load: read,
+        error: () => ({
+          kind: 'request-failed',
+          message: 'Configured provider catalog refresh failed.',
+        }),
+      });
+      const lane = { lane: 'configuredProvider', connections, outcome } as const;
+      input.channel.announce(lane);
+      return lane;
+    },
+  );
+  const [readiness, modelsDev, cliModels, providers] = await Promise.all([
     coordinator
       .refresh({
         source: 'readiness',
@@ -85,7 +85,9 @@ export async function loadLanes(
         ttlMs: READINESS_TTL_MS,
         mode: input.mode,
         offline: input.deps.offline,
-        load: async (signal) => cloneProjection(await input.deps.detectAll({ signal })),
+        signal: input.signal,
+        load: async (signal) =>
+          cloneProjection(await input.deps.detectAll({ signal, readinessReads })),
         error: () => sourceError('readiness'),
       })
       .then((outcome) => {
@@ -98,6 +100,7 @@ export async function loadLanes(
       mode: input.mode,
       coordinator,
       cacheOutcomes: state.modelsDevCacheOutcomes,
+      signal: input.signal,
     }).then((outcome) => {
       input.channel.announce({ lane: 'modelsDev', outcome });
       return outcome;
@@ -109,22 +112,36 @@ export async function loadLanes(
         ttlMs: CLI_MODELS_TTL_MS,
         mode: input.mode,
         offline: input.deps.offline,
+        signal: input.signal,
         load: async (signal) =>
-          cloneCliModels(await input.deps.discoverAllCliTools({ signal, mode: input.mode })),
+          cloneCliModels(
+            await input.deps.discoverAllCliTools({ signal, mode: input.mode, readinessReads }),
+          ),
         error: () => sourceError('cli-models'),
       })
       .then((outcome) => {
         input.channel.announce({ lane: 'cliModels', outcome });
+        queueSave(state, { projectDir: input.projectDir, outcome });
         return outcome;
       }),
+    configuredProviders === undefined ? undefined : Promise.all(configuredProviders),
   ]);
-  const outcomes: DetectionRefreshOutcomes = { readiness, modelsDev, cliModels };
-  queueSave(state, { projectDir: input.projectDir, outcome: readiness, cliModels });
+  const outcomes: DetectionRefreshOutcomes = {
+    readiness,
+    modelsDev,
+    cliModels,
+    ...(providers === undefined ? {} : { configuredProviders: providers }),
+  };
 
   const detection = cloneProjection(sourceValue(readiness, EMPTY_PROJECTION));
   const cliModelsValue = cloneCliModels(sourceValue(cliModels, EMPTY_CLI_MODELS));
   return {
     providers: detection.providers,
+    ...(providers === undefined
+      ? {}
+      : {
+          configuredProviderOutcomes: providers.flatMap(({ outcome }) => sourceValue(outcome, [])),
+        }),
     cliTools: detection.cliTools,
     catalog: modelsDevCatalogValue(modelsDev),
     cliModels: cliModelsValue,

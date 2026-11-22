@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { KNOWN_API_PROVIDER_IDS } from '../../providers/api-catalog.js';
-import { CliToolIdSchema } from '../../schemas/enums.js';
-import { CliProviderAuthSchema } from './auth.js';
-import { CliExecutableIdentitySchema } from './executable.js';
+import type { CliToolId } from '../../runners/cli-tool/types.js';
+import type { RunnerEvidence } from '../runner-evidence.js';
 import { DetectedModelSchema } from './model.js';
 
 export const CLI_READINESS_STATES = [
@@ -46,64 +45,16 @@ export const CliAuthStateSchema = z.enum([
 ]);
 export type CliAuthState = z.infer<typeof CliAuthStateSchema>;
 
-const CliReadyDiagnosticSchema = z
-  .object({
-    state: z.literal('ready'),
-    remediation: z.null(),
-  })
-  .strict();
+export type CliDiagnostic =
+  | Readonly<{ state: 'ready'; remediation: null }>
+  | Readonly<{ state: Exclude<CliReadinessState, 'ready'>; remediation: string }>;
 
-const RemediationSchema = z.string().min(1).max(4_000);
-const CliBlockedDiagnosticSchema = z
-  .object({
-    state: z.enum(NON_READY_CLI_READINESS_STATES),
-    remediation: RemediationSchema,
-  })
-  .strict();
-
-export const CliDiagnosticSchema = z.union([CliReadyDiagnosticSchema, CliBlockedDiagnosticSchema]);
-export type CliDiagnostic = z.infer<typeof CliDiagnosticSchema>;
-
-/**
- * Legacy presentation wire contract. Convert it to `RunnerEvidence` before
- * deriving status; it is never an authorization input for workflow start.
- */
-export const CliToolDetectionSchema = z
-  .object({
-    tool: CliToolIdSchema,
-    executable: CliExecutableIdentitySchema.nullable(),
-    trust: CliTrustStateSchema,
-    installedVersion: z.string().min(1).nullable(),
-    testedVersion: z.string().min(1),
-    compatibility: CliCompatibilityStateSchema,
-    auth: CliAuthStateSchema,
-    /** Absent only for a tool with no credential oracle to read. */
-    providerAuth: CliProviderAuthSchema.optional(),
-    /**
-     * The model the tool selects in its own config or state on this host. Read only for a tool that
-     * stores no credential, whose seat on `auto` or with no model is ready on that model's route.
-     */
-    selectedModel: z.string().min(1).optional(),
-    diagnostic: CliDiagnosticSchema,
-    probedAt: z.number().int().nonnegative(),
-  })
-  .strict()
-  .superRefine((detection, ctx) => {
-    if (
-      detection.diagnostic.state === 'ready' &&
-      (detection.trust !== 'trusted' ||
-        detection.compatibility !== 'compatible' ||
-        (detection.auth !== 'authenticated' && detection.auth !== 'not-required'))
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['diagnostic', 'state'],
-        message:
-          'Ready diagnostic requires trusted, compatible, and authenticated or not-required facts',
-      });
-    }
-  });
-export type CliToolDetection = z.infer<typeof CliToolDetectionSchema>;
+/** The canonical facts observed for a CLI tool and its host model selection. */
+export type CliToolDetection = Readonly<{
+  tool: CliToolId;
+  evidence: RunnerEvidence;
+  selectedModel?: string | undefined;
+}>;
 
 /**
  * Mirrors the engine's provider catalog failure kinds

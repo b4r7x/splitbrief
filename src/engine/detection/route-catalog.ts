@@ -7,7 +7,7 @@ import {
   type RouteAuthState,
 } from '../../core/runners/route-auth.js';
 import { lookupCliReadinessProbe } from '../runners/cli-tools/registry.js';
-import type { DetectionCacheSnapshot, RememberedCliCatalog } from './cache/schema.js';
+import type { RememberedCliCatalog } from './cache/schema.js';
 
 export type RouteCatalog = Readonly<{
   models: readonly DetectedModel[];
@@ -25,16 +25,16 @@ export function listsProjectProvidersOnRequest(tool: CliToolId): boolean {
 /**
  * The saved model list a route of `tool` calling `model` is read against. A tool's listing that
  * carries the providers of the project's own config only when the read names the project, saved by
- * a read that did not name it (before the tool joined the crew, or by an earlier release), still
+ * a read that did not name it (before the tool joined the crew), still
  * proves a route whose provider it serves; it never proves that a route does not work, so for any
  * other route it counts as not read and the route's fresh read decides.
  */
 export function savedRouteCatalog(
-  snapshot: DetectionCacheSnapshot | null,
+  catalogs: readonly RememberedCliCatalog[],
   tool: string,
   model: string | undefined,
 ): RememberedCliCatalog | undefined {
-  const catalog = snapshot?.cliCatalogs?.find((saved) => saved.tool === tool);
+  const catalog = catalogs.find((saved) => saved.tool === tool);
   if (
     catalog === undefined ||
     catalog.namesProject === true ||

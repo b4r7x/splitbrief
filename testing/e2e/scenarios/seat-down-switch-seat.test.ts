@@ -27,10 +27,14 @@ import { loadState, saveState } from '../../../src/core/state/persistence.js';
 import { readSeatIdentities } from '../../../src/core/state/seats/record.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
+import { CLI_PROBE_TIMEOUT_MS } from '../../../src/engine/constants.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { CURSOR_REFUSAL_CHUNKS } from '#testing/helpers/cursor-refusal.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { nodeCliScript } from '#testing/helpers/prompt-cli-script.js';
 import { stubSignInHome } from '#testing/helpers/sign-in-home.js';
 import { makeFifo } from '#testing/helpers/stderr-handshake.js';
@@ -209,7 +213,11 @@ async function codexSeatFixture(
     projectDir: target.projectDir,
     tools: ['codex', 'claude-code'],
   });
-  expect(Object.fromEntries(cliTools.map((tool) => [tool.tool, tool.diagnostic.state]))).toEqual({
+  expect(
+    Object.fromEntries(
+      cliTools.map((tool) => [tool.tool, detectionPresentation(tool).diagnostic.state]),
+    ),
+  ).toEqual({
     codex: 'ready',
     'claude-code': 'ready',
   });
@@ -497,6 +505,134 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
     });
     expect(recordedCalls(codexCalls)).toEqual([{ model: PRIMARY_MODEL }]);
     expect(existsSync(claudeCalls)).toBe(false);
+  });
+
+  it('keeps recovery choices after a requested replacement has a version timeout', async () => {
+    const { target, claudeCalls } = await codexSeatFixture(false, PRIMARY_MODEL);
+    const config = loadConfig(target.projectDir).config;
+    const fallback = { tool: 'codex', model: 'gpt-6.1-sol' };
+    writeConfig(target.projectDir, { ...config, implementer: { ...config.implementer, fallback } });
+    const options = { timeoutMs: 90_000, reapProjectDir: target.projectDir };
+    const halted = await cli(target, ['start', 'smoke', '--on-seat-down', 'halt'], options);
+    expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
+    const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+    if (sessionId === undefined) throw new Error('Missing halted session');
+    const ref = { projectDir: target.projectDir, sessionId };
+    expect(loadState(ref)?.pendingRecovery?.switchSeat).toMatchObject({
+      candidates: [fallback],
+      auto: { candidate: fallback },
+    });
+
+    writeFakeNodeCli(join(target.tmpDir, 'bin'), 'codex', "console.log('codex 0.1.0');");
+    const refused = await cli(target, ['continue', sessionId], options);
+    expect(refused.exitCode, `${refused.stdout}\n${refused.stderr}`).toBe(1);
+    const pending = loadState(ref)?.pendingRecovery;
+    expect(pending?.switchSeat?.auto?.candidate).toEqual(fallback);
+    expect(loadState(ref)?.seatSwitches ?? []).toEqual([]);
+    const configPath = join(target.projectDir, CONFIG_RELATIVE_PATH);
+    const configBefore = readFileSync(configPath, 'utf8');
+
+    const unavailable = await cli(
+      target,
+      ['continue', sessionId, '--action', 'switch-seat:opencode'],
+      options,
+    );
+    expect(unavailable.exitCode).toBe(1);
+    expect(loadState(ref)?.pendingRecovery).toEqual(pending);
+
+    writeFakeNodeCli(
+      join(target.tmpDir, 'bin'),
+      'opencode',
+      "if (process.argv[2] === '--version') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);",
+    );
+    const timedOut = await cli(
+      target,
+      ['continue', sessionId, '--action', 'switch-seat:opencode'],
+      { ...options, timeoutMs: 2 * CLI_PROBE_TIMEOUT_MS + options.timeoutMs },
+    );
+    expect(timedOut.exitCode).toBe(1);
+    expect(timedOut.stderr).toContain('OpenCode CLI version check timed out.');
+    expect(loadState(ref)?.pendingRecovery).toEqual(pending);
+    expect(loadState(ref)?.seatSwitches ?? []).toEqual([]);
+    expect(readFileSync(configPath, 'utf8')).toBe(configBefore);
+
+    const switched = await cli(
+      target,
+      ['continue', sessionId, '--action', `switch-seat:claude-code:${SWITCHED_MODEL}`],
+      options,
+    );
+    expect(switched.exitCode, `${switched.stdout}\n${switched.stderr}`).toBe(0);
+    expect(loadState(ref)?.seatSwitches).toEqual([
+      expect.objectContaining({
+        seat: 'build',
+        toSeat: { tool: 'claude-code', model: SWITCHED_MODEL },
+        auto: false,
+      }),
+    ]);
+    expect(recordedCalls(claudeCalls)).toHaveLength(1);
+  });
+
+  it('switches to Codex after its second sign-in check confirms the session', async () => {
+    const { target, codexCalls } = await codexSeatFixture(false, PRIMARY_MODEL);
+    const config = loadConfig(target.projectDir).config;
+    const fallback = { tool: 'claude-code', model: SWITCHED_MODEL };
+    writeConfig(target.projectDir, { ...config, implementer: { ...config.implementer, fallback } });
+    const options = { timeoutMs: 90_000, reapProjectDir: target.projectDir };
+    const halted = await cli(target, ['start', 'smoke', '--on-seat-down', 'halt'], options);
+    expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
+    const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+    if (sessionId === undefined) throw new Error('Missing halted session');
+    const ref = { projectDir: target.projectDir, sessionId };
+    const binDir = join(target.tmpDir, 'bin');
+    writeFakeNodeCli(binDir, 'claude', "console.log('claude 0.1.0');");
+    const refused = await cli(target, ['continue', sessionId], options);
+    expect(refused.exitCode, `${refused.stdout}\n${refused.stderr}`).toBe(1);
+    expect(loadState(ref)?.pendingRecovery?.switchSeat?.auto?.candidate).toEqual(fallback);
+    expect(loadState(ref)?.seatSwitches ?? []).toEqual([]);
+
+    const checked = join(target.tmpDir, 'codex-sign-in-checked');
+    const model = 'gpt-6.1-sol';
+    writeFakeNodeCli(
+      binDir,
+      'codex',
+      `const { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] === '--version') {
+  console.log('codex ${CLI_TOOL_CATALOG.codex.compatibility.testedVersion}');
+  process.exit(0);
+}
+if (args[0] === 'login' && args[1] === 'status') {
+  const marker = ${JSON.stringify(checked)};
+  if (!existsSync(marker)) {
+    writeFileSync(marker, '');
+    console.error('Not logged in');
+    process.exit(1);
+  }
+  console.log('Logged in using ChatGPT');
+  process.exit(0);
+}
+if (!args.includes('exec')) throw new Error('Unexpected codex invocation: ' + args.join(' '));
+readFileSync(0, 'utf8');
+appendFileSync(${JSON.stringify(codexCalls)}, JSON.stringify({ model: args[args.indexOf('--model') + 1] }) + '\\n');
+${WRITE_BOTH_FILES}
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'Implemented both files.' } }));
+console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, output_tokens: 40 } }));`,
+    );
+
+    const switched = await cli(
+      target,
+      ['continue', sessionId, '--action', `switch-seat:codex:${model}`],
+      options,
+    );
+    expect(switched.exitCode, `${switched.stdout}\n${switched.stderr}`).toBe(0);
+    expect(switched.stderr).toContain(`BUILD seat recorded in ${CONFIG_RELATIVE_PATH}`);
+    expect(loadState(ref)?.pendingRecovery).toBeUndefined();
+    expect(loadConfig(target.projectDir).config.implementer).toMatchObject({
+      tool: 'codex',
+      model,
+      fallback,
+    });
+    expect(recordedCalls(codexCalls)).toEqual([{ model: PRIMARY_MODEL }, { model }]);
   });
 });
 

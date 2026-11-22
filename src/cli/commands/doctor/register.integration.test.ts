@@ -49,7 +49,7 @@ import { registerDoctorCommand } from './register.js';
 import type { DoctorDeps } from './register.js';
 import { detectConfiguredCliReadiness } from '../../configured-readiness.js';
 import { CLI_PROBE_TIMEOUT_MS } from '../../../engine/constants.js';
-import { saveDetectionCache } from '../../../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../../engine/detection/cache/store.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { configStore } from '../../../stores/project/config.js';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
@@ -772,21 +772,9 @@ describe('doctor command', () => {
 
   it('names a seat by the catalog label the last discovery remembered', async () => {
     writeConfig(tmp);
-    await saveDetectionCache({
-      projectDir: tmp,
-      snapshot: {
-        contextKey: 'remembered',
-        fetchedAt: 1,
-        validatedAt: 1,
-        generation: 1,
-        requestId: 1,
-        providers: [],
-        cliTools: [],
-        cliCatalogs: [
-          { tool: 'codex', models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }], probedAt: 1 },
-        ],
-      },
-    });
+    await saveRememberedCatalogs(tmp, [
+      { tool: 'codex', models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }], probedAt: 1 },
+    ]);
     const checks = await doctorJsonChecks(
       validConfigYaml().replace(
         /implementer:\n( {2}.*\n)+/,
@@ -824,26 +812,14 @@ describe('doctor command', () => {
             `implementer:\n  kind: cli\n  tool: opencode${model}\n`,
           ),
         );
-        await saveDetectionCache({
-          projectDir: tmp,
-          snapshot: {
-            contextKey: 'remembered',
-            fetchedAt: 1,
-            validatedAt: 1,
-            generation: 1,
-            requestId: 1,
-            providers: [],
-            cliTools: [],
-            cliCatalogs: [
-              {
-                tool: 'opencode',
-                models: [{ id: 'ollama/llama3' }],
-                namesProject: true,
-                probedAt: 1,
-              },
-            ],
+        await saveRememberedCatalogs(tmp, [
+          {
+            tool: 'opencode',
+            models: [{ id: 'ollama/llama3' }],
+            namesProject: true,
+            probedAt: 1,
           },
-        });
+        ]);
         const storesNoCredential = deriveCliReadiness({
           tool: 'opencode',
           enabled: true,

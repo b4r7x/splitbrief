@@ -38,7 +38,7 @@ import {
   CLI_IMPLEMENTER_ADAPTERS,
   lookupCliPlannerAdapter,
 } from '../../../src/engine/runners/cli-tools/registry.js';
-import { probeCliReadiness } from '../../../src/engine/runners/cli-tools/probe/readiness.js';
+import { readFixtureReadiness } from '#testing/helpers/runner-readiness-fixture.js';
 import { invokeCliAdapter } from '../../../src/engine/runners/invoke-cli-adapter.js';
 import { resolveCliExecutable } from '../../../src/engine/runners/cli-executable/resolve.js';
 import type { CliStartGate } from '../../../src/engine/runners/start-gate.js';
@@ -832,11 +832,10 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     });
     const incompatibleExecutable = await resolveFixtureExecutable(fixture);
     const incompatible = await withSeededSessionStateHome(toolId, () =>
-      probeCliReadiness({
+      readFixtureReadiness({
         tool: toolId,
         executable: incompatibleExecutable,
         probe: CLI_IMPLEMENTER_ADAPTERS[toolId].probe,
-        classifyVersion: () => 'incompatible',
       }),
     );
     expect(incompatible.compatibility).toBe('incompatible');
@@ -844,7 +843,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     installShim(fixture, 'success-direct', { authExitCode: 1 });
     const unauthenticatedExecutable = await resolveFixtureExecutable(fixture);
     const authFailure = await withSeededSessionStateHome(toolId, () =>
-      probeCliReadiness({
+      readFixtureReadiness({
         tool: toolId,
         executable: unauthenticatedExecutable,
         probe: CLI_IMPLEMENTER_ADAPTERS[toolId].probe,

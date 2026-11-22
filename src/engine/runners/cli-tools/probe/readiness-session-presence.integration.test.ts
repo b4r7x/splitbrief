@@ -8,7 +8,7 @@ import { freezeProbeDeadlines } from '#testing/helpers/fake-timers.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import type { CliDeclaredProbeContract } from './contract.js';
 import { providerOracleAuthFact } from './provider-oracle.js';
-import { probeCliReadiness } from './readiness.js';
+import { readFixtureReadiness } from '#testing/helpers/runner-readiness-fixture.js';
 
 async function nodeExecutable(): Promise<CliExecutableIdentity> {
   const path = await realpath(process.execPath);
@@ -22,6 +22,22 @@ async function nodeExecutable(): Promise<CliExecutableIdentity> {
       mtimeMs: info.mtimeMs,
     },
   };
+}
+
+function readSessionFixture(input: Parameters<typeof readFixtureReadiness>[0]) {
+  return readFixtureReadiness({
+    ...input,
+    probe: {
+      ...input.probe,
+      version: {
+        ...input.probe.version,
+        parse: () => ({
+          kind: 'success',
+          value: CLI_TOOL_CATALOG[input.tool].compatibility.testedVersion,
+        }),
+      },
+    },
+  });
 }
 
 function sessionProbe(
@@ -117,14 +133,13 @@ describe('session-state presence readiness', () => {
           const executable = await nodeExecutable();
           vi.stubEnv('HOME', hostHome);
 
-          const result = await probeCliReadiness({
+          const result = await readSessionFixture({
             tool,
             executable,
             // Nothing on disk says "authenticated" here, so a directory-reading
             // verdict could only be `missing`. Only the tool's own answer, given
             // the host account, produces this one.
             probe: sessionProbe({ authScript: hostAccountAuthScript(hostHome) }),
-            classifyVersion: () => 'compatible',
           });
 
           expect(result).toMatchObject({ auth: 'authenticated', status: 'ready' });
@@ -145,11 +160,10 @@ describe('session-state presence readiness', () => {
           await seedHostSessionState(hostHome, tool);
           vi.stubEnv('HOME', hostHome);
 
-          const result = await probeCliReadiness({
+          const result = await readSessionFixture({
             tool,
             executable,
             probe: sessionProbe({ authScript: "console.log('missing')" }),
-            classifyVersion: () => 'compatible',
           });
 
           expect(result).toMatchObject({ auth: 'unauthenticated', status: 'unauthenticated' });
@@ -171,11 +185,10 @@ describe('session-state presence readiness', () => {
           await seedHostSessionState(hostHome, tool);
           vi.stubEnv('HOME', hostHome);
 
-          const result = await probeCliReadiness({
+          const result = await readSessionFixture({
             tool,
             executable,
             probe: sessionProbe({ authNotRun: true }),
-            classifyVersion: () => 'compatible',
           });
 
           expect(result).toMatchObject({ auth: 'unknown', status: 'unverified' });
@@ -195,11 +208,10 @@ describe('session-state presence readiness', () => {
           const credential = await seedHostSessionState(hostHome, tool);
           vi.stubEnv('HOME', hostHome);
 
-          await probeCliReadiness({
+          await readSessionFixture({
             tool,
             executable,
             probe: sessionProbe({ authScript: hostAccountAuthScript(hostHome) }),
-            classifyVersion: () => 'compatible',
           });
 
           expect(await readFile(credential, 'utf8')).toBe('{"session":"fixture"}');
@@ -224,11 +236,10 @@ describe('session-state presence readiness', () => {
         vi.stubEnv('HOME', hostHome);
         vi.stubEnv('XDG_CONFIG_HOME', '');
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool: 'cursor',
           executable: await nodeExecutable(),
           probe: sessionProbe({ authScript: childSignInScript }),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result).toMatchObject({ auth: 'authenticated', status: 'ready' });
@@ -245,11 +256,10 @@ describe('session-state presence readiness', () => {
         vi.stubEnv('HOME', hostHome);
         vi.stubEnv('XDG_CONFIG_HOME', hostConfig);
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool: 'cursor',
           executable: await nodeExecutable(),
           probe: sessionProbe({ authScript: childSignInScript }),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result).toMatchObject({ auth: 'authenticated', status: 'ready' });
@@ -263,11 +273,10 @@ describe('session-state presence readiness', () => {
         vi.stubEnv('HOME', hostHome);
         vi.stubEnv('XDG_CONFIG_HOME', '');
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool: 'cursor',
           executable: await nodeExecutable(),
           probe: sessionProbe({ authScript: "console.log('verified')" }),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result).toMatchObject({ auth: 'unauthenticated', status: 'unauthenticated' });
@@ -287,11 +296,10 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('GH_TOKEN', '');
       vi.stubEnv('GITHUB_TOKEN', '');
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'copilot',
         executable,
         probe: sessionProbe({ authScript: "console.log('logged out')" }),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result.status).not.toBe('ready');
@@ -309,11 +317,10 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('GH_TOKEN', '');
       vi.stubEnv('GITHUB_TOKEN', '');
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'copilot',
         executable,
         probe: sessionProbe({ authNotRun: true }),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'authenticated', status: 'ready' });
@@ -329,7 +336,7 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('GH_TOKEN', '');
       vi.stubEnv('GITHUB_TOKEN', '');
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'copilot',
         executable,
         // The version probe writes a file into the sandbox HOME, exactly as the
@@ -340,7 +347,6 @@ describe('session-state presence readiness', () => {
           versionScript:
             "require('node:fs').writeFileSync(process.env.HOME + '/probe-litter.json', '{}');console.log('tool 1.0.0')",
         }),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'unauthenticated', status: 'unauthenticated' });
@@ -356,11 +362,10 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('GH_TOKEN', '');
       vi.stubEnv('GITHUB_TOKEN', '');
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'copilot',
         executable,
         probe: sessionProbe({ authNotRun: true }),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'unauthenticated', status: 'unauthenticated' });
@@ -380,11 +385,10 @@ describe('session-state presence readiness', () => {
         vi.stubEnv('HOME', hostHome);
         vi.stubEnv('CODEX_HOME', '');
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool: 'codex',
           executable,
           probe: sessionProbe(),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result).toMatchObject({ auth: 'keyring', status: 'unauthenticated' });
@@ -440,11 +444,10 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('HOME', hostHome);
       vi.stubEnv('CODEX_HOME', codexHome);
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'codex',
         executable,
         probe: sessionProbe(),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'keyring', status: 'unauthenticated' });
@@ -465,11 +468,10 @@ describe('session-state presence readiness', () => {
         vi.stubEnv('HOME', hostHome);
         vi.stubEnv('CODEX_HOME', '');
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool: 'codex',
           executable,
           probe: sessionProbe(),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result.auth).not.toBe('keyring');
@@ -490,11 +492,10 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('HOME', hostHome);
       vi.stubEnv('CODEX_HOME', '');
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'codex',
         executable,
         probe: sessionProbe(),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'unauthenticated', status: 'unauthenticated' });
@@ -514,11 +515,10 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('GH_TOKEN', '');
       vi.stubEnv('GITHUB_TOKEN', '');
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'copilot',
         executable,
         probe: sessionProbe({ authNotRun: true }),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'unknown', status: 'unverified' });
@@ -534,11 +534,10 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('GH_TOKEN', '');
       vi.stubEnv('GITHUB_TOKEN', '');
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'copilot',
         executable,
         probe: sessionProbe({ authNotRun: true }),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'authenticated', status: 'ready' });
@@ -560,11 +559,10 @@ describe('session-state presence readiness', () => {
       vi.stubEnv('GH_TOKEN', '');
       vi.stubEnv('GITHUB_TOKEN', '');
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'copilot',
         executable,
         probe: sessionProbe({ authNotRun: true }),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'unauthenticated', status: 'unauthenticated' });
@@ -682,11 +680,10 @@ describe.runIf(process.platform !== 'win32')('provider oracle three-way readines
         const executable = await oracleShim(hostHome, tool, reportBody(tool));
         stubHostState(hostHome);
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool,
           executable,
           probe: oracleContract(tool),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result).toMatchObject({ auth: 'authenticated', status: 'ready' });
@@ -707,11 +704,10 @@ describe.runIf(process.platform !== 'win32')('provider oracle three-way readines
         );
         stubHostState(hostHome);
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool,
           executable,
           probe: oracleContract(tool),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result).toMatchObject({ auth: 'unauthenticated', status: 'unauthenticated' });
@@ -728,11 +724,10 @@ describe.runIf(process.platform !== 'win32')('provider oracle three-way readines
         const executable = await oracleShim(hostHome, tool, "echo 'oracle exploded' >&2\nexit 1");
         stubHostState(hostHome);
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool,
           executable,
           probe: oracleContract(tool),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result).toMatchObject({ auth: 'authenticated', status: 'ready' });
@@ -753,11 +748,10 @@ describe.runIf(process.platform !== 'win32')('provider oracle three-way readines
         stubHostState(hostHome);
         stubNoProviderKeys();
 
-        const result = await probeCliReadiness({
+        const result = await readSessionFixture({
           tool,
           executable,
           probe: oracleContract(tool),
-          classifyVersion: () => 'compatible',
         });
 
         expect(result).toMatchObject({ auth: 'unauthenticated', status: 'unauthenticated' });
@@ -779,11 +773,10 @@ describe.runIf(process.platform !== 'win32')('provider oracle three-way readines
       stubHostState(hostHome);
       stubNoProviderKeys();
 
-      const result = await probeCliReadiness({
+      const result = await readSessionFixture({
         tool: 'opencode',
         executable,
         probe: oracleContract('opencode'),
-        classifyVersion: () => 'compatible',
       });
 
       expect(result).toMatchObject({ auth: 'authenticated', status: 'ready' });

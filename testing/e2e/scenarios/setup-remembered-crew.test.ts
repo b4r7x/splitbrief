@@ -2,11 +2,7 @@ import { realpathSync } from 'node:fs';
 import { Command } from 'commander';
 import { expect, it, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import {
-  cliDetectionFor,
-  failedDiscoveryResult,
-  rememberDetectedTools,
-} from '#testing/helpers/factories/detection.js';
+import { cliDetectionFor, failedDiscoveryResult } from '#testing/helpers/factories/detection.js';
 import { renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
@@ -18,8 +14,11 @@ import { glyph } from '../../../src/lib/glyphs.js';
 import { detectionStore } from '../../../src/stores/discovery/detection.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
+import { overlayStore } from '../../../src/stores/ui/overlay.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { writeConfig } from '../../../src/core/config/load/io.js';
 
-it('chooses a remembered crew after refresh fails and checks readiness on Continue', async () => {
+it('chooses a crew after a later refresh fails and checks readiness on Continue', async () => {
   const wasTty = process.stdin.isTTY;
   process.stdin.isTTY = true;
   resetAllStores();
@@ -32,7 +31,6 @@ it('chooses a remembered crew after refresh fails and checks readiness on Contin
         config: loadConfig(projectDir).config,
       });
       const ready = [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'codex')];
-      await rememberDetectedTools(projectDir, ready);
       registerInitCommand(program, {
         initStores: async (dir) => {
           configStore.load(dir);
@@ -40,6 +38,19 @@ it('chooses a remembered crew after refresh fails and checks readiness on Contin
           await loadRememberedCatalog(dir);
         },
         renderApp: async (app) => {
+          const initial = detectionStore.beginRefresh({ contexts });
+          expect(
+            detectionStore.publish({
+              request: initial,
+              result: {
+                providers: [],
+                cliTools: ready,
+                catalog: null,
+                cliModels: [],
+                generation: 1,
+              },
+            }),
+          ).toBe(true);
           const request = detectionStore.beginRefresh({ contexts });
           const ui = renderFeature(app, viewport);
           const frame = () => stripAnsiStyles(ui.lastFrame());
@@ -96,6 +107,172 @@ it('chooses a remembered crew after refresh fails and checks readiness on Contin
         },
       });
       await program.parseAsync(['init', '--project', projectDir], { from: 'user' });
+    });
+  } finally {
+    process.stdin.isTTY = wasTty;
+    resetAllStores();
+  }
+});
+
+it('offers retry in Setup after Esc cancels the cold seat picker', async () => {
+  const wasTty = process.stdin.isTTY;
+  process.stdin.isTTY = true;
+  resetAllStores();
+  try {
+    await withTempDir('init-cancelled-check', async (projectDir) => {
+      const program = new Command();
+      const viewport = { cols: 120, rows: 40 };
+      registerInitCommand(program, {
+        initStores: async (dir) => {
+          configStore.load(dir);
+          terminalSizeStore.__testReset(viewport);
+        },
+        renderApp: async (app) => {
+          const contexts = detectionContextsForCurrentConfig({
+            projectDir,
+            config: loadConfig(projectDir).config,
+          });
+          const request = detectionStore.beginRefresh({
+            contexts,
+            cancel: () => {
+              detectionStore.publishLane({
+                request,
+                lane: {
+                  lane: 'readiness',
+                  outcome: {
+                    kind: 'not-run',
+                    source: 'readiness',
+                    contextKey: contexts.readiness,
+                    reason: 'cancelled',
+                  },
+                },
+              });
+            },
+          });
+          const ui = renderFeature(app, viewport);
+          const shows = (text: string) =>
+            vi.waitFor(() => expect(stripAnsiStyles(ui.lastFrame())).toContain(text));
+          try {
+            await shows('Checking your tools…');
+            overlayStore.open('planner-picker');
+            await shows('esc cancel');
+            ui.stdin.write('\u001b');
+            await shows('Tool check cancelled');
+            await shows('r retry');
+          } finally {
+            ui.unmount();
+          }
+        },
+      });
+      await program.parseAsync(['node', 'splitbrief', 'init', '--project', projectDir]);
+    });
+  } finally {
+    process.stdin.isTTY = wasTty;
+    resetAllStores();
+  }
+});
+
+it('keeps the picker refresh indicator while a configured server is still checking', async () => {
+  const wasTty = process.stdin.isTTY;
+  process.stdin.isTTY = true;
+  resetAllStores();
+  try {
+    await withTempDir('init-configured-api-pending', async (projectDir) => {
+      const config = makeConfig({
+        planner: { kind: 'cli', tool: 'codex' },
+        implementer: {
+          kind: 'api',
+          provider: 'lm-studio',
+          apiBase: 'http://127.0.0.1:1234/v1',
+          model: 'local-model',
+        },
+      });
+      writeConfig(projectDir, config);
+      const program = new Command();
+      const viewport = { cols: 120, rows: 40 };
+      registerInitCommand(program, {
+        initStores: async (dir) => {
+          configStore.load(dir);
+          terminalSizeStore.__testReset(viewport);
+        },
+        renderApp: async (app) => {
+          const contexts = detectionContextsForCurrentConfig({ projectDir, config });
+          const request = detectionStore.beginRefresh({ contexts });
+          const stamp = { generation: 1, requestId: 1, fetchedAt: 1, validatedAt: 1, stale: false };
+          detectionStore.publishLane({
+            request,
+            lane: {
+              lane: 'readiness',
+              outcome: {
+                kind: 'fresh',
+                origin: 'request',
+                snapshot: {
+                  ...stamp,
+                  contextKey: contexts.readiness,
+                  source: 'readiness',
+                  value: { providers: [], cliTools: [cliDetectionFor('ready', 'codex')] },
+                },
+              },
+            },
+          });
+          detectionStore.publishLane({
+            request,
+            lane: {
+              lane: 'modelsDev',
+              outcome: {
+                kind: 'not-run',
+                source: 'models-dev',
+                contextKey: contexts.modelsDev,
+                reason: 'uninitialized',
+              },
+            },
+          });
+          detectionStore.publishLane({
+            request,
+            lane: {
+              lane: 'cliModels',
+              outcome: {
+                kind: 'not-run',
+                source: 'cli-models',
+                contextKey: contexts.cliModels,
+                reason: 'uninitialized',
+              },
+            },
+          });
+          const ui = renderFeature(app, viewport);
+          const frame = () => stripAnsiStyles(ui.lastFrame());
+          try {
+            overlayStore.open('implementer-picker', 'tool:codex');
+            await vi.waitFor(() => expect(frame()).toContain('BUILD · tool, model, effort'));
+            expect(frame()).toContain('refreshing…');
+            expect(frame()).not.toContain('LM Studio');
+            detectionStore.publishLane({
+              request,
+              lane: {
+                lane: 'configuredProvider',
+                connections: contexts.configuredProviders ?? [],
+                outcome: {
+                  kind: 'not-run',
+                  source: 'configured-provider:implementer',
+                  contextKey: contexts.configuredProviders?.[0]?.contextKey ?? '',
+                  reason: 'cancelled',
+                },
+              },
+            });
+            await vi.waitFor(() => expect(frame()).not.toContain('refreshing…'));
+          } finally {
+            ui.unmount();
+          }
+        },
+      });
+      await program.parseAsync([
+        'node',
+        'splitbrief',
+        'init',
+        '--reconfigure',
+        '--project',
+        projectDir,
+      ]);
     });
   } finally {
     process.stdin.isTTY = wasTty;

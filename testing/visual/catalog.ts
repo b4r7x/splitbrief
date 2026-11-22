@@ -1,6 +1,6 @@
 import { FIRST_RAIL_BRIEF } from '#testing/helpers/events/rail-stage-click.js';
 import { ACTIVE_OVERLAYS, ALL_SCREENS, type Screen } from '../../src/core/navigation/types.js';
-import { BOOT_MANIFEST_TITLE } from '../../src/core/discovery/copy.js';
+import { BOOT_MANIFEST_TITLE, TOOL_CHECK_CANCELLED_TITLE } from '../../src/core/discovery/copy.js';
 import {
   ScenarioDefinitionSchema,
   type CheckpointKind,
@@ -7124,6 +7124,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'setup-tool-check-cancelled',
+      title: 'Setup · cancelled tool check',
+      surface: screenSurface('setup'),
+      checkpoint: {
+        id: 'ready',
+        title: 'Retry after cancelling the first tool check',
+        kind: 'ready',
+        marker: TOOL_CHECK_CANCELLED_TITLE,
+      },
+      elements: [{ id: 'setup-panel', title: 'Setup panel' }],
+    }),
+    defineScenario({
       id: 'setup-starting-slow-provider',
       title: 'Setup · a start waiting on an API provider model list',
       surface: screenSurface('setup'),
@@ -7797,6 +7809,16 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         id: 'overlay-planner-picker-first-discovery',
         title: 'Overlay · planner picker · first tool check',
         marker: BOOT_MANIFEST_TITLE,
+      },
+      {
+        id: 'overlay-planner-picker-slow-check',
+        title: 'Overlay · planner picker · slow sign-in check',
+        marker: 'sign-in 12s',
+      },
+      {
+        id: 'overlay-planner-picker-remembered',
+        title: 'Overlay · planner picker · remembered models during tool checks',
+        marker: PICKER_TITLE_MARKER,
       },
       {
         id: 'overlay-planner-picker-cold',

@@ -4,6 +4,8 @@ import type { RunnerEvidence } from '../../../core/discovery/runner-evidence.js'
 import type { CliExecutableResolver } from '../../runners/cli-executable/types.js';
 import type { VersionProbeReads } from '../../runners/cli-tools/probe/declared-readiness.js';
 
+import type { RunnerReadinessReads } from './readiness-read.js';
+
 type ResolveCliExecutable = CliExecutableResolver;
 
 export type RunnerEvidenceBase = Pick<
@@ -26,6 +28,8 @@ export interface DetectRunnerEvidenceOptions {
   catalogNamesProject?: boolean | undefined;
   /** Observation-only catalog attribution handoff; receives an immutable receipt snapshot. */
   onResolvedCliExecutable?: ((executable: CliExecutableIdentity) => void) | undefined;
+  /** The common CLI reads of one discovery refresh. */
+  readinessReads?: RunnerReadinessReads | undefined;
   /** The version checks one preparation already ran; a read of the same executable reuses them. */
   versionProbes?: VersionProbeReads | undefined;
   now?: (() => number) | undefined;

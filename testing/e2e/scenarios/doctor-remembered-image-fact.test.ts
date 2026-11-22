@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
-import { loadRememberedSnapshot } from '../../../src/engine/detection/cache/store.js';
+import { loadRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import { createDetectionService } from '../../../src/engine/detection/service/create.js';
 import { refreshDetectionForCurrentConfig } from '../../../src/engine/detection/store-publication.js';
 import { detectionStore } from '../../../src/stores/discovery/detection.js';
@@ -103,7 +103,7 @@ function reviewDetail(stdout: string): string | undefined {
   return lines[review + 1]?.trim();
 }
 
-it('tells the user on the REVIEW line that a remembered text-only OpenCode model cannot see the renders', async () => {
+it('a later doctor process still reports the freshly remembered text-only REVIEW model', async () => {
   const target = projectWithOpenCodeSeats();
 
   const noRecord = await cli(target, ['doctor']);
@@ -111,11 +111,14 @@ it('tells the user on the REVIEW line that a remembered text-only OpenCode model
   expect(noRecord.stdout).not.toContain('cannot see images');
 
   await rememberToolListing(target.projectDir);
-  const snapshot = await loadRememberedSnapshot(target.projectDir);
-  expect(
-    snapshot?.cliCatalogs?.map(({ tool, models }) => ({ tool, ids: models.map((m) => m.id) })),
-  ).toEqual([{ tool: 'opencode', ids: [TEXT_ONLY_MODEL] }]);
+  const snapshot = await loadRememberedCatalogs(target.projectDir);
+  expect(snapshot.map(({ tool, models }) => ({ tool, ids: models.map((m) => m.id) }))).toEqual([
+    { tool: 'opencode', ids: [TEXT_ONLY_MODEL] },
+  ]);
 
   const remembered = await cli(target, ['doctor']);
   expect(reviewDetail(remembered.stdout), remembered.stderr).toBe(IMAGE_NOTE);
+  const json = await cli(target, ['doctor', '--json']);
+  expect(json.stderr).not.toContain(IMAGE_NOTE);
+  expect(JSON.stringify(JSON.parse(json.stdout))).toContain(IMAGE_NOTE);
 });

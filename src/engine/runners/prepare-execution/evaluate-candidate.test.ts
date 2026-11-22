@@ -12,7 +12,7 @@ import type { Config } from '../../../core/schemas/config.js';
 import { cliAuthRemediation } from '../../../core/readiness/cli-remediation.js';
 import { runnerDiscoveryContextKey } from '../../detection/context-key.js';
 import { getSplitbriefPath } from '../../../core/paths.js';
-import { saveDetectionCache } from '../../detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../detection/cache/store.js';
 import { evaluateCandidate } from './evaluate-candidate.js';
 import type { RunnerCandidate } from './runner-candidates.js';
 import type { PreparationContext, PrepareExecutionDependencies } from './types.js';
@@ -465,26 +465,14 @@ describe('evaluateCandidate on a model route with no credential', () => {
     stubHome();
     const context = signedInToGo();
     mkdirSync(getSplitbriefPath(context.projectDir), { recursive: true });
-    await saveDetectionCache({
-      projectDir: context.projectDir,
-      snapshot: {
-        contextKey: 'readiness-remembered',
-        fetchedAt: Date.now(),
-        validatedAt: Date.now(),
-        generation: 1,
-        requestId: 1,
-        providers: [],
-        cliTools: [],
-        cliCatalogs: [
-          {
-            tool: 'opencode',
-            models: [{ id: 'opencode-go/kimi-k3' }],
-            namesProject: true,
-            probedAt: Date.now(),
-          },
-        ],
+    await saveRememberedCatalogs(context.projectDir, [
+      {
+        tool: 'opencode',
+        models: [{ id: 'opencode-go/kimi-k3' }],
+        namesProject: true,
+        probedAt: Date.now(),
       },
-    });
+    ]);
 
     const result = await evaluateCandidate(candidate, context);
 
@@ -546,26 +534,14 @@ describe('evaluateCandidate on a local-only OpenCode seat', () => {
     namesProject = true,
   ): Promise<void> {
     mkdirSync(getSplitbriefPath(projectDir), { recursive: true });
-    await saveDetectionCache({
-      projectDir,
-      snapshot: {
-        contextKey: 'readiness-remembered',
-        fetchedAt: Date.now(),
-        validatedAt: Date.now(),
-        generation: 1,
-        requestId: 1,
-        providers: [],
-        cliTools: [],
-        cliCatalogs: [
-          {
-            tool: 'opencode',
-            models: ids.map((id) => ({ id })),
-            namesProject,
-            probedAt: Date.now(),
-          },
-        ],
+    await saveRememberedCatalogs(projectDir, [
+      {
+        tool: 'opencode',
+        models: ids.map((id) => ({ id })),
+        namesProject,
+        probedAt: Date.now(),
       },
-    });
+    ]);
   }
 
   it('admits the seat when the saved model list serves its route', async () => {
@@ -702,19 +678,9 @@ describe('Antigravity host observation in preparation', () => {
       const context = preparationContext(config, detect);
       if (rows !== undefined) {
         mkdirSync(getSplitbriefPath(context.projectDir), { recursive: true });
-        await saveDetectionCache({
-          projectDir: context.projectDir,
-          snapshot: {
-            contextKey: 'readiness-remembered',
-            fetchedAt: 1,
-            validatedAt: 1,
-            generation: 1,
-            requestId: 1,
-            providers: [],
-            cliTools: [],
-            cliCatalogs: [{ tool: 'antigravity', models: rows, probedAt: 1 }],
-          },
-        });
+        await saveRememberedCatalogs(context.projectDir, [
+          { tool: 'antigravity', models: rows, probedAt: 1 },
+        ]);
       }
 
       const result = await evaluateCandidate(candidate, context);

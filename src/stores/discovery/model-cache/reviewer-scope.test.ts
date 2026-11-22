@@ -2,10 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { modelCacheStore } from './state.js';
 import type { ActiveRunnerRole } from '../../../core/runners/seat-roles.js';
 import type { ConfiguredProviderOutcome } from '../../../engine/detection/provider-outcomes.js';
-import type {
-  DetectionRefreshOutcomes,
-  DetectionServiceResult,
-} from '../../../engine/detection/service/types.js';
+import { configuredProviderLane } from '#testing/helpers/factories/detection.js';
 
 const contexts = {
   readiness: 'reviewer-scope-readiness',
@@ -47,48 +44,15 @@ function seatOutcome(
   };
 }
 
-function result(
-  configuredProviderOutcomes: readonly ConfiguredProviderOutcome[],
-  generation: number,
-): DetectionServiceResult & { readonly outcomes: DetectionRefreshOutcomes } {
-  const snapshot = {
-    source: 'readiness' as const,
-    contextKey: contexts.readiness,
-    generation,
-    requestId: generation,
-    fetchedAt: generation * 100,
-    validatedAt: generation * 100,
-    stale: false as const,
-    value: { providers: [], cliTools: [], configuredProviderOutcomes },
-  };
-  return {
-    providers: [],
-    cliTools: [],
-    configuredProviderOutcomes,
-    catalog: null,
-    cliModels: [],
-    generation,
-    outcomes: {
-      readiness: { kind: 'fresh', origin: 'request', snapshot },
-      modelsDev: {
-        kind: 'not-run',
-        source: 'models-dev',
-        contextKey: contexts.modelsDev,
-        reason: 'uninitialized',
-      },
-      cliModels: {
-        kind: 'not-run',
-        source: 'cli-models',
-        contextKey: contexts.cliModels,
-        reason: 'uninitialized',
-      },
-    },
-  };
-}
-
 function publish(outcomes: readonly ConfiguredProviderOutcome[], generation: number): void {
-  const request = modelCacheStore.beginRefresh({ contexts });
-  expect(modelCacheStore.publish({ result: result(outcomes, generation), request })).toBe(true);
+  const request = modelCacheStore.beginRefresh({
+    contexts: { ...contexts, configuredProviders: outcomes.map(({ connection }) => connection) },
+  });
+  for (const outcome of outcomes) {
+    expect(
+      modelCacheStore.publishLane({ request, lane: configuredProviderLane(outcome, generation) }),
+    ).toBe(true);
+  }
 }
 
 function runtime(role: ActiveRunnerRole) {

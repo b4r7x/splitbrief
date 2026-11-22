@@ -12,7 +12,7 @@ import { routeAuthState } from '../core/runners/route-auth.js';
 import type { Config } from '../core/schemas/config.js';
 import type { CliReadinessResult } from '../core/schemas/readiness.js';
 import type { WorkflowOpts } from '../core/types/config-options.js';
-import { loadRememberedSnapshot } from '../engine/detection/cache/store.js';
+import { loadRememberedCatalogs } from '../engine/detection/cache/store.js';
 import type { RememberedCliCatalog } from '../engine/detection/cache/schema.js';
 import { cliSeatDiscoveryContext } from '../engine/detection/cli-context.js';
 import { detectAvailableCliReadiness } from '../engine/detection/detect.js';
@@ -74,7 +74,7 @@ export async function readConfiguredCliRoutes(
   }>,
 ): Promise<CliRouteInputs> {
   const { projectDir, config } = input;
-  const snapshot = await loadRememberedSnapshot(projectDir);
+  const remembered = await loadRememberedCatalogs(projectDir);
   const saved: RememberedCliCatalog[] = [];
   const seatModels = new Map<string, string | undefined>();
   let candidates: readonly RunnerCandidate[];
@@ -84,15 +84,15 @@ export async function readConfiguredCliRoutes(
     // Runner readiness reports the invalid profile; every route then reads its configured model.
     return {
       seatModels,
-      catalogs: (snapshot?.cliCatalogs ?? []).flatMap(
-        ({ tool }) => savedRouteCatalog(snapshot, tool, undefined) ?? [],
+      catalogs: remembered.flatMap(
+        ({ tool }) => savedRouteCatalog(remembered, tool, undefined) ?? [],
       ),
     };
   }
   for (const { slot, runner } of candidates) {
     if (runner.kind !== 'cli') continue;
     const model = resolveCliModel(runner.model, runner.tool);
-    const catalog = savedRouteCatalog(snapshot, runner.tool, model);
+    const catalog = savedRouteCatalog(remembered, runner.tool, model);
     if (catalog !== undefined && !saved.includes(catalog)) saved.push(catalog);
     seatModels.set(runnerSlotId(slot), model);
     const readiness = input.cliReadiness.find((result) => result.tool === runner.tool);

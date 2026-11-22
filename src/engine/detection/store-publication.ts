@@ -23,14 +23,14 @@ export interface DetectionPublicationRequest {
  * The engine publishes an already-resolved generation through this small
  * store-facing port. The port deliberately receives no discovery dependencies
  * or context labels from its caller.
- *
- * Two publication shapes, one rule: a startup load lands lane by lane as the
- * lanes settle, a manual refresh lands as one result because its caller
- * reports a single all-lane verdict.
  */
 export interface DetectionPublicationPort {
   beginRefresh(
-    input: Readonly<{ contexts: ResolvedDetectionSourceContexts }>,
+    input: Readonly<{
+      contexts: ResolvedDetectionSourceContexts;
+      cancel?: (() => void) | undefined;
+      service?: DetectionService | undefined;
+    }>,
   ): DetectionPublicationRequest;
   publishLane(
     input: Readonly<{
@@ -168,12 +168,18 @@ export async function loadDetectionForCurrentConfig(
 ): Promise<void> {
   if (hasUntrustedDependencyInput(input) || hasUntrustedDependencyInput(input.current)) return;
   const deps = createProductionDetectionDeps(input.current);
-  const request = input.publication.beginRefresh({ contexts: deps.sourceContexts });
+  const controller = new AbortController();
+  const request = input.publication.beginRefresh({
+    contexts: deps.sourceContexts,
+    cancel: () => controller.abort(),
+    service: input.service,
+  });
   // Startup lanes are seconds apart; withholding the fast ones behind the CLI
   // probe lane is what leaves the model column on bundled fallbacks.
   await input.service.loadDetection({
     deps,
     projectDir: input.current.projectDir,
+    signal: controller.signal,
     onLane: (lane) => {
       input.publication.publishLane({ lane, request });
     },
@@ -199,9 +205,23 @@ export function refreshDetectionForCurrentConfig(
     }
 
     const deps = createProductionDetectionDeps(current);
-    const request = input.publication.beginRefresh({ contexts: deps.sourceContexts });
-    const result = await input.service.refreshDetection({ deps, projectDir: current.projectDir });
-    const published = input.publication.publish({ result, request });
+    const controller = new AbortController();
+    const request = input.publication.beginRefresh({
+      contexts: deps.sourceContexts,
+      cancel: () => controller.abort(),
+      service: input.service,
+    });
+    let accepted: boolean | undefined;
+    const result = await input.service.refreshDetection({
+      deps,
+      projectDir: current.projectDir,
+      signal: controller.signal,
+      onLane: (lane) => {
+        const published = input.publication.publishLane({ lane, request });
+        accepted = (accepted ?? true) && published;
+      },
+    });
+    const published = accepted ?? input.publication.publish({ result, request });
     return summarizeDetectionRefresh({ result, published });
   });
 }

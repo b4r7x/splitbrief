@@ -2,6 +2,9 @@ import type { ModelsDevCatalog } from '../../../core/schemas/models-dev.js';
 import type {
   CliModelSnapshot,
   CliModelsSourceRequest,
+  ConfiguredProviderSnapshot,
+  ConfiguredProviderSource,
+  ConfiguredProviderSourceRequest,
   CreateDetectionCoordinatorOptions,
   DetectionCoordinator,
   DetectionProjection,
@@ -13,7 +16,7 @@ import type {
   ModelsDevSourceRequest,
   ReadinessSourceRequest,
 } from '../types.js';
-import { refreshSource, stopRefreshes } from './refresh.js';
+import { refreshSource, stopRefreshes, supersede } from './refresh.js';
 import { hydrateSnapshot, invalidateSnapshot, readSnapshot } from './stored.js';
 import type { DetectionCoordinatorState } from './types.js';
 
@@ -40,6 +43,9 @@ export function createDetectionCoordinator(
   function refresh(
     input: CliModelsSourceRequest,
   ): Promise<DetectionSourceOutcome<CliModelSnapshot>>;
+  function refresh(
+    input: ConfiguredProviderSourceRequest,
+  ): Promise<DetectionSourceOutcome<ConfiguredProviderSnapshot>>;
   function refresh(input: DetectionSourceRequest): Promise<DetectionSourceOutcome<object>> {
     return refreshSource(state, input);
   }
@@ -62,6 +68,18 @@ export function createDetectionCoordinator(
   return {
     refresh,
     snapshot,
+    retainConfiguredProviders(active: ReadonlySet<ConfiguredProviderSource>) {
+      for (const [source, request] of state.activeBySource) {
+        if (
+          source !== 'readiness' &&
+          source !== 'models-dev' &&
+          source !== 'cli-models' &&
+          !active.has(source)
+        ) {
+          supersede(state, request);
+        }
+      }
+    },
     shutdown: () => stopRefreshes(state),
     invalidate: (input) => invalidateSnapshot(state, input),
     hydrate: (input: DetectionSourceHydration) => hydrateSnapshot(state, input),

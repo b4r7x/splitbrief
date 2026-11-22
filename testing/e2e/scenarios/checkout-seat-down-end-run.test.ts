@@ -11,7 +11,10 @@ import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js
 import { deriveSummaryView } from '../../../src/features/workflow/closed/view-model.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
 import {
@@ -85,9 +88,9 @@ describe('e2e: End run after a Seat down halt in a checkout run', { timeout: 240
       projectDir: target.projectDir,
       tools: ['codex'],
     });
-    expect(cliTools.map((tool) => [tool.tool, tool.diagnostic.state])).toEqual([
-      ['codex', 'ready'],
-    ]);
+    expect(
+      cliTools.map((tool) => [tool.tool, detectionPresentation(tool).diagnostic.state]),
+    ).toEqual([['codex', 'ready']]);
     await rememberDetectedTools(target.projectDir, cliTools);
     const offlinePreload = join(target.tmpDir, 'offline.mjs');
     writeFileSync(

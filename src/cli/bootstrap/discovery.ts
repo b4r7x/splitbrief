@@ -12,12 +12,9 @@ import {
 import { listsProjectProvidersOnRequest } from '../../engine/detection/route-catalog.js';
 import { crewCliTools } from '../../core/crew/seats.js';
 import { isCliToolId } from '../../core/runners/cli-tool/catalog.js';
-import {
-  hydrateDetectionIntoStores,
-  hydrateModelsDevCatalogIntoStores,
-} from '../../stores/discovery/detection-adapter.js';
+import { hydrateModelsDevCatalogIntoStores } from '../../stores/discovery/detection-adapter.js';
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
-import { loadRememberedPresentationSnapshot } from '../../engine/detection/cache/store.js';
+import { loadRememberedCatalogs } from '../../engine/detection/cache/store.js';
 import { loadModelsDevCatalogCache } from '../../engine/providers/models-dev/cache.js';
 import { discoverSkills } from '../../engine/skills/discover.js';
 import type { Config } from '../../core/schemas/config.js';
@@ -56,7 +53,7 @@ export async function loadDiscovery(
   await storeContextLength(storeConfig);
 
   const current = { config: storeConfig, projectDir };
-  await hydrateRememberedDetection(current);
+  await hydrateRememberedCliCatalogs(current);
 
   // For a tool with no native catalog — claude-code, the default planner —
   // models.dev is the only real model source, so the picker shows bundled
@@ -144,20 +141,13 @@ function watchCrewForProjectListing(loadedConfig: Config): () => void {
   return configStore.subscribe(refreshOnGain);
 }
 
-async function hydrateRememberedDetection(
+async function hydrateRememberedCliCatalogs(
   current: Readonly<{ config: Config; projectDir: string }>,
 ): Promise<void> {
-  const contexts = detectionContextsForCurrentConfig(current);
-  const remembered = await loadRememberedPresentationSnapshot({
-    projectDir: current.projectDir,
-    contextKey: contexts.readiness,
-  });
-  if (remembered === null) return;
-  hydrateDetectionIntoStores({
-    detection: detectionStore,
-    snapshot: remembered.snapshot,
-    contexts,
-    foreignContext: remembered.foreignContext,
+  const catalogs = await loadRememberedCatalogs(current.projectDir);
+  modelCacheStore.hydrateCliCatalogs({
+    catalogs,
+    contexts: detectionContextsForCurrentConfig(current),
   });
 }
 
@@ -172,7 +162,7 @@ export async function loadRememberedCatalog(projectDir: string): Promise<Config 
     warnError('Could not load model names', err);
     return;
   }
-  await hydrateRememberedDetection({ config, projectDir });
+  await hydrateRememberedCliCatalogs({ config, projectDir });
   await seedModelsDevCatalog();
   return config;
 }

@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import chalk from 'chalk';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
@@ -69,7 +70,7 @@ async function sidebarFrame(width = 50): Promise<string> {
 beforeEach(() => {
   resetAllStores();
   modelCacheStore.reset();
-  modelCacheStore.hydrateDetection({
+  seedStaleDiscovery({
     providers: [],
     cliTools: [],
     fetchedAt: 1,

@@ -42,6 +42,9 @@
 - Claude Code seat pickers show the account models from `CLAUDE_CONFIG_DIR` when it is set.
 - On Home, `/resume` opens Sessions so you can choose a run. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.
 - Command seats ignore a usage-limit message on stdout when it repeats a line from their prompt verbatim.
+- Retry a cancelled first tool check in Setup. A startup check already in progress can finish after you cancel a refresh.
+- Tool pickers show running checks and let you browse remembered models before fresh model lists load. Each tool runs its version and sign-in checks once per refresh.
+- A run can switch to a ready fallback without waiting for other tools to finish their checks.
 - Command seats pause for sign-in when a sign-in refusal follows a long error log.
 - Built-in tools that print a coloured sign-in refusal now pause the affected seat. Headless runs show the tool's sign-in message at the halt and when you reopen it.
 - Readiness JSON recognizes HTTP 429 rate limits while keeping CLI versions such as `2.0.429` as ordinary version text.
@@ -105,7 +108,7 @@
 - Attachment examples in user text keep their original wording.
 - Headless JSON commands stop even when stdout is blocked.
 - Commands suggested in JSON output and recovery messages remain usable after credential redaction.
-- A seat switch keeps recovery pending if the replacement cannot run, you stop before the save, or another edit changes the seat during the save.
+- Continue checks the replacement before switching seats and explains any refusal. Recovery stays pending if the replacement cannot run, you stop before the save, or another edit changes the seat during the save.
 - An interactive seat switch stops on `SIGTERM` while waiting for runner trust, leaving the switch available to retry.
 - After a seat switch saves the new seat, Ctrl+C lets SPLITBRIEF finish recording the switch before it stops.
 - Stop messages keep credentials out of the run label and continue command.

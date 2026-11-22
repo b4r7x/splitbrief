@@ -1,3 +1,4 @@
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { LISTED_CLI_TOOL_IDS } from '../../core/runners/cli-tool/catalog.js';
@@ -17,8 +18,8 @@ describe('all-admitted-tools auth detection', () => {
       expect(
         results.map((result) => ({
           tool: result.tool,
-          state: result.diagnostic.state,
-          auth: result.auth,
+          state: detectionPresentation(result).diagnostic.state,
+          auth: detectionPresentation(result).auth,
         })),
       ).toEqual(
         LISTED_CLI_TOOL_IDS.map((tool) => ({ tool, state: 'unavailable', auth: 'not-checked' })),

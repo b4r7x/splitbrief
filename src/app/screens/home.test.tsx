@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { existsSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -565,7 +566,7 @@ describe('HomeScreen', () => {
     expect(coldFrame).toContain('Checking your tools…');
     const anchorRow = coldFrame.split('\n').findIndex((line) => line.includes('Recent sessions'));
 
-    detectionStore.hydrate({
+    seedStaleDiscovery({
       providers: [],
       cliTools: [],
       fetchedAt: 100,
@@ -592,7 +593,7 @@ describe('HomeScreen', () => {
 
   it('shows the refreshing notice during a warm background refresh', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
-    detectionStore.hydrate({
+    seedStaleDiscovery({
       providers: [],
       cliTools: [],
       fetchedAt: 100,
@@ -1093,7 +1094,7 @@ describe('HomeScreen', () => {
     onTestFinished,
   }) => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40 });
-    detectionStore.hydrate({
+    seedStaleDiscovery({
       providers: [],
       cliTools: [cliDetectionFor('ready', 'claude-code')],
       fetchedAt: 100,
@@ -1152,7 +1153,7 @@ describe('HomeScreen', () => {
   });
 
   it('start while background refresh is pending uses independent fresh preparation', async () => {
-    detectionStore.hydrate({
+    seedStaleDiscovery({
       providers: [],
       cliTools: [cliDetectionFor('ready', 'claude-code')],
       fetchedAt: 100,

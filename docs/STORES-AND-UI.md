@@ -192,7 +192,7 @@ The lifecycle store also holds `steerableCall: { seat: CrewSeatId; taskId?: stri
 
 ### Discovery
 
-- **modelCacheStore** -- provider model lists with TTL-based expiry. The entry is `model-cache/state.ts`, with reconcile and lane helpers beside it; `detection-adapter.ts` sits next to the folder. Shape `{ detection, providers, configuredProviders, cliCatalogs, modelsDevCatalog, refresh, … }`. Actions: `setDetection()`, `beginRefresh()`, `hydrateDetection()`, `publishLane()`, `publish()`, `setProviderModels()`, `hydrateModelsDevCatalog()`, `reset()`.
+- **modelCacheStore** -- provider model lists with TTL-based expiry. The entry is `model-cache/state.ts`, with reconcile and lane helpers beside it; `detection-adapter.ts` sits next to the folder. Shape `{ detection, providers, configuredProviders, cliCatalogs, modelsDevCatalog, refresh, … }`. Actions: `setDetection()`, `beginRefresh()`, `hydrateCliCatalogs()`, `publishLane()`, `publish()`, `setProviderModels()`, `hydrateModelsDevCatalog()`, `reset()`.
 
 ### Question prompt
 

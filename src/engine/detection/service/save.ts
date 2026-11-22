@@ -1,9 +1,8 @@
 import { mergeCatalogRead } from '../../../core/discovery/catalog-read-merge.js';
 import { cloneDetectedModel } from '../../../core/discovery/clone-model.js';
 import type { RememberedCliCatalog } from '../cache/schema.js';
-import { loadRememberedSnapshot, saveDetectionCache } from '../cache/store.js';
-import type { CliModelSnapshot, DetectionProjection, DetectionSourceOutcome } from '../types.js';
-import { cloneProjection } from './results.js';
+import { loadRememberedCatalogs, saveRememberedCatalogs } from '../cache/store.js';
+import type { CliModelSnapshot, DetectionSourceOutcome } from '../types.js';
 import type { DetectionServiceState } from './types.js';
 
 function probedCliCatalogs(
@@ -52,43 +51,20 @@ export function queueSave(
   state: DetectionServiceState,
   input: Readonly<{
     projectDir: string | undefined;
-    outcome: DetectionSourceOutcome<DetectionProjection>;
-    cliModels: DetectionSourceOutcome<CliModelSnapshot>;
+    outcome: DetectionSourceOutcome<CliModelSnapshot>;
   }>,
 ): void {
-  if (!state.acceptingSaves) return;
-  const projectDir = input.projectDir;
-  if (projectDir === undefined || input.outcome.kind !== 'fresh') return;
-  // A TTL-hydrated readiness snapshot still persists when the CLI catalog
-  // lane ran a real probe this request — fresh model rows must not be lost.
-  const cliModelsProbed = input.cliModels.kind === 'fresh' && input.cliModels.origin === 'request';
-  if (input.outcome.origin !== 'request' && !cliModelsProbed) return;
-  const requestId = input.outcome.snapshot.requestId;
+  const { projectDir, outcome } = input;
+  if (!state.acceptingSaves || projectDir === undefined) return;
+  if (outcome.kind !== 'fresh' || outcome.origin !== 'request') return;
+  const requestId = outcome.snapshot.requestId;
   if (state.persistedRequestIds.has(requestId)) return;
 
+  const probed = probedCliCatalogs(outcome);
+  if (probed.length === 0) return;
   state.persistedRequestIds.add(requestId);
-  const snapshot = input.outcome.snapshot;
-  const projection = cloneProjection(snapshot.value);
-  const probed = probedCliCatalogs(input.cliModels);
   state.pendingSave = state.pendingSave.then(async () => {
-    const previous = (await loadRememberedSnapshot(projectDir))?.cliCatalogs ?? [];
-    const cliCatalogs = rememberedCliCatalogs(probed, previous);
-    await saveDetectionCache({
-      projectDir,
-      snapshot: {
-        contextKey: snapshot.contextKey,
-        fetchedAt: snapshot.fetchedAt,
-        validatedAt: snapshot.validatedAt,
-        generation: snapshot.generation,
-        requestId: snapshot.requestId,
-        // Disk cache stays the sanitized presentation projection. Role scoped
-        // provider outcomes remain memory-only because they carry catalog
-        // membership and connection-scoped diagnostics; remembered model rows
-        // are re-sanitized to the cached subset inside saveDetectionCache.
-        providers: projection.providers,
-        cliTools: projection.cliTools,
-        ...(cliCatalogs.length === 0 ? {} : { cliCatalogs }),
-      },
-    });
+    const previous = await loadRememberedCatalogs(projectDir);
+    await saveRememberedCatalogs(projectDir, rememberedCliCatalogs(probed, previous));
   });
 }

@@ -1262,10 +1262,10 @@ Copied images remain in `~/.splitbrief/clipboard/` so history and runs retain re
 
 ### Symptom: opencode shows no models in the picker
 
-**Likely cause:** OpenCode 2 no longer lists models itself. `opencode models` takes no `--verbose` on 2.x, and the list comes from OpenCode's server. SPLITBRIEF asks it with `opencode api GET /api/model --standalone`, staged as an OpenCode run is, and keeps `opencode models --verbose` for releases below 2.0.0, chosen by the installed version. The picker shows the list the last detection pass remembered in `.splitbrief/detection-cache.json`. A list taken before the upgrade, or by a SPLITBRIEF build that still ran the 1.x command against OpenCode 2, stays empty until a new pass replaces it, and the picker offers only its bundled rows under `No models listed` or `No models confirmed`.
+**Likely cause:** OpenCode 2 no longer lists models itself. `opencode models` takes no `--verbose` on 2.x, and the list comes from OpenCode's server. SPLITBRIEF asks it with `opencode api GET /api/model --standalone`, staged as an OpenCode run is, and keeps `opencode models --verbose` for releases below 2.0.0, chosen by the installed version. The picker keeps models from successful listings in `.splitbrief/cli-catalogs.json`. A list taken before the upgrade, or by a SPLITBRIEF build that still ran the 1.x command against OpenCode 2, stays empty until a new pass replaces it, and the picker offers only its bundled rows under `No models listed` or `No models confirmed`.
 
 **Fix:**
-1. Run a detection refresh: `/refresh`, `ctrl+r` in the seat picker, or `r` on the Setup screen when its discovery check failed. The pass reads the installed version again, runs the listing that version serves and rewrites the cache.
+1. Run a detection refresh: `/refresh`, `ctrl+r` in the seat picker, or `r` on the Setup screen when its discovery check failed. The pass reads the installed version again and uses the listing that version supports. A successful listing updates the cache.
 2. Do not expect a run to refresh it. Run preparation checks readiness only and never probes a catalog. The TUI runs one background pass at launch and none after that, so an upgrade made while it is open needs a refresh.
 3. If a provider you use is missing, check that a run can sign in to it. The listing sees the `*_API_KEY` variables of your shell and OpenCode's `auth.json`, not an AWS profile or a Google credential file. Export the provider's API key, or sign in with `opencode auth login`, then refresh again.
 

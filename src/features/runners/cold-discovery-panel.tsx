@@ -2,7 +2,11 @@ import { Box, useInput } from 'ink';
 import { layoutPanelNotice, PanelNotice } from '../../components/notice.js';
 import { OverlayPanel } from '../../components/overlays/panel.js';
 import { useTheme, ThemeText as Text } from '../../components/theme.js';
-import { BOOT_MANIFEST_TITLE, TOOL_CHECK_FAILED_TITLE } from '../../core/discovery/copy.js';
+import {
+  BOOT_MANIFEST_TITLE,
+  TOOL_CHECK_CANCELLED_TITLE,
+  TOOL_CHECK_FAILED_TITLE,
+} from '../../core/discovery/copy.js';
 import { overlayRect } from '../../core/navigation/overlay-rect.js';
 import { SOFT_SEP } from '../../core/separators.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
@@ -12,7 +16,7 @@ import { BootManifest } from './boot-manifest.js';
 import { ToolRollCall } from './tool-roll-call.js';
 
 type ColdDiscoveryPanelProps = Readonly<{
-  state: 'initializing' | 'failed';
+  state: 'initializing' | 'failed' | 'cancelled';
   noConfig: boolean;
   onBack: () => void;
   onRetry: () => void;
@@ -41,7 +45,7 @@ export function ColdDiscoveryPanel({
         onBack();
         return;
       }
-      if (state !== 'failed') return;
+      if (state === 'initializing') return;
       if (input === 'r' || input === 'R') {
         onRetry();
         return;
@@ -65,11 +69,11 @@ export function ColdDiscoveryPanel({
 
   return (
     <OverlayPanel
-      title={TOOL_CHECK_FAILED_TITLE}
+      title={state === 'cancelled' ? TOOL_CHECK_CANCELLED_TITLE : TOOL_CHECK_FAILED_TITLE}
       density="compact"
       hint={`r retry${SOFT_SEP}esc quit${SOFT_SEP}s settings`}
     >
-      <Text color={t.error}>Your tools could not be checked.</Text>
+      {state === 'failed' && <Text color={t.error}>Your tools could not be checked.</Text>}
       <Box marginTop={1}>
         <Text color={t.textDim}>Retry the check or review runner settings.</Text>
       </Box>

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeExecutable } from '#testing/helpers/cli-executable.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import type { RunnerDiscoveryContext } from '../../core/config/accessors/runner-discovery-context.js';
-import type { CliToolDetection, ProviderDetection } from '../../core/discovery/detection/tool.js';
+import { cliDetectionFor, detectionPresentation } from '#testing/helpers/factories/detection.js';
+import type { ProviderDetection } from '../../core/discovery/detection/tool.js';
 import type { CliExecutableIdentity } from '../../core/discovery/detection/executable.js';
 import { detectAll, detectAvailableCliReadiness, detectAvailableCliTools } from './detect.js';
 import { detectRunnerEvidence } from './runner-evidence/detect.js';
@@ -36,7 +37,7 @@ function apiContext(source: 'env' | 'inline'): RunnerDiscoveryContext {
   };
 }
 
-describe('legacy CLI detection presentation', () => {
+describe('CLI detection presentation', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
@@ -53,7 +54,7 @@ describe('legacy CLI detection presentation', () => {
       vi.setSystemTime(8);
       const untrusted = await detectAvailableCliReadiness({ tools: ['codex'], projectDir });
 
-      expect(unavailable).toMatchObject([
+      expect(unavailable.map((row) => detectionPresentation(row))).toMatchObject([
         {
           tool: 'codex',
           trust: 'not-checked',
@@ -103,21 +104,13 @@ describe('context-bound runner evidence', () => {
 describe('detectAll', () => {
   it('returns only canonical provider and role-neutral CLI collections', async () => {
     const providers: ProviderDetection[] = [{ provider: 'ollama', available: true, isLocal: true }];
-    const cliTools: CliToolDetection[] = [
-      {
-        tool: 'codex',
+    const cliTools = [
+      cliDetectionFor('unverified', 'codex', {
         executable,
-        trust: 'trusted',
-        installedVersion: '0.40.0',
-        testedVersion: '0.40.0',
         compatibility: 'compatible',
         auth: 'unknown',
-        diagnostic: {
-          state: 'unverified',
-          remediation: 'Authenticate and verify the CLI before selecting it.',
-        },
         probedAt: 1,
-      },
+      }),
     ];
 
     const result = await detectAll({
@@ -126,36 +119,5 @@ describe('detectAll', () => {
     });
 
     expect(result).toEqual({ providers, cliTools });
-  });
-
-  it('uses configured provider outcomes without constructing the legacy all-provider scan', async () => {
-    const configuredProviderOutcomes = [
-      {
-        connection: {
-          role: 'planner' as const,
-          provider: 'ollama' as const,
-          contextKey: 'planner',
-        },
-        outcome: {
-          kind: 'success' as const,
-          source: 'provider-runtime' as const,
-          provider: 'ollama' as const,
-          isLocal: true,
-          credential: 'present' as const,
-          catalog: 'empty' as const,
-          models: [],
-        },
-      },
-    ];
-
-    const result = await detectAll({
-      detectProviders: async () => {
-        throw new Error('legacy provider scan must not be called');
-      },
-      detectConfiguredProviderOutcomes: async () => configuredProviderOutcomes,
-      detectCliTools: async () => [],
-    });
-
-    expect(result).toEqual({ providers: [], cliTools: [], configuredProviderOutcomes });
   });
 });

@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
+import { writeConfig } from '../../../core/config/load/io.js';
+import * as detection from '../../detection/detect.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
@@ -96,6 +99,42 @@ describe('the halt of a failed BUILD seat call', () => {
       "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits.",
     );
     expect(row?.message).not.toMatch(/3:27 PM|15:27/);
+  });
+
+  it('offers the automatic BUILD switch while an unrelated probe is held open', async () => {
+    const { scope, state, task } = setup();
+    const runner = { ...scope.config.implementer, fallback: { tool: 'claude-code' } } as const;
+    const config = makeConfig({ implementer: runner });
+    writeConfig(scope.projectDir, config);
+    const blocked = Promise.withResolvers<void>();
+    const fallback = cliDetectionFor('ready', 'claude-code');
+    const probe = Promise.withResolvers<(typeof fallback)[]>();
+    const detect = vi
+      .spyOn(detection, 'detectAvailableCliTools')
+      .mockImplementation(async (input) => {
+        if (input?.tools?.some((tool) => tool !== 'claude-code')) {
+          blocked.resolve();
+          return probe.promise;
+        }
+        return [fallback];
+      });
+    const pending = buildSeatHalt({ ...scope, config }, state, task, {
+      outcome: 'usage-limit',
+      runner,
+      toolMessage: CODEX_LIMIT_MESSAGE,
+      booked: true,
+    });
+    try {
+      await expect(
+        Promise.race([pending, blocked.promise.then(() => 'unrelated probe')]),
+      ).resolves.toMatchObject({
+        issue: { switchSeat: { auto: { candidate: { tool: 'claude-code' } } } },
+      });
+    } finally {
+      probe.resolve([fallback]);
+      await pending;
+      detect.mockRestore();
+    }
   });
 
   it('halts a runner defect with its own message and puts back the attempt of a checkout run', async () => {

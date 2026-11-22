@@ -331,6 +331,33 @@ describe('store publication from current configuration', () => {
     ]);
   });
 
+  it('keeps a newer same-context probe pending until its own result arrives', async () => {
+    const state = current(makeConfig(), '/projects/same-context-readers');
+    const firstResult = Promise.withResolvers<DetectionServiceResult>();
+    const nextResult = Promise.withResolvers<DetectionServiceResult>();
+    const { publication } = publicationRecorder();
+    const { service } = recordingService({
+      load: () => firstResult.promise,
+      refresh: () => nextResult.promise,
+    });
+    const first = loadDetectionForCurrentConfig({ service, publication, current: state });
+    const next = refreshDetectionForCurrentConfig({
+      service,
+      publication,
+      getCurrent: () => state,
+    });
+    try {
+      firstResult.resolve(freshResult([ollamaProvider('earlier-model')]));
+      await first;
+      expect(detectionStore.get().refresh.readiness.refreshing).toBe(true);
+      expect(modelCacheStore.getProviderModels('ollama')).toBeNull();
+    } finally {
+      nextResult.resolve(freshResult([ollamaProvider('new-model')]));
+      await next;
+    }
+    expect(modelCacheStore.getProviderModels('ollama')).toEqual([{ id: 'new-model' }]);
+  });
+
   it('does not let a delayed config-A result overwrite current config-B private membership', async () => {
     const configA = makeConfig({
       planner: { kind: 'cli', tool: 'codex', model: 'gpt-5.4' },

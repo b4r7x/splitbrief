@@ -5,7 +5,10 @@ import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { guidanceConsult, passingVerdict } from '#testing/helpers/typed-planner.js';
@@ -114,7 +117,10 @@ describe('e2e: the resumed consult names the decision ledger', { timeout: 240_00
       projectDir: target.projectDir,
       tools: ['claude-code'],
     });
-    expect(tools[0]?.diagnostic.state, JSON.stringify(tools[0]?.diagnostic)).toBe('ready');
+    expect(
+      detectionPresentation(tools[0])?.diagnostic.state,
+      JSON.stringify(detectionPresentation(tools[0])?.diagnostic),
+    ).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
     writeFileSync(

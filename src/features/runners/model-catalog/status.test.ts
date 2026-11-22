@@ -1,9 +1,170 @@
+import { activationOfRightRow } from '../right-column/policy.js';
+import { buildRightRows } from './rows.js';
+import { formatRouteAuth, formatRouteRemedy } from '../picker/route-auth.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
 import { describe, expect, it } from 'vitest';
-import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
+import { cliDetectionFor, detectionPresentation } from '#testing/helpers/factories/detection.js';
+import { buildLeftItems } from '../picker/left-items.js';
+import { formatPickerStatusLabel } from '../../../core/readiness/cli-remediation.js';
+import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
 import type { CliProviderAuthFact } from '../../../core/discovery/detection/auth.js';
 import type { CliToolDetection } from '../../../core/discovery/detection/tool.js';
-import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
 import { deriveCliStatus, type PickerDetectionSnapshot } from './status.js';
+import { buildPickerOptions } from './options.js';
+
+describe('CLI picker rows', () => {
+  it.each([
+    { fact: 'ready', seat: 'planner', state: 'ready', label: undefined, fix: null },
+    {
+      fact: 'unavailable',
+      seat: 'implementer',
+      state: 'unavailable',
+      label: 'Unavailable',
+      fix: 'Install',
+    },
+    {
+      fact: 'untrusted',
+      seat: 'reviewer',
+      state: 'untrusted',
+      label: 'Untrusted',
+      fix: 'outside the project',
+    },
+    {
+      fact: 'incompatible',
+      seat: 'fallback-planner',
+      state: 'incompatible',
+      label: 'Incompatible',
+      fix: 'tested',
+    },
+    {
+      fact: 'unverified version',
+      seat: 'planner',
+      state: 'unverified',
+      label: 'Unverified',
+      fix: 'Verify',
+    },
+    {
+      fact: 'unverified auth',
+      seat: 'implementer',
+      state: 'unverified',
+      label: 'Unverified',
+      fix: 'Stored credentials',
+    },
+    {
+      fact: 'signed out',
+      seat: 'reviewer',
+      state: 'unauthenticated',
+      label: 'Needs sign-in',
+      fix: 'Sign in',
+    },
+    {
+      fact: 'keyring',
+      seat: 'planner',
+      state: 'unauthenticated',
+      label: 'Needs sign-in',
+      fix: 'cli_auth_credentials_store',
+    },
+    { fact: 'disabled', seat: 'implementer', state: 'disabled', label: 'Disabled', fix: 'Enable' },
+  ] as const)('projects $fact for a $seat picker row', ({ fact, seat, state, label, fix }) => {
+    const codex = cliDetectionFor(
+      state,
+      'codex',
+      fact === 'unverified auth'
+        ? { compatibility: 'compatible', auth: 'unknown' }
+        : fact === 'keyring'
+          ? { auth: 'keyring' }
+          : {},
+    );
+    const descriptors = [
+      { kind: 'cli', descriptor: CLI_TOOL_CATALOG.codex },
+      { kind: 'cli', descriptor: CLI_TOOL_CATALOG['claude-code'] },
+    ] as const;
+    const role = seat === 'fallback-planner' ? 'planner' : seat;
+    const slot = seat === 'fallback-planner' ? 'fallback' : 'seat';
+    const runner = { kind: 'cli', tool: 'codex' } as const;
+    const rawItems = buildPickerOptions(
+      role,
+      descriptors,
+      { cliTools: [codex, cliDetectionFor('ready', 'claude-code')], providers: [] },
+      undefined,
+    );
+    const config = makeConfig({ planner: runner, implementer: runner, reviewer: runner });
+    const rows = buildLeftItems({ role, slot, rawItems, config, runner });
+    const ids = rows.map(({ id }) => id);
+    expect(ids.slice(-2)).toEqual(['claude-code', 'codex']);
+    if (slot === 'fallback') expect(ids[0]).toBe('no-fallback');
+    const option = rows.find((row) => row.id === 'codex');
+    expect(option).toBeDefined();
+    if (option === undefined) throw new Error('Missing Codex picker row');
+    expect(option.available).toBe(state === 'ready');
+    expect(formatPickerStatusLabel(option.status)).toBe(label);
+    if (fix === null) expect(option.status.remediation).toBeNull();
+    else expect(option.status.remediation).toContain(fix);
+  });
+
+  it.each([
+    { provider: 'openrouter', label: 'signed in · oauth', remedy: undefined, ready: true },
+    {
+      provider: 'anthropic',
+      label: 'needs sign-in',
+      remedy: 'opencode auth login anthropic',
+      ready: false,
+    },
+  ])(
+    'projects the $provider route row for a BUILD picker',
+    ({ provider, label, remedy, ready }) => {
+      const providerAuth = {
+        kind: 'read',
+        facts: [{ provider: 'OpenRouter', source: 'oauth' }],
+      } as const;
+      const auth = { ...providerAuth, facts: [...providerAuth.facts] };
+      const catalog = { models: [{ id: 'openrouter/haiku' }] };
+      const routeIds = ['openrouter', 'anthropic'];
+      const rows = buildRightRows({
+        models: [
+          { id: 'auto' },
+          {
+            id: 'haiku',
+            variants: routeIds.map((prefix) => ({
+              fullId: `${prefix}/haiku`,
+              tag: prefix,
+              providerPrefix: prefix,
+            })),
+          },
+        ],
+        expandedModelId: 'haiku',
+        providerAuth: auth,
+        catalog,
+        tool: 'opencode',
+        catalogLane: 'ready',
+        persistedModel: 'anthropic/haiku',
+        customModels: [],
+        browseCatalog: false,
+      });
+      expect(rows.slice(0, 2)).toMatchObject([
+        { kind: 'model', model: { id: 'auto' } },
+        { kind: 'model', model: { id: 'haiku' } },
+      ]);
+      const routes = rows.filter((row) => row.kind === 'route');
+      expect(routes.map((row) => row.variant.providerPrefix)).toEqual(routeIds);
+      const route = routes.find((row) => row.variant.providerPrefix === provider);
+      if (route === undefined) throw new Error('Missing BUILD route row');
+      expect(formatRouteAuth(route)).toEqual({ word: label, dim: !ready });
+      const guidance = formatRouteRemedy({
+        auth: route.auth,
+        toolName: 'OpenCode CLI',
+        oracleCommand: 'opencode auth list',
+        versions: undefined,
+      });
+      if (remedy === undefined) expect(guidance).toBeUndefined();
+      else expect(guidance).toContain(remedy);
+      expect(route.auth.kind).toBe(ready ? 'configured' : 'needs-sign-in');
+      expect(activationOfRightRow(route, { tool: 'opencode', providerAuth: auth, catalog })).toBe(
+        'confirm',
+      );
+    },
+  );
+});
 
 const KILO_FACTS: readonly CliProviderAuthFact[] = [
   { provider: 'GitHub Copilot', source: 'oauth' },
@@ -80,14 +241,14 @@ describe('deriveCliStatus with per-provider facts', () => {
     });
   });
 
-  it('keeps the presence-derived remediation when no facts exist (legacy cache)', () => {
+  it('keeps the presence-derived remediation when no listing ran', () => {
     const detection = cliDetectionFor('unauthenticated', 'kilo-code');
 
     const status = deriveCliStatus(CLI_TOOL_CATALOG['kilo-code'], snapshot(detection));
 
     expect(status).toEqual({
       state: 'unauthenticated',
-      remediation: detection.diagnostic.remediation,
+      remediation: detectionPresentation(detection).diagnostic.remediation,
     });
   });
 
@@ -108,7 +269,7 @@ describe('deriveCliStatus with per-provider facts', () => {
 
     expect(status).toEqual({
       state: 'incompatible',
-      remediation: detection.diagnostic.remediation,
+      remediation: detectionPresentation(detection).diagnostic.remediation,
     });
   });
 });
@@ -164,12 +325,12 @@ describe('deriveCliStatus remediation inside the picker', () => {
     expect(status.remediation).not.toContain('splitbrief doctor');
   });
 
-  it('ends a tool with no detection on the picker refresh, never on doctor', () => {
+  it('asks to check a tool without a verdict before offering install advice', () => {
     const status = deriveCliStatus(CLI_TOOL_CATALOG.codex, { cliTools: [], providers: [] });
 
     expect(status).toEqual({
-      state: 'unavailable',
-      remediation: 'Install OpenAI Codex CLI, then ctrl+r.',
+      state: 'unchecked',
+      remediation: 'Press ctrl+r to check this tool.',
     });
   });
 });

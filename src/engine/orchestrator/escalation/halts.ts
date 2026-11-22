@@ -13,7 +13,7 @@ import { haltAttempts } from '../recovery/builders/details.js';
 import { runnerDefectRow, runnerHaltRow } from '../recovery/builders/runner-defect.js';
 import { recoveryBuilderForRunnerOutcome } from '../recovery/builders/runner-outcome.js';
 import { buildSeatDownIssue } from '../recovery/builders/seat-down.js';
-import { loadSeatSwapContext } from '../recovery/seat/swap-context.js';
+import { loadSeatDownSwapContext, loadSeatSwapContext } from '../recovery/seat/swap-context.js';
 import { raiseBriefHalt } from '../state-ops/halts.js';
 import type { WorkflowContext } from '../types.js';
 
@@ -78,7 +78,7 @@ export async function buildSeatHalt(
     implementerProfile: scope.implementerProfile,
   };
   if (outcome === 'unauthenticated' || outcome === 'usage-limit') {
-    const seatSwap = await loadSeatSwapContext(swap);
+    const seatSwap = await loadSeatDownSwapContext(swap, state.seatSwitches);
     const issue = buildSeatDownIssue({
       ...haltBase(scope, state, task, failure),
       seat: 'build',
@@ -93,7 +93,11 @@ export async function buildSeatHalt(
   }
   const build = recoveryBuilderForRunnerOutcome(outcome);
   if (build === undefined) return undefined;
-  const seatSwap = await loadSeatSwapContext({ ...swap, refusal: toolMessage });
+  const swapWithRefusal = { ...swap, refusal: toolMessage };
+  const seatSwap =
+    outcome === 'missing-model'
+      ? await loadSeatDownSwapContext(swapWithRefusal, state.seatSwitches)
+      : await loadSeatSwapContext(swapWithRefusal);
   const issue = build({
     ...haltBase(scope, state, task, failure),
     toolMessage,

@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
@@ -80,7 +81,7 @@ describe('BootManifest', () => {
         projectDir: '/tmp/project',
         config: makeConfig({ planner: { kind: 'cli', tool: 'opencode', model: 'ollama/llama3' } }),
       });
-      detectionStore.hydrate({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [
           cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
@@ -110,7 +111,7 @@ describe('BootManifest', () => {
       const catalog = { tool, models: [{ id: 'ollama/llama3' }], probedAt: 100 };
       for (const selectedModel of ['ollama/llama3', undefined]) {
         for (const state of ['unauthenticated', 'ready'] as const) {
-          detectionStore.hydrate({
+          seedStaleDiscovery({
             providers: [],
             cliTools: [
               {
@@ -146,7 +147,7 @@ describe('BootManifest', () => {
   });
 
   it('leaves a remembered stale lane pending instead of checking it off', () => {
-    detectionStore.hydrate({
+    seedStaleDiscovery({
       providers: [],
       cliTools: [],
       fetchedAt: 100,

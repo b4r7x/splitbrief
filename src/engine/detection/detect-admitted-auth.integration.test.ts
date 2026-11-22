@@ -1,3 +1,4 @@
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -58,12 +59,12 @@ describe('all-admitted-tools auth detection', () => {
 
         const [result] = await detectAvailableCliTools({ tools: ['kilo-code'] });
 
-        expect(result).toMatchObject({
+        expect(detectionPresentation(result)).toMatchObject({
           tool: 'kilo-code',
           auth: 'authenticated',
           diagnostic: { state: 'ready' },
         });
-        expect(result?.providerAuth).toEqual({
+        expect(result?.evidence.providerAuth).toEqual({
           kind: 'read',
           facts: [{ provider: 'GitHub Copilot', source: 'oauth' }],
         });
@@ -112,15 +113,17 @@ describe('all-admitted-tools auth detection', () => {
 
         const [result] = await detectAvailableCliTools({ tools: ['claude-code'] });
 
-        expect(result).toMatchObject({
+        expect(detectionPresentation(result)).toMatchObject({
           tool: 'claude-code',
           auth: 'unauthenticated',
           diagnostic: { state: 'unauthenticated' },
         });
-        expect(result?.diagnostic.remediation).toContain(
+        expect(detectionPresentation(result)?.diagnostic.remediation).toContain(
           'Sign in to Claude Code CLI, then ctrl+r.',
         );
-        expect(result?.diagnostic.remediation).not.toContain('ANTHROPIC_API_KEY');
+        expect(detectionPresentation(result)?.diagnostic.remediation).not.toContain(
+          'ANTHROPIC_API_KEY',
+        );
       } finally {
         for (const [name, value] of saved) {
           if (value === undefined) delete process.env[name];

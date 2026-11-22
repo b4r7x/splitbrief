@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -290,7 +291,7 @@ describe('usePickerActions fallback slot', () => {
   });
 
   it('reports a saved fallback with the catalog name used by the crew', async () => {
-    modelCacheStore.hydrateDetection({
+    seedStaleDiscovery({
       providers: [],
       cliTools: [],
       fetchedAt: 1,
@@ -1232,7 +1233,7 @@ describe('usePickerActions', () => {
           planner: { kind: 'cli', tool: 'opencode', model: 'deepseek/deepseek-flash' },
         }),
       );
-      modelCacheStore.hydrateDetection({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [],
         fetchedAt: 1,
@@ -1253,7 +1254,7 @@ describe('usePickerActions', () => {
           planner: { kind: 'cli', tool: 'opencode', model: 'deepseek/deepseek-flash' },
         }),
       );
-      modelCacheStore.hydrateDetection({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [],
         fetchedAt: 1,
@@ -1281,7 +1282,7 @@ describe('usePickerActions', () => {
           planner: { kind: 'cli', tool: 'opencode', model: 'deepseek/deepseek-flash' },
         }),
       );
-      modelCacheStore.hydrateDetection({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [],
         fetchedAt: 1,

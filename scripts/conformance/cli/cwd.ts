@@ -4,11 +4,15 @@ import { readFile, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { CliExecutableIdentity } from '../../../src/core/discovery/detection/executable.js';
-import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
+import {
+  CLI_TOOL_CATALOG,
+  defaultCliAuthChannel,
+} from '../../../src/core/runners/cli-tool/catalog.js';
 import type { ImplementerCliToolId } from '../../../src/core/schemas/enums.js';
 import { ImplementerConfigSchema } from '../../../src/core/schemas/runner/implementer.js';
 import { createRunnerCallId } from '../../../src/engine/calls/id.js';
 import type { RunnerCallResult } from '../../../src/engine/calls/types.js';
+import { detectRunnerEvidence } from '../../../src/engine/detection/runner-evidence/detect.js';
 import { sanitizeCandidateOutput } from '../evidence.js';
 import { writeEvidenceFile } from '../evidence-file.js';
 import {
@@ -20,7 +24,6 @@ import { createRunnerSandboxEnv } from '../../../src/engine/runners/sandbox/env.
 import { clearBridgedCliState } from '../../../src/engine/runners/sandbox/state/bridge.js';
 import { CLI_PROJECT_DIR_SENTINEL } from '../../../src/engine/runners/cli-tools/sentinels.js';
 import { CLI_CONFORMANCE_EXIT_CODES, safeReason, type CliConformanceOutcome } from './harness.js';
-import { probeCliReadiness } from '../../../src/engine/runners/cli-tools/probe/readiness.js';
 import { lookupCliImplementerAdapter } from '../../../src/engine/runners/cli-tools/registry.js';
 
 const CWD_TIMEOUT_MS = 180_000;
@@ -194,12 +197,22 @@ export async function runCwdCliConformance(
     } catch (cause) {
       return await finish(CLI_CONFORMANCE_EXIT_CODES.OMIT, safeReason(cause));
     }
-    const readiness = await probeCliReadiness({
-      tool: options.tool,
-      executable,
-      probe: adapter.probe,
+    const { compatibility } = await detectRunnerEvidence({
+      context: {
+        role: 'implementer',
+        kind: 'cli',
+        id: options.tool,
+        authChannel: defaultCliAuthChannel(options.tool).id,
+        credentialPresent: false,
+        configGeneration: 'cli-conformance',
+      },
+      projectDir,
+      resolveExecutable: async () => executable,
     });
-    const installedVersion = readiness.installedVersion ?? undefined;
+    const installedVersion =
+      'installedVersion' in compatibility
+        ? (compatibility.installedVersion ?? undefined)
+        : undefined;
     const baseArgs = adapter.baseArgs({
       model: options.model,
       projectDir,

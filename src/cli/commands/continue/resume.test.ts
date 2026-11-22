@@ -17,7 +17,7 @@ import { resumeSavedSession } from './resume.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { writeConfig } from '../../../core/config/load/io.js';
-import { saveDetectionCache } from '../../../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../../engine/detection/cache/store.js';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
 import {
   readSeatIdentities,
@@ -50,25 +50,13 @@ describe('resume seat-change notice', () => {
           }),
         ),
       );
-      await saveDetectionCache({
-        projectDir,
-        snapshot: {
-          contextKey: 'remembered',
-          fetchedAt: 1,
-          validatedAt: 1,
-          generation: 1,
-          requestId: 1,
-          providers: [],
-          cliTools: [],
-          cliCatalogs: [
-            {
-              tool: 'codex',
-              models: [{ id: runner.model, displayName: 'GPT-6-Luna' }],
-              probedAt: 1,
-            },
-          ],
+      await saveRememberedCatalogs(projectDir, [
+        {
+          tool: 'codex',
+          models: [{ id: runner.model, displayName: 'GPT-6-Luna' }],
+          probedAt: 1,
         },
-      });
+      ]);
       const warnings: string[] = [];
       const warn = vi
         .spyOn(console, 'warn')

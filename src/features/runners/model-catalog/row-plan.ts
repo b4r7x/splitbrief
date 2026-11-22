@@ -81,7 +81,7 @@ function cellsOf(row: ModelRow, name: string): RowCells {
     name,
     chip: chipOf(row),
     tags: [provenance, model.vendorTag ?? ''].filter(Boolean).join(' '),
-    prose: automatic ? AUTO_ROW_METADATA : (model.detail ?? ''),
+    prose: model.detail ?? (automatic ? AUTO_ROW_METADATA : ''),
     catalogId: model.catalogModelId,
   };
 }

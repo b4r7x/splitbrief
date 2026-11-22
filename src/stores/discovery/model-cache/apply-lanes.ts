@@ -1,6 +1,9 @@
 import type { ProviderDetection } from '../../../core/discovery/detection/tool.js';
 import { PROVIDER_IDS, type ProviderId } from '../../../core/schemas/enums.js';
-import type { DetectionLanePublication } from '../../../engine/detection/lane-channel.js';
+import type {
+  ConfiguredProviderPublication,
+  DetectionLanePublication,
+} from '../../../engine/detection/lane-channel.js';
 import type { ModelsDevRefreshOutcome } from '../../../engine/detection/models-dev-lane.js';
 import type { ConfiguredProviderConnection } from '../../../engine/detection/provider-outcomes.js';
 import type {
@@ -117,54 +120,17 @@ function readinessApplied(
   const readiness = sourceRefresh(current.refresh.readiness, outcome);
   const refresh = laneRefreshState(current.refresh, { readiness });
   const value = freshness(outcome);
-  const observedAt = readiness.validatedAt ?? Date.now();
-  const previous = configuredProviderValues(current.configuredProviders);
-  const configuredProviders = (() => {
-    switch (outcome.kind) {
-      case 'fresh': {
-        const configured = outcome.snapshot.value.configuredProviderOutcomes;
-        if (configured === undefined) return current.configuredProviders;
-        return freezeConfiguredProviders(
-          reconcileConfiguredProviderOutcomes({ previous, outcomes: configured, observedAt }),
-        );
-      }
-      case 'stale': {
-        const configured = outcome.snapshot.value.configuredProviderOutcomes;
-        if (configured === undefined) return current.configuredProviders;
-        return freezeConfiguredProviders(
-          staleConfiguredProviderRuntimes({
-            previous,
-            matchingOutcomes: configured,
-            error: outcome.snapshot.error ?? {
-              kind: 'request-failed',
-              message: 'Runner readiness refresh failed.',
-            },
-            observedAt,
-          }),
-        );
-      }
-      case 'failed':
-        return freezeConfiguredProviders(
-          staleConfiguredProviderRuntimes({ previous, error: outcome.error, observedAt }),
-        );
-      case 'not-run':
-        return current.configuredProviders;
-    }
-  })();
   return {
     ...current,
     detection: {
       ...current.detection,
       providers: value === null ? current.detection.providers : value.providers,
       cliTools: value === null ? current.detection.cliTools : value.cliTools,
-      providerOutcomes: configuredProviderValues(configuredProviders),
     },
     providers:
-      value === null || value.configuredProviderOutcomes !== undefined
+      value === null
         ? current.providers
         : providerModels(current.providers, value.providers, readiness),
-    configuredProviders,
-    configuredProvidersLoaded: current.configuredProvidersLoaded || outcome.kind !== 'not-run',
     refresh,
   };
 }
@@ -210,10 +176,38 @@ function cliModelsApplied(
   };
 }
 
+function configuredProviderApplied(
+  current: ModelCacheState,
+  { connections, outcome }: ConfiguredProviderPublication,
+): ModelCacheState {
+  if (outcome.kind === 'not-run') return current;
+  const previous = configuredProviderValues(current.configuredProviders);
+  const providerOutcomes =
+    outcome.kind === 'fresh'
+      ? reconcileConfiguredProviderOutcomes({
+          previous,
+          outcomes: outcome.snapshot.value,
+          observedAt: outcome.snapshot.fetchedAt,
+        })
+      : staleConfiguredProviderRuntimes({
+          previous,
+          matchingConnections: connections,
+          error: outcome.kind === 'failed' ? outcome.error : outcome.snapshot.error,
+          observedAt: outcome.kind === 'failed' ? outcome.checkedAt : outcome.snapshot.validatedAt,
+        });
+  return {
+    ...current,
+    detection: { ...current.detection, providerOutcomes },
+    configuredProviders: freezeConfiguredProviders(providerOutcomes),
+    configuredProvidersLoaded: true,
+  };
+}
+
 export function laneApplied(
   current: ModelCacheState,
   lane: DetectionLanePublication,
 ): ModelCacheState | null {
+  if (lane.lane === 'configuredProvider') return configuredProviderApplied(current, lane);
   if (laneIsOutdated(current.refresh[lane.lane], laneGeneration(lane))) return null;
   switch (lane.lane) {
     case 'readiness':

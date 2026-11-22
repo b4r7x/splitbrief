@@ -29,7 +29,10 @@ import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js'
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
@@ -112,7 +115,7 @@ async function runFixture(
       projectDir: target.projectDir,
       tools: ['codex'],
     });
-    expect(cliTools[0]?.diagnostic.state).toBe('ready');
+    expect(detectionPresentation(cliTools[0])?.diagnostic.state).toBe('ready');
     await rememberDetectedTools(target.projectDir, cliTools);
   }
   const offlinePreload = join(target.tmpDir, 'offline.mjs');

@@ -20,7 +20,10 @@ import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-r
 import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
@@ -202,7 +205,7 @@ if (!corrected) throw new Error('Checks ran before the BUILD correction pass');
       projectDir: target.projectDir,
       tools: [tool],
     });
-    expect(tools[0]?.diagnostic.state).toBe('ready');
+    expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
     writeFileSync(

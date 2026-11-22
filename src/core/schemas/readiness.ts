@@ -171,7 +171,11 @@ export function deriveCliReadinessStatus(
   facts: CliReadinessFacts,
 ): z.infer<typeof CliReadinessStateSchema> {
   if (!facts.enabled) return 'disabled';
-  if (facts.installation === 'unavailable' || facts.executable === null) return 'unavailable';
+  if (
+    facts.installation === 'unavailable' ||
+    (facts.executable === null && facts.trust !== 'untrusted')
+  )
+    return 'unavailable';
   if (facts.trust !== 'trusted') return 'untrusted';
   const signedOut = facts.auth === 'unauthenticated' || facts.auth === 'keyring';
   if (facts.installedVersion === null) {

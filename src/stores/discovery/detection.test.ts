@@ -1,16 +1,33 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
+import type { ProviderDetection } from '../../core/discovery/detection/tool.js';
 import { detectionStore } from './detection.js';
-import type { CliToolDetection, ProviderDetection } from '../../core/discovery/detection/tool.js';
 
 describe('detectionStore', () => {
   beforeEach(() => {
     detectionStore.reset();
   });
 
-  it('clones detection arrays and nested model data on ingress', () => {
-    const cliTools: CliToolDetection[] = [cliDetectionFor('ready', 'claude-code')];
-    const installedVersion = cliTools[0]?.installedVersion;
+  it('clones canonical CLI facts and nested provider data on ingress', () => {
+    const original = cliDetectionFor('ready', 'claude-code');
+    const compatibility = {
+      kind: 'compatible' as const,
+      installedVersion: '2.4.0',
+      testedVersion: '2.4.0',
+    };
+    if (original.evidence.executable.kind !== 'trusted')
+      throw new Error('Expected trusted fixture');
+    const identity = { ...original.evidence.executable.identity };
+    const cliTools = [
+      {
+        ...original,
+        evidence: {
+          ...original.evidence,
+          compatibility,
+          executable: { kind: 'trusted' as const, identity },
+        },
+      },
+    ];
     const providers: ProviderDetection[] = [
       {
         provider: 'ollama',
@@ -21,23 +38,13 @@ describe('detectionStore', () => {
     ];
 
     detectionStore.setDetection({ cliTools, providers });
-    cliTools[0]!.installedVersion = 'mutated';
-    providers[0]!.models![0]!.capabilities!.push('mutated');
+    compatibility.installedVersion = 'mutated';
+    identity.fingerprint = 'mutated';
+    providers[0]?.models?.[0]?.capabilities?.push('mutated');
 
-    expect(detectionStore.get().cliTools[0]?.installedVersion).toBe(installedVersion);
+    const actual = detectionStore.get().cliTools[0]?.evidence;
+    expect(actual?.compatibility).toMatchObject({ installedVersion: '2.4.0' });
+    expect(actual?.executable).toEqual(original.evidence.executable);
     expect(detectionStore.get().providers[0]?.models?.[0]?.capabilities).toEqual(['tools']);
-  });
-
-  it('clones CLI executable fingerprints and diagnostics on ingress', () => {
-    const cliTools: CliToolDetection[] = [cliDetectionFor('incompatible', 'codex')];
-    const produced = cliTools[0]?.diagnostic;
-    const mtimeMs = cliTools[0]?.executable?.fingerprint.mtimeMs;
-
-    detectionStore.setDetection({ cliTools, providers: [] });
-    cliTools[0]!.executable!.fingerprint.mtimeMs = 99;
-    cliTools[0]!.diagnostic = { state: 'ready', remediation: null };
-
-    expect(detectionStore.get().cliTools[0]?.executable?.fingerprint.mtimeMs).toBe(mtimeMs);
-    expect(detectionStore.get().cliTools[0]?.diagnostic).toEqual(produced);
   });
 });

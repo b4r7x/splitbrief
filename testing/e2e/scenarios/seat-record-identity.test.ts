@@ -1,3 +1,4 @@
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -12,7 +13,7 @@ import {
   seatIdentitiesFromConfig,
   writeSeatIdentities,
 } from '../../../src/core/state/seats/record.js';
-import { saveDetectionCache } from '../../../src/engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
@@ -83,26 +84,14 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100,
     projectDir: target.projectDir,
     tools: ['codex'],
   });
-  expect(tools[0]?.diagnostic.state).toBe('ready');
-  await saveDetectionCache({
-    projectDir: target.projectDir,
-    snapshot: {
-      contextKey: 'remembered',
-      fetchedAt: Date.now(),
-      validatedAt: Date.now(),
-      generation: 1,
-      requestId: 1,
-      providers: [],
-      cliTools: tools,
-      cliCatalogs: [
-        {
-          tool: 'codex',
-          models: [{ id: MODEL, displayName: 'GPT-6-Luna', contextLength: 272_000 }],
-          probedAt: Date.now(),
-        },
-      ],
+  expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
+  await saveRememberedCatalogs(target.projectDir, [
+    {
+      tool: 'codex',
+      models: [{ id: MODEL, displayName: 'GPT-6-Luna', contextLength: 272_000 }],
+      probedAt: Date.now(),
     },
-  });
+  ]);
 
   const doctor = await cli(target, ['doctor', '--json']);
   expect(JSON.parse(doctor.stdout).report.checks).toContainEqual(

@@ -94,7 +94,7 @@ import { realPickerOption } from '../../helpers/runner-picker.js';
 import { createEvidenceLedger } from '../../../src/core/evidence/ledger-state.js';
 import { hashTaskBrief } from '../../../src/core/evidence/brief-hash.js';
 import type { FixtureFactory, FixtureLifecycle, FixtureRegistry } from './common.js';
-import { VISUAL_FIXTURE_EPOCH } from './common.js';
+import { trackSlowProbe, VISUAL_FIXTURE_EPOCH } from './common.js';
 import {
   createHomePreparationFailedFixture,
   opencodeApiModels,
@@ -250,28 +250,8 @@ function catalogAttempt(input: {
 function seedRunnerCatalog(): void {
   detectionStore.setDetection({
     cliTools: [
-      {
-        tool: 'claude-code',
-        executable: null,
-        trust: 'trusted',
-        installedVersion: '2.4.0',
-        testedVersion: '2.4.0',
-        compatibility: 'compatible',
-        auth: 'authenticated',
-        diagnostic: { state: 'ready', remediation: null },
-        probedAt: 1_786_000_000_000,
-      },
-      {
-        tool: 'codex',
-        executable: null,
-        trust: 'trusted',
-        installedVersion: '1.2.0',
-        testedVersion: '1.2.0',
-        compatibility: 'compatible',
-        auth: 'authenticated',
-        diagnostic: { state: 'ready', remediation: null },
-        probedAt: 1_786_000_000_000,
-      },
+      cliDetectionFor('ready', 'claude-code', { installedVersion: '2.4.0' }),
+      cliDetectionFor('ready', 'codex', { installedVersion: '1.2.0' }),
     ],
     providers: [
       {
@@ -1484,6 +1464,45 @@ const createPlannerPickerFirstDiscoveryFixture: FixtureFactory = () =>
       });
     },
   });
+const createPlannerPickerSlowCheckFixture: FixtureFactory = () => {
+  const fixture = createPlannerPickerFirstDiscoveryFixture();
+  const release = Promise.withResolvers<void>();
+  let check: Promise<void> | undefined;
+  return {
+    setup: async (context) => {
+      await fixture.setup(context);
+      check = trackSlowProbe({ tool: 'codex', check: 'sign-in' }, () => release.promise);
+    },
+    teardown: async () => {
+      release.resolve();
+      await check;
+      await fixture.teardown();
+    },
+  };
+};
+
+const createPlannerPickerRememberedFixture: FixtureFactory = () =>
+  createOverlayFixture({
+    overlay: 'planner-picker',
+    focus: 'tool:codex',
+    seed: () => {
+      detectionStore.reset();
+      seedConfig({ planner: { kind: 'cli', tool: 'codex' } })();
+      const contexts = {
+        readiness: 'picker-remembered-readiness',
+        modelsDev: 'picker-remembered-models',
+        cliModels: 'picker-remembered-cli',
+      };
+      modelCacheStore.hydrateCliCatalogs({
+        contexts,
+        catalogs: [
+          { tool: 'codex', models: codexDebugModels(), probedAt: VISUAL_FIXTURE_EPOCH - 120_000 },
+        ],
+      });
+      detectionStore.beginRefresh({ contexts });
+    },
+  });
+
 const createPlannerPickerColdFixture: FixtureFactory = () =>
   createOverlayFixture({ overlay: 'planner-picker', seed: seedModelsDevLane('uninitialized') });
 const createPlannerPickerNoListingFixture: FixtureFactory = () =>
@@ -2681,6 +2700,8 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
   ],
   [scenarioId('overlay-picker-routes-unchecked'), createRoutesUncheckedFixture],
   [scenarioId('overlay-planner-picker-first-discovery'), createPlannerPickerFirstDiscoveryFixture],
+  [scenarioId('overlay-planner-picker-slow-check'), createPlannerPickerSlowCheckFixture],
+  [scenarioId('overlay-planner-picker-remembered'), createPlannerPickerRememberedFixture],
   [scenarioId('overlay-planner-picker-cold'), createPlannerPickerColdFixture],
   [scenarioId('overlay-planner-picker-no-listing'), createPlannerPickerNoListingFixture],
   [scenarioId('overlay-planner-picker-kilo'), createPlannerPickerKiloFixture],

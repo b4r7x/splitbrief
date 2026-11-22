@@ -24,8 +24,7 @@ import {
   type SeatRetryInfo,
 } from '../../../runners/seat-failure/transient.js';
 import { publishSeatWaitEnded, publishSeatRetry } from '../../publish/seat.js';
-import { automaticSeatSwitch } from '../../recovery/builders/switch-offer.js';
-import { loadSeatSwapContext } from '../../recovery/seat/swap-context.js';
+import { loadAutomaticSeatSwapContext } from '../../recovery/seat/swap-context.js';
 import { transitionAndSave } from '../../state-ops/transition.js';
 import type { WorkflowPersistenceContext } from '../../types.js';
 import { seatResetWaitDeadline, waitForSeatReset } from './wait.js';
@@ -137,17 +136,20 @@ export async function runSeatCall<T>(
     onRetry: (info) =>
       publishSeatRetry({ bus: ctx.ref.bus, phase: ctx.state.phase }, { seat: ctx.seat, ...info }),
     waits: async () => {
-      const seatSwap = await loadSeatSwapContext({
-        projectDir: ctx.ref.projectDir,
-        seat: ctx.seat,
-        runner: ctx.runner,
-        config: ctx.config,
-        // The context only decides the move here; the halt names the fallback with its own cache.
-        modelCache: undefined,
-        signal: ctx.signal,
-        implementerProfile: ctx.profile,
-      });
-      return automaticSeatSwitch(seatSwap, state.seatSwitches) === undefined;
+      const seatSwap = await loadAutomaticSeatSwapContext(
+        {
+          projectDir: ctx.ref.projectDir,
+          seat: ctx.seat,
+          runner: ctx.runner,
+          config: ctx.config,
+          // The context only decides the move here; the halt names the fallback with its own cache.
+          modelCache: undefined,
+          signal: ctx.signal,
+          implementerProfile: ctx.profile,
+        },
+        state.seatSwitches,
+      );
+      return seatSwap === undefined;
     },
     wait: async (deadline) => {
       const resumed = await waitForSeatReset({

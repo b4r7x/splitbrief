@@ -7,7 +7,10 @@ import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
@@ -127,8 +130,10 @@ if (call === 1) {
       projectDir: target.projectDir,
       tools: ['codex'],
     });
-    if (tools[0]?.diagnostic.state !== 'ready') {
-      throw new Error(`Codex shim is not ready: ${JSON.stringify(tools[0]?.diagnostic)}`);
+    if (detectionPresentation(tools[0])?.diagnostic.state !== 'ready') {
+      throw new Error(
+        `Codex shim is not ready: ${JSON.stringify(detectionPresentation(tools[0])?.diagnostic)}`,
+      );
     }
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');

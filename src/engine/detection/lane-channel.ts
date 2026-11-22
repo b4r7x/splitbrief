@@ -1,9 +1,22 @@
-import type { CliModelSnapshot, DetectionProjection, DetectionSourceOutcome } from './types.js';
+import type { ConfiguredProviderConnection } from './provider-outcomes.js';
+import type {
+  CliModelSnapshot,
+  ConfiguredProviderSnapshot,
+  DetectionProjection,
+  DetectionSourceOutcome,
+} from './types.js';
 import type { ModelsDevRefreshOutcome } from './models-dev-lane.js';
 import { warnError } from '../../lib/warn.js';
 
+export type ConfiguredProviderPublication = Readonly<{
+  lane: 'configuredProvider';
+  connections: readonly ConfiguredProviderConnection[];
+  outcome: DetectionSourceOutcome<ConfiguredProviderSnapshot>;
+}>;
+
 /** One settled lane of a refresh, carried to the store before its siblings finish. */
 export type DetectionLanePublication =
+  | ConfiguredProviderPublication
   | Readonly<{ lane: 'readiness'; outcome: DetectionSourceOutcome<DetectionProjection> }>
   | Readonly<{ lane: 'modelsDev'; outcome: ModelsDevRefreshOutcome }>
   | Readonly<{ lane: 'cliModels'; outcome: DetectionSourceOutcome<CliModelSnapshot> }>;

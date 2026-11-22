@@ -1,4 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { saveRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +13,7 @@ import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { createTestGitRepo } from '#testing/helpers/git.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
 import { terminalCellAtText } from '../helpers/terminal-cells.js';
@@ -28,10 +31,13 @@ interface OpencodeAccount {
   readonly served: {
     readonly id: string;
     readonly providerID: string;
+    readonly name?: string;
     readonly variants?: readonly { readonly id: string }[];
   };
   /** The BUILD seat's saved OpenCode model. */
   readonly buildModel: string;
+  readonly projectRoute?: true;
+  readonly rememberedModel?: string;
 }
 
 type Screen = {
@@ -41,6 +47,11 @@ type Screen = {
   readonly background: (phrase: string, offset?: number) => number | undefined;
   readonly resize: (cols: number, rows: number) => void;
   readonly write: (keys: string) => void;
+  readonly runCli: (args: readonly string[]) => {
+    stdout: string;
+    stderr: string;
+    status: number | null;
+  };
   readonly shows: (expected: string | RegExp, timeout?: number) => Promise<void>;
 };
 
@@ -57,9 +68,16 @@ async function withOpencodeHome(
     const projectDir = join(dir, 'project');
     const binDir = join(dir, 'bin');
     mkdirSync(binDir);
-    mkdirSync(join(projectDir, '.git', 'objects'), { recursive: true });
-    mkdirSync(join(projectDir, '.git', 'refs', 'heads'), { recursive: true });
-    writeFileSync(join(projectDir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    if (account.projectRoute) {
+      createTestGitRepo(projectDir, {
+        'README.md': '# Picker route test\n',
+        '.gitignore': '.splitbrief/\n',
+      });
+    } else {
+      mkdirSync(join(projectDir, '.git', 'objects'), { recursive: true });
+      mkdirSync(join(projectDir, '.git', 'refs', 'heads'), { recursive: true });
+      writeFileSync(join(projectDir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    }
     const opencodeData = join(home, '.local', 'share', 'opencode');
     mkdirSync(opencodeData, { recursive: true });
     writeFileSync(
@@ -67,7 +85,15 @@ async function withOpencodeHome(
       `${JSON.stringify({ [account.signedIn.id]: { type: 'api' } })}\n`,
     );
     const runnerPath = join(dir, 'runner.mjs');
-    writeFileSync(runnerPath, "throw new Error('No workflow may start in the picker E2E');\n");
+    const plannerMarker = join(projectDir, '.splitbrief', 'planner-ran');
+    writeFileSync(
+      runnerPath,
+      account.projectRoute
+        ? `import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(plannerMarker)}, 'started');
+throw new Error('The route check reached the planner');`
+        : "throw new Error('No workflow may start in the picker E2E');\n",
+    );
     writeConfig(
       projectDir,
       makeConfig({
@@ -76,6 +102,15 @@ async function withOpencodeHome(
         workflow: { isolation: 'none' },
       }),
     );
+    if (account.rememberedModel !== undefined) {
+      await saveRememberedCatalogs(projectDir, [
+        {
+          tool: 'opencode',
+          models: [{ id: account.rememberedModel, displayName: 'Remembered Project Model' }],
+          probedAt: 100,
+        },
+      ]);
+    }
     for (const tool of Object.values(CLI_TOOL_CATALOG)) {
       writeFakeNodeCli(binDir, tool.command, 'process.exit(1);');
     }
@@ -85,18 +120,28 @@ async function withOpencodeHome(
       'opencode',
       `const args = process.argv.slice(2);
 if (args[0] === '--version') {
+  if (${account.rememberedModel !== undefined}) { setInterval(() => {}, 60_000); } else {
   console.log('${CLI_TOOL_CATALOG.opencode.compatibility.testedVersion}');
   process.exit(0);
+  }
 }
 if (args[0] === 'auth' && args[1] === 'list') {
   console.log(${JSON.stringify(JSON.stringify(authList))});
   process.exit(0);
 }
 if (args.slice(0, 3).join(' ') === 'api GET /api/model') {
-  console.log(${JSON.stringify(JSON.stringify({ data: [account.served] }))});
+  const projectHeader = ${
+    account.projectRoute
+      ? JSON.stringify(`x-opencode-directory:${encodeURIComponent(realpathSync(projectDir))}`)
+      : 'undefined'
+  };
+  const listing = projectHeader === undefined || args.includes(projectHeader)
+    ? ${JSON.stringify(JSON.stringify({ data: [account.served] }))}
+    : '{"data":[]}';
+  console.log(listing);
   process.exit(0);
 }
-process.exit(1);`,
+if (args[0] !== '--version' || !${account.rememberedModel !== undefined}) process.exit(1);`,
     );
     const offlinePath = join(dir, 'offline.mjs');
     writeFileSync(
@@ -111,14 +156,16 @@ process.exit(1);`,
     } finally {
       restorePath();
     }
+    const cwd = fileURLToPath(new URL('../../../', import.meta.url));
+    const entry = ['--import', 'tsx', '--import', offlinePath, 'src/cli.ts'];
     const result = await runWithPtyChild(
       {
         requirement: process.env.SPLITBRIEF_REQUIRE_PTY === '1' ? 'required' : 'optional',
-        argv: ['--import', 'tsx', '--import', offlinePath, 'src/cli.ts', '--project', projectDir],
+        argv: [...entry, '--project', projectDir],
         spawnOptions: {
           name: 'xterm-256color',
           ...viewport,
-          cwd: fileURLToPath(new URL('../../../', import.meta.url)),
+          cwd,
           env: { ...environment, XDG_STATE_HOME: join(dir, 'state') },
         },
       },
@@ -169,6 +216,20 @@ process.exit(1);`,
             child.resize(cols, rows);
           },
           write: (keys) => child.write(keys),
+          runCli: (args) => {
+            const run = spawnSync(process.execPath, [...entry, ...args, '--project', projectDir], {
+              cwd,
+              env: {
+                ...environment,
+                XDG_STATE_HOME: join(dir, 'headless-state'),
+                FORCE_COLOR: '0',
+              },
+              encoding: 'utf8',
+              timeout: 30_000,
+            });
+            if (run.error !== undefined) throw run.error;
+            return run;
+          },
           shows: (expected, timeout = 10_000) =>
             vi.waitFor(
               () =>
@@ -230,6 +291,28 @@ async function addCustomModel(screen: Screen): Promise<void> {
 }
 
 describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () => {
+  it('browses a remembered model before a live tool check finishes', async (context) => {
+    await withOpencodeHome(
+      'picker-remembered-before-readiness',
+      {
+        signedIn: { id: 'deepseek', name: 'DeepSeek' },
+        served: { id: 'deepseek-flash', providerID: 'deepseek' },
+        buildModel: 'deepseek/deepseek-flash',
+        rememberedModel: 'deepseek/remembered-project-model',
+      },
+      async (screen) => {
+        screen.write('/crew build');
+        await screen.shows('/crew build');
+        screen.write('\r');
+        await screen.shows('BUILD · tool, model, effort', 3_000);
+        await screen.shows('Remembered Project Model', 3_000);
+        await screen.shows('Checking version and sign-in…', 3_000);
+        expect(screen.text()).not.toContain('Install OpenCode CLI, then ctrl+r.');
+      },
+      (reason) => context.skip(reason),
+    );
+  });
+
   it('shows full tool names and their status in the 80-column picker', async (context) => {
     await withOpencodeHome(
       'picker-full-tool-name',
@@ -488,6 +571,54 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
 
         await screen.shows(/└─ openrouter +signed in/);
         expect(screen.text()).not.toMatch(/─ deepseek\b/);
+      },
+      (reason) => context.skip(reason),
+    );
+  });
+
+  it('picker, doctor and a new run agree on the selected route', async (context) => {
+    const model = 'ollama/project-route-model';
+    await withOpencodeHome(
+      'picker-project-route',
+      {
+        signedIn: { id: 'openrouter', name: 'OpenRouter' },
+        served: { id: 'project-route-model', providerID: 'ollama', name: 'Project Catalog Label' },
+        buildModel: model,
+        projectRoute: true,
+      },
+      async (screen, projectDir) => {
+        screen.write('/crew build');
+        await screen.shows('/crew build');
+        screen.write('\r');
+        await screen.shows('BUILD · tool, model, effort');
+        await screen.shows('Project Catalog Label', 30_000);
+        expect(screen.text()).not.toContain('has no credential for ollama');
+
+        const text = screen.runCli(['doctor']);
+        expect(text.stdout, text.stderr).toMatch(/BUILD OpenCode CLI.*Project Catalog Label/);
+        expect(text.stdout).not.toContain('has no credential for ollama');
+
+        const json = screen.runCli(['doctor', '--json']);
+        const { report } = JSON.parse(json.stdout);
+        expect(report.checks, json.stdout).toContainEqual(
+          expect.objectContaining({
+            id: 'runners.preparation.implementer.default',
+            severity: 'ok',
+            summary: 'BUILD is ready to start.',
+          }),
+        );
+        expect(JSON.stringify(report)).not.toContain('has no credential for ollama');
+
+        const start = screen.runCli([
+          'start',
+          'Check the project route',
+          '--json',
+          '--allow-repo-runners',
+        ]);
+        expect(start.stdout + start.stderr).not.toContain('has no credential for ollama');
+        expect(readFileSync(join(projectDir, '.splitbrief', 'planner-ran'), 'utf8')).toBe(
+          'started',
+        );
       },
       (reason) => context.skip(reason),
     );

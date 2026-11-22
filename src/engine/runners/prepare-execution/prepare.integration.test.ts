@@ -1,10 +1,17 @@
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
-import { installToolShim, signInCodexShim } from '#testing/helpers/tool-shim.js';
+import {
+  CODEX_VERSION_LINES,
+  installToolShim,
+  signInCodexShim,
+} from '#testing/helpers/tool-shim.js';
 import type { ReadinessReport } from '../../../core/readiness/types.js';
+import { createProductionDetectionDeps } from '../../detection/deps.js';
+import { createDetectionService } from '../../detection/service/create.js';
 import { detectRunnerEvidence } from '../../detection/runner-evidence/detect.js';
 import { collectRunnerAdmissionChecks, prepareExecution } from './prepare.js';
 import type { PrepareExecutionDependencies } from './types.js';
@@ -104,6 +111,153 @@ async function expireVersionDeadlines<T>(pending: Promise<T>, started: string): 
   }
   return pending;
 }
+
+describe('runner admission after discovery', () => {
+  it.each(['start', 'spec', 'resume'] as const)(
+    'discovery cannot authorize %s after the executable changes',
+    async (entry) => {
+      const projectDir = tempDir('prepare-presentation-project');
+      const bin = tempDir('prepare-presentation-bin');
+      const argvLog = join(bin, 'argv.log');
+      await installToolShim(
+        bin,
+        'codex',
+        signInCodexShim({ argvLog, versionLines: CODEX_VERSION_LINES }),
+      );
+      vi.stubEnv('PATH', bin);
+      const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network disabled'));
+      const seat = { kind: 'cli', tool: 'codex', model: 'model-a' } as const;
+      const config = makeConfig({ planner: seat, implementer: seat, reviewer: seat });
+      const service = createDetectionService();
+      try {
+        const discovered = await service.loadDetection({
+          projectDir,
+          deps: createProductionDetectionDeps({ config, projectDir }),
+        });
+        expect(
+          detectionPresentation(discovered.cliTools.find((row) => row.tool === 'codex'))?.diagnostic
+            .state,
+        ).toBe('ready');
+
+        await installToolShim(
+          bin,
+          'codex',
+          signInCodexShim({
+            argvLog,
+            versionLines: ["printf '%s\\n' 'codex-cli 0.1.0'", 'exit 0'],
+          }),
+        );
+        writeFileSync(argvLog, '');
+        const common = {
+          feature: 'refuse a replaced executable',
+          effectiveConfig: config,
+          configWarnings: [],
+          signal: new AbortController().signal,
+          deps: { collectReadiness: async () => ({ report: readyReport(projectDir), config }) },
+        };
+        const policy = {
+          interaction: 'headless',
+          unverifiedAuth: 'denied',
+          allowRepoRunners: false,
+          allowHooks: true,
+        } as const;
+        const result =
+          entry === 'resume'
+            ? await prepareExecution({
+                ...common,
+                existingSession: { projectDir, sessionId: 'retained-session' },
+                policy: { ...policy, purpose: 'resume' },
+              })
+            : await prepareExecution({
+                ...common,
+                projectDir,
+                policy: { ...policy, purpose: entry === 'start' ? 'new-workflow' : 'spec' },
+              });
+
+        expect(result.kind).toBe('blocked');
+        const calls = readFileSync(argvLog, 'utf8').trim().split('\n');
+        expect(calls.filter((argv) => argv === '--version')).toHaveLength(1);
+        expect(calls.every((argv) => argv === '--version' || argv === 'login status')).toBe(true);
+      } finally {
+        await service.shutdown();
+        fetch.mockRestore();
+      }
+    },
+  );
+
+  it.each(['missing', 'cancelled', 'timeout'] as const)(
+    'discovery cannot authorize start when the current tool is %s',
+    async (reason) => {
+      const projectDir = tempDir('prepare-current-tool');
+      const bin = tempDir('prepare-current-tool-bin');
+      const argvLog = join(bin, 'argv.log');
+      const started = join(bin, 'started');
+      await installToolShim(
+        bin,
+        'codex',
+        signInCodexShim({ argvLog, versionLines: CODEX_VERSION_LINES }),
+      );
+      vi.stubEnv('PATH', bin);
+      const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network disabled'));
+      const seat = { kind: 'cli', tool: 'codex', model: 'model-a' } as const;
+      const config = makeConfig({ planner: seat, implementer: seat, reviewer: seat });
+      const service = createDetectionService();
+      const controller = new AbortController();
+      try {
+        const discovered = await service.loadDetection({
+          projectDir,
+          deps: createProductionDetectionDeps({ config, projectDir }),
+        });
+        expect(
+          detectionPresentation(discovered.cliTools.find((row) => row.tool === 'codex'))?.diagnostic
+            .state,
+        ).toBe('ready');
+        if (reason === 'missing') rmSync(join(bin, 'codex'));
+        else await hungVersionCodex(bin, argvLog, started);
+        writeFileSync(argvLog, '');
+        if (reason === 'timeout')
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+        const pending = prepareExecution({
+          feature: 'require the current executable',
+          projectDir,
+          effectiveConfig: config,
+          configWarnings: [],
+          signal: controller.signal,
+          policy: {
+            purpose: 'new-workflow',
+            interaction: 'headless',
+            unverifiedAuth: 'denied',
+            allowRepoRunners: false,
+            allowHooks: true,
+          },
+          deps: { collectReadiness: async () => ({ report: readyReport(projectDir), config }) },
+        });
+        if (reason === 'cancelled') {
+          await vi.waitFor(() => expect(existsSync(started)).toBe(true));
+          controller.abort();
+        }
+        const result =
+          reason === 'timeout' ? await expireVersionDeadlines(pending, started) : await pending;
+        expect(result.kind).toBe(reason === 'cancelled' ? 'aborted' : 'blocked');
+        const calls = readFileSync(argvLog, 'utf8').trim().split('\n').filter(Boolean);
+        expect(calls.filter((argv) => argv === '--version')).toHaveLength(
+          reason === 'missing' ? 0 : 1,
+        );
+        expect(
+          calls.every(
+            (argv) => argv === '--version' || (reason === 'timeout' && argv === 'login status'),
+          ),
+        ).toBe(true);
+      } finally {
+        controller.abort();
+        await service.shutdown();
+        fetch.mockRestore();
+      }
+    },
+    30_000,
+  );
+});
 
 describe('three seats on one CLI whose --version hangs', () => {
   const seat = { kind: 'cli', tool: 'codex', model: 'gpt-6-mini' } as const;

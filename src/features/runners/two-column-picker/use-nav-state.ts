@@ -120,6 +120,7 @@ export function useTwoColumnState<L extends FilterableItem, R extends { id: stri
   // cursor on rows whose Enter does nothing.
   const hasSelectableRight =
     virtualCount > 0 ||
+    (rightProps.readOnly === true && rightItems.length > 0) ||
     rightItems.some((item) => {
       const activation = activationOf?.(item) ?? 'confirm';
       return activation === 'confirm' || activation === 'expand';

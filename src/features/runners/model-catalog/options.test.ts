@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
-import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
+import { detectionPresentation, cliDetectionFor } from '#testing/helpers/factories/detection.js';
 import { LOCAL_API_DESCRIPTORS } from '#testing/helpers/runner-picker.js';
 import {
   CLI_READINESS_STATES,
@@ -221,7 +221,9 @@ describe('status projection', () => {
 
       expect(codex.status.state).toBe(state);
       // The picker forwards the producer's own remediation; it never authors one.
-      expect(codex.status.remediation).toBe(detection.diagnostic.remediation);
+      expect(codex.status.remediation).toBe(
+        detectionPresentation(detection).diagnostic.remediation,
+      );
       expect(codex.available).toBe(state === 'ready');
     });
   }

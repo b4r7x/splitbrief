@@ -14,7 +14,7 @@ import type {
 import { deepFreeze } from '../../../utils/deep-freeze.js';
 
 /** The context a catalog remembered on disk hydrates under: no live executable backs it. */
-export const REMEMBERED_CLI_CATALOG_CONTEXT = 'remembered-detection-cache';
+export const REMEMBERED_CLI_CATALOG_CONTEXT = 'remembered-cli-catalog';
 
 function cliCatalogConnectionKey(connection: ScopedCliCatalogConnection): string {
   return `${connection.tool}\u0000${connection.contextKey}`;

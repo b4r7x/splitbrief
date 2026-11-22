@@ -1,3 +1,4 @@
+import { useSlowProbeText } from '../../hooks/use-slow-probe-text.js';
 import { ThemeText as Text, useTheme } from '../../components/theme.js';
 import { Box } from 'ink';
 import type { ReactNode } from 'react';
@@ -79,6 +80,7 @@ export function BootManifest({ footer }: { footer?: ReactNode }) {
   const displayNames = useCrewDisplayNames(config);
   const [{ cliTools, refresh }] = useStores(detectionStore);
   const { frame } = useSpinnerFrame(true);
+  const slow = useSlowProbeText();
 
   const seats = deriveCrewSeats({ config, displayNames });
   const seatColor: Record<CrewSeatId, string | undefined> = {
@@ -146,7 +148,9 @@ export function BootManifest({ footer }: { footer?: ReactNode }) {
       </Box>
       {footer ?? (
         <Box marginTop={1}>
-          <Text color={t.textDim}>{FIRST_RUN_NOTE}</Text>
+          <Text color={t.textDim}>
+            {slow === null ? FIRST_RUN_NOTE : `${slow.name} ${slow.check}`}
+          </Text>
         </Box>
       )}
     </Box>

@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { segmentText } from '#testing/helpers/segment-text.js';
 import { taskId } from '../../../../core/schemas/task.js';
@@ -235,7 +236,7 @@ describe('formatTaskStartedParts', () => {
   it.each(['default', 'local-fixture'])(
     'shows the recorded seat without a worker-profile suffix',
     (implementerProfile) => {
-      modelCacheStore.hydrateDetection({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [],
         fetchedAt: 0,

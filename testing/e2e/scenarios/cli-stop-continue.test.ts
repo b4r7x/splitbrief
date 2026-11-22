@@ -16,7 +16,10 @@ import { eventsStore } from '../../../src/stores/workflow/events/state.js';
 import { buildConversationRows } from '#testing/helpers/event-rows.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
@@ -115,7 +118,7 @@ async function codexFixture(): Promise<StopContinueFixture> {
     projectDir: target.projectDir,
     tools: ['codex'],
   });
-  expect(tools[0]?.diagnostic.state).toBe('ready');
+  expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
   await rememberDetectedTools(target.projectDir, tools);
   const offline = join(target.tmpDir, 'offline.mjs');
   writeFileSync(

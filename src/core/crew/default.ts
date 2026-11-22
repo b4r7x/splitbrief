@@ -1,3 +1,4 @@
+import { cliDetectionState } from '../readiness/cli-remediation.js';
 import { createDefaultConfig } from '../config/load/defaults.js';
 import { getRunnerModelName, type RunnerConfig } from '../config/accessors/runner-config.js';
 import type { SavedCatalogOf } from '../discovery/catalog-read-merge.js';
@@ -91,12 +92,12 @@ export function detectedSeatReady(runner: RunnerConfig, detection: CrewDetection
       return detection.cliTools.some(
         (tool) =>
           tool.tool === runner.tool &&
-          (tool.diagnostic.state === 'ready' ||
-            (tool.diagnostic.state === 'unauthenticated' &&
+          (cliDetectionState(tool) === 'ready' ||
+            (cliDetectionState(tool) === 'unauthenticated' &&
               routeAuthState({
                 tool: tool.tool,
                 model: resolveCliModel(runner.model, runner.tool),
-                providerAuth: tool.providerAuth,
+                providerAuth: tool.evidence.providerAuth,
                 catalog: detection.cliCatalog?.(tool.tool),
               }).kind === 'configured')),
       );
@@ -117,7 +118,9 @@ export function detectedSeatReady(runner: RunnerConfig, detection: CrewDetection
 
 export function selectDefaultCrew(detection: CrewDetection): Config | null {
   const ready = new Set(
-    detection.cliTools.filter((tool) => tool.diagnostic.state === 'ready').map((tool) => tool.tool),
+    detection.cliTools
+      .filter((tool) => cliDetectionState(tool) === 'ready')
+      .map((tool) => tool.tool),
   );
   const planOrder = ['claude-code', 'codex', ...LISTED_CLI_TOOL_IDS] as const;
   const plan = planOrder.find((tool) => ready.has(tool) && cliToolSupportsRole(tool, 'planner'));

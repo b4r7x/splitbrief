@@ -11,7 +11,10 @@ import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
@@ -73,7 +76,7 @@ setInterval(() => {}, 1000);
       projectDir: target.projectDir,
       tools: ['codex'],
     });
-    expect(tools[0]?.diagnostic.state).toBe('ready');
+    expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
     writeFileSync(

@@ -14,17 +14,17 @@ import {
 } from '../../core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../core/runners/cli-tool/types.js';
 import type { ActiveRunnerRole } from '../../core/runners/seat-roles.js';
-import { includes } from '../../utils/type-guards.js';
-import { detectAll } from './detect.js';
+import type { CliRunnerDiscoveryContext } from './cli-context.js';
+import { detectCliToolsForContexts } from './detect.js';
 import { runnerDiscoveryContextKey } from './context-key.js';
 import {
   cloneConfiguredProviderOutcome,
   configuredProviderConnection,
   type ConfiguredProviderConnection,
-  type ConfiguredProviderOutcome,
 } from './provider-outcomes.js';
 import { detectionContextKey } from './types.js';
 import type {
+  ConfiguredProviderRead,
   DetectionDeps,
   DetectionSourceContexts,
   ResolvedDetectionSourceContexts,
@@ -41,6 +41,7 @@ interface ActiveRunnerContexts {
 }
 
 interface ConfiguredProviderProbe {
+  readonly role: ActiveRunnerRole;
   /** Every seat that publishes this one request's result under its own identity. */
   readonly connections: readonly ConfiguredProviderConnection[];
   readonly provider: ApiProviderId;
@@ -72,6 +73,7 @@ function apiProbeForSeat(
   const runner = readActiveRunnerLens({ config: input.config, role: input.role }).runner;
   if (runner.kind !== 'api' || !isApiProviderId(runner.provider)) return null;
   return {
+    role: input.role,
     connections: [configuredProviderConnection(input.context, runner.provider)],
     provider: runner.provider,
     // An unset credential stays unset: an empty string is a configured
@@ -113,32 +115,28 @@ function configuredProviderProbes(
   return probes;
 }
 
-function configuredProviderDetection(
+function configuredProviderReads(
   probes: readonly ConfiguredProviderProbe[],
-): (
-  input: Readonly<{ signal?: AbortSignal | undefined }>,
-) => Promise<readonly ConfiguredProviderOutcome[]> {
-  return async ({ signal }) => {
-    const results = await Promise.all(
-      probes.map(async (probe) => ({
-        probe,
-        outcome: await detectProviderCatalog({
-          provider: probe.provider,
-          configOverrides: probe.overrides,
-          signal,
-        }),
-      })),
-    );
-    return results.flatMap(({ probe, outcome }) =>
-      probe.connections.map((connection) =>
+  projectDir: string,
+): readonly ConfiguredProviderRead[] {
+  return probes.map(({ role, connections, provider, overrides }) => ({
+    source: `configured-provider:${role}`,
+    contextKey: JSON.stringify([
+      contentIdentityId('project', projectDir),
+      ...connections.map((connection) => connection.contextKey),
+    ]),
+    connections,
+    read: async (signal) => {
+      const outcome = await detectProviderCatalog({ provider, configOverrides: overrides, signal });
+      return connections.map((connection) =>
         cloneConfiguredProviderOutcome({ connection, outcome }),
-      ),
-    );
-  };
+      );
+    },
+  }));
 }
 
 /**
- * One context per probed catalog-capable tool: a model listing belongs to the
+ * One context per probed tool: a model listing belongs to the
  * executable and the user's credentials, not to the seat that will use it. A
  * tool an active runner already uses contributes that runner's real context
  * (planner first); every other tool gets a synthesized complete context on
@@ -146,26 +144,24 @@ function configuredProviderDetection(
  * stays behind the same admission gates — an unresolvable executable or
  * incompatible version never spawns a probe.
  */
-function catalogDiscoveryContexts(
+function toolDiscoveryContexts(
   contexts: ActiveRunnerContexts,
   tools: readonly CliToolId[],
-): readonly RunnerDiscoveryContext[] {
-  return NATIVE_CLI_CATALOG_TOOL_IDS.filter((tool) => includes(tools, tool)).map(
-    (tool): RunnerDiscoveryContext => {
-      const active = [contexts.planner, contexts.implementer].find(
-        (context) => context.kind === 'cli' && context.id === tool,
-      );
-      if (active !== undefined) return active;
-      return {
-        role: 'implementer',
-        kind: 'cli',
-        id: tool,
-        authChannel: defaultCliAuthChannel(tool).id,
-        credentialPresent: false,
-        configGeneration: contexts.implementer.configGeneration,
-      };
-    },
-  );
+): readonly CliRunnerDiscoveryContext[] {
+  return tools.map((tool): CliRunnerDiscoveryContext => {
+    const active = [contexts.planner, contexts.implementer].find(
+      (context) => context.kind === 'cli' && context.id === tool,
+    );
+    if (active !== undefined) return { ...active, kind: 'cli', id: tool };
+    return {
+      role: 'implementer',
+      kind: 'cli',
+      id: tool,
+      authChannel: defaultCliAuthChannel(tool).id,
+      credentialPresent: false,
+      configGeneration: contexts.implementer.configGeneration,
+    };
+  });
 }
 
 function sourceContext(
@@ -177,11 +173,6 @@ function sourceContext(
 ): string {
   const { planner, implementer, reviewer } = input.contexts;
   const seats = [planner, implementer, reviewer] as const;
-  // The salts key pre-change disk snapshots out of the lanes: readiness gained
-  // all-admitted-tools auth probing, cliModels moved from role-scoped to
-  // per-tool catalog contexts, and every lane gained the review seat — a stale
-  // TTL-valid snapshot from before any of those must never hydrate into the
-  // new semantics.
   const sourceLabel =
     input.source === 'readiness'
       ? 'readiness:all-tools'
@@ -194,8 +185,6 @@ function sourceContext(
     authChannel: seats.map((seat) => seat.authChannel ?? 'none').join(':'),
     endpointOrigin: seats.map((seat) => seat.endpointOrigin ?? 'none').join(':'),
     credentialDomain: seats.map(runnerDiscoveryContextKey).join(':'),
-    // The path enters the key as a digest: a folder named `my-local-app` is a
-    // project name, not the private identifier the cache's key scan refuses.
     configGeneration: [
       contentIdentityId('project', input.projectDir),
       ...seats.map((seat) => seat.configGeneration),
@@ -209,17 +198,25 @@ export function createProductionDetectionDeps(
   const contexts = activeRunnerContexts(input.config);
   const providerProbes = configuredProviderProbes({ config: input.config, contexts });
   const tools = probedCliTools(input.config);
+  const readinessContexts = toolDiscoveryContexts(contexts, tools);
+  const catalogContexts = NATIVE_CLI_CATALOG_TOOL_IDS.flatMap((tool) =>
+    readinessContexts.filter((context) => context.id === tool),
+  );
   return {
-    detectAll: ({ signal }) =>
-      detectAll({
-        tools,
-        detectConfiguredProviderOutcomes: configuredProviderDetection(providerProbes),
+    detectAll: async ({ signal, readinessReads }) => ({
+      providers: [],
+      cliTools: await detectCliToolsForContexts(readinessContexts, {
+        projectDir: input.projectDir,
         signal,
+        readinessReads,
       }),
+    }),
+    configuredProviders: configuredProviderReads(providerProbes, input.projectDir),
     fetchModelsDevCatalog: ({ mode, signal }) => fetchModelsDevCatalogWithCache({ mode, signal }),
-    discoverAllCliTools: ({ mode, signal }) =>
+    discoverAllCliTools: ({ mode, signal, readinessReads }) =>
       discoverAllCliTools({
-        contexts: catalogDiscoveryContexts(contexts, tools),
+        contexts: catalogContexts,
+        readinessReads,
         projectDir: input.projectDir,
         crewTools: crewCliTools(input.config),
         refresh: mode,

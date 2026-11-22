@@ -11,6 +11,7 @@ export interface PendingRequest {
   readonly generation: number;
   readonly requestId: number;
   readonly controller: AbortController;
+  subscribers: number;
   cancelled: boolean;
   superseded: boolean;
   promise: Promise<DetectionSourceOutcome<object>> | undefined;

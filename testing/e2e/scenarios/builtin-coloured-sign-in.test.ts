@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
@@ -118,8 +118,7 @@ console.log(JSON.stringify({ type: 'turn.completed' }));`,
     [row.configKey]: { kind: 'cli', tool: 'codex', model: 'gpt-5-codex', contextLength: 200_000 },
   });
   const tools = await detectAvailableCliTools({ projectDir: fixture.projectDir, tools: ['codex'] });
-  expect(tools.map((tool) => tool.diagnostic.state)).toEqual(['ready']);
-  await rememberDetectedTools(fixture.projectDir, tools);
+  expect(tools.map((tool) => detectionPresentation(tool).diagnostic.state)).toEqual(['ready']);
 
   const runCli = (args: readonly string[]) =>
     spawnCli({

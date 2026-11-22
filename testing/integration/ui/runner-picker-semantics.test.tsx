@@ -1,3 +1,4 @@
+import { detectionPresentation, seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { LOCAL_API_DESCRIPTORS, pickerCatalog } from '#testing/helpers/runner-picker.js';
@@ -383,6 +384,47 @@ describe('runner picker semantics integration', () => {
       expect(ollamaFrame).toContain('Unavailable');
       expect(ollamaFrame).toContain('Run `ollama serve`');
     });
+
+    it('shows a configured server check without offline advice for the pending connection', async () => {
+      const connection = {
+        role: 'implementer',
+        provider: 'lm-studio',
+        contextKey: 'test-lm-studio',
+      } as const;
+      detectionStore.beginRefresh({
+        contexts: {
+          readiness: 'readiness',
+          cliModels: 'cli-models',
+          modelsDev: 'models-dev',
+          configuredProviders: [connection],
+        },
+      });
+      const { refresh } = detectionStore.get();
+      const options = buildPickerOptions(
+        'implementer',
+        LOCAL_API_DESCRIPTORS,
+        { cliTools: [], providers: [], ...refresh },
+        undefined,
+      );
+      const item = options.find(({ id }) => id === 'lm-studio');
+      if (item === undefined) throw new Error('Missing LM Studio option');
+      const ui = mount(
+        <PickerView
+          slot="seat"
+          role="implementer"
+          catalog={catalogForItem('implementer', options, item)}
+          actions={makeActions()}
+        />,
+      );
+      try {
+        await flushEffects();
+        const frame = frameText(ui);
+        expect(frame).toContain('Checking the server…');
+        expect(frame).not.toContain('Start the LM Studio');
+      } finally {
+        ui.unmount();
+      }
+    });
   });
 
   describe('broken current recovery', () => {
@@ -407,8 +449,10 @@ describe('runner picker semantics integration', () => {
         expect(frame).toContain('Incompatible');
         // The byline truncates to the viewport, so match the opening of the
         // producer's own remediation rather than a hand-written copy of it.
-        expect(frame).toContain((broken.diagnostic.remediation ?? '').slice(0, 20));
-        expect(broken.diagnostic.remediation).toBeTruthy();
+        expect(frame).toContain(
+          (detectionPresentation(broken).diagnostic.remediation ?? '').slice(0, 20),
+        );
+        expect(detectionPresentation(broken).diagnostic.remediation).toBeTruthy();
 
         await flushEffects();
         ui.stdin.write('codex');
@@ -686,7 +730,7 @@ describe('runner picker semantics integration', () => {
         providers: [],
       });
       expect(
-        detectionStore.hydrate({
+        seedStaleDiscovery({
           providers: [],
           cliTools: [cliDetectionFor('ready', 'codex')],
           fetchedAt: 40,

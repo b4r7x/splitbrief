@@ -1,3 +1,4 @@
+import { cliDetectionState } from '../../core/readiness/cli-remediation.js';
 import type { CrewLabVerdict } from '../../core/crew/labs.js';
 import { computeCrewPresets, type CrewPreset } from '../../core/crew/presets.js';
 import { deriveCrewRows, type CrewRow } from '../../core/crew/rows.js';
@@ -46,10 +47,10 @@ export function useCrew(): Crew {
       .filter(
         (detection) =>
           relevant.has(detection.tool) &&
-          detection.diagnostic.state === 'unauthenticated' &&
+          cliDetectionState(detection) === 'unauthenticated' &&
           servedProviders({
             tool: detection.tool,
-            providerAuth: detection.providerAuth,
+            providerAuth: detection.evidence.providerAuth,
             catalog: modelCacheStore.getCliCatalogRuntime({ tool: detection.tool }),
           }).length === 0,
       )

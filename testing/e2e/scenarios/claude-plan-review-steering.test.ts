@@ -9,7 +9,10 @@ import { loadState } from '../../../src/core/state/persistence.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
@@ -74,7 +77,10 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
       projectDir: target.projectDir,
       tools: ['claude-code'],
     });
-    expect(tools[0]?.diagnostic.state, JSON.stringify(tools[0]?.diagnostic)).toBe('ready');
+    expect(
+      detectionPresentation(tools[0])?.diagnostic.state,
+      JSON.stringify(detectionPresentation(tools[0])?.diagnostic),
+    ).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
     writeFileSync(
@@ -345,7 +351,10 @@ if (native || (first && !${steer})) {
       projectDir: target.projectDir,
       tools: ['claude-code'],
     });
-    expect(tools[0]?.diagnostic.state, JSON.stringify(tools[0]?.diagnostic)).toBe('ready');
+    expect(
+      detectionPresentation(tools[0])?.diagnostic.state,
+      JSON.stringify(detectionPresentation(tools[0])?.diagnostic),
+    ).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
     const interlock = join(target.tmpDir, 'pause-plan-repair.mjs');

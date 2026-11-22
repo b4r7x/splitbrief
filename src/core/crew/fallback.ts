@@ -1,3 +1,4 @@
+import { cliDetectionState } from '../readiness/cli-remediation.js';
 import { readActiveRunner } from '../config/accessors/active-runner.js';
 import type { RunnerConfig } from '../config/accessors/runner-config.js';
 import type { SavedCatalog, SavedCatalogOf } from '../discovery/catalog-read-merge.js';
@@ -75,12 +76,12 @@ export function fallbackBlockedReason(
   detection: CliToolDetection | undefined,
   catalog: SavedCatalog | null | undefined,
 ): string | undefined {
-  const state = detection?.diagnostic.state;
+  const state = detection === undefined ? undefined : cliDetectionState(detection);
   if (state === undefined || state === 'unavailable') return 'not installed';
   const route = routeAuthState({
     tool: detection?.tool,
     model: resolveCliModel(fallback.model, fallback.tool),
-    providerAuth: detection?.providerAuth,
+    providerAuth: detection?.evidence.providerAuth,
     catalog,
   });
   if (state === 'ready' || state === 'unverified') {

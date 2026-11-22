@@ -3,6 +3,8 @@ import { readImplementerProfileConfig } from '../../../../../core/config/accesso
 import { configError } from '../../../../../core/config/errors.js';
 import type { SeatRunnerValue } from '../../../../../core/config/load/record-seat.js';
 import { type CrewSeatId, sameSeatCandidate } from '../../../../../core/crew/identity.js';
+import { isSeatIdentity } from '../../../../../core/crew/seat-ids.js';
+import { probedCliTools } from '../../../../../core/crew/seats.js';
 import { getProviderDisplayName } from '../../../../../core/providers/catalog.js';
 import { allowedActionsForHalt, haltOf } from '../../../../../core/recovery/halt.js';
 import type { Config } from '../../../../../core/schemas/config.js';
@@ -85,7 +87,9 @@ export function planSwitchSeatRecoveryAction(
   }
 
   const chosen = opts.candidate ?? first;
-  if (explicit && !offer.candidates.some((candidate) => candidate.tool === chosen.tool)) {
+  const outsideOffer =
+    explicit && !offer.candidates.some((candidate) => candidate.tool === chosen.tool);
+  if (outsideOffer && offer.auto === undefined) {
     return blockRecoveryAction({
       ...opts,
       action,
@@ -161,16 +165,35 @@ export function planSwitchSeatRecoveryAction(
     });
   }
 
+  // A halt saved before the offer recorded its seat has no `from`: the config names it.
+  const from =
+    offer.from ?? seatCandidateOfRunner(seatRunnerValue(opts.config, offer.seat, failingProfile));
+  if (outsideOffer) {
+    const listed = probedCliTools(opts.config).some((tool) => tool === chosen.tool);
+    const reason = !listed
+      ? 'tool is not offered'
+      : isSeatIdentity(from, chosen)
+        ? 'same as the halted seat'
+        : undefined;
+    if (reason !== undefined) {
+      return blockRecoveryAction({
+        ...opts,
+        action,
+        issue,
+        code: 'candidate-not-offered',
+        message: `${getProviderDisplayName(chosen.tool)} is unavailable for the ${offer.seat} seat (${reason}).`,
+        publishSelected: true,
+      });
+    }
+  }
+
   return {
     ok: true,
     plan: {
       issue,
       seat: offer.seat,
       candidate: chosen,
-      // A halt saved before the offer recorded its seat has no `from`: the config names it.
-      from:
-        offer.from ??
-        seatCandidateOfRunner(seatRunnerValue(opts.config, offer.seat, failingProfile)),
+      from,
       switchedConfig,
       auto,
       configRevision: record.configRevision,

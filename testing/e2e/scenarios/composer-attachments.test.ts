@@ -23,6 +23,7 @@ import { SPLITBRIEF_DIR, sessionsRoot } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
+import { cliDetectionState } from '../../../src/core/readiness/cli-remediation.js';
 import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { sha256Hex } from '../../../src/utils/sha256.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
@@ -322,7 +323,7 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
           projectDir: fixture.projectDir,
           tools: ['codex'],
         });
-        expect(tools[0]?.diagnostic.state).toBe('ready');
+        expect(tools.map(cliDetectionState)).toEqual(['ready']);
         await rememberDetectedTools(fixture.projectDir, tools);
 
         const submit = async (screen: () => string, write: (keys: string) => void) => {

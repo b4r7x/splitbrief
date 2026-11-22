@@ -70,6 +70,8 @@ export interface CustomRowOptions<L, R> {
 
 export interface RightColumnProps<L, R> {
   items: R[];
+  /** Model rows are available for navigation while the tool cannot be selected. */
+  readOnly?: boolean | undefined;
   label?: string | undefined;
   filterBy?: ((item: R, query: string) => boolean) | undefined;
   rowModel: (item: R, meta: { isCursor: boolean; maxWidth: number }) => PickerEntry;

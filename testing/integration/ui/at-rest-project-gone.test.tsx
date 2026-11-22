@@ -21,7 +21,7 @@ import { rereadRunAtRest } from '../../../src/features/workflow/run-requests/end
 import { createInitialState } from '../../../src/core/state/machine.js';
 import { saveState } from '../../../src/core/state/persistence.js';
 import { getSplitbriefPath } from '../../../src/core/paths.js';
-import { saveDetectionCache } from '../../../src/engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import { createRecoveryBus } from '../../../src/engine/orchestrator/recovery/bus.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
@@ -229,18 +229,7 @@ describe('a run at rest whose project folder moves away', () => {
     });
     syncBuiltinESMExports();
     try {
-      await saveDetectionCache({
-        projectDir,
-        snapshot: {
-          contextKey: 'readiness-context',
-          fetchedAt: 1_000,
-          validatedAt: 1_000,
-          generation: 1,
-          requestId: 1,
-          providers: [],
-          cliTools: [],
-        },
-      });
+      await saveRememberedCatalogs(projectDir, []);
     } finally {
       cacheCheck.mockRestore();
       syncBuiltinESMExports();

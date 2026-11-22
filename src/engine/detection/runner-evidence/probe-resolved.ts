@@ -6,11 +6,7 @@ import {
   signInOutranksUnreadVersion,
 } from '../../../core/runners/cli-tool/catalog.js';
 import { throwIfAborted } from '../../../utils/abort.js';
-import {
-  type AuthProbeRun,
-  probeDeclaredCliReadinessEvidence,
-} from '../../runners/cli-tools/probe/declared-readiness.js';
-import type { CliReadinessProbeEvidence } from '../../runners/cli-tools/probe/evidence.js';
+import { providerOracleCommand } from '../../runners/cli-tools/probe/provider-oracle.js';
 import { lookupCliReadinessProbe } from '../../runners/cli-tools/registry.js';
 import { probeContextCatalog } from '../catalog-probe/probe.js';
 import type { CliRunnerDiscoveryContext } from '../cli-context.js';
@@ -22,6 +18,7 @@ import {
   modelRunFromCatalog,
 } from './facts.js';
 import { probeFailureEvidence, cancelledProbeEvidence } from './outcomes.js';
+import { readCliReadiness } from './readiness-read.js';
 import type { DetectRunnerEvidenceOptions } from './types.js';
 
 /**
@@ -43,29 +40,22 @@ export async function probeResolvedCliEvidence(
 
   const probe = lookupCliReadinessProbe({ tool: context.id, role: context.role });
 
-  let authProbeRun: AuthProbeRun | undefined;
-  const declaredProbeOptions = {
-    tool: context.id,
-    executable,
-    probe,
-    ...(signal !== undefined ? { signal } : {}),
-    versionProbes: options.versionProbes,
-    // A tool whose auth oracle is its model listing (`agy models`) is spawned once per pass.
-    ...(catalogRequested
-      ? {
-          onAuthProbeRun: (run: AuthProbeRun) => {
-            authProbeRun = run;
-          },
-        }
-      : {}),
-  };
-  let declaredEvidence: CliReadinessProbeEvidence;
+  const projectDir = options.projectDir ?? process.cwd();
+  let read: Awaited<ReturnType<typeof readCliReadiness>>;
   try {
-    declaredEvidence = await probeDeclaredCliReadinessEvidence(declaredProbeOptions);
+    read = await (options.readinessReads ?? readCliReadiness)({
+      context,
+      projectDir,
+      executable,
+      probe,
+      signal,
+      versionProbes: options.versionProbes,
+    });
   } catch {
     throwIfAborted(signal);
     return probeFailureEvidence(context, observedAt, executable);
   }
+  const { declared: declaredEvidence, authRun } = read;
 
   if (declaredEvidence.version.kind === 'cancelled' || declaredEvidence.auth === 'cancelled') {
     return cancelledProbeEvidence(context, observedAt, declaredEvidence.auth);
@@ -103,18 +93,29 @@ export async function probeResolvedCliEvidence(
         probe,
         version: declaredEvidence.version,
         refresh: options.catalogRefresh ?? 'automatic',
-        projectDir: options.projectDir ?? process.cwd(),
+        projectDir,
         namesProject: options.catalogNamesProject === true,
         now,
         signal,
-        authProbeRun,
+        authProbeRun: authRun,
       });
     } catch {
       throwIfAborted(signal);
-      return probeFailureEvidence(context, observedAt, executable);
+      catalog = { kind: 'command-failed', cause: 'Could not read the model list' };
     }
   }
   const base = runnerEvidenceBase(context, observedAt);
+  const providerAuth =
+    declaredEvidence.providerAuth ??
+    (providerOracleCommand(context.id) === undefined
+      ? undefined
+      : {
+          kind: 'unreadable' as const,
+          reason:
+            compatibility.kind === 'incompatible'
+              ? ('version-mismatch' as const)
+              : ('not-probed' as const),
+        });
   return {
     ...base,
     installation: 'installed',
@@ -124,8 +125,6 @@ export async function probeResolvedCliEvidence(
     auth: declaredEvidence.auth,
     catalog,
     modelRun: modelRunFromCatalog(context, base, catalog),
-    ...(declaredEvidence.providerAuth !== undefined && {
-      providerAuth: declaredEvidence.providerAuth,
-    }),
+    ...(providerAuth !== undefined && { providerAuth }),
   };
 }

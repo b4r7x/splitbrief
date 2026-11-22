@@ -1,3 +1,4 @@
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -105,7 +106,9 @@ describe.runIf(process.platform !== 'win32')('Antigravity session authentication
     const readiness = await deps.detectAll({ signal });
     const catalogs = await deps.discoverAllCliTools({ mode: 'automatic', signal });
     return {
-      auth: readiness.cliTools.find((detection) => detection.tool === 'antigravity')?.auth,
+      auth: detectionPresentation(
+        readiness.cliTools.find((detection) => detection.tool === 'antigravity'),
+      )?.auth,
       catalog: catalogs.find((attempt) => attempt.connection.tool === 'antigravity')?.outcome,
     };
   }
@@ -163,9 +166,11 @@ describe.runIf(process.platform !== 'win32')('Antigravity session authentication
         );
       }
       const readiness = await deps.detectAll({ signal: new AbortController().signal });
-      expect(readiness.cliTools.find((detection) => detection.tool === 'antigravity')?.auth).toBe(
-        auth,
-      );
+      expect(
+        detectionPresentation(
+          readiness.cliTools.find((detection) => detection.tool === 'antigravity'),
+        )?.auth,
+      ).toBe(auth);
     },
     30_000,
   );

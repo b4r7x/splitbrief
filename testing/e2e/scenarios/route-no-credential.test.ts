@@ -12,7 +12,10 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { formatRouteAuth } from '../../../src/features/runners/picker/route-auth.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
 import {
@@ -255,7 +258,11 @@ async function routeFixture({
     projectDir: target.projectDir,
     tools: ['opencode', 'claude-code'],
   });
-  expect(Object.fromEntries(cliTools.map((tool) => [tool.tool, tool.diagnostic.state]))).toEqual({
+  expect(
+    Object.fromEntries(
+      cliTools.map((tool) => [tool.tool, detectionPresentation(tool).diagnostic.state]),
+    ),
+  ).toEqual({
     opencode: localOnly ? 'unauthenticated' : 'ready',
     'claude-code': 'ready',
   });
@@ -587,7 +594,7 @@ describe('e2e: OpenCode signed in with opencode auth login', { timeout: 240_000 
       databaseSignIn: true,
       savedList: false,
     });
-    const providerAuth = cliTools.find((tool) => tool.tool === 'opencode')?.providerAuth;
+    const providerAuth = cliTools.find((tool) => tool.tool === 'opencode')?.evidence.providerAuth;
     const route = routeAuthState({
       tool: 'opencode',
       model: GATEWAY_MODEL,

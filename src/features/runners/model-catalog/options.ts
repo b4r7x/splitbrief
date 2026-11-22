@@ -272,6 +272,11 @@ function projectCommandLauncher(role: ActiveRunnerRole): CustomCommandLauncherOp
   };
 }
 
+function pickerStatusTier({ state }: PickerOptionStatus): number {
+  if (state === 'ready') return 0;
+  return state === 'unavailable' || state === 'checking' || state === 'unchecked' ? 2 : 1;
+}
+
 export function sortPickerOptions(
   a: PickerOption,
   b: PickerOption,
@@ -282,9 +287,8 @@ export function sortPickerOptions(
   const bLauncher = b.kind === 'custom-command' || b.kind === 'no-fallback';
   if (aLauncher !== bLauncher) return aLauncher === filterActive ? 1 : -1;
   if ((a.kind === 'api') !== (b.kind === 'api')) return a.kind === 'api' ? 1 : -1;
-  const aTier = a.status.state === 'ready' ? 0 : a.status.state === 'unavailable' ? 2 : 1;
-  const bTier = b.status.state === 'ready' ? 0 : b.status.state === 'unavailable' ? 2 : 1;
-  if (aTier !== bTier) return aTier - bTier;
+  const tier = pickerStatusTier(a.status) - pickerStatusTier(b.status);
+  if (tier !== 0) return tier;
   return a.displayName.localeCompare(b.displayName);
 }
 

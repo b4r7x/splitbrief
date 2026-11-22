@@ -18,7 +18,10 @@ import { rowText } from '../../../src/features/workflow/conversation-rows/row-fo
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { buildConversationRows } from '#testing/helpers/event-rows.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
@@ -243,7 +246,7 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
         workflow: { ...config.workflow, approve: 'plan' },
       });
       const tools = await detectAvailableCliTools({ projectDir, tools: ['codex'] });
-      expect(tools[0]?.diagnostic.state).toBe('ready');
+      expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
       await rememberDetectedTools(projectDir, tools);
       const env = { ...safeChildEnvironment(home.home, [bin]), XDG_STATE_HOME: target.stateHome };
       const argv = (...words: string[]) => [

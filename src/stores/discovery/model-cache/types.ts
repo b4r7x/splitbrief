@@ -8,8 +8,14 @@ import type { ModelsDevCatalog } from '../../../core/schemas/models-dev.js';
 import type { RememberedCliCatalog } from '../../../engine/detection/cache/schema.js';
 import type { ResolvedDetectionSourceContexts } from '../../../engine/detection/service/types.js';
 import type { DetectionPublicationRequest } from '../../../engine/detection/store-publication.js';
-import type { DetectionSourceError } from '../../../engine/detection/types.js';
-import type { ConfiguredProviderRuntime } from '../../../engine/detection/provider-outcomes.js';
+import type {
+  DetectionSourceError,
+  DetectionSourceOutcome,
+} from '../../../engine/detection/types.js';
+import type {
+  ConfiguredProviderConnection,
+  ConfiguredProviderRuntime,
+} from '../../../engine/detection/provider-outcomes.js';
 import type { ScopedCliCatalogRuntime } from '../../../engine/detection/cli-catalog-outcomes.js';
 
 export type DiscoverySourceOutcome =
@@ -29,14 +35,15 @@ export interface DiscoverySourceRefresh {
   readonly fetchedAt: number | null;
   readonly validatedAt: number | null;
   readonly error: DetectionSourceError | null;
+  readonly notRunReason?: Extract<DetectionSourceOutcome<object>, { kind: 'not-run' }>['reason'];
 }
 
 export interface DiscoveryRefreshState {
   readonly generation: number;
-  readonly publicationId: number;
   readonly readiness: DiscoverySourceRefresh;
   readonly modelsDev: DiscoverySourceRefresh;
   readonly cliModels: DiscoverySourceRefresh;
+  readonly pendingProviders: readonly ConfiguredProviderConnection[];
 }
 
 export interface DetectionStoreState {
@@ -73,13 +80,7 @@ export type DiscoverySourceContexts = ResolvedDetectionSourceContexts;
 
 export type DiscoveryRefreshRequest = DetectionPublicationRequest;
 
-export interface DetectionStoreHydration {
-  readonly providers: readonly ProviderDetection[];
-  readonly cliTools: readonly CliToolDetection[];
-  readonly fetchedAt: number;
-  readonly validatedAt: number;
-  readonly generation: number;
-  readonly requestId: number;
+export interface CliCatalogHydration {
+  readonly catalogs: readonly RememberedCliCatalog[];
   readonly contexts: DiscoverySourceContexts;
-  readonly cliCatalogs?: readonly RememberedCliCatalog[] | undefined;
 }

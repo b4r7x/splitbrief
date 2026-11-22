@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import {
   activeApply,
   trackActiveApply,
@@ -361,7 +362,7 @@ function publishFreshDiscovery(): void {
   });
 }
 
-function publishColdCheck(outcome: 'failed' | 'not-run'): void {
+function publishColdCheck(outcome: 'failed' | 'not-run' | 'cancelled'): void {
   const request = detectionStore.beginRefresh({ contexts: VISUAL_DETECTION_CONTEXTS });
   detectionStore.publish({
     request,
@@ -387,7 +388,7 @@ function publishColdCheck(outcome: 'failed' | 'not-run'): void {
                 kind: 'not-run',
                 source: 'readiness',
                 contextKey: VISUAL_DETECTION_CONTEXTS.readiness,
-                reason: 'offline',
+                reason: outcome === 'cancelled' ? 'cancelled' : 'offline',
               },
         modelsDev: {
           kind: 'not-run',
@@ -527,6 +528,7 @@ export function createSetupFixture(
     | 'signed-out'
     | 'config-only'
     | 'detecting'
+    | 'cancelled'
     | 'cached-refresh'
     | 'cached-failure'
     | 'api-override'
@@ -616,7 +618,7 @@ export function createSetupFixture(
         }
       }
       if (state === 'cached-refresh' || state === 'cached-failure') {
-        detectionStore.hydrate({
+        seedStaleDiscovery({
           cliTools: [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'opencode')],
           providers: [],
           fetchedAt: VISUAL_PUBLISHED_AT,
@@ -631,6 +633,7 @@ export function createSetupFixture(
         }
       } else if (state === 'detecting')
         detectionStore.beginRefresh({ contexts: VISUAL_DETECTION_CONTEXTS });
+      else if (state === 'cancelled') publishColdCheck('cancelled');
       // A new machine: three tools installed but not signed in, one ready.
       else if (state === 'signed-out')
         publishVisualDiscovery({
@@ -1929,6 +1932,7 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
     () => createSetupFixture('persisted-api-override'),
   ],
   [scenarioId('setup-no-config-detecting'), () => createSetupFixture('detecting')],
+  [scenarioId('setup-tool-check-cancelled'), () => createSetupFixture('cancelled')],
   [
     scenarioId('setup-starting-slow-long'),
     () => withSlowToolCheck(createSetupStartingFixture(), { slowModelList: 'antigravity' }),

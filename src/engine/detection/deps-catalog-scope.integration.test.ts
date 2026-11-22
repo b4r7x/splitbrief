@@ -1,8 +1,22 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
+import { makeTask } from '#testing/helpers/factories/task.js';
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
+import { createTestGitRepo } from '#testing/helpers/git.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { ensureSessionDir } from '../../core/sessions/spec-files.js';
+import { loadConfig, writeConfig } from '../../core/config/load/io.js';
+import { saveState } from '../../core/state/persistence.js';
+import { createGitClient } from '../../lib/git/client.js';
+import { createWorktree } from '../orchestrator/isolation/worktree/create.js';
+import { prepareExecution } from '../runners/prepare-execution/prepare.js';
+import { createEventBus } from '../events/bus.js';
+import { switchSeatAndPrepareResume } from '../orchestrator/recovery/seat/switch/resume.js';
+import { createDetectionService } from './service/create.js';
 import { createProductionDetectionDeps } from './deps.js';
 
 const STATE_SOURCE_ENV = ['HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME'] as const;
@@ -56,6 +70,120 @@ describe.runIf(process.platform !== 'win32')('native catalog discovery scope', (
     cleanupTempDir(shimDir);
     cleanupTempDir(homeDir);
     cleanupTempDir(projectDir);
+  });
+
+  it('discovery cannot authorize a seat switch after the fallback credential changes', async () => {
+    const signIn = join(homeDir, 'signed-in');
+    writeFileSync(signIn, '');
+    const argvLog = writeShim(shimDir, 'opencode', [
+      'case "$1" in',
+      '  --version) printf "%s\\n" 2.0.14 ;;',
+      `  auth) if [ -f ${JSON.stringify(signIn)} ]; then`,
+      `    printf '%s\\n' '[{"id":"opencode","name":"OpenCode","connections":[{"type":"credential"}]}]'`,
+      "  else printf '%s\\n' '[]'; fi ;;",
+      `  api) printf '%s\\n' '{"data":[{"id":"test-model","providerID":"opencode"}]}' ;;`,
+      '  *) exit 1 ;;',
+      'esac',
+    ]);
+    const candidate = { tool: 'opencode', model: 'opencode/test-model' } as const;
+    const config = makeConfig({
+      planner: { kind: 'shell', command: process.execPath },
+      implementer: {
+        kind: 'shell',
+        command: process.execPath,
+        model: 'shell-model',
+        fallback: candidate,
+      },
+    });
+    createTestGitRepo(projectDir, { '.gitignore': '.splitbrief/\n' });
+    process.env.PATH = [shimDir, '/usr/bin', '/bin'].join(delimiter);
+    writeConfig(projectDir, config);
+    const worktree = await createWorktree({
+      projectDir,
+      slug: 'seat-switch',
+      git: createGitClient(projectDir),
+    });
+    const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network disabled'));
+    const service = createDetectionService();
+    try {
+      const result = await service.loadDetection({
+        deps: createProductionDetectionDeps({ config, projectDir }),
+        projectDir,
+      });
+      expect(
+        detectionPresentation(result.cliTools.find((row) => row.tool === 'opencode'))?.diagnostic
+          .state,
+      ).toBe('ready');
+      expect(
+        result.cliModels.find((attempt) => attempt.connection.tool === 'opencode'),
+      ).toMatchObject({
+        namesProject: true,
+        outcome: { kind: 'success', value: [{ id: candidate.model }] },
+      });
+      await service.getPendingSave();
+      rmSync(signIn);
+      writeFileSync(argvLog, '');
+
+      const sessionId = 'seat-switch';
+      ensureSessionDir(worktree, sessionId);
+      const task = makeTask({ id: 'T001' });
+      const state = makeImplState([task], {
+        pendingRecovery: makeRecoveryIssue({
+          reason: 'runner-usage-limit',
+          taskId: task.id,
+          affectedTaskIds: [task.id],
+          availableActions: ['switch-seat', 'end-run'],
+          recommendedAction: 'switch-seat',
+          switchSeat: { seat: 'build', candidates: [candidate] },
+        }),
+      });
+      saveState({ projectDir: worktree, sessionId }, state);
+      const outcome = await switchSeatAndPrepareResume({
+        projectDir: worktree,
+        sessionId,
+        state,
+        config,
+        candidate,
+        bus: createEventBus(),
+        policy: {
+          purpose: 'resume',
+          interaction: 'headless',
+          unverifiedAuth: 'denied',
+          allowRepoRunners: true,
+          allowHooks: false,
+        },
+        signal: new AbortController().signal,
+        prepare: (input) =>
+          prepareExecution({
+            ...input,
+            deps: {
+              collectReadiness: async () => ({
+                config: input.effectiveConfig,
+                report: {
+                  projectDir: worktree,
+                  generatedAt: '2026-11-20T00:00:00.000Z',
+                  status: 'ready',
+                  sections: [],
+                  counts: { ok: 0, info: 0, warning: 0, blocker: 0 },
+                  nextAction: { kind: 'continue', label: 'Continue', reason: 'Ready' },
+                  metadata: {},
+                },
+              }),
+            },
+          }),
+      });
+      expect(outcome).toMatchObject({ kind: 'unswitched', outcome: 'unadmitted' });
+      expect(loadConfig(worktree).config.implementer).toMatchObject({ kind: 'shell' });
+      const calls = readFileSync(argvLog, 'utf8').trim().split('\n');
+      expect(calls).toContain('--version|');
+      expect(calls).toContain('auth|list|--standalone|--format|json|');
+      expect(
+        calls.every((argv) => argv.startsWith('--version|') || argv.startsWith('auth|list|')),
+      ).toBe(true);
+    } finally {
+      await service.shutdown();
+      fetch.mockRestore();
+    }
   });
 
   it('carries manual catalog refresh through the production dependency closure', async () => {

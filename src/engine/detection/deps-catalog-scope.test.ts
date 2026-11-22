@@ -101,8 +101,11 @@ describe('configured provider catalog scope', () => {
       projectDir,
     });
 
-    const outcomes = (await deps.detectAll({ signal: new AbortController().signal }))
-      .configuredProviderOutcomes;
+    const outcomes = (
+      await Promise.all(
+        deps.configuredProviders?.map((probe) => probe.read(new AbortController().signal)) ?? [],
+      )
+    ).flat();
     if (outcomes === undefined) throw new Error('Expected configured provider outcomes.');
 
     expect(outcomes.map((entry) => entry.connection.role).toSorted()).toEqual([
@@ -135,8 +138,11 @@ describe('configured provider catalog scope', () => {
       projectDir,
     });
 
-    const outcomes = (await deps.detectAll({ signal: new AbortController().signal }))
-      .configuredProviderOutcomes;
+    const outcomes = (
+      await Promise.all(
+        deps.configuredProviders?.map((probe) => probe.read(new AbortController().signal)) ?? [],
+      )
+    ).flat();
     if (outcomes === undefined) throw new Error('Expected configured provider outcomes.');
 
     expect(outcomes.map((entry) => entry.connection.role).toSorted()).toEqual([
@@ -163,8 +169,11 @@ describe('configured provider catalog scope', () => {
       projectDir,
     });
 
-    const outcomes = (await deps.detectAll({ signal: new AbortController().signal }))
-      .configuredProviderOutcomes;
+    const outcomes = (
+      await Promise.all(
+        deps.configuredProviders?.map((probe) => probe.read(new AbortController().signal)) ?? [],
+      )
+    ).flat();
     if (outcomes === undefined) throw new Error('Expected configured provider outcomes.');
 
     const published = JSON.stringify({ outcomes, sourceContexts: deps.sourceContexts });

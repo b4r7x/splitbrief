@@ -8,7 +8,10 @@ import { loadState } from '../../../src/core/state/persistence.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import {
@@ -84,7 +87,7 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100,
     projectDir: target.projectDir,
     tools: ['codex'],
   });
-  expect(tools[0]?.diagnostic.state).toBe('ready');
+  expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
   await rememberDetectedTools(target.projectDir, tools);
   const preload = join(target.tmpDir, 'offline.mjs');
   writeFileSync(

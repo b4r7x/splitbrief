@@ -1,11 +1,7 @@
 import type { DetectionLanePublication } from '../../engine/detection/lane-channel.js';
 import type { DetectionServiceResult } from '../../engine/detection/service/types.js';
 import { modelCacheStore } from './model-cache/state.js';
-import type {
-  DetectionStoreHydration,
-  DiscoveryRefreshRequest,
-  DiscoverySourceContexts,
-} from './model-cache/types.js';
+import type { DiscoveryRefreshRequest } from './model-cache/types.js';
 import type { CliToolDetection, ProviderDetection } from '../../core/discovery/detection/tool.js';
 import type { ConfiguredProviderRuntime } from '../../engine/detection/provider-outcomes.js';
 
@@ -15,6 +11,7 @@ export const detectionStore = {
   use: <S>(selector: (state: ReturnType<typeof modelCacheStore.getDetection>) => S): S =>
     modelCacheStore.use((state) => selector(state.detection)),
   reset: modelCacheStore.resetDetection,
+  cancelRefresh: modelCacheStore.cancelRefresh,
 
   setDetection(input: {
     providers: readonly ProviderDetection[];
@@ -24,12 +21,8 @@ export const detectionStore = {
     modelCacheStore.setDetection(input);
   },
 
-  beginRefresh(input: { contexts: DiscoverySourceContexts }): DiscoveryRefreshRequest {
+  beginRefresh(input: Parameters<typeof modelCacheStore.beginRefresh>[0]): DiscoveryRefreshRequest {
     return modelCacheStore.beginRefresh(input);
-  },
-
-  hydrate(input: DetectionStoreHydration): boolean {
-    return modelCacheStore.hydrateDetection(input);
   },
 
   publishLane(input: {

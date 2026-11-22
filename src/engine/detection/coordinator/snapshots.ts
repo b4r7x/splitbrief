@@ -1,20 +1,11 @@
 import { deepFreeze } from '../../../utils/deep-freeze.js';
-import { assertNever } from '../../../utils/type-guards.js';
 import type { DetectionSourceId, DetectionSourceError, DetectionSourceSnapshot } from '../types.js';
 
 export function copySourceValue<Value extends object>(
   source: DetectionSourceId,
   value: Value,
 ): Value {
-  switch (source) {
-    case 'models-dev':
-      return deepFreeze(value);
-    case 'readiness':
-    case 'cli-models':
-      return structuredClone(value);
-    default:
-      return assertNever(source);
-  }
+  return source === 'models-dev' ? deepFreeze(value) : structuredClone(value);
 }
 
 export function cloneError(error: DetectionSourceError): DetectionSourceError {

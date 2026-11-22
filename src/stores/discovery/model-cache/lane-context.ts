@@ -1,6 +1,7 @@
 import type { DetectionLanePublication } from '../../../engine/detection/lane-channel.js';
 import type { ModelsDevRefreshOutcome } from '../../../engine/detection/models-dev-lane.js';
 import type { DetectionSourceOutcome } from '../../../engine/detection/types.js';
+import { configuredProviderConnectionKey } from './reconcile-providers.js';
 import type {
   DiscoverySourceRefresh,
   DiscoveryRefreshState,
@@ -22,10 +23,10 @@ function initialSource(): DiscoverySourceRefresh {
 export function initialRefresh(): DiscoveryRefreshState {
   return {
     generation: 0,
-    publicationId: 0,
     readiness: initialSource(),
     modelsDev: initialSource(),
     cliModels: initialSource(),
+    pendingProviders: [],
   };
 }
 
@@ -37,6 +38,18 @@ export function sourceContextsMatch(
     left.readiness === right.readiness &&
     left.modelsDev === right.modelsDev &&
     left.cliModels === right.cliModels
+  );
+}
+
+export function configuredProviderContextsMatch(
+  left: DiscoverySourceContexts,
+  right: DiscoverySourceContexts,
+): boolean {
+  const leftProviders = (left.configuredProviders ?? []).map(configuredProviderConnectionKey);
+  const rightProviders = (right.configuredProviders ?? []).map(configuredProviderConnectionKey);
+  return (
+    leftProviders.length === rightProviders.length &&
+    leftProviders.every((connection) => rightProviders.includes(connection))
   );
 }
 
@@ -92,7 +105,12 @@ function modelsDevGeneration(outcome: ModelsDevRefreshOutcome): number | null {
   }
 }
 
-export function laneContext(lane: DetectionLanePublication): string {
+export type StandardDetectionLane = Exclude<
+  DetectionLanePublication,
+  { lane: 'configuredProvider' }
+>;
+
+export function laneContext(lane: StandardDetectionLane): string {
   switch (lane.lane) {
     case 'readiness':
       return sourceContext(lane.outcome);
@@ -103,7 +121,7 @@ export function laneContext(lane: DetectionLanePublication): string {
   }
 }
 
-export function laneGeneration(lane: DetectionLanePublication): number | null {
+export function laneGeneration(lane: StandardDetectionLane): number | null {
   switch (lane.lane) {
     case 'readiness':
       return sourceGeneration(lane.outcome);

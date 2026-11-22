@@ -1,3 +1,4 @@
+import { createDetectionService } from './service/create.js';
 import http from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -125,10 +126,19 @@ describe('createProductionDetectionDeps', () => {
           },
         });
 
-        const result = await createProductionDetectionDeps({
+        const deps = createProductionDetectionDeps({
           config,
           projectDir: '/projects/configured-lm-studio',
-        }).detectAll({ signal: new AbortController().signal });
+        });
+        const result = await createDetectionService().loadDetection({
+          deps: {
+            ...deps,
+            fetchModelsDevCatalog: async () => ({
+              kind: 'failed',
+              failure: { kind: 'request-failed', message: 'No public catalog' },
+            }),
+          },
+        });
 
         expect(fetchUrls).toEqual([`${apiBase.replace(/\/v1$/, '')}/api/v1/models`]);
         expect(requests).toHaveLength(1);
@@ -168,10 +178,19 @@ describe('createProductionDetectionDeps', () => {
         },
       });
 
-      const result = await createProductionDetectionDeps({
+      const deps = createProductionDetectionDeps({
         config,
         projectDir: '/projects/custom-provider',
-      }).detectAll({ signal: new AbortController().signal });
+      });
+      const result = await createDetectionService().loadDetection({
+        deps: {
+          ...deps,
+          fetchModelsDevCatalog: async () => ({
+            kind: 'failed',
+            failure: { kind: 'request-failed', message: 'No public catalog' },
+          }),
+        },
+      });
 
       expect(fetchUrls).toEqual([]);
       expect(result.configuredProviderOutcomes).toEqual([]);

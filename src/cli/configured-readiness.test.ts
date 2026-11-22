@@ -13,7 +13,7 @@ import type { CliProviderAuth } from '../core/discovery/detection/auth.js';
 import { buildRunnerChecks } from '../core/readiness/checks/runner/build.js';
 import { deriveCliReadiness } from '../core/readiness/cli-remediation.js';
 import { CLI_TOOL_CATALOG } from '../core/runners/cli-tool/catalog.js';
-import { saveDetectionCache } from '../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../engine/detection/cache/store.js';
 import { detectRunnerEvidence } from '../engine/detection/runner-evidence/detect.js';
 import { detectConfiguredCliReadiness, readConfiguredCliRoutes } from './configured-readiness.js';
 
@@ -175,19 +175,9 @@ describe('readConfiguredCliRoutes', () => {
 
   /** A list saved before OpenCode joined the crew: its read did not name the project. */
   async function saveUnnamedList(projectDir: string, models: readonly string[]): Promise<void> {
-    await saveDetectionCache({
-      projectDir,
-      snapshot: {
-        contextKey: 'remembered',
-        fetchedAt: 1,
-        validatedAt: 1,
-        generation: 1,
-        requestId: 1,
-        providers: [],
-        cliTools: [],
-        cliCatalogs: [{ tool: 'opencode', models: models.map((id) => ({ id })), probedAt: 1 }],
-      },
-    });
+    await saveRememberedCatalogs(projectDir, [
+      { tool: 'opencode', models: models.map((id) => ({ id })), probedAt: 1 },
+    ]);
   }
 
   it('reads no list for a route a saved list serves, also one that did not name the project', async () => {

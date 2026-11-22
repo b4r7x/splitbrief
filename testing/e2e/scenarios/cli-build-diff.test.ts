@@ -16,6 +16,7 @@ import { routerStore } from '../../../src/stores/navigation/router.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
+import { cliDetectionState } from '../../../src/core/readiness/cli-remediation.js';
 import { createEventBus } from '../../../src/engine/events/bus.js';
 import { createStdoutJsonSink } from '../../../src/engine/events/sinks/stdout-json.js';
 import { createImplementerPublisher } from '../../../src/engine/orchestrator/publish/runner.js';
@@ -30,6 +31,7 @@ import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js
 import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
+import { mockStdoutWrite } from '#testing/helpers/stdout-write.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
 import {
@@ -98,7 +100,7 @@ emit({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } });
   } as const;
   writeConfig(target.projectDir, config);
   const tools = await detectAvailableCliTools({ projectDir: target.projectDir, tools: ['codex'] });
-  expect(tools[0]?.diagnostic.state).toBe('ready');
+  expect(tools.map(cliDetectionState)).toEqual(['ready']);
   await rememberDetectedTools(target.projectDir, tools);
   await trustDeclaredRunners({
     projectDir: target.projectDir,
@@ -191,10 +193,7 @@ it('opens the CLI writer’s diff live and after reopening', { timeout: 180_000 
 it.each(['json', 'plain'] as const)('shows the CLI BUILD result in %s output', async (format) => {
   const target = await fixture();
   const chunks: string[] = [];
-  const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    chunks.push(String(chunk));
-    return true;
-  });
+  const stdout = mockStdoutWrite((chunk) => chunks.push(chunk));
   const exitCode = process.exitCode;
   const program = new Command();
   program.exitOverride();

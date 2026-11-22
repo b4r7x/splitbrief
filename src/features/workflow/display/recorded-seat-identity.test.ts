@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
 import {
@@ -7,7 +8,7 @@ import {
 
 beforeEach(() => {
   modelCacheStore.reset();
-  modelCacheStore.hydrateDetection({
+  seedStaleDiscovery({
     providers: [],
     cliTools: [],
     fetchedAt: 1,

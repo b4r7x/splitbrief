@@ -5,7 +5,6 @@ import { sourceContext, uninitializedResult } from './results.js';
 import type {
   DetectionServiceResult,
   DetectionDeps,
-  DetectionLoadInput,
   DetectionRefreshInput,
   DetectionService,
   DetectionServiceState,
@@ -25,11 +24,11 @@ function loadKey(input: Readonly<{ deps: DetectionDeps; projectDir: string | und
 
 function loadDetection(
   state: DetectionServiceState,
-  input: DetectionLoadInput,
+  input: DetectionRefreshInput,
 ): Promise<DetectionServiceResult> {
-  const { deps, projectDir, onLane } = input;
+  const { deps, projectDir, onLane, signal } = input;
   const key = loadKey({ deps, projectDir });
-  const pending = state.pendingLoads.get(key);
+  const pending = signal === undefined ? state.pendingLoads.get(key) : undefined;
   if (pending !== undefined) {
     if (onLane !== undefined) pending.channel.listen(onLane);
     return pending.promise;
@@ -43,12 +42,13 @@ function loadDetection(
     deps,
     projectDir,
     mode: 'automatic',
+    signal,
     generation,
     channel,
   }).finally(() => {
     if (state.pendingLoads.get(key)?.promise === promise) state.pendingLoads.delete(key);
   });
-  state.pendingLoads.set(key, { promise, channel });
+  if (signal === undefined) state.pendingLoads.set(key, { promise, channel });
   return promise;
 }
 
@@ -58,14 +58,17 @@ function refreshDetection(
 ): Promise<DetectionServiceResult> {
   if (input === undefined) return Promise.resolve(uninitializedResult(state.nextGeneration));
 
+  const channel = createLaneChannel();
+  if (input.onLane !== undefined) channel.listen(input.onLane);
   const generation = state.nextGeneration + 1;
   state.nextGeneration = generation;
   return loadLanes(state, {
     deps: input.deps,
     projectDir: input.projectDir,
     mode: 'manual',
+    signal: input.signal,
     generation,
-    channel: createLaneChannel(),
+    channel,
   });
 }
 
@@ -87,7 +90,7 @@ export function createDetectionService() {
     modelsDevCacheOutcomes: new Map(),
   };
   return {
-    loadDetection: (input: DetectionLoadInput) => loadDetection(state, input),
+    loadDetection: (input: DetectionRefreshInput) => loadDetection(state, input),
     refreshDetection: (input?: DetectionRefreshInput) => refreshDetection(state, input),
     getPendingSave: () => state.pendingSave,
     shutdown: () => shutdown(state),

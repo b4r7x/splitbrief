@@ -20,13 +20,16 @@ import { CLI_TOOL_IDS } from '../../../core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import type { ActiveRunnerRole } from '../../../core/runners/seat-roles.js';
 import type { DetectionLanePublication } from '../../../engine/detection/lane-channel.js';
-import type { DetectionServiceResult } from '../../../engine/detection/service/types.js';
+import type {
+  DetectionService,
+  DetectionServiceResult,
+} from '../../../engine/detection/service/types.js';
 import type { ConfiguredProviderRuntime } from '../../../engine/detection/provider-outcomes.js';
 import type { ScopedCliCatalogRuntime } from '../../../engine/detection/cli-catalog-outcomes.js';
 import { includes } from '../../../utils/type-guards.js';
 import { deepFreeze } from '../../../utils/deep-freeze.js';
 import { freezeModels, frozenSlice } from './freeze.js';
-import { demotedForContextChange, laneApplied, providerModels } from './apply-lanes.js';
+import { demotedForContextChange, laneApplied } from './apply-lanes.js';
 import {
   cliCatalogValues,
   cloneScopedCliCatalogRuntime,
@@ -36,15 +39,20 @@ import {
 } from './reconcile-cli-catalogs.js';
 import {
   cloneConfiguredProviderRuntime,
+  configuredProviderConnectionKey,
   configuredProviderRoleKey,
   configuredProviderValues,
   freezeConfiguredProviders,
 } from './reconcile-providers.js';
 import { legacyOutcomes } from './refresh-lanes.js';
-import { laneContext, sourceContextsMatch } from './lane-context.js';
-import { initialRefresh } from './lane-context.js';
+import {
+  configuredProviderContextsMatch,
+  initialRefresh,
+  laneContext,
+  sourceContextsMatch,
+} from './lane-context.js';
 import type {
-  DetectionStoreHydration,
+  CliCatalogHydration,
   DetectionStoreState,
   DiscoveryRefreshRequest,
   DiscoveryRefreshState,
@@ -76,16 +84,41 @@ function initialState(): ModelCacheState {
 
 const store = createStore<ModelCacheState>(initialState);
 let activeContexts: DiscoverySourceContexts | null = null;
+let activeService: DetectionService | undefined;
+let latestPublication: DiscoveryRefreshRequest | undefined;
+const pendingPublications = new Map<
+  DiscoveryRefreshRequest,
+  { sources: Set<string>; cancel: (() => void) | undefined; cancelled: boolean }
+>();
 /** Visual fixtures pin these rows so captures do not depend on the operator's Claude account. */
 let claudeCodeModelOptionsOverride: readonly ClaudeCodeModelOption[] | null = null;
 let nextPublicationId = 0;
 
-function publicationIsCurrent(current: ModelCacheState, request: DiscoveryRefreshRequest): boolean {
-  return (
-    current.refresh.publicationId === request.id &&
-    activeContexts !== null &&
-    sourceContextsMatch(activeContexts, request.contexts)
+function laneMatchesContexts(
+  lane: DetectionLanePublication,
+  contexts: DiscoverySourceContexts,
+): boolean {
+  if (lane.lane !== 'configuredProvider') return laneContext(lane) === contexts[lane.lane];
+  return lane.connections.every((connection) =>
+    contexts.configuredProviders?.some(
+      (expected) =>
+        expected.role === connection.role &&
+        expected.provider === connection.provider &&
+        expected.contextKey === connection.contextKey,
+    ),
   );
+}
+
+function publicationSources(lane: DetectionLanePublication): string[] {
+  return lane.lane === 'configuredProvider'
+    ? lane.connections.map(configuredProviderConnectionKey)
+    : [lane.lane];
+}
+
+function clearPublications(): void {
+  pendingPublications.clear();
+  latestPublication = undefined;
+  activeService = undefined;
 }
 
 /** The one writer that rebuilds the frozen `detection` projection. */
@@ -113,6 +146,7 @@ function commit(next: ModelCacheState): void {
 
 function resetAll(): void {
   activeContexts = null;
+  clearPublications();
   nextPublicationId = 0;
   claudeCodeModelOptionsOverride = null;
   store.reset();
@@ -128,6 +162,7 @@ export const modelCacheStore = {
 
   resetDetection(): void {
     activeContexts = null;
+    clearPublications();
     const current = store.get();
     const refresh = initialRefresh();
     commit({
@@ -166,83 +201,81 @@ export const modelCacheStore = {
     });
   },
 
-  beginRefresh(input: { contexts: DiscoverySourceContexts }): DiscoveryRefreshRequest {
+  cancelRefresh(): void {
+    const pending = [...pendingPublications.values()].findLast(
+      (entry) => !entry.cancelled && entry.cancel !== undefined,
+    );
+    if (pending === undefined) return;
+    pending.cancelled = true;
+    pending.cancel?.();
+  },
+
+  beginRefresh(input: {
+    contexts: DiscoverySourceContexts;
+    cancel?: (() => void) | undefined;
+    service?: DetectionService | undefined;
+  }): DiscoveryRefreshRequest {
     const { contexts } = input;
     const contextChanged =
       activeContexts !== null && !sourceContextsMatch(activeContexts, contexts);
+    const connectionsChanged =
+      activeContexts !== null && !configuredProviderContextsMatch(activeContexts, contexts);
+    if (
+      contextChanged ||
+      connectionsChanged ||
+      input.service === undefined ||
+      input.service !== activeService
+    ) {
+      clearPublications();
+    }
     activeContexts = contexts;
-    const id = nextPublicationId + 1;
-    nextPublicationId = id;
+    activeService = input.service;
+    const request = { id: ++nextPublicationId, contexts };
+    latestPublication = request;
+    const pendingProviders = contexts.configuredProviders ?? [];
+    pendingPublications.set(request, {
+      cancel: input.cancel,
+      cancelled: false,
+      sources: new Set([
+        'readiness',
+        'modelsDev',
+        'cliModels',
+        ...pendingProviders.map(configuredProviderConnectionKey),
+      ]),
+    });
     const current = store.get();
     const base = contextChanged
       ? demotedForContextChange(current, Date.now(), contexts.configuredProviders)
       : current;
     const refresh: DiscoveryRefreshState = {
       ...base.refresh,
-      publicationId: id,
       readiness: { ...base.refresh.readiness, refreshing: true },
       modelsDev: { ...base.refresh.modelsDev, refreshing: true },
       cliModels: { ...base.refresh.cliModels, refreshing: true },
+      pendingProviders,
     };
     commit({ ...base, refresh });
-    return { id, contexts };
+    return request;
   },
 
-  hydrateDetection(input: DetectionStoreHydration): boolean {
+  hydrateCliCatalogs(input: CliCatalogHydration): boolean {
+    const current = store.get();
+    if (current.cliCatalogsLoaded || input.catalogs.length === 0) return false;
     if (activeContexts === null) activeContexts = input.contexts;
     else if (!sourceContextsMatch(activeContexts, input.contexts)) return false;
-    const current = store.get();
-    if (input.generation < current.refresh.generation) return false;
-    const readiness: DiscoverySourceRefresh = {
-      outcome: 'stale',
-      refreshing: false,
-      generation: input.generation,
-      requestId: input.requestId,
-      fetchedAt: input.fetchedAt,
-      validatedAt: input.validatedAt,
-      error: null,
-    };
-    const refresh: DiscoveryRefreshState = {
-      ...current.refresh,
-      generation: input.generation,
-      readiness,
-    };
-    // Remembered catalogs are stale rows; live data already
-    // in memory always wins over a disk snapshot.
-    const rememberedCatalogs =
-      current.cliCatalogsLoaded || input.cliCatalogs === undefined || input.cliCatalogs.length === 0
-        ? null
-        : input.cliCatalogs.map(
-            (entry): ScopedCliCatalogRuntime => ({
-              connection: {
-                tool: entry.tool,
-                contextKey: REMEMBERED_CLI_CATALOG_CONTEXT,
-              },
-              state: 'stale',
-              models: entry.models.map(cloneDetectedModel),
-              ...(entry.missingOnce === undefined ? {} : { missingOnce: [...entry.missingOnce] }),
-              fetchedAt: entry.probedAt,
-              validatedAt: input.validatedAt,
-            }),
-          );
+
+    const remembered: ScopedCliCatalogRuntime[] = input.catalogs.map((entry) => ({
+      connection: { tool: entry.tool, contextKey: REMEMBERED_CLI_CATALOG_CONTEXT },
+      state: 'stale',
+      models: entry.models.map(cloneDetectedModel),
+      ...(entry.missingOnce === undefined ? {} : { missingOnce: [...entry.missingOnce] }),
+      fetchedAt: entry.probedAt,
+      validatedAt: entry.probedAt,
+    }));
     commit({
       ...current,
-      detection: {
-        ...current.detection,
-        providers: input.providers,
-        cliTools: input.cliTools,
-        ...(rememberedCatalogs === null ? {} : { cliCatalogOutcomes: rememberedCatalogs }),
-      },
-      providers:
-        current.refresh.readiness.outcome === 'uninitialized'
-          ? providerModels(current.providers, input.providers, readiness)
-          : current.providers,
-      // cliCatalogsLoaded stays false: remembered rows render, but authoritative
-      // absence and bundled-default semantics still belong to live lanes only.
-      ...(rememberedCatalogs === null
-        ? {}
-        : { cliCatalogs: freezeCliCatalogs(rememberedCatalogs) }),
-      refresh,
+      detection: { ...current.detection, cliCatalogOutcomes: remembered },
+      cliCatalogs: freezeCliCatalogs(remembered),
     });
     return true;
   },
@@ -256,12 +289,52 @@ export const modelCacheStore = {
     lane: DetectionLanePublication;
     request: DiscoveryRefreshRequest;
   }): boolean {
+    const { lane, request } = input;
     const current = store.get();
-    if (!publicationIsCurrent(current, input.request)) return false;
-    if (laneContext(input.lane) !== input.request.contexts[input.lane.lane]) return false;
-    const next = laneApplied(current, input.lane);
+    const pending = pendingPublications.get(request);
+    if (request !== latestPublication && pending === undefined) return false;
+    if (!laneMatchesContexts(lane, request.contexts)) return false;
+
+    const sources = publicationSources(lane);
+    const providerPending = current.refresh.pendingProviders;
+    const unsettled =
+      lane.lane === 'configuredProvider'
+        ? providerPending.some((connection) =>
+            sources.includes(configuredProviderConnectionKey(connection)),
+          )
+        : current.refresh[lane.lane].refreshing;
+    if (pending !== undefined) {
+      for (const source of sources) pending.sources.delete(source);
+      if (pending.sources.size === 0) pendingPublications.delete(request);
+    }
+
+    const otherReaders = [...pendingPublications].filter(([, reader]) =>
+      sources.some((source) => reader.sources.has(source)),
+    );
+    if (lane.outcome.kind === 'not-run' && lane.outcome.reason === 'cancelled') {
+      // The coordinator cancels the subscriber immediately. The source itself can
+      // still complete for another reader of the same discovery context.
+      if (!unsettled || otherReaders.length > 0) return true;
+    }
+    if (
+      request !== latestPublication &&
+      (!unsettled ||
+        otherReaders.some(([other, reader]) => other.id > request.id && !reader.cancelled))
+    ) {
+      return false;
+    }
+    const next = laneApplied(current, lane);
     if (next === null) return false;
-    commit(next);
+    const refresh =
+      lane.lane === 'configuredProvider'
+        ? {
+            ...next.refresh,
+            pendingProviders: providerPending.filter(
+              (connection) => !sources.includes(configuredProviderConnectionKey(connection)),
+            ),
+          }
+        : next.refresh;
+    commit({ ...next, refresh });
     return true;
   },
 
@@ -273,7 +346,7 @@ export const modelCacheStore = {
    */
   publish(input: { result: DetectionServiceResult; request: DiscoveryRefreshRequest }): boolean {
     const current = store.get();
-    if (!publicationIsCurrent(current, input.request)) return false;
+    if (input.request !== latestPublication) return false;
     const generation = input.result.generation ?? current.refresh.generation + 1;
     if (generation < current.refresh.generation) return false;
     const outcomes =
@@ -283,8 +356,9 @@ export const modelCacheStore = {
       { lane: 'readiness', outcome: outcomes.readiness },
       { lane: 'modelsDev', outcome: outcomes.modelsDev },
       { lane: 'cliModels', outcome: outcomes.cliModels },
+      ...(outcomes.configuredProviders ?? []),
     ];
-    if (lanes.some((lane) => laneContext(lane) !== input.request.contexts[lane.lane])) return false;
+    if (lanes.some((lane) => !laneMatchesContexts(lane, input.request.contexts))) return false;
     const next = lanes.reduce<ModelCacheState | null>(
       (state, lane) => (state === null ? null : laneApplied(state, lane)),
       current,
@@ -292,7 +366,12 @@ export const modelCacheStore = {
     if (next === null) return false;
     // Lanes derive the top-level generation from themselves, so an all-not-run
     // result would leave it behind the generation the caller published under.
-    const refresh = { ...next.refresh, generation: Math.max(next.refresh.generation, generation) };
+    pendingPublications.delete(input.request);
+    const refresh = {
+      ...next.refresh,
+      generation: Math.max(next.refresh.generation, generation),
+      pendingProviders: [],
+    };
     commit({ ...next, refresh });
     return true;
   },

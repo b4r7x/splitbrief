@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
@@ -172,7 +173,7 @@ describe('SettingsOverlay', () => {
           fallback: { tool: 'opencode', model: 'ollama/llama3' },
         },
       });
-      detectionStore.hydrate({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [
           cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),

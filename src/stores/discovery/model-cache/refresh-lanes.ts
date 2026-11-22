@@ -75,7 +75,7 @@ export function sourceRefresh<Value extends object>(
       };
     case 'failed':
       return {
-        ...previous,
+        fetchedAt: previous.fetchedAt,
         outcome: 'failed',
         refreshing: false,
         generation: outcome.generation,
@@ -84,7 +84,13 @@ export function sourceRefresh<Value extends object>(
         error: cloneError(outcome.error),
       };
     case 'not-run':
-      return { ...previous, outcome: 'not-run', refreshing: false, error: null };
+      return {
+        ...previous,
+        outcome: 'not-run',
+        refreshing: false,
+        error: null,
+        notRunReason: outcome.reason,
+      };
   }
 }
 
@@ -180,9 +186,6 @@ export function legacyOutcomes(
           {
             providers: result.providers,
             cliTools: result.cliTools,
-            ...(result.configuredProviderOutcomes === undefined
-              ? {}
-              : { configuredProviderOutcomes: result.configuredProviderOutcomes }),
           },
           contexts.readiness,
         ),

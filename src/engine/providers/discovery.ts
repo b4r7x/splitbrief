@@ -4,6 +4,7 @@ import { hasNativeCliCatalog } from '../../core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../core/runners/cli-tool/types.js';
 import { throwIfAborted } from '../../utils/abort.js';
 import { detectRunnerEvidence } from '../detection/runner-evidence/detect.js';
+import type { RunnerReadinessReads } from '../detection/runner-evidence/readiness-read.js';
 import type { DetectRunnerEvidenceOptions } from '../detection/runner-evidence/types.js';
 import {
   scopedCliCatalogConnection,
@@ -32,6 +33,7 @@ export interface DiscoverAllCliToolsOptions {
   readonly crewTools?: ReadonlySet<string> | undefined;
   readonly refresh?: 'automatic' | 'manual' | undefined;
   readonly signal?: AbortSignal | undefined;
+  readonly readinessReads?: RunnerReadinessReads | undefined;
   /** A test resolver may choose a real receipt; detector-owned readiness remains canonical. */
   readonly resolveExecutable?: CliExecutableResolver | undefined;
   readonly now?: (() => number) | undefined;
@@ -52,6 +54,7 @@ function detectorOptions(
     catalogRefresh: input.options.refresh ?? 'automatic',
     catalogNamesProject: input.namesProject,
     onResolvedCliExecutable: input.onResolvedCliExecutable,
+    readinessReads: input.options.readinessReads,
     ...(input.options.resolveExecutable === undefined
       ? {}
       : { resolveExecutable: input.options.resolveExecutable }),

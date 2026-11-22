@@ -3,6 +3,7 @@ import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js'
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
+import { cliDetectionState } from '../../../src/core/readiness/cli-remediation.js';
 import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { TUI_SHOTS_PNG } from '#testing/helpers/tui-shots-renders.js';
@@ -395,7 +396,7 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', result, is_erro
         projectDir: fixture.projectDir,
         tools: ['cursor'],
       });
-      expect(tools[0]?.diagnostic.state).toBe('ready');
+      expect(tools.map(cliDetectionState)).toEqual(['ready']);
       await rememberDetectedTools(fixture.projectDir, tools);
       await trustDeclaredRunners({
         projectDir: fixture.projectDir,

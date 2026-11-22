@@ -1,21 +1,40 @@
+import type { ConfiguredProviderOutcome } from '../../../src/engine/detection/provider-outcomes.js';
+import type { ConfiguredProviderPublication } from '../../../src/engine/detection/lane-channel.js';
+import * as discovery from '../../../src/engine/detection/detect.js';
+import { modelCacheStore } from '../../../src/stores/discovery/model-cache/state.js';
+import { detectionStore } from '../../../src/stores/discovery/detection.js';
 import type {
   DetectionRefreshOutcomes,
   DetectionServiceResult,
 } from '../../../src/engine/detection/service/types.js';
-import type { DiscoveryRefreshRequest } from '../../../src/stores/discovery/model-cache/types.js';
+import type {
+  DiscoveryRefreshRequest,
+  DiscoverySourceContexts,
+} from '../../../src/stores/discovery/model-cache/types.js';
 import { mkdirSync } from 'node:fs';
 import type {
   CliReadinessState,
+  ProviderDetection,
   CliToolDetection,
 } from '../../../src/core/discovery/detection/tool.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../../src/core/runners/cli-tool/types.js';
-import { cliDetectionFromReadiness } from '../../../src/engine/detection/detect.js';
-import { saveDetectionCache } from '../../../src/engine/detection/cache/store.js';
+import { formatDigestBoundExecutableFingerprint } from '../../../src/core/discovery/detection/executable.js';
+import type {
+  AuthFact,
+  ExecutableFact,
+  CompatibilityFact,
+} from '../../../src/core/discovery/runner-evidence.js';
+import type { CliAuthState } from '../../../src/core/discovery/detection/tool.js';
+import { saveRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import type { RememberedCliCatalog } from '../../../src/engine/detection/cache/schema.js';
 import { getSplitbriefPath } from '../../../src/core/paths.js';
 import type { CliReadinessFacts } from '../../../src/core/schemas/readiness.js';
-import { deriveCliReadiness } from '../../../src/core/readiness/cli-remediation.js';
+import {
+  cliDetectionDiagnostic,
+  cliDetectionState,
+  cliReadinessFactsFromDetection,
+} from '../../../src/core/readiness/cli-remediation.js';
 
 export const PROBE_EXECUTABLE = Object.freeze({
   path: '/opt/splitbrief/bin/cli-tool',
@@ -79,15 +98,91 @@ export function cliReadinessFactsFor(
   }
 }
 
-/**
- * Build a store-shaped detection record the way detection itself builds one:
- * facts through the real `deriveCliReadiness`, then the real readiness →
- * detection projection. Facts that do not derive the requested state throw, so
- * an unproducible record (a `ready` tool with no executable, say) cannot be
- * written by hand.
- */
+const AUTH_FACTS: Record<CliAuthState, AuthFact> = {
+  authenticated: 'verified',
+  unauthenticated: 'missing',
+  keyring: 'keyring',
+  unknown: 'unknown',
+  timeout: 'timeout',
+  'not-required': 'not-required',
+  'not-checked': 'not-run',
+};
+
 export function makeCliToolDetection(facts: CliReadinessFacts): CliToolDetection {
-  return cliDetectionFromReadiness(deriveCliReadiness(facts));
+  const { tool, installedVersion, testedVersion, probedAt, providerAuth } = facts;
+  let executable: ExecutableFact = { kind: facts.trust === 'untrusted' ? 'untrusted' : 'missing' };
+  if (facts.trust === 'trusted' && facts.executable !== null) {
+    const { path, fingerprint } = facts.executable;
+    const digest = formatDigestBoundExecutableFingerprint({
+      fingerprint,
+      contentDigest: '0'.repeat(64),
+    });
+    if (digest === null) throw new Error('Invalid test executable fingerprint');
+    executable = {
+      kind: 'trusted',
+      identity: {
+        canonicalPath: path,
+        realPath: path,
+        platformFileId: `${fingerprint.dev}:${fingerprint.ino}`,
+        fingerprint: digest,
+        resolvedAt: probedAt,
+      },
+    };
+  }
+  const compatibility: CompatibilityFact =
+    (facts.compatibility === 'compatible' || facts.compatibility === 'incompatible') &&
+    installedVersion !== null
+      ? { kind: facts.compatibility, installedVersion, testedVersion }
+      : facts.compatibility === 'timeout'
+        ? { kind: 'timeout', installedVersion: null, testedVersion }
+        : { kind: 'unknown', installedVersion, testedVersion };
+  const contextKey = `test:${tool}`;
+  return {
+    tool,
+    evidence: {
+      runner: {
+        id: tool,
+        kind: 'cli',
+        locality: 'unknown',
+        enabled: facts.enabled ? 'enabled' : 'disabled',
+      },
+      context: { key: contextKey, observedAt: probedAt, source: 'fresh' },
+      installation: facts.installation === 'installed' ? 'installed' : 'missing',
+      executable,
+      compatibility,
+      auth: AUTH_FACTS[facts.auth],
+      credential:
+        facts.auth === 'authenticated'
+          ? 'present'
+          : facts.auth === 'unauthenticated'
+            ? 'absent'
+            : 'unknown',
+      endpoint: { kind: 'not-run' },
+      catalog: { kind: 'not-run' },
+      modelRun: { kind: 'unknown', selectionId: 'unselected', observedAt: probedAt, contextKey },
+      ...(providerAuth === undefined ? {} : { providerAuth }),
+    },
+  };
+}
+
+type DetectionPresentation = CliReadinessFacts & {
+  diagnostic: ReturnType<typeof cliDetectionDiagnostic>;
+  selectedModel?: string | undefined;
+};
+
+export function detectionPresentation(detection: CliToolDetection): DetectionPresentation;
+export function detectionPresentation(
+  detection: CliToolDetection | undefined,
+): DetectionPresentation | undefined;
+export function detectionPresentation(
+  detection: CliToolDetection | undefined,
+): DetectionPresentation | undefined {
+  if (detection === undefined) return undefined;
+  return {
+    ...cliReadinessFactsFromDetection(detection),
+    diagnostic: cliDetectionDiagnostic(detection, 'picker'),
+    ...(detection.selectedModel === undefined ? {} : { selectedModel: detection.selectedModel }),
+  };
 }
 
 export function cliDetectionFor(
@@ -96,10 +191,9 @@ export function cliDetectionFor(
   overrides: Partial<CliReadinessFacts> = {},
 ): CliToolDetection {
   const detection = makeCliToolDetection({ ...cliReadinessFactsFor(state, tool), ...overrides });
-  if (detection.diagnostic.state !== state) {
-    throw new Error(
-      `readiness facts for ${tool} derive "${detection.diagnostic.state}", not "${state}"`,
-    );
+  const actual = cliDetectionState(detection);
+  if (actual !== state) {
+    throw new Error(`readiness facts for ${tool} derive "${actual}", not "${state}"`);
   }
   return detection;
 }
@@ -111,27 +205,65 @@ export function cliDetectionsFor(
   return tools.map((tool) => cliDetectionFor(state, tool));
 }
 
-/**
- * The detection the last readiness pass left behind, which a halt reads its seat swap offer from.
- * A readiness pass runs in a project that has `.splitbrief/`, the only folder the cache writes into.
- */
+export async function rememberCliCatalogs(
+  projectDir: string,
+  catalogs: readonly RememberedCliCatalog[],
+): Promise<void> {
+  mkdirSync(getSplitbriefPath(projectDir), { recursive: true });
+  await saveRememberedCatalogs(projectDir, catalogs);
+}
+
 export async function rememberDetectedTools(
   projectDir: string,
   cliTools: CliToolDetection[],
-  cliCatalogs: readonly RememberedCliCatalog[] = [],
+  catalogs: readonly RememberedCliCatalog[] = [],
 ): Promise<void> {
-  mkdirSync(getSplitbriefPath(projectDir), { recursive: true });
-  await saveDetectionCache({
-    projectDir,
-    snapshot: {
-      contextKey: 'readiness-remembered',
-      fetchedAt: Date.now(),
-      validatedAt: Date.now(),
-      generation: 1,
-      requestId: 1,
-      providers: [],
-      cliTools,
-      cliCatalogs,
+  const { onTestFinished, vi } = await import('vitest');
+  const original = discovery.detectAvailableCliTools;
+  const toolCheck = vi
+    .spyOn(discovery, 'detectAvailableCliTools')
+    .mockImplementation((options) =>
+      options?.projectDir === projectDir ? Promise.resolve(cliTools) : original(options),
+    );
+  onTestFinished(() => toolCheck.mockRestore());
+  if (catalogs.length > 0) await rememberCliCatalogs(projectDir, catalogs);
+}
+
+export function seedStaleDiscovery(input: {
+  providers: readonly ProviderDetection[];
+  cliTools: readonly CliToolDetection[];
+  fetchedAt: number;
+  validatedAt: number;
+  generation: number;
+  requestId: number;
+  contexts: DiscoverySourceContexts;
+  cliCatalogs?: readonly RememberedCliCatalog[] | undefined;
+}): boolean {
+  if (input.cliCatalogs !== undefined) {
+    const hydrated = modelCacheStore.hydrateCliCatalogs({
+      catalogs: input.cliCatalogs,
+      contexts: input.contexts,
+    });
+    if (input.providers.length === 0 && input.cliTools.length === 0) return hydrated;
+  }
+  const request = detectionStore.beginRefresh({ contexts: input.contexts });
+  return detectionStore.publishLane({
+    request,
+    lane: {
+      lane: 'readiness',
+      outcome: {
+        kind: 'stale',
+        snapshot: {
+          source: 'readiness',
+          contextKey: input.contexts.readiness,
+          generation: input.generation,
+          requestId: input.requestId,
+          fetchedAt: input.fetchedAt,
+          validatedAt: input.validatedAt,
+          stale: true,
+          value: { providers: [...input.providers], cliTools: [...input.cliTools] },
+        },
+      },
     },
   });
 }
@@ -169,5 +301,30 @@ export function failedDiscoveryResult(
     cliModels: [],
     generation,
     outcomes,
+  };
+}
+
+export function configuredProviderLane(
+  configured: ConfiguredProviderOutcome,
+  generation: number,
+): ConfiguredProviderPublication {
+  const { connection } = configured;
+  return {
+    lane: 'configuredProvider',
+    connections: [connection],
+    outcome: {
+      kind: 'fresh',
+      origin: 'request',
+      snapshot: {
+        source: `configured-provider:${connection.role}`,
+        contextKey: connection.contextKey,
+        generation,
+        requestId: generation,
+        fetchedAt: generation * 100,
+        validatedAt: generation * 100,
+        stale: false,
+        value: [configured],
+      },
+    },
   };
 }

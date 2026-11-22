@@ -428,8 +428,9 @@ it('stops an oversized brief at the saved budget when recovery replaces --implem
       await expect.poll(screen, { timeout: 30_000 }).toContain('Alt+C use your checkout');
       const budget = 1024;
       const { document } = readConfigDocument(projectDir);
-      expect(document.getIn(['implementer', 'tool'])).toBe('claude-code');
-      document.setIn(['implementer', 'context_length'], budget);
+      expect(document.getIn(['implementer', 'kind'])).toBe('agent');
+      expect(readState(fixture, SESSION).pendingRecovery?.reason).toBe('runner-usage-limit');
+      document.set('implementer', { kind: 'cli', tool: 'claude-code', context_length: budget });
       writeFileSync(configPath(projectDir), document.toString());
       child.write(CHECKOUT_KEY);
       await expect.poll(screen).toContain('Config changed on disk.');

@@ -90,9 +90,16 @@ function useSetupStep(noConfig: boolean) {
     }
   }, [readiness.outcome, readiness.refreshing, step]);
 
-  const coldFailed =
-    !readiness.refreshing &&
-    (readiness.outcome === 'failed' || (readiness.outcome === 'stale' && readiness.error !== null));
+  let coldState: 'initializing' | 'failed' | 'cancelled' = 'initializing';
+  if (!readiness.refreshing) {
+    if (readiness.notRunReason === 'cancelled') coldState = 'cancelled';
+    else if (
+      readiness.outcome === 'failed' ||
+      (readiness.outcome === 'stale' && readiness.error !== null)
+    ) {
+      coldState = 'failed';
+    }
+  }
 
   let rememberedStepLabel: string | undefined;
   if (hasRememberedDiscovery && discoveryRefreshing) {
@@ -101,7 +108,7 @@ function useSetupStep(noConfig: boolean) {
     rememberedStepLabel = `Refresh failed${SOFT_SEP}remembered results`;
   }
 
-  return { effectiveStep, showCrew: () => setStep('crew'), coldFailed, rememberedStepLabel };
+  return { effectiveStep, showCrew: () => setStep('crew'), coldState, rememberedStepLabel };
 }
 
 export function SetupScreen({ prepare, deps }: SetupScreenProps) {
@@ -149,7 +156,7 @@ export function SetupScreen({ prepare, deps }: SetupScreenProps) {
     },
   });
 
-  const { effectiveStep, showCrew, coldFailed, rememberedStepLabel } = useSetupStep(noConfig);
+  const { effectiveStep, showCrew, coldState, rememberedStepLabel } = useSetupStep(noConfig);
 
   const crewSave = useFinalize(
     onComplete === 'workflow' && pendingFeature
@@ -191,7 +198,7 @@ export function SetupScreen({ prepare, deps }: SetupScreenProps) {
   if (effectiveStep === 'discovery') {
     return (
       <ColdDiscoveryPanel
-        state={coldFailed ? 'failed' : 'initializing'}
+        state={coldState}
         noConfig={noConfig}
         onBack={exit}
         onRetry={retryDiscovery}

@@ -15,7 +15,7 @@ import { type RouteAuthState, routeAuthState } from '../../../core/runners/route
 import { READINESS_DIAGNOSTIC_STATE_IDS } from '../../../core/schemas/readiness.js';
 import { throwIfAborted } from '../../../utils/abort.js';
 import { includes } from '../../../utils/type-guards.js';
-import { loadRememberedSnapshot } from '../../detection/cache/store.js';
+import { loadRememberedCatalogs } from '../../detection/cache/store.js';
 import { cliSeatDiscoveryContext } from '../../detection/cli-context.js';
 import {
   type RouteCatalog,
@@ -76,7 +76,7 @@ export async function evaluateCli(
   // A tool that stores no credential still calls a provider set up in its own
   // config, so the seat's route, read against its model list, is part of admission.
   let catalog: RouteCatalog | undefined = savedRouteCatalog(
-    await loadRememberedSnapshot(context.projectDir),
+    await loadRememberedCatalogs(context.projectDir),
     candidate.runner.tool,
     model,
   );

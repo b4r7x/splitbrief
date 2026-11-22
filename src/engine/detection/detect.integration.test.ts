@@ -1,3 +1,4 @@
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
@@ -115,13 +116,17 @@ function sequenceClock(values: readonly number[]): () => number {
 
 freezeProbeDeadlines();
 
-describe('legacy CLI detection presentation', () => {
+describe('CLI detection presentation', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it.runIf(platform !== 'win32').each([
-    ['detectAvailableCliTools', detectAvailableCliTools],
+    [
+      'detectAvailableCliTools',
+      async (input: Parameters<typeof detectAvailableCliTools>[0]) =>
+        (await detectAvailableCliTools(input)).map((row) => detectionPresentation(row)),
+    ],
     ['detectAvailableCliReadiness', detectAvailableCliReadiness],
   ] as const)(
     '%s looks up each listed CLI and reports the probe auth of the installed one',
@@ -174,7 +179,7 @@ describe('legacy CLI detection presentation', () => {
 
         const [result] = await detectAvailableCliTools({ tools: ['opencode'] });
 
-        expect(result).toMatchObject({
+        expect(detectionPresentation(result)).toMatchObject({
           tool: 'opencode',
           providerAuth: { kind: 'unreadable', reason: 'exit-failure' },
         });
@@ -198,7 +203,7 @@ describe('legacy CLI detection presentation', () => {
         vi.stubEnv('PATH', directory);
         const [result] = await detectAvailableCliTools({ tools: ['opencode'] });
 
-        expect(result?.diagnostic.state).toBe(state);
+        expect(detectionPresentation(result)?.diagnostic.state).toBe(state);
         expect(result?.selectedModel).toBe(selectedModel);
       });
     },
@@ -235,7 +240,7 @@ describe('legacy CLI detection presentation', () => {
           projectDir: join(directory, 'project'),
         });
 
-        expect(result).toMatchObject({
+        expect(detectionPresentation(result)).toMatchObject({
           tool: 'codex',
           auth: 'authenticated',
           diagnostic: { state: 'ready', remediation: null },

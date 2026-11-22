@@ -5,7 +5,6 @@ import {
 import { createOpaqueIdFactory } from '../../../utils/opaque-id.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import { cloneScopedCliCatalogAttempt } from '../cli-catalog-outcomes.js';
-import { cloneConfiguredProviderOutcome } from '../provider-outcomes.js';
 import {
   type CliModelSnapshot,
   type DetectionProjection,
@@ -29,13 +28,6 @@ export function cloneProjection(detection: DetectionProjection): DetectionProjec
   return {
     providers: detection.providers.map(cloneProviderDetection),
     cliTools: detection.cliTools.map(cloneCliToolDetection),
-    ...(detection.configuredProviderOutcomes === undefined
-      ? {}
-      : {
-          configuredProviderOutcomes: detection.configuredProviderOutcomes.map(
-            cloneConfiguredProviderOutcome,
-          ),
-        }),
   };
 }
 
@@ -106,23 +98,26 @@ export function sourceValue<Value extends object>(
 }
 
 export function resultGeneration(outcomes: DetectionRefreshOutcomes, fallback: number): number {
-  const generations = [outcomes.readiness, outcomes.modelsDev, outcomes.cliModels].flatMap(
-    (outcome) => {
-      switch (outcome.kind) {
-        case 'cached':
-        case 'fresh':
-        case 'not-modified':
-        case 'stale':
-          return [outcome.snapshot.generation];
-        case 'failed':
-          return [outcome.generation];
-        case 'not-run':
-          return [];
-        default:
-          return assertNever(outcome);
-      }
-    },
-  );
+  const generations = [
+    outcomes.readiness,
+    outcomes.modelsDev,
+    outcomes.cliModels,
+    ...(outcomes.configuredProviders?.map((lane) => lane.outcome) ?? []),
+  ].flatMap((outcome) => {
+    switch (outcome.kind) {
+      case 'cached':
+      case 'fresh':
+      case 'not-modified':
+      case 'stale':
+        return [outcome.snapshot.generation];
+      case 'failed':
+        return [outcome.generation];
+      case 'not-run':
+        return [];
+      default:
+        return assertNever(outcome);
+    }
+  });
   return generations.reduce((latest, generation) => Math.max(latest, generation), fallback);
 }
 

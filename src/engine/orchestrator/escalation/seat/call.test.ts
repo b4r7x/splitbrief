@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { configPath } from '../../../../core/config/load/document.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
@@ -176,6 +178,122 @@ describe('runSeatCall', () => {
 
     expect(loadState(ref)?.seatWait).toBeUndefined();
   });
+
+  it.each(CREW_SEAT_IDS)(
+    'returns a limited %s call while an unrelated probe is held open',
+    async (seat) => {
+      const { projectDir, sessionId } = setupProject();
+      const config = makeConfig({
+        planner: CODEX_WITH_FALLBACK,
+        implementer: CODEX_WITH_FALLBACK,
+        reviewer: CODEX_WITH_FALLBACK,
+      });
+      writeConfig(projectDir, config);
+      const blocked = Promise.withResolvers<void>();
+      const probe = Promise.withResolvers<CliToolDetection[]>();
+      const fallback = cliDetectionFor('ready', 'claude-code');
+      live.detectAvailableCliTools.mockImplementation(async ({ tools }: { tools: string[] }) => {
+        if (tools.some((tool) => tool !== 'claude-code')) {
+          blocked.resolve();
+          return probe.promise;
+        }
+        return [fallback];
+      });
+      const { bus } = makeBusRecorder();
+      const value = {
+        ok: false,
+        failure: { message: 'HTTP 429 (retry-after: 120)' },
+        value: 'limited',
+      } as const;
+      const pending = runSeatCall(
+        {
+          ref: { projectDir, sessionId, bus },
+          state: makeImplState([makeTask()]),
+          seat,
+          runner: CODEX_WITH_FALLBACK,
+          config,
+        },
+        async () => value,
+      );
+      try {
+        await expect(
+          Promise.race([pending, blocked.promise.then(() => 'unrelated probe')]),
+        ).resolves.toEqual(value);
+      } finally {
+        probe.resolve([fallback]);
+        await pending;
+      }
+    },
+  );
+
+  it.each(['blocked', 'absent', 'unreadable', 'active', 'used'] as const)(
+    'starts the reset wait without an unrelated probe when the fallback is %s',
+    async (condition) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+      const { projectDir, sessionId } = setupProject();
+      const runner =
+        condition === 'absent'
+          ? CODEX
+          : condition === 'active'
+            ? { ...CODEX, fallback: { tool: 'codex' } }
+            : CODEX_WITH_FALLBACK;
+      const config = makeConfig({ implementer: runner });
+      writeConfig(projectDir, config);
+      if (condition === 'unreadable') writeFileSync(configPath(projectDir), 'planner: [');
+      const state = makeImplState(
+        [makeTask()],
+        condition !== 'used'
+          ? {}
+          : {
+              seatSwitches: [
+                {
+                  seat: 'build',
+                  from: 'Claude Code CLI',
+                  to: 'OpenAI Codex CLI',
+                  cause: 'runner-usage-limit',
+                  auto: true,
+                  configRevision: 'revision',
+                  ts: '2026-01-01T00:00:00.000Z',
+                },
+              ],
+            },
+      );
+      const unrelated = Promise.withResolvers<void>();
+      const probe = Promise.withResolvers<CliToolDetection[]>();
+      const fallback = cliDetectionFor('unauthenticated', 'claude-code');
+      live.detectAvailableCliTools.mockImplementation(async ({ tools }: { tools: string[] }) => {
+        if (tools.some((tool) => tool !== 'claude-code')) {
+          unrelated.resolve();
+          return probe.promise;
+        }
+        return [fallback];
+      });
+      const { bus } = makeBusRecorder();
+      const ref = { projectDir, sessionId, bus };
+      const started = published(bus, 'seat_wait_started');
+      let attempts = 0;
+      const pending = runSeatCall({ ref, state, seat: 'build', runner, config }, async () =>
+        ++attempts === 1
+          ? { ok: false, failure: { message: 'HTTP 429 (retry-after: 120)' }, value: 'limited' }
+          : { ok: true, value: 'retried' },
+      );
+      try {
+        await expect(
+          Promise.race([
+            started.then(() => 'waiting on reset'),
+            unrelated.promise.then(() => 'unrelated probe'),
+          ]),
+        ).resolves.toBe('waiting on reset');
+        expect(loadState(ref)?.seatWait?.resetAt).toBe('2026-01-01T00:02:00.000Z');
+      } finally {
+        probe.resolve([fallback]);
+        await started;
+        await vi.advanceTimersByTimeAsync(120_000);
+        await expect(pending).resolves.toEqual({ ok: true, value: 'retried' });
+      }
+    },
+  );
 
   it('waits a two-minute reset when the declared fallback is not installed', async () => {
     vi.useFakeTimers();

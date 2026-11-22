@@ -1,9 +1,12 @@
+import type { ConfiguredProviderPublication } from '../../../engine/detection/lane-channel.js';
+import {
+  cliDetectionFor,
+  configuredProviderLane,
+  seedStaleDiscovery,
+} from '#testing/helpers/factories/detection.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { modelCacheStore } from './state.js';
-import type {
-  CliToolDetection,
-  ProviderDetection,
-} from '../../../core/discovery/detection/tool.js';
+import type { ProviderDetection } from '../../../core/discovery/detection/tool.js';
 import type { DetectedModel } from '../../../core/discovery/detection/model.js';
 import { API_PROVIDER_CATALOG } from '../../../core/providers/api-catalog.js';
 import { readClaudeCodeModelOptions } from '../../../core/providers/claude-code-options.js';
@@ -67,20 +70,10 @@ const rememberedProvider: ProviderDetection = {
   models: [{ id: 'openrouter-remembered' }],
 };
 
-const rememberedCliTool: CliToolDetection = {
-  tool: 'codex',
-  executable: {
-    path: '/opt/splitbrief/bin/codex',
-    fingerprint: { dev: 1, ino: 2, size: 3, mtimeMs: 4 },
-  },
-  trust: 'trusted',
+const rememberedCliTool = cliDetectionFor('ready', 'codex', {
   installedVersion: '0.40.0',
-  testedVersion: '0.40.0',
-  compatibility: 'compatible',
-  auth: 'authenticated',
-  diagnostic: { state: 'ready', remediation: null },
   probedAt: 40,
-};
+});
 
 function configuredOutcome(input: {
   role: 'planner' | 'implementer' | 'reviewer';
@@ -153,6 +146,9 @@ function configuredResult(
     cliModels: [],
     generation,
     outcomes: {
+      configuredProviders: configuredProviderOutcomes.map((outcome) =>
+        configuredProviderLane(outcome, generation),
+      ),
       readiness: {
         kind: 'fresh',
         origin: 'request',
@@ -160,7 +156,7 @@ function configuredResult(
           source: 'readiness',
           contextKey: contexts.readiness,
           generation,
-          value: { providers: [], cliTools: [], configuredProviderOutcomes },
+          value: { providers: [], cliTools: [] },
         }),
       },
       modelsDev: {
@@ -187,7 +183,12 @@ function publishConfigured(
   outcomes: readonly ConfiguredProviderOutcome[],
   generation: number,
 ): void {
-  const request = modelCacheStore.beginRefresh({ contexts: scopedContexts });
+  const request = modelCacheStore.beginRefresh({
+    contexts: {
+      ...scopedContexts,
+      configuredProviders: outcomes.map(({ connection }) => connection),
+    },
+  });
   expect(modelCacheStore.publish({ result: configuredResult(outcomes, generation), request })).toBe(
     true,
   );
@@ -298,38 +299,28 @@ function modelsDevLane(
   };
 }
 
-function outerReadinessFailureResult(input: {
-  kind: 'stale' | 'failed';
-  configuredProviderOutcomes: readonly ConfiguredProviderOutcome[];
-  generation: number;
-}): DetectionServiceResult {
-  const result = configuredResult(input.configuredProviderOutcomes, input.generation);
-  const freshReadiness = result.outcomes.readiness;
-
+function providerUnreachable(
+  configured: ConfiguredProviderOutcome,
+  kind: 'stale' | 'failed',
+): ConfiguredProviderPublication {
+  const lane = configuredProviderLane(configured, 2);
+  if (lane.outcome.kind !== 'fresh') throw new Error('Expected fresh provider result fixture.');
+  const { snapshot } = lane.outcome;
+  const error = { kind: 'timeout', message: 'Discovery request timed out.' } as const;
   return {
-    ...result,
-    outcomes: {
-      ...result.outcomes,
-      readiness:
-        input.kind === 'stale'
-          ? {
-              kind: 'stale',
-              snapshot: {
-                ...freshReadiness.snapshot,
-                stale: true,
-                error: { kind: 'timeout', message: 'Discovery request timed out.' },
-              },
-            }
-          : {
-              kind: 'failed',
-              source: 'readiness',
-              contextKey: scopedContexts.readiness,
-              generation: input.generation,
-              requestId: input.generation,
-              checkedAt: input.generation * 100,
-              error: { kind: 'timeout', message: 'Discovery request timed out.' },
-            },
-    },
+    ...lane,
+    outcome:
+      kind === 'stale'
+        ? { kind, snapshot: { ...snapshot, stale: true, error } }
+        : {
+            kind,
+            source: snapshot.source,
+            contextKey: snapshot.contextKey,
+            generation: 2,
+            requestId: 2,
+            checkedAt: 200,
+            error,
+          },
   };
 }
 
@@ -339,7 +330,7 @@ describe('modelCacheStore', () => {
   });
 
   it('merges the first live read into remembered CLI catalogs before confirming removal', () => {
-    const hydrated = modelCacheStore.hydrateDetection({
+    const hydrated = seedStaleDiscovery({
       providers: [],
       cliTools: [],
       fetchedAt: 50,
@@ -390,7 +381,7 @@ describe('modelCacheStore', () => {
 
   it('hydrates missing marks and ignores a repeated publication of the same read', () => {
     const missingOnce = ['model-b'];
-    modelCacheStore.hydrateDetection({
+    seedStaleDiscovery({
       providers: [],
       cliTools: [],
       fetchedAt: 50,
@@ -450,7 +441,7 @@ describe('modelCacheStore', () => {
   });
 
   it('keeps a remembered CLI catalog, stale from its probe time, when the first live probe times out', () => {
-    modelCacheStore.hydrateDetection({
+    seedStaleDiscovery({
       providers: [],
       cliTools: [],
       fetchedAt: 50,
@@ -480,7 +471,7 @@ describe('modelCacheStore', () => {
 
   it('resolves any seat from the single row a tool has', () => {
     expect(
-      modelCacheStore.hydrateDetection({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [],
         fetchedAt: 50,
@@ -523,7 +514,7 @@ describe('modelCacheStore', () => {
       ),
     ).toBe(true);
 
-    const hydrated = modelCacheStore.hydrateDetection({
+    const hydrated = seedStaleDiscovery({
       providers: [],
       cliTools: [],
       fetchedAt: 50,
@@ -533,7 +524,7 @@ describe('modelCacheStore', () => {
       contexts: scopedContexts,
       cliCatalogs: [{ tool: 'codex', models: [{ id: 'remembered-old-codex' }], probedAt: 40 }],
     });
-    expect(hydrated).toBe(true);
+    expect(hydrated).toBe(false);
 
     expect(modelCacheStore.getCliCatalogRuntime({ tool: 'codex' })).toMatchObject({
       state: 'fresh',
@@ -543,7 +534,7 @@ describe('modelCacheStore', () => {
 
   it('surfaces remembered provider rows as stale through the runtime snapshot', () => {
     expect(
-      modelCacheStore.hydrateDetection({
+      seedStaleDiscovery({
         providers: [
           {
             provider: 'ollama',
@@ -567,34 +558,9 @@ describe('modelCacheStore', () => {
     );
   });
 
-  it('never overwrites live provider models with a disk snapshot that hydrates late', () => {
-    publishConfigured([], 1);
-
-    expect(
-      modelCacheStore.hydrateDetection({
-        providers: [
-          {
-            provider: 'ollama',
-            available: true,
-            isLocal: false,
-            models: [{ id: 'remembered-openrouter-model' }],
-          },
-        ],
-        cliTools: [],
-        fetchedAt: 50,
-        validatedAt: 60,
-        generation: 1,
-        requestId: 1,
-        contexts: scopedContexts,
-      }),
-    ).toBe(true);
-
-    expect(modelCacheStore.getProviderModels('ollama')).toBeNull();
-  });
-
   it('lets a remembered CLI row answer every seat but never the role-blind lookup', () => {
     expect(
-      modelCacheStore.hydrateDetection({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [],
         fetchedAt: 50,
@@ -617,7 +583,7 @@ describe('modelCacheStore', () => {
 
   it('answers an API runner by kind even when its name is a remembered CLI tool id', () => {
     expect(
-      modelCacheStore.hydrateDetection({
+      seedStaleDiscovery({
         providers: [],
         cliTools: [],
         fetchedAt: 50,
@@ -1324,27 +1290,20 @@ describe('modelCacheStore', () => {
   });
 
   it.each(['stale', 'failed'] as const)(
-    'marks the last configured catalog stale after an outer readiness %s',
+    'marks the last configured catalog stale after a provider request is %s',
     (kind) => {
-      const lastGood = [
-        configuredOutcome({
-          role: 'implementer',
-          contextKey: 'implementer-a',
-          models: ['last-good'],
-        }),
-      ];
-      publishConfigured(lastGood, 1);
+      const lastGood = configuredOutcome({
+        role: 'implementer',
+        contextKey: 'implementer-a',
+        models: ['last-good'],
+      });
+      publishConfigured([lastGood], 1);
 
-      const request = modelCacheStore.beginRefresh({ contexts: scopedContexts });
+      const request = modelCacheStore.beginRefresh({
+        contexts: { ...scopedContexts, configuredProviders: [lastGood.connection] },
+      });
       expect(
-        modelCacheStore.publish({
-          result: outerReadinessFailureResult({
-            kind,
-            configuredProviderOutcomes: lastGood,
-            generation: 2,
-          }),
-          request,
-        }),
+        modelCacheStore.publishLane({ request, lane: providerUnreachable(lastGood, kind) }),
       ).toBe(true);
 
       expect(
@@ -1381,25 +1340,25 @@ describe('modelCacheStore', () => {
     },
   );
 
-  it('does not stale a configured runtime when an outer stale snapshot names a different context', () => {
-    publishConfigured(
-      [configuredOutcome({ role: 'planner', contextKey: 'planner-a', models: ['last-good'] })],
-      1,
-    );
+  it('rejects a configured provider publication from a different connection', () => {
+    const current = configuredOutcome({
+      role: 'planner',
+      contextKey: 'planner-a',
+      models: ['last-good'],
+    });
+    publishConfigured([current], 1);
 
-    const request = modelCacheStore.beginRefresh({ contexts: scopedContexts });
+    const request = modelCacheStore.beginRefresh({
+      contexts: { ...scopedContexts, configuredProviders: [current.connection] },
+    });
+    const other = configuredOutcome({
+      role: 'planner',
+      contextKey: 'planner-b',
+      models: ['other'],
+    });
     expect(
-      modelCacheStore.publish({
-        result: outerReadinessFailureResult({
-          kind: 'stale',
-          configuredProviderOutcomes: [
-            configuredOutcome({ role: 'planner', contextKey: 'planner-b', models: ['other'] }),
-          ],
-          generation: 2,
-        }),
-        request,
-      }),
-    ).toBe(true);
+      modelCacheStore.publishLane({ request, lane: providerUnreachable(other, 'stale') }),
+    ).toBe(false);
 
     expect(
       modelCacheStore.getScopedProviderRuntime({ role: 'planner', provider: 'ollama' }),
@@ -1534,37 +1493,25 @@ describe('modelCacheStore', () => {
     expect(serialized).toContain('safe-context');
   });
 
-  it('hydrates a presentation-only snapshot with non-null fetchedAt and unconfirmed catalogs, preserving fetchedAt through refresh and publish', () => {
-    // Startup hydrates and refreshes under one set of contexts, and a record
-    // written under a foreign config context arrives stripped of lane
-    // authority (generation 0), so the first live lane of this process
-    // outranks it.
+  it('hydrates remembered catalogs without publishing readiness and keeps them through the first read', () => {
     const currentContexts = scopedContexts;
 
-    const rememberedSnapshot = {
-      providers: [rememberedProvider],
-      cliTools: [rememberedCliTool],
-      fetchedAt: 50,
-      validatedAt: 60,
-      generation: 0,
-      requestId: 0,
+    const hydrated = modelCacheStore.hydrateCliCatalogs({
       contexts: currentContexts,
-      cliCatalogs: [
+      catalogs: [
         {
-          tool: 'codex' as const,
+          tool: 'codex',
           models: [{ id: 'remembered-codex-model' }],
           probedAt: 90,
         },
       ],
-    };
-
-    const hydrated = modelCacheStore.hydrateDetection(rememberedSnapshot);
+    });
     expect(hydrated).toBe(true);
 
     const stateAfterHydrate = modelCacheStore.get();
-    expect(stateAfterHydrate.refresh.readiness.fetchedAt).toBe(50);
+    expect(stateAfterHydrate.refresh.readiness.fetchedAt).toBeNull();
     expect(stateAfterHydrate.cliCatalogsLoaded).toBe(false);
-    expect(modelCacheStore.getDetection().providers).toEqual([rememberedProvider]);
+    expect(modelCacheStore.getDetection().providers).toEqual([]);
     expect(modelCacheStore.getCliCatalogRuntime({ tool: 'codex' })).toMatchObject({
       state: 'stale',
       models: [{ id: 'remembered-codex-model' }],
@@ -1577,7 +1524,7 @@ describe('modelCacheStore', () => {
 
     const request = modelCacheStore.beginRefresh({ contexts: currentContexts });
     const stateAfterBegin = modelCacheStore.get();
-    expect(stateAfterBegin.refresh.readiness.fetchedAt).toBe(50);
+    expect(stateAfterBegin.refresh.readiness.fetchedAt).toBeNull();
     expect(stateAfterBegin.cliCatalogsLoaded).toBe(false);
 
     const freshProvider: ProviderDetection = {
@@ -1586,10 +1533,7 @@ describe('modelCacheStore', () => {
       isLocal: false,
       models: [{ id: 'fresh-openai-model' }],
     };
-    const freshCliTool: CliToolDetection = {
-      ...rememberedCliTool,
-      installedVersion: '0.41.0',
-    };
+    const freshCliTool = cliDetectionFor('ready', 'codex', { installedVersion: '0.41.0' });
     const freshAttempts = [
       cliCatalogAttempt({
         tool: 'codex',
@@ -1650,6 +1594,6 @@ describe('modelCacheStore', () => {
 
     unsubscribe();
     expect(observedFetchedAts.length).toBeGreaterThan(0);
-    expect(observedFetchedAts.every((ts) => ts !== null)).toBe(true);
+    expect(observedFetchedAts).toEqual([null, 100]);
   });
 });

@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import * as confined from '../../lib/fs/confined.js';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { writeConfig } from '../../core/config/load/io.js';
-import { saveDetectionCache } from '../../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../engine/detection/cache/store.js';
 import { resolveSeatDisplayName } from '../../engine/providers/model/display-names.js';
 import {
   MODELS_DEV_CATALOG_PARSER_VERSION,
@@ -47,29 +48,63 @@ afterEach(() => {
   cleanupTempDir(projectDir);
 });
 
+it.each(['absent', 'valid old', 'malformed', 'unreadable'] as const)(
+  'obsolete detection file is ignored for %s input',
+  async (kind) => {
+    const runner = { kind: 'cli', tool: 'codex', model: 'gpt-6-luna' } as const;
+    writeConfig(projectDir, makeConfig({ implementer: runner }));
+    const path = join(projectDir, '.splitbrief', 'detection-cache.json');
+    if (kind === 'valid old') {
+      writeFileSync(
+        path,
+        JSON.stringify({
+          version: 7,
+          contextKey: 'old-context',
+          fetchedAt: 1,
+          validatedAt: 1,
+          generation: 8,
+          requestId: 9,
+          providers: [],
+          cliTools: [],
+          cliCatalogs: [
+            {
+              tool: 'codex',
+              models: [{ id: 'gpt-6-luna', displayName: 'Old label' }],
+              probedAt: 1,
+            },
+          ],
+        }),
+      );
+    }
+    if (kind === 'malformed') writeFileSync(path, '{');
+    if (kind === 'unreadable') mkdirSync(path);
+    const oldContents =
+      kind === 'valid old' || kind === 'malformed' ? readFileSync(path, 'utf8') : undefined;
+
+    const read = vi.spyOn(confined, 'confinedReadFileAsync');
+    await loadRememberedCatalog(projectDir);
+    expect(read.mock.calls.map(([, file]) => file)).not.toContain(
+      '.splitbrief/detection-cache.json',
+    );
+
+    expect(modelCacheStore.getProviderModels('codex')).toBeNull();
+    expect(resolveSeatDisplayName(runner, 'implementer', modelCacheStore)).not.toBe('Old label');
+    expect(existsSync(path)).toBe(kind !== 'absent');
+    if (oldContents !== undefined) expect(readFileSync(path, 'utf8')).toBe(oldContents);
+  },
+);
+
 it('loads remembered model labels without running discovery', async () => {
   const runner = { kind: 'cli', tool: 'codex', model: 'gpt-6-luna' } as const;
   writeConfig(projectDir, makeConfig({ implementer: runner }));
-  await saveDetectionCache({
-    projectDir,
-    snapshot: {
-      contextKey: 'another-config',
-      fetchedAt: 1,
-      validatedAt: 1,
-      generation: 8,
-      requestId: 9,
-      providers: [],
-      cliTools: [],
-      cliCatalogs: [
-        { tool: 'codex', models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }], probedAt: 1 },
-      ],
-    },
-  });
+  await saveRememberedCatalogs(projectDir, [
+    { tool: 'codex', models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }], probedAt: 1 },
+  ]);
 
   await loadRememberedCatalog(projectDir);
 
   expect(resolveSeatDisplayName(runner, 'implementer', modelCacheStore)).toBe('GPT-6-Luna');
-  expect(modelCacheStore.get().refresh.readiness.outcome).toBe('stale');
+  expect(modelCacheStore.get().refresh.readiness.outcome).toBe('uninitialized');
   expect(globalThis.fetch).not.toHaveBeenCalled();
 });
 

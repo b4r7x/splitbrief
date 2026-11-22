@@ -118,6 +118,7 @@ export async function refreshModelsDev(
     mode: 'automatic' | 'manual';
     coordinator: DetectionCoordinator;
     cacheOutcomes: Map<string, ModelsDevCatalogCacheOutcome>;
+    signal?: AbortSignal | undefined;
   }>,
 ): Promise<ModelsDevRefreshOutcome> {
   const scopeKey = detectionSourceContextKey({
@@ -130,6 +131,7 @@ export async function refreshModelsDev(
     ttlMs: MODELS_DEV_TTL_MS,
     mode: input.mode,
     offline: input.deps.offline,
+    signal: input.signal,
     load: async (signal) => {
       let outcome: ModelsDevCatalogCacheOutcome;
       try {

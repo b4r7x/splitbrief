@@ -50,7 +50,7 @@ import { createInitialState } from '../../../core/state/machine.js';
 import { loadState, saveState } from '../../../core/state/persistence.js';
 import { parseContinueActionOption } from '../../options/continue-action.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
-import { saveDetectionCache } from '../../../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../../engine/detection/cache/store.js';
 import * as entry from '../../../engine/orchestrator/approval/file-snapshots/entry/write.js';
 import { deriveRunStatus } from '../../../core/sessions/run/status.js';
 import { readyToApplyMessage } from '../../sessions/resolve.js';
@@ -870,6 +870,12 @@ describe('continueCommand', () => {
       policy: { allowRepoRunners: true, allowHooks: true },
     });
     if (displaced) expect(call?.effectiveConfig.implementer).not.toHaveProperty('args');
+    expect(call?.resumeState?.pendingRecovery).toEqual(
+      switching ? state.pendingRecovery : undefined,
+    );
+    expect(call?.resumeState?.retryProfile).toEqual(
+      action === 'retry' ? { profile: 'primary', taskId: 'T001' } : undefined,
+    );
     const continued = switching ? loadState(ref) : call?.resumeState;
     expect(continued?.pendingRecovery).toBeUndefined();
     expect(continued?.retryProfile).toEqual(
@@ -960,21 +966,9 @@ describe('continueCommand', () => {
         }),
       },
     );
-    await saveDetectionCache({
-      projectDir,
-      snapshot: {
-        contextKey: 'remembered',
-        fetchedAt: 1,
-        validatedAt: 1,
-        generation: 1,
-        requestId: 1,
-        providers: [],
-        cliTools: [],
-        cliCatalogs: [
-          { tool: 'codex', probedAt: 1, models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }] },
-        ],
-      },
-    });
+    await saveRememberedCatalogs(projectDir, [
+      { tool: 'codex', probedAt: 1, models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }] },
+    ]);
 
     await continueCommand(
       sessionId,
@@ -1090,6 +1084,81 @@ describe('continueCommand', () => {
     } finally {
       process.exitCode = exitCode;
     }
+  });
+
+  function haltedSwitch() {
+    const projectDir = makeTmpProject();
+    const sessionId = 'halted-seat-switch';
+    const sessDir = makeSessionDir(projectDir, sessionId);
+    writeLockfile(sessDir, { exitedAt: 1, sessionId });
+    writeConfig(projectDir, makeConfig({ implementer: { kind: 'cli', tool: 'opencode' } }));
+    const candidate = { tool: 'codex' };
+    const ref = { projectDir, sessionId };
+    saveState(ref, {
+      ...createInitialState('seat switch'),
+      ...RUN_CREW,
+      phase: 'implementing',
+      tasks: [makeTask()],
+      pendingRecovery: makeRecoveryIssue({
+        reason: 'runner-usage-limit',
+        availableActions: ['retry-same-worker', 'switch-seat', 'end-run'],
+        recommendedAction: 'switch-seat',
+        switchSeat: { seat: 'build', candidates: [candidate] },
+      }),
+    });
+    return {
+      ref,
+      stateFile: join(sessDir, 'state.json'),
+      configFile: join(projectDir, SPLITBRIEF_DIR, CONFIG_FILE),
+      opts: { projectDir, json: true, action: parseContinueActionOption('switch-seat:codex') },
+    };
+  }
+
+  it('preserves the saved halt and config when resume preparation refuses the requested seat', async () => {
+    const { ref, stateFile, configFile, opts } = haltedSwitch();
+    const beforeState = readFileSync(stateFile, 'utf8');
+    const beforeConfig = readFileSync(configFile, 'utf8');
+    const reason = 'OpenAI Codex CLI executable identity changed after admission.';
+
+    await expect(
+      continueCommand(
+        ref.sessionId,
+        opts,
+        createDeps({
+          prepareExecution: async () => ({ kind: 'failed', error: new Error(reason) }),
+        }),
+      ),
+    ).rejects.toThrow(reason);
+
+    expect(readFileSync(stateFile, 'utf8')).toBe(beforeState);
+    expect(readFileSync(configFile, 'utf8')).toBe(beforeConfig);
+    expect(headlessRuns).toHaveLength(0);
+  });
+
+  it('prepares the requested Codex seat while the halt is pending and runs with the resolved state', async () => {
+    const { ref, stateFile, configFile, opts } = haltedSwitch();
+    const beforeState = readFileSync(stateFile, 'utf8');
+    const beforeConfig = readFileSync(configFile, 'utf8');
+
+    await continueCommand(
+      ref.sessionId,
+      opts,
+      createDeps({
+        prepareExecution: async (input) => {
+          expect(input.effectiveConfig.implementer).toMatchObject({ tool: 'codex' });
+          expect(readFileSync(stateFile, 'utf8')).toBe(beforeState);
+          expect(readFileSync(configFile, 'utf8')).toBe(beforeConfig);
+          return prepareResume(input);
+        },
+      }),
+    );
+
+    expect(headlessRuns).toHaveLength(1);
+    expect(headlessRuns[0]?.state).toEqual(loadState(ref));
+    expect(headlessRuns[0]?.state?.pendingRecovery).toBeUndefined();
+    expect(YAML.parse(readFileSync(configFile, 'utf8')).implementer).toMatchObject({
+      tool: 'codex',
+    });
   });
 
   it('records the switched build seat, the file comment and its fallback kept', async () => {

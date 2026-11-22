@@ -1,3 +1,4 @@
+import { configuredProviderLane } from '#testing/helpers/factories/detection.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import type { Config } from '../../../core/schemas/config.js';
@@ -35,47 +36,23 @@ function contexts(config: Config): ResolvedDetectionSourceContexts {
 
 function publishCatalogs(contexts: ResolvedDetectionSourceContexts): void {
   const request = modelCacheStore.beginRefresh({ contexts });
-  expect(
-    modelCacheStore.publishLane({
-      request,
-      lane: {
-        lane: 'readiness',
-        outcome: {
-          kind: 'fresh',
-          origin: 'request',
-          snapshot: {
-            source: 'readiness',
-            contextKey: contexts.readiness,
-            generation: 1,
-            requestId: 1,
-            fetchedAt: 100,
-            validatedAt: 100,
-            stale: false,
-            value: {
-              providers: [],
-              cliTools: [],
-              configuredProviderOutcomes: (contexts.configuredProviders ?? []).map(
-                (connection): ConfiguredProviderOutcome => ({
-                  connection,
-                  outcome: {
-                    kind: 'success',
-                    source: 'provider-runtime',
-                    provider: connection.provider,
-                    isLocal: true,
-                    credential: 'present',
-                    catalog: 'populated',
-                    models: [
-                      { id: connection.role === 'planner' ? 'plan-model' : 'old-review-model' },
-                    ],
-                  },
-                }),
-              ),
-            },
-          },
-        },
+  for (const connection of contexts.configuredProviders ?? []) {
+    const configured: ConfiguredProviderOutcome = {
+      connection,
+      outcome: {
+        kind: 'success',
+        source: 'provider-runtime',
+        provider: connection.provider,
+        isLocal: true,
+        credential: 'present',
+        catalog: 'populated',
+        models: [{ id: connection.role === 'planner' ? 'plan-model' : 'old-review-model' }],
       },
-    }),
-  ).toBe(true);
+    };
+    expect(
+      modelCacheStore.publishLane({ request, lane: configuredProviderLane(configured, 1) }),
+    ).toBe(true);
+  }
 }
 
 function modelIds(role: 'planner' | 'reviewer'): string[] {

@@ -42,7 +42,7 @@ import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { createWriteSequencer } from '../../../utils/serial-executor.js';
 import * as confined from '../../../lib/fs/confined.js';
-import { CACHE_RELATIVE_PATH } from '../../detection/cache/schema.js';
+import { CATALOG_CACHE_PATH } from '../../detection/cache/schema.js';
 import { planningMutationError } from '../../planners/mutation-error.js';
 import { settleMidCallDeliveries } from '../queue/mid-call.js';
 import { createQueueHandler } from '../queue/submit.js';
@@ -99,7 +99,7 @@ describe('handlePlanningFailure', () => {
       const pauseRead = vi
         .spyOn(confined, 'confinedReadFileAsync')
         .mockImplementation((dir, path) => {
-          if (dir !== ref.projectDir || path !== CACHE_RELATIVE_PATH) return read(dir, path);
+          if (dir !== ref.projectDir || path !== CATALOG_CACHE_PATH) return read(dir, path);
           pauseRead.mockRestore();
           discovery.resolve();
           return releaseDiscovery.promise.then(() => read(dir, path));
@@ -466,6 +466,7 @@ describe('handlePlanningFailure', () => {
 
   it('raises a plan-seat recovery the operator can answer', async () => {
     const { projectDir, sessionId } = setupProject();
+    await rememberDetectedTools(projectDir, []);
     const state = { ...createInitialState('feature'), phase: 'planning' as const };
     saveState({ projectDir, sessionId }, state);
 

@@ -96,6 +96,7 @@ export function buildRightModels(params: {
   currentItem: PickerOption | undefined;
   cache?: ModelCacheAccessor;
   persistedModel?: string | undefined;
+  hostModel?: string | undefined;
   tool?: CliToolId | undefined;
   providerAuth?: CliProviderAuth | undefined;
   catalog?: SavedCatalog | null | undefined;
@@ -158,7 +159,9 @@ export function buildRightModels(params: {
   // ships its own `auto` line, which would otherwise duplicate the synthesized
   // option — same id, same list key.
   const listed = rows.filter((row) => !isAutomaticModel(row.id));
-  const automatic = capability.allowsAutomatic ? [AUTOMATIC_MODEL_OPTION] : [];
+  const automatic = capability.allowsAutomatic
+    ? [{ ...AUTOMATIC_MODEL_OPTION, detail: params.hostModel }]
+    : [];
   return [...automatic, ...listed];
 }
 

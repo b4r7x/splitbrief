@@ -8,7 +8,10 @@ import { SessionLogEntrySchema } from '../../../src/core/schemas/session-log.js'
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
@@ -114,8 +117,10 @@ export async function runSteeringCli(
       tools: ['claude-code', 'opencode', 'codex'],
     });
     for (const tool of tools) {
-      if (tool.diagnostic.state !== 'ready')
-        throw new Error(`${tool.tool} shim is not ready: ${JSON.stringify(tool.diagnostic)}`);
+      if (detectionPresentation(tool).diagnostic.state !== 'ready')
+        throw new Error(
+          `${tool.tool} shim is not ready: ${JSON.stringify(detectionPresentation(tool).diagnostic)}`,
+        );
     }
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');

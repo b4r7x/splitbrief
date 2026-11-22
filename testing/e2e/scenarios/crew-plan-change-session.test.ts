@@ -7,7 +7,10 @@ import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -164,7 +167,11 @@ describe('e2e: a PLAN seat moved with /crew before a killed run continues', {
       projectDir: target.projectDir,
       tools: ['codex', 'claude-code'],
     });
-    expect(Object.fromEntries(tools.map((tool) => [tool.tool, tool.diagnostic.state]))).toEqual({
+    expect(
+      Object.fromEntries(
+        tools.map((tool) => [tool.tool, detectionPresentation(tool).diagnostic.state]),
+      ),
+    ).toEqual({
       codex: 'ready',
       'claude-code': 'ready',
     });

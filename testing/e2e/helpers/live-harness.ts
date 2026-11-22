@@ -1,3 +1,4 @@
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
@@ -95,8 +96,8 @@ async function liveToolBlocker(tool: string, signal: AbortSignal): Promise<strin
     signal,
   });
   if (detection === undefined) return `${tool} produced no detection record`;
-  if (detection.diagnostic.state !== 'ready') {
-    return `${tool} is not ready (${detection.diagnostic.state})`;
+  if (detectionPresentation(detection).diagnostic.state !== 'ready') {
+    return `${tool} is not ready (${detectionPresentation(detection).diagnostic.state})`;
   }
   return null;
 }
@@ -155,7 +156,7 @@ export async function gateLiveMatrixRow(
   const readiness = catalogTools.map((tool, index) => {
     const record = records[index];
     if (record === undefined) return { tool, state: 'no detection record' };
-    return { tool: record.tool, state: record.diagnostic.state };
+    return { tool: record.tool, state: detectionPresentation(record).diagnostic.state };
   });
   return liveRowGateDecision({
     readiness,

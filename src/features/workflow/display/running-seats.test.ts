@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Config } from '../../../core/schemas/config.js';
 import { formatCollapsedSeatSpans, seatLineText } from '../../../core/crew/seat-line/collapse.js';
@@ -65,7 +66,7 @@ function derive(
 
 beforeEach(() => {
   modelCacheStore.reset();
-  modelCacheStore.hydrateDetection({
+  seedStaleDiscovery({
     providers: [],
     cliTools: [],
     fetchedAt: 1,

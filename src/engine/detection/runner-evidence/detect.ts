@@ -69,8 +69,8 @@ function nonCliRunnerEvidence(context: RunnerDiscoveryContext, observedAt: numbe
 /**
  * Probes exactly one sanitized active-runner context. It never chooses an auth
  * channel, runs a catalog unless requested, or returns probe output. Resolving
- * and attributing the executable happens per caller. Native auth has no reliable
- * freshness identity, so concurrent calls each obtain their own observation.
+ * and attributing the executable happens per caller. Independent calls obtain
+ * their own auth observation. Only an explicit discovery pass shares that read.
  */
 export async function detectRunnerEvidence(
   options: DetectRunnerEvidenceOptions,

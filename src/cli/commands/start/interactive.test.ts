@@ -15,7 +15,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { writeConfigMarker, prepareExecutionMock } from '#testing/helpers/start-command.js';
-import { saveDetectionCache } from '../../../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../../engine/detection/cache/store.js';
 import * as initStoresModule from '../../bootstrap/init.js';
 import * as setupModule from '../../setup.js';
 import type { ReadinessReport } from '../../../core/readiness/types.js';
@@ -123,20 +123,8 @@ describe('runInteractiveStart', () => {
     await run;
   });
 
-  it('does not claim a first run once detection results were remembered (T-037)', async () => {
-    const observedAt = Date.now();
-    await saveDetectionCache({
-      projectDir: tmp,
-      snapshot: {
-        contextKey: 'readiness-context',
-        fetchedAt: observedAt,
-        validatedAt: observedAt,
-        generation: 1,
-        requestId: 1,
-        providers: [],
-        cliTools: [],
-      },
-    });
+  it('does not claim a first run when a project has remembered models', async () => {
+    await saveRememberedCatalogs(tmp, [{ tool: 'codex', models: [{ id: 'gpt-6' }], probedAt: 1 }]);
     vi.spyOn(setupModule, 'setupWorkflow').mockResolvedValue({
       projectDir: tmp,
       useFullscreen: false,

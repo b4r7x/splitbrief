@@ -1,3 +1,8 @@
+import { detectedSeatReady } from '../../core/crew/default.js';
+import { loadRememberedCatalog } from '../../cli/bootstrap/discovery.js';
+import { saveRememberedCatalogs } from '../../engine/detection/cache/store.js';
+import { trackProbe } from '../../engine/probe-activity.js';
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -42,7 +47,6 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { listRowLead } from '../../components/list-row/lead.js';
 import { glyph } from '../../lib/glyphs.js';
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
-import { hydrateDetectionIntoStores } from '../../stores/discovery/detection-adapter.js';
 import { ToolModelPicker } from './runners.js';
 
 // The merged row is expanded only while both of its route rows are on screen,
@@ -85,14 +89,37 @@ const catalogContexts = {
   cliModels: 'runners-cli-models',
 };
 
-function publishOpenCodePlannerModels(models: readonly string[]): void {
+function publishOpenCodePlannerModels(
+  models: readonly string[],
+  pendingRequest?: ReturnType<typeof detectionStore.beginRefresh>,
+): void {
   const attempts: ScopedCliCatalogAttempt[] = [
     {
       connection: { tool: 'opencode', contextKey: 'planner-opencode-context' },
       outcome: { kind: 'success', value: models.map((id) => ({ id })) },
     },
   ];
-  const request = detectionStore.beginRefresh({ contexts: catalogContexts });
+  const request = pendingRequest ?? detectionStore.beginRefresh({ contexts: catalogContexts });
+  const cliModels = {
+    kind: 'fresh',
+    origin: 'request',
+    snapshot: {
+      source: 'cli-models',
+      contextKey: catalogContexts.cliModels,
+      generation: 1,
+      requestId: 1,
+      fetchedAt: 100,
+      validatedAt: 100,
+      stale: false,
+      value: attempts,
+    },
+  } as const;
+  if (pendingRequest !== undefined) {
+    expect(
+      detectionStore.publishLane({ request, lane: { lane: 'cliModels', outcome: cliModels } }),
+    ).toBe(true);
+    return;
+  }
   const result: DetectionServiceResult = {
     providers: [],
     cliTools: [],
@@ -120,20 +147,7 @@ function publishOpenCodePlannerModels(models: readonly string[]): void {
         contextKey: catalogContexts.modelsDev,
         reason: 'uninitialized',
       },
-      cliModels: {
-        kind: 'fresh',
-        origin: 'request',
-        snapshot: {
-          source: 'cli-models',
-          contextKey: catalogContexts.cliModels,
-          generation: 1,
-          requestId: 1,
-          fetchedAt: 100,
-          validatedAt: 100,
-          stale: false,
-          value: attempts,
-        },
-      },
+      cliModels,
     },
   };
   expect(detectionStore.publish({ result, request })).toBe(true);
@@ -300,7 +314,7 @@ describe('ToolModelPicker provider routes', () => {
   // The models lane publishes an empty tool list, so the detected tool has to be
   // re-stated after it; seeding in the other order leaves OpenCode undetected.
   function seedOpenCode(
-    providerAuth: CliToolDetection['providerAuth'],
+    providerAuth: CliToolDetection['evidence']['providerAuth'],
     models: readonly string[] = [
       'openrouter/deepseek-v4-flash',
       'anthropic/deepseek-v4-flash',
@@ -451,21 +465,291 @@ describe('ToolModelPicker discovery state', () => {
   });
 
   it('shows the initializing panel during cold discovery and reveals the picker on publish', async () => {
-    detectionStore.beginRefresh({ contexts: catalogContexts });
+    const request = detectionStore.beginRefresh({ contexts: catalogContexts });
     const ui = renderFeature(<ToolModelPicker slot="seat" role="planner" />);
     await tick(20);
     expect(frameText(ui)).toContain('Checking your tools…');
     expect(frameText(ui)).not.toContain('Tools');
 
-    publishOpenCodePlannerModels(['openrouter/deepseek-v4-flash']);
+    publishOpenCodePlannerModels(['openrouter/deepseek-v4-flash'], request);
     await vi.waitFor(() => {
       const frame = frameText(ui);
       expect(frame).not.toContain('Checking your tools…');
       expect(frame).toContain('Tools');
-      expect(frame).toContain('Install Claude Code CLI, then ctrl+r.');
+      expect(frame).toContain('Checking version and sign-in…');
       expect(frame).not.toContain('Models');
     });
     ui.unmount();
+  });
+
+  it.each([
+    { slot: 'seat', outcome: 'pending' },
+    { slot: 'fallback', outcome: 'pending' },
+    { slot: 'seat', outcome: 'failed' },
+    { slot: 'fallback', outcome: 'cancelled' },
+  ] as const)(
+    'browses bootstrapped models in the $slot picker when readiness is $outcome',
+    async ({ slot, outcome }) => {
+      const projectDir = createTempDir('remembered-picker');
+      const codex = { kind: 'cli', tool: 'codex' } as const;
+      const config = makeConfig({
+        planner: { ...codex, fallback: { tool: 'codex', model: 'project-model' } },
+      });
+      try {
+        writeConfig(projectDir, config);
+        await saveRememberedCatalogs(projectDir, [
+          {
+            tool: 'codex',
+            models: [{ id: 'project-model', displayName: 'Project Model' }],
+            probedAt: 100,
+          },
+        ]);
+        await loadRememberedCatalog(projectDir);
+        configStore.__testReset({ projectDir, config });
+        const contexts = detectionContextsForCurrentConfig({ config, projectDir });
+        const request = detectionStore.beginRefresh({ contexts });
+        if (outcome === 'failed') {
+          detectionStore.publishLane({
+            request,
+            lane: {
+              lane: 'readiness',
+              outcome: {
+                kind: 'failed',
+                source: 'readiness',
+                contextKey: contexts.readiness,
+                checkedAt: 200,
+                generation: 1,
+                requestId: 1,
+                error: { kind: 'request-failed', message: 'Tool check failed' },
+              },
+            },
+          });
+        }
+        if (outcome === 'cancelled') {
+          detectionStore.publishLane({
+            request,
+            lane: {
+              lane: 'readiness',
+              outcome: {
+                kind: 'not-run',
+                source: 'readiness',
+                contextKey: contexts.readiness,
+                reason: 'cancelled',
+              },
+            },
+          });
+        }
+        expect(detectionStore.get().cliTools).toEqual([]);
+        overlayStore.open(
+          slot === 'fallback' ? 'planner-fallback-picker' : 'planner-picker',
+          'tool:codex',
+        );
+        const ui = renderFeature(<ToolModelPicker slot={slot} role="planner" />);
+        try {
+          await vi.waitFor(() => expect(frameText(ui)).toContain('Project Model'));
+          expect(frameText(ui)).toContain('Tools');
+          expect(frameText(ui)).not.toContain('Checking your tools…');
+          expect(frameText(ui)).toContain(
+            outcome === 'pending'
+              ? 'Checking version and sign-in…'
+              : 'Press ctrl+r to check this tool.',
+          );
+          expect(frameText(ui)).not.toContain('Install OpenAI Codex CLI');
+          ui.stdin.write('\r');
+          await flushEffects();
+          expect(loadConfig(projectDir).config.planner).toMatchObject(config.planner);
+        } finally {
+          ui.unmount();
+        }
+      } finally {
+        cleanupTempDir(projectDir);
+      }
+    },
+  );
+
+  it('shows install advice only after the tool check finds the executable missing', async () => {
+    const codex = { kind: 'cli', tool: 'codex' } as const;
+    configStore.__testReset({ config: makeConfig({ planner: codex }) });
+    const first = detectionStore.beginRefresh({ contexts: catalogContexts });
+    overlayStore.open('planner-picker', 'tool:codex');
+    const ui = renderFeature(<ToolModelPicker slot="seat" role="planner" />);
+    try {
+      publishOpenCodePlannerModels(['openrouter/deepseek-v4-flash'], first);
+      await vi.waitFor(() => expect(frameText(ui)).toContain('Checking version and sign-in…'));
+      detectionStore.publishLane({
+        request: first,
+        lane: {
+          lane: 'readiness',
+          outcome: {
+            kind: 'fresh',
+            origin: 'request',
+            snapshot: {
+              source: 'readiness',
+              contextKey: first.contexts.readiness,
+              generation: 2,
+              requestId: 2,
+              fetchedAt: 200,
+              validatedAt: 200,
+              stale: false,
+              value: { providers: [], cliTools: [cliDetectionFor('unavailable', 'codex')] },
+            },
+          },
+        },
+      });
+      await vi.waitFor(() =>
+        expect(frameText(ui)).toContain('Install OpenAI Codex CLI, then ctrl+r.'),
+      );
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it.each([
+    { check: 'version', outcome: 'completion' },
+    { check: 'sign-in', outcome: 'completion' },
+    { check: 'sign-in', outcome: 'timeout' },
+  ] as const)(
+    'names the longest $check check after ten seconds and clears it on $outcome',
+    async ({ check, outcome }) => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+      const oldest = Promise.withResolvers<void>();
+      const newer = Promise.withResolvers<void>();
+      detectionStore.beginRefresh({ contexts: catalogContexts });
+      const oldCheck = trackProbe({ tool: 'opencode', check }, () => oldest.promise);
+      const settled = Promise.allSettled([oldCheck]);
+      now.mockReturnValue(2_000);
+      const newCheck = trackProbe({ tool: 'codex', check: 'model list' }, () => newer.promise);
+      now.mockReturnValue(10_999);
+      const ui = renderFeature(<ToolModelPicker slot="seat" role="planner" />);
+      try {
+        await vi.waitFor(() => expect(frameText(ui)).toContain('Checking your tools…'));
+        expect(frameText(ui)).not.toContain(`${check} 9s`);
+        now.mockReturnValue(11_000);
+        await vi.waitFor(
+          () => expect(frameText(ui)).toMatch(new RegExp(`OpenCode CLI.*${check} 10s`)),
+          { timeout: 2_000 },
+        );
+        expect(frameText(ui)).not.toContain('model list 9s');
+        if (outcome === 'timeout') oldest.reject(new Error('Probe timed out'));
+        else oldest.resolve();
+        await settled;
+        await vi.waitFor(() => expect(frameText(ui)).not.toContain(`${check} 10s`));
+      } finally {
+        oldest.resolve();
+        newer.resolve();
+        await Promise.all([settled, newCheck]);
+        ui.unmount();
+        now.mockRestore();
+      }
+    },
+  );
+
+  it.each([{ waiting: true }, { waiting: false }])(
+    'Esc cancels only when the picker is waiting ($waiting)',
+    async ({ waiting }) => {
+      const cancel = vi.fn();
+      const input = { contexts: catalogContexts, cancel };
+      if (!waiting) publishOpenCodePlannerModels(['openrouter/deepseek-v4-flash']);
+      detectionStore.beginRefresh(input);
+      overlayStore.open('planner-picker');
+      const ui = renderFeature(<ToolModelPicker slot="seat" role="planner" />);
+      try {
+        await flushEffects();
+        ui.stdin.write(ESC);
+        await vi.waitFor(() => expect(overlayStore.get().active).toBe('none'));
+        expect(cancel).toHaveBeenCalledTimes(waiting ? 1 : 0);
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+
+  it.each([
+    { host: 'ollama/qwen3', word: 'ollama/qwen3', model: 'auto' },
+    { host: 'ollama/other', word: 'ollama/other', model: 'auto' },
+    { host: undefined, word: 'tool decides', model: 'auto' },
+    { host: 'ollama/other', word: 'ollama/other', model: 'ollama/qwen3' },
+  ])(
+    'shows the host choice $host on the REVIEW Auto row with $model selected',
+    async ({ host, word, model }) => {
+      forceUnicodeGlyphs();
+      const reviewer = { kind: 'cli', tool: 'opencode', model } as const;
+      const config = makeConfig({ reviewer });
+      configStore.__testReset({ config });
+      publishOpenCodePlannerModels(['ollama/qwen3']);
+      detectionStore.setDetection({
+        providers: [],
+        cliTools: [
+          {
+            ...cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
+            ...(host === undefined ? {} : { selectedModel: host }),
+          },
+        ],
+      });
+      overlayStore.open('reviewer-picker', 'tool:opencode');
+      const ui = renderFeature(<ToolModelPicker slot="seat" role="reviewer" />, {
+        cols: 140,
+        rows: 36,
+      });
+      try {
+        await flushEffects();
+        const modelLines = modelColumnLines(frameText(ui));
+        const auto = modelLines.findIndex((line) => /\bauto\b/i.test(line));
+        expect(frameText(ui)).toMatch(/\bauto\b/i);
+        expect(auto).toBeGreaterThanOrEqual(0);
+        expect(modelLines[auto]).toContain(word);
+        expect(modelLines.slice(auto + 1).join(' ')).toMatch(/qwen3/i);
+        expect(checkedModelLines(frameText(ui))).toHaveLength(1);
+        expect(checkedModelLines(frameText(ui))[0]).toMatch(
+          model === 'auto' ? /\bauto\b/i : /qwen3/i,
+        );
+        const detection = detectionStore.get();
+        const facts = {
+          ...detection,
+          cliCatalog: () => modelCacheStore.getCliCatalogRuntime({ tool: 'opencode' }),
+        };
+        expect(detectedSeatReady({ ...reviewer, model: 'auto' }, facts)).toBe(false);
+        expect(detectedSeatReady({ ...reviewer, model: 'ollama/qwen3' }, facts)).toBe(true);
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+
+  it('browses after CLI readiness arrives while the model listing is pending', async () => {
+    const planner = { kind: 'cli', tool: 'codex' } as const;
+    configStore.__testReset({ config: makeConfig({ planner }) });
+    const request = detectionStore.beginRefresh({ contexts: catalogContexts });
+    const ui = renderFeature(<ToolModelPicker slot="seat" role="planner" />);
+    try {
+      await vi.waitFor(() => expect(frameText(ui)).toContain('Checking your tools…'));
+      detectionStore.publishLane({
+        request,
+        lane: {
+          lane: 'readiness',
+          outcome: {
+            kind: 'fresh',
+            origin: 'request',
+            snapshot: {
+              source: 'readiness',
+              contextKey: catalogContexts.readiness,
+              requestId: 1,
+              generation: 1,
+              fetchedAt: 100,
+              validatedAt: 100,
+              stale: false,
+              value: { providers: [], cliTools: [cliDetectionFor('ready', 'codex')] },
+            },
+          },
+        },
+      });
+      await vi.waitFor(() => expect(frameText(ui)).toContain('Tools'));
+      expect(frameText(ui)).toContain('refreshing…');
+      expect(frameText(ui)).not.toContain('Checking your tools…');
+      expect(detectionStore.get().refresh.cliModels.refreshing).toBe(true);
+    } finally {
+      ui.unmount();
+    }
   });
 
   it('labels the picker as refreshing during a warm background refresh', async () => {
@@ -480,17 +764,13 @@ describe('ToolModelPicker discovery state', () => {
     ui.unmount();
   });
 
-  it('merges live models and removes foreign-context rows only after two missing reads', async () => {
+  it('merges live models and removes remembered rows only after two missing reads', async () => {
     forceUnicodeGlyphs();
     const configB = makeConfig({
       planner: { kind: 'cli', tool: 'codex', model: 'gpt-6-codex' },
     });
     configStore.__testReset({ projectDir: '/tmp/project', config: configB });
 
-    // Startup hydrates and refreshes under one set of contexts — the ones
-    // derived from the config now loaded — while the record on disk was
-    // written under another config's context and carries that run's
-    // generation.
     const currentContexts = {
       readiness: 'config-b-readiness',
       modelsDev: 'config-b-models-dev',
@@ -498,26 +778,21 @@ describe('ToolModelPicker discovery state', () => {
     };
     const tools = [cliDetectionFor('ready', 'codex'), cliDetectionFor('ready', 'opencode')];
 
-    hydrateDetectionIntoStores({
-      detection: detectionStore,
+    seedStaleDiscovery({
+      providers: [],
+      cliTools: tools,
+      fetchedAt: 100,
+      validatedAt: 100,
+      generation: 0,
+      requestId: 0,
       contexts: currentContexts,
-      foreignContext: true,
-      snapshot: {
-        contextKey: 'config-a-readiness',
-        fetchedAt: 100,
-        validatedAt: 100,
-        generation: 3,
-        requestId: 3,
-        providers: [],
-        cliTools: tools,
-        cliCatalogs: [{ tool: 'codex', models: [{ id: 'gpt-5-codex' }], probedAt: 100 }],
-      },
+      cliCatalogs: [{ tool: 'codex', models: [{ id: 'gpt-5-codex' }], probedAt: 100 }],
     });
 
     const ui = renderFeature(<ToolModelPicker slot="seat" role="planner" />);
     await tick(20);
 
-    // Warm start: the foreign record's rows are on screen, marked stale.
+    // The picker shows the remembered models while the next read is pending.
     const frameBefore = frameText(ui);
     expect(frameBefore).not.toContain('Checking your tools…');
     expect(frameBefore).toContain('Tools');
@@ -548,8 +823,6 @@ describe('ToolModelPicker discovery state', () => {
         outcome: { kind: 'success', value: [{ id: 'gpt-6-codex' }] },
       },
     ];
-    // A fresh process counts its own lanes from 1 — below the generation the
-    // remembered record was written under.
     const freshResult: DetectionServiceResult = {
       providers: [],
       cliTools: tools,

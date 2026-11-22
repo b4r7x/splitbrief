@@ -20,7 +20,7 @@ import { selectDefaultCrew } from '../../../core/crew/default.js';
 import * as crewAvailability from '../../../engine/detection/crew.js';
 import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
 import type { RunnerEvidence } from '../../../core/discovery/runner-evidence.js';
-import { saveDetectionCache } from '../../../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../../engine/detection/cache/store.js';
 import { detectRunnerEvidence } from '../../../engine/detection/runner-evidence/detect.js';
 import { runnerDiscoveryContextKey } from '../../../engine/detection/context-key.js';
 import { configStore } from '../../../stores/project/config.js';
@@ -416,26 +416,14 @@ describe('a first run that puts an OpenCode storing no credential on BUILD', () 
       // A project that holds no config can still hold a saved model list.
       if (saved !== undefined) {
         mkdirSync(join(projectDir, '.splitbrief'));
-        await saveDetectionCache({
-          projectDir,
-          snapshot: {
-            contextKey: 'remembered',
-            fetchedAt: 1,
-            validatedAt: 1,
-            generation: 1,
-            requestId: 1,
-            providers: [],
-            cliTools: [],
-            cliCatalogs: [
-              {
-                tool: 'opencode',
-                models: saved.map((id) => ({ id })),
-                namesProject: true,
-                probedAt: 1,
-              },
-            ],
+        await saveRememberedCatalogs(projectDir, [
+          {
+            tool: 'opencode',
+            models: saved.map((id) => ({ id })),
+            namesProject: true,
+            probedAt: 1,
           },
-        });
+        ]);
       }
       vi.mocked(detectRunnerEvidence).mockImplementation(async ({ context }) =>
         listEvidence(context, read),

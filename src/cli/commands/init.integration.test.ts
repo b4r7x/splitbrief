@@ -8,6 +8,7 @@ import {
 } from '#testing/helpers/compatible-cli-shim.js';
 import { createTempDir, cleanupTempDir, withTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
+import { CATALOG_CACHE_PATH } from '../../engine/detection/cache/schema.js';
 import { configPath } from '../../core/config/load/document.js';
 import { loadConfig } from '../../core/config/load/io.js';
 import { registerInitCommand } from './init.js';
@@ -45,6 +46,7 @@ describe('init --yes detected crew', () => {
       const output = vi.spyOn(console, 'log').mockImplementation(() => {});
       try {
         await init(projectDir);
+        expect(existsSync(join(projectDir, CATALOG_CACHE_PATH))).toBe(false);
         const config = loadConfig(projectDir).config;
         expect(config.planner).toEqual({ kind: 'cli', tool: 'codex' });
         expect(config.implementer).toEqual({ kind: 'cli', tool: 'codex' });

@@ -1,6 +1,13 @@
 import type { z } from 'zod';
-import type { CliReadinessState, CliReadinessStateSchema } from '../discovery/detection/tool.js';
-import type { UnverifiedAuthFact } from '../discovery/runner-evidence.js';
+import { parseDigestBoundExecutableFingerprint } from '../discovery/detection/executable.js';
+import type {
+  CliAuthState,
+  CliDiagnostic,
+  CliReadinessState,
+  CliReadinessStateSchema,
+  CliToolDetection,
+} from '../discovery/detection/tool.js';
+import type { AuthFact, UnverifiedAuthFact } from '../discovery/runner-evidence.js';
 import {
   cliAuthChannelPlatformSupported,
   cliAuthChannelHostStateAccess,
@@ -14,7 +21,9 @@ import {
   cliReadinessCheckId,
 } from '../schemas/readiness.js';
 
-const STATUS_LABELS: Readonly<Record<CliReadinessState, string | undefined>> = {
+export type PickerStatusState = CliReadinessState | 'checking' | 'unchecked';
+
+const STATUS_LABELS: Readonly<Record<PickerStatusState, string | undefined>> = {
   ready: undefined,
   unavailable: 'Unavailable',
   unauthenticated: 'Needs sign-in',
@@ -22,9 +31,11 @@ const STATUS_LABELS: Readonly<Record<CliReadinessState, string | undefined>> = {
   untrusted: 'Untrusted',
   unverified: 'Unverified',
   disabled: 'Disabled',
+  checking: 'Checking…',
+  unchecked: 'Unchecked',
 };
 
-export function formatPickerStatusLabel<T extends { state: CliReadinessState }>(status: T) {
+export function formatPickerStatusLabel<T extends { state: PickerStatusState }>(status: T) {
   return STATUS_LABELS[status.state];
 }
 
@@ -155,4 +166,88 @@ export function deriveCliReadiness(input: CliReadinessFacts): CliReadinessResult
     status,
     remediation: cliReadinessRemediation(facts, status, 'doctor'),
   };
+}
+
+export function cliReadinessAuth(auth: AuthFact): CliAuthState {
+  switch (auth) {
+    case 'verified':
+      return 'authenticated';
+    case 'missing':
+      return 'unauthenticated';
+    case 'keyring':
+      return 'keyring';
+    case 'not-required':
+      return 'not-required';
+    case 'not-run':
+      return 'not-checked';
+    case 'timeout':
+      return 'timeout';
+    case 'unknown':
+    case 'invalid':
+    case 'policy-denied':
+    case 'offline':
+    case 'malformed':
+    case 'cancelled':
+      return 'unknown';
+  }
+}
+
+export function cliReadinessFactsFromDetection({
+  tool,
+  evidence,
+}: CliToolDetection): CliReadinessFacts {
+  const trust = evidence.executable.kind;
+  const compatibility = evidence.compatibility;
+  const identity = evidence.executable.kind === 'trusted' ? evidence.executable.identity : null;
+  const fingerprint =
+    identity === null ? null : parseDigestBoundExecutableFingerprint(identity.fingerprint);
+  return {
+    tool,
+    enabled: evidence.runner.enabled === 'enabled',
+    installation: evidence.installation === 'installed' ? 'installed' : 'unavailable',
+    executable:
+      identity === null || fingerprint === null
+        ? null
+        : { path: identity.canonicalPath, fingerprint },
+    trust:
+      trust === 'untrusted' || trust === 'identity-drifted'
+        ? 'untrusted'
+        : trust === 'trusted'
+          ? 'trusted'
+          : 'not-checked',
+    installedVersion: 'installedVersion' in compatibility ? compatibility.installedVersion : null,
+    testedVersion:
+      'testedVersion' in compatibility
+        ? compatibility.testedVersion
+        : CLI_TOOL_CATALOG[tool].compatibility.testedVersion,
+    compatibility:
+      trust !== 'trusted'
+        ? 'not-checked'
+        : compatibility.kind === 'unknown' || compatibility.kind === 'not-applicable'
+          ? 'unverified'
+          : compatibility.kind,
+    auth:
+      trust !== 'trusted' ||
+      compatibility.kind === 'incompatible' ||
+      (compatibility.kind === 'unknown' && compatibility.installedVersion !== null)
+        ? 'not-checked'
+        : cliReadinessAuth(evidence.auth),
+    ...(evidence.providerAuth === undefined ? {} : { providerAuth: evidence.providerAuth }),
+    probedAt: evidence.context.observedAt,
+  };
+}
+
+export function cliDetectionDiagnostic(
+  detection: CliToolDetection,
+  recheck: CliRecheck,
+): CliDiagnostic {
+  const facts = cliReadinessFactsFromDetection(detection);
+  const state = deriveCliReadinessStatus(facts);
+  return state === 'ready'
+    ? { state, remediation: null }
+    : { state, remediation: cliReadinessRemediation(facts, state, recheck) };
+}
+
+export function cliDetectionState(detection: CliToolDetection): CliReadinessState {
+  return deriveCliReadinessStatus(cliReadinessFactsFromDetection(detection));
 }

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { formatSeatIdentity } from '../../../src/core/crew/identity.js';
-import { saveDetectionCache } from '../../../src/engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import { configWithSwitchedSeat } from '../../../src/engine/orchestrator/recovery/seat/switch/config.js';
 import { SPLITBRIEF_DIR, sessionDir } from '../../../src/core/paths.js';
 import { createInitialState, transition } from '../../../src/core/state/machine.js';
@@ -57,21 +57,9 @@ it('names recorded seats from the remembered catalog in a fresh command', async 
     implementerModel: 'gpt-6-luna',
     implementerKind: 'cli',
   });
-  await saveDetectionCache({
-    projectDir,
-    snapshot: {
-      contextKey: 'remembered',
-      fetchedAt: 1,
-      validatedAt: 1,
-      generation: 1,
-      requestId: 1,
-      providers: [],
-      cliTools: [],
-      cliCatalogs: [
-        { tool: 'codex', models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }], probedAt: 1 },
-      ],
-    },
-  });
+  await saveRememberedCatalogs(projectDir, [
+    { tool: 'codex', models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }], probedAt: 1 },
+  ]);
 
   const run = await status();
   expect(run.exitCode, run.stderr).toBe(0);

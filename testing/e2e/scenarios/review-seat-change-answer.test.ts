@@ -12,7 +12,10 @@ import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-r
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
@@ -28,6 +31,7 @@ import {
   MARKER_FILE,
   MARKER_SOURCE,
 } from '../helpers/stop-continue-fixture.js';
+import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 120;
@@ -38,6 +42,7 @@ const QUESTION = 'Keep the lowercase greeting?';
 const ANSWER = 'KEEP_LOWERCASE';
 const SAVE_TEXT = 'REVIEW seat changes at the next review or fix brief';
 const LEGEND_TEXT = 'Seat changes at the next review or fix brief';
+const SELECTED_CODEX_VERSION = /▌ OpenAI Codex CLI[^\n]*\d+\.\d+\.\d+/;
 /** The header names the seat that the run uses: the saved Codex seat, with the model left to the tool. */
 const HEADER_REVIEW_SEAT = 'REVIEW OpenAI Codex CLI';
 
@@ -189,7 +194,7 @@ it('runs the review again on the REVIEW seat that the user saved while the first
       projectDir: target.projectDir,
       tools: ['codex'],
     });
-    expect(tools[0]?.diagnostic.state).toBe('ready');
+    expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
     writeFileSync(
@@ -252,7 +257,8 @@ it('runs the review again on the REVIEW seat that the user saved while the first
             expect(seen ?? screen()).toContain(expected);
           }, WAIT);
         };
-        const dataListener = child.onData((data) => terminal.write(data));
+        const frames = wholeFrames((data) => terminal.write(data));
+        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
@@ -266,6 +272,7 @@ it('runs the review again on the REVIEW seat that the user saved while the first
           write('\r');
           await shows('REVIEW · tool, model, effort');
           await moveCursorTo(screen, write, '\x1b[B', /▌ OpenAI Codex CLI/);
+          await shows(SELECTED_CODEX_VERSION);
           write('\r');
           await shows(/▌ auto +tool decides/);
           write('\r');
@@ -377,7 +384,7 @@ it('keeps the review on the REVIEW seat of the run when the user saves another s
       projectDir: target.projectDir,
       tools: ['codex'],
     });
-    expect(tools[0]?.diagnostic.state).toBe('ready');
+    expect(detectionPresentation(tools[0])?.diagnostic.state).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
     writeFileSync(
@@ -440,7 +447,8 @@ it('keeps the review on the REVIEW seat of the run when the user saves another s
             expect(seen ?? screen()).toContain(expected);
           }, WAIT);
         };
-        const dataListener = child.onData((data) => terminal.write(data));
+        const frames = wholeFrames((data) => terminal.write(data));
+        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
@@ -463,6 +471,7 @@ it('keeps the review on the REVIEW seat of the run when the user saves another s
           write('\r');
           await shows('REVIEW · tool, model, effort');
           await moveCursorTo(screen, write, '\x1b[A', /▌ OpenAI Codex CLI/);
+          await shows(SELECTED_CODEX_VERSION);
           write('\r');
           await shows(/▌ auto +tool decides/);
           write('\r');

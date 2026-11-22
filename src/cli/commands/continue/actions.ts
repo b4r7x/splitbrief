@@ -299,6 +299,7 @@ export function prepareSeatSwitch(
           return prepare({
             ...input,
             effectiveConfig: effective.config,
+            configWarnings: [...input.configWarnings, ...effective.warnings],
           });
         },
       });

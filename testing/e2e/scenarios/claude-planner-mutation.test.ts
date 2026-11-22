@@ -10,8 +10,11 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
-import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { cliDetectionsFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import {
+  activateSafeCliShimPath,
+  installCompatibleCliShim,
+} from '#testing/helpers/compatible-cli-shim.js';
+import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -29,7 +32,7 @@ import { PLAN_JSON_FILE, sessionDir } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { loadState } from '../../../src/core/state/persistence.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
-import { CACHE_RELATIVE_PATH } from '../../../src/engine/detection/cache/schema.js';
+import { CATALOG_CACHE_PATH } from '../../../src/engine/detection/cache/schema.js';
 import { settleMidCallDeliveries } from '../../../src/engine/orchestrator/queue/mid-call.js';
 import * as confined from '../../../src/lib/fs/confined.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
@@ -161,10 +164,16 @@ async function setupClaudeFixture(
   writeConfig(projectDir, config);
   await trustDeclaredRunners({ projectDir, config, pathEnv: process.env.PATH ?? '' });
   const tools = await detectAvailableCliTools({ projectDir, tools: ['claude-code'] });
-  expect(tools[0]?.diagnostic.state, JSON.stringify(tools[0]?.diagnostic)).toBe('ready');
-  await rememberDetectedTools(projectDir, tools);
-  const readyReplacement = () =>
-    rememberDetectedTools(projectDir, [...tools, ...cliDetectionsFor('ready', ['codex'])]);
+  expect(
+    detectionPresentation(tools[0])?.diagnostic.state,
+    JSON.stringify(detectionPresentation(tools[0])?.diagnostic),
+  ).toBe('ready');
+  const readyReplacement = async () => {
+    const shim = installCompatibleCliShim({ directory: bin, tool: 'codex' });
+    vi.stubEnv('CODEX_HOME', join(shim.sessionStateHome, '.codex'));
+    const [row] = await detectAvailableCliTools({ projectDir, tools: ['codex'] });
+    expect(detectionPresentation(row)?.diagnostic.state).toBe('ready');
+  };
   const offline = join(tmpDir, 'offline.mjs');
   writeFileSync(
     offline,
@@ -508,8 +517,7 @@ it.each([
                   const pauseRead = vi
                     .spyOn(confined, 'confinedReadFileAsync')
                     .mockImplementation((dir, path) => {
-                      if (dir !== projectDir || path !== CACHE_RELATIVE_PATH)
-                        return read(dir, path);
+                      if (dir !== projectDir || path !== CATALOG_CACHE_PATH) return read(dir, path);
                       pauseRead.mockRestore();
                       discovery.resolve();
                       return releaseDiscovery.promise.then(() => read(dir, path));

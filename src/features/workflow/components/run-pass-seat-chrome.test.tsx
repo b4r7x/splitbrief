@@ -1,3 +1,4 @@
+import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderFeature, tick } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
@@ -225,7 +226,7 @@ async function savedSeatWords(saved: Crew): Promise<ReturnType<typeof seatWords>
 
 function hydrateCatalog(): void {
   modelCacheStore.reset();
-  modelCacheStore.hydrateDetection({
+  seedStaleDiscovery({
     providers: [],
     cliTools: [],
     fetchedAt: 1,

@@ -39,7 +39,7 @@ import {
   typedCallFromTasks,
 } from '#testing/helpers/typed-planner.js';
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
-import { saveDetectionCache } from '../../engine/detection/cache/store.js';
+import { saveRememberedCatalogs } from '../../engine/detection/cache/store.js';
 import { registerSpecCommand } from './spec.js';
 
 const createPlannerMock = vi.fn<(config: Config) => Promise<Planner>>();
@@ -93,21 +93,9 @@ function writeConfig(config: Config): void {
 describe('spec command', () => {
   it('writes frontmatter with the remembered catalog name in both documents', async () => {
     writeConfig(makeConfig({ implementer: { kind: 'cli', tool: 'codex', model: 'gpt-6-luna' } }));
-    await saveDetectionCache({
-      projectDir: tmp,
-      snapshot: {
-        contextKey: 'remembered',
-        fetchedAt: 1,
-        validatedAt: 1,
-        generation: 1,
-        requestId: 1,
-        providers: [],
-        cliTools: [],
-        cliCatalogs: [
-          { tool: 'codex', models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }], probedAt: 1 },
-        ],
-      },
-    });
+    await saveRememberedCatalogs(tmp, [
+      { tool: 'codex', models: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }], probedAt: 1 },
+    ]);
     const program = new Command();
     registerSpecCommand(program, { createPlanner: createPlannerMock });
     await program.parseAsync(['node', 'splitbrief', 'spec', '--project', tmp, 'catalog names']);

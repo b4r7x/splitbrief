@@ -13,7 +13,7 @@ export function configuredProviderRoleKey(
   return `${connection.role}\u0000${connection.provider}`;
 }
 
-function configuredProviderConnectionKey(
+export function configuredProviderConnectionKey(
   connection: ConfiguredProviderRuntime['connection'],
 ): string {
   return `${configuredProviderRoleKey(connection)}\u0000${connection.contextKey}`;
@@ -116,20 +116,16 @@ function configuredProviderFailureKind(error: DetectionSourceError): ProviderCat
 
 export function staleConfiguredProviderRuntimes(input: {
   previous: readonly ConfiguredProviderRuntime[];
-  matchingOutcomes?: readonly ConfiguredProviderOutcome[] | undefined;
+  matchingConnections?: readonly ConfiguredProviderRuntime['connection'][] | undefined;
   // Omitted when the demotion is not a failure — a context change invalidates
   // authority without anything having gone wrong.
   error?: DetectionSourceError | undefined;
   observedAt: number;
 }): ConfiguredProviderRuntime[] {
   const matchingConnections =
-    input.matchingOutcomes === undefined
+    input.matchingConnections === undefined
       ? null
-      : new Set(
-          input.matchingOutcomes.map((configured) =>
-            configuredProviderConnectionKey(configured.connection),
-          ),
-        );
+      : new Set(input.matchingConnections.map(configuredProviderConnectionKey));
   const failure =
     input.error === undefined ? undefined : configuredProviderFailureKind(input.error);
 
