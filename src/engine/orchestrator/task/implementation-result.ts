@@ -67,6 +67,7 @@ export async function handleFailedImplementation(
           runner: wctx.config.implementer,
           toolMessage: failed.error ?? unreportedWords(failed.outcome),
           transportError: failed.transportError,
+          seatFailure: failed.seatFailure,
           booked: false,
         });
   if (halt !== undefined) {

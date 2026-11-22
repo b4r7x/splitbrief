@@ -5,6 +5,19 @@ import { parseUsageLimitReset } from '../runners/seat-failure/reset-time.js';
 import { redactSecrets } from '../../utils/redact/secrets.js';
 import { isRecord } from '../../utils/type-guards.js';
 
+const FORMATTED_STREAM_ERRORS = {
+  connectionRefused: 'stream-connection-refused',
+  httpStatus: 'stream-http-status',
+  apiError: 'stream-api-error',
+  invalidPayload: 'stream-invalid-payload',
+} as const;
+
+export function formattedStreamErrorMessage(err: unknown): string | undefined {
+  if (!(err instanceof Error) || !isRecord(err)) return undefined;
+  if (!Object.values(FORMATTED_STREAM_ERRORS).some((kind) => err.kind === kind)) return undefined;
+  return toErrorMessage(err, { preserveLineBreaks: true });
+}
+
 export const streamError = {
   connectionRefused: (provider: string, apiBase: string | undefined, cause?: unknown) => {
     const baseURL = apiBase ?? 'unknown endpoint';
@@ -12,7 +25,7 @@ export const streamError = {
       `Cannot connect to ${provider} at ${baseURL}. ECONNREFUSED ${baseURL}`,
     );
     return error(
-      'stream-connection-refused',
+      FORMATTED_STREAM_ERRORS.connectionRefused,
       formatErrorWithHint(raw),
       {
         provider,
@@ -25,7 +38,7 @@ export const streamError = {
     const safeDetail = redactSecrets(detail);
     const raw = redactSecrets(`API error ${status} from ${provider}: ${safeDetail}`);
     return error(
-      'stream-http-status',
+      FORMATTED_STREAM_ERRORS.httpStatus,
       formatErrorWithHint(raw),
       { provider, status, detail: safeDetail },
       cause,
@@ -35,7 +48,7 @@ export const streamError = {
     const safeDetail = redactSecrets(detail);
     const raw = redactSecrets(`API error from ${provider}: ${safeDetail}`);
     return error(
-      'stream-api-error',
+      FORMATTED_STREAM_ERRORS.apiError,
       formatErrorWithHint(raw),
       { provider, detail: safeDetail },
       cause,
@@ -46,7 +59,7 @@ export const streamError = {
   invalidPayload: (reason: string, cause?: unknown) => {
     const safeReason = redactSecrets(reason);
     return error(
-      'stream-invalid-payload',
+      FORMATTED_STREAM_ERRORS.invalidPayload,
       formatErrorWithHint(safeReason),
       { reason: safeReason },
       cause,

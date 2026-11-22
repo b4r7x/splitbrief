@@ -1,0 +1,88 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import corpus from '../../fixtures/seat-failure/classifier-corpus.json' with { type: 'json' };
+import { openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
+import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
+
+isolateCliPathPerTest();
+
+function signedOutPlanner(diagnostic: string) {
+  const fixture = createStopContinueFixture(undefined, { builtCli: true });
+  const { config } = loadConfig(fixture.projectDir);
+  writeConfig(fixture.projectDir, {
+    ...config,
+    planner: {
+      kind: 'shell',
+      command: 'node',
+      args: [
+        '-e',
+        'require("fs").readFileSync(0); console.error(process.argv[1]); process.exitCode = 1;',
+        diagnostic,
+      ],
+      outputFormat: 'text',
+    },
+  });
+  return fixture;
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+it('re-review F1: a plain start prints how to continue after a long sign-in diagnostic', async () => {
+  const scopes = Array.from({ length: 165 }, (_, i) => `projects/team-${i}/read`).join(', ');
+  const fixture = signedOutPlanner(
+    `HTTP 401 Unauthorized. Requested scopes: ${scopes}. Ask the organization owner to renew access.`,
+  );
+  try {
+    const result = await cli(fixture, ['start', 'Add a greeting']);
+    const halt = result.stderr.slice(result.stderr.lastIndexOf('Error:'));
+    expect(halt).toContain('runner-unauthenticated');
+    expect(halt.slice(-200)).toContain('Continue with: splitbrief continue');
+    expect(halt.split('\n').slice(1, 4)).toEqual([
+      expect.stringMatching(/^Custom Shell reported: HTTP 401 Unauthorized.*…$/),
+      'Recommended: retry-same-worker',
+      expect.stringMatching(
+        /^Continue with: splitbrief continue \S+ --action retry \[--plain\|--json\]$/,
+      ),
+    ]);
+  } finally {
+    cleanupTempDir(fixture.tmpDir);
+  }
+});
+
+it('re-review F2: the 80-column halt panel shows the provider diagnostic after start', async () => {
+  const diagnostic = corpus.samples['rev-c10-f7-long-scopes'].message;
+  const fixture = signedOutPlanner(diagnostic);
+  try {
+    const result = await cli(fixture, ['start', 'Add a greeting'], {
+      json: true,
+      timeoutMs: 60_000,
+    });
+    const record = result.stdout
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .find((row) => row.type === 'recovery_required');
+    expect(record?.providerMessage.trimEnd()).toBe(diagnostic);
+    const { screen } = await openHaltedRun(fixture, {
+      heading: 'Seat down',
+      cliOutput: result,
+      viewport: { cols: 80, rows: 24 },
+    });
+    try {
+      const frame = stripAnsiStyles(screen.lastFrame());
+      const panel = frame.slice(frame.lastIndexOf('Seat down'));
+      expect(panel).toContain('HTTP 401 Unauthorized');
+      expect(panel).toMatch(
+        /Custom Shell reported: HTTP 401 Unauthorized[^\n]*…[^\n]*\n[\s\S]*Try again +recommended/,
+      );
+    } finally {
+      screen.unmount();
+      await settleOpenedRuns();
+    }
+  } finally {
+    cleanupTempDir(fixture.tmpDir);
+  }
+});

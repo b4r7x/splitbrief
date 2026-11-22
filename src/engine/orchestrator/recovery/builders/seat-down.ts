@@ -12,6 +12,7 @@ import {
 import { isSeatIdentity } from '../../../../core/crew/seat-ids.js';
 import { CREW_SEAT_ROLES } from '../../../../core/crew/seats.js';
 import { formatAccountCause, accountCauseAdvice } from '../../../../core/recovery/account-cause.js';
+import { toolReported, withRequestId } from '../../../../core/recovery/reported.js';
 import { routeNoCredential } from '../../../../core/runners/route-auth.js';
 import type { Phase } from '../../../../core/schemas/enums.js';
 import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
@@ -83,15 +84,9 @@ function fallbackDetail(opts: SeatDownRecoveryOptions, identity: string | undefi
   return `fallback: ${identity}`;
 }
 
-/** The tool's own words, attributed to the tool, as the panel and the transcript row quote them. */
-export function toolReported(tool: string, words: string): string {
-  return `${tool} reported: ${words}`;
-}
-
 /** The tool's own words, attributed, with the request id when the caller parsed one out. */
 function reportedDetail(displayName: string, opts: SeatDownRecoveryOptions): string {
-  const requestId = opts.requestId === undefined ? '' : ` (request_id: ${opts.requestId})`;
-  return toolReported(displayName, `${opts.words}${requestId}`);
+  return toolReported(displayName, withRequestId(opts.words, opts.requestId));
 }
 
 /**

@@ -6,6 +6,7 @@ import type { Config } from '../../core/schemas/config.js';
 import type { LanguageContext } from '../spec/prompts/language-context.js';
 import type { CustomRunnerRuntimePort, RunnerRuntime } from '../runners/types.js';
 import type { RunnerFailureOutcomeState } from '../runners/errors.js';
+import type { SeatFailure } from '../runners/seat-failure/transient.js';
 import type { RunnerCallContext, RunnerCallError, RunnerCallEvent } from '../calls/types.js';
 import type { TextChunkMarks } from '../events/types.js';
 import type { CliSeat } from '../runners/seat-gates.js';
@@ -24,6 +25,8 @@ export interface ImplementerResult {
   error?: string | undefined;
   /** Machine outcome behind a failure; the message is for humans, this is not. */
   outcome?: RunnerFailureOutcomeState | undefined;
+  /** The runner diagnostic and reset decision for the seat retry. */
+  seatFailure?: Pick<SeatFailure, 'message' | 'ignoreReset'> | undefined;
   transportError?: RunnerCallError | undefined;
   /** What a `file-bundle-v1` response actually did on disk; absent for every other grammar. */
   applyResult?: BundleApplyResult | undefined;

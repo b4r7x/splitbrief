@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { haltDiagnostics } from '../../../fixtures/seat-failure/halt-diagnostics.js';
 import { join, relative, resolve } from 'node:path';
 import { replacedFilesSavedIn } from '../../../../src/core/runtime/commands/messages.js';
 import { redactSecrets } from '../../../../src/utils/redact/secrets.js';
@@ -5842,6 +5843,34 @@ function haltErrorEvents(issue: RecoveryIssue): EngineEvent[] {
   );
 }
 
+const signInRecoveryProjections = haltDiagnostics.map(
+  ({ id, words }): WorkflowFixtureProjection => {
+    const planner = { kind: 'shell', command: 'provider' } as const;
+    const issue = buildSeatDownIssue({
+      seat: 'plan',
+      runner: planner,
+      classification: { class: 'account', cause: 'auth' },
+      words,
+      phase: 'planning',
+      createdAt: RESUMED_RUN_STARTED_AT,
+    });
+    return {
+      scenarioId: scenarioId(`workflow-recovery-sign-in-${id}`),
+      feature: WORKFLOW_FEATURE,
+      inputMode: 'question',
+      sidebarVisible: false,
+      config: { planner },
+      events: haltErrorEvents(issue),
+      resumeState: makeWorkflowState({
+        feature: WORKFLOW_FEATURE,
+        startedAt: RESUMED_RUN_STARTED_AT,
+        phase: 'planning',
+        pendingRecovery: issue,
+      }),
+    };
+  },
+);
+
 const planSeatRecoveryProjection: WorkflowFixtureProjection = {
   scenarioId: WORKFLOW_RECOVERY_PLAN_SEAT_ID,
   feature: WORKFLOW_FEATURE,
@@ -10783,6 +10812,7 @@ const projections = [
   liveApplyingHomeQueuedProjection,
   implementationAfterRetryProjection,
   apiContextRecoveryProjection,
+  ...signInRecoveryProjections,
   planSeatRecoveryProjection,
   planTimeoutRecoveryProjection,
   claudePlannerMutationProjection,
@@ -11033,6 +11063,10 @@ export function assertProjectionBounds(projection: WorkflowFixtureProjection): v
   ];
   const engineHaltText = [
     ...halts.flatMap((issue) => [issue.message, ...issue.details]),
+    ...signInRecoveryProjections.flatMap(({ resumeState }) => {
+      const issue = resumeState?.pendingRecovery;
+      return issue === undefined ? [] : [issue.facts?.providerMessage, ...issue.details];
+    }),
     runnerHaltRow(
       usageLimitRecoveryIssue(),
       getRunnerCatalogDisplayName(visualConfig().implementer),

@@ -1,0 +1,170 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, expect, it, vi } from 'vitest';
+import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import { readRunEvents } from '../../../src/engine/events/replay.js';
+import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
+import { spawnCli } from '../helpers/live-cli-harness.js';
+import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
+import corpus from '../../fixtures/seat-failure/classifier-corpus.json' with { type: 'json' };
+
+const reset = '2026-11-21T17:00:00.000Z';
+const accountHalt = { type: 'recovery_prompted', issue: { reason: 'runner-usage-limit' } };
+const clockWait = { type: 'seat_wait_started', resetAt: reset };
+
+function fixtureFor(seat: string, stderr: string) {
+  const run =
+    'process.stdin.resume(); process.stdin.on("end", () => { console.error(' +
+    JSON.stringify(stderr) +
+    '); process.exitCode = 1; });';
+  const fixture = createStopContinueFixture(seat === 'build' ? () => run : undefined, {
+    builtCli: true,
+  });
+  if (seat === 'plan') {
+    const { config } = loadConfig(fixture.projectDir);
+    writeConfig(fixture.projectDir, {
+      ...config,
+      planner: { kind: 'shell', command: 'node', args: ['-e', run], outputFormat: 'text' },
+    });
+  }
+  return fixture;
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+it.each([
+  [
+    'F1',
+    'plan',
+    corpus.samples['rr-c1c-negative-503'].message,
+    { type: 'seat_retry', delayMs: 2000 },
+  ],
+  [
+    'F2',
+    'plan',
+    corpus.samples['rr-c1d-invalid-suffix'].message,
+    { type: 'recovery_prompted', issue: { reason: 'planner-call-failed' } },
+  ],
+  [
+    'F3',
+    'plan',
+    'HTTP 429 Too Many Requests\nChecking workspace.\nDaily quota resets at 5pm (UTC).',
+    clockWait,
+  ],
+  [
+    'F4',
+    'build',
+    'HTTP 429 Too Many Requests\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.',
+    accountHalt,
+  ],
+  [
+    'F5',
+    'plan',
+    "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 10 minutes",
+    clockWait,
+  ],
+  [
+    'F6',
+    'plan',
+    'API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes.',
+    clockWait,
+  ],
+] as const)(
+  'review %s: start publishes the correct %s recovery decision',
+  async (_id, seat, stderr, expected) => {
+    const fixture = fixtureFor(seat, stderr);
+    const clock = join(fixture.tmpDir, 'clock.mjs');
+    writeFileSync(
+      clock,
+      `const RealDate = Date;
+    const offset = RealDate.parse('2026-11-21T10:00:00Z') - RealDate.now();
+    globalThis.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [Date.now()])); }
+      static now() { return RealDate.now() + offset; }
+    };`,
+    );
+    vi.stubEnv('TZ', 'UTC');
+    const stop = new AbortController();
+    const run = spawnCli({
+      args: [
+        '--import',
+        clock,
+        'dist/cli.js',
+        'start',
+        'Add a greeting',
+        '--json',
+        '--allow-repo-runners',
+        '--project',
+        fixture.projectDir,
+      ],
+      signal: stop.signal,
+      timeoutMs: 60_000,
+      stateHome: fixture.stateHome,
+      reapProjectDir: fixture.projectDir,
+    });
+    try {
+      const decision = await vi.waitFor(
+        async () => {
+          const sessionId = readActive(fixture.projectDir);
+          if (!sessionId) throw new Error('waiting for the session');
+          const { events } = await readRunEvents({ projectDir: fixture.projectDir, sessionId });
+          const event = events.find(
+            (row) =>
+              row.type === 'seat_retry' ||
+              row.type === 'seat_wait_started' ||
+              row.type === 'recovery_prompted',
+          );
+          if (!event) throw new Error('waiting for a retry, wait or halt');
+          return event;
+        },
+        { timeout: 45_000 },
+      );
+      expect(decision).toMatchObject(expected);
+    } finally {
+      stop.abort();
+      await run;
+      cleanupTempDir(fixture.tmpDir);
+    }
+  },
+);
+
+it('review F7: JSON retains the remedy and the halt panel shows the diagnostic on one line', async () => {
+  const remedy = 'Ask the organization owner to renew access.';
+  const scopes = Array.from({ length: 20 }, (_, i) => 'projects/team-' + i + '/read').join(', ');
+  const fixture = fixtureFor(
+    'plan',
+    'HTTP 401 Unauthorized. Requested scopes: ' + scopes + '. ' + remedy,
+  );
+  try {
+    const exit = await cli(fixture, ['start', 'Add a greeting'], { json: true, timeoutMs: 60_000 });
+    const record = exit.stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .find((row) => row.type === 'recovery_required');
+    expect(record?.providerMessage).toContain(remedy);
+    expect(exit.stderr).toMatch(
+      /Custom Shell reported: HTTP 401 Unauthorized[^\n]*…\nRecommended:/,
+    );
+    const { screen } = await openHaltedRun(fixture, {
+      heading: 'Seat down',
+      viewport: { cols: 160, rows: 55, isSmall: false },
+    });
+    try {
+      const frame = stripAnsiStyles(screen.lastFrame());
+      const panel = frame.slice(frame.lastIndexOf('Seat down'));
+      expect(panel).toMatch(/Custom Shell reported: HTTP 401 Unauthorized[^\n]*…/);
+      expect(panel).toContain('Try again');
+    } finally {
+      screen.unmount();
+      await settleOpenedRuns();
+    }
+  } finally {
+    cleanupTempDir(fixture.tmpDir);
+  }
+});

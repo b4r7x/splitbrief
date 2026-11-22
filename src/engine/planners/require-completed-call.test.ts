@@ -91,4 +91,14 @@ describe('requireCompletedCall', () => {
 
     expect(requireCompletedCall(structured)).toBe(structured);
   });
+
+  it('keeps a completed call when 429 appears only as a Retry-After value', () => {
+    const result = makeRunnerCallResult({
+      status: 'completed',
+      text: '',
+      warnings: [stderrWarning('Missing manifest. Retry-After: 429')],
+    });
+
+    expect(requireCompletedCall(result)).toBe(result);
+  });
 });

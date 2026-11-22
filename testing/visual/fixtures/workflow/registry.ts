@@ -2376,6 +2376,7 @@ const checkpointPredicates = [
   ],
   [checkpointId('recovery-typed-words'), includesAll('Change BUILD tool', UNREAD_WORDS_MESSAGE)],
   [checkpointId('recovery-no-fallback'), includesAll(WORKFLOW_FIXTURE_TEXT.recovery)],
+  [checkpointId('recovery-sign-in'), includesAll('Seat down · Signed out of Custom Shell')],
   [checkpointId('recovery-fallback-used'), includesAll(WORKFLOW_FIXTURE_TEXT.recovery)],
   [checkpointId('recovery-fallback-not-installed'), includesAll(WORKFLOW_FIXTURE_TEXT.recovery)],
   [

@@ -23,7 +23,7 @@ type SeatHaltScope = Pick<
 >;
 
 /** A failed call of the BUILD seat: the outcome its runner reported, in the tool's own words. */
-type BuildSeatFailure = Pick<ImplementerResult, 'transportError'> & {
+type BuildSeatFailure = Pick<ImplementerResult, 'transportError' | 'seatFailure'> & {
   outcome: RunnerFailureOutcomeState;
   runner: Config['implementer'];
   toolMessage: string;
@@ -85,7 +85,12 @@ export async function buildSeatHalt(
       classification:
         outcome === 'unauthenticated'
           ? { class: 'account', cause: 'auth' }
-          : classifySeatFailure({ message: toolMessage, outcome, source: 'result-error' }),
+          : classifySeatFailure({
+              message: toolMessage,
+              outcome,
+              ignoreReset: failure.seatFailure?.ignoreReset,
+              source: 'result-error',
+            }),
       words: toolMessage,
       ...(seatSwap !== undefined && { seatSwap }),
     });

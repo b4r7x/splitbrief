@@ -136,6 +136,7 @@ async function runRetryStepAttempt(
           ...(retryResult.transportError !== undefined && {
             transportError: retryResult.transportError,
           }),
+          ...(retryResult.seatFailure !== undefined && { seatFailure: retryResult.seatFailure }),
           ...(handBack !== undefined && { handBack }),
         },
       }),

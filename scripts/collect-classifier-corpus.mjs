@@ -27,6 +27,12 @@ const boundaries = {
   'src/lib/process/errors.ts': { exitCode: 'opts.stderr' },
 };
 
+const scannerPhrases = {
+  'src/core/pipeline-spec/halts.ts': '...Object.values(HALT_SIGNATURES).flat()',
+  'src/engine/runners/seat-failure/classify.ts':
+    '...ACCOUNT_PHRASES.map(([, phrase]) => phrase), ...TRANSIENT_NETWORK_MARKERS',
+};
+
 function testFiles(root) {
   const classifierCalls = new RegExp(
     '\\b(?:' +
@@ -71,6 +77,17 @@ function instrument(file, text, probes, capture) {
   });
   for (const { offset, args } of edits.sort((a, b) => b.offset - a.offset)) {
     text = `${text.slice(0, offset)}\n  recordClassifierInputs(${args});${text.slice(offset)}`;
+  }
+  const phrases = scannerPhrases[file];
+  if (phrases !== undefined) {
+    text += `
+for (const phrase of [${phrases}]) {
+  recordClassifierInputs(phrase);
+  for (const { index } of phrase.matchAll(/ /g)) {
+    recordClassifierInputs(phrase.slice(0, index) + '\\n' + phrase.slice(index + 1));
+  }
+}
+`;
   }
   return `import { appendFileSync as appendClassifierInputs } from 'node:fs';
 ${text}

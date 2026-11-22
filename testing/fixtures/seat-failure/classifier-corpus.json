@@ -22007,7 +22007,1292 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: ⚠ Sandbox disabled: sandbox is enabled but dependencies are missing: bubblewrap, socat · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing   Commands will run WITHOUT sandboxing. Network and filesystem restrictions will NOT be enforced.",
         "plannerReset": null
       }
+    },
+    "opencode-steering-1": {
+      "message": "diagnostic sidecar-credential-1234567890",
+      "baseline": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "status429": "account:quota",
+        "exit": "other",
+        "exitWords": "bash exited with code 1: diagnostic sidecar-credential-1234567890",
+        "exitRetryDelay": null,
+        "exitWait": null,
+        "reset": null,
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": null,
+        "stderrLimit": null,
+        "auth": false,
+        "hint": "diagnostic sidecar-credential-1234567890",
+        "quote": "diagnostic sidecar-credential-1234567890",
+        "plannerMessage": "PLAN failed: bash exited with code 1: diagnostic sidecar-credential-1234567890",
+        "plannerReset": null
+      }
+    },
+    "opencode-steering-2": {
+      "message": "failure sidecar-credential-1234567890",
+      "baseline": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "status429": "account:quota",
+        "exit": "other",
+        "exitWords": "bash exited with code 1: failure sidecar-credential-1234567890",
+        "exitRetryDelay": null,
+        "exitWait": null,
+        "reset": null,
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": null,
+        "stderrLimit": null,
+        "auth": false,
+        "hint": "failure sidecar-credential-1234567890",
+        "quote": "failure sidecar-credential-1234567890",
+        "plannerMessage": "PLAN failed: bash exited with code 1: failure sidecar-credential-1234567890",
+        "plannerReset": null
+      }
+    },
+    "rev-c10-f1-valid-503-clock": {
+      "message": "HTTP 503 Service unavailable. Retry-After: 30. Cache resets at 3pm",
+      "baseline": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "status429": "rate-limited@2026-11-21T10:00:30.000Z",
+        "exit": "transient",
+        "exitWords": "bash exited with code 1: HTTP 503 Service unavailable. Retry-After: 30. Cache resets at 3pm",
+        "exitRetryDelay": 30000,
+        "exitWait": null,
+        "reset": "2026-11-21T10:00:30.000Z",
+        "transient": true,
+        "firstRetryDelay": 30000,
+        "wait": null,
+        "stderrLimit": null,
+        "auth": false,
+        "hint": "HTTP 503 Service unavailable. Retry-After: 30. Cache resets at 3pm",
+        "quote": "HTTP 503 Service unavailable. Retry-After: 30. Cache resets at 3pm",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 503 Service unavailable. Retry-After: 30. Cache resets at 3pm",
+        "plannerReset": null
+      }
+    },
+    "rev-c10-f3-quota-after-progress": {
+      "message": "HTTP 429 Too Many Requests\nChecking workspace.\nDaily quota resets at 5pm (UTC).",
+      "baseline": {
+        "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T17:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T17:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exitWords": "bash exited with code 1: HTTP 429 Too Many Requests Checking workspace. Daily quota resets at 5pm (UTC).",
+        "exitRetryDelay": null,
+        "exitWait": "2026-11-21T17:00:00.000Z",
+        "reset": "2026-11-21T17:00:00.000Z",
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": "2026-11-21T17:00:00.000Z",
+        "stderrLimit": "HTTP 429 Too Many Requests\nChecking workspace.\nDaily quota resets at 5pm (UTC).",
+        "auth": false,
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.",
+        "quote": "HTTP 429 Too Many Requests\nChecking workspace.\nDaily quota resets at 5pm (UTC).",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 429 Too Many Requests Checking workspace. Daily quota resets at 5pm (UTC). Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue.",
+        "plannerReset": "2026-11-21T17:00:00.000Z"
+      }
+    },
+    "rev-c10-f3-cache-clock-after-progress": {
+      "message": "HTTP 429 Too Many Requests\nChecking workspace.\nCache resets at 5pm (UTC).",
+      "baseline": {
+        "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T17:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T17:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exitWords": "bash exited with code 1: HTTP 429 Too Many Requests Checking workspace. Cache resets at 5pm (UTC).",
+        "exitRetryDelay": null,
+        "exitWait": "2026-11-21T17:00:00.000Z",
+        "reset": "2026-11-21T17:00:00.000Z",
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": "2026-11-21T17:00:00.000Z",
+        "stderrLimit": "HTTP 429 Too Many Requests\nChecking workspace.\nCache resets at 5pm (UTC).",
+        "auth": false,
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.",
+        "quote": "HTTP 429 Too Many Requests\nChecking workspace.\nCache resets at 5pm (UTC).",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 429 Too Many Requests Checking workspace. Cache resets at 5pm (UTC). Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue.",
+        "plannerReset": "2026-11-21T17:00:00.000Z"
+      }
+    },
+    "rev-c10-f4-cache-retry-after-progress": {
+      "message": "HTTP 429 Too Many Requests\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.",
+      "baseline": {
+        "thrown": "rate-limited@2026-11-21T10:03:00.000Z",
+        "stderr": "rate-limited@2026-11-21T10:03:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T10:03:00.000Z",
+        "resultError": "rate-limited@2026-11-21T10:03:00.000Z",
+        "status429": "rate-limited@2026-11-21T10:03:00.000Z",
+        "exit": "rate-limited@2026-11-21T10:03:00.000Z",
+        "exitWords": "bash exited with code 1: HTTP 429 Too Many Requests Checking workspace. Cache refresh failed. Try again in 3 minutes.",
+        "exitRetryDelay": null,
+        "exitWait": "2026-11-21T10:03:00.000Z",
+        "reset": "2026-11-21T10:03:00.000Z",
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": "2026-11-21T10:03:00.000Z",
+        "stderrLimit": "HTTP 429 Too Many Requests\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.",
+        "auth": false,
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.",
+        "quote": "HTTP 429 Too Many Requests\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 429 Too Many Requests Checking workspace. Cache refresh failed. Try again in 3 minutes. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue.",
+        "plannerReset": "2026-11-21T10:03:00.000Z"
+      }
+    },
+    "rev-c10-f5-session-clock-invalid-header": {
+      "message": "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 10 minutes",
+      "baseline": {
+        "thrown": "rate-limited@2026-11-21T10:00:10.000Z",
+        "stderr": "rate-limited@2026-11-21T10:00:10.000Z",
+        "stdoutTail": "other",
+        "resultError": "rate-limited@2026-11-21T10:00:10.000Z",
+        "status429": "rate-limited@2026-11-21T10:00:10.000Z",
+        "exit": "rate-limited@2026-11-21T10:00:10.000Z",
+        "exitWords": "bash exited with code 1: You've hit your session limit · resets 5pm (UTC) Retry-After: 10 minutes",
+        "exitRetryDelay": null,
+        "exitWait": "2026-11-21T10:00:10.000Z",
+        "reset": "2026-11-21T10:00:10.000Z",
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": "2026-11-21T10:00:10.000Z",
+        "stderrLimit": "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 10 minutes",
+        "auth": false,
+        "hint": "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 10 minutes",
+        "quote": "You've hit your session limit",
+        "plannerMessage": "PLAN failed: bash exited with code 1: You've hit your session limit. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue.",
+        "plannerReset": "2026-11-21T10:00:10.000Z"
+      }
+    },
+    "rev-c10-f5-session-clock-valid-header": {
+      "message": "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 60",
+      "baseline": {
+        "thrown": "rate-limited@2026-11-21T10:01:00.000Z",
+        "stderr": "rate-limited@2026-11-21T10:01:00.000Z",
+        "stdoutTail": "other",
+        "resultError": "rate-limited@2026-11-21T10:01:00.000Z",
+        "status429": "rate-limited@2026-11-21T10:01:00.000Z",
+        "exit": "rate-limited@2026-11-21T10:01:00.000Z",
+        "exitWords": "bash exited with code 1: You've hit your session limit · resets 5pm (UTC) Retry-After: 60",
+        "exitRetryDelay": null,
+        "exitWait": "2026-11-21T10:01:00.000Z",
+        "reset": "2026-11-21T10:01:00.000Z",
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": "2026-11-21T10:01:00.000Z",
+        "stderrLimit": "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 60",
+        "auth": false,
+        "hint": "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 60",
+        "quote": "You've hit your session limit",
+        "plannerMessage": "PLAN failed: bash exited with code 1: You've hit your session limit. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue.",
+        "plannerReset": "2026-11-21T10:01:00.000Z"
+      }
+    },
+    "rev-c10-f6-rejected-clock-background": {
+      "message": "API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes.",
+      "baseline": {
+        "thrown": "rate-limited@2026-11-21T10:03:00.000Z",
+        "stderr": "rate-limited@2026-11-21T10:03:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T10:03:00.000Z",
+        "resultError": "rate-limited@2026-11-21T10:03:00.000Z",
+        "status429": "rate-limited@2026-11-21T10:03:00.000Z",
+        "exit": "rate-limited@2026-11-21T10:03:00.000Z",
+        "exitWords": "bash exited with code 1: API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes.",
+        "exitRetryDelay": null,
+        "exitWait": "2026-11-21T10:03:00.000Z",
+        "reset": "2026-11-21T10:03:00.000Z",
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": "2026-11-21T10:03:00.000Z",
+        "stderrLimit": "API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes.",
+        "auth": false,
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.",
+        "quote": "API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes.",
+        "plannerMessage": "PLAN failed: bash exited with code 1: API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue.",
+        "plannerReset": "2026-11-21T10:03:00.000Z"
+      }
+    },
+    "rev-c10-f6-503-clock-retry": {
+      "message": "HTTP 503 Service Unavailable. Your limit resets at 5pm (UTC). Try again in 3 minutes.",
+      "baseline": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "status429": "rate-limited@2026-11-21T10:03:00.000Z",
+        "exit": "transient",
+        "exitWords": "bash exited with code 1: HTTP 503 Service Unavailable. Your limit resets at 5pm (UTC). Try again in 3 minutes.",
+        "exitRetryDelay": 180000,
+        "exitWait": null,
+        "reset": "2026-11-21T10:03:00.000Z",
+        "transient": true,
+        "firstRetryDelay": 180000,
+        "wait": null,
+        "stderrLimit": null,
+        "auth": false,
+        "hint": "HTTP 503 Service Unavailable. Your limit resets at 5pm (UTC). Try again in 3 minutes.",
+        "quote": "HTTP 503 Service Unavailable. Your limit resets at 5pm (UTC). Try again in 3 minutes.",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 503 Service Unavailable. Your limit resets at 5pm (UTC). Try again in 3 minutes.",
+        "plannerReset": null
+      }
+    },
+    "rev-c10-f7-long-scopes": {
+      "message": "HTTP 401 Unauthorized. Requested scopes: projects/team-0/read, projects/team-1/read, projects/team-2/read, projects/team-3/read, projects/team-4/read, projects/team-5/read, projects/team-6/read, projects/team-7/read, projects/team-8/read, projects/team-9/read, projects/team-10/read, projects/team-11/read, projects/team-12/read, projects/team-13/read, projects/team-14/read, projects/team-15/read, projects/team-16/read, projects/team-17/read, projects/team-18/read, projects/team-19/read. Ask the organization owner to renew access.",
+      "baseline": {
+        "thrown": "account:auth",
+        "stderr": "account:auth",
+        "stdoutTail": "account:auth",
+        "resultError": "account:auth",
+        "status429": "account:auth",
+        "exit": "account:auth",
+        "exitWords": "bash exited with code 1: HTTP 401 Unauthorized. Requested scopes: projects/team-0/read, projects/team-1/read, projects/team-2/read, projects/team-3/read, projects/team-4/read, projects/team-5/read, projects/team-6/read, projects/team-7/read, projects/team-8/read, projects/team-9/read, projects/team-10/read, projects/team-11/read, projects/team-12/read, projects/team-13/read, projects/team-14/read, projects/team-15/read, projects/team-16/read, projects/team-17/read, projects/team-18/read, projects/team-19/read. Ask the organization owner to renew access.",
+        "exitRetryDelay": null,
+        "exitWait": null,
+        "reset": null,
+        "transient": false,
+        "firstRetryDelay": null,
+        "wait": null,
+        "stderrLimit": null,
+        "auth": true,
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.",
+        "quote": "HTTP 401 Unauthorized. Requested scopes: projects/team-0/read, projects/team-1/read, projects/team-2/read, projects/team-3/read, projects/team-4/read, projects/team-5/read, projects/team-6/read, projects/team-7/read, projects/team-8/read, projects/team-9/read, projects/team-10/read, projects/team-11/read, projects/team-12/read, projects/team-13/read, projects/team-14/read, projects/team-15/read, projects/team-16/read, projects/team-17/read, projects/team-18/read, projects/team-19/read. Ask the organization owner to renew access.",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 401 Unauthorized. Requested scopes: projects/team-0/read, projects/team-1/read, projects/team-2/read, projects/team-3/read, projects/team-4/read, projects/team-5/read, projects/team-6/read, projects/team-7/read, projects/team-8/read, projects/team-9/read, projects/team-10/read, projects/team-11/read, projects/team-12/read, projects/team-13/read, projects/team-14/read, projects/team-15/read, projects/team-16/read, projects/team-17/read, projects/team-18/read, projects/team-19/read. Ask the organization owner to renew access. Re-authenticate the Custom Shell runner, then retry.",
+        "plannerReset": null
+      }
     }
   },
-  "intended": {}
+  "intended": {
+    "F1": {
+      "f1-cache-retry": {
+        "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T17:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T17:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exitWait": "2026-11-21T17:00:00.000Z",
+        "reset": "2026-11-21T17:00:00.000Z",
+        "wait": "2026-11-21T17:00:00.000Z",
+        "plannerReset": "2026-11-21T17:00:00.000Z"
+      },
+      "f1-background-retry": {
+        "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T17:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T17:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exitWait": "2026-11-21T17:00:00.000Z",
+        "reset": "2026-11-21T17:00:00.000Z",
+        "wait": "2026-11-21T17:00:00.000Z",
+        "plannerReset": "2026-11-21T17:00:00.000Z"
+      },
+      "f1-f7-clock-and-header": {
+        "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T15:00:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T15:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T15:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T15:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T15:00:00.000Z",
+        "exitWait": "2026-11-21T15:00:00.000Z",
+        "reset": "2026-11-21T15:00:00.000Z",
+        "wait": "2026-11-21T15:00:00.000Z",
+        "plannerReset": "2026-11-21T15:00:00.000Z"
+      },
+      "f1-f7-daily-clock-and-header": {
+        "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T15:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T15:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T15:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T15:00:00.000Z",
+        "exitWait": "2026-11-21T15:00:00.000Z",
+        "reset": "2026-11-21T15:00:00.000Z",
+        "wait": "2026-11-21T15:00:00.000Z",
+        "plannerReset": "2026-11-21T15:00:00.000Z"
+      },
+      "rr-c1c-alternative-delay": {
+        "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T15:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T15:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T15:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T15:00:00.000Z",
+        "exitWait": "2026-11-21T15:00:00.000Z",
+        "reset": "2026-11-21T15:00:00.000Z",
+        "wait": "2026-11-21T15:00:00.000Z",
+        "plannerReset": "2026-11-21T15:00:00.000Z"
+      },
+      "f1-f7-clock-and-header-flattened": {
+        "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T15:00:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T15:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T15:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T15:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T15:00:00.000Z",
+        "exitWait": "2026-11-21T15:00:00.000Z",
+        "reset": "2026-11-21T15:00:00.000Z",
+        "wait": "2026-11-21T15:00:00.000Z",
+        "plannerReset": "2026-11-21T15:00:00.000Z"
+      }
+    },
+    "F6": {
+      "f1-f7-daily-clock-and-header": {
+        "stdoutTail": "other"
+      },
+      "f6-warning": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "exit": "other",
+        "exitWait": null,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "Missing manifest. Retry-After: 429",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Missing manifest. Retry-After: 429",
+        "plannerReset": null
+      },
+      "f6-missing-manifest": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "exit": "other",
+        "exitWait": null,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "Error: manifest missing\nChecking workspace.\nRetry-After: 429",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Error: manifest missing Checking workspace. Retry-After: 429",
+        "plannerReset": null
+      },
+      "f6-service-unavailable": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "exit": "transient",
+        "exitRetryDelay": 429000,
+        "exitWait": null,
+        "transient": true,
+        "firstRetryDelay": 429000,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "503 Service Unavailable (Retry-After: 429)",
+        "plannerMessage": "PLAN failed: bash exited with code 1: 503 Service Unavailable (Retry-After: 429)",
+        "plannerReset": null
+      },
+      "rr-c1c-negative-503": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "exit": "transient",
+        "exitWait": null,
+        "transient": true,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "HTTP 503 Service unavailable. Retry-After: -429. Cache resets at 3pm",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 503 Service unavailable. Retry-After: -429. Cache resets at 3pm",
+        "plannerReset": null,
+        "exitRetryDelay": 2000,
+        "firstRetryDelay": 2000
+      },
+      "c1-assess-probe-probe-10-40": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "exit": "other",
+        "exitWait": null,
+        "wait": null,
+        "stderrLimit": null,
+        "plannerMessage": "PLAN failed: bash exited with code 1: Error: package.json does not exist Retry-After: -429 File cache resets at 3pm.",
+        "plannerReset": null
+      },
+      "f6-build-error-warning": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "exit": "other",
+        "exitWait": null,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "Error: Missing manifest. Retry-After: 429",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Error: Missing manifest. Retry-After: 429",
+        "plannerReset": null
+      },
+      "rr-c1b-numeric-filename": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "exit": "other",
+        "exitWait": null,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "Error: missing file while parsing Retry-After: 429",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Error: missing file while parsing Retry-After: 429",
+        "plannerReset": null
+      },
+      "rr-c1c-negative-delay": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "exit": "other",
+        "stderrLimit": null,
+        "hint": "Retry-After: -429",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Retry-After: -429"
+      },
+      "rr-c1c-signed-with-clock": {
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "exit": "other",
+        "exitWait": null,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "Retry-After: -429 resets at 3pm",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Retry-After: -429 resets at 3pm",
+        "plannerReset": null
+      },
+      "rev-c7f-1-503-wrapped": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "exit": "transient",
+        "exitRetryDelay": 429000,
+        "exitWait": null,
+        "transient": true,
+        "firstRetryDelay": 429000,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "503 Service Unavailable\n(Retry-After: 429)",
+        "plannerMessage": "PLAN failed: bash exited with code 1: 503 Service Unavailable (Retry-After: 429)",
+        "plannerReset": null
+      },
+      "rev-c7f-1-503-wrapped-value": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "exit": "transient",
+        "exitRetryDelay": 429000,
+        "exitWait": null,
+        "transient": true,
+        "firstRetryDelay": 429000,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "503 Service Unavailable (Retry-After:\n429)",
+        "plannerMessage": "PLAN failed: bash exited with code 1: 503 Service Unavailable (Retry-After: 429)",
+        "plannerReset": null
+      },
+      "rev-c7f-1-http-503-raw": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "exit": "transient",
+        "exitRetryDelay": 429000,
+        "exitWait": null,
+        "transient": true,
+        "firstRetryDelay": 429000,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "HTTP 503 Service Unavailable (Retry-After: 429)",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 503 Service Unavailable (Retry-After: 429)",
+        "plannerReset": null
+      },
+      "rev-c7f-1-http-503-wrapped": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "exit": "transient",
+        "exitRetryDelay": 429000,
+        "exitWait": null,
+        "transient": true,
+        "firstRetryDelay": 429000,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "HTTP 503 Service Unavailable\n(Retry-After: 429)",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 503 Service Unavailable (Retry-After: 429)",
+        "plannerReset": null
+      },
+      "rev-c7f-1-http-503-wrapped-value": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "exit": "transient",
+        "exitRetryDelay": 429000,
+        "exitWait": null,
+        "transient": true,
+        "firstRetryDelay": 429000,
+        "wait": null,
+        "stderrLimit": null,
+        "hint": "HTTP 503 Service Unavailable (Retry-After:\n429)",
+        "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 503 Service Unavailable (Retry-After: 429)",
+        "plannerReset": null
+      }
+    },
+    "D3": {
+      "d3-minutes": {
+        "thrown": "account:quota",
+        "stderr": "account:quota",
+        "stdoutTail": "account:quota",
+        "resultError": "account:quota",
+        "status429": "account:quota",
+        "exit": "account:quota",
+        "exitWait": null,
+        "reset": null,
+        "wait": null,
+        "plannerReset": null
+      },
+      "rr-c1d-invalid-suffix": {
+        "status429": "account:quota",
+        "exitWait": null,
+        "reset": null,
+        "wait": null,
+        "plannerReset": null,
+        "thrown": "other",
+        "stderr": "other",
+        "stdoutTail": "other",
+        "resultError": "other",
+        "exit": "other",
+        "stderrLimit": null,
+        "plannerMessage": "PLAN failed: bash exited with code 1: Missing manifest. Retry-After: 10 minutes (429 records) Cache resets at 3pm (UTC)."
+      },
+      "c7-assess-probe-probe3-5-78": {
+        "thrown": "account:quota",
+        "stderr": "account:quota",
+        "stdoutTail": "account:quota",
+        "resultError": "account:quota",
+        "status429": "account:quota",
+        "exit": "account:quota",
+        "exitWait": null,
+        "reset": null,
+        "wait": null,
+        "plannerReset": null
+      },
+      "c7-assess-probe-probe3-5-114": {
+        "thrown": "account:quota",
+        "stderr": "account:quota",
+        "stdoutTail": "account:quota",
+        "resultError": "account:quota",
+        "status429": "account:quota",
+        "exit": "account:quota",
+        "exitWait": null,
+        "reset": null,
+        "wait": null,
+        "plannerReset": null
+      },
+      "d3-minutes-flattened": {
+        "thrown": "account:quota",
+        "stderr": "account:quota",
+        "stdoutTail": "account:quota",
+        "resultError": "account:quota",
+        "status429": "account:quota",
+        "exit": "account:quota",
+        "exitWait": null,
+        "reset": null,
+        "wait": null,
+        "plannerReset": null
+      },
+      "rr-c1c-negative-503": {
+        "status429": "account:quota",
+        "reset": null
+      },
+      "c1-assess-probe-probe-10-40": {
+        "status429": "account:quota",
+        "reset": null
+      },
+      "rr-c1c-signed-with-clock": {
+        "status429": "account:quota",
+        "reset": null
+      },
+      "rev-c10-f5-session-clock-invalid-header": {
+        "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T17:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exitWait": "2026-11-21T17:00:00.000Z",
+        "reset": "2026-11-21T17:00:00.000Z",
+        "wait": "2026-11-21T17:00:00.000Z",
+        "plannerReset": "2026-11-21T17:00:00.000Z"
+      }
+    },
+    "F7": {
+      "f1-f7-clock-and-header": {
+        "quote": "Usage limit reached",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Usage limit reached. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
+      },
+      "f1-f7-daily-clock-and-header": {
+        "quote": "Rate limit.",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Rate limit. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
+      },
+      "rr-c1c-alternative-delay": {
+        "quote": "Rate limit.",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Rate limit. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
+      },
+      "f7-groq-http-date": {
+        "quote": "Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM).",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM). Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
+      },
+      "f1-f7-clock-and-header-flattened": {
+        "quote": "Usage limit reached",
+        "plannerMessage": "PLAN failed: bash exited with code 1: Usage limit reached. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
+      }
+    },
+    "F8": {
+      "f8-configuration-file": {
+        "hint": "Model configuration file config.json does not exist"
+      },
+      "f8-package-file": {
+        "hint": "Error: package.json does not exist"
+      },
+      "f8-model-file-path": {
+        "hint": "Error: config/model.json does not exist"
+      },
+      "rr-c7b-model-file": {
+        "hint": "Model file config.json does not exist"
+      },
+      "rr-c1d-file-with-count": {
+        "hint": "Error: package.json does not exist. Checked 429 entries."
+      },
+      "c1-assess-probe-probe-10-40": {
+        "hint": "Error: package.json does not exist\nRetry-After: -429\nFile cache resets at 3pm."
+      },
+      "c1-assess-probe-probe-23-18": {
+        "hint": "probe.sh exited with code 1: Error: package.json does not exist"
+      },
+      "rev-c7f-3-file-with-count-wrapped": {
+        "hint": "Error: package.json does not exist.\nChecked 429 entries."
+      }
+    },
+    "D5b": {
+      "manifest-entry-number-401": {
+        "hint": "Missing manifest entry 401"
+      },
+      "c1-assess-probe-probe-23-85": {
+        "hint": "Error: missing entry 401 in manifest"
+      },
+      "rr-c1c-missing-after-entry": {
+        "hint": "Error: manifest missing after checking entry 401."
+      }
+    },
+    "F2": {
+      "f2-unrelated-reset": {
+        "exit": "transient",
+        "exitRetryDelay": 2000,
+        "exitWait": null,
+        "plannerMessage": "PLAN failed: bash exited with code 1: Request rejected (429) Checking workspace. Cache refresh failed. Try again in 3 minutes.",
+        "plannerReset": null
+      },
+      "rr-c1-api-rejection-cache": {
+        "exit": "transient",
+        "exitRetryDelay": 2000,
+        "exitWait": null,
+        "plannerMessage": "PLAN failed: bash exited with code 1: API Error: Request rejected (429) Checking workspace. File cache resets at 3pm.",
+        "plannerReset": null
+      },
+      "c1-assess-probe-probe-8-41": {
+        "exit": "transient",
+        "exitRetryDelay": 2000,
+        "exitWait": null,
+        "plannerMessage": "PLAN failed: bash exited with code 1: Request rejected (429) Checking workspace. File cache resets at 3pm.",
+        "plannerReset": null
+      },
+      "rev-c10-f3-cache-clock-after-progress": {
+        "exit": "account:quota",
+        "exitWait": null,
+        "plannerReset": null
+      },
+      "rev-c10-f4-cache-retry-after-progress": {
+        "exit": "account:quota",
+        "exitWait": null,
+        "plannerReset": null
+      }
+    },
+    "raw-hint": {
+      "f1-cache-retry": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your limit resets at 5pm. Cache refresh failed; try again in 3 minutes."
+      },
+      "f1-background-retry": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your limit resets at 5pm. Background sync failed. Try again in 3 minutes."
+      },
+      "f1-f7-clock-and-header": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Usage limit reached; quota resets 3pm. Retry-After: 429"
+      },
+      "f1-f7-daily-clock-and-header": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. Daily quota resets 3pm. Retry-After: 429"
+      },
+      "d3-minutes": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Retry-After: 10 minutes"
+      },
+      "f2-unrelated-reset": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Request rejected (429) Checking workspace. Cache refresh failed. Try again in 3 minutes."
+      },
+      "f3-allowance-clock": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your daily allowance resets at 5pm."
+      },
+      "f4-json-header": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"status\":429,\"message\":\"Retry-After: 120\"}"
+      },
+      "f8-gemini-model": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  models/gemini-pro is not found for API version v1beta"
+      },
+      "f9-curl-401": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  curl: (22) The requested URL returned error: 401"
+      },
+      "f10-content-type-header": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP/1.1 429 Too Many Requests Content-Type: application/json Retry-After: 120"
+      },
+      "f11-quota-window": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your quota window resets at 5pm."
+      },
+      "f12-json-prose-header": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"status\":429,\"message\":\"Too many requests. Retry-After: 120\"}"
+      },
+      "f14-deployment-not-found": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  DeploymentNotFound: The API deployment for this resource does not exist."
+      },
+      "rr-c7b-date-header": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP/1.1 429 Too Many Requests Date: Sat, 21 Nov 2026 10:00:00 GMT Content-Type: application/json Retry-After: 120"
+      },
+      "rr-c7b-wrapped-window": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your quota window resets at 5pm."
+      },
+      "rr-c7b-detail-json": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"status\":429,\"detail\":\"Too many requests. Retry-After: 120\"}"
+      },
+      "rr-c7b-wrapped-rejection": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Request rejected (429)"
+      },
+      "rr-c7b-wrapped-zone": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your limit resets at 5pm (Europe/Warsaw)"
+      },
+      "rr-c7b-unwrapped-zone": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your limit resets at 5pm (Europe/Warsaw)"
+      },
+      "rr-c7b-error-code": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  Error code: 401 - Incorrect API key provided."
+      },
+      "rr-c7b-json-deployment": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  {\"error\":{\"code\":\"DeploymentNotFound\",\"message\":\"The API deployment for this resource does not exist.\"}}"
+      },
+      "rr-c7b-rate-limit-quote": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your rate limit resets at 5pm."
+      },
+      "assessment-flattened-headers": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Retry-After: 120 Content-Type: application/json"
+      },
+      "rr-c1-reset-priority": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Workspace cache resets at 3pm. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx HTTP 429. Retry-After: Fri, 04 Dec 2099 15:00:00 GMT."
+      },
+      "rr-c1-corroborated-reset": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit for foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/ quota. Your limit resets at 3pm. Usage limit."
+      },
+      "rr-c1-api-rejection-cache": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  API Error: Request rejected (429) Checking workspace. File cache resets at 3pm."
+      },
+      "rr-c1-same-block-reset": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 for upstream. Local cache resets at 3pm. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx Retry-After: Fri, 04 Dec 2099 15:00:00 GMT."
+      },
+      "rr-c1b-weak-cut": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: missing file. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxRate limit check. worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker"
+      },
+      "rr-c1b-weak-control": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: missing file. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx Rate limit check. worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker"
+      },
+      "rr-c1b-corroborator-first": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. Retry-After: unknown. worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker quota"
+      },
+      "rr-c1b-429-with-invalid-header": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429 Retry-After: unknown"
+      },
+      "rr-c1b-header-after-cache": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Usage limit. Cache resets at 3pm. Retry-After: 429"
+      },
+      "rr-c1c-alternative-delay": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. Daily quota resets 3pm. Retry-After: 60"
+      },
+      "rr-c1c-long-quote": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx Daily limit reached for deployment."
+      },
+      "rr-c1c-id": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  Missing manifest. Exit details, request 401."
+      },
+      "rr-c1d-adjacent-429": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Retry-After: unknown, HTTP 429 Too Many Requests"
+      },
+      "rr-c1d-valid-adjacent-429": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Retry-After: 90, HTTP 429 Too Many Requests"
+      },
+      "rr-c1d-json-object": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"Retry-After\":{\"reason\":\"unavailable\",\"code\":429},\"message\":\"Missing manifest.\"} Cache resets at 3pm (UTC)."
+      },
+      "rr-c1d-json-array": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"headers\":{\"Retry-After\":[\"unknown\",\"429\"]},\"message\":\"Missing manifest.\"} Cache resets at 3pm (UTC)."
+      },
+      "rr-c1d-quoted-conflict": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"message\":\"Quota exceeded\",\"proxy\":{\"Retry-After\":\"10 minutes\"},\"upstream\":{\"Retry-After\":429}}"
+      },
+      "rr-c1d-invalid-quote": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Quota exceeded. \"Retry-After\":\"10 minutes\"; Retry-After: 429"
+      },
+      "rr-c1d-epoch-quote": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit reached|1795262799. Retry-After: 429"
+      },
+      "rr-c1d-invalid-suffix": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Missing manifest. Retry-After: 10 minutes (429 records) Cache resets at 3pm (UTC)."
+      },
+      "rr-c1d-actual-negative": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Retry-After: -429"
+      },
+      "rr-c1d-invalid-quoted": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"quota\":\"daily\",\"message\":\"Rate limit\",\"statusCode\":429,\"Retry-After\":\"10 minutes\"}"
+      },
+      "rr-c1d-separated-refusal": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. Resources checked: source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts Daily limit reached for deployment."
+      },
+      "anthropic-rate-limit-body": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"This request would exceed your account's rate limit. Please try again later.\"},\"request_id\":\"req_011CcuTLfeewCy8ujAVGd6Ws\"}"
+      },
+      "groq-rate-limit": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM). Please try again in 7.66s."
+      },
+      "f7-groq-http-date": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM). Please try again in 7.66s. (Retry-After: Wed, 25 Nov 2026 08:00:00 GMT)"
+      },
+      "halt-context-length-exceeded": {
+        "hint": "Input too long for model\n  -> Try a model with a larger context window.\n  context_length_exceeded"
+      },
+      "halt-access-token-could-not-be-refreshed": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  access token could not be refreshed"
+      },
+      "halt-log-out-and-sign-in-again": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  log out and sign in again"
+      },
+      "halt-401-unauthorized": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  401 unauthorized"
+      },
+      "halt-401-unauthorized-wrap-1": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  401 unauthorized"
+      },
+      "halt-please-run-login": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  please run /login"
+      },
+      "halt-oauth-token-has-expired": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  oauth token has expired"
+      },
+      "halt-oauth-token-revoked": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  oauth token revoked"
+      },
+      "halt-http-401": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  http 401"
+      },
+      "halt-http-401-wrap-1": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  http 401"
+      },
+      "halt-status-401": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  status 401"
+      },
+      "halt-status-401-wrap-1": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  status 401"
+      },
+      "halt--status-401": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  \"status\":401"
+      },
+      "halt-rate-limit-exceeded": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  rate limit exceeded"
+      },
+      "halt-rate-limit-exceeded-wrap-1": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  rate limit exceeded"
+      },
+      "halt-rate-limit-exceeded-wrap-2": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  rate limit exceeded"
+      },
+      "halt-rate-limit-reached": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  rate limit reached"
+      },
+      "halt-rate-limit-reached-wrap-1": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  rate limit reached"
+      },
+      "halt-rate-limit-reached-wrap-2": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  rate limit reached"
+      },
+      "halt-too-many-requests": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  too many requests"
+      },
+      "halt-http-429": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  http 429"
+      },
+      "halt-http-429-wrap-1": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  http 429"
+      },
+      "halt-status-429": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  status 429"
+      },
+      "halt-status-429-wrap-1": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  status 429"
+      },
+      "halt--status-429": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  \"status\":429"
+      },
+      "halt-model-not-found": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  model not found"
+      },
+      "halts-14-35": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  {\"type\":\"progress\",\"code\":401,\"tokens\":***REDACTED***"
+      },
+      "halts-25-55": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"type\":\"error\",\"timestamp\":1790016994502,\"sessionID\":\"ses_f3aac4834ffexQ7jY8OG1Vw3Ox\",\"error\":{\"type\":\"provider.quota\",\"message\":\"Go usage limit exceeded\",\"status\":429}}"
+      },
+      "halts-45-35": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"error\":{\"code\":429,\"status\":\"RESOURCE_EXHAUSTED\"}}"
+      },
+      "halts-80-35": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  added a rate limit to the handler"
+      },
+      "halts-81-35": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  APIError: Rate limit exceeded"
+      },
+      "halts-82-35": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit reached for model `llama-3.3`"
+      },
+      "halts-87-35": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  remote: user is unauthorized to push"
+      },
+      "halts-89-35": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  unexpected status 401 Unauthorized: Missing bearer"
+      },
+      "error-hints-7-6": {
+        "hint": "Ollama is not running\n  -> Start it with: ollama serve\n  connect ECONNREFUSED 127.0.0.1:11434"
+      },
+      "error-hints-8-6": {
+        "hint": "LM Studio is not running\n  -> Start it from the application.\n  connect ECONNREFUSED 127.0.0.1:1234"
+      },
+      "error-hints-9-6": {
+        "hint": "Cannot connect to provider\n  -> Is the service running?\n  connect ECONNREFUSED 127.0.0.1:9999"
+      },
+      "error-hints-10-6": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  API error 401 from custom-endpoint: Unauthorized"
+      },
+      "error-hints-13-7": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again."
+      },
+      "error-hints-18-7": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  Invalid API key · Please run /login"
+      },
+      "error-hints-23-7": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  OAuth token has expired · Please run /login"
+      },
+      "error-hints-27-6": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  API error 429 from custom-endpoint: Too Many Requests"
+      },
+      "error-hints-28-6": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  rate_limit_exceeded"
+      },
+      "error-hints-29-6": {
+        "hint": "Cannot reach host\n  -> Check your network connection.\n  getaddrinfo ENOTFOUND api.example.com"
+      },
+      "error-hints-30-6": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  model \"llama3\" not found"
+      },
+      "error-hints-31-6": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Error: model_not_found"
+      },
+      "error-hints-33-7": {
+        "hint": "Input too long for model\n  -> Try a model with a larger context window.\n  context_length_exceeded: model's max context length is 8192"
+      },
+      "call-95-44": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 (retry-after: 300)"
+      },
+      "call-157-44": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 (retry-after: 120)"
+      },
+      "call-530-33": {
+        "hint": "Cannot connect to provider\n  -> Is the service running?\n  connect ECONNREFUSED 127.0.0.1:443"
+      },
+      "wait-25-40": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 (retry-after: 601)"
+      },
+      "planner-call-failure-139-13": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  The new handler returns HTTP 429 Too Many Requests once the usage limit is hit."
+      },
+      "planner-call-failure-201-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429 You exceeded your current quota, please check your plan and billing details."
+      },
+      "phase-seat-wait-52-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429: rate limit reached (retry-after: 120)"
+      },
+      "phase-seat-wait-53-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429: rate limit reached (retry-after: 7200)"
+      },
+      "auth-16-7": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a271258d6ded5175-WAW, request id: req_7346f7bf9594404cb642dbe6079577d6"
+      },
+      "auth-24-5": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  Please log out and sign in again."
+      },
+      "auth-27-5": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  OAuth token revoked · Please run /login"
+      },
+      "auth-28-5": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}"
+      },
+      "auth-32-5": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  Not logged in · Please run /login"
+      },
+      "auth-73-36": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429 Too Many Requests"
+      },
+      "classify-40-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  API Error: Request rejected (429) · this may be a temporary capacity issue. If it persists, check https://status.claude.com."
+      },
+      "classify-46-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details.\",\"status\":\"RESOURCE_EXHAUSTED\"}}"
+      },
+      "classify-59-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  POST /alpha/generate → 429 error: You've reached your weekly usage limit for your plan. Your limit resets at 2026-09-23T15:50:48.385Z. Please wait for the window to reset or upgrade your plan to continue."
+      },
+      "classify-69-29": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  ../../../../testing/fixtures/opencode/provider-auth-401.ndjson"
+      },
+      "classify-75-11": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  opencode Go usage limit (provider.quota, 429)"
+      },
+      "classify-136-11": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  claude-code request rejected (429) is a capacity retry"
+      },
+      "classify-194-11": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  anthropic rate_limit_error"
+      },
+      "classify-218-11": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  bare 429 with no corroboration"
+      },
+      "classify-220-23": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429 slow down"
+      },
+      "classify-224-11": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  thrown 429 with an unparseable body"
+      },
+      "classify-265-44": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429 Insufficient Balance"
+      },
+      "classify-268-44": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429 insufficient_quota"
+      },
+      "classify-309-43": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429"
+      },
+      "classify-367-6": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  POST /v1/messages 429"
+      },
+      "reset-time-96-43": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 (retry-after: 60s)"
+      },
+      "reset-time-126-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 rate limit exceeded; retry-after: Wed, 21 Oct 2026 07:28:00 GMT"
+      },
+      "transient-24-5": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  API Error: Request rejected (429)"
+      },
+      "usage-limit-80-5": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  unexpected status 401 Unauthorized: Missing bearer or basic authentication in header"
+      },
+      "usage-limit-84-5": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  vitest: 429 tests passed"
+      },
+      "usage-limit-85-5": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Added rate limit handling to src/api/client.ts"
+      },
+      "usage-limit-87-5": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  implements a rate limit"
+      },
+      "usage-limit-98-12": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests"
+      },
+      "usage-limit-177-26": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit exceeded"
+      },
+      "usage-limit-233-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"error\":{\"code\":429,\"message\":\"Quota exceeded for quota metric 'Generate Content API requests per minute'\",\"status\":\"RESOURCE_EXHAUSTED\"}}"
+      },
+      "usage-limit-282-5": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error code: 429 - insufficient_quota"
+      },
+      "c1-assess-probe-probe-8-41": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Request rejected (429) Checking workspace. File cache resets at 3pm."
+      },
+      "c1-assess-probe-probe-13-35": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: manifest missing {\"Retry-After\":[\"unknown\",\"429\"]} File cache resets at 3pm."
+      },
+      "c1-assess-probe-probe-23-168": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: models/gemini-pro does not exist"
+      },
+      "c1-assess-probe-probe-23-220": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  HTTP/2 401"
+      },
+      "c7-assess-probe-probe2-13-18": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: rate limit exceeded"
+      },
+      "c7-assess-probe-probe3-5-78": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Retry-After: 10 minutes"
+      },
+      "c7-assess-probe-probe3-5-114": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Retry-After: 10.5 minutes"
+      },
+      "c7-assess-probe-probe3-5-152": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Retry-After: 120."
+      },
+      "c7-assess-probe-probe3-5-182": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429. Retry-After: 120. File cache resets at 3pm."
+      },
+      "live-diagnostic-4": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  This request would exceed your account's rate limit."
+      },
+      "live-diagnostic-7": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"statusCode\":429,\"message\":\"Rate limit exceeded\"}"
+      },
+      "live-diagnostic-8": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"type\":\"error\",\"error\":{\"type\":\"provider.quota\",\"message\":\"Go usage limit exceeded\",\"status\":429}}"
+      },
+      "live-opencode-auth": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  {\"type\":\"error\",\"timestamp\":1793026723782,\"sessionID\":\"ses_e874774d2ffevgU3Y2BwenTUn5\",\"error\":{\"type\":\"provider.auth\",\"message\":\"Upstream request failed: Invalid credential\",\"status\":401,\"response\":{\"body\":\"{\\\"error\\\":{\\\"type\\\":\\\"server_error\\\",\\\"message\\\":\\\"Upstream request failed: Invalid credential\\\"}}\"}}}"
+      },
+      "rr-c1b-weak-identifier-cut": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Checking file list: readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme; filefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefi. Rate limit setting is enabled. file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file; manifest missing."
+      },
+      "rr-c1b-weak-identifier-shifted": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  ___________Checking file list: readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme; filefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefi. Rate limit setting is enabled. file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file; manifest missing."
+      },
+      "rr-c1b-header-with-status": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Usage limit. Cache resets at 3pm. HTTP 429 Retry-After: Fri, 04 Dec 2099 15:00:00 GMT"
+      },
+      "rev-c7f-2-cache-quota-control-raw": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests (Retry-After: 120). The local counter cache.quota resets at 5pm."
+      },
+      "rev-c7f-2-cache-quota-control-wrapped": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests (Retry-After: 120). The local counter cache.quota resets at 5pm."
+      },
+      "rev-c7f-2-cache-quota-control-wrapped-value": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests (Retry-After: 120). The local counter cache.quota resets at 5pm."
+      },
+      "rev-c7f-4-model-config-raw": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: model_not_found. Check the model name in config.json."
+      },
+      "rev-c7f-4-model-config-wrapped": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: model_not_found. Check the model name in config.json."
+      },
+      "rev-c7f-4-model-settings-control-raw": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: model_not_found. Check the model name in settings."
+      },
+      "rev-c7f-4-model-settings-control-wrapped": {
+        "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: model_not_found. Check the model name in settings."
+      },
+      "d3-minutes-flattened": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Retry-After: 10 minutes"
+      },
+      "f1-f7-clock-and-header-flattened": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Usage limit reached; quota resets 3pm. Retry-After: 429"
+      },
+      "http-status-code-hash-401": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  Request failed with HTTP status code #401"
+      },
+      "classifier-runtime-46": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  API error 401 from openai: Incorrect API key provided: sk-proj-****. You can find your API key at https://platform.openai.com/account/api-keys."
+      },
+      "classifier-runtime-49": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  API error 429 from openai: 429 You exceeded your current quota, please check your plan and billing details."
+      },
+      "classifier-runtime-65": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  CLI failed: \"status\":429"
+      },
+      "classifier-runtime-69": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  CLI failed: http 429"
+      },
+      "classifier-runtime-74": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  CLI failed: rate limit exceeded"
+      },
+      "classifier-runtime-75": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  CLI failed: rate limit reached"
+      },
+      "classifier-runtime-77": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  CLI failed: status 429"
+      },
+      "classifier-runtime-78": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  CLI failed: too many requests"
+      },
+      "classifier-runtime-105": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: HTTP 429 Too Many Requests. Retry-After: 172800"
+      },
+      "classifier-runtime-118": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 on first attempt"
+      },
+      "classifier-runtime-119": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 on first attempt. Retry-After: 5"
+      },
+      "classifier-runtime-140": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  Please run /login"
+      },
+      "classifier-runtime-144": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit exceeded for this account."
+      },
+      "classifier-runtime-145": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit exceeded. Retry-After: 60"
+      },
+      "classifier-runtime-178": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  UnknownError: Rate limit exceeded"
+      },
+      "classifier-runtime-180": {
+        "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  UnknownError: Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again."
+      },
+      "rev-c10-f3-cache-clock-after-progress": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Checking workspace. Cache resets at 5pm (UTC)."
+      },
+      "rev-c10-f4-cache-retry-after-progress": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Checking workspace. Cache refresh failed. Try again in 3 minutes."
+      },
+      "rev-c10-f3-quota-after-progress": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Checking workspace. Daily quota resets at 5pm (UTC)."
+      },
+      "rev-c10-f6-rejected-clock-background": {
+        "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes."
+      },
+      "rev-c10-f7-long-scopes": {
+        "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  HTTP 401 Unauthorized. Requested scopes: projects/team-0/read, projects/team-1/read, projects/team-2/read, projects/team-3/read, projects/team-4/read, projects/team-5/read, projects/team-6/read, projects/team-7/read, projects/team-8/read, projects/team-9/read, projects/team-10/read, projects/team-11/read, projects/team-12/read, projects/team-13/read, projects/team-14/read, projects/team-15/read, projects/team-16/read, projects/team-17/read, projects/team-18/read, projects/team-19/read. Ask the organization owner to renew access."
+      }
+    },
+    "provider-refusal-clock": {
+      "rev-c10-f6-rejected-clock-background": {
+        "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
+        "stdoutTail": "rate-limited@2026-11-21T17:00:00.000Z",
+        "resultError": "rate-limited@2026-11-21T17:00:00.000Z",
+        "status429": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exit": "rate-limited@2026-11-21T17:00:00.000Z",
+        "exitWait": "2026-11-21T17:00:00.000Z",
+        "reset": "2026-11-21T17:00:00.000Z",
+        "wait": "2026-11-21T17:00:00.000Z",
+        "plannerReset": "2026-11-21T17:00:00.000Z"
+      }
+    }
+  }
 }

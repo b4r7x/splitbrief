@@ -1,3 +1,4 @@
+import chalk from 'chalk';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { REVIEWER_EXIT_TRACE } from '#testing/helpers/reviewer-exit-trace.js';
@@ -20,13 +21,17 @@ import { stderrUsageLimit } from './usage-limit.js';
 const now = new Date('2026-11-21T10:00:00Z');
 const runner = makeConfig({ planner: { kind: 'shell', command: 'bash' } }).planner;
 
+const colorLevel = chalk.level;
+
 beforeAll(() => {
+  chalk.level = 0;
   vi.stubEnv('TZ', 'UTC');
   vi.stubEnv('TERM', 'dumb');
   vi.useFakeTimers();
 });
 
 afterAll(() => {
+  chalk.level = colorLevel;
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
@@ -105,6 +110,56 @@ it('includes the complete reviewer exit trace', () => {
   );
 });
 
-it.each(Object.entries(corpus.samples))('%s', async (_id, { message, baseline }) => {
-  expect(await observe(message)).toEqual(baseline);
+type Observation = Awaited<ReturnType<typeof observe>>;
+
+const changesByDefect: Readonly<Record<string, Readonly<Record<string, Partial<Observation>>>>> =
+  corpus.intended;
+
+it.each(Object.entries(corpus.samples))('%s', async (id, { message, baseline }) => {
+  const expected = { ...baseline };
+  for (const changes of Object.values(changesByDefect)) Object.assign(expected, changes[id]);
+  expect(await observe(message)).toEqual(expected);
+});
+
+it.each([
+  ['f1-cache-retry', { plannerReset: '2026-11-21T17:00:00.000Z' }],
+  ['f1-background-retry', { plannerReset: '2026-11-21T17:00:00.000Z' }],
+  ['f1-f7-clock-and-header', { plannerReset: '2026-11-21T15:00:00.000Z' }],
+  [
+    'f2-unrelated-reset',
+    { exit: 'transient', exitWait: null, exitRetryDelay: 2_000, plannerReset: null },
+  ],
+  ['f6-warning', { stderrLimit: null, thrown: 'other' }],
+  ['f6-missing-manifest', { exit: 'other', exitWait: null }],
+  ['f6-service-unavailable', { exit: 'transient', exitRetryDelay: 429_000, exitWait: null }],
+  ['d3-minutes', { reset: null, exit: 'account:quota', plannerReset: null }],
+] as const)('corrects %s', async (id, expected) => {
+  expect(await observe(corpus.samples[id].message)).toMatchObject(expected);
+});
+
+it('keeps the Groq explanation and quotes only the selected reset', async () => {
+  const { plannerReset, plannerMessage } = await observe(
+    corpus.samples['f7-groq-http-date'].message,
+  );
+  expect(plannerReset).toBe('2026-11-25T08:00:00.000Z');
+  expect(plannerMessage).toContain('llama-3.3-70b-versatile');
+  expect(plannerMessage).toContain('tokens per minute (TPM).');
+  expect(plannerMessage).not.toMatch(/7\.66s|retry-after/i);
+});
+
+it('keeps the provider limit wording without the competing header', async () => {
+  const { plannerMessage } = await observe(corpus.samples['f1-f7-clock-and-header'].message);
+  expect(plannerMessage).toContain('Usage limit reached');
+  expect(plannerMessage).not.toMatch(/retry-after|quota resets 3pm/i);
+});
+
+it.each([
+  'rr-c7b-model-file',
+  'f8-configuration-file',
+  'f8-package-file',
+  'f8-model-file-path',
+  'manifest-entry-number-401',
+] as const)('shows %s verbatim', async (id) => {
+  const { message } = corpus.samples[id];
+  expect((await observe(message)).hint).toBe(message);
 });

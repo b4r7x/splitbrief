@@ -45,6 +45,30 @@ afterEach(() => {
 });
 
 describe('api implementer — OpenAI-compatible path', () => {
+  it('shows one model hint followed by the API diagnostic', async () => {
+    const diagnostic = 'The selected deployment does not exist.';
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: diagnostic } }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const config = makeConfig({ implementer: remoteImplementerSeat });
+    const result = await createApiImplementer(config).implement({
+      task: makeTask(),
+      projectDir,
+      config,
+      context: defaultContext,
+      onOutput: vi.fn(),
+    });
+
+    expect(result.error?.split('\n')).toEqual([
+      'Model not available',
+      expect.stringContaining('Check the model name'),
+      expect.stringMatching(/^ {2}API error 400 from custom-endpoint: .*does not exist\./),
+    ]);
+  });
+
   it.each(['implement', 'retry'] as const)(
     'sends structured images in the outgoing %s request beside the correction text',
     async (method) => {

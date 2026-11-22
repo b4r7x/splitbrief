@@ -21,10 +21,10 @@ import {
   isTransientSeatFailure,
   type SeatAttempt,
 } from '../../../runners/seat-failure/transient.js';
-import { throwMappedError } from '../../../streaming/stream-errors.js';
+import { streamError, throwMappedError } from '../../../streaming/stream-errors.js';
 import { configWithSwitchedSeat } from '../../recovery/seat/switch/config.js';
 import { transitionAndSave } from '../../state-ops/transition.js';
-import { runSeatCall, seatFailureFromError } from './call.js';
+import { implementerSeatAttempt, runSeatCall, seatFailureFromError } from './call.js';
 import { resumeSeatWait } from './wait.js';
 
 const CODEX: RunnerConfig = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' };
@@ -68,6 +68,18 @@ function published(bus: EventBus, type: EngineEvent['type']): Promise<void> {
 }
 
 describe('seatFailureFromError', () => {
+  it('keeps the diagnostic below a hint out of PLAN and BUILD retry decisions', () => {
+    const err = streamError.connectionRefused('ollama', 'http://localhost:11434');
+    const build = implementerSeatAttempt({ success: false, error: err.message }, 'BUILD failed');
+
+    expect(build.ok).toBe(false);
+    if (build.ok) return;
+    expect([
+      isTransientSeatFailure(seatFailureFromError(err)),
+      isTransientSeatFailure(build.failure),
+    ]).toEqual([false, false]);
+  });
+
   it('keeps a provider 5xx an API seat threw retryable', () => {
     let thrown: unknown;
     try {

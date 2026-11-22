@@ -1,5 +1,6 @@
 import { getRunnerCatalogDisplayName } from '../../../../core/config/accessors/runner-config.js';
 import { formatRecoveryHeadline } from '../../../../core/recovery/headline.js';
+import { toolReported } from '../../../../core/recovery/reported.js';
 import { stripRecoveryResetClause } from '../../../../core/recovery/reset-clock.js';
 import type { ModelRefusal } from '../../../../core/runners/route-auth.js';
 import type { Config } from '../../../../core/schemas/config.js';
@@ -21,7 +22,7 @@ import {
 import { haltActions, chooseRecommended } from './actions.js';
 import { taskFiles, attemptDetails } from './details.js';
 import { createRecoveryIssue, compactFacts, MAX_SUMMARY_LENGTH } from './issue.js';
-import { buildSeatDownIssue, toolReported } from './seat-down.js';
+import { buildSeatDownIssue } from './seat-down.js';
 import { switchSeatOffer, seatRouteRefusal, modelRefusalHalt } from './switch-offer.js';
 import type { RunnerFailureRecoveryOptions } from './types.js';
 

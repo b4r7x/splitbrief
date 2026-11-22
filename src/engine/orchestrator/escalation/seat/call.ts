@@ -11,9 +11,10 @@ import { heldSeatOf } from '../../../../core/sessions/held-seat.js';
 import { seatRetrySentence, seatWaitSentence } from '../../../../core/sessions/seat-wait-line.js';
 import { loadState } from '../../../../core/state/persistence.js';
 import { throwIfAborted } from '../../../../utils/abort.js';
+import { errorHintSummary } from '../../../error-hints.js';
 import { thrownSeatFailure } from '../../../implementers/pipeline/call-result.js';
+import type { ImplementerResult } from '../../../implementers/types.js';
 import { withToolStage } from '../../../runners/cli-tools/probe/stage.js';
-import type { RunnerFailureOutcomeState } from '../../../runners/errors.js';
 import { clearBridgedStateUnder } from '../../../runners/sandbox/state/bridge.js';
 import { removeSandboxTempDir, sandboxRoot } from '../../../runners/sandbox/state/paths.js';
 import {
@@ -45,12 +46,9 @@ export type SeatCallContext = Readonly<{
 }>;
 
 /** The implementer result fields the seat-trouble mapper reads. */
-export type ImplementerSeatResult = Readonly<{
-  success: boolean;
-  error?: string | undefined;
-  outcome?: RunnerFailureOutcomeState | undefined;
-  blocked?: { question: string; filesNeeded: string[] } | undefined;
-}>;
+export type ImplementerSeatResult = Readonly<
+  Pick<ImplementerResult, 'success' | 'error' | 'outcome' | 'blocked' | 'seatFailure'>
+>;
 
 /**
  * One implementer attempt as the seat-trouble wrapper sees it: a success or a
@@ -66,8 +64,9 @@ export function implementerSeatAttempt<T extends ImplementerSeatResult>(
   return {
     ok: false,
     failure: {
-      message: result.error ?? fallbackMessage,
+      message: result.error === undefined ? fallbackMessage : errorHintSummary(result.error),
       outcome: result.outcome,
+      ...result.seatFailure,
     },
     value: result,
   };
@@ -75,8 +74,8 @@ export function implementerSeatAttempt<T extends ImplementerSeatResult>(
 
 /** The runner's own words out of a thrown call error, for the classifier. */
 export function seatFailureFromError(err: unknown): SeatFailure {
-  const { words, code } = thrownSeatFailure(err);
-  return { message: words, code };
+  const { words, code, ignoreReset } = thrownSeatFailure(err);
+  return { message: words, code, ...(ignoreReset && { ignoreReset }) };
 }
 
 type SeatLadderPort = Readonly<{

@@ -1,3 +1,5 @@
+import { isUsageLimitDiagnostic, withoutInvalidRetryAfter } from './usage-limit.js';
+
 const ORDINAL_DAY = /(\d{1,2})(?:st|nd|rd|th)/i;
 const TRY_AGAIN_AT =
   /try again at ([a-z]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4},? \d{1,2}:\d{2}\s?(?:am|pm)?)/i;
@@ -12,6 +14,8 @@ const RETRY_AFTER_HTTP_DATE =
 const LIMIT_EPOCH = /limit reached\|(\d{10,13})\b/i;
 const RESETS_AT =
   /resets (?:at )?(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]* )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)(?:\s*\(([A-Za-z]+(?:\/[A-Za-z0-9_+-]+)+|UTC|GMT)\))?/i;
+const PROVIDER_CLOCK = /(?:^|[.!?;]\s+)(?:your\s+)?(?:daily\s+)?(?:limit|quota)\s+(?=resets\b)/i;
+const LIMIT_CLAUSE_CLOCK = /\blimit\s+·\s+(?=resets\b)/i;
 
 const WEEKDAYS: readonly string[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -185,8 +189,7 @@ function zonedWeekdayOffset(zone: string, now: Date, weekday: string | undefined
   return (target - index + 7) % 7;
 }
 
-function parseResetsAt(text: string, now: Date): Date | null {
-  const match = RESETS_AT.exec(text);
+function parseResetsAt(match: RegExpExecArray | null, now: Date): Date | null {
   if (match?.[2] === undefined || match[4] === undefined) return null;
   let hour = Number.parseInt(match[2], 10) % 12;
   if (match[4].toLowerCase() === 'pm') hour += 12;
@@ -221,6 +224,14 @@ function parseResetsAt(text: string, now: Date): Date | null {
   return candidate;
 }
 
+function parseProviderClock(message: string, now: Date, clause = PROVIDER_CLOCK): Date | null {
+  if (!isUsageLimitDiagnostic(message)) return null;
+  const clock = clause.exec(message);
+  if (clock === null) return null;
+  const match = RESETS_AT.exec(message.slice(clock.index + clock[0].length));
+  return match?.index === 0 ? parseResetsAt(match, now) : null;
+}
+
 /**
  * Extract the reset moment a limit diagnostic advertises, when it does:
  * codex "try again at <date>" / "try again at 3:27 PM" / "try again in N days
@@ -238,11 +249,42 @@ export function parseUsageLimitReset(
   message: string,
   now: Date = new Date(Date.now()),
 ): Date | null {
-  return (
-    parseEpoch(message) ??
-    parseTryAgainAt(message) ??
-    parseTryAgainAtBareClock(message, now) ??
-    parseRelative(message, now) ??
-    parseResetsAt(message, now)
-  );
+  const absolute =
+    parseEpoch(message) ?? parseTryAgainAt(message) ?? parseTryAgainAtBareClock(message, now);
+  if (absolute !== null) return absolute;
+  const withoutInvalidDelay = withoutInvalidRetryAfter(message);
+  const relative = parseRelative(withoutInvalidDelay, now);
+  if (relative !== null) return parseProviderClock(message, now) ?? relative;
+  if (withoutInvalidDelay !== message) {
+    return parseProviderClock(message, now) ?? parseProviderClock(message, now, LIMIT_CLAUSE_CLOCK);
+  }
+  return parseResetsAt(RESETS_AT.exec(message), now);
+}
+
+/** Stderr can veto a reset from unrelated prose without changing the tool's quoted words. */
+export function hasUnrelatedProcessReset(message: string, stderr: string): boolean {
+  const lines = stderr.split('\n');
+  if (lines.length < 3) return false;
+  const refusal = lines.findIndex(isUsageLimitDiagnostic);
+  if (refusal === -1 || refusal + 2 >= lines.length) return false;
+  const now = new Date();
+  const reset = parseUsageLimitReset(message, now);
+  if (reset === null) return false;
+
+  let separated = false;
+  let unrelated = false;
+  for (const [index, line] of lines.entries()) {
+    const providerLine =
+      isUsageLimitDiagnostic(line) ||
+      PROVIDER_CLOCK.test(line) ||
+      /^\s*(?:\(?retry-after:|your\s+[^.!?]*\bresets\b)/i.test(line);
+    if (parseUsageLimitReset(line, now)?.getTime() === reset.getTime()) {
+      if (!separated || providerLine) return false;
+      unrelated = true;
+    }
+    if (index > refusal && !providerLine && /^\s*[a-z][^:]*[.!?]\s*$/i.test(line)) {
+      separated = true;
+    }
+  }
+  return unrelated;
 }

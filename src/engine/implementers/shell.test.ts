@@ -7,6 +7,9 @@ import { makeConfig as makeBaseConfig, defaultContext } from '#testing/helpers/f
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createImplementer } from '../runners/factory.js';
+import { implementerSeatAttempt } from '../orchestrator/escalation/seat/call.js';
+import { seatResetWaitDeadline } from '../orchestrator/escalation/seat/wait.js';
+import { isTransientSeatFailure } from '../runners/seat-failure/transient.js';
 import {
   makeRunnerGate,
   testCliSeats,
@@ -106,6 +109,27 @@ describe('shell implementer', () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/exit(ed)? (with )?(code )?1\b/i);
+  });
+
+  it('retries a capacity refusal without waiting for a separate cache retry', async () => {
+    const stderr =
+      'Request rejected (429)\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.';
+    const config = makeConfig({
+      command: '/bin/sh',
+      args: ['-c', 'cat >/dev/null; printf "%s\\n" "$1" >&2; exit 1', 'sh', stderr],
+    });
+    const result = await implementTask(makeTask(), {
+      projectDir,
+      config,
+      context,
+      onOutput: () => {},
+    });
+    const attempt = implementerSeatAttempt(result, 'BUILD failed');
+
+    expect(attempt.ok).toBe(false);
+    if (attempt.ok) return;
+    expect(seatResetWaitDeadline(attempt.failure)).toBeUndefined();
+    expect(isTransientSeatFailure(attempt.failure)).toBe(true);
   });
 
   it('throws on command not found (ENOENT)', async () => {

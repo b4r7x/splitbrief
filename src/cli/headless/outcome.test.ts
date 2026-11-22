@@ -4,6 +4,8 @@ import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import type { RecoveryIssue } from '../../core/schemas/recovery/schemas.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { buildReviewFailedRecoveryIssue } from '../../engine/orchestrator/recovery/builders/review-failed.js';
+import { buildSeatDownIssue } from '../../engine/orchestrator/recovery/builders/seat-down.js';
+import { formatRecoveryPrompt } from '../../features/workflow/recovery/prompt-text.js';
 import { emitRecoveryAndFailIfPending, failIfSessionFailed, recordWriterFor } from './outcome.js';
 
 const POINTER = 'Workflow failed — see the error output above.';
@@ -131,7 +133,7 @@ it('prints the attributed diagnostic from a signed-out halt in plain mode', () =
     pendingRecovery: makeRecoveryIssue({
       reason: 'runner-unauthenticated',
       message: 'Signed out of OpenAI Codex CLI.',
-      details: [diagnostic, 'no fallback set'],
+      details: ['OpenAI Codex CLI reported: Please run\n/login', 'no fallback set'],
       facts: { providerMessage: 'Please run /login' },
     }),
   };
@@ -144,4 +146,59 @@ it('prints the attributed diagnostic from a signed-out halt in plain mode', () =
       writeRecord: recordWriterFor(true),
     }),
   ).toThrow(`Signed out of OpenAI Codex CLI.\n${diagnostic}\nRecommended:`);
+});
+
+it('prints the attributed diagnostic after a usage-limit hint in plain mode', () => {
+  const state = {
+    ...createInitialState('Add a probe'),
+    pendingRecovery: makeRecoveryIssue({
+      reason: 'runner-usage-limit',
+      message: 'Custom Shell hit its usage limit.',
+      details: ['Custom Shell reported: HTTP 429 Too Many Requests.\nDaily quota exhausted.'],
+    }),
+  };
+
+  expect(() =>
+    emitRecoveryAndFailIfPending({
+      reviewNone: false,
+      state,
+      sessionId: 's-1',
+      writeRecord: recordWriterFor(true),
+    }),
+  ).toThrow(
+    'Custom Shell hit its usage limit.\nCustom Shell reported: HTTP 429 Too Many Requests.\nRecommended:',
+  );
+});
+
+it('masks a key in the first line of the sign-in diagnostic', () => {
+  const key = `sk-ant-api03-${'a'.repeat(40)}`;
+  const remedy = 'Ask the organization owner to renew access.';
+  const issue = buildSeatDownIssue({
+    seat: 'plan',
+    runner: { kind: 'shell', command: 'provider' },
+    classification: { class: 'account', cause: 'auth' },
+    phase: 'planning',
+    words: `HTTP 401. Key ${key} was refused.\n${remedy}`,
+    createdAt: '2026-11-21T10:00:00Z',
+  });
+  const state = { ...createInitialState('Add a probe'), pendingRecovery: issue };
+
+  let stderr = '';
+  try {
+    emitRecoveryAndFailIfPending({
+      reviewNone: false,
+      state,
+      sessionId: 's-1',
+      writeRecord: vi.fn(),
+    });
+  } catch (error) {
+    stderr = error instanceof Error ? error.message : '';
+  }
+  const panel = formatRecoveryPrompt(issue);
+
+  for (const surface of [stderr, panel]) {
+    expect(surface).toContain('Key sk-ant-***REDACTED*** was refused.');
+    expect(surface).not.toContain(key);
+    expect(surface).not.toContain(remedy);
+  }
 });

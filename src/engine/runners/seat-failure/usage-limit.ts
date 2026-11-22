@@ -51,12 +51,32 @@ const USAGE_LIMIT_STRONG_PATTERNS: readonly RegExp[] = [
   /out of credits/,
 ];
 
-const USAGE_LIMIT_WEAK_429 = /\b429\b/;
+const RETRY_AFTER_429 = /(?<=\bretry-after:\s*-?)429\b/gi;
+const RATE_LIMIT_STATUS = /\b429\b/;
 const USAGE_LIMIT_WEAK_RATE_LIMIT = /rate.?limit/;
+const INVALID_RETRY_AFTER =
+  /retry-after:\s*(?:-\d+(?:\.\d+)?|\d+(?:\.\d+)?\s+(?:ms|m|mins?|minutes?|h|hrs?|hours?|d|days?)\b)/gi;
+
+export function hasRetryAfter429(message: string): boolean {
+  return message.search(RETRY_AFTER_429) !== -1;
+}
+
+function withoutRetryAfter429(message: string): string {
+  return message.replace(RETRY_AFTER_429, '   ');
+}
+
+export function hasRateLimitStatus(message: string): boolean {
+  return RATE_LIMIT_STATUS.test(withoutRetryAfter429(message));
+}
+
+/** The words without a Retry-After header that names no delay: a negative value or one with a unit. */
+export function withoutInvalidRetryAfter(message: string): string {
+  return message.replace(INVALID_RETRY_AFTER, ' ');
+}
 
 export function hasUsageLimitNounCorroboration(text: string): boolean {
   if (/too many requests/.test(text)) return true;
-  if (/retry-after/.test(text)) return true;
+  if (/retry-after/.test(withoutInvalidRetryAfter(text))) return true;
   if (/\bquota\b/.test(text)) return true;
   const withoutRateLimitPhrase = text.replace(/rate[- ]?limits?/g, '');
   return /\blimit\b/.test(withoutRateLimitPhrase);
@@ -65,8 +85,9 @@ export function hasUsageLimitNounCorroboration(text: string): boolean {
 export function isUsageLimitDiagnostic(message: string): boolean {
   const text = message.toLowerCase();
   if (HALT_SIGNATURES.usage.some((phrase) => text.includes(phrase))) return true;
-  if (USAGE_LIMIT_STRONG_PATTERNS.some((pattern) => pattern.test(text))) return true;
-  const weak = USAGE_LIMIT_WEAK_429.test(text) || USAGE_LIMIT_WEAK_RATE_LIMIT.test(text);
+  const statusText = withoutRetryAfter429(text);
+  if (USAGE_LIMIT_STRONG_PATTERNS.some((pattern) => pattern.test(statusText))) return true;
+  const weak = RATE_LIMIT_STATUS.test(statusText) || USAGE_LIMIT_WEAK_RATE_LIMIT.test(text);
   return weak && hasUsageLimitNounCorroboration(text);
 }
 

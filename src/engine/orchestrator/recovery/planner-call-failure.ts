@@ -6,8 +6,10 @@ import {
 import { stripRecoveryResetClause } from '../../../core/recovery/reset-clock.js';
 import { PROMPT_TRANSPORT_HEADLINE } from '../../../core/recovery/headline.js';
 import { accountCauseAdvice } from '../../../core/recovery/account-cause.js';
+import { toolReported } from '../../../core/recovery/reported.js';
 import {
   runnerOwnWords,
+  seatFailureStderr,
   thrownSeatFailure,
   typedRunnerCallError,
   typedRunnerCallErrorCode,
@@ -31,7 +33,6 @@ import {
   runnerDefectRow,
   runnerHaltRow,
 } from './builders/runner-defect.js';
-import { toolReported } from './builders/seat-down.js';
 import {
   buildPlannerCallFailedRecoveryIssue,
   type PlannerCallFailureRecoveryOptions,
@@ -195,7 +196,7 @@ export function diagnosePlannerCallFailure(
           : `${endSentence(advice)} ${usageLimitAdvice({ tool, seat: input.seat })}`,
       tool,
       details,
-      words: said,
+      words: seatFailureStderr(err, thrown.source) ?? said,
       resetsAt,
       seatDown: { classification },
     };
@@ -206,7 +207,7 @@ export function diagnosePlannerCallFailure(
       message: `${endSentence(advised)} ${runnerLoginInstruction(runner)}`,
       tool,
       details,
-      words: said,
+      words: seatFailureStderr(err, thrown.source) ?? said,
       resetsAt: null,
       seatDown: { classification },
     };

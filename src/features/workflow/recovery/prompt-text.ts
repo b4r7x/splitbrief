@@ -1,5 +1,6 @@
 import { formatTruncatedList } from '../../../core/formatting.js';
 import { isAskedDetail, isRecoveryQuestion } from '../../../core/recovery/causes.js';
+import { reportedDetail } from '../../../core/recovery/reported.js';
 import { formatResetAt, stripRecoveryResetClause } from '../../../core/recovery/reset-clock.js';
 import { formatSwapCandidateReadiness } from '../../../core/recovery/swap-candidate-readiness.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
@@ -62,8 +63,8 @@ export function recoveryPromptSummaryRows(
   askedRows?: number,
 ): PromptRow[] {
   const subject = formatSubjectLines(issue, width);
-  const details = formatDetailLines(issue);
   const room = width - getTerminalCellWidth(FACT_INDENT);
+  const details = formatDetailLines(issue, room);
   const asked = details.filter(isAskedDetail);
   const after = details.filter((detail) => !isAskedDetail(detail));
   const spendsBlank =
@@ -180,15 +181,17 @@ function fitFileList(files: string[], room: number): string {
   return `${elidePathMiddle(files[0] ?? '', room - getTerminalCellWidth(tail))}${tail}`;
 }
 
-function formatDetailLines(issue: RecoveryIssue): string[] {
+function formatDetailLines(issue: RecoveryIssue, width: number): string[] {
   const dropQuotedReset = formatResetAt(issue.resetAt) !== undefined;
-  const details = issue.details
+  const reported = reportedDetail(issue, width);
+  const details = (reported === undefined ? issue.details : issue.details.slice(1))
     .filter(
       (detail) =>
         !/^(?:Worker profile|Estimated prompt|Untruncated estimate|Context limit): /.test(detail),
     )
     .map(formatDetailLine)
     .map((detail) => (dropQuotedReset ? stripRecoveryResetClause(detail) : detail));
+  if (reported !== undefined) details.unshift(reported);
   const context = readRecoveryContext(issue);
   if (
     context?.cause === 'input-budget' &&

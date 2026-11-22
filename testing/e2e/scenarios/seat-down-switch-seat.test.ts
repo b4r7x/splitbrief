@@ -438,6 +438,7 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
     expect(halted.stderr).toContain('Seat down (runner-usage-limit)');
     expect.soft(halted.stderr).toContain('Account issue with');
     expect.soft(halted.stderr).toContain('Check your account settings');
+    expect(halted.stderr).toMatch(/\n[^\n]+ reported: [^\n]*payment required[^\n]*\n/i);
     expect(halted.stderr).toContain(
       `Continue with: splitbrief continue ${sessionId} --action switch-seat:claude-code`,
     );

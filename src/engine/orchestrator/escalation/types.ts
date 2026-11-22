@@ -70,7 +70,7 @@ export type EscalationContext = WorkflowContext & {
 };
 
 /** Machine outcome of the attempt that produced `lastError`, with the runner that made it. */
-export type RetryAttemptFailure = Pick<ImplementerResult, 'transportError'> & {
+export type RetryAttemptFailure = Pick<ImplementerResult, 'transportError' | 'seatFailure'> & {
   outcome: RunnerFailureOutcomeState;
   runner: Config['implementer'];
   /** Bounded tail of the failing attempt's final text; absent when the tool printed none. */
@@ -168,7 +168,7 @@ export type RetryInvokeArgs = {
   seat: RetrySeatTarget;
 };
 
-export type RetryInvokeResult = Pick<ImplementerResult, 'transportError'> & {
+export type RetryInvokeResult = Pick<ImplementerResult, 'transportError' | 'seatFailure'> & {
   success: boolean;
   error?: string | undefined;
   /** The runner's final text, carried through from `ImplementerResult.output`. */

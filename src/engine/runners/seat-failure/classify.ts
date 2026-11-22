@@ -4,7 +4,12 @@ import type { SeatAccountCause } from '../../../core/recovery/account-cause.js';
 import { isAuthFailureDiagnostic } from './auth.js';
 import { looksOfflineDiagnostic } from '../cli-tools/probe/auth.js';
 import type { RunnerFailureOutcomeState } from '../errors.js';
-import { hasUsageLimitNounCorroboration, isUsageLimitDiagnostic } from './usage-limit.js';
+import {
+  hasRateLimitStatus,
+  hasRetryAfter429,
+  hasUsageLimitNounCorroboration,
+  isUsageLimitDiagnostic,
+} from './usage-limit.js';
 import { parseUsageLimitReset } from './reset-time.js';
 
 /**
@@ -26,6 +31,7 @@ export type SeatFailureInput = Readonly<{
   status?: number | undefined;
   providerType?: string | undefined;
   outcome?: RunnerFailureOutcomeState | undefined;
+  ignoreReset?: true | undefined;
   source: SeatFailureSource;
 }>;
 
@@ -106,9 +112,13 @@ function httpStatusOf(message: string): number | null {
   if (contextual?.[1] !== undefined) return Number.parseInt(contextual[1], 10);
   const leading = /^\s*(\d{3})\s/.exec(message);
   if (leading?.[1] !== undefined) return Number.parseInt(leading[1], 10);
+  if (hasRetryAfter429(message)) {
+    const exitStatus = /\bexited with code (?:\d+|null): (408|5\d{2})\s/.exec(message);
+    if (exitStatus?.[1] !== undefined) return Number.parseInt(exitStatus[1], 10);
+  }
   const parenthesized = /\((\d{3})\)/.exec(message);
   if (parenthesized?.[1] !== undefined) return Number.parseInt(parenthesized[1], 10);
-  if (/\b429\b/.test(message)) return 429;
+  if (hasRateLimitStatus(message)) return 429;
   return /\b408\b/.test(message) ? 408 : null;
 }
 
@@ -124,7 +134,7 @@ function isExhaustion(input: SeatFailureInput, text: string): boolean {
   if (isTailSource(input.source)) return haltUsage;
   if (haltUsage) return true;
   if (!isUsageLimitDiagnostic(input.message)) return false;
-  return !/\b429\b/.test(text) || hasUsageLimitNounCorroboration(text);
+  return !hasRateLimitStatus(text) || hasUsageLimitNounCorroboration(text);
 }
 
 function isAuthPhrase(input: SeatFailureInput, text: string): boolean {
@@ -135,7 +145,8 @@ function isAuthPhrase(input: SeatFailureInput, text: string): boolean {
 }
 
 function rateLimitedReset(input: SeatFailureInput, text: string): Date | null {
-  const signal = input.status === 429 || /\b429\b/.test(text) || isExhaustion(input, text);
+  if (input.ignoreReset === true) return null;
+  const signal = input.status === 429 || hasRateLimitStatus(text) || isExhaustion(input, text);
   if (!signal) return null;
   return parseUsageLimitReset(input.message);
 }

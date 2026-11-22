@@ -8,7 +8,7 @@ import {
   type RunnerCallCredentialRedactor,
   runnerCallErrorFromUnknown,
 } from '../../calls/status.js';
-import { throwMappedError } from '../../streaming/stream-errors.js';
+import { formattedStreamErrorMessage, throwMappedError } from '../../streaming/stream-errors.js';
 import type { StreamCompletionOptions } from './types.js';
 
 function mapProviderError(err: unknown, endpoint: StreamCompletionOptions['endpoint']): unknown {
@@ -87,7 +87,9 @@ export function redactThrownError(
   err: unknown,
   redactCredential: RunnerCallCredentialRedactor,
 ): Error {
-  const safeMessage = redactSecrets(redactCredential(toErrorMessage(err)));
+  const safeMessage = redactSecrets(
+    redactCredential(formattedStreamErrorMessage(err) ?? toErrorMessage(err)),
+  );
   if (!(err instanceof Error)) {
     return createError('provider-stream-error', safeMessage);
   }

@@ -38,6 +38,7 @@ async function runnerHalt(
     runner: failure.runner,
     toolMessage: stepOutcome.lastError,
     transportError: failure.transportError,
+    seatFailure: failure.seatFailure,
     // The ladder books a timeout before it names the second one in a row a defect.
     booked: failure.outcome === 'runner-timeout-repeated',
   });

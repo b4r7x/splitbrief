@@ -1,6 +1,7 @@
 import { recoveryActionLabel } from '../../core/recovery/action-label.js';
 import { cannotDetail, reviewFailedCause, reviewName } from '../../core/recovery/causes.js';
 import { haltOf, recoveryHaltLabel } from '../../core/recovery/halt.js';
+import { reportedDetail, reportedProviderMessage } from '../../core/recovery/reported.js';
 import { formatResetAt } from '../../core/recovery/reset-clock.js';
 import {
   continueRunCommand,
@@ -85,7 +86,7 @@ export function emitRecoveryAndFailIfPending({
   // A seat-down halt is self-contained for a machine consumer: the finer cause,
   // the tool's own words, the request id, the reset and the declared fallback.
   const cause = recoveryFactString(issue.facts, 'cause');
-  const providerMessage = recoveryFactString(issue.facts, 'providerMessage');
+  const providerMessage = reportedProviderMessage(issue);
   const requestId = recoveryFactString(issue.facts, 'requestId');
   const fallback = recoveryFactString(issue.facts, 'fallback');
   const question = recoveryFactString(issue.facts, 'question');
@@ -126,13 +127,12 @@ export function emitRecoveryAndFailIfPending({
   );
   // The stored message names no clock; a quota halt's reset is spelled when the line is printed.
   const reset = formatResetAt(issue.resetAt);
-  const diagnostic =
-    issue.reason === 'seat-protocol-error'
-      ? issue.details.join('\n')
-      : issue.reason === 'runner-unauthenticated' ||
-          (issue.reason === 'review-failed' && cause === 'non-zero-exit')
-        ? issue.details[0]
-        : undefined;
+  let diagnostic = reportedDetail(issue, process.stderr.columns || 80);
+  if (issue.reason === 'seat-protocol-error') {
+    diagnostic = issue.details.join('\n');
+  } else if (issue.reason === 'review-failed' && cause === 'non-zero-exit') {
+    diagnostic = issue.details[0];
+  }
   // Accept as is also runs with no panel, so a halt that offers it names that command too.
   const accept = issue.availableActions.includes('accept-as-is')
     ? `\n${recoveryActionLabel('accept-as-is', issue)}: ${continueRunCommand(reference)} --action accept-as-is [--plain|--json]`

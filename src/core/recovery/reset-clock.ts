@@ -42,6 +42,14 @@ const RESET_CLAUSES = [
   /(?<=[.!?])\s+resets in (?:\d+h)?(?:\d+m)?(?:\d+s)?(?![\w:])\.?/iu,
 ] as const;
 
+const COMPETING_PROVIDER_RESETS = [
+  /(?<=[.!?])\s+please try again in \d+(?:\.\d+)?\s*s\.\s*\(?retry-after:\s*[a-z]{3},\s*\d{1,2}\s+[a-z]{3}\s+\d{4}\s+\d{1,2}:\d{2}:\d{2}\s+gmt\)?\s*$/iu,
+  /(?:;|(?<=[.!?]))\s+(?:your\s+)?(?:daily\s+)?(?:limit|quota)\s+resets (?:at )?\d{1,2}(?::\d{2})?\s?(?:am|pm)\.\s*\(?retry-after:\s*\d+(?:\.\d+)?\s*s?\)?\s*$/iu,
+] as const;
+
 export function stripRecoveryResetClause(text: string): string {
-  return RESET_CLAUSES.reduce((stripped, clause) => stripped.replace(clause, ''), text);
+  const stripped = RESET_CLAUSES.reduce((value, clause) => value.replace(clause, ''), text);
+  return /\b(?:usage limit|rate limit)\b/i.test(stripped)
+    ? COMPETING_PROVIDER_RESETS.reduce((value, clause) => value.replace(clause, ''), stripped)
+    : stripped;
 }

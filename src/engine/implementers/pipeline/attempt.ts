@@ -15,6 +15,7 @@ import { formatErrorWithHint } from '../../error-hints.js';
 import { buildImplementerSystemPreamble } from '../../spec/prompts/system.js';
 import { buildLanguageContext } from '../../spec/prompts/language-context.js';
 import { createTranscriptBuffer } from '../../streaming/transcript-buffer.js';
+import { formattedStreamErrorMessage } from '../../streaming/stream-errors.js';
 import { captureChangeDetectorBaseline, readCallChanges } from '../../change-detection.js';
 import { entryStoreDir } from '../../orchestrator/isolation/entry-snapshot.js';
 import { classifyHaltSignature } from '../../../core/pipeline-spec/halts.js';
@@ -24,6 +25,7 @@ import {
   errorOutput,
   failureStateFromCode,
   isSeatDown,
+  seatFailureStderr,
   thrownSeatFailure,
   typedRunnerCallError,
   typedRunnerCallErrorMessage,
@@ -312,15 +314,18 @@ async function thrownOutcome(
   // failed call result, so the one classifier reads them here too. The raw
   // provider detail is kept over the rewritten hint: the recovery needs
   // the reset time the provider's own words carry.
-  const { words, classification } = thrownSeatFailure(err);
+  const { words, classification, ignoreReset, source } = thrownSeatFailure(err);
+  const seatFailure = ignoreReset && { seatFailure: { message: words, ignoreReset } };
   if (isSeatDown(classification)) {
     const authFailure = classification.class === 'account' && classification.cause === 'auth';
-    seat.failTask(opts, words);
+    const diagnostic = seatFailureStderr(err, source) ?? words;
+    seat.failTask(opts, diagnostic);
     return {
       success: false,
       output,
-      error: words,
+      error: diagnostic,
       outcome: authFailure ? 'unauthenticated' : 'usage-limit',
+      ...seatFailure,
     };
   }
   // A provider or a tool that refuses the prompt as too long refuses the same prompt on every retry.
@@ -328,12 +333,17 @@ async function thrownOutcome(
     seat.failTask(opts, words);
     return { success: false, output, error: words, outcome: 'input-too-large' };
   }
-  const error = formatErrorWithHint(typedRunnerCallErrorMessage(err) ?? toErrorMessage(err));
+  const typedMessage = typedRunnerCallErrorMessage(err);
+  const error =
+    typedMessage === null
+      ? (formattedStreamErrorMessage(err) ?? formatErrorWithHint(toErrorMessage(err)))
+      : formatErrorWithHint(typedMessage);
   seat.failTask(opts, error);
   return {
     success: false,
     output,
     error,
+    ...seatFailure,
     ...((processError.isTimeout(err) || isApiDeadlineError(err)) && { outcome: 'timeout' }),
     ...(processError.isIdleTimeout(err) && { outcome: 'no-progress-cut' }),
   };

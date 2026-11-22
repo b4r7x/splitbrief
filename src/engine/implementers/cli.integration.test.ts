@@ -523,6 +523,34 @@ describe('createCliImplementer (claude-code)', () => {
     expect(result.outcome).toBe('no-staged-change');
   });
 
+  it.each([false, true])(
+    'honors allowNoChange=%s after a Retry-After value of 429',
+    async (allowNoChange) => {
+      const shimPath = join(shimDir, 'claude');
+      const script = [
+        '#!/bin/bash',
+        'cat > /dev/null',
+        `printf '%s\\n' 'Error: Missing manifest. Retry-After: 429' >&2`,
+        `printf '%s\\n' '{"type":"result","result":"nothing to do"}'`,
+      ].join('\n');
+      writeFileSync(shimPath, `${script}\n`, 'utf8');
+      chmodSync(shimPath, 0o755);
+
+      const implementer = createCliImplementer(cliClaudeImplementer);
+      const result = await implementer.implement({
+        task: makeTask(),
+        projectDir,
+        config: makeClaudeConfig(),
+        context: { ...defaultContext, dir: projectDir },
+        onOutput: () => {},
+        allowNoChange,
+      });
+
+      expect(result.success).toBe(allowNoChange);
+      expect(result.outcome).toBe(allowNoChange ? undefined : 'no-staged-change');
+    },
+  );
+
   it('a review-fix attempt that changed nothing after a usage limit on stderr is still usage-limit', async () => {
     const shimPath = join(shimDir, 'claude');
     const script = [

@@ -1,3 +1,4 @@
+import chalk from 'chalk';
 import { describe, it, expect } from 'vitest';
 import { glyph } from '../lib/glyphs.js';
 import { getErrorHint, formatErrorWithHint } from './error-hints.js';
@@ -54,12 +55,45 @@ describe('formatErrorWithHint', () => {
   it('returns enriched message for known errors', () => {
     const result = formatErrorWithHint('connect ECONNREFUSED 127.0.0.1:11434');
     expect(result).toBe(
-      `Ollama is not running\n  ${glyph('connectorHandoff')} Start it with: ollama serve`,
+      `Ollama is not running\n  ${glyph('connectorHandoff')} Start it with: ollama serve\n  ${chalk.dim('connect ECONNREFUSED 127.0.0.1:11434')}`,
     );
   });
 
   it('returns original message for unknown errors', () => {
     const msg = 'some random error';
     expect(formatErrorWithHint(msg)).toBe(msg);
+  });
+
+  it.each([
+    ['Claude Code', 'Invalid API key · Please run /login', 'Runner session signed out or expired'],
+    [
+      'Codex',
+      'Your access token could not be refreshed.\nPlease log out and sign in again.',
+      'Runner session signed out or expired',
+    ],
+    ['provider limit', 'HTTP 429 Too Many Requests', 'Rate limited by provider'],
+  ])('shows the %s diagnostic on one line after the hint', (_tool, error, expected) => {
+    expect(formatErrorWithHint(error).split('\n')).toEqual([
+      expected,
+      expect.stringContaining(glyph('connectorHandoff')),
+      `  ${chalk.dim(error.replace('\n', ' '))}`,
+    ]);
+  });
+
+  it('dims only the tool diagnostic and removes its control sequences and secrets', () => {
+    const level = chalk.level;
+    chalk.level = 1;
+    try {
+      const message = formatErrorWithHint(
+        'HTTP 429 Too Many Requests\n\u001b[31mAuthorization: Bearer sample-private-token\u001b[0m',
+      );
+      expect(message.split('\n')).toEqual([
+        'Rate limited by provider',
+        expect.stringContaining(glyph('connectorHandoff')),
+        '  \u001b[2mHTTP 429 Too Many Requests Authorization: Bearer ***REDACTED***\u001b[22m',
+      ]);
+    } finally {
+      chalk.level = level;
+    }
   });
 });

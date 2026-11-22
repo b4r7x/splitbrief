@@ -9,6 +9,7 @@ import {
   type Surface,
 } from './contracts/catalog.js';
 import { viewport, type Viewport } from './contracts/geometry.js';
+import { haltDiagnostics } from '../fixtures/seat-failure/halt-diagnostics.js';
 import { CATALOG_SCHEMA_VERSION } from './contracts/schema-versions.js';
 
 const CHECKPOINT_TIMEOUT_MS = 10_000;
@@ -5132,6 +5133,21 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
           { id: 'question-panel', title: 'Recovery menu panel' },
           { id: 'composer', title: 'Workflow composer' },
         ],
+      }),
+    ),
+    ...haltDiagnostics.map(({ id }) =>
+      defineScenario({
+        id: `workflow-recovery-sign-in-${id}`,
+        title: `Workflow · sign-in halt with a ${id} diagnostic`,
+        surface: screenSurface('workflow'),
+        viewports: [viewport({ cols: 80, rows: 24 }), viewport({ cols: 120, rows: 40 })],
+        checkpoint: {
+          id: 'recovery-sign-in',
+          title: 'Sign-in recovery menu',
+          kind: 'question',
+          marker: 'Try again',
+        },
+        elements: [{ id: 'question-panel', title: 'Recovery menu panel' }],
       }),
     ),
     defineScenario({

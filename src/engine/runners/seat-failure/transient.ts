@@ -1,7 +1,6 @@
 import { BOUNDS } from '../../../core/pipeline-spec/bounds.js';
 import { abortError, throwIfAborted } from '../../../utils/abort.js';
-import type { RunnerFailureOutcomeState } from '../errors.js';
-import { classifySeatFailure } from './classify.js';
+import { classifySeatFailure, type SeatFailureInput } from './classify.js';
 import { parseUsageLimitReset } from './reset-time.js';
 
 /**
@@ -10,11 +9,7 @@ import { parseUsageLimitReset } from './reset-time.js';
  * but the outcome can already rule the retry out: an implementer that left its
  * isolation or wrote a file a call does not allow names paths, not a fault.
  */
-export type SeatFailure = Readonly<{
-  message: string;
-  code?: string | undefined;
-  outcome?: RunnerFailureOutcomeState | undefined;
-}>;
+export type SeatFailure = Pick<SeatFailureInput, 'message' | 'code' | 'outcome' | 'ignoreReset'>;
 
 /**
  * What one call attempt produced. The failure arm still carries the value the
@@ -52,7 +47,7 @@ export function isTransientSeatFailure(failure: SeatFailure): boolean {
  * doubles from 2s and never goes above 60s.
  */
 function seatRetryDelayMs(failure: SeatFailure, attempt: number, now: Date): number {
-  const retryAt = parseUsageLimitReset(failure.message, now);
+  const retryAt = failure.ignoreReset === true ? null : parseUsageLimitReset(failure.message, now);
   if (retryAt !== null && retryAt.getTime() > now.getTime()) {
     return retryAt.getTime() - now.getTime();
   }

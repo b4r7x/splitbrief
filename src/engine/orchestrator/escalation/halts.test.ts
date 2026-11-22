@@ -14,6 +14,7 @@ import { transition } from '../../../core/state/machine.js';
 import { loadState } from '../../../core/state/persistence.js';
 import { createEventBus } from '../../events/bus.js';
 import type { EngineEvent } from '../../events/types.js';
+import type { ImplementerResult } from '../../implementers/types.js';
 import type { RunnerFailureOutcomeState } from '../../runners/errors.js';
 import { buildSeatHalt, raiseSeatHalt } from './halts.js';
 
@@ -47,7 +48,11 @@ function setup(overrides?: Partial<WorkflowState>) {
 async function halt(
   outcome: RunnerFailureOutcomeState,
   toolMessage: string,
-  opts: { booked?: boolean; state?: Partial<WorkflowState> } = {},
+  opts: {
+    booked?: boolean;
+    state?: Partial<WorkflowState>;
+    seatFailure?: ImplementerResult['seatFailure'];
+  } = {},
 ) {
   const { scope, task, state, events } = setup(opts.state);
   const built = await buildSeatHalt(scope, state, task, {
@@ -55,6 +60,7 @@ async function halt(
     runner: scope.config.implementer,
     toolMessage,
     booked: opts.booked ?? false,
+    seatFailure: opts.seatFailure,
   });
   return { scope, task, state, events, built };
 }
@@ -140,6 +146,18 @@ describe('the halt of a failed BUILD seat call', () => {
       await pending;
       detect.mockRestore();
     }
+  });
+
+  it('keeps no reset on a usage-limit halt when stderr put the retry clock in other prose', async () => {
+    const words =
+      'HTTP 429 Too Many Requests Checking workspace. Cache refresh failed. Try again in 3 minutes.';
+    const { built } = await halt('usage-limit', words, {
+      seatFailure: { message: words, ignoreReset: true },
+    });
+
+    expect(built?.issue.reason).toBe('runner-usage-limit');
+    expect(built?.issue.resetAt).toBeUndefined();
+    expect(built?.issue.availableActions).not.toContain('retry-later');
   });
 
   it('halts a runner defect with its own message and puts back the attempt of a checkout run', async () => {
