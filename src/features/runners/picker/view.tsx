@@ -123,11 +123,10 @@ export function PickerView({
         isDisabled: (item) =>
           isPickerItemDisabled(item) && localConnectionProvider(item) === undefined,
         initialIndex: catalog.initialLeftIdx,
-        rowModel: (item, { isCursor, isSelected, isContext, maxWidth }) =>
+        rowModel: (item, { isCursor, isContext, maxWidth }) =>
           toolRowModel({
             item,
             isCursor,
-            isSelected,
             isContext,
             showStatus: statusesFitAt(maxWidth),
           }),

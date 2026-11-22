@@ -24,6 +24,7 @@
 
 - Hook approvals follow the executable found on PATH and refuse symlinks into the checkout. Approved external runners can use paths with spaces.
 - The BUILD byline clears the elapsed time between briefs and starts a new timer for the next brief. Planner consults show their own elapsed time.
+- The fallback picker keeps the check mark on the saved choice while you browse another tool's models.
 - Retrying BUILD after signing in keeps the files BUILD wrote before it stopped.
 - Claude Code seat pickers show the account models from `CLAUDE_CONFIG_DIR` when it is set.
 - On Home, `/resume` opens Sessions so you can choose a run. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.

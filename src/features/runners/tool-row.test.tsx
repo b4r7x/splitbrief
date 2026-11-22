@@ -3,6 +3,7 @@ import chalk from 'chalk';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { renderFeature, tick } from '#testing/helpers/ink.js';
+import { cliTool } from '#testing/helpers/runner-picker.js';
 import { cursorModelOptions } from '#testing/helpers/factories/cursor-models.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { mergeOptionFamilies } from './model-catalog/option-merge.js';
@@ -135,7 +136,6 @@ describe('runner row grammar', () => {
       renderToolRow({
         item: unavailable,
         isCursor: false,
-        isSelected: false,
         isContext: false,
         maxWidth: 40,
         showStatus: true,
@@ -180,7 +180,6 @@ describe('runner row grammar', () => {
         renderToolRow({
           item,
           isCursor: false,
-          isSelected: false,
           isContext: false,
           maxWidth: 60,
           showStatus: true,
@@ -225,7 +224,6 @@ describe('runner row grammar', () => {
           renderToolRow({
             item,
             isCursor: false,
-            isSelected: false,
             isContext: false,
             maxWidth: 20,
             showStatus: false,
@@ -264,7 +262,6 @@ describe('runner row grammar', () => {
       renderToolRow({
         item: brokenCurrent,
         isCursor: false,
-        isSelected: false,
         isContext: false,
         maxWidth: 50,
         showStatus: true,
@@ -294,7 +291,6 @@ describe('runner row grammar', () => {
       renderToolRow({
         item: tool,
         isCursor: false,
-        isSelected: false,
         isContext: false,
         maxWidth: 40,
         showStatus: true,
@@ -334,7 +330,6 @@ describe('runner row grammar', () => {
     });
     const rowArgs = {
       isCursor: false,
-      isSelected: false,
       isContext: false,
       maxWidth: 40,
       showStatus: true,
@@ -595,7 +590,6 @@ describe('runner row grammar', () => {
     });
     const rowArgs = {
       isCursor: false,
-      isSelected: false,
       isContext: false,
       maxWidth: 40,
       showStatus: true,
@@ -1150,7 +1144,6 @@ describe('runner row grammar', () => {
       renderToolRow({
         item,
         isCursor: false,
-        isSelected: false,
         isContext: false,
         maxWidth: 40,
         showStatus: true,
@@ -1161,6 +1154,51 @@ describe('runner row grammar', () => {
     expect(ui.lastFrame()?.trimEnd().endsWith(glyph('check'))).toBe(true);
     ui.unmount();
   });
+
+  it.each([
+    { role: 'planner', configuredReview: 'inherit', saved: 'Claude Code CLI' },
+    { role: 'implementer', configuredReview: 'inherit', saved: 'OpenAI Codex CLI' },
+    { role: 'reviewer', configuredReview: 'tool', saved: 'Claude Code CLI' },
+    { role: 'reviewer', configuredReview: 'inherit', saved: '= PLAN' },
+    { role: 'reviewer', configuredReview: 'none', saved: 'None' },
+  ] as const)(
+    'checks the saved $role row with REVIEW set to $configuredReview',
+    ({ role, configuredReview, saved }) => {
+      const claude = { kind: 'cli', tool: 'claude-code' } as const;
+      const codex = { kind: 'cli', tool: 'codex' } as const;
+      const reviewer =
+        configuredReview === 'tool' ? claude : configuredReview === 'none' ? 'none' : undefined;
+      const config = makeConfig({
+        planner: claude,
+        implementer: codex,
+        ...(reviewer === undefined ? {} : { reviewer }),
+      });
+      const items = buildLeftItems({
+        role,
+        slot: 'seat',
+        rawItems: [
+          cliTool({ id: claude.tool, displayName: 'Claude Code CLI' }),
+          cliTool({ id: codex.tool, displayName: 'OpenAI Codex CLI' }),
+        ],
+        config,
+        runner: role === 'implementer' ? codex : claude,
+      });
+      const cursor = role === 'implementer' ? 'Claude Code CLI' : 'OpenAI Codex CLI';
+      const rows = items.map(
+        (item) =>
+          renderToolRow({
+            item,
+            isCursor: item.displayName === cursor,
+            isContext: false,
+            maxWidth: 40,
+            showStatus: true,
+          }).props,
+      );
+
+      expect(rows.find((row) => row.state === 'active')?.name).toBe(cursor);
+      expect(rows.filter((row) => row.checked).map((row) => row.name)).toEqual([saved]);
+    },
+  );
 
   it('renders displayName when present and falls back to formatModelName when absent', async () => {
     const withName = renderFeature(
@@ -1208,7 +1246,6 @@ describe('runner row grammar', () => {
       renderToolRow({
         item,
         isCursor: false,
-        isSelected: false,
         isContext: true,
         maxWidth: 50,
         showStatus: true,
@@ -1226,7 +1263,6 @@ describe('runner row grammar', () => {
       renderToolRow({
         item,
         isCursor: false,
-        isSelected: false,
         isContext: false,
         maxWidth: 50,
         showStatus: true,

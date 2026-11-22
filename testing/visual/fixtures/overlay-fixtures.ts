@@ -2075,21 +2075,26 @@ const createReviewerPickerToolFixture: FixtureFactory = () =>
   createOverlayFixture({ overlay: 'reviewer-picker', focus: 'tool:codex' });
 const createReviewerPickerNoneFixture: FixtureFactory = () =>
   createOverlayFixture({ overlay: 'reviewer-picker', seed: seedConfig({ reviewer: 'none' }) });
-const createFallbackPickerFixture: FixtureFactory = () =>
-  createOverlayFixture({
+const createFallbackPickerFixture: FixtureFactory = () => ({
+  ...createOverlayFixture({
     overlay: 'implementer-fallback-picker',
     seed: seedConfig({ implementer: BUILD_CODEX_SEAT }),
-  });
-const createFallbackPickerCurrentFixture: FixtureFactory = () =>
-  createOverlayFixture({
+  }),
+  afterMount: async (write) => {
+    await write.press('\x1b[B');
+    await write.press('\r');
+  },
+});
+const createFallbackPickerCurrentFixture: FixtureFactory = () => ({
+  ...createOverlayFixture({
     overlay: 'planner-fallback-picker',
-    seed: () => {
-      seedCodexNativeListing();
-      seedConfig({ planner: PLANNER_WITH_FALLBACK })();
-      activateFallbackSeat('plan');
-    },
-    focus: seatAxisFocus('plan'),
-  });
+    seed: seedConfig({ planner: PLANNER_WITH_FALLBACK }),
+  }),
+  afterMount: async (write) => {
+    await write.press('\x1b[A');
+    await write.press('\r');
+  },
+});
 const createFallbackPickerCatalogFixture: FixtureFactory = () =>
   createOverlayFixture({
     overlay: 'planner-fallback-picker',

@@ -8085,7 +8085,7 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
     scenarios: [
       {
         id: 'overlay-fallback-picker-current',
-        title: 'Overlay · PLAN fallback · configured effort expanded',
+        title: 'Overlay · PLAN fallback · browsing another tool',
         marker: PICKER_TITLE_MARKER,
       },
       {
@@ -8103,7 +8103,7 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
     scenarios: [
       {
         id: 'overlay-fallback-picker',
-        title: 'Overlay · BUILD fallback · none selected',
+        title: 'Overlay · BUILD fallback · browsing with None saved',
         marker: PICKER_TITLE_MARKER,
       },
       {

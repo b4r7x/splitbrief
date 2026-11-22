@@ -12,7 +12,6 @@ import { isExpandableRow, type RouteAuthContext } from './right-column/policy.js
 interface ToolRowParams {
   item: PickerOption;
   isCursor: boolean;
-  isSelected: boolean;
   isContext: boolean;
   /** Whether this list's width seats every status word; see `rowPlansFor`. */
   showStatus: boolean;
@@ -23,7 +22,6 @@ const ADD_COMMAND_LABEL = '+ Add custom command…';
 export function toolRowModel({
   item,
   isCursor,
-  isSelected,
   isContext,
   showStatus,
 }: ToolRowParams): PickerEntry {
@@ -46,7 +44,7 @@ export function toolRowModel({
     state,
     metadata,
     metadataTone: statusLabel ? 'warning' : 'textDim',
-    checked: isSelected || !!item.isCurrent,
+    checked: item.isCurrent === true,
     keepWhole: statusLabel ? 'metadata' : 'label',
   };
 }
