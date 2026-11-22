@@ -73,14 +73,17 @@ describe('fitCompactActivityDisplayLine', () => {
     expect(getTerminalCellWidth(`| ${line.text}`)).toBeLessThanOrEqual(rowCells);
   });
 
-  it.each(['src/long-command-path/'.repeat(6), '界🙂e\u0301/'.repeat(24)])(
+  it.each([
+    ['ASCII', 'src/long-command-path/'.repeat(6)],
+    ['Unicode', '界🙂e\u0301/'.repeat(24)],
+  ])(
     'reveals the complete projected command after a narrow-to-wide resize: %s',
-    (path) => {
+    (pathKind, path) => {
       const command = `npm test ${path}activity.test.ts`;
       const activity = projectRunnerCallActivity(
         {
           ts: 1,
-          callId: 'width-test',
+          callId: `width-test-${pathKind}`,
           role: 'implementer',
           backendKind: 'cli',
           runnerName: 'claude-code',

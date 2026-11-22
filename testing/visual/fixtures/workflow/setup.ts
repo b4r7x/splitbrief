@@ -75,7 +75,10 @@ function applyProjection(projection: WorkflowFixtureProjection): void {
   }
 
   controlsStore.setSidebar(projection.sidebarVisible);
-  controlsStore.setInputMode(projection.inputMode);
+  // Let onApprovalNeeded open the plan card after the composer restores its draft.
+  if (projection.review === undefined || projection.approval !== undefined) {
+    controlsStore.setInputMode(projection.inputMode);
+  }
 
   if (projection.approval !== undefined) {
     void openApprovalPrompt({

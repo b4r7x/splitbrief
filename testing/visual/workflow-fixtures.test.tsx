@@ -13,7 +13,7 @@ import { composerLiveStore } from '../../src/stores/ui/composer-live.js';
 import { controlsStore } from '../../src/stores/ui/controls.js';
 import { feedbackStore } from '../../src/stores/ui/feedback.js';
 import { terminalSizeStore } from '../../src/stores/ui/terminal-size.js';
-import { mergeEventLog } from '../../src/stores/workflow/events/merge.js';
+import { MAX_EVENTS, mergeEventLog } from '../../src/stores/workflow/events/merge.js';
 import { eventsStore } from '../../src/stores/workflow/events/state.js';
 import { lifecycleStore } from '../../src/stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../src/stores/workflow/run-view.js';
@@ -384,11 +384,13 @@ async function renderProjection(projection: WorkflowFixtureProjection): Promise<
         mergeEventLog([...projection.events]).length + drivenEvents,
       );
     } else {
-      // A run at rest stages no events: its transcript is its own history, and the replay
-      // brackets whatever the run wrote with the two markers that say where it came from.
-      const types = eventsStore.get().events.map((event) => event.type);
-      expect(types[0], projection.scenarioId).toBe('replay_started');
-      expect(types.at(-1), projection.scenarioId).toBe('replay_complete');
+      // Replay brackets the run's history. At the cap, the opening marker can be evicted.
+      const { events } = eventsStore.get();
+      expect(events.length, projection.scenarioId).toBeLessThanOrEqual(MAX_EVENTS);
+      if (events.length < MAX_EVENTS) {
+        expect(events[0]?.type, projection.scenarioId).toBe('replay_started');
+      }
+      expect(events.at(-1)?.type, projection.scenarioId).toBe('replay_complete');
     }
     if (projection.review !== undefined) {
       // A document gate is its own panel; only the tiered gates go through the approval store.

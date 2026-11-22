@@ -458,6 +458,8 @@ const longCallFoldProjection: WorkflowFixtureProjection = {
       this.scenarioId,
       state,
       [
+        // Replay adds two markers. Leave enough evictable entries before the diff.
+        baseline,
         baseline,
         baseline,
         baseline,
@@ -467,7 +469,7 @@ const longCallFoldProjection: WorkflowFixtureProjection = {
           file: 'src/build.ts',
           diff: '+ Keep this line visible',
         }),
-        ...Array.from({ length: MAX_EVENTS - 8 }, () => baseline),
+        ...Array.from({ length: MAX_EVENTS - 9 }, () => baseline),
         recordedUpdate(1, 1, 'src/build.ts'),
         {
           type: 'warning',
