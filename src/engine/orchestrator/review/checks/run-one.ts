@@ -26,40 +26,26 @@ function noRunBase(
   return { preExisting: [], unavailable: `not run: ${detail}` };
 }
 
-/**
- * The failures of a red reviewer check split by the project gate's run at the run base, which ran
- * beside the build (`splitFailureAtBase`): this waits for that run, marks the check's running row
- * as waiting on it (`waitsOnBase`), and never runs the command itself.
- */
-async function splitAtRunBase(input: {
+/** The failures of a red reviewer check split by the completed gate at the run base. */
+function splitAtRunBase(input: {
   id: string;
   command: string;
   failure: FailureKeys;
   gate: BaseGate | undefined;
   base: RunBase | undefined;
   notices: { bus: EventBus; phase: WorkflowState['phase'] };
-}): Promise<BaseSplit> {
+}): BaseSplit {
   if (input.gate === undefined || input.base === undefined) {
     return noRunBase(input.notices, { id: input.id, command: input.command });
   }
-  publishReviewCheck(input.notices, {
-    status: 'running',
-    id: input.id,
-    command: input.command,
-    moment: 'pre-review',
-    waitsOnBase: true,
-  });
   return splitFailureAtBase({
     failure: input.failure,
-    atBase: await input.gate.outcome(input.id),
+    atBase: input.gate.outcome(input.id),
     base: input.base,
   });
 }
 
-/**
- * Runs a reviewer check once. A pre-review red splits at the run base before its row settles, so
- * the row carries the split; while the review waits on the run base its row stays running.
- */
+/** Runs a reviewer check once. A pre-review red reports the failures that were already at the run base. */
 export async function runReviewCheck(
   input: {
     check: { id: string; command: string };
@@ -104,7 +90,7 @@ export async function runReviewCheck(
       : null;
   const split =
     input.moment === 'pre-review' && run.status === 'fail'
-      ? await splitAtRunBase({
+      ? splitAtRunBase({
           id,
           command: run.command ?? command,
           failure: run.failure,

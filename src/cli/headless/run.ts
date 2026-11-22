@@ -1,4 +1,5 @@
 import { configuredReviewerRunner } from '../../core/config/accessors/reviewer-runner.js';
+import type { CLIOverrides } from '../../core/config/runtime/overrides/schema.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
 import type { Config } from '../../core/schemas/config.js';
 import { allBriefsSkipped } from '../../core/schemas/task.js';
@@ -8,12 +9,20 @@ import { canAnswerPlanningRoundWithDefaults } from '../../core/state/planning-co
 import type { SeatDownPolicy } from '../../core/types/config-options.js';
 import { plainUserMessage } from '../../core/types/user-input.js';
 import { boundEngineEventForConsumer } from '../../engine/events/bound.js';
+import { createEventBus } from '../../engine/events/bus.js';
+import type { EventBus } from '../../engine/events/types.js';
 import type { Implementer } from '../../engine/implementers/types.js';
+import { drainRunFailureHooks } from '../../engine/orchestrator/run/init/sinks.js';
 import { runWorkflow } from '../../engine/orchestrator/run/workflow.js';
 import type { Planner } from '../../engine/planners/types.js';
 import type { prepareExecution } from '../../engine/runners/prepare-execution/prepare.js';
 import type { PreparationPolicy } from '../../engine/runners/prepare-execution/types.js';
 import type { PreparedExecution } from '../../engine/runners/prepare-execution/prepared.js';
+import {
+  createProcessScope,
+  killProcessScope,
+  type ProcessScope,
+} from '../../lib/process/registry.js';
 import { installTerminalOutputErrorGuard } from '../../lib/terminal/control.js';
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
 import { attachmentsStore } from '../../stores/workflow/attachments.js';
@@ -46,6 +55,7 @@ function buildNoopSinks() {
 
 export interface RunHeadlessOptions {
   prepared: PreparedExecution;
+  resumeOverrides?: CLIOverrides | undefined;
   /** The signal scope of a JSON command that already opened its stream. */
   invocationSignal?: AbortSignal | undefined;
   /** `--plain`: render the run as plain lines instead of NDJSON records. */
@@ -100,9 +110,11 @@ async function runPass(
   run: HeadlessRun,
   options: RunHeadlessOptions,
   signal: AbortSignal,
+  workflow: { eventBus: EventBus; failureHookScope: ProcessScope },
 ): Promise<void> {
   run.lastError = undefined;
   await runWorkflow({
+    ...workflow,
     prepared: run.prepared,
     headless: true,
     sinks: buildNoopSinks(),
@@ -164,27 +176,39 @@ async function runHeadlessPasses(options: RunHeadlessOptions, signal: AbortSigna
   }
 
   const swapPolicy = headlessResumePolicy(options.prepared, options.allowUnverifiedAuth === true);
+  const workflow = { eventBus: createEventBus(), failureHookScope: createProcessScope() };
+  let resumeOverrides = options.resumeOverrides;
   let fallbackNoticePublished = false;
-  while (!signal.aborted) {
-    fallbackNoticePublished = await takeAutomaticSeatSwap(
-      run,
-      swapPolicy,
-      signal,
-      options._prepare,
-    );
-    if (signal.aborted) break;
-    if ((await takeResumePreflight(run)) || signal.aborted) break;
-    await runPass(run, options, signal);
-    if (signal.aborted) break;
+  try {
+    while (!signal.aborted) {
+      fallbackNoticePublished = await takeAutomaticSeatSwap(
+        run,
+        swapPolicy,
+        signal,
+        options._prepare,
+        resumeOverrides,
+      );
+      resumeOverrides = undefined;
+      if (signal.aborted) break;
+      if ((await takeResumePreflight(run)) || signal.aborted) break;
+      await runPass(run, options, signal, workflow);
+      if (signal.aborted) break;
 
-    // Another seat went down with its own intent, or a halt has a decided step: take it and
-    // re-enter. The loop ends when neither is pending.
-    const next = loadOwnedState(run.ref);
-    if (options.onSeatDown !== 'halt' && next?.pendingRecovery?.switchSeat?.auto !== undefined)
-      continue;
-    const decided = await takeDecidedStep(run, next);
-    if (decided?.ok !== true || decided.status === 'closed') break;
-    run.savedState = decided.state;
+      // Another seat went down with its own intent, or a halt has a decided step: take it and
+      // re-enter. The loop ends when neither is pending.
+      const next = loadOwnedState(run.ref);
+      if (options.onSeatDown !== 'halt' && next?.pendingRecovery?.switchSeat?.auto !== undefined)
+        continue;
+      const decided = await takeDecidedStep(run, next);
+      if (decided?.ok !== true || decided.status === 'closed') break;
+      run.savedState = decided.state;
+    }
+  } finally {
+    try {
+      if (!signal.aborted) await drainRunFailureHooks(workflow.eventBus);
+    } finally {
+      await killProcessScope(workflow.failureHookScope);
+    }
   }
 
   if (signal.aborted) {

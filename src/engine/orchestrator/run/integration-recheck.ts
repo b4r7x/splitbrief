@@ -90,12 +90,12 @@ export async function recheckMergedCandidate(
       }
     }
   };
-  const splitRuns = async (runs: CheckRunResult[]) => {
+  const splitRuns = (runs: CheckRunResult[]) => {
     const settled = new Set<string>();
     const counts = new Map<string, BaseSplit['counts']>();
     for (const [index, run] of runs.entries()) {
       if (run.status !== 'fail' || run.command === undefined) continue;
-      const split = await splitCommandAtBase({
+      const split = splitCommandAtBase({
         gate: wctx.baseGate,
         command: run.command,
         failure: run.failure,
@@ -115,7 +115,7 @@ export async function recheckMergedCandidate(
   const publishRechecked = (
     task: Task,
     runs: readonly CheckRunResult[],
-    { settled, counts }: Awaited<ReturnType<typeof splitRuns>>,
+    { settled, counts }: ReturnType<typeof splitRuns>,
   ) => {
     const registry = checkRegistry({ ...checkOptions, task });
     for (const run of runs) {
@@ -145,7 +145,7 @@ export async function recheckMergedCandidate(
       checks.map((check) => check.id),
       { ...checkOptions, task },
     );
-    const split = await splitRuns(runs);
+    const split = splitRuns(runs);
     const { settled } = split;
     if (noSeat) publishRechecked(task, runs, split);
     await recordCheckRuns({
@@ -176,7 +176,7 @@ export async function recheckMergedCandidate(
       plan.checks.map((check) => check.id),
       { ...checkOptions, task: lastTask },
     );
-    const { settled } = await splitRuns(runs);
+    const { settled } = splitRuns(runs);
     await recordCheckRuns({
       projectDir: wctx.projectDir,
       sessionId: wctx.sessionId,

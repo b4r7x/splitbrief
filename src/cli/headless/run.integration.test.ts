@@ -2402,6 +2402,30 @@ describe('runHeadless — the seat-down policy and the record', () => {
     expect(stdoutChunks.join('')).not.toContain('consult');
   });
 
+  it('review F2: a recoverable pass reaches its automatic switch before joining halt hooks', async () => {
+    const sinks = await import('../../engine/orchestrator/run/init/sinks.js');
+    const drain = sinks.drainRunFailureHooks;
+    const joinedBeforeSwitch: string[] = [];
+    const join = vi.spyOn(sinks, 'drainRunFailureHooks').mockImplementation(async (bus) => {
+      const events = records().flatMap((record) => (record.type === 'event' ? [record.data] : []));
+      const halt = events.find((event) => event.type === 'recovery_prompted');
+      if (halt && !events.some((event) => event.type === 'seat_switched')) {
+        joinedBeforeSwitch.push(halt.reason);
+      }
+      await drain(bus);
+    });
+    try {
+      const { error } = await runCursorBuildSeat('headless-halt-hook-switch', { fallback: true });
+      expect(error).toBeUndefined();
+      expect(
+        records().some((row) => row.type === 'event' && row.data.type === 'seat_switched'),
+      ).toBe(true);
+      expect(joinedBeforeSwitch).toEqual([]);
+    } finally {
+      join.mockRestore();
+    }
+  });
+
   it('prints a Cursor BUILD refusal with no fallback as Seat down under --plain', async () => {
     const { error } = await runCursorBuildSeat('headless-cursor-plain', {
       fallback: false,

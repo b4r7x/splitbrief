@@ -1391,13 +1391,14 @@ describe('runTasksAndReview', { timeout: 120_000 }, () => {
     },
   );
 
-  it('a halt in the build cuts the base run beside it, which stores nothing and leaves no base tree', async () => {
+  it('stopping the base check before build leaves no result or base tree', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const task = makeTask({ id: 'T001', suggestedFiles: ['src/alpha.ts'] });
     const state: WorkflowState = {
       ...reviewedState([task], head, 0),
       plan: gatePlan(['npm test']),
     };
+    const cancel = new AbortController();
     const baseStarted = Promise.withResolvers<void>();
     vi.spyOn(commandRunner, 'runCommand').mockImplementation(async (_cmd, _args, options) => {
       if (options?.cwd?.startsWith(runBaseTreesRoot()) !== true) {
@@ -1412,7 +1413,6 @@ describe('runTasksAndReview', { timeout: 120_000 }, () => {
     });
     const implementer = makeImplementer({
       implement: vi.fn().mockImplementation(async () => {
-        await baseStarted.promise;
         return {
           success: false,
           output: '',
@@ -1435,9 +1435,16 @@ describe('runTasksAndReview', { timeout: 120_000 }, () => {
       onComplete: vi.fn(),
     });
 
-    const result = await runTasksAndReview(options);
+    const pending = runTasksAndReview({
+      ...options,
+      wctx: { ...options.wctx, signal: cancel.signal },
+    });
+    await baseStarted.promise;
+    cancel.abort();
+    const result = await pending;
 
-    expect(result.state.pendingRecovery).toMatchObject({ reason: 'runner-unauthenticated' });
+    expect(result.completed).toBe(false);
+    expect(implementer.implement).not.toHaveBeenCalled();
     expect(
       events.flatMap((event) =>
         event.type === 'full_suite' && event.moment === 'base' ? [[event.id, event.status]] : [],

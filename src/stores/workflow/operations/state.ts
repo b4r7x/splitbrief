@@ -123,10 +123,8 @@ export interface OperationsState {
   validationStage?: RunningValidationStage | null;
   suiteStage?: RunningSuiteStage | null;
   /**
-   * The project gate command running at the run base. It runs beside the build and the checks, so
-   * it has its own slot: a steer, a cut seat call and a continue in the same process do not clear
-   * it. Its own events clear it, and so do a stop or an end, a replay whose process went away and
-   * the run loop of a new process.
+   * The project gate command running at the run base. It has its own slot so its status also
+   * replays in older runs that ran it alongside the build.
    */
   baseStage?: RunningSuiteStage | null;
   reviewStage?: RunningOperation | null;

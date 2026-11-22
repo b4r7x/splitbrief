@@ -1,6 +1,6 @@
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { Config } from '../../../core/schemas/config.js';
-import type { Check, TaskId } from '../../../core/schemas/task.js';
+import type { Check } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
@@ -120,99 +120,69 @@ export function splitFailureAtBase(opts: {
 }
 
 /**
- * The split of a red command's failures by the gate command that runs the same command text at the
- * run base. It waits for that command's outcome there. With `wait`, it marks the check's running
- * row as waiting on the run base before it waits. None when no gate command runs it: such a red
- * stays whole.
+ * The split of a red command's failures by the gate command that runs the same command text at
+ * the run base. When no gate command matches, the red stays whole.
  */
-export async function splitCommandAtBase(opts: {
+export function splitCommandAtBase(opts: {
   gate: BaseGate | undefined;
   command: string;
   failure: FailureKeys;
   base: Pick<RunBase, 'head'> | undefined;
-  wait?: {
-    notices: { bus: EventBus; phase: Phase };
-    row: {
-      id: string;
-      taskId?: TaskId | undefined;
-      command: string;
-      moment: 'plan' | 'verify';
-      scenario?: string | undefined;
-    };
-  };
-}): Promise<BaseSplit | undefined> {
+}): BaseSplit | undefined {
   const atBase = opts.gate?.outcomeForCommand(opts.command);
   if (atBase === undefined || opts.base === undefined) return undefined;
-  if (opts.wait !== undefined) {
-    publishReviewCheck(opts.wait.notices, {
-      ...opts.wait.row,
-      status: 'running',
-      waitsOnBase: true,
-    });
-  }
-  return splitFailureAtBase({ failure: opts.failure, atBase: await atBase, base: opts.base });
+  return splitFailureAtBase({ failure: opts.failure, atBase, base: opts.base });
 }
 
-/** The project gate running at the run base beside the build. */
+/** The project gate's completed results at the run base. */
 export type BaseGate = {
-  /** Settles once the command of `id` has a result at the run base, or cannot get one. */
-  outcome(id: string): Promise<BaseOutcome>;
-  /** The outcome of the gate command with this command text; none when no gate command runs it. */
-  outcomeForCommand(command: string): Promise<BaseOutcome> | undefined;
-  /** Cuts the command still running and waits until its process and base tree are gone. */
-  stop(): Promise<void>;
+  outcome(id: string): BaseOutcome;
+  outcomeForCommand(command: string): BaseOutcome | undefined;
 };
 
 /**
- * Starts the project gate the plan names at the run base, one command after the other in one base
+ * Runs the project gate the plan names at the run base, one command after the other in one base
  * tree, and stores each result for the review. A command already stored for the run base does not
  * run again, and with every command stored no base tree is made. No gate starts while End-of-run
  * checks are off, when the plan names no gate, or when the run recorded no run base.
  */
-export function startBaseGate(opts: {
+export async function runBaseGate(opts: {
   ref: SessionRef;
   workspaceDir: string;
   config: Config;
   bus: EventBus;
   state: WorkflowState;
-  phase: () => Phase;
+  phase: Phase;
   signal?: AbortSignal | undefined;
-}): BaseGate | undefined {
+}): Promise<BaseGate | undefined> {
   const gate = enabledReviewChecks(opts.config, opts.state.plan);
   const base = runBaseOf(opts.ref, opts.state);
   if (gate.length === 0 || base === undefined) return undefined;
-  const cut = new AbortController();
-  const signal =
-    opts.signal === undefined ? cut.signal : AbortSignal.any([opts.signal, cut.signal]);
-  const outcomes = new Map(gate.map((check) => [check.id, Promise.withResolvers<BaseOutcome>()]));
-  const notices = () => ({ bus: opts.bus, phase: opts.phase() });
+  const { signal } = opts;
+  const outcomes = new Map<string, BaseOutcome>();
+  const notices = { bus: opts.bus, phase: opts.phase };
   const store: CheckResultStore = { ref: opts.ref, state: opts.state, tree: 'run-base' };
 
-  const run = async () => {
-    const settled = new Set<string>();
-    const settle = (id: string, outcome: BaseOutcome) => {
-      settled.add(id);
-      outcomes.get(id)?.resolve(outcome);
-    };
-    let current: string | undefined;
-    try {
-      const pending: Check[] = [];
-      for (const check of gate) {
-        const stored = await storedCheckRun({
-          store,
-          workspaceDir: opts.workspaceDir,
-          checkId: check.id,
-          command: check.value,
-        });
-        if (stored === undefined) pending.push(check);
-        else settle(check.id, { kind: 'ran', run: stored });
-      }
-      if (pending.length === 0) return;
+  let current: string | undefined;
+  try {
+    const pending: Check[] = [];
+    for (const check of gate) {
+      const stored = await storedCheckRun({
+        store,
+        workspaceDir: opts.workspaceDir,
+        checkId: check.id,
+        command: check.value,
+      });
+      if (stored === undefined) pending.push(check);
+      else outcomes.set(check.id, { kind: 'ran', run: stored });
+    }
+
+    if (pending.length > 0) {
       const { cleanupError } = await withRunBaseTree(base, opts.workspaceDir, async ({ dir }) => {
         for (const check of pending) {
           current = check.id;
           const startedAt = Date.now();
-          publishReviewCheck(notices(), {
+          publishReviewCheck(notices, {
             status: 'running',
             id: check.id,
             command: check.value,
@@ -226,7 +196,7 @@ export function startBaseGate(opts: {
             sessionId: opts.ref.sessionId,
             config: opts.config,
             bus: opts.bus,
-            phase: opts.phase(),
+            phase: opts.phase,
             npmScriptsApproved: planApprovesNpmScripts({ config: opts.config, state: opts.state }),
             discoveredValidation: opts.state.discoveredValidation,
             signal,
@@ -237,7 +207,7 @@ export function startBaseGate(opts: {
             status: 'unknown',
             output: `no result for ${check.id}`,
           };
-          publishReviewCheck(notices(), {
+          publishReviewCheck(notices, {
             id: check.id,
             command: check.value,
             moment: 'base',
@@ -252,47 +222,41 @@ export function startBaseGate(opts: {
                 }
               : { status: ran.status === 'refused' ? 'refused' : 'not-run', detail: ran.output }),
           });
-          settle(check.id, { kind: 'ran', run: ran });
+          outcomes.set(check.id, { kind: 'ran', run: ran });
           current = undefined;
         }
       });
-      if (cleanupError !== undefined) publishWarning({ ...notices(), message: cleanupError });
-    } catch (err) {
-      // A stop settles only the row of the command it cut; any other error settles every command
-      // still open as not run, with the error as its reason.
-      const stopped = signal.aborted;
-      const reason = stopped
-        ? 'the run stopped before it finished'
-        : redactSecrets(toErrorMessage(err));
-      for (const check of gate) {
-        if (settled.has(check.id)) continue;
-        if (!stopped || check.id === current) {
-          publishReviewCheck(notices(), {
-            status: stopped ? 'stopped' : 'not-run',
-            id: check.id,
-            command: check.value,
-            moment: 'base',
-            ...(!stopped && { detail: reason }),
-          });
-        }
-        settle(check.id, { kind: 'unavailable', reason });
-      }
+      if (cleanupError !== undefined) publishWarning({ ...notices, message: cleanupError });
     }
-  };
-  const done = run();
-  const outcome = (id: string): Promise<BaseOutcome> =>
-    outcomes.get(id)?.promise ??
-    Promise.resolve({ kind: 'unavailable', reason: `the project gate names no ${id}` });
+  } catch (err) {
+    // A stop settles only the row of the command it cut; any other error settles every command
+    // still open as not run, with the error as its reason.
+    const stopped = signal?.aborted === true;
+    const reason = stopped
+      ? 'the run stopped before it finished'
+      : redactSecrets(toErrorMessage(err));
+    for (const check of gate) {
+      if (outcomes.has(check.id)) continue;
+      if (!stopped || check.id === current) {
+        publishReviewCheck(notices, {
+          status: stopped ? 'stopped' : 'not-run',
+          id: check.id,
+          command: check.value,
+          moment: 'base',
+          ...(!stopped && { detail: reason }),
+        });
+      }
+      outcomes.set(check.id, { kind: 'unavailable', reason });
+    }
+  }
+  const outcome = (id: string): BaseOutcome =>
+    outcomes.get(id) ?? { kind: 'unavailable', reason: `the project gate names no ${id}` };
 
   return {
     outcome,
     outcomeForCommand: (command) => {
       const check = gate.find((each) => each.value === command);
       return check === undefined ? undefined : outcome(check.id);
-    },
-    stop: async () => {
-      cut.abort();
-      await done;
     },
   };
 }

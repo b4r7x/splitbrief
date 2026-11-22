@@ -602,7 +602,6 @@ Recovery statuses: `awaiting-user` → `applying` (via `MARK_RECOVERY_APPLYING`)
 10. phase: reviewing-plan (or planning, with approve: none)
       → BEGIN_IMPLEMENTATION → implementing
     The build reuses the workspace and workspace-base snapshot.
-    No check command runs before the first task.
     review: end runs each brief's own checks after it, except render checks, and
     the reviewer checks at the final review over the run workspace.
     review: task also runs due checks after each task, then a task review,
@@ -610,16 +609,15 @@ Recovery statuses: `awaiting-user` → `applying` (via `MARK_RECOVERY_APPLYING`)
     validation.end_checks: false runs no reviewer check; one row says so.
     REVIEW None runs each brief's own checks, except render checks, and no
     reviewer check.
-    The project gate runs once at the run base, beside the build: when the run
-    loop starts, SPLITBRIEF runs each gate command (V1, V2, …) there with the
-    same text, one command at a time, and stores each result (startBaseGate).
+    The project gate runs once at the run base before the first brief.
+    SPLITBRIEF runs each gate command (V1, V2, …) there with the same text,
+    one command at a time, and stores each result (runBaseGate).
     A command with a stored run base result does not run again; with every
     command stored, no base tree is made.
     No base run starts when validation.end_checks is false, when REVIEW is None,
-    when the plan names no gate, or when the run recorded no workspace. The base run goes on
-    through a steer and a pause after a brief. It ends with the run loop: a
-    stop, a halt, End run or the end of the review cuts the running command,
-    its row reads stopped, and nothing is stored, so a continue runs it again.
+    when the plan names no gate, or when the run recorded no workspace.
+    A stop cuts the running base command, marks its row stopped, and stores
+    no result for it. Continue runs that command again.
     After a crash the process registry ends the command, and the next base tree
     removes the tree of the dead process.
     A red reviewer check is compared with that base result; only new or not

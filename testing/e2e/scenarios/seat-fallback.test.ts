@@ -59,6 +59,17 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
 console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'Implemented the greeting helper.' } }));
 console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, output_tokens: 40 } }));`;
+const SHELL_BUILD_REPLY = `import { mkdirSync, writeFileSync } from 'node:fs';
+for await (const chunk of process.stdin) void chunk;
+mkdirSync('src', { recursive: true });
+writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
+writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
+console.log('Implemented the greeting helper.');`;
+const PLAN_OR_REVIEW_REPLY = `const { spawnSync } = require('node:child_process');
+const reply = spawnSync(process.execPath, ['./tools/planner.mjs'], { input: prompt, encoding: 'utf8' });
+if (reply.status !== 0) throw new Error(reply.stderr);
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: reply.stdout } }));
+console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, output_tokens: 40 } }));`;
 let fixture: StopContinueFixture | undefined;
 let restorePath: (() => void) | undefined;
 let trustHome: ReturnType<typeof createTrustHome> | undefined;
@@ -77,7 +88,10 @@ function codexFixture(
   body: (target: StopContinueFixture) => string,
   implementerScript?: (() => string) | undefined,
 ) {
-  fixture = createStopContinueFixture(implementerScript ?? (() => ''), { isolation: 'none' });
+  fixture = createStopContinueFixture(implementerScript ?? (() => ''), {
+    isolation: 'none',
+    builtCli: true,
+  });
   const target = fixture;
   trustHome = createTrustHome('e2e-seat-fallback-home');
   mkdirSync(join(trustHome.home, '.codex'), { recursive: true });
@@ -111,6 +125,7 @@ ${body(target)}`,
 async function runFixture(
   target: StopContinueFixture,
   detection: 'remembered' | 'none' = 'remembered',
+  startFlags: readonly string[] = [],
 ) {
   if (detection === 'remembered') {
     const cliTools = await detectAvailableCliTools({
@@ -130,7 +145,7 @@ async function runFixture(
     timeoutMs: 90_000,
     reapProjectDir: target.projectDir,
   };
-  const run = await cli(target, ['start', 'smoke'], options);
+  const run = await cli(target, ['start', 'smoke', ...startFlags], options);
   const sessions = readdirSync(sessionsRoot(target.projectDir));
   expect(sessions).toHaveLength(1);
   const ref = { projectDir: target.projectDir, sessionId: sessions[0] ?? '' };
@@ -170,7 +185,7 @@ describe('e2e: declared seat fallback', () => {
       mode: 'explicit-removal',
     },
   ] as const)('$name', async ({ mode }) => {
-    const { target } = codexFixture(
+    const { target, callsPath } = codexFixture(
       () => `if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
   console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
   process.exit(1);
@@ -196,9 +211,8 @@ ${BUILD_REPLY}
     if (!removed) expect(before.config.reviewer).toBeUndefined();
     const flags = ['--reviewer', 'codex', '--reviewer-model', PRIMARY_MODEL];
     const options = { json: true, timeoutMs: 90_000 };
-    const built = { ...target, builtCli: true as const };
     const start = await cli(
-      built,
+      target,
       ['start', 'review', ...flags, '--on-seat-down', 'halt'],
       options,
     );
@@ -213,9 +227,10 @@ ${BUILD_REPLY}
     expect(loadConfig(target.projectDir).rawBytes).toEqual(before.rawBytes);
 
     if (removed) writeConfig(target.projectDir, { ...before.config, reviewer: undefined });
+    const callCount = recordedCalls(callsPath).length;
     const explicit = removed || mode === 'explicit-override';
     const result = await cli(
-      built,
+      target,
       [
         'continue',
         sessionId,
@@ -225,9 +240,64 @@ ${BUILD_REPLY}
       options,
     );
     expect(result.stdout).not.toContain('the config changed during the switch');
-    expect(loadState(ref)?.seatSwitches ?? [], `${result.stdout}\n${result.stderr}`).toContainEqual(
-      expect.objectContaining({ seat: 'review', auto: !explicit, toSeat: fallback }),
+    const repeatsHaltedModel = mode === 'same-override';
+    expect(recordedCalls(callsPath)[callCount]).toEqual({
+      model: repeatsHaltedModel ? PRIMARY_MODEL : FALLBACK_MODEL,
+    });
+    const switches = loadState(ref)?.seatSwitches ?? [];
+    const fallbackSwitch = expect.objectContaining({
+      seat: 'review',
+      auto: !explicit,
+      toSeat: fallback,
+    });
+    if (repeatsHaltedModel) {
+      expect(switches, `${result.stdout}\n${result.stderr}`).toEqual([fallbackSwitch]);
+    } else {
+      expect(switches, `${result.stdout}\n${result.stderr}`).toContainEqual(fallbackSwitch);
+    }
+  });
+
+  it('review F2: an automatic seat switch can start while its halt hook waits for recovery', async () => {
+    const { target, callsPath } = codexFixture(
+      (fixture) => `
+if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
+  console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
+  process.exit(1);
+}
+writeFileSync(${JSON.stringify(join(fixture.tmpDir, 'fallback-running'))}, '');
+${BUILD_REPLY}`,
     );
+    const marker = join(target.tmpDir, 'fallback-running');
+    const hook = `
+const { existsSync, watchFile, unwatchFile } = require('node:fs');
+const marker = ${JSON.stringify(marker)};
+watchFile(marker, { interval: 25 }, check);
+function check() {
+  if (existsSync(marker)) unwatchFile(marker, check);
+}
+check();
+`;
+    const { config } = loadConfig(target.projectDir);
+    writeConfig(target.projectDir, {
+      ...config,
+      implementer: {
+        kind: 'cli',
+        tool: 'codex',
+        model: PRIMARY_MODEL,
+        contextLength: 200_000,
+        fallback: { tool: 'codex', model: FALLBACK_MODEL },
+      },
+      hooks: {
+        on_halt: [{ command: 'node', args: ['-e', hook], timeout_ms: 10_000, on_failure: 'warn' }],
+      },
+    });
+    const offline = join(target.tmpDir, 'offline.mjs');
+    writeFileSync(offline, "globalThis.fetch = async () => { throw new Error('Offline'); };\n");
+    vi.stubEnv('NODE_OPTIONS', `--import=${offline}`);
+    const run = await cli({ ...target, builtCli: true }, ['start', 'smoke', '--allow-hooks']);
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(recordedCalls(callsPath)).toEqual([{ model: PRIMARY_MODEL }, { model: FALLBACK_MODEL }]);
+    expect(run.stderr).not.toContain('hook timed out');
   });
 
   it('halts BUILD, switches once, and completes the same run on the fallback model', async () => {
@@ -333,7 +403,6 @@ ${BUILD_REPLY}`,
 }
 ${BUILD_REPLY}`,
     );
-    const built = { ...target, builtCli: true as const };
     const fallback = { tool: 'codex', model: FALLBACK_MODEL } as const;
     const halted = {
       kind: 'cli',
@@ -353,7 +422,7 @@ ${BUILD_REPLY}`,
         : { ...base, implementerProfiles: { default: 'default', profiles: { default: halted } } },
     );
     const options = { json: true, timeoutMs: 90_000 };
-    const start = await cli(built, ['start', 'old offer', '--on-seat-down', 'halt'], options);
+    const start = await cli(target, ['start', 'old offer', '--on-seat-down', 'halt'], options);
     const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
     if (!sessionId) throw new Error(start.stderr);
     const ref = { projectDir: target.projectDir, sessionId };
@@ -369,7 +438,7 @@ ${BUILD_REPLY}`,
       removed ? base : { ...base, reviewer: { ...halted, model: FALLBACK_MODEL } },
     );
 
-    const result = await cli(built, ['continue', sessionId], options);
+    const result = await cli(target, ['continue', sessionId], options);
     expect(
       result.stdout.split('\n').filter((line) => line.includes('"type":"seat_switched"')),
     ).toEqual([]);
@@ -763,17 +832,8 @@ if (reviewing && model === ${JSON.stringify(PRIMARY_MODEL)}) {
 if (model !== (reviewing ? ${JSON.stringify(FALLBACK_MODEL)} : ${JSON.stringify(PRIMARY_MODEL)})) {
   throw new Error('Unexpected model: ' + model);
 }
-const { spawnSync } = require('node:child_process');
-const reply = spawnSync(process.execPath, ['./tools/planner.mjs'], { input: prompt, encoding: 'utf8' });
-if (reply.status !== 0) throw new Error(reply.stderr);
-console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: reply.stdout } }));
-console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, output_tokens: 40 } }));`,
-      () => `import { mkdirSync, writeFileSync } from 'node:fs';
-for await (const chunk of process.stdin) void chunk;
-mkdirSync('src', { recursive: true });
-writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
-writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
-console.log('Implemented the greeting helper.');`,
+${PLAN_OR_REVIEW_REPLY}`,
+      () => SHELL_BUILD_REPLY,
     );
     const config = loadConfig(target.projectDir).config;
     writeConfig(target.projectDir, {
@@ -899,5 +959,183 @@ process.exit(1);`,
     expect(state?.seatSwitches ?? []).toEqual([]);
     expect(recordedCalls(callsPath)).toEqual([{ model: PRIMARY_MODEL }]);
     expect(readFileSync(configPath(target.projectDir), 'utf8')).toBe(invalidYaml);
+  });
+});
+
+describe('e2e: continue a halted REVIEW seat', () => {
+  const plannerModel = 'gpt-5.1-codex';
+  const editedReviewerModel = 'gpt-5.2-codex';
+  const continueModel = 'gpt-6.2-astra';
+
+  async function haltReview(source: 'config' | 'start flag') {
+    const { target, callsPath } = codexFixture(
+      () => `if (prompt.includes('Final Implementation Review') && model === ${JSON.stringify(PRIMARY_MODEL)}) {
+  console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
+  process.exit(1);
+}
+${PLAN_OR_REVIEW_REPLY}`,
+      () => SHELL_BUILD_REPLY,
+    );
+    const { config } = loadConfig(target.projectDir);
+    const planner = {
+      kind: 'cli',
+      tool: 'codex',
+      model: plannerModel,
+      fallback: { tool: 'codex', model: FALLBACK_MODEL },
+    } as const;
+    writeConfig(target.projectDir, {
+      ...config,
+      planner,
+      ...(source === 'config' && { reviewer: { ...planner, model: PRIMARY_MODEL } }),
+    });
+    const file = configPath(target.projectDir);
+    const yamlAtStart = readFileSync(file, 'utf8');
+    const reviewerFlags =
+      source === 'start flag' ? ['--reviewer', 'codex', '--reviewer-model', PRIMARY_MODEL] : [];
+    const { run, state, ref } = await runFixture(target, 'remembered', [
+      '--on-seat-down',
+      'halt',
+      ...reviewerFlags,
+    ]);
+    expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(1);
+    expect(state?.pendingRecovery).toMatchObject({
+      reason: 'runner-usage-limit',
+      switchSeat: {
+        seat: 'review',
+        from: { tool: 'codex', model: PRIMARY_MODEL },
+        auto: { candidate: { tool: 'codex', model: FALLBACK_MODEL } },
+      },
+    });
+    expect(readFileSync(file, 'utf8')).toBe(yamlAtStart);
+    const callsAtHalt = recordedCalls(callsPath);
+    expect(callsAtHalt.at(-1)).toEqual({ model: PRIMARY_MODEL });
+    return { target, file, yamlAtStart, ref, callsPath, callsAtHalt };
+  }
+
+  async function continueReview(
+    halted: Awaited<ReturnType<typeof haltReview>>,
+    flags: readonly string[] = [],
+  ) {
+    const { target, ref, callsPath, callsAtHalt } = halted;
+    const resumed = await cli(target, ['continue', ref.sessionId, ...flags]);
+    const output = `${resumed.stdout}\n${resumed.stderr}`;
+    expect(resumed.exitCode, output).toBe(0);
+    expect(resumed.stdout, output).toContain('review: passed');
+    return {
+      calls: recordedCalls(callsPath).slice(callsAtHalt.length),
+      switches: loadState(ref)?.seatSwitches,
+    };
+  }
+
+  it('uses the continue reviewer flag after the saved reviewer changes', async () => {
+    const halted = await haltReview('config');
+    const { config } = loadConfig(halted.target.projectDir);
+    writeConfig(halted.target.projectDir, {
+      ...config,
+      reviewer: { kind: 'cli', tool: 'codex', model: editedReviewerModel },
+    });
+
+    const { calls } = await continueReview(halted, ['--reviewer-model', continueModel]);
+
+    expect(calls).toEqual([{ model: continueModel }]);
+  });
+
+  it('uses the REVIEW fallback after a config comment and a start reviewer flag', async () => {
+    const halted = await haltReview('start flag');
+    writeFileSync(halted.file, `${halted.yamlAtStart}\n# Keep the current crew\n`);
+
+    const { calls, switches } = await continueReview(halted);
+
+    expect({ calls, switches }).toEqual({
+      calls: [{ model: FALLBACK_MODEL }],
+      switches: [
+        expect.objectContaining({
+          seat: 'review',
+          auto: true,
+          toSeat: { tool: 'codex', model: FALLBACK_MODEL },
+        }),
+      ],
+    });
+  });
+
+  it('uses the continue reviewer flag over the saved fallback with unchanged config', async () => {
+    const halted = await haltReview('config');
+
+    const { calls } = await continueReview(halted, ['--reviewer-model', continueModel]);
+
+    expect(calls).toEqual([{ model: continueModel }]);
+  });
+
+  it('review F1: retries the halted model when continue explicitly selects it', async () => {
+    const { target, ref, callsPath, callsAtHalt } = await haltReview('config');
+    await cli(target, ['continue', ref.sessionId, '--reviewer-model', PRIMARY_MODEL]);
+    expect(recordedCalls(callsPath)[callsAtHalt.length]).toEqual({ model: PRIMARY_MODEL });
+  });
+
+  it('review F2: saves the reviewer that halted as the reverse fallback after a comment', async () => {
+    const halted = await haltReview('start flag');
+    writeFileSync(halted.file, `${halted.yamlAtStart}\n# Keep the current crew\n`);
+    await continueReview(halted);
+    expect(loadConfig(halted.target.projectDir).config.reviewer).toMatchObject({
+      model: FALLBACK_MODEL,
+      fallback: { tool: 'codex', model: PRIMARY_MODEL },
+    });
+  });
+
+  it('review F3: an explicit reviewer switch keeps the continue effort flag', async () => {
+    const halted = await haltReview('config');
+    await continueReview(halted, [
+      '--action',
+      `switch-seat:codex:${FALLBACK_MODEL}`,
+      '--reviewer-effort',
+      'high',
+    ]);
+    expect(readSeatIdentities(halted.ref)?.ids?.review.axes).toContain('high');
+  });
+
+  it('review F4: reviewer settings keep the model inherited from the continue planner flag', async () => {
+    const halted = await haltReview('start flag');
+    const { calls } = await continueReview(halted, [
+      '--planner-model',
+      continueModel,
+      '--reviewer-args=--color=never',
+    ]);
+    expect(calls).toEqual([{ model: continueModel }]);
+  });
+
+  it('review F5: an ignored effort flag keeps the automatic reviewer fallback', async () => {
+    const { target } = codexFixture(
+      () => `if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
+  console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
+  process.exit(1);
+}
+${PLAN_OR_REVIEW_REPLY}`,
+      () => SHELL_BUILD_REPLY,
+    );
+    const { config } = loadConfig(target.projectDir);
+    const fallback = { tool: 'codex', model: FALLBACK_MODEL } as const;
+    writeConfig(target.projectDir, { ...config, reviewer: { ...config.planner, fallback } });
+    const { state, ref } = await runFixture(target, 'remembered', [
+      '--on-seat-down',
+      'halt',
+      '--reviewer',
+      'codex',
+      '--reviewer-model',
+      PRIMARY_MODEL,
+    ]);
+    expect(state?.pendingRecovery?.switchSeat?.auto?.candidate).toEqual(fallback);
+    const resumed = await cli(target, ['continue', ref.sessionId, '--reviewer-effort', 'high']);
+    expect(resumed.exitCode, resumed.stdout + resumed.stderr).toBe(0);
+    expect(loadState(ref)?.seatSwitches?.[0]).toMatchObject({ toSeat: fallback, auto: true });
+  });
+
+  it('review rr-h8m F1: a continue flag that repeats the halted runner records no seat switch', async () => {
+    const halted = await haltReview('config');
+    const { calls, switches } = await continueReview(halted, ['--reviewer-model', PRIMARY_MODEL]);
+    expect(calls[0]).toEqual({ model: PRIMARY_MODEL });
+    expect(
+      (switches ?? []).filter((record) => record.from === record.to),
+      JSON.stringify(switches, null, 2),
+    ).toEqual([]);
   });
 });

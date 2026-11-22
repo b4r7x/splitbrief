@@ -17,7 +17,7 @@ import { processError } from '../../../../lib/process/errors.js';
 import { enqueueUserMessage } from '../../queue/enqueue.js';
 import { clearPendingQueue } from '../../queue/clear.js';
 import type { ValidationCommandRunner } from '../../validation/types.js';
-import type { BaseGate, BaseOutcome } from '../../validation/base-gate.js';
+import type { BaseGate } from '../../validation/base-gate.js';
 import type { EngineEvent } from '../../../events/types.js';
 import { CORRECTION_AFTER_CHECKS, runBriefGate } from './brief.js';
 import { captureWorkspaceSnapshot, restoreWorkspaceFiles } from '../../isolation/entry-snapshot.js';
@@ -849,35 +849,24 @@ describe('brief gate against the run base', () => {
   const RED_SUITE = 'node --version';
 
   /** A project gate that ran `command` at the run base, red with `keys`. */
-  function baseGateRunning(command: string, keys: string[], onSettled?: () => void): BaseGate {
+  function baseGateResult(command: string, keys: string[]): BaseGate {
     return {
-      outcome: () => Promise.reject(new Error('the brief gate asks by command text')),
-      outcomeForCommand: (asked) => {
-        if (asked !== command) return undefined;
-        const outcome: BaseOutcome = {
-          kind: 'ran',
-          run: { checkId: 'V1', status: 'fail', output: '', command, failure: { keys } },
-        };
-        const settled = Promise.resolve(outcome);
-        if (onSettled === undefined) return settled;
-        return settled.then((value) => {
-          onSettled();
-          return value;
-        });
+      outcome: () => {
+        throw new Error('the brief gate asks by command text');
       },
-      stop: async () => {},
+      outcomeForCommand: (asked) =>
+        asked === command
+          ? {
+              kind: 'ran',
+              run: { checkId: 'V1', status: 'fail', output: '', command, failure: { keys } },
+            }
+          : undefined,
     };
   }
 
-  async function gateRed(input: {
-    command: string;
-    failing: string[];
-    baseGate: BaseGate | ((events: EngineEvent[]) => BaseGate);
-  }) {
+  async function gateRed(input: { command: string; failing: string[]; baseGate: BaseGate }) {
     const ref = setup();
     const { bus, events: recorded } = makeBusRecorder();
-    const baseGate =
-      typeof input.baseGate === 'function' ? input.baseGate(recorded) : input.baseGate;
     const task = makeTask({
       id: 'T001',
       checks: [{ id: 'K1', kind: 'cmd', value: input.command }],
@@ -893,7 +882,7 @@ describe('brief gate against the run base', () => {
         ...ref,
         bus,
         config: makeNoValidationConfig({ workflow: { review: 'task' } }),
-        baseGate,
+        baseGate: input.baseGate,
       }),
       task,
       state: makeImplState([task], {
@@ -921,7 +910,7 @@ describe('brief gate against the run base', () => {
     const { result, rows } = await gateRed({
       command: RED_SUITE,
       failing: [OLD],
-      baseGate: baseGateRunning(RED_SUITE, [OLD]),
+      baseGate: baseGateResult(RED_SUITE, [OLD]),
     });
 
     expect(result.acceptance).toEqual({ accepted: true });
@@ -942,7 +931,7 @@ describe('brief gate against the run base', () => {
     const { result, rows } = await gateRed({
       command: RED_SUITE,
       failing: [OLD, NEW],
-      baseGate: baseGateRunning(RED_SUITE, [OLD]),
+      baseGate: baseGateResult(RED_SUITE, [OLD]),
     });
 
     expect(result.acceptance).toEqual({ accepted: false });
@@ -959,7 +948,7 @@ describe('brief gate against the run base', () => {
     const { result, rows } = await gateRed({
       command: RED_SUITE,
       failing: [OLD],
-      baseGate: baseGateRunning('npm test', [OLD]),
+      baseGate: baseGateResult('npm test', [OLD]),
     });
 
     expect(result.acceptance).toEqual({ accepted: false });
@@ -970,57 +959,5 @@ describe('brief gate against the run base', () => {
     ]);
     expect(rows[0]?.newFailures).toBeUndefined();
     expect(rows[0]?.preExisting).toBeUndefined();
-  });
-
-  it('marks a brief check as waiting on the run base before the base result settles', async () => {
-    let settledAt = 0;
-    let recorded: EngineEvent[] = [];
-    const { events } = await gateRed({
-      command: RED_SUITE,
-      failing: [OLD],
-      baseGate: (all) => {
-        recorded = all;
-        return baseGateRunning(RED_SUITE, [OLD], () => {
-          settledAt = all.length;
-        });
-      },
-    });
-
-    expect(events).toMatchObject([
-      {
-        status: 'running',
-        id: 'K1',
-        taskId: 'T001',
-        command: RED_SUITE,
-        moment: 'plan',
-        waitsOnBase: true,
-      },
-      {
-        status: 'done',
-        taskId: 'T001',
-        moment: 'plan',
-        command: RED_SUITE,
-        passed: false,
-        newFailures: 0,
-        preExisting: 1,
-        preExistingKeys: [OLD],
-      },
-    ]);
-    const markIndex = recorded.findIndex(
-      (event) => event.type === 'full_suite' && event.id === 'K1' && event.waitsOnBase === true,
-    );
-    expect(markIndex).toBeGreaterThanOrEqual(0);
-    expect(markIndex).toBeLessThan(settledAt);
-  });
-
-  it('sends no wait mark for a red whose command no gate command runs', async () => {
-    const { result, events } = await gateRed({
-      command: RED_SUITE,
-      failing: [OLD],
-      baseGate: baseGateRunning('npm test', [OLD]),
-    });
-
-    expect(result.acceptance).toEqual({ accepted: false });
-    expect(events.some((event) => event.waitsOnBase === true)).toBe(false);
   });
 });

@@ -8,7 +8,7 @@ export interface BuildProgress {
   escalated: number;
   failed: number;
   /**
-   * The project gate command running at the run base beside the build, with its clock, when the
+   * The project gate command running at the run base before the first brief, with its clock, when the
    * activity line does not already name it.
    */
   base: readonly BuildProgressSpan[] | null;

@@ -667,7 +667,7 @@ describe('pre-review checks', () => {
     ]);
   });
 
-  it('marks a red plan check as waiting on the run base before its done row', async () => {
+  it('reports the completed base result on a red plan check', async () => {
     const bus = createEventBus();
     const events: EngineEventOf<'full_suite'>[] = [];
     bus.subscribe((event) => {
@@ -694,10 +694,12 @@ describe('pre-review checks', () => {
         bus,
         runCommand,
         baseGate: {
-          outcome: () => Promise.reject(new Error('the brief gate asks by command text')),
+          outcome: () => {
+            throw new Error('the plan check asks by command text');
+          },
           outcomeForCommand: (asked) =>
             asked === 'node --version'
-              ? Promise.resolve({
+              ? {
                   kind: 'ran',
                   run: {
                     checkId: 'V1',
@@ -706,22 +708,14 @@ describe('pre-review checks', () => {
                     command: 'node --version',
                     failure: { keys: ['src/a.test.ts::a > old'] },
                   },
-                })
+                }
               : undefined,
-          stop: async () => {},
         },
       }),
     );
 
     expect(events).toMatchObject([
       { status: 'running', id: 'K1', command: 'node --version', moment: 'plan' },
-      {
-        status: 'running',
-        id: 'K1',
-        command: 'node --version',
-        moment: 'plan',
-        waitsOnBase: true,
-      },
       { status: 'done', id: 'K1', newFailures: 0, preExisting: 1 },
     ]);
     expect(events[0]?.waitsOnBase).toBeUndefined();

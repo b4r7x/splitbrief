@@ -21,7 +21,7 @@ import { workspaceSnapshotIgnoreDir } from './workspace.js';
 
 type BuildReviewResult = { summary: Summary; completed: boolean; state: WorkflowState };
 
-/** The build and the review on the recorded run workspace, while the project gate runs at the run base. */
+/** Builds and reviews in the recorded run workspace after the base gate finishes. */
 export async function buildAndReview(
   args: BuildReviewRun & { state: WorkflowState },
 ): Promise<BuildReviewResult> {

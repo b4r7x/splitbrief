@@ -11,6 +11,7 @@ export function createHookSink(
   hooks: HooksConfig,
   getCtx: () => HookContext,
   bus: EventBus,
+  runFailureHook?: (run: () => Promise<void>) => void,
 ): EventSink {
   return (event) => {
     const hookEvent = eventToHookKey(event);
@@ -18,7 +19,15 @@ export function createHookSink(
     const entries = hooks[hookEvent] ?? [];
     if (entries.length === 0) return;
     const ctx = getCtx();
-    void runEntriesAndReport({ hooks, entries, hookEvent, event, ctx, bus });
+    const run = () =>
+      runEntriesAndReport({ hooks, entries, hookEvent, event, ctx, bus }).catch((err: unknown) =>
+        publishHookWarning(hookEvent, getEventPhase(event), bus, `crashed: ${toErrorMessage(err)}`),
+      );
+    if (runFailureHook !== undefined && (hookEvent === 'on_halt' || hookEvent === 'on_error')) {
+      runFailureHook(run);
+    } else {
+      void run();
+    }
   };
 }
 
@@ -75,7 +84,7 @@ async function runEntriesAndReport(opts: {
   const phase = getEventPhase(event);
   const initialTrustRefusal = hookTrustRefusal(ctx.projectDir, hooks);
   if (initialTrustRefusal) {
-    publishTrustRefusal(hookEvent, phase, bus, initialTrustRefusal);
+    publishHookWarning(hookEvent, phase, bus, initialTrustRefusal);
     return;
   }
   for (const entry of entries) {
@@ -86,7 +95,7 @@ async function runEntriesAndReport(opts: {
   }
 }
 
-function publishTrustRefusal(
+function publishHookWarning(
   hookEvent: HookEvent,
   phase: Phase,
   bus: EventBus,

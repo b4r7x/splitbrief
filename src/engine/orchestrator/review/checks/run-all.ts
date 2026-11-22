@@ -35,7 +35,7 @@ export type ReviewChecksOptions = {
   config: Config;
   bus: EventBus;
   state: WorkflowState;
-  /** The project gate's run at the run base beside the build; none when the run has no run base. */
+  /** The project gate's completed run at the run base; none when the run has no run base. */
   baseGate: BaseGate | undefined;
   signal?: AbortSignal | undefined;
 };

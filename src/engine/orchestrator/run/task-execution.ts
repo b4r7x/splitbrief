@@ -3,7 +3,7 @@ import type { Summary } from '../../../core/schemas/summary.js';
 
 import { buildSummary } from '../summary/build.js';
 import { runCodeDir } from '../kept-work.js';
-import { startBaseGate } from '../validation/base-gate.js';
+import { runBaseGate } from '../validation/base-gate.js';
 import type { RunTasksAndReviewOptions } from './types.js';
 import { buildAndReview } from './build-and-review.js';
 import { ensureRunWorkspace } from './workspace.js';
@@ -32,32 +32,22 @@ export async function runTasksAndReview(
     ...initialWctx,
     workspaceDir: runCodeDir(initialWctx.projectDir, state.workspace),
   };
-  let phase = state.phase;
-  const trackState = (next: WorkflowState) => {
-    phase = next.phase;
-    setTrackedState(next);
-  };
-  const baseGate = startBaseGate({
+  const baseGate = await runBaseGate({
     ref,
     workspaceDir: wctx.workspaceDir,
     config: wctx.config,
     bus: wctx.bus,
     state,
-    phase: () => phase,
+    phase: state.phase,
     signal: wctx.signal,
   });
-  // The base run never outlives the run loop: it stops before the run's processes are killed, so a
-  // killed base command is never stored as a red.
-  try {
-    return await buildAndReview({
-      wctx: { ...wctx, baseGate },
-      state,
-      ref,
-      summaryBase,
-      setTrackedState: trackState,
-      setCurrentTask,
-    });
-  } finally {
-    await baseGate?.stop();
-  }
+  if (wctx.signal?.aborted) return bail();
+  return buildAndReview({
+    wctx: { ...wctx, baseGate },
+    state,
+    ref,
+    summaryBase,
+    setTrackedState,
+    setCurrentTask,
+  });
 }

@@ -169,15 +169,11 @@ async function runTaskCheckCommands(
       const split =
         run.command === undefined
           ? undefined
-          : await splitCommandAtBase({
+          : splitCommandAtBase({
               gate: opts.wctx.baseGate,
               command: run.command,
               failure: run.failure,
               base: checkOptions.base,
-              wait: {
-                notices: { bus: checkOptions.bus, phase: checkOptions.phase },
-                row,
-              },
             });
       publishReviewCheck(
         { bus: checkOptions.bus, phase: checkOptions.phase },

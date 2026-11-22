@@ -198,10 +198,8 @@ async function runScopedWorkflow(
       () => runBody(run, tracker, entry),
     );
 
-    // Every way out of the run body ends the same way: nothing it spawned outlives it, and the
-    // summary lands only once those processes are gone — a child still running when the summary
-    // appears could read a record of a run it is still part of.
-    await killProcessScope(processScope);
+    // Write the summary after processes owned by this workflow pass have stopped.
+    await killProcessScope(run.processScope);
 
     return await settleRun(run, tracker, cancelled);
   } finally {

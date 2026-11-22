@@ -1,10 +1,13 @@
-import { realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot, SNAPSHOTS_DIR } from '../../../src/core/paths.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { useTrustHome } from '#testing/helpers/trust-home.js';
 import {
   cli,
   createStopContinueFixture,
@@ -54,6 +57,48 @@ syncBuiltinESMExports();
 }
 
 describe('e2e: a headless run whose workflow fails', () => {
+  it.each([
+    ['on_error', withBlockedSnapshots, CAUSE],
+    [
+      'on_halt',
+      () => createStopContinueFixture(escapingImplementerScript),
+      'Needs you (checkout-changed)',
+    ],
+  ] as const)(
+    'waits for %s before returning the failure exit code',
+    async (event, setup, cause) => {
+      const home = useTrustHome('headless-failure-hooks');
+      try {
+        const target = setup();
+        fixture = target;
+        const mark = join(target.tmpDir, event);
+        const { config } = loadConfig(target.projectDir);
+        writeConfig(target.projectDir, {
+          ...config,
+          hooks: {
+            [event]: [
+              {
+                command: 'node',
+                args: [
+                  '-e',
+                  `setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(mark)}, ''), 1_000)`,
+                ],
+              },
+            ],
+          },
+        });
+
+        const run = await cli({ ...target, builtCli: true }, ['start', 'smoke', '--allow-hooks']);
+
+        expect(run.exitCode, run.stderr).toBe(1);
+        expect(run.stderr).toContain(cause);
+        expect(existsSync(mark), `${event} completion file at CLI exit`).toBe(true);
+      } finally {
+        home.restore();
+      }
+    },
+  );
+
   it('names the session folder and the filesystem reason when start cannot allocate it', async () => {
     fixture = createStopContinueFixture();
     writeFileSync(sessionsRoot(fixture.projectDir), 'occupied');

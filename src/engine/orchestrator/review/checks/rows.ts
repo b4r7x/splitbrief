@@ -31,12 +31,11 @@ export async function runCheckWithRows(input: {
     run.status === 'fail' && run.failure.placeholder === undefined ? run.failure.keys : [];
   const split =
     run.status === 'fail' && run.command !== undefined
-      ? await splitCommandAtBase({
+      ? splitCommandAtBase({
           gate: input.baseGate,
           command: run.command,
           failure: run.failure,
           base: input.base,
-          wait: { notices: input.notices, row: { ...identity, command: run.command } },
         })
       : undefined;
   const preExisting = split?.preExisting ?? failures.filter((key) => input.atBase?.includes(key));

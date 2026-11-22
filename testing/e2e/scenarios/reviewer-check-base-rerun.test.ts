@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -23,6 +25,7 @@ import { factSpans } from '../../../src/features/workflow/closed/copy/rows.js';
 import { deriveSummaryView } from '../../../src/features/workflow/closed/view-model.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
 import { eventsStore } from '../../../src/stores/workflow/events/state.js';
+import { hasErrnoCode } from '../../../src/utils/errno.js';
 import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
@@ -120,21 +123,6 @@ test('total adds two numbers', () => {
 });
 `;
 
-/**
- * A gate command that passes in both trees. In the run workspace, which alone holds the total
- * helper, it writes `flag`; at the run base it waits for `flag`. So the next gate command starts at
- * the run base only after the review ran this one, inside the review.
- */
-const HOLD_FILE = 'legacy/hold-gate.mjs';
-function holdSource(flag: string): string {
-  return `import { existsSync, writeFileSync } from 'node:fs';
-import { setTimeout as delay } from 'node:timers/promises';
-
-if (existsSync(${JSON.stringify(TOTAL_FILE)})) writeFileSync(${JSON.stringify(flag)}, '');
-else while (!existsSync(${JSON.stringify(flag)})) await delay(20);
-`;
-}
-
 const brief = makeTaskSpec({
   id: 'T001',
   title: 'Add the total helper',
@@ -209,8 +197,10 @@ async function startRun(opts: {
   gate: string[];
   broken?: string | undefined;
   finding?: Finding | undefined;
+  testCommand?: string | undefined;
+  implementerPrelude?: (tmpDir: string) => string;
 }) {
-  fixture = createStopContinueFixture(() => '');
+  fixture = createStopContinueFixture(() => '', { builtCli: true });
   const target = fixture;
   commitOnBase(target.projectDir, opts.committed(target.tmpDir));
   restorePath = activateSafeCliShimPath(target.tmpDir);
@@ -254,6 +244,7 @@ process.stdout.write(JSON.stringify(answer));
   writeFileSync(
     implementerPath,
     `import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+${opts.implementerPrelude?.(target.tmpDir) ?? ''}
 for await (const chunk of process.stdin) void chunk;
 appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify({ kind: 'implement' }) + '\\n');
 mkdirSync('src', { recursive: true });
@@ -275,7 +266,7 @@ console.log('Implemented ${brief.id}');
     validation: {
       ...config.validation,
       endChecks: true,
-      testCommand: 'node --test',
+      testCommand: opts.testCommand ?? 'node --test',
     },
   });
 
@@ -291,6 +282,92 @@ console.log('Implemented ${brief.id}');
 }
 
 describe('e2e: reviewer check base re-run', { timeout: 240_000 }, () => {
+  it('releases the base check listener before a brief check needs the same port', async () => {
+    const check = 'legacy/listener.mjs';
+    const listener = createServer();
+    let port: number | undefined;
+    try {
+      await once(listener.listen(0, '127.0.0.1'), 'listening');
+      const address = listener.address();
+      if (address === null || typeof address === 'string') throw new Error('Missing TCP address');
+      port = address.port;
+    } catch (err) {
+      if (!hasErrnoCode(err, 'EPERM', 'EACCES')) throw err;
+    } finally {
+      if (listener.listening) await new Promise<void>((resolve) => listener.close(() => resolve()));
+    }
+    const { run, target, events } = await startRun({
+      committed: (tmpDir) => ({
+        [check]: `import { once } from 'node:events';
+import { appendFileSync, closeSync, existsSync, openSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+const port = ${JSON.stringify(port)};
+const lease = ${JSON.stringify(join(tmpDir, 'listener.lock'))};
+const logPath = ${JSON.stringify(join(tmpDir, 'listener.log'))};
+const base = !existsSync(${JSON.stringify(TOTAL_FILE)});
+const side = base ? 'base' : 'brief';
+const log = (event) => appendFileSync(logPath, side + ' ' + event + '\\n');
+async function listen() {
+  if (port === undefined) {
+    const fd = openSync(lease, 'wx');
+    return () => {
+      closeSync(fd);
+      unlinkSync(lease);
+    };
+  }
+  const server = createServer();
+  await once(server.listen(port, '127.0.0.1'), 'listening');
+  return () => new Promise((resolve) => server.close(resolve));
+}
+let close;
+try {
+  close = await listen();
+} catch (err) {
+  log(err.code === 'EEXIST' ? 'EADDRINUSE' : err.code);
+  throw err;
+}
+log('listening');
+await close();
+log('closed');
+if (base) writeFileSync(${JSON.stringify(join(tmpDir, 'base-closed'))}, '');
+`,
+      }),
+      implementerPrelude: (tmpDir) => `import { existsSync, watch } from 'node:fs';
+const closed = ${JSON.stringify(join(tmpDir, 'base-closed'))};
+await new Promise((resolve) => {
+  const watcher = watch(${JSON.stringify(tmpDir)}, check);
+  function check() {
+    if (!existsSync(closed)) return;
+    watcher.close();
+    resolve();
+  }
+  check();
+});
+`,
+      gate: [`node ${check}`],
+      testCommand: `node ${check}`,
+    });
+    const order = events.flatMap((event) => {
+      if (event.type === 'full_suite' && event.moment === 'base' && event.status === 'done')
+        return ['base gate finished'];
+      if (event.type === 'task_started') return ['first brief started'];
+      return [];
+    });
+    expect(order, `${run.stdout}\n${run.stderr}`).toEqual([
+      'base gate finished',
+      'first brief started',
+    ]);
+    const calls = readFileSync(join(target.tmpDir, 'listener.log'), 'utf8').trim().split('\n');
+    expect(calls, `${run.stdout}\n${run.stderr}`).not.toContain('brief EADDRINUSE');
+    expect(calls.slice(0, 4)).toEqual([
+      'base listening',
+      'base closed',
+      'brief listening',
+      'brief closed',
+    ]);
+    expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
+  });
+
   it.each(REDS)(
     'marks $kind the run base already holds pre-existing and does not blame the run',
     async (red) => {
@@ -312,8 +389,6 @@ describe('e2e: reviewer check base re-run', { timeout: 240_000 }, () => {
       expect(calls.map((call) => call.kind)).toEqual(['plan', 'implement', 'final-review']);
       expect(events.filter((event) => event.type === 'review_checks')).toEqual([]);
 
-      // The base run starts with the build, so its rows and the review's rows interleave by timing;
-      // each moment keeps its own order.
       const rows = (moment: 'base' | 'pre-review') =>
         events.flatMap((event) =>
           event.type === 'full_suite' && event.id === 'V1' && event.moment === moment
@@ -327,10 +402,9 @@ describe('e2e: reviewer check base re-run', { timeout: 240_000 }, () => {
       expect(rows('base')[1]).not.toHaveProperty('preExisting');
       expect(rows('pre-review').map((row) => [row.status, row.waitsOnBase])).toEqual([
         ['running', undefined],
-        ['running', true],
         ['done', undefined],
       ]);
-      const reviewDone = rows('pre-review')[2];
+      const reviewDone = rows('pre-review')[1];
       expect(reviewDone).toMatchObject({
         command: red.command,
         passed: false,
@@ -449,53 +523,6 @@ describe('e2e: reviewer check base re-run', { timeout: 240_000 }, () => {
       expect(closedText).toContain(`  ${red.key}`);
     },
   );
-
-  it('counts a base re-run inside the review checks as red at the run base, not as failed', async () => {
-    const red = REDS[0];
-    if (red === undefined) throw new Error('Missing the script red');
-    const { run, ref, events } = await startRun({
-      committed: (tmpDir) => ({
-        [HOLD_FILE]: holdSource(join(tmpDir, 'base-hold')),
-        [red.file]: red.source,
-      }),
-      gate: [`node ${HOLD_FILE}`, red.command],
-    });
-    expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
-
-    // V2 starts at the run base only after the review ran V1, and the review's red V2 waits on it.
-    const v2 = (moment: 'base' | 'pre-review') =>
-      events.flatMap((event) =>
-        event.type === 'full_suite' && event.id === 'V2' && event.moment === moment ? [event] : [],
-      );
-    expect(v2('base').map((row) => [row.phase, row.status, row.passed])).toEqual([
-      ['final-review', 'running', undefined],
-      ['final-review', 'done', false],
-    ]);
-    expect(v2('pre-review').map((row) => [row.status, row.waitsOnBase])).toEqual([
-      ['running', undefined],
-      ['running', true],
-      ['done', undefined],
-    ]);
-    expect(v2('pre-review')[2]).toMatchObject({ passed: false, newFailures: 0, preExisting: 1 });
-
-    // The two V2 rows start close together, so the order of their counts is not fixed.
-    const transcript = await transcriptRows(ref);
-    const headers = transcript.filter((row) => row.startsWith('Checks  '));
-    expect(headers).toHaveLength(1);
-    const header = headers[0] ?? '';
-    const counts = header.slice('Checks  '.length).split(' · ');
-    expect(counts).toEqual(expect.arrayContaining(['1 pre-existing', '1 red at the run base']));
-    expect(
-      counts.filter((count) => count.includes('failed')),
-      header,
-    ).toEqual([]);
-    const at = transcript.indexOf(header);
-    const baseAt = transcript.findIndex((row) =>
-      row.startsWith(`Base re-run V2 · ${red.command} · red at the run base · `),
-    );
-    expect(baseAt).toBeGreaterThan(at);
-    expect(transcript.slice(at, baseAt)).not.toContain('');
-  });
 
   it('counts a test file the run made fail to load as new beside a pre-existing red test', async () => {
     const red = REDS[1];

@@ -5,6 +5,7 @@ import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import type { SpecMetadata } from '../../../../core/sessions/spec-files.js';
 import type { SkillSelection } from '../../../../core/skills/types.js';
 import type { UserMessageInput } from '../../../../core/types/user-input.js';
+import type { ProcessScope } from '../../../../lib/process/registry.js';
 import type { EventSink, EventBus } from '../../../events/types.js';
 import type { Implementer } from '../../../implementers/types.js';
 import type { Planner } from '../../../planners/types.js';
@@ -43,8 +44,10 @@ export type RunWorkflowOptions = {
   plain?: boolean | undefined;
   /** Optional caller-owned sink on the run's bus. The React workflow layer bridges engine events to its stores through it; `runHeadless` under `--plain` keeps the last `error` event from it as the cause of a failed run. */
   tuiSink?: EventSink | undefined;
-  /** Test-only: an externally owned bus (the e2e harness supplies one). */
+  /** A caller-owned bus that can outlive this workflow pass. */
   eventBus?: EventBus | undefined;
+  /** The headless command's process scope for hooks that must outlive a workflow pass. */
+  failureHookScope?: ProcessScope | undefined;
   /** Test-only: subscribe an extra sink to the bus (used by integration tests for recording). */
   _eventSink?: EventSink | undefined;
   /** Test-only: inject a pre-built planner (avoids spawning real subprocesses in tests). */

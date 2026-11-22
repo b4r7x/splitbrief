@@ -29,11 +29,10 @@ import {
   captureChangedFilesBaseline,
   serializeChangedFilesBaseline,
 } from '../../changed-files-baseline.js';
-import { startBaseGate } from '../../validation/base-gate.js';
+import { runBaseGate } from '../../validation/base-gate.js';
 import { runPreReviewChecks } from './required.js';
 import { runReviewChecks, type ReviewChecksOutcome } from './run-all.js';
 import { runReviewCheck } from './run-one.js';
-import { enabledReviewChecks } from '../../validation/checks/runner.js';
 
 vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs/promises')>()),
@@ -106,34 +105,26 @@ async function reviewChecks(
   });
   const { bus, events } = makeBusRecorder();
   const config = opts.config ?? makeConfig();
-  const baseGate = startBaseGate({
+  const baseGate = await runBaseGate({
     ref,
     workspaceDir: run.ws,
     config,
     bus,
     state,
-    phase: () => state.phase,
+    phase: state.phase,
     signal: opts.signal,
   });
-  // The base run settles before the review starts, so the commands run in one fixed order.
-  await Promise.all(
-    enabledReviewChecks(config, state.plan).map((check) => baseGate?.outcome(check.id)),
-  );
-  try {
-    const outcome: ReviewChecksOutcome = await runReviewChecks({
-      projectDir: run.dir,
-      workspaceDir: run.ws,
-      sessionId: run.sessionId,
-      config,
-      bus,
-      state,
-      signal: opts.signal,
-      baseGate,
-    });
-    return { outcome, events, commands, ref };
-  } finally {
-    await baseGate?.stop();
-  }
+  const outcome: ReviewChecksOutcome = await runReviewChecks({
+    projectDir: run.dir,
+    workspaceDir: run.ws,
+    sessionId: run.sessionId,
+    config,
+    bus,
+    state,
+    signal: opts.signal,
+    baseGate,
+  });
+  return { outcome, events, commands, ref };
 }
 
 function rows(events: EngineEvent[]): EngineEventOf<'full_suite'>[] {
@@ -361,7 +352,6 @@ describe('runReviewChecks', { timeout: 60_000 }, () => {
         ['V2', 'base', 'running', undefined, undefined],
         ['V2', 'base', 'done', true, undefined],
         ['V1', 'pre-review', 'running', undefined, undefined],
-        ['V1', 'pre-review', 'running', undefined, undefined],
         ['V1', 'pre-review', 'done', false, undefined],
         ['V2', 'pre-review', 'not-run', undefined, 'V1 failed'],
       ]);
@@ -369,7 +359,7 @@ describe('runReviewChecks', { timeout: 60_000 }, () => {
         rows(events)
           .filter((row) => row.moment === 'pre-review' && row.status === 'running')
           .map((row) => row.waitsOnBase),
-      ).toEqual([undefined, true]);
+      ).toEqual([undefined]);
       const reviewDone = rows(events).find(
         (row) => row.moment === 'pre-review' && row.status === 'done',
       );
@@ -488,7 +478,6 @@ describe('runReviewChecks', { timeout: 60_000 }, () => {
         ['V1', 'base', 'done', undefined, undefined],
         ['V2', 'base', 'running', undefined, undefined],
         ['V2', 'base', 'done', undefined, undefined],
-        ['V1', 'pre-review', 'running', undefined, undefined],
         ['V1', 'pre-review', 'running', undefined, undefined],
         ['V1', 'pre-review', 'done', 1, 1],
         ['V2', 'pre-review', 'not-run', undefined, undefined],

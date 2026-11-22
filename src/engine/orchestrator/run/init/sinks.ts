@@ -1,5 +1,6 @@
 import type { Config } from '../../../../core/schemas/config.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
+import { runInProcessScope } from '../../../../lib/process/registry.js';
 import { countNoun } from '../../../../utils/pluralize.js';
 import { boundEngineEventForConsumer } from '../../../events/bound.js';
 import { createEventBus } from '../../../events/bus.js';
@@ -13,12 +14,20 @@ import { createHookSink } from '../../../hooks/sink.js';
 import type { HookContext } from '../../../hooks/types.js';
 import type { RunWorkflowOptions } from './options.js';
 
-const initSinkUnsubscribers = new WeakMap<EventBus, Array<() => void>>();
+const runSinks = new WeakMap<
+  EventBus,
+  { unsubs: Array<() => void>; failureHooks: Set<Promise<void>> }
+>();
+
+export async function drainRunFailureHooks(bus: EventBus): Promise<void> {
+  const pending = runSinks.get(bus)?.failureHooks;
+  if (pending !== undefined) await Promise.all(pending);
+}
 
 export type AttachRunSinksInput = {
   opts: Pick<
     RunWorkflowOptions,
-    'eventBus' | 'tuiSink' | 'headless' | 'plain' | '_eventSink' | 'signal'
+    'eventBus' | 'failureHookScope' | 'tuiSink' | 'headless' | 'plain' | '_eventSink' | 'signal'
   >;
   config: Config;
   projectDir: string;
@@ -30,11 +39,13 @@ export type AttachRunSinksInput = {
 export function attachRunSinks(input: AttachRunSinksInput): EventBus {
   const { opts, config, projectDir, sessionId, getTrackedState } = input;
   const bus = opts.eventBus ?? createEventBus();
-  const prev = initSinkUnsubscribers.get(bus);
+  const prev = runSinks.get(bus);
   if (prev) {
-    for (const unsub of prev) unsub();
+    for (const unsub of prev.unsubs) unsub();
   }
   const unsubs: Array<() => void> = [];
+  const failureHooks = prev?.failureHooks ?? new Set<Promise<void>>();
+  const { failureHookScope } = opts;
   if (opts.tuiSink) unsubs.push(bus.subscribe(opts.tuiSink));
   unsubs.push(
     bus.subscribe(
@@ -84,9 +95,20 @@ export function attachRunSinks(input: AttachRunSinksInput): EventBus {
             ...(opts.signal?.aborted === false && { signal: opts.signal }),
           }),
           bus,
+          failureHookScope === undefined
+            ? undefined
+            : (run) => {
+                if (opts.signal?.aborted) {
+                  void run();
+                  return;
+                }
+                const pending = runInProcessScope(failureHookScope, run);
+                failureHooks.add(pending);
+                void pending.then(() => failureHooks.delete(pending));
+              },
         ),
       ),
     );
-  initSinkUnsubscribers.set(bus, unsubs);
+  runSinks.set(bus, { unsubs, failureHooks });
   return bus;
 }

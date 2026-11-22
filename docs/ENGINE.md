@@ -495,13 +495,12 @@ From `EngineEventSchema`. Every event carries `ts: number` (epoch ms); workflow-
 // `passed` is set on the done event. Reviewer checks also set `duration`.
 // `detail` says why a command
 // did not run (`V1 failed`) or was refused. `moment: 'base'` is the run of a gate
-// command at the run base with the same command text, beside the build. The done
+// command at the run base with the same command text, before the first brief. The done
 // event of a red reviewer check (`moment: 'pre-review'`) counts the failures that
 // are new, pre-existing and not verified at the run base, and its `detail` says why
-// a failure is not verified; an older run carried them on its base done event. A red
-// reviewer check publishes a second running event with `waitsOnBase: true` while the
-// review waits on the base run of its id. A red plan or task check whose command text a gate command runs publishes one too, while it waits on that command's base result. `moment: 'brief'`
-// is a fix brief's check, run once per brief gate with no base re-run. `moment: 'plan'`
+// a failure is not verified; an older run carried them on its base done event.
+// In older runs a red check could publish a running update with `waitsOnBase: true`.
+// `moment: 'brief'` is a fix brief's check, run once per brief gate with no base re-run. `moment: 'plan'`
 // is a plan or task check run before the review, or by a brief's own checks during
 // the build, which carry the brief's `taskId`; a render check also carries its
 // `scenario`. Only a base command publishes `stopped`, when the end of the run loop

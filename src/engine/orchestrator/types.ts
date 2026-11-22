@@ -125,7 +125,7 @@ export interface WorkflowContext {
    * step sees nothing.
    */
   continuation?: ContinuationHolder | undefined;
-  /** The project gate running at the run base beside the build; none when no gate runs there. */
+  /** The project gate running at the run base before the first brief; none when no gate runs there. */
   baseGate?: BaseGate | undefined;
 }
 

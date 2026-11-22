@@ -13,7 +13,7 @@ import { saveState } from '#testing/helpers/state-ops.js';
 import { processError } from '../../../lib/process/errors.js';
 import * as commandRunner from '../../../lib/process/spawn/run-command.js';
 import type { EngineEvent, EngineEventOf } from '../../events/types.js';
-import { startBaseGate } from './base-gate.js';
+import { type BaseOutcome, runBaseGate } from './base-gate.js';
 import { runReviewChecks } from '../review/checks/run-all.js';
 
 afterEach(() => {
@@ -61,7 +61,7 @@ function untilAborted(signal: AbortSignal | undefined): Promise<never> {
   });
 }
 
-describe('startBaseGate', { timeout: 60_000 }, () => {
+describe('runBaseGate', { timeout: 60_000 }, () => {
   it('runs each gate command at the run base, one at a time, and stores each result', async () => {
     await withApplyRun(FILES, { sessionId: 'sess-base-gate-order' }, async (run) => {
       const state = gateState(run, ['npm test', 'npm run lint']);
@@ -77,17 +77,16 @@ describe('startBaseGate', { timeout: 60_000 }, () => {
         return { stdout: 'ok', stderr: '', code: 0 };
       });
       const { bus, events } = makeBusRecorder();
-      const gate = startBaseGate({
+      const gate = await runBaseGate({
         ref: { projectDir: run.dir, sessionId: run.sessionId },
         workspaceDir: run.ws,
         config: makeConfig(),
         bus,
         state,
-        phase: () => 'implementing',
+        phase: 'implementing',
       });
 
-      const outcomes = await Promise.all([gate?.outcome('V1'), gate?.outcome('V2')]);
-      await gate?.stop();
+      const outcomes = [gate?.outcome('V1'), gate?.outcome('V2')];
 
       expect(ran).toEqual(['npm test @ base', 'npm run lint @ base']);
       expect(most).toBe(1);
@@ -127,20 +126,19 @@ describe('startBaseGate', { timeout: 60_000 }, () => {
           output: OLD_RED,
         });
       });
-      const gate = startBaseGate({
+      const gate = await runBaseGate({
         ref: { projectDir: run.dir, sessionId: run.sessionId },
         workspaceDir: run.ws,
         config: makeConfig(),
         bus: makeBusRecorder().bus,
         state,
-        phase: () => 'implementing',
+        phase: 'implementing',
       });
 
-      const outcomes = await Promise.all([
+      const outcomes = [
         gate?.outcomeForCommand('npm test'),
         gate?.outcomeForCommand('npm run lint'),
-      ]);
-      await gate?.stop();
+      ];
 
       expect(outcomes.map((outcome) => outcome?.kind === 'ran' && outcome.run.status)).toEqual([
         'fail',
@@ -157,18 +155,16 @@ describe('startBaseGate', { timeout: 60_000 }, () => {
         stderr: '',
         code: 0,
       });
-      const gate = startBaseGate({
+      const gate = await runBaseGate({
         ref: { projectDir: run.dir, sessionId: run.sessionId },
         workspaceDir: run.ws,
         config: makeConfig(),
         bus: makeBusRecorder().bus,
         state,
-        phase: () => 'implementing',
+        phase: 'implementing',
       });
 
       const outcome = gate?.outcomeForCommand('npm run lint');
-      await gate?.outcome('V1');
-      await gate?.stop();
 
       expect(outcome).toBeUndefined();
     });
@@ -181,32 +177,29 @@ describe('startBaseGate', { timeout: 60_000 }, () => {
       const runCommand = vi
         .spyOn(commandRunner, 'runCommand')
         .mockResolvedValue({ stdout: 'ok', stderr: '', code: 0 });
-      const first = startBaseGate({
+      await runBaseGate({
         ref,
         workspaceDir: run.ws,
         config: makeConfig(),
         bus: makeBusRecorder().bus,
         state,
-        phase: () => 'implementing',
+        phase: 'implementing',
       });
-      await first?.outcome('V1');
-      await first?.stop();
       runCommand.mockClear();
 
       const { bus, events } = makeBusRecorder();
       const launches = recordGitLaunches();
-      let outcome: Awaited<ReturnType<NonNullable<typeof first>['outcome']>> | undefined;
+      let outcome: BaseOutcome | undefined;
       try {
-        const second = startBaseGate({
+        const second = await runBaseGate({
           ref,
           workspaceDir: run.ws,
           config: makeConfig(),
           bus,
           state,
-          phase: () => 'implementing',
+          phase: 'implementing',
         });
-        outcome = await second?.outcome('V1');
-        await second?.stop();
+        outcome = second?.outcome('V1');
         expect(launches.launches()).toEqual([]);
       } finally {
         launches.restore();
@@ -225,47 +218,49 @@ describe('startBaseGate', { timeout: 60_000 }, () => {
     await withApplyRun(FILES, { sessionId: 'sess-base-gate-none' }, async (run) => {
       const { workspace: _workspace, ...noBase } = gateState(run, ['npm test']);
       const start = (state: WorkflowState, config = makeConfig()) =>
-        startBaseGate({
+        runBaseGate({
           ref: { projectDir: run.dir, sessionId: run.sessionId },
           workspaceDir: run.ws,
           config,
           bus: makeBusRecorder().bus,
           state,
-          phase: () => 'implementing',
+          phase: 'implementing',
         });
 
-      expect(start(gateState(run, ['npm test']), makeNoValidationConfig())).toBeUndefined();
-      expect(start(gateState(run, []))).toBeUndefined();
-      expect(start(noBase)).toBeUndefined();
+      expect(await start(gateState(run, ['npm test']), makeNoValidationConfig())).toBeUndefined();
+      expect(await start(gateState(run, []))).toBeUndefined();
+      expect(await start(noBase)).toBeUndefined();
     });
   });
 
   it('cuts the running base command on stop, settles only its row stopped, and stores nothing', async () => {
     await withApplyRun(FILES, { sessionId: 'sess-base-gate-stop' }, async (run) => {
       const state = gateState(run, ['npm test', 'npm run lint']);
+      const cancel = new AbortController();
       const started = Promise.withResolvers<void>();
       vi.spyOn(commandRunner, 'runCommand').mockImplementation(async (_cmd, _args, options) => {
         started.resolve();
         return untilAborted(options?.signal);
       });
       const { bus, events } = makeBusRecorder();
-      const gate = startBaseGate({
+      const pending = runBaseGate({
         ref: { projectDir: run.dir, sessionId: run.sessionId },
         workspaceDir: run.ws,
         config: makeConfig(),
         bus,
         state,
-        phase: () => 'implementing',
+        phase: 'implementing',
+        signal: cancel.signal,
       });
       await started.promise;
-
-      await gate?.stop();
+      cancel.abort();
+      const gate = await pending;
 
       expect(baseRows(events).map((row) => [row.id, row.status])).toEqual([
         ['V1', 'running'],
         ['V1', 'stopped'],
       ]);
-      expect(await gate?.outcome('V2')).toEqual({
+      expect(gate?.outcome('V2')).toEqual({
         kind: 'unavailable',
         reason: 'the run stopped before it finished',
       });
@@ -278,21 +273,14 @@ describe('startBaseGate', { timeout: 60_000 }, () => {
     });
   });
 
-  it('lets the review wait for a base command that has not finished, and never run it again', async () => {
+  it('reports the pre-existing failure and the new failure using the completed base result', async () => {
     await withApplyRun(FILES, { sessionId: 'sess-base-gate-wait' }, async (run) => {
       const state = { ...gateState(run, ['npm run typecheck']), phase: 'final-review' as const };
       const ref = { projectDir: run.dir, sessionId: run.sessionId };
-      const baseStarted = Promise.withResolvers<void>();
-      const baseRelease = Promise.withResolvers<void>();
-      const workspaceRan = Promise.withResolvers<void>();
       const ran: string[] = [];
       vi.spyOn(commandRunner, 'runCommand').mockImplementation(async (cmd, args, options) => {
         const at = options?.cwd === run.ws ? 'workspace' : 'base';
         ran.push(at);
-        if (at === 'base') {
-          baseStarted.resolve();
-          await baseRelease.promise;
-        } else workspaceRan.resolve();
         throw processError.exitCode({
           command: [cmd, ...args].join(' '),
           code: 1,
@@ -301,16 +289,16 @@ describe('startBaseGate', { timeout: 60_000 }, () => {
         });
       });
       const { bus, events } = makeBusRecorder();
-      const gate = startBaseGate({
+      const gate = await runBaseGate({
         ref,
         workspaceDir: run.ws,
         config: makeConfig(),
         bus,
         state,
-        phase: () => state.phase,
+        phase: state.phase,
       });
 
-      const review = runReviewChecks({
+      const outcome = await runReviewChecks({
         projectDir: run.dir,
         workspaceDir: run.ws,
         sessionId: run.sessionId,
@@ -320,13 +308,8 @@ describe('startBaseGate', { timeout: 60_000 }, () => {
         signal: undefined,
         baseGate: gate,
       });
-      // The base command is still running when the workspace run turns red.
-      await Promise.all([baseStarted.promise, workspaceRan.promise]);
-      baseRelease.resolve();
-      const outcome = await review;
-      await gate?.stop();
 
-      expect(ran.toSorted()).toEqual(['base', 'workspace']);
+      expect(ran).toEqual(['base', 'workspace']);
       const done = events.filter(
         (event): event is EngineEventOf<'full_suite'> =>
           event.type === 'full_suite' && event.status === 'done',

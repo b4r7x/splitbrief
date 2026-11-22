@@ -48,8 +48,8 @@ export const ReviewEventSchemas = [
    */
   phaseEvent('full_suite').extend({
     /**
-     * The transcript settles a command a stop cut. A base command runs beside the build, so the
-     * engine settles it itself, `stopped` when it cut it. `off` is a fix brief's reviewer check
+     * The transcript settles a command a stop cut. The engine publishes `stopped` for a base
+     * command it cut. `off` is a fix brief's reviewer check
      * that does not run while End-of-run checks are off.
      */
     status: z.enum(['running', 'done', 'not-run', 'refused', 'stopped', 'off']),
@@ -60,10 +60,7 @@ export const ReviewEventSchemas = [
     command: z.string(),
     moment: z.enum(['pre-review', 'base', 'brief', 'plan', 'verify']),
     scenario: z.string().optional(),
-    /**
-     * On a red check's running update. A red check waits on the run base: a reviewer check on the
-     * base run of its id, a plan or task check on the gate command of the same command text.
-     */
+    /** Older runs could mark a red check as waiting on the run base. */
     waitsOnBase: z.literal(true).optional(),
     passed: z.boolean().optional(),
     /**

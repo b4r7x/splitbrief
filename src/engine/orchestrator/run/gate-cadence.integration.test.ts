@@ -228,7 +228,7 @@ describe("reviewer checks with workflow.review 'end'", { timeout: 120_000 }, () 
     const result = await runTasksAndReview(harness.options);
 
     expect(result.completed).toBe(true);
-    // No command after either brief: only the run base runs the project gate beside the build, once.
+    // No command after either brief: the project gate has run once at the run base.
     expect(harness.log.filter((entry) => entry.startsWith('base:'))).toEqual(['base:tsc --noEmit']);
     const firstPlan = harness.log.indexOf('check:V1:pre-review:running');
     expect(firstPlan).toBeGreaterThan(-1);
