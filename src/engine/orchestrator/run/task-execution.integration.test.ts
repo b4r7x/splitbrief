@@ -830,12 +830,13 @@ describe('runTasksAndReview boundary pause', { timeout: 120_000 }, () => {
     expect(loadState({ projectDir, sessionId })?.lineages?.T002?.corrections).toEqual([correction]);
   });
 
-  it('a correction typed at a stop inside a brief holds for that brief retry too', async () => {
+  it('a correction typed at a stop inside a brief holds across empty Continue and a brief retry', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [
       makeTask({ id: 'T001', suggestedFiles: ['src/alpha.ts'], checks: BRIEF_CHECKS }),
     ];
     const correction = 'Keep the helper in src/alpha.ts.';
+    const replies = [plainUserMessage(correction)];
     let abortCall: (() => void) | null = null;
     const sinks: WorkflowSinks = {
       setAbortHandler: (handler) => {
@@ -849,7 +850,8 @@ describe('runTasksAndReview boundary pause', { timeout: 120_000 }, () => {
       implement: vi.fn().mockImplementation(async (call: ImplementerOptions) => {
         implementCalls += 1;
         steers.push({ call: 'implement', steer: call.continuation?.steer });
-        if (implementCalls === 1) {
+        if (implementCalls <= 2) {
+          call.onOutput(`Partial BUILD attempt ${implementCalls}`);
           abortCall?.();
           throw new DOMException('The operation was aborted', 'AbortError');
         }
@@ -872,7 +874,7 @@ describe('runTasksAndReview boundary pause', { timeout: 120_000 }, () => {
       onComplete: vi.fn(),
       consult: () => guidanceConsult(),
       sinks,
-      onContinuationNeeded: async () => plainUserMessage(correction),
+      onContinuationNeeded: async () => replies.shift() ?? plainUserMessage(''),
       continuation: createContinuationHolder(),
       implementer,
       config: makeNoValidationConfig({ workflow: { review: 'task' } }),
@@ -880,9 +882,15 @@ describe('runTasksAndReview boundary pause', { timeout: 120_000 }, () => {
 
     const result = await runTasksAndReview(options);
 
-    expect(steers.map((entry) => entry.call)).toEqual(['implement', 'implement', 'retry']);
+    expect(steers.map((entry) => entry.call)).toEqual([
+      'implement',
+      'implement',
+      'implement',
+      'retry',
+    ]);
     expect(steers.map((entry) => entry.steer?.includes(correction) === true)).toEqual([
       false,
+      true,
       true,
       true,
     ]);

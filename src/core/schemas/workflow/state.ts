@@ -11,7 +11,7 @@ import {
   REVIEW_STATUSES,
 } from '../enums.js';
 import { PlanSchema } from '../plan.js';
-import { AttachmentSchema } from '../attachment.js';
+import { AttachmentSchema, AttachedInputSchema } from '../attachment.js';
 import { ClarificationQuestionSchema } from '../question.js';
 import { RecoveryIssueSchema } from '../recovery/schemas.js';
 import { StepRefSchema, StepCutSchema, type StepCut } from '../run-step.js';
@@ -152,6 +152,17 @@ const WorkflowStateFields = {
       source: z.enum(['user', 'watchdog', 'seat']),
       cut: StepCutSchema.optional(),
       partialRef: z.object({ kind: z.literal('session-log'), index: z.number().int() }).optional(),
+      steer: z
+        .object({
+          id: z.string().optional(),
+          message: z.object({
+            text: z.string(),
+            displayText: z.string(),
+            images: z.array(AttachmentSchema),
+            attachedInputs: z.array(AttachedInputSchema),
+          }),
+        })
+        .optional(),
       /**
        * The files the cut brief wrote that are still changed when the stop parked it, its declared
        * files first. Absent when it kept none, when the step is no brief, and on a state written

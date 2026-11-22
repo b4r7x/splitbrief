@@ -990,4 +990,40 @@ describe('final review queue delivery', () => {
     expect(prompts[1]).toContain('focus on validation');
     expect(result.state.messageQueue[0]?.deliveredTo?.reviewer).toBeDefined();
   });
+
+  it('sends the first REVIEW steer again after a second stop and empty Continue', async () => {
+    const opts = setupReview('cli');
+    const message = plainUserMessage('Check the exported function signature.');
+    const replies = [message];
+    const prompts: string[] = [];
+    let abort: (() => void) | null = null;
+    const reviewer = makePlanner({
+      typedCall: typedCallPlanAndReview(
+        () => planFromTasks([]),
+        (prompt, call) => {
+          prompts.push(prompt);
+          if (call <= 2) abort?.();
+          return passingReviewVerdict(prompt);
+        },
+      ),
+    });
+
+    const result = await runFinalReviewPhase({
+      ...opts,
+      reviewer,
+      callbacks: {
+        ...opts.callbacks,
+        onContinuationNeeded: async () => replies.shift() ?? plainUserMessage(''),
+      },
+      sinks: {
+        setAbortHandler: (handler) => {
+          abort = handler;
+        },
+        setQueueHandler: () => {},
+      },
+    });
+
+    expect(result.reviewStatus).toBe('written');
+    expect(prompts.map((prompt) => prompt.split(message.text).length - 1)).toEqual([0, 1, 1]);
+  });
 });

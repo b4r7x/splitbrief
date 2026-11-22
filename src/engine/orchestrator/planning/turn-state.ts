@@ -23,6 +23,7 @@ import {
   planRepairTurn,
   questionRoundLimit,
 } from '../../spec/prompts/plan-session.js';
+import type { ContinuationSeed } from '../continuation/holder.js';
 import { type ContinuationLoopBodyArgs, withContinuationLoop } from '../continuation/loop.js';
 import { askPlannerSession } from '../planner-session.js';
 import { publishWarning } from '../publish/notice.js';
@@ -280,6 +281,7 @@ export async function askTurn(
   input: PlanningTurnInput,
   shared: PlanningTurnState,
   turn: PlanTurn,
+  seed: ContinuationSeed | undefined,
 ): Promise<RequestTypedResult<PlanAnswer>> {
   const { wctx } = input;
   const { projectDir, sessionId, bus } = wctx;
@@ -301,12 +303,17 @@ export async function askTurn(
     ctx: { ...ref, callbacks: wctx.callbacks, bus, signal: wctx.signal, sinks: wctx.sinks },
     state: shared.state,
     step: { kind: 'planner', call: 'plan' },
+    seed,
     onStateChange: (next) => {
       shared.state = next;
     },
     body: async (args) => {
       publishPlannerStatus(bus, shared.state, 'running', { call: 'plan', turn: turn.kind });
-      if (args.steerId !== undefined) {
+      if (
+        args.steerId !== undefined &&
+        args.steerId !== seed?.steerId &&
+        !call.steerIds.includes(args.steerId)
+      ) {
         call.steerIds.push(args.steerId);
         shared.steerIds.push(args.steerId);
       }

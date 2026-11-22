@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { dirs, setupProjectDir } from '#testing/helpers/continuation.js';
+import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeBusRecorder, makeCallbacks } from '#testing/helpers/orchestrator-factories.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import {
@@ -9,17 +10,21 @@ import {
   expectCompactMessage,
   expectResumedMessage,
 } from '#testing/helpers/user-message.js';
+import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
 import { STATE_FILE } from '../../../core/paths.js';
 import type { StepRef } from '../../../core/schemas/run-step.js';
 import { taskId } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { readMessages } from '../../../core/sessions/log/reader.js';
 import { createInitialState } from '../../../core/state/machine.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { processError } from '../../../lib/process/errors.js';
 import { createEventBus } from '../../events/bus.js';
 import { createJsonlSink } from '../../events/sinks/jsonl.js';
 import { composeContinuation } from '../../spec/prompts/continuation.js';
+import { resumeContinuation } from '../run/init/resume-repair.js';
+import { parkStoppedRun } from '../state-ops/halts.js';
 import type { WorkflowSinks } from '../types.js';
 import { type ContinuationLoopCtx, withContinuationLoop } from './loop.js';
 
@@ -167,6 +172,117 @@ describe('withContinuationLoop', () => {
     });
 
     expect(seen).toEqual([{ partial: '', steer: 'keep the files' }]);
+  });
+
+  it('keeps the BUILD steer at the call boundary when the second Continue is empty', async () => {
+    const ref = setupProjectDir();
+    const sinks = makeSinks();
+    const message = attachedMessage(ref.projectDir);
+    const replies = [message];
+    const { callbacks } = makeCallbacks({
+      onContinuationNeeded: async () => replies.shift() ?? plainUserMessage(''),
+    });
+    const attempts: { steerId: string | undefined; text: string | undefined }[] = [];
+
+    await withContinuationLoop({
+      ctx: { ...ref, callbacks, bus: createEventBus(), sinks },
+      state: createInitialState('feat'),
+      step: { kind: 'brief', taskId: taskId('T001'), attempt: 0 },
+      body: async ({ steerId, steerInput }) => {
+        attempts.push({ steerId, text: steerInput?.text });
+        if (attempts.length < 3) sinks.trigger();
+      },
+    });
+
+    expect(attempts).toEqual([
+      { steerId: undefined, text: undefined },
+      { steerId: expect.any(String), text: message.text },
+      attempts[1],
+    ]);
+    const messages = [];
+    for await (const entry of readMessages(ref)) messages.push(entry);
+    expect(messages).toEqual([
+      expect.objectContaining({ role: 'user', text: message.displayText }),
+    ]);
+  });
+
+  it('restores the BUILD steer and its attachments only for the stopped attempt', async () => {
+    const ref = setupProjectDir();
+    const task = makeTask({ status: 'in_progress' });
+    const step = { kind: 'brief', taskId: task.id, attempt: 0 } as const;
+    const fingerprint = hashTaskBrief([task]);
+    const message = attachedMessage(ref.projectDir);
+    message.images.push({
+      id: 'layout',
+      kind: 'image',
+      path: join(ref.projectDir, 'layout.png'),
+      mimeType: 'image/png',
+      sizeBytes: 5,
+    });
+    const sinks = makeSinks();
+    const bus = createEventBus();
+    const workflow = new AbortController();
+    const { callbacks } = makeCallbacks({ onContinuationNeeded: async () => message });
+    let state: WorkflowState = {
+      ...createInitialState('feat'),
+      phase: 'implementing',
+      tasks: [task],
+    };
+    let recordedId: string | undefined;
+
+    await expect(
+      withContinuationLoop({
+        ctx: { ...ref, callbacks, bus, sinks, signal: workflow.signal },
+        state,
+        step,
+        onStateChange: (next) => {
+          state = next;
+        },
+        body: async ({ signal, steerInput, steerId }) => {
+          if (steerInput === undefined) sinks.trigger();
+          else {
+            recordedId = steerId;
+            workflow.abort();
+          }
+          signal.throwIfAborted();
+        },
+      }),
+    ).rejects.toHaveProperty('name', 'AbortError');
+    await parkStoppedRun({ ...ref, bus }, state, false);
+    const saved = loadState(ref);
+    if (saved === null) throw new Error('Expected a parked BUILD');
+
+    const resumed = await resumeContinuation({
+      ref,
+      state: saved,
+      steer: plainUserMessage('  '),
+      reviewNone: false,
+    });
+    expect(resumed.take({ ...step, attempt: 1 }, fingerprint)).toBeUndefined();
+    expect(resumed.take(step, fingerprint)).toEqual({
+      keepWorkspace: true,
+      steer: message,
+      steerId: recordedId,
+    });
+    expect(resumed.take(step, fingerprint)).toBeUndefined();
+
+    const replacement = plainUserMessage('Use a different layout.');
+    const replaced = await resumeContinuation({
+      ref,
+      state: saved,
+      steer: replacement,
+      steerId: 'new-instruction',
+      reviewNone: false,
+    });
+    expect(replaced.take(step, fingerprint)).toMatchObject({
+      steer: replacement,
+      steerId: 'new-instruction',
+    });
+    const messages = [];
+    for await (const entry of readMessages(ref)) messages.push(entry);
+    expect(messages).toEqual([
+      expect.objectContaining({ role: 'user', messageId: recordedId, text: message.displayText }),
+    ]);
   });
 
   it('records an in-process steer in the authoritative session log', async () => {

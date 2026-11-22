@@ -5,6 +5,7 @@ import type { TaskId } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { resumeStep } from '../../../core/sessions/run/status.js';
 import { keepUnsavedFailure } from '../../../core/state/resume-hydration.js';
+import type { StateAction } from '../../../core/state/types.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { warnError } from '../../../lib/warn.js';
 import type { EventBus } from '../../events/types.js';
@@ -96,22 +97,36 @@ export async function parkStoppedRun(
   if (state.interruptedStep !== undefined) return state;
   const step = resumeStep(state, reviewNone);
   const cut = step.kind === 'gate' ? 'boundary' : 'mid-step';
-  const kept = await keptBriefFiles(runCodeDir(scope.projectDir, state.workspace), state, step);
+  const parked = await parkStep(
+    { ...scope, codeDir: runCodeDir(scope.projectDir, state.workspace) },
+    state,
+    { step, source: 'user', cut },
+  );
+  return parked.state;
+}
+
+export async function parkStep(
+  scope: SessionRef & { codeDir: string; bus?: EventBus | undefined },
+  state: WorkflowState,
+  interrupt: Omit<Extract<StateAction, { type: 'INTERRUPT_STEP' }>, 'type' | 'kept' | 'source'> & {
+    source: 'user' | 'watchdog';
+  },
+): Promise<{ state: WorkflowState; kept: string[] }> {
+  const { step, source, cut } = interrupt;
+  const kept = await keptBriefFiles(scope.codeDir, state, step);
   const next = transitionAndSave(scope, state, {
     type: 'INTERRUPT_STEP',
-    step,
-    source: 'user',
-    cut,
+    ...interrupt,
     kept,
   });
   scope.bus?.publish({
     type: 'turn_interrupted',
     ts: Date.now(),
     phase: next.phase,
-    source: 'user',
+    source,
     at: cut,
     step,
     ...(kept.length > 0 && { kept: [...kept] }),
   });
-  return next;
+  return { state: next, kept };
 }

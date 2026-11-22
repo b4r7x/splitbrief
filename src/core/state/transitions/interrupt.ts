@@ -32,6 +32,7 @@ export function transitionInterrupt(
           source: action.source,
           cut: action.cut,
           ...(action.partialRef ? { partialRef: action.partialRef } : {}),
+          ...(action.steer !== undefined && { steer: action.steer }),
           ...(action.kept !== undefined && action.kept.length > 0 && { kept: [...action.kept] }),
           ...(action.consult !== undefined && {
             consult: {

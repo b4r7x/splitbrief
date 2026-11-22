@@ -54,7 +54,7 @@ export async function resumeContinuation(input: {
   steerId?: string | undefined;
   reviewNone: boolean;
 }): Promise<ContinuationHolder> {
-  const { ref, state, steer } = input;
+  const { ref, state } = input;
   if (state === undefined) return createContinuationHolder();
   const interrupted = state.interruptedStep;
   const cut = interrupted === undefined ? undefined : interruptionCut(interrupted);
@@ -80,19 +80,19 @@ export async function resumeContinuation(input: {
     !stepReadsNoWords(interrupted.step, input.reviewNone)
       ? interrupted
       : undefined;
-  const partial =
-    owner !== undefined && (owner.step.kind !== 'brief' || keepWorkspace)
-      ? await readInterruptedPartial(ref)
-      : undefined;
+  const cutCall = owner?.step.kind === 'brief' && !keepWorkspace ? undefined : owner;
+  const partial = cutCall === undefined ? undefined : await readInterruptedPartial(ref);
+  const steer = input.steer?.text.trim()
+    ? { message: input.steer, id: input.steerId }
+    : cutCall?.steer;
   if (partial === undefined && steer === undefined && !keepWorkspace && consult === undefined)
     return createContinuationHolder();
   const step = owner === undefined ? resumeStep(state, input.reviewNone) : owner.step;
+  const steerId = step.kind === 'brief' && !keepWorkspace ? undefined : steer?.id;
   return createContinuationHolder({
     step,
     ...(partial !== undefined && { partial }),
-    ...(steer !== undefined && { steer }),
-    ...((step.kind === 'planner' || (step.kind === 'gate' && step.gate === 'plan')) &&
-      input.steerId !== undefined && { steerId: input.steerId }),
+    ...(steer !== undefined && { steer: steer.message, steerId }),
     ...(keepWorkspace && { keepWorkspace: true, briefFingerprint: hashTaskBrief([task]) }),
     ...(consult !== undefined && { consult }),
   });
@@ -173,7 +173,7 @@ export function realignPassedTaskIndex(bus: EventBus, state: WorkflowState): Wor
     currentTaskIndex: index,
     ...(cut?.step.kind === 'brief' &&
       cut.step.taskId === stale.id && {
-        interruptedStep: { ...cut, step: { ...cut.step, taskId: task.id } },
+        interruptedStep: { ...cut, steer: undefined, step: { ...cut.step, taskId: task.id } },
       }),
   };
 }

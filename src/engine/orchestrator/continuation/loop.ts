@@ -5,11 +5,12 @@ import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { processError } from '../../../lib/process/errors.js';
 import { throwIfAborted } from '../../../utils/abort.js';
 import type { EventBus } from '../../events/types.js';
+import { workflowCancelledReasonFromSignal } from '../../events/workflow-cancel.js';
 import { withPerCallAbort } from '../cancellable-call.js';
-import { keptBriefFiles } from '../kept-work.js';
 import { formatMessageInput } from '../queue/prompt.js';
-import { transitionAndSave } from '../state-ops/transition.js';
+import { parkStep } from '../state-ops/halts.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
+import { transitionAndSave } from '../state-ops/transition.js';
 import { recordUserMessage } from '../transcript/user-message.js';
 import type { OrchestratorCallbacks, WorkflowSinks } from '../types.js';
 import type { ContinuationSeed } from './holder.js';
@@ -29,7 +30,7 @@ export interface ContinuationLoopBodyArgs {
   signal: AbortSignal;
   /** Output the interrupted attempt produced; absent on a first, uninterrupted attempt. */
   partial: string | undefined;
-  /** What the operator typed when they resumed. */
+  /** The latest instruction the operator supplied for this step. */
   steer: string | undefined;
   steerInput: UserMessageInput | undefined;
   /** The transcript entry for a steer recorded by this loop. */
@@ -45,7 +46,7 @@ export interface WithContinuationLoopOpts<T> {
   /**
    * A continuation this loop inherits rather than produces: the partial a killed
    * process left on disk, the steer that restarted the run, and whether a cut brief
-   * continues in its kept workspace. Consumed by the first attempt only.
+   * continues in its kept workspace. Supplies context for the first attempt.
    */
   seed?: ContinuationSeed | undefined;
   onStateChange?: ((s: WorkflowState) => void) | undefined;
@@ -78,8 +79,10 @@ export async function withContinuationLoop<T>(
   let state = opts.state;
   // A kept workspace names a cut attempt even when it printed nothing, with or without a steer.
   let partial = opts.seed?.partial ?? (opts.seed?.keepWorkspace === true ? '' : undefined);
-  let steer = opts.seed?.steer;
-  let steerId = opts.seed?.steerId;
+  let steer =
+    opts.seed?.steer === undefined
+      ? undefined
+      : { message: opts.seed.steer, id: opts.seed.steerId };
   let partialOutput = '';
 
   const applyState = (next: WorkflowState) => {
@@ -91,36 +94,29 @@ export async function withContinuationLoop<T>(
     partialOutput += text;
   };
 
+  const parkCall = async (current: WorkflowState, source: 'user' | 'watchdog') => {
+    const parked = await parkStep({ ...persistRef, codeDir: projectDir, bus }, current, {
+      step,
+      source,
+      cut: 'mid-step',
+      steer,
+    });
+    applyState(parked.state);
+    return parked.kept;
+  };
+
   const continueAfterAbort = async (
     onContinuationNeeded: NonNullable<OrchestratorCallbacks['onContinuationNeeded']>,
     source: 'user' | 'watchdog',
   ): Promise<void> => {
-    const current = rebaseOnPersistedWorkflowState(persistRef, state);
-    // The cut call's own workspace: what a brief left there is what the stop keeps.
-    const kept = await keptBriefFiles(projectDir, current, step);
-    applyState(
-      transitionAndSave(persistRef, current, {
-        type: 'INTERRUPT_STEP',
-        step,
-        source,
-        cut: 'mid-step',
-        kept,
-      }),
-    );
-    bus.publish({
-      type: 'turn_interrupted',
-      ts: Date.now(),
-      phase: state.phase,
-      source,
-      at: 'mid-step',
-      step,
-      ...(kept.length > 0 && { kept: [...kept] }),
-    });
+    const kept = await parkCall(rebaseOnPersistedWorkflowState(persistRef, state), source);
     const userText = await onContinuationNeeded(partialOutput, 'mid-step', kept);
     throwIfAborted(ctx.signal);
     applyState(transitionAndSave(persistRef, state, { type: 'CONTINUE_STEP' }));
-    steerId = recordSteer(ctx, state.phase, userText);
-    steer = steerId === undefined ? undefined : userText;
+    const nextSteerId = recordSteer(ctx, state.phase, userText);
+    if (userText !== undefined && nextSteerId !== undefined) {
+      steer = { message: userText, id: nextSteerId };
+    }
     applyState(rebaseOnPersistedWorkflowState(persistRef, state));
   };
 
@@ -144,9 +140,9 @@ export async function withContinuationLoop<T>(
           return body({
             signal,
             partial,
-            steer: steer === undefined ? undefined : formatMessageInput(steer),
-            steerInput: steer,
-            steerId,
+            steer: steer === undefined ? undefined : formatMessageInput(steer.message),
+            steerInput: steer?.message,
+            steerId: steer?.id,
             recordOutput,
           });
         },
@@ -166,6 +162,21 @@ export async function withContinuationLoop<T>(
       }
 
       throw err;
+    } finally {
+      if (
+        steer !== undefined &&
+        ctx.signal?.aborted &&
+        workflowCancelledReasonFromSignal(ctx.signal) === undefined
+      ) {
+        const current = rebaseOnPersistedWorkflowState(persistRef, state);
+        if (
+          current.interruptedStep === undefined &&
+          current.closed === undefined &&
+          current.pendingRecovery === undefined
+        ) {
+          await parkCall(current, 'user');
+        }
+      }
     }
 
     if (interruptedThisCall() && callbacks.onContinuationNeeded) {

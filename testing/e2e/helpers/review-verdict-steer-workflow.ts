@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -52,7 +53,7 @@ type ReviewVerdictObservation = Readonly<{
 }>;
 
 export async function runReviewVerdictCli(
-  answers: readonly [string, string],
+  answers: readonly [string, string, ...string[]],
   observe: (observation: ReviewVerdictObservation) => Promise<void>,
 ) {
   const target = createStopContinueFixture(
@@ -99,7 +100,7 @@ const finish = () => {
   console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: answers[call - 1] } }));
   console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }));
 };
-if (call === 1) {
+if (call < answers.length) {
   const release = ${JSON.stringify(release)};
   const onRelease = () => {
     if (!fs.existsSync(release)) return;
@@ -140,9 +141,18 @@ if (call === 1) {
     }
     await rememberDetectedTools(target.projectDir, tools);
     const offline = join(target.tmpDir, 'offline.mjs');
+    const cliModule = (file: string) =>
+      JSON.stringify(pathToFileURL(join(REPO_ROOT, 'dist', file)).href);
     writeFileSync(
       offline,
-      "globalThis.fetch = async () => { throw new Error('Network disabled in review verdict E2E'); };\n",
+      `globalThis.fetch = async () => { throw new Error('Network disabled in review verdict E2E'); };
+process.on('SIGUSR2', async () => {
+  const { abortTurn } = await import(${cliModule('features/workflow/run-requests/registry.js')});
+  const { stopStore } = await import(${cliModule('stores/workflow/stop.js')});
+  stopStore.request('stop-now');
+  if (!abortTurn()) throw new Error('No live call to interrupt');
+});
+`,
     );
     await runWithPtyChild(
       {

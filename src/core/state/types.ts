@@ -94,6 +94,7 @@ export type StateAction =
       /** Where the stop landed: inside the call, or on a boundary — between two briefs, before a review, or at a gate. */
       cut: StepCut;
       partialRef?: { kind: 'session-log'; index: number };
+      steer?: NonNullable<WorkflowState['interruptedStep']>['steer'];
       /** The files the cut brief wrote that are still changed, its declared files first; recorded only when it kept any. */
       kept?: readonly string[];
       /** The brief continues with the consult its ended attempt earned, asked this question again. */

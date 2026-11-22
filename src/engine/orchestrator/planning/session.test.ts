@@ -2520,6 +2520,114 @@ describe('the order of the turns of one planning session', () => {
     }
   });
 
+  it('sends the first PLAN steer and its image once after an empty second Continue', async () => {
+    const steer = imageMessage('Use the supplied palette.', screenshot('continue-palette'));
+    const replies = [steer];
+    const attempts: { prompt: string; images: string[] }[] = [];
+    let stop: (() => void) | null = null;
+    const run = await plan({
+      script: [],
+      planner: {
+        capabilities: vision,
+        typedCall: typedCallAnswering((prompt, context) => {
+          attempts.push({ prompt, images: context.images?.map(({ id }) => id) ?? [] });
+          if (attempts.length <= 2) stop?.();
+          return makePlanProposal();
+        }),
+      },
+      callbacks: { onContinuationNeeded: async () => replies.shift() ?? plainUserMessage('') },
+      sinks: {
+        ...TEST_SINKS,
+        setAbortHandler: (handler) => {
+          stop = handler;
+        },
+      },
+    });
+
+    expect(run.result.disposition).toBe('ready-for-tasks');
+    expect(attempts.map(({ prompt }) => prompt.split(steer.text).length - 1)).toEqual([0, 1, 1]);
+    expect(attempts.map(({ images }) => images)).toEqual([
+      [],
+      ['continue-palette'],
+      ['continue-palette'],
+    ]);
+  });
+
+  it('keeps the PLAN steer and its image through two stops and empty Resumes', async () => {
+    const ref = setupProject(dirs);
+    const image = screenshot('resumed-palette');
+    const steer = imageMessage('Use the supplied palette.', image);
+    const attempts: { prompt: string; images: readonly Attachment[] }[] = [];
+    const { bus, events } = makeBusRecorder();
+    bus.subscribe(createJsonlSink(ref));
+    const initial = transition(createInitialState('greet people'), { type: 'START' });
+    saveState(ref, initial);
+    let active: AbortController;
+    let interrupt: (() => void) | null = null;
+    const planner = makePlanner({
+      capabilities: vision,
+      typedCall: typedCallAnswering((prompt, context) => {
+        attempts.push({ prompt, images: context.images ?? [] });
+        if (attempts.length === 1) interrupt?.();
+        if (attempts.length === 2 || attempts.length === 3) active.abort();
+        return makePlanProposal();
+      }),
+    });
+    const run = async (saved: WorkflowState) => {
+      active = new AbortController();
+      const continuation = await resumeContinuation({
+        ref,
+        state: saved,
+        steer: undefined,
+        reviewNone: false,
+      });
+      const state =
+        saved.interruptedStep === undefined
+          ? saved
+          : transitionAndSave(ref, saved, { type: 'RESUME_STEP' });
+      return runPlanningPhase({
+        wctx: {
+          ...ref,
+          config: makeConfig(),
+          callbacks: makeCallbacks({
+            onApprovalNeeded: async () => ({ approved: true }),
+            onContinuationNeeded: async () => steer,
+          }).callbacks,
+          bus,
+          continuation,
+          metadata: TEST_METADATA,
+          signal: active.signal,
+          sinks: {
+            ...TEST_SINKS,
+            setAbortHandler: (handler) => {
+              interrupt = handler;
+            },
+          },
+        },
+        planner,
+        state,
+        feature: initial.feature,
+      });
+    };
+
+    let state = initial;
+    for (const stop of [1, 2]) {
+      expect(await run(state), `stop ${stop}`).toMatchObject({
+        disposition: 'terminal',
+        outcome: 'interrupted',
+      });
+      const saved = loadState(ref);
+      if (saved === null) throw new Error('Expected a saved PLAN state');
+      state = saved;
+    }
+    expect(await run(state)).toMatchObject({ disposition: 'ready-for-tasks' });
+    expect(attempts.map(({ prompt }) => prompt.split(steer.text).length - 1)).toEqual([0, 1, 1, 1]);
+    expect(attempts.map(({ images }) => images)).toEqual([[], [image], [image], [image]]);
+    expect(
+      events.filter((event) => event.type === 'user_message' && event.text === steer.displayText),
+    ).toHaveLength(1);
+  });
+
   it('carries an acknowledged mid-call image into a fresh PLAN repair', async () => {
     const ref = { projectDir: '', sessionId: 'sess-planning' };
     const image = screenshot('mid-call');

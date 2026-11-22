@@ -193,7 +193,10 @@ async function askReviewerOnce(
     ...(ctx.steering !== undefined && { steering: ctx.steering }),
   });
   ctx.live.set(call.state);
-  return { ...call, seed: seed?.steer === undefined ? undefined : { steer: seed.steer } };
+  return {
+    ...call,
+    seed: seed?.steer === undefined ? undefined : { steer: seed.steer, steerId: seed.steerId },
+  };
 }
 
 /**
@@ -220,8 +223,8 @@ async function askReviewerInLoop(
     step: ctx.step,
     ...(seed === undefined ? {} : { seed }),
     onStateChange: ctx.live.set,
-    body: async ({ signal: callSignal, partial, steerInput }) => {
-      next = steerInput === undefined ? undefined : { steer: steerInput };
+    body: async ({ signal: callSignal, partial, steerInput, steerId }) => {
+      next = steerInput === undefined ? undefined : { steer: steerInput, steerId };
       const call = await runReviewerCall({
         reviewer: ctx.reviewer,
         trackRenderReads: ctx.trackRenderReads,

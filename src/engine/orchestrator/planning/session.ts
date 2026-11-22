@@ -153,10 +153,16 @@ export async function runPlanningSession(
       },
     };
 
+    let firstCallSteer =
+      standingSteer === undefined ? undefined : { steer: standingSteer, steerId: startupSteerId };
     const outcome = await runPlanSession({
       rounds: sessionConversation(shared.state)?.answers.length ?? 0,
       ...(pending !== undefined && !pending.answered && { pending: pending.questions }),
-      ask: (turn) => askTurn(input, shared, turn),
+      ask: (turn) => {
+        const steer = firstCallSteer;
+        firstCallSteer = undefined;
+        return askTurn(input, shared, turn, steer);
+      },
       answer: (questions, round) => answerRound(input, shared, questions, round),
       check: (plan) => checkFullPlan(wctx, plan),
     }).finally(() => {

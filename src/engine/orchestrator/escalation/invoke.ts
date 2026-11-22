@@ -20,6 +20,7 @@ export async function invokeRetryAttempt(
 ): Promise<{ state: WorkflowState; value: RetryInvokeResult; approvals: PreWriteApprovals }> {
   const { ctx, task, lastError, invokeRetry } = opts;
   let state = opts.state;
+  let recordedSteerId: string | undefined;
   const approvals: PreWriteApprovals = { approvedFiles: [] };
   try {
     const loop = await withContinuationLoop<RetryInvokeResult>({
@@ -37,10 +38,11 @@ export async function invokeRetryAttempt(
       onStateChange: (next) => {
         state = next;
       },
-      body: async ({ signal, partial, steerInput, recordOutput }) => {
+      body: async ({ signal, partial, steerInput, steerId, recordOutput }) => {
         delete approvals.stop;
-        if (steerInput !== undefined) {
+        if (steerInput !== undefined && steerId !== recordedSteerId) {
           state = recordSteerCorrection({ ...ctx, state, taskId: task.id, message: steerInput });
+          recordedSteerId = steerId;
         }
         const changed = await changedDeclaredFiles(
           workspace.projectDir,
