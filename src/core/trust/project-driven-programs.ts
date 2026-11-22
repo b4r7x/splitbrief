@@ -1,5 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
-import { entryExists, realpathOrResolve, commandName } from './path-classification.js';
+import { executableName } from './interpreter-command-string.js';
+import { entryExists, realpathOrResolve } from './path-classification.js';
 
 type SafeForms = Readonly<{ bare: boolean; alone: readonly string[] }>;
 
@@ -109,14 +110,14 @@ function projectSelectsToolchain(program: string, projectDir: string): boolean {
 }
 
 export function isProjectDrivenProgram(command: string): boolean {
-  const program = commandName(command);
+  const program = executableName(command);
   return PROJECT_DRIVEN_PROGRAMS.has(program) || TOOLCHAIN_FILES.has(program);
 }
 
 export function runsProjectDefinedCode(argv: readonly string[], projectDir: string): boolean {
   const [command, ...args] = argv;
   if (command === undefined) return false;
-  const program = commandName(command);
+  const program = executableName(command);
   if (projectSelectsToolchain(program, projectDir)) return true;
   const forms = PROJECT_DRIVEN_PROGRAMS.get(program);
   if (forms === undefined) return false;

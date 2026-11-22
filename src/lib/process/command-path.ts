@@ -1,5 +1,5 @@
 import { accessSync, constants, statSync } from 'node:fs';
-import { delimiter, extname, resolve } from 'node:path';
+import { delimiter, extname, isAbsolute, resolve, sep } from 'node:path';
 import { isENOENT } from '../../utils/errno.js';
 
 function isBareCommand(command: string): boolean {
@@ -7,8 +7,15 @@ function isBareCommand(command: string): boolean {
 }
 
 function* commandPathCandidates(names: readonly string[], cwd: string, pathEnv: string) {
+  const root = resolve(cwd);
+  const cwdPrefix = root.endsWith(sep) ? root : root + sep;
   for (const entry of pathEnv.split(delimiter)) {
-    for (const name of names) yield resolve(cwd, entry, name);
+    // On POSIX the filesystem follows a directory symlink before consuming a later "..".
+    const directory = isAbsolute(entry) ? entry : cwdPrefix + entry;
+    const prefix = directory.endsWith(sep) ? directory : directory + sep;
+    for (const name of names) {
+      yield process.platform === 'win32' ? resolve(cwd, entry, name) : prefix + name;
+    }
   }
 }
 
@@ -30,7 +37,9 @@ export function resolveCustomCommandOnPath(
 ): string | null {
   if (!isBareCommand(command)) return null;
   const names = customExecutableNames(command, pathExt);
-  for (const candidate of commandPathCandidates(names, cwd, pathEnv)) {
+  for (const path of commandPathCandidates(names, cwd, pathEnv)) {
+    // Custom runners execute the normalized path that admission checks.
+    const candidate = resolve(path);
     try {
       statSync(candidate);
       return candidate;

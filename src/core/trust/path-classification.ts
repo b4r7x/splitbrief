@@ -2,7 +2,6 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { isInsideRoot } from '../../lib/fs/confinement.js';
 import { resolveCustomCommandOnPath } from '../../lib/process/command-path.js';
-import { parseShellCommand } from '../../utils/parse-shell-command.js';
 import { executableName } from './interpreter-command-string.js';
 
 const CODE_LOADING_INTERPRETERS = new Set([
@@ -72,14 +71,9 @@ export function nodeEntryPointOperands(tokens: readonly string[]): readonly stri
   return interpreterPathTokens(interpreterName(tokens[at] ?? ''), tokens.slice(at + 1));
 }
 
-export function commandName(command: string): string {
-  const executable = parseShellCommand(command)[0] ?? command;
-  return executableName(executable);
-}
-
 // `npm@10` and `tsx@4` name the registry packages whose binaries are `npm` and `tsx`.
 export function withoutPackageSpec(command: string): string {
-  const name = commandName(command);
+  const name = executableName(command);
   return name.startsWith('@') ? name : name.replace(/@[^@]*$/, '');
 }
 

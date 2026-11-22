@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- Hook approvals follow the executable found on PATH and refuse symlinks into the checkout. Approved external runners can use paths with spaces.
 - Retrying BUILD after signing in keeps the files BUILD wrote before it stopped.
 - Claude Code seat pickers show the account models from `CLAUDE_CONFIG_DIR` when it is set.
 - On Home, `/resume` opens Sessions so you can choose a run. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.

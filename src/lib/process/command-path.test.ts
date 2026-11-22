@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -58,6 +66,21 @@ describe('resolveBareCommandOnPath', () => {
     const expected = executable(dir, 'runner');
 
     expect(resolveBareCommandOnPath('runner', '/tmp', dir)).toBe(expected);
+  });
+
+  itUnix('follows a symlinked PATH directory before resolving its parent', () => {
+    const cwd = binDir('project');
+    const bin = join(cwd, 'bin');
+    const subdir = join(bin, 'subdir');
+    mkdirSync(subdir, { recursive: true });
+    symlinkSync(subdir, join(cwd, 'link'));
+    const expected = executable(bin, 'runner');
+
+    const resolved = resolveBareCommandOnPath('runner', cwd, 'link/..');
+
+    expect(resolved === null ? null : realpathSync.native(resolved)).toBe(
+      realpathSync.native(expected),
+    );
   });
 
   it('tries the PATHEXT extensions in order on Windows', () => {

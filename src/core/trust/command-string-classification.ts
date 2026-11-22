@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { unwrapCommand } from './command-wrappers.js';
 import {
   type InterpreterArguments,
@@ -121,7 +122,7 @@ function lexScript(script: string): ShellScript | null {
 
 function referencesProject(value: string, projectDir: string): boolean {
   if (value.length === 0) return false;
-  if (value.startsWith('/')) {
+  if (isAbsolute(value)) {
     return value === '/proc' || value.startsWith('/proc/') || isInsideProject(projectDir, value);
   }
   if (isPathLike(value)) return true;

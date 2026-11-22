@@ -12,7 +12,6 @@ import {
   interpreterOperands,
   isProjectFile,
   nodeEntryPointOperands,
-  isInsideProject,
 } from '../trust/path-classification.js';
 import { resolveBareCommandOnPath } from '../../lib/process/command-path.js';
 
@@ -166,8 +165,12 @@ function repoLocalExecutablePath(
 ): string | null {
   if (executable === undefined) return null;
   const resolved = resolveBareCommandOnPath(executable, projectDir);
-  if (resolved !== null && isInsideProject(projectDir, resolved)) {
-    return repoRelativeHookPath({ projectDir, path: resolved }) ?? resolved;
+  if (resolved !== null) {
+    const relativePath = repoRelativeHookPath({ projectDir, path: resolved });
+    if (relativePath !== null) return relativePath;
+    if (projectRelative({ projectDir, target: realpathOrResolve(resolved) }) !== null) {
+      return resolved;
+    }
   }
   return isPathLike(executable) && isRepoLocal(executable, projectDir)
     ? (repoRelativeHookPath({ projectDir, path: executable }) ?? executable)

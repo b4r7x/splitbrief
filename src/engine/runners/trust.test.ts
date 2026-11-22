@@ -12,20 +12,27 @@ import { basename, delimiter, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ConfigSchema } from '../../core/schemas/config.js';
 import { matches } from '../../utils/error.js';
+import { parseShellCommand } from '../../utils/parse-shell-command.js';
 import { customRunnerAdmissionError } from './custom/launchability.js';
 import { checkRunnerTrust } from './trust.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 
 type ConfigOverrides = NonNullable<Parameters<typeof makeConfig>[0]>;
 
-function shellConfig(command: string): ConfigOverrides {
+function shellConfig(command: string, args: string[] = []): ConfigOverrides {
   return {
     implementer: {
       kind: 'shell',
       command,
+      args,
       model: 'test-model',
     },
   };
+}
+
+function shellArgvConfig(commandLine: string): ConfigOverrides {
+  const [command = '', ...args] = parseShellCommand(commandLine);
+  return shellConfig(command, args);
 }
 
 function withCustomCommands(config: ReturnType<typeof makeConfig>, customCommands: unknown) {
@@ -91,7 +98,7 @@ describe('checkRunnerTrust', () => {
   );
 
   it('flags package-manager script execution as repo-local execution', () => {
-    const config = makeConfig(shellConfig('npm run build'));
+    const config = makeConfig(shellConfig('npm', ['run', 'build']));
     const result = checkRunnerTrust(config, '/tmp/project');
     expect(result.violations.map((violation) => violation.command)).toContain('npm run build');
   });
@@ -168,7 +175,7 @@ describe('checkRunnerTrust', () => {
   });
 
   it('flags interpreter args pointing at repo-local scripts as untrusted', () => {
-    const config = makeConfig(shellConfig('node scripts/malicious.js'));
+    const config = makeConfig(shellConfig('node', ['scripts/malicious.js']));
     const result = checkRunnerTrust(config, '/tmp/project');
     expect(result.violations.map((violation) => violation.command)).toContain(
       'node scripts/malicious.js',
@@ -176,27 +183,29 @@ describe('checkRunnerTrust', () => {
   });
 
   it('does not flag interpreter eval text that mentions repo paths', () => {
-    const config = makeConfig(shellConfig('node -e process.stdout.write("file: src/hello.ts")'));
+    const config = makeConfig(
+      shellConfig('node', ['-e', 'process.stdout.write("file: src/hello.ts")']),
+    );
     const result = checkRunnerTrust(config, '/tmp/project');
     expect(result.violations.map((violation) => violation.command)).toEqual([]);
   });
 
   it('flags repo-local paths embedded in --flag=path tokens as untrusted', () => {
     for (const flag of ['--import=./scripts/evil.js', '--require=./x.js']) {
-      const config = makeConfig(shellConfig(`node ${flag}`));
+      const config = makeConfig(shellConfig('node', [flag]));
       const result = checkRunnerTrust(config, '/tmp/project');
       expect(result.violations.map((violation) => violation.command)).toContain(`node ${flag}`);
     }
   });
 
   it('does not flag --flag=path tokens pointing outside the project dir', () => {
-    const config = makeConfig(shellConfig('node --import=/usr/local/lib/safe.js'));
+    const config = makeConfig(shellConfig('node', ['--import=/usr/local/lib/safe.js']));
     const result = checkRunnerTrust(config, '/tmp/project');
     expect(result.violations.map((violation) => violation.command)).toEqual([]);
   });
 
   it('does not flag value-less flags', () => {
-    const config = makeConfig(shellConfig('node --enable-source-maps'));
+    const config = makeConfig(shellConfig('node', ['--enable-source-maps']));
     const result = checkRunnerTrust(config, '/tmp/project');
     expect(result.violations.map((violation) => violation.command)).toEqual([]);
   });
@@ -221,24 +230,45 @@ describe('checkRunnerTrust', () => {
     expect(result.violations.map((violation) => violation.command)).toEqual([]);
   });
 
+  it('classifies an external executable with spaces as one path', () => {
+    const root = mkdtempSync(join(tmpdir(), 'splitbrief-runner-trust-'));
+    try {
+      const projectDir = join(root, 'project');
+      const command = join(root, 'Application Support', 'runner');
+      mkdirSync(projectDir);
+      mkdirSync(dirname(command));
+      writeFileSync(command, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+
+      expect(checkRunnerTrust(makeConfig(shellConfig(command)), projectDir).violations).toEqual([]);
+      const withScript = makeConfig({
+        implementer: { kind: 'shell', command, args: ['./script.sh'], model: 'test-model' },
+      });
+      expect(checkRunnerTrust(withScript, projectDir).violations).toEqual([
+        { label: 'implementer', command: `${command} ./script.sh` },
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it.each([`sh -c 'cat >/dev/null; echo hi'`, `sh -c '/usr/bin/env true'`])(
     'does not flag the sh -c script %s, whose only paths sit outside the project dir',
     (command) => {
-      const config = makeConfig(shellConfig(command));
+      const config = makeConfig(shellArgvConfig(command));
       const result = checkRunnerTrust(config, '/tmp/project');
       expect(result.violations.map((violation) => violation.command)).toEqual([]);
     },
   );
 
   it.each([
-    `sh -c 'cat >/dev/null; ./scripts/evil.sh'`,
-    `sh -c '/bin/sh ./scripts/evil.sh'`,
-    `sh -c '/usr/bin/env $1'`,
-    `sh -c 'cat >/dev/null; npm test'`,
-  ])('flags the sh -c script %s, which reaches project content', (command) => {
-    const config = makeConfig(shellConfig(command));
+    'cat >/dev/null; ./scripts/evil.sh',
+    '/bin/sh ./scripts/evil.sh',
+    '/usr/bin/env $1',
+    'cat >/dev/null; npm test',
+  ])('flags the sh -c script %s, which reaches project content', (script) => {
+    const config = makeConfig(shellConfig('sh', ['-c', script]));
     const result = checkRunnerTrust(config, '/tmp/project');
-    expect(result.violations.map((violation) => violation.command)).toContain(command);
+    expect(result.violations.map((violation) => violation.command)).toContain(`sh -c ${script}`);
   });
 
   it('ignores non-shell/agent runners', () => {
@@ -493,7 +523,7 @@ describe('checkRunnerTrust', () => {
 });
 
 function flagsCommand(command: string): boolean {
-  const config = makeConfig(shellConfig(command));
+  const config = makeConfig(shellArgvConfig(command));
   return checkRunnerTrust(config, '/tmp/project').violations.length > 0;
 }
 
@@ -758,7 +788,9 @@ describe('checkRunnerTrust in a project whose files select the toolchain binary'
         mkdirSync(dirname(join(projectDir, file)), { recursive: true });
         writeFileSync(join(projectDir, file), '');
       }
-      return checkRunnerTrust(makeConfig(shellConfig(command)), projectDir).violations.length > 0;
+      return (
+        checkRunnerTrust(makeConfig(shellArgvConfig(command)), projectDir).violations.length > 0
+      );
     } finally {
       rmSync(projectDir, { recursive: true, force: true });
     }
@@ -840,7 +872,7 @@ describe('checkRunnerTrust in a project whose files select the toolchain binary'
         const projectDir = join(root, 'checkout');
         mkdirSync(projectDir);
         expect(
-          checkRunnerTrust(makeConfig(shellConfig(command)), projectDir).violations,
+          checkRunnerTrust(makeConfig(shellArgvConfig(command)), projectDir).violations,
         ).toHaveLength(1);
       } finally {
         rmSync(root, { recursive: true, force: true });
@@ -855,7 +887,7 @@ describe('checkRunnerTrust in a project whose files select the toolchain binary'
       try {
         const projectDir = join('/tmp', basename(root), 'checkout');
         mkdirSync(projectDir);
-        const config = makeConfig(shellConfig('cargo --version'));
+        const config = makeConfig(shellConfig('cargo', ['--version']));
         expect(checkRunnerTrust(config, projectDir).violations).toEqual([]);
         writeFileSync(join(root, 'rust-toolchain.toml'), '');
         expect(checkRunnerTrust(config, projectDir).violations).toHaveLength(1);
@@ -871,7 +903,7 @@ describe('checkRunnerTrust in a project whose files select the toolchain binary'
       mkdirSync(join(root, 'volume', 'checkout'), { recursive: true });
       writeFileSync(join(root, 'volume', 'rust-toolchain.toml'), '');
       symlinkSync(join(root, 'volume', 'checkout'), join(root, 'link'));
-      const config = makeConfig(shellConfig('rustfmt --version'));
+      const config = makeConfig(shellConfig('rustfmt', ['--version']));
       expect(checkRunnerTrust(config, join(root, 'link')).violations).toHaveLength(1);
     } finally {
       rmSync(root, { recursive: true, force: true });

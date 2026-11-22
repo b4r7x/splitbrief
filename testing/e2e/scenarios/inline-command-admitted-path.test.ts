@@ -332,6 +332,27 @@ it('asks again for a repo-local grant in a fresh process even with matching rece
   await continueAndCheck(setup, id, '--plain', ['--allow-repo-runners']);
 });
 
+it('continues with approved external executables under Application Support', async () => {
+  const setup = inlineFixture('none', 'outside');
+  const { projectDir, tmpDir } = setup.target;
+  const { config } = loadConfig(projectDir);
+  if (config.planner.kind !== 'shell' || config.implementer.kind !== 'agent') {
+    throw new Error('Expected a shell planner and an agent implementer.');
+  }
+  const bin = join(tmpDir, 'Application Support');
+  renameSync(setup.bin, bin);
+  writeConfig(projectDir, {
+    ...config,
+    planner: { ...config.planner, command: join(bin, config.planner.command) },
+    implementer: { ...config.implementer, command: join(bin, config.implementer.command) },
+  });
+
+  const id = await stopHeadless(setup, '--plain');
+  await saveInlineReceipts(setup);
+
+  await continueAndCheck(setup, id, '--plain', []);
+});
+
 it.each(['absolute symlink with a space', 'symlink in an aliased PATH directory'])(
   'requires a new process grant for a runner through a %s even with matching receipts',
   async (spelling) => {

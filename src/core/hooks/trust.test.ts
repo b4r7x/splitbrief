@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { hashHooksConfig } from './trust-digest.js';
 import { trustedProjectIdentity } from '../trust/receipt-store.js';
-import { isHooksConfigTrusted, markHooksConfigTrusted } from './trust.js';
+import { hookTrustIneligibility, isHooksConfigTrusted, markHooksConfigTrusted } from './trust.js';
 
 const itUnix = process.platform === 'win32' ? it.skip : it;
 
@@ -269,6 +269,19 @@ describe('trust', () => {
   });
 
   describe('a symlinked hook script is not trust-eligible', () => {
+    itUnix('refuses a hook executable on PATH that is a symlink into the project', () => {
+      const command = 'splitbrief-hook-check';
+      const executable = join(projectDir, command);
+      const alias = join(trustHome.home, command);
+      writeFileSync(executable, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      symlinkSync(executable, alias);
+      vi.stubEnv('PATH', trustHome.home);
+
+      expect(hookTrustIneligibility(projectDir, { pre_task: [{ command }] })).toEqual(
+        expect.stringContaining('symlink hook script'),
+      );
+    });
+
     itUnix(
       'never grants trust for a symlinked hook script and ignores a retargeted symlink',
       () => {

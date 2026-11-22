@@ -7,7 +7,7 @@ import {
   openSync,
   readFileSync,
 } from 'node:fs';
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { assertExistingPathConfined } from '../../lib/fs/confinement.js';
 import { canonicalJSON } from '../../utils/canonical-json.js';
 import { toErrorMessage } from '../../utils/format/errors.js';
@@ -80,9 +80,10 @@ export function findIneligibleHookTarget(
 
 function symlinkedHookFile(projectDir: string, hookPath: string): string | null {
   const relativePath = repoRelativeHookPath({ projectDir, path: hookPath });
-  if (relativePath === null) return null;
+  const filePath = relativePath === null ? hookPath : resolve(projectDir, relativePath);
+  if (!isAbsolute(filePath)) return null;
   try {
-    return lstatSync(resolve(projectDir, relativePath)).isSymbolicLink() ? relativePath : null;
+    return lstatSync(filePath).isSymbolicLink() ? (relativePath ?? hookPath) : null;
   } catch {
     return null;
   }
