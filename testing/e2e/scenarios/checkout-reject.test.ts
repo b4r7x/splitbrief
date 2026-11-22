@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -395,6 +395,33 @@ describe('run rejection after a source CLI run', () => {
       expect(loadState(ref)?.closed?.as).toBe('applied');
     },
   );
+
+  it('names the files blocked by a folder replaced after Apply', async () => {
+    fixture = createStopContinueFixture(implementer, { isolation: 'staged-copy' });
+    const started = await cli(fixture, ['start', 'smoke']);
+    expect(started.exitCode, started.stderr).toBe(0);
+    const opened = openRun(fixture);
+    const applied = await cli(fixture, ['continue', opened.ref.sessionId, '--action', 'apply']);
+    expect(applied.exitCode, applied.stderr).toBe(0);
+    const { ref, commands } = openRun(fixture);
+    const src = join(fixture.projectDir, 'src');
+    rmSync(src, { recursive: true });
+    writeFileSync(src, 'later user file\n');
+
+    await runCommandInTest({
+      commands: createRuntimeCommands(commands),
+      raw: '/run reject confirm',
+      screen: 'workflow',
+      onError: (message) => feedbackStore.setError(message),
+    });
+
+    expect(readFileSync(src, 'utf8')).toBe('later user file\n');
+    expect(feedbackStore.get()).toEqual({
+      message: `Apply undone: nothing to put back; left as you changed them: ${GREET_FILE}, ${MARKER_FILE}.`,
+      severity: 'error',
+    });
+    expect(loadState(ref)?.applied?.undone?.conflicts).toEqual([GREET_FILE, MARKER_FILE]);
+  });
 
   it('lists a run whose Apply was undone as apply undone in Sessions', async () => {
     fixture = createStopContinueFixture(implementer, { isolation: 'staged-copy' });

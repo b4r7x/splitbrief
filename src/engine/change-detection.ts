@@ -123,7 +123,7 @@ async function observeEntry(
 ): Promise<ObservedEntry> {
   try {
     const entry = await observeChangeEntry(projectDir, file);
-    if (entry.kind === 'directory') return ABSENT_ENTRY;
+    if (entry.kind === 'directory' || entry.kind === 'blocked') return ABSENT_ENTRY;
     if (entry.kind !== 'file') return entry;
     const source = await open(
       entry.path,

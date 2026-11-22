@@ -15,6 +15,7 @@ export type FileSnapshotEntry = { kind: 'absent' } | (FileFingerprint & { bytes:
 
 type FileFingerprint = { kind: 'file'; sha256: string; mode: number };
 export type ConfinedFileEntry = Extract<FileSnapshotEntry, { kind: 'file' }>;
+export type ChangeBlocker = { ancestor: string; fingerprint: FileFingerprint };
 
 /** An entry as a change record holds it: a symlink by its target, the way git records it. */
 export type ChangeEntry = FileSnapshotEntry | { kind: 'symlink'; target: string };
@@ -76,24 +77,38 @@ async function assertChangeParent(
   relativePath: string,
   fullPath: string,
 ): Promise<void> {
-  const [root, parent] = await Promise.all([realpath(projectDir), realpath(dirname(fullPath))]);
+  const [root, parent] = await Promise.all([
+    realpath(projectDir),
+    realpath(dirname(fullPath)).catch((cause: unknown) => {
+      if (hasErrnoCode(cause, 'ELOOP')) throw pathConfinementError.symlinkParent(fullPath);
+      throw cause;
+    }),
+  ]);
   if (parent !== resolve(root, dirname(relativePath))) {
     throw pathConfinementError.symlinkParent(fullPath);
   }
 }
 
-async function assertMissingChangeEntry(
+type MissingChangeEntry = { kind: 'absent' } | { kind: 'blocked'; path: string; ancestor: string };
+
+type ChangeEntryObservation =
+  | Extract<ChangeEntry, { kind: 'symlink' }>
+  | MissingChangeEntry
+  | { kind: 'file'; path: string; mode: number }
+  | { kind: 'directory'; path: string };
+
+async function observeMissingChangeEntry(
   projectDir: string,
   relativePath: string,
   cause: unknown,
-): Promise<void> {
-  if (!hasErrnoCode(cause, 'ENOENT', 'ENOTDIR')) throw cause;
+): Promise<MissingChangeEntry> {
+  if (!hasErrnoCode(cause, 'ENOENT', 'ENOTDIR', 'ELOOP')) throw cause;
   for (let parent = dirname(relativePath); parent !== '.'; parent = dirname(parent)) {
     let ancestor: Awaited<ReturnType<typeof lstatConfinedEntry>>;
     try {
       ancestor = await lstatConfinedEntry(projectDir, parent);
     } catch (err) {
-      if (hasErrnoCode(err, 'ENOTDIR')) continue;
+      if (hasErrnoCode(err, 'ENOTDIR', 'ELOOP')) continue;
       throw err;
     }
     if (ancestor === null) continue;
@@ -101,30 +116,29 @@ async function assertMissingChangeEntry(
     if (ancestor.stat.isSymbolicLink()) {
       throw pathConfinementError.symlinkParent(resolve(projectDir, relativePath));
     }
-    if (ancestor.stat.isFile() || (ancestor.stat.isDirectory() && isENOENT(cause))) return;
+    if (ancestor.stat.isFile()) {
+      return { kind: 'blocked', path: resolve(projectDir, relativePath), ancestor: parent };
+    }
+    if (ancestor.stat.isDirectory() && isENOENT(cause)) return { kind: 'absent' };
     throw cause;
   }
   if (!isENOENT(cause)) throw cause;
   await realpath(projectDir);
+  return { kind: 'absent' };
 }
 
 /** Checks the entry and its parent before opening a regular file. */
 export async function observeChangeEntry(
   projectDir: string,
   relativePath: string,
-): Promise<
-  | Exclude<ChangeEntry, ConfinedFileEntry>
-  | { kind: 'file'; path: string; mode: number }
-  | { kind: 'directory'; path: string }
-> {
+): Promise<ChangeEntryObservation> {
   assertPathConfined(relativePath, projectDir);
   const fullPath = resolve(projectDir, relativePath);
   let stat: Stats;
   try {
     stat = await lstat(fullPath);
   } catch (cause) {
-    await assertMissingChangeEntry(projectDir, relativePath, cause);
-    return { kind: 'absent' };
+    return observeMissingChangeEntry(projectDir, relativePath, cause);
   }
   await assertChangeParent(projectDir, relativePath, fullPath);
   if (stat.isSymbolicLink()) return { kind: 'symlink', target: await readlink(fullPath) };
@@ -133,16 +147,85 @@ export async function observeChangeEntry(
   return { kind: 'file', path: fullPath, mode: stat.mode & 0o777 };
 }
 
+async function readObservedChangeEntry(entry: ChangeEntryObservation): Promise<ChangeEntry> {
+  if (entry.kind === 'blocked') {
+    throw fsError.invalidId('snapshot entry', entry.path, 'must have a directory as its parent');
+  }
+  if (entry.kind === 'directory') {
+    throw fsError.invalidId('snapshot entry', entry.path, 'must be a regular file');
+  }
+  return entry.kind === 'file' ? readRegularEntry(entry.path, entry.mode) : entry;
+}
+
 /** The confined entry, a symlink by its target and never read through. */
 export async function readChangeEntry(
   projectDir: string,
   relativePath: string,
 ): Promise<ChangeEntry> {
+  return readObservedChangeEntry(await observeChangeEntry(projectDir, relativePath));
+}
+
+export async function readChangeEntryForDiff(
+  projectDir: string,
+  relativePath: string,
+): Promise<ChangeEntry> {
   const entry = await observeChangeEntry(projectDir, relativePath);
-  if (entry.kind === 'directory') {
-    throw fsError.invalidId('snapshot entry', entry.path, 'must be a regular file');
+  return entry.kind === 'blocked' ? { kind: 'absent' } : readObservedChangeEntry(entry);
+}
+
+export async function captureChangeBlocker(
+  projectDir: string,
+  relativePath: string,
+): Promise<ChangeBlocker | undefined> {
+  try {
+    const entry = await observeChangeEntry(projectDir, relativePath);
+    if (entry.kind !== 'blocked') return undefined;
+    const ancestor = await readChangeEntry(projectDir, entry.ancestor);
+    if (ancestor.kind !== 'file') return undefined;
+    const { kind, sha256, mode } = ancestor;
+    return { ancestor: entry.ancestor, fingerprint: { kind, sha256, mode } };
+  } catch (cause) {
+    if (isUnobservableChangePath(cause)) return undefined;
+    throw cause;
   }
-  return entry.kind === 'file' ? readRegularEntry(entry.path, entry.mode) : entry;
+}
+
+export async function readSettledChangeEntry(
+  projectDir: string,
+  relativePath: string,
+  captured: ChangeBlocker | undefined,
+): Promise<ChangeEntry> {
+  const entry = await observeChangeEntry(projectDir, relativePath);
+  if (
+    entry.kind === 'blocked' &&
+    captured?.ancestor === entry.ancestor &&
+    sameChangeEntry(await readChangeEntry(projectDir, entry.ancestor), captured.fingerprint)
+  ) {
+    return { kind: 'absent' };
+  }
+  return readObservedChangeEntry(entry);
+}
+
+function isUnobservableChangePath(cause: unknown): boolean {
+  return (
+    pathConfinementError.isSymlinkParent(cause) ||
+    fsError.isInvalidId(cause) ||
+    hasErrnoCode(cause, 'ENOENT', 'ENOTDIR')
+  );
+}
+
+export async function observeChangeDirectory(
+  projectDir: string,
+  relativePath: string,
+): Promise<string | null> {
+  if (relativePath === '.') return resolve(projectDir);
+  try {
+    const entry = await observeChangeEntry(projectDir, relativePath);
+    return entry.kind === 'directory' ? entry.path : null;
+  } catch (cause) {
+    if (isUnobservableChangePath(cause)) return null;
+    throw cause;
+  }
 }
 
 type EntryFingerprint = FileFingerprint | { kind: 'absent' };

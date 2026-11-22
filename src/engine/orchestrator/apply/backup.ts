@@ -135,6 +135,7 @@ export async function writeApplyBackup(input: {
   workspaceDir: string;
   files: string[];
   theirs: ReadonlyMap<string, SideEntry>;
+  workspaceDeletions: ReadonlySet<string>;
   checkoutRevision?: number;
 }): Promise<
   | { kind: 'written'; backup: ApplyBackup; candidateDir: string }
@@ -178,7 +179,11 @@ export async function writeApplyBackup(input: {
       }
     }
 
-    const workspace = await readApplyEntry(workspaceDir, path);
+    const workspace = await readApplyEntry(
+      workspaceDir,
+      path,
+      input.workspaceDeletions.has(path) ? { kind: 'workspace-deletion' } : undefined,
+    );
     if (workspace === null) throw sideChangedError('ours', path);
     if (workspace.kind === 'absent') {
       expected.set(path, { path, sha256: null, mode: null });

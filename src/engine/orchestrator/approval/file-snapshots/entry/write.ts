@@ -13,6 +13,7 @@ import {
   type ConfinedFileEntry,
   lstatConfinedEntry,
   assertRegularEntry,
+  observeChangeDirectory,
   type ChangeEntry,
 } from './read.js';
 
@@ -61,14 +62,15 @@ export async function removeWriteTemporaries(
 ): Promise<void> {
   const namesByDir = new Map<string, Set<string>>();
   for (const relativePath of relativePaths) {
-    const fullPath = resolve(projectDir, relativePath);
-    const names = namesByDir.get(dirname(fullPath)) ?? new Set<string>();
-    namesByDir.set(dirname(fullPath), names.add(basename(fullPath)));
+    const parent = dirname(relativePath);
+    const names = namesByDir.get(parent) ?? new Set<string>();
+    namesByDir.set(parent, names.add(basename(relativePath)));
   }
-  for (const [dir, names] of namesByDir) {
-    // A folder you removed, or replaced with a file, holds no temporaries.
+  for (const [parent, names] of namesByDir) {
+    const dir = await observeChangeDirectory(projectDir, parent);
+    if (dir === null) continue;
     const entries = await readdir(dir).catch((cause: unknown) => {
-      if (hasErrnoCode(cause, 'ENOENT', 'ENOTDIR')) return [];
+      if (hasErrnoCode(cause, 'ENOENT', 'ENOTDIR', 'ELOOP')) return [];
       throw cause;
     });
     for (const entry of entries) {

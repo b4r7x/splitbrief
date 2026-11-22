@@ -2,8 +2,7 @@ import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { error } from '../../../utils/error.js';
 import { rmdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { hasErrnoCode, isENOENT } from '../../../utils/errno.js';
+import { hasErrnoCode } from '../../../utils/errno.js';
 import { withCheckoutWriteLock } from '../../checkout-write.js';
 import {
   beginCheckoutWriter,
@@ -13,7 +12,7 @@ import {
 import { acquireLiveness } from '../run/liveness.js';
 import { checkoutFingerprint } from '../isolation/checkout-entries.js';
 import { writeConfinedEntryOrLink } from '../approval/file-snapshots/entry/write.js';
-import type { ChangeEntry } from '../approval/file-snapshots/entry/read.js';
+import { type ChangeEntry, observeChangeDirectory } from '../approval/file-snapshots/entry/read.js';
 import {
   type ApplyBackup,
   backupSideEntry,
@@ -154,9 +153,10 @@ async function restoreBackupEntries(
   // Deepest first: a folder Apply made goes once it is empty again. One that holds anything, or
   // that you replaced with a file or a link, stays.
   for (const dir of [...backup.createdDirs].sort().reverse()) {
-    await rmdir(resolve(projectDir, dir)).catch((cause: unknown) => {
-      if (isENOENT(cause)) return;
-      if (hasErrnoCode(cause, 'ENOTEMPTY', 'ENOTDIR')) return;
+    const observed = await observeChangeDirectory(projectDir, dir);
+    if (observed === null) continue;
+    await rmdir(observed).catch((cause: unknown) => {
+      if (hasErrnoCode(cause, 'ENOENT', 'ENOTEMPTY', 'ENOTDIR', 'ELOOP')) return;
       throw cause;
     });
   }

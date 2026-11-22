@@ -11,7 +11,12 @@ import {
   type AcquisitionBaseline,
   captureAcquisitionBaseline,
 } from '../approval/file-snapshots/entry/baseline.js';
-import { type ChangeEntry, readConfinedEntry } from '../approval/file-snapshots/entry/read.js';
+import {
+  type ChangeBlocker,
+  type ChangeEntry,
+  captureChangeBlocker,
+  readConfinedEntry,
+} from '../approval/file-snapshots/entry/read.js';
 import { stripGitignoreBookkeeping } from '../approval/staged-project/gitignore.js';
 
 export type SideEntry =
@@ -32,6 +37,7 @@ export type ApplyStates = {
   base: ReadonlyMap<string, BaseEntry>;
   ours: ReadonlyMap<string, SideEntry>;
   theirs: ReadonlyMap<string, SideEntry>;
+  checkoutBlockers: ReadonlyMap<string, ChangeBlocker>;
   theirsBaseline: AcquisitionBaseline;
 };
 
@@ -148,11 +154,11 @@ export async function captureWorkspaceComparison(input: {
   return { base, ours };
 }
 
-export async function captureApplyStates(input: {
+async function captureApplyComparison(input: {
   projectDir: string;
   sessionId: string;
   workspace: NonNullable<WorkflowState['workspace']>;
-}): Promise<ApplyStates> {
+}): Promise<Omit<ApplyStates, 'checkoutBlockers'>> {
   const { projectDir, sessionId, workspace } = input;
   const workspaceDir = workspace.path;
   const workspaceIgnoreDir =
@@ -179,6 +185,19 @@ export async function captureApplyStates(input: {
     theirs: checkout.entries,
     theirsBaseline: checkout.baseline,
   };
+}
+
+export async function captureApplyStates(
+  input: Parameters<typeof captureApplyComparison>[0],
+): Promise<ApplyStates> {
+  const comparison = await captureApplyComparison(input);
+  const checkoutBlockers = new Map<string, ChangeBlocker>();
+  for (const path of comparison.base.keys()) {
+    if (comparison.ours.has(path) || comparison.theirs.has(path)) continue;
+    const blocker = await captureChangeBlocker(comparison.projectDir, path);
+    if (blocker !== undefined) checkoutBlockers.set(path, blocker);
+  }
+  return { ...comparison, checkoutBlockers };
 }
 
 export function sameSideEntry(left: SideEntry, right: SideEntry): boolean {
@@ -245,7 +264,7 @@ export async function captureReviewedCandidate(input: {
   sessionId: string;
   workspace: NonNullable<WorkflowState['workspace']>;
 }): Promise<Record<string, string>> {
-  return candidateOf(await captureApplyStates(input));
+  return candidateOf(await captureApplyComparison(input));
 }
 
 export type ApplySide = 'ours' | 'theirs';

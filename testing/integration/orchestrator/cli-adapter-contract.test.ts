@@ -45,7 +45,7 @@ import type { CliStartGate } from '../../../src/engine/runners/start-gate.js';
 import { makeConfig, defaultContext } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { createTestGitRepo, startConflictingMerge } from '#testing/helpers/git.js';
-import { freezeProbeDeadlines } from '#testing/helpers/fake-timers.js';
+import { holdTestDeadlines } from '#testing/helpers/fake-timers.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import {
   prependPath,
@@ -490,8 +490,6 @@ function flagValues(args: readonly string[], flag: string): readonly (string | u
   return args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
 }
 
-freezeProbeDeadlines();
-
 const promptEntries = [
   { entry: 'ordinary', prompt: 'Send this once.\nTest characters: café.' },
   { entry: 'doctor-review', prompt: 'Reply with the word ok.' },
@@ -503,6 +501,7 @@ async function runPromptEntry(
   entry: (typeof promptEntries)[number],
   reject: boolean,
 ) {
+  holdTestDeadlines();
   const { projectDir } = fixture;
   const configuredArgs = reject ? [`--title=x${CLI_PROMPT_SENTINEL}`] : [];
   if (entry.entry === 'doctor-review') {
@@ -702,6 +701,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     installShim(fixture, 'success-direct');
     resetCapture(fixture);
     const adapter = CLI_IMPLEMENTER_ADAPTERS[toolId];
+    holdTestDeadlines();
     await invokeCliAdapter({
       adapter,
       invocation: {
@@ -783,6 +783,19 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
   it('classifies a missing executable, an incompatible version, an auth failure and an untrusted gate', async () => {
     const fixture = createFixture(toolId);
 
+    const untrusted = await createCliImplementer(implementerConfig(toolId), {
+      cliSeat: undefined,
+    }).implement({
+      task: contractTask(),
+      projectDir: fixture.projectDir,
+      config: makeConfig({ implementer: implementerConfig(toolId) }),
+      context: { ...defaultContext, dir: fixture.projectDir },
+      onOutput: () => {},
+    });
+    expect(untrusted.success).toBe(false);
+    expect(untrusted.error).toContain('trusted readiness identity');
+
+    holdTestDeadlines();
     const missingExecutable = join(fixture.shimDir, 'missing-executable');
     const missing = await invokeCliAdapter({
       adapter: CLI_IMPLEMENTER_ADAPTERS[toolId],
@@ -840,18 +853,6 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     // Readiness projects the adapter-declared fact: no generic version or
     // exit-code fallback is allowed to authenticate a probe-bearing adapter.
     expect(authFailure.auth).toBe(AUTH_FAILURE_FACTS_BY_PROBE_CONTRACT[toolId]);
-
-    const untrusted = await createCliImplementer(implementerConfig(toolId), {
-      cliSeat: undefined,
-    }).implement({
-      task: contractTask(),
-      projectDir: fixture.projectDir,
-      config: makeConfig({ implementer: implementerConfig(toolId) }),
-      context: { ...defaultContext, dir: fixture.projectDir },
-      onOutput: () => {},
-    });
-    expect(untrusted.success).toBe(false);
-    expect(untrusted.error).toContain('trusted readiness identity');
   }, 60_000);
 
   it('refuses conflicting configured args without spawning the tool', async () => {
@@ -871,7 +872,6 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
   }, 60_000);
 
   it('times out a run that outlives its configured budget', async () => {
-    vi.useRealTimers();
     const fixture = createFixture(toolId);
     installShim(fixture, 'timeout');
     const timeoutImplementer = createCliImplementer(implementerConfig(toolId, { timeout: 50 }), {
@@ -898,6 +898,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
   }, 60_000);
 
   it('classifies signal exit and consumer callback failures', async () => {
+    holdTestDeadlines();
     const fixture = createFixture(toolId);
     const adapter = CLI_IMPLEMENTER_ADAPTERS[toolId];
     const env = CREDENTIAL_ENV[toolId] ?? {};
@@ -972,7 +973,6 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
   it.skipIf(process.platform === 'win32')(
     'aborts and reaps descendant processes',
     async () => {
-      vi.useRealTimers();
       const fixture = createFixture(toolId);
       installShim(fixture, 'abort-wait');
       resetCapture(fixture);

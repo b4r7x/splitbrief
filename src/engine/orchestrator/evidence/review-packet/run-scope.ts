@@ -10,7 +10,7 @@ import { diffFileEntries } from '../../../../lib/git/entry-diff.js';
 import { splitDiffByFile } from '../../../../lib/git/diff-sections.js';
 import { uniqueSorted } from '../../../../utils/collections.js';
 import { hashTaskBrief } from '../../../../core/evidence/brief-hash.js';
-import { readChangeEntry } from '../../approval/file-snapshots/entry/read.js';
+import { readChangeEntryForDiff } from '../../approval/file-snapshots/entry/read.js';
 
 export type RunReviewFile = { path: string; taskIds: string[]; diff: string };
 
@@ -107,7 +107,7 @@ export async function resolveRunReviewScope(opts: {
   for (const [path, expected] of lastOutputs) {
     if (mergedPaths.has(path)) continue;
     try {
-      const current = await readChangeEntry(opts.workspaceDir, path);
+      const current = await readChangeEntryForDiff(opts.workspaceDir, path);
       const matches =
         expected === null
           ? current.kind === 'absent'

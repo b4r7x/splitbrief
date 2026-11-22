@@ -79,6 +79,7 @@ export async function seedApplyingRun(
     backupId,
     workspaceDir,
     files,
+    workspaceDeletions: new Set<string>(),
     theirs: new Map(
       [...(await captureAcquisitionBaseline(target.projectDir))].map(([path, file]) => [
         path,

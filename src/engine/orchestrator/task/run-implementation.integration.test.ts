@@ -61,6 +61,7 @@ import type { RunnerGate } from '../../runners/prepare-execution/prepared.js';
 import type { CustomRunnerRuntimePort } from '../../runners/types.js';
 import { createConfiguredCustomImplementer } from '../../implementers/command-invoke.js';
 import { createImplementerBase } from '../../implementers/pipeline/run.js';
+import { createChangeDetector } from '../../change-detection.js';
 import { makeBaseConfig } from '#testing/helpers/factories/implementer-base.js';
 import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
 import { makeAttemptBrief } from '#testing/helpers/factories/attempt-brief.js';
@@ -1525,7 +1526,7 @@ describe('runImplementation live preview', () => {
 });
 
 describe('runImplementation fix tasks', () => {
-  it('dispatches a fix task with allowNoChange and the findings verbatim in its brief', async () => {
+  it('dispatches the findings verbatim and accepts a fix task with no file changes', async () => {
     const { projectDir } = setupProject('fix-task');
     const sessionId = 'fix-task-session';
     ensureSessionDir(projectDir, sessionId);
@@ -1547,18 +1548,16 @@ describe('runImplementation fix tasks', () => {
       fix: { cycle: 1, findings },
     });
     const prompts: string[] = [];
-    const allowNoChange: boolean[] = [];
-    const invoke = vi
-      .fn()
-      .mockImplementation(async (call: { prompt: string; allowNoChange?: boolean }) => {
-        prompts.push(call.prompt);
-        allowNoChange.push(call.allowNoChange === true);
-        return makeRunnerCallResult({
-          status: 'completed',
-          text: 'nothing to change',
-        });
+    const invoke = vi.fn(async (call: InvokeOpts) => {
+      prompts.push(call.prompt);
+      return makeRunnerCallResult({
+        status: 'completed',
+        text: 'nothing to change',
       });
-    const implementer = createImplementerBase(makeBaseConfig({ extractsCode: false, invoke }));
+    });
+    const implementer = createImplementerBase(
+      makeBaseConfig({ extractsCode: false, invoke, detectChanges: createChangeDetector('BUILD') }),
+    );
 
     const result = await runImplementation({
       wctx: makeWctx({ projectDir, sessionId, implementer }),
@@ -1569,7 +1568,6 @@ describe('runImplementation fix tasks', () => {
     });
 
     expect(result.implResult.success).toBe(true);
-    expect(allowNoChange).toEqual([true]);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('src/shared/widget.ts drops the error');
     expect(prompts[0]).toContain('Acceptance: The error is rethrown');

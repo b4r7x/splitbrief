@@ -9,6 +9,7 @@ import { checkoutFingerprint } from '../isolation/checkout-entries.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import type { WorkflowPersistenceContext } from '../types.js';
 import { applyBackupDir, backupSideEntry, writeApplyBackup } from './backup.js';
+import type { ChangeEntry } from '../approval/file-snapshots/entry/read.js';
 import { readApplyEntry } from './entry-read.js';
 import { candidateOf, sameSideEntry, type ApplyStates, type SideEntry } from './states.js';
 
@@ -31,13 +32,13 @@ type WriteApplyResult =
   | { kind: 'applied'; state: WorkflowState; files: string[] };
 
 async function changedEntries(
-  dir: string,
   paths: string[],
   expected: ReadonlyMap<string, SideEntry>,
+  readEntry: (path: string) => Promise<ChangeEntry | null>,
 ): Promise<string[]> {
   const changed: string[] = [];
   for (const path of paths) {
-    const current = await readApplyEntry(dir, path);
+    const current = await readEntry(path);
     if (current === null || !sameSideEntry(current, expected.get(path) ?? { kind: 'absent' })) {
       changed.push(path);
     }
@@ -57,6 +58,8 @@ export async function writeApply(input: {
   let { state } = input;
   const backupId =
     state.applying?.backupId ?? `apply-${Date.now()}-${randomBytes(8).toString('hex')}`;
+  const candidate = candidateOf(states);
+  const workspaceDeletions = new Set(files.filter((path) => candidate[path] === 'absent'));
   const backup = await writeApplyBackup({
     projectDir: states.projectDir,
     sessionId: scope.sessionId,
@@ -64,6 +67,7 @@ export async function writeApply(input: {
     workspaceDir: states.workspaceDir,
     files,
     theirs: states.theirs,
+    workspaceDeletions,
     checkoutRevision,
   });
   const checkoutAdvanced = () => checkoutWriterAdvanced(scope, checkoutRevision);
@@ -78,12 +82,17 @@ export async function writeApply(input: {
     ),
   );
   const pending = new Set(files);
-  const settled = Object.keys(candidateOf(states)).filter((path) => !pending.has(path));
+  const settled = Object.keys(candidate).filter((path) => !pending.has(path));
   const result = await withCheckoutWriteLock(
     states.projectDir,
     async (): Promise<WriteApplyResult | undefined> => {
       const advanced = checkoutAdvanced();
-      const changedSettled = await changedEntries(states.projectDir, settled, states.theirs);
+      const changedSettled = await changedEntries(settled, states.theirs, (path) =>
+        readApplyEntry(states.projectDir, path, {
+          kind: 'settled-checkout',
+          blocker: states.checkoutBlockers.get(path),
+        }),
+      );
       const [firstChangedSettled] = changedSettled;
       if (firstChangedSettled !== undefined) {
         if (state.applying !== undefined) {
@@ -103,14 +112,20 @@ export async function writeApply(input: {
       if (advanced) {
         if (
           state.applying === undefined &&
-          (await changedEntries(states.projectDir, files, states.theirs)).length > 0
+          (
+            await changedEntries(files, states.theirs, (path) =>
+              readApplyEntry(states.projectDir, path),
+            )
+          ).length > 0
         ) {
           return undefined;
         }
         const expected = new Map(
           backup.backup.expected.map((entry) => [entry.path, backupSideEntry(entry)]),
         );
-        const changed = await changedEntries(backup.candidateDir, files, expected);
+        const changed = await changedEntries(files, expected, (path) =>
+          readApplyEntry(backup.candidateDir, path),
+        );
         if (changed.length > 0) {
           return { kind: 'changed', side: 'workspace-changed', state, files: changed };
         }

@@ -34,6 +34,41 @@ function project() {
 }
 
 describe('resolveRunReviewScope with Apply-merged paths', () => {
+  it.each(['during the task', 'after the task'] as const)(
+    'review F1: shows the deletion when a file replaces a folder %s',
+    async (when) => {
+      const p = project();
+      const since = await getChangedFilesSnapshot(p.projectDir);
+      function replaceFolder() {
+        rmSync(join(p.projectDir, 'src'), { recursive: true });
+        writeFileSync(join(p.projectDir, 'src'), 'replacement\n');
+      }
+      if (when === 'during the task') replaceFolder();
+      else writeFileSync(join(p.projectDir, file), worker);
+      await captureTaskReviewChanges({
+        ref: p.ref,
+        workspaceDir: p.projectDir,
+        task: p.task,
+        since,
+        files: await getChangedFilesSinceSnapshot(p.projectDir, since),
+      });
+      if (when === 'after the task') replaceFolder();
+      const scope = await resolveRunReviewScope({
+        ref: p.ref,
+        workspaceDir: p.projectDir,
+        tasks: [p.task],
+        workspaceFiles: ['src', file],
+        workspaceDiff: await getCurrentDiff(p.projectDir, ['src']),
+        preRunFiles: [],
+      });
+      const diff =
+        when === 'during the task'
+          ? scope.files.find((entry) => entry.path === file)?.diff
+          : scope.laterDiff;
+      expect(diff ?? '').toContain('deleted file mode');
+    },
+  );
+
   it('diffs a merged path from the run base to the merged workspace only when asked', async () => {
     const p = project();
     const taskStartSnapshot = await getChangedFilesSnapshot(p.projectDir);

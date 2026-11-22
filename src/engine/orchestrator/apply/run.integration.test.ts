@@ -4,8 +4,11 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
+  rmSync,
   statSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -208,6 +211,41 @@ beforeEach(async () => {
 });
 
 describe('runApply', { timeout: 60_000 }, () => {
+  it('review F3: applies remaining changes when both sides replaced the same folder', async () => {
+    await withApplyRun({ 'src/old.ts': 'old\n' }, { sessionId: SESSION_ID }, async (run) => {
+      for (const root of [run.ws, run.dir]) {
+        rmSync(join(root, 'src'), { recursive: true });
+        writeFileSync(join(root, 'src'), 'same replacement\n');
+      }
+      writeFileSync(join(run.ws, 'other.txt'), 'ready\n');
+      const result = await apply(run, await reviewedReadyState(run));
+      expect(result).toMatchObject({ outcome: 'applied', files: ['other.txt'] });
+      expect(read(run.dir, 'other.txt')).toBe('ready\n');
+    });
+  });
+
+  it('undoes unaffected files when a circular symlink blocks a nested Apply directory', async () => {
+    await withApplyRun({ 'keep.txt': 'before\n' }, { sessionId: SESSION_ID }, async (run) => {
+      mkdirSync(join(run.ws, 'src/nested'), { recursive: true });
+      writeFileSync(join(run.ws, 'src/nested/added.ts'), 'added\n');
+      writeFileSync(join(run.ws, 'keep.txt'), 'after\n');
+      const applied = await applyAtRest(run);
+      expect(applied.outcome).toBe('applied');
+
+      const src = join(run.dir, 'src');
+      rmSync(src, { recursive: true });
+      symlinkSync('src', src);
+      const undone = await undoApply(
+        { projectDir: run.dir, sessionId: run.sessionId },
+        applied.state,
+      );
+
+      expect(undone).toMatchObject({ restored: ['keep.txt'], conflicts: ['src/nested/added.ts'] });
+      expect(read(run.dir, 'keep.txt')).toBe('before\n');
+      expect(readlinkSync(src)).toBe('src');
+    });
+  });
+
   it('applies disjoint files when a second run writes during the first merge', async () => {
     await withApplyRun({ 'a.txt': FIVE, 'b.txt': FIVE }, { sessionId: SESSION_ID }, async (a) => {
       const b = await openApplyRun(a.dir, { sessionId: 'parallel-apply-b' });
@@ -693,6 +731,7 @@ describe('runApply', { timeout: 60_000 }, () => {
         workspaceDir: run.ws,
         files: ['a.txt'],
         theirs: new Map([['a.txt', checkout]]),
+        workspaceDeletions: new Set<string>(),
       });
     };
     const blobOf = (run: ApplyRun) =>
@@ -907,6 +946,7 @@ describe('runApply', { timeout: 60_000 }, () => {
           backupId: 'apply-retry',
           workspaceDir: run.ws,
           theirs: states.theirs,
+          workspaceDeletions: new Set<string>(),
         };
         expect((await writeApplyBackup({ ...input, files: ['a.txt'] })).kind).toBe('written');
         const blob = join(
