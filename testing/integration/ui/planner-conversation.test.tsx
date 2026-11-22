@@ -41,6 +41,7 @@ import { eventsStore } from '../../../src/stores/workflow/events/state.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
 
 let projectDir = '';
+let invocationDir: string | undefined;
 let ui: ReturnType<typeof mountWorkflowScreen> | undefined;
 let restorePath: (() => void) | undefined;
 
@@ -58,11 +59,14 @@ afterEach(() => {
   resetAllStores();
   routerStore.init({ screen: 'home' });
   cleanupTempDir(projectDir);
+  if (invocationDir !== undefined) cleanupTempDir(invocationDir);
+  invocationDir = undefined;
 });
 
 describe('planner conversation in the full workflow screen', () => {
   it('answers the planning session in the question box and replays the answer as a qa batch', async () => {
-    const invocations = join(projectDir, 'invocations.json');
+    invocationDir = createTempDir('planner-conversation-invocations');
+    const invocations = join(invocationDir, 'invocations.json');
     const shim = join(projectDir, 'claude');
     const answers = [
       {
@@ -876,7 +880,8 @@ describe('Esc in a planner question', () => {
   });
 
   it('takes the reply typed after Esc as the answer of the round, and the planner goes on to the plan', async () => {
-    const invocations = join(projectDir, 'invocations.json');
+    invocationDir = createTempDir('planner-conversation-invocations');
+    const invocations = join(invocationDir, 'invocations.json');
     const shim = join(projectDir, 'claude');
     const answers = [
       {

@@ -14,6 +14,7 @@ import { createDefaultConfig } from '../../../src/core/config/load/defaults.js';
 import { toYaml } from '../../../src/core/config/load/transform.js';
 import { SPLITBRIEF_DIR, CONFIG_FILE } from '../../../src/core/paths.js';
 import { AUTOMATIC_MODEL } from '../../../src/core/providers/automatic-model.js';
+import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import type { RunnerGate } from '../../../src/engine/runners/prepare-execution/prepared.js';
 import type { StartDeps } from '../../../src/cli/commands/start/types.js';
 
@@ -176,7 +177,10 @@ describe('CLI integration: fresh CLI runner start gate', () => {
         },
       },
     });
-    expect(stdoutWrites.join('')).toContain('"type":"readiness_report"');
-    expect(stdoutWrites.join('')).toContain('"status":"ready-with-warnings"');
+    const [firstLine] = stdoutWrites.join('').split('\n', 1);
+    expect(HeadlessJsonRecordSchema.parse(JSON.parse(firstLine ?? '{}'))).toMatchObject({
+      type: 'readiness_report',
+      report: { status: 'ready' },
+    });
   });
 });

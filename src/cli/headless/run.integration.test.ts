@@ -2541,13 +2541,16 @@ describe('headless protected writes', () => {
       runHeadless: (options) =>
         runHeadless({ ...options, _planner: planner, _implementer: implementer }),
     });
-    const chunks: string[] = [];
-    const capture = (chunk: unknown) => {
-      chunks.push(String(chunk));
+    const stdoutChunks: string[] = [];
+    const stderrChunks: string[] = [];
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      stdoutChunks.push(String(chunk));
       return true;
-    };
-    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation(capture);
-    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(capture);
+    });
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      stderrChunks.push(String(chunk));
+      return true;
+    });
     let rejection: unknown;
     try {
       await program.parseAsync(
@@ -2572,7 +2575,7 @@ describe('headless protected writes', () => {
       rejection,
       state: loadState(ref),
       evidence: readEvidenceLedger(ref),
-      output: chunks.join(''),
+      output: (mode === '--json' ? stdoutChunks : [...stdoutChunks, ...stderrChunks]).join(''),
       writes: writer === 'direct' ? direct.mock.calls.length : extract.mock.calls.length,
     };
   }
@@ -2647,7 +2650,23 @@ describe('headless protected writes', () => {
     expect(output).toContain('Could not save the run evidence');
     expect(output).toContain('refusing to write through symlink');
     expect(rejection).toMatchObject({ exitCode: 1 });
-    expect(output).toContain(`APPROVAL_REQUIRED (${MANIFEST})`);
+    const records = output
+      .trim()
+      .split('\n')
+      .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        type: 'event',
+        data: expect.objectContaining({ type: 'approval_rejected', reason: 'APPROVAL_REQUIRED' }),
+      }),
+    );
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        type: 'recovery_required',
+        reason: 'approval-denied',
+        files: [MANIFEST],
+      }),
+    );
     expect(state?.phase).toBe('implementing');
     expect(writes).toBe(1);
     expect(evidence?.approvals ?? []).toEqual([]);

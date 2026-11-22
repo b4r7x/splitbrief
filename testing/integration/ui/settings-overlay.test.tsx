@@ -21,6 +21,11 @@ const CURSOR_GLYPH = '▌';
 const KITTY_SUPER_SPACE = '\u001b[32;9u';
 const KITTY_HYPER_SPACE = '\u001b[32;17u';
 const SEEDED_CONTEXT_LENGTH = 240_000;
+const SEEDED_IMPLEMENTER = {
+  kind: 'api',
+  provider: 'ollama',
+  contextLength: SEEDED_CONTEXT_LENGTH,
+};
 
 function lineContaining(frame: string, text: string): string {
   const line = frame.split('\n').find((candidate) => candidate.includes(text));
@@ -154,7 +159,7 @@ describe('settings overlay integration', () => {
   });
 
   it('typing edits a number, Enter commits via validation', async () => {
-    writeConfigYaml(dir, { implementer: { contextLength: SEEDED_CONTEXT_LENGTH } });
+    writeConfigYaml(dir, { implementer: SEEDED_IMPLEMENTER });
     configStore.load(dir);
     terminalSizeStore.__testReset({ cols: 100, rows: 60, isSmall: false });
     overlayStore.open('settings', 'implementer.contextLength');
@@ -199,7 +204,7 @@ describe('settings overlay integration', () => {
   });
 
   it('keeps edit mode open and shows a neutral note when committing invalid input', async () => {
-    writeConfigYaml(dir, { implementer: { contextLength: SEEDED_CONTEXT_LENGTH } });
+    writeConfigYaml(dir, { implementer: SEEDED_IMPLEMENTER });
     configStore.load(dir);
     terminalSizeStore.__testReset({ cols: 100, rows: 60, isSmall: false });
     overlayStore.open('settings', 'implementer.contextLength');
@@ -265,7 +270,7 @@ describe('settings overlay integration', () => {
   });
 
   it('Esc cancels an active edit without saving', async () => {
-    writeConfigYaml(dir, { implementer: { contextLength: SEEDED_CONTEXT_LENGTH } });
+    writeConfigYaml(dir, { implementer: SEEDED_IMPLEMENTER });
     configStore.load(dir);
     overlayStore.open('settings', 'implementer.contextLength');
     const ui = renderFeature(<SettingsOverlay />);
