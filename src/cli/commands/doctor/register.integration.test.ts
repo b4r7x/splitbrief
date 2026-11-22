@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { execSync, spawnSync } from 'node:child_process';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { execFileSync, execSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -112,7 +112,29 @@ let tmp: string;
 let shimDir: string;
 let restoreCliShim: () => void;
 let originalExitCode: typeof process.exitCode;
+let doctorCliEntry: string;
 const hostPlatform = process.platform;
+
+beforeAll(() => {
+  const checkout = join(import.meta.dirname, '../../../..');
+  const build = createTempDir('doctor-cli-build');
+  const outDir = join(build, 'dist');
+  symlinkSync(join(checkout, 'package.json'), join(build, 'package.json'));
+  symlinkSync(join(checkout, 'node_modules'), join(build, 'node_modules'));
+  execFileSync(
+    process.execPath,
+    [join(checkout, 'node_modules/typescript/bin/tsc'), '--noCheck', '--outDir', outDir],
+    { cwd: checkout },
+  );
+  doctorCliEntry = join(outDir, 'cli.js');
+});
+
+function runDoctorCli(args: string[], timeout?: number) {
+  return spawnSync(process.execPath, [doctorCliEntry, 'doctor', '--project', tmp, ...args], {
+    encoding: 'utf8',
+    timeout,
+  });
+}
 
 beforeEach(() => {
   originalExitCode = process.exitCode;
@@ -492,11 +514,7 @@ describe('doctor command', () => {
   it.each([{ args: [] }, { args: ['--json'] }])(
     'prints empty-folder blockers once with $args and exits 1',
     ({ args }) => {
-      const result = spawnSync(
-        process.execPath,
-        ['--import', 'tsx', 'src/cli.ts', 'doctor', '--project', tmp, ...args],
-        { encoding: 'utf8' },
-      );
+      const result = runDoctorCli(args);
 
       expect(result.status, result.stderr).toBe(1);
       if (args.includes('--json')) {
@@ -2139,11 +2157,7 @@ describe('doctor --probe-seat', () => {
     );
     const systemTmp = isolateProbeTemp();
 
-    const result = spawnSync(
-      process.execPath,
-      ['--import', 'tsx', 'src/cli.ts', 'doctor', '--project', tmp, '--probe-seat', 'plan'],
-      { encoding: 'utf8', timeout: 15_000 },
-    );
+    const result = runDoctorCli(['--probe-seat', 'plan'], 15_000);
 
     expect(result.status, result.stderr).toBe(130);
     const toolPid = Number(readFileSync(pidPath, 'utf8'));
@@ -2305,21 +2319,7 @@ exec ${JSON.stringify(git)} "$@"`,
       }
       const seat = phase === 'start' ? 'review' : 'plan';
 
-      const result = spawnSync(
-        process.execPath,
-        [
-          '--import',
-          'tsx',
-          'src/cli.ts',
-          'doctor',
-          '--project',
-          tmp,
-          '--probe-seat',
-          seat,
-          ...args,
-        ],
-        { encoding: 'utf8' },
-      );
+      const result = runDoctorCli(['--probe-seat', seat, ...args]);
 
       expect(result.stdout).toBe('');
       expect(result.stderr).toContain(
