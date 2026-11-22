@@ -1,5 +1,8 @@
+import chalk from 'chalk';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
+import { paint } from '../../../src/core/theme/paint.js';
+import { resolveTheme } from '../../../src/core/theme/resolve.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -55,6 +58,7 @@ it('re-review F1: a plain start prints how to continue after a long sign-in diag
 it('re-review F2: the 80-column halt panel shows the provider diagnostic after start', async () => {
   const diagnostic = corpus.samples['rev-c10-f7-long-scopes'].message;
   const fixture = signedOutPlanner(diagnostic);
+  const colorLevel = chalk.level;
   try {
     const result = await cli(fixture, ['start', 'Add a greeting'], {
       json: true,
@@ -66,15 +70,25 @@ it('re-review F2: the 80-column halt panel shows the provider diagnostic after s
       .map((line) => JSON.parse(line))
       .find((row) => row.type === 'recovery_required');
     expect(record?.providerMessage.trimEnd()).toBe(diagnostic);
+    chalk.level = 3;
+    vi.stubEnv('COLORFGBG', '15;0');
+    const theme = resolveTheme({ variant: 'dark', level: 3, terminalBackground: undefined });
     const { screen } = await openHaltedRun(fixture, {
       heading: 'Seat down',
       cliOutput: result,
       viewport: { cols: 80, rows: 24 },
     });
     try {
-      const frame = stripAnsiStyles(screen.lastFrame());
+      const styledFrame = screen.lastFrame();
+      const frame = stripAnsiStyles(styledFrame);
       const panel = frame.slice(frame.lastIndexOf('Seat down'));
       expect(panel).toContain('HTTP 401 Unauthorized');
+      expect(styledFrame).toContain(
+        paint(theme.textDim, '  Custom Shell reported: HTTP 401 Unauthorized').replace(
+          '\u001b[39m',
+          '',
+        ),
+      );
       expect(panel).toMatch(
         /Custom Shell reported: HTTP 401 Unauthorized[^\n]*…[^\n]*\n[\s\S]*Try again +recommended/,
       );
@@ -83,6 +97,7 @@ it('re-review F2: the 80-column halt panel shows the provider diagnostic after s
       await settleOpenedRuns();
     }
   } finally {
+    chalk.level = colorLevel;
     cleanupTempDir(fixture.tmpDir);
   }
 });

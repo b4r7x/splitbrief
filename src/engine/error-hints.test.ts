@@ -55,7 +55,7 @@ describe('formatErrorWithHint', () => {
   it('returns enriched message for known errors', () => {
     const result = formatErrorWithHint('connect ECONNREFUSED 127.0.0.1:11434');
     expect(result).toBe(
-      `Ollama is not running\n  ${glyph('connectorHandoff')} Start it with: ollama serve\n  ${chalk.dim('connect ECONNREFUSED 127.0.0.1:11434')}`,
+      `Ollama is not running\n  ${glyph('connectorHandoff')} Start it with: ollama serve\n  connect ECONNREFUSED 127.0.0.1:11434`,
     );
   });
 
@@ -76,11 +76,11 @@ describe('formatErrorWithHint', () => {
     expect(formatErrorWithHint(error).split('\n')).toEqual([
       expected,
       expect.stringContaining(glyph('connectorHandoff')),
-      `  ${chalk.dim(error.replace('\n', ' '))}`,
+      `  ${error.replace('\n', ' ')}`,
     ]);
   });
 
-  it('dims only the tool diagnostic and removes its control sequences and secrets', () => {
+  it('keeps the tool diagnostic plain and removes its control sequences and secrets', () => {
     const level = chalk.level;
     chalk.level = 1;
     try {
@@ -90,7 +90,7 @@ describe('formatErrorWithHint', () => {
       expect(message.split('\n')).toEqual([
         'Rate limited by provider',
         expect.stringContaining(glyph('connectorHandoff')),
-        '  \u001b[2mHTTP 429 Too Many Requests Authorization: Bearer ***REDACTED***\u001b[22m',
+        '  HTTP 429 Too Many Requests Authorization: Bearer ***REDACTED***',
       ]);
     } finally {
       chalk.level = level;

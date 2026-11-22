@@ -1,4 +1,3 @@
-import chalk from 'chalk';
 import { glyph } from '../lib/glyphs.js';
 import { sanitizeTerminalDisplayText } from '../utils/display-text/sanitize.js';
 import {
@@ -104,5 +103,5 @@ export function formatErrorWithHint(error: string): string {
   const diagnostic = sanitizeTerminalDisplayText(error, { preserveLineBreaks: true })
     .replace(/\s+/g, ' ')
     .trim();
-  return `${formatHint(hint)}\n  ${chalk.dim(diagnostic)}`;
+  return `${formatHint(hint)}\n  ${diagnostic}`;
 }
