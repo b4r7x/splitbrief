@@ -1,15 +1,68 @@
+import { isDeepStrictEqual } from 'node:util';
 import { readActiveRunner } from '../../../../core/config/accessors/active-runner.js';
-import { readImplementerProfileConfig } from '../../../../core/config/accessors/implementer-profiles.js';
+import {
+  pickDefaultProfileName,
+  readImplementerProfileConfig,
+  resolveImplementerProfiles,
+} from '../../../../core/config/accessors/implementer-profiles.js';
+import { resolveReviewerRunner } from '../../../../core/config/accessors/reviewer-runner.js';
 import type { RunnerConfig } from '../../../../core/config/accessors/runner-config.js';
 import { loadConfig } from '../../../../core/config/load/io.js';
 import type { CrewSeatId } from '../../../../core/crew/identity.js';
 import { CREW_SEAT_ROLES } from '../../../../core/crew/seats.js';
 import type { Config } from '../../../../core/schemas/config.js';
+import type { RecoverySeatIdentity } from '../../../../core/schemas/recovery/schemas.js';
+
+type RecoverySeat = Readonly<{ identity: RecoverySeatIdentity; runner: RunnerConfig }>;
+
+export function resolveRecoverySeat(
+  config: Config,
+  seat: CrewSeatId,
+  profile: string | undefined,
+): RecoverySeat | undefined {
+  switch (seat) {
+    case 'plan':
+      return { identity: { kind: 'plan' }, runner: config.planner };
+    case 'review': {
+      const reviewer = resolveReviewerRunner(config);
+      if (reviewer.source === 'none') return undefined;
+      const kind = reviewer.source === 'configured' ? 'review' : 'review-from-plan';
+      return { identity: { kind }, runner: reviewer.runner };
+    }
+    case 'build': {
+      const table = config.implementerProfiles;
+      if (table === undefined) {
+        if (
+          profile !== undefined &&
+          profile !== resolveImplementerProfiles(config).defaultProfile.name
+        ) {
+          return undefined;
+        }
+        return { identity: { kind: 'build' }, runner: config.implementer };
+      }
+      const name = profile ?? pickDefaultProfileName(table);
+      if (name === undefined) return undefined;
+      const runner = readImplementerProfileConfig(config, name);
+      if (runner === undefined) return undefined;
+      return { identity: { kind: 'build-profile', profile: name }, runner };
+    }
+  }
+}
+
+export function matchesSavedRecoverySeat(
+  saved: RecoverySeatIdentity,
+  recorded: RecoverySeatIdentity,
+): boolean {
+  // Switching an inherited REVIEW writes its own reviewer block.
+  if (saved.kind === 'review-from-plan' && recorded.kind === 'review') return true;
+  return isDeepStrictEqual(saved, recorded);
+}
 
 type SeatOfRecordReadResult =
   | Readonly<{
       kind: 'read';
       seat: RunnerConfig | undefined;
+      config: Config;
       configRevision: string | undefined;
     }>
   | Readonly<{ kind: 'read-failed' }>;
@@ -38,5 +91,5 @@ export function readSeatOfRecord(
     input.seat === 'build'
       ? readImplementerProfileConfig(configOfRecord, input.implementerProfile)
       : readActiveRunner({ config: configOfRecord, role: CREW_SEAT_ROLES[input.seat] });
-  return { kind: 'read', seat, configRevision: loaded.revision?.rawSha256 };
+  return { kind: 'read', seat, config: configOfRecord, configRevision: loaded.revision?.rawSha256 };
 }

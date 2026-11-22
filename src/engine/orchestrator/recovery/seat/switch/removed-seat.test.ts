@@ -1,0 +1,83 @@
+import { expect, it } from 'vitest';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import { makeTask } from '#testing/helpers/factories/task.js';
+import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
+import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
+import { withTempDir } from '#testing/helpers/temp-dir.js';
+import { writeConfig } from '../../../../../core/config/load/io.js';
+import { ensureSessionDir } from '../../../../../core/sessions/spec-files.js';
+import { loadState, saveState } from '../../../../../core/state/persistence.js';
+import { switchSeatAndPrepareResume } from './resume.js';
+
+const candidate = { tool: 'codex', model: 'gpt-6.1-sol' } as const;
+const runner = { kind: 'cli', ...candidate } as const;
+const base = makeConfig({ planner: runner, implementer: runner });
+const cases = [
+  {
+    name: 'review F1: disabling REVIEW during preparation preserves the halt',
+    seat: 'review',
+    before: { ...base, reviewer: runner },
+    after: { ...base, reviewer: 'none' },
+  },
+  {
+    name: 'review F2: removing the named BUILD profile table during preparation preserves the halt',
+    seat: 'build',
+    before: { ...base, implementerProfiles: { default: 'large', profiles: { large: runner } } },
+    after: base,
+  },
+] as const;
+
+it.each(cases)('$name', async ({ seat, before, after }) => {
+  await withTempDir('removed-seat', async (projectDir) => {
+    const ref = { projectDir, sessionId: 'restart' };
+    ensureSessionDir(projectDir, ref.sessionId);
+    const task = makeTask();
+    const state = makeImplState([task], {
+      pendingRecovery: makeRecoveryIssue({
+        reason: 'runner-usage-limit',
+        ...(seat === 'build' && { taskId: task.id, selectedImplementerProfile: 'large' }),
+        availableActions: ['switch-seat'],
+        recommendedAction: 'switch-seat',
+        switchSeat: {
+          seat,
+          seatIdentity:
+            seat === 'review' ? { kind: 'review' } : { kind: 'build-profile', profile: 'large' },
+          candidates: [candidate],
+          from: { tool: 'claude-code' },
+          auto: { candidate, configRevision: 'before-switch' },
+        },
+      }),
+    });
+    saveState(ref, state);
+    writeConfig(projectDir, before);
+    const result = await switchSeatAndPrepareResume({
+      ...ref,
+      state,
+      config: before,
+      bus: makeBusRecorder().bus,
+      signal: new AbortController().signal,
+      policy: {
+        purpose: 'resume',
+        interaction: 'headless',
+        allowRepoRunners: false,
+        allowHooks: false,
+        unverifiedAuth: 'denied',
+      },
+      prepare: async ({ effectiveConfig }) => {
+        writeConfig(projectDir, after);
+        return {
+          kind: 'prepared',
+          execution: makePreparedExecution({
+            ...ref,
+            feature: state.feature,
+            config: effectiveConfig,
+          }),
+        };
+      },
+    });
+    expect(result).toMatchObject({ kind: 'unswitched', outcome: 'conflict' });
+    expect(loadState(ref)?.pendingRecovery).toEqual(state.pendingRecovery);
+  });
+});

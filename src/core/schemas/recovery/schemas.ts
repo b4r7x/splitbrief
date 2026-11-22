@@ -10,6 +10,7 @@ import {
   type RecoveryAction,
 } from '../enums.js';
 import { TaskIdSchema } from '../task.js';
+import { ImplementerProfileNameSchema } from '../runner/implementer.js';
 import { CREW_SEAT_IDS } from '../../crew/identity.js';
 import { allowedActionsForHalt, haltOf } from '../../recovery/halt.js';
 import { includes, isRecord } from '../../../utils/type-guards.js';
@@ -36,6 +37,13 @@ export const SeatSwapOfferCandidateSchema = SeatSwapCandidateSchema.extend({
   readinessAgeMs: z.number().nonnegative().optional(),
 });
 
+const RecoverySeatIdentitySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.enum(['plan', 'review', 'review-from-plan', 'build']) }).strict(),
+  z.object({ kind: z.literal('build-profile'), profile: ImplementerProfileNameSchema }).strict(),
+]);
+
+export type RecoverySeatIdentity = z.infer<typeof RecoverySeatIdentitySchema>;
+
 export const SeatSwapAutoSchema = z
   .object({
     candidate: SeatSwapCandidateSchema,
@@ -50,6 +58,7 @@ export const SeatSwapAutoSchema = z
 export const SwitchSeatOfferSchema = z
   .object({
     seat: z.enum(CREW_SEAT_IDS),
+    seatIdentity: RecoverySeatIdentitySchema.optional(),
     from: SeatSwapCandidateSchema.optional(),
     candidates: z.array(SeatSwapOfferCandidateSchema).min(1),
     auto: SeatSwapAutoSchema.optional(),

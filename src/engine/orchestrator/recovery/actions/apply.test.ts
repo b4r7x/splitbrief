@@ -1,7 +1,7 @@
 import { plainUserMessage, type UserMessageInput } from '../../../../core/types/user-input.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { configPath } from '../../../../core/config/load/document.js';
+import { configPath, readConfigDocument } from '../../../../core/config/load/document.js';
 import { writeConfig } from '../../../../core/config/load/io.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
@@ -1170,6 +1170,10 @@ describe('switchSeatAndPrepareResume: command selection', () => {
         variant,
         fallback: candidate,
       } as const;
+      const config = makeConfig({ implementer: runner });
+      writeConfig(ref.projectDir, config);
+      const revision = readConfigDocument(ref.projectDir).revision;
+      if (revision === null) throw new Error('Expected config revision');
       const issue = buildSeatDownIssue({
         seat: 'build',
         phase: 'implementing',
@@ -1184,19 +1188,19 @@ describe('switchSeatAndPrepareResume: command selection', () => {
           currentModel: runner.model,
           fallback: candidate,
           detectedTools: [{ ...candidate, ready: true }],
-          configRevision: 'revision',
+          configRevision: revision.rawSha256,
         },
       });
       const state = { ...makeImplState([task]), pendingRecovery: issue };
       saveState(ref, state);
       const { bus, events } = makeBusRecorder();
-      const opts = { ...ref, state, bus, config: makeConfig({ implementer: runner }), candidate };
+      const opts = { ...ref, state, bus, config, candidate };
       const planned = planSwitchSeatRecoveryAction(opts);
       expect(planned.ok).toBe(true);
-      if (!planned.ok) throw new Error(planned.message);
+      if (!planned.ok) throw new Error(planned.status);
       const committed = commitSeatSwitch({ ...opts, action: 'switch-seat' }, planned.plan, {
         auto: true,
-        configRevision: 'revision',
+        configRevision: revision.rawSha256,
       });
 
       expect(committed.seatSwitches?.[0]).toMatchObject({

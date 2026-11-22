@@ -20,7 +20,10 @@ import {
 import { type RouteAuthState, routeAuthState } from '../../../../core/runners/route-auth.js';
 import { runnerRoleForActiveRole } from '../../../../core/runners/seat-roles.js';
 import type { Config } from '../../../../core/schemas/config.js';
-import type { SeatSwapCandidate } from '../../../../core/schemas/recovery/schemas.js';
+import type {
+  RecoverySeatIdentity,
+  SeatSwapCandidate,
+} from '../../../../core/schemas/recovery/schemas.js';
 import type { SeatSwitchRecord } from '../../../../core/schemas/workflow/seat.js';
 import type { ReviewerConfig } from '../../../../core/schemas/runner/reviewer.js';
 import { includes } from '../../../../utils/type-guards.js';
@@ -39,7 +42,7 @@ import { readCliToolReadiness } from '../../../detection/service/create.js';
 import type { ModelCacheAccessor } from '../../../providers/model/runtime-snapshot.js';
 import { findExternalCliTools } from '../../../runners/cli-executable/resolve.js';
 import { automaticSeatSwitch, seatRouteRefusal } from '../builders/switch-offer.js';
-import { readSeatOfRecord } from './of-record.js';
+import { readSeatOfRecord, resolveRecoverySeat } from './of-record.js';
 import { seatCandidateOfRunner } from './switch/config.js';
 
 type SeatRunner = Config['planner'] | Config['implementer'] | ReviewerConfig;
@@ -248,6 +251,13 @@ async function readSeatSwapContext(
         }),
   ]);
   throwIfAborted(input.signal);
+  const seatIdentity =
+    record.kind === 'read' &&
+    configRevision !== undefined &&
+    fallback !== undefined &&
+    blockedReason === undefined
+      ? resolveRecoverySeat(record.config, input.seat, input.implementerProfile)?.identity
+      : undefined;
   const detectedTools: DetectedSeatTool[] = tools.flatMap((cli) => {
     const state = cliDetectionState(cli);
     if (state === 'unavailable' && !knownInstalled.has(cli.tool)) return [];
@@ -271,6 +281,7 @@ async function readSeatSwapContext(
     blockedReason,
     configRevision,
     fallbackReadFailed,
+    seatIdentity,
     routeAuth,
   });
   if (
@@ -290,6 +301,7 @@ function buildSeatSwapContext(
     blockedReason,
     configRevision,
     fallbackReadFailed,
+    seatIdentity,
     routeAuth,
   }: Readonly<{
     detectedTools: readonly DetectedSeatTool[];
@@ -297,6 +309,7 @@ function buildSeatSwapContext(
     blockedReason: string | undefined;
     configRevision: string | undefined;
     fallbackReadFailed: true | undefined;
+    seatIdentity: RecoverySeatIdentity | undefined;
     routeAuth: RouteAuthState | undefined;
   }>,
 ): SeatSwapContext | undefined {
@@ -330,6 +343,7 @@ function buildSeatSwapContext(
     ...(blockedReason !== undefined && { fallbackBlockedReason: blockedReason }),
     ...(fallbackReadFailed !== undefined && { fallbackReadFailed }),
     ...(configRevision !== undefined && { configRevision }),
+    ...(seatIdentity !== undefined && { seatIdentity }),
     ...(routeAuth !== undefined && { routeAuth }),
   };
 }
@@ -363,6 +377,7 @@ export type SeatSwapContext = Readonly<{
    * underneath it.
    */
   configRevision?: string | undefined;
+  seatIdentity?: RecoverySeatIdentity | undefined;
   /**
    * What the halted seat's model route means, from the tool's own credential
    * listing and model catalog, both read fresh on a model refusal.

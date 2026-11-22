@@ -5,16 +5,20 @@ import { cliDetectionFor, rememberDetectedTools } from '#testing/helpers/factori
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import { recordSeatIdentities } from '../../../../core/state/seats/record.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { readActiveRunner } from '../../../../core/config/accessors/active-runner.js';
 import { configPath } from '../../../../core/config/load/document.js';
 import { loadConfig, writeConfig } from '../../../../core/config/load/io.js';
+import { applyRunnerOverrides } from '../../../../core/config/runtime/overrides/runner.js';
 import type { CrewSeatId } from '../../../../core/crew/identity.js';
 import { CREW_SEAT_ROLES } from '../../../../core/crew/seats.js';
 import { ensureSessionDir } from '../../../../core/sessions/spec-files.js';
 import { loadState, saveState } from '../../../../core/state/persistence.js';
 import { buildSeatDownIssue } from '../builders/seat-down.js';
 import { loadSeatDownSwapContext, loadSeatSwapContext } from './swap-context.js';
+import { planSwitchSeatRecoveryAction } from './switch/plan.js';
 import { switchSeatAndPrepareResume } from './switch/resume.js';
 
 const dirs: string[] = [];
@@ -38,6 +42,49 @@ async function project(): Promise<string> {
 }
 
 describe('fallback of record', () => {
+  it('review F1: an unchanged config admits the saved fallback with a reviewer override', async () => {
+    const projectDir = await project();
+    const runner = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' } as const;
+    const fallback = { tool: 'codex', model: 'gpt-6.1-sol' } as const;
+    const disk = makeConfig({ planner: { ...runner, fallback } });
+    writeConfig(projectDir, disk);
+    const { config } = applyRunnerOverrides(
+      'reviewer',
+      { tool: 'codex', model: runner.model },
+      disk,
+    );
+    const seatSwap = await loadSeatDownSwapContext(
+      {
+        projectDir,
+        seat: 'review',
+        runner,
+        config,
+        modelCache: undefined,
+        signal: undefined,
+      },
+      undefined,
+    );
+    const issue = buildSeatDownIssue({
+      seat: 'review',
+      phase: 'final-review',
+      runner,
+      seatSwap,
+      classification: { class: 'account', cause: 'balance' },
+      words: 'Insufficient Balance',
+      createdAt: '2026-10-10T12:00:00.000Z',
+    });
+    expect(issue.switchSeat?.auto?.candidate).toEqual(fallback);
+    expect(issue.switchSeat?.seatIdentity).toEqual({ kind: 'review-from-plan' });
+    const result = planSwitchSeatRecoveryAction({
+      projectDir,
+      sessionId: 'review-override',
+      config,
+      bus: makeBusRecorder().bus,
+      state: makeWorkflowState({ phase: issue.phase, pendingRecovery: issue }),
+    });
+    expect(result).toMatchObject({ ok: true, plan: { seat: 'review', candidate: fallback } });
+  });
+
   it.each(['plan', 'build', 'review'] as const)(
     'offers and applies a fallback saved after preparation on %s',
     async (seat: CrewSeatId) => {
@@ -253,5 +300,39 @@ describe('fallback of record', () => {
       config,
     });
     expect(context?.fallback).toBeUndefined();
+  });
+
+  it('review F2: a saved explicit reviewer stays removed when its older offer has no source', async () => {
+    const projectDir = await project();
+    const ref = { projectDir, sessionId: 'old-review' };
+    const fallback = { tool: 'codex', model: 'gpt-6.1-sol' } as const;
+    const runner = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex', fallback } as const;
+    const before = makeConfig({ planner: runner, reviewer: runner });
+    writeConfig(projectDir, before);
+    const revision = loadConfig(projectDir).revision;
+    if (!revision) throw new Error('Missing written config revision');
+    ensureSessionDir(projectDir, ref.sessionId);
+    recordSeatIdentities(ref, before);
+    const issue = makeRecoveryIssue({
+      seat: 'review',
+      reason: 'runner-usage-limit',
+      phase: 'final-review',
+      availableActions: ['switch-seat'],
+      recommendedAction: 'switch-seat',
+      switchSeat: {
+        seat: 'review',
+        from: { tool: runner.tool, model: runner.model },
+        candidates: [fallback],
+        auto: { candidate: fallback, configRevision: revision.rawSha256 },
+      },
+    });
+    writeConfig(projectDir, { ...before, reviewer: undefined });
+    const result = planSwitchSeatRecoveryAction({
+      ...ref,
+      config: loadConfig(projectDir).config,
+      state: makeWorkflowState({ phase: issue.phase, pendingRecovery: issue }),
+      bus: makeBusRecorder().bus,
+    });
+    expect(result).toMatchObject({ ok: false, status: 'conflict' });
   });
 });

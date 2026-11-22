@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Config } from '../../../../../core/schemas/config.js';
 import type { EffectiveConfigWarning } from '../../../../../core/config/runtime/effective-config.js';
 import type { SeatSwapCandidate } from '../../../../../core/schemas/recovery/schemas.js';
@@ -7,7 +8,6 @@ import type { EventBus } from '../../../../events/types.js';
 import { prepareExecution } from '../../../../runners/prepare-execution/prepare.js';
 import type { PreparationOutcome } from '../../../../runners/prepare-execution/prepared.js';
 import type { PreparationPolicy } from '../../../../runners/prepare-execution/types.js';
-import { loadConfig } from '../../../../../core/config/load/io.js';
 import { recordSeatOfRecord } from '../../../../../core/config/load/record-seat.js';
 import { commitSeatSwitch } from './commit.js';
 import { seatRunnerValue } from './plan.js';
@@ -16,6 +16,7 @@ import type { RecoveryActionBlockedCode } from '../../actions/types.js';
 import { seatCandidateOfRunner } from './config.js';
 import { withAtRestSession } from '../../../run/liveness.js';
 import { readRecoveryActionState } from '../../actions/shared.js';
+import { readSeatOfRecord, resolveRecoverySeat } from '../of-record.js';
 
 type UnswitchedOutcome =
   | { outcome: 'aborted' | 'conflict' }
@@ -112,7 +113,8 @@ function commit(
  * publishes `seat_switched`. A prior attempt that wrote the seat but crashed
  * before the state is re-entered here: the seat of record equal to the candidate
  * finishes the move with no second write, and a different seat of record drops
- * the intent and resolves onto what the config now names.
+ * the intent and resolves onto what the config now names. Both outcomes require
+ * the recorded seat to stay the same through preparation.
  *
  * The seat's runner is rebuilt the one way every runner is built — the returned
  * preparation is handed back to `runWorkflow`, whose init calls `createPlanner` /
@@ -131,6 +133,16 @@ export async function switchSeatAndPrepareResume(
     selection: input.selection,
   });
   if (!planned.ok) {
+    if (planned.status === 'conflict') {
+      return {
+        kind: 'unswitched',
+        outcome: 'conflict',
+        state: input.state,
+        seat: planned.seat,
+        candidate: planned.candidate,
+        config: input.config,
+      };
+    }
     return {
       kind: 'blocked',
       state: planned.state,
@@ -163,11 +175,10 @@ export async function switchSeatAndPrepareResume(
   // set wins, and the intent yields to it. A config that moved on other seats
   // only still names the halted seat here, so the one-seat write below proceeds.
   const configOfRecord =
-    plan.auto && currentRevision !== autoRevision ? loadConfig(input.projectDir).config : undefined;
+    plan.auto && currentRevision !== autoRevision ? plan.configOfRecord : undefined;
+  const { recordedSeat } = plan;
   const record =
-    configOfRecord === undefined
-      ? undefined
-      : seatCandidateOfRunner(seatRunnerValue(configOfRecord, seat, profile));
+    recordedSeat === undefined ? undefined : seatCandidateOfRunner(recordedSeat.runner);
   const useRecordedSeat =
     configOfRecord !== undefined &&
     record !== undefined &&
@@ -190,7 +201,21 @@ export async function switchSeatAndPrepareResume(
     const current = { ...input, state: readRecoveryActionState(input, input.state) };
     // Without a config of record, the state and the admitted config carry the switch.
     const wroteConfig = !useRecordedSeat && currentRevision !== undefined;
-    if (wroteConfig) {
+    if (useRecordedSeat) {
+      const visible = readSeatOfRecord({
+        projectDir: input.projectDir,
+        config: input.config,
+        seat,
+        implementerProfile: profile,
+      });
+      if (
+        visible.kind === 'read-failed' ||
+        visible.configRevision === undefined ||
+        !isDeepStrictEqual(resolveRecoverySeat(visible.config, seat, profile), recordedSeat)
+      ) {
+        return unswitched(current, plan, { outcome: 'conflict' });
+      }
+    } else if (wroteConfig) {
       try {
         const written = await (input.writeSeat ?? recordSeatOfRecord)(
           input.projectDir,

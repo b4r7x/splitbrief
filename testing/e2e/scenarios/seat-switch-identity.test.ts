@@ -1,6 +1,7 @@
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { configPath } from '../../../src/core/config/load/document.js';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -15,7 +16,7 @@ import {
   rememberDetectedTools,
 } from '#testing/helpers/factories/detection.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { useTrustHome } from '#testing/helpers/trust-home.js';
+import { useTrustHome as isolateCommandHome } from '#testing/helpers/trust-home.js';
 import {
   cli,
   createStopContinueFixture,
@@ -29,7 +30,11 @@ import { transcriptText } from '../helpers/transcript-text.js';
 
 let fixture: StopContinueFixture | undefined;
 let restorePath: (() => void) | undefined;
-let trustHome: ReturnType<typeof useTrustHome> | undefined;
+let trustHome: ReturnType<typeof isolateCommandHome> | undefined;
+
+const primary = 'gpt-5-codex';
+const fallback = 'gpt-6.1-sol';
+const edited = 'gpt-5.4';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -41,20 +46,20 @@ afterEach(() => {
   trustHome = undefined;
 });
 
-it('records raw model identities and one shared switch id when the CLI applies a fallback', async () => {
-  fixture = createStopContinueFixture(() => '', { isolation: 'none' });
+async function setupCodexReplay() {
+  fixture = createStopContinueFixture(() => '', { isolation: 'none', builtCli: true });
   const target = fixture;
-  const primary = 'gpt-5-codex';
-  const fallback = 'gpt-6.1-sol';
-  trustHome = useTrustHome('e2e-seat-switch-identity-home');
+  trustHome = isolateCommandHome('e2e-seat-switch-identity-home');
   mkdirSync(join(trustHome.home, '.codex'), { recursive: true });
   writeFileSync(join(trustHome.home, '.codex', 'auth.json'), '{"fixture":true}\n');
   const binDir = join(target.tmpDir, 'bin');
   mkdirSync(binDir);
+  const replacementPath = configPath(target.tmpDir);
+  const firstHelp = join(target.tmpDir, 'continue-first-help');
   writeFakeNodeCli(
     binDir,
     'codex',
-    `const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+    `const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
   console.log('codex ${CLI_TOOL_CATALOG.codex.compatibility.testedVersion}');
@@ -64,6 +69,15 @@ if (args[0] === 'login' && args[1] === 'status') {
   console.log('Logged in using ChatGPT');
   process.exit(0);
 }
+if (args.length === 1 && args[0] === '--help') {
+  const replacement = ${JSON.stringify(replacementPath)};
+  const firstHelp = ${JSON.stringify(firstHelp)};
+  if (existsSync(replacement)) {
+    if (existsSync(firstHelp)) renameSync(replacement, ${JSON.stringify(configPath(target.projectDir))});
+    else writeFileSync(firstHelp, '');
+  }
+  process.exit(0);
+}
 if (!args.includes('exec')) throw new Error('Unexpected invocation: ' + args.join(' '));
 readFileSync(0, 'utf8');
 const model = args[args.indexOf('--model') + 1];
@@ -71,7 +85,7 @@ if (model === ${JSON.stringify(primary)}) {
   console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
   process.exit(1);
 }
-if (model !== ${JSON.stringify(fallback)}) throw new Error('Unexpected model: ' + model);
+if (!${JSON.stringify([fallback, edited])}.includes(model)) throw new Error('Unexpected model: ' + model);
 mkdirSync('src', { recursive: true });
 writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
@@ -101,6 +115,11 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100,
     "globalThis.fetch = async () => { throw new Error('Network disabled'); };\n",
   );
   vi.stubEnv('NODE_OPTIONS', `--import=${preload}`);
+  return target;
+}
+
+it('records raw model identities and one shared switch id when the CLI applies a fallback', async () => {
+  const target = await setupCodexReplay();
 
   const run = await cli(target, ['start', 'smoke'], { timeoutMs: 90_000 });
   expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
@@ -146,4 +165,42 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100,
   expect(narrow[narrowAt + 2]).toMatch(/^\S+ OpenAI Codex CLI$/);
   expect(narrow[narrowAt + 3]).toBe('GPT-6.1-Sol · high');
   expect(narrow[narrowAt + 4]).toBe('automatic fallback');
+});
+
+it('keeps the fallback halt open when BUILD changes during continue', async () => {
+  const target = await setupCodexReplay();
+  const start = await cli(target, ['start', 'smoke', '--on-seat-down', 'halt'], {
+    json: true,
+    timeoutMs: 90_000,
+  });
+  expect(start.exitCode, `${start.stdout}\n${start.stderr}`).toBe(1);
+  const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+  if (sessionId === undefined) throw new Error('Expected a halted session');
+  const ref = { projectDir: target.projectDir, sessionId };
+  const halt = loadState(ref)?.pendingRecovery;
+  expect(halt?.switchSeat?.auto?.candidate).toMatchObject({ tool: 'codex', model: fallback });
+
+  const config = loadConfig(target.projectDir).config;
+  const recorded = {
+    ...config,
+    implementer: {
+      ...config.implementer,
+      model: fallback,
+      fallback: { tool: 'codex', model: primary },
+    },
+  };
+  writeConfig(target.projectDir, recorded);
+  writeConfig(target.tmpDir, {
+    ...recorded,
+    implementer: { ...recorded.implementer, model: edited },
+  });
+
+  const continued = await cli(target, ['continue', sessionId], { json: true, timeoutMs: 90_000 });
+  expect(loadConfig(target.projectDir).config.implementer.model).toBe(edited);
+  expect(continued.exitCode, `${continued.stdout}\n${continued.stderr}`).toBe(1);
+  expect(continued.stdout).toContain('the config changed during the switch');
+  expect(continued.stdout).toContain('"type":"recovery_required"');
+  expect(continued.stdout).not.toContain('"type":"seat_switched"');
+  expect(loadState(ref)?.pendingRecovery).toEqual(halt);
+  expect(existsSync(target.greetPath)).toBe(false);
 });

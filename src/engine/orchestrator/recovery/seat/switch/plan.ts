@@ -18,7 +18,7 @@ import type {
   ApplyRecoveryActionBlocked,
   ApplyRecoveryActionOptions,
 } from '../../actions/types.js';
-import { readSeatOfRecord } from '../of-record.js';
+import { matchesSavedRecoverySeat, readSeatOfRecord, resolveRecoverySeat } from '../of-record.js';
 import { configWithSwitchedSeat, seatCandidateOfRunner } from './config.js';
 
 /** What a seat switch would do before any state or file changes: the offer checked, the failing profile resolved, the switched config built. */
@@ -31,10 +31,18 @@ export type SeatSwitchPlan = Readonly<{
   switchedConfig: Config;
   auto: boolean;
   configRevision: string | undefined;
+  configOfRecord: Config;
+  recordedSeat: ReturnType<typeof resolveRecoverySeat>;
 }>;
 
 export type SeatSwitchPlanResult =
   | Readonly<{ ok: true; plan: SeatSwitchPlan }>
+  | Readonly<{
+      ok: false;
+      status: 'conflict';
+      seat: CrewSeatId;
+      candidate: SeatSwapCandidate;
+    }>
   | ApplyRecoveryActionBlocked;
 
 /**
@@ -111,26 +119,10 @@ export function planSwitchSeatRecoveryAction(
     });
   }
 
-  // A build halt names the profile that failed; the swap lands on that profile,
-  // and a name the profile table no longer carries changes nothing.
   const failingProfile = offer.seat === 'build' ? issue.selectedImplementerProfile : undefined;
-  if (
-    failingProfile !== undefined &&
-    readImplementerProfileConfig(opts.config, failingProfile) === undefined
-  ) {
-    return blockRecoveryAction({
-      ...opts,
-      action,
-      issue,
-      code: 'profile-not-found',
-      message: `Profile '${failingProfile}' not found in config.`,
-      implementerProfile: failingProfile,
-      publishSelected: true,
-    });
-  }
-
+  const autoOffer = offer.auto;
   const auto =
-    !explicit && offer.auto !== undefined && sameSeatCandidate(offer.auto.candidate, chosen);
+    !explicit && autoOffer !== undefined && sameSeatCandidate(autoOffer.candidate, chosen);
   const record = readSeatOfRecord({
     projectDir: opts.projectDir,
     config: opts.config,
@@ -147,6 +139,35 @@ export function planSwitchSeatRecoveryAction(
       publishSelected: true,
     });
   }
+
+  const recordedSeat = resolveRecoverySeat(record.config, offer.seat, failingProfile);
+  const savedIdentity = offer.seatIdentity;
+  if (
+    auto &&
+    record.configRevision !== autoOffer.configRevision &&
+    (savedIdentity === undefined ||
+      record.configRevision === undefined ||
+      recordedSeat === undefined ||
+      !matchesSavedRecoverySeat(savedIdentity, recordedSeat.identity))
+  ) {
+    return { ok: false, status: 'conflict', seat: offer.seat, candidate: chosen };
+  }
+
+  if (
+    failingProfile !== undefined &&
+    readImplementerProfileConfig(opts.config, failingProfile) === undefined
+  ) {
+    return blockRecoveryAction({
+      ...opts,
+      action,
+      issue,
+      code: 'profile-not-found',
+      message: `Profile '${failingProfile}' not found in config.`,
+      implementerProfile: failingProfile,
+      publishSelected: true,
+    });
+  }
+
   const switchedConfig = configWithSwitchedSeat(
     opts.config,
     offer.seat,
@@ -198,6 +219,8 @@ export function planSwitchSeatRecoveryAction(
       switchedConfig,
       auto,
       configRevision: record.configRevision,
+      configOfRecord: record.config,
+      recordedSeat,
     },
   };
 }

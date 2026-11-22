@@ -870,6 +870,7 @@ describe('switchSeatAndPrepareResume', () => {
       config: switched,
       switchSeat: {
         seat: 'build',
+        seatIdentity: { kind: 'build' },
         candidates: [{ tool: 'claude-code', model: 'sonnet' }],
         auto: {
           candidate: { tool: 'claude-code', model: 'sonnet' },
@@ -901,42 +902,178 @@ describe('switchSeatAndPrepareResume', () => {
     expect(result.state.pendingRecovery).toBeUndefined();
   });
 
-  it('keeps the recorded swap when a crashed resume was prepared on the already-switched seat', async () => {
-    const candidate = { tool: 'claude-code', model: 'sonnet' } as const;
-    const config = makeConfig({
-      implementer: {
+  it.each([
+    { name: 'implicit BUILD', seat: 'build', profile: 'default', seatIdentity: { kind: 'build' } },
+    {
+      name: 'named BUILD',
+      seat: 'build',
+      profile: 'large',
+      seatIdentity: { kind: 'build-profile', profile: 'large' },
+    },
+    {
+      name: 'explicit REVIEW',
+      seat: 'review',
+      profile: undefined,
+      seatIdentity: { kind: 'review' },
+    },
+    {
+      name: 'inherited REVIEW',
+      seat: 'review',
+      profile: undefined,
+      seatIdentity: { kind: 'review-from-plan' },
+    },
+  ] as const)(
+    'keeps the recorded swap on unchanged $name',
+    async ({ name, seat, profile, seatIdentity }) => {
+      const candidate = { tool: 'claude-code', model: 'sonnet' } as const;
+      const runner = {
         kind: 'cli',
         ...candidate,
         fallback: { tool: 'codex', model: 'gpt-5-codex', effort: 'high' },
-      },
-    });
-    const { projectDir, sessionId, state } = setup('seat-swap-replay-record', true, {
-      config,
-      switchSeat: {
-        seat: 'build',
-        candidates: [candidate],
-        auto: { candidate, configRevision: 'stale-revision' },
-      },
-    });
-    const before = loadConfig(projectDir).rawYaml;
-    const { bus } = makeBusRecorder();
-    const result = await switchSeatAndPrepareResume({
-      projectDir,
-      sessionId,
-      state,
-      config,
-      candidate,
-      bus,
-      policy: RESUME_POLICY,
-      signal: new AbortController().signal,
-      prepare: async (input) => preparedFor(input.effectiveConfig ?? config),
-    });
-    expect(result.kind).toBe('switched');
-    if (result.kind !== 'switched') throw new Error('expected a switch');
-    expect(result.config.implementer).toEqual(config.implementer);
-    expect(loadConfig(projectDir).rawYaml).toBe(before);
-    expect(result.state.seatSwitches?.[0]?.auto).toBe(true);
-  });
+      } as const;
+      const config = makeConfig({
+        planner: runner,
+        implementer: runner,
+        ...(name === 'explicit REVIEW' && { reviewer: runner }),
+        ...(name === 'named BUILD' && {
+          implementerProfiles: { default: 'large', profiles: { large: runner } },
+        }),
+      });
+      const { projectDir, sessionId, state } = setup('seat-swap-replay-record', true, {
+        config,
+        ...(profile !== undefined && { selectedImplementerProfile: profile }),
+        switchSeat: {
+          seat,
+          seatIdentity,
+          candidates: [candidate],
+          auto: { candidate, configRevision: 'stale-revision' },
+        },
+      });
+      const before = loadConfig(projectDir).rawYaml;
+      const { bus } = makeBusRecorder();
+      const result = await switchSeatAndPrepareResume({
+        projectDir,
+        sessionId,
+        state,
+        config,
+        candidate,
+        bus,
+        policy: RESUME_POLICY,
+        signal: new AbortController().signal,
+        prepare: async (input) => preparedFor(input.effectiveConfig ?? config),
+      });
+      expect(result.kind).toBe('switched');
+      if (result.kind !== 'switched') throw new Error('expected a switch');
+      expect(result.wroteConfig).toBe(false);
+      expect(loadConfig(projectDir).rawYaml).toBe(before);
+      expect(result.state.seatSwitches?.[0]?.auto).toBe(true);
+    },
+  );
+
+  it.each([
+    { name: 'disabled REVIEW', seat: 'review', profile: undefined },
+    { name: 'removed BUILD profile table', seat: 'build', profile: 'large' },
+  ] as const)(
+    'keeps recovery pending with a $name before preparation',
+    async ({ seat, profile }) => {
+      const from = { tool: 'codex' } as const;
+      const runner = { kind: 'cli', ...from } as const;
+      const candidate = { tool: 'claude-code', model: 'sonnet' } as const;
+      const config = makeConfig({
+        planner: runner,
+        implementer: runner,
+        ...(seat === 'review' && { reviewer: 'none' }),
+      });
+      const ref = setup('seat-swap-unavailable-on-restart', true, {
+        config,
+        ...(profile !== undefined && { selectedImplementerProfile: profile }),
+        switchSeat: {
+          seat,
+          from,
+          candidates: [candidate],
+          auto: { candidate, configRevision: 'before-switch' },
+        },
+      });
+      const { bus } = makeBusRecorder();
+      const before = loadConfig(ref.projectDir).rawYaml;
+      const prepare = prepareReturning(preparedFor(config));
+
+      const result = await switchSeatAndPrepareResume({
+        ...ref,
+        bus,
+        policy: RESUME_POLICY,
+        signal: new AbortController().signal,
+        prepare,
+      });
+
+      expect(result).toMatchObject({ kind: 'unswitched', outcome: 'conflict' });
+      expect(prepare).not.toHaveBeenCalled();
+      expect(loadConfig(ref.projectDir).rawYaml).toBe(before);
+      expect(loadState(ref)?.pendingRecovery).toEqual(ref.state.pendingRecovery);
+    },
+  );
+
+  it.each(['runner settings', 'config file', 'profile entry', 'named default profile'] as const)(
+    'keeps recovery pending when the recorded swap loses its %s during preparation',
+    async (change) => {
+      const candidate = { tool: 'claude-code', model: 'sonnet' } as const;
+      const implementer = { kind: 'cli', ...candidate } as const;
+      const remainingProfiles = { default: 'small', profiles: { small: implementer } };
+      const profile = change === 'named default profile' ? 'default' : 'large';
+      const hasProfiles = change === 'profile entry' || change === 'named default profile';
+      const recorded = makeConfig({
+        implementer,
+        ...(hasProfiles && {
+          implementerProfiles: {
+            default: profile,
+            profiles: { ...remainingProfiles.profiles, [profile]: implementer },
+          },
+        }),
+      });
+      const config = makeConfig({ implementer: { kind: 'cli', tool: 'codex' } });
+      const { projectDir, sessionId, state } = setup('seat-swap-replay-conflict', true, {
+        config: recorded,
+        ...(hasProfiles && { selectedImplementerProfile: profile }),
+        switchSeat: {
+          seat: 'build',
+          seatIdentity: hasProfiles ? { kind: 'build-profile', profile } : { kind: 'build' },
+          from: { tool: 'codex' },
+          candidates: [candidate],
+          auto: { candidate, configRevision: 'before-switch' },
+        },
+      });
+      const { bus, events } = makeBusRecorder();
+      const result = await switchSeatAndPrepareResume({
+        projectDir,
+        sessionId,
+        state,
+        config,
+        bus,
+        candidate,
+        policy: RESUME_POLICY,
+        signal: new AbortController().signal,
+        prepare: async (input) => {
+          if (change === 'config file') unlinkSync(configPath(projectDir));
+          else if (change === 'named default profile')
+            writeConfig(projectDir, { ...config, implementer });
+          else if (change === 'profile entry')
+            writeConfig(projectDir, { ...recorded, implementerProfiles: remainingProfiles });
+          else
+            writeConfig(projectDir, {
+              ...recorded,
+              implementer: { ...implementer, timeout: 60_000 },
+            });
+          return preparedFor(input.effectiveConfig);
+        },
+      });
+
+      expect(result).toMatchObject({ kind: 'unswitched', outcome: 'conflict' });
+      const after = loadState({ projectDir, sessionId });
+      expect(after?.pendingRecovery).toEqual(state.pendingRecovery);
+      expect(after?.seatSwitches ?? []).toEqual([]);
+      expect(events.some((event) => event.type === 'seat_switched')).toBe(false);
+    },
+  );
 
   it('writes the halted seat when only another seat moved since the halt', async () => {
     const base = makeConfig({ implementer: { kind: 'cli', tool: 'codex' } });
@@ -945,6 +1082,7 @@ describe('switchSeatAndPrepareResume', () => {
       config: onDisk,
       switchSeat: {
         seat: 'build',
+        seatIdentity: { kind: 'build' },
         candidates: [{ tool: 'claude-code', model: 'sonnet' }],
         auto: {
           candidate: { tool: 'claude-code', model: 'sonnet' },
@@ -985,6 +1123,7 @@ describe('switchSeatAndPrepareResume', () => {
       config: record,
       switchSeat: {
         seat: 'build',
+        seatIdentity: { kind: 'build' },
         candidates: [{ tool: 'claude-code', model: 'sonnet' }],
         auto: {
           candidate: { tool: 'claude-code', model: 'sonnet' },

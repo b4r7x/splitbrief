@@ -124,8 +124,13 @@ export function buildSeatDownIssue(opts: SeatDownRecoveryOptions): RecoveryIssue
   // An account refusal or a rate-limited call moves the seat, whatever its reset.
   const switchable = classification.class === 'account' || classification.class === 'rate-limited';
   const auto = switchable ? automaticSeatSwitch(opts.seatSwap, opts.seatSwitches) : undefined;
+  const seatIdentity = opts.seatSwap?.seatIdentity;
   const switchSeat =
-    offer === undefined ? undefined : auto === undefined ? offer : { ...offer, auto };
+    offer === undefined
+      ? undefined
+      : auto === undefined
+        ? offer
+        : { ...offer, auto, ...(seatIdentity !== undefined && { seatIdentity }) };
   const actions = haltActions(reason, [
     'retry-same-worker',
     switchSeat === undefined ? undefined : 'switch-seat',

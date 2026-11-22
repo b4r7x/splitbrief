@@ -16,7 +16,7 @@ import { loadConfig, writeConfig } from '../../../../../core/config/load/io.js';
 import { buildRunnerConfig } from '../../../../../core/config/runtime/build-runner.js';
 import type { Config } from '../../../../../core/schemas/config.js';
 import { readConfigDocument } from '../../../../../core/config/load/document.js';
-import { saveState } from '../../../../../core/state/persistence.js';
+import { loadState, saveState } from '../../../../../core/state/persistence.js';
 import { appendMessage } from '../../../../../core/sessions/log/writer.js';
 import {
   readSeatIdentities,
@@ -27,6 +27,7 @@ import { reconcileSeatIdentities } from '../../../../../core/state/seats/changes
 import type { EngineEvent } from '../../../../events/types.js';
 import type { ResumeContextHolder } from '../../../types.js';
 import { initializeWorkflow } from '../../../run/init/initialize.js';
+import { applyOfferedSeatSwap } from '../../../run/seat-swap.js';
 import { createRecoveryBus } from '../../bus.js';
 import { switchSeatAndPrepareResume } from './resume.js';
 import { seatRunnerValue } from './plan.js';
@@ -37,6 +38,102 @@ afterEach(() => {
 });
 
 describe('recorded seat switch reconciliation', () => {
+  it('keeps the halted BUILD profile pending when a restart prepares a stale tool', async () => {
+    const projectDir = createTempDir('seat-swap-restart-profile');
+    dirs.push(projectDir);
+    const ref = { projectDir, sessionId: 'restart-profile' };
+    ensureSessionDir(projectDir, ref.sessionId);
+    const profile = 'large';
+    const primary = { kind: 'cli', tool: 'codex' } as const;
+    const candidate = { tool: 'claude-code', model: 'sonnet' } as const;
+    const config = makeConfig({
+      implementer: primary,
+      implementerProfiles: {
+        default: 'small',
+        profiles: { small: primary, [profile]: primary },
+      },
+    });
+    writeConfig(projectDir, config);
+    const revision = loadConfig(projectDir).revision;
+    if (revision === null) throw new Error('Expected config revision');
+    const task = makeTask();
+    const state = makeImplState([task], {
+      pendingRecovery: makeRecoveryIssue({
+        reason: 'runner-usage-limit',
+        taskId: task.id,
+        availableActions: ['switch-seat'],
+        recommendedAction: 'switch-seat',
+        selectedImplementerProfile: profile,
+        switchSeat: {
+          seat: 'build',
+          seatIdentity: { kind: 'build-profile', profile },
+          from: { tool: primary.tool },
+          candidates: [candidate],
+          auto: { candidate, configRevision: revision.rawSha256 },
+        },
+      }),
+    });
+    saveState(ref, state);
+    writeConfig(projectDir, {
+      ...config,
+      implementerProfiles: {
+        default: 'small',
+        profiles: { small: primary, [profile]: { kind: 'cli', ...candidate } },
+      },
+    });
+    const changed = { kind: 'cli', tool: 'opencode' } as const;
+    const prepared = makePreparedExecution({ ...ref, feature: state.feature, config });
+    const events: EngineEvent[] = [];
+
+    const result = await applyOfferedSeatSwap({
+      ...ref,
+      config,
+      prepared,
+      savedState: state,
+      bus: createRecoveryBus({ ...ref, sink: (event) => events.push(event) }),
+      choice: {
+        candidate,
+        policy: {
+          purpose: 'resume',
+          interaction: 'headless',
+          allowRepoRunners: false,
+          allowHooks: false,
+          unverifiedAuth: 'denied',
+        },
+      },
+      prepare: async (input) => {
+        expect(seatRunnerValue(input.effectiveConfig, 'build', profile)).toMatchObject(candidate);
+        writeConfig(projectDir, {
+          ...config,
+          implementerProfiles: {
+            default: 'small',
+            profiles: { small: primary, [profile]: changed },
+          },
+        });
+        return {
+          kind: 'prepared',
+          execution: makePreparedExecution({
+            ...ref,
+            feature: state.feature,
+            config: input.effectiveConfig,
+            purpose: 'resume',
+          }),
+        };
+      },
+    });
+
+    expect(result?.state.pendingRecovery).toEqual(state.pendingRecovery);
+    expect(loadState(ref)?.pendingRecovery).toEqual(state.pendingRecovery);
+    expect(seatRunnerValue(loadConfig(projectDir).config, 'build', profile)).toEqual(changed);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'warning',
+        message: expect.stringContaining('the config changed during the switch'),
+      }),
+    );
+    expect(events.some((event) => event.type === 'seat_switched')).toBe(false);
+  });
+
   it.each([
     ['plan', false],
     ['build', false],

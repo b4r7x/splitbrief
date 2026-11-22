@@ -150,6 +150,84 @@ function plannerBlock(rawYaml: string): string {
 }
 
 describe('e2e: declared seat fallback', () => {
+  it.each([
+    {
+      name: 'review F1: continue accepts the same reviewer override with an unchanged config',
+      mode: 'same-override',
+    },
+    {
+      name: 'continue takes the fallback without the start reviewer override',
+      mode: 'no-override',
+    },
+    {
+      name: 'continue switches REVIEW explicitly with the reviewer override',
+      mode: 'explicit-override',
+    },
+    {
+      name: 'continue switches REVIEW explicitly after the reviewer is removed',
+      mode: 'explicit-removal',
+    },
+  ] as const)('$name', async ({ mode }) => {
+    const { target } = codexFixture(
+      () => `if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
+  console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
+  process.exit(1);
+}
+if (prompt.includes('Final Implementation Review')) {
+  const reply = require('node:child_process').execFileSync(process.execPath, ['tools/planner.mjs'], { input: prompt, encoding: 'utf8' });
+  console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: reply } }));
+  console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, output_tokens: 40 } }));
+} else {
+${BUILD_REPLY}
+}`,
+    );
+    const config = loadConfig(target.projectDir).config;
+    const fallback = { tool: 'codex', model: FALLBACK_MODEL } as const;
+    const removed = mode === 'explicit-removal';
+    writeConfig(target.projectDir, {
+      ...config,
+      planner: { ...config.planner, fallback },
+      implementer: { kind: 'cli', ...fallback, contextLength: 200_000 },
+      ...(removed && { reviewer: { kind: 'cli', tool: 'codex', model: PRIMARY_MODEL, fallback } }),
+    });
+    const before = loadConfig(target.projectDir);
+    if (!removed) expect(before.config.reviewer).toBeUndefined();
+    const flags = ['--reviewer', 'codex', '--reviewer-model', PRIMARY_MODEL];
+    const options = { json: true, timeoutMs: 90_000 };
+    const built = { ...target, builtCli: true as const };
+    const start = await cli(
+      built,
+      ['start', 'review', ...flags, '--on-seat-down', 'halt'],
+      options,
+    );
+    const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+    if (!sessionId) throw new Error(start.stderr);
+    const ref = { projectDir: target.projectDir, sessionId };
+    const halt = loadState(ref)?.pendingRecovery;
+    expect(halt?.switchSeat, start.stdout).toMatchObject({
+      seat: 'review',
+      auto: { candidate: fallback },
+    });
+    expect(loadConfig(target.projectDir).rawBytes).toEqual(before.rawBytes);
+
+    if (removed) writeConfig(target.projectDir, { ...before.config, reviewer: undefined });
+    const explicit = removed || mode === 'explicit-override';
+    const result = await cli(
+      built,
+      [
+        'continue',
+        sessionId,
+        ...(mode === 'no-override' || removed ? [] : flags),
+        ...(explicit ? ['--action', `switch-seat:codex:${FALLBACK_MODEL}`] : []),
+      ],
+      options,
+    );
+    expect(result.stdout).not.toContain('the config changed during the switch');
+    expect(loadState(ref)?.seatSwitches ?? [], `${result.stdout}\n${result.stderr}`).toContainEqual(
+      expect.objectContaining({ seat: 'review', auto: !explicit, toSeat: fallback }),
+    );
+  });
+
   it('halts BUILD, switches once, and completes the same run on the fallback model', async () => {
     const { target, callsPath } = codexFixture(
       () => `if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
@@ -228,6 +306,74 @@ ${BUILD_REPLY}`,
   });
 
   const switchModes = ['automatic fallback', 'explicit seat switch'] as const;
+
+  it.each([
+    {
+      name: 'review F2: continue keeps an older review halt when its saved seat was removed',
+      seat: 'review',
+      removed: true,
+    },
+    {
+      name: 'review F2: continue keeps an older build halt when its saved seat was removed',
+      seat: 'build',
+      removed: true,
+    },
+    {
+      name: 'continue keeps an older review halt after a config edit with REVIEW still present',
+      seat: 'review',
+      removed: false,
+    },
+  ] as const)('$name', async ({ seat, removed }) => {
+    const { target } = codexFixture(
+      () => `if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
+  console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
+  process.exit(1);
+}
+${BUILD_REPLY}`,
+    );
+    const built = { ...target, builtCli: true as const };
+    const fallback = { tool: 'codex', model: FALLBACK_MODEL } as const;
+    const halted = {
+      kind: 'cli',
+      tool: 'codex',
+      model: PRIMARY_MODEL,
+      contextLength: 200_000,
+      fallback,
+    } as const;
+    const base = {
+      ...loadConfig(target.projectDir).config,
+      implementer: { kind: 'cli' as const, ...fallback, contextLength: 200_000 },
+    };
+    writeConfig(
+      target.projectDir,
+      seat === 'review'
+        ? { ...base, reviewer: halted }
+        : { ...base, implementerProfiles: { default: 'default', profiles: { default: halted } } },
+    );
+    const options = { json: true, timeoutMs: 90_000 };
+    const start = await cli(built, ['start', 'old offer', '--on-seat-down', 'halt'], options);
+    const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
+    if (!sessionId) throw new Error(start.stderr);
+    const ref = { projectDir: target.projectDir, sessionId };
+    const state = loadState(ref);
+    const halt = state?.pendingRecovery;
+    if (!state || !halt?.switchSeat) throw new Error(start.stdout);
+    expect(halt.switchSeat).toMatchObject({ seat, auto: { candidate: fallback } });
+    const { seatIdentity: _newField, ...olderOffer } = halt.switchSeat;
+    const olderHalt = { ...halt, switchSeat: olderOffer };
+    saveState(ref, { ...state, pendingRecovery: olderHalt });
+    writeConfig(
+      target.projectDir,
+      removed ? base : { ...base, reviewer: { ...halted, model: FALLBACK_MODEL } },
+    );
+
+    const result = await cli(built, ['continue', sessionId], options);
+    expect(
+      result.stdout.split('\n').filter((line) => line.includes('"type":"seat_switched"')),
+    ).toEqual([]);
+    expect(result.stdout).toContain('the config changed during the switch');
+    expect(loadState(ref)?.pendingRecovery).toEqual(olderHalt);
+  });
 
   it.each(switchModes)('stops an %s at a held config lock', stopAtHeldConfigLock, 120_000);
 

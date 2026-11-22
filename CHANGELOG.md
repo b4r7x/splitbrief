@@ -25,6 +25,7 @@
 
 ### Fixed
 
+- Continuing an interrupted fallback keeps the run paused and explains the config change if you remove or disable REVIEW or remove or rename the BUILD profile.
 - Readiness explains when a seat reaches its total time limit before or at the same time as its idle limit. Warnings show sub-second limits in milliseconds, and `doctor --json` and `start --json` include both exact limits in milliseconds.
 - The halt panel shows the full PLAN and REVIEW contract headline at 80 columns, including the attempt count.
 - Apply honors reviewed deletions when a Git-ignored file replaces the deleted files' folder.
