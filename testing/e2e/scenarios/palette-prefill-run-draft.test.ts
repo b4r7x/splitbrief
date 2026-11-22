@@ -19,6 +19,7 @@ import {
   escapingImplementerScript,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
+import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 100, rows: 30 };
@@ -149,8 +150,10 @@ describe('e2e: a command taken from the palette over a typed run draft', {
           await shows('Needs you');
           await delay(PROMPT_TYPEAHEAD_GRACE_MS);
         };
-        const dataListener = child.onData((data) => terminal.write(data));
+        const frames = wholeFrames((data) => terminal.write(data));
+        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
+          frames.flush();
           didExit = true;
           exited.resolve(event);
         });
