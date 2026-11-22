@@ -8,12 +8,13 @@ import { projectRunnerCallActivity } from '../../../calls/activity/project.js';
 import type { EffortLevel } from '../../../../core/schemas/enums.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { COMMAND_CODE_CLI_ADMISSION_VERDICT } from '../../../../core/runners/cli-tool/builders.js';
-import { contractSha256 } from '../../../providers/candidate/contract.js';
-import { CLI_PROMPT_SENTINEL, UnregisteredCliCandidate } from '../candidate-contract.js';
+import { contractSha256 } from '../../../../utils/contract-sha256.js';
+import { CLI_PROMPT_SENTINEL } from '../sentinels.js';
+import { UnregisteredCliCandidate } from '../../../../../scripts/conformance/cli/candidate-contract.js';
 import type { CliProtocolEvent } from '../contract.js';
 import { validateCliArgs } from '../validate-args.js';
 import { commandCodeProtocolEvents } from './protocol.js';
-import { CLI_CONFORMANCE_CANDIDATES } from './conformance.js';
+import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/command-code.js';
 import { commandCodeImplementerAdapter, commandCodePlannerAdapter } from './adapter.js';
 import {
   COMMAND_CODE_PROTECTED_FLAGS,

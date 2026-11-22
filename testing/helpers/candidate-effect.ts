@@ -2,8 +2,8 @@ import { z } from 'zod';
 import {
   CandidateIdSchema,
   RunnerRoleSchema,
-} from '../../src/engine/providers/candidate/contract.js';
-import { MAX_EVIDENCE_OUTPUT_BYTES } from '../../src/engine/providers/candidate/evidence.js';
+} from '../../scripts/conformance/provider/contract.js';
+import { MAX_EVIDENCE_OUTPUT_BYTES } from '../../scripts/conformance/evidence.js';
 
 /**
  * The factory harness's observed role/effect receipt that candidate admission

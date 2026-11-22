@@ -3,13 +3,10 @@ import {
   ImplementerCliToolIdSchema,
   type ImplementerCliToolId,
 } from '../src/core/schemas/enums.js';
-import {
-  CLI_CONFORMANCE_EXIT_CODES,
-  type CliConformanceRole,
-} from '../src/engine/runners/cli-tools/contract-harness/harness.js';
-import { runCwdCliConformance } from '../src/engine/runners/cli-tools/contract-harness/cwd.js';
-import { runProductionCliConformance } from '../src/engine/runners/cli-tools/contract-harness/production.js';
-import { runRawCliConformance } from '../src/engine/runners/cli-tools/contract-harness/raw.js';
+import { CLI_CONFORMANCE_EXIT_CODES, type CliConformanceRole } from './conformance/cli/harness.js';
+import { runCwdCliConformance } from './conformance/cli/cwd.js';
+import { runProductionCliConformance } from './conformance/cli/production.js';
+import { runRawCliConformance } from './conformance/cli/raw.js';
 import { parseConformanceArguments } from './conformance-arguments.js';
 
 type ParsedArguments =

@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { CURSOR_CLI_ADMISSION_VERDICT } from '../../../../core/runners/cli-tool/builders.js';
 
-import { CLI_PROMPT_SENTINEL } from '../candidate-contract.js';
+import { CLI_PROMPT_SENTINEL } from '../sentinels.js';
 import { cursorProtocolEvents } from './protocol.js';
-import { CLI_CONFORMANCE_CANDIDATES } from './conformance.js';
+import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/cursor.js';
 import { cursorImplementerAdapter, cursorPlannerAdapter } from './adapter.js';
 
 const PROMPT = CLI_PROMPT_SENTINEL;

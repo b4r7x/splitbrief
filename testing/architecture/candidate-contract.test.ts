@@ -1,24 +1,26 @@
+import { existsSync, globSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
   OPENAI_COMPAT_STANDARD_FINISH_REASONS,
   type OpenAICompatPolicy,
 } from '../../src/engine/providers/openai-compat-policy.js';
+import { canonicalJson, contractSha256 } from '../../src/utils/contract-sha256.js';
 import {
   RawProviderCandidateContract,
   UnregisteredProviderCandidate,
   baseUrlEnvironmentName,
-  canonicalJson,
-  contractSha256,
   requiresLiveModelDiscovery,
-} from '../../src/engine/providers/candidate/contract.js';
-import { normalizeCandidateEvidence } from '../../src/engine/providers/candidate/evidence.js';
-import { CandidateEvidence } from '../../src/engine/providers/candidate/evidence.js';
+} from '../../scripts/conformance/provider/contract.js';
+import { normalizeCandidateEvidence } from '../../scripts/conformance/evidence.js';
+import { CandidateEvidence } from '../../scripts/conformance/evidence.js';
+import { CLI_PROMPT_SENTINEL } from '../../src/engine/runners/cli-tools/sentinels.js';
 import {
-  CLI_PROMPT_SENTINEL,
   CliConformanceCandidatesSchema,
   RawCliCandidateContract,
   UnregisteredCliCandidate,
-} from '../../src/engine/runners/cli-tools/candidate-contract.js';
+} from '../../scripts/conformance/cli/candidate-contract.js';
 
 const policy: OpenAICompatPolicy = {
   tokenField: 'max_tokens',
@@ -87,6 +89,53 @@ function adapter(role: 'planner' | 'implementer') {
     },
   };
 }
+
+it('production sources have no dependency on contributor conformance modules', () => {
+  const root = resolve(import.meta.dirname, '../..');
+  const oldPaths = [
+    'src/engine/providers/candidate',
+    'src/engine/providers/conformance',
+    'src/engine/providers/unregistered.ts',
+    'src/engine/runners/cli-tools/candidate-contract.ts',
+    'src/engine/runners/cli-tools/contract-harness',
+  ];
+  const sources = globSync('src/**/*.{ts,tsx}', { cwd: root }).filter(
+    (file) => !/\.test\.tsx?$/.test(file),
+  );
+  expect
+    .soft([
+      ...oldPaths.filter((path) => existsSync(resolve(root, path))),
+      ...sources.filter((path) => path.endsWith('/conformance.ts')),
+    ])
+    .toEqual([]);
+
+  const contributorRoot = resolve(root, 'scripts/conformance');
+  const contributorEntryPoints = [
+    resolve(root, 'scripts/cli-conformance.ts'),
+    resolve(root, 'scripts/provider-conformance.ts'),
+  ];
+  const removedRoots = oldPaths.map((path) => resolve(root, path));
+  const dependencies = sources.flatMap((file) => {
+    const source = readFileSync(resolve(root, file), 'utf8');
+    const imports = ts.preProcessFile(source, true, true).importedFiles;
+    const forbidden = imports.filter(({ fileName }) => {
+      if (!fileName.startsWith('.')) return false;
+      const target = resolve(root, dirname(file), fileName.replace(/\.js$/, '.ts'));
+      return (
+        target.startsWith(`${contributorRoot}/`) ||
+        contributorEntryPoints.includes(target) ||
+        removedRoots.some((path) => target === path || target.startsWith(`${path}/`)) ||
+        (target.startsWith(resolve(root, 'src/engine/runners/cli-tools') + '/') &&
+          target.endsWith('/conformance.ts'))
+      );
+    });
+    return [
+      ...forbidden.map(({ fileName }) => `${file} -> ${fileName}`),
+      ...(source.includes('export const CLI_CONFORMANCE_CANDIDATES') ? [file] : []),
+    ];
+  });
+  expect(dependencies).toEqual([]);
+});
 
 describe('typed candidate contracts', () => {
   it('parses a strict provider contract and rejects unknown fields', () => {

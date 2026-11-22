@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeCodeImplementerAdapter, claudeCodePlannerAdapter } from './adapter.js';
-import { CLI_CONFORMANCE_CANDIDATES } from './conformance.js';
+import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/claude-code.js';
 import { claudeProtocolEvents } from './protocol.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { PLAN_ANSWER_JSON_SCHEMA } from '../../../../core/schemas/plan.js';

@@ -1,3 +1,4 @@
+import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/antigravity.js';
 import { preparePrompt } from '../prompt-transport.js';
 import type { Attachment } from '../../../../core/schemas/attachment.js';
 import { readFileSync } from 'node:fs';
@@ -7,11 +8,10 @@ import type { EffortLevel } from '../../../../core/schemas/enums.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { ANTIGRAVITY_CLI_ADMISSION_VERDICT } from '../../../../core/runners/cli-tool/builders.js';
 import { classifyCliAdmittedVersion } from '../../../../core/runners/cli-tool/version.js';
-import { CLI_PROJECT_DIR_SENTINEL, CLI_PROMPT_SENTINEL } from '../candidate-contract.js';
+import { CLI_PROJECT_DIR_SENTINEL, CLI_PROMPT_SENTINEL } from '../sentinels.js';
 import type { CliSchemaInput } from '../contract.js';
-import { contractSha256 } from '../../../providers/candidate/contract.js';
+import { contractSha256 } from '../../../../utils/contract-sha256.js';
 import {
-  CLI_CONFORMANCE_CANDIDATES,
   antigravityImplementerAdapter,
   antigravityPlannerAdapter,
   antigravityProtocolEvents,

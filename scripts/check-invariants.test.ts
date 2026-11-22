@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { runInvariantGates } from './check-invariants.js';
 import { getInvariantGates, type Gate } from './invariants/gates.js';
 
@@ -235,6 +236,47 @@ describe('check-invariants', () => {
     expect(lines).toEqual(
       architectureGates.map((gate) => `  ✓ [${gate.id}] ${gate.description}: 0 (expected 0) PASS`),
     );
+  });
+
+  it.each([
+    ['scripts/conformance/provider/other.ts', 1],
+    ['src/engine/providers/other.ts', 1],
+    ['src/engine/providers/openai-stream/request.ts', 0],
+  ])('gate 32 counts SDK calls in %s as %i violations', (file, expected) => {
+    const root = createTempDir('splitbrief-gate-32');
+    try {
+      mkdirSync(join(root, 'scripts/conformance/provider'), { recursive: true });
+      mkdirSync(join(root, 'src/engine/providers/openai-stream'), { recursive: true });
+      writeFileSync(join(root, 'scripts/conformance/provider/unregistered.ts'), '');
+      writeFileSync(join(root, 'src/engine/providers/llama-cpp.ts'), '');
+      writeFileSync(join(root, file), 'client.chat.completions.create(request);\n');
+      const [gate] = getInvariantGates('32');
+      if (gate === undefined) throw new Error('gate 32 is not registered');
+      const { lines, log } = captureLog();
+
+      runInvariantGates([{ ...gate, command: `cd "${root}" && ${gate.command}` }], undefined, log);
+
+      expect(lines).toEqual([
+        expect.stringContaining(`[32] ${gate.description}: ${expected} (expected 0)`),
+      ]);
+    } finally {
+      cleanupTempDir(root);
+    }
+  });
+
+  it('documents gate 32 fetch, stream, and SDK search paths', () => {
+    const row = readFileSync('docs/INVARIANTS.md', 'utf8')
+      .split('\n')
+      .find((line) => line.startsWith('| 32 |'));
+    for (const path of [
+      'scripts/conformance/provider/unregistered.ts',
+      'src/engine/providers/llama-cpp.ts',
+      'scripts/conformance/provider/',
+      'src/engine/providers/',
+      'src/engine/providers/openai-stream/',
+    ]) {
+      expect(row).toContain(`\`${path}\``);
+    }
   });
 
   it('gate 33 detects a commercial metadata fetch retargeted at a synthetic tree', () => {

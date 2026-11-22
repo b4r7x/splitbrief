@@ -6,10 +6,8 @@ import { CREW_SEAT_LABELS } from '../../../core/crew/identity.js';
 import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
 import type { RunnerRole } from '../../../core/runners/seat-roles.js';
 import type { Config } from '../../../core/schemas/config.js';
-import {
-  createProject,
-  processRunnerOf,
-} from '../../../engine/runners/cli-tools/contract-harness/harness.js';
+import { createProject } from '../../../engine/runners/sandbox/project.js';
+import { runBoundedProcess } from '../../../lib/process/bounded-run.js';
 import type {
   CliInvocation,
   CliPlannerAdapter,
@@ -92,7 +90,7 @@ async function captureSeatProbe(
       signal,
     };
     const prepared = await preparePrompt(adapter, invocation, args, SEAT_PROBE_PROMPT);
-    const result = await processRunnerOf({})({
+    const result = await runBoundedProcess({
       command: executable.path,
       args: prepared.args,
       cwd: workspaceDir,

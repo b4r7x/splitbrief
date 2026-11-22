@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFORMANCE_MODULES, CONFORMANCE_ROWS } from '#testing/helpers/cli-conformance-rows.js';
-import type { CliConformanceRole } from './contract-harness/harness.js';
+import type { CliConformanceRole } from '../../../../scripts/conformance/cli/harness.js';
 
 function rowKey(id: string, role: CliConformanceRole): string {
   return `${id}:${role}`;

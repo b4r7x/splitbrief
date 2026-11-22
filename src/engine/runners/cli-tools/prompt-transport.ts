@@ -3,7 +3,7 @@ import { distinctImages, imageLegend } from '../../../core/attachments/reference
 import type { Attachment } from '../../../core/schemas/attachment.js';
 import { inputTooLargeRefusal } from '../input-limit.js';
 import { error } from '../../../utils/error.js';
-import { CLI_PROMPT_SENTINEL } from './candidate-contract.js';
+import { CLI_PROMPT_SENTINEL } from './sentinels.js';
 import type { CliInvocation, CliProcessAdapter, CliPromptEncoder } from './contract.js';
 
 export type PreparedPrompt = Readonly<{

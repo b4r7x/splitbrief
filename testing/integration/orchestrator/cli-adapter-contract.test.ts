@@ -13,12 +13,12 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultSeatProbeCall } from '../../../src/cli/commands/doctor/probe-call.js';
 import { CONFIG_FILE, getSplitbriefPath } from '../../../src/core/paths.js';
-import { CLI_PROMPT_SENTINEL } from '../../../src/engine/runners/cli-tools/candidate-contract.js';
+import { CLI_PROMPT_SENTINEL } from '../../../src/engine/runners/cli-tools/sentinels.js';
 import {
   invokeCandidate,
   loadCandidateModule,
-} from '../../../src/engine/runners/cli-tools/contract-harness/candidate.js';
-import { CONFORMANCE_PROMPT } from '../../../src/engine/providers/candidate/contract.js';
+} from '../../../scripts/conformance/cli/candidate.js';
+import { CONFORMANCE_PROMPT } from '../../../scripts/conformance/provider/contract.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLI_TOOL_CATALOG,
@@ -533,7 +533,7 @@ async function runPromptEntry(
   let result: RunnerCallResult;
   if (entry.entry === 'candidate') {
     const modulePath = fileURLToPath(
-      new URL('../../../src/engine/runners/cli-tools/antigravity/adapter.ts', import.meta.url),
+      new URL('../../../scripts/conformance/cli/candidates/antigravity.ts', import.meta.url),
     );
     const candidate = (await loadCandidateModule(modulePath)).find(
       ({ role }) => role === 'planner',

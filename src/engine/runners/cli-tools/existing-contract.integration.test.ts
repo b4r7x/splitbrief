@@ -5,11 +5,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CONFORMANCE_ROWS } from '#testing/helpers/cli-conformance-rows.js';
 import { prependPath } from '#testing/helpers/command-shim.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
-import { createCandidateEvidenceCapture } from '../../providers/candidate/evidence.js';
-import type { RawCliCandidateContract } from './candidate-contract.js';
-import { CLI_CONFORMANCE_EXIT_CODES, type CliConformanceRole } from './contract-harness/harness.js';
-import { runProductionCliConformance } from './contract-harness/production.js';
-import { runRawCliConformance } from './contract-harness/raw.js';
+import { createCandidateEvidenceCapture } from '../../../../scripts/conformance/evidence.js';
+import type { RawCliCandidateContract } from '../../../../scripts/conformance/cli/candidate-contract.js';
+import {
+  CLI_CONFORMANCE_EXIT_CODES,
+  type CliConformanceRole,
+} from '../../../../scripts/conformance/cli/harness.js';
+import { runProductionCliConformance } from '../../../../scripts/conformance/cli/production.js';
+import { runRawCliConformance } from '../../../../scripts/conformance/cli/raw.js';
 
 const itUnix = process.platform === 'win32' ? it.skip : it;
 

@@ -1,3 +1,4 @@
+import { CLI_CONFORMANCE_CANDIDATES } from '../../../../scripts/conformance/cli/candidates/kilo-code.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,15 +7,14 @@ import {
   nativeCliTerminalCase,
 } from '#testing/helpers/native-cli-protocol-cases.js';
 import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
-import { contractSha256 } from '../../providers/candidate/contract.js';
+import { contractSha256 } from '../../../utils/contract-sha256.js';
 import {
-  CLI_CONFORMANCE_CANDIDATES,
   kiloImplementerAdapter,
   kiloImplementerProtocolEvents,
   kiloPlannerAdapter,
   kiloPlannerProtocolEvents,
 } from './kilo-code.js';
-import { CLI_PROMPT_SENTINEL } from './candidate-contract.js';
+import { CLI_PROMPT_SENTINEL } from './sentinels.js';
 
 const PROMPT = CLI_PROMPT_SENTINEL;
 const PROJECT_DIR = process.cwd();

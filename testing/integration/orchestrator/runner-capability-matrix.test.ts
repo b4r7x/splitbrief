@@ -8,8 +8,8 @@ import { createPlanner } from '../../../src/engine/runners/factory.js';
 import { executableChangedMessage } from '../../../src/engine/runners/cli-executable/identity.js';
 import { codexPlannerAdapter } from '../../../src/engine/runners/cli-tools/codex/adapter.js';
 import { opencodePlannerAdapter } from '../../../src/engine/runners/cli-tools/opencode/adapter.js';
-import { CLI_CONFORMANCE_EXIT_CODES } from '../../../src/engine/runners/cli-tools/contract-harness/harness.js';
-import { runFactoryEffectConformance } from '../../../src/engine/runners/cli-tools/contract-harness/effects.js';
+import { CLI_CONFORMANCE_EXIT_CODES } from '../../../scripts/conformance/cli/harness.js';
+import { runFactoryEffectConformance } from '../../../scripts/conformance/cli/effects.js';
 import type { RunnerGate } from '../../../src/engine/runners/prepare-execution/prepared.js';
 import {
   effectScenario,

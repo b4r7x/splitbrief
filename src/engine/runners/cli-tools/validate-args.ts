@@ -1,5 +1,5 @@
 import { isRecord, typedEntries } from '../../../utils/type-guards.js';
-import { CLI_PROMPT_SENTINEL } from './candidate-contract.js';
+import { CLI_PROMPT_SENTINEL } from './sentinels.js';
 
 export type CliArgumentValidation =
   | Readonly<{ valid: true }>

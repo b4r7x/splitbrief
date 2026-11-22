@@ -259,7 +259,7 @@ Complete in order before registering in `CLI_PLANNER_ADAPTERS` / `CLI_IMPLEMENTE
 Admission evidence is a two-step transaction on the same role-singular `RawCliCandidateContract`:
 
 1. **Raw** — `npx tsx scripts/cli-conformance.ts raw --contract-json '<json>' --record <json>` captures bounded version/auth/native output in a staged git project without parser, adapter, or registry. Writes candidate `id`, `role`, canonical contract SHA-256, and sanitized `rawCapture`.
-2. **Production** — `npx tsx scripts/cli-conformance.ts production --module <module.ts> --role <planner|implementer> --record <same-json>` dynamically imports only the named adapter module, reuses the raw evidence, and appends `productionConformance`. Contract or identity mismatch fails the harness.
+2. **Production** — `npx tsx scripts/cli-conformance.ts production --module <module.ts> --role <planner|implementer> --record <same-json>` loads the named module's `CLI_CONFORMANCE_CANDIDATES`, reuses the raw evidence, and appends `productionConformance`. Candidate modules in [`scripts/conformance/cli/candidates/`](../scripts/conformance/cli/candidates) import their live adapters. Contract or identity mismatch fails the harness.
 
 `OMIT` verdicts delete vendor sources; `PASS` retains them. Registration and docs are late steps — never before the transaction completes.
 
@@ -280,7 +280,7 @@ Complete in order before registering in `KNOWN_PROVIDERS`:
 
 #### Raw/production transaction (provider)
 
-Same two-step transaction on `RawProviderCandidateContract`:
+The two-step transaction uses `RawProviderCandidateContract` from [`scripts/conformance/provider/contract.ts`](../scripts/conformance/provider/contract.ts).
 
 1. **Raw** — `npx tsx scripts/provider-conformance.ts raw --contract-json '<json>' --record <json>` captures the credentialed request/stream terminal in a neutral harness without registry registration.
 2. **Production** — `npx tsx scripts/provider-conformance.ts production --module <module.ts> --record <same-json>` imports only the named provider module and appends `productionConformance` to the same record.

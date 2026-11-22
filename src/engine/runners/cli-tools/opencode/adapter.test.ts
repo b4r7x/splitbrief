@@ -1,3 +1,4 @@
+import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/opencode.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -7,12 +8,11 @@ import {
 } from '#testing/helpers/native-cli-protocol-cases.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import {
-  CLI_CONFORMANCE_CANDIDATES,
   opencodeImplementerAdapter,
   opencodePlannerAdapter,
   opencodeProtocolEvents,
 } from './adapter.js';
-import { CLI_PROMPT_SENTINEL } from '../candidate-contract.js';
+import { CLI_PROMPT_SENTINEL } from '../sentinels.js';
 import { opencodeSteeringInvocation } from './steering.js';
 import { createRunnerCallRecorder } from '../../../calls/recorder/create.js';
 import type { CliInvocation } from '../contract.js';

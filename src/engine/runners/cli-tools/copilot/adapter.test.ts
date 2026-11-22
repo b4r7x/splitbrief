@@ -1,3 +1,4 @@
+import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/copilot.js';
 import { nodeCliScript } from '#testing/helpers/prompt-cli-script.js';
 import { realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,13 +6,12 @@ import { describe, expect, it } from 'vitest';
 import type { CliExecutableIdentity } from '../../../../core/discovery/detection/executable.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import {
-  CLI_CONFORMANCE_CANDIDATES,
   copilotImplementerAdapter,
   copilotImplementerProtocolEvents,
   copilotPlannerAdapter,
   copilotPlannerProtocolEvents,
 } from './adapter.js';
-import { CLI_PROMPT_SENTINEL } from '../candidate-contract.js';
+import { CLI_PROMPT_SENTINEL } from '../sentinels.js';
 import { invokeProcessCli } from '../process-invoke/invoke.js';
 
 const PROMPT = CLI_PROMPT_SENTINEL;

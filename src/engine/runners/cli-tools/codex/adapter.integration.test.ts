@@ -11,7 +11,7 @@ import { prepareExecution } from '../../prepare-execution/prepare.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { parseJsonlLine } from '../../../streaming/parse/jsonl.js';
 import { codexProtocolEvents } from './protocol.js';
-import { CLI_CONFORMANCE_CANDIDATES } from './conformance.js';
+import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/codex.js';
 import { codexImplementerAdapter, codexPlannerAdapter } from './adapter.js';
 import { CODEX_NATIVE_MODEL_CATALOG_PROBE } from './adapter.js';
 import { writeConfig } from '../../../../core/config/load/io.js';

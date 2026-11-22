@@ -246,14 +246,14 @@ export const gates: readonly Gate[] = [
     id: '32',
     description: 'One OpenAI-compatible stream transport (openai-stream only)',
     command:
-      "{ { [ -e src/engine/providers/candidates ] && rg -n 'fetch\\(|ReadableStream|EventSource|for await|\\[DONE\\]' src/engine/providers/candidates --glob '!*.test.*' 2>/dev/null || true; [ -f src/engine/providers/llama-cpp.ts ] && rg -n 'fetch\\(|ReadableStream|EventSource|for await|\\[DONE\\]' src/engine/providers/llama-cpp.ts --glob '!*.test.*' 2>/dev/null || true; rg -ln \"chat\\.completions\\.create\" src/engine/providers/ --glob '!**/*.test.*' 2>/dev/null | rg -v '^src/engine/providers/openai-stream/' || true; } | wc -l; }",
+      "{ { rg -n 'fetch\\(|ReadableStream|EventSource|for await|\\[DONE\\]' scripts/conformance/provider/unregistered.ts src/engine/providers/llama-cpp.ts || true; rg -ln \"chat\\.completions\\.create\" src/engine/providers/ scripts/conformance/provider/ --glob '!**/*.test.*' 2>/dev/null | rg -v '^src/engine/providers/openai-stream/' || true; } | wc -l; }",
     expected: 0,
   },
   {
     id: '33',
     description: 'No runtime commercial metadata URL fetch outside models.dev module',
     command:
-      '{ { rg -n "fetch(Json)?WithTimeout\\(" src/ --glob \'!**/*.test.*\' | rg -i "privacy|/terms|pricing|marketing|quota" | rg -v "^src/engine/providers/models-dev/" || true; rg -n "privacyURL|termsURL" src/ --glob \'!**/*.test.*\' | rg -v "^src/core/providers/" | rg -v "^src/engine/providers/candidate/contract.ts:" || true; } | wc -l; }',
+      '{ { rg -n "fetch(Json)?WithTimeout\\(" src/ --glob \'!**/*.test.*\' | rg -i "privacy|/terms|pricing|marketing|quota" | rg -v "^src/engine/providers/models-dev/" || true; rg -n "privacyURL|termsURL" src/ --glob \'!**/*.test.*\' | rg -v "^src/core/providers/" || true; } | wc -l; }',
     expected: 0,
   },
   {

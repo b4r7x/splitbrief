@@ -13,7 +13,7 @@ import type { Task } from '../../../src/core/schemas/task.js';
 import {
   runFactoryEffectConformance,
   type CliEffectDeclaration,
-} from '../../../src/engine/runners/cli-tools/contract-harness/effects.js';
+} from '../../../scripts/conformance/cli/effects.js';
 import { cleanupTempDir, createTempDir } from '../temp-dir.js';
 import { promptCliScript } from '../prompt-cli-script.js';
 

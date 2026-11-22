@@ -8,8 +8,8 @@ import { ConfigSchema, type Config } from '../../../src/core/schemas/config.js';
 import type { RunnerCallEvent } from '../../../src/engine/calls/types.js';
 import { createPlanner } from '../../../src/engine/runners/factory.js';
 import { executableChangedMessage } from '../../../src/engine/runners/cli-executable/identity.js';
-import { CLI_CONFORMANCE_EXIT_CODES } from '../../../src/engine/runners/cli-tools/contract-harness/harness.js';
-import { runFactoryEffectConformance } from '../../../src/engine/runners/cli-tools/contract-harness/effects.js';
+import { CLI_CONFORMANCE_EXIT_CODES } from '../../../scripts/conformance/cli/harness.js';
+import { runFactoryEffectConformance } from '../../../scripts/conformance/cli/effects.js';
 import type { RunnerGate } from '../../../src/engine/runners/prepare-execution/prepared.js';
 import { admitCandidateEffect } from '#testing/helpers/candidate-effect.js';
 import {

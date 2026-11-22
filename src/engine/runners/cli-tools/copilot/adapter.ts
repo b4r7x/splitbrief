@@ -1,15 +1,14 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { createVersionProbe } from '../probe/contract.js';
 import type { ParsedLine } from '../../types.js';
-import { contractSha256 } from '../../../providers/candidate/contract.js';
 import type { CliImplementerAdapter, CliPlannerAdapter, CliProtocolEvent } from '../contract.js';
 import { validateCliArgs } from '../validate-args.js';
 import { parseCopilotLine } from './protocol.js';
 import { isRecord } from '../../../../utils/type-guards.js';
 
-const COPILOT_ID = 'copilot' as const;
-const COPILOT_COMMAND = 'copilot' as const;
-const COPILOT_VERSION_ARGS = Object.freeze(['--version'] as const);
+export const COPILOT_ID = 'copilot' as const;
+export const COPILOT_COMMAND = 'copilot' as const;
+export const COPILOT_VERSION_ARGS = Object.freeze(['--version'] as const);
 
 const COPILOT_PROTECTED_FLAGS = new Set([
   '--agent',
@@ -196,63 +195,3 @@ function createImplementerAdapter(): CliImplementerAdapter<'copilot'> {
 
 export const copilotPlannerAdapter = createPlannerAdapter();
 export const copilotImplementerAdapter = createImplementerAdapter();
-
-export type RawCopilotCliContract = Readonly<{
-  id: typeof COPILOT_ID;
-  command: typeof COPILOT_COMMAND;
-  role: 'planner' | 'implementer';
-  versionArgs: readonly ['--version'];
-  auth: Readonly<{
-    kind: 'env-or-native';
-    env: readonly ['COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'];
-  }>;
-  rawInvocation: readonly string[];
-  promptTransport: 'stdin';
-  expectedRawTerminal: 'process-exit';
-  asOf: '2026-09-21';
-}>;
-
-export type CopilotCliConformanceCandidate = Readonly<{
-  id: typeof COPILOT_ID;
-  role: 'planner' | 'implementer';
-  rawContract: RawCopilotCliContract;
-  contractSha256: string;
-  adapter: CliPlannerAdapter<'copilot'> | CliImplementerAdapter<'copilot'>;
-}>;
-
-function rawContract(role: 'planner' | 'implementer'): RawCopilotCliContract {
-  return {
-    id: COPILOT_ID,
-    command: COPILOT_COMMAND,
-    role,
-    versionArgs: COPILOT_VERSION_ARGS,
-    auth: { kind: 'env-or-native', env: ['COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'] },
-    rawInvocation:
-      role === 'planner'
-        ? ['--plan', '--allow-all-tools', '--no-ask-user', '--output-format', 'json']
-        : ['--allow-all', '--output-format', 'json'],
-    promptTransport: 'stdin',
-    expectedRawTerminal: 'process-exit',
-    asOf: '2026-09-21',
-  };
-}
-
-const plannerRawContract = rawContract('planner');
-const implementerRawContract = rawContract('implementer');
-
-export const CLI_CONFORMANCE_CANDIDATES: readonly CopilotCliConformanceCandidate[] = Object.freeze([
-  Object.freeze({
-    id: COPILOT_ID,
-    role: 'planner',
-    rawContract: plannerRawContract,
-    contractSha256: contractSha256(plannerRawContract),
-    adapter: copilotPlannerAdapter,
-  }),
-  Object.freeze({
-    id: COPILOT_ID,
-    role: 'implementer',
-    rawContract: implementerRawContract,
-    contractSha256: contractSha256(implementerRawContract),
-    adapter: copilotImplementerAdapter,
-  }),
-]);

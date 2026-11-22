@@ -8,9 +8,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { Command } from 'commander';
-import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
+import { writeFakeCli, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { freezeProbeDeadlines } from '#testing/helpers/fake-timers.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { stubSignInHome } from '#testing/helpers/sign-in-home.js';
@@ -42,6 +42,8 @@ import type { RunnerEvidence } from '../../../core/discovery/runner-evidence.js'
 import { detectRunnerEvidence } from '../../../engine/detection/runner-evidence/detect.js';
 import { runnerDiscoveryContextKey } from '../../../engine/detection/context-key.js';
 import { collectRunnerAdmissionChecks } from '../../../engine/runners/prepare-execution/prepare.js';
+import { createProject } from '../../../engine/runners/sandbox/project.js';
+import { gitBinary } from '../../../lib/git/client.js';
 import type { SeatProbeCall } from './seat-probe.js';
 import { registerDoctorCommand } from './register.js';
 import type { DoctorDeps } from './register.js';
@@ -2018,6 +2020,196 @@ describe('doctor --probe-seat', () => {
     return JSON.parse(readFileSync(join(probesDir, files[0] ?? ''), 'utf8'));
   }
 
+  function isolateProbeTemp(): string {
+    const systemTmp = join(tmp, 'probe-tmp');
+    mkdirSync(systemTmp);
+    vi.stubEnv('TMPDIR', systemTmp);
+    return systemTmp;
+  }
+
+  function probeTempEntries(systemTmp: string): string[] {
+    return readdirSync(systemTmp).filter((name) => /^(sb-|splitbrief-cli-conformance-)/.test(name));
+  }
+
+  it.each([
+    { name: 'PLAN', seat: 'plan', model: 'plan-model', mode: '--permission-mode' },
+    { name: 'BUILD', seat: 'build', model: 'build-model', mode: '--yolo' },
+    { name: 'inherited REVIEW', seat: 'review', model: 'plan-model', mode: '--permission-mode' },
+    {
+      name: 'configured REVIEW',
+      seat: 'review',
+      model: 'review-model',
+      mode: '--permission-mode',
+      reviewer: 'reviewer:\n  kind: cli\n  tool: command-code\n  model: review-model\n',
+    },
+  ])('probe-seat uses the runtime runner for $name', async ({ seat, model, mode, reviewer }) => {
+    initGitRepoWithoutCommit(tmp);
+    writeConfig(
+      tmp,
+      commandCodeConfig
+        .replace(
+          'tool: command-code\nimplementer:',
+          'tool: command-code\n  model: plan-model\nimplementer:',
+        )
+        .concat('  model: build-model\n', reviewer ?? ''),
+    );
+    await stubSignInHome(join(tmp, 'home'), []);
+    writeFakeNodeCli(
+      shimDir,
+      'cmd',
+      [
+        "const { existsSync, readFileSync } = require('node:fs');",
+        'const args = process.argv.slice(2);',
+        "if (readFileSync(0, 'utf8') !== 'Reply with the word ok.') process.exit(41);",
+        "if (!existsSync('.git')) process.exit(42);",
+        `if (!args.includes(${JSON.stringify(mode)}) || args[args.indexOf('-m') + 1] !== ${JSON.stringify(model)}) process.exit(43);`,
+        "console.log(JSON.stringify({ type: 'result', subtype: 'success', finalText: 'ok' }));",
+      ].join('\n'),
+    );
+    const systemTmp = isolateProbeTemp();
+    const logged = captureLogged();
+
+    await runDoctor(['--project', tmp, '--probe-seat', seat]);
+
+    expect(logged).toEqual([`Seat probe ${seat.toUpperCase()}: passed`]);
+    expect(readProbeRecord()).toMatchObject({
+      seat,
+      tool: 'command-code',
+      exitStatus: 0,
+      outputExceeded: false,
+    });
+    expect(probeTempEntries(systemTmp)).toEqual([]);
+    expect(existsSync(join(tmp, '.git'))).toBe(true);
+  });
+
+  it.each([
+    {
+      name: 'REVIEW None',
+      seat: 'review',
+      config: `${validConfigYaml()}\nreviewer: none\n`,
+      message: 'REVIEW is set to None; no seat to probe.',
+    },
+    {
+      name: 'non-CLI BUILD',
+      seat: 'build',
+      config: validConfigYaml(),
+      message: '--probe-seat needs a CLI runner for BUILD; it is "api".',
+    },
+  ])('probe-seat uses the runtime runner for $name', async ({ seat, config, message }) => {
+    initGitRepoWithoutCommit(tmp);
+    writeConfig(tmp, config);
+    const systemTmp = isolateProbeTemp();
+
+    await expect(runDoctor(['--project', tmp, '--probe-seat', seat])).rejects.toThrow(message);
+
+    expect(existsSync(join(tmp, SPLITBRIEF_DIR, 'probes'))).toBe(false);
+    expect(probeTempEntries(systemTmp)).toEqual([]);
+  });
+
+  it.each([
+    {
+      outcome: 'nonzero exit',
+      script: `console.error(${JSON.stringify(NO_CREDITS)}); process.exitCode = 7;`,
+      capture: {
+        exitStatus: 7,
+        outputExceeded: false,
+        class: 'account',
+        stderr: expect.stringContaining(NO_CREDITS),
+      },
+    },
+    {
+      outcome: 'combined output bound',
+      script:
+        "process.stdout.write('a'.repeat(40 * 1024)); process.stderr.write('b'.repeat(40 * 1024));",
+      capture: {
+        exitStatus: 0,
+        outputExceeded: true,
+        stdout: 'a'.repeat(40 * 1024),
+        stderr: 'b'.repeat(40 * 1024),
+      },
+    },
+  ])(
+    'probe-seat captures $outcome and cleans up the owned project',
+    async ({ script, capture }) => {
+      initGitRepoWithoutCommit(tmp);
+      writeConfig(tmp, commandCodeConfig);
+      await stubSignInHome(join(tmp, 'home'), []);
+      writeFakeNodeCli(shimDir, 'cmd', `require('node:fs').readFileSync(0); ${script}`);
+      const systemTmp = isolateProbeTemp();
+      captureLogged();
+
+      await runDoctor(['--project', tmp, '--probe-seat', 'plan']);
+
+      expect(readProbeRecord()).toMatchObject(capture);
+      expect(probeTempEntries(systemTmp)).toEqual([]);
+    },
+  );
+
+  it('probe-seat reaps the aborted call and removes the owned project', async () => {
+    initGitRepoWithoutCommit(tmp);
+    writeConfig(tmp, commandCodeConfig);
+    await stubSignInHome(join(tmp, 'home'), []);
+    const pidPath = join(tmp, 'tool-pid');
+    writeFakeNodeCli(
+      shimDir,
+      'cmd',
+      [
+        "const fs = require('node:fs');",
+        'fs.readFileSync(0);',
+        `fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));`,
+        "process.kill(process.ppid, 'SIGINT');",
+        'setInterval(() => {}, 1000);',
+      ].join('\n'),
+    );
+    const systemTmp = isolateProbeTemp();
+
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'src/cli.ts', 'doctor', '--project', tmp, '--probe-seat', 'plan'],
+      { encoding: 'utf8', timeout: 15_000 },
+    );
+
+    expect(result.status, result.stderr).toBe(130);
+    const toolPid = Number(readFileSync(pidPath, 'utf8'));
+    expect(toolPid).toBeGreaterThan(0);
+    expect(() => process.kill(toolPid, 0)).toThrow(/ESRCH/);
+    expect(probeTempEntries(systemTmp)).toEqual([]);
+    expect(existsSync(join(tmp, SPLITBRIEF_DIR, 'probes'))).toBe(false);
+  });
+
+  it('probe-seat removes the owned project after failed git initialization', async () => {
+    initGitRepoWithoutCommit(tmp);
+    writeConfig(tmp, commandCodeConfig);
+    const git = gitBinary();
+    const systemTmp = isolateProbeTemp();
+    writeFakeCli(
+      shimDir,
+      'git',
+      `if [[ "$1" == init && "$2" == --quiet ]]; then exit 9; fi
+exec ${JSON.stringify(git)} "$@"`,
+    );
+    vi.stubEnv('PATH', `${shimDir}${delimiter}${process.env.PATH ?? ''}`);
+
+    await expect(runDoctor(['--project', tmp, '--probe-seat', 'plan'])).rejects.toThrow(
+      'could not create the staged git project',
+    );
+
+    expect(probeTempEntries(systemTmp)).toEqual([]);
+    expect(existsSync(join(tmp, '.git'))).toBe(true);
+  });
+
+  it('preserves a supplied project when its scope is cleaned up', async () => {
+    const marker = join(tmp, 'keep.txt');
+    writeFileSync(marker, 'keep');
+    const project = await createProject(join(tmp, 'child/..'));
+    expect(project.path).toBe(tmp);
+
+    await project.cleanup();
+
+    expect(readFileSync(marker, 'utf8')).toBe('keep');
+    expect(existsSync(join(tmp, '.git'))).toBe(false);
+  });
+
   describe.each([
     { format: 'text', args: [] },
     { format: '--json', args: ['--json'] },
@@ -2221,15 +2413,6 @@ describe('doctor --probe-seat', () => {
     const help = writes.join('');
     expect(help).toContain('--probe-seat');
     expect(help).toContain('one paid call through one seat: plan, build, review');
-  });
-
-  it('probe with None', async () => {
-    initGitRepo(tmp);
-    writeConfig(tmp, `${validConfigYaml()}\nreviewer: none\n`);
-
-    await expect(runDoctor(['--project', tmp, '--probe-seat', 'review'])).rejects.toThrow(
-      'REVIEW is set to None; no seat to probe.',
-    );
   });
 
   it('rejects a seat outside plan, build and review', async () => {

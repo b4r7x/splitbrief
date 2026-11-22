@@ -2,8 +2,6 @@ import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { createVersionProbe } from '../probe/contract.js';
 import { parseAntigravityLine } from './protocol.js';
 import { error } from '../../../../utils/error.js';
-import { CLI_PROJECT_DIR_SENTINEL } from '../candidate-contract.js';
-import { contractSha256 } from '../../../providers/candidate/contract.js';
 import type {
   CliImplementerAdapter,
   CliPlannerAdapter,
@@ -14,16 +12,16 @@ import type {
 import { encodeImagePaths } from '../prompt-transport.js';
 import { validateCliArgs } from '../validate-args.js';
 
-const ANTIGRAVITY_ID = 'antigravity' as const;
-const ANTIGRAVITY_COMMAND = 'agy' as const;
-const ANTIGRAVITY_VERSION_ARGS = Object.freeze(['--version'] as const);
+export const ANTIGRAVITY_ID = 'antigravity' as const;
+export const ANTIGRAVITY_COMMAND = 'agy' as const;
+export const ANTIGRAVITY_VERSION_ARGS = Object.freeze(['--version'] as const);
 // In stream-json input agy reads the turn from stdin and drops a prompt given by flag.
-const ANTIGRAVITY_INPUT_ARGS = Object.freeze(['--input-format', 'stream-json'] as const);
-const ANTIGRAVITY_OUTPUT_ARGS = Object.freeze(['--output-format', 'stream-json'] as const);
+export const ANTIGRAVITY_INPUT_ARGS = Object.freeze(['--input-format', 'stream-json'] as const);
+export const ANTIGRAVITY_OUTPUT_ARGS = Object.freeze(['--output-format', 'stream-json'] as const);
 // Headless agy ends the turn at the first permission it cannot prompt for, so the planner skips
 // the prompts. `--sandbox` blocks shell writes; the file tools are not fenced, and the planning
 // mutation guard reports a write inside the project.
-const ANTIGRAVITY_PLANNER_ARGS = Object.freeze([
+export const ANTIGRAVITY_PLANNER_ARGS = Object.freeze([
   '--mode',
   'plan',
   '--sandbox',
@@ -156,67 +154,3 @@ function createImplementerAdapter(): CliImplementerAdapter<'antigravity'> {
 
 export const antigravityPlannerAdapter = createPlannerAdapter();
 export const antigravityImplementerAdapter = createImplementerAdapter();
-
-export type RawAntigravityCliContract = Readonly<{
-  id: typeof ANTIGRAVITY_ID;
-  command: typeof ANTIGRAVITY_COMMAND;
-  role: 'planner' | 'implementer';
-  versionArgs: readonly ['--version'];
-  auth: Readonly<{ kind: 'none'; env: readonly [] }>;
-  rawInvocation: readonly string[];
-  promptTransport: 'stdin';
-  expectedRawTerminal: 'result';
-  asOf: '2026-09-23';
-}>;
-
-export type AntigravityCliConformanceCandidate = Readonly<{
-  id: typeof ANTIGRAVITY_ID;
-  role: 'planner' | 'implementer';
-  rawContract: RawAntigravityCliContract;
-  contractSha256: string;
-  adapter: CliPlannerAdapter<'antigravity'> | CliImplementerAdapter<'antigravity'>;
-}>;
-
-function rawContract(role: 'planner' | 'implementer'): RawAntigravityCliContract {
-  return {
-    id: ANTIGRAVITY_ID,
-    command: ANTIGRAVITY_COMMAND,
-    role,
-    versionArgs: ANTIGRAVITY_VERSION_ARGS,
-    // `agy` documents no API-key environment variable; `agy models` is the auth probe.
-    auth: { kind: 'none', env: [] },
-    // agy 1.2.9 does not resolve a relative `--add-dir`: with `.` its shell still started in
-    // `~/.gemini/antigravity-cli/scratch`. The raw harness fills in the absolute project path.
-    rawInvocation: [
-      ...ANTIGRAVITY_INPUT_ARGS,
-      ...(role === 'planner' ? ANTIGRAVITY_PLANNER_ARGS : ['--dangerously-skip-permissions']),
-      '--add-dir',
-      CLI_PROJECT_DIR_SENTINEL,
-      ...ANTIGRAVITY_OUTPUT_ARGS,
-    ],
-    promptTransport: 'stdin',
-    expectedRawTerminal: 'result',
-    asOf: '2026-09-23',
-  };
-}
-
-const antigravityPlannerRawContract = rawContract('planner');
-const antigravityImplementerRawContract = rawContract('implementer');
-
-export const CLI_CONFORMANCE_CANDIDATES: readonly AntigravityCliConformanceCandidate[] =
-  Object.freeze([
-    Object.freeze({
-      id: ANTIGRAVITY_ID,
-      role: 'planner',
-      rawContract: antigravityPlannerRawContract,
-      contractSha256: contractSha256(antigravityPlannerRawContract),
-      adapter: antigravityPlannerAdapter,
-    }),
-    Object.freeze({
-      id: ANTIGRAVITY_ID,
-      role: 'implementer',
-      rawContract: antigravityImplementerRawContract,
-      contractSha256: contractSha256(antigravityImplementerRawContract),
-      adapter: antigravityImplementerAdapter,
-    }),
-  ]);
