@@ -97,7 +97,7 @@ async function call(
       timeoutMs: 10_000,
       signal: undefined,
     },
-    prompt: 'Review the final transcript and its tool calls.\n'.repeat(32_768),
+    prompt: 'Review the final transcript and its tool calls.\n'.repeat(16_384),
     callContext,
     onOutput: (text) => live.push(text),
   });

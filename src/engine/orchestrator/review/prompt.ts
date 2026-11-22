@@ -120,6 +120,7 @@ export async function prepareReviewCall(
     writesFiles,
     checkIds,
     renders,
+    seatTakesImages,
   } = context.inputs;
   throwIfAborted(context.signal);
   const drain = await drainQueueForReview({ projectDir, sessionId, state: live.get(), bus });
@@ -146,11 +147,9 @@ export async function prepareReviewCall(
       reviewChangeText(reviewScope),
     );
   }
-  const images = imagesFromMessages([
-    { images: renders.images },
-    { images: steerImages },
-    ...messages,
-  ]);
+  const images = seatTakesImages
+    ? imagesFromMessages([{ images: renders.images }, { images: steerImages }, ...messages])
+    : [];
   const limit = runner.kind === 'cli' ? cliPromptLimit('planner', runner.tool) : undefined;
 
   const prompt = (suffix: string): string => {

@@ -363,9 +363,9 @@ describe('plannerSupportsImages', () => {
       [{ kind: 'cli', tool: 'opencode' }, true],
       [{ kind: 'cli', tool: 'kilo-code' }, true],
       [{ kind: 'cli', tool: 'copilot' }, true],
-      [{ kind: 'cli', tool: 'cursor' }, false],
-      [{ kind: 'cli', tool: 'command-code' }, false],
-      [{ kind: 'cli', tool: 'antigravity' }, false],
+      [{ kind: 'cli', tool: 'cursor' }, true],
+      [{ kind: 'cli', tool: 'command-code' }, true],
+      [{ kind: 'cli', tool: 'antigravity' }, true],
       [{ kind: 'shell', command: 'my-planner', model: 'whatever' }, false],
       [{ kind: 'agent', command: 'my-agent', model: 'whatever' }, false],
     ];

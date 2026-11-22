@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
 import { trustedShimGate, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
+import { executableReceipt } from '#testing/helpers/custom-command-based.js';
 import { defaultContext, makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
@@ -231,10 +232,11 @@ it.each(seats.flatMap((seat) => (['shell', 'agent'] as const).map((kind) => ({ s
     const shim = recordingShim(shimDir, 'text-runner');
     const command = { kind, command: shim.path, model: 'fixture' };
     const config = makeConfig({ planner: command, implementer: command });
+    const executable = executableReceipt(shim.path);
     const runner =
       seat === 'BUILD'
-        ? createCommandImplementer(config, kind)
-        : createCommandPlanner(config, kind);
+        ? createCommandImplementer(config, kind, executable)
+        : createCommandPlanner(config, kind, executable);
     await send({ seat, runner, config, projectDir, images: offered });
     const { args, stdin } = shim.read();
     expect(args).toEqual([]);

@@ -258,8 +258,8 @@ export async function runFinalReviewPhase(
         }),
         step,
         trackRenderReads: () => inputs.renders.trackReads(workspaceDir),
-        prepareCall: async (steerImages) => {
-          const prepared = await prepareReviewCall(
+        prepareCall: (steerImages) =>
+          prepareReviewCall(
             {
               ...ctx,
               runner: reviewRunner,
@@ -272,9 +272,7 @@ export async function runFinalReviewPhase(
               sent,
             },
             steerImages,
-          );
-          return !inputs.seatTakesImages ? { ...prepared, images: [] } : prepared;
-        },
+          ),
       },
       opts.continuation?.take(step),
     );

@@ -65,7 +65,7 @@ const SHORTCUTS: ShortcutInfo[] = [
     id: 'newline',
     key: 'ctrl+j, alt+enter',
     description:
-      'Insert a newline while editing a draft or an existing /command. Use \\ then Enter, or Shift+Enter if supported.',
+      'Insert a newline while editing a draft or an existing /command. Use \\ then enter, or shift+enter if supported.',
     screens: ['home', 'workflow'],
   },
   {

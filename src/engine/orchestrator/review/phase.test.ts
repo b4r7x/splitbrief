@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeNoValidationConfig } from '#testing/helpers/factories/config.js';
+import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import {
   makeBusRecorder,
   makeCallbacks,
@@ -80,7 +81,7 @@ function setupReview(kind: 'cli' | 'api') {
         ? { kind: 'cli', tool: 'claude-code' }
         : {
             kind: 'api',
-            provider: 'custom-endpoint',
+            provider: 'lm-studio',
             apiBase: 'https://api.example.com/v1',
             model: 'reviewer',
           },
@@ -103,7 +104,12 @@ function setupReview(kind: 'cli' | 'api') {
     bus,
     events,
     enqueue,
-    modelCache: undefined,
+    modelCache:
+      kind === 'api'
+        ? makeModelCacheAccessor({
+            providerModels: { 'lm-studio': [{ id: 'reviewer', supportsImages: true }] },
+          })
+        : undefined,
   };
 }
 

@@ -30,7 +30,7 @@ it('reads composer actions from Help and uses a listed newline', async () => {
       await expect.poll(screen, wait).toMatch(/Add a helper\.[^\n]*\n[^\n]*Keep the tests\./u);
 
       expect(help).toContain(
-        'ctrl+j, alt+enter Insert a newline while editing a draft or an existing /command. Use \\ then Enter, or Shift+Enter if supported.',
+        'ctrl+j, alt+enter Insert a newline while editing a draft or an existing /command. Use \\ then enter, or shift+enter if supported.',
       );
       expect(help).toContain(
         'ctrl+v Paste an image on macOS in a writable draft if the PLAN seat supports images.',

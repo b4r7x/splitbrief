@@ -353,7 +353,7 @@ describe('HelpOverlay', () => {
 
   const expectNewlineHelp = (frame: string) =>
     expect(frame).toContain(
-      'ctrl+j, alt+enter Insert a newline while editing a draft or an existing /command. Use \\ then Enter, or Shift+Enter if supported.',
+      'ctrl+j, alt+enter Insert a newline while editing a draft or an existing /command. Use \\ then enter, or shift+enter if supported.',
     );
   const expectImageHelp = (frame: string) =>
     expect(frame).toContain(

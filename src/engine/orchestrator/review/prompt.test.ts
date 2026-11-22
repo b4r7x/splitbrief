@@ -11,9 +11,13 @@ import { reviewPlanData } from './plan.js';
 import { prepareReviewCall, type ReviewPromptContext } from './prompt.js';
 import { reviewRenders } from './renders.js';
 
-it.each(['check log', 'image legend and schema suffix'] as const)(
-  'names the reviewer once when its %s exceeds the prompt limit',
-  async (cause) => {
+it.each([
+  { cause: 'check log', takesImages: false, trims: true },
+  { cause: 'image legend and schema suffix', takesImages: true, trims: true },
+  { cause: 'image a text-only reviewer cannot receive', takesImages: false, trims: false },
+] as const)(
+  'fits the input with $cause and reports trimming only when needed',
+  async ({ cause, takesImages, trims }) => {
     const projectDir = createTempDir('review-trim');
     onTestFinished(() => cleanupTempDir(projectDir));
     const sessionId = 'trim';
@@ -84,7 +88,7 @@ it.each(['check log', 'image legend and schema suffix'] as const)(
         }),
         reviewChecksSection: undefined,
         preExistingChecks: [],
-        seatTakesImages: false,
+        seatTakesImages: takesImages,
         touchedNotSuggested: [],
         checkIds: [],
         checkResults: '',
@@ -100,7 +104,7 @@ it.each(['check log', 'image legend and schema suffix'] as const)(
     const { prompt: sample } = await prepareReviewCall(context, []);
     const suffix = 'schema';
     const boundary = limit.max - sample('').length - suffix.length + 1;
-    const { prompt } = await prepareReviewCall(
+    const { prompt, images } = await prepareReviewCall(
       {
         ...context,
         inputs: {
@@ -122,8 +126,9 @@ it.each(['check log', 'image legend and schema suffix'] as const)(
     );
     prompt(suffix);
     prompt(suffix);
-    expect(events.flatMap((event) => (event.type === 'warning' ? [event.message] : []))).toEqual([
-      'Review input trimmed to fit OpenAI Codex CLI',
-    ]);
+    expect(events.flatMap((event) => (event.type === 'warning' ? [event.message] : []))).toEqual(
+      trims ? ['Review input trimmed to fit OpenAI Codex CLI'] : [],
+    );
+    expect(images).toHaveLength(takesImages ? 1 : 0);
   },
 );
