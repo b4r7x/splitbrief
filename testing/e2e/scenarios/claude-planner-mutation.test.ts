@@ -15,6 +15,7 @@ import {
   installCompatibleCliShim,
 } from '#testing/helpers/compatible-cli-shim.js';
 import { detectionPresentation } from '#testing/helpers/factories/detection.js';
+import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -89,6 +90,10 @@ const finish = (prompt) => {
   fs.appendFileSync(log, JSON.stringify({ args, cwd: process.cwd(), prompt }) + '\\n');
   const control = ${JSON.stringify(editControl)};
   const edit = fs.existsSync(control) ? JSON.parse(fs.readFileSync(control)) : null;
+  if (edit?.hold) {
+    setInterval(() => {}, 60_000);
+    return;
+  }
   const applying = edit && (edit.role === 'queue' ? prompt.includes('queued test note') : edit.role === 'summary' ? prompt.toLowerCase().includes('summariz') : true);
   if (applying) {
     if (edit.once) fs.unlinkSync(control);
@@ -240,24 +245,62 @@ async function setupClaudeFixture(
   };
 }
 
+it('aligns the wrapped Claude PLAN timeout headline at 60 columns', () =>
+  withClaudeFixture(
+    'none',
+    async ({ fixture, projectDir, config, editControl, cli, readyReplacement }) => {
+      await readyReplacement();
+      writeConfig(projectDir, { ...config, planner: { ...config.planner, timeout: 4_000 } });
+      writeFileSync(editControl, JSON.stringify({ hold: true }));
+
+      const plain = await cli('start', 'smoke', '--plain');
+      expect(plain.exitCode, `${plain.stdout}\n${plain.stderr}`).toBe(1);
+      expect(plain.stderr).toContain('Planning failed: Claude Code CLI timed out after 4s');
+
+      const { screen } = await openHaltedRun(fixture, {
+        heading: 'Change PLAN tool',
+        cliOutput: plain,
+        viewport: { cols: 60, rows: 18, isSmall: true },
+      });
+      try {
+        const frame = stripAnsiStyles(screen.lastFrame());
+        const lines = frame.split('\n');
+        const headline = lines.findIndex((line) =>
+          line.includes('Seat down · Planning failed: Claude Code CLI timed out'),
+        );
+        expect(headline, frame).toBeGreaterThanOrEqual(0);
+        expect(lines[headline + 1], frame).toMatch(/^\s*[|│] after 4s +[|│] *$/u);
+      } finally {
+        screen.unmount();
+        await settleOpenedRuns();
+      }
+    },
+  ));
+
 it.each([
   ['worktree', 'worktree'],
   ['checkout', 'none'],
 ] as const)(
   'Claude PLAN changes init.txt and the %s run stops before approval',
   (mode, isolation) =>
-    withClaudeFixture(isolation, async ({ fixture, projectDir, edit, editControl, cli }) => {
+    withClaudeFixture(isolation, async (setup) => {
+      const { fixture, projectDir, edit, editControl, cli, readyReplacement } = setup;
+      await readyReplacement();
       edit({ path: TRACKED_FILE, text: FIRST_EDIT });
       const plain = await cli('start', 'smoke', '--plain');
       expect(plain.exitCode, `${plain.stdout}\n${plain.stderr}`).toBe(1);
       expect(plain.stderr).toContain(FAILURE);
 
       const { screen, ref, state } = await openHaltedRun(fixture, {
-        heading: FAILURE,
+        heading: 'Change PLAN tool',
         cliOutput: plain,
+        viewport: { cols: 60, rows: 18, isSmall: true },
       });
       try {
-        expect(stripAnsiStyles(screen.lastFrame())).toContain('Try again');
+        const frame = stripAnsiStyles(screen.lastFrame());
+        const panel = frame.split('\n').filter((line) => /^\s*[|│]/u.test(line));
+        expect(acrossNoticeEdges(panel.join('\n')), frame).toContain(FAILURE);
+        expect(frame).toContain('Try again');
         expect(state).toMatchObject({
           phase: 'planning',
           tasks: [],

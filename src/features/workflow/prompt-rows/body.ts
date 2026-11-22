@@ -79,13 +79,15 @@ function parsePromptRows(masked: string): PromptRow[] {
   ];
 }
 
-function wrappedMessageLines(
-  text: string,
-  width: number,
-): Extract<PromptBodyLine, { kind: 'message-line' }>[] {
+function wrappedMessageLines(text: string, width: number): { text: string; start: number }[] {
+  let end = 0;
   return wrapHard(clean(text, true), width)
     .split('\n')
-    .map((line) => ({ kind: 'message-line', text: line }));
+    .map((line, index) => {
+      end += line.length;
+      const content = index === 0 ? line : line.trimStart();
+      return { text: content, start: end - content.length };
+    });
 }
 
 // A fact that outruns its width keeps its own column: the continuation hangs under the first
@@ -133,18 +135,19 @@ function promptBodyLinesForRow(row: PromptRow, width: number, lone: boolean): Pr
     case 'blank':
       return [{ kind: 'blank' }];
     case 'message':
-      return wrappedMessageLines(row.text, width);
+      return wrappedMessageLines(row.text, width).map(({ text }) => ({
+        kind: 'message-line',
+        text,
+      }));
     case 'headline': {
       if (row.tone !== 'attention' || (!lone && !row.wrapWithFacts)) {
         return [{ kind: 'headline', row }];
       }
-      let start = 0;
-      return wrappedMessageLines(row.text, width).map((line) => {
-        const parts = segmentsForRowText(row.parts, line.text, start);
-        start += line.text.length;
+      return wrappedMessageLines(row.text, width).map(({ text, start }) => {
+        const parts = segmentsForRowText(row.parts, text, start);
         return lone
-          ? { ...line, parts }
-          : { kind: 'headline', row: { ...row, text: line.text, parts } };
+          ? { kind: 'message-line', text, parts }
+          : { kind: 'headline', row: { ...row, text, parts } };
       });
     }
     case 'facts':

@@ -2014,11 +2014,18 @@ const createSaveRefusedFixture: FixtureFactory = () => ({
   }),
   afterMount: async () => {
     const config = configStore.get().config;
-    if (config?.planner.kind !== 'cli') throw new Error('Expected a CLI planner');
+    if (config === null) throw new Error('Expected project config');
     reportConfigSaveFailure(
       await configStore.save({
         ...config,
-        planner: { ...config.planner, args: ['{prompt}'] },
+        planner: {
+          kind: 'api',
+          provider: 'ollama',
+          service: 'ollama',
+          offering: 'local',
+          apiBase: '/v1',
+          model: 'qwen2.5-coder:7b',
+        },
       }),
     );
   },

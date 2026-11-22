@@ -64,7 +64,9 @@ export function recoveryPromptSummaryRows(
 ): PromptRow[] {
   const subject = formatSubjectLines(issue, width);
   const room = width - getTerminalCellWidth(FACT_INDENT);
-  const details = formatDetailLines(issue, room);
+  const diagnostics = formatDetailLines(issue, room);
+  const readiness = issue.switchSeat?.candidates.map(formatSwapCandidateReadiness) ?? [];
+  const details = [...diagnostics, ...readiness];
   const asked = details.filter(isAskedDetail);
   const after = details.filter((detail) => !isAskedDetail(detail));
   const spendsBlank =
@@ -80,13 +82,16 @@ export function recoveryPromptSummaryRows(
       : [...asked.map((detail) => fitAskedDetail(detail, room, askedBudget)), ...subject, ...after];
 
   const parts = formatRecoveryHeaderParts(issue);
+  const wrapWithFacts =
+    issue.reason === 'seat-protocol-error' ||
+    (readiness.length > 0 && subject.length === 0 && diagnostics.length === 0);
   const rows: PromptRow[] = [
     {
       kind: 'headline',
       tone: 'attention',
       text: parts.map((part) => part.text).join(''),
       parts,
-      ...(issue.reason === 'seat-protocol-error' && { wrapWithFacts: true }),
+      ...(wrapWithFacts && { wrapWithFacts: true }),
     },
   ];
   if (facts.length > 0) {
@@ -202,7 +207,7 @@ function formatDetailLines(issue: RecoveryIssue, width: number): string[] {
     const available = context.availableTokens.toLocaleString('en-US');
     details.unshift(`The call needs ${needed} tokens. The call can take at most ${available}.`);
   }
-  return [...details, ...(issue.switchSeat?.candidates.map(formatSwapCandidateReadiness) ?? [])];
+  return details;
 }
 
 function formatDetailLine(detail: string): string {
