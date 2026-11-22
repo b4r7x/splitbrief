@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import { makeTaskComplete, makeTaskStart } from '#testing/helpers/events/task.js';
 import { EMPTY_BRIEFS } from '../../../core/run-view/briefs.js';
 import { EMPTY_RUN_VIEW, type RunView } from '../../../core/run-view/reduce.js';
 import { taskId } from '../../../core/schemas/task.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { seatWaitSentence } from '../../../core/sessions/seat-wait-line.js';
 import { glyph } from '../../../lib/glyphs.js';
+import { loadEvents } from '../../../stores/workflow/actions/load.js';
+import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
+import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import type {
   LifecycleState,
   RunningLifecycleState,
 } from '../../../stores/workflow/lifecycle/types.js';
 import type { RunningOperation } from '../../../stores/workflow/operations/state.js';
-import type { LiveStatus } from './live-activity.js';
+import { runViewStore } from '../../../stores/workflow/run-view.js';
+import { deriveLiveStatus, type LiveStatus } from './live-activity.js';
 import { type BylineLeadInput, deriveBylineLead } from './byline-lead.js';
 
 // Far in the past of the wall clock: a lead that read the wall clock in place of `now` reads it.
@@ -138,6 +143,55 @@ describe('deriveBylineLead', () => {
       ...liveLead,
       leadClock: '',
     });
+  });
+
+  it('does not resurrect the prior stage clock on resume between briefs', () => {
+    resetWorkflow();
+    try {
+      loadEvents([
+        { type: 'workflow_started', ts: NOW - 4_740_000, phase: 'planning', feature: 'Test' },
+        makeTaskStart({ ts: NOW - 4_738_000, total: 2 }),
+        makeTaskComplete({ ts: NOW - 4_730_000 }),
+        {
+          type: 'turn_interrupted',
+          ts: NOW - 120_000,
+          phase: 'implementing',
+          source: 'user',
+          at: 'boundary',
+          step: { kind: 'brief', taskId: taskId('T002'), attempt: 0 },
+        },
+        { type: 'workflow_resumed', ts: NOW - 3_000, phase: 'implementing' },
+      ]);
+      const lifecycle = lifecycleStore.get();
+      const runView = runViewStore.get();
+      const liveStatus = deriveLiveStatus({
+        phase: runView.phase,
+        status: lifecycle.status,
+        cancelled: lifecycle.cancelled,
+        startedAt: lifecycle.startedAt,
+        phaseFirstSeen: runView.phaseFirstSeen,
+        waitedMs: lifecycle.waitedMs ?? {},
+        resumedAt: lifecycle.resumedAt ?? null,
+        reviewerLabel: null,
+        reviewNone: false,
+        plannerCall: null,
+        plannerCallStartedTs: null,
+        suiteStage: null,
+        briefClock: lifecycle.briefClock ?? null,
+        now: NOW,
+      });
+
+      expect(deriveBylineLead(input({ lifecycle, runView, liveStatus }))).toEqual({
+        lead: [
+          { text: `${FRAME} `, tone: 'accent' },
+          { text: 'Implementing…', tone: 'implementer' },
+        ],
+        leadClock: '',
+        hintText: null,
+      });
+    } finally {
+      resetWorkflow();
+    }
   });
 
   it('says the run waits for the response while an API call has not answered', () => {

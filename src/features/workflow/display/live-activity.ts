@@ -54,6 +54,7 @@ export function stallRunnerHint(
 }
 
 export interface LiveStatus {
+  /** Zero denotes an activity without an elapsed clock. */
   stageStart: number;
   /** Time the stage spent waiting on the user: its clock ran, the run did not. */
   waitedMs: number;
@@ -114,10 +115,11 @@ export function deriveLiveStatus(input: {
   if (RAIL_GATE_PHASES.has(input.phase) && input.plannerCall === null) return null;
   const activeIndex = getRailActiveIndex(input.phase);
   if (activeIndex < 0 || activeStage === null) return null;
+  const operation = input.activeOperation;
   const answeringConsult =
     activeStage.stage === 'build' &&
-    input.activeOperation?.status === 'running' &&
-    (input.activeOperation.role === 'planner' || input.activeOperation.role === 'escalation');
+    operation?.status === 'running' &&
+    (operation.role === 'planner' || operation.role === 'escalation');
   const parts =
     input.phase === 'final-review'
       ? reviewActivitySpans(
@@ -133,10 +135,19 @@ export function deriveLiveStatus(input: {
                 tone: stageTone,
               },
             ];
-  if (activeStage.stage === 'build' && input.briefClock !== null) {
+  const callStart = input.plannerCall === null ? 0 : (input.plannerCallStartedTs ?? 0);
+  if (activeStage.stage === 'build') {
+    if (!answeringConsult && input.briefClock !== null) {
+      return {
+        parts,
+        stageStart: input.now - briefClockMs(input.briefClock, input.now),
+        waitedMs: 0,
+      };
+    }
+    const plannerStart = answeringConsult ? operation.startedAt : callStart;
     return {
       parts,
-      stageStart: input.now - briefClockMs(input.briefClock, input.now),
+      stageStart: plannerStart === 0 ? 0 : Math.max(plannerStart, input.resumedAt ?? 0),
       waitedMs: 0,
     };
   }
@@ -145,7 +156,6 @@ export function deriveLiveStatus(input: {
     activeIndex > 0 ? (completionTimes[activeIndex - 1] ?? 0) : (input.startedAt ?? 0);
   // A resumed run counts from its resume: the time it sat parked was no stage's work. While the
   // engine names a planner call the clock is that call's, so the stage's earlier calls stay out.
-  const callStart = input.plannerCall === null ? 0 : (input.plannerCallStartedTs ?? 0);
   const stageStart = Math.max(stageOpened, input.resumedAt ?? 0, callStart);
   const waitedMs = PHASES.reduce(
     (total, phase) =>

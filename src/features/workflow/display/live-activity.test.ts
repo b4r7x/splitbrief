@@ -6,11 +6,12 @@ import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { addEvent } from '../../../stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
 import { makePlannerHeartbeat, makePlannerStatus } from '#testing/helpers/events/planner.js';
+import { makeRetry, makeTaskComplete, makeTaskStart } from '#testing/helpers/events/task.js';
 import {
   makeRunnerCallStarted,
   makeRunnerCallCompleted,
 } from '#testing/helpers/events/runner-call.js';
-import { operationsStore } from '../../../stores/workflow/operations/state.js';
+import { operationsStore, selectRunningSuite } from '../../../stores/workflow/operations/state.js';
 import { taskId } from '../../../core/schemas/task.js';
 
 const base = {
@@ -29,6 +30,33 @@ const base = {
   briefClock: null,
   now: 0,
 };
+
+const FIRST_BRIEF_START = 5_000;
+const NEXT_BRIEF_START = 4_750_000;
+
+function startBuild() {
+  resetWorkflow();
+  addEvent({ type: 'workflow_started', ts: 1_000, phase: 'planning', feature: 'Test' });
+  addEvent(makeTaskStart({ ts: FIRST_BRIEF_START, total: 2 }));
+}
+
+function buildStatusAt(now: number) {
+  const lifecycle = lifecycleStore.get();
+  const view = runViewStore.get();
+  const operations = operationsStore.get();
+  return deriveLiveStatus({
+    ...base,
+    status: lifecycle.status,
+    startedAt: lifecycle.startedAt,
+    phase: view.phase,
+    phaseFirstSeen: view.phaseFirstSeen,
+    resumedAt: lifecycle.resumedAt ?? null,
+    activeOperation: operations.active,
+    suiteStage: selectRunningSuite(operations),
+    briefClock: lifecycle.briefClock ?? null,
+    now,
+  });
+}
 
 it.each([
   ['shell', 'Custom Shell'],
@@ -262,8 +290,25 @@ describe('deriveLiveStatus', () => {
     expect(deriveLiveStatus({ ...base, phase: 'reviewing-briefs' })).toBeNull();
   });
 
-  it('deriveLiveStatus returns null unless the lifecycle is running', () => {
+  it('derives no live status when the lifecycle is interrupted', () => {
     expect(deriveLiveStatus({ ...base, phase: 'researching', status: 'interrupted' })).toBeNull();
+  });
+
+  it.each(['idle', 'complete'] as const)('shows no live BUILD clock when %s', (status) => {
+    expect(
+      deriveLiveStatus({
+        ...base,
+        phase: 'implementing',
+        status,
+        briefClock: {
+          taskId: 'T001',
+          stretch: { start: FIRST_BRIEF_START, latest: FIRST_BRIEF_START },
+          workedMs: 0,
+          cut: false,
+        },
+        now: 12_000,
+      }),
+    ).toBeNull();
   });
 
   it('deriveLiveStatus emits no spinner for paused', () => {
@@ -342,31 +387,59 @@ describe('deriveLiveStatus', () => {
     ).toBe('Planning…');
   });
 
-  it('adds up the waits of the active stage only', () => {
+  it('adds up the waits of the active Plan stage only', () => {
     const status = deriveLiveStatus({
       ...base,
       phase: 'specifying',
       waitedMs: { researching: 4_000, specifying: 1_000, planning: 9_000, implementing: 500 },
     });
     expect(status?.waitedMs).toBe(14_000);
-
-    const build = deriveLiveStatus({
-      ...base,
-      phase: 'validating-task',
-      phaseFirstSeen: { implementing: 5_000 },
-      waitedMs: { researching: 4_000, implementing: 500 },
-    });
-    expect(build?.waitedMs).toBe(500);
   });
 
-  it('uses the implementer tone during build and derives stage start from phaseFirstSeen', () => {
-    const status = deriveLiveStatus({
-      ...base,
-      phase: 'implementing',
-      phaseFirstSeen: { implementing: 5000 },
+  it('shows no BUILD duration between T001 and T002', () => {
+    startBuild();
+    addEvent(makeTaskComplete({ ts: 12_000 }));
+    expect(buildStatusAt(4_743_000)).toEqual({
+      parts: [{ text: 'Implementing…', tone: 'implementer' }],
+      stageStart: 0,
+      waitedMs: 0,
     });
-    expect(status?.parts).toEqual([{ text: 'Implementing…', tone: 'implementer' }]);
-    expect(status?.stageStart).toBe(5000);
+    resetWorkflow();
+  });
+
+  it.each([
+    ['T001', FIRST_BRIEF_START],
+    ['T002', NEXT_BRIEF_START],
+  ] as const)('uses %s start time while the brief runs', (id, ts) => {
+    startBuild();
+    if (id === 'T002') {
+      addEvent(makeTaskComplete({ ts: 12_000 }));
+      addEvent(makeTaskStart({ taskId: taskId(id), index: 1, total: 2, ts }));
+    }
+    expect(buildStatusAt(ts + 7_000)).toMatchObject({ stageStart: ts, waitedMs: 0 });
+    resetWorkflow();
+  });
+
+  it('counts the time before a retry and excludes the time parked in the same brief', () => {
+    startBuild();
+    addEvent(makeRetry({ ts: 8_000 }));
+    expect.soft(buildStatusAt(10_000)).toMatchObject({
+      stageStart: FIRST_BRIEF_START,
+      waitedMs: 0,
+    });
+    addEvent({
+      type: 'turn_interrupted',
+      ts: 11_000,
+      phase: 'implementing',
+      at: 'mid-step',
+      source: 'user',
+      step: { kind: 'brief', taskId: taskId('T001'), attempt: 1 },
+    });
+    expect(buildStatusAt(20_000)).toBeNull();
+    addEvent({ type: 'workflow_resumed', ts: 100_000, phase: 'implementing' });
+    addEvent(makeTaskStart({ ts: 103_000, total: 2 }));
+    expect(buildStatusAt(110_000)).toMatchObject({ stageStart: 97_000, waitedMs: 0 });
+    resetWorkflow();
   });
 
   it.each([
@@ -378,6 +451,13 @@ describe('deriveLiveStatus', () => {
       phase: 'implementing',
       phaseFirstSeen: { implementing: 5_000 },
       waitedMs: { implementing: 2_000 },
+      briefClock: {
+        taskId: 'T001',
+        stretch: { start: 5_000, latest: 5_000 },
+        workedMs: 0,
+        cut: false,
+      },
+      now: 93_000,
       suiteStage: { stage: 'test', command: 'npm test', moment, stageStartedTs: 90_000 },
     });
     expect(status).toEqual({
@@ -444,8 +524,8 @@ describe('deriveLiveStatus', () => {
 
     const openedAfterResume = deriveLiveStatus({
       ...base,
-      phase: 'implementing',
-      phaseFirstSeen: { planning: 5_000, implementing: 120_000 },
+      phase: 'final-review',
+      phaseFirstSeen: { implementing: 5_000, 'final-review': 120_000 },
       resumedAt: 90_000,
     });
     expect(openedAfterResume?.stageStart).toBe(120_000);
@@ -495,6 +575,19 @@ describe('deriveLiveStatus', () => {
         resumedAt: 90_000,
       })?.stageStart,
     ).toBe(90_000);
+  });
+
+  it('uses the named planner call clock during BUILD', () => {
+    expect(
+      deriveLiveStatus({
+        ...base,
+        phase: 'implementing',
+        phaseFirstSeen: { implementing: 5_000 },
+        plannerCall: 'tasks',
+        plannerCallStartedTs: 60_000,
+        now: 62_000,
+      }),
+    ).toMatchObject({ stageStart: 60_000, waitedMs: 0 });
   });
 
   it('stays live while the planner rewrites a gate document from a change request', () => {
@@ -558,7 +651,7 @@ describe('deriveLiveStatus', () => {
       role: 'review' as const,
       phase: 'final-review' as const,
       label: 'review',
-      startedAt: 1000,
+      startedAt: 60_000,
       status: 'running' as const,
       endedAt: null,
       durationMs: null,
@@ -574,6 +667,7 @@ describe('deriveLiveStatus', () => {
       activeOperation: running,
     });
     expect(configured?.parts.map((part) => part.text).join('')).toContain('Sonnet 4.5');
+    expect(configured?.stageStart).toBe(60_000);
 
     const betweenCalls = deriveLiveStatus({
       ...base,
@@ -781,7 +875,7 @@ it('keeps separators inside a working reviewer identity in the seat tone', () =>
   resetWorkflow();
 });
 
-it('names the planner consult while the planner runs in Build', () => {
+it('uses the clock of a planner consult running in Build between briefs', () => {
   resetWorkflow();
   addEvent(makeRunnerCallStarted({ phase: 'implementing', role: 'planner', ts: 60_000 }));
   expect(
@@ -792,30 +886,86 @@ it('names the planner consult while the planner runs in Build', () => {
     }),
   ).toEqual({
     parts: [{ text: expect.stringMatching(/consult/i), tone: 'planner' }],
-    stageStart: 0,
+    stageStart: 60_000,
     waitedMs: 0,
   });
   resetWorkflow();
 });
 
 it.each(['planner', 'escalation'] as const)(
-  'keeps a running %s consult in the planner tone during Build',
+  'uses a running %s consult clock and planner tone inside an active brief',
   (role) => {
-    resetWorkflow();
+    startBuild();
     addEvent(
-      makeRunnerCallStarted({ phase: 'escalating', role, taskId: taskId('T013'), ts: 60_000 }),
+      makeRunnerCallStarted({ phase: 'escalating', role, taskId: taskId('T001'), ts: 60_000 }),
     );
-    expect(
-      deriveLiveStatus({
-        ...base,
-        phase: 'escalating',
-        activeOperation: operationsStore.get().active,
-      }),
-    ).toEqual({
+    expect(buildStatusAt(60_000)).toEqual({
       parts: [{ text: 'Answering the consult…', tone: 'planner' }],
-      stageStart: 0,
+      stageStart: 60_000,
       waitedMs: 0,
     });
     resetWorkflow();
   },
 );
+
+it('restores the brief working clock after the consult ends', () => {
+  startBuild();
+  const call = makeRunnerCallStarted({
+    phase: 'escalating',
+    role: 'planner',
+    taskId: taskId('T001'),
+    ts: 60_000,
+  });
+  addEvent(call);
+  addEvent(
+    makeRunnerCallCompleted({
+      phase: call.phase,
+      role: call.role,
+      taskId: call.taskId,
+      callId: call.callId,
+      ts: 64_000,
+      startedAt: call.ts,
+      endedAt: 64_000,
+      durationMs: 4_000,
+    }),
+  );
+  addEvent(makeRetry({ ts: 64_000 }));
+  expect(buildStatusAt(65_000)).toEqual({
+    parts: [{ text: 'Implementing…', tone: 'implementer' }],
+    stageStart: FIRST_BRIEF_START,
+    waitedMs: 0,
+  });
+  resetWorkflow();
+});
+
+it('keeps the check clock ahead of the consult clock', () => {
+  startBuild();
+  addEvent(makeRunnerCallStarted({ phase: 'escalating', role: 'planner', ts: 60_000 }));
+  expect(
+    deriveLiveStatus({
+      ...base,
+      phase: 'escalating',
+      activeOperation: operationsStore.get().active,
+      briefClock: lifecycleStore.get().briefClock ?? null,
+      suiteStage: { id: 'K1', command: 'npm test', moment: 'verify', stageStartedTs: 62_000 },
+      now: 64_000,
+    }),
+  ).toMatchObject({
+    parts: [{ text: 'Verify K1' }, { text: ' · ' }, { text: 'npm test' }],
+    stageStart: 62_000,
+    waitedMs: 0,
+  });
+  resetWorkflow();
+});
+
+it('keeps the task REVIEW clock ahead of the active brief clock', () => {
+  startBuild();
+  addEvent(makeRunnerCallStarted({ phase: 'implementing', role: 'review', ts: 60_000 }));
+  const status = buildStatusAt(64_000);
+  expect(status).toMatchObject({
+    stageStart: 60_000,
+    waitedMs: 0,
+  });
+  expect(status?.parts[0]).toEqual({ text: 'Review', tone: 'reviewer' });
+  resetWorkflow();
+});

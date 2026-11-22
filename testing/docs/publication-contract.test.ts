@@ -153,6 +153,12 @@ describe('Task Brief publication contract documentation', () => {
   });
 });
 
+it('describes the byline clocks between briefs, during a brief, and outside BUILD', () => {
+  expect(docs.stores).toContain('Between briefs, ordinary BUILD activity has no clock.');
+  expect(docs.stores).toContain('The next brief starts its own clock');
+  expect(docs.stores).toContain('Outside BUILD, the default clock is the stage clock.');
+});
+
 it('publishes the Ctrl+C shortcut for each screen', () => {
   const shortcuts = readFileSync(join(projectRoot, 'docs/SLASH-COMMANDS-REFERENCE.md'), 'utf8');
   const rows = shortcuts.split('\n').filter((line) => line.startsWith('| `exit` | `ctrl+c` |'));
