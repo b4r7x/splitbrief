@@ -40,6 +40,9 @@ function parseToolStep(step: Record<string, unknown>): readonly CliProtocolEvent
   const id = typeof step.step_index === 'number' ? `step-${step.step_index}` : null;
   const input = isRecord(info.parameters) ? { ...info.parameters } : {};
   if (step.state === 'ACTIVE') return [{ type: 'tool-use', stage: 'started', id, name, input }];
+  if (step.state !== 'DONE') return [];
+  const pathRead = name === 'read_file' && typeof input.Path === 'string';
+  if (pathRead && (info.error !== undefined || step.error !== undefined)) return [];
   return [
     {
       type: 'tool-use',
@@ -47,7 +50,7 @@ function parseToolStep(step: Record<string, unknown>): readonly CliProtocolEvent
       id,
       name,
       input,
-      ...(info.output !== undefined && { output: info.output }),
+      ...(!pathRead && info.output !== undefined && { output: info.output }),
     },
   ];
 }

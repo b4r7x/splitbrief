@@ -455,17 +455,19 @@ The summary of a closed run shows a `Scope` row with the counts, such as `1 erro
 | `/copy [message\|command]` | Copy the latest assistant message or planner command |
 | `/image <path> \| list \| remove <index-or-id>` | Attach, list or remove images for the next planner call |
 
-**Capability-aware `/image`.** The command is offered only when the PLAN seat can actually receive images:
+#### Image support for PLAN and REVIEW
 
-| PLAN seat | Images |
+| Seat | Image input |
 |---|---|
-| `cli` Claude Code | yes, on stdin |
-| `cli` Codex, OpenCode, Kilo Code | yes, by a file flag, unless the tool lists the model as text-only |
-| `cli` Cursor, Command Code, Antigravity | no |
-| `api` | only when detection reports the model as vision-capable |
-| `shell`, `agent` | no |
+| Claude Code CLI | Image content on stdin |
+| Codex, OpenCode, Kilo Code | File flag |
+| Cursor, Command Code, Antigravity | File path |
+| API | When detection reports that the model supports images |
+| Shell or agent | Unavailable |
 
-On a seat without vision the row is hidden and typing the command answers `PLAN seat cannot see images — pick a vision model with /crew plan`, instead of dropping the attachment silently at call time.
+A CLI model listed as text-only cannot receive images. If the listing gives no image capability, the tool determines whether the seat accepts images.
+
+Use `/image` to attach a file to PLAN. If PLAN cannot receive images, use `/crew plan` to choose a seat that can.
 
 `/mode`, `/revise-spec`, `/revise-plan` and `/approval` were removed; typing one prints `<name> was removed: <pointer>` (`REMOVED_COMMANDS`). A change to the plan is requested on the plan card.
 
@@ -831,7 +833,7 @@ Dragging a file onto the terminal also inserts it at the caret. The home compose
 
 Quoted drag paths and backslash-escaped paths such as `/Users/me/design\ notes/mock.png` resolve to the same image. A dropped non-image path stays text. Use `@` to attach that file's text.
 
-Offered only when the PLAN seat can receive images; on a seat without vision the command answers with the reason instead of dropping the attachment at call time. Claude Code takes images on stdin; Codex, OpenCode and Kilo Code take them by a file flag, unless the tool lists the model as text-only; Cursor, Command Code and Antigravity take none. An `api` seat takes them only when detection reports its model as vision-capable, and a `shell` or `agent` seat takes none. See the per-seat table under [Slash commands palette](#slash-commands-palette).
+Available when the PLAN seat [can receive images](#image-support-for-plan-and-review).
 
 ### Skills
 

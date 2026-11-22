@@ -1,6 +1,7 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
 
 import { afterEach, describe, it, expect } from 'vitest';
+import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import { chmodSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { dispatchNativeInjection } from './native-injection.js';
@@ -43,60 +44,70 @@ afterEach(() => {
 });
 
 describe('dispatchNativeInjection', () => {
-  it('delivers expanded text, image references and attachment metadata on the planning seat', async () => {
-    const ref = setupProject(dirs);
-    const attached = {
-      ...message,
-      text: 'Use @notes.md\n\nPELICAN-42',
-      images: [
-        {
-          id: 'image-1',
-          kind: 'image' as const,
-          path: '/outside/shot.png',
-          mimeType: 'image/png',
-          sizeBytes: 5,
+  it.each([true, false])(
+    'routes a queued image to a native planner with image support=%s',
+    async (supportsImages) => {
+      const ref = setupProject(dirs);
+      const attached = {
+        ...message,
+        text: 'Use @notes.md\n\nPELICAN-42',
+        images: [
+          {
+            id: 'image-1',
+            kind: 'image' as const,
+            path: '/outside/shot.png',
+            mimeType: 'image/png',
+            sizeBytes: 5,
+          },
+        ],
+        attachedInputs: [
+          { kind: 'text' as const, path: '/outside/notes.md' },
+          { kind: 'image' as const, path: '/outside/shot.png' },
+        ],
+      };
+      let state = { ...makeResearchingState(), messageQueue: [attached] };
+      saveState(ref, state);
+      const { planner } = fauxPlanner();
+      const { bus, events } = makeBusRecorder();
+      let received: unknown;
+      planner.injectUserTurn = async (turn) => {
+        received = turn;
+        return { status: 'delivered' };
+      };
+      const result = await dispatchNativeInjection({
+        ...ref,
+        message: attached,
+        planner: { ...planner, capabilities: { ...planner.capabilities, supportsImages } },
+        getState: () => state,
+        setState: (next) => {
+          state = next;
         },
-      ],
-      attachedInputs: [
-        { kind: 'text' as const, path: '/outside/notes.md' },
-        { kind: 'image' as const, path: '/outside/shot.png' },
-      ],
-    };
-    let state = { ...makeResearchingState(), messageQueue: [attached] };
-    saveState(ref, state);
-    const { planner } = fauxPlanner();
-    let received: unknown;
-    planner.injectUserTurn = async (turn) => {
-      received = turn;
-      return { status: 'delivered' };
-    };
-    const result = await dispatchNativeInjection({
-      ...ref,
-      message: attached,
-      planner,
-      getState: () => state,
-      setState: (next) => {
-        state = next;
-      },
-      bus: createEventBus(),
-    });
+        bus,
+      });
 
-    expect(result.status).toBe('delivered');
-    expect(received).toMatchObject({
-      text: expect.stringContaining(attached.text),
-      images: attached.images,
-      attachedInputs: attached.attachedInputs,
-    });
-    expect(received).toMatchObject({
-      text: expect.stringContaining('[image:image-1] = /outside/shot.png'),
-    });
-    expect(loadState(ref)?.messageQueue[0]).toMatchObject({
-      text: attached.text,
-      images: attached.images,
-      attachedInputs: attached.attachedInputs,
-      deliveredViaNative: true,
-    });
-  });
+      expect(result.status).toBe('delivered');
+      expect(received).toMatchObject({
+        text: expect.stringContaining(attached.text),
+        images: supportsImages ? attached.images : [],
+        attachedInputs: supportsImages
+          ? attached.attachedInputs
+          : attached.attachedInputs.slice(0, 1),
+      });
+      expect(received).toMatchObject({ text: attached.text });
+      if (!supportsImages) {
+        expect(events.filter((event) => event.type === 'planner_attachments_dropped')).toEqual([
+          expect.objectContaining({ count: 1, reason: 'unsupported-backend' }),
+        ]);
+      }
+      expect(received).not.toMatchObject({ text: expect.stringContaining('/outside/shot.png') });
+      expect(loadState(ref)?.messageQueue[0]).toMatchObject({
+        text: attached.text,
+        images: attached.images,
+        attachedInputs: attached.attachedInputs,
+        deliveredViaNative: true,
+      });
+    },
+  );
 
   it.each(['missing session', 'unsupported'] as const)(
     'an unsupported planner or missing session keeps the words pending (%s)',

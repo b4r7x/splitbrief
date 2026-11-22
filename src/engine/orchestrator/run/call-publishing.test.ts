@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makeBusRecorder, makePlanner } from '#testing/helpers/orchestrator-factories.js';
 import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
+import { createRunnerCallRecorder } from '../../calls/recorder/create.js';
 import type { Reviewer } from '../../planners/reviewer.js';
 import type { PlannerOutputCallbacks, TypedCallContext } from '../../planners/types.js';
 import type { TypedSeatCall } from '../../runners/typed-output.js';
@@ -119,29 +120,61 @@ describe('call publishing', () => {
     expect(events.filter((event) => event.type === 'planner_text')).toHaveLength(0);
   });
 
-  it('keeps the caller onCallEvent on a typed call', () => {
-    const { bus } = makeBusRecorder();
-    const onCallEvent = vi.fn();
-    let received: PlannerOutputCallbacks | undefined;
-    const reviewer = withReviewerCallPublishing(
-      {
-        ...streamingReviewer(),
-        typedCall: (ctx) => {
-          received = ctx.callbacks;
-          return streamingTypedCall(ctx);
+  it.each(['inherited', 'explicit'] as const)(
+    'publishes each %s reviewer event once and notifies the call observer',
+    async (source) => {
+      const { bus, events } = makeBusRecorder();
+      const onCallEvent = vi.fn();
+      const publishing = { bus, getPhase: () => 'final-review' as const };
+      const typedCall: Reviewer['typedCall'] = (ctx) => ({
+        ...streamingTypedCall(ctx),
+        invoke: async () => {
+          const recorder = createRunnerCallRecorder({
+            context: {
+              callId: 'attempt-1',
+              role: 'review',
+              backendKind: 'cli',
+              runnerName: 'Cursor',
+            },
+            onEvent: ctx.callbacks.onCallEvent,
+          });
+          recorder.toolUseDone({
+            toolUse: {
+              id: 'denied-read',
+              name: 'read',
+              input: { path: 'frame.png' },
+              output: { error: { message: 'Permission denied' } },
+            },
+          });
+          return recorder.finishCompleted();
         },
-      },
-      { bus, getPhase: () => 'final-review' },
-    );
+      });
+      const reviewer =
+        source === 'inherited'
+          ? withPlannerCallPublishing(makePlanner({ typedCall }), publishing)
+          : withReviewerCallPublishing({ ...streamingReviewer(), typedCall }, publishing);
 
-    reviewer.typedCall({
-      projectDir: '/project',
-      seat: 'reviewer',
-      callbacks: { onOutput: () => {}, onCallEvent },
-    });
+      await reviewer
+        .typedCall({
+          projectDir: '/project',
+          seat: 'reviewer',
+          callbacks: { onOutput: () => {}, onCallEvent },
+        })
+        .invoke({ prompt: 'Review the change' });
 
-    expect(received?.onCallEvent).toBe(onCallEvent);
-  });
+      expect(events.filter((event) => event.type === 'runner_call_tool_use')).toEqual([
+        expect.objectContaining({
+          stage: 'done',
+          toolUse: expect.objectContaining({ output: { error: { message: 'Permission denied' } } }),
+        }),
+      ]);
+      expect(onCallEvent.mock.calls.map(([event]) => event.type)).toEqual([
+        'call_started',
+        'call_tool_use_done',
+        'call_completed',
+      ]);
+    },
+  );
 
   it('still streams the text of a wrapped reviewer review call', async () => {
     const { bus, events } = makeBusRecorder();

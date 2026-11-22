@@ -141,10 +141,12 @@ function closeOutput(
 /** The output callbacks of the spawned tool. An open steering session owns the parser. */
 export function processOutput(
   call: ProcessCall,
+  mapRead?: (event: CliProtocolEvent) => CliProtocolEvent,
 ): Pick<SpawnPipeOptions<ProcessClose>, 'onStdout' | 'onStderr' | 'onClose'> {
   const { adapter, state } = call;
   const parse = state.steeringSession?.parse ?? adapter.createParser?.() ?? adapter.parse;
-  const lines = createLineBuffer((line) => readLine(call, parse, line));
+  const parseLine = mapRead === undefined ? parse : (line: string) => parse(line).map(mapRead);
+  const lines = createLineBuffer((line) => readLine(call, parseLine, line));
   return {
     onStdout: (chunk) => readStdout(call, lines, chunk),
     onStderr: (chunk) => readStderr(call, chunk),

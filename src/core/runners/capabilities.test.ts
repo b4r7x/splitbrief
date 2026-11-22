@@ -64,9 +64,6 @@ describe('seatSupportsImages', () => {
     expect(seatSupportsImages({ runner: opencode })).toBe(true);
     expect(seatSupportsImages({ runner: kiloCode })).toBe(true);
     expect(seatSupportsImages({ runner: copilot })).toBe(true);
-    expect(seatSupportsImages({ runner: cursor })).toBe(false);
-    expect(seatSupportsImages({ runner: commandCode })).toBe(false);
-    expect(seatSupportsImages({ runner: antigravity })).toBe(false);
     expect(seatSupportsImages({ runner: shell })).toBe(false);
   });
 
@@ -88,10 +85,14 @@ describe('seatSupportsImages', () => {
     expect(seatSupportsImages({ runner: qwen })).toBe(true);
   });
 
-  it('keeps a CLI tool with no image channel at false whatever the model reads', () => {
-    for (const runner of [commandCode, cursor, antigravity]) {
-      expect(seatSupportsImages({ runner, detected: { supportsImages: true } })).toBe(false);
-    }
+  describe.each([antigravity, cursor, commandCode])('$tool image capability', (runner) => {
+    it.each([
+      { fact: 'true', detected: { supportsImages: true }, expected: true },
+      { fact: 'false', detected: { supportsImages: false }, expected: false },
+      { fact: 'absent', detected: undefined, expected: true },
+    ])(`${runner.tool} uses the model image fact $fact`, ({ detected, expected }) => {
+      expect(seatSupportsImages({ runner, detected })).toBe(expected);
+    });
   });
 
   it('takes the detected image modality as the whole answer on an API seat', () => {

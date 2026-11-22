@@ -30,7 +30,11 @@ export async function drainAndFormat(
   const drain = drainQueue({ ...ref, state: latest, bus, seat: 'plan' });
   return {
     state: drain.state,
-    prefix: formatDrainedMessages(drain.messages),
+    prefix: formatPlanMessages(drain.messages),
     messages: drain.messages,
   };
+}
+
+export function formatPlanMessages(messages: readonly QueuedMessage[]): string {
+  return formatDrainedMessages(messages, 'references');
 }

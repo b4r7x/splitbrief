@@ -1,5 +1,5 @@
-import { realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createTempDir } from '#testing/helpers/temp-dir.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -199,7 +199,10 @@ describe('reviewRenders', () => {
     const projectDir = createTempDir('review-renders');
     const png = join(projectDir, 'dashboard.png');
     writePng(png);
-    const takesImages = seatSupportsImages({ runner: { kind: 'cli', tool: 'cursor' } });
+    const takesImages = seatSupportsImages({
+      runner: { kind: 'cli', tool: 'cursor' },
+      detected: { supportsImages: false },
+    });
     expect(takesImages).toBe(false);
 
     const renders = reviewRenders({
@@ -542,5 +545,146 @@ describe('reviewRenders', () => {
     expect(renders.missingCheckIds).toEqual([]);
     expect(renders.images.map((image) => image.path)).toEqual(expected);
     expectNamedAsNotAttached(renders.section, [gone]);
+  });
+});
+
+describe('path render evidence', () => {
+  it.each(['repeated basenames', 'missing file', 'over cap'] as const)(
+    'binds two render checks to delivered image IDs with a %s',
+    (scenario) => {
+      const projectDir = realpathSync(createTempDir('render-path-references'));
+      const paths = ['first/frame.png', 'second/frame.png'].map((name) => join(projectDir, name));
+      const firstCheck = [
+        ...paths.slice(0, 1),
+        ...(scenario === 'over cap'
+          ? ['a', 'b', 'c', 'd'].map((name) => join(projectDir, 'first', `${name}.png`))
+          : []),
+      ];
+      const missing = join(projectDir, 'first', 'missing.png');
+      for (const path of [...firstCheck, ...paths.slice(1)]) {
+        mkdirSync(dirname(path), { recursive: true });
+        writePng(path);
+      }
+      const renders = reviewRenders({
+        ledger: ledgerWithChecks([
+          checkEntry(RENDER_A, scenario === 'missing file' ? [...firstCheck, missing] : firstCheck),
+          checkEntry(RENDER_B, paths.slice(1)),
+        ]),
+        registry: registryOf(renderCheck(RENDER_A, 'dashboard'), renderCheck(RENDER_B, 'settings')),
+        projectDir,
+        currentCandidateId: CANDIDATE,
+        seatSupportsImages: true,
+        pathTool: 'command-code',
+      });
+      const rows = renders.section?.match(/^- (dashboard|settings) → \[image:[^\]]+\]$/gm);
+      expect(rows).toEqual(
+        renders.images.map(
+          ({ id, path }) => `- ${path === paths[1] ? 'settings' : 'dashboard'} → [image:${id}]`,
+        ),
+      );
+      for (const { path } of renders.images) expect(renders.section).not.toContain(path);
+      if (scenario === 'missing file') expectNamedAsNotAttached(renders.section, [missing]);
+      if (scenario === 'over cap')
+        expectNamedAsNotAttached(renders.section, [join(projectDir, 'first/d.png')]);
+    },
+  );
+
+  it.each([
+    {
+      case: 'exact file',
+      artifacts: ['current/frame.png'],
+      reads: ['current/frame.png'],
+      missing: [],
+    },
+    {
+      case: 'wrong directory',
+      artifacts: ['current/frame.png'],
+      reads: ['old/frame.png'],
+      missing: [RENDER_A],
+    },
+    {
+      case: 'one of two files',
+      artifacts: ['current/frame.png', 'current/details.png'],
+      reads: ['current/frame.png'],
+      missing: [RENDER_A],
+    },
+    {
+      case: 'missing file',
+      artifacts: ['missing/frame.png'],
+      reads: ['missing/frame.png'],
+      missing: [RENDER_A],
+    },
+    {
+      case: 'stale candidate',
+      artifacts: ['old/frame.png'],
+      reads: ['old/frame.png'],
+      missing: [RENDER_A],
+    },
+    {
+      case: 'over the cap',
+      artifacts: [
+        'current/frame.png',
+        'current/a.png',
+        'current/b.png',
+        'current/c.png',
+        'current/d.png',
+      ],
+      reads: ['current/frame.png', 'current/a.png', 'current/b.png', 'current/c.png'],
+      missing: [],
+    },
+    {
+      case: 'denied matching read',
+      artifacts: ['current/frame.png'],
+      reads: ['current/frame.png'],
+      missing: [RENDER_A],
+    },
+    { case: 'prose only', artifacts: ['current/frame.png'], reads: [], missing: [RENDER_A] },
+    { case: 'no render checks', artifacts: [], reads: [], missing: [] },
+  ])('requires the selected render file for each path criterion ($case)', (row) => {
+    const projectDir = realpathSync(createTempDir('path-render-evidence'));
+    for (const file of row.artifacts) {
+      if (file.startsWith('missing/')) continue;
+      const path = join(projectDir, file);
+      mkdirSync(dirname(path), { recursive: true });
+      writePng(path);
+    }
+    const renders = reviewRenders({
+      ledger: ledgerWithChecks([
+        {
+          ...checkEntry(
+            RENDER_A,
+            row.artifacts.map((file) => join(projectDir, file)),
+          ),
+          ...(row.case === 'stale candidate' && { workspaceSnapshotId: 'old-candidate' }),
+        },
+      ]),
+      registry:
+        row.case === 'no render checks'
+          ? registryOf()
+          : registryOf(renderCheck(RENDER_A, 'dashboard')),
+      projectDir,
+      currentCandidateId: CANDIDATE,
+      seatSupportsImages: true,
+      pathTool: 'cursor',
+    });
+    if (renders.images.length > 0) {
+      expect(renders.section).toContain('Open each selected render file');
+      expect(renders.section).not.toContain(NO_VISION_REVIEW);
+    }
+    const reads = renders.trackReads(projectDir);
+    reads.record({
+      id: 'search',
+      name: 'grep',
+      input: { pattern: 'q7.png', path: join(projectDir, 'current/frame.png') },
+    });
+    for (const file of row.reads) {
+      reads.record({
+        id: file,
+        name: 'read',
+        input: { path: join(projectDir, file) },
+        ...(row.case !== 'denied matching read' && { output: { success: {} } }),
+      });
+    }
+    expect(reads.unseenCheckIds()).toEqual(row.missing);
   });
 });

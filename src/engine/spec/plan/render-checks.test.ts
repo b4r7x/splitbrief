@@ -66,43 +66,28 @@ describe('refusedCheckErrors', () => {
 
 describe('renderCheckNotes review seat', () => {
   const render = 'npm run tui-shots -- --scenario {id} --output {out}';
-  const antigravity = { kind: 'cli', tool: 'antigravity' } as const;
+  const reviewer = { kind: 'cli', tool: 'opencode', model: 'opencode-go/qwen3.7-max' } as const;
+  const cache = makeModelCacheAccessor({
+    providerModels: { opencode: [{ id: reviewer.model, supportsImages: false }] },
+  });
   const plan = makePlanProposal({
     checks: [{ id: 'K-render', kind: 'render', value: 'overlay-picker' }],
     criteria: [{ id: 'C1', text: 'Greets', checkIds: ['K1', 'K-render'] }],
   });
 
   it('names a review seat that cannot see images when the plan has a render check', () => {
-    expect(
-      renderCheckNotes(
-        plan,
-        makeConfig({ reviewer: antigravity, validation: { render } }),
-        NULL_CACHE,
-      ),
-    ).toEqual([
-      'The review seat, Google Antigravity CLI, cannot see images. The criteria of render check K-render cannot pass with this seat. Change the review seat to a tool that reads images, or request changes to drop it.',
-    ]);
-  });
-
-  it('puts the review seat note after the note for a missing validation.render', () => {
-    const notes = renderCheckNotes(plan, makeConfig({ reviewer: antigravity }), NULL_CACHE);
-    expect(notes).toHaveLength(2);
-    expect(notes[0]).toMatch(/^Render check K-render needs validation\.render/);
-    expect(notes[1]).toMatch(/^The review seat, Google Antigravity CLI, cannot see images\./);
-  });
-
-  // opencode 2.0.14 lists `opencode-go/qwen3.7-max` with input ["text"].
-  it('names an OpenCode review seat whose model reads only text', () => {
-    const cache = makeModelCacheAccessor({
-      providerModels: { opencode: [{ id: 'opencode-go/qwen3.7-max', supportsImages: false }] },
-    });
-    const reviewer = { kind: 'cli', tool: 'opencode', model: 'opencode-go/qwen3.7-max' } as const;
-
     expect(renderCheckNotes(plan, makeConfig({ reviewer, validation: { render } }), cache)).toEqual(
       [
         'The review seat, OpenCode CLI, cannot see images. The criteria of render check K-render cannot pass with this seat. Change the review seat to a tool that reads images, or request changes to drop it.',
       ],
     );
+  });
+
+  it('puts the review seat note after the note for a missing validation.render', () => {
+    const notes = renderCheckNotes(plan, makeConfig({ reviewer }), cache);
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toMatch(/^Render check K-render needs validation\.render/);
+    expect(notes[1]).toMatch(/^The review seat, OpenCode CLI, cannot see images\./);
   });
 
   it('has no review seat note for a review seat that sees images', () => {
@@ -117,11 +102,7 @@ describe('renderCheckNotes review seat', () => {
 
   it('has no review seat note when the plan has no render check', () => {
     expect(
-      renderCheckNotes(
-        makePlanProposal(),
-        makeConfig({ reviewer: antigravity, validation: { render } }),
-        NULL_CACHE,
-      ),
+      renderCheckNotes(makePlanProposal(), makeConfig({ reviewer, validation: { render } }), cache),
     ).toEqual([]);
   });
 });

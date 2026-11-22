@@ -988,16 +988,17 @@ describe('buildRunnerChecks reviewer seat', () => {
 });
 
 describe('buildRunnerChecks review seat and render checks', () => {
+  const textOnly = { kind: 'cli', tool: 'opencode', model: 'opencode-go/qwen3.7-max' } as const;
   const NOTE =
-    'The review seat, Google Antigravity CLI, cannot see images. The criteria of render checks cannot pass with this seat. In Settings > Crew > REVIEW, change the review seat to a tool that reads images.';
+    'The review seat, OpenCode CLI, cannot see images. The criteria of render checks cannot pass with this seat. In Settings > Crew > REVIEW, change the review seat to a tool that reads images.';
 
   it('states on the REVIEW line that a review seat with no image input cannot see the renders', () => {
     const checks = buildRunnerChecks({
       config: makeConfig({
-        reviewer: { kind: 'cli', tool: 'antigravity' },
+        reviewer: textOnly,
         validation: { render: 'npm run shots' },
       }),
-      seatImageFact: () => undefined,
+      seatImageFact: () => ({ supportsImages: false }),
     });
 
     expect(checks.find((check) => check.id === 'runners.reviewer.configured')?.details).toEqual([
@@ -1008,10 +1009,10 @@ describe('buildRunnerChecks review seat and render checks', () => {
   it('adds the note after the inherited REVIEW detail', () => {
     const checks = buildRunnerChecks({
       config: makeConfig({
-        planner: { kind: 'cli', tool: 'antigravity' },
+        planner: textOnly,
         validation: { render: 'npm run shots' },
       }),
-      seatImageFact: () => undefined,
+      seatImageFact: () => ({ supportsImages: false }),
     });
 
     expect(checks.find((check) => check.id === 'runners.reviewer.inherited')?.details).toEqual([
@@ -1037,13 +1038,13 @@ describe('buildRunnerChecks review seat and render checks', () => {
       }).find((check) => check.id === 'runners.reviewer.configured')?.details;
 
     expect(details(true)).toBeUndefined();
-    expect(details(false)).toEqual([NOTE.replace('Google Antigravity CLI', 'LM Studio')]);
+    expect(details(false)).toEqual([NOTE.replace('OpenCode CLI', 'LM Studio')]);
   });
 
   it('has no note without validation.render', () => {
     const checks = buildRunnerChecks({
-      config: makeConfig({ reviewer: { kind: 'cli', tool: 'antigravity' } }),
-      seatImageFact: () => undefined,
+      config: makeConfig({ reviewer: textOnly }),
+      seatImageFact: () => ({ supportsImages: false }),
     });
 
     expect(

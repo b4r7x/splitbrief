@@ -115,6 +115,7 @@ export function createQueueHandler(
             call,
             seat,
             message: enqueuedMessage,
+            plannerSupportsImages: planner.capabilities.supportsImages,
             enqueuedState,
             getState,
             setState,

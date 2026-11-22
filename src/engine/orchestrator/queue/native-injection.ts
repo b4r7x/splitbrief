@@ -7,7 +7,7 @@ import type { EventBus } from '../../events/types.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { claimQueuedMessage, releaseQueuedMessage } from './drain.js';
-import { publishRunnerCallEvent } from '../publish/runner.js';
+import { publishDroppedPlannerImages, publishRunnerCallEvent } from '../publish/runner.js';
 import { publishInfo } from '../publish/notice.js';
 import { publishDebug } from '../publish/notice.js';
 import { isAbortError, throwIfAborted } from '../../../utils/abort.js';
@@ -15,7 +15,7 @@ import { labelError } from '../../../utils/format/errors.js';
 import { formatQueuedMessagePreview } from '../../../core/queue/preview.js';
 import { isQueuedMessagePendingDelivery } from '../../../core/queue/state.js';
 import { phaseStage } from '../../../core/phases/rail.js';
-import { formatMessageInput } from './prompt.js';
+import { plannerSteerInput } from './prompt.js';
 
 export type DispatchNativeInjectionOptions = {
   message: QueuedMessage;
@@ -77,7 +77,8 @@ export async function dispatchNativeInjection(
 
   try {
     throwIfAborted(signal);
-    const text = formatMessageInput(message);
+    const supportsImages = planner.capabilities.supportsImages;
+    const { text, images, attachedInputs } = plannerSteerInput(message, supportsImages);
     const injectionText =
       message.origin === 'clarification' && message.question
         ? `[clarification answer]\nQ: ${message.question}\nA: ${text}\n[/clarification answer]`
@@ -90,8 +91,8 @@ export async function dispatchNativeInjection(
     setState(injecting);
     const turn = {
       text: injectionText,
-      images: message.images,
-      attachedInputs: message.attachedInputs,
+      images,
+      attachedInputs,
       projectDir: workspaceDir,
       ...(signal !== undefined && { signal }),
       callbacks: {
@@ -122,6 +123,8 @@ export async function dispatchNativeInjection(
       id: message.id,
     });
     setState(next);
+    if (!supportsImages)
+      publishDroppedPlannerImages({ bus, phase: next.phase }, message.images.length);
     const preview = formatQueuedMessagePreview(message);
     bus.publish({
       type: 'message_injected_native',

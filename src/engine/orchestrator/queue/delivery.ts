@@ -9,7 +9,8 @@ import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import type { WorkflowContext } from '../types.js';
 import { absorbBuildCorrectionsById } from './build-corrections.js';
 import { commitQueueMessagesDrained, readQueueForPrompt, releaseQueuedMessage } from './drain.js';
-import { formatMessageInput } from './prompt.js';
+import { formatMessageInput, plannerSteerInput } from './prompt.js';
+import { publishDroppedPlannerImages } from '../publish/runner.js';
 import type { QueueHandlerContext } from './types.js';
 
 type MidCallDelivery = Pick<QueueHandlerContext, 'getState' | 'setState' | 'bus'> &
@@ -18,6 +19,7 @@ type MidCallDelivery = Pick<QueueHandlerContext, 'getState' | 'setState' | 'bus'
     call: RunningCall;
     seat: ReturnType<typeof messageSeat>;
     message: QueuedMessage;
+    plannerSupportsImages: boolean;
     enqueuedState: WorkflowState;
     serialize: WriteSequencer;
     /** The planner fallback for a message the running call deferred. */
@@ -32,11 +34,15 @@ export function deliverMidCall(input: MidCallDelivery): Promise<void> {
   const { ref, call, seat, message } = input;
   return Promise.resolve()
     .then(() => {
+      const { text, images, attachedInputs } =
+        seat === 'plan'
+          ? plannerSteerInput(message, input.plannerSupportsImages)
+          : { ...message, text: seat === 'build' ? formatMessageInput(message) : message.text };
       const turn = {
         id: message.id,
-        text: formatMessageInput(message),
-        ...(message.images.length > 0 && { images: message.images }),
-        ...(message.attachedInputs.length > 0 && { attachedInputs: message.attachedInputs }),
+        text,
+        ...(images.length > 0 && { images }),
+        ...(attachedInputs.length > 0 && { attachedInputs }),
       };
       return deliverToRunningCall(call, turn);
     })
@@ -81,6 +87,9 @@ function recordDeliveryOutcome(input: MidCallDelivery, outcome: SteerOutcome): v
         via: 'mid-call',
       });
       setState(next);
+      if (!input.plannerSupportsImages) {
+        publishDroppedPlannerImages({ bus, phase: next.phase }, message.images.length);
+      }
       bus.publish({
         type: 'queue_drained',
         ts: Date.now(),

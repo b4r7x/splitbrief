@@ -14,6 +14,18 @@ type PlannerTextOptions = Pick<Partial<EngineEventOf<'planner_text'>>, 'role' | 
 
 let runnerCallEventSequence = 0;
 
+export function publishDroppedPlannerImages({ bus, phase }: BusContext, count: number): void {
+  if (count > 0) {
+    bus.publish({
+      type: 'planner_attachments_dropped',
+      ts: Date.now(),
+      phase,
+      count,
+      reason: 'unsupported-backend',
+    });
+  }
+}
+
 export function publishRunnerCallEvent(
   ctx: BusContext & { rootDir: string; taskId?: TaskId | undefined },
   event: RunnerCallEvent,

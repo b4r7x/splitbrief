@@ -1,4 +1,3 @@
-import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { EffortLevel } from '../../../core/schemas/enums.js';
 import type { RunnerCallEvent, RunnerCallContext } from '../../calls/types.js';
 import type { ApiInvocationEvidence } from '../../runners/invocation-identity.js';
@@ -14,7 +13,6 @@ export interface StreamCompletionOptions {
   signal?: AbortSignal | undefined;
   effort?: EffortLevel | undefined;
   responseFormat?: OpenAIResponseFormat | undefined;
-  images?: Attachment[] | undefined;
   onCallEvent?: ((event: RunnerCallEvent) => void) | undefined;
   callContext?: RunnerCallContext | undefined;
   credentialValues?: readonly string[] | undefined;

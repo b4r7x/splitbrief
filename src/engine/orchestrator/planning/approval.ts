@@ -4,12 +4,11 @@ import { resolveApproveLevel } from '../../../core/config/runtime/resolve.js';
 import { sessionDir, PLAN_FILE, PLAN_JSON_FILE } from '../../../core/paths.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { readSpecFileOrEmpty } from '../../../core/sessions/spec-files.js';
-import { planRevisedTurn } from '../../spec/prompts/plan-session.js';
 import { planConfirmations } from '../approval/confirm.js';
 import { persistApprovalEvidence } from '../evidence/decisions.js';
 import { publishPlannerStatus } from '../publish/runner.js';
 import { publishTasksPlanned } from '../publish/task.js';
-import { formatDrainedMessages } from '../queue/prompt.js';
+import { formatDrainedMessages, imagesFromMessages } from '../queue/prompt.js';
 import { closeRunIfOpen } from '../run/close.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { transitionAndSave } from '../state-ops/transition.js';
@@ -47,6 +46,7 @@ export async function runPlanApproval(
       const queued = await drainAndFormat(projectDir, sessionId, current, bus, signal);
       current = queued.state;
       let correction = queued.prefix.trim();
+      let attachments = imagesFromMessages(queued.messages);
       let displayCorrection = formatDrainedMessages(queued.messages, 'displayText').trim();
 
       if (correction === '') {
@@ -89,6 +89,7 @@ export async function runPlanApproval(
         }
         if (result.action !== 'revise' || result.message.text.trim() === '') continue;
         correction = result.message.text;
+        attachments = result.message.images;
         displayCorrection = result.message.displayText;
         if (result.recorded !== true) {
           recordUserMessage({ ...ref, bus, phase: 'reviewing-plan' }, result.message);
@@ -102,10 +103,14 @@ export async function runPlanApproval(
         phase: current.phase,
         comment: displayCorrection,
       });
-      current = transitionAndSave(ref, current, { type: 'CORRECT_PLAN', comment: correction });
+      current = transitionAndSave(ref, current, {
+        type: 'CORRECT_PLAN',
+        comment: correction,
+        attachments,
+      });
       const revised = await runPlanningSession(
         { ...opts, state: current, attachments: undefined, beforeFirstCall: undefined },
-        planRevisedTurn(reviewed, correction),
+        reviewed,
       );
       if (revised.disposition === 'terminal') return revised;
       current = revised.state;

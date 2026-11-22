@@ -57,6 +57,22 @@ function parseCursorRecord(record: Record<string, unknown>): readonly CliProtoco
       if (record.subtype === 'started') {
         return [{ type: 'tool-use', stage: 'started', id, name, input }];
       }
+      if (name === 'read' && record.subtype !== 'completed') return [];
+      const success = name === 'read' && isRecord(call.result) ? call.result.success : undefined;
+      const output =
+        isRecord(success) && typeof success.dataBlobId === 'string'
+          ? {
+              success: {
+                ...(typeof success.path === 'string' && { path: success.path }),
+                ...(typeof success.isEmpty === 'boolean' && { isEmpty: success.isEmpty }),
+                ...(typeof success.exceededLimit === 'boolean' && {
+                  exceededLimit: success.exceededLimit,
+                }),
+                ...(typeof success.fileSize === 'number' && { fileSize: success.fileSize }),
+                ...(typeof success.totalLines === 'number' && { totalLines: success.totalLines }),
+              },
+            }
+          : call.result;
       return [
         {
           type: 'tool-use',
@@ -64,7 +80,7 @@ function parseCursorRecord(record: Record<string, unknown>): readonly CliProtoco
           id,
           name,
           input,
-          ...(call.result !== undefined && { output: call.result }),
+          ...(output !== undefined && { output }),
         },
       ];
     }

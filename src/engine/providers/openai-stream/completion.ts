@@ -2,7 +2,6 @@ import { isApiDeadlineError, runWithApiDeadlines } from '../api/deadlines.js';
 import { TRUNCATION_WARNING } from '../constants.js';
 import { deriveApiRuntimeStatus, type ApiRuntimeSignal } from '../api/runtime-status.js';
 import { apiConnectionContextKey } from '../selected-model.js';
-import { attachImagesToLastUserMessage } from '../image-attach.js';
 import { throwIfAborted } from '../../../utils/abort.js';
 import { createRunnerCallRecorder } from '../../calls/recorder/create.js';
 import { createRunnerCallId } from '../../calls/id.js';
@@ -21,8 +20,6 @@ import { redactSecrets } from '../../../utils/redact/secrets.js';
 import { StreamChunkSchema, recordInvalidOpenAiChunk } from './chunk.js';
 import {
   type ChatMessage,
-  type OpenAIContentPart,
-  type OpenAIImagePart,
   type StreamClient,
   type StreamCompletionEndpoint,
   effortField,
@@ -66,31 +63,14 @@ function resolveCompletionPolicy(
 export async function streamCompletion(
   client: StreamClient,
   model: string,
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  messages: ChatMessage[],
   opts: StreamCompletionOptions,
 ): Promise<RunnerCallResult> {
-  const { temperature, onProgress, endpoint, maxTokens, signal, effort, images } = opts;
+  const { temperature, onProgress, endpoint, maxTokens, signal, effort } = opts;
   const policy = resolveCompletionPolicy(endpoint, model, opts.policy);
   const credentialValues = opts.credentialValues ?? [];
   const explicitRedactor = createRunnerCallCredentialRedactor(credentialValues);
   const redactCredential = (value: string): string => redactSecrets(explicitRedactor(value));
-  const baseMessages: ChatMessage[] = messages.map((m) => ({ role: m.role, content: m.content }));
-  const finalMessages =
-    images && images.length > 0
-      ? await attachImagesToLastUserMessage<ChatMessage, OpenAIContentPart, OpenAIImagePart>(
-          baseMessages,
-          {
-            images,
-            imagePlacement: 'after-existing',
-            mapText: (text) => ({ type: 'text', text }),
-            mapImage: ({ mime, data }) => ({
-              type: 'image_url',
-              image_url: { url: `data:${mime};base64,${data}` },
-            }),
-            createUserMessage: (content) => ({ role: 'user', content }),
-          },
-        )
-      : baseMessages;
   const context: RunnerCallContext = opts.callContext ?? openAiCallContext(model, endpoint);
   const invocationIdentity =
     context.invocationIdentity ??
@@ -138,7 +118,7 @@ export async function streamCompletion(
           {
             model,
             policy,
-            messages: toProviderMessages(finalMessages, policy),
+            messages: toProviderMessages(messages, policy),
             ...temperatureField(policy, temperature),
             stream: true,
             ...tokenLimitFields(policy, maxTokens),

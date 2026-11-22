@@ -4,6 +4,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -16,12 +17,13 @@ import { loadState } from '../../../src/core/state/persistence.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
+import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { rememberDetectedTools } from '#testing/helpers/factories/detection.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { useTrustHome } from '#testing/helpers/trust-home.js';
+import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
 import { readSteeringLog as readLog } from '../helpers/steer-e2e-workflow.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -43,18 +45,35 @@ const CaptureSchema = z.object({
   cwd: z.string(),
   prompt: z.string(),
   args: z.array(z.string()),
+  imageMisses: z.array(z.string()),
+  imageReads: z.array(z.object({ path: z.string(), bytes: z.string() })),
 });
 
-it('delivers a queued PNG to the built CLI BUILD correction call once, beside text attachments', async () => {
-  const target = createStopContinueFixture(() => '', { isolation: 'none' });
-  const home = useTrustHome('e2e-build-queue-home');
+const BUILD_CASES = [
+  { tool: 'cursor', isolation: 'none', disappears: false },
+  { tool: 'cursor', isolation: 'worktree', disappears: false },
+  { tool: 'cursor', isolation: 'worktree', disappears: true },
+  { tool: 'codex', isolation: 'none', disappears: false },
+] as const;
+
+it.each(BUILD_CASES)(
+  '$tool BUILD reads its correction image ($isolation, disappears=$disappears)',
+  runBuildScenario,
+);
+
+async function runBuildScenario({ tool, isolation, disappears }: (typeof BUILD_CASES)[number]) {
+  const target = createStopContinueFixture(() => '', { isolation });
+  const home = createTrustHome('e2e-build-queue-home');
   let restorePath: (() => void) | undefined;
   const received = join(target.tmpDir, 'received.jsonl');
   const started = join(target.tmpDir, 'build-started');
   const release = join(target.tmpDir, 'release-build');
   const corrected = join(target.tmpDir, 'build-corrected');
   const checks = join(target.tmpDir, 'checks.jsonl');
-  const imagePath = join(realpathSync(target.tmpDir), 'reference.png');
+  const imageDir =
+    isolation === 'worktree' ? realpathSync(target.projectDir) : realpathSync(target.tmpDir);
+  const imagePath = join(disappears ? realpathSync(target.tmpDir) : imageDir, 'reference.png');
+  const sibling = join(imageDir, 'sibling.png');
   const notePath = join(realpathSync(target.tmpDir), 'requirements.md');
   const note = 'Keep the greeting synchronous. IMAGE_CORRECTION_TEXT_ATTACHMENT';
   writeFileSync(
@@ -64,49 +83,87 @@ it('delivers a queued PNG to the built CLI BUILD correction call once, beside te
       'base64',
     ),
   );
+  const bytes = readFileSync(imagePath);
+  writeFileSync(sibling, bytes);
   writeFileSync(notePath, note);
   try {
-    mkdirSync(join(home.home, '.codex'), { recursive: true });
-    writeFileSync(join(home.home, '.codex', 'auth.json'), '{"fixture":true}\n');
+    seedSignInFile(home.home, tool, { xdgConfigHome: home.home });
+    if (tool === 'cursor')
+      seedSignInFile(home.home, tool, { xdgConfigHome: join(home.home, 'xdg') });
     const bin = join(target.tmpDir, 'bin');
     mkdirSync(bin);
     writeFakeNodeCli(
       bin,
-      'codex',
+      tool === 'codex' ? 'codex' : 'cursor-agent',
       `
+const codex = ${tool === 'codex'};
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
-  console.log('codex ${CLI_TOOL_CATALOG.codex.compatibility.testedVersion}'); process.exit(0);
+console.log((codex ? 'codex ' : '') + ${JSON.stringify(CLI_TOOL_CATALOG[tool].compatibility.testedVersion)}); process.exit(0);
 }
-if (args[0] === 'login' && args[1] === 'status') {
-  console.log('Logged in using ChatGPT'); process.exit(0);
-}
-if (!args.includes('exec')) throw new Error('Unexpected Codex invocation: ' + args.join(' '));
+if (codex && args[0] === 'login' && args[1] === 'status') { console.log('Logged in using ChatGPT'); process.exit(0); }
+if (args[0] === 'status') { console.log('Logged in as fixture@example.com'); process.exit(0); }
+if (args[0] === '--list-models') { console.log('auto - Auto'); process.exit(0); }
+if (!args.includes(codex ? 'exec' : '--print')) throw new Error('Unexpected BUILD invocation');
 const prompt = fs.readFileSync(0, 'utf8');
-if (args.includes('read-only')) {
-  const text = require('node:child_process').execFileSync(process.execPath, [${JSON.stringify(join(target.projectDir, 'tools', 'planner.mjs'))}], { input: prompt, encoding: 'utf8' });
-  console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text } }));
-  console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }));
+const done = (result) => {
+  if (codex) {
+    console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: result } }));
+    console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }));
+  } else {
+    console.log(JSON.stringify({ type: 'assistant', message: { content: result } }));
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', result, is_error: false }));
+  }
+};
+if (args.includes(codex ? 'read-only' : 'plan')) {
+  const result = require('node:child_process').execFileSync(process.execPath, [${JSON.stringify(join(target.projectDir, 'tools', 'planner.mjs'))}], { input: prompt, encoding: 'utf8' });
+  done(result);
   process.exit(0);
 }
 const received = ${JSON.stringify(received)};
 const call = fs.existsSync(received) ? fs.readFileSync(received, 'utf8').trim().split('\\n').length + 1 : 1;
-fs.appendFileSync(received, JSON.stringify({ call, cwd: process.cwd(), prompt, args }) + '\\n');
+const list = prompt.split('\\nAttached image paths\\n').at(1);
+const images = codex
+  ? args.flatMap((arg, index) => arg === '--image' ? [args[index + 1]] : [])
+  : list === undefined ? [] : JSON.parse(list);
+const imageReads = [];
+const imageMisses = [];
+const read = (path, call_id) => {
+  const emit = (subtype, result) => console.log(JSON.stringify({
+    type: 'tool_call', subtype, call_id,
+    tool_call: { readToolCall: { args: { path }, result } },
+  }));
+  if (!codex) emit('started');
+  let data;
+  try {
+    data = fs.readFileSync(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT' || !images.includes(path)) throw error;
+    imageMisses.push(path);
+    if (!codex) emit('completed', { error: { message: error.message } });
+    return;
+  }
+  if (images.includes(path)) imageReads.push({ path, bytes: data.toString('hex') });
+  if (!codex) emit('completed', { success: { path, fileSize: data.length } });
+};
+for (const path of images) read(path, 'image');
+if (call === 2 && ${isolation === 'worktree'}) read(${JSON.stringify(sibling)}, 'sibling');
+fs.appendFileSync(received, JSON.stringify({ call, cwd: process.cwd(), prompt, args, imageReads, imageMisses }) + '\\n');
 fs.mkdirSync('src', { recursive: true });
 fs.writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
 fs.writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
-const finish = () => {
-  console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'Greeting complete' } }));
-  console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }));
-};
+const finish = () => done('Greeting complete');
 if (call === 1) {
   fs.writeFileSync(${JSON.stringify(started)}, '');
   const release = ${JSON.stringify(release)};
-  const watcher = fs.watch(${JSON.stringify(target.tmpDir)}, () => {
-    if (fs.existsSync(release)) { watcher.close(); finish(); }
-  });
-  if (fs.existsSync(release)) { watcher.close(); finish(); }
+  const finishAfterRelease = () => {
+    if (!fs.existsSync(release)) return;
+    fs.unwatchFile(release, finishAfterRelease);
+    finish();
+  };
+  fs.watchFile(release, { interval: 20 }, finishAfterRelease);
+  finishAfterRelease();
 } else {
   if (!prompt.includes(${JSON.stringify(CORRECTION)})) throw new Error('Correction missing from running brief');
   fs.writeFileSync(${JSON.stringify(corrected)}, '');
@@ -125,10 +182,11 @@ if (!corrected) throw new Error('Checks ran before the BUILD correction pass');
 `,
     );
     const config = loadConfig(target.projectDir).config;
+    const seat = { kind: 'cli', tool, ...(tool === 'codex' && { model: 'gpt-5-codex' }) } as const;
     writeConfig(target.projectDir, {
       ...config,
-      planner: { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' },
-      implementer: { kind: 'cli', tool: 'codex', model: 'gpt-5-codex', contextLength: 200_000 },
+      planner: seat,
+      implementer: { ...seat, contextLength: 200_000 },
       validation: { ...config.validation, testCommand: 'node ./tools/check.mjs' },
     });
     const env: Readonly<Record<string, string>> = {
@@ -142,7 +200,7 @@ if (!corrected) throw new Error('Checks ran before the BUILD correction pass');
     });
     const tools = await detectAvailableCliTools({
       projectDir: target.projectDir,
-      tools: ['codex'],
+      tools: [tool],
     });
     expect(tools[0]?.diagnostic.state).toBe('ready');
     await rememberDetectedTools(target.projectDir, tools);
@@ -209,6 +267,7 @@ if (!corrected) throw new Error('Checks ran before the BUILD correction pass');
             queuedState?.messageQueue.filter(isQueuedMessagePendingFirstDelivery),
           ).toHaveLength(1);
           expect(existsSync(checks)).toBe(false);
+          if (disappears) unlinkSync(imagePath);
           writeFileSync(release, '');
           await expect
             .poll(
@@ -257,11 +316,33 @@ if (!corrected) throw new Error('Checks ran before the BUILD correction pass');
           expect(correction.prompt).toContain(CORRECTION);
           expect(correction.prompt).toContain(note);
           expect(correction.prompt).toContain(notePath);
-          expect(correction.prompt).toContain(imagePath);
-          const imageIndex = correction.args.indexOf('--image');
-          expect(imageIndex).toBeGreaterThan(-1);
-          expect(correction.args[imageIndex + 1]).toBe(imagePath);
-          expect(correction.args.filter((arg) => arg === '--image')).toHaveLength(1);
+          if (tool === 'codex') {
+            expect(correction.args.indexOf('--image')).toBeGreaterThan(-1);
+            expect(correction.args[correction.args.indexOf('--image') + 1]).toBe(imagePath);
+            expect(correction.args.filter((arg) => arg === '--image')).toHaveLength(1);
+          } else {
+            expect(correction.args).not.toContain('--image');
+          }
+          expect(first.imageReads).toEqual([]);
+          expect(correction.imageMisses).toEqual(disappears ? [imagePath] : []);
+          expect(correction.imageReads).toEqual(
+            disappears ? [] : [{ path: imagePath, bytes: bytes.toString('hex') }],
+          );
+          const outsideReads = log.filter(
+            (entry) =>
+              entry.kind === 'event' &&
+              entry.type === 'warning' &&
+              typeof entry.data.message === 'string' &&
+              entry.data.message.includes('with read'),
+          );
+          expect(
+            outsideReads.some((entry) => JSON.stringify(entry).includes('reference.png')),
+          ).toBe(false);
+          if (isolation === 'worktree') {
+            expect(
+              outsideReads.some((entry) => JSON.stringify(entry).includes('sibling.png')),
+            ).toBe(true);
+          }
           expect(correction.args).not.toContain(notePath);
           expect(state?.messageQueue[0]?.images).toMatchObject([
             { path: imagePath, mimeType: 'image/png' },
@@ -309,4 +390,4 @@ if (!corrected) throw new Error('Checks ran before the BUILD correction pass');
     home.restore();
     cleanupTempDir(target.tmpDir);
   }
-});
+}

@@ -1,3 +1,5 @@
+import { imageLegend } from '../../../core/attachments/references.js';
+import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { ImplementerWriteMode } from '../../../core/schemas/runner/implementer.js';
 import type { TriageInput } from '../../../core/schemas/review/verdict.js';
 import { DRIFT_REPORT_FILE, EVIDENCE_FILE, SPEC_FILE, TASKS_FILE } from '../../../core/paths.js';
@@ -74,6 +76,7 @@ export type ApiReviewContextInput = Readonly<{
       }>
     | undefined;
   queueText?: string | undefined;
+  images?: readonly Attachment[] | undefined;
   /** The ids the verdict must answer for, as the prompt's Required Results states them. */
   taskIds?: readonly string[] | undefined;
   criterionIds?: readonly string[] | undefined;
@@ -290,10 +293,13 @@ export function buildApiReviewContext(input: ApiReviewContextInput): ApiReviewCo
     skillsContext: input.skillsContext,
   });
   const text = queueText + prompt;
-  // Measured on the payload the seat will actually dispatch, whole.
-  const requiredTokens = estimateTokens(text, model);
+  const legend = imageLegend(input.images ?? []);
+  const requiredTokens = estimateTokens(text + legend, model);
   if (input.contextLength !== undefined && requiredTokens > availableTokens) {
-    const names = overflowing(parts, availableTokens, model);
+    const names =
+      estimateTokens(text, model) <= availableTokens
+        ? ['attached image references']
+        : overflowing(parts, availableTokens, model);
     return {
       kind: 'insufficient-context',
       cause: 'input-budget',

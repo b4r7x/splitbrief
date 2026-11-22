@@ -186,8 +186,9 @@ export async function requestConsult(
     },
     {
       ...contract,
-      compose: (turn: PlannerSessionTurn) =>
-        buildConsultPrompt({ ...prompt, resumed: turn.onSession && !repair }),
+      compose: (turn: PlannerSessionTurn) => ({
+        prompt: buildConsultPrompt({ ...prompt, resumed: turn.onSession && !repair }),
+      }),
       onCallEvent,
     },
   ).catch((thrown: unknown) => {

@@ -71,7 +71,7 @@ async function loadPlanner(
     }
     case 'api': {
       const mod = await loadApiPlanner();
-      return mod.createApiPlanner(config, seat, options?.signal);
+      return mod.createApiPlanner(config, seat, options?.signal, options?.modelCache);
     }
     case 'shell':
     case 'agent': {

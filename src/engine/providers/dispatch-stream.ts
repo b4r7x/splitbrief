@@ -1,9 +1,7 @@
-import type { Attachment } from '../../core/schemas/attachment.js';
 import type { EffortLevel } from '../../core/schemas/enums.js';
 import type { RunnerCallContext, RunnerCallEvent, RunnerCallResult } from '../calls/types.js';
 import { streamCompletion } from './openai-stream/completion.js';
-import type { OpenAIResponseFormat, StreamClient } from './openai-stream/request.js';
-import type { StreamMessage } from './types.js';
+import type { ChatMessage, OpenAIResponseFormat, StreamClient } from './openai-stream/request.js';
 import type { ApiInvocationEvidence } from '../runners/invocation-identity.js';
 import type { ApiRuntimeObservation } from './api/runtime-status.js';
 
@@ -13,7 +11,7 @@ interface StreamDispatchOpts {
   apiKey: string;
   apiBase: string;
   model: string;
-  messages: StreamMessage[];
+  messages: ChatMessage[];
   temperature: number;
   onProgress: (text: string) => void;
   maxTokens?: number | undefined;
@@ -21,7 +19,6 @@ interface StreamDispatchOpts {
   timeoutMs?: number | undefined;
   effort?: EffortLevel | undefined;
   responseFormat?: OpenAIResponseFormat | undefined;
-  images?: Attachment[] | undefined;
   onCallEvent?: ((event: RunnerCallEvent) => void) | undefined;
   callContext?: RunnerCallContext | undefined;
   invocationEvidence?: ApiInvocationEvidence | undefined;
@@ -45,7 +42,6 @@ export async function dispatchStreamCompletion(
     timeoutMs,
     effort,
     responseFormat,
-    images,
     onCallEvent,
     callContext,
     invocationEvidence,
@@ -65,7 +61,6 @@ export async function dispatchStreamCompletion(
     ...(timeoutMs !== undefined && { timeoutMs }),
     ...(effort !== undefined && { effort }),
     ...(responseFormat !== undefined && { responseFormat }),
-    ...(images && images.length > 0 ? { images } : {}),
     ...(onCallEvent !== undefined && { onCallEvent }),
     ...(callContext !== undefined && { callContext }),
     ...(invocationEvidence !== undefined && { invocationEvidence }),

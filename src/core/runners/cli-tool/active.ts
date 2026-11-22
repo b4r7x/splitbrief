@@ -182,7 +182,7 @@ export const ACTIVE_CLI_TOOL_DECLARATIONS = Object.freeze({
     supportsEffort: false,
     effortChannel: 'model-id',
     typedOutput: { kind: 'fallback' },
-    imageInput: 'none',
+    imageInput: 'path',
     auth: authPolicy('session', [
       authChannel({
         id: 'session',
@@ -214,7 +214,7 @@ export const ACTIVE_CLI_TOOL_DECLARATIONS = Object.freeze({
     supportsEffort: true,
     effortChannel: 'effort-flag',
     typedOutput: { kind: 'fallback' },
-    imageInput: 'none',
+    imageInput: 'path',
     auth: authPolicy('session', [
       authChannel({
         id: 'session',
@@ -245,7 +245,7 @@ export const ACTIVE_CLI_TOOL_DECLARATIONS = Object.freeze({
     supportsEffort: false,
     effortChannel: 'model-id',
     typedOutput: { kind: 'native', since: '1.2.14' },
-    imageInput: 'none',
+    imageInput: 'path',
     auth: authPolicy('session', [
       authChannel({
         id: 'session',

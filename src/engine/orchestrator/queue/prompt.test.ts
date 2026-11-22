@@ -2,7 +2,7 @@ import { plainUserMessage } from '../../../core/types/user-input.js';
 
 import { describe, it, expect } from 'vitest';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
-import { formatDrainedMessages, formatMessage } from './prompt.js';
+import { formatDrainedMessages, formatMessage, plannerSteerInput } from './prompt.js';
 import { makeMessage } from '#testing/helpers/queue.js';
 
 describe('formatMessage', () => {
@@ -130,3 +130,12 @@ describe('formatDrainedMessages', () => {
     expect(result).toContain('(2)');
   });
 });
+
+it.each([true, false])(
+  'preserves a literal attachment example in a live steer (vision=%s)',
+  (supportsImages) => {
+    const text =
+      'Quote these lines.\n\nImages referenced above, in attachment order:\n[image:example] = attached image 1';
+    expect(plannerSteerInput(plainUserMessage(text), supportsImages).text).toBe(text);
+  },
+);

@@ -1,3 +1,6 @@
+import { seatSupportsImages } from '../../../core/runners/capabilities.js';
+import { parseCommandCodeNativeModelCatalog } from '../../runners/cli-tools/probe/native-catalog/command-code.js';
+import { nativeCliCatalogToDetectedModels } from '../../runners/cli-tools/probe/native-catalog/entries.js';
 import { describe, expect, it } from 'vitest';
 import type { ModelsDevCatalog } from '../../../core/schemas/models-dev.js';
 import {
@@ -609,4 +612,33 @@ describe('resolveSeatImageFact on a CLI seat', () => {
       resolveSeatImageFact({ runner: seat('opencode-go/glm-5.2'), role: 'reviewer', cache }),
     ).toBeUndefined();
   });
+});
+
+it("Command Code's native text-only listing refuses the attachment", () => {
+  const runner = { kind: 'cli', tool: 'command-code', model: 'example/text-model' } as const;
+  const listing = parseCommandCodeNativeModelCatalog(`${runner.model}  Text model`, [
+    JSON.stringify({
+      scope: { schemaVersion: 1 },
+      body: {
+        schemaVersion: 1,
+        data: [
+          {
+            id: runner.model,
+            aliases: [],
+            display: { label: 'Text model' },
+            reasoningEfforts: null,
+            inputModalities: ['text'],
+            context_length: 100_000,
+          },
+        ],
+      },
+    }),
+  ]);
+  if (listing === null) throw new Error('The native listing did not parse');
+  const cache = makeModelCacheAccessor({
+    providerModels: { 'command-code': nativeCliCatalogToDetectedModels(listing) },
+  });
+  const detected = resolveSeatImageFact({ runner, role: 'planner', cache });
+  expect(detected).toEqual({ supportsImages: false });
+  expect(seatSupportsImages({ runner, detected })).toBe(false);
 });

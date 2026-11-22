@@ -239,3 +239,27 @@ describe('parseAntigravityLine', () => {
     expect(parseAntigravityLine('')).toEqual([]);
   });
 });
+
+it('antigravity credits a successful read only after completion', () => {
+  const path = '/outside/q7.png';
+  const read = (state: string, step_index = 2, info: Record<string, unknown> = {}) =>
+    parseAntigravityLine(
+      JSON.stringify({
+        event: 'step_update',
+        step_update: {
+          step_index,
+          state,
+          step_type: 'tool',
+          tool_name: 'read_file',
+          tool_info: { name: 'read_file', parameters: { Path: path }, ...info },
+        },
+      }),
+    );
+  expect(toolUses(read('ACTIVE'))).toMatchObject([{ stage: 'started', id: 'step-2' }]);
+  expect(toolUses(read('ACTIVE', 3))).toMatchObject([{ stage: 'started', id: 'step-3' }]);
+  expect(toolUses(read('FAILED'))).toEqual([]);
+  expect(toolUses(read('DONE', 3, { error: 'Permission denied' }))).toEqual([]);
+  expect(toolUses(read('DONE', 2, { output: { image: 'fixture-image-bytes' } }))).toEqual([
+    { type: 'tool-use', stage: 'done', id: 'step-2', name: 'read_file', input: { Path: path } },
+  ]);
+});

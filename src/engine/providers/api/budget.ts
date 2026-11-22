@@ -6,7 +6,7 @@ import type {
   ApiBudgetMeasurement,
 } from './runtime-context.js';
 
-/** Per-message envelope the wire format adds around each content string. */
+/** Per-message envelope the wire format adds around content. */
 const MESSAGE_OVERHEAD_TOKENS = 8;
 /** Request envelope counted once, beside the per-message overhead. */
 const REQUEST_OVERHEAD_TOKENS = 16;
@@ -47,8 +47,18 @@ export function measureApiBudget(options: MeasureApiBudgetOptions): ApiBudgetMea
   const { context, messages, role } = options;
   const modelId = context.selectionId;
 
+  // The text estimator counts each text block, including the legend. Vision pricing and
+  // image tokenization are provider-specific.
   const content = messages.reduce(
-    (total, message) => total + estimateTokens(message.content, modelId),
+    (total, { content }) =>
+      total +
+      (typeof content === 'string'
+        ? estimateTokens(content, modelId)
+        : content.reduce(
+            (tokens, part) =>
+              tokens + (part.type === 'text' ? estimateTokens(part.text, modelId) : 0),
+            0,
+          )),
     0,
   );
   const inputEstimate =

@@ -377,8 +377,8 @@ When doctor shows a route warning, it names the seat and the tool's sign-in comm
 With `validation.render` set, the REVIEW line says when the review seat cannot see images. That seat cannot verify the criteria of a render check. The sentence is a detail of the `ok` line. It is not a warning, and the exit code does not change:
 
 ```
-  ok       REVIEW Google Antigravity CLI · auto configured.
-           The review seat, Google Antigravity CLI, cannot see images. The criteria of render checks cannot pass with this seat. In Settings > Crew > REVIEW, change the review seat to a tool that reads images.
+  ok       REVIEW OpenCode CLI · opencode-go/qwen3.7-max configured.
+           The review seat, OpenCode CLI, cannot see images. The criteria of render checks cannot pass with this seat. In Settings > Crew > REVIEW, change the review seat to a tool that reads images.
 ```
 
 A review seat that follows PLAN gets the same sentence under its inherited line. A None REVIEW reads `REVIEW None. No review, no end-of-run checks and no render check run.`, with no such sentence. See [Render checks and the review seat](./CONFIGURATION.md#render-checks-and-the-review-seat).

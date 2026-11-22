@@ -74,7 +74,7 @@ describe('askPlannerSession steering', () => {
           schema: z.object({ answer: z.string() }),
           jsonSchema: { type: 'object' },
           schemaName: 'answer',
-          compose: ({ onSession }) => (onSession ? 'continue' : 'rebuild'),
+          compose: ({ onSession }) => ({ prompt: onSession ? 'continue' : 'rebuild' }),
         },
       );
 
@@ -118,7 +118,7 @@ describe('askPlannerSession steering', () => {
         schema: z.object({ answer: z.string() }),
         jsonSchema: { type: 'object' },
         schemaName: 'answer',
-        compose: () => 'consult',
+        compose: () => ({ prompt: 'consult' }),
       },
     );
 
@@ -138,7 +138,7 @@ describe('askPlannerSession on a refused thread', () => {
     schemaName: 'answer',
     compose: (turn: PlannerSessionTurn) => {
       turns.push(turn);
-      return turn.onSession ? 'continue' : 'rebuild';
+      return { prompt: turn.onSession ? 'continue' : 'rebuild' };
     },
   });
 
@@ -243,7 +243,7 @@ describe('askPlannerSession repair', () => {
         schema: z.object({ answer: z.string() }),
         jsonSchema: { type: 'object' },
         schemaName: 'answer',
-        compose: () => 'continue',
+        compose: () => ({ prompt: 'continue' }),
       },
     );
 

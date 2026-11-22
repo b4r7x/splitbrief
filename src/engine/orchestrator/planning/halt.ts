@@ -9,14 +9,13 @@ import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { raisePendingRecovery } from '../state-ops/halts.js';
 import type { WorkflowContext, WorkflowPersistenceContext } from '../types.js';
-import type { PlanningPhaseOptions } from './types.js';
 
 /**
  * The words of the plan correction that stands on the run. Each new try of the planning session
  * sends them again until a plan compiles. Blank words are no correction.
  */
 export function standingPlanCorrection(
-  rewindPending: PlanningPhaseOptions['rewindPending'],
+  rewindPending: WorkflowState['rewindPending'],
 ): string | undefined {
   const correction = rewindPending?.comment?.trim();
   return correction === '' ? undefined : correction;

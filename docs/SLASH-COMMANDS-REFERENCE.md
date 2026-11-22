@@ -269,16 +269,7 @@ Commands that move data in or out: clipboard copies and image attachments. `cate
 
 - **Purpose**: Attach, list, or remove images (PNG, JPG, etc.) for the next planner call. Useful for "here is a screenshot of the bug" workflows.
 - **Screens**: `home`, `workflow`.
-- **Guard**: the PLAN seat must be able to see images. Without vision, the dispatcher refuses `/image` before its handler runs. It reports `"PLAN seat cannot see images — pick a vision model with /crew plan"`. Whether a seat can see images depends on its runner (`seatSupportsImages` and `imageInput`):
-
-  | PLAN seat | Images |
-  |---|---|
-  | `cli` Claude Code | yes, as image content blocks on stdin |
-  | `cli` Codex, OpenCode, Kilo Code | yes, as a file flag, unless the tool lists the model as text-only |
-  | `cli` Cursor, Command Code, Antigravity | no |
-  | `api` | only when detection reports the model as vision-capable; a model that detection did not report cannot |
-  | `shell`, `agent` | no |
-
+- **Guard**: The PLAN seat must [support images](./FEATURES.md#image-support-for-plan-and-review). If PLAN cannot see images, use `/crew plan` to choose a seat that can.
 - **Composer feedback**: Drop, paste, and sending a resolved `@x.png` use the composer's vision check. With a loaded configuration, each reports `"Cannot attach: PLAN seat <seat identity> cannot see images — /crew plan"`. Without a loaded configuration, drop and paste report `"Cannot attach image: the planner cannot see images. Choose a vision model with /crew plan."`. Without a loaded configuration, sending `@x.png` reports `"Cannot send image: the planner cannot see images. Choose a vision model with /crew plan."`.
 - **Args**: a file path, or one of `list` / `remove` (the `IMAGE_ACTIONS` tuple). No argument behaves like `list`; `remove` takes a 1-based index or the attachment's ID.
 - **Example**: `/image ./screenshots/bug.png`, `/image list`, `/image remove 1`, `/image remove att_a8f3c2`

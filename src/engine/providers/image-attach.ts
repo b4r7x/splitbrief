@@ -1,43 +1,28 @@
+import { distinctImages, imageLegend } from '../../core/attachments/references.js';
 import type { Attachment } from '../../core/schemas/attachment.js';
 import { readImagesAsBase64 } from '../streaming/attachments.js';
+import type { ChatMessage, OpenAIImagePart } from './openai-stream/request.js';
 
-type ImagePlacement = 'before-existing' | 'after-existing';
+export async function prepareOpenAiMessages(
+  messages: ChatMessage[],
+  attachments: readonly Attachment[] = [],
+): Promise<ChatMessage[]> {
+  if (attachments.length === 0) return messages;
+  const images = distinctImages(attachments);
+  const imageParts = (await readImagesAsBase64(images)).map(
+    ({ mime, data }): OpenAIImagePart => ({
+      type: 'image_url',
+      image_url: { url: `data:${mime};base64,${data}` },
+    }),
+  );
+  const userIndex = messages.findLastIndex(({ role }) => role === 'user');
+  const user = messages[userIndex];
+  if (user === undefined) return [...messages, { role: 'user', content: imageParts }];
 
-interface AttachImagesOptions<
-  TMessage extends { role: string; content: string | TPart[] },
-  TPart,
-  TImagePart extends TPart,
-> {
-  images: Attachment[];
-  imagePlacement: ImagePlacement;
-  mapText: (text: string) => TPart;
-  mapImage: (image: { mime: string; data: string }) => TImagePart;
-  createUserMessage: (content: TImagePart[]) => TMessage;
-}
-
-export async function attachImagesToLastUserMessage<
-  TMessage extends { role: string; content: string | TPart[] },
-  TPart,
-  TImagePart extends TPart,
->(
-  messages: TMessage[],
-  opts: AttachImagesOptions<TMessage, TPart, TImagePart>,
-): Promise<TMessage[]> {
-  if (opts.images.length === 0) return messages;
-  const imageParts = (await readImagesAsBase64(opts.images)).map(opts.mapImage);
-  const out = messages.map((message) => ({ ...message }));
-
-  for (let i = out.length - 1; i >= 0; i--) {
-    const msg = out[i];
-    if (msg?.role !== 'user') continue;
-    const existing = typeof msg.content === 'string' ? [opts.mapText(msg.content)] : msg.content;
-    msg.content =
-      opts.imagePlacement === 'before-existing'
-        ? [...imageParts, ...existing]
-        : [...existing, ...imageParts];
-    return out;
-  }
-
-  out.push(opts.createUserMessage(imageParts));
-  return out;
+  const legend = imageLegend(images);
+  const content =
+    typeof user.content === 'string'
+      ? [{ type: 'text' as const, text: user.content + legend }]
+      : [...user.content, { type: 'text' as const, text: legend.trimStart() }];
+  return messages.with(userIndex, { role: 'user', content: [...content, ...imageParts] });
 }

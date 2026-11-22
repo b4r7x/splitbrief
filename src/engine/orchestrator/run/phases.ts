@@ -116,7 +116,6 @@ export async function runPlanningPhases(
     state,
     feature: plannerFeature(state.feature, wctx.plannerContext),
     beforeFirstCall,
-    ...(rewindPending !== undefined && { rewindPending }),
   });
   setTrackedState(planning.state);
   return planning;

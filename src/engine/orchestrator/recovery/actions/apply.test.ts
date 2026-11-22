@@ -1359,10 +1359,14 @@ describe('applyRecoveryAction: switch-seat', () => {
 });
 
 describe('applyRecoveryAction: a review seat switch and the render checks', () => {
+  const textOnly = { tool: 'opencode', model: 'opencode-go/qwen3.7-max' } as const;
+  const modelCache = makeModelCacheAccessor({
+    providerModels: { opencode: [{ id: textOnly.model, supportsImages: false }] },
+  });
   const NOTE =
-    'The review seat, Google Antigravity CLI, cannot see images. The criteria of render check K1 cannot pass with this seat. Change the review seat to a tool that reads images with /crew review.';
+    'The review seat, OpenCode CLI, cannot see images. The criteria of render check K1 cannot pass with this seat. Change the review seat to a tool that reads images with /crew review.';
 
-  async function switchReviewSeat(name: string, tool: 'antigravity' | 'claude-code') {
+  async function switchReviewSeat(name: string, tool: 'opencode' | 'claude-code') {
     const ref = setupSession(name);
     const issue = makeRecoveryIssue({
       reason: 'runner-usage-limit',
@@ -1370,7 +1374,7 @@ describe('applyRecoveryAction: a review seat switch and the render checks', () =
       seat: 'review',
       switchSeat: {
         seat: 'review',
-        candidates: [{ tool: 'antigravity' }, { tool: 'claude-code' }],
+        candidates: [textOnly, { tool: 'claude-code' }],
       },
       availableActions: ['switch-seat', 'end-run'],
       recommendedAction: 'switch-seat',
@@ -1387,7 +1391,8 @@ describe('applyRecoveryAction: a review seat switch and the render checks', () =
       state,
       bus,
       action: 'switch-seat',
-      candidate: { tool },
+      candidate: tool === 'opencode' ? textOnly : { tool },
+      modelCache,
       config: makeConfig({ reviewer: { kind: 'cli', tool: 'codex' } }),
     });
     expect(result.ok).toBe(true);
@@ -1395,7 +1400,7 @@ describe('applyRecoveryAction: a review seat switch and the render checks', () =
   }
 
   it('publishes the note when the review seat moves to a tool with no image input', async () => {
-    expect(await switchReviewSeat('review-switch-no-image', 'antigravity')).toEqual([
+    expect(await switchReviewSeat('review-switch-no-image', 'opencode')).toEqual([
       expect.objectContaining({ type: 'info', message: NOTE }),
     ]);
   });
@@ -1421,7 +1426,8 @@ describe('applyRecoveryAction: a review seat switch and the render checks', () =
       bus,
       action: 'switch-seat',
       candidate: { tool: 'claude-code' },
-      config: makeConfig({ reviewer: { kind: 'cli', tool: 'antigravity' } }),
+      modelCache,
+      config: makeConfig({ reviewer: { kind: 'cli', ...textOnly } }),
     });
 
     expect(result.ok).toBe(true);

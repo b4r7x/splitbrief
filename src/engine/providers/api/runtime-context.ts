@@ -1,6 +1,6 @@
 import type { DetectedModelRuntime } from '../../../core/discovery/detection/model.js';
 import type { SelectedProviderModelProbe } from '../selected-model.js';
-import type { StreamMessage } from '../types.js';
+import type { ChatMessage } from '../openai-stream/request.js';
 
 /**
  * What the application assumes a server accepts when nothing observed or
@@ -154,7 +154,7 @@ export type ApiBudgetBuildTarget =
 export interface MeasureApiBudgetOptions {
   readonly context: ApiRuntimeContext;
   /** Every final message, exactly as it will be sent. */
-  readonly messages: readonly StreamMessage[];
+  readonly messages: readonly ChatMessage[];
   readonly role: ApiBudgetRole;
   /** Required for `build`: the targets the response has to carry. */
   readonly buildTargets?: readonly ApiBudgetBuildTarget[] | undefined;

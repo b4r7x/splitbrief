@@ -57,7 +57,14 @@ export function transition(
 
     // A correction at the plan card stands until a plan compiles, so a replan that stops keeps it.
     case 'CORRECT_PLAN':
-      return { ...state, rewindPending: { target: 'plan', comment: action.comment } };
+      return {
+        ...state,
+        rewindPending: {
+          target: 'plan',
+          comment: action.comment,
+          ...(action.attachments !== undefined && { attachments: action.attachments }),
+        },
+      };
 
     case 'BEGIN_IMPLEMENTATION':
       return {

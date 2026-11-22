@@ -1,28 +1,42 @@
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
+import { distinctImages, imageRef } from '../../../core/attachments/references.js';
 
 export function imagesFromMessages(
   messages: readonly { images: readonly Attachment[] }[],
 ): Attachment[] {
-  return [
-    ...new Map(
-      messages.flatMap((message) => message.images).map((image) => [image.id, image]),
-    ).values(),
-  ];
+  return distinctImages(messages.flatMap((message) => message.images));
 }
 
 export function formatMessageInput(message: Pick<UserMessageInput, 'text' | 'images'>): string {
   if (message.images.length === 0) return message.text;
-  const paths = message.images.map((image) => `[image:${image.id}] = ${image.path}`).join('\n');
+  const paths = message.images.map((image) => `${imageRef(image)} = ${image.path}`).join('\n');
   return `${message.text}\n\nAttached image paths:\n${paths}`;
 }
 
-export function formatMessage(m: QueuedMessage, messageText = m.text): string {
+export function plannerSteerInput(
+  message: UserMessageInput,
+  supportsImages: boolean,
+): Pick<UserMessageInput, 'text' | 'images' | 'attachedInputs'> {
+  const images = supportsImages ? imagesFromMessages([message]) : [];
+  return {
+    text: message.text,
+    images,
+    attachedInputs: supportsImages
+      ? message.attachedInputs
+      : message.attachedInputs.filter((input) => input.kind !== 'image'),
+  };
+}
+
+type MessageFormat = 'text' | 'displayText' | 'references';
+
+export function formatMessage(m: QueuedMessage, format: MessageFormat = 'text'): string {
   const prefix = m.possibleDuplicate
     ? 'You may have seen this message already during your last call:\n'
     : '';
-  const text = formatMessageInput({ text: messageText, images: m.images });
+  const text =
+    format === 'references' ? m.text : formatMessageInput({ text: m[format], images: m.images });
   if (m.origin === 'clarification' && m.question) {
     return `${prefix}[clarification answer during ${m.phase}]\nQ: ${m.question}\nA: ${text}\n[/clarification answer]`;
   }
@@ -35,22 +49,16 @@ function drainedMessagesHeader(count: number): string {
   return `${DRAINED_MESSAGES_PREFIX}${count}):\n\n`;
 }
 
-type MessageTextField = 'text' | 'displayText';
-
-function drainedMessageEntry(
-  message: QueuedMessage,
-  index: number,
-  field: MessageTextField,
-): string {
-  return `${index + 1}. ${formatMessage(message, message[field])}\n`;
+function drainedMessageEntry(message: QueuedMessage, index: number, format: MessageFormat): string {
+  return `${index + 1}. ${formatMessage(message, format)}\n`;
 }
 
 export function formatDrainedMessages(
   messages: readonly QueuedMessage[],
-  textField: MessageTextField = 'text',
+  format: MessageFormat = 'text',
 ): string {
   if (messages.length === 0) return '';
-  const body = messages.map((message, index) => drainedMessageEntry(message, index, textField));
+  const body = messages.map((message, index) => drainedMessageEntry(message, index, format));
   return `\n\n${drainedMessagesHeader(messages.length)}${body.join('')}---\n\n`;
 }
 
@@ -112,4 +120,29 @@ export function savedQueueBatchDisplayText(
     match = batch;
   }
   return match === undefined ? text : formatDrainedMessages(match, 'displayText').trim();
+}
+
+export function findDrainedMessages(
+  formatted: string,
+  messages: readonly QueuedMessage[],
+): QueuedMessage[] | undefined {
+  if (!formatted.startsWith(DRAINED_MESSAGES_PREFIX)) return undefined;
+  const count = Number(
+    formatted.slice(DRAINED_MESSAGES_PREFIX.length).match(/^[1-9]\d*(?=\):\n)/)?.[0],
+  );
+  if (!Number.isInteger(count) || count > messages.length) return undefined;
+  const batches = new Map<string, QueuedMessage[]>();
+  for (const message of messages) {
+    if (message.drainedAt === undefined || message.deliveredMidCall) continue;
+    const batch = batches.get(message.drainedAt);
+    if (batch === undefined) batches.set(message.drainedAt, [message]);
+    else batch.push(message);
+  }
+  for (const batch of batches.values()) {
+    for (let index = 0; index + count <= batch.length; index += 1) {
+      const selection = batch.slice(index, index + count);
+      if (formatDrainedMessages(selection).trim() === formatted) return selection;
+    }
+  }
+  return undefined;
 }

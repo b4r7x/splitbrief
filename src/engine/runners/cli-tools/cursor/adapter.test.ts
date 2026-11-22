@@ -1,3 +1,5 @@
+import { preparePrompt } from '../prompt-transport.js';
+import type { Attachment } from '../../../../core/schemas/attachment.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -279,7 +281,13 @@ describe('Cursor role adapters', () => {
         name: 'read',
         input: { path: '/tmp/probe/README.md' },
         output: expect.objectContaining({
-          success: expect.objectContaining({ totalLines: 4, path: '/tmp/probe/README.md' }),
+          success: expect.objectContaining({
+            content: '# Probe\n\nThis is a throwaway probe repository for cursor.\n',
+            totalLines: 4,
+            path: '/tmp/probe/README.md',
+            fileSize: 58,
+            readRange: { startLine: 1, endLine: 4 },
+          }),
         }),
       }),
     ]);
@@ -303,4 +311,99 @@ describe('Cursor role adapters', () => {
       'The first word of notes.txt is alpha.\nVERDICT: PASS',
     );
   });
+});
+
+describe.each([
+  { adapter: cursorPlannerAdapter, args: plannerArgs() },
+  { adapter: cursorImplementerAdapter, args: implementerArgs() },
+])('cursor $adapter.role prompt', ({ adapter, args }) => {
+  const prompt = 'Review the selected files.\n';
+  const prepare = (images: readonly Attachment[]) =>
+    preparePrompt(
+      adapter,
+      {
+        executable: {
+          path: '/usr/bin/true',
+          fingerprint: { dev: 0, ino: 0, size: 0, mtimeMs: 0 },
+        },
+        args,
+        environment: {},
+        cwd: '/project',
+        images,
+        signal: undefined,
+      },
+      args,
+      prompt,
+    );
+
+  it(`cursor ${adapter.role} encodes each absolute image path once`, async () => {
+    const paths = ['/outside/second "mock".png', "/outside/first\nmock's file.png"];
+    const prepared = await prepare(
+      paths.map((path) => ({
+        id: path,
+        kind: 'image',
+        mimeType: 'image/png',
+        path,
+        sizeBytes: 8,
+      })),
+    );
+    expect(prepared.args).toEqual(args);
+    expect(prepared.args).not.toContain('--image');
+    const content: string = prepared.stdin;
+    expect(content.startsWith(prompt)).toBe(true);
+    const list = content.split('\nAttached image paths\n');
+    expect(list).toHaveLength(2);
+    expect(list[1]).toBe(JSON.stringify(paths));
+  });
+
+  it('cursor preserves a text-only prompt', async () => {
+    expect((await prepare([])).stdin).toBe(prompt);
+  });
+});
+
+it('cursor credits a successful read only after completion', () => {
+  const path = '/outside/q7.png';
+  const read = (subtype: string, call_id: string, result?: object) =>
+    cursorProtocolEvents(
+      JSON.stringify({
+        type: 'tool_call',
+        subtype,
+        call_id,
+        tool_call: { readToolCall: { args: { path }, result } },
+      }),
+    );
+  expect(read('started', 'call-1')).toMatchObject([{ stage: 'started', id: 'call-1' }]);
+  expect(read('started', 'call-2')).toMatchObject([{ stage: 'started', id: 'call-2' }]);
+  expect(read('interrupted', 'call-2')).toEqual([]);
+  for (const result of [
+    { error: { message: 'Permission denied' } },
+    { error: { message: 'File not found' } },
+    { success: { path, isEmpty: true, content: '', fileSize: 0 } },
+    { success: { path, exceededLimit: true, fileSize: 9_000 } },
+  ]) {
+    expect(read('completed', 'call-2', result)).toMatchObject([
+      { stage: 'done', id: 'call-2', output: result },
+    ]);
+  }
+  expect(
+    read('completed', 'call-1', {
+      success: {
+        path,
+        isEmpty: false,
+        exceededLimit: false,
+        fileSize: 6392,
+        dataBlobId: 'blob',
+        content: 'fixture-image-bytes',
+      },
+    }),
+  ).toEqual([
+    {
+      type: 'tool-use',
+      stage: 'done',
+      id: 'call-1',
+      name: 'read',
+      input: { path },
+      output: { success: { path, isEmpty: false, exceededLimit: false, fileSize: 6392 } },
+    },
+  ]);
 });

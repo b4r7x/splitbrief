@@ -25,6 +25,7 @@ export type ApplyRebuiltContextOpts = {
   bus: EventBus;
   resumeHolder: ResumeContextHolder | undefined;
   requireNonEmpty?: boolean | undefined;
+  replayedMessageIds?: ReadonlySet<string> | undefined;
 };
 
 export type AutoCompactResumeOpts = {
@@ -85,8 +86,8 @@ export async function autoCompactResumeContext(opts: AutoCompactResumeOpts): Pro
 }
 
 export async function applyRebuiltContext(opts: ApplyRebuiltContextOpts): Promise<void> {
-  const { projectDir, sessionId, bus, resumeHolder, requireNonEmpty } = opts;
-  const rebuilt = await buildResumeContext({ ref: { projectDir, sessionId } });
+  const { projectDir, sessionId, bus, resumeHolder, requireNonEmpty, replayedMessageIds } = opts;
+  const rebuilt = await buildResumeContext({ ref: { projectDir, sessionId }, replayedMessageIds });
   if (rebuilt.warning === 'state-unavailable') {
     publishWarning({
       bus,
@@ -115,6 +116,7 @@ export async function withFreshSessionReissue<T>(opts: {
   /** The state the call starts on: the thread it names is the one the call resumes. */
   state: WorkflowState;
   signal?: AbortSignal | undefined;
+  replayedMessageIds?: ReadonlySet<string> | undefined;
   issue: (priorMessages?: PriorMessage[]) => Promise<T>;
 }): Promise<T> {
   const { projectDir, sessionId, bus, state, signal } = opts;
@@ -143,6 +145,7 @@ export async function withFreshSessionReissue<T>(opts: {
       sessionId,
       bus,
       resumeHolder: rebuilt,
+      replayedMessageIds: opts.replayedMessageIds,
     });
     return opts.issue(rebuilt.messages);
   }

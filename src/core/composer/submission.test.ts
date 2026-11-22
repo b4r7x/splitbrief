@@ -231,7 +231,7 @@ describe('composer file references', () => {
     if (!result.ok) return;
     const [first, second, last] = result.message.images;
     if (!first || !second || !last) throw new Error('Expected three images.');
-    const displayText = `[image:${first.id}] @one.md [image:existing] @two.md [image:${last.id}]\n\nImages referenced above, in attachment order:\n[image:${first.id}] = attached image 1\n[image:existing] = attached image 2\n[image:${last.id}] = attached image 3`;
+    const displayText = `[image:${first.id}] @one.md [image:existing] @two.md [image:${last.id}]`;
     const plannerContext = '--- @one.md ---\nOne\n\n\n--- @two.md ---\nTwo';
     expect(result.document).toEqual(draft(first, ' @one.md ', existing, ' @two.md ', last));
     expect(first.path).toBe(firstPath);
@@ -329,6 +329,15 @@ describe('composer file references', () => {
 });
 
 describe('prepareDraftSubmission', () => {
+  it('keeps an authored legend at the end of an image draft', () => {
+    const attachment = image('img-1', writeImage(projectDir, 'first.png'));
+    const example =
+      '\n\nImages referenced above, in attachment order:\n[image:img-1] = attached image 1';
+    const result = prepareDraftSubmission(draft('Copy ', attachment, example), supported());
+    expect(result.ok && result.message.text).toBe('Copy [image:img-1]' + example);
+    expect(result.ok && result.message.images).toEqual([attachment]);
+  });
+
   it('references images at their positions and sends them in document order', () => {
     const first = image('img-1', writeImage(projectDir, 'first.png'));
     const second = image('img-2', writeImage(projectDir, 'second.png'));
@@ -339,22 +348,8 @@ describe('prepareDraftSubmission', () => {
       ok: true,
       document: draft('A ', first, ' B\n', second, ' C'),
       message: {
-        text: [
-          'A [image:img-1] B',
-          '[image:img-2] C',
-          '',
-          'Images referenced above, in attachment order:',
-          '[image:img-1] = attached image 1',
-          '[image:img-2] = attached image 2',
-        ].join('\n'),
-        displayText: [
-          'A [image:img-1] B',
-          '[image:img-2] C',
-          '',
-          'Images referenced above, in attachment order:',
-          '[image:img-1] = attached image 1',
-          '[image:img-2] = attached image 2',
-        ].join('\n'),
+        text: 'A [image:img-1] B\n[image:img-2] C',
+        displayText: 'A [image:img-1] B\n[image:img-2] C',
         images: [first, second],
         attachedInputs: [first, second].map(({ path }) => ({ path, kind: 'image' })),
       },
@@ -362,7 +357,7 @@ describe('prepareDraftSubmission', () => {
     });
   });
 
-  it('drops a deleted image atom and renumbers the remaining one', () => {
+  it('drops a deleted image atom and keeps the remaining reference', () => {
     const first = image('img-1', writeImage(projectDir, 'first.png'));
     const second = image('img-2', writeImage(projectDir, 'second.png'));
     const { document } = replaceDraftRange(
@@ -377,9 +372,7 @@ describe('prepareDraftSubmission', () => {
     const result = prepareDraftSubmission(document, supported());
 
     expect(result.ok && result.message.images).toEqual([second]);
-    expect(result.ok && result.message.text).toBe(
-      'AB[image:img-2]C\n\nImages referenced above, in attachment order:\n[image:img-2] = attached image 1',
-    );
+    expect(result.ok && result.message.text).toBe('AB[image:img-2]C');
   });
 
   it('refreshes image metadata from disk while keeping the atom id', () => {
@@ -457,9 +450,7 @@ describe('prepareDraftSubmission', () => {
 
     const result = prepareDraftSubmission(draft(only), supported());
 
-    expect(result.ok && result.message.text).toBe(
-      '[image:img-1]\n\nImages referenced above, in attachment order:\n[image:img-1] = attached image 1',
-    );
+    expect(result.ok && result.message.text).toBe('[image:img-1]');
     expect(result.ok && result.message.images).toEqual([only]);
   });
 

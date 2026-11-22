@@ -1,6 +1,9 @@
+import type { Attachment } from '../../core/schemas/attachment.js';
+import { seatSupportsImages } from '../../core/runners/capabilities.js';
+import { resolveSeatImageFact } from '../providers/model/resolution.js';
 import type { Config } from '../../core/schemas/config.js';
 import { seatAxisWords } from '../../core/runners/effort-channel.js';
-import type { Planner, PriorMessage } from './types.js';
+import type { Planner, PlannerFactoryOptions, PriorMessage } from './types.js';
 import type { RunnerCallContext, RunnerCallEvent, RunnerCallResult } from '../calls/types.js';
 import { ONE_SHOT_API_CAPS } from './types.js';
 import { createPlannerBase } from './base.js';
@@ -11,6 +14,7 @@ import { createClientFromProvider } from '../providers/client/connection.js';
 import { resolveAutoModel } from '../../core/providers/model-selection.js';
 import { providerError } from '../providers/errors.js';
 import { assertPlannerKind } from '../config-assertions.js';
+import { prepareOpenAiMessages } from '../providers/image-attach.js';
 import { dispatchStreamCompletion } from '../providers/dispatch-stream.js';
 import {
   admitApiCall,
@@ -100,6 +104,7 @@ export async function invokeApiTransport(opts: {
     temperature?: number | undefined;
   };
   prompt: string;
+  images?: Attachment[] | undefined;
   onOutput: (text: string) => void;
   priorMessages?: PriorMessage[] | undefined;
   signal?: AbortSignal | undefined;
@@ -110,9 +115,10 @@ export async function invokeApiTransport(opts: {
   callContext: RunnerCallContext;
   invocationEvidence?: ApiInvocationEvidence | undefined;
 }): Promise<RunnerCallResult> {
-  // The prior messages and the prompt are the whole wire body for this seat, so
-  // the budget is measured on exactly what dispatch will send.
-  const messages = buildMessages(opts.prompt, opts.priorMessages);
+  const messages = await prepareOpenAiMessages(
+    buildMessages(opts.prompt, opts.priorMessages),
+    opts.images,
+  );
   const admission = await admitApiCall({
     prepared: opts.prepared,
     // This seat resolved its connection once, at construction, so the endpoint
@@ -155,6 +161,7 @@ export function createApiPlanner(
   config: Config,
   seat: ApiSeatRole = 'planner',
   signal?: AbortSignal | undefined,
+  modelCache?: PlannerFactoryOptions['modelCache'],
 ): Planner {
   const plannerCfg = assertPlannerKind(config, 'api');
   const provider = plannerCfg.provider;
@@ -187,6 +194,7 @@ export function createApiPlanner(
     prompt,
     callbacks,
     priorMessages,
+    images,
     signal,
     callContext,
     schema,
@@ -199,6 +207,7 @@ export function createApiPlanner(
       onCallEvent?: ((event: RunnerCallEvent) => void) | undefined;
     };
     priorMessages?: PriorMessage[] | undefined;
+    images?: Attachment[] | undefined;
     schema?: TypedSchemaInput | undefined;
     signal?: AbortSignal | undefined;
   }) => {
@@ -227,6 +236,7 @@ export function createApiPlanner(
         prompt: p,
         onOutput: callbacks.onOutput,
         priorMessages,
+        images,
         signal,
         totalDeadlineMs: timeout,
         onCallEvent: callbacks.onCallEvent,
@@ -260,6 +270,12 @@ export function createApiPlanner(
 
     unavailabilityReason: availability.unavailabilityReason,
 
-    capabilities: ONE_SHOT_API_CAPS,
+    capabilities: {
+      ...ONE_SHOT_API_CAPS,
+      supportsImages: seatSupportsImages({
+        runner: plannerCfg,
+        detected: resolveSeatImageFact({ runner: plannerCfg, role: seat, cache: modelCache }),
+      }),
+    },
   });
 }

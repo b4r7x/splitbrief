@@ -289,6 +289,7 @@ export function createClaudeCodePlanner(opts: ClaudeCodePlannerOptions): Planner
             },
             callContext:
               injection.callContext ?? createPlannerCallContext(identityConfig, 'planner'),
+            ...(injection.images !== undefined && { images: injection.images }),
             ...claudeRunnerPrep(seat, { env, signal: injection.signal }),
           });
           const returnedSessionId = mismatchedId ?? result.nativeSessionId ?? sessionId;

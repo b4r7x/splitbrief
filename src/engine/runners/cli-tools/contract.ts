@@ -238,6 +238,7 @@ export type CliProcessAdapter = Readonly<{
     displayName: string;
     auth: Readonly<{ channels: readonly Readonly<{ env: readonly string[] }>[] }>;
   }>;
+  promptLimit?: PromptLimit | undefined;
   encodePrompt?: CliPromptEncoder | undefined;
   steering?: CliSteeringTransport | undefined;
   validateArgs: (input: {

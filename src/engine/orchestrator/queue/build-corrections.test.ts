@@ -323,7 +323,9 @@ describe('recordBriefCorrection', () => {
 describe('absorbBuildCorrections', () => {
   it('records two deliveries of the same image separately while retaining one correction image', () => {
     const build = setupBuild();
-    const config = makeConfig({ implementer: { kind: 'cli', tool: 'cursor', model: 'fixture' } });
+    const config = makeConfig({
+      implementer: { kind: 'shell', command: 'cat', model: 'fixture' },
+    });
     const image = {
       id: 'repeated',
       kind: 'image' as const,
@@ -383,9 +385,15 @@ describe('absorbBuildCorrections', () => {
       true,
     ],
     [
-      'cursor',
+      'cursor with an unknown image fact',
       makeConfig({ implementer: { kind: 'cli', tool: 'cursor', model: 'fixture' } }),
       undefined,
+      true,
+    ],
+    [
+      'text-only cursor',
+      makeConfig({ implementer: { kind: 'cli', tool: 'cursor', model: 'fixture' } }),
+      false,
       false,
     ],
     [

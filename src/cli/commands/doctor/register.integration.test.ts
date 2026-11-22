@@ -1733,7 +1733,8 @@ describe('doctor command', () => {
 describe('doctor review seat and render checks', () => {
   const noImageNote = (tool: string): string =>
     `The review seat, ${tool}, cannot see images. The criteria of render checks cannot pass with this seat. In Settings > Crew > REVIEW, change the review seat to a tool that reads images.`;
-  const ANTIGRAVITY_REVIEWER = ['reviewer:', '  kind: cli', '  tool: antigravity'];
+  const TEXT_MODEL = 'opencode-go/qwen3.7-max';
+  const TEXT_REVIEWER = ['reviewer:', '  kind: cli', '  tool: opencode', `  model: ${TEXT_MODEL}`];
   const LM_STUDIO_REVIEWER = [
     'reviewer:',
     '  kind: api',
@@ -1749,7 +1750,10 @@ describe('doctor review seat and render checks', () => {
     input: Readonly<{ planner?: string; reviewer?: readonly string[]; render: boolean }>,
   ): string {
     return validConfigYaml()
-      .replace('  tool: claude-code', `  tool: ${input.planner ?? 'claude-code'}`)
+      .replace(
+        '  tool: claude-code',
+        `  tool: ${input.planner ?? 'claude-code'}${input.planner === 'opencode' ? `\n  model: ${TEXT_MODEL}` : ''}`,
+      )
       .replace(
         'validation:',
         [
@@ -1767,8 +1771,14 @@ describe('doctor review seat and render checks', () => {
     writeConfig(tmp, configYaml);
     const readiness = async () => [
       ...deterministicCliReadiness(),
-      deriveCliReadiness(cliReadinessFactsFor('ready', 'antigravity')),
+      deriveCliReadiness(cliReadinessFactsFor('ready', 'opencode')),
     ];
+    const getProviderModels = modelCacheStore.getProviderModels;
+    vi.spyOn(modelCacheStore, 'getProviderModels').mockImplementation((provider, kind) =>
+      provider === 'opencode' && kind === 'cli'
+        ? [{ id: TEXT_MODEL, supportsImages: false }]
+        : getProviderModels(provider, kind),
+    );
     const noAdmission = async () => [];
     const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
     await runDoctor(['--project', tmp], readiness, undefined, undefined, noAdmission);
@@ -1802,12 +1812,12 @@ describe('doctor review seat and render checks', () => {
 
   it('states under the REVIEW line that a review seat with no image input cannot see the renders', async () => {
     const { text, report } = await doctorOutput(
-      renderConfigYaml({ reviewer: ANTIGRAVITY_REVIEWER, render: true }),
+      renderConfigYaml({ reviewer: TEXT_REVIEWER, render: true }),
     );
-    const note = noImageNote('Google Antigravity CLI');
+    const note = noImageNote('OpenCode CLI');
 
     const lines = text.split('\n');
-    const review = lines.findIndex((line) => /^\s*ok\s+REVIEW Google Antigravity CLI/u.test(line));
+    const review = lines.findIndex((line) => /^\s*ok\s+REVIEW OpenCode CLI/u.test(line));
     expect(review, text).toBeGreaterThan(-1);
     expect(lines[review + 1]?.trim()).toBe(note);
     expect(linesWith(text, 'cannot see images')).toBe(1);
@@ -1822,14 +1832,14 @@ describe('doctor review seat and render checks', () => {
 
   it('adds the note after the inherited REVIEW detail when PLAN has no image input', async () => {
     const { text, report } = await doctorOutput(
-      renderConfigYaml({ planner: 'antigravity', render: true }),
+      renderConfigYaml({ planner: 'opencode', render: true }),
     );
 
     expect(
       report.checks.find((check) => check.id === 'runners.reviewer.inherited')?.details,
     ).toEqual([
       'REVIEW uses the tool and model of PLAN. To give REVIEW its own seat, choose one in Settings > Crew > REVIEW.',
-      noImageNote('Google Antigravity CLI'),
+      noImageNote('OpenCode CLI'),
     ]);
     expect(linesWith(text, 'cannot see images')).toBe(1);
   });
@@ -1871,7 +1881,7 @@ describe('doctor review seat and render checks', () => {
 
   it('has no note without validation.render', async () => {
     const { text, report } = await doctorOutput(
-      renderConfigYaml({ reviewer: ANTIGRAVITY_REVIEWER, render: false }),
+      renderConfigYaml({ reviewer: TEXT_REVIEWER, render: false }),
     );
 
     expect(

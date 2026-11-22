@@ -341,9 +341,10 @@ describe('createCliPlanner', () => {
 const args = process.argv.slice(2);
 const stdin = readFileSync(0, 'utf8');
 appendFileSync(${JSON.stringify(capture)}, JSON.stringify({ args, stdin }) + '\\n');
+const command = stdin.split('\\n\\n')[0];
 const resume = args[args.indexOf('exec') + 1] === 'resume';
-const thread = resume ? args.at(-2) : stdin === 'First call' ? 'codex-reported' : 'codex-new';
-if (stdin === 'Expired call') {
+const thread = resume ? args.at(-2) : command === 'First call' ? 'codex-reported' : 'codex-new';
+if (command === 'Expired call') {
   console.error('no rollout found for thread id ' + thread);
   process.exit(1);
 }
@@ -396,22 +397,22 @@ console.log(${JSON.stringify(CODEX_TURN_COMPLETED)});`,
       })),
     ).toEqual([
       {
-        stdin: 'First call',
+        stdin: `First call\n\nImages referenced above, in attachment order:\n[image:${first.id}] = attached image 1`,
         command: ['exec', '--image', first.path],
         operands: [projectDir, '-'],
       },
       {
-        stdin: 'Second call',
+        stdin: `Second call\n\nImages referenced above, in attachment order:\n[image:${next.id}] = attached image 1`,
         command: ['exec', 'resume', '--image', next.path],
         operands: ['codex-reported', '-'],
       },
       {
-        stdin: 'Expired call',
+        stdin: `Expired call\n\nImages referenced above, in attachment order:\n[image:${next.id}] = attached image 1`,
         command: ['exec', 'resume', '--image', next.path],
         operands: ['codex-reported', '-'],
       },
       {
-        stdin: 'Fresh retry',
+        stdin: `Fresh retry\n\nImages referenced above, in attachment order:\n[image:${afterExpiry.id}] = attached image 1`,
         command: ['exec', '--image', afterExpiry.path],
         operands: [projectDir, '-'],
       },
@@ -990,7 +991,7 @@ Create \`src/text.test.ts\` with vitest tests for the \`titleCase\` function cre
 
     const planner = createCliPlanner(makeConfig({ planner: { kind: 'cli', tool: 'codex' } }));
 
-    const prompt = 'add a titleCase function\n'.repeat(65_536);
+    const prompt = 'add a titleCase function\n'.repeat(40_000);
     await expect(
       callPlanner(planner, {
         prompt,

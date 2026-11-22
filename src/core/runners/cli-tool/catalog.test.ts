@@ -68,9 +68,6 @@ describe('CLI tool catalog', () => {
     ['opencode', 'flag', true],
     ['kilo-code', 'flag', true],
     ['copilot', 'flag', true],
-    ['cursor', 'none', false],
-    ['command-code', 'none', false],
-    ['antigravity', 'none', false],
   ] as const)('declares %s image input and planner support', (tool, imageInput, supportsImages) => {
     expect(CLI_TOOL_CATALOG[tool].imageInput).toBe(imageInput);
     const planner = createCliPlanner({ config: makeConfig({ planner: { kind: 'cli', tool } }) });
@@ -624,3 +621,12 @@ describe('typed output support', () => {
     expect(typedOutputCapability('opencode', '9.9.9')).toBe('fallback');
   });
 });
+
+it.each(['antigravity', 'cursor', 'command-code'] as const)(
+  'declares path input for %s',
+  (tool) => {
+    expect(CLI_TOOL_CATALOG[tool].imageInput).toBe('path');
+    const planner = createCliPlanner({ config: makeConfig({ planner: { kind: 'cli', tool } }) });
+    expect(planner.capabilities.supportsImages).toBe(true);
+  },
+);

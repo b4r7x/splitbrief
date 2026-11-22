@@ -403,15 +403,7 @@ An Apply text conflict raises the [`apply-conflict` halt](./APPROVAL-AND-RECOVER
 
 ### Render checks and the review seat
 
-The review seat verifies the criteria of a `render` check from its images. Only a seat that sees images gets them:
-
-| Review seat | Sees images |
-|---|---|
-| `cli` Claude Code | yes |
-| `cli` Codex, OpenCode, Kilo Code | yes, unless the tool lists the model as text-only |
-| `cli` Cursor, Command Code, Antigravity | no |
-| `api` | only when detection reports the model as vision-capable |
-| `shell`, `agent` | no |
+The review seat uses the same [image support rules as PLAN](./FEATURES.md#image-support-for-plan-and-review). This applies to both a configured REVIEW seat and a REVIEW seat that follows PLAN. A reviewer that receives file paths must open each selected image before the criterion can pass.
 
 A seat that sees no images cannot verify a render criterion. The criterion stays unverified, and the review fails. SPLITBRIEF tells you before the review:
 

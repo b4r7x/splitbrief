@@ -51,6 +51,7 @@ import { createInitialState } from '../../../core/state/machine.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { runReviewerCall } from '../../orchestrator/review/call.js';
 import { shellQuoteArg } from '../../../utils/shell-quote.js';
+import { TUI_SHOTS_PNG } from '#testing/helpers/tui-shots-renders.js';
 
 let shimDir: string;
 let projectDir: string;
@@ -714,6 +715,57 @@ console.log(JSON.stringify({ type: 'result', result: 'ok', session_id: 'claude-t
 
     await expect(planner.injectUserTurn?.({ text: 'continue', projectDir })).resolves.toEqual({
       status: 'delivered',
+    });
+  });
+
+  it('delivers the selected image in an injected planner turn', async () => {
+    const path = join(projectDir, 'layout.png');
+    const captured = join(shimDir, 'stdin.jsonl');
+    writeFileSync(path, TUI_SHOTS_PNG);
+    const shimPath = join(shimDir, 'claude');
+    writeFileSync(
+      shimPath,
+      [
+        '#!/bin/bash',
+        `cat > '${captured}'`,
+        `printf '%s\n' '${JSON.stringify({ type: 'result', session_id: 'sess-old', result: 'noted' })}'`,
+        '',
+      ].join('\n'),
+    );
+    chmodSync(shimPath, 0o755);
+    process.env.PATH = `${shimDir}:${originalPath ?? ''}`;
+    const planner = await createTrustedClaudeCodePlanner({ initialSessionId: 'sess-old' });
+    const text = 'Use [image:layout].';
+    await expect(
+      planner.injectUserTurn?.({
+        text,
+        projectDir,
+        images: [
+          {
+            id: 'layout',
+            kind: 'image',
+            path,
+            mimeType: 'image/png',
+            sizeBytes: TUI_SHOTS_PNG.length,
+          },
+        ],
+      }),
+    ).resolves.toMatchObject({ status: 'delivered' });
+    expect(JSON.parse(readFileSync(captured, 'utf8'))).toMatchObject({
+      message: {
+        content: [
+          {
+            type: 'text',
+            text:
+              text +
+              '\n\nImages referenced above, in attachment order:\n[image:layout] = attached image 1',
+          },
+          {
+            type: 'image',
+            source: { media_type: 'image/png', data: TUI_SHOTS_PNG.toString('base64') },
+          },
+        ],
+      },
     });
   });
 

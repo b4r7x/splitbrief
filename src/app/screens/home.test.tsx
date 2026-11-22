@@ -411,7 +411,7 @@ describe('HomeScreen', () => {
       await flushEffects();
       ui.stdin.write(ENTER);
       await vi.waitFor(() => expect(ui.lastFrame()).toContain('Try again'));
-      const feature = `read @${textPath} [image:home-image]\n\nImages referenced above, in attachment order:\n[image:home-image] = attached image 1`;
+      const feature = `read @${textPath} [image:home-image]`;
       const plannerContext = `--- @${textPath} ---\nOutside body\n`;
       const attachedInputs = [
         { path: realpathSync(textPath), kind: 'text' },

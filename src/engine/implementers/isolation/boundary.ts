@@ -92,7 +92,11 @@ const TOOL_STATE_DIRS: Readonly<Record<CliToolId, readonly string[]>> = {
   antigravity: ['.gemini'],
 };
 
-type Zone = Readonly<{ root: string; allows: ReadonlySet<PathAccess> }>;
+type Zone = Readonly<{
+  root: string;
+  allows: ReadonlySet<PathAccess>;
+  exact?: true;
+}>;
 
 /**
  * Where an implementer call may reach, derived from its isolation directory:
@@ -185,6 +189,8 @@ export function createIsolationBoundary(input: {
   tool?: CliToolId | undefined;
   /** The run's global skills: the prompt names their files, so the call may read them. */
   skillRoots?: readonly string[] | undefined;
+  /** Canonical file paths selected as attachments for this call. */
+  readFiles?: readonly string[] | undefined;
 }): IsolationBoundary {
   const isolationDir = canonicalPath(input.isolationDir);
   const checkoutDir = canonicalPath(input.checkoutDir);
@@ -225,6 +231,11 @@ export function createIsolationBoundary(input: {
   ];
   // The most specific root decides; between equal roots the stricter one does.
   zones.sort((a, b) => b.root.length - a.root.length || a.allows.size - b.allows.size);
+  const attachmentZones = (input.readFiles ?? []).flatMap((file): Zone[] => {
+    const current = zones.find((zone) => isWithinRoot(zone.root, file));
+    if (current?.allows.has('read') === true) return [];
+    return [{ root: file, exact: true, allows: new Set([...(current?.allows ?? NONE), 'read']) }];
+  });
   const displayHomes = [...new Set([home, homedir()])].sort((a, b) => b.length - a.length);
   const readDirs = [
     ...displayHomes.flatMap((root) =>
@@ -243,10 +254,12 @@ export function createIsolationBoundary(input: {
     readDirs,
     shellCwdRoots: input.tool === 'claude-code' ? [isolationDir, ...skillRoots] : [],
     tmpdir: input.env.TMPDIR,
-    zones,
+    zones: [...attachmentZones, ...zones],
   };
 }
 
 export function zoneOf(boundary: IsolationBoundary, path: string): Zone | undefined {
-  return boundary.zones.find((zone) => isWithinRoot(zone.root, path));
+  return boundary.zones.find((zone) =>
+    zone.exact ? zone.root === path : isWithinRoot(zone.root, path),
+  );
 }

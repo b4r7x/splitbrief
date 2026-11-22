@@ -1,7 +1,12 @@
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { createVersionProbe } from '../probe/contract.js';
-import { commandCodeProtocolEvents, commandCodeTerminal } from './protocol.js';
+import {
+  commandCodeProtocolEvents,
+  commandCodeTerminal,
+  createCommandCodeParser,
+} from './protocol.js';
 import type { CliPlannerAdapter, CliImplementerAdapter } from '../contract.js';
+import { encodeImagePaths } from '../prompt-transport.js';
 import { validateCliArgs } from '../validate-args.js';
 
 export const COMMAND_CODE_ID = 'command-code' as const;
@@ -100,12 +105,14 @@ function createCommandCodePlannerAdapter(): CliPlannerAdapter<'command-code'> {
     role: 'planner',
     supportsSessionResume: false,
     supportsEffort: CLI_TOOL_CATALOG['command-code'].supportsEffort,
+    encodePrompt: encodeImagePaths,
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
     environment: {},
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: commandCodeProtocolEvents,
+    createParser: createCommandCodeParser,
     terminal: commandCodeTerminal,
     probe: createVersionProbe([COMMAND_CODE_COMMAND, ...COMMAND_CODE_VERSION_ARGS]),
   };
@@ -115,12 +122,14 @@ function createCommandCodeImplementerAdapter(): CliImplementerAdapter<'command-c
   return {
     descriptor: CLI_TOOL_CATALOG['command-code'],
     role: 'implementer',
+    encodePrompt: encodeImagePaths,
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
     environment: {},
     outputContract: { kind: 'structured-terminal', terminalEvent: 'required' },
     parse: commandCodeProtocolEvents,
+    createParser: createCommandCodeParser,
     terminal: commandCodeTerminal,
     probe: createVersionProbe([COMMAND_CODE_COMMAND, ...COMMAND_CODE_VERSION_ARGS]),
   };

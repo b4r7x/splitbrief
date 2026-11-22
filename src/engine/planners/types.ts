@@ -75,6 +75,7 @@ export type PlannerStructuredSummaryOptions = PlannerSummaryOptions & {
 
 export type PlannerUserTurnOptions = {
   text: string;
+  images?: readonly Attachment[] | undefined;
   projectDir: string;
   signal?: AbortSignal | undefined;
   callbacks?: PlannerCallEventCallbacks | undefined;

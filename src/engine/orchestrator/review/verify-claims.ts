@@ -95,9 +95,8 @@ export async function verifyReviewClaims(args: {
 }
 
 /**
- * A render check with no attached image can only stay unverified: the reviewer saw no render of
- * it, so nothing it says may turn one into a pass. `unseenRenderCriteria` names the criteria it
- * kept unverified for a seat that takes no images.
+ * A render criterion stays unverified when the accepted call lacks its required images.
+ * The no-vision note names the affected criteria only for a seat that cannot take images.
  */
 export function keepUnseenRendersUnverified(input: {
   verdict: ReviewVerdict;

@@ -1,5 +1,6 @@
 import type { RunnerConfig } from '../config/accessors/runner-config.js';
 import type { CheckResult, Task, TaskId } from '../schemas/task.js';
+import type { Attachment } from '../schemas/attachment.js';
 import type { WorkflowState, PlannerConversation } from '../schemas/workflow/state.js';
 import type { SeatSwitchRecord, SeatWait } from '../schemas/workflow/seat.js';
 import type { RedCheck } from '../schemas/workflow/review-record.js';
@@ -131,7 +132,7 @@ export type StateAction =
   | { type: 'SET_SEAT_WAIT'; wait: SeatWait }
   | { type: 'CLEAR_SEAT_WAIT' }
   | { type: 'DECIDE_FOR_ME' }
-  | { type: 'CORRECT_PLAN'; comment: string }
+  | { type: 'CORRECT_PLAN'; comment: string; attachments?: Attachment[] | undefined }
   | { type: 'ENQUEUE_USER_MSG'; message: QueuedMessage }
   | { type: 'MARK_INJECTING_NATIVE'; id: string; attempt?: number }
   | { type: 'MARK_DELIVERED_NATIVE'; id: string; via?: 'mid-call' }

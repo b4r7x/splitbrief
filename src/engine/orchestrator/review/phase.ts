@@ -257,8 +257,9 @@ export async function runFinalReviewPhase(
           testChecks: inputs.testChecks,
         }),
         step,
-        prepareCall: (steerImages) =>
-          prepareReviewCall(
+        trackRenderReads: () => inputs.renders.trackReads(workspaceDir),
+        prepareCall: async (steerImages) => {
+          const prepared = await prepareReviewCall(
             {
               ...ctx,
               runner: reviewRunner,
@@ -271,7 +272,9 @@ export async function runFinalReviewPhase(
               sent,
             },
             steerImages,
-          ),
+          );
+          return !inputs.seatTakesImages ? { ...prepared, images: [] } : prepared;
+        },
       },
       opts.continuation?.take(step),
     );
@@ -301,7 +304,7 @@ export async function runFinalReviewPhase(
     const held = keepUnseenRendersUnverified({
       verdict: reviewerVerdict,
       verification,
-      missingCheckIds: inputs.renders.missingCheckIds,
+      missingCheckIds: asked.unseenRenderCheckIds,
       plan: state.plan,
       seatTakesImages: inputs.seatTakesImages,
     });

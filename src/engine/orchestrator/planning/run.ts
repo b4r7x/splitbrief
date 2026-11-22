@@ -1,8 +1,4 @@
 import { resolveApproveLevel } from '../../../core/config/runtime/resolve.js';
-import { PLAN_JSON_FILE } from '../../../core/paths.js';
-import { readSpecFileOrEmpty } from '../../../core/sessions/spec-files.js';
-import { planRevisedTurn } from '../../spec/prompts/plan-session.js';
-import { standingPlanCorrection } from './halt.js';
 import { runPlanningSession } from './session.js';
 import { runPlanApproval } from './approval.js';
 import type { PlanningPhaseOptions, PlanningPhaseResult } from './types.js';
@@ -17,38 +13,14 @@ export async function runPlanningPhase(opts: PlanningPhaseOptions): Promise<Plan
     state = { ...state, approve: approveLevel };
   }
 
-  const drainedAttachments = wctx.drainPendingAttachments ? wctx.drainPendingAttachments() : [];
-  let attachments = drainedAttachments;
-  if (drainedAttachments.length > 0 && !opts.planner.capabilities.supportsImages) {
-    wctx.bus.publish({
-      type: 'planner_attachments_dropped',
-      ts: Date.now(),
-      phase: opts.state.phase,
-      count: drainedAttachments.length,
-      reason: 'unsupported-backend',
-    });
-    attachments = [];
-  }
-
+  const attachments = [...(opts.attachments ?? []), ...(wctx.drainPendingAttachments?.() ?? [])];
   const optsWithContext: PlanningPhaseOptions = {
     ...opts,
     state,
     ...(attachments.length > 0 ? { attachments } : {}),
   };
 
-  const session = await runPlanningSession(optsWithContext, rewindLead(optsWithContext));
+  const session = await runPlanningSession(optsWithContext);
   if (session.disposition === 'terminal') return session;
   return runPlanApproval(optsWithContext, session.state);
-}
-
-/**
- * A correction at the plan card stands on the run as its rewind until a plan compiles, and so does
- * the rewind a state saved by an older version carries. A run that continues before then opens
- * its planning session with that correction and the plan it corrects.
- */
-function rewindLead(opts: PlanningPhaseOptions): string | undefined {
-  const ref = { projectDir: opts.wctx.projectDir, sessionId: opts.wctx.sessionId };
-  const correction = standingPlanCorrection(opts.rewindPending);
-  if (correction === undefined) return undefined;
-  return planRevisedTurn(readSpecFileOrEmpty(ref, PLAN_JSON_FILE), correction);
 }

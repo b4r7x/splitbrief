@@ -7,7 +7,8 @@ import {
   resolveEffectiveRequestOptions,
 } from '../openai-compat-policy.js';
 import { apiConnectionContextKey, probeSelectedProviderModel } from '../selected-model.js';
-import type { ProviderOverrides, StreamMessage } from '../types.js';
+import type { ProviderOverrides } from '../types.js';
+import type { ChatMessage } from '../openai-stream/request.js';
 import { measureApiBudget } from './budget.js';
 import { type ApiContextOmittedRequestOption, apiContextError } from './context-diagnostic.js';
 import {
@@ -156,7 +157,7 @@ export async function admitApiCall(
   options: Readonly<{
     prepared: PreparedApiSeat;
     dispatch: ApiDispatchIdentity;
-    messages: readonly StreamMessage[];
+    messages: readonly ChatMessage[];
     context?: ApiRuntimeContext | undefined;
     buildTargets?: readonly ApiBudgetBuildTarget[] | undefined;
     requestOptions?: ApiRequestOptions | undefined;

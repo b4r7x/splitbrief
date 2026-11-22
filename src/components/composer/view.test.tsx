@@ -1626,7 +1626,7 @@ describe('Composer image attach gate', () => {
     ui.stdin.write('\r');
     await flushEffects();
 
-    expect(submissions).toEqual([expect.stringMatching(/^\[image:command-image\]\/help\n\n/)]);
+    expect(submissions).toEqual(['[image:command-image]/help']);
     expect(dispatched).toEqual([]);
     expect(attachmentsStore.peek().map((attachment) => attachment.id)).toEqual(['command-image']);
   });
@@ -1672,9 +1672,7 @@ describe('Composer image attach gate', () => {
     ]);
     const sent = submissions[0] ?? '';
     const [firstRef, secondRef] = attachmentsStore.peek().map((a) => `[image:${a.id}]`);
-    expect(sent.startsWith(`A${firstRef}B${secondRef}C`)).toBe(true);
-    expect(sent).toContain(`${firstRef} = attached image 1`);
-    expect(sent).toContain(`${secondRef} = attached image 2`);
+    expect(sent).toBe(`A${firstRef}B${secondRef}C`);
   });
 
   it('drops the image where the caret is, not at the end of the draft', async () => {

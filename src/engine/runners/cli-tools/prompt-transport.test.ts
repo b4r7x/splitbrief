@@ -70,6 +70,34 @@ async function encoded(adapter: CliProcessAdapter, args: readonly string[], prom
 }
 
 describe('CLI prompt transport', () => {
+  it.each([CLI_PLANNER_ADAPTERS.codex, CLI_IMPLEMENTER_ADAPTERS.codex])(
+    'checks the $role Codex limit after appending the image legend',
+    async (adapter) => {
+      const limit = adapter.promptLimit?.max ?? 0;
+      const images = [
+        {
+          id: 'render',
+          kind: 'image' as const,
+          path: '/project/render.png',
+          mimeType: 'image/png',
+          sizeBytes: 5,
+        },
+      ];
+      const input = { ...plannerInput(), imagePaths: images.map(({ path }) => path) };
+      const args = adapter.buildArgs(input);
+      const invocation = { ...invocationOf(args), images };
+      const { stdin } = await preparePrompt(adapter, invocation, args, '');
+      const raw = 'a'.repeat(limit - stdin.length);
+      await expect(preparePrompt(adapter, invocation, args, raw)).resolves.toMatchObject({
+        stdin: raw + stdin,
+      });
+      await expect(preparePrompt(adapter, invocation, args, raw + 'a')).rejects.toMatchObject({
+        kind: 'input-too-large',
+        message: expect.stringContaining(`"actual_chars":${limit + 1}`),
+      });
+    },
+  );
+
   it.each(ROLE_ADAPTERS)(
     '$name delivers a one-megabyte multibyte prompt on stdin, whole',
     async ({ adapter, args }) => {

@@ -37,10 +37,22 @@ function withPlannerOutputCallbacks<T extends PlannerOutputCallbacks>(
 
 /** A typed-answer call's text is its answer, which the caller validates and records, so none of it reaches the transcript. */
 function withTypedAnswerCallbacks(
-  callbacks: TypedCallContext['callbacks'],
-  ctx: PlannerCallPublisherContext & { rootDir: string },
+  call: TypedCallContext,
+  ctx: PlannerCallPublisherContext,
 ): TypedCallContext['callbacks'] {
-  return { ...withPlannerOutputCallbacks(callbacks, ctx), onOutput: () => {} };
+  const { callbacks, projectDir: rootDir, seat } = call;
+  const scope = { ...ctx, rootDir };
+  return {
+    ...withPlannerOutputCallbacks(callbacks, scope),
+    onOutput: () => {},
+    ...(seat === 'reviewer' &&
+      callbacks.onCallEvent !== undefined && {
+        onCallEvent: (event) => {
+          publishPlannerRunnerCall(scope, event);
+          callbacks.onCallEvent?.(event);
+        },
+      }),
+  };
 }
 
 function withPlannerCallEventCallbacks(
@@ -107,10 +119,7 @@ export function withPlannerCallPublishing(
     typedCall: (typedCtx) =>
       planner.typedCall({
         ...typedCtx,
-        callbacks: withTypedAnswerCallbacks(typedCtx.callbacks, {
-          ...ctx,
-          rootDir: typedCtx.projectDir,
-        }),
+        callbacks: withTypedAnswerCallbacks(typedCtx, ctx),
       }),
     summarize: (messages, opts) =>
       planner.summarize(messages, withPlannerSummaryOptions(opts, ctx)),
@@ -148,10 +157,7 @@ export function withReviewerCallPublishing(
     typedCall: (typedCtx) =>
       typedCall({
         ...typedCtx,
-        callbacks: withTypedAnswerCallbacks(typedCtx.callbacks, {
-          ...ctx,
-          rootDir: typedCtx.projectDir,
-        }),
+        callbacks: withTypedAnswerCallbacks(typedCtx, ctx),
       }),
   };
 }

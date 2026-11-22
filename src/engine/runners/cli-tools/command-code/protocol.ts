@@ -19,16 +19,50 @@ function malformedRecord(): CommandCodeTerminalEvent {
   return protocolFailure('malformed-command-code-record', 'Command Code record is malformed');
 }
 
-function parseEventRecord(record: Record<string, unknown>): readonly CliProtocolEvent[] {
-  if (!isRecord(record.event)) return [];
-  // `tool_queued` carries the input and comes before the permission check and the
-  // run, so the isolation guard sees the call first; `tool_running` has no input.
-  if (record.event.type !== 'tool_queued') return [];
-  const name = optionalString(record.event.toolName, { trim: true, nonEmpty: true });
-  if (name === undefined) return [];
-  const id = optionalString(record.event.toolCallId, { trim: true, nonEmpty: true });
-  const input = isRecord(record.event.input) ? record.event.input : {};
-  return [{ type: 'tool-use', id: id ?? null, name, input }];
+type ToolUse = Extract<CliProtocolEvent, { type: 'tool-use' }>;
+
+function parseEventRecord(
+  event: Record<string, unknown>,
+  pending: Map<string, ToolUse> | undefined,
+): readonly CliProtocolEvent[] {
+  const id = optionalString(event.toolCallId, { trim: true, nonEmpty: true }) ?? null;
+  const name = optionalString(event.toolName, { trim: true, nonEmpty: true });
+  // The queued event carries the input before the call runs, for the isolation guard.
+  switch (event.type) {
+    case 'tool_queued': {
+      if (name === undefined) return [];
+      const input = isRecord(event.input) ? event.input : {};
+      const started: ToolUse = { type: 'tool-use', stage: 'started', id, name, input };
+      if (id !== null) pending?.set(id, started);
+      return [started];
+    }
+    case 'tool_completed': {
+      if (id === null) return [];
+      const started = pending?.get(id);
+      pending?.delete(id);
+      if (started === undefined || started.name !== name || event.isError === true) return [];
+      const imageDelivered =
+        name === 'read_file' &&
+        Array.isArray(event.result) &&
+        event.result.some(
+          (block) =>
+            isRecord(block) &&
+            block.type === 'image' &&
+            isRecord(block.source) &&
+            block.source.type === 'base64' &&
+            typeof block.source.data === 'string' &&
+            block.source.data.length > 0,
+        );
+      return [{ ...started, stage: 'done', ...(imageDelivered && { output: { imageDelivered } }) }];
+    }
+    case 'tool_denied':
+    case 'tool_errored':
+    case 'tool_hook_blocked':
+      if (id !== null) pending?.delete(id);
+      return [];
+    default:
+      return [];
+  }
 }
 
 function parseResultRecord(record: Record<string, unknown>): readonly CliProtocolEvent[] {
@@ -63,13 +97,16 @@ function parseResultRecord(record: Record<string, unknown>): readonly CliProtoco
   return events;
 }
 
-function parseCommandCodeRecord(record: Record<string, unknown>): readonly CliProtocolEvent[] {
+function parseCommandCodeRecord(
+  record: Record<string, unknown>,
+  pending: Map<string, ToolUse> | undefined,
+): readonly CliProtocolEvent[] {
   const type = optionalString(record.type, { trim: true, nonEmpty: true });
   if (type === undefined) return [malformedRecord()];
 
   switch (type) {
     case 'event':
-      return parseEventRecord(record);
+      return isRecord(record.event) ? parseEventRecord(record.event, pending) : [];
     case 'result':
       return parseResultRecord(record);
     default:
@@ -83,7 +120,10 @@ function parseCommandCodeRecord(record: Record<string, unknown>): readonly CliPr
   }
 }
 
-export function commandCodeProtocolEvents(line: string): readonly CliProtocolEvent[] {
+export function commandCodeProtocolEvents(
+  line: string,
+  pending?: Map<string, ToolUse>,
+): readonly CliProtocolEvent[] {
   if (line.trim().length === 0) return [];
   let value: unknown;
   try {
@@ -92,7 +132,12 @@ export function commandCodeProtocolEvents(line: string): readonly CliProtocolEve
     return [protocolFailure('malformed-command-code-json', 'Command Code emitted malformed JSON')];
   }
   if (!isRecord(value)) return [malformedRecord()];
-  return parseCommandCodeRecord(value);
+  return parseCommandCodeRecord(value, pending);
+}
+
+export function createCommandCodeParser(): (line: string) => readonly CliProtocolEvent[] {
+  const pending = new Map<string, ToolUse>();
+  return (line) => commandCodeProtocolEvents(line, pending);
 }
 
 export function commandCodeTerminal(input: {

@@ -70,7 +70,9 @@ describe('mid-call delivery', () => {
         },
         bus,
         steering,
-        planner: makePlanner(),
+        planner: makePlanner({
+          capabilities: { ...makePlanner().capabilities, supportsImages: true },
+        }),
         serialize: createWriteSequencer(),
       });
 
@@ -85,14 +87,60 @@ describe('mid-call delivery', () => {
           attachedInputs: message.attachedInputs,
         }),
       );
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: expect.stringContaining('[image:image-1] = /outside/shot.png'),
-        }),
-      );
+      if (phase === 'implementing') {
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            text: expect.stringContaining('[image:image-1] = /outside/shot.png'),
+          }),
+        );
+      } else {
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ text: message.text }));
+      }
       expect(loadState(ref)?.messageQueue[0]).toMatchObject(message);
     },
   );
+
+  it('delivers the words and reports the dropped image during a text-only PLAN call', async () => {
+    const ref = setupProject(dirs);
+    const message = {
+      ...plainUserMessage('Use the layout from [image:shot].'),
+      images: [
+        {
+          id: 'shot',
+          kind: 'image' as const,
+          path: '/outside/shot.png',
+          mimeType: 'image/png',
+          sizeBytes: 5,
+        },
+      ],
+    };
+    let state: WorkflowState = { ...makeResearchingState(), phase: 'planning' };
+    const { bus, events } = makeBusRecorder();
+    const steering = createSteeringPort();
+    const send = vi.fn<RunningCall['send']>().mockResolvedValue('delivered');
+    steering.attach({ callId: 'attached-call', role: 'planner', taskId: null, send });
+    const injectUserTurn = vi.fn(async () => ({ status: 'delivered' as const }));
+    const handler = createQueueHandler({
+      config: makeConfig(),
+      ...ref,
+      getState: () => state,
+      setState: (next) => {
+        state = next;
+      },
+      bus,
+      steering,
+      planner: makePlanner({ injectUserTurn }),
+      serialize: createWriteSequencer(),
+    });
+    expect(await handler(message, 'planning')).toMatchObject({ status: 'accepted' });
+    await settleMidCallDeliveries(ref);
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: message.text }));
+    expect(send.mock.calls[0]?.[0]).not.toHaveProperty('images');
+    expect(injectUserTurn).not.toHaveBeenCalled();
+    expect(events.filter((event) => event.type === 'planner_attachments_dropped')).toEqual([
+      expect.objectContaining({ count: 1, reason: 'unsupported-backend' }),
+    ]);
+  });
 
   const seats = [
     { phase: 'implementing', seat: 'build', role: 'implementer', taskId: 'T001' },

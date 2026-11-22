@@ -1,3 +1,4 @@
+import { imageRef } from '../attachments/references.js';
 import type { AttachmentFailureReason } from '../attachments/failure.js';
 import { formatAttachedText, resolveAttachment, resolveInputFile } from '../attachments/resolve.js';
 import type { AttachedInput, Attachment } from '../schemas/attachment.js';
@@ -65,7 +66,7 @@ export function prepareDraftSubmission(
     attachedInputs.push({ kind: 'image', path: attachment.path });
   }
   const submittedDocument = normalizeDraftDocument({ version: 1, parts });
-  const displayText = compileSubmissionText(submittedDocument.parts, images);
+  const displayText = compileSubmissionText(submittedDocument.parts);
   const plannerContext = attachedTextBlocks.join('\n\n');
   const text = plannerContext === '' ? displayText : `${displayText}\n\n${plannerContext}`;
   return {
@@ -76,15 +77,8 @@ export function prepareDraftSubmission(
   };
 }
 
-function imageRef(attachment: Attachment): string {
-  return `[image:${attachment.id}]`;
-}
-
-function compileSubmissionText(parts: readonly DraftPart[], images: readonly Attachment[]): string {
-  const body = parts
+function compileSubmissionText(parts: readonly DraftPart[]): string {
+  return parts
     .map((part) => (part.kind === 'text' ? part.text : imageRef(part.attachment)))
     .join('');
-  if (images.length === 0) return body;
-  const legend = images.map((image, index) => `${imageRef(image)} = attached image ${index + 1}`);
-  return `${body}\n\nImages referenced above, in attachment order:\n${legend.join('\n')}`;
 }

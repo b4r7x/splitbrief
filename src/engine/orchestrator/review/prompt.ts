@@ -11,6 +11,7 @@ import { throwIfAborted } from '../../../utils/abort.js';
 import { error } from '../../../utils/error.js';
 import type { EventBus } from '../../events/types.js';
 import { apiContextError } from '../../providers/api/context-diagnostic.js';
+import { flagImageLegend } from '../../runners/cli-tools/prompt-transport.js';
 import { cliPromptLimit } from '../../runners/cli-tools/registry.js';
 import { promptLength } from '../../runners/input-limit.js';
 import { workspaceReadInstructions } from '../../spec/prompts/builder.js';
@@ -124,9 +125,8 @@ export async function prepareReviewCall(
   const drain = await drainQueueForReview({ projectDir, sessionId, state: live.get(), bus });
   live.set(drain.state);
   context.setTrackedState?.(drain.state);
-  const queueText = formatDrainedMessages(
-    messagesForReview(live.get(), context.reviewedBeforeStart),
-  );
+  const messages = messagesForReview(live.get(), context.reviewedBeforeStart);
+  const queueText = formatDrainedMessages(messages, 'references');
   const promptPrefix = [
     plannerFeature(workspaceReadInstructions(workspaceDir), live.get().plannerContext),
     ...(context.integration !== undefined ? [context.integration] : []),
@@ -146,6 +146,11 @@ export async function prepareReviewCall(
       reviewChangeText(reviewScope),
     );
   }
+  const images = imagesFromMessages([
+    { images: renders.images },
+    { images: steerImages },
+    ...messages,
+  ]);
   const limit = runner.kind === 'cli' ? cliPromptLimit('planner', runner.tool) : undefined;
 
   const prompt = (suffix: string): string => {
@@ -154,9 +159,11 @@ export async function prepareReviewCall(
     // An API seat reads no file of its own, so it is dispatched only once the
     // packet it is handed carries every required source, whole and untruncated.
     if (runner.kind === 'api') {
-      sent.text = apiReviewPrompt(context, state, promptPrefix);
+      sent.text = apiReviewPrompt(context, state, promptPrefix, images);
       return sent.text;
     }
+    const deliverySuffix =
+      suffix + (runner.kind === 'cli' ? flagImageLegend(runner.tool, images) : '');
     const result = fitReviewPrompt({
       prefix: promptPrefix,
       prompt: {
@@ -190,7 +197,7 @@ export async function prepareReviewCall(
         skillsContext: context.skillsContext,
       },
       limit,
-      suffix,
+      suffix: deliverySuffix,
       evidencePaths: context.inputs.evidencePaths,
     });
     if (limit !== undefined) {
@@ -211,7 +218,7 @@ export async function prepareReviewCall(
       sent.tooLarge = {
         kind: 'input-too-large',
         figures: { unit: result.limit.unit, size: result.size, limit: result.limit.max },
-        promptSize: promptLength(sent.text + sent.suffix),
+        promptSize: promptLength(sent.text + deliverySuffix),
         changeFile: reviewChangeFile(sessionId),
         workspaceDir,
       };
@@ -220,20 +227,14 @@ export async function prepareReviewCall(
     return sent.text;
   };
 
-  return {
-    prompt,
-    images: imagesFromMessages([
-      { images: renders.images },
-      { images: steerImages },
-      ...messagesForReview(live.get(), context.reviewedBeforeStart),
-    ]),
-  };
+  return { prompt, images };
 }
 
 function apiReviewPrompt(
   context: ReviewPromptContext,
   state: WorkflowState,
   promptPrefix: string,
+  images: readonly Attachment[],
 ): string {
   const { runner, bounds, inputs } = context;
   const { universe, reviewScope, scope } = bounds;
@@ -252,6 +253,7 @@ function apiReviewPrompt(
     },
     reviewScope,
     queueText: promptPrefix,
+    images,
     taskIds: scope.taskIds,
     criterionIds: scope.criterionIds,
     checkIds: inputs.checkIds,

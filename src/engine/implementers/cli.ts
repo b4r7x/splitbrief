@@ -1,3 +1,4 @@
+import { distinctImages } from '../../core/attachments/references.js';
 import type { CliImplementerConfig } from '../../core/schemas/runner/implementer.js';
 import type { OutputFormat } from '../../core/schemas/enums.js';
 import type { Implementer, ImplementerFactoryOptions, InvokeOpts } from './types.js';
@@ -103,6 +104,7 @@ export function createCliImplementer(
 
     async invoke(opts: InvokeOpts) {
       const { prompt, projectDir, onOutput, signal, callContext } = opts;
+      const images = opts.images === undefined ? undefined : distinctImages(opts.images);
       const effectiveModel = resolveCliModel(config.model, toolName);
       const env =
         opts.sandboxEnv ?? (await createRunnerSandboxEnv(projectDir, config, 'implementer'));
@@ -119,6 +121,9 @@ export function createCliImplementer(
               checkoutDir: opts.checkoutDir,
               env,
               tool: toolName,
+              ...(adapter.descriptor.imageInput === 'path' && {
+                readFiles: images?.map((image) => image.path),
+              }),
               ...(opts.skillRoots !== undefined && { skillRoots: opts.skillRoots }),
             });
 
@@ -135,7 +140,7 @@ export function createCliImplementer(
             variant: config.variant,
             installedVersion: gate.installedVersion,
             skillRoots: opts.skillRoots,
-            imagePaths: opts.images?.map((image) => image.path),
+            imagePaths: images?.map((image) => image.path),
           });
           return invokeCliAdapter({
             adapter,
@@ -145,7 +150,7 @@ export function createCliImplementer(
               baseArgs,
               environment: toCliEnvironment(env),
               cwd: projectDir,
-              images: opts.images,
+              images,
               timeoutMs: config.timeout,
               signal,
             },

@@ -482,13 +482,15 @@ SPLITBRIEF tries to fix it before it tells you. The reviewer answers the blockin
 
 ### Symptom: Final review needs a REVIEW seat that reads images
 
-**Likely cause:** The plan has render checks, and the review seat sees no images. Cursor, Command Code, Antigravity, `shell` and `agent` seats see no images. A Codex, OpenCode or Kilo Code seat sees none when the tool lists its model as text-only. An `api` seat sees them only when detection reports its model as vision-capable. The seat cannot verify a render criterion, so the criterion stays unverified. The review fails with 0 blocking findings, and no fix brief can change that. A task review reads `Review T004 needs a REVIEW seat that reads images`.
+**Likely cause:** The plan has render checks and the REVIEW seat [cannot receive images](./FEATURES.md#image-support-for-plan-and-review). The render criteria stay unverified. A task review shows the same message with the brief ID.
 
 **Fix:**
 1. Read the details on the recovery panel. `Unverified criteria:` names the render criteria that the seat could not see.
 2. Change the review seat to a tool that reads images with `/crew review`. The halt waits while you change the seat. A `--plain` or `--json` run prints `Continue with: splitbrief continue <session> --reviewer <tool> --action retry`. Put a tool that reads images in place of `<tool>` and run that line. It changes the seat and runs the review again, so skip step 3.
 3. Choose **Try again**. The review runs again on the new seat, with no fix cycle. A correction you type also runs the review again.
 4. To keep the result without the render criteria, choose **Accept as is** when the panel offers it. Without the run screen, `splitbrief continue <session> --action accept-as-is` does the same when the halt offers the row.
+
+If REVIEW can receive images and skipped a render, keep the same seat. Choose **Review again** and ask the reviewer to open the render.
 
 **Prevention:** Read the plan card before you approve it. When the review seat cannot see images, a note under **Before you approve** names the seat. `splitbrief doctor` shows the same sentence on the REVIEW line when `validation.render` is set. Change the seat before the run, or ask the planner to drop the render checks.
 

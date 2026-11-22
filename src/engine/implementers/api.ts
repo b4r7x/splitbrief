@@ -16,6 +16,7 @@ import { createClientFromProvider } from '../providers/client/connection.js';
 import { resolveAutoModel } from '../../core/providers/model-selection.js';
 import { assertImplementerKind } from '../config-assertions.js';
 import { providerError } from '../providers/errors.js';
+import { prepareOpenAiMessages } from '../providers/image-attach.js';
 import { dispatchStreamCompletion } from '../providers/dispatch-stream.js';
 import { toStreamClient } from '../providers/openai-stream/client.js';
 import type { StreamClient } from '../providers/openai-stream/request.js';
@@ -123,10 +124,13 @@ export function createApiImplementer(
 
       // The system preamble is a message of its own on this transport, so both
       // it and the prompt are measured exactly as they go on the wire.
-      const messages = [
-        { role: 'system' as const, content: systemPreamble },
-        { role: 'user' as const, content: prompt },
-      ];
+      const messages = await prepareOpenAiMessages(
+        [
+          { role: 'system', content: systemPreamble },
+          { role: 'user', content: prompt },
+        ],
+        opts.images,
+      );
 
       const admission = await admitApiCall({
         prepared,
@@ -148,7 +152,6 @@ export function createApiImplementer(
         model,
         messages,
         temperature,
-        ...(opts.images !== undefined && { images: [...opts.images] }),
         onProgress: onOutput,
         maxTokens,
         runtimeObservation: admission.context,

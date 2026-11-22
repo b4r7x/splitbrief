@@ -3,6 +3,8 @@ import {
   PlanAnswerSchema,
   type PlanAnswer,
 } from '../../../core/schemas/plan.js';
+import { attachmentFailureText } from '../../../core/attachments/failure.js';
+import { attachmentShortName, resolveAttachment } from '../../../core/attachments/resolve.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { ClarificationQuestion, PlannerReplyAnswer } from '../../../core/schemas/question.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
@@ -23,8 +25,10 @@ import { withContinuationLoop, type ContinuationLoopBodyArgs } from '../continua
 import {
   createBusTextHandler,
   publishPlannerStatus,
+  publishDroppedPlannerImages,
   publishRunnerCallEvent,
 } from '../publish/runner.js';
+import { publishWarning } from '../publish/notice.js';
 import { askPlannerSession } from '../planner-session.js';
 import { imagesFromMessages } from '../queue/prompt.js';
 import { transitionAndSave } from '../state-ops/transition.js';
@@ -33,9 +37,9 @@ import { recordAnswers } from './answers.js';
 import { askOperator } from './call-loop.js';
 import { startPlannerHeartbeat } from './heartbeat.js';
 import type { PlanTurn } from './plan-session.js';
-import { drainAndFormat, settlePlanningDeliveries } from './queue-drain.js';
+import { drainAndFormat, formatPlanMessages, settlePlanningDeliveries } from './queue-drain.js';
 import type { PlanTurnText } from './turn-text.js';
-import type { PlanningTurnState } from './types.js';
+import type { PlanningTurnState, PlanningTurnPayload } from './types.js';
 
 /** What the turns of one planning session read and never change. */
 type PlanningTurnInput = {
@@ -45,25 +49,22 @@ type PlanningTurnInput = {
   standing: string;
   fullStanding: string;
   turnText: PlanTurnText;
-};
-
-/** What each call of one turn carries: the turn, the queued text drained for it and its images. */
-type TurnCall = {
-  turn: PlanTurn;
-  note: string;
-  images: Attachment[];
+  openingImages: readonly Attachment[];
+  correctionImages: readonly Attachment[];
+  standingSteerImages: readonly Attachment[];
 };
 
 async function composeTurn(
   input: PlanningTurnInput,
   shared: PlanningTurnState,
-  call: TurnCall,
+  turn: PlanTurn,
   onSession: boolean,
-  interruptSteer: string | undefined,
+  note: string,
+  steers: readonly UserMessageInput[],
+  images: readonly Attachment[],
   prior: readonly PriorMessage[] | undefined,
 ): Promise<string> {
   const { lead, standing } = input;
-  const { turn, note } = call;
   const sessionBody = !onSession
     ? undefined
     : turn.kind === 'answers'
@@ -78,9 +79,8 @@ async function composeTurn(
           ? ''
           : undefined;
   const opening = sessionBody !== undefined && !shared.standingHeard ? standing : '';
-  const said = interruptSteer?.trim() ? interruptSteer : undefined;
   const around = (body: string) =>
-    [note, opening, body, said ? `The user says: ${said}` : '']
+    [note, opening, body, ...steers.map(({ text }) => `The user says: ${text}`)]
       .filter((part) => part !== '')
       .join('\n\n');
   if (sessionBody !== undefined) return around(sessionBody);
@@ -96,21 +96,46 @@ async function composeTurn(
         ),
       ),
     prior,
+    images,
   );
+}
+
+function resolveCorrectionImages(
+  input: PlanningTurnInput,
+  shared: PlanningTurnState,
+): readonly Attachment[] {
+  if (!input.planner.capabilities.supportsImages) return input.correctionImages;
+  const { projectDir, bus } = input.wctx;
+  return input.correctionImages.flatMap((attachment) => {
+    const resolved = resolveAttachment({ attachment, projectDir });
+    if (resolved.ok) return [attachment];
+    if (!shared.reportedMissingImages.has(attachment.id)) {
+      shared.reportedMissingImages.add(attachment.id);
+      publishWarning({
+        bus,
+        phase: shared.state.phase,
+        message: `Cannot send image ${attachmentShortName(attachment.path)}: ${attachmentFailureText(resolved.reason)}`,
+      });
+    }
+    return [];
+  });
 }
 
 async function callPlanner(
   input: PlanningTurnInput,
   shared: PlanningTurnState,
-  call: TurnCall,
-  { signal, steer: interruptSteer, steerInput }: ContinuationLoopBodyArgs,
+  turn: PlanTurn,
+  call: PlanningTurnPayload,
+  { signal }: ContinuationLoopBodyArgs,
 ): Promise<RequestTypedResult<PlanAnswer>> {
   const { wctx, planner } = input;
   const { projectDir, workspaceDir = projectDir, sessionId, bus } = wctx;
-  const callImages = imagesFromMessages([
-    { images: call.images },
-    ...(steerInput === undefined ? [] : [steerInput]),
-  ]);
+  const previous = turn.kind === 'repair' ? shared.previousTurn : undefined;
+  const replayedMessageIds = new Set(
+    [...(previous?.messages ?? []), ...call.messages].map(({ id }) => id),
+  );
+  if (previous?.steerId !== undefined) replayedMessageIds.add(previous.steerId);
+  if (call.steerId !== undefined) replayedMessageIds.add(call.steerId);
   const heartbeat = startPlannerHeartbeat(bus, shared.state.phase, Date.now());
   try {
     const asked = await askPlannerSession(
@@ -132,10 +157,42 @@ async function callPlanner(
         schema: PlanAnswerSchema,
         jsonSchema: PLAN_ANSWER_JSON_SCHEMA,
         schemaName: 'plan_result',
-        ...(callImages.length > 0 && { images: callImages }),
+        replayedMessageIds,
         ...(shared.priorMessages !== undefined && { priorMessages: shared.priorMessages }),
-        compose: ({ onSession, priorMessages: prior }) =>
-          composeTurn(input, shared, call, onSession, interruptSteer, prior),
+        compose: async ({ onSession, priorMessages: prior }) => {
+          const replay = onSession ? undefined : previous;
+          const steers = [replay?.steer, call.steer].filter(
+            (steer): steer is UserMessageInput => steer !== undefined,
+          );
+          const note = formatPlanMessages([...(replay?.messages ?? []), ...call.messages]).trim();
+          const sendStanding = !onSession || !shared.standingHeard;
+          const images = imagesFromMessages([
+            { images: sendStanding ? resolveCorrectionImages(input, shared) : [] },
+            { images: sendStanding ? input.standingSteerImages : [] },
+            { images: replay?.images ?? [] },
+            call,
+            ...steers,
+          ]);
+          if (!planner.capabilities.supportsImages) {
+            const dropped = images.filter((image) => !shared.reportedDroppedImages.has(image.id));
+            for (const image of dropped) shared.reportedDroppedImages.add(image.id);
+            publishDroppedPlannerImages({ bus, phase: shared.state.phase }, dropped.length);
+          }
+          const delivered = planner.capabilities.supportsImages ? images : [];
+          return {
+            prompt: await composeTurn(
+              input,
+              shared,
+              turn,
+              onSession,
+              note,
+              steers,
+              delivered,
+              prior,
+            ),
+            images: delivered,
+          };
+        },
         onCallEvent: (event) => {
           if (event.type === 'call_started') heartbeat.updateCallId(event.callId);
           publishRunnerCallEvent({ bus, phase: shared.state.phase, rootDir: workspaceDir }, event);
@@ -165,11 +222,10 @@ export async function askTurn(
   }
   const drained = await drainAndFormat(projectDir, sessionId, shared.state, bus, wctx.signal);
   shared.state = drained.state;
-  const call: TurnCall = {
-    turn,
-    note: drained.prefix.trim(),
+  const payload: PlanningTurnPayload = {
+    messages: drained.messages,
     images: imagesFromMessages([
-      { images: shared.images },
+      { images: shared.previousTurn === undefined ? input.openingImages : [] },
       ...drained.messages,
       ...(turn.kind === 'answers' ? [turn.reply.message] : []),
     ]),
@@ -192,7 +248,9 @@ export async function askTurn(
     body: async (args) => {
       publishPlannerStatus(bus, shared.state, 'running', { call: 'plan', turn: turn.kind });
       try {
-        return await callPlanner(input, shared, call, args);
+        payload.steer = args.steerInput;
+        payload.steerId = args.steerId;
+        return await callPlanner(input, shared, turn, payload, args);
       } finally {
         if (turn.kind === 'repair') {
           publishPlannerStatus(bus, shared.state, 'done', { call: 'plan', turn: turn.kind });
@@ -207,8 +265,8 @@ export async function askTurn(
     shared.state,
     wctx.signal,
   );
+  shared.previousTurn = payload;
   shared.standingHeard = true;
-  shared.images = [];
   shared.priorMessages = undefined;
   return loop.value;
 }

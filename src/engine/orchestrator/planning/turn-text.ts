@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises';
+import { imageLegend } from '../../../core/attachments/references.js';
 import { resolveImplementerProfiles } from '../../../core/config/accessors/implementer-profiles.js';
 import { resolveApproveLevel } from '../../../core/config/runtime/resolve.js';
 import {
@@ -8,6 +9,7 @@ import {
   PLAN_FILE,
   TASKS_FILE,
 } from '../../../core/paths.js';
+import type { Attachment } from '../../../core/schemas/attachment.js';
 import { PLAN_ANSWER_JSON_SCHEMA } from '../../../core/schemas/plan.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { type SpecFileRef, readSpecFile } from '../../../core/sessions/spec-files.js';
@@ -83,6 +85,7 @@ export function earlierPlanning(
 export type PlanTurnText = (
   turn: (prompt: string) => string,
   priorMessages?: readonly PriorMessage[] | undefined,
+  images?: readonly Attachment[],
 ) => Promise<string>;
 
 /**
@@ -139,14 +142,14 @@ export async function planTurnText(opts: {
     );
   }
   const context = await planner.resolvePlanningContext(wctx.signal);
-  return async (turn, priorMessages) => {
+  return async (turn, priorMessages, images = []) => {
     const skillsContext = resolveSkills();
+    const suffix = fallbackInstruction(PLAN_ANSWER_JSON_SCHEMA) + imageLegend(images);
     const projectContext = await apiPlanningPacket({
       projectDir,
       context,
       // A tool that refuses the native schema gets it as text, so the measure carries it too.
-      compose: (packet) =>
-        turn(compose(packet, skillsContext)) + fallbackInstruction(PLAN_ANSWER_JSON_SCHEMA),
+      compose: (packet) => turn(compose(packet, skillsContext)) + suffix,
       request: opts.feature,
       earlierPlanning: opts.earlierPlanning,
       steer: opts.steer,

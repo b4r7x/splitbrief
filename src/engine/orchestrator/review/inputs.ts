@@ -12,6 +12,7 @@ import {
   DRIFT_REPORT_FILE,
 } from '../../../core/paths.js';
 import { reviewScopeFor } from '../../../core/review/scope.js';
+import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
 import { seatSupportsImages } from '../../../core/runners/capabilities.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { EvidenceLedger } from '../../../core/schemas/evidence.js';
@@ -274,12 +275,17 @@ async function collectReviewRenders(input: {
     tasks: state.tasks,
     reviewChecks: enabledReviewChecks(config, state.plan),
   });
+  const pathTool =
+    runner.kind === 'cli' && CLI_TOOL_CATALOG[runner.tool].imageInput === 'path'
+      ? runner.tool
+      : undefined;
   const checkIds = [...registry.keys()];
   const renders = reviewRenders({
     ledger,
     registry,
     projectDir,
     seatSupportsImages: seatTakesImages,
+    pathTool,
     currentCandidateId: reviewCandidateId,
   });
   return { seatTakesImages, checkIds, renders };

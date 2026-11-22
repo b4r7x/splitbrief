@@ -86,7 +86,7 @@ export type TypedOutputSupport =
   | Readonly<{ kind: 'fallback' }>;
 
 /** How a seat receives an image: a path-taking flag, stdin content blocks, or not at all. */
-export type ImageInputSupport = 'flag' | 'stdin' | 'none';
+export type ImageInputSupport = 'flag' | 'stdin' | 'path' | 'none';
 
 export type CliToolDeclarationBase<Id extends string = string> = Readonly<{
   id: Id;

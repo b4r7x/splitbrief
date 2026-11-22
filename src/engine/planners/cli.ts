@@ -1,4 +1,5 @@
 import type { Config } from '../../core/schemas/config.js';
+import { distinctImages } from '../../core/attachments/references.js';
 import type { Attachment } from '../../core/schemas/attachment.js';
 import type { Planner, PlannerCallbacks, PlannerFactoryOptions } from './types.js';
 import { ONE_SHOT_API_CAPS } from './types.js';
@@ -75,10 +76,11 @@ async function runCliPlannerCall(
     callContext,
     threaded,
     resumeId,
-    images,
+    images: offeredImages,
     signal,
     sandboxEnv,
   } = opts;
+  const images = offeredImages === undefined ? undefined : distinctImages(offeredImages);
   const extraArgs = plannerCfg.args ?? [];
   let unexpectedResumeSessionId: string | null = null;
   let stderrOutput = '';

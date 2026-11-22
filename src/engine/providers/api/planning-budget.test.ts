@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { createApiPlanner, invokeApiTransport } from '../../planners/api.js';
@@ -24,6 +27,57 @@ function config(provider = 'lm-studio', contextLength?: number) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('API planning wire budgets', () => {
+  it.each(['planner', 'reviewer'] as const)(
+    'refuses a %s request when its image legend makes the final text exceed the budget',
+    async (seat) => {
+      const dir = createTempDir('api-image-budget');
+      onTestFinished(() => cleanupTempDir(dir));
+      const path = join(dir, 'render.png');
+      writeFileSync(path, 'render');
+      const provider = 'fixture-custom';
+      const apiBase = 'http://127.0.0.1:1234/v1';
+      const model = 'fixture-model';
+      const create = vi.fn(async () =>
+        (async function* () {
+          yield { choices: [{ delta: { content: 'OK' }, index: 0, finish_reason: 'stop' }] };
+        })(),
+      );
+      const options = {
+        client: { chat: { completions: { create } } },
+        model,
+        prepared: { seat, provider, apiBase, overrides: { apiBase }, selectionId: model },
+        planner: { provider, apiBase, apiKey: 'fixture-only' },
+        prompt: 'a'.repeat(21_272),
+        onOutput() {},
+        callContext: {
+          callId: 'fixture',
+          role: seat === 'planner' ? ('planner' as const) : ('review' as const),
+          backendKind: 'api' as const,
+        },
+        apiContext: {
+          contextKey: apiConnectionContextKey(provider, apiBase),
+          selectionId: model,
+          observedAt: 0,
+          configuredContextTokens: 8_192,
+          applicationContextTokens: 8_192,
+          budgetSource: 'configured',
+          loadState: 'unknown',
+        },
+      } satisfies Parameters<typeof invokeApiTransport>[0];
+      await expect(invokeApiTransport(options)).resolves.toMatchObject({ text: 'OK' });
+      create.mockClear();
+      const failure = await invokeApiTransport({
+        ...options,
+        images: [{ id: 'render', kind: 'image', path, mimeType: 'image/png', sizeBytes: 6 }],
+      }).catch((cause: unknown) => cause);
+      expect(readApiContextDiagnostic(failure)).toMatchObject({
+        seat: seat === 'planner' ? 'plan' : 'review',
+        cause: 'input-budget',
+      });
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(['planner', 'reviewer'] as const)(
     'keeps a late %s output-cap refusal under a Prompt budget typed and qualitative',
     async (seat) => {

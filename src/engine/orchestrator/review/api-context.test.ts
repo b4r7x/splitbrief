@@ -30,6 +30,7 @@ import type { Config } from '../../../core/schemas/config.js';
 import { buildApiReviewContext, type ApiReviewContextInput } from './api-context.js';
 import { runFinalReviewPhase } from './phase.js';
 import { estimateTokens } from '../../../core/tokens/estimate.js';
+import { BASE_OUTPUT_RESERVE_TOKENS } from '../../providers/api/budget.js';
 import { DIRECT_WRITER_TASK_RULE } from '../../spec/prompts/plan-session.js';
 
 const universe = vi.hoisted(() => ({ fullDiff: '', changedFiles: [] as string[] }));
@@ -95,6 +96,16 @@ const WHOLE: ApiReviewContextInput = {
   validation: { recorded: true, evidence: '- test (`npm test`): passed' },
   contextLength: 64_000,
 };
+
+const REVIEW_IMAGES = [
+  {
+    id: 'sidebar',
+    kind: 'image',
+    path: '/review/sidebar.png',
+    mimeType: 'image/png',
+    sizeBytes: 8,
+  },
+] as const;
 
 function complete(overrides: Partial<ApiReviewContextInput> = {}) {
   const packet = buildApiReviewContext({ ...WHOLE, ...overrides });
@@ -175,6 +186,51 @@ describe('the packet an API review seat is handed', () => {
       kind: 'required',
       state: 'omitted',
     });
+  });
+
+  it('reports the overall shortfall when the review text is over budget with or without images', () => {
+    const input = {
+      contextLength: 8_192,
+      taskBriefs: 'Preserve the sidebar when switching tabs.\n'.repeat(465),
+    };
+    const textOnly = refused(input);
+    const withImage = refused({ ...input, images: REVIEW_IMAGES });
+
+    expect(textOnly).toMatchObject({ cause: 'input-budget', missingSections: [] });
+    expect(textOnly.requiredTokens).toBeGreaterThan(textOnly.availableTokens);
+    expect(withImage).toMatchObject({ cause: 'input-budget', missingSections: [] });
+    expect(withImage.availableTokens).toBe(textOnly.availableTokens);
+    expect(withImage.requiredTokens).toBeGreaterThan(textOnly.requiredTokens);
+  });
+
+  it('names the overflowing text sections when an image is present', () => {
+    const input = {
+      contextLength: 8_192,
+      taskBriefs: 'Preserve the sidebar when switching tabs.\n'.repeat(800),
+    };
+    const textOnly = refused(input);
+    const withImage = refused({ ...input, images: REVIEW_IMAGES });
+
+    expect(textOnly.missingSections).toContain(TASKS_FILE);
+    expect(withImage.missingSections).toEqual(textOnly.missingSections);
+    expect(withImage.manifest).toContainEqual({
+      path: TASKS_FILE,
+      kind: 'required',
+      state: 'omitted',
+    });
+  });
+
+  it('names the image references when the review text fits exactly without them', () => {
+    const contextLength = estimateTokens(complete().text) + BASE_OUTPUT_RESERVE_TOKENS;
+    expect(complete({ contextLength }).text).toBe(complete().text);
+
+    const packet = refused({ contextLength, images: REVIEW_IMAGES });
+
+    expect(packet).toMatchObject({
+      cause: 'input-budget',
+      missingSections: ['attached image references'],
+    });
+    expect(packet.requiredTokens).toBeGreaterThan(packet.availableTokens);
   });
 
   it('sends a 30,000-character diff whole to a seat with no contextLength', () => {

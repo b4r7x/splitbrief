@@ -68,6 +68,7 @@ async function readCompactedResumeEntries(ref: SessionRef): Promise<SessionLogMe
 export function reconstructPlannerConversation(
   entries: readonly SessionLogMessageEntry[],
   state: WorkflowState | null,
+  replayedMessageIds?: ReadonlySet<string>,
 ): {
   messages: ResumeMessage[];
   expanded: SessionLogMessageEntry[];
@@ -114,13 +115,19 @@ export function reconstructPlannerConversation(
       }
     }
     expanded[entryIndex] = { ...message, text };
-    messages.push(toResumeMessage(message, text));
+    const id = message.queueMessageId ?? message.messageId;
+    if (id === undefined || !replayedMessageIds?.has(id)) {
+      messages.push(toResumeMessage(message, text));
+    }
   }
   return { messages: messages.reverse(), expanded, unmatched: savedMessages };
 }
 
 /** The planner conversation `session.jsonl` holds, a cut call's partial included. */
-export async function buildResumeContext(opts: { ref: SessionRef }): Promise<ResumeContext> {
+export async function buildResumeContext(opts: {
+  ref: SessionRef;
+  replayedMessageIds?: ReadonlySet<string> | undefined;
+}): Promise<ResumeContext> {
   const { ref } = opts;
   const saved = savedResumeState(ref);
   if (saved.unavailable) return { messages: [], warning: 'state-unavailable' };
@@ -135,5 +142,8 @@ export async function buildResumeContext(opts: { ref: SessionRef }): Promise<Res
     entries = [];
     for await (const m of readMessages(ref)) entries.push(m);
   }
-  return { messages: reconstructPlannerConversation(entries, saved.state).messages };
+  return {
+    messages: reconstructPlannerConversation(entries, saved.state, opts.replayedMessageIds)
+      .messages,
+  };
 }

@@ -24,6 +24,7 @@ import { withContinuationLoop } from '../continuation/loop.js';
 import { settleMidCallDeliveries } from '../queue/mid-call.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { publishSeatAnswerRefused } from '../publish/seat.js';
+import type { RenderReadTracker } from './renders.js';
 import type { SteeringPort } from '../../calls/steering.js';
 import { runThrowingSeatCall } from '../escalation/seat/call.js';
 import type { OrchestratorCallbacks, WorkflowSinks } from '../types.js';
@@ -49,11 +50,13 @@ export type RunReviewerCallOptions<T> = {
   state: WorkflowState;
   signal?: AbortSignal | undefined;
   steering?: SteeringPort | undefined;
+  trackRenderReads?: (() => RenderReadTracker) | undefined;
 } & (ReviewerCallInput | { prepareCall: () => Promise<PreparedReviewerCallInput> });
 
 export type RunReviewerCallResult<T> = {
   state: WorkflowState;
   result: RequestTypedResult<T>;
+  unseenRenderCheckIds: readonly string[];
 };
 
 /**
@@ -66,6 +69,7 @@ export async function runReviewerCall<T>(
   const { reviewer, projectDir, workspaceDir, sessionId, bus, config } = opts;
   const ref = { projectDir, sessionId, bus };
   let current = opts.state;
+  let renderReads: RenderReadTracker | undefined;
   const result = await runThrowingSeatCall(
     {
       ref,
@@ -82,11 +86,18 @@ export async function runReviewerCall<T>(
       requestTyped({
         prepareCall: async () => {
           const input = 'prepareCall' in opts ? await opts.prepareCall() : opts;
+          const reads = opts.trackRenderReads?.();
+          renderReads = reads;
           const call = reviewer.typedCall({
             projectDir: workspaceDir,
             seat: 'reviewer',
             callbacks: {
               onOutput: () => {},
+              ...(reads !== undefined && {
+                onCallEvent: (event) => {
+                  if (event.type === 'call_tool_use_done') reads.record(event.toolUse);
+                },
+              }),
               signal,
               ...(opts.steering !== undefined && { steering: opts.steering }),
             },
@@ -108,12 +119,16 @@ export async function runReviewerCall<T>(
           publishSeatAnswerRefused({ bus, phase: current.phase }, 'reviewer', reasons),
       }),
   );
-  return { state: current, result };
+  return { state: current, result, unseenRenderCheckIds: renderReads?.unseenCheckIds() ?? [] };
 }
 
 /** What the review seat gave back once no message waits for it. */
 export type ReviewerAnswer =
-  | Readonly<{ kind: 'answered'; answer: ReviewAnswer }>
+  | Readonly<{
+      kind: 'answered';
+      answer: ReviewAnswer;
+      unseenRenderCheckIds: readonly string[];
+    }>
   | Readonly<{ kind: 'refused'; error: SeatProtocolError }>
   | Readonly<{ kind: 'stopped' }>;
 
@@ -133,25 +148,49 @@ export type ReviewerCallContext = Readonly<{
   setTrackedState: ((state: WorkflowState) => void) | undefined;
   schema: z.ZodType<ReviewAnswer>;
   step: StepRef;
+  trackRenderReads: () => RenderReadTracker;
   /** Builds the prompt and the images of one attempt, with the images of its steer. */
   prepareCall: (steerImages: readonly Attachment[]) => Promise<PreparedReviewerCallInput>;
 }>;
 
-type ReviewerAsk = Readonly<{
-  result: RequestTypedResult<ReviewAnswer>;
-  /** The continuation the next call of this review inherits. */
-  seed: ContinuationSeed | undefined;
-}>;
+type ReviewerAsk = RunReviewerCallResult<ReviewAnswer> &
+  Readonly<{
+    /** The continuation the next call of this review inherits. */
+    seed: ContinuationSeed | undefined;
+  }>;
+
+async function prepareReviewAttempt(
+  ctx: ReviewerCallContext,
+  partial: string | undefined,
+  steer: ContinuationSeed['steer'],
+): Promise<PreparedReviewerCallInput> {
+  const prepared = await ctx.prepareCall(steer?.images ?? []);
+  if (partial === undefined && steer === undefined) return prepared;
+  return {
+    ...prepared,
+    prompt: (suffix) =>
+      composeContinuation({
+        basePrompt: prepared.prompt(suffix),
+        partial,
+        steer: steer?.text,
+      }),
+  };
+}
 
 /** One review call with no sinks: the steer of the seed adds its images to each attempt. */
 async function askReviewerOnce(
   ctx: ReviewerCallContext,
   seed: ContinuationSeed | undefined,
 ): Promise<ReviewerAsk> {
-  const steerImages = seed?.steer?.images ?? [];
   const call = await runReviewerCall({
     reviewer: ctx.reviewer,
-    prepareCall: () => ctx.prepareCall(steerImages),
+    trackRenderReads: ctx.trackRenderReads,
+    prepareCall: () =>
+      prepareReviewAttempt(
+        ctx,
+        seed?.partial ?? (seed?.keepWorkspace === true ? '' : undefined),
+        seed?.steer,
+      ),
     schema: ctx.schema,
     jsonSchema: REVIEW_ANSWER_JSON_SCHEMA,
     schemaName: 'review_answer',
@@ -165,7 +204,7 @@ async function askReviewerOnce(
     ...(ctx.steering !== undefined && { steering: ctx.steering }),
   });
   ctx.live.set(call.state);
-  return { result: call.result, seed };
+  return { ...call, seed: seed?.steer === undefined ? undefined : { steer: seed.steer } };
 }
 
 /**
@@ -179,7 +218,7 @@ async function askReviewerInLoop(
   sinks: WorkflowSinks,
 ): Promise<ReviewerAsk> {
   let next: ContinuationSeed | undefined;
-  const loop = await withContinuationLoop<RequestTypedResult<ReviewAnswer>>({
+  const loop = await withContinuationLoop<RunReviewerCallResult<ReviewAnswer>>({
     ctx: {
       projectDir: ctx.projectDir,
       sessionId: ctx.sessionId,
@@ -192,20 +231,12 @@ async function askReviewerInLoop(
     step: ctx.step,
     ...(seed === undefined ? {} : { seed }),
     onStateChange: ctx.live.set,
-    body: async ({ signal: callSignal, partial, steer, steerInput }) => {
+    body: async ({ signal: callSignal, partial, steerInput }) => {
       next = steerInput === undefined ? undefined : { steer: steerInput };
       const call = await runReviewerCall({
         reviewer: ctx.reviewer,
-        prepareCall: async () => {
-          const prepared = await ctx.prepareCall(steerInput?.images ?? []);
-          return {
-            prompt: (suffix) =>
-              partial === undefined && steer === undefined
-                ? prepared.prompt(suffix)
-                : composeContinuation({ basePrompt: prepared.prompt(suffix), partial, steer }),
-            images: prepared.images,
-          };
-        },
+        trackRenderReads: ctx.trackRenderReads,
+        prepareCall: () => prepareReviewAttempt(ctx, partial, steerInput),
         schema: ctx.schema,
         jsonSchema: REVIEW_ANSWER_JSON_SCHEMA,
         schemaName: 'review_answer',
@@ -219,10 +250,10 @@ async function askReviewerInLoop(
         ...(ctx.steering !== undefined && { steering: ctx.steering }),
       });
       ctx.live.set(call.state);
-      return call.result;
+      return call;
     },
   });
-  return { result: loop.value, seed: next };
+  return { ...loop.value, seed: next };
 }
 
 /**
@@ -251,6 +282,12 @@ export async function callReviewer(
     const messagePendingReviewer =
       phaseStage(state.phase) === 'review' &&
       state.messageQueue.some(isQueuedMessagePendingReviewer);
-    if (!messagePendingReviewer) return { kind: 'answered', answer: asked.result.value };
+    if (!messagePendingReviewer) {
+      return {
+        kind: 'answered',
+        answer: asked.result.value,
+        unseenRenderCheckIds: asked.unseenRenderCheckIds,
+      };
+    }
   }
 }

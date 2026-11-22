@@ -35,7 +35,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   expireDeadlineAfterFile,
@@ -67,6 +67,8 @@ import {
 import type { RunnerCallContext, RunnerCallEvent, RunnerCallResult } from '../../../calls/types.js';
 import type { CliImplementerAdapter, CliInvocation, CliProtocolEvent } from '../contract.js';
 import { invokeProcessCli } from './invoke.js';
+import { commandCodePlannerAdapter } from '../command-code/adapter.js';
+import { TUI_SHOTS_PNG } from '#testing/helpers/tui-shots-renders.js';
 import { runnerCallOutcome, runnerOwnWords } from '../../../implementers/pipeline/call-result.js';
 import { requireCompletedCall } from '../../../planners/require-completed-call.js';
 import {
@@ -553,6 +555,112 @@ function opencodeEnvelopeInvocation(envelope: string) {
     args: [],
   });
 }
+
+it.each([
+  {
+    label: 'near-limit ASCII',
+    remoteName: `${'a'.repeat(251)}.png`,
+    pasteName: 'pasted.webp',
+    fail: false,
+  },
+  {
+    label: 'near-limit multibyte',
+    remoteName: `${'界'.repeat(83)}aa.png`,
+    pasteName: 'pasted.jpeg',
+    fail: false,
+  },
+  { label: 'duplicate basenames', remoteName: 'design.png', pasteName: 'design.png', fail: false },
+  { label: 'failed call', remoteName: 'design.png', pasteName: 'pasted.gif', fail: true },
+])(
+  'delivers only selected Command Code images and removes its copies ($label)',
+  async ({ remoteName, pasteName, fail }) => {
+    await withTempDir('command-code-image-delivery', async (dir) => {
+      const cwd = join(realpathSync(dir), 'workspace');
+      const downloads = join(realpathSync(dir), 'home', 'Downloads');
+      const authorized = join(realpathSync(dir), 'authorized');
+      const clipboard = join(realpathSync(dir), 'clipboard');
+      for (const directory of [cwd, downloads, authorized, clipboard]) {
+        mkdirSync(directory, { recursive: true });
+      }
+      const local = join(cwd, 'local.png');
+      const remote = join(downloads, remoteName);
+      const shared = join(authorized, 'shared.png');
+      const paste = join(clipboard, pasteName);
+      const removed = join(downloads, 'gone.png');
+      for (const path of [local, remote, shared, paste, join(downloads, 'sibling.png')]) {
+        writeFileSync(path, TUI_SHOTS_PNG);
+      }
+      const capture = join(dir, 'delivered.json');
+      const child = invocation({
+        args: ['--add-dir', authorized],
+        stdin: 'script',
+        script: String.raw`
+const fs = require('node:fs');
+const { dirname, join, relative, resolve } = require('node:path');
+const prompt = fs.readFileSync(0, 'utf8');
+const paths = JSON.parse(prompt.split('\nAttached image paths\n')[1]);
+const roots = [process.cwd(), process.argv[process.argv.indexOf('--add-dir') + 1]];
+const output = paths.map((path, index) => {
+  const reachable = roots.some((root) => !relative(resolve(root), path).startsWith('..'));
+  if (!reachable) return { path, denied: true };
+  const bytes = fs.readFileSync(path).toString('hex');
+  const event = (type, fields) => console.log(JSON.stringify({
+    type: 'event',
+    event: { type, toolName: 'read_file', toolCallId: 'read-' + index, ...fields },
+  }));
+  event('tool_queued', { input: { file_path: path } });
+  event('tool_completed', { result: [{ type: 'image', source: {
+    type: 'base64', media_type: 'image/png', data: 'fixture-image-bytes',
+  } }] });
+  return { path, bytes, sibling: fs.existsSync(join(dirname(path), 'sibling.png')) };
+});
+fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify(output));
+if (${fail}) process.exitCode = 1;
+else console.log(JSON.stringify({ type: 'result', subtype: 'success', finalText: JSON.stringify(output) }));
+`,
+      });
+      const result = await invokeProcessCli(commandCodePlannerAdapter, {
+        callContext: { ...callContext, role: 'planner' },
+        prompt: 'Inspect each image',
+        invocation: {
+          ...child,
+          cwd,
+          args: [...child.args.slice(0, 2), '--', ...child.args.slice(2)],
+          images: [local, remote, shared, paste, removed].map((path) => ({
+            id: path,
+            kind: 'image',
+            path,
+            mimeType: 'image/png',
+            sizeBytes: TUI_SHOTS_PNG.length,
+          })),
+        },
+      });
+      expect(result.status).toBe(fail ? 'failed' : 'completed');
+      const bytes = TUI_SHOTS_PNG.toString('hex');
+      const delivered = JSON.parse(readFileSync(capture, 'utf8'));
+      expect(delivered).toEqual([
+        { path: local, bytes, sibling: false },
+        { path: expect.stringContaining(join(cwd, '.splitbrief')), bytes, sibling: false },
+        { path: shared, bytes, sibling: false },
+        { path: expect.stringContaining(join(cwd, '.splitbrief')), bytes, sibling: false },
+      ]);
+      expect(basename(delivered[1].path)).toBe('1.png');
+      expect(basename(delivered[3].path)).toBe(`3.${pasteName.split('.').at(-1)}`);
+      expect(
+        delivered
+          .slice(1)
+          .filter(({ path }: { path: string }) => path !== shared)
+          .every(({ path }: { path: string }) => !existsSync(path)),
+      ).toBe(true);
+      expect(result.toolUses.map((use) => use.input.file_path)).toEqual([
+        local,
+        remote,
+        shared,
+        paste,
+      ]);
+    });
+  },
+);
 
 describe('invokeProcessCli', () => {
   it('transports a multibyte prompt losslessly through stdin', async () => {
@@ -3183,6 +3291,9 @@ describe('invokeProcessCli on the refusals a stdin prompt meets', () => {
 });
 
 describe('Claude Code process steering', () => {
+  const shotLegend =
+    '\n\nImages referenced above, in attachment order:\n[image:shot] = attached image 1';
+
   itUnix.each([claudeCodeImplementerAdapter, claudeCodePlannerAdapter])(
     'sends images on stream-json stdin for a non-steering $role call',
     async (selected) => {
@@ -3251,7 +3362,7 @@ process.stdin.on('end', () => {
             message: {
               role: 'user',
               content: [
-                { type: 'text', text: 'Inspect\nthis screenshot' },
+                { type: 'text', text: 'Inspect\nthis screenshot' + shotLegend },
                 {
                   type: 'image',
                   source: {
@@ -3336,7 +3447,7 @@ process.stdin.on('end', () => {
               role: 'user',
               content: hasImages
                 ? [
-                    { type: 'text', text },
+                    { type: 'text', text: text + shotLegend },
                     {
                       type: 'image',
                       source: {

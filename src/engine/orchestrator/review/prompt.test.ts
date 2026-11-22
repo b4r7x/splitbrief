@@ -8,20 +8,21 @@ import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { cliPromptLimit } from '../../runners/cli-tools/registry.js';
 import { buildStageContext } from '../validation/run.js';
 import { reviewPlanData } from './plan.js';
-import { prepareReviewCall } from './prompt.js';
+import { prepareReviewCall, type ReviewPromptContext } from './prompt.js';
 import { reviewRenders } from './renders.js';
 
-it('names the reviewer once when its check log exceeds the prompt limit', async () => {
-  const projectDir = createTempDir('review-trim');
-  onTestFinished(() => cleanupTempDir(projectDir));
-  const sessionId = 'trim';
-  ensureSessionDir(projectDir, sessionId);
-  const state = makeWorkflowState({ phase: 'final-review' });
-  const { bus, events } = makeBusRecorder();
-  const limit = cliPromptLimit('planner', 'codex');
-  if (limit === undefined) throw new Error('Expected a Codex prompt limit.');
-  const { prompt } = await prepareReviewCall(
-    {
+it.each(['check log', 'image legend and schema suffix'] as const)(
+  'names the reviewer once when its %s exceeds the prompt limit',
+  async (cause) => {
+    const projectDir = createTempDir('review-trim');
+    onTestFinished(() => cleanupTempDir(projectDir));
+    const sessionId = 'trim';
+    ensureSessionDir(projectDir, sessionId);
+    const state = makeWorkflowState({ phase: 'final-review' });
+    const { bus, events } = makeBusRecorder();
+    const limit = cliPromptLimit('planner', 'codex');
+    if (limit === undefined) throw new Error('Expected a Codex prompt limit.');
+    const context: ReviewPromptContext = {
       projectDir,
       workspaceDir: projectDir,
       sessionId,
@@ -71,7 +72,7 @@ it('names the reviewer once when its check log exceeds the prompt limit', async 
           sessionLog: 'session.jsonl',
           drift: 'drift-report.json',
         },
-        checksLog: 'x'.repeat(limit.max),
+        checksLog: 'x',
         wholeChecksLog: undefined,
         driftPromptSection: undefined,
         renders: reviewRenders({
@@ -95,12 +96,34 @@ it('names the reviewer once when its check log exceeds the prompt limit', async 
         planningAnswers: '',
         operatorInstructions: '',
       },
-    },
-    [],
-  );
-  prompt('');
-  prompt('');
-  expect(events.flatMap((event) => (event.type === 'warning' ? [event.message] : []))).toEqual([
-    'Review input trimmed to fit OpenAI Codex CLI',
-  ]);
-});
+    };
+    const { prompt: sample } = await prepareReviewCall(context, []);
+    const suffix = 'schema';
+    const boundary = limit.max - sample('').length - suffix.length + 1;
+    const { prompt } = await prepareReviewCall(
+      {
+        ...context,
+        inputs: {
+          ...context.inputs,
+          checksLog: 'x'.repeat(cause === 'check log' ? limit.max : boundary),
+        },
+      },
+      cause === 'check log'
+        ? []
+        : [
+            {
+              id: 'render',
+              kind: 'image',
+              path: '/review/frame.png',
+              mimeType: 'image/png',
+              sizeBytes: 5,
+            },
+          ],
+    );
+    prompt(suffix);
+    prompt(suffix);
+    expect(events.flatMap((event) => (event.type === 'warning' ? [event.message] : []))).toEqual([
+      'Review input trimmed to fit OpenAI Codex CLI',
+    ]);
+  },
+);

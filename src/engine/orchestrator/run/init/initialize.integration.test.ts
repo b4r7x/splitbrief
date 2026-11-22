@@ -1,3 +1,4 @@
+import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import { plainUserMessage } from '../../../../core/types/user-input.js';
 
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -167,6 +168,7 @@ async function initializeTestWorkflow(
     newWorkflow?: boolean;
     reviewer?: Config['reviewer'];
     configOverrides?: Parameters<typeof makeConfig>[0];
+    modelCache?: ReturnType<typeof makeModelCacheAccessor>;
     plannerTool?: string;
     plannerKind?: SummaryBase['plannerKind'];
     implementerKind?: SummaryBase['implementerKind'];
@@ -238,6 +240,7 @@ async function initializeTestWorkflow(
       savedState: input.savedState,
       selectedSkills: input.selectedSkills,
       headless: input.headless,
+      ...(input.modelCache !== undefined && { modelCache: input.modelCache }),
       eventBus: input.eventBus,
       signal: input.signal,
       _planner: input.configuredPlanner === true ? undefined : planner,
@@ -2144,8 +2147,12 @@ describe('initializeWorkflow — seat record', () => {
 });
 
 describe('initializeWorkflow — a review seat change and the render checks', () => {
+  const textOnly = { kind: 'cli', tool: 'opencode', model: 'opencode-go/qwen3.7-max' } as const;
+  const modelCache = makeModelCacheAccessor({
+    providerModels: { opencode: [{ id: textOnly.model, supportsImages: false }] },
+  });
   const NOTE =
-    'The review seat, Google Antigravity CLI, cannot see images. The criteria of render check K1 cannot pass with this seat. Change the review seat to a tool that reads images with /crew review.';
+    'The review seat, OpenCode CLI, cannot see images. The criteria of render check K1 cannot pass with this seat. Change the review seat to a tool that reads images with /crew review.';
   const RENDER_TASK = makeTask({
     id: 'T001',
     checks: [{ id: 'K1', kind: 'render', value: 'dashboard' }],
@@ -2178,6 +2185,7 @@ describe('initializeWorkflow — a review seat change and the render checks', ()
         savedState: { ...createInitialState(feature), phase: 'implementing', tasks: [input.task] },
         eventSink: (e) => sink.push(e),
         configOverrides: input.after,
+        modelCache,
       });
 
       expect(init.ok).toBe(true);
@@ -2192,7 +2200,7 @@ describe('initializeWorkflow — a review seat change and the render checks', ()
   it('publishes the note when the review seat moves to a tool with no image input', async () => {
     const events = await resumeOnMovedSeat('review-no-image', {
       before: { reviewer: { kind: 'cli', tool: 'claude-code' } },
-      after: { reviewer: { kind: 'cli', tool: 'antigravity' } },
+      after: { reviewer: textOnly },
       task: RENDER_TASK,
     });
 
@@ -2204,7 +2212,7 @@ describe('initializeWorkflow — a review seat change and the render checks', ()
 
   it('has no note when the review seat moves to a tool that reads images', async () => {
     const events = await resumeOnMovedSeat('review-image', {
-      before: { reviewer: { kind: 'cli', tool: 'antigravity' } },
+      before: { reviewer: textOnly },
       after: { reviewer: { kind: 'cli', tool: 'claude-code' } },
       task: RENDER_TASK,
     });
@@ -2215,9 +2223,9 @@ describe('initializeWorkflow — a review seat change and the render checks', ()
 
   it('has no note when only the BUILD seat moves beside a review seat with no image input', async () => {
     const events = await resumeOnMovedSeat('build-no-image', {
-      before: { reviewer: { kind: 'cli', tool: 'antigravity' } },
+      before: { reviewer: textOnly },
       after: {
-        reviewer: { kind: 'cli', tool: 'antigravity' },
+        reviewer: textOnly,
         implementer: { kind: 'cli', tool: 'antigravity' },
       },
       task: RENDER_TASK,
@@ -2232,7 +2240,7 @@ describe('initializeWorkflow — a review seat change and the render checks', ()
   it('has no note when the plan has no render check', async () => {
     const events = await resumeOnMovedSeat('review-no-render', {
       before: { reviewer: { kind: 'cli', tool: 'claude-code' } },
-      after: { reviewer: { kind: 'cli', tool: 'antigravity' } },
+      after: { reviewer: textOnly },
       task: CMD_TASK,
     });
 

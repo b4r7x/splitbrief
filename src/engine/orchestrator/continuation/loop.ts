@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { StepRef } from '../../../core/schemas/run-step.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
@@ -31,6 +32,8 @@ export interface ContinuationLoopBodyArgs {
   /** What the operator typed when they resumed. */
   steer: string | undefined;
   steerInput: UserMessageInput | undefined;
+  /** The transcript entry for a steer recorded by this loop. */
+  steerId?: string | undefined;
   recordOutput: (text: string) => void;
 }
 
@@ -58,9 +61,11 @@ export function recordSteer(
   ctx: Pick<ContinuationLoopCtx, 'projectDir' | 'sessionId' | 'persistRef' | 'bus'>,
   phase: WorkflowState['phase'],
   message: UserMessageInput | undefined,
-): void {
-  if (message === undefined || message.text.trim() === '') return;
-  recordUserMessage({ ...(ctx.persistRef ?? ctx), bus: ctx.bus, phase }, message);
+): string | undefined {
+  if (message === undefined || message.text.trim() === '') return undefined;
+  const messageId = randomUUID();
+  recordUserMessage({ ...(ctx.persistRef ?? ctx), bus: ctx.bus, phase }, message, { messageId });
+  return messageId;
 }
 
 export async function withContinuationLoop<T>(
@@ -73,6 +78,7 @@ export async function withContinuationLoop<T>(
   // A kept workspace names a cut attempt even when it printed nothing, with or without a steer.
   let partial = opts.seed?.partial ?? (opts.seed?.keepWorkspace === true ? '' : undefined);
   let steer = opts.seed?.steer;
+  let steerId: string | undefined;
   let partialOutput = '';
 
   const applyState = (next: WorkflowState) => {
@@ -87,7 +93,7 @@ export async function withContinuationLoop<T>(
   const continueAfterAbort = async (
     onContinuationNeeded: NonNullable<OrchestratorCallbacks['onContinuationNeeded']>,
     source: 'user' | 'watchdog',
-  ): Promise<UserMessageInput> => {
+  ): Promise<void> => {
     const current = rebaseOnPersistedWorkflowState(persistRef, state);
     // The cut call's own workspace: what a brief left there is what the stop keeps.
     const kept = await keptBriefFiles(projectDir, current, step);
@@ -112,16 +118,15 @@ export async function withContinuationLoop<T>(
     const userText = await onContinuationNeeded(partialOutput, 'mid-step', kept);
     throwIfAborted(ctx.signal);
     applyState(transitionAndSave(persistRef, state, { type: 'CONTINUE_STEP' }));
-    recordSteer(ctx, state.phase, userText);
+    steerId = recordSteer(ctx, state.phase, userText);
+    steer = steerId === undefined ? undefined : userText;
     applyState(rebaseOnPersistedWorkflowState(persistRef, state));
-    return userText;
   };
 
   while (true) {
     if (sinks.consumeBoundaryInterrupt?.()) {
       if (!callbacks.onContinuationNeeded) continue;
-      const userText = await continueAfterAbort(callbacks.onContinuationNeeded, 'user');
-      steer = userText.text.trim() === '' ? undefined : userText;
+      await continueAfterAbort(callbacks.onContinuationNeeded, 'user');
     }
     partialOutput = '';
 
@@ -140,6 +145,7 @@ export async function withContinuationLoop<T>(
             partial,
             steer: steer === undefined ? undefined : formatMessageInput(steer),
             steerInput: steer,
+            steerId,
             recordOutput,
           });
         },
@@ -150,12 +156,11 @@ export async function withContinuationLoop<T>(
         !ctx.signal?.aborted &&
         callbacks.onContinuationNeeded
       ) {
-        const userText = await continueAfterAbort(
+        await continueAfterAbort(
           callbacks.onContinuationNeeded,
           interruptedThisCall() ? 'user' : 'watchdog',
         );
         partial = partialOutput;
-        steer = userText.text.trim() === '' ? undefined : userText;
         continue;
       }
 
@@ -163,9 +168,8 @@ export async function withContinuationLoop<T>(
     }
 
     if (interruptedThisCall() && callbacks.onContinuationNeeded) {
-      const userText = await continueAfterAbort(callbacks.onContinuationNeeded, 'user');
+      await continueAfterAbort(callbacks.onContinuationNeeded, 'user');
       partial = partialOutput;
-      steer = userText.text.trim() === '' ? undefined : userText;
       continue;
     }
 

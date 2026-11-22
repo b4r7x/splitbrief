@@ -12,7 +12,13 @@ import {
   revalidateCliExecutableIdentity,
   executableChangedMessage,
 } from '../../cli-executable/identity.js';
-import type { CliProcessAdapter, CliInvocation, CliSteeringTransport } from '../contract.js';
+import type {
+  CliProcessAdapter,
+  CliInvocation,
+  CliSteeringTransport,
+  CliProtocolEvent,
+} from '../contract.js';
+import { withCommandCodeImages } from '../command-code/images.js';
 import { type PreparedPrompt, preparePrompt } from '../prompt-transport.js';
 import { fail, prelaunchErrorCode, prelaunchErrorMessage } from './failures.js';
 import { prelaunchProcessCli } from './prelaunch.js';
@@ -188,9 +194,27 @@ async function openSteering(
 }
 
 /** Opens the steering session, prepares the prompt, then spawns the tool and reads its close. */
-async function runProcess(call: ProcessCall): Promise<() => RunnerCallResult> {
+function runProcess(call: ProcessCall): Promise<() => RunnerCallResult> {
+  const { adapter, context } = call;
+  const invocation = { ...context.invocation, signal: call.signal };
+  if (
+    adapter.descriptor.id === 'command-code' &&
+    context.callContext.role !== 'implementer' &&
+    (invocation.images?.length ?? 0) > 0
+  ) {
+    return withCommandCodeImages(invocation, (prepared, mapRead) =>
+      spawnProcess(call, prepared, mapRead),
+    );
+  }
+  return spawnProcess(call, invocation);
+}
+
+async function spawnProcess(
+  call: ProcessCall,
+  invocation: CliInvocation,
+  mapRead?: (event: CliProtocolEvent) => CliProtocolEvent,
+): Promise<() => RunnerCallResult> {
   const { adapter, context, state } = call;
-  let invocation: CliInvocation = { ...context.invocation, signal: call.signal };
   let prepared: PreparedPrompt;
   try {
     if (
@@ -201,12 +225,12 @@ async function runProcess(call: ProcessCall): Promise<() => RunnerCallResult> {
     }
     prepared = await preparePrompt(adapter, invocation, invocation.args, context.prompt);
   } catch (cause) {
-    if (matches('platform-limitation')(cause)) throw cause;
+    if (matches('platform-limitation')(cause) || matches('input-too-large')(cause)) throw cause;
     throw error(prelaunchErrorCode(cause), prelaunchErrorMessage(cause), undefined, cause);
   }
   call.signal.throwIfAborted();
 
-  const output = processOutput(call);
+  const output = processOutput(call, mapRead);
   const executableState = await revalidateCliExecutableIdentity(invocation.executable);
   if (executableState !== 'match') {
     return () =>

@@ -48,6 +48,10 @@
 - A CLI usage-limit reset reported on the next line now lets SPLITBRIEF wait and resume at the reported time when there’s no eligible fallback.
 - Shell and agent runners use the executable approved for the run. If SPLITBRIEF can no longer verify it, the call stops.
 - Editing a project hook executable found on `PATH` requires approval again. Shell and agent runners reached through symlinks need the run grant when the executable or its directory is in the project.
+- API review reports when the review text alone exceeds the prompt budget, even when images are attached.
+- Planning warns when a correction screenshot disappears and still sends your answer.
+- A fresh plan repair sends each interruption instruction once.
+- Prompt limits account for image references.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.
@@ -67,6 +71,13 @@
 - While Claude Code is planning, messages it cannot accept stay queued for the next call, and `/steer` interrupts a waiting planning call immediately.
 - Press Ctrl+O to open or close the last folded row on the run screen. Ctrl+A moves the cursor to the start of the draft line.
 - `start --skills` preselects skills in the interactive picker and attaches them from the first planner call. An unknown skill ID stops the start and lists the folders searched.
+- Cursor, Command Code and Antigravity can open attached images.
+- When a reviewer receives screenshots as file paths, each visual check stays unverified until the reviewer opens every screenshot selected for it.
+- Queued images follow the receiving PLAN seat's image support.
+- Cursor call records show whether a file read succeeded or failed.
+- PLAN keeps correction images through clarifications and retries.
+- REVIEW references queued screenshots and renders in the order it receives them.
+- Attachment examples in user text keep their original wording.
 - On Linux, SPLITBRIEF warns when Claude Code's sandbox packages are missing and shows how to install them. The run can still start.
 - A standalone `review` exits `2` after saving and printing a blocking verdict and exits `1` if it cannot complete. A failed `doctor --probe-seat` exits `1`.
 - Insert a line break in a draft or planner answer with Ctrl+J, Alt+Enter, or a backslash followed by Enter.

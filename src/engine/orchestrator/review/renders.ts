@@ -1,6 +1,12 @@
-import { basename } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
+import { imageRef } from '../../../core/attachments/references.js';
 import { resolveRenderAttachment } from '../../../core/attachments/resolve.js';
 import { verificationKey } from '../../../core/review/verdict.js';
+import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
+import { hasErrnoCode } from '../../../utils/errno.js';
+import { isRecord } from '../../../utils/type-guards.js';
+import type { RunnerCallToolUse } from '../../calls/redact-event.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { EvidenceCheckEntry, EvidenceLedger } from '../../../core/schemas/evidence.js';
 import type { ReviewVerdict } from '../../../core/schemas/review/verdict.js';
@@ -27,14 +33,20 @@ type MissingRender = Readonly<{
   paths: readonly string[];
 }>;
 
+export type RenderReadTracker = Readonly<{
+  record: (use: RunnerCallToolUse) => void;
+  unseenCheckIds: () => readonly string[];
+}>;
+
 type ReviewRenders = Readonly<{
   artifacts: readonly RenderArtifact[];
   /** The attachments to send, at most `MAX_RENDER_IMAGES_PER_CHECK` per check. */
   images: readonly Attachment[];
   /** The render checks with at least one image being sent. */
   attachedCheckIds: readonly string[];
-  /** The render checks the reviewer received no image for. */
+  /** The render checks with no selected image. */
   missingCheckIds: readonly string[];
+  trackReads: (cwd: string) => RenderReadTracker;
   /** The prompt section, absent when the registry holds no render check. */
   section: string | undefined;
 }>;
@@ -108,10 +120,17 @@ function renderSection(input: {
   attached: readonly RenderArtifact[];
   notAttached: readonly RenderArtifact[];
   missing: readonly MissingRender[];
+  openPaths: boolean;
 }): string {
   const lines: string[] = [];
   if (input.attached.length > 0) {
-    lines.push('The rendered scenarios are attached as images.', '', renderLines(input.attached));
+    lines.push(
+      input.openPaths
+        ? 'Open each selected render file with your file read tool before you verify its scenario. Look up its image reference in the attachment list.'
+        : 'The rendered scenarios are attached as images.',
+      '',
+      renderLines(input.attached),
+    );
   }
   if (input.notAttached.length > 0) {
     lines.push(
@@ -130,6 +149,55 @@ function renderSection(input: {
   return lines.join('\n');
 }
 
+function readPath(tool: CliToolId, use: RunnerCallToolUse): string | undefined {
+  let path: unknown;
+  if (
+    tool === 'cursor' &&
+    use.name === 'read' &&
+    isRecord(use.output) &&
+    isRecord(use.output.success) &&
+    use.output.success.isEmpty !== true &&
+    use.output.success.exceededLimit !== true
+  ) {
+    path = use.input.path;
+  } else if (use.name === 'read_file') {
+    if (tool === 'antigravity') path = use.input.Path;
+    if (tool === 'command-code' && isRecord(use.output) && use.output.imageDelivered === true) {
+      path = use.input.file_path;
+    }
+  }
+  return typeof path === 'string' ? path : undefined;
+}
+
+function trackRenderReads(
+  cwd: string,
+  tool: CliToolId | undefined,
+  selected: ReadonlyMap<string, readonly string[]>,
+  missing: readonly string[],
+): RenderReadTracker {
+  const unread = new Set(tool === undefined ? [] : [...selected.values()].flat());
+  return {
+    record: (use) => {
+      if (tool === undefined || unread.size === 0) return;
+      const path = readPath(tool, use);
+      if (path === undefined) return;
+      try {
+        unread.delete(realpathSync(resolve(cwd, path)));
+      } catch (cause) {
+        if (!hasErrnoCode(cause, 'ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP', 'EACCES', 'EPERM')) {
+          throw cause;
+        }
+      }
+    },
+    unseenCheckIds: () => [
+      ...missing,
+      ...[...selected].flatMap(([id, paths]) =>
+        paths.some((path) => unread.has(path)) ? [id] : [],
+      ),
+    ],
+  };
+}
+
 /**
  * The renders the review input carries. Each render check is judged on its own
  * latest execution on the current candidate: when the seat can take images, up
@@ -143,6 +211,7 @@ export function reviewRenders(input: {
   registry: ReadonlyMap<string, Check>;
   projectDir: string;
   seatSupportsImages: boolean;
+  pathTool?: CliToolId | undefined;
   currentCandidateId: string | undefined;
 }): ReviewRenders {
   const artifacts = collectRenderArtifacts({
@@ -157,6 +226,7 @@ export function reviewRenders(input: {
       images: [],
       attachedCheckIds: [],
       missingCheckIds: [],
+      trackReads: (cwd) => trackRenderReads(cwd, undefined, new Map(), []),
       section: undefined,
     };
   }
@@ -167,14 +237,14 @@ export function reviewRenders(input: {
     else list.push(artifact);
   }
   const images: Attachment[] = [];
-  const attachedCheckIds: string[] = [];
+  const selected = new Map<string, readonly string[]>();
   const attached: RenderArtifact[] = [];
   const notAttached: RenderArtifact[] = [];
   const missing: MissingRender[] = [];
   for (const check of renderChecks) {
     const checkArtifacts = artifactsByCheck.get(check.id) ?? [];
     const ordered = selectionOrder(checkArtifacts);
-    const checkAttached = new Set<RenderArtifact>();
+    const checkAttached = new Map<RenderArtifact, Attachment>();
     if (input.seatSupportsImages) {
       for (const artifact of ordered) {
         if (checkAttached.size === MAX_RENDER_IMAGES_PER_CHECK) break;
@@ -184,7 +254,7 @@ export function reviewRenders(input: {
         });
         if (!resolved.ok) continue;
         images.push(resolved.attachment);
-        checkAttached.add(artifact);
+        checkAttached.set(artifact, resolved.attachment);
       }
     }
     if (checkAttached.size === 0) {
@@ -195,16 +265,26 @@ export function reviewRenders(input: {
       });
       continue;
     }
-    attachedCheckIds.push(check.id);
-    attached.push(...checkAttached);
+    selected.set(
+      check.id,
+      [...checkAttached.values()].map((image) => image.path),
+    );
+    for (const [artifact, image] of checkAttached) {
+      attached.push(
+        input.pathTool === undefined ? artifact : { ...artifact, path: imageRef(image) },
+      );
+    }
     notAttached.push(...ordered.filter((artifact) => !checkAttached.has(artifact)));
   }
+  const missingCheckIds = missing.map((entry) => entry.checkId);
+  const pathTool = input.pathTool;
   return {
     artifacts,
     images,
-    attachedCheckIds,
-    missingCheckIds: missing.map((entry) => entry.checkId),
-    section: renderSection({ attached, notAttached, missing }),
+    attachedCheckIds: [...selected.keys()],
+    missingCheckIds,
+    trackReads: (cwd) => trackRenderReads(cwd, pathTool, selected, missingCheckIds),
+    section: renderSection({ attached, notAttached, missing, openPaths: pathTool !== undefined }),
   };
 }
 

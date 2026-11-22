@@ -56,7 +56,10 @@ export type RequestTypedOptions<T> = Readonly<{
   (TypedRequestInput | Readonly<{ prepareCall: () => Promise<TypedRequestInput> }>);
 
 export type RequestTypedResult<T> =
-  | Readonly<{ value: T; nativeSessionId: string | null }>
+  | Readonly<{
+      value: T;
+      nativeSessionId: string | null;
+    }>
   | Readonly<{ error: SeatProtocolError }>;
 
 const ANSWER_PREVIEW_MAX_LENGTH = 2000;

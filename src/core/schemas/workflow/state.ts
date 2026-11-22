@@ -11,6 +11,7 @@ import {
   REVIEW_STATUSES,
 } from '../enums.js';
 import { PlanSchema } from '../plan.js';
+import { AttachmentSchema } from '../attachment.js';
 import { ClarificationQuestionSchema } from '../question.js';
 import { RecoveryIssueSchema } from '../recovery/schemas.js';
 import { StepRefSchema, StepCutSchema, type StepCut } from '../run-step.js';
@@ -120,6 +121,7 @@ const WorkflowStateFields = {
     .object({
       target: z.enum(['spec', 'plan']),
       comment: z.string().optional(),
+      attachments: z.array(AttachmentSchema).optional(),
     })
     .optional(),
   changedFilesBaseline: ChangedFilesBaselineSchema.optional(),

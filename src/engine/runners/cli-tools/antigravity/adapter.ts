@@ -8,8 +8,10 @@ import type {
   CliImplementerAdapter,
   CliPlannerAdapter,
   CliProtocolEvent,
+  CliPromptEncoder,
   CliSchemaInput,
 } from '../contract.js';
+import { encodeImagePaths } from '../prompt-transport.js';
 import { validateCliArgs } from '../validate-args.js';
 
 const ANTIGRAVITY_ID = 'antigravity' as const;
@@ -58,11 +60,10 @@ function validateArgs(input: { invocationArgs: readonly string[]; baseArgs: read
   });
 }
 
-function encodePrompt(input: Readonly<{ prompt: string }>): Promise<string> {
-  return Promise.resolve(
-    `${JSON.stringify({ event: 'user', message: { content: input.prompt } })}\n`,
-  );
-}
+const encodePrompt: CliPromptEncoder = async (input) => {
+  const content = await encodeImagePaths(input);
+  return `${JSON.stringify({ event: 'user', message: { content } })}\n`;
+};
 
 // `agy models` lists level-specific ids; the 1.3.4 changelog says a base name picks its default
 // thinking level without `--effort`. Send the listed id alone so it owns the level that runs.

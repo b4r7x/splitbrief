@@ -20,6 +20,7 @@ export function recordUserMessage(
     questions?: readonly ClarificationQuestion[];
     queuedMessage?: Pick<QueuedMessage, 'id' | 'queuedAt'>;
     answerIndex?: number;
+    messageId?: string;
   } = {},
 ): void {
   const qa = details.qa?.map(({ question, answer }) => ({ question, answer }));
@@ -29,6 +30,7 @@ export function recordUserMessage(
     role: 'user',
     phase: scope.phase,
     text: message.displayText,
+    ...(details.messageId !== undefined && { messageId: details.messageId }),
     ...(qa !== undefined && { qa }),
     ...(details.queuedMessage !== undefined && {
       queueMessageId: details.queuedMessage.id,

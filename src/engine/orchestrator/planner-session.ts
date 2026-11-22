@@ -18,15 +18,20 @@ export type PlannerSessionCall<T> = Readonly<{
   schema: z.ZodType<T>;
   jsonSchema: Readonly<Record<string, unknown>>;
   schemaName: string;
-  images?: readonly Attachment[] | undefined;
+  replayedMessageIds?: ReadonlySet<string> | undefined;
   /** The conversation so far, for a call that runs on a fresh session. */
   priorMessages?: readonly PriorMessage[] | undefined;
   /**
    * The turn to send: `onSession` says the planner's saved thread continues, so a short turn
    * is enough; a fresh session needs the whole prompt and the conversation it reads back.
    */
-  compose: (turn: PlannerSessionTurn) => Promise<string> | string;
+  compose: (turn: PlannerSessionTurn) => Promise<PlannerSessionPrompt> | PlannerSessionPrompt;
   onCallEvent?: ((event: RunnerCallEvent) => void) | undefined;
+}>;
+
+type PlannerSessionPrompt = Readonly<{
+  prompt: string;
+  images?: Attachment[] | undefined;
 }>;
 
 export type PlannerSessionTurn = Readonly<{
@@ -80,6 +85,7 @@ export async function askPlannerSession<T>(
     bus: ctx.bus,
     planner: ctx.planner,
     state,
+    replayedMessageIds: call.replayedMessageIds,
     ...(ctx.signal !== undefined && { signal: ctx.signal }),
     issue: async (rebuilt) => {
       if (rebuilt !== undefined && state.plannerSessionId !== null) {
@@ -89,9 +95,8 @@ export async function askPlannerSession<T>(
         rebuilt === undefined &&
         ctx.planner.capabilities.supportsSessionResume &&
         Boolean(state.plannerSessionId);
-      const priorMessages: PriorMessage[] | undefined =
-        rebuilt ?? (call.priorMessages === undefined ? undefined : [...call.priorMessages]);
-      const prompt = await call.compose({ onSession, priorMessages });
+      const priorMessages = rebuilt ?? (call.priorMessages && [...call.priorMessages]);
+      const { prompt, images } = await call.compose({ onSession, priorMessages });
       return runThrowingSeatCall(
         {
           ref: { ...ref, bus: ctx.bus },
@@ -130,7 +135,7 @@ export async function askPlannerSession<T>(
                 signal,
                 ...(ctx.steering !== undefined && { steering: ctx.steering }),
               },
-              ...(call.images !== undefined && { images: [...call.images] }),
+              ...(images !== undefined && images.length > 0 && { images }),
               ...(priorMessages !== undefined && priorMessages.length > 0 && { priorMessages }),
             }),
           }),

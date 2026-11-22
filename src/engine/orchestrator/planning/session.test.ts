@@ -1,5 +1,6 @@
+import { appendMessage } from '../../../core/sessions/log/writer.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -28,7 +29,8 @@ import { loadState, saveState } from '../../../core/state/persistence.js';
 import { createInitialState, transition } from '../../../core/state/machine.js';
 import { gateChangedFiles } from '../approval/gate-files.js';
 import { enqueueUserMessage } from '../queue/enqueue.js';
-import type { OrchestratorCallbacks, ResumeContextHolder } from '../types.js';
+import { formatDrainedMessages } from '../queue/prompt.js';
+import type { OrchestratorCallbacks, ResumeContextHolder, WorkflowSinks } from '../types.js';
 import type { Planner } from '../../planners/types.js';
 import { createSteeringPort, type SteeringPort } from '../../calls/steering.js';
 import { sessionResumeExpiredError } from '../../session-expiry.js';
@@ -94,19 +96,41 @@ const uncoveredPlan = makePlanProposal({
 
 const CORRECTION_GOES_AGAIN = 'Your plan correction goes again with this step.';
 
+const vision = { ...makePlanner().capabilities, supportsImages: true };
+
+function screenshot(id: string, path = `/outside/${id}.png`): Attachment {
+  return { id, kind: 'image', path, mimeType: 'image/png', sizeBytes: 5 };
+}
+
+function imageMessage(words: string, ...images: Attachment[]) {
+  const text = [words, ...images.map(({ id }) => `[image:${id}]`)].join(' ');
+  return { ...plainUserMessage(text), images };
+}
+
+function queuedCorrection(id: string, message: ReturnType<typeof imageMessage>) {
+  return {
+    ...message,
+    id,
+    queuedAt: '2026-10-10T00:00:00Z',
+    phase: 'planning' as const,
+    deliveredViaNative: false,
+    nativeDeliveryState: 'pending' as const,
+  };
+}
+
 async function plan(opts: {
   script: Array<PlanResult | string | Error>;
   config?: Config;
   callbacks?: Partial<OrchestratorCallbacks>;
   state?: (state: WorkflowState) => WorkflowState;
   setup?: (projectDir: string) => void;
-  rewindPending?: WorkflowState['rewindPending'];
   planner?: Partial<Planner>;
   resumeHolder?: ResumeContextHolder;
   feature?: string;
   steering?: SteeringPort;
   onEvent?: (event: EngineEvent) => void;
   attachments?: Attachment[];
+  sinks?: WorkflowSinks;
 }) {
   const { projectDir, sessionId } = setupProject(dirs);
   enableDebugLog(projectDir);
@@ -129,7 +153,7 @@ async function plan(opts: {
       callbacks: makeCallbacks({ onApprovalNeeded, ...opts.callbacks }).callbacks,
       bus,
       metadata: TEST_METADATA,
-      sinks: TEST_SINKS,
+      sinks: opts.sinks ?? TEST_SINKS,
       ...(opts.steering !== undefined && { steering: opts.steering }),
       ...(opts.resumeHolder !== undefined && { resumeHolder: opts.resumeHolder }),
       ...(attachments !== undefined && { drainPendingAttachments: () => attachments }),
@@ -137,7 +161,6 @@ async function plan(opts: {
     planner,
     state,
     feature: opts.feature ?? 'greet people',
-    ...(opts.rewindPending !== undefined && { rewindPending: opts.rewindPending }),
   });
   return {
     result,
@@ -157,34 +180,71 @@ const sendBackWarnings = (events: readonly { type: string; message?: string }[])
   );
 
 describe('the planning thread', () => {
-  it('passes queued images and their expanded text into the next planning call', async () => {
-    const message = {
-      ...plainUserMessage('Inspect [image:queue-shot]\n\nPELICAN-42'),
-      id: 'queued-shot',
-      queuedAt: '2026-10-10T00:00:00Z',
-      phase: 'planning' as const,
-      deliveredViaNative: false,
-      nativeDeliveryState: 'pending' as const,
-      images: [
-        {
-          id: 'queue-shot',
-          kind: 'image' as const,
-          path: '/outside/shot.png',
-          mimeType: 'image/png',
-          sizeBytes: 5,
-        },
-      ],
-      attachedInputs: [{ kind: 'image' as const, path: '/outside/shot.png' }],
-    };
-    const run = await plan({
-      script: [makePlanProposal()],
-      state: (state) => ({ ...state, messageQueue: [message] }),
-    });
+  it.each([true, false])(
+    'gates queued and initial images for PLAN vision=%s',
+    async (supportsImages) => {
+      const message = {
+        ...plainUserMessage('Inspect [image:queue-shot]\n\nPELICAN-42'),
+        id: 'queued-shot',
+        queuedAt: '2026-10-10T00:00:00Z',
+        phase: 'planning' as const,
+        deliveredViaNative: false,
+        nativeDeliveryState: 'pending' as const,
+        images: [
+          {
+            id: 'queue-shot',
+            kind: 'image' as const,
+            path: '/outside/shot.png',
+            mimeType: 'image/png',
+            sizeBytes: 5,
+          },
+        ],
+        attachedInputs: [{ kind: 'image' as const, path: '/outside/shot.png' }],
+      };
+      const run = await plan({
+        script: [makePlanProposal()],
+        state: (state) => ({ ...state, messageQueue: [message] }),
+        attachments: message.images,
+        planner: { capabilities: { ...makePlanner().capabilities, supportsImages } },
+      });
 
-    expect(run.prompts[0]).toContain(message.text);
-    expect(run.contexts[0]?.images).toEqual(message.images);
-    expect(loadState(run)?.messageQueue[0]?.images).toEqual(message.images);
-  });
+      expect(run.prompts[0]).toContain(message.text);
+      expect(run.contexts[0]?.images).toEqual(supportsImages ? message.images : undefined);
+      if (!supportsImages) expect(run.prompts[0]).not.toContain('/outside/shot.png');
+      expect(run.events.filter((event) => event.type === 'planner_attachments_dropped')).toEqual(
+        supportsImages ? [] : [expect.objectContaining({ count: 1 })],
+      );
+      expect(loadState(run)?.messageQueue[0]?.images).toEqual(message.images);
+    },
+  );
+
+  it.each([true, false])(
+    'gates a planner reply image through a repaired call for vision=%s',
+    async (supportsImages) => {
+      const path = '/outside/reply.png';
+      const message = {
+        ...plainUserMessage('Keep the answer for [image:reply]'),
+        images: [
+          { id: 'reply', kind: 'image' as const, path, mimeType: 'image/png', sizeBytes: 5 },
+        ],
+        attachedInputs: [{ kind: 'image' as const, path }],
+      };
+      const run = await plan({
+        script: [questions(1), 'not json', makePlanProposal()],
+        planner: { capabilities: { ...makePlanner().capabilities, supportsImages } },
+        callbacks: { onPlannerReply: async () => message },
+      });
+      expect(run.result.disposition).toBe('ready-for-tasks');
+      expect(run.contexts).toHaveLength(2);
+      expect(run.contexts[1]?.images).toEqual(supportsImages ? message.images : undefined);
+      expect(run.prompts).toHaveLength(3);
+      expect(run.prompts[1]).toContain(message.text);
+      expect(run.prompts[2]).toContain(message.text);
+      expect(run.events.filter((event) => event.type === 'planner_attachments_dropped')).toEqual(
+        supportsImages ? [] : [expect.objectContaining({ count: 1 })],
+      );
+    },
+  );
 
   it('delivers an attached file in a planner reply and records compact text once', async () => {
     let message = plainUserMessage('');
@@ -1038,7 +1098,6 @@ describe('the planning session on the live path', () => {
     const run = await plan({
       script: [makePlanProposal()],
       state: (state) => ({ ...state, rewindPending }),
-      rewindPending,
     });
 
     expect(run.prompts).toHaveLength(1);
@@ -1248,13 +1307,39 @@ describe('the plan card', () => {
     first: { projectDir: string; sessionId: string },
     script: Array<PlanResult | string | Error>,
     steer?: ReturnType<typeof plainUserMessage>,
+    seat: {
+      supportsImages?: boolean;
+      replacement?: boolean;
+      retry?: boolean;
+      answer?: ReturnType<typeof plainUserMessage>;
+    } = {},
   ) {
     const saved = loadState(first);
     if (saved === null) throw new Error('state not saved');
     const holder = await resumeContinuation({ reviewNone: false, ref: first, state: saved, steer });
-    let state = saved.pendingRecovery
-      ? transition(saved, { type: 'RESOLVE_PENDING_RECOVERY' })
-      : saved;
+    const { bus, events } = makeBusRecorder();
+    const config = makeConfig(
+      seat.replacement
+        ? {
+            planner: seat.supportsImages
+              ? { kind: 'cli', tool: 'codex' }
+              : { kind: 'shell', command: 'node' },
+          }
+        : undefined,
+    );
+    let state = saved;
+    if (seat.retry) {
+      const applied = await applyRecoveryAction({
+        ...first,
+        state,
+        bus,
+        action: 'retry-same-worker',
+      });
+      if (!applied.ok) throw new Error('The planning recovery did not allow Retry');
+      state = applied.state;
+    } else if (saved.pendingRecovery) {
+      state = transition(saved, { type: 'RESOLVE_PENDING_RECOVERY' });
+    }
     if (state.interruptedStep !== undefined) state = transition(state, { type: 'RESUME_STEP' });
     saveState(first, state);
     const typed = scriptedTypedCall(script);
@@ -1262,22 +1347,230 @@ describe('the plan card', () => {
       wctx: {
         projectDir: first.projectDir,
         sessionId: first.sessionId,
-        config: makeConfig(),
+        config,
         callbacks: makeCallbacks({
           onApprovalNeeded: vi.fn().mockResolvedValue({ approved: true }),
+          ...(seat.answer !== undefined && { onPlannerReply: async () => seat.answer }),
         }).callbacks,
-        bus: makeBusRecorder().bus,
+        bus,
         metadata: TEST_METADATA,
         sinks: TEST_SINKS,
         continuation: holder,
       },
-      planner: makePlanner({ typedCall: typed.typedCall }),
+      planner: makePlanner({
+        typedCall: typed.typedCall,
+        capabilities: { ...vision, supportsImages: seat.supportsImages ?? false },
+      }),
       state,
       feature: 'greet people',
-      ...(state.rewindPending !== undefined && { rewindPending: state.rewindPending }),
     });
-    return { result, prompts: typed.prompts };
+    return { result, prompts: typed.prompts, contexts: typed.contexts, events };
   }
+
+  it.each([
+    { source: 'queued', count: 1, receiving: 'same', resume: 'retry' },
+    { source: 'queued', count: 2, receiving: 'replacement', resume: 'cold' },
+    { source: 'direct', count: 1, receiving: 'replacement', resume: 'cold' },
+    { source: 'direct', count: 2, receiving: 'same', resume: 'retry' },
+    { source: 'queued', count: 2, receiving: 'text-only', resume: 'retry' },
+    { source: 'direct', count: 2, receiving: 'same', resume: 'steer' },
+  ] as const)(
+    'restores $count $source correction images on $resume and its clarification with a $receiving seat',
+    async ({ source, count, receiving, resume }) => {
+      const ref = { projectDir: '', sessionId: 'sess-planning' };
+      const images: Attachment[] = [];
+      const words = 'Use the layout in the correction.';
+      const onApprovalNeeded = vi.fn().mockImplementationOnce(async () => {
+        const message = imageMessage(words, ...images);
+        if (source === 'direct') return { approved: false, action: 'revise', message };
+        const state = loadState(ref);
+        if (state === null) throw new Error('state not saved');
+        const queued = enqueueUserMessage({
+          ...ref,
+          state,
+          bus: makeBusRecorder().bus,
+          phase: 'planning',
+          message,
+          reviewNone: false,
+        });
+        expect(queued.result).toMatchObject({ status: 'accepted' });
+        return { approved: false };
+      });
+      const first = await plan({
+        script: [makePlanProposal(), 'not json', 'still not json'],
+        planner: { capabilities: vision },
+        callbacks: { onApprovalNeeded },
+        setup: (projectDir) => {
+          ref.projectDir = projectDir;
+          for (let index = 0; index < count; index += 1) {
+            const path = join(projectDir, `correction-${index}.png`);
+            writeFileSync(path, 'image');
+            images.push(screenshot(`correction-${index}`, path));
+          }
+        },
+      });
+      expect(first.result).toMatchObject({ disposition: 'terminal', outcome: 'halted' });
+      expect(first.contexts[1]?.images).toEqual(images);
+      expect(loadState(first)?.rewindPending).toMatchObject({ attachments: images });
+      const supportsImages = receiving !== 'text-only';
+      const steer =
+        resume === 'steer' ? imageMessage('Use this steer too.', screenshot('steer')) : undefined;
+      const resumed = await continuePlanning(first, [questions(1), makePlanProposal()], steer, {
+        supportsImages,
+        answer: plainUserMessage('Use blue.'),
+        replacement: receiving !== 'same',
+        retry: resume === 'retry' && receiving === 'same',
+      });
+      const delivered = supportsImages ? [...images, ...(steer?.images ?? [])] : [];
+      expect(resumed.contexts).toHaveLength(2);
+      expect(resumed.contexts.map((context) => context.images ?? [])).toEqual([
+        delivered,
+        delivered,
+      ]);
+      expect(resumed.prompts[0]).toContain(words);
+      expect(resumed.prompts[1]).toContain(words);
+      if (!supportsImages) {
+        expect(resumed.events).toContainEqual(
+          expect.objectContaining({ type: 'planner_attachments_dropped', count }),
+        );
+        for (const { path } of images) expect(resumed.prompts[0]).not.toContain(path);
+      }
+      expect(loadState(first)?.rewindPending).toBeUndefined();
+    },
+  );
+
+  it('replaces the saved images when the plan card receives a new correction', async () => {
+    const images: Attachment[] = [];
+    const onApprovalNeeded = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        approved: false,
+        action: 'revise',
+        message: imageMessage('Use the first layout.', ...images.slice(0, 2)),
+      }))
+      .mockImplementationOnce(async () => ({
+        approved: false,
+        action: 'revise',
+        message: imageMessage('Use the replacement layout.', ...images.slice(2)),
+      }));
+    const run = await plan({
+      script: [makePlanProposal(), makePlanProposal(), 'invalid', 'still invalid'],
+      callbacks: { onApprovalNeeded },
+      planner: { capabilities: vision },
+      setup: (projectDir) => {
+        for (const id of ['first', 'second', 'replacement']) {
+          const path = join(projectDir, `${id}.png`);
+          writeFileSync(path, 'image');
+          images.push(screenshot(id, path));
+        }
+      },
+    });
+    expect(loadState(run)?.rewindPending).toMatchObject({ attachments: images.slice(2) });
+    const next = await continuePlanning(run, [makePlanProposal()], undefined, {
+      supportsImages: true,
+    });
+    expect(next.contexts[0]?.images).toEqual(images.slice(2));
+    expect(next.prompts[0]).toContain('Use the replacement layout.');
+    expect(next.prompts[0]).not.toContain('Use the first layout.');
+    expect(loadState(run)?.rewindPending).toBeUndefined();
+  });
+
+  it.each([
+    { scenario: 'one message', multiple: false, capable: true },
+    { scenario: 'several messages', multiple: true, capable: true },
+    { scenario: 'clarification reply', multiple: true, capable: false },
+    { scenario: 'earlier drain', multiple: true, capable: false },
+    { scenario: 'text-only replacement', multiple: false, capable: false },
+    { scenario: 'missing image', multiple: true, capable: true },
+    { scenario: 'repeated resume', multiple: true, capable: true },
+  ])(
+    'recovers an older queued correction with $scenario',
+    async ({ scenario, multiple, capable }) => {
+      let records: ReturnType<typeof queuedCorrection>[] = [];
+      const literalPath = '/literal/path-the-user-typed.png';
+      const first = await plan({
+        script: ['not json', 'still not json'],
+        setup: (projectDir) => {
+          records = Array.from({ length: multiple ? 2 : 1 }, (_, index) => {
+            const path = join(projectDir, `legacy-image-${index}.png`);
+            if (scenario !== 'missing image' || index === 0) writeFileSync(path, 'image');
+            return queuedCorrection(
+              `legacy-${index}`,
+              imageMessage(
+                `Use ${literalPath} near the screenshot.`,
+                screenshot(`legacy-${index}`, path),
+              ),
+            );
+          });
+        },
+        state: (state) => {
+          const drainedAt = '2026-10-10T00:01:00Z';
+          const batch = records.map((record) => ({
+            ...record,
+            drainedAt,
+            ...(scenario === 'clarification reply' && {
+              origin: 'clarification' as const,
+              question: 'Which layout?',
+            }),
+          }));
+          const older = {
+            ...queuedCorrection('old', imageMessage('Unrelated words.', screenshot('old'))),
+            drainedAt: '2026-10-10T00:00:00Z',
+          };
+          return {
+            ...state,
+            messageQueue: scenario === 'earlier drain' ? [older, ...batch] : batch,
+            rewindPending: { target: 'plan', comment: formatDrainedMessages(batch).trim() },
+          };
+        },
+      });
+      if (scenario === 'repeated resume') {
+        const again = await continuePlanning(first, ['invalid', 'still invalid'], undefined, {
+          supportsImages: capable,
+        });
+        expect(again.contexts[0]?.images?.map(({ id }) => id)).toEqual(records.map(({ id }) => id));
+      }
+      const resumed = await continuePlanning(first, [makePlanProposal()], undefined, {
+        supportsImages: capable,
+        replacement: true,
+      });
+      expect(resumed.prompts[0]).toContain(literalPath);
+      expect(resumed.prompts[0]).not.toContain('Unrelated words.');
+      for (const { images } of records)
+        for (const { path } of images) {
+          expect(resumed.prompts[0]).not.toContain(path);
+        }
+      if (scenario === 'clarification reply')
+        expect(resumed.prompts[0]).toContain('Q: Which layout?');
+      const delivered = !capable
+        ? []
+        : records
+            .slice(0, scenario === 'missing image' ? 1 : records.length)
+            .flatMap((record) => record.images);
+      expect(resumed.contexts[0]?.images ?? []).toEqual(delivered);
+      if (!capable)
+        expect(resumed.events).toContainEqual(
+          expect.objectContaining({ type: 'planner_attachments_dropped', count: records.length }),
+        );
+    },
+  );
+
+  it('reports a dropped image in a resumed steer and keeps the user text', async () => {
+    const first = await plan({ script: ['not json', 'still not json'] });
+    const path = '/outside/resume.png';
+    const message = {
+      ...plainUserMessage('Use the layout from [image:resume]'),
+      images: [{ id: 'resume', kind: 'image' as const, path, mimeType: 'image/png', sizeBytes: 5 }],
+      attachedInputs: [{ kind: 'image' as const, path }],
+    };
+    const resumed = await continuePlanning(first, [makePlanProposal()], message);
+    expect(resumed.prompts[0]).toContain(message.text);
+    expect(resumed.prompts[0]).not.toContain(path);
+    expect(resumed.contexts[0]?.images).toBeUndefined();
+    expect(resumed.events.filter((event) => event.type === 'planner_attachments_dropped')).toEqual([
+      expect.objectContaining({ count: 1 }),
+    ]);
+  });
 
   const reviseOnce = () =>
     vi.fn().mockResolvedValueOnce({
@@ -1853,10 +2146,492 @@ describe('the order of the turns of one planning session', () => {
     mimeType: 'image/png',
     sizeBytes: 5,
   });
-  const withShot = (text: string, id: string) => ({
-    ...plainUserMessage(text),
-    images: [shot(id)],
-    attachedInputs: [{ kind: 'image' as const, path: `/outside/${id}.png` }],
+  it.each([
+    'plan-check repair',
+    'fresh repair',
+    'native repair',
+    'expired session',
+    'text-only',
+  ] as const)('binds image IDs to the delivered order on a %s PLAN call', async (mode) => {
+    const initial = screenshot('initial');
+    const second = screenshot('second');
+    const typed = scriptedTypedCall([
+      ...(mode === 'plan-check repair' ? [uncoveredPlan] : []),
+      ...(mode === 'fresh repair' ? ['invalid'] : []),
+      ...(mode === 'expired session'
+        ? [sessionResumeExpiredError('native-1', 'Session expired')]
+        : []),
+      makePlanProposal(),
+    ]);
+    const supportsResume = mode === 'native repair' || mode === 'expired session';
+    const nativePrompts: string[] = [];
+    const run = await plan({
+      script: [],
+      planner: {
+        capabilities: {
+          ...vision,
+          supportsImages: mode !== 'text-only',
+          supportsSessionResume: supportsResume,
+        },
+        typedCall: (ctx) => {
+          const call = typed.typedCall(ctx);
+          if (mode !== 'native repair') return call;
+          return {
+            ...call,
+            canResume: true,
+            invoke: async (input) => {
+              nativePrompts.push(input.prompt);
+              if (nativePrompts.length === 1) {
+                return {
+                  ...(await call.invoke(input)),
+                  text: 'invalid',
+                  nativeSessionId: 'native-1',
+                };
+              }
+              return scriptedTypedCall([makePlanProposal()]).typedCall(ctx).invoke(input);
+            },
+          };
+        },
+      },
+      feature: imageMessage('Copy the initial layout.', initial).text,
+      attachments: [initial],
+      state: (state) => ({
+        ...state,
+        ...(supportsResume && { plannerSessionId: 'native-1' }),
+        messageQueue: [
+          queuedCorrection('q1', imageMessage('Use these two images.', initial, second)),
+          queuedCorrection('q2', imageMessage('Keep the second palette.', second)),
+        ],
+      }),
+    });
+    const prompts = mode === 'native repair' ? nativePrompts : typed.prompts;
+    expect(run.result.disposition).toBe('ready-for-tasks');
+    expect(prompts).toHaveLength(mode === 'text-only' ? 1 : 2);
+    const ids = mode === 'text-only' ? [] : ['initial', 'second'];
+    for (const prompt of prompts) {
+      expect(prompt).not.toContain(initial.path);
+      expect(prompt).not.toContain(second.path);
+    }
+    expect(prompts[0]).toContain('Use these two images.');
+    expect(prompts[0]).toContain('Keep the second palette.');
+    for (const ctx of typed.contexts) {
+      expect(ctx.images?.map(({ id }) => id) ?? []).toEqual(ids);
+    }
+  });
+
+  it.each([
+    'text only',
+    'image',
+    'multiple messages',
+    'repeated image ID',
+    'expired thread',
+  ] as const)(
+    'replays the rejected PLAN turn on a fresh plan-check repair with %s',
+    async (mode) => {
+      const first = screenshot('first');
+      const second = screenshot(mode === 'repeated image ID' ? 'first' : 'second');
+      const messages = [
+        queuedCorrection(
+          'q1',
+          imageMessage('Keep the sidebar.', ...(mode === 'text only' ? [] : [first])),
+        ),
+        ...(mode === 'multiple messages' || mode === 'repeated image ID'
+          ? [queuedCorrection('q2', imageMessage('Keep the footer.', second))]
+          : []),
+      ];
+      const expired = mode === 'expired thread';
+      const run = await plan({
+        script: [
+          uncoveredPlan,
+          ...(expired ? [sessionResumeExpiredError('native-1', 'Session expired')] : []),
+          makePlanProposal(),
+        ],
+        planner: { capabilities: { ...vision, supportsSessionResume: expired } },
+        setup: (projectDir) => {
+          if (!expired) return;
+          for (const message of messages) {
+            appendMessage(
+              { projectDir, sessionId: 'sess-planning' },
+              {
+                role: 'user',
+                phase: 'planning',
+                text: message.displayText,
+                queueMessageId: message.id,
+                queuedAt: message.queuedAt,
+              },
+            );
+          }
+        },
+        state: (state) => ({
+          ...state,
+          ...(expired && { plannerSessionId: 'native-1' }),
+          messageQueue: messages,
+        }),
+      });
+      const repaired = run.prompts.at(-1) ?? '';
+      for (const { text } of messages) {
+        const words = text.split(' [image:')[0]?.trim() ?? '';
+        expect(repaired.split(words)).toHaveLength(2);
+      }
+      expect(run.contexts.at(-1)?.images?.map(({ id }) => id) ?? []).toEqual([
+        ...new Set(messages.flatMap(({ images }) => images.map(({ id }) => id))),
+      ]);
+      if (expired) expect(run.contexts.at(-1)?.priorMessages ?? []).toEqual([]);
+      expect(run.result.disposition).toBe('ready-for-tasks');
+    },
+  );
+
+  it('replays the rejected turn with its interrupt steer and newly queued PLAN message', async () => {
+    const ref = { projectDir: '', sessionId: 'sess-planning' };
+    const calls: { prompt: string; images: string[] }[] = [];
+    let stop: (() => void) | null = null;
+    const steer = imageMessage('Keep the colors.', screenshot('steer'));
+    const late = imageMessage('Keep the footer.', screenshot('late'));
+    const typedCall = typedCallAnswering((prompt, context) => {
+      calls.push({ prompt, images: context.images?.map(({ id }) => id) ?? [] });
+      if (calls.length === 1) {
+        stop?.();
+        return makePlanProposal();
+      }
+      if (calls.length === 2) {
+        const state = loadState(ref);
+        if (state === null) throw new Error('Missing planning state');
+        enqueueUserMessage({
+          ...ref,
+          bus: makeBusRecorder().bus,
+          state,
+          phase: 'planning',
+          message: late,
+          reviewNone: false,
+        });
+        return uncoveredPlan;
+      }
+      return makePlanProposal();
+    });
+    const run = await plan({
+      script: [],
+      setup: (projectDir) => {
+        ref.projectDir = projectDir;
+      },
+      state: (state) => ({
+        ...state,
+        messageQueue: [
+          queuedCorrection('q1', imageMessage('Keep the sidebar.', screenshot('queued'))),
+        ],
+      }),
+      planner: { typedCall, capabilities: vision },
+      callbacks: { onContinuationNeeded: async () => steer },
+      sinks: {
+        ...TEST_SINKS,
+        setAbortHandler: (handler) => {
+          stop = handler;
+        },
+      },
+    });
+    expect(run.result.disposition).toBe('ready-for-tasks');
+    expect(calls).toHaveLength(3);
+    const repaired = calls[2];
+    expect(repaired?.images).toEqual(['queued', 'late', 'steer']);
+    for (const words of ['Keep the sidebar.', 'Keep the colors.', 'Keep the footer.']) {
+      expect(repaired?.prompt.split(words)).toHaveLength(2);
+    }
+  });
+
+  it.each(['text', 'image', 'identical earlier instruction'] as const)(
+    'replays an expired PLAN repair with one copy of its %s steer',
+    async (mode) => {
+      const steer =
+        mode === 'image'
+          ? imageMessage('Keep the sidebar.', screenshot('sidebar'))
+          : plainUserMessage('Keep the sidebar.');
+      const typed = scriptedTypedCall([
+        makePlanProposal(),
+        uncoveredPlan,
+        sessionResumeExpiredError('native-1', 'Session expired'),
+        makePlanProposal(),
+      ]);
+      let stop: (() => void) | null = null;
+      const run = await plan({
+        script: [],
+        planner: {
+          capabilities: { ...vision, supportsSessionResume: true },
+          typedCall: (context) => {
+            const call = typed.typedCall(context);
+            return {
+              ...call,
+              invoke: (input) => {
+                if (typed.prompts.length === 0) stop?.();
+                return call.invoke(input);
+              },
+            };
+          },
+        },
+        setup: (projectDir) => {
+          if (mode === 'identical earlier instruction') {
+            appendMessage(
+              { projectDir, sessionId: 'sess-planning' },
+              {
+                role: 'user',
+                phase: 'planning',
+                text: steer.displayText,
+              },
+            );
+          }
+        },
+        state: (state) => ({ ...state, plannerSessionId: 'native-1' }),
+        callbacks: { onContinuationNeeded: async () => steer },
+        sinks: {
+          ...TEST_SINKS,
+          setAbortHandler: (handler) => {
+            stop = handler;
+          },
+        },
+      });
+      expect(run.result.disposition).toBe('ready-for-tasks');
+      expect(typed.prompts).toHaveLength(4);
+      const fresh = typed.contexts.at(-1);
+      expect(typed.prompts.at(-1)?.split(steer.text)).toHaveLength(2);
+      expect(
+        (fresh?.priorMessages ?? []).filter(({ content }) => content === steer.text),
+      ).toHaveLength(mode === 'identical earlier instruction' ? 1 : 0);
+      expect(fresh?.images ?? []).toEqual(steer.images);
+    },
+  );
+
+  it.each([
+    { source: 'direct', round: 1, expired: false },
+    { source: 'queued', round: 2, expired: false },
+    { source: 'legacy queue', round: 1, expired: true },
+  ] as const)(
+    'sends the answer when a $source correction disappears in round $round (expired=$expired)',
+    async ({ source, round, expired }) => {
+      const images: Attachment[] = [];
+      const typed = scriptedTypedCall([
+        ...Array.from({ length: round }, (_, index) => questions(index + 1)),
+        ...(expired ? [sessionResumeExpiredError('native-1', 'Session expired')] : []),
+        makePlanProposal(),
+      ]);
+      let replies = 0;
+      const answer = 'Keep the blue accent.';
+      const run = await plan({
+        script: [],
+        setup: (dir) => {
+          for (const id of ['missing-layout', 'available-layout']) {
+            const path = join(dir, `${id}.png`);
+            writeFileSync(path, 'image');
+            images.push(screenshot(id, path));
+          }
+        },
+        state: (state) => {
+          const message = imageMessage('Use both layouts.', ...images);
+          const queued = { ...queuedCorrection('q1', message), drainedAt: '2026-10-10T00:01:00Z' };
+          return {
+            ...state,
+            ...(expired && { plannerSessionId: 'native-1' }),
+            ...(source !== 'direct' && { messageQueue: [queued] }),
+            rewindPending: {
+              target: 'plan',
+              comment:
+                source === 'legacy queue' ? formatDrainedMessages([queued]).trim() : message.text,
+              ...(source !== 'legacy queue' && { attachments: images }),
+            },
+          };
+        },
+        planner: {
+          capabilities: { ...vision, supportsSessionResume: expired },
+          typedCall: (context) => {
+            const call = typed.typedCall(context);
+            return {
+              ...call,
+              invoke: (input) => {
+                for (const { path } of context.images ?? []) readFileSync(path);
+                return call.invoke(input);
+              },
+            };
+          },
+        },
+        callbacks: {
+          onPlannerReply: async () => {
+            if (++replies === round) {
+              const missing = images[0];
+              if (missing === undefined) throw new Error('Missing fixture');
+              unlinkSync(missing.path);
+            }
+            return plainUserMessage(answer);
+          },
+        },
+      });
+      expect(typed.contexts[0]?.images).toEqual(images);
+      expect(run.result.disposition).toBe('ready-for-tasks');
+      expect(typed.prompts.at(-1)).toContain(answer);
+      expect(typed.contexts.at(-1)?.images).toEqual(images.slice(1));
+      expect(
+        run.events.filter(
+          (event) => event.type === 'warning' && event.message.includes('missing-layout.png'),
+        ),
+      ).toEqual([expect.objectContaining({ message: expect.stringContaining('file not found') })]);
+    },
+  );
+
+  it('keeps plan-check repair short when its native thread heard the queued instruction', async () => {
+    const typed = scriptedTypedCall([uncoveredPlan, makePlanProposal()]);
+    const run = await plan({
+      script: [],
+      planner: {
+        typedCall: typed.typedCall,
+        capabilities: { ...vision, supportsSessionResume: true },
+      },
+      state: (state) => ({
+        ...state,
+        plannerSessionId: 'native-1',
+        messageQueue: [
+          queuedCorrection('q1', imageMessage('Keep the sidebar.', screenshot('queued'))),
+        ],
+      }),
+    });
+    expect(run.result.disposition).toBe('ready-for-tasks');
+    expect(typed.prompts[0]).toContain('Keep the sidebar.');
+    expect(typed.prompts[1]).not.toContain('Keep the sidebar.');
+    expect(typed.contexts.map(({ images }) => images?.map(({ id }) => id) ?? [])).toEqual([
+      ['queued'],
+      [],
+    ]);
+  });
+
+  it.each([
+    { source: 'direct', turns: 1 },
+    { source: 'direct', turns: 2 },
+    { source: 'direct', turns: 2, repair: true },
+    { source: 'queued', turns: 2 },
+    { source: 'legacy queue', turns: 1 },
+    { source: 'direct', turns: 1, replyImage: true },
+    { source: 'direct', turns: 1, expired: true },
+  ])(
+    'keeps standing correction images on $source PLAN calls after $turns clarification round(s) repair=$repair reply=$replyImage expired=$expired',
+    async ({ source, turns, repair, replyImage, expired }) => {
+      const questions: PlanResult = {
+        kind: 'questions',
+        questions: [{ id: 'layout', choices: null, default: 'Blue', text: 'Which color?' }],
+      };
+      let correction = screenshot('layout');
+      const reply = screenshot('reply');
+      const run = await plan({
+        script: [
+          ...Array.from({ length: turns }, () => questions),
+          ...(expired ? [sessionResumeExpiredError('native-1', 'Session expired')] : []),
+          ...(repair ? [uncoveredPlan] : []),
+          makePlanProposal(),
+        ],
+        setup: (projectDir) => {
+          correction = screenshot('layout', join(projectDir, 'layout.png'));
+          writeFileSync(correction.path, 'image');
+        },
+        state: (state) => {
+          const words = 'Copy [image:layout].';
+          const queued = {
+            ...queuedCorrection('q1', { ...plainUserMessage(words), images: [correction] }),
+            drainedAt: '2026-10-10T00:01:00Z',
+          };
+          return {
+            ...state,
+            ...(expired && { plannerSessionId: 'native-1' }),
+            ...(source !== 'direct' && { messageQueue: [queued] }),
+            rewindPending: {
+              target: 'plan',
+              comment: source === 'legacy queue' ? formatDrainedMessages([queued]).trim() : words,
+              ...(source !== 'legacy queue' && { attachments: [correction] }),
+            },
+          };
+        },
+        planner: { capabilities: { ...vision, supportsSessionResume: expired === true } },
+        callbacks: {
+          onPlannerReply: async () =>
+            replyImage
+              ? { ...plainUserMessage('Blue [image:reply].'), images: [reply] }
+              : plainUserMessage('Blue.'),
+        },
+      });
+      expect(run.result.disposition).toBe('ready-for-tasks');
+      for (const [index, ctx] of run.contexts.entries()) {
+        if (expired && index < run.contexts.length - 1) continue;
+        expect(run.prompts[index]).toContain('Copy [image:layout].');
+        expect(ctx.images?.map(({ id }) => id) ?? []).toEqual([
+          'layout',
+          ...(replyImage && index > 0 ? ['reply'] : []),
+        ]);
+      }
+    },
+  );
+
+  const literalLegend =
+    '\n\nImages referenced above, in attachment order:\n[image:example] = attached image 1';
+
+  it.each([
+    'draft',
+    'attached text',
+    'queued message',
+    'standing correction',
+    'clarification reply',
+    'restored history',
+    'dropped image',
+    'plan-check repair',
+    'expired session',
+  ] as const)('preserves the authored attachment example in %s', async (source) => {
+    const literal = 'Keep this exact example.' + literalLegend;
+    const message = plainUserMessage(literal);
+    const attachment = screenshot('actual');
+    const expired = source === 'expired session';
+    const run = await plan({
+      script: [
+        ...(source === 'clarification reply'
+          ? [
+              {
+                kind: 'questions' as const,
+                questions: [{ id: 'layout', choices: null, default: 'Blue', text: 'Which color?' }],
+              },
+            ]
+          : []),
+        ...(source === 'plan-check repair' ? [uncoveredPlan] : []),
+        ...(expired ? [sessionResumeExpiredError('native-1', 'Session expired')] : []),
+        makePlanProposal(),
+      ],
+      planner: {
+        capabilities: {
+          ...vision,
+          supportsImages: source !== 'dropped image',
+          supportsSessionResume: expired,
+        },
+      },
+      feature: [
+        'queued message',
+        'standing correction',
+        'clarification reply',
+        'restored history',
+      ].includes(source)
+        ? 'Greet people.'
+        : source === 'attached text'
+          ? 'Read the attached document.\n\n--- file: guide.md ---\n' + literal
+          : literal,
+      attachments: source === 'dropped image' || source === 'draft' ? [attachment] : [],
+      state: (state) => ({
+        ...state,
+        ...(expired && { plannerSessionId: 'native-1' }),
+        ...(source === 'standing correction' && {
+          rewindPending: { target: 'plan' as const, comment: literal },
+        }),
+        ...(source === 'queued message' && { messageQueue: [queuedCorrection('q1', message)] }),
+      }),
+      ...(source === 'restored history' && {
+        resumeHolder: { messages: [{ role: 'user' as const, content: literal }] },
+      }),
+      callbacks: { onPlannerReply: async () => message },
+    });
+    expect(run.result.disposition).toBe('ready-for-tasks');
+    if (source === 'restored history') {
+      expect(run.contexts[0]?.priorMessages).toEqual([{ role: 'user', content: literal }]);
+    } else {
+      expect(run.prompts.at(-1)).toContain(literal);
+    }
   });
 
   it('carries the attachments to the first turn and the queued text and images of a turn to that turn only, records an answer before the next drain, and saves the usage of each turn', async () => {
@@ -1874,7 +2649,7 @@ describe('the order of the turns of one planning session', () => {
         state,
         bus: makeBusRecorder().bus,
         phase: 'planning',
-        message: withShot('QUEUED-TWO', 'shot-two'),
+        message: imageMessage('QUEUED-TWO', shot('shot-two')),
         reviewNone: false,
       }).message?.id;
       return questions(1);
@@ -1889,6 +2664,7 @@ describe('the order of the turns of one planning session', () => {
         capabilities: { ...makePlanner().capabilities, supportsImages: true },
       },
       attachments: [shot('shot-attached')],
+      feature: imageMessage('INITIAL', shot('shot-attached')).text,
       setup: (projectDir) => {
         ref.projectDir = projectDir;
       },
@@ -1896,7 +2672,7 @@ describe('the order of the turns of one planning session', () => {
         ...state,
         messageQueue: [
           {
-            ...withShot('QUEUED-ONE', 'shot-one'),
+            ...imageMessage('QUEUED-ONE', shot('shot-one')),
             id: 'queued-one',
             queuedAt: '2026-10-10T00:00:00Z',
             phase: 'planning',
@@ -1905,7 +2681,7 @@ describe('the order of the turns of one planning session', () => {
           },
         ],
       }),
-      callbacks: { onPlannerReply: async () => withShot('ANSWER-ONE', 'shot-answer') },
+      callbacks: { onPlannerReply: async () => imageMessage('ANSWER-ONE', shot('shot-answer')) },
       onEvent: (event) => {
         if (event.type === 'user_message') order.push(`answer ${event.text}`);
         if (event.type === 'queue_drained') {
@@ -1922,7 +2698,11 @@ describe('the order of the turns of one planning session', () => {
     expect(calls[1]?.prompt).toContain('QUEUED-TWO');
     expect(calls[1]?.prompt).toContain('ANSWER-ONE');
     expect(calls[1]?.prompt).not.toContain('QUEUED-ONE');
-    expect(order).toEqual(['drained one', 'answer ANSWER-ONE', 'drained two']);
+    expect(order).toEqual([
+      'drained one',
+      expect.stringContaining('answer ANSWER-ONE'),
+      'drained two',
+    ]);
     expect(run.result.disposition).toBe('ready-for-tasks');
   });
 
@@ -1931,7 +2711,6 @@ describe('the order of the turns of one planning session', () => {
     const run = await plan({
       script: [questions(1), makePlanProposal()],
       state: (state) => ({ ...state, rewindPending, plannerSessionId: 'native-1' }),
-      rewindPending,
       planner: {
         capabilities: { ...makePlanner().capabilities, supportsSessionResume: true },
       },
@@ -2046,9 +2825,20 @@ describe('the order of the turns of one planning session', () => {
   it('clears an earlier failure once a stop cut a call mid-step and the run continues the call', async () => {
     const abort: { call: (() => void) | null } = { call: null };
     let calls = 0;
-    const typedCall = typedCallAnswering(async () => {
+    const path = '/outside/steer.png';
+    const message = {
+      ...plainUserMessage('keep it small'),
+      images: [{ id: 'steer', kind: 'image' as const, path, mimeType: 'image/png', sizeBytes: 5 }],
+      attachedInputs: [{ kind: 'image' as const, path }],
+    };
+    const typedCall = typedCallAnswering(async (prompt, context) => {
       calls += 1;
-      if (calls > 1) return makePlanProposal();
+      if (calls > 1) {
+        expect(prompt).toContain(message.text);
+        expect(prompt).not.toContain(path);
+        expect(context.images).toBeUndefined();
+        return makePlanProposal();
+      }
       abort.call?.();
       throw new DOMException('The operation was aborted', 'AbortError');
     });
@@ -2070,7 +2860,7 @@ describe('the order of the turns of one planning session', () => {
         sessionId,
         config: makeConfig(),
         callbacks: makeCallbacks({
-          onContinuationNeeded: async () => plainUserMessage('keep it small'),
+          onContinuationNeeded: async () => message,
         }).callbacks,
         bus,
         metadata: TEST_METADATA,
@@ -2088,6 +2878,9 @@ describe('the order of the turns of one planning session', () => {
 
     expect(events.filter((event) => event.type === 'turn_interrupted')).toHaveLength(1);
     expect(calls).toBe(2);
+    expect(events.filter((event) => event.type === 'planner_attachments_dropped')).toEqual([
+      expect.objectContaining({ count: 1 }),
+    ]);
     expect(result.disposition).toBe('ready-for-tasks');
     for (const saved of [result.state, loadState({ projectDir, sessionId })]) {
       expect(saved?.lastFailure).toBeUndefined();

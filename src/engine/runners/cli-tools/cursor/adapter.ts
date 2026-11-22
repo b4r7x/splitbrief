@@ -2,6 +2,7 @@ import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { createVersionProbe } from '../probe/contract.js';
 import type { CliPlannerAdapter, CliImplementerAdapter } from '../contract.js';
 import { cursorProtocolEvents, cursorTerminal } from './protocol.js';
+import { encodeImagePaths } from '../prompt-transport.js';
 import { validateCliArgs } from '../validate-args.js';
 
 export const CURSOR_ID = 'cursor' as const;
@@ -82,6 +83,7 @@ function createCursorPlannerAdapter(): CliPlannerAdapter<'cursor'> {
     role: 'planner',
     supportsSessionResume: false,
     supportsEffort: CLI_TOOL_CATALOG.cursor.supportsEffort,
+    encodePrompt: encodeImagePaths,
     baseArgs: plannerBaseArgs,
     buildArgs: (input) => [...plannerBaseArgs(input), ...input.configuredArgs],
     validateArgs,
@@ -97,6 +99,7 @@ function createCursorImplementerAdapter(): CliImplementerAdapter<'cursor'> {
   return {
     descriptor: CLI_TOOL_CATALOG.cursor,
     role: 'implementer',
+    encodePrompt: encodeImagePaths,
     baseArgs: implementerBaseArgs,
     buildArgs: (input) => [...implementerBaseArgs(input), ...input.configuredArgs],
     validateArgs,

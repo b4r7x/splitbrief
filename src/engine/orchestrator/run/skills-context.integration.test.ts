@@ -673,6 +673,7 @@ it('preserves root selection across resumed planner thread', async () => {
     ...createInitialState(feature),
     phase: 'planning' as const,
     plannerSessionId: 'native-thread',
+    rewindPending: { target: 'plan' as const, comment: 'Continue the requested plan.' },
   };
   saveState({ projectDir, sessionId }, state);
   const prompts: string[] = [];
@@ -684,29 +685,26 @@ it('preserves root selection across resumed planner thread', async () => {
       return makePlanProposal();
     }),
   });
-  const result = await runPlanningSession(
-    {
-      wctx: {
-        ...skills,
-        projectDir,
-        sessionId,
-        bus: makeBusRecorder().bus,
-        config: makeConfig({
-          planner: { kind: 'cli', tool: 'codex' },
-          validation: { testCommand: 'node --version' },
-        }),
-        callbacks: makeCallbacks().callbacks,
-        signal: undefined,
-        metadata: { planner: 'Codex', implementer: 'BUILD', reviewer: 'REVIEW' },
-        resumeHolder: { messages: [] },
-        sinks: { setAbortHandler: () => {}, setQueueHandler: () => {} },
-      },
-      planner,
-      state,
-      feature,
+  const result = await runPlanningSession({
+    wctx: {
+      ...skills,
+      projectDir,
+      sessionId,
+      bus: makeBusRecorder().bus,
+      config: makeConfig({
+        planner: { kind: 'cli', tool: 'codex' },
+        validation: { testCommand: 'node --version' },
+      }),
+      callbacks: makeCallbacks().callbacks,
+      signal: undefined,
+      metadata: { planner: 'Codex', implementer: 'BUILD', reviewer: 'REVIEW' },
+      resumeHolder: { messages: [] },
+      sinks: { setAbortHandler: () => {}, setQueueHandler: () => {} },
     },
-    'Continue the requested plan.',
-  );
+    planner,
+    state,
+    feature,
+  });
 
   expect(result, JSON.stringify(result.state.lastFailure)).toMatchObject({
     disposition: 'tasks-ready',

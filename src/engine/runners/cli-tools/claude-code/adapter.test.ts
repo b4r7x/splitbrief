@@ -880,6 +880,8 @@ describe('Claude steering transport', () => {
       const images: Attachment[] = [
         { id: 'shot', kind: 'image', path, mimeType: 'image/png', sizeBytes: bytes.length },
       ];
+      const legend =
+        '\n\nImages referenced above, in attachment order:\n[image:shot] = attached image 1';
       const content = (text: string) => [
         { type: 'text', text },
         {
@@ -920,7 +922,7 @@ describe('Claude steering transport', () => {
             invocation: session.invocation,
             prompt: 'initial\ntext',
           }),
-        ).toBe(line('initial\ntext'));
+        ).toBe(line('initial\ntext' + legend));
         expect(session.invocation.args.filter((arg) => arg === '--input-format')).toHaveLength(1);
         expect(session.invocation.args).toContain('--replay-user-messages');
         const writes: string[] = [];
@@ -940,16 +942,16 @@ describe('Claude steering transport', () => {
           expect(events).toEqual([{ type: 'input-ack', text }]);
           session.onLine(value, events);
         };
-        echo('initial\ntext');
+        echo('initial\ntext' + legend);
         const delivery = send({ id: 'steer', text: 'correction\ntext', images });
         const next = send({ id: 'next', text: 'next correction' });
         await expect.poll(() => writes.length).toBe(2);
-        expect(writes[0]).toBe(line('correction\ntext'));
+        expect(writes[0]).toBe(line('correction\ntext' + legend));
         expect(writes[1]).toBe(
           JSON.stringify({ type: 'user', message: { role: 'user', content: 'next correction' } }) +
             '\n',
         );
-        echo('correction\ntext');
+        echo('correction\ntext' + legend);
         expect(await delivery).toBe('delivered');
         echo('next correction');
         expect(await next).toBe('delivered');

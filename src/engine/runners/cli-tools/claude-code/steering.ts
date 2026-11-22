@@ -1,3 +1,4 @@
+import { distinctImages, imageLegend } from '../../../../core/attachments/references.js';
 import { classifyCliAdmittedVersion } from '../../../../core/runners/cli-tool/version.js';
 import type { Attachment } from '../../../../core/schemas/attachment.js';
 import { spawnPipeError } from '../../../../lib/process/spawn/fatal.js';
@@ -23,6 +24,7 @@ export const CLAUDE_STEERING: CliSteeringTransport = {
     let writer: SpawnStdinWriter | undefined;
     let writes = Promise.resolve();
     let admissionOpen = true;
+    const initialText = imageTurn(prompt, invocation.images).text;
     let promptEchoPending = true;
     const pending: { text: string; settle: (outcome: SteerOutcome) => void }[] = [];
     const closeAdmission = () => {
@@ -51,10 +53,11 @@ export const CLAUDE_STEERING: CliSteeringTransport = {
         onReady((message) => {
           if (!admissionOpen || writer === undefined) return Promise.resolve('deferred');
           const delivery = Promise.withResolvers<SteerOutcome>();
-          const entry = { text: message.text, settle: delivery.resolve };
+          const turn = imageTurn(message.text, message.images);
+          const entry = { text: turn.text, settle: delivery.resolve };
           pending.push(entry);
           writes = writes
-            .then(async () => value.write(await inputLine(message.text, message.images)))
+            .then(async () => value.write(await encodeTurn(turn)))
             .catch((cause: unknown) => {
               const index = pending.indexOf(entry);
               if (index < 0) return;
@@ -70,7 +73,7 @@ export const CLAUDE_STEERING: CliSteeringTransport = {
         for (const event of events) {
           if (event.type === 'input-ack') {
             if (promptEchoPending) {
-              if (event.text === prompt) promptEchoPending = false;
+              if (event.text === initialText) promptEchoPending = false;
             } else if (pending[0]?.text === event.text) {
               pending.shift()?.settle('delivered');
             }
@@ -94,12 +97,21 @@ export const CLAUDE_STEERING: CliSteeringTransport = {
   },
 };
 
-export async function inputLine(text: string, images?: readonly Attachment[]): Promise<string> {
-  if (images === undefined || images.length === 0)
+function imageTurn(text: string, images?: readonly Attachment[]) {
+  const delivered = distinctImages(images ?? []);
+  return { text: text + imageLegend(delivered), images: delivered };
+}
+
+export function inputLine(text: string, images?: readonly Attachment[]): Promise<string> {
+  return encodeTurn(imageTurn(text, images));
+}
+
+async function encodeTurn({ text, images }: ReturnType<typeof imageTurn>): Promise<string> {
+  if (images.length === 0)
     return `${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`;
   let encoded: Awaited<ReturnType<typeof readImagesAsBase64>>;
   try {
-    encoded = await readImagesAsBase64([...images]);
+    encoded = await readImagesAsBase64(images);
   } catch (cause) {
     throw error(
       'prompt-transport-error',

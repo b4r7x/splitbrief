@@ -1,6 +1,13 @@
-import { chmodSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { createContinuationHolder } from '../continuation/holder.js';
+import { prepareDraftSubmission } from '../../../core/composer/submission.js';
+import { encodeImagePaths } from '../../runners/cli-tools/prompt-transport.js';
+import { plainUserMessage } from '../../../core/types/user-input.js';
+import { loadState, saveState } from '../../../core/state/persistence.js';
+import { enqueueUserMessage } from '../queue/enqueue.js';
+import { chmodSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { createRunnerCallRecorder } from '../../calls/recorder/create.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeNoValidationConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
@@ -35,15 +42,20 @@ import {
 } from '../changed-files-baseline.js';
 import { currentCandidateId } from '../evidence/record-checks.js';
 import { runFinalReviewPhase } from './phase.js';
+import { withPlannerCallPublishing, withReviewerCallPublishing } from '../run/call-publishing.js';
+import { createJsonlSink } from '../../events/sinks/jsonl.js';
+import { readRunEvents } from '../../events/replay.js';
 import { NO_VISION_REVIEW } from './renders.js';
 import { createCliPlanner } from '../../planners/cli.js';
 import type { ConfiguredProviderRuntime } from '../../detection/provider-outcomes.js';
 import { admittedCliSeat } from '#testing/helpers/runner-gate.js';
 import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
+import { error } from '../../../utils/error.js';
 
 const dirs: string[] = [];
 
 afterEach(() => {
+  vi.useRealTimers();
   for (const dir of dirs.splice(0)) cleanupTempDir(dir);
 });
 
@@ -53,9 +65,11 @@ describe('final review render delivery', () => {
     { withSinks: true, withImage: true },
     { withSinks: false, withImage: false },
     { withSinks: true, withImage: false },
+    { withSinks: true, withImage: false, noRenders: true },
+    { withSinks: false, withImage: false, textOnly: true },
   ])(
-    'dispatches a required Codex render with sinks=$withSinks and image=$withImage',
-    async ({ withSinks, withImage }) => {
+    'records review activity with sinks=$withSinks image=$withImage no renders=$noRenders text only=$textOnly',
+    async ({ withSinks, withImage, noRenders, textOnly }) => {
       const { projectDir, sessionId } = setupGitSessionProject({
         prefix: 'final-review-renders',
         sessionId: 'sess-renders',
@@ -77,8 +91,10 @@ describe('final review render delivery', () => {
         plan: {
           summary: 'Render the dashboard.',
           decisions: [],
-          criteria: [{ id: 'C1', text: 'The dashboard is readable', checkIds: ['K1'] }],
-          checks: [{ id: 'K1', kind: 'render', value: 'dashboard' }],
+          criteria: [
+            { id: 'C1', text: 'The dashboard is readable', checkIds: noRenders ? [] : ['K1'] },
+          ],
+          checks: noRenders ? [] : [{ id: 'K1', kind: 'render', value: 'dashboard' }],
           validation: null,
         },
       });
@@ -93,7 +109,7 @@ describe('final review render delivery', () => {
               command: 'render dashboard',
               exitCode: 0,
               artifacts: [{ path: png, sha256: sha256Hex(pngBytes) }],
-              workspaceSnapshotId: withImage ? candidateId : 'older-candidate',
+              workspaceSnapshotId: withImage || textOnly ? candidateId : 'older-candidate',
               ts: '2026-10-06T03:00:00.000Z',
             },
           ],
@@ -102,6 +118,8 @@ describe('final review render delivery', () => {
       writeEvidenceLedger(ref, ledger);
       const contexts: TypedCallContext[] = [];
       const prompts: string[] = [];
+      const { bus } = makeBusRecorder();
+      bus.subscribe(createJsonlSink(ref));
       const call = typedCallPlanAndReview(
         () => planFromTasks([]),
         (prompt) => {
@@ -119,23 +137,56 @@ describe('final review render delivery', () => {
       const reviewer = makePlanner({
         typedCall: (ctx) => {
           contexts.push(ctx);
-          return call(ctx);
+          const typed = call(ctx);
+          return {
+            ...typed,
+            invoke: async (input) => {
+              const recorder = createRunnerCallRecorder({
+                context: {
+                  callId: 'direct-review',
+                  role: 'review',
+                  backendKind: 'cli',
+                  runnerName: 'Codex',
+                },
+                onEvent: ctx.callbacks.onCallEvent,
+              });
+              recorder.toolUseDone({ toolUse: { id: 'check-diff', name: 'grep', input: {} } });
+              recorder.finishCompleted();
+              return typed.invoke(input);
+            },
+          };
         },
       });
 
       const result = await runFinalReviewPhase({
-        modelCache: undefined,
+        modelCache: textOnly
+          ? makeModelCacheAccessor({
+              providerModels: { opencode: [{ id: 'text-only', supportsImages: false }] },
+            })
+          : undefined,
         ...ref,
         workspaceDir: projectDir,
         state,
-        config: makeNoValidationConfig({ reviewer: { kind: 'cli', tool: 'codex' } }),
-        reviewer,
+        config: makeNoValidationConfig({
+          reviewer: textOnly
+            ? { kind: 'cli', tool: 'opencode', model: 'text-only' }
+            : { kind: 'cli', tool: 'codex' },
+        }),
+        reviewer: withReviewerCallPublishing(reviewer, { bus, getPhase: () => 'final-review' }),
         callbacks: makeCallbacks().callbacks,
-        bus: makeBusRecorder().bus,
+        bus,
         ...(withSinks ? { sinks: { setAbortHandler: () => {}, setQueueHandler: () => {} } } : {}),
       });
 
       expect(result.reviewStatus).toBe('written');
+      expect(
+        (await readRunEvents(ref)).events.filter((event) => event.type === 'runner_call_tool_use'),
+      ).toEqual([
+        expect.objectContaining({
+          stage: 'done',
+          toolUse: expect.objectContaining({ id: 'check-diff' }),
+        }),
+      ]);
       expect(contexts).toHaveLength(1);
       expect(contexts[0]).toMatchObject({ seat: 'reviewer', projectDir });
       expect(prompts).toHaveLength(1);
@@ -152,14 +203,14 @@ describe('final review render delivery', () => {
         expect(prompts[0]).not.toContain(NO_VISION_REVIEW);
         expect(result.verdict?.outcome.kind).toBe('pass');
         expect(result.state.review?.verdict.criteria[0]?.evidence).toContain('dashboard:');
-      } else {
+      } else if (!noRenders) {
         expect(contexts[0]?.images).toBeUndefined();
         expect(prompts[0]).toContain(NO_VISION_REVIEW);
-        expect(prompts[0]).toContain('dashboard → no image produced');
+        if (!textOnly) expect(prompts[0]).toContain('dashboard → no image produced');
         expect(result.verdict?.outcome.kind).toBe('fail');
         expect(result.verdict?.outcome.unverifiedCriteria).toEqual(['C1']);
         expect(result.state.review?.verdict.criteria[0]?.status).toBe('unverified');
-        expect(result.state.review?.unseenRenderCriteria).toBeUndefined();
+        expect(result.state.review?.unseenRenderCriteria).toEqual(textOnly ? ['C1'] : undefined);
       }
     },
   );
@@ -572,4 +623,339 @@ describe('final review render delivery', () => {
       }
     }
   });
+});
+
+describe('path review render evidence', () => {
+  it.each([
+    { attempt: 'initial', read: true, taskReview: false, precedingReads: 255 },
+    { attempt: 'initial', read: true, taskReview: false, precedingReads: 256 },
+    { attempt: 'initial', read: true, taskReview: true, precedingReads: 255, twoRenders: true },
+    { attempt: 'initial', read: true, taskReview: false, alias: true },
+    { attempt: 'initial', read: true, taskReview: true, relativePath: true },
+    { attempt: 'initial', read: false, taskReview: true },
+    { attempt: 'repaired', read: true, taskReview: true },
+    { attempt: 'repaired', read: false, taskReview: false },
+    { attempt: 'retried', read: false, taskReview: false },
+    { attempt: 'interrupted', read: false, taskReview: true },
+    { attempt: 'initial', read: true, taskReview: false, seeded: true },
+    {
+      attempt: 'initial',
+      read: true,
+      taskReview: false,
+      seeded: true,
+      twoRenders: true,
+      several: true,
+    },
+    { attempt: 'reissued', read: true, taskReview: false },
+    { attempt: 'reissued', read: false, taskReview: false },
+    { attempt: 'reissued', read: false, taskReview: false, switchSeat: true },
+    { attempt: 'reissued', read: false, taskReview: true, switchSeat: true },
+  ])(
+    'the accepted $attempt review owns its render reads (read=$read, task=$taskReview, switch=$switchSeat, preceding=$precedingReads, alias=$alias, relative=$relativePath, two=$twoRenders, seeded=$seeded, several=$several)',
+    async ({
+      attempt,
+      read,
+      taskReview,
+      switchSeat,
+      precedingReads,
+      alias,
+      relativePath,
+      twoRenders,
+      seeded,
+      several,
+    }) => {
+      const { projectDir, sessionId } = setupGitSessionProject({
+        prefix: 'path-review-renders',
+        sessionId: 'sess-path-renders',
+      });
+      dirs.push(projectDir);
+      const ref = { projectDir, sessionId };
+      const png = join(sessionDir(projectDir, sessionId), 'dashboard.png');
+      const second = join(sessionDir(projectDir, sessionId), 'details.png');
+      const queued = {
+        id: 'target',
+        kind: 'image' as const,
+        path: join(sessionDir(projectDir, sessionId), 'queued.png'),
+        mimeType: 'image/png' as const,
+        sizeBytes: TUI_SHOTS_PNG.length,
+      };
+      writeFileSync(queued.path, TUI_SHOTS_PNG);
+      writeFileSync(png, TUI_SHOTS_PNG);
+      if (twoRenders) writeFileSync(second, TUI_SHOTS_PNG);
+      const task = makeTask({ id: 'T001', status: 'done', criteria: ['C1'] });
+      const baseline = await captureChangedFilesBaseline(projectDir);
+      const state = makeImplState([task], {
+        changedFilesBaseline: serializeChangedFilesBaseline(baseline),
+        plan: {
+          summary: 'Render the dashboard.',
+          decisions: [],
+          criteria: [{ id: 'C1', text: 'The dashboard is readable', checkIds: ['K1'] }],
+          checks: [{ id: 'K1', kind: 'render', value: 'dashboard' }],
+          validation: null,
+        },
+      });
+      const candidateId = await currentCandidateId(projectDir, baseline);
+      writeEvidenceLedger(
+        ref,
+        withUpdatedTask(
+          createEvidenceLedger({ sessionId, feature: state.feature, tasks: [task] }),
+          task.id,
+          (entry) => ({
+            ...entry,
+            checks: [
+              {
+                id: 'K1',
+                command: 'render dashboard',
+                exitCode: 0,
+                artifacts: (twoRenders ? [png, second] : [png]).map((path) => ({
+                  path,
+                  sha256: sha256Hex(TUI_SHOTS_PNG),
+                })),
+                workspaceSnapshotId: candidateId,
+                ts: '2026-10-06T03:00:00.000Z',
+              },
+            ],
+          }),
+        ),
+      );
+      const { bus, events } = makeBusRecorder();
+      saveState(ref, { ...state, phase: 'final-review' });
+      const submission = prepareDraftSubmission(
+        {
+          version: 1,
+          parts: [
+            { kind: 'text', text: 'Compare ' },
+            { kind: 'image', attachment: queued },
+            ...(several
+              ? [{ kind: 'image' as const, attachment: { ...queued, id: 'target-2' } }]
+              : []),
+          ],
+        },
+        { supportsImages: true, projectDir },
+      );
+      if (!submission.ok) throw new Error('Expected the queued image to resolve');
+      enqueueUserMessage({
+        ...ref,
+        state: loadState(ref) ?? state,
+        bus,
+        phase: 'final-review',
+        message: submission.message,
+        reviewNone: false,
+      });
+
+      bus.subscribe(createJsonlSink(ref));
+      let stopCall: (() => void) | null = null;
+      const retryDelay = Promise.withResolvers<number>();
+      bus.subscribe((event) => {
+        if (event.type === 'seat_retry') retryDelay.resolve(event.delayMs);
+      });
+      const prompts: string[] = [];
+      const encodedPrompts: string[] = [];
+      const images: TypedCallContext['images'][] = [];
+      const path = realpathSync(png);
+      const aliasPath = join(sessionDir(projectDir, sessionId), 'alias.png');
+      if (alias) symlinkSync(path, aliasPath);
+      const readPath = alias
+        ? aliasPath
+        : relativePath
+          ? relative(realpathSync(projectDir), path)
+          : path;
+      const reviewer = makePlanner({
+        typedCall: (ctx) => {
+          images.push(ctx.images);
+          return {
+            seat: ctx.seat,
+            typedOutput: 'fallback',
+            canResume: false,
+            invoke: async ({ prompt }) => {
+              prompts.push(prompt);
+              if (ctx.images?.some((image) => image.id === queued.id)) {
+                encodedPrompts.push(
+                  await encodeImagePaths({
+                    invocation: {
+                      executable: {
+                        path: '/bin/false',
+                        fingerprint: { dev: 0, ino: 0, size: 0, mtimeMs: 0 },
+                      },
+                      args: [],
+                      baseArgs: [],
+                      cwd: projectDir,
+                      environment: {},
+                      signal: undefined,
+                      images: ctx.images,
+                    },
+                    prompt,
+                  }),
+                );
+              }
+              const earlier = attempt !== 'initial' && prompts.length === 1;
+              if (earlier && attempt === 'reissued' && !switchSeat) {
+                enqueueUserMessage({
+                  ...ref,
+                  state: loadState(ref) ?? state,
+                  bus,
+                  phase: 'final-review',
+                  message: plainUserMessage('Check the dashboard again.'),
+                  reviewNone: false,
+                });
+              }
+              const verdict = passingReviewVerdict(prompt);
+              const recorder = createRunnerCallRecorder({
+                context: {
+                  callId: `render-call-${prompts.length}`,
+                  role: 'review',
+                  backendKind: 'cli',
+                  runnerName: 'Cursor',
+                },
+                onEvent: ctx.callbacks.onCallEvent,
+              });
+              recorder.toolUseDone({
+                toolUse: {
+                  id: 'denied-read',
+                  name: 'read',
+                  input: { path: readPath },
+                  output: { error: { message: 'Permission denied' } },
+                },
+              });
+              for (let index = 0; index < (precedingReads ?? 0); index += 1) {
+                recorder.toolUseDone({
+                  toolUse: { id: `other-${index}`, name: 'grep', input: {} },
+                });
+              }
+              if (earlier ? !read : read) {
+                const files = twoRenders ? [readPath, second] : [readPath];
+                for (const [index, file] of files.entries()) {
+                  recorder.toolUseDone({
+                    toolUse: {
+                      id: `read-${index}`,
+                      name: 'read',
+                      input: { path: file },
+                      output: { success: { path: file } },
+                    },
+                  });
+                }
+              }
+              recorder.text({
+                channel: 'assistant',
+                text: JSON.stringify(
+                  earlier && attempt === 'repaired' ? { ...verdict, tasks: [] } : verdict,
+                ),
+              });
+              if (earlier && attempt === 'retried') {
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+                recorder.finishCompleted();
+                throw error('runner-call-failed', 'Temporary connection reset', {
+                  status: 'failed',
+                  error: { code: 'ECONNRESET', message: 'read ECONNRESET' },
+                });
+              }
+              if (earlier && attempt === 'interrupted') stopCall?.();
+              return recorder.finishCompleted();
+            },
+          };
+        },
+      });
+      const steer = {
+        ...plainUserMessage('Use [image:steer] to compare the layout.'),
+        images: [
+          { ...queued, id: 'steer', path },
+          ...(several ? [{ ...queued, id: 'steer-2', path: second }, queued] : []),
+        ],
+      };
+      const runner = { kind: 'cli', tool: 'cursor' } as const;
+      const options = {
+        ...ref,
+        modelCache: undefined,
+        workspaceDir: projectDir,
+        state: loadState(ref) ?? state,
+        ...(taskReview && { scope: 'task' as const, afterTaskId: task.id }),
+        config: makeNoValidationConfig(taskReview ? { planner: runner } : { reviewer: runner }),
+        reviewer: taskReview
+          ? withPlannerCallPublishing(reviewer, { bus, getPhase: () => 'implementing' })
+          : withReviewerCallPublishing(reviewer, { bus, getPhase: () => 'final-review' }),
+        ...(seeded && {
+          continuation: createContinuationHolder({ step: { kind: 'review', cycle: 0 }, steer }),
+        }),
+        callbacks: makeCallbacks(
+          attempt === 'interrupted' ? { onContinuationNeeded: async () => steer } : {},
+        ).callbacks,
+        ...(attempt === 'interrupted' && {
+          sinks: {
+            setAbortHandler: (handler: (() => void) | null) => {
+              stopCall = handler;
+            },
+            setQueueHandler: () => {},
+          },
+        }),
+        bus,
+      };
+      const running = runFinalReviewPhase(options);
+      if (attempt === 'retried') {
+        const delayMs = await Promise.race([retryDelay.promise, running]);
+        expect(delayMs).toBe(2_000);
+        if (typeof delayMs === 'number') await vi.advanceTimersByTimeAsync(delayMs);
+        vi.useRealTimers();
+      }
+      const first = await running;
+      const result = switchSeat
+        ? await runFinalReviewPhase({
+            ...options,
+            state: first.state,
+            config: makeNoValidationConfig({ reviewer: { kind: 'cli', tool: 'command-code' } }),
+          })
+        : first;
+      if (switchSeat) expect(first.verdict?.outcome.kind).toBe('pass');
+      expect(result.reviewStatus, JSON.stringify(result.failure)).toBe('written');
+      expect(prompts).toHaveLength(attempt === 'initial' ? 1 : 2);
+      expect(
+        (await readRunEvents(ref)).events.flatMap((event) =>
+          event.type === 'runner_call_tool_use' &&
+          event.stage === 'done' &&
+          event.toolUse.id === 'denied-read'
+            ? [{ callId: event.callId, stage: event.stage, output: event.toolUse.output }]
+            : [],
+        ),
+      ).toEqual(
+        prompts.map((_, index) => ({
+          callId: `render-call-${index + 1}`,
+          stage: 'done',
+          output: { error: { message: 'Permission denied' } },
+        })),
+      );
+      for (const prompt of prompts) {
+        expect(prompt).toContain('Open each selected render file');
+        expect(prompt).not.toContain(NO_VISION_REVIEW);
+      }
+      expect(images.every((offered) => offered?.some((image) => image.path === path))).toBe(true);
+      expect(result.state.review?.verdict.criteria).toEqual([
+        expect.objectContaining({ id: 'C1', status: read ? 'pass' : 'unverified' }),
+      ]);
+      expect(result.state.review?.unseenRenderCriteria).toBeUndefined();
+      expect(result.verdict?.outcome.kind).toBe(read ? 'pass' : 'fail');
+      expect(encodedPrompts.length).toBeGreaterThan(0);
+      for (const [index, encoded] of encodedPrompts.entries()) {
+        const hasSteer = seeded || (attempt === 'interrupted' && index === 1);
+        expect(encoded).toContain('Compare [image:target]');
+        const renders = twoRenders ? 2 : 1;
+        const steers = hasSteer ? (several ? 2 : 1) : 0;
+        if (hasSteer) {
+          expect(encoded).toContain(steer.text);
+          expect(encoded).toContain(`[image:steer] = attached image ${renders + 1}`);
+        }
+        if (several) {
+          expect(encoded).toContain('[image:steer-2] = attached image 4');
+          expect(encoded).toContain('[image:target-2] = attached image 6');
+        }
+        expect(encoded.match(/^\[image:target\] = attached image \d+$/gm)).toEqual([
+          `[image:target] = attached image ${renders + steers + 1}`,
+        ]);
+        expect(encoded).not.toContain(`[image:target] = ${queued.path}`);
+      }
+      if (attempt === 'reissued' && !switchSeat) {
+        expect(prompts[0]).not.toContain('Check the dashboard again.');
+        expect(prompts[1]).toContain('Check the dashboard again.');
+        expect(events.filter((event) => event.type === 'queue_drained')).toHaveLength(2);
+      }
+    },
+  );
 });

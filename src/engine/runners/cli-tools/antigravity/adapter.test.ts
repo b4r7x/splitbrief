@@ -1,3 +1,5 @@
+import { preparePrompt } from '../prompt-transport.js';
+import type { Attachment } from '../../../../core/schemas/attachment.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -361,6 +363,56 @@ describe('Antigravity role adapters', () => {
     );
     expect(CLI_CONFORMANCE_CANDIDATES[0]?.contractSha256).not.toBe(
       CLI_CONFORMANCE_CANDIDATES[1]?.contractSha256,
+    );
+  });
+});
+
+describe.each([
+  { adapter: antigravityPlannerAdapter, args: plannerArgs() },
+  { adapter: antigravityImplementerAdapter, args: implementerArgs() },
+])('antigravity $adapter.role prompt', ({ adapter, args }) => {
+  const prompt = 'Review the selected files.\n';
+  const prepare = (images: readonly Attachment[]) =>
+    preparePrompt(
+      adapter,
+      {
+        executable: {
+          path: '/usr/bin/true',
+          fingerprint: { dev: 0, ino: 0, size: 0, mtimeMs: 0 },
+        },
+        args,
+        environment: {},
+        cwd: '/project',
+        images,
+        signal: undefined,
+      },
+      args,
+      prompt,
+    );
+
+  it(`antigravity ${adapter.role} encodes each absolute image path once`, async () => {
+    const paths = ['/outside/second "mock".png', "/outside/first\nmock's file.png"];
+    const prepared = await prepare(
+      paths.map((path) => ({
+        id: path,
+        kind: 'image',
+        mimeType: 'image/png',
+        path,
+        sizeBytes: 8,
+      })),
+    );
+    expect(prepared.args).toEqual(args);
+    expect(prepared.args).not.toContain('--image');
+    const content: string = JSON.parse(prepared.stdin).message.content;
+    expect(content.startsWith(prompt)).toBe(true);
+    const list = content.split('\nAttached image paths\n');
+    expect(list).toHaveLength(2);
+    expect(list[1]).toBe(JSON.stringify(paths));
+  });
+
+  it('antigravity preserves a text-only prompt', async () => {
+    expect((await prepare([])).stdin).toBe(
+      `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`,
     );
   });
 });

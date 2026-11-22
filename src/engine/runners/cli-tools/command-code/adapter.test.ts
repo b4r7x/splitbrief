@@ -1,3 +1,5 @@
+import { preparePrompt } from '../prompt-transport.js';
+import type { Attachment } from '../../../../core/schemas/attachment.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -354,7 +356,7 @@ describe('Command Code role adapters', () => {
     expect(shell === undefined ? undefined : activityLabel(shell)).toBe('running npm test');
   });
 
-  it('gives one tool use per tool call of the stream, in order', () => {
+  it('announces each queued tool call in order', () => {
     expect(streamToolUses().map((toolUse) => ({ id: toolUse.id, name: toolUse.name }))).toEqual([
       { id: 'call_01', name: 'read_file' },
       { id: 'call_02', name: 'edit_file' },
@@ -364,9 +366,10 @@ describe('Command Code role adapters', () => {
     ]);
   });
 
-  it('gives a tool use with no id when tool_queued carries no toolCallId', () => {
+  it('announces a queued tool call without an id', () => {
     expect(streamToolUses().at(-1)).toEqual({
       type: 'tool-use',
+      stage: 'started',
       id: null,
       name: 'grep',
       input: { pattern: 'TODO', path: `${STREAM_PROJECT}/src` },
@@ -537,4 +540,105 @@ describe('Command Code role adapters', () => {
     expect(record.rawCapture.contractSha256).toBe(current);
     expect(record.productionConformance.contractSha256).toBe(current);
   });
+});
+
+describe.each([
+  { adapter: commandCodePlannerAdapter, args: plannerArgs() },
+  { adapter: commandCodeImplementerAdapter, args: implementerArgs() },
+])('command-code $adapter.role prompt', ({ adapter, args }) => {
+  const prompt = 'Review the selected files.\n';
+  const prepare = (images: readonly Attachment[]) =>
+    preparePrompt(
+      adapter,
+      {
+        executable: {
+          path: '/usr/bin/true',
+          fingerprint: { dev: 0, ino: 0, size: 0, mtimeMs: 0 },
+        },
+        args,
+        environment: {},
+        cwd: '/project',
+        images,
+        signal: undefined,
+      },
+      args,
+      prompt,
+    );
+
+  it(`command-code ${adapter.role} encodes each absolute image path once`, async () => {
+    const paths = ['/outside/second "mock".png', "/outside/first\nmock's file.png"];
+    const prepared = await prepare(
+      paths.map((path) => ({
+        id: path,
+        kind: 'image',
+        mimeType: 'image/png',
+        path,
+        sizeBytes: 8,
+      })),
+    );
+    expect(prepared.args).toEqual(args);
+    expect(prepared.args).not.toContain('--image');
+    const content: string = prepared.stdin;
+    expect(content.startsWith(prompt)).toBe(true);
+    const list = content.split('\nAttached image paths\n');
+    expect(list).toHaveLength(2);
+    expect(list[1]).toBe(JSON.stringify(paths));
+  });
+
+  it('command-code preserves a text-only prompt', async () => {
+    expect((await prepare([])).stdin).toBe(prompt);
+  });
+});
+
+it('command-code credits a successful read only after completion', () => {
+  const parse = commandCodePlannerAdapter.createParser?.() ?? commandCodePlannerAdapter.parse;
+  const event = (type: string, toolCallId: string, fields: Record<string, unknown> = {}) =>
+    parse(
+      JSON.stringify({
+        type: 'event',
+        event: { type, toolCallId, toolName: 'read_file', ...fields },
+      }),
+    );
+  const path = '/outside/q7.png';
+  expect(event('tool_queued', 'call-1', { input: { file_path: path } })).toMatchObject([
+    { stage: 'started', id: 'call-1', input: { file_path: path } },
+  ]);
+  expect(
+    event('tool_queued', 'call-2', { input: { file_path: '/outside/other.png' } }),
+  ).toMatchObject([{ stage: 'started', id: 'call-2' }]);
+  expect(event('tool_running', 'call-2')).toEqual([]);
+  expect(event('tool_denied', 'call-2')).toEqual([]);
+  const result = [
+    { type: 'text', text: 'Read image q7.png' },
+    {
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/jpeg', data: 'fixture-image-bytes' },
+    },
+  ];
+  expect(event('tool_completed', 'different-call', { result })).toEqual([]);
+  for (const [index, completion] of [
+    {},
+    { result: [] },
+    { result: [{ type: 'text', text: 'Could not attach the image' }] },
+  ].entries()) {
+    const id = `diagnostic-${index}`;
+    event('tool_queued', id, { input: { file_path: path } });
+    expect(event('tool_completed', id, completion)[0]).not.toHaveProperty('output');
+  }
+  event('tool_queued', 'errored', { input: { file_path: path } });
+  expect(event('tool_completed', 'errored', { result, isError: true })).toEqual([]);
+  event('tool_queued', 'mismatched', { input: { file_path: path } });
+  expect(event('tool_completed', 'mismatched', { result, toolName: 'grep' })).toEqual([]);
+  expect(event('tool_completed', 'call-2', { result, isError: true })).toEqual([]);
+  expect(event('tool_completed', 'call-1', { result })).toEqual([
+    {
+      type: 'tool-use',
+      stage: 'done',
+      id: 'call-1',
+      name: 'read_file',
+      input: { file_path: path },
+      output: { imageDelivered: true },
+    },
+  ]);
+  expect(event('tool_completed', 'call-1', { result })).toEqual([]);
 });

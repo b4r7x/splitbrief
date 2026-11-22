@@ -1,13 +1,20 @@
+import { existsSync, mkdirSync } from 'node:fs';
+import { readReviewRecord } from '../../../src/core/review/store.js';
+import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
+import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
+import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { PassThrough } from 'node:stream';
 import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
+import { createStdoutJsonSink } from '../../../src/engine/events/sinks/stdout-json.js';
+import { createStdoutTextSink } from '../../../src/engine/events/sinks/stdout-text.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
-import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
+import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
@@ -33,7 +40,55 @@ function rendersOf(prompt: string): string {
   return prompt.slice(prompt.indexOf('## Renders'), prompt.indexOf('## Instructions'));
 }
 
-it('hands the review after a reviewer question the render its verify ran', async () => {
+it.each([
+  {
+    name: 'a path reviewer reads the current render after a reviewer question',
+    reads: true,
+    isolation: 'none',
+  },
+  {
+    name: 'a path reviewer claiming pass without reading leaves the criterion unverified',
+    reads: false,
+    isolation: 'none',
+  },
+  {
+    name: 'a path reviewer reads the current render after a reviewer question',
+    reads: true,
+    isolation: 'worktree',
+  },
+  {
+    name: 'a path reviewer claiming pass without reading leaves the criterion unverified',
+    reads: false,
+    isolation: 'worktree',
+  },
+  {
+    name: 'Command Code reads the checkout render during worktree review',
+    reads: true,
+    isolation: 'worktree',
+    tool: 'command-code',
+  },
+  {
+    name: 'Command Code reads the render named by the checkout review',
+    reads: true,
+    isolation: 'none',
+    tool: 'command-code',
+  },
+  {
+    name: 'Command Code cannot verify a render from a text diagnostic',
+    reads: false,
+    isolation: 'none',
+    tool: 'command-code',
+  },
+  {
+    name: 'REVIEW credits a late relative read',
+    reads: true,
+    isolation: 'worktree',
+    lateRelativeRead: true,
+  },
+] as const)('$name ($isolation)', async (scenario) => {
+  const { reads, isolation } = scenario;
+  const tool = 'tool' in scenario ? scenario.tool : 'cursor';
+  const lateRelativeRead = 'lateRelativeRead' in scenario;
   const target = createStopContinueFixture(
     () => `import { mkdirSync, writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;
@@ -41,7 +96,7 @@ mkdirSync('src', { recursive: true });
 writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
 `,
-    { isolation: 'none' },
+    { isolation },
   );
   // Each render writes under .test-artifacts/; unignored, it would change the candidate.
   writeFileSync(join(target.projectDir, '.git', 'info', 'exclude'), '.test-artifacts/\n');
@@ -49,13 +104,19 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
   const planner = join(target.tmpDir, 'planner.mjs');
   const render = join(target.tmpDir, 'render.mjs');
   const renders = join(target.tmpDir, 'renders.txt');
-  const reviewer = join(target.tmpDir, 'reviewer.mjs');
+  const bin = join(target.tmpDir, 'bin');
+  mkdirSync(bin);
+  seedSignInFile(trustHome.home, tool, { xdgConfigHome: join(trustHome.home, 'xdg') });
   const calls = join(target.tmpDir, 'review-prompts.jsonl');
   const [task] = PLAN_ANSWER.result.tasks;
   if (task === undefined) throw new Error('the fixture plan has no task');
   const plan = {
     result: {
       ...PLAN_ANSWER.result,
+      criteria: PLAN_ANSWER.result.criteria.map((criterion) => ({
+        ...criterion,
+        checkIds: [...criterion.checkIds, 'T001-R1'],
+      })),
       tasks: [
         {
           ...task,
@@ -96,17 +157,73 @@ mkdirSync(join(out, 'run-' + run), { recursive: true });
 writeFileSync(join(out, 'run-' + run, 'frame.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 `,
   );
-  writeFileSync(
-    reviewer,
-    `import { appendFileSync } from 'node:fs';
-const chunks = [];
-for await (const chunk of process.stdin) chunks.push(chunk);
-const prompt = Buffer.concat(chunks).toString('utf8');
-appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ prompt }) + '\\n');
-if (!prompt.includes(${JSON.stringify(ANSWER)})) {
-  console.log(${JSON.stringify(JSON.stringify({ ...verdict, findings: [unverified], ask: { question: QUESTION, whyOnlyUserCanAnswer: 'The user chooses the casing.' } }))});
+  writeFakeNodeCli(
+    bin,
+    tool === 'cursor' ? 'cursor-agent' : 'cmd',
+    `
+const { appendFileSync, readFileSync } = require('node:fs');
+const { relative } = require('node:path');
+const commandCode = ${tool === 'command-code'};
+const args = process.argv.slice(2);
+if (args.includes('--version')) { console.log(${JSON.stringify(CLI_TOOL_CATALOG[tool].compatibility.testedVersion)}); process.exit(0); }
+if (args.includes('status')) {
+  console.log(commandCode ? JSON.stringify({ authenticated: true, user: 'fixture@example.com' }) : 'Logged in as fixture@example.com');
+  process.exit(0);
+}
+if (args.includes('--list-models')) { console.log('auto - Auto'); process.exit(0); }
+if (!args.includes(commandCode ? '-p' : '--print')) throw new Error('Unexpected review invocation');
+const prompt = readFileSync(0, 'utf8');
+const answered = prompt.includes(${JSON.stringify(ANSWER)});
+const list = prompt.split('\\nAttached image paths\\n').at(1);
+const paths = list === undefined ? [] : JSON.parse(list);
+const scenario = prompt.match(/^- greet-card → (.+)$/m)?.[1];
+const images = scenario === undefined ? [] : scenario.startsWith('"') ? [JSON.parse(scenario)] : (() => {
+  const mapping = prompt.split('\\n').find((line) => line.startsWith(scenario + ' = attached image '));
+  if (mapping === undefined) throw new Error('The render reference has no delivered image: ' + scenario);
+  return [paths[Number(mapping.split(' = attached image ')[1]) - 1]];
+})();
+const opened = [];
+if (${lateRelativeRead}) for (let index = 0; index < 256; index += 1) {
+  console.log(JSON.stringify({
+    type: 'tool_call', subtype: 'completed', call_id: 'grep-' + index,
+    tool_call: { grepToolCall: { args: {}, result: {} } },
+  }));
+}
+if (!answered || ${reads} || commandCode) for (const path of images) {
+  if (commandCode) {
+    const event = (type, fields) => console.log(JSON.stringify({
+      type: 'event', event: { type, toolCallId: 'read-1', toolName: 'read_file', ...fields },
+    }));
+    const inside = !relative(process.cwd(), path).startsWith('..');
+    event('tool_queued', { input: { file_path: path } });
+    if (!inside) {
+      event('tool_denied', {});
+    } else if (answered && !${reads}) {
+      event('tool_completed', { result: [{ type: 'text', text: 'Could not attach the render' }] });
+    } else {
+      const data = readFileSync(path).toString('base64');
+      opened.push(path);
+      event('tool_completed', { result: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }] });
+    }
+  } else {
+    const fileSize = readFileSync(path).length;
+    opened.push(path);
+    const readPath = ${lateRelativeRead} ? relative(process.cwd(), path) : path;
+    console.log(JSON.stringify({
+      type: 'tool_call', subtype: 'completed', call_id: 'read-' + opened.length,
+      tool_call: { readToolCall: { args: { path: readPath }, result: { success: { path: readPath, fileSize } } } },
+    }));
+  }
+}
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ prompt, opened }) + '\\n');
+const result = answered
+  ? ${JSON.stringify(JSON.stringify({ ...verdict, rejected: [{ findingId: 'A1', reason: 'The answer keeps the greeting as built.' }] }))}
+  : ${JSON.stringify(JSON.stringify({ ...verdict, findings: [unverified], ask: { question: QUESTION, whyOnlyUserCanAnswer: 'The user chooses the casing.' } }))};
+if (commandCode) {
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', finalText: result }));
 } else {
-  console.log(${JSON.stringify(JSON.stringify({ ...verdict, rejected: [{ findingId: 'A1', reason: 'The answer keeps the greeting as built.' }] }))});
+  console.log(JSON.stringify({ type: 'assistant', message: { content: result } }));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', result, is_error: false }));
 }
 `,
   );
@@ -116,11 +233,16 @@ if (!prompt.includes(${JSON.stringify(ANSWER)})) {
     ...config,
     planner: { ...config.planner, args: [planner] },
     validation: { ...config.validation, render: `node ${render} {id} {out}` },
-    reviewer: { kind: 'shell', command: process.execPath, args: [reviewer], outputFormat: 'text' },
+    reviewer: { kind: 'cli', tool },
   });
   try {
+    const offline = join(target.tmpDir, 'offline.mjs');
+    writeFileSync(
+      offline,
+      "globalThis.fetch = async () => { throw new Error('Network disabled'); };\n",
+    );
     const env: Readonly<Record<string, string>> = {
-      ...safeChildEnvironment(trustHome.home),
+      ...safeChildEnvironment(trustHome.home, [bin]),
       XDG_STATE_HOME: target.stateHome,
     };
     await trustDeclaredRunners({
@@ -134,6 +256,8 @@ if (!prompt.includes(${JSON.stringify(ANSWER)})) {
         argv: [
           '--import',
           'tsx',
+          '--import',
+          offline,
           'src/cli.ts',
           'start',
           'smoke',
@@ -169,16 +293,25 @@ if (!prompt.includes(${JSON.stringify(ANSWER)})) {
           exit.resolve(event);
         });
         try {
-          await expect.poll(screen, { timeout: 45_000 }).toContain(QUESTION);
-          await delay(PROMPT_TYPEAHEAD_GRACE_MS * 2);
+          await expect
+            .poll(screen, { timeout: 45_000 })
+            .toContain('Waiting for your answer · Review');
+          expect(screen()).toContain(QUESTION);
+          const inputReadyAt = performance.now() + PROMPT_TYPEAHEAD_GRACE_MS;
+          await expect.poll(() => performance.now()).toBeGreaterThanOrEqual(inputReadyAt);
           child.write(ANSWER);
           await expect.poll(screen).toContain(ANSWER);
           child.write('\r');
-          await expect.poll(screen, { timeout: 45_000 }).toContain('Final review re-run passed');
+          await expect
+            .poll(screen, { timeout: 45_000 })
+            .toMatch(/Final review re-run (passed|failed)/);
+          expect(screen()).toContain(
+            reads ? 'Final review re-run passed' : 'Final review re-run failed',
+          );
           expect(screen().match(/Render greet-card · rendered/g)).toHaveLength(2);
           child.write('\x11');
           await expect.poll(() => outcome, { timeout: 10_000 }).toBeDefined();
-          expect(outcome?.exitCode, screen()).toBe(0);
+          if (reads) expect(outcome?.exitCode, screen()).toBe(0);
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
@@ -192,21 +325,66 @@ if (!prompt.includes(${JSON.stringify(ANSWER)})) {
     if (sessionId === undefined) throw new Error('CLI started without a run');
     // The pre-review renders once and the verify once; the review after the answer runs no pre-review.
     expect(readFileSync(renders, 'utf8')).toBe('greet-card\ngreet-card\n');
-    const prompts = readFileSync(calls, 'utf8')
+    const captured = readFileSync(calls, 'utf8')
+      .trim()
       .split('\n')
-      .filter((line) => line !== '')
-      .map((line) => (JSON.parse(line) as { prompt: string }).prompt);
-    expect(prompts).toHaveLength(2);
-    const [asked = '', answered = ''] = prompts;
-    const first = join('run-1', 'frame.png');
-    const verified = join('run-2', 'frame.png');
-    expect(rendersOf(asked)).toContain('greet-card → ');
-    expect(rendersOf(asked)).toContain(first);
-    expect(rendersOf(answered)).toContain(verified);
-    expect(rendersOf(answered)).not.toContain(first);
+      .map((line) => JSON.parse(line) as { prompt: string; opened: string[] });
+    expect(captured).toHaveLength(2);
+    const asked = captured[0]?.prompt ?? '';
+    const answered = captured[1]?.prompt ?? '';
+    if (tool === 'command-code' && isolation === 'worktree') {
+      for (const call of captured) {
+        expect(call.opened).toEqual([expect.stringContaining('call-images-')]);
+        expect(call.opened.every((path) => !existsSync(path))).toBe(true);
+      }
+    } else {
+      expect(captured[0]?.opened).toEqual([expect.stringContaining(join('run-1', 'frame.png'))]);
+      expect(captured[1]?.opened).toEqual(
+        reads ? [expect.stringContaining(join('run-2', 'frame.png'))] : [],
+      );
+    }
+    expect(readReviewRecord({ projectDir: target.projectDir, sessionId })).toMatchObject({
+      outcome: reads ? 'pass' : 'fail',
+      verdict: {
+        criteria: [expect.objectContaining({ id: 'C1', status: reads ? 'pass' : 'unverified' })],
+      },
+    });
+    for (const prompt of [asked, answered]) {
+      const render = rendersOf(prompt);
+      const reference = render.match(/^- greet-card → (\[image:[^\]]+\])$/m)?.[1];
+      expect(reference).toBeDefined();
+      expect(prompt).toContain(reference + ' = attached image 1');
+      expect(render).not.toContain('frame.png');
+    }
+    if (tool === 'command-code' && isolation === 'worktree') {
+      expect(captured[0]?.opened[0]).not.toBe(captured[1]?.opened[0]);
+    }
     expect(asked).not.toMatch(/^- T001-R1 \(exit 0\): /m);
     expect(answered).toMatch(/^- T001-R1 \(exit 0\): /m);
     const { events } = await readRunEvents({ projectDir: target.projectDir, sessionId });
+    const recordedReads = events.flatMap((event) =>
+      event.type === 'runner_call_tool_use' &&
+      event.stage === 'done' &&
+      (event.toolUse.name === 'read' || event.toolUse.name === 'read_file')
+        ? [event.toolUse]
+        : [],
+    );
+    expect(recordedReads).toHaveLength(reads || tool === 'command-code' ? 2 : 1);
+    const reviewed = events.findLast((event) => event.type === 'review_completed');
+    if (reviewed === undefined) throw new Error('Missing the recorded review verdict');
+    expect(reviewed).toMatchObject({
+      verdict: reads ? 'pass' : 'fail',
+      ...(!reads && { findings: { unverifiedCriteria: 1 } }),
+    });
+    const plain = new PassThrough();
+    const json = new PassThrough();
+    createStdoutTextSink({ output: plain })(reviewed);
+    createStdoutJsonSink({ output: json })(reviewed);
+    expect(plain.read()?.toString()).toContain(reads ? 'review: passed' : 'review: failed');
+    expect(JSON.parse(json.read()?.toString() ?? '')).toMatchObject({
+      type: 'event',
+      data: { type: 'review_completed', verdict: reads ? 'pass' : 'fail' },
+    });
     expect(
       events.flatMap((event) =>
         event.type === 'full_suite' && event.id === 'T001-R1' && event.status === 'running'
