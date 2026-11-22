@@ -281,7 +281,7 @@ In the TUI, the run loop settles at rest on the same screen and re-reads its `Ru
 
 The CLI loads `state.json` through `loadState()` and checks the following conditions before continuing:
 
-1. **Version check** -- `stateVersion` must equal `WORKFLOW_STATE_VERSION` (currently 4). A v3 state is migrated on load; anything else refuses with an error.
+1. **Version check** -- States from versions 3 and 4 migrate to the current version, 5. Other versions return an error.
 2. **Run-status check** -- `deriveRunStatus` reads the state, the lockfile and the artifacts on disk. Open runs resume. Ready runs offer Apply or Discard. Closed runs are refused. See [Run status](./WORKFLOW.md#run-status).
 3. **Recovery check** -- a pending issue opens before work. [Retired file halts](./APPROVAL-AND-RECOVERY.md#retired-file-halts) resolve with a notice.
 

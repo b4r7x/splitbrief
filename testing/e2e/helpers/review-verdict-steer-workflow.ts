@@ -31,6 +31,7 @@ const VerdictCallSchema = z.object({
   pid: z.number(),
   cwd: z.string(),
   prompt: z.string(),
+  images: z.array(z.string()),
 });
 
 export function readReviewVerdictCalls(directory: string) {
@@ -89,7 +90,8 @@ const prompt = fs.readFileSync(0, 'utf8');
 if (!prompt.includes('Final Implementation Review')) throw new Error('Expected a verdict call');
 const received = ${JSON.stringify(received)};
 const call = fs.existsSync(received) ? fs.readFileSync(received, 'utf8').trim().split('\\n').length + 1 : 1;
-fs.appendFileSync(received, JSON.stringify({ call, pid: process.pid, cwd: process.cwd(), prompt }) + '\\n');
+const images = args.flatMap((arg, index) => arg === '--image' ? [args[index + 1]] : []);
+fs.appendFileSync(received, JSON.stringify({ call, pid: process.pid, cwd: process.cwd(), prompt, images }) + '\\n');
 const answers = ${JSON.stringify(answers)};
 if (call > answers.length) throw new Error('Unexpected extra verdict call');
 const finish = () => {

@@ -4,7 +4,7 @@ import type { WorkflowState } from '../schemas/workflow/state.js';
 import { WorkflowStateSchema, WORKFLOW_STATE_VERSION } from '../schemas/workflow/state.js';
 import type { SessionRef } from '../types/session-ref.js';
 import { LEGACY_STATE_VERSION, legacyWorkflowStateSchema } from './migration/legacy-state.js';
-import { mapV3StateToV4 } from './migration/map-v3.js';
+import { mapV3State } from './migration/map-v3.js';
 import { STATE_FILE, sessionDir } from '../paths.js';
 import {
   classifyStateVersion,
@@ -13,7 +13,6 @@ import {
   serializedState,
   statePath,
 } from './file.js';
-import { narrowRecord } from '../../utils/type-guards.js';
 import { rejectSymlinkTarget, SECURE_FILE_MODE } from '../../lib/fs/secure.js';
 import { confinedEnsureDir } from '../../lib/fs/confined.js';
 import { revisionsMatch } from '../../lib/fs/atomic-write/revision.js';
@@ -71,14 +70,14 @@ export function saveState(ref: SessionRef, state: WorkflowState): void {
 }
 
 export function loadState(ref: SessionRef): WorkflowState | null {
-  const result = loadStateWithRevision(ref);
+  const result = readState(ref, true);
   return result.kind === 'loaded' ? result.state : null;
 }
 
 type StateLoad =
   | { kind: 'missing' }
   | { kind: 'invalid'; cause?: unknown }
-  | { kind: 'loaded'; state: WorkflowState; bytes: Buffer; revision: ConfigRevision };
+  | { kind: 'loaded'; state: WorkflowState; revision: ConfigRevision };
 
 function skipState(relativePath: string, reason: string, cause?: unknown): StateLoad {
   warnStderr(`Warning: skipped ${relativePath}: ${reason}`);
@@ -86,6 +85,10 @@ function skipState(relativePath: string, reason: string, cause?: unknown): State
 }
 
 export function loadStateWithRevision(ref: SessionRef): StateLoad {
+  return readState(ref, false);
+}
+
+function readState(ref: SessionRef, useCache: boolean): StateLoad {
   const dir = sessionDir(ref.projectDir, ref.sessionId);
   const filePath = join(dir, STATE_FILE);
   if (!existsSync(filePath)) return { kind: 'missing' };
@@ -100,10 +103,10 @@ export function loadStateWithRevision(ref: SessionRef): StateLoad {
   const file = readStateFile(filePath);
   if (file.kind === 'malformed') return skipState(relativePath, 'it could not be read', file.cause);
   const { bytes, revision } = file;
-  const cached = stateCache.get(cacheKey);
+  const cached = useCache ? stateCache.get(cacheKey) : undefined;
   if (cached !== undefined && revisionsMatch(cached.revision, revision)) {
     cacheRevision(cacheKey, revision, cached.state);
-    return { kind: 'loaded', state: cached.state, bytes, revision };
+    return { kind: 'loaded', state: cached.state, revision };
   }
   let raw: unknown;
   try {
@@ -111,27 +114,15 @@ export function loadStateWithRevision(ref: SessionRef): StateLoad {
   } catch {
     return skipState(relativePath, 'it could not be read');
   }
-  const record = narrowRecord(raw);
-  if (!record) return skipState(relativePath, 'it is not a JSON object');
-  if (record.stateVersion === LEGACY_STATE_VERSION) {
-    const classification = classifyStateVersion(raw);
-    if (classification.kind !== 'v3') {
-      return skipState(relativePath, 'its content is not valid');
-    }
-    const state = mapV3StateToV4({ ref, state: classification.state, stateRevision: 1 });
-    if (state === null) return skipState(relativePath, 'its content is not valid');
-    cacheRevision(cacheKey, revision, state);
-    return { kind: 'loaded', state, bytes, revision };
+  const classification = classifyStateVersion(raw);
+  if (classification.kind === 'future-version' || classification.kind === 'malformed') {
+    return skipState(relativePath, classification.message);
   }
-  if (record.stateVersion !== WORKFLOW_STATE_VERSION) {
-    return skipState(
-      relativePath,
-      `state version ${String(record.stateVersion)} is incompatible with version ${WORKFLOW_STATE_VERSION}`,
-    );
-  }
-  const result = WorkflowStateSchema.safeParse(raw);
-  if (!result.success) return skipState(relativePath, 'its content is not valid');
-  const state = result.data;
-  cacheRevision(cacheKey, revision, state);
-  return { kind: 'loaded', state, bytes, revision };
+  const state =
+    classification.kind === 'v3'
+      ? mapV3State({ ref, state: classification.state, stateRevision: 1 })
+      : classification.state;
+  if (state === null) return skipState(relativePath, 'its content is not valid');
+  if (useCache) cacheRevision(cacheKey, revision, state);
+  return { kind: 'loaded', state, revision };
 }

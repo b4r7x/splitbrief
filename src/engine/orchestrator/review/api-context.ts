@@ -76,6 +76,7 @@ export type ApiReviewContextInput = Readonly<{
       }>
     | undefined;
   queueText?: string | undefined;
+  suffix?: string | undefined;
   images?: readonly Attachment[] | undefined;
   /** The ids the verdict must answer for, as the prompt's Required Results states them. */
   taskIds?: readonly string[] | undefined;
@@ -294,10 +295,11 @@ export function buildApiReviewContext(input: ApiReviewContextInput): ApiReviewCo
   });
   const text = queueText + prompt;
   const legend = imageLegend(input.images ?? []);
-  const requiredTokens = estimateTokens(text + legend, model);
+  const requestText = text + (input.suffix ?? '');
+  const requiredTokens = estimateTokens(requestText + legend, model);
   if (input.contextLength !== undefined && requiredTokens > availableTokens) {
     const names =
-      estimateTokens(text, model) <= availableTokens
+      estimateTokens(requestText, model) <= availableTokens
         ? ['attached image references']
         : overflowing(parts, availableTokens, model);
     return {

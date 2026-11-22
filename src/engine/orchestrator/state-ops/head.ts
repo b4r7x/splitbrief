@@ -1,13 +1,11 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { sessionDir, STATE_FILE } from '../../../core/paths.js';
-import { WorkflowStateSchema, type WorkflowState } from '../../../core/schemas/workflow/state.js';
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { assertSessionDirConfined } from '../../../core/sessions/confinement.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import type { ConfigRevision } from '../../../lib/fs/atomic-write/types.js';
-import { LEGACY_STATE_VERSION } from '../../../core/state/migration/legacy-state.js';
 import { loadStateWithRevision } from '../../../core/state/persistence.js';
-import { narrowRecord } from '../../../utils/type-guards.js';
 import { stateOpsError } from './errors.js';
 
 export type StateHead = Readonly<{
@@ -34,22 +32,8 @@ export function readStateHead(ref: SessionRef): StateHead | null {
     );
   }
 
-  const { bytes, revision } = loaded;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(bytes.toString('utf8'));
-  } catch (cause) {
-    throw stateOpsError.invalidHead('Workflow state is not valid JSON.', cause);
-  }
-  // A v3 file reads as the v4 state `loadState` maps it to; its first write saves it as v4.
-  if (narrowRecord(raw)?.stateVersion === LEGACY_STATE_VERSION) {
-    return { state: loaded.state, revision, digest: revision.rawSha256 };
-  }
-  const parsed = WorkflowStateSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw stateOpsError.invalidHead('Workflow state failed schema validation.');
-  }
-  return { state: parsed.data, revision, digest: revision.rawSha256 };
+  const { state, revision } = loaded;
+  return { state, revision, digest: revision.rawSha256 };
 }
 
 export type WorkflowStateHead = StateHead;
@@ -89,6 +73,10 @@ export function mergeQueues(
             deliveredViaNative: persistedMessage.deliveredViaNative || message.deliveredViaNative,
             nativeDeliveryState: mergeNativeDeliveryState(persistedMessage, message),
             drainedAt: message.drainedAt ?? persistedMessage.drainedAt,
+            reviewed:
+              persistedMessage.reviewed === true
+                ? true
+                : (message.reviewed ?? persistedMessage.reviewed),
             deliveredTo:
               persistedMessage.deliveredTo === undefined && message.deliveredTo === undefined
                 ? undefined

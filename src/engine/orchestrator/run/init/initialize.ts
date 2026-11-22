@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { getIsolationStrategy } from '../../../../core/config/accessors/values.js';
 import { resolveReviewCadence } from '../../../../core/config/runtime/resolve.js';
 import { initLogger } from '../../../../core/logger.js';
@@ -75,10 +76,12 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
     setTrackedState,
     signal: opts.signal,
   });
+  const steerId = opts.steer?.text.trim() ? randomUUID() : undefined;
   const continuation = await resumeContinuation({
     ref: { projectDir, sessionId },
     state: settled.savedState,
     steer: opts.steer,
+    steerId,
     reviewNone: resolveReviewCadence(config) === 'none',
   });
 
@@ -97,6 +100,7 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
       startFrom: newWorkflow ? args.savedState : undefined,
       selectedSkills: opts.selectedSkills,
       resumeCause: opts.resumeCause,
+      drainPendingAttachments: opts.drainPendingAttachments,
       signal: opts.signal,
       setTrackedState,
     });
@@ -110,6 +114,7 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
   }
   const seats = await buildSeats({
     opts,
+    steerId,
     config,
     projectDir,
     workspaceDir: planningWorkspace ? runCodeDir(projectDir, recorded?.workspace) : projectDir,
@@ -237,9 +242,6 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
       detectedContextLength: opts.detectedContextLength,
     }),
     ...(opts.modelCache !== undefined && { modelCache: opts.modelCache }),
-    ...(opts.drainPendingAttachments !== undefined && {
-      drainPendingAttachments: opts.drainPendingAttachments,
-    }),
     ...(opts.streamingSink !== undefined && { streamingSink: opts.streamingSink }),
     ...(plannerContext !== undefined && { plannerContext }),
     continuation,

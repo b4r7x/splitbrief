@@ -6,6 +6,7 @@ import type { UserMessageInput } from '../../../core/types/user-input.js';
 export type ContinuationSeed = {
   partial?: string | undefined;
   steer?: UserMessageInput | undefined;
+  steerId?: string | undefined;
   keepWorkspace?: true | undefined;
 };
 
@@ -13,7 +14,7 @@ export type ContinuationHolder = {
   /** The seed for this step, when the run was continued at it. Consumed once. */
   take: (step: StepRef, briefFingerprint?: string) => ContinuationSeed | undefined;
   /** Holds a steer for the step the run is about to start. */
-  hold: (step: StepRef, steer: UserMessageInput | undefined) => void;
+  hold: (step: StepRef, steer: UserMessageInput | undefined, steerId?: string) => void;
   /**
    * The step continues its cut attempt in the kept workspace. Its brief was refreshed when that
    * attempt was dispatched; the workspace now also holds the attempt's own output.
@@ -62,17 +63,18 @@ export function createContinuationHolder(
         pending = undefined;
         return undefined;
       }
-      const { partial, steer, keepWorkspace } = pending;
+      const { partial, steer, steerId, keepWorkspace } = pending;
       pending = undefined;
       if (partial === undefined && steer === undefined && keepWorkspace !== true) return undefined;
       return {
         ...(partial !== undefined && { partial }),
         ...(steer !== undefined && { steer }),
+        ...(steerId !== undefined && { steerId }),
         ...(keepWorkspace === true && { keepWorkspace }),
       };
     },
-    hold(step, steer) {
-      pending = steer === undefined ? undefined : { step, steer };
+    hold(step, steer, steerId) {
+      pending = steer === undefined ? undefined : { step, steer, steerId };
     },
     resumesAttempt(step, briefFingerprint) {
       return (

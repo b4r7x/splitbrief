@@ -16,6 +16,7 @@ import { recordSteer } from '../continuation/loop.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import { createJsonlSink } from '../../events/sinks/jsonl.js';
 import { readRunEvents } from '../../events/replay.js';
+import { clearPendingQueue } from '../queue/clear.js';
 import { enqueueUserMessage } from '../queue/enqueue.js';
 import { recordUserMessage } from './user-message.js';
 import { readMessages } from '../../../core/sessions/log/reader.js';
@@ -110,7 +111,7 @@ describe('buildResumeContext', () => {
 
       expect((await buildResumeContext({ ref })).messages).toEqual([
         { role: 'user', content: 'Earlier work' },
-        { role: 'user', content: message.text },
+        { role: 'user', content: message.text, id: 'delivered' },
         { role: 'assistant', content: message.displayText },
       ]);
     },
@@ -156,19 +157,49 @@ describe('buildResumeContext', () => {
     expect((await buildResumeContext({ ref })).messages).toEqual([]);
   });
 
+  it('keeps only the logged text of a screenshot cleared before queue delivery', async () => {
+    const ref = setupProject();
+    const state = { ...createInitialState('feature'), phase: 'planning' as const };
+    saveState(ref, state);
+    const path = join(ref.projectDir, 'withdrawn.png');
+    writeFileSync(path, 'image');
+    const message = {
+      ...plainUserMessage('Compare the screenshot.'),
+      images: [
+        { id: 'withdrawn', kind: 'image' as const, path, mimeType: 'image/png', sizeBytes: 5 },
+      ],
+      attachedInputs: [{ kind: 'image' as const, path }],
+    };
+    const bus = createEventBus();
+    const queued = enqueueUserMessage({
+      ...ref,
+      state,
+      message,
+      phase: 'planning',
+      bus,
+      reviewNone: false,
+    });
+    expect(queued.result.status).toBe('accepted');
+    expect(clearPendingQueue({ ...ref, state: queued.state, bus }).count).toBe(1);
+
+    expect((await buildResumeContext({ ref })).messages).toEqual([
+      { role: 'user', content: message.displayText, id: queued.message?.id },
+    ]);
+  });
+
   it('keeps each steer body when the same reference is submitted again and the file changes', async () => {
     const ref = setupProject();
     saveState(ref, { ...createInitialState('feature'), phase: 'planning' });
     const message = attachedMessage(ref.projectDir);
     const nextMessage = { ...message, text: message.text.replace('PELICAN-42', 'HERON-73') };
     const ctx = { ...ref, bus: createEventBus() };
-    recordSteer(ctx, 'planning', message);
-    recordSteer(ctx, 'planning', nextMessage);
+    const firstId = recordSteer(ctx, 'planning', message);
+    const secondId = recordSteer(ctx, 'planning', nextMessage);
     writeFileSync(message.attachedInputs[0]?.path ?? '', 'CHANGED ON DISK');
 
     expect((await buildResumeContext({ ref })).messages).toEqual([
-      { role: 'user', content: message.text },
-      { role: 'user', content: nextMessage.text },
+      { role: 'user', content: message.text, id: firstId },
+      { role: 'user', content: nextMessage.text, id: secondId },
     ]);
   });
 
@@ -177,11 +208,11 @@ describe('buildResumeContext', () => {
     const state = { ...createInitialState('feature'), phase: 'planning' as const };
     saveState(ref, state);
     const message = attachedMessage(ref.projectDir);
-    recordSteer({ ...ref, bus: createEventBus() }, state.phase, message);
+    const id = recordSteer({ ...ref, bus: createEventBus() }, state.phase, message);
     transitionAndSave(ref, state, { type: 'SET_PLANNER_SESSION_ID', sessionId: 'new-native' });
 
     expect((await buildResumeContext({ ref })).messages).toEqual([
-      { role: 'user', content: message.text },
+      { role: 'user', content: message.text, id },
     ]);
   });
 
@@ -463,7 +494,9 @@ describe('a user message over the session log limit', () => {
     const rows = (await readRunEvents(ref)).events.filter((event) => event.type === 'user_message');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ text: logged[0] });
-    expect((await buildResumeContext({ ref })).messages).toEqual([{ role: 'user', content: big }]);
+    expect((await buildResumeContext({ ref })).messages).toEqual([
+      { role: 'user', content: big, id: expect.any(String) },
+    ]);
   });
 
   it('a steer between the string limit and the entry limit reopens as one row', async () => {
@@ -473,7 +506,9 @@ describe('a user message over the session log limit', () => {
 
     const rows = (await readRunEvents(ref)).events.filter((event) => event.type === 'user_message');
     expect(rows).toHaveLength(1);
-    expect((await buildResumeContext({ ref })).messages).toEqual([{ role: 'user', content: text }]);
+    expect((await buildResumeContext({ ref })).messages).toEqual([
+      { role: 'user', content: text, id: expect.any(String) },
+    ]);
   });
 
   it('a steer with a key reopens as one row, keeps no raw key in the log and resumes with the whole text', async () => {
@@ -487,7 +522,9 @@ describe('a user message over the session log limit', () => {
     expect(
       readFileSync(join(sessionDir(ref.projectDir, ref.sessionId), SESSION_LOG_FILE), 'utf8'),
     ).not.toContain(key);
-    expect((await buildResumeContext({ ref })).messages).toEqual([{ role: 'user', content: text }]);
+    expect((await buildResumeContext({ ref })).messages).toEqual([
+      { role: 'user', content: text, id: expect.any(String) },
+    ]);
   });
 
   it('a queued message is logged bounded and resumes with the whole text once delivered', async () => {
@@ -509,7 +546,9 @@ describe('a user message over the session log limit', () => {
 
     expect(diagnostics).toEqual([]);
     expectBounded((await loggedUserTexts(ref))[0]);
-    expect((await buildResumeContext({ ref })).messages).toEqual([{ role: 'user', content: big }]);
+    expect((await buildResumeContext({ ref })).messages).toEqual([
+      { role: 'user', content: big, id: expect.any(String) },
+    ]);
   });
 
   it('an answer to a planner question is logged bounded and resumes with the whole answer', async () => {
@@ -528,7 +567,9 @@ describe('a user message over the session log limit', () => {
 
     expect(diagnostics).toEqual([]);
     expectBounded((await loggedUserTexts(ref))[0]);
-    expect((await buildResumeContext({ ref })).messages).toEqual([{ role: 'user', content: big }]);
+    expect((await buildResumeContext({ ref })).messages).toEqual([
+      { role: 'user', content: big, id: expect.any(String) },
+    ]);
   });
 
   it('a message with an @file and a large typed part keeps both its display and its planner text', async () => {
@@ -550,7 +591,7 @@ describe('a user message over the session log limit', () => {
     const rows = (await readRunEvents(ref)).events.filter((event) => event.type === 'user_message');
     expect(rows).toHaveLength(1);
     expect((await buildResumeContext({ ref })).messages).toEqual([
-      { role: 'user', content: message.text },
+      { role: 'user', content: message.text, id: expect.any(String) },
     ]);
   });
 });

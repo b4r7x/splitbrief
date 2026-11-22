@@ -2,23 +2,22 @@ import type { z } from 'zod';
 import type { Attachment } from '../../core/schemas/attachment.js';
 import type { Config } from '../../core/schemas/config.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
-import type { RunnerCallEvent } from '../calls/types.js';
 import type { SteeringPort } from '../calls/steering.js';
+import type { RunnerCallEvent } from '../calls/types.js';
 import type { EventBus } from '../events/types.js';
 import type { Planner, PriorMessage } from '../planners/types.js';
-import { requestTyped, type RequestTypedResult } from '../runners/typed-output.js';
-import { withFreshSessionReissue } from './transcript/resume-context.js';
+import { type RequestTypedResult, requestTyped } from '../runners/typed-output.js';
+import { runThrowingSeatCall } from './escalation/seat/call.js';
 import { publishSeatAnswerRefused } from './publish/seat.js';
 import { rebaseOnPersistedWorkflowState } from './state-ops/head.js';
 import { transitionAndSave } from './state-ops/transition.js';
-import { runThrowingSeatCall } from './escalation/seat/call.js';
+import { withFreshSessionReissue } from './transcript/resume-context.js';
 
 /** What one typed call on the planner's own thread is built from. */
 export type PlannerSessionCall<T> = Readonly<{
   schema: z.ZodType<T>;
   jsonSchema: Readonly<Record<string, unknown>>;
   schemaName: string;
-  replayedMessageIds?: ReadonlySet<string> | undefined;
   /** The conversation so far, for a call that runs on a fresh session. */
   priorMessages?: readonly PriorMessage[] | undefined;
   /** Digest of the skill instructions this planning turn delivers. */
@@ -34,11 +33,14 @@ export type PlannerSessionCall<T> = Readonly<{
 type PlannerSessionPrompt = Readonly<{
   prompt: string;
   images?: Attachment[] | undefined;
+  priorMessages?: readonly PriorMessage[];
+  resumeNotice?: string;
 }>;
 
 export type PlannerSessionTurn = Readonly<{
   /** The saved thread continues: the call is a short turn on it. */
   onSession: boolean;
+  resumeRepair?: true;
   /** The rebuilt conversation of an expired thread, handed to a fresh session's prompt. */
   priorMessages: PriorMessage[] | undefined;
 }>;
@@ -64,6 +66,21 @@ export type PlannerSessionAnswer<T> = Readonly<{
   state: WorkflowState;
 }>;
 
+function sameSequence<T>(
+  next: readonly T[] | undefined,
+  previous: readonly T[] | undefined,
+  equal: (a: T, b: T) => boolean,
+): boolean {
+  return (
+    (next?.length ?? 0) === (previous?.length ?? 0) &&
+    (next?.every((item, index) => {
+      const before = previous?.[index];
+      return before !== undefined && equal(item, before);
+    }) ??
+      true)
+  );
+}
+
 /**
  * One typed call on the planner's own session. The call resumes the saved thread when the
  * tool can, and a thread the backend rejects is reissued once on a fresh session with the
@@ -76,6 +93,7 @@ export async function askPlannerSession<T>(
 ): Promise<PlannerSessionAnswer<T>> {
   const ref = { projectDir: ctx.projectDir, sessionId: ctx.sessionId };
   let state = ctx.state;
+  let resumed = ctx.planner.capabilities.supportsSessionResume && Boolean(state.plannerSessionId);
   const apply = (next: WorkflowState): void => {
     state = next;
     ctx.onStateChange?.(next);
@@ -85,20 +103,15 @@ export async function askPlannerSession<T>(
     projectDir: ctx.projectDir,
     sessionId: ctx.sessionId,
     bus: ctx.bus,
-    planner: ctx.planner,
     state,
-    replayedMessageIds: call.replayedMessageIds,
+    wasResumed: () => resumed,
     ...(ctx.signal !== undefined && { signal: ctx.signal }),
     issue: async (rebuilt) => {
       if (rebuilt !== undefined && state.plannerSessionId !== null) {
         apply(transitionAndSave(ref, state, { type: 'SET_PLANNER_SESSION_ID', sessionId: null }));
       }
-      const onSession =
-        rebuilt === undefined &&
-        ctx.planner.capabilities.supportsSessionResume &&
-        Boolean(state.plannerSessionId);
+      const onSession = rebuilt === undefined && resumed;
       const priorMessages = rebuilt ?? (call.priorMessages && [...call.priorMessages]);
-      const { prompt, images } = await call.compose({ onSession, priorMessages });
       return runThrowingSeatCall(
         {
           ref: { ...ref, bus: ctx.bus },
@@ -109,15 +122,12 @@ export async function askPlannerSession<T>(
           ...(ctx.signal !== undefined && { signal: ctx.signal }),
           onStateChange: apply,
         },
-        (signal) =>
-          requestTyped({
-            prompt,
-            schema: call.schema,
-            jsonSchema: call.jsonSchema,
-            schemaName: call.schemaName,
-            onRepair: (reasons) =>
-              publishSeatAnswerRefused({ bus: ctx.bus, phase: state.phase }, 'planner', reasons),
-            call: ctx.planner.typedCall({
+        (signal) => {
+          const bind = (
+            images: Attachment[] | undefined,
+            history: readonly PriorMessage[] | undefined,
+          ) =>
+            ctx.planner.typedCall({
               projectDir: ctx.workspaceDir ?? ctx.projectDir,
               seat: 'planner',
               callbacks: {
@@ -138,9 +148,56 @@ export async function askPlannerSession<T>(
                 ...(ctx.steering !== undefined && { steering: ctx.steering }),
               },
               ...(images !== undefined && images.length > 0 && { images }),
-              ...(priorMessages !== undefined && priorMessages.length > 0 && { priorMessages }),
-            }),
-          }),
+              ...(history !== undefined &&
+                history.length > 0 && {
+                  priorMessages: history.map(({ role, content }) => ({ role, content })),
+                }),
+            });
+          let bound:
+            | {
+                images: Attachment[] | undefined;
+                history: readonly PriorMessage[] | undefined;
+                call: ReturnType<typeof bind>;
+              }
+            | undefined;
+          return requestTyped({
+            schema: call.schema,
+            jsonSchema: call.jsonSchema,
+            schemaName: call.schemaName,
+            onRepair: (reasons) =>
+              publishSeatAnswerRefused({ bus: ctx.bus, phase: state.phase }, 'planner', reasons),
+            prepareCall: async (continuesThread) => {
+              if (continuesThread) resumed = true;
+              const prompt = await call.compose({
+                onSession: onSession || continuesThread,
+                priorMessages,
+                ...(continuesThread && { resumeRepair: true }),
+              });
+              const images = prompt.images;
+              const history = prompt.priorMessages ?? priorMessages;
+              if (
+                bound === undefined ||
+                !sameSequence(
+                  history,
+                  bound.history,
+                  (a, b) => a.role === b.role && a.content === b.content,
+                ) ||
+                !sameSequence(
+                  images,
+                  bound.images,
+                  (a, b) =>
+                    a.id === b.id &&
+                    a.path === b.path &&
+                    a.mimeType === b.mimeType &&
+                    a.sizeBytes === b.sizeBytes,
+                )
+              ) {
+                bound = { images, history, call: bind(images, history) };
+              }
+              return { ...prompt, call: bound.call };
+            },
+          });
+        },
       );
     },
   });

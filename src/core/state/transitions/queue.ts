@@ -85,6 +85,7 @@ export function transitionQueue(
             return {
               ...m,
               deliveredTo: { ...m.deliveredTo, reviewer: ts },
+              reviewed: false,
               ...(action.via === 'mid-call' && { deliveredMidCall: true }),
             };
           }

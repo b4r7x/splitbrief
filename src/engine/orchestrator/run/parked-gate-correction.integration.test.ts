@@ -47,10 +47,14 @@ function setup(steer: string | undefined = CORRECTION) {
     plan: PlanSchema.parse(proposal),
     tasks: proposal.tasks.map((spec) => taskFromSpec(spec, projectDir)),
   };
-  if (steer?.trim()) appendMessage(ref, { role: 'user', phase, text: steer.trim() });
+  const steerId = steer?.trim() ? 'parked-correction' : undefined;
+  if (steerId !== undefined && steer !== undefined) {
+    appendMessage(ref, { role: 'user', phase, text: steer.trim(), messageId: steerId });
+  }
   const continuation = createContinuationHolder({
     step: { kind: 'gate', gate: 'plan' },
     steer: steer === undefined ? undefined : plainUserMessage(steer),
+    steerId,
   });
   const typed = scriptedTypedCall([
     makePlanProposal({ summary: 'Use the cached parser' }),

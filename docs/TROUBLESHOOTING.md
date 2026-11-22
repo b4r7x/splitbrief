@@ -941,7 +941,7 @@ A killed process's `base-<pid>-*` tree under `$XDG_STATE_HOME/splitbrief/bases/`
 
 ### Symptom: `splitbrief resume` refuses with unreadable or unsupported saved state
 
-**Likely cause:** `state.json` is missing, is not valid JSON, fails the v4 schema, or records a `stateVersion` newer than `WORKFLOW_STATE_VERSION`. A v3 state is migrated on load; anything else is refused rather than guessed at.
+**Likely cause:** `state.json` is missing, is not valid JSON, fails the state schema, or has an unsupported `stateVersion`. States from versions 3 and 4 migrate on load.
 
 **Fix:**
 1. `splitbrief status` names the session; check `.splitbrief/sessions/<id>/state.json` exists and parses (`node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" <path>`).
@@ -950,7 +950,7 @@ A killed process's `base-<pid>-*` tree under `$XDG_STATE_HOME/splitbrief/bases/`
 
 **Prevention:** Do not hand-edit `state.json`. Every legitimate mutation goes through the state compare-and-swap; an edited file loses that guarantee.
 
-**See also:** [docs/TASK-CONTRACT.md](./TASK-CONTRACT.md) §v4 contract boundary.
+**See also:** [State contract boundary](./TASK-CONTRACT.md#state-contract-boundary).
 
 ---
 

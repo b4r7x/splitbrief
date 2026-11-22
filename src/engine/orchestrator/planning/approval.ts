@@ -8,7 +8,7 @@ import { planConfirmations } from '../approval/confirm.js';
 import { persistApprovalEvidence } from '../evidence/decisions.js';
 import { publishPlannerStatus } from '../publish/runner.js';
 import { publishTasksPlanned } from '../publish/task.js';
-import { formatDrainedMessages, imagesFromMessages } from '../queue/prompt.js';
+import { formatDrainedMessages } from '../queue/prompt.js';
 import { closeRunIfOpen } from '../run/close.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { transitionAndSave } from '../state-ops/transition.js';
@@ -46,7 +46,7 @@ export async function runPlanApproval(
       const queued = await drainAndFormat(projectDir, sessionId, current, bus, signal);
       current = queued.state;
       let correction = queued.prefix.trim();
-      let attachments = imagesFromMessages(queued.messages);
+      let messageIds = queued.messages.map(({ id }) => id);
       let displayCorrection = formatDrainedMessages(queued.messages, 'displayText').trim();
 
       if (correction === '') {
@@ -89,11 +89,14 @@ export async function runPlanApproval(
         }
         if (result.action !== 'revise' || result.message.text.trim() === '') continue;
         correction = result.message.text;
-        attachments = result.message.images;
         displayCorrection = result.message.displayText;
-        if (result.recorded !== true) {
-          recordUserMessage({ ...ref, bus, phase: 'reviewing-plan' }, result.message);
+        if (result.messageId === undefined) {
+          messageIds = [
+            recordUserMessage({ ...ref, bus, phase: 'reviewing-plan' }, result.message),
+          ];
           current = rebaseOnPersistedWorkflowState(ref, current);
+        } else {
+          messageIds = [result.messageId];
         }
       }
 
@@ -106,10 +109,10 @@ export async function runPlanApproval(
       current = transitionAndSave(ref, current, {
         type: 'CORRECT_PLAN',
         comment: correction,
-        attachments,
+        messageIds,
       });
       const revised = await runPlanningSession(
-        { ...opts, state: current, attachments: undefined, beforeFirstCall: undefined },
+        { ...opts, state: current, beforeFirstCall: undefined },
         reviewed,
       );
       if (revised.disposition === 'terminal') return revised;

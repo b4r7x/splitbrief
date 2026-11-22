@@ -92,7 +92,7 @@ Verified against the `transition()` reducer and the `phaseActions` map.
 | `planning` / `reviewing-plan` | `PLAN_COMPILED` | *(same)* | Stores `plan` and `tasks` and clears `rewindPending`. A plan that passed its checks; at the card, a valid `plan.json` edit compiles again in place |
 | `planning` | `PLAN_DONE` | `reviewing-plan` | Attaches `tasks` to state. The plan card opens there (`approve: plan`) |
 | `planning` / `reviewing-plan` | `BEGIN_IMPLEMENTATION` | `implementing` | Resets `currentTaskIndex` and `attempt` to 0. From `planning` when `approve: none` skips the card |
-| `reviewing-plan` | `CORRECT_PLAN` | *(same)* | A correction at the plan card. Stores it as `rewindPending: { target: 'plan', comment }` until a plan compiles, so a run that stops during the replan continues with it |
+| `reviewing-plan` | `CORRECT_PLAN` | *(same)* | A correction at the plan card. Stores it as `rewindPending: { target: 'plan', comment, messageIds }` until a plan compiles, so a run that stops during the replan continues with it |
 | any retired phase / `reviewing-plan` | `BEGIN_PLANNING` | `planning` | After `CORRECT_PLAN`, the correction goes back to the planning session, which compiles the plan again and returns with `PLAN_DONE`. An older run continues as one planning session |
 | `implementing` | `START_TASK` | `implementing` | Sets task to `in_progress`, resets `attempt` to 0 |
 | `implementing` | `TASK_SENT` | `validating-task` | — |
@@ -443,7 +443,7 @@ Stop status follows real work: `Waiting for processes to exit` only while owned 
 
 ### A saved rewind
 
-`/revise-spec` and `/revise-plan` are removed commands; request changes on the plan card instead. A correction at the card publishes `plan_regenerated`, dispatches `CORRECT_PLAN` and runs the planning session with the correction. `CORRECT_PLAN` saves the correction as `rewindPending: { target: 'plan', comment }`, and `PLAN_COMPILED` clears it. A run that stops before a plan compiles still carries it, and so can an older `state.json`. On the next planning entry `rewindLead` runs the one planning session with the comment as its correction (`planRevisedTurn`) against the saved `plan.json`, then opens the plan card. `target` is not read: a spec rewind and a plan rewind run the same session.
+`/revise-spec` and `/revise-plan` are removed commands; request changes on the plan card instead. A correction at the card publishes `plan_regenerated`, dispatches `CORRECT_PLAN` and runs the planning session with the correction. `CORRECT_PLAN` saves the correction as `rewindPending: { target: 'plan', comment, messageIds }`, and `PLAN_COMPILED` clears it. A run that stops before a plan compiles still carries it, and so can an older `state.json`. On the next planning entry `rewindLead` runs the one planning session with the comment as its correction (`planRevisedTurn`) against the saved `plan.json`, then opens the plan card. `target` is not read: a spec rewind and a plan rewind run the same session.
 
 `REWIND_TO_SPEC` and `REWIND_TO_PLAN` reducer cases are deleted. A saved state needs only its `rewindPending`, which `rewindLead` reads.
 
@@ -455,7 +455,7 @@ A run is a durable record. An open run stays continuable, so there is one verb f
 
 `splitbrief resume` and `splitbrief continue` accept a session ID or numeric alias. Omit it to open the default run. In a terminal, both commands can open a read-only view when another process owns the run. When that process exits, you can explicitly continue an open run. See the [CLI reference](./CLI-REFERENCE.md#splitbrief-resume).
 
-Both commands load `state.json` through the v4 state operations API. Missing, malformed, future-versioned and closed states cannot continue. A ready run offers Apply or Discard. A v3 state migrates to v4 on load.
+Both commands load `state.json` through the state operations API. Missing, malformed, future-versioned and closed states cannot continue. A ready run offers Apply or Discard. States from versions 3 and 4 migrate on load.
 
 ### Where it picks up
 
@@ -764,11 +764,11 @@ During live model calls, `ctrl+c` stops now and parks the run. `esc` opens the s
 
 ## 9. WorkflowState shape
 
-State version: 4.
+State version: 5.
 
 ```typescript
 type WorkflowState = {
-  stateVersion: 4
+  stateVersion: 5
   stateRevision: number                    // CAS revision
   phase: Phase
   feature: string

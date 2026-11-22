@@ -17,7 +17,7 @@ import { publishPlannerStatus } from '../../publish/runner.js';
 import { transitionAndSave } from '../../state-ops/transition.js';
 import type { SummaryBase } from '../../summary/build.js';
 import { seatFieldsOf } from '../../summary/seat-identity.js';
-import { recordUserMessage } from '../../transcript/user-message.js';
+import { OPENING_REQUEST_ID, recordUserMessage } from '../../transcript/user-message.js';
 import type { RunWorkflowOptions } from './options.js';
 import { shouldPublishResumePlannerStatus } from './resume-repair.js';
 
@@ -39,6 +39,7 @@ type RunStateInput = Readonly<{
   selectedSkills: SkillSelection | undefined;
   resumeCause: RunWorkflowOptions['resumeCause'];
   signal: AbortSignal | undefined;
+  drainPendingAttachments: RunWorkflowOptions['drainPendingAttachments'];
   setTrackedState: (s: WorkflowState) => void;
 }>;
 
@@ -97,7 +98,12 @@ export function enterRunState(input: RunStateInput): WorkflowState {
     publishPlannerStatus(bus, state, 'running');
     recordUserMessage(
       { projectDir, sessionId, bus, phase: state.phase },
-      { ...plainUserMessage(feature), attachedInputs: [...(runtime.attachedInputs ?? [])] },
+      {
+        ...plainUserMessage(feature),
+        images: input.drainPendingAttachments?.() ?? [],
+        attachedInputs: [...(runtime.attachedInputs ?? [])],
+      },
+      { messageId: OPENING_REQUEST_ID },
     );
     const ref = { projectDir, sessionId };
     for (const warning of startReadinessWarnings(

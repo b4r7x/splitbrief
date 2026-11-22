@@ -36,7 +36,7 @@ import { callReviewer } from './call.js';
 import { publishReviewFailure } from './failure.js';
 import { resolveReviewBounds, collectReviewInputs } from './inputs.js';
 import { skillsForSeat } from '../run/skills-context.js';
-import { prepareReviewCall } from './prompt.js';
+import { messagesForReview, prepareReviewCall } from './prompt.js';
 import { recordReview, writeReviewFiles, finishReview } from './record.js';
 import type {
   FinalReviewResult,
@@ -91,19 +91,13 @@ type FinalReviewPhaseOptions = {
 async function openReview(
   opts: FinalReviewPhaseOptions,
 ): Promise<
-  | Readonly<{ kind: 'review'; state: WorkflowState; reviewedBeforeStart: ReadonlySet<string> }>
+  | Readonly<{ kind: 'review'; state: WorkflowState }>
   | Readonly<{ kind: 'stopped'; state: WorkflowState }>
 > {
   const { projectDir, sessionId } = opts;
   let state = rebaseOnPersistedWorkflowState({ projectDir, sessionId }, opts.state, {
     keepUnsaved: true,
   });
-  const reviewedBeforeStart = new Set(
-    state.messageQueue
-      .filter((message) => message.deliveredTo?.reviewer !== undefined)
-      .map((message) => message.id),
-  );
-
   // On resume the state is already persisted in 'final-review' (a previously failed
   // gate); only dispatch ALL_DONE from 'implementing' on a fresh forward run. A
   // task-cadence review runs mid-run and leaves the phase where it found it.
@@ -121,7 +115,7 @@ async function openReview(
     opts.setTrackedState?.(state);
     if (pre.kind !== 'review') return { kind: pre.kind, state };
   }
-  return { kind: 'review', state, reviewedBeforeStart };
+  return { kind: 'review', state };
 }
 
 export async function runFinalReviewPhase(
@@ -151,7 +145,6 @@ export async function runFinalReviewPhase(
       preReview: opened.kind,
     };
   }
-  const { reviewedBeforeStart } = opened;
   const live: ReviewStatePort = {
     get: () => state,
     set: (next) => {
@@ -269,7 +262,6 @@ export async function runFinalReviewPhase(
               inputs,
               integration: opts.integration,
               skillsContext: skillsForSeat(opts.skills, reviewRunner, workspaceDir),
-              reviewedBeforeStart,
               sent,
             },
             steerImages,
@@ -283,6 +275,7 @@ export async function runFinalReviewPhase(
       throw asked.error;
     }
     const { answer } = asked;
+    const reviewedMessageIds = messagesForReview(live.get()).map(({ id }) => id);
     fixWork = { fixTasks: answer.fixTasks, rejected: answer.rejected, ask: answer.ask };
     const redInputs = blockingRedInputs(state.pendingTriage?.inputs ?? [], fixWork);
     const { tasks, criteria, findings } = answer;
@@ -326,6 +319,7 @@ export async function runFinalReviewPhase(
       fixWork,
       preExistingChecks,
       unseenRenderCriteria: held.unseenRenderCriteria,
+      reviewedMessageIds,
     });
     setAside = recorded.setAside;
     verdict = { verdict: held.verdict, outcome };

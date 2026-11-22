@@ -205,6 +205,7 @@ describe('loadState', () => {
     };
     const stored = {
       ...current,
+      stateVersion: version,
       tokenUsage: {
         plannerInput: 120,
         plannerOutput: 30,
@@ -219,7 +220,7 @@ describe('loadState', () => {
 
     const loaded = loadState(ref);
 
-    expect(loaded).toMatchObject({ feature: 'old run', stateVersion: 4, taskBreakdowns: [brief] });
+    expect(loaded).toMatchObject({ feature: 'old run', stateVersion: 5, taskBreakdowns: [brief] });
   });
 
   it('loads an old v4 snapshot with the retired decision-confirm field without rewriting it', () => {
@@ -229,6 +230,7 @@ describe('loadState', () => {
     const current = createInitialState('old-decision-confirms');
     const legacy = {
       ...current,
+      stateVersion: 4,
       decisionConfirms: { used: 20, allowance: 20 },
     };
     const snapshot = JSON.stringify(legacy);
@@ -490,7 +492,7 @@ describe('loadState', () => {
 });
 
 describe('loadState v3 migration', () => {
-  it('loadState migrates a v3 snapshot to v4 without a recovery map', () => {
+  it('loadState migrates a v3 snapshot to the current version without a recovery map', () => {
     const dir = makeTmp();
     const ref = { projectDir: dir, sessionId: SESSION_ID };
     const task = makeTask({ id: 'T001' });
@@ -499,7 +501,7 @@ describe('loadState v3 migration', () => {
 
     const loaded = loadState(ref);
 
-    expect(loaded?.stateVersion).toBe(4);
+    expect(loaded?.stateVersion).toBe(5);
     expect(loaded?.tasks).toEqual([task]);
     expect(loaded).not.toHaveProperty('briefRecovery');
   });

@@ -1,11 +1,12 @@
-import { readCompactedMessages, readMessages } from '../../../core/sessions/log/reader.js';
-import type { SessionLogMessageEntry } from '../../../core/schemas/session-log.js';
 import { sessionDir } from '../../../core/paths.js';
-import { loadState } from '../../../core/state/persistence.js';
 import { isQueuedMessagePendingDelivery } from '../../../core/queue/state.js';
+import type { SessionLogMessageEntry } from '../../../core/schemas/session-log.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import { readCompactedMessages, readMessages } from '../../../core/sessions/log/reader.js';
+import { loadState } from '../../../core/state/persistence.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { error } from '../../../utils/error.js';
+import type { PriorMessage } from '../../planners/types.js';
 
 const transcriptError = {
   missingAttachmentAnswer: (answerIndex: number) =>
@@ -14,17 +15,10 @@ const transcriptError = {
     }),
 } as const;
 
-export type ResumeMessage = { role: 'user' | 'assistant'; content: string };
-
 export type ResumeContext = {
-  messages: ResumeMessage[];
+  messages: PriorMessage[];
   warning?: 'state-unavailable' | undefined;
 };
-
-function toResumeMessage(message: SessionLogMessageEntry, text: string): ResumeMessage {
-  const content = message.interrupted ? `${text}\n\n[turn interrupted]` : text;
-  return { role: message.role, content };
-}
 
 function savedResumeState(ref: SessionRef): {
   state: WorkflowState | null;
@@ -68,9 +62,8 @@ async function readCompactedResumeEntries(ref: SessionRef): Promise<SessionLogMe
 export function reconstructPlannerConversation(
   entries: readonly SessionLogMessageEntry[],
   state: WorkflowState | null,
-  replayedMessageIds?: ReadonlySet<string>,
 ): {
-  messages: ResumeMessage[];
+  messages: PriorMessage[];
   expanded: SessionLogMessageEntry[];
   unmatched: NonNullable<WorkflowState['resumeUserMessages']>;
 } {
@@ -81,7 +74,7 @@ export function reconstructPlannerConversation(
     ...(state?.userAnswers ?? []),
     ...(state?.pendingPlannerConversation?.answers ?? []),
   ];
-  const messages: ResumeMessage[] = [];
+  const messages: PriorMessage[] = [];
   const expanded = [...entries];
   for (const [entryIndex, message] of [...entries.entries()].reverse()) {
     if (
@@ -90,10 +83,12 @@ export function reconstructPlannerConversation(
     )
       continue;
     let text = message.text;
+    let images = message.images;
     if (message.role === 'user') {
       if (message.queueMessageId !== undefined) {
         const queued = queue.find((item) => item.id === message.queueMessageId);
         if (queued !== undefined) text = queued.text;
+        images = queued?.images;
       } else {
         const index = savedMessages.findLastIndex(
           (saved) =>
@@ -115,19 +110,19 @@ export function reconstructPlannerConversation(
       }
     }
     expanded[entryIndex] = { ...message, text };
-    const id = message.queueMessageId ?? message.messageId;
-    if (id === undefined || !replayedMessageIds?.has(id)) {
-      messages.push(toResumeMessage(message, text));
-    }
+    const id = message.role === 'user' ? (message.queueMessageId ?? message.messageId) : undefined;
+    messages.push({
+      role: message.role,
+      content: message.interrupted ? `${text}\n\n[turn interrupted]` : text,
+      ...(id !== undefined && { id }),
+      ...(images !== undefined && images.length > 0 && { images }),
+    });
   }
   return { messages: messages.reverse(), expanded, unmatched: savedMessages };
 }
 
 /** The planner conversation `session.jsonl` holds, a cut call's partial included. */
-export async function buildResumeContext(opts: {
-  ref: SessionRef;
-  replayedMessageIds?: ReadonlySet<string> | undefined;
-}): Promise<ResumeContext> {
+export async function buildResumeContext(opts: { ref: SessionRef }): Promise<ResumeContext> {
   const { ref } = opts;
   const saved = savedResumeState(ref);
   if (saved.unavailable) return { messages: [], warning: 'state-unavailable' };
@@ -143,7 +138,6 @@ export async function buildResumeContext(opts: {
     for await (const m of readMessages(ref)) entries.push(m);
   }
   return {
-    messages: reconstructPlannerConversation(entries, saved.state, opts.replayedMessageIds)
-      .messages,
+    messages: reconstructPlannerConversation(entries, saved.state).messages,
   };
 }

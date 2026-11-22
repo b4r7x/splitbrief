@@ -1509,7 +1509,7 @@ describe('continueCommand', () => {
     expect(renderRuns).toHaveLength(0);
   });
 
-  it('ends a run saved as v3 and saves the close as v4', async () => {
+  it('ends a run saved as v3 and saves the close as v5', async () => {
     const projectDir = makeTmpProject();
     const sessionId = '2025-04-01-end-v3-run';
     const sessDir = makeSessionDir(projectDir, sessionId);
@@ -1529,7 +1529,7 @@ describe('continueCommand', () => {
     }
 
     expect(JSON.parse(readFileSync(join(sessDir, 'state.json'), 'utf8'))).toMatchObject({
-      stateVersion: 4,
+      stateVersion: 5,
       closed: { as: 'ended' },
     });
     expect(readSession({ projectDir, sessionId })?.status).toBe('ended');

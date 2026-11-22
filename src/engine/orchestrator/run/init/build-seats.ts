@@ -21,6 +21,7 @@ import {
 
 type SeatStepInput = Readonly<{
   opts: RunWorkflowOptions;
+  steerId: string | undefined;
   config: Config;
   projectDir: string;
   workspaceDir: string;
@@ -107,7 +108,14 @@ export async function buildSeats(input: SeatStepInput): Promise<RunSeats> {
     }
   }
   // After the rebuild: the continuation hands the steer to the step it resumes.
-  publishResumedSteer({ bus, projectDir, sessionId, state: savedState, steer: opts.steer });
+  publishResumedSteer({
+    bus,
+    projectDir,
+    sessionId,
+    state: savedState,
+    steer: opts.steer,
+    steerId: input.steerId,
+  });
   if (!hasPendingRecovery) {
     // A stop during the check ends the start; it says nothing about the planner.
     const available = await planner.isAvailable().catch((cause: unknown) => {

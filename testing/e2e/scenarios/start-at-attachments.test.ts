@@ -700,7 +700,7 @@ console.log(JSON.stringify({ result: { kind: 'questions', questions: [
           : transition(transition(ready, { type: 'PLAN_DONE', tasks: ready.tasks }), {
               type: 'CORRECT_PLAN',
               comment: message.text,
-              attachments: message.images,
+              messageIds: [message.id],
             });
     }
     saveState(ref, ready);

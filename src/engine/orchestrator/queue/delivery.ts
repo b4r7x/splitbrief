@@ -1,16 +1,16 @@
-import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
-import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { messageSeat } from '../../../core/queue/state.js';
+import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import type { WriteSequencer } from '../../../utils/serial-executor.js';
 import { deliverToRunningCall, type RunningCall, type SteerOutcome } from '../../calls/steering.js';
-import { transitionAndSave } from '../state-ops/transition.js';
+import { publishDroppedPlannerImages } from '../publish/runner.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
+import { transitionAndSave } from '../state-ops/transition.js';
 import type { WorkflowContext } from '../types.js';
 import { absorbBuildCorrectionsById } from './build-corrections.js';
 import { commitQueueMessagesDrained, readQueueForPrompt, releaseQueuedMessage } from './drain.js';
 import { formatMessageInput, plannerSteerInput } from './prompt.js';
-import { publishDroppedPlannerImages } from '../publish/runner.js';
 import type { QueueHandlerContext } from './types.js';
 
 type MidCallDelivery = Pick<QueueHandlerContext, 'getState' | 'setState' | 'bus'> &
@@ -37,7 +37,9 @@ export function deliverMidCall(input: MidCallDelivery): Promise<void> {
       const { text, images, attachedInputs } =
         seat === 'plan'
           ? plannerSteerInput(message, input.plannerSupportsImages)
-          : { ...message, text: seat === 'build' ? formatMessageInput(message) : message.text };
+          : seat === 'build'
+            ? { ...message, text: formatMessageInput(message) }
+            : message;
       const turn = {
         id: message.id,
         text,

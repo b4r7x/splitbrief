@@ -12,7 +12,6 @@ export function plannerCallbacksContextOf(wctx: WorkflowContext): PlannerCallbac
     signal: wctx.signal,
     metadata: wctx.metadata,
     sinks: wctx.sinks,
-    drainPendingAttachments: wctx.drainPendingAttachments,
     ...(wctx.resumeHolder !== undefined && { resumeHolder: wctx.resumeHolder }),
     ...(wctx.plannerContext !== undefined && { plannerContext: wctx.plannerContext }),
     ...(wctx.modelCache !== undefined && { modelCache: wctx.modelCache }),

@@ -61,7 +61,7 @@ export async function parkAtBoundary(args: {
   const resumedAt = wctx.sinks.getContinuationResumedAt?.() ?? Date.now();
   state = transitionAndSave(ref, state, { type: 'RESUME_STEP' });
   setTrackedState(state);
-  recordSteer({ ...ref, bus: wctx.bus }, state.phase, steer);
+  const steerId = recordSteer({ ...ref, bus: wctx.bus }, state.phase, steer);
   state = rebaseOnPersistedWorkflowState(ref, state);
   setTrackedState(state);
   wctx.bus.publish({
@@ -71,7 +71,9 @@ export async function parkAtBoundary(args: {
     inProcess: true,
     resumedAt,
   });
-  wctx.continuation?.hold(step, steer.text.trim() === '' ? undefined : steer);
+  const planSteerId =
+    step.kind === 'planner' || (step.kind === 'gate' && step.gate === 'plan') ? steerId : undefined;
+  wctx.continuation?.hold(step, steerId === undefined ? undefined : steer, planSteerId);
   return { state, continued: true };
 }
 

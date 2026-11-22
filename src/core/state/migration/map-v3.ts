@@ -10,11 +10,11 @@ export type LegacyStateMigrationInput = Readonly<{
 }>;
 
 /**
- * Pure v3 → v4 conversion. No authority acquisition or filesystem read belongs
+ * Pure v3 conversion. No authority acquisition or filesystem read belongs
  * here; callers provide the already-read legacy state. Returns null when the
  * legacy state or its migrated form fails validation.
  */
-export function mapV3StateToV4(input: LegacyStateMigrationInput): WorkflowState | null {
+export function mapV3State(input: LegacyStateMigrationInput): WorkflowState | null {
   const parsedState = legacyWorkflowStateSchema.safeParse(input.state);
   if (!parsedState.success) return null;
   const migrated = {

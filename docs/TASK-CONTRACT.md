@@ -1,26 +1,25 @@
 # Task Contract
 
-> **Status:** stable (state v4, config v3).
+> **Status:** stable (state v5, config v3).
 > **Audience:** implementer runners, reviewers, and advanced read-only integrations inspecting Task Brief state.
 
 A brief that fails or reports `blocked` goes to a consult, not to a fixed tier chain. The planner answers every consult, the consult of a fix task (`task.fix`) included. The old `escalated-hint` / `escalated-intermediate` / `escalated-full` completion values and the old `escalate` and `task_scope_widened` events stay parseable so a saved `state.json` and `session.jsonl` still load.
 
-## v4 contract boundary
+## State contract boundary
 
 `state.json` is a versioned contract. The current persisted `stateVersion` is
-`4`, and `stateRevision` identifies the state head. Only the
+`5`, and `stateRevision` identifies the state head. Only the
 state-operations/controller path may mutate it. Every mutation rebases complete
 state, supplies the expected revision, and refuses a stale, future, or
 malformed write. All callers
-(TUI and headless) consume the same v4 projection and command policy. Read-only
+(TUI and headless) consume the same state projection and command policy. Read-only
 integrations may observe state but never promote a local migration, retry a
 provider, or bypass the revision check. Queue reads keep unsaved workflow fields while the caller and disk share a committed revision. Once the disk revision advances, its workflow state wins, including rewinds and recovery; queue delivery state is merged separately. The keys `stateFence`,
 `authorityRevision`, `generation`, `permit`, `briefRecovery`,
 `budgetPauseAcknowledgedAtCost` and `reviewAnswer` are legacy (`LEGACY_STATE_KEYS`):
 a loaded state that still carries them has them
 stripped, so a state written before those subsystems were removed still loads.
-The version number itself has one home, `WORKFLOW_STATE_VERSION`; no reader and
-no writer spells `4`.
+Readers and writers use `WORKFLOW_STATE_VERSION` for the current version.
 
 A pending recovery's `reason` is one of `RECOVERY_REASONS`,
 and the [reason table](./APPROVAL-AND-RECOVERY.md#recovery)
@@ -373,9 +372,9 @@ If two tools need to coordinate, they agree on a key (e.g., `external.vcs-sync`)
 
 - **Non-breaking changes** (new optional fields, new status values that are ignored by old consumers) can happen in any minor release.
 - **Breaking changes** (field rename, status removal, type change) trigger a `stateVersion` bump. Consumers should check `state.stateVersion` and refuse to read unfamiliar versions.
-- The current persisted `stateVersion` is `4`. A v3 state migrates to v4 when it loads (`mapV3StateToV4`). An older, malformed or future-versioned state does not load. Future bumps are documented in `CHANGELOG.md`.
+- The current persisted `stateVersion` is `5`. States from versions 3 and 4 migrate on load. An older, malformed or future-versioned state does not load.
 
-**v4 additive fields.** These fields were added without a `stateVersion` bump; each is optional, and a state written before them reads identically:
+**Additive fields.** These fields were added without a `stateVersion` bump; each is optional, and a state written before them reads identically:
 
 | Field | Meaning when absent |
 |---|---|

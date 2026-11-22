@@ -206,7 +206,7 @@ describe('shutdownWorkflow — a state write that does not go as planned', () =>
       return readFileSync(file);
     }
 
-    it('saves the run it loaded as v4', async () => {
+    it('saves the run it loaded as v5', async () => {
       const { projectDir, sessionId } = setupGitProject();
       writeV3State(projectDir, sessionId);
       const loaded = loadState({ projectDir, sessionId }) ?? undefined;
@@ -215,7 +215,7 @@ describe('shutdownWorkflow — a state write that does not go as planned', () =>
       const saved = JSON.parse(
         readFileSync(join(sessionDir(projectDir, sessionId), 'state.json'), 'utf-8'),
       );
-      expect(saved).toMatchObject({ stateVersion: 4, stateRevision: 2, phase: 'reviewing-briefs' });
+      expect(saved).toMatchObject({ stateVersion: 5, stateRevision: 2, phase: 'reviewing-briefs' });
     });
 
     it('says in one plain line that it saved the state but could not confirm it', async () => {

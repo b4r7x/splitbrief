@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { PlannerReplyAnswer } from '../../../core/schemas/question.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { sessionConversation } from '../../../core/state/planning-conversation.js';
@@ -22,9 +23,10 @@ export function recordAnswers(
   wctx: PlannerCallbacksContext,
   state: WorkflowState,
   reply: PlannerReplyAnswer,
-): WorkflowState {
+): { state: WorkflowState; messageId: string } {
   const ref = { projectDir: wctx.projectDir, sessionId: wctx.sessionId };
   const asked = sessionConversation(state);
+  const messageId = randomUUID();
   const next =
     asked === undefined
       ? state
@@ -32,18 +34,22 @@ export function recordAnswers(
           type: 'SET_PLANNER_CONVERSATION',
           conversation: {
             ...asked,
-            answers: [...asked.answers, { reply: asked.text, answer: reply.message.text }],
+            answers: [
+              ...asked.answers,
+              { reply: asked.text, answer: reply.message.text, messageId },
+            ],
             answered: true,
           },
         });
   recordUserMessage({ ...ref, bus: wctx.bus, phase: next.phase }, reply.message, {
+    messageId,
     qa: reply.qa,
     ...(asked !== undefined && {
       answerIndex: (next.userAnswers?.length ?? 0) + asked.answers.length,
     }),
     ...(asked !== undefined && reply.qa.length === 0 && { questions: asked.questions }),
   });
-  return rebaseOnPersistedWorkflowState(ref, next);
+  return { state: rebaseOnPersistedWorkflowState(ref, next), messageId };
 }
 
 export async function settle(

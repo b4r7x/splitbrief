@@ -13,12 +13,7 @@ export async function runPlanningPhase(opts: PlanningPhaseOptions): Promise<Plan
     state = { ...state, approve: approveLevel };
   }
 
-  const attachments = [...(opts.attachments ?? []), ...(wctx.drainPendingAttachments?.() ?? [])];
-  const optsWithContext: PlanningPhaseOptions = {
-    ...opts,
-    state,
-    ...(attachments.length > 0 ? { attachments } : {}),
-  };
+  const optsWithContext = { ...opts, state };
 
   const session = await runPlanningSession(optsWithContext);
   if (session.disposition === 'terminal') return session;

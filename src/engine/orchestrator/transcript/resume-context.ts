@@ -1,23 +1,22 @@
-import { planningMutationError } from '../../planners/mutation-error.js';
-import type { Config } from '../../../core/schemas/config.js';
-import type { ResumeContextHolder } from '../types.js';
-import type { EventBus } from '../../events/types.js';
-import type { Planner, PriorMessage } from '../../planners/types.js';
-import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
-import { typedRunnerCallErrorCode } from '../../implementers/pipeline/call-result.js';
-import { isSessionExpiredError } from '../../session-expiry.js';
-import { publishWarning } from '../publish/notice.js';
-import { publishDebug } from '../publish/notice.js';
-import { buildResumeContext } from './rebuild.js';
-import { compactResumeTranscript, keepRecentCountForThreshold } from './compaction.js';
 import { resolveCompactionFormat } from '../../../core/schemas/compaction.js';
+import type { Config } from '../../../core/schemas/config.js';
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import {
   PLANNER_SESSION_EXPIRED_CODE,
   PLANNER_SESSION_REFUSED_CODE,
 } from '../../../core/sessions/planner-reissue.js';
-import { publishRunnerCallEvent } from '../publish/runner.js';
 import { isAbortError } from '../../../utils/abort.js';
 import { labelError } from '../../../utils/format/errors.js';
+import type { EventBus } from '../../events/types.js';
+import { typedRunnerCallErrorCode } from '../../implementers/pipeline/call-result.js';
+import { planningMutationError } from '../../planners/mutation-error.js';
+import type { Planner, PriorMessage } from '../../planners/types.js';
+import { isSessionExpiredError } from '../../session-expiry.js';
+import { publishDebug, publishWarning } from '../publish/notice.js';
+import { publishRunnerCallEvent } from '../publish/runner.js';
+import type { ResumeContextHolder } from '../types.js';
+import { compactResumeTranscript, keepRecentCountForThreshold } from './compaction.js';
+import { buildResumeContext } from './rebuild.js';
 
 export type ApplyRebuiltContextOpts = {
   projectDir: string;
@@ -25,7 +24,6 @@ export type ApplyRebuiltContextOpts = {
   bus: EventBus;
   resumeHolder: ResumeContextHolder | undefined;
   requireNonEmpty?: boolean | undefined;
-  replayedMessageIds?: ReadonlySet<string> | undefined;
 };
 
 export type AutoCompactResumeOpts = {
@@ -86,8 +84,8 @@ export async function autoCompactResumeContext(opts: AutoCompactResumeOpts): Pro
 }
 
 export async function applyRebuiltContext(opts: ApplyRebuiltContextOpts): Promise<void> {
-  const { projectDir, sessionId, bus, resumeHolder, requireNonEmpty, replayedMessageIds } = opts;
-  const rebuilt = await buildResumeContext({ ref: { projectDir, sessionId }, replayedMessageIds });
+  const { projectDir, sessionId, bus, resumeHolder, requireNonEmpty } = opts;
+  const rebuilt = await buildResumeContext({ ref: { projectDir, sessionId } });
   if (rebuilt.warning === 'state-unavailable') {
     publishWarning({
       bus,
@@ -112,22 +110,18 @@ export async function withFreshSessionReissue<T>(opts: {
   projectDir: string;
   sessionId: string;
   bus: EventBus;
-  planner: Pick<Planner, 'capabilities'>;
-  /** The state the call starts on: the thread it names is the one the call resumes. */
   state: WorkflowState;
+  wasResumed: () => boolean;
   signal?: AbortSignal | undefined;
-  replayedMessageIds?: ReadonlySet<string> | undefined;
   issue: (priorMessages?: PriorMessage[]) => Promise<T>;
 }): Promise<T> {
   const { projectDir, sessionId, bus, state, signal } = opts;
-  const resumed =
-    opts.planner.capabilities.supportsSessionResume && Boolean(state.plannerSessionId);
   try {
     return await opts.issue();
   } catch (err) {
     const expired = isSessionExpiredError(err);
     const refused = typedRunnerCallErrorCode(err) === 'input-too-large';
-    if (!resumed || signal?.aborted || !(expired || refused)) throw err;
+    if (!opts.wasResumed() || signal?.aborted || !(expired || refused)) throw err;
     publishDebug({
       bus,
       phase: state.phase,
@@ -145,7 +139,6 @@ export async function withFreshSessionReissue<T>(opts: {
       sessionId,
       bus,
       resumeHolder: rebuilt,
-      replayedMessageIds: opts.replayedMessageIds,
     });
     return opts.issue(rebuilt.messages);
   }

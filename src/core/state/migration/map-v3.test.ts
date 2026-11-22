@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseLegacyWorkflowState } from './legacy-state.js';
-import { mapV3StateToV4 } from './map-v3.js';
+import { mapV3State } from './map-v3.js';
 import type { QueuedMessage } from '../../schemas/workflow/queue.js';
 import { plainUserMessage } from '../../types/user-input.js';
 import { makeLegacyV3State } from '#testing/helpers/factories/workflow-state.js';
@@ -43,13 +43,13 @@ describe('v3 queue migration', () => {
       messageQueue,
     });
     if (legacy === null) throw new Error('expected a valid v3 state fixture');
-    const migrated = mapV3StateToV4({
+    const migrated = mapV3State({
       ref: { projectDir: '/tmp/project', sessionId: SESSION_ID },
       state: legacy,
       stateRevision: 1,
     });
     if (migrated === null) throw new Error('expected the v3 state to migrate');
-    expect(migrated.stateVersion).toBe(4);
+    expect(migrated.stateVersion).toBe(5);
     expect(migrated.messageQueue).toEqual(messageQueue);
     expect(migrated).not.toHaveProperty('briefRecovery');
   });

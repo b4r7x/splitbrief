@@ -1,7 +1,10 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { imageLegend } from '../../../src/core/attachments/references.js';
 import { expect, it } from 'vitest';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { isQueuedMessagePendingFirstDelivery } from '../../../src/core/queue/state.js';
+import { statePath } from '../../../src/core/state/file.js';
 import { loadState } from '../../../src/core/state/persistence.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import {
@@ -33,6 +36,8 @@ it.each([false, true])(
         const ref = { projectDir: target.projectDir, sessionId };
         expect(loadState(ref)?.phase).toBe('final-review');
         await expect.poll(() => terminal(), WAIT).toContain('Message REVIEW');
+        const imagePath = join(realpathSync(target.tmpDir), 'reference.png');
+        if (validRepair) writeFileSync(imagePath, 'image');
         child.write(CORRECTION);
         await expect.poll(() => terminal(), WAIT).toContain(CORRECTION);
         child.write('\r');
@@ -45,9 +50,32 @@ it.each([false, true])(
             WAIT,
           )
           .toBe(true);
-        expect(
-          loadState(ref)?.messageQueue.filter(isQueuedMessagePendingFirstDelivery),
-        ).toHaveLength(1);
+        const queued = loadState(ref);
+        expect(queued?.messageQueue.filter(isQueuedMessagePendingFirstDelivery)).toHaveLength(1);
+        const images = [
+          {
+            id: 'reference',
+            kind: 'image' as const,
+            path: imagePath,
+            mimeType: 'image/png',
+            sizeBytes: 5,
+          },
+        ];
+        if (validRepair) {
+          const message = queued?.messageQueue[0];
+          if (queued === null || message === undefined)
+            throw new Error('Expected a queued message');
+          // Replay state written by the composer that saved the image legend with the message.
+          const text = `${message.text} [image:reference]${imageLegend(images)}`;
+          writeFileSync(
+            statePath(ref),
+            JSON.stringify({
+              ...queued,
+              stateVersion: 4,
+              messageQueue: [{ ...message, text, displayText: text, images }],
+            }),
+          );
+        }
         expect(readReviewVerdictCalls(target.tmpDir)).toHaveLength(1);
         writeFileSync(release, '');
         await expect
@@ -86,6 +114,10 @@ it.each([false, true])(
         expect(calls).toHaveLength(2);
         expect(calls[0]?.prompt).not.toContain(CORRECTION);
         expect(calls[1]?.prompt).toContain(CORRECTION);
+        if (validRepair) {
+          expect(calls[1]?.images).toEqual([imagePath]);
+          expect(calls[1]?.prompt.split(imageLegend(images))).toHaveLength(2);
+        }
         expect(calls[1]?.prompt).toContain('It failed validation:');
         expect(calls[1]?.cwd).toBe(calls[0]?.cwd);
         expect(readdirSync(sessionsRoot(target.projectDir))).toEqual([sessionId]);

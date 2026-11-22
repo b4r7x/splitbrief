@@ -66,11 +66,18 @@ export function transitionReview(
         action.review.scope === 'task' && state.pendingScheduledReview !== undefined
           ? { ...action.review, afterTaskId: state.pendingScheduledReview.afterTaskId }
           : action.review;
+      const accepted = new Set(action.messageIds);
+      const next = {
+        ...state,
+        messageQueue: state.messageQueue.map((message) =>
+          accepted.has(message.id) ? { ...message, reviewed: true } : message,
+        ),
+      };
       const { open, ...fixCycles } = fixCyclesOf(state);
       if (open === undefined || !judgesCycle(state.triage, open, record)) {
-        return { ...state, review: record };
+        return { ...next, review: record };
       }
-      return { ...state, review: { ...record, judges: open.cycle }, fixCycles };
+      return { ...next, review: { ...record, judges: open.cycle }, fixCycles };
     }
 
     case 'RECORD_TRIAGE':

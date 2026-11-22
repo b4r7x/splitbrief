@@ -1,5 +1,9 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { imageLegend } from '../../../core/attachments/references.js';
+import { preparePrompt } from '../../runners/cli-tools/prompt-transport.js';
+import { CLI_PLANNER_ADAPTERS } from '../../runners/cli-tools/registry.js';
+import type { Attachment } from '../../../core/schemas/attachment.js';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -22,6 +26,7 @@ import {
 import { createEvidenceLedger } from '../../../core/evidence/ledger-state.js';
 import { writeEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
+import { statePath } from '../../../core/state/file.js';
 import { loadState } from '../../../core/state/persistence.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { isQueuedMessagePendingReviewer } from '../../../core/queue/state.js';
@@ -30,6 +35,7 @@ import { enqueueUserMessage } from '../queue/enqueue.js';
 import { createWriteSequencer } from '../../../utils/serial-executor.js';
 import { runFinalReviewPhase } from './phase.js';
 import { createContinuationHolder } from '../continuation/holder.js';
+import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
 import { createSteeringPort } from '../../calls/steering.js';
 import type { TypedCallContext } from '../../planners/types.js';
 import { settleMidCallDeliveries, trackMidCallDelivery } from '../queue/mid-call.js';
@@ -113,7 +119,162 @@ function setupReview(kind: 'cli' | 'api') {
   };
 }
 
+async function deliverReviewPrompt(
+  tool: 'cursor' | 'codex',
+  projectDir: string,
+  raw: string,
+  images: readonly Attachment[],
+) {
+  const adapter = CLI_PLANNER_ADAPTERS[tool];
+  const args = adapter.buildArgs({
+    projectDir,
+    model: undefined,
+    sessionId: null,
+    effort: undefined,
+    configuredArgs: [],
+    imagePaths: images.map(({ path }) => path),
+  });
+  return preparePrompt(
+    adapter,
+    {
+      executable: { path: '/usr/bin/true', fingerprint: { dev: 0, ino: 0, size: 0, mtimeMs: 0 } },
+      args,
+      environment: {},
+      cwd: projectDir,
+      signal: undefined,
+      images,
+    },
+    args,
+    raw,
+  );
+}
+
 describe('final review queue delivery', () => {
+  it('L3: rebinds a v4 REVIEW message after the render image without changing its authored example', async () => {
+    const opts = setupReview('cli');
+    const image = {
+      id: 'target',
+      kind: 'image' as const,
+      path: join(opts.projectDir, 'target.png'),
+      mimeType: 'image/png',
+      sizeBytes: 5,
+    };
+    writeFileSync(image.path, 'image');
+    const example =
+      '\n\nImages referenced above, in attachment order:\n[image:example] = attached image 1';
+    const displayText = `Compare [image:target].${example}${imageLegend([image])}`;
+    const render = { ...image, id: 'render', path: join(opts.projectDir, 'render.png') };
+    writeFileSync(render.path, 'image');
+    const queued = enqueueUserMessage({
+      ...opts,
+      phase: 'final-review',
+      reviewNone: false,
+      message: {
+        ...plainUserMessage(displayText),
+        text: displayText + '\n\nRequirements.',
+        images: [image],
+      },
+    });
+    writeFileSync(statePath(opts), JSON.stringify({ ...queued.state, stateVersion: 4 }));
+    const replacementConfig = makeNoValidationConfig({ reviewer: { kind: 'cli', tool: 'cursor' } });
+    const delivered: string[] = [];
+    const reviewer = makePlanner({
+      typedCall: (ctx) => ({
+        seat: ctx.seat,
+        typedOutput: 'fallback',
+        canResume: false,
+        invoke: async ({ prompt }) => {
+          const sent = await deliverReviewPrompt('cursor', opts.projectDir, prompt, [
+            render,
+            ...(ctx.images ?? []),
+          ]);
+          delivered.push(sent.stdin);
+          return makeRunnerCallResult({
+            status: 'completed',
+            text: JSON.stringify(passingReviewVerdict(prompt)),
+          });
+        },
+      }),
+    });
+    const result = await runFinalReviewPhase({ ...opts, config: replacementConfig, reviewer });
+    expect(result.reviewStatus).toBe('written');
+    expect(delivered[0]).toContain(example);
+    expect(delivered[0]?.match(/^\[image:target\] = attached image 1$/gm)).toBeNull();
+    expect(delivered[0]?.match(/^\[image:target\] = attached image 2$/gm)).toHaveLength(1);
+    expect(delivered[0]?.match(/^\[image:render\] = attached image 1$/gm)).toHaveLength(1);
+    expect(delivered[0]).toContain(JSON.stringify([render.path, image.path]));
+    expect(delivered[0]).toContain('Requirements.');
+  });
+
+  it.each(['cursor', 'codex', 'shell'] as const)(
+    'carries a REVIEW message to the %s replacement until a verdict is accepted',
+    async (tool) => {
+      const opts = setupReview('cli');
+      const image = {
+        id: 'target',
+        kind: 'image' as const,
+        path: join(opts.projectDir, 'target.png'),
+        mimeType: 'image/png',
+        sizeBytes: 5,
+      };
+      writeFileSync(image.path, 'image');
+      const message = { ...plainUserMessage('Compare with [image:target].'), images: [image] };
+      enqueueUserMessage({ ...opts, message, phase: 'final-review', reviewNone: false });
+      const refused = await runFinalReviewPhase({
+        ...opts,
+        reviewer: makePlanner({
+          typedCall: typedCallPlanAndReview(
+            () => planFromTasks([]),
+            () => 'invalid verdict',
+          ),
+        }),
+      });
+      expect(refused.reviewStatus).toBe('failed');
+      const config = makeNoValidationConfig({
+        reviewer: tool === 'shell' ? { kind: 'shell', command: 'node' } : { kind: 'cli', tool },
+      });
+      const calls: { text: string; images: readonly string[]; args: readonly string[] }[] = [];
+      const reviewer = makePlanner({
+        typedCall: (ctx) => ({
+          seat: ctx.seat,
+          typedOutput: 'fallback',
+          canResume: false,
+          invoke: async ({ prompt }) => {
+            const images = ctx.images ?? [];
+            const sent =
+              tool === 'shell'
+                ? { stdin: prompt, args: [] }
+                : await deliverReviewPrompt(tool, opts.projectDir, prompt, images);
+            calls.push({
+              text: sent.stdin,
+              args: sent.args,
+              images: images.map(({ path }) => path),
+            });
+            return makeRunnerCallResult({
+              status: 'completed',
+              text: JSON.stringify(passingReviewVerdict(prompt)),
+            });
+          },
+        }),
+      });
+      const accepted = await runFinalReviewPhase({
+        ...opts,
+        state: refused.state,
+        config,
+        reviewer,
+      });
+      expect(accepted.reviewStatus).toBe('written');
+      expect(calls[0]?.text).toContain(message.text);
+      expect(calls[0]?.images).toEqual(tool === 'shell' ? [] : [image.path]);
+      if (tool !== 'shell') expect(calls[0]?.text).toContain(imageLegend([image]));
+      if (tool === 'cursor') expect(calls[0]?.text).toContain(JSON.stringify([image.path]));
+      if (tool === 'codex')
+        expect(calls[0]?.args).toEqual(expect.arrayContaining(['--image', image.path]));
+      await runFinalReviewPhase({ ...opts, state: accepted.state, config, reviewer });
+      expect(calls[1]?.text).not.toContain(message.text);
+    },
+  );
+
   it.each([
     { kind: 'cli', withSinks: false },
     { kind: 'cli', withSinks: true },
@@ -316,10 +477,17 @@ describe('final review queue delivery', () => {
     const prompts: string[] = [];
     let state: WorkflowState = {
       ...opts.state,
+      review: {
+        cycle: 0,
+        verdict: { tasks: [], criteria: [], findings: [] },
+        outcome: 'pass',
+        verification: [],
+        at: '2026-10-10T00:01:00Z',
+      },
       messageQueue: [
         {
           ...makeMessage('old review history'),
-          deliveredTo: { reviewer: new Date().toISOString() },
+          deliveredTo: { reviewer: '2026-10-10T00:00:00Z' },
         },
       ],
     };

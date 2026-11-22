@@ -20,7 +20,6 @@ import type {
 } from '../../core/approval/types.js';
 import type { ApprovalReviewInput } from '../runners/types.js';
 import type { ModelCacheAccessor } from '../providers/model/runtime-snapshot.js';
-import type { Attachment } from '../../core/schemas/attachment.js';
 import type { StreamingSink } from './task/streaming-feed.js';
 import type { SessionRef } from '../../core/types/session-ref.js';
 import type { RoutingDecision } from './context-routing/types.js';
@@ -117,7 +116,6 @@ export interface WorkflowContext {
   isolation: RunIsolation;
   validator: Validator;
   modelCache?: ModelCacheAccessor | undefined;
-  drainPendingAttachments?: (() => Attachment[]) | undefined;
   streamingSink?: StreamingSink | undefined;
   plannerContext?: string | undefined;
   detectedContextLength?: number | undefined;
@@ -144,7 +142,6 @@ export type PlannerCallbacksContext = Pick<
   | 'metadata'
   | 'resumeHolder'
   | 'sinks'
-  | 'drainPendingAttachments'
   | 'modelCache'
   | 'plannerContext'
   | 'detectedContextLength'

@@ -61,9 +61,10 @@ export function recordSteer(
   ctx: Pick<ContinuationLoopCtx, 'projectDir' | 'sessionId' | 'persistRef' | 'bus'>,
   phase: WorkflowState['phase'],
   message: UserMessageInput | undefined,
+  id?: string,
 ): string | undefined {
   if (message === undefined || message.text.trim() === '') return undefined;
-  const messageId = randomUUID();
+  const messageId = id ?? randomUUID();
   recordUserMessage({ ...(ctx.persistRef ?? ctx), bus: ctx.bus, phase }, message, { messageId });
   return messageId;
 }
@@ -78,7 +79,7 @@ export async function withContinuationLoop<T>(
   // A kept workspace names a cut attempt even when it printed nothing, with or without a steer.
   let partial = opts.seed?.partial ?? (opts.seed?.keepWorkspace === true ? '' : undefined);
   let steer = opts.seed?.steer;
-  let steerId: string | undefined;
+  let steerId = opts.seed?.steerId;
   let partialOutput = '';
 
   const applyState = (next: WorkflowState) => {

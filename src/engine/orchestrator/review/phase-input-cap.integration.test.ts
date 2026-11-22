@@ -1,3 +1,8 @@
+import { imageLegend } from '../../../core/attachments/references.js';
+import { inputTooLargeRefusal } from '../../runners/input-limit.js';
+import { createContinuationHolder } from '../continuation/holder.js';
+import { enqueueUserMessage } from '../queue/enqueue.js';
+import { saveState } from '../../../core/state/persistence.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 
 import { execFileSync } from 'node:child_process';
@@ -473,6 +478,90 @@ describe('final review input cap', () => {
       { trim: 'task-evidence', items: ['Deterministic Drift Report'] },
     ]);
   });
+
+  it.each(['continuation', 'repair'] as const)(
+    'fits the %s Codex REVIEW prompt with its schema and image legend',
+    async (mode) => {
+      const ref = project();
+      const task = makeTask({ id: 'T001', suggestedFiles: ['src/big.ts'], action: 'modify' });
+      await completeTask(ref, task, {
+        'src/big.ts': 'export const start = 1;\n',
+        ...Object.fromEntries(
+          Array.from({ length: 20 }, (_, i) => [`src/extra-${i}.ts`, `export const e${i} = 1;\n`]),
+        ),
+      });
+      const image = {
+        id: 'target',
+        kind: 'image' as const,
+        path: join(ref.projectDir, 'target.png'),
+        mimeType: 'image/png',
+        sizeBytes: 5,
+      };
+      writeFileSync(image.path, 'image');
+      const { bus } = makeBusRecorder();
+      const state = enqueueUserMessage({
+        ...ref,
+        bus,
+        state: doneState(task, { phase: 'final-review' }),
+        message: { ...plainUserMessage('Compare [image:target].'), images: [image] },
+        phase: 'final-review',
+        reviewNone: false,
+      }).state;
+      const sent: string[] = [];
+      const reviewer = (rejectFirst: boolean) =>
+        makePlanner({
+          typedCall: (ctx) => ({
+            seat: ctx.seat,
+            typedOutput: 'fallback',
+            canResume: false,
+            promptLimit: { unit: 'characters', max: CODEX_CAP },
+            invoke: async ({ prompt }) => {
+              const text = prompt + imageLegend(ctx.images ?? []);
+              if (text.length > CODEX_CAP)
+                throw inputTooLargeRefusal(text.length, { unit: 'characters', max: CODEX_CAP });
+              sent.push(text);
+              return makeRunnerCallResult({
+                status: 'completed',
+                text:
+                  rejectFirst && sent.length === 1
+                    ? 'Invalid verdict. ' + 'x'.repeat(500)
+                    : JSON.stringify(passingReviewVerdict(prompt)),
+              });
+            },
+          }),
+        });
+
+      const seedSpec = 'Check the greeting.';
+      writeSpecFile(ref, SPEC_FILE, seedSpec, null);
+      expect((await review(ref, state, reviewer(false), bus)).reviewStatus).toBe('written');
+      const sample = sent.pop();
+      if (sample === undefined) throw new Error('Expected a sample prompt');
+      expect(sample).toContain(imageLegend([image]));
+      writeSpecFile(ref, SPEC_FILE, seedSpec + 's'.repeat(CODEX_CAP - sample.length - 40), null);
+      saveState(ref, state);
+      const steer = plainUserMessage('Check this in the continuation. ' + 'x'.repeat(500));
+      const result = await runFinalReviewPhase({
+        ...ref,
+        workspaceDir: ref.projectDir,
+        state,
+        config: CODEX_REVIEWER,
+        bus,
+        callbacks: makeCallbacks().callbacks,
+        reviewer: reviewer(mode === 'repair'),
+        modelCache: undefined,
+        ...(mode === 'continuation' && {
+          continuation: createContinuationHolder({ step: { kind: 'review', cycle: 0 }, steer }),
+        }),
+      });
+      expect(result.reviewStatus).toBe('written');
+      expect(sent).toHaveLength(mode === 'repair' ? 2 : 1);
+      const final = sent.at(-1) ?? '';
+      expect(final.length).toBeLessThanOrEqual(CODEX_CAP);
+      expect(final).toContain('Omitted for size');
+      expect(final).toContain(mode === 'repair' ? 'Invalid verdict.' : steer.text);
+      expect(final.split(imageLegend([image]))).toHaveLength(2);
+    },
+  );
 
   it('halts the same way when a repair answer grows the prompt over the cap', async () => {
     const ref = project();

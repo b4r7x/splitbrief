@@ -1,11 +1,12 @@
-import { appendMessage } from '../../../core/sessions/log/writer.js';
-import { plainUserMessage } from '../../../core/types/user-input.js';
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { debugLogEntries, enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
-import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
+import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
+import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
+import { makeOpenAiSseResponse } from '#testing/helpers/faux/openai-sse.js';
 import {
   makeBusRecorder,
   makeCallbacks,
@@ -14,41 +15,51 @@ import {
   TEST_SINKS,
 } from '#testing/helpers/orchestrator-factories.js';
 import { setupProject } from '#testing/helpers/planning-phase.js';
-import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { debugLogEntries, enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js';
-import { resetLoggerForTests } from '../../../lib/logger.js';
+import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { scriptedTypedCall, typedCallAnswering } from '#testing/helpers/typed-planner.js';
-import { readEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
-import { PLAN_JSON_FILE, SESSION_LOG_FILE, sessionDir } from '../../../core/paths.js';
-import { readSpecFileOrEmpty } from '../../../core/sessions/spec-files.js';
-import type { PlanResult } from '../../../core/schemas/plan.js';
-import type { Config } from '../../../core/schemas/config.js';
-import type { Attachment } from '../../../core/schemas/attachment.js';
-import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
-import { parsePlanJson } from '../../../core/sessions/plan-file.js';
-import { loadState, saveState } from '../../../core/state/persistence.js';
-import { createInitialState, transition } from '../../../core/state/machine.js';
-import { gateChangedFiles } from '../approval/gate-files.js';
-import { enqueueUserMessage } from '../queue/enqueue.js';
-import { formatDrainedMessages } from '../queue/prompt.js';
-import type { OrchestratorCallbacks, ResumeContextHolder, WorkflowSinks } from '../types.js';
-import type { Planner } from '../../planners/types.js';
-import { createSteeringPort, type SteeringPort } from '../../calls/steering.js';
-import { sessionResumeExpiredError } from '../../session-expiry.js';
-import { applyRecoveryAction } from '../recovery/actions/apply.js';
-import { reviewCheckList } from '../validation/checks/runner.js';
-import { resumeContinuation } from '../run/init/resume-repair.js';
-import { measureApiBudget } from '../../providers/api/budget.js';
-import { runPlanningPhase } from './run.js';
-import { createJsonlSink } from '../../events/sinks/jsonl.js';
-import { readRunEvents } from '../../events/replay.js';
-import type { EngineEvent } from '../../events/types.js';
-import { HEARTBEAT_THRESHOLD_MS } from './heartbeat.js';
 import {
   attachedMessage,
   expectCompactMessage,
   expectResumedMessage,
 } from '#testing/helpers/user-message.js';
+import { readEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
+import { imageLegend } from '../../../core/attachments/references.js';
+import { createApiPlanner } from '../../planners/api.js';
+import { prepareOpenAiMessages } from '../../providers/image-attach.js';
+import type { StreamRequestBody } from '../../providers/openai-stream/request.js';
+import { preparePrompt } from '../../runners/cli-tools/prompt-transport.js';
+import { CLI_PLANNER_ADAPTERS } from '../../runners/cli-tools/registry.js';
+import { PLAN_JSON_FILE, SESSION_LOG_FILE, sessionDir } from '../../../core/paths.js';
+import type { Attachment } from '../../../core/schemas/attachment.js';
+import type { Config } from '../../../core/schemas/config.js';
+import type { PlanResult } from '../../../core/schemas/plan.js';
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import { appendMessage } from '../../../core/sessions/log/writer.js';
+import { parsePlanJson } from '../../../core/sessions/plan-file.js';
+import { readSpecFileOrEmpty } from '../../../core/sessions/spec-files.js';
+import { createInitialState, transition } from '../../../core/state/machine.js';
+import { loadState, saveState } from '../../../core/state/persistence.js';
+import { plainUserMessage } from '../../../core/types/user-input.js';
+import { resetLoggerForTests } from '../../../lib/logger.js';
+import { createSteeringPort, type SteeringPort } from '../../calls/steering.js';
+import { readRunEvents } from '../../events/replay.js';
+import { createJsonlSink } from '../../events/sinks/jsonl.js';
+import type { EngineEvent } from '../../events/types.js';
+import type { Planner } from '../../planners/types.js';
+import { measureApiBudget } from '../../providers/api/budget.js';
+import { sessionResumeExpiredError } from '../../session-expiry.js';
+import { gateChangedFiles } from '../approval/gate-files.js';
+import { enqueueUserMessage } from '../queue/enqueue.js';
+import { formatDrainedMessages } from '../queue/prompt.js';
+import { applyRecoveryAction } from '../recovery/actions/apply.js';
+import { publishResumedSteer, resumeContinuation } from '../run/init/resume-repair.js';
+import { buildResumeContext } from '../transcript/rebuild.js';
+import { OPENING_REQUEST_ID, recordUserMessage } from '../transcript/user-message.js';
+import { transitionAndSave } from '../state-ops/transition.js';
+import type { OrchestratorCallbacks, ResumeContextHolder, WorkflowSinks } from '../types.js';
+import { reviewCheckList } from '../validation/checks/runner.js';
+import { HEARTBEAT_THRESHOLD_MS } from './heartbeat.js';
+import { runPlanningPhase } from './run.js';
 
 const statFailure = vi.hoisted(() => ({ code: undefined as string | undefined }));
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -69,6 +80,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 const dirs: string[] = [];
+let imageDir: string | undefined;
+
 beforeEach(() => {
   vi.stubEnv('PATH', '');
 });
@@ -76,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   statFailure.code = undefined;
+  imageDir = undefined;
   resetLoggerForTests();
   for (const dir of dirs.splice(0)) cleanupTempDir(dir);
 });
@@ -104,7 +118,15 @@ const CORRECTION_GOES_AGAIN = 'Your plan correction goes again with this step.';
 
 const vision = { ...makePlanner().capabilities, supportsImages: true };
 
-function screenshot(id: string, path = `/outside/${id}.png`): Attachment {
+function screenshot(id: string, path?: string): Attachment {
+  if (path === undefined) {
+    if (imageDir === undefined) {
+      imageDir = createTempDir('plan-shots');
+      dirs.push(imageDir);
+    }
+    path = join(imageDir, id + '.png');
+    writeFileSync(path, 'image');
+  }
   return { id, kind: 'image', path, mimeType: 'image/png', sizeBytes: 5 };
 }
 
@@ -150,7 +172,13 @@ async function plan(opts: {
   const started = transition(createInitialState('greet people'), { type: 'START' });
   const state = opts.state?.(started) ?? started;
   saveState({ projectDir, sessionId }, state);
-  const { attachments } = opts;
+  if (opts.attachments !== undefined && opts.attachments.length > 0) {
+    recordUserMessage(
+      { projectDir, sessionId, bus, phase: state.phase },
+      { ...plainUserMessage(opts.feature ?? 'greet people'), images: opts.attachments },
+      { messageId: OPENING_REQUEST_ID },
+    );
+  }
   const result = await runPlanningPhase({
     wctx: {
       projectDir,
@@ -162,7 +190,6 @@ async function plan(opts: {
       sinks: opts.sinks ?? TEST_SINKS,
       ...(opts.steering !== undefined && { steering: opts.steering }),
       ...(opts.resumeHolder !== undefined && { resumeHolder: opts.resumeHolder }),
-      ...(attachments !== undefined && { drainPendingAttachments: () => attachments }),
     },
     planner,
     state,
@@ -331,6 +358,7 @@ describe('the planning thread', () => {
   it.each([true, false])(
     'gates queued and initial images for PLAN vision=%s',
     async (supportsImages) => {
+      const image = screenshot('queue-shot');
       const message = {
         ...plainUserMessage('Inspect [image:queue-shot]\n\nPELICAN-42'),
         id: 'queued-shot',
@@ -338,16 +366,8 @@ describe('the planning thread', () => {
         phase: 'planning' as const,
         deliveredViaNative: false,
         nativeDeliveryState: 'pending' as const,
-        images: [
-          {
-            id: 'queue-shot',
-            kind: 'image' as const,
-            path: '/outside/shot.png',
-            mimeType: 'image/png',
-            sizeBytes: 5,
-          },
-        ],
-        attachedInputs: [{ kind: 'image' as const, path: '/outside/shot.png' }],
+        images: [image],
+        attachedInputs: [{ kind: 'image' as const, path: image.path }],
       };
       const run = await plan({
         script: [makePlanProposal()],
@@ -358,7 +378,7 @@ describe('the planning thread', () => {
 
       expect(run.prompts[0]).toContain(message.text);
       expect(run.contexts[0]?.images).toEqual(supportsImages ? message.images : undefined);
-      if (!supportsImages) expect(run.prompts[0]).not.toContain('/outside/shot.png');
+      if (!supportsImages) expect(run.prompts[0]).not.toContain(image.path);
       expect(run.events.filter((event) => event.type === 'planner_attachments_dropped')).toEqual(
         supportsImages ? [] : [expect.objectContaining({ count: 1 })],
       );
@@ -369,13 +389,11 @@ describe('the planning thread', () => {
   it.each([true, false])(
     'gates a planner reply image through a repaired call for vision=%s',
     async (supportsImages) => {
-      const path = '/outside/reply.png';
+      const image = screenshot('reply');
       const message = {
         ...plainUserMessage('Keep the answer for [image:reply]'),
-        images: [
-          { id: 'reply', kind: 'image' as const, path, mimeType: 'image/png', sizeBytes: 5 },
-        ],
-        attachedInputs: [{ kind: 'image' as const, path }],
+        images: [image],
+        attachedInputs: [{ kind: 'image' as const, path: image.path }],
       };
       const run = await plan({
         script: [questions(1), 'not json', makePlanProposal()],
@@ -491,7 +509,11 @@ describe('the planning thread', () => {
       state: (state) => ({ ...state, plannerSessionId: 'native-1' }),
     });
 
-    expect(run.contexts[2]?.priorMessages).toContainEqual({ role: 'user', content: message.text });
+    const sent = [
+      ...(run.contexts[2]?.priorMessages ?? []).map(({ content }) => content),
+      run.prompts[2],
+    ].join('\n');
+    expect(sent.split(message.text)).toHaveLength(2);
     await expectCompactMessage(run, run.events, message);
     await expectResumedMessage(run, message);
   });
@@ -1559,10 +1581,20 @@ describe('the plan card', () => {
       });
       expect(first.result).toMatchObject({ disposition: 'terminal', outcome: 'halted' });
       expect(first.contexts[1]?.images).toEqual(images);
-      expect(loadState(first)?.rewindPending).toMatchObject({ attachments: images });
+      const ids = loadState(first)?.rewindPending?.messageIds;
+      expect(ids).toHaveLength(1);
+      expect(
+        (await buildResumeContext({ ref: first })).messages.find(({ id }) =>
+          ids?.includes(id ?? ''),
+        )?.images,
+      ).toEqual(images);
       const supportsImages = receiving !== 'text-only';
+      const steerPath = join(first.projectDir, 'steer.png');
+      if (resume === 'steer') writeFileSync(steerPath, 'image');
       const steer =
-        resume === 'steer' ? imageMessage('Use this steer too.', screenshot('steer')) : undefined;
+        resume === 'steer'
+          ? imageMessage('Use this steer too.', screenshot('steer', steerPath))
+          : undefined;
       const resumed = await continuePlanning(first, [questions(1), makePlanProposal()], steer, {
         supportsImages,
         answer: plainUserMessage('Use blue.'),
@@ -1613,7 +1645,12 @@ describe('the plan card', () => {
         }
       },
     });
-    expect(loadState(run)?.rewindPending).toMatchObject({ attachments: images.slice(2) });
+    const ids = loadState(run)?.rewindPending?.messageIds;
+    expect(ids).toHaveLength(1);
+    expect(
+      (await buildResumeContext({ ref: run })).messages.find(({ id }) => ids?.includes(id ?? ''))
+        ?.images,
+    ).toEqual(images.slice(2));
     const next = await continuePlanning(run, [makePlanProposal()], undefined, {
       supportsImages: true,
     });
@@ -1705,10 +1742,11 @@ describe('the plan card', () => {
 
   it('reports a dropped image in a resumed steer and keeps the user text', async () => {
     const first = await plan({ script: ['not json', 'still not json'] });
-    const path = '/outside/resume.png';
+    const resumeImage = screenshot('resume');
+    const { path } = resumeImage;
     const message = {
       ...plainUserMessage('Use the layout from [image:resume]'),
-      images: [{ id: 'resume', kind: 'image' as const, path, mimeType: 'image/png', sizeBytes: 5 }],
+      images: [resumeImage],
       attachedInputs: [{ kind: 'image' as const, path }],
     };
     const resumed = await continuePlanning(first, [makePlanProposal()], message);
@@ -2287,13 +2325,6 @@ describe('the order of the turns of one planning session', () => {
     vi.useRealTimers();
   });
 
-  const shot = (id: string) => ({
-    id,
-    kind: 'image' as const,
-    path: `/outside/${id}.png`,
-    mimeType: 'image/png',
-    sizeBytes: 5,
-  });
   it.each([
     'plan-check repair',
     'fresh repair',
@@ -2362,8 +2393,10 @@ describe('the order of the turns of one planning session', () => {
     }
     expect(prompts[0]).toContain('Use these two images.');
     expect(prompts[0]).toContain('Keep the second palette.');
-    for (const ctx of typed.contexts) {
-      expect(ctx.images?.map(({ id }) => id) ?? []).toEqual(ids);
+    for (const [index, ctx] of typed.contexts.entries()) {
+      expect(ctx.images?.map(({ id }) => id) ?? []).toEqual(
+        mode === 'native repair' && index > 0 ? [] : ids,
+      );
     }
   });
 
@@ -2484,6 +2517,953 @@ describe('the order of the turns of one planning session', () => {
       expect(repaired?.prompt.split(words)).toHaveLength(2);
     }
   });
+
+  it('carries an acknowledged mid-call image into a fresh PLAN repair', async () => {
+    const ref = { projectDir: '', sessionId: 'sess-planning' };
+    const image = screenshot('mid-call');
+    const message = imageMessage('Use the new layout.', image);
+    const typed = scriptedTypedCall([
+      uncoveredPlan,
+      sessionResumeExpiredError('native-1', 'Session expired'),
+      makePlanProposal(),
+    ]);
+    const run = await plan({
+      script: [],
+      setup: (projectDir) => {
+        ref.projectDir = projectDir;
+      },
+      state: (state) => ({ ...state, plannerSessionId: 'native-1' }),
+      planner: {
+        capabilities: { ...vision, supportsSessionResume: true },
+        typedCall: (context) => {
+          const call = typed.typedCall(context);
+          return {
+            ...call,
+            invoke: (input) => {
+              if (typed.prompts.length === 0) {
+                const state = loadState(ref);
+                if (state === null) throw new Error('Missing planning state');
+                const queued = enqueueUserMessage({
+                  ...ref,
+                  state,
+                  message,
+                  bus: makeBusRecorder().bus,
+                  phase: 'planning',
+                  reviewNone: false,
+                });
+                if (queued.message === undefined) throw new Error('Message was not queued');
+                transitionAndSave(ref, queued.state, {
+                  type: 'MARK_DELIVERED_NATIVE',
+                  id: queued.message.id,
+                  via: 'mid-call',
+                });
+              }
+              return call.invoke(input);
+            },
+          };
+        },
+      },
+    });
+    expect(run.result.disposition).toBe('ready-for-tasks');
+    expect(typed.contexts.at(-1)?.images).toEqual([image]);
+    expect(typed.prompts.at(-1)).toContain(message.text);
+    expect(typed.contexts.at(-1)?.priorMessages ?? []).toEqual([]);
+  });
+
+  async function repairAfterAcknowledgedImages(mode: 'typed' | 'checks', removed: number) {
+    const ref = { projectDir: '', sessionId: 'sess-planning' };
+    const images: Attachment[] = [];
+    const calls: {
+      prompt: string;
+      images: readonly Attachment[];
+      history: readonly string[];
+    }[] = [];
+    const run = await plan({
+      script: [],
+      setup: (projectDir) => {
+        ref.projectDir = projectDir;
+        for (const id of ['first-layout', 'second-layout']) {
+          const image = screenshot(id, join(projectDir, id + '.png'));
+          writeFileSync(image.path, 'image');
+          images.push(image);
+        }
+      },
+      state: (state) => ({ ...state, plannerSessionId: 'native-1' }),
+      planner: {
+        capabilities: { ...vision, supportsSessionResume: true },
+        typedCall: (context) => ({
+          seat: 'planner',
+          typedOutput: 'fallback',
+          canResume: true,
+          invoke: async ({ prompt }) => {
+            const delivered = context.images ?? [];
+            calls.push({
+              prompt,
+              images: delivered,
+              history: context.priorMessages?.map(({ content }) => content) ?? [],
+            });
+            for (const { path } of delivered) readFileSync(path);
+            if (calls.length === 1) {
+              const state = loadState(ref);
+              if (state === null) throw new Error('Missing planning state');
+              const queued = enqueueUserMessage({
+                ...ref,
+                state,
+                message: imageMessage('Use these layouts verbatim.', ...images),
+                bus: makeBusRecorder().bus,
+                phase: 'planning',
+                reviewNone: false,
+              });
+              if (queued.message === undefined) throw new Error('Message was not queued');
+              transitionAndSave(ref, queued.state, {
+                type: 'MARK_DELIVERED_NATIVE',
+                id: queued.message.id,
+                via: 'mid-call',
+              });
+              for (const { path } of images.slice(0, removed)) unlinkSync(path);
+            }
+            if (calls.length === 2) throw sessionResumeExpiredError('native-1', 'Session expired');
+            return makeRunnerCallResult({
+              status: 'completed',
+              text:
+                calls.length === 1 && mode === 'typed'
+                  ? 'Invalid output'
+                  : JSON.stringify({
+                      result: calls.length === 1 ? uncoveredPlan : makePlanProposal(),
+                    }),
+              nativeSessionId: calls.length === 1 ? 'native-1' : 'native-2',
+            });
+          },
+        }),
+      },
+    });
+    return { run, calls, images };
+  }
+
+  it('sends acknowledged PLAN instructions when some or all replay images disappear', async () => {
+    for (const removed of [1, 2]) {
+      const { run, calls, images } = await repairAfterAcknowledgedImages('checks', removed);
+      expect.soft(run.result.disposition).toBe('ready-for-tasks');
+      expect.soft(calls.at(-1)?.images).toEqual(images.slice(removed));
+      const prompt = calls.at(-1)?.prompt ?? '';
+      expect.soft(prompt.split('Use these layouts verbatim.')).toHaveLength(2);
+      for (const { id } of images.slice(0, removed)) {
+        expect.soft(prompt.split(id + '.png')).toHaveLength(2);
+      }
+    }
+  });
+
+  it('carries acknowledged images exactly once when either PLAN repair loses its thread', async () => {
+    for (const mode of ['typed', 'checks'] as const) {
+      const { run, calls, images } = await repairAfterAcknowledgedImages(mode, 0);
+      expect.soft(run.result.disposition).toBe('ready-for-tasks');
+      expect.soft(calls.at(-1)?.images, mode).toEqual(images);
+      const fresh = calls.at(-1);
+      expect
+        .soft(
+          [fresh?.prompt, ...(fresh?.history ?? [])]
+            .join('\n')
+            .split('Use these layouts verbatim.'),
+          mode,
+        )
+        .toHaveLength(2);
+    }
+  });
+
+  it('restores either a startup or live continuation steer when answering after restart', async () => {
+    for (const from of ['startup', 'live'] as const) {
+      const ref = setupProject(dirs);
+      const state = transition(createInitialState('greet people'), { type: 'START' });
+      saveState(ref, state);
+      const { bus } = makeBusRecorder();
+      const image = screenshot('palette', join(ref.projectDir, 'palette.png'));
+      writeFileSync(image.path, 'image');
+      const steer = imageMessage('Use this palette verbatim.', image);
+      const steerId =
+        from === 'startup' ? publishResumedSteer({ ...ref, bus, state, steer }) : undefined;
+      const continuation = await resumeContinuation({
+        ref,
+        state,
+        steer: from === 'startup' ? steer : undefined,
+        steerId,
+        reviewNone: false,
+      });
+      let stop: (() => void) | null = null;
+      const first = scriptedTypedCall(
+        from === 'live' ? [questions(1), questions(1)] : [questions(1)],
+      );
+      const opts = {
+        wctx: {
+          ...ref,
+          bus,
+          config: makeConfig(),
+          continuation,
+          callbacks: makeCallbacks({ onContinuationNeeded: async () => steer }).callbacks,
+          metadata: TEST_METADATA,
+          sinks: {
+            ...TEST_SINKS,
+            setAbortHandler: (handler: (() => void) | null) => {
+              stop = handler;
+            },
+          },
+        },
+        state,
+        feature: 'greet people',
+      };
+      await runPlanningPhase({
+        ...opts,
+        planner: makePlanner({
+          capabilities: vision,
+          typedCall: (context) => {
+            const call = first.typedCall(context);
+            return {
+              ...call,
+              invoke: (request) => {
+                if (from === 'live' && first.prompts.length === 0) stop?.();
+                return call.invoke(request);
+              },
+            };
+          },
+        }),
+      });
+      expect.soft(first.contexts.at(-1)?.images, from).toEqual([image]);
+      const saved = loadState(ref);
+      if (saved === null) throw new Error('Missing planning state');
+      expect.soft(saved.pendingPlannerConversation?.lead ?? '', from).toContain(steer.text);
+      expect
+        .soft(saved.pendingPlannerConversation?.leadMessageIds, from)
+        .toEqual([steerId ?? expect.any(String)]);
+      const next = scriptedTypedCall([makePlanProposal()]);
+      const resumed = await runPlanningPhase({
+        ...opts,
+        wctx: {
+          ...opts.wctx,
+          continuation: await resumeContinuation({
+            ref,
+            state: saved,
+            steer: undefined,
+            reviewNone: false,
+          }),
+          callbacks: makeCallbacks({
+            onPlannerReply: async () => plainUserMessage('Blue accent.'),
+            onApprovalNeeded: async () => ({ approved: true }),
+          }).callbacks,
+        },
+        state: saved,
+        planner: makePlanner({ capabilities: vision, typedCall: next.typedCall }),
+      });
+      expect.soft(resumed.disposition, from).toBe('ready-for-tasks');
+      expect.soft(next.prompts[0]?.split(steer.text), from).toHaveLength(2);
+      expect.soft(next.contexts[0]?.images, from).toEqual([image]);
+    }
+  });
+
+  it('refreshes clarification answer images on API typed repair with or without standing images', async () => {
+    for (const standing of [false, true]) {
+      const ref = setupProject(dirs);
+      const images = ['answer-old', 'answer-new', 'standing'].map((id) => {
+        const image = screenshot(id, join(ref.projectDir, id + '.png'));
+        writeFileSync(image.path, 'image');
+        return image;
+      });
+      const [missing, available, correction] = images;
+      if (!missing || !available || !correction) throw new Error('Expected three image files');
+      const answer = imageMessage('Use these answer screenshots.', missing, available);
+      const state = {
+        ...transition(createInitialState('greet people'), { type: 'START' }),
+        ...(standing && {
+          rewindPending: {
+            target: 'plan' as const,
+            comment: 'Follow the reference.',
+            attachments: [correction],
+          },
+        }),
+      };
+      saveState(ref, state);
+      const { bus } = makeBusRecorder();
+      const typed = scriptedTypedCall([questions(1), 'invalid output', makePlanProposal()]);
+      const delivered: string[][] = [];
+      const run = await runPlanningPhase({
+        wctx: {
+          ...ref,
+          bus,
+          config: makeConfig({
+            planner: {
+              kind: 'api',
+              provider: 'fixture',
+              model: 'vision',
+              apiBase: 'https://fixture.invalid/v1',
+              apiKey: 'fake',
+            },
+          }),
+          callbacks: makeCallbacks({
+            onPlannerReply: async () => answer,
+            onApprovalNeeded: async () => ({ approved: true }),
+          }).callbacks,
+          metadata: TEST_METADATA,
+          sinks: TEST_SINKS,
+        },
+        planner: makePlanner({
+          capabilities: vision,
+          typedCall: (context) => {
+            const call = typed.typedCall(context);
+            return {
+              ...call,
+              invoke: (input) => {
+                const images = context.images ?? [];
+                delivered.push(images.map(({ id }) => id));
+                for (const { path } of images) readFileSync(path);
+                if (delivered.length === 2) unlinkSync(missing.path);
+                return call.invoke(input);
+              },
+            };
+          },
+        }),
+        state,
+        feature: 'greet people',
+      });
+      const lead = standing ? [correction.id] : [];
+      expect.soft(run.disposition, `standing=${standing}`).toBe('ready-for-tasks');
+      expect
+        .soft(delivered, `standing=${standing}`)
+        .toEqual([lead, [...lead, missing.id, available.id], [...lead, available.id]]);
+      expect.soft(typed.prompts.at(-1)?.split('answer-old.png')).toHaveLength(2);
+      expect.soft(typed.prompts.at(-1)).toContain(answer.text);
+    }
+  });
+
+  it.each([
+    { call: 'C1 continued', native: true, expires: false },
+    { call: 'C2 expired', native: true, expires: true },
+    { call: 'C3 full', native: false, expires: false },
+  ])('A S1–S6: $call keeps images with the words it sends', async ({ native, expires, call }) => {
+    const ref = { projectDir: '', sessionId: 'sess-planning' };
+    const opening = imageMessage('Opening request', screenshot('opening'));
+    const correction = imageMessage('Plan correction', screenshot('correction'));
+    const drained = imageMessage('Drained this turn', screenshot('drained'));
+    const acknowledged = imageMessage('Acknowledged mid-call', screenshot('acknowledged'));
+    const injected = imageMessage('Separate native turn', screenshot('injected'));
+    const answers = [1, 2].map((round) =>
+      imageMessage(`Answer for round ${round}`, screenshot(`answer-${round}`)),
+    );
+    const sent: { text: string; images: string[] }[] = [];
+    let replies = 0;
+    let attempts = 0;
+    const result = await plan({
+      script: [],
+      setup: (projectDir) => {
+        ref.projectDir = projectDir;
+      },
+      feature: opening.text,
+      attachments: opening.images,
+      state: (state) => ({
+        ...state,
+        rewindPending: { target: 'plan', comment: correction.text, attachments: correction.images },
+      }),
+      callbacks: {
+        onPlannerReply: async () => answers[replies++] ?? plainUserMessage('Unexpected question'),
+      },
+      planner: {
+        capabilities: { ...vision, supportsSessionResume: native },
+        typedCall: (ctx) => ({
+          seat: ctx.seat,
+          typedOutput: 'fallback',
+          canResume: native,
+          invoke: async ({ prompt }) => {
+            if (prompt.includes('# Final Implementation Review')) {
+              throw new Error('Unexpected review call');
+            }
+            attempts += 1;
+            const text = [...(ctx.priorMessages ?? []).map(({ content }) => content), prompt].join(
+              '\n',
+            );
+            sent.push({ text, images: (ctx.images ?? []).map(({ id }) => id) });
+            if (attempts === 1 || attempts === 2) {
+              const state = loadState(ref);
+              if (state === null) throw new Error('Planning state is missing');
+              let current = state;
+              const deliveries =
+                attempts === 1 && native
+                  ? [acknowledged, injected]
+                  : attempts === 2
+                    ? [drained]
+                    : [];
+              for (const message of deliveries) {
+                const queued = enqueueUserMessage({
+                  ...ref,
+                  state: current,
+                  bus: makeBusRecorder().bus,
+                  message,
+                  phase: 'planning',
+                  reviewNone: false,
+                });
+                if (queued.message === undefined) throw new Error('Message was not queued');
+                current =
+                  message === drained
+                    ? queued.state
+                    : transitionAndSave(ref, queued.state, {
+                        type: 'MARK_DELIVERED_NATIVE',
+                        id: queued.message.id,
+                        ...(message === acknowledged && { via: 'mid-call' }),
+                      });
+              }
+            }
+            if (expires && attempts === 3)
+              throw sessionResumeExpiredError('native-1', 'Session expired');
+            return makeRunnerCallResult({
+              status: 'completed',
+              text: JSON.stringify({
+                result: attempts <= 2 ? questions(attempts) : makePlanProposal(),
+              }),
+              nativeSessionId: native ? 'native-1' : null,
+            });
+          },
+        }),
+      },
+    });
+    expect(result.result.disposition).toBe('ready-for-tasks');
+    const last = sent.at(-1);
+    if (last === undefined) throw new Error('No PLAN request');
+    const candidates = [opening, correction, drained, acknowledged, injected, ...answers];
+    const expected =
+      call === 'C1 continued'
+        ? [drained, answers[1]]
+        : native
+          ? candidates
+          : [opening, correction, drained, ...answers];
+    const inTextOrder = candidates
+      .filter((message) => expected.includes(message))
+      .sort((left, right) => last.text.indexOf(left.text) - last.text.indexOf(right.text));
+    for (const message of candidates) {
+      expect
+        .soft(last.text.split(message.text), message.text)
+        .toHaveLength(expected.includes(message) ? 2 : 1);
+    }
+    expect(last.images).toEqual(inTextOrder.flatMap(({ images }) => images.map(({ id }) => id)));
+  });
+
+  it.each(['startup', 'live', 'empty second continuation'] as const)(
+    'A C4 S7–S9: restores the opening image and the %s steer after restart',
+    async (mode) => {
+      const ref = setupProject(dirs);
+      const opening = imageMessage('First request', screenshot('first-request'));
+      const steer = imageMessage('First steer', screenshot('first-steer'));
+      const answer = imageMessage('Final answer', screenshot('final-answer'));
+      const state = transition(createInitialState(opening.text), { type: 'START' });
+      saveState(ref, state);
+      const { bus } = makeBusRecorder();
+      const seed = mode === 'startup' ? steer : undefined;
+      const steerId = publishResumedSteer({ ...ref, bus, state, steer: seed });
+      let stop: (() => void) | null = null;
+      let calls = 0;
+      let interruptions = 0;
+      const wctx = {
+        ...ref,
+        bus,
+        config: makeConfig(),
+        metadata: TEST_METADATA,
+        continuation: await resumeContinuation({
+          ref,
+          state,
+          steer: seed,
+          steerId,
+          reviewNone: false,
+        }),
+        callbacks: makeCallbacks({
+          onContinuationNeeded: async () => (interruptions++ === 0 ? steer : plainUserMessage('')),
+        }).callbacks,
+        sinks: {
+          ...TEST_SINKS,
+          setAbortHandler: (handler: (() => void) | null) => {
+            stop = handler;
+          },
+        },
+      };
+      recordUserMessage({ ...ref, bus, phase: state.phase }, opening, {
+        messageId: OPENING_REQUEST_ID,
+      });
+      const first = await runPlanningPhase({
+        wctx,
+        state,
+        feature: opening.text,
+        planner: makePlanner({
+          capabilities: vision,
+          typedCall: typedCallAnswering(() => {
+            if (++calls <= (mode === 'startup' ? 0 : mode === 'live' ? 1 : 2)) stop?.();
+            return questions(1);
+          }),
+        }),
+      });
+      expect(first.disposition).toBe('terminal');
+      const saved = loadState(ref);
+      if (saved === null) throw new Error('Planning state is missing');
+      const next = scriptedTypedCall([makePlanProposal()]);
+      const resumed = await runPlanningPhase({
+        state: saved,
+        feature: opening.text,
+        wctx: {
+          ...wctx,
+          continuation: undefined,
+          callbacks: makeCallbacks({
+            onPlannerReply: async () => answer,
+            onApprovalNeeded: async () => ({ approved: true }),
+          }).callbacks,
+        },
+        planner: makePlanner({ capabilities: vision, typedCall: next.typedCall }),
+      });
+      expect(resumed.disposition).toBe('ready-for-tasks');
+      expect(next.contexts[0]?.images?.map(({ id }) => id)).toEqual([
+        'first-request',
+        'first-steer',
+        'final-answer',
+      ]);
+      for (const message of [opening, steer, answer]) {
+        expect(next.prompts[0]?.split(message.text)).toHaveLength(2);
+      }
+    },
+  );
+
+  it.each(['claude-code', 'codex', 'cursor', 'api', 'shell'] as const)(
+    'B %s: file checks and legend follow each attempt while the words stay intact',
+    async (tool) => {
+      for (const removed of [0, 1, 2]) {
+        const files = [screenshot(`${tool}-one-${removed}`), screenshot(`${tool}-two-${removed}`)];
+        const message = imageMessage('Keep these precise words.', ...files);
+        for (const { path } of files.slice(0, removed)) unlinkSync(path);
+        const sent: string[] = [];
+        const delivered: (readonly Attachment[])[] = [];
+        const imagePairs: string[][] = [];
+        const result = await plan({
+          script: [],
+          attachments: files,
+          feature: message.text,
+          planner: {
+            capabilities: { ...vision, supportsImages: tool !== 'shell' },
+            typedCall: typedCallAnswering(async (prompt, ctx) => {
+              const images = ctx.images ?? [];
+              const text =
+                prompt +
+                (removed === 1
+                  ? imageLegend(files.slice(1)) + '\n' + '[image:example] = attached image 2'
+                  : '');
+              delivered.push(images);
+              if (tool === 'shell') sent.push(text);
+              else if (tool === 'api') {
+                const [user] = await prepareOpenAiMessages(
+                  [{ role: 'user', content: text }],
+                  images,
+                );
+                if (user === undefined) throw new Error('No API user message');
+                sent.push(
+                  typeof user.content === 'string'
+                    ? user.content
+                    : user.content
+                        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+                        .join('\n'),
+                );
+              } else {
+                const adapter = CLI_PLANNER_ADAPTERS[tool];
+                const args =
+                  tool === 'codex'
+                    ? CLI_PLANNER_ADAPTERS.codex.buildArgs({
+                        projectDir: ctx.projectDir,
+                        model: 'gpt-5-codex',
+                        sessionId: null,
+                        effort: undefined,
+                        configuredArgs: [],
+                        imagePaths: images.map(({ path }) => path),
+                      })
+                    : tool === 'claude-code'
+                      ? ['--input-format', 'stream-json']
+                      : [];
+                const prepared = await preparePrompt(
+                  adapter,
+                  {
+                    executable: {
+                      path: '/usr/bin/true',
+                      fingerprint: { dev: 0, ino: 0, size: 0, mtimeMs: 0 },
+                    },
+                    args,
+                    environment: {},
+                    cwd: ctx.projectDir,
+                    signal: undefined,
+                    images,
+                  },
+                  args,
+                  text,
+                );
+                if (tool === 'codex') {
+                  imagePairs.push(
+                    prepared.args.flatMap((arg, index) =>
+                      arg === '--image' ? prepared.args.slice(index, index + 2) : [],
+                    ),
+                  );
+                }
+                sent.push(prepared.stdin.replaceAll('\\n', '\n'));
+              }
+              return makePlanProposal();
+            }),
+          },
+        });
+        expect(result.result.disposition).toBe('ready-for-tasks');
+        const images = tool === 'shell' ? [] : files.slice(removed);
+        expect(delivered).toEqual([images]);
+        if (tool === 'codex') {
+          expect
+            .soft(imagePairs, `${removed} missing files`)
+            .toEqual([files.slice(removed).flatMap(({ path }) => ['--image', path])]);
+        }
+        expect(sent[0]?.split(message.text)).toHaveLength(2);
+        for (const { id } of files.slice(0, removed)) {
+          expect.soft(sent[0]?.split(id + '.png'), `missing ${id}`).toHaveLength(2);
+        }
+        if (images.length > 0) {
+          expect(sent[0]?.split(imageLegend(images))).toHaveLength(removed === 1 ? 3 : 2);
+        }
+      }
+    },
+  );
+
+  it.each([0, 1, 2])(
+    'B API response_format: both requests preserve words and send the readable images with %i missing',
+    async (removed) => {
+      const files = [screenshot('resend-first'), screenshot('resend-second')];
+      const message = imageMessage('Compare these references.', ...files);
+      for (const [index, file] of files.entries())
+        writeFileSync(file.path, index === 0 ? 'alpha' : 'bravo');
+      const expectedParts = files.slice(removed).map(({ path }) => ({
+        type: 'image_url',
+        image_url: { url: `data:image/png;base64,${readFileSync(path).toString('base64')}` },
+      }));
+      for (const { path } of files.slice(0, removed)) unlinkSync(path);
+
+      const origin = 'http://127.0.0.1:1234';
+      const apiBase = `${origin}/v1`;
+      const model = 'fixture-vision';
+      const config = makeConfig({
+        planner: {
+          kind: 'api',
+          provider: 'lm-studio',
+          model,
+          apiBase,
+          contextLength: 200_000,
+        },
+      });
+      const modelCache = makeModelCacheAccessor({
+        providerModels: { 'lm-studio': [{ id: model, supportsImages: true }] },
+      });
+      const bodies: StreamRequestBody[] = [];
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        if (request.url === `${origin}/api/v1/models` && request.method === 'GET') {
+          return Response.json({ models: [{ key: model, type: 'llm' }] });
+        }
+        expect(request.url).toBe(`${apiBase}/chat/completions`);
+        expect(request.method).toBe('POST');
+        bodies.push(await request.json());
+        if (bodies.length === 1) {
+          return Response.json(
+            { error: { message: "Unsupported parameter: 'response_format'" } },
+            { status: 400 },
+          );
+        }
+        return makeOpenAiSseResponse([{ content: JSON.stringify({ result: makePlanProposal() }) }]);
+      });
+      try {
+        const result = await plan({
+          script: [],
+          config,
+          feature: message.text,
+          attachments: message.images,
+          planner: createApiPlanner(config, 'planner', undefined, modelCache),
+        });
+        expect(result.result.disposition).toBe('ready-for-tasks');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+
+      expect(bodies).toHaveLength(2);
+      expect(bodies[0]?.response_format).toMatchObject({ type: 'json_schema' });
+      expect(bodies[1]).not.toHaveProperty('response_format');
+      for (const [index, body] of bodies.entries()) {
+        const content = body.messages.findLast(({ role }) => role === 'user')?.content;
+        expect(content, `request ${index + 1}`).toEqual(
+          expectedParts.length === 0
+            ? expect.any(String)
+            : [{ type: 'text', text: expect.any(String) }, ...expectedParts],
+        );
+        const text =
+          typeof content === 'string'
+            ? content
+            : content?.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
+        expect(text?.split(message.text)).toHaveLength(2);
+        for (const { id } of files.slice(0, removed)) {
+          expect(text?.split(id + '.png')).toHaveLength(2);
+        }
+        expect(text?.match(/= attached image \d+/g) ?? []).toHaveLength(expectedParts.length);
+        if (expectedParts.length > 0) {
+          expect(text?.split(imageLegend(files.slice(removed)))).toHaveLength(2);
+        }
+      }
+    },
+  );
+
+  it.each(['claude-code', 'api'] as const)(
+    'B %s: a typed repair reports a file removed after the first call',
+    async (tool) => {
+      const missing = screenshot('before-repair');
+      const available = screenshot('through-repair');
+      const message = imageMessage('Use both references.', missing, available);
+      const sent: { prompt: string; images: Attachment[] }[] = [];
+      const native = tool === 'claude-code';
+      const result = await plan({
+        script: [],
+        attachments: message.images,
+        feature: message.text,
+        planner: {
+          capabilities: { ...vision, supportsSessionResume: native },
+          typedCall: (ctx) => ({
+            seat: ctx.seat,
+            typedOutput: 'fallback',
+            canResume: native,
+            invoke: async ({ prompt }) => {
+              sent.push({ prompt, images: ctx.images ?? [] });
+              if (sent.length === 1) {
+                unlinkSync(missing.path);
+                return makeRunnerCallResult({
+                  status: 'completed',
+                  text: 'invalid',
+                  nativeSessionId: native ? 'thread-repair' : null,
+                });
+              }
+              return makeRunnerCallResult({
+                status: 'completed',
+                text: JSON.stringify({ result: makePlanProposal() }),
+              });
+            },
+          }),
+        },
+      });
+      expect(result.result.disposition).toBe('ready-for-tasks');
+      expect(sent[0]?.images).toEqual([missing, available]);
+      expect(sent[1]?.images).toEqual(native ? [] : [available]);
+      expect(sent[1]?.prompt.split('before-repair.png')).toHaveLength(2);
+      expect(sent[1]?.prompt.split(message.text)).toHaveLength(native ? 1 : 2);
+    },
+  );
+
+  it('L1: keeps a current caption that matches the transport legend exactly', async () => {
+    const image = screenshot('authored-caption');
+    const authored = 'Copy this example.' + imageLegend([image]);
+    const typedCall = typedCallAnswering(async (prompt, ctx) => {
+      const [user] = await prepareOpenAiMessages([{ role: 'user', content: prompt }], ctx.images);
+      expect(user?.content).toEqual([
+        { type: 'text', text: prompt + imageLegend([image]) },
+        expect.objectContaining({ type: 'image_url' }),
+      ]);
+      expect(prompt.split(authored)).toHaveLength(2);
+      return makePlanProposal();
+    });
+    const result = await plan({
+      script: [],
+      feature: authored,
+      attachments: [image],
+      planner: { capabilities: vision, typedCall },
+    });
+    expect(result.result.disposition).toBe('ready-for-tasks');
+  });
+
+  it('L2: preserves an authored legend and appends the legend for the remaining image', async () => {
+    const keep = screenshot('keep');
+    const missing = screenshot('missing');
+    unlinkSync(missing.path);
+    const authored = 'Copy this example.' + imageLegend([keep, missing]);
+    const typedCall = typedCallAnswering(async (prompt, ctx) => {
+      const [user] = await prepareOpenAiMessages([{ role: 'user', content: prompt }], ctx.images);
+      expect(user?.content).toEqual([
+        { type: 'text', text: prompt + imageLegend([keep]) },
+        expect.objectContaining({ type: 'image_url' }),
+      ]);
+      expect(prompt.split(authored)).toHaveLength(2);
+      return makePlanProposal();
+    });
+    const result = await plan({
+      script: [],
+      feature: authored,
+      attachments: [keep, missing],
+      planner: { capabilities: vision, typedCall },
+    });
+    expect(result.result.disposition).toBe('ready-for-tasks');
+  });
+
+  it('L4: the legend of two messages uses the order of their words', async () => {
+    const first = imageMessage('Opening words.', screenshot('legend-opening'));
+    const queued = imageMessage('Queued words.', screenshot('legend-queued'));
+    const typedCall = typedCallAnswering(async (prompt, ctx) => {
+      const [user] = await prepareOpenAiMessages([{ role: 'user', content: prompt }], ctx.images);
+      expect(prompt.indexOf(queued.text)).toBeLessThan(prompt.indexOf(first.text));
+      expect(user?.content).toEqual([
+        { type: 'text', text: prompt + imageLegend([...queued.images, ...first.images]) },
+        expect.objectContaining({ type: 'image_url' }),
+        expect.objectContaining({ type: 'image_url' }),
+      ]);
+      return makePlanProposal();
+    });
+    const result = await plan({
+      script: [],
+      feature: first.text,
+      attachments: first.images,
+      state: (state) => ({ ...state, messageQueue: [queuedCorrection('legend-queue', queued)] }),
+      planner: { capabilities: vision, typedCall },
+    });
+    expect(result.result.disposition).toBe('ready-for-tasks');
+  });
+
+  it('supplies the cold resume instruction once in an expired PLAN repair', async () => {
+    const ref = setupProject(dirs);
+    const state = {
+      ...transition(createInitialState('greet people'), { type: 'START' }),
+      plannerSessionId: 'native-1',
+    };
+    saveState(ref, state);
+    const { bus } = makeBusRecorder();
+    const steer = plainUserMessage('Keep the cold-resume sidebar.');
+    const steerId = publishResumedSteer({ ...ref, bus, state, steer });
+    const continuation = await resumeContinuation({
+      ref,
+      state,
+      steer,
+      reviewNone: false,
+      ...{ steerId },
+    });
+    const typed = scriptedTypedCall([
+      uncoveredPlan,
+      sessionResumeExpiredError('native-1', 'Session expired'),
+      makePlanProposal(),
+    ]);
+    const result = await runPlanningPhase({
+      wctx: {
+        ...ref,
+        bus,
+        continuation,
+        config: makeConfig(),
+        callbacks: makeCallbacks({ onApprovalNeeded: async () => ({ approved: true }) }).callbacks,
+        metadata: TEST_METADATA,
+        sinks: TEST_SINKS,
+      },
+      planner: makePlanner({
+        typedCall: typed.typedCall,
+        capabilities: { ...vision, supportsSessionResume: true },
+      }),
+      state,
+      feature: 'greet people',
+    });
+    expect(result.disposition).toBe('ready-for-tasks');
+    const freshText = [
+      typed.prompts.at(-1),
+      ...(typed.contexts.at(-1)?.priorMessages ?? []).map(({ content }) => content),
+    ].join('\n');
+    expect(freshText.split(steer.text)).toHaveLength(2);
+  });
+
+  it.each(['cold clarification', 'missing at clarification', 'missing at typed repair'] as const)(
+    'delivers standing steer images for %s',
+    async (mode) => {
+      const first = await plan({ script: [questions(1)] });
+      const ref = { projectDir: first.projectDir, sessionId: first.sessionId };
+      const state = {
+        ...first.result.state,
+        pendingPlannerConversation: undefined,
+      };
+      saveState(ref, state);
+      const missing = screenshot('old', join(ref.projectDir, 'old.png'));
+      const available = screenshot('new', join(ref.projectDir, 'new.png'));
+      for (const { path } of [missing, available]) writeFileSync(path, 'image');
+      const steer = imageMessage('Use the supplied palette.', missing, available);
+      const continuation = await resumeContinuation({ ref, state, steer, reviewNone: false });
+      const { bus, events } = makeBusRecorder();
+      const typed = scriptedTypedCall(
+        mode === 'missing at typed repair'
+          ? ['invalid output', makePlanProposal()]
+          : mode === 'cold clarification'
+            ? [questions(1)]
+            : [questions(1), makePlanProposal()],
+      );
+      const planOptions = {
+        wctx: {
+          ...ref,
+          bus,
+          continuation,
+          config: makeConfig(),
+          callbacks: makeCallbacks({
+            onApprovalNeeded: async () => ({ approved: true }),
+            ...(mode === 'missing at clarification' && {
+              onPlannerReply: async () => {
+                unlinkSync(missing.path);
+                return plainUserMessage('Blue accent.');
+              },
+            }),
+          }).callbacks,
+          metadata: TEST_METADATA,
+          sinks: TEST_SINKS,
+        },
+        planner: makePlanner({
+          capabilities: vision,
+          typedCall: (context) => {
+            const call = typed.typedCall(context);
+            return {
+              ...call,
+              invoke: (input) => {
+                for (const { path } of context.images ?? []) readFileSync(path);
+                if (mode === 'missing at typed repair' && typed.prompts.length === 0) {
+                  unlinkSync(missing.path);
+                }
+                return call.invoke(input);
+              },
+            };
+          },
+        }),
+        state,
+        feature: 'greet people',
+      };
+      const result = await runPlanningPhase(planOptions);
+      if (mode === 'cold clarification') {
+        const saved = loadState(ref);
+        if (saved === null) throw new Error('The planner did not save its question');
+        const next = scriptedTypedCall([makePlanProposal()]);
+        const continued = await runPlanningPhase({
+          ...planOptions,
+          wctx: {
+            ...planOptions.wctx,
+            continuation: await resumeContinuation({
+              ref,
+              state: saved,
+              steer: undefined,
+              reviewNone: false,
+            }),
+            callbacks: makeCallbacks({
+              onApprovalNeeded: async () => ({ approved: true }),
+              onPlannerReply: async () => plainUserMessage('Blue accent.'),
+            }).callbacks,
+          },
+          planner: makePlanner({ capabilities: vision, typedCall: next.typedCall }),
+          state: saved,
+        });
+        expect(continued.disposition).toBe('ready-for-tasks');
+        expect(next.prompts[0]).toContain(steer.text);
+        expect(next.contexts[0]?.images).toEqual(steer.images);
+        return;
+      }
+      expect(result.disposition).toBe('ready-for-tasks');
+      expect(typed.contexts.at(-1)?.images).toEqual([available]);
+      expect(typed.prompts.at(-1)).toContain(
+        mode === 'missing at clarification' ? 'Blue accent.' : steer.text,
+      );
+      expect(events.filter((event) => event.type === 'warning')).toContainEqual(
+        expect.objectContaining({ message: expect.stringContaining('old.png: file not found') }),
+      );
+    },
+  );
 
   it.each(['text', 'image', 'identical earlier instruction'] as const)(
     'replays an expired PLAN repair with one copy of its %s steer',
@@ -2782,7 +3762,7 @@ describe('the order of the turns of one planning session', () => {
     }
   });
 
-  it('carries the attachments to the first turn and the queued text and images of a turn to that turn only, records an answer before the next drain, and saves the usage of each turn', async () => {
+  it('A C3: fresh turns carry opening and answer images with the current queue', async () => {
     const ref = { projectDir: '', sessionId: 'sess-planning' };
     const calls: { prompt: string; images: string[] }[] = [];
     const order: string[] = [];
@@ -2797,7 +3777,7 @@ describe('the order of the turns of one planning session', () => {
         state,
         bus: makeBusRecorder().bus,
         phase: 'planning',
-        message: imageMessage('QUEUED-TWO', shot('shot-two')),
+        message: imageMessage('QUEUED-TWO', screenshot('shot-two')),
         reviewNone: false,
       }).message?.id;
       return questions(1);
@@ -2811,8 +3791,8 @@ describe('the order of the turns of one planning session', () => {
         typedCall,
         capabilities: { ...makePlanner().capabilities, supportsImages: true },
       },
-      attachments: [shot('shot-attached')],
-      feature: imageMessage('INITIAL', shot('shot-attached')).text,
+      attachments: [screenshot('shot-attached')],
+      feature: imageMessage('INITIAL', screenshot('shot-attached')).text,
       setup: (projectDir) => {
         ref.projectDir = projectDir;
       },
@@ -2820,7 +3800,7 @@ describe('the order of the turns of one planning session', () => {
         ...state,
         messageQueue: [
           {
-            ...imageMessage('QUEUED-ONE', shot('shot-one')),
+            ...imageMessage('QUEUED-ONE', screenshot('shot-one')),
             id: 'queued-one',
             queuedAt: '2026-10-10T00:00:00Z',
             phase: 'planning',
@@ -2829,9 +3809,12 @@ describe('the order of the turns of one planning session', () => {
           },
         ],
       }),
-      callbacks: { onPlannerReply: async () => imageMessage('ANSWER-ONE', shot('shot-answer')) },
+      callbacks: {
+        onPlannerReply: async () => imageMessage('ANSWER-ONE', screenshot('shot-answer')),
+      },
       onEvent: (event) => {
-        if (event.type === 'user_message') order.push(`answer ${event.text}`);
+        if (event.type === 'user_message' && event.text.startsWith('ANSWER-ONE'))
+          order.push(`answer ${event.text}`);
         if (event.type === 'queue_drained') {
           order.push(`drained ${(event.ids ?? []).map(drainedName).join(', ')}`);
         }
@@ -2839,8 +3822,8 @@ describe('the order of the turns of one planning session', () => {
     });
 
     expect(calls.map((call) => call.images)).toEqual([
-      ['shot-attached', 'shot-one'],
-      ['shot-two', 'shot-answer'],
+      ['shot-one', 'shot-attached'],
+      ['shot-two', 'shot-attached', 'shot-answer'],
     ]);
     expect(calls[0]?.prompt).toContain('QUEUED-ONE');
     expect(calls[1]?.prompt).toContain('QUEUED-TWO');
@@ -2973,10 +3956,11 @@ describe('the order of the turns of one planning session', () => {
   it('clears an earlier failure once a stop cut a call mid-step and the run continues the call', async () => {
     const abort: { call: (() => void) | null } = { call: null };
     let calls = 0;
-    const path = '/outside/steer.png';
+    const steerImage = screenshot('steer');
+    const { path } = steerImage;
     const message = {
       ...plainUserMessage('keep it small'),
-      images: [{ id: 'steer', kind: 'image' as const, path, mimeType: 'image/png', sizeBytes: 5 }],
+      images: [steerImage],
       attachedInputs: [{ kind: 'image' as const, path }],
     };
     const typedCall = typedCallAnswering(async (prompt, context) => {

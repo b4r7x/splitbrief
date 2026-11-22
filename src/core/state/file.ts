@@ -16,6 +16,7 @@ import {
   legacyWorkflowStateSchema,
   type LegacyWorkflowState,
 } from './migration/legacy-state.js';
+import { removeSavedQueueLegend } from './migration/map-v4.js';
 import { SPLITBRIEF_DIR, SESSIONS_DIR, STATE_FILE, sessionDir } from '../paths.js';
 import { narrowRecord } from '../../utils/type-guards.js';
 import { sha256Hex } from '../../utils/sha256.js';
@@ -119,7 +120,7 @@ export function classifyStateVersion(
   | { kind: 'malformed'; message: string }
   | { kind: 'future-version'; message: string }
   | { kind: 'v3'; state: LegacyWorkflowState }
-  | { kind: 'v4'; state: WorkflowState } {
+  | { kind: 'current'; state: WorkflowState } {
   const record = narrowRecord(raw);
   if (record === null) return { kind: 'malformed', message: 'State file is not an object.' };
   const stateVersion = record.stateVersion;
@@ -145,8 +146,11 @@ export function classifyStateVersion(
     }
     return { kind: 'v3', state: parsed.data };
   }
-  if (stateVersion === WORKFLOW_STATE_VERSION) {
-    const parsed = WorkflowStateSchema.safeParse(raw);
+  if (stateVersion === 4 || stateVersion === WORKFLOW_STATE_VERSION) {
+    const parsed = WorkflowStateSchema.safeParse({
+      ...record,
+      stateVersion: WORKFLOW_STATE_VERSION,
+    });
     if (!parsed.success) {
       if (containsFutureNestedVersion(raw)) {
         return {
@@ -154,13 +158,15 @@ export function classifyStateVersion(
           message: `State file contains a nested version newer than supported v1 recovery schemas.`,
         };
       }
-      return { kind: 'malformed', message: 'State file failed current v4 schema validation.' };
+      return { kind: 'malformed', message: 'its content is not valid' };
     }
-    return { kind: 'v4', state: parsed.data };
+    const state = parsed.data;
+    if (stateVersion === 4) state.messageQueue = state.messageQueue.map(removeSavedQueueLegend);
+    return { kind: 'current', state };
   }
   return {
     kind: 'malformed',
-    message: `State file version ${stateVersion} is unsupported; only v3 can be migrated.`,
+    message: `State file version ${stateVersion} is incompatible with version ${WORKFLOW_STATE_VERSION}.`,
   };
 }
 

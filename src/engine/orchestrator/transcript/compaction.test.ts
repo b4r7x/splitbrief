@@ -138,7 +138,7 @@ describe('compactResumeTranscript', () => {
       drainQueue({ ...ref, state, bus: createEventBus() });
       const rebuilt = await buildResumeContext({ ref });
       expect(rebuilt.messages.slice(1)).toEqual([
-        { role: 'user', content: message.text },
+        { role: 'user', content: message.text, id: expect.any(String) },
         { role: 'assistant', content: 'after queue' },
         { role: 'user', content: 'recent request' },
       ]);
@@ -372,8 +372,8 @@ describe('compactResumeTranscript', () => {
       expect(saved?.[0]).toMatchObject({ text: later.text });
       expect((await buildResumeContext({ ref })).messages).toEqual([
         { role: 'user', content: 'PELICAN-42 summarized' },
-        { role: 'user', content: later.text },
-        { role: 'user', content: 'plain follow-up' },
+        { role: 'user', content: later.text, id: expect.any(String) },
+        { role: 'user', content: 'plain follow-up', id: expect.any(String) },
       ]);
       await compactResumeTranscript({
         ...ref,

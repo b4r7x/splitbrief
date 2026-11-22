@@ -1,15 +1,15 @@
+import { attachmentShortName } from '../../../core/attachments/resolve.js';
+import type { Attachment } from '../../../core/schemas/attachment.js';
+import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import {
   PLAN_ANSWER_JSON_SCHEMA,
-  PlanAnswerSchema,
   type PlanAnswer,
+  PlanAnswerSchema,
 } from '../../../core/schemas/plan.js';
-import { attachmentFailureText } from '../../../core/attachments/failure.js';
-import { attachmentShortName, resolveAttachment } from '../../../core/attachments/resolve.js';
-import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { ClarificationQuestion, PlannerReplyAnswer } from '../../../core/schemas/question.js';
-import type { UserMessageInput } from '../../../core/types/user-input.js';
-import { questionsText, sessionConversation } from '../../../core/state/planning-conversation.js';
 import { appendMessage } from '../../../core/sessions/log/writer.js';
+import { questionsText, sessionConversation } from '../../../core/state/planning-conversation.js';
+import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { createLogger } from '../../../lib/logger.js';
 import { sha256Hex } from '../../../utils/sha256.js';
 import type { Planner, PriorMessage } from '../../planners/types.js';
@@ -18,139 +18,93 @@ import { planRepairWarning } from '../../spec/plan/checks.js';
 import {
   MAX_QUESTION_ROUNDS,
   planAnswersTurn,
-  questionRoundLimit,
   planFullTurn,
   planRepairTurn,
+  questionRoundLimit,
 } from '../../spec/prompts/plan-session.js';
-import { withContinuationLoop, type ContinuationLoopBodyArgs } from '../continuation/loop.js';
+import { type ContinuationLoopBodyArgs, withContinuationLoop } from '../continuation/loop.js';
+import { askPlannerSession } from '../planner-session.js';
+import { publishWarning } from '../publish/notice.js';
 import {
   createBusTextHandler,
-  publishPlannerStatus,
   publishDroppedPlannerImages,
+  publishPlannerStatus,
   publishRunnerCallEvent,
 } from '../publish/runner.js';
-import { publishWarning } from '../publish/notice.js';
-import { askPlannerSession } from '../planner-session.js';
-import { imagesFromMessages } from '../queue/prompt.js';
 import { skillsForSeat } from '../run/skills-context.js';
 import { transitionAndSave } from '../state-ops/transition.js';
+import { buildResumeContext } from '../transcript/rebuild.js';
 import type { PlannerCallbacksContext } from '../types.js';
 import { recordAnswers } from './answers.js';
+import { planCallImages, type PlanMessage } from './call-images.js';
 import { askOperator } from './call-loop.js';
 import { startPlannerHeartbeat } from './heartbeat.js';
 import type { PlanTurn } from './plan-session.js';
 import { drainAndFormat, formatPlanMessages, settlePlanningDeliveries } from './queue-drain.js';
 import type { PlanTurnText } from './turn-text.js';
-import type { PlanningTurnState, PlanningTurnPayload } from './types.js';
+import type { PlanningTurnState } from './types.js';
 
-/** What the turns of one planning session read and never change. */
+type PlanLead = {
+  text: string;
+  records: (string | PlanMessage)[];
+};
+
 type PlanningTurnInput = {
   wctx: PlannerCallbacksContext;
   planner: Planner;
   lead: string | undefined;
-  standing: string;
-  fullStanding: string;
+  requestIds: string[];
+  continuedLead: PlanLead;
+  fullLead: PlanLead;
   turnText: PlanTurnText;
-  openingImages: readonly Attachment[];
-  correctionImages: readonly Attachment[];
-  standingSteerImages: readonly Attachment[];
 };
 
-async function composeTurn(
-  input: PlanningTurnInput,
-  shared: PlanningTurnState,
-  turn: PlanTurn,
-  onSession: boolean,
-  note: string,
-  steers: readonly UserMessageInput[],
-  images: readonly Attachment[],
-  prior: readonly PriorMessage[] | undefined,
-  skillUpdate: string,
-): Promise<string> {
-  const { lead, standing, wctx } = input;
-  const sessionBody = !onSession
-    ? undefined
-    : turn.kind === 'answers'
-      ? planAnswersTurn(
-          turn.reply.message.text,
-          sessionConversation(shared.state)?.answers.length ?? 0,
-          questionRoundLimit(shared.state.decideForMe),
-        )
-      : turn.kind === 'repair'
-        ? planRepairTurn(turn.errors)
-        : lead !== undefined
-          ? ''
-          : undefined;
-  const opening = sessionBody !== undefined && !shared.standingHeard ? standing : '';
-  const skillNotice = onSession ? skillUpdate : '';
-  const shortSkills =
-    sessionBody !== undefined && skillNotice !== ''
-      ? skillsForSeat(wctx.skills, wctx.config.planner, wctx.workspaceDir ?? wctx.projectDir)
-      : undefined;
-  const around = (body: string) =>
-    [
-      note,
-      opening,
-      skillNotice,
-      shortSkills,
-      body,
-      ...steers.map(({ text }) => `The user says: ${text}`),
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-  if (sessionBody !== undefined) return around(sessionBody);
-  return input.turnText(
-    (prompt) =>
-      around(
-        planFullTurn(
-          prompt,
-          sessionConversation(shared.state)?.answers ?? [],
-          turn.kind === 'repair' ? turn : undefined,
-          input.fullStanding,
-          questionRoundLimit(shared.state.decideForMe),
-        ),
-      ),
-    prior,
-    images,
+type TurnMessages = {
+  queue: readonly QueuedMessage[];
+  steerIds: string[];
+  answerId: string | undefined;
+};
+
+function messagesByIds(
+  records: ReadonlyMap<string, PriorMessage>,
+  ids: readonly (string | undefined)[],
+): PriorMessage[] {
+  return ids.flatMap((id) => {
+    const record = id === undefined ? undefined : records.get(id);
+    return record === undefined ? [] : [record];
+  });
+}
+
+function joinPrompt(parts: readonly (string | undefined)[]): string {
+  return parts.filter(Boolean).join('\n\n');
+}
+
+function leadMessages(lead: PlanLead, records: ReadonlyMap<string, PriorMessage>): PlanMessage[] {
+  return lead.records.flatMap((record) =>
+    typeof record === 'string' ? messagesByIds(records, [record]) : [record],
   );
 }
 
-function resolveCorrectionImages(
+function droppedImages(
   input: PlanningTurnInput,
   shared: PlanningTurnState,
-): readonly Attachment[] {
-  if (!input.planner.capabilities.supportsImages) return input.correctionImages;
-  const { projectDir, bus } = input.wctx;
-  return input.correctionImages.flatMap((attachment) => {
-    const resolved = resolveAttachment({ attachment, projectDir });
-    if (resolved.ok) return [attachment];
-    if (!shared.reportedMissingImages.has(attachment.id)) {
-      shared.reportedMissingImages.add(attachment.id);
-      publishWarning({
-        bus,
-        phase: shared.state.phase,
-        message: `Cannot send image ${attachmentShortName(attachment.path)}: ${attachmentFailureText(resolved.reason)}`,
-      });
-    }
-    return [];
-  });
+  images: readonly Attachment[],
+): void {
+  const dropped = images.filter(({ id }) => !shared.reportedDroppedImages.has(id));
+  for (const { id } of dropped) shared.reportedDroppedImages.add(id);
+  publishDroppedPlannerImages({ bus: input.wctx.bus, phase: shared.state.phase }, dropped.length);
 }
 
 async function callPlanner(
   input: PlanningTurnInput,
   shared: PlanningTurnState,
   turn: PlanTurn,
-  call: PlanningTurnPayload,
+  call: TurnMessages,
   { signal }: ContinuationLoopBodyArgs,
 ): Promise<RequestTypedResult<PlanAnswer>> {
   const { wctx, planner } = input;
   const { projectDir, workspaceDir = projectDir, sessionId, bus } = wctx;
-  const previous = turn.kind === 'repair' ? shared.previousTurn : undefined;
-  const replayedMessageIds = new Set(
-    [...(previous?.messages ?? []), ...call.messages].map(({ id }) => id),
-  );
-  if (previous?.steerId !== undefined) replayedMessageIds.add(previous.steerId);
-  if (call.steerId !== undefined) replayedMessageIds.add(call.steerId);
+  const ref = { projectDir, sessionId };
   const heartbeat = startPlannerHeartbeat(bus, shared.state.phase, Date.now());
   const skills = wctx.skills?.skillsContext;
   const skillDigest = sha256Hex(skills ?? '');
@@ -162,12 +116,12 @@ async function callPlanner(
       : skills === undefined
         ? 'No project skills are selected for this continuation. Disregard earlier project skill instructions.'
         : 'Use only the project skills below. They replace earlier project skill instructions.';
+  let lastCarried: readonly PlanMessage[] | undefined;
   try {
     const asked = await askPlannerSession(
       {
-        projectDir,
+        ...ref,
         workspaceDir,
-        sessionId,
         bus,
         planner,
         config: wctx.config,
@@ -182,43 +136,131 @@ async function callPlanner(
         schema: PlanAnswerSchema,
         jsonSchema: PLAN_ANSWER_JSON_SCHEMA,
         schemaName: 'plan_result',
-        replayedMessageIds,
         skillDigest,
-        ...(shared.priorMessages !== undefined && { priorMessages: shared.priorMessages }),
-        compose: async ({ onSession, priorMessages: prior }) => {
-          const replay = onSession ? undefined : previous;
-          const steers = [replay?.steer, call.steer].filter(
-            (steer): steer is UserMessageInput => steer !== undefined,
-          );
-          const note = formatPlanMessages([...(replay?.messages ?? []), ...call.messages]).trim();
-          const sendStanding = !onSession || !shared.standingHeard;
-          const images = imagesFromMessages([
-            { images: sendStanding ? resolveCorrectionImages(input, shared) : [] },
-            { images: sendStanding ? input.standingSteerImages : [] },
-            { images: replay?.images ?? [] },
-            call,
-            ...steers,
-          ]);
-          if (!planner.capabilities.supportsImages) {
-            const dropped = images.filter((image) => !shared.reportedDroppedImages.has(image.id));
-            for (const image of dropped) shared.reportedDroppedImages.add(image.id);
-            publishDroppedPlannerImages({ bus, phase: shared.state.phase }, dropped.length);
+        priorMessages: shared.priorMessages,
+        compose: async ({ onSession, priorMessages, resumeRepair }) => {
+          shared.state = await settlePlanningDeliveries(ref, shared.state, signal);
+          const warn = (path: string, reason: string) =>
+            publishWarning({
+              bus,
+              phase: shared.state.phase,
+              message: `Cannot send image ${attachmentShortName(path)}: ${reason}`,
+            });
+          const reported = { missing: shared.reportedMissingImages, warn };
+          if (resumeRepair) {
+            const { notice } = planCallImages(
+              { carried: lastCarried ?? [], readsImages: false, projectDir },
+              reported,
+            );
+            return {
+              prompt: '',
+              priorMessages: [],
+              ...(notice !== undefined && { resumeNotice: notice }),
+            };
           }
-          const delivered = planner.capabilities.supportsImages ? images : [];
-          return {
-            prompt: await composeTurn(
-              input,
-              shared,
-              turn,
-              onSession,
-              note,
-              steers,
-              delivered,
-              prior,
-              skillUpdate,
+
+          const transcript = await buildResumeContext({ ref });
+          const records = new Map(
+            transcript.messages.flatMap((message) =>
+              message.id === undefined ? [] : [[message.id, message] as const],
             ),
-            images: delivered,
-          };
+          );
+          const rounds = sessionConversation(shared.state)?.answers ?? [];
+          const limit = questionRoundLimit(shared.state.decideForMe);
+          const short =
+            onSession && (turn.kind !== 'open' || input.lead !== undefined || shared.standingHeard);
+          const lead = short
+            ? shared.standingHeard
+              ? undefined
+              : input.continuedLead
+            : input.fullLead;
+          const steers = messagesByIds(records, call.steerIds);
+          const earlierSteers = short
+            ? []
+            : messagesByIds(
+                records,
+                shared.steerIds.filter((id) => !call.steerIds.includes(id)),
+              );
+          const queue = new Map<string, QueuedMessage>();
+          if (!onSession && turn.kind === 'repair') {
+            for (const message of shared.previousQueue) queue.set(message.id, message);
+          }
+          for (const message of call.queue) queue.set(message.id, message);
+          if (!onSession && (turn.kind === 'repair' || lastCarried !== undefined)) {
+            for (const message of shared.state.messageQueue) {
+              if (
+                message.deliveredViaNative &&
+                records.has(message.id) &&
+                (message.phase === 'planning' || message.phase === 'researching')
+              ) {
+                queue.set(message.id, message);
+              }
+            }
+          }
+          const queued = [...queue.values()];
+          const promptMessages = [
+            ...queued,
+            ...(short ? [] : messagesByIds(records, input.requestIds)),
+            ...(lead === undefined ? [] : leadMessages(lead, records)),
+            ...earlierSteers,
+            ...messagesByIds(
+              records,
+              short ? [call.answerId] : rounds.map(({ messageId }) => messageId),
+            ),
+            ...steers,
+          ];
+          const replayedMessageIds = new Set(promptMessages.map(({ id }) => id));
+          const history = onSession
+            ? []
+            : (priorMessages ?? []).filter(
+                ({ id }) => id === undefined || !replayedMessageIds.has(id),
+              );
+          const carried = [...history, ...promptMessages];
+          lastCarried = carried;
+          const { images, notice } = planCallImages(
+            { carried, readsImages: planner.capabilities.supportsImages, projectDir },
+            { ...reported, drop: (readable) => droppedImages(input, shared, readable) },
+          );
+          const note = formatPlanMessages(queued).trim();
+          const steerText = steers.map(({ content }) => `The user says: ${content}`);
+          const skillNotice = onSession ? skillUpdate : '';
+          const shortSkills =
+            short && skillNotice !== ''
+              ? skillsForSeat(wctx.skills, wctx.config.planner, workspaceDir)
+              : undefined;
+          const around = (body: string) =>
+            joinPrompt([
+              note,
+              short ? lead?.text : undefined,
+              skillNotice,
+              shortSkills,
+              body,
+              ...steerText,
+              notice,
+            ]);
+          const prompt = short
+            ? around(
+                turn.kind === 'answers'
+                  ? planAnswersTurn(turn.reply.message.text, rounds.length, limit)
+                  : turn.kind === 'repair'
+                    ? planRepairTurn(turn.errors)
+                    : '',
+              )
+            : await input.turnText(
+                (base) =>
+                  around(
+                    planFullTurn(
+                      base,
+                      rounds,
+                      turn.kind === 'repair' ? turn : undefined,
+                      joinPrompt([lead?.text, ...earlierSteers.map(({ content }) => content)]),
+                      limit,
+                    ),
+                  ),
+                history,
+                images,
+              );
+          return { prompt, images, priorMessages: history };
         },
         onCallEvent: (event) => {
           if (event.type === 'call_started') heartbeat.updateCallId(event.callId);
@@ -232,10 +274,6 @@ async function callPlanner(
   }
 }
 
-/**
- * One planner turn: the answer it carries joins the conversation, the queue drains into it, and
- * each call of the turn, again after a stop that continues it, carries the same drained text.
- */
 export async function askTurn(
   input: PlanningTurnInput,
   shared: PlanningTurnState,
@@ -243,30 +281,22 @@ export async function askTurn(
 ): Promise<RequestTypedResult<PlanAnswer>> {
   const { wctx } = input;
   const { projectDir, sessionId, bus } = wctx;
-  if (turn.kind === 'answers') shared.state = recordAnswers(wctx, shared.state, turn.reply);
+  const ref = { projectDir, sessionId };
+  let answerId: string | undefined;
+  if (turn.kind === 'answers') {
+    const answer = recordAnswers(wctx, shared.state, turn.reply);
+    shared.state = answer.state;
+    answerId = answer.messageId;
+  }
   if (turn.kind === 'repair') {
     createLogger('engine').debug('plan_send_back', planRepairWarning(turn.errors));
   }
   const drained = await drainAndFormat(projectDir, sessionId, shared.state, bus, wctx.signal);
   shared.state = drained.state;
-  const payload: PlanningTurnPayload = {
-    messages: drained.messages,
-    images: imagesFromMessages([
-      { images: shared.previousTurn === undefined ? input.openingImages : [] },
-      ...drained.messages,
-      ...(turn.kind === 'answers' ? [turn.reply.message] : []),
-    ]),
-  };
+  const call: TurnMessages = { queue: drained.messages, steerIds: [], answerId };
 
   const loop = await withContinuationLoop<RequestTypedResult<PlanAnswer>>({
-    ctx: {
-      projectDir,
-      sessionId,
-      callbacks: wctx.callbacks,
-      bus,
-      signal: wctx.signal,
-      sinks: wctx.sinks,
-    },
+    ctx: { ...ref, callbacks: wctx.callbacks, bus, signal: wctx.signal, sinks: wctx.sinks },
     state: shared.state,
     step: { kind: 'planner', call: 'plan' },
     onStateChange: (next) => {
@@ -274,10 +304,12 @@ export async function askTurn(
     },
     body: async (args) => {
       publishPlannerStatus(bus, shared.state, 'running', { call: 'plan', turn: turn.kind });
+      if (args.steerId !== undefined) {
+        call.steerIds.push(args.steerId);
+        shared.steerIds.push(args.steerId);
+      }
       try {
-        payload.steer = args.steerInput;
-        payload.steerId = args.steerId;
-        return await callPlanner(input, shared, turn, payload, args);
+        return await callPlanner(input, shared, turn, call, args);
       } finally {
         if (turn.kind === 'repair') {
           publishPlannerStatus(bus, shared.state, 'done', { call: 'plan', turn: turn.kind });
@@ -285,14 +317,8 @@ export async function askTurn(
       }
     },
   });
-  // `onStateChange` already moved `shared.state` with the loop, and the call may have moved it since:
-  // an expired thread resets the session it names, and an answer saves the handle it returned.
-  shared.state = await settlePlanningDeliveries(
-    { projectDir, sessionId },
-    shared.state,
-    wctx.signal,
-  );
-  shared.previousTurn = payload;
+  shared.state = await settlePlanningDeliveries(ref, shared.state, wctx.signal);
+  shared.previousQueue = call.queue;
   shared.standingHeard = true;
   shared.priorMessages = undefined;
   return loop.value;
@@ -308,17 +334,31 @@ export async function answerRound(
   questions: readonly ClarificationQuestion[],
   round: number,
 ): Promise<UserMessageInput | PlannerReplyAnswer | undefined> {
-  const { wctx, fullStanding } = input;
+  const { wctx } = input;
   const ref = { projectDir: wctx.projectDir, sessionId: wctx.sessionId };
   let asked = sessionConversation(shared.state);
   if (asked === undefined || asked.answered) {
+    const { messages } = await buildResumeContext({ ref });
+    const lead = joinPrompt([
+      input.fullLead.text,
+      ...messages
+        .filter(({ id }) => id !== undefined && shared.steerIds.includes(id))
+        .map(({ content }) => content),
+    ]);
+    const leadMessageIds = [
+      ...input.fullLead.records.flatMap((record) =>
+        typeof record === 'string' ? [record] : record.id === undefined ? [] : [record.id],
+      ),
+      ...shared.steerIds,
+    ];
     asked = {
       call: 'plan',
       text: questionsText(questions),
       questions: [...questions],
       answers: asked?.answers ?? [],
       answered: false,
-      ...(fullStanding !== '' && { lead: fullStanding }),
+      ...(lead !== '' && { lead }),
+      ...(leadMessageIds.length > 0 && { leadMessageIds }),
     };
     shared.state = transitionAndSave(ref, shared.state, {
       type: 'SET_PLANNER_CONVERSATION',

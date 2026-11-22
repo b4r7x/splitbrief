@@ -880,6 +880,7 @@ describe('runWorkflow — smoke', () => {
       ]);
       expect((await buildResumeContext({ ref })).messages[0]).toEqual({
         role: 'user',
+        id: 'opening-request',
         content: bigPrompt,
       });
     });
@@ -2041,7 +2042,7 @@ describe('runWorkflow — smoke', () => {
     ['with the state the TUI and the CLI load', true],
     ['with the state it reads from disk', false],
   ])(
-    'continues a run saved as v3 as one planning session and saves it as v4, %s',
+    'continues a run saved as v3 as one planning session and saves it as v5, %s',
     async (_label, passLoaded) => {
       const projectDir = setupProject();
       const sessionId = 'legacy-state-sid';
@@ -2087,7 +2088,7 @@ describe('runWorkflow — smoke', () => {
       expect(events.filter((event) => event.type === 'error')).toEqual([]);
       expect(typed.prompts[0]).toContain('PELICAN-42');
       const saved = JSON.parse(readFileSync(stateFile(ref), 'utf8'));
-      expect(saved).toMatchObject({ stateVersion: 4, phase: 'reviewing-plan' });
+      expect(saved).toMatchObject({ stateVersion: 5, phase: 'reviewing-plan' });
     },
   );
 

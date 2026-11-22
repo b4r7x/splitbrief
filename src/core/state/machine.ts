@@ -62,7 +62,7 @@ export function transition(
         rewindPending: {
           target: 'plan',
           comment: action.comment,
-          ...(action.attachments !== undefined && { attachments: action.attachments }),
+          ...(action.messageIds !== undefined && { messageIds: action.messageIds }),
         },
       };
 
@@ -95,7 +95,10 @@ export function transition(
         ...state,
         userAnswers: [
           ...(state.userAnswers ?? []),
-          ...(state.pendingPlannerConversation?.answers ?? []),
+          ...(state.pendingPlannerConversation?.answers ?? []).map(({ reply, answer }) => ({
+            reply,
+            answer,
+          })),
         ],
         pendingPlannerConversation: undefined,
         interruptedStep: undefined,

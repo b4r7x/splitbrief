@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AttachmentSchema } from './attachment.js';
 import { PhaseSchema } from './enums.js';
 import { TaskIdSchema } from './task.js';
 import { AnsweredQuestionSchema } from './question.js';
@@ -23,6 +24,7 @@ export const SessionLogMessageEntrySchema = z.object({
   queuedAt: z.string().optional(),
   queueMessageId: z.string().optional(),
   messageId: z.string().optional(),
+  images: z.array(AttachmentSchema).optional(),
 });
 export type SessionLogMessageEntry = z.infer<typeof SessionLogMessageEntrySchema>;
 

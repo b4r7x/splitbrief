@@ -34,12 +34,13 @@ export function publishResumedSteer(input: {
   sessionId: string;
   state: WorkflowState | undefined;
   steer: UserMessageInput | undefined;
-}): void {
+  steerId?: string | undefined;
+}): string | undefined {
   const { bus, projectDir, sessionId, state } = input;
   const steer = input.steer;
   if (state === undefined || steer === undefined || steer.text.trim() === '') return;
   if (sessionConversation(state)?.answered === false) return;
-  recordSteer({ bus, projectDir, sessionId }, state.phase, steer);
+  return recordSteer({ bus, projectDir, sessionId }, state.phase, steer, input.steerId);
 }
 
 /**
@@ -50,6 +51,7 @@ export async function resumeContinuation(input: {
   ref: SessionRef;
   state: WorkflowState | undefined;
   steer: UserMessageInput | undefined;
+  steerId?: string | undefined;
   reviewNone: boolean;
 }): Promise<ContinuationHolder> {
   const { ref, state, steer } = input;
@@ -84,10 +86,13 @@ export async function resumeContinuation(input: {
       : undefined;
   if (partial === undefined && steer === undefined && !keepWorkspace && consult === undefined)
     return createContinuationHolder();
+  const step = owner === undefined ? resumeStep(state, input.reviewNone) : owner.step;
   return createContinuationHolder({
-    step: owner === undefined ? resumeStep(state, input.reviewNone) : owner.step,
+    step,
     ...(partial !== undefined && { partial }),
     ...(steer !== undefined && { steer }),
+    ...((step.kind === 'planner' || (step.kind === 'gate' && step.gate === 'plan')) &&
+      input.steerId !== undefined && { steerId: input.steerId }),
     ...(keepWorkspace && { keepWorkspace: true, briefFingerprint: hashTaskBrief([task]) }),
     ...(consult !== undefined && { consult }),
   });

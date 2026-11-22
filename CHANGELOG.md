@@ -32,7 +32,7 @@
 - Native CLI seats keep the tool’s final answer. Use output format flags only with shell or agent runners. Remove output format settings from native CLI seats. `start --json` reports format refusals as JSON errors.
 - The mouse wheel moves one transcript row at a time as new output arrives. Open Help updates when transcript details become available.
 - Stopping a configured `stream-json` runner keeps the command or file target in saved activity when the runner has sent its full input.
-- Hook approvals follow the executable found on PATH and refuse symlinks into the checkout. Approved external runners can use paths with spaces.
+- PLAN keeps screenshots with your messages through clarifications, restarts, and retries. Clearing a queued screenshot before delivery keeps it out of later calls. If a screenshot goes missing, PLAN names it and continues with the text and any readable images. REVIEW retries keep your instructions and label screenshots and renders in the order the reviewer receives them.
 - Hook approval follows the executable found on PATH and stops if SPLITBRIEF cannot verify its path. It names and refuses symlinks into or within the checkout, including paths under folders such as `..tools`.
 - Approved external runners can use paths with spaces.
 - The BUILD byline clears the elapsed time between briefs and starts a new timer for the next brief. Planner consults show their own elapsed time.
@@ -78,7 +78,6 @@
 - Shell and agent runners use the executable approved for the run. If SPLITBRIEF can no longer verify it, the call stops.
 - Editing a project hook executable found on `PATH` requires approval again. Shell and agent runners reached through symlinks need the run grant when the executable or its directory is in the project.
 - API review reports when the review text alone exceeds the prompt budget, even when images are attached.
-- Planning warns when a correction screenshot disappears and still sends your answer.
 - A fresh plan repair sends each interruption instruction once.
 - Prompt limits account for image references.
 - Press Ctrl+D on a completed CLI BUILD to see its text changes and line counts, including after you reopen the run.
@@ -111,8 +110,6 @@
 - When a reviewer receives screenshots as file paths, each visual check stays unverified until the reviewer opens every screenshot selected for it.
 - Queued images follow the receiving PLAN seat's image support.
 - Cursor call records show whether a file read succeeded or failed.
-- PLAN keeps correction images through clarifications and retries.
-- REVIEW references queued screenshots and renders in the order it receives them.
 - Attachment examples in user text keep their original wording.
 - Headless JSON commands stop even when stdout is blocked.
 - Commands suggested in JSON output and recovery messages remain usable after credential redaction.

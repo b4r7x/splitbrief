@@ -31,7 +31,7 @@ function state(
   }> = {},
 ) {
   return {
-    stateVersion: 4,
+    stateVersion: 5,
     stateRevision: 1,
     phase: 'reviewing-briefs',
     feature: 'quality recovery',
@@ -43,7 +43,7 @@ function state(
   };
 }
 
-describe('WorkflowStateSchema v4', () => {
+describe('WorkflowStateSchema', () => {
   it('loads an older run whose fix-task consult the reviewer answered', () => {
     const parsed = WorkflowStateSchema.parse({
       ...state(),
@@ -289,9 +289,10 @@ describe('WorkflowStateSchema v4', () => {
     expect(WorkflowStateSchema.parse({ ...state(), approve: saved }).approve).toBe(loaded);
   });
 
-  it('requires v4 persistence identity and rejects v3 or future state versions', () => {
+  it('requires current persistence identity and rejects older or future versions', () => {
     expect(WorkflowStateSchema.safeParse({ ...state(), stateVersion: 3 }).success).toBe(false);
-    expect(WorkflowStateSchema.safeParse({ ...state(), stateVersion: 5 }).success).toBe(false);
+    expect(WorkflowStateSchema.safeParse({ ...state(), stateVersion: 4 }).success).toBe(false);
+    expect(WorkflowStateSchema.safeParse({ ...state(), stateVersion: 6 }).success).toBe(false);
     expect(WorkflowStateSchema.safeParse({ ...state(), stateRevision: undefined }).success).toBe(
       false,
     );
@@ -331,7 +332,7 @@ describe('WorkflowStateSchema v4', () => {
     }
   });
 
-  it('retains task graph and active-index invariants under v4', () => {
+  it('retains task graph and active-index invariants', () => {
     expect(
       WorkflowStateSchema.safeParse(state({ tasks: [task, { ...task, title: 'Duplicate' }] }))
         .success,

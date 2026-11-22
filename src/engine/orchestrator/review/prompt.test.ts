@@ -38,7 +38,6 @@ it.each([
       setTrackedState: undefined,
       integration: undefined,
       skillsContext: undefined,
-      reviewedBeforeStart: new Set(),
       sent: { text: '', suffix: '', reviewInput: undefined, tooLarge: undefined },
       bounds: {
         baseline: { head: null, fingerprints: {}, runStartChangedFiles: [] },

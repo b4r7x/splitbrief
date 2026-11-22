@@ -5,29 +5,28 @@ import { isQueuedMessagePendingReviewer } from '../../../core/queue/state.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { Config } from '../../../core/schemas/config.js';
 import {
-  type ReviewAnswer,
   REVIEW_ANSWER_JSON_SCHEMA,
+  type ReviewAnswer,
 } from '../../../core/schemas/review/verdict.js';
 import type { StepRef } from '../../../core/schemas/run-step.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
-import type { Reviewer } from '../../planners/reviewer.js';
+import type { SteeringPort } from '../../calls/steering.js';
 import type { EventBus } from '../../events/types.js';
+import type { Reviewer } from '../../planners/reviewer.js';
 import {
-  requestTyped,
-  typedPromptSuffix,
   type RequestTypedResult,
+  requestTyped,
   type SeatProtocolError,
 } from '../../runners/typed-output.js';
-import { composeContinuation } from '../../spec/prompts/continuation.js';
+import { continuationBlock } from '../../spec/prompts/continuation.js';
 import type { ContinuationSeed } from '../continuation/holder.js';
 import { withContinuationLoop } from '../continuation/loop.js';
+import { runThrowingSeatCall } from '../escalation/seat/call.js';
+import { publishSeatAnswerRefused } from '../publish/seat.js';
 import { settleMidCallDeliveries } from '../queue/mid-call.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
-import { publishSeatAnswerRefused } from '../publish/seat.js';
-import type { RenderReadTracker } from './renders.js';
-import type { SteeringPort } from '../../calls/steering.js';
-import { runThrowingSeatCall } from '../escalation/seat/call.js';
 import type { OrchestratorCallbacks, WorkflowSinks } from '../types.js';
+import type { RenderReadTracker } from './renders.js';
 import type { PreparedReviewerCallInput, ReviewStatePort } from './types.js';
 
 type ReviewerCallInput = Readonly<{
@@ -104,13 +103,7 @@ export async function runReviewerCall<T>(
             ...(input.images !== undefined &&
               input.images.length > 0 && { images: [...input.images] }),
           });
-          return {
-            prompt:
-              typeof input.prompt === 'string'
-                ? input.prompt
-                : input.prompt(typedPromptSuffix(call.typedOutput, opts.jsonSchema)),
-            call,
-          };
+          return { prompt: input.prompt, call };
         },
         schema: opts.schema,
         jsonSchema: opts.jsonSchema,
@@ -166,14 +159,10 @@ async function prepareReviewAttempt(
 ): Promise<PreparedReviewerCallInput> {
   const prepared = await ctx.prepareCall(steer?.images ?? []);
   if (partial === undefined && steer === undefined) return prepared;
+  const continuation = `\n\n${continuationBlock({ partial, steer: steer?.text })}`;
   return {
     ...prepared,
-    prompt: (suffix) =>
-      composeContinuation({
-        basePrompt: prepared.prompt(suffix),
-        partial,
-        steer: steer?.text,
-      }),
+    prompt: (suffix) => prepared.prompt(continuation + suffix) + continuation,
   };
 }
 

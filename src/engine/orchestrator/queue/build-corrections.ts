@@ -1,19 +1,19 @@
+import { seatSupportsImages } from '../../../core/runners/capabilities.js';
 import type { Task, TaskId } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { lineageIdOf } from '../../../core/state/task-insert.js';
+import type { SessionRef } from '../../../core/types/session-ref.js';
+import type { UserMessageInput } from '../../../core/types/user-input.js';
 import type { EventBus } from '../../events/types.js';
 import type { BundleApplyResult } from '../../implementers/file-bundle/contract.js';
-import { persistApiApplyEvidence } from '../evidence/api-apply.js';
-import type { WorkflowContext, WorkflowPersistenceContext } from '../types.js';
-import { recordBriefCorrection } from '../state-ops/corrections.js';
-import { commitQueueMessagesDrained, readQueueForPrompt } from './drain.js';
-import { formatDrainedMessages, formatMessageInput, imagesFromMessages } from './prompt.js';
-import type { UserMessageInput } from '../../../core/types/user-input.js';
 import type { ImplementerOptions } from '../../implementers/types.js';
-import type { SessionRef } from '../../../core/types/session-ref.js';
-import { settleMidCallDeliveries } from './mid-call.js';
-import { seatSupportsImages } from '../../../core/runners/capabilities.js';
 import { resolveSeatImageFact } from '../../providers/model/resolution.js';
+import { persistApiApplyEvidence } from '../evidence/api-apply.js';
+import { recordBriefCorrection } from '../state-ops/corrections.js';
+import type { WorkflowContext, WorkflowPersistenceContext } from '../types.js';
+import { commitQueueMessagesDrained, readQueueForPrompt } from './drain.js';
+import { settleMidCallDeliveries } from './mid-call.js';
+import { formatDrainedMessages, formatMessageInput, imagesFromMessages } from './prompt.js';
 
 type BuildImageContext = Pick<WorkflowContext, 'config' | 'modelCache'>;
 
@@ -55,17 +55,12 @@ type BuildCorrectionOptions = BuildImageContext & {
 export function recordSteerCorrection(
   opts: BuildCorrectionOptions & { message: UserMessageInput },
 ): WorkflowState {
-  const text = formatMessageInput(opts.message);
+  const { message } = opts;
+  const text = formatMessageInput(message);
   if (!text.trim()) return opts.state;
-  const correction = { text, displayText: opts.message.displayText };
-  const state = recordBriefCorrection(
-    opts,
-    opts.state,
-    opts.taskId,
-    correction,
-    opts.message.images,
-  );
-  publishBuildImagesAsPaths({ ...opts, state, count: opts.message.images.length });
+  const correction = { text, displayText: message.displayText };
+  const state = recordBriefCorrection(opts, opts.state, opts.taskId, correction, message.images);
+  publishBuildImagesAsPaths({ ...opts, state, count: message.images.length });
   return state;
 }
 

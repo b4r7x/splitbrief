@@ -78,8 +78,7 @@ export async function expectResumedMessage(
   message: UserMessageInput,
 ): Promise<void> {
   const resumed = await buildResumeContext({ ref });
-  expect(resumed.messages.filter((entry) => entry.role === 'user')).toContainEqual({
-    role: 'user',
-    content: message.text,
-  });
+  expect(resumed.messages.filter((entry) => entry.role === 'user')).toContainEqual(
+    expect.objectContaining({ role: 'user', content: message.text, id: expect.any(String) }),
+  );
 }

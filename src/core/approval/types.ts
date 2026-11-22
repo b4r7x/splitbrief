@@ -36,7 +36,7 @@ export type ApprovalReviewResult =
       message: UserMessageInput;
       taskIds?: TaskId[] | undefined;
       /** The continuation already recorded this correction as a user message. */
-      recorded?: boolean | undefined;
+      messageId?: string | undefined;
     }
   | { approved: false; action: 'end-run'; comment?: undefined }
   // No decision: a superseded or torn-down prompt. The gate re-asks rather than

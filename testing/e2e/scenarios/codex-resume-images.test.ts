@@ -1,10 +1,26 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import XtermHeadless from '@xterm/headless';
 import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
+import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
+import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
+import { buildConversationRows } from '#testing/helpers/event-rows.js';
+import {
+  detectionPresentation,
+  rememberDetectedTools,
+} from '#testing/helpers/factories/detection.js';
+import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
@@ -15,15 +31,6 @@ import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { rowText } from '../../../src/features/workflow/conversation-rows/row-format/rows.js';
-import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
-import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
-import { buildConversationRows } from '#testing/helpers/event-rows.js';
-import {
-  detectionPresentation,
-  rememberDetectedTools,
-} from '#testing/helpers/factories/detection.js';
-import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -48,10 +55,18 @@ const QUESTION = 'Which reference should the greeting follow?';
 const DEFAULT = 'Follow the project style';
 const WORDS = 'Use this reference';
 const FACT = 'Reference screenshot measures 1 by 1 pixel.';
+const MISSING_FACT = 'The screenshot is unavailable, so the plan follows the written request.';
+const CLEARED_FACT = 'The plan follows the written request.';
 
 const CallSchema = z.object({ argv: z.array(z.string()), stdin: z.string(), cwd: z.string() });
 
-function installCodex(bin: string, callLog: string, release: string, expectedImage: Buffer) {
+function installCodex(
+  bin: string,
+  callLog: string,
+  release: string,
+  expectedImage: Buffer,
+  replay: 'cold' | 'cleared' | 'continued',
+) {
   writeFakeNodeCli(
     bin,
     'codex',
@@ -79,9 +94,12 @@ if (argv.includes('workspace-write')) {
   fs.writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
   finish('Greeting complete.');
 } else {
+  const replay = ${JSON.stringify(replay)};
+  const first = !fs.existsSync(${JSON.stringify(callLog)});
   fs.appendFileSync(${JSON.stringify(callLog)}, JSON.stringify({ argv, stdin, cwd: process.cwd() }) + '\\n');
-  if (argv[exec + 1] !== 'resume') {
-    emit({ type: 'thread.started', thread_id: ${JSON.stringify(THREAD)} });
+  const resumed = argv[exec + 1] === 'resume';
+  if (!resumed && (replay === 'continued' || first)) {
+    if (replay !== 'cold') emit({ type: 'thread.started', thread_id: ${JSON.stringify(THREAD)} });
     const release = ${JSON.stringify(release)};
     const ask = () => finish(JSON.stringify({ result: {
       kind: 'questions',
@@ -97,10 +115,28 @@ if (argv.includes('workspace-write')) {
       ask();
     }
   } else {
-    const thread = argv.at(-2);
+    if (replay === 'cleared' && resumed) {
+      emit({ type: 'turn.failed', error: { message: 'Session not found' } });
+      process.exitCode = 1;
+      return;
+    }
+    const thread = resumed ? argv.at(-2) : ${JSON.stringify(THREAD)};
     if (thread !== ${JSON.stringify(THREAD)} || argv.at(-1) !== '-') throw new Error('Wrong resume operands');
     emit({ type: 'thread.started', thread_id: thread });
+    if (replay === 'cleared') {
+      const plan = ${JSON.stringify(PLAN_ANSWER.result)};
+      plan.summary = ${JSON.stringify(CLEARED_FACT)};
+      finish(JSON.stringify({ result: plan }));
+      return;
+    }
     const imageOption = argv.indexOf('--image');
+    const imageName = 'reference screenshot.png';
+    if (imageOption === -1 && stdin.includes(imageName) && stdin.includes(${JSON.stringify(WORDS)})) {
+      const plan = ${JSON.stringify(PLAN_ANSWER.result)};
+      plan.summary = ${JSON.stringify(MISSING_FACT)};
+      finish(JSON.stringify({ result: plan }));
+      return;
+    }
     if (imageOption === -1) throw new Error('Resumed call did not receive --image');
     const image = fs.readFileSync(argv[imageOption + 1]);
     if (!image.equals(Buffer.from(${JSON.stringify(expectedImage.toString('base64'))}, 'base64'))) {
@@ -192,13 +228,20 @@ async function attach({ screen, write }: Tui, imagePath: string) {
 }
 
 it.each([
+  { source: 'the opening request after restart', isolation: 'none', mode: 'cold' },
   { source: 'a question answer', isolation: 'none', mode: 'answer' },
   { source: 'a queued turn', isolation: 'none', mode: 'queue' },
+  { source: 'a queued turn with a missing screenshot', isolation: 'none', mode: 'missing' },
+  {
+    source: 'a queued screenshot cleared before an expired-thread replay',
+    isolation: 'none',
+    mode: 'cleared',
+  },
   { source: 'a continued steer', isolation: 'worktree', mode: 'continue' },
   { source: 'a continued steer', isolation: 'none', mode: 'continue' },
   { source: 'a queued turn continued headlessly', isolation: 'none', mode: 'headless' },
 ] as const)(
-  'Codex reads the image attached to $source ($isolation)',
+  'Codex handles the image attached to $source ($isolation)',
   async ({ isolation, mode }) => {
     const target = createStopContinueFixture(() => '', { isolation });
     const home = useTrustHome('codex-resume-images');
@@ -229,7 +272,13 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
 `,
       );
       mkdirSync(bin);
-      installCodex(bin, callLog, release, image);
+      installCodex(
+        bin,
+        callLog,
+        release,
+        image,
+        mode === 'cold' || mode === 'cleared' ? mode : 'continued',
+      );
       restorePath = activateSafeCliShimPath(bin);
       const config = loadConfig(projectDir).config;
       const runner = {
@@ -275,15 +324,29 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
         await expect.poll(() => calls().length, WAIT).toBe(2);
         const [fresh, resumed] = calls();
         if (!fresh || !resumed) throw new Error('Expected two Codex PLAN calls');
+        if (mode === 'cold') {
+          expect(fresh.argv).toContain('--image');
+          expect(resumed.argv).toContain('--image');
+          expect(resumed.argv).not.toContain('resume');
+          expect(resumed.stdin.split(WORDS)).toHaveLength(2);
+          expect(resumed.stdin.match(/= attached image 1/g)).toHaveLength(1);
+          return;
+        }
         expect(fresh.argv).not.toContain('--image');
         expect(fresh.argv).not.toContain(THREAD);
         const exec = resumed.argv.indexOf('exec');
-        expect(resumed.argv.slice(exec, exec + 4)).toEqual([
-          'exec',
-          'resume',
-          '--image',
-          imagePath,
-        ]);
+        if (mode === 'missing') {
+          expect(resumed.argv).not.toContain('--image');
+          expect(resumed.stdin.split(basename(imagePath))).toHaveLength(2);
+          expect(resumed.stdin.split(WORDS)).toHaveLength(2);
+        } else {
+          expect(resumed.argv.slice(exec, exec + 4)).toEqual([
+            'exec',
+            'resume',
+            '--image',
+            imagePath,
+          ]);
+        }
         expect(resumed.argv.slice(-2)).toEqual([THREAD, '-']);
         expect(resumed.stdin).toContain(WORDS);
         expect(resumed.cwd).toBe(fresh.cwd);
@@ -291,22 +354,31 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
         else expect(resumed.cwd).toContain(realpathSync(target.isolationTreesDir));
       };
 
-      await inTui(env, argv('start', 'Add a greeting helper'), async (tui) => {
+      const request = mode === 'cold' ? [WORDS, '@' + imagePath] : ['Add a greeting helper'];
+      await inTui(env, argv('start', ...request), async (tui) => {
         await expect.poll(() => calls().length, WAIT).toBe(1);
-        if (mode === 'queue' || mode === 'headless') {
+        if (mode === 'queue' || mode === 'headless' || mode === 'missing' || mode === 'cleared') {
           await attach(tui, imagePath);
           await expect
             .poll(() => loadState(ref())?.messageQueue[0]?.images?.[0]?.path, WAIT)
             .toBe(imagePath);
         }
+        if (mode === 'cleared') {
+          tui.write('/queue clear');
+          await expect.poll(tui.screen, WAIT).toContain('› /queue clear');
+          tui.write(PTY_SUBMIT_INPUT);
+          await expect.poll(tui.screen, WAIT).toContain('Cleared 1 queued message');
+          expect(loadState(ref())?.messageQueue).toEqual([]);
+        }
         writeFileSync(release, '');
         await expect.poll(tui.screen, WAIT).toContain('Question 1 of 1');
-        expect(loadState(ref())?.plannerSessionId).toBe(THREAD);
-        if (mode === 'continue' || mode === 'headless') {
+        if (mode !== 'cold') expect(loadState(ref())?.plannerSessionId).toBe(THREAD);
+        if (mode === 'continue' || mode === 'headless' || mode === 'cold' || mode === 'cleared') {
           await tui.quit();
           expect(loadState(ref())?.pendingPlannerConversation?.answered).toBe(false);
           return;
         }
+        if (mode === 'missing') unlinkSync(imagePath);
         writeFileSync(advanceClock, '');
         if (mode === 'answer') {
           tui.write('\x1b');
@@ -316,7 +388,7 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
           tui.write(PTY_SUBMIT_INPUT);
         }
         await assertResumedCall();
-        await expect.poll(tui.screen, WAIT).toContain(FACT);
+        await expect.poll(tui.screen, WAIT).toContain(mode === 'missing' ? MISSING_FACT : FACT);
         await tui.quit();
       });
 
@@ -338,14 +410,27 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
           await tui.quit();
         });
       }
-      if (mode === 'headless') {
+      if (mode === 'headless' || mode === 'cold' || mode === 'cleared') {
         const result = await spawnCli({
           args: argv('continue', saved.sessionId, '--json'),
           stateHome: target.stateHome,
           timeoutMs: 45_000,
           reapProjectDir: projectDir,
         });
-        await assertResumedCall();
+        if (mode === 'cleared') {
+          const [opening, expired, fresh] = calls();
+          expect(calls()).toHaveLength(3);
+          expect(opening?.argv).not.toContain('--image');
+          expect(expired?.argv.slice(-2)).toEqual([THREAD, '-']);
+          expect(expired?.argv).toContain('resume');
+          expect(expired?.argv).not.toContain('--image');
+          expect(fresh?.argv).not.toContain('resume');
+          expect(fresh?.argv).not.toContain('--image');
+          expect(fresh?.stdin.split(WORDS)).toHaveLength(2);
+          expect(fresh?.stdin).not.toMatch(/= attached image \d+/);
+        } else {
+          await assertResumedCall();
+        }
         expect(result.exitCode, result.stderr).toBe(0);
         const records = result.stdout
           .split('\n')
@@ -353,12 +438,17 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
           .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
         expect(records).toContainEqual({
           type: 'event',
-          data: expect.objectContaining({ type: 'plan_compiled', summary: FACT }),
+          data: expect.objectContaining({
+            type: 'plan_compiled',
+            summary: mode === 'cleared' ? CLEARED_FACT : FACT,
+          }),
         });
-        expect(records).toContainEqual({
-          type: 'event',
-          data: expect.objectContaining({ type: 'queue_drained', count: 1 }),
-        });
+        if (mode === 'headless') {
+          expect(records).toContainEqual({
+            type: 'event',
+            data: expect.objectContaining({ type: 'queue_drained', count: 1 }),
+          });
+        }
       }
 
       const { events } = await readRunEvents(saved);
@@ -366,9 +456,12 @@ Date.now = () => now() + (existsSync(${JSON.stringify(advanceClock)}) ? 1000 : 0
         events.filter(
           (event) => event.type === 'runner_call_session_id' && event.role === 'planner',
         ),
-      ).toHaveLength(2);
+      ).toHaveLength(mode === 'cold' ? 1 : 2);
       expect(events).toContainEqual(
-        expect.objectContaining({ type: 'plan_compiled', summary: FACT }),
+        expect.objectContaining({
+          type: 'plan_compiled',
+          summary: mode === 'missing' ? MISSING_FACT : mode === 'cleared' ? CLEARED_FACT : FACT,
+        }),
       );
       expect(
         events.filter((event) => event.type === 'user_message' && event.text.includes(WORDS)),

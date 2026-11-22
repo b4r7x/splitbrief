@@ -49,6 +49,8 @@ export const ONE_SHOT_API_CAPS: PlannerCapabilities = {
 };
 
 export interface PriorMessage {
+  id?: string | undefined;
+  images?: readonly Attachment[] | undefined;
   role: 'user' | 'assistant';
   content: string;
 }

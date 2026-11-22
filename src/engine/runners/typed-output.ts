@@ -5,13 +5,13 @@ import type {
 } from '../../core/runners/cli-tool/types.js';
 import type { ActiveRunnerRole } from '../../core/runners/seat-roles.js';
 import { type AppError, error, matches } from '../../utils/error.js';
+import { countNoun } from '../../utils/pluralize.js';
 import { redactSecrets } from '../../utils/redact/secrets.js';
 import type { RunnerCallResult } from '../calls/types.js';
 import { requireCompletedCall } from '../planners/require-completed-call.js';
+import { extractLastJsonObject, type JsonExtraction } from './extract-json.js';
 import { inputTooLargeRefusal, type PromptLimit } from './input-limit.js';
 import { isStrictJsonSchema } from './strict-json-schema.js';
-import { countNoun } from '../../utils/pluralize.js';
-import { extractLastJsonObject, type JsonExtraction } from './extract-json.js';
 
 export type TypedSchemaInput = Readonly<{
   json: Readonly<Record<string, unknown>>;
@@ -44,7 +44,12 @@ export type SeatProtocolErrorData = Readonly<{
 
 export type SeatProtocolError = AppError<'seat-protocol-error', SeatProtocolErrorData>;
 
-type TypedRequestInput = Readonly<{ prompt: string; call: TypedSeatCall }>;
+type TypedRequestInput = Readonly<{
+  /** A fitter sees every trailing section before it builds the base prompt. */
+  prompt: string | ((suffix: string) => string);
+  call: TypedSeatCall;
+  resumeNotice?: string;
+}>;
 
 export type RequestTypedOptions<T> = Readonly<{
   schema: z.ZodType<T>;
@@ -53,7 +58,10 @@ export type RequestTypedOptions<T> = Readonly<{
   /** Hears, before the seat is asked again, the reasons its first answer was refused. */
   onRepair?: ((reasons: readonly string[]) => void) | undefined;
 }> &
-  (TypedRequestInput | Readonly<{ prepareCall: () => Promise<TypedRequestInput> }>);
+  (
+    | TypedRequestInput
+    | Readonly<{ prepareCall: (continuesThread: boolean) => Promise<TypedRequestInput> }>
+  );
 
 export type RequestTypedResult<T> =
   | Readonly<{
@@ -72,8 +80,8 @@ function resumeRepairPrompt(errors: readonly string[]): string {
   return `Your previous answer failed validation:\n${errors.join('\n')}\n\nReply again with exactly one JSON object that matches the schema.`;
 }
 
-function freshRepairPrompt(prompt: string, answer: string, errors: readonly string[]): string {
-  return `${prompt}\n\nYour previous answer:\n${answer}\n\nIt failed validation:\n${errors.join('\n')}\n\nReply with exactly one JSON object that matches the schema.`;
+function freshRepairSuffix(answer: string, errors: readonly string[]): string {
+  return `\n\nYour previous answer:\n${answer}\n\nIt failed validation:\n${errors.join('\n')}\n\nReply with exactly one JSON object that matches the schema.`;
 }
 
 function closeSentence(text: string): string {
@@ -187,40 +195,43 @@ function transportFor(
   return isStrictJsonSchema(jsonSchema) ? 'native' : 'fallback';
 }
 
-/** The text a typed call appends to its prompt: the answer schema, unless the tool takes it natively. */
-export function typedPromptSuffix(
-  capability: TypedOutputCapability,
-  jsonSchema: Readonly<Record<string, unknown>>,
-): string {
-  return transportFor(capability, jsonSchema) === 'native' ? '' : fallbackInstruction(jsonSchema);
-}
-
 function refuseOverLimit(prompt: string, limit: PromptLimit | undefined): void {
   if (limit === undefined) return;
   if (prompt.length > limit.max) throw inputTooLargeRefusal(prompt.length, limit);
+}
+
+function invokeTyped(
+  input: TypedRequestInput,
+  schema: TypedSchemaInput,
+  turn: { kind: 'fresh'; tail: string } | { kind: 'resume'; text: string },
+  onInvoke?: () => void,
+): Promise<RunnerCallResult> {
+  const transport = transportFor(input.call.typedOutput, schema.json);
+  const schemaText = transport === 'native' ? '' : fallbackInstruction(schema.json);
+  const prompt =
+    turn.kind === 'resume'
+      ? turn.text +
+        (input.resumeNotice === undefined ? '' : '\n\n' + input.resumeNotice) +
+        schemaText
+      : (typeof input.prompt === 'string' ? input.prompt : input.prompt(turn.tail + schemaText)) +
+        turn.tail +
+        schemaText;
+
+  refuseOverLimit(prompt, input.call.promptLimit);
+  onInvoke?.();
+  return input.call.invoke({ prompt, ...(transport === 'native' && { schema }) });
 }
 
 export async function requestTyped<T>(
   opts: RequestTypedOptions<T>,
 ): Promise<RequestTypedResult<T>> {
   const prepareCall = 'prepareCall' in opts ? opts.prepareCall : async () => opts;
-  const input = await prepareCall();
+  const input = await prepareCall(false);
   const { seat } = input.call;
   const transport = transportFor(input.call.typedOutput, opts.jsonSchema);
   const schemaInput: TypedSchemaInput = { json: opts.jsonSchema, name: opts.schemaName };
-  const suffix = typedPromptSuffix(input.call.typedOutput, opts.jsonSchema);
-  const firstPrompt = input.prompt + suffix;
-
-  // A continuation prompt the caller built, and the repair prompt below, can both
-  // grow past what the seat's tool accepts. Refuse before sending so the halt is
-  // classified from the prompt size, not from a tool that never saw the call.
-  refuseOverLimit(firstPrompt, input.call.promptLimit);
-
   const first = requireCompletedCall(
-    await input.call.invoke({
-      prompt: firstPrompt,
-      ...(transport === 'native' && { schema: schemaInput }),
-    }),
+    await invokeTyped(input, schemaInput, { kind: 'fresh', tail: '' }),
   );
   const firstCheck = checkAnswer(opts.schema, first);
   if (firstCheck.ok) {
@@ -238,18 +249,14 @@ export async function requestTyped<T>(
 
   const continuesThread =
     seat === 'planner' && input.call.canResume && first.nativeSessionId !== null;
-  const repairInput = await prepareCall();
-  const repairPrompt = continuesThread
-    ? resumeRepairPrompt(firstCheck.errors)
-    : freshRepairPrompt(repairInput.prompt, firstCheck.answer, firstCheck.errors);
-  const repairPromptSent = repairPrompt + suffix;
-  refuseOverLimit(repairPromptSent, repairInput.call.promptLimit);
-  opts.onRepair?.(firstCheck.reasons);
+  const repairInput = await prepareCall(continuesThread);
+  const repairTurn = continuesThread
+    ? { kind: 'resume' as const, text: resumeRepairPrompt(firstCheck.errors) }
+    : { kind: 'fresh' as const, tail: freshRepairSuffix(firstCheck.answer, firstCheck.errors) };
   const repair = requireCompletedCall(
-    await repairInput.call.invoke({
-      prompt: repairPromptSent,
-      ...(transport === 'native' && { schema: schemaInput }),
-    }),
+    await invokeTyped(repairInput, schemaInput, repairTurn, () =>
+      opts.onRepair?.(firstCheck.reasons),
+    ),
   );
   const repairCheck = checkAnswer(opts.schema, repair);
   if (repairCheck.ok) {

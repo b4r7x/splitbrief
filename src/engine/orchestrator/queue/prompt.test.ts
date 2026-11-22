@@ -1,9 +1,14 @@
-import { plainUserMessage } from '../../../core/types/user-input.js';
-
-import { describe, it, expect } from 'vitest';
-import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
-import { formatDrainedMessages, formatMessage, plannerSteerInput } from './prompt.js';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import { makeMessage } from '#testing/helpers/queue.js';
+import { withTempDir } from '#testing/helpers/temp-dir.js';
+import { imageLegend } from '../../../core/attachments/references.js';
+import { prepareDraftSubmission } from '../../../core/composer/submission.js';
+import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
+import { QueuedMessageSchema } from '../../../core/schemas/workflow/queue.js';
+import { plainUserMessage } from '../../../core/types/user-input.js';
+import { formatDrainedMessages, formatMessage, plannerSteerInput } from './prompt.js';
 
 describe('formatMessage', () => {
   it('keeps expanded attachment text and identifies each image by its path', () => {
@@ -139,3 +144,39 @@ it.each([true, false])(
     expect(plannerSteerInput(plainUserMessage(text), supportsImages).text).toBe(text);
   },
 );
+
+it('carries exact composer text and attached file text from current and older saved messages', async () => {
+  await withTempDir('carry-legend', async (projectDir) => {
+    const image = {
+      id: 'target',
+      kind: 'image' as const,
+      path: join(projectDir, 'target.png'),
+      mimeType: 'image/png',
+      sizeBytes: 5,
+    };
+    mkdirSync(join(projectDir, 'docs'));
+    writeFileSync(image.path, 'image');
+    writeFileSync(join(projectDir, 'docs', 'notes.md'), 'Keep the file text.');
+    const example = imageLegend([image]);
+    const current = prepareDraftSubmission(
+      {
+        version: 1,
+        parts: [
+          { kind: 'image', attachment: image },
+          { kind: 'text', text: ' Render this caption verbatim with @docs/notes.md' + example },
+        ],
+      },
+      { projectDir, supportsImages: true },
+    );
+    if (!current.ok) throw new Error('Expected the composer to accept the image and file');
+    expect(current.message.displayText).toContain(example);
+    expect(current.message.text).toContain('Keep the file text.');
+    const queued = makeMessage(current.message.text);
+    const older = { ...queued, ...current.message, origin: undefined };
+    for (const message of [{ ...queued, ...current.message }, older]) {
+      const restored = QueuedMessageSchema.parse(JSON.parse(JSON.stringify(message)));
+      expect.soft(plannerSteerInput(restored, true).text).toBe(current.message.text);
+      expect.soft(formatDrainedMessages([restored], 'references')).toContain(current.message.text);
+    }
+  });
+});

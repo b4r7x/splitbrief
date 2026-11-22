@@ -21,7 +21,7 @@ const docs = {
 } as const;
 
 const claims = [
-  ['workflow-v4-state', 'workflow', 'stateVersion: 4'],
+  ['workflow-v5-state', 'workflow', 'stateVersion: 5'],
   [
     'task-contract-plan-check-admission',
     'taskContract',

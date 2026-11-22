@@ -165,7 +165,7 @@ describe('endRunAtRest', () => {
     expect(readActive(projectDir)).toBeNull();
   });
 
-  it('ends a run saved as v3 and saves the close as v4', async () => {
+  it('ends a run saved as v3 and saves the close as v5', async () => {
     projectDir = createTempDir('end-run-v3-');
     const ref = { projectDir, sessionId: 'v3-run' };
     ensureSessionDir(projectDir, ref.sessionId);
@@ -182,7 +182,7 @@ describe('endRunAtRest', () => {
 
     expect(closure.closedNow).toBe(true);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
-      stateVersion: 4,
+      stateVersion: 5,
       closed: { as: 'ended' },
     });
     expect(readSession(ref)?.status).toBe('ended');

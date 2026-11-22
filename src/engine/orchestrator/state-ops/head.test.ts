@@ -179,13 +179,13 @@ describe('a state saved as v3', () => {
     return { ref, file };
   }
 
-  it('reads as the v4 state it loads as, with the revision of its own bytes', () => {
+  it('reads as the current state, with the revision of its own bytes', () => {
     const { ref, file } = setupV3();
     try {
       const head = readWorkflowStateHead(ref);
 
       expect(head?.state).toEqual(loadState(ref));
-      expect(head?.state.stateVersion).toBe(4);
+      expect(head?.state.stateVersion).toBe(5);
       expect(head?.digest).toBe(createHash('sha256').update(readFileSync(file)).digest('hex'));
       // An open run, never ready to apply: a v3 run has no workspace.
       const state = head?.state ?? createInitialState('none');

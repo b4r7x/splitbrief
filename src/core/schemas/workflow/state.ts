@@ -35,14 +35,17 @@ export const PlannerConversationSchema = z.object({
   call: z.enum(['research', 'spec', 'plan', 'tasks']),
   text: z.string(),
   questions: z.array(ClarificationQuestionSchema),
-  answers: z.array(z.object({ reply: z.string(), answer: z.string() })),
+  answers: z.array(
+    z.object({ reply: z.string(), answer: z.string(), messageId: z.string().optional() }),
+  ),
   answered: z.boolean().default(false),
   /** What the user asked of the planning session these questions belong to (a plan-card correction). */
   lead: z.string().optional(),
+  leadMessageIds: z.array(z.string()).optional(),
 });
 export type PlannerConversation = z.infer<typeof PlannerConversationSchema>;
 
-export const WORKFLOW_STATE_VERSION = 4;
+export const WORKFLOW_STATE_VERSION = 5;
 
 const TASK_ACTIVE_PHASES = new Set<Phase>(['validating-task', 'escalating']);
 
@@ -122,6 +125,7 @@ const WorkflowStateFields = {
     .object({
       target: z.enum(['spec', 'plan']),
       comment: z.string().optional(),
+      messageIds: z.array(z.string()).optional(),
       attachments: z.array(AttachmentSchema).optional(),
     })
     .optional(),

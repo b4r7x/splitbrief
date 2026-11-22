@@ -15,6 +15,7 @@ export const QueuedMessageSchema = z
     nativeDeliveryState: z.enum(['pending', 'injecting', 'delivered']).default('pending'),
     possibleDuplicate: z.boolean().optional(),
     deliveredMidCall: z.literal(true).optional(),
+    reviewed: z.boolean().optional(),
     drainedAt: z.string().optional(),
     deliveredTo: z
       .object({

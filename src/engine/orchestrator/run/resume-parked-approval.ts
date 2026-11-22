@@ -15,7 +15,8 @@ export async function resumeParkedApproval(opts: {
   const { wctx, state, setTrackedState } = opts;
   if (!reopensPlanCard(state)) return null;
 
-  let correction = wctx.continuation?.take({ kind: 'gate', gate: 'plan' })?.steer;
+  const seed = wctx.continuation?.take({ kind: 'gate', gate: 'plan' });
+  let correction = seed?.steer;
   if (correction?.text.trim() === '') correction = undefined;
   const resumeWctx: PlannerCallbacksContext & { planner: Planner } = {
     ...plannerCallbacksContextOf(wctx),
@@ -27,7 +28,7 @@ export async function resumeParkedApproval(opts: {
         }
         const message = correction;
         correction = undefined;
-        return { approved: false, action: 'revise', message, recorded: true };
+        return { approved: false, action: 'revise', message, messageId: seed?.steerId };
       },
     },
     planner: wctx.planner,

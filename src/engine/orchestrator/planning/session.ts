@@ -1,23 +1,24 @@
-import { settlePlanningDeliveries } from './queue-drain.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import { PLAN_JSON_FILE } from '../../../core/paths.js';
+import { resumeStep } from '../../../core/sessions/run/status.js';
 import { readSpecFileOrEmpty } from '../../../core/sessions/spec-files.js';
 import { sessionConversation } from '../../../core/state/planning-conversation.js';
-import { resumeStep } from '../../../core/sessions/run/status.js';
+import { planRevisedTurn } from '../../spec/prompts/plan-session.js';
 import { publishInfo } from '../publish/notice.js';
 import { publishPlannerStatus } from '../publish/runner.js';
+import { findDrainedMessages } from '../queue/prompt.js';
+import { recordSteer } from '../continuation/loop.js';
+import { OPENING_REQUEST_ID } from '../transcript/user-message.js';
 import { transitionAndSave } from '../state-ops/transition.js';
-import { handlePlanningFailure } from './failure.js';
-import { runPlanSession } from './plan-session.js';
-import { findDrainedMessages, imagesFromMessages } from '../queue/prompt.js';
-import { planRevisedTurn } from '../../spec/prompts/plan-session.js';
-import type { PlanningPhaseOptions, PlanningProducerResult, PlanningTurnState } from './types.js';
 import { settle } from './answers.js';
-import { earlierPlanning, planTurnText } from './turn-text.js';
 import { checkFullPlan } from './compile.js';
+import { handlePlanningFailure } from './failure.js';
 import { standingPlanCorrection } from './halt.js';
-import { formatPlanMessages } from './queue-drain.js';
+import { runPlanSession } from './plan-session.js';
+import { formatPlanMessages, settlePlanningDeliveries } from './queue-drain.js';
 import { answerRound, askTurn } from './turn-state.js';
+import { earlierPlanning, planTurnText } from './turn-text.js';
+import type { PlanningPhaseOptions, PlanningProducerResult, PlanningTurnState } from './types.js';
 
 /**
  * One planning session on the run: the planner answers in typed JSON, questions wait in the
@@ -35,7 +36,7 @@ export async function runPlanningSession(
   const rewind = opts.state.rewindPending;
   const comment = standingPlanCorrection(rewind);
   const queued =
-    comment === undefined || rewind?.attachments !== undefined
+    comment === undefined || rewind?.attachments !== undefined || rewind?.messageIds !== undefined
       ? undefined
       : findDrainedMessages(comment, opts.state.messageQueue);
   const correction = queued === undefined ? comment : formatPlanMessages(queued).trim();
@@ -43,10 +44,11 @@ export async function runPlanningSession(
     correction === undefined
       ? undefined
       : planRevisedTurn(reviewedPlan ?? readSpecFileOrEmpty(ref, PLAN_JSON_FILE), correction);
-  const correctionImages = rewind?.attachments ?? imagesFromMessages(queued ?? []);
-  const steer = wctx.continuation?.take(
+
+  const seed = wctx.continuation?.take(
     resumeStep(opts.state, resolveReviewCadence(wctx.config) === 'none'),
-  )?.steer;
+  );
+  const steer = seed?.steer;
   // A run continued with a steer while its planner question waited: the steer is the answer.
   const conversation = opts.state.pendingPlannerConversation;
   const steerAnswer =
@@ -57,19 +59,33 @@ export async function runPlanningSession(
     opts.state,
     pending === undefined ? steerAnswer?.text : undefined,
   );
-  const standing = [lead, steerAnswer === undefined ? steer?.text : undefined]
-    .filter((part): part is string => part !== undefined && part !== '')
-    .join('\n\n');
-  // A session continued after a stop at its questions: a planner on its own session still holds
-  // what the user asked of it, any other planner reads it again on every full turn.
-  const fullStanding = [lead === undefined ? pending?.lead : undefined, standing]
-    .filter((part): part is string => part !== undefined && part !== '')
-    .join('\n\n');
+  const standingSteer = steerAnswer === undefined ? steer : undefined;
+  const standingText = (correction: string | undefined) =>
+    [correction, standingSteer?.text].filter(Boolean).join('\n\n');
+  const standing = standingText(lead);
+  // The saved lead includes the steer from the call that opened the question.
+  const fullStanding = standingText(pending?.lead ?? lead);
+  const startupSteerId =
+    standingSteer === undefined
+      ? undefined
+      : (seed?.steerId ?? recordSteer({ ...ref, bus }, opts.state.phase, standingSteer));
+  const correctionRecords =
+    rewind?.messageIds ??
+    queued ??
+    (rewind?.attachments === undefined ? [] : [{ images: rewind.attachments }]);
+  const leadRecords = pending?.leadMessageIds?.length
+    ? [
+        ...(rewind?.attachments === undefined ? [] : [{ images: rewind.attachments }]),
+        ...pending.leadMessageIds,
+      ]
+    : correctionRecords;
+  const startup = startupSteerId === undefined ? [] : [startupSteerId];
   const shared: PlanningTurnState = {
     state: opts.state,
     resumedAnswer: pending === undefined ? undefined : steerAnswer,
     standingHeard: false,
-    previousTurn: undefined,
+    previousQueue: [],
+    steerIds: [],
     priorMessages: wctx.resumeHolder?.messages,
     reportedDroppedImages: new Set(),
     reportedMissingImages: new Set(),
@@ -109,12 +125,24 @@ export async function runPlanningSession(
       wctx,
       planner,
       lead,
-      standing,
-      fullStanding,
       turnText,
-      openingImages: opts.attachments ?? [],
-      correctionImages,
-      standingSteerImages: steerAnswer === undefined ? (steer?.images ?? []) : [],
+      requestIds: [
+        OPENING_REQUEST_ID,
+        ...(pending === undefined &&
+        earlier !== undefined &&
+        steerAnswer !== undefined &&
+        seed?.steerId !== undefined
+          ? [seed.steerId]
+          : []),
+      ],
+      continuedLead: {
+        text: pending === undefined ? standing : (standingSteer?.text ?? ''),
+        records: [...(pending === undefined ? correctionRecords : []), ...startup],
+      },
+      fullLead: {
+        text: fullStanding,
+        records: [...leadRecords, ...startup],
+      },
     };
 
     const outcome = await runPlanSession({

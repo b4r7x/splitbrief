@@ -1,30 +1,21 @@
+import type { Task } from '../../../core/schemas/task.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
-import type { Task } from '../../../core/schemas/task.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
-import type { PlannerCallbacksContext } from '../types.js';
 import type { Planner, PriorMessage } from '../../planners/types.js';
-import type { Attachment } from '../../../core/schemas/attachment.js';
+import type { PlannerCallbacksContext } from '../types.js';
 
 export type PlanningPhaseOptions = {
   wctx: PlannerCallbacksContext;
   planner: Planner;
   state: WorkflowState;
   feature: string;
-  attachments?: Attachment[] | undefined;
   /**
    * Gate the run's first real planner call (the `pre_planning` hook). Returning
    * false cancels the turn. Called once per process, by whichever path issues
    * that call.
    */
   beforeFirstCall?: (() => Promise<boolean>) | undefined;
-};
-
-export type PlanningTurnPayload = {
-  messages: readonly QueuedMessage[];
-  images: readonly Attachment[];
-  steer?: UserMessageInput | undefined;
-  steerId?: string | undefined;
 };
 
 /** What the turns of one planning session change as they run. */
@@ -34,7 +25,8 @@ export type PlanningTurnState = {
   resumedAnswer: UserMessageInput | undefined;
   /** The first turn returned: a planner on its own session heard the lead and the steer. */
   standingHeard: boolean;
-  previousTurn: PlanningTurnPayload | undefined;
+  previousQueue: readonly QueuedMessage[];
+  steerIds: string[];
   reportedDroppedImages: Set<string>;
   reportedMissingImages: Set<string>;
   /** The rebuilt transcript, sent with each call of the first turn only. */

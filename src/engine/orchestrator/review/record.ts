@@ -60,6 +60,7 @@ export function recordReview(input: {
   fixWork: TriageResult;
   preExistingChecks: NonNullable<ReviewRecord['preExistingChecks']>;
   unseenRenderCriteria: readonly string[];
+  reviewedMessageIds: readonly string[];
 }): { record: ReviewRecord; setAside: SetAside[] } {
   const { projectDir, sessionId, live, scope, outcome, fixWork, preExistingChecks } = input;
   const setAside = setAsideInputs(live.get().pendingTriage?.inputs ?? [], fixWork);
@@ -80,6 +81,7 @@ export function recordReview(input: {
     transitionAndSave({ projectDir, sessionId }, live.get(), {
       type: 'RECORD_REVIEW',
       review: record,
+      messageIds: input.reviewedMessageIds,
     }),
   );
   const state = live.get();

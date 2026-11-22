@@ -63,15 +63,14 @@ export function reviewPlanningAnswers(state: WorkflowState): string {
     .join('\n');
 }
 
-/** The messages delivered to the reviewer since this review started. */
-export function messagesForReview(
-  state: WorkflowState,
-  reviewedBeforeStart: ReadonlySet<string>,
-): QueuedMessage[] {
-  return state.messageQueue.filter(
-    (message) =>
-      message.deliveredTo?.reviewer !== undefined && !reviewedBeforeStart.has(message.id),
-  );
+/** The messages waiting for a verdict after delivery to REVIEW. */
+export function messagesForReview(state: WorkflowState): QueuedMessage[] {
+  return state.messageQueue.filter((message) => {
+    const deliveredAt = message.deliveredTo?.reviewer;
+    if (deliveredAt === undefined) return false;
+    if (message.reviewed !== undefined) return !message.reviewed;
+    return state.review === undefined || deliveredAt > state.review.at;
+  });
 }
 
 /** The fixed input of the review prompt: the seat, the sections before the packet, its sources. */
@@ -89,8 +88,6 @@ export type ReviewPromptContext = Readonly<{
   inputs: ReviewInputs;
   integration: string | undefined;
   skillsContext: string | undefined;
-  /** The ids of the messages the reviewer already had when this review started. */
-  reviewedBeforeStart: ReadonlySet<string>;
   /** Each build of the prompt is written here. */
   sent: SentReviewPrompt;
 }>;
@@ -126,7 +123,7 @@ export async function prepareReviewCall(
   const drain = await drainQueueForReview({ projectDir, sessionId, state: live.get(), bus });
   live.set(drain.state);
   context.setTrackedState?.(drain.state);
-  const messages = messagesForReview(live.get(), context.reviewedBeforeStart);
+  const messages = messagesForReview(live.get());
   const queueText = formatDrainedMessages(messages, 'references');
   const promptPrefix = [
     plannerFeature(workspaceReadInstructions(workspaceDir), live.get().plannerContext),
@@ -158,11 +155,12 @@ export async function prepareReviewCall(
     // An API seat reads no file of its own, so it is dispatched only once the
     // packet it is handed carries every required source, whole and untruncated.
     if (runner.kind === 'api') {
-      sent.text = apiReviewPrompt(context, state, promptPrefix, images);
+      sent.text = apiReviewPrompt(context, state, promptPrefix, images, suffix);
       return sent.text;
     }
     const deliverySuffix =
       suffix + (runner.kind === 'cli' ? flagImageLegend(runner.tool, images) : '');
+    sent.suffix = deliverySuffix;
     const result = fitReviewPrompt({
       prefix: promptPrefix,
       prompt: {
@@ -234,6 +232,7 @@ function apiReviewPrompt(
   state: WorkflowState,
   promptPrefix: string,
   images: readonly Attachment[],
+  suffix: string,
 ): string {
   const { runner, bounds, inputs } = context;
   const { universe, reviewScope, scope } = bounds;
@@ -253,6 +252,7 @@ function apiReviewPrompt(
     reviewScope,
     queueText: promptPrefix,
     images,
+    suffix,
     taskIds: scope.taskIds,
     criterionIds: scope.criterionIds,
     checkIds: inputs.checkIds,

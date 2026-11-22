@@ -1,7 +1,7 @@
+import { distinctImages, imageRef } from '../../../core/attachments/references.js';
+import type { Attachment } from '../../../core/schemas/attachment.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
-import type { Attachment } from '../../../core/schemas/attachment.js';
-import { distinctImages, imageRef } from '../../../core/attachments/references.js';
 
 export function imagesFromMessages(
   messages: readonly { images: readonly Attachment[] }[],
