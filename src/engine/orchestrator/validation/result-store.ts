@@ -8,6 +8,7 @@ import { nowIso } from '../../../utils/format/time.js';
 import { deserializeChangedFilesBaseline } from '../changed-files-baseline.js';
 import { loadOrCreateLedger } from '../evidence/ledger.js';
 import { currentCandidateId } from '../evidence/record-checks.js';
+import { workspaceSnapshotIgnoreDir } from '../run/workspace.js';
 import type { CheckRunResult } from './checks/types.js';
 
 /**
@@ -84,7 +85,11 @@ async function treeStateId(
   const baseline = store.state.changedFilesBaseline;
   if (baseline === undefined) return undefined;
   try {
-    return await currentCandidateId(workspaceDir, deserializeChangedFilesBaseline(baseline));
+    return await currentCandidateId(
+      workspaceDir,
+      deserializeChangedFilesBaseline(baseline),
+      workspaceSnapshotIgnoreDir(store.ref.projectDir, store.state.workspace),
+    );
   } catch (err) {
     warnError('Could not read the workspace state; the check runs its command', err);
     return undefined;

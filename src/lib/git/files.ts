@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { spawnPipe } from '../process/spawn/lifecycle.js';
 import type { GitClient } from './client.js';
 import { getGitForDir, gitBinary, parseNulSeparated, runGit } from './client.js';
@@ -70,13 +71,18 @@ export async function listGitlinkPaths(dir: string): Promise<string[]> {
   }
 }
 
-export async function checkIgnoredPaths(dir: string, paths: string[]): Promise<string[]> {
+export async function checkIgnoredPaths(
+  dir: string,
+  paths: string[],
+  gitDir?: string,
+): Promise<string[]> {
   if (paths.length === 0) return [];
+  const repoArgs = gitDir === undefined ? [] : ['--git-dir', gitDir, '--work-tree', resolve(dir)];
   const chunks: string[] = [];
   try {
     return await spawnPipe({
       command: gitBinary(),
-      args: ['check-ignore', '--stdin', '-z'],
+      args: [...repoArgs, 'check-ignore', '--stdin', '-z'],
       cwd: dir,
       detached: true,
       stdin: paths.join('\0'),

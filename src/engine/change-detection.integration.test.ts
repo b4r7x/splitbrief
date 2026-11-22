@@ -209,25 +209,57 @@ describe.each(KINDS)('%s call-local comparison regressions', (kind) => {
     },
   );
 
-  it('uses the configured ignore root for call-start visibility', async () => {
+  it('uses changes to the staged-copy ignore rules during the call', async () => {
     const parent = createTempDir('direct-diff-ignore-root');
     const dir = join(parent, 'work');
     const ignoreProjectDir = join(parent, 'checkout');
     mkdirSync(dir);
     mkdirSync(ignoreProjectDir);
     try {
-      createTestGitRepo(dir, { 'tracked.txt': 'old' });
-      createTestGitRepo(ignoreProjectDir, { '.gitignore': 'private/\n' });
+      createTestGitRepo(ignoreProjectDir, { '.gitignore': 'private/\n', 'tracked.txt': 'old' });
+      writeFileSync(join(dir, '.gitignore'), 'private/\n');
+      writeFileSync(join(dir, 'tracked.txt'), 'old');
       mkdirSync(join(dir, 'private'));
       writeFileSync(join(dir, 'private/nested.txt'), 'unchanged outside ignore root\n');
       const store = join(parent, 'preimages');
       mkdirSync(store);
       const before = await captureChangeDetectorBaseline(dir, { kind, ignoreProjectDir, store });
-      writeFileSync(join(ignoreProjectDir, '.gitignore'), '');
+      writeFileSync(join(ignoreProjectDir, '.gitignore'), 'checkout-only.txt\n');
+      writeFileSync(join(dir, '.gitignore'), 'private/\nbuild-only.log\n');
+      writeFileSync(join(dir, 'checkout-only.txt'), 'visible in the staged copy\n');
+      writeFileSync(join(dir, 'build-only.log'), 'ignored in the staged copy\n');
       writeFileSync(join(dir, 'tracked.txt'), 'new');
       const changes = await summarizeChanges(await readCallChanges(dir, before));
-      expect(changes).toMatchObject({ files: ['tracked.txt'], diff: '- old\n+ new' });
+      expect(changes.files).toEqual(['.gitignore', 'checkout-only.txt', 'tracked.txt']);
+      expect(changes.diff).toContain('- old\n+ new');
       expect(before.entries.has('private/nested.txt')).toBe(false);
+    } finally {
+      cleanupTempDir(parent);
+    }
+  });
+
+  it('reports an eligible addition under a directory with ignored children in the checkout', async () => {
+    const parent = createTempDir('direct-diff-negated-child');
+    const dir = join(parent, 'work');
+    const ignoreProjectDir = join(parent, 'checkout');
+    const file = 'evals/cassettes/.gitkeep';
+    const ignored = 'evals/cassettes/recording.json';
+    mkdirSync(join(dir, dirname(file)), { recursive: true });
+    mkdirSync(ignoreProjectDir);
+    try {
+      const rules = 'evals/cassettes/*\n!evals/cassettes/.gitkeep\n';
+      createTestGitRepo(ignoreProjectDir, { '.gitignore': rules });
+      writeFileSync(join(dir, '.gitignore'), rules);
+      const before = await captureChangeDetectorBaseline(dir, { kind, ignoreProjectDir });
+      writeFileSync(join(dir, file), 'keep this directory\n');
+      writeFileSync(join(dir, ignored), 'ignored recording\n');
+
+      expect(await summarizeChanges(await readCallChanges(dir, before))).toEqual({
+        files: [file],
+        diff: '+ keep this directory',
+        linesAdded: 1,
+        linesRemoved: 0,
+      });
     } finally {
       cleanupTempDir(parent);
     }
@@ -400,6 +432,32 @@ describe('call-start exclusions under Git rules', () => {
         `Could not read ${file} before BUILD. Invalid snapshot entry '${file}': must be a regular file`,
       ]);
       expect(await summarizeChanges(changes)).toEqual({ files: [file] });
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
+
+  it('warns about the Git preimage when a FIFO is replaced and its parent becomes visible', async () => {
+    const dir = createTempDir('direct-diff-ignored-unsupported-entry');
+    const file = 'nested/build-output';
+    const store = join(dir, '.splitbrief', 'preimages');
+    try {
+      createTestGitRepo(dir, { '.gitignore': 'nested/\n' });
+      mkdirSync(store, { recursive: true });
+      mkdirSync(join(dir, 'nested'));
+      execFileSync('mkfifo', [join(dir, file)]);
+      writeFileSync(join(dir, 'nested/unchanged.txt'), 'ignored sibling\n');
+
+      const before = await captureChangeDetectorBaseline(dir, { kind: 'git-status', store });
+      writeFileSync(join(dir, '.gitignore'), '');
+      rmSync(join(dir, file));
+      writeFileSync(join(dir, file), 'BUILD output\n');
+
+      const changes = await readCallChanges(dir, before);
+      expect(changes.files).toEqual(['.gitignore', file]);
+      expect(changes.errors).toEqual([
+        `Could not read ${file} before BUILD. Invalid snapshot entry '${file}': must be a regular file`,
+      ]);
     } finally {
       cleanupTempDir(dir);
     }

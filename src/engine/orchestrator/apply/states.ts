@@ -18,6 +18,7 @@ import {
   readConfinedEntry,
 } from '../approval/file-snapshots/entry/read.js';
 import { stripGitignoreBookkeeping } from '../approval/staged-project/gitignore.js';
+import { workspaceSnapshotIgnoreDir } from '../run/workspace.js';
 
 export type SideEntry =
   | { kind: 'absent' }
@@ -161,12 +162,7 @@ async function captureApplyComparison(input: {
 }): Promise<Omit<ApplyStates, 'checkoutBlockers'>> {
   const { projectDir, sessionId, workspace } = input;
   const workspaceDir = workspace.path;
-  const workspaceIgnoreDir =
-    workspace.kind === 'staged-copy'
-      ? workspace.base.head === null
-        ? projectDir
-        : null
-      : undefined;
+  const workspaceIgnoreDir = workspaceSnapshotIgnoreDir(projectDir, workspace);
   const [checkout, workspaceComparison] = await Promise.all([
     captureCheckoutState(projectDir),
     captureWorkspaceComparison({

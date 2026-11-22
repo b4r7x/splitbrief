@@ -19,6 +19,7 @@ import { setupTaskImplementer } from './implementer-setup.js';
 import { commitOnHead, finishTask, withBaseline } from './finish.js';
 import { runScheduledReview } from '../review/loop/scheduled.js';
 import { type TaskBoundaryExit, taskBoundaryExit } from '../run/boundary-park.js';
+import { workspaceSnapshotIgnoreDir } from '../run/workspace.js';
 
 type RunTaskLoopOptions = {
   wctx: WorkflowContext;
@@ -60,7 +61,11 @@ export async function runTaskLoop(opts: RunTaskLoopOptions): Promise<TaskLoopRes
   let changedFilesBaseline: ChangedFilesBaseline =
     state.changedFilesBaseline !== undefined
       ? deserializeChangedFilesBaseline(state.changedFilesBaseline)
-      : await captureChangedFilesBaseline(wctx.workspaceDir);
+      : await captureChangedFilesBaseline(
+          wctx.workspaceDir,
+          undefined,
+          workspaceSnapshotIgnoreDir(wctx.projectDir, state.workspace),
+        );
   const unreadableFiles = unreadableChangedFiles(changedFilesBaseline);
   if (unreadableFiles.length > 0) {
     publishWarning({

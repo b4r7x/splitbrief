@@ -86,13 +86,13 @@ describe('walkProjectEntries', () => {
     ]);
   });
 
-  it('uses the source project ignore rules for files, symlinks and directories', async () => {
+  it('uses staged-copy ignore rules for files, symlinks and directories', async () => {
     await initGitRepo(tmp);
     await writeFile(join(tmp, '.gitignore'), 'ignored/\nignored-link\n*.log\n!keep.log\n');
     const workspace = join(tmp, 'workspace');
     await mkdir(join(workspace, 'ignored', 'nested'), { recursive: true });
     await mkdir(join(workspace, 'src'), { recursive: true });
-    await writeFile(join(workspace, '.gitignore'), 'src/\nfile-link\n');
+    await writeFile(join(workspace, '.gitignore'), 'src/\nfile-link\nkeep.log\n');
     await writeFile(join(workspace, 'ignored', 'nested', 'file.txt'), 'ignored');
     await writeFile(join(workspace, 'src', 'file.txt'), 'kept');
     await writeFile(join(workspace, 'debug.log'), 'ignored');
@@ -106,10 +106,11 @@ describe('walkProjectEntries', () => {
 
     expect(entries.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
       { path: '.gitignore', kind: 'file' },
-      { path: 'file-link', kind: 'symlink' },
-      { path: 'keep.log', kind: 'file' },
-      { path: 'src', kind: 'directory' },
-      { path: 'src/file.txt', kind: 'file' },
+      { path: 'debug.log', kind: 'file' },
+      { path: 'ignored', kind: 'directory' },
+      { path: 'ignored-link', kind: 'symlink' },
+      { path: 'ignored/nested', kind: 'directory' },
+      { path: 'ignored/nested/file.txt', kind: 'file' },
     ]);
   });
 });

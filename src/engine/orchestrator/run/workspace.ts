@@ -20,6 +20,15 @@ export function stagedCopySnapshotIgnoreDir(
   return head === null ? projectDir : null;
 }
 
+export function workspaceSnapshotIgnoreDir(
+  projectDir: string,
+  workspace: WorkflowState['workspace'],
+): string | null | undefined {
+  return workspace?.kind === 'staged-copy'
+    ? stagedCopySnapshotIgnoreDir(projectDir, workspace.base.head)
+    : undefined;
+}
+
 export async function ensureRunWorkspace(
   ref: SessionRef,
   input: { config: Config; isolation: RunIsolation; bus: EventBus },

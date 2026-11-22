@@ -81,6 +81,7 @@
 - A fresh plan repair sends each interruption instruction once.
 - Prompt limits account for image references.
 - Press Ctrl+D on a completed CLI BUILD to see its text changes and line counts, including after you reopen the run.
+- Isolated BUILD runs include files that `.gitignore` allows and skip ignored paths, including unreadable directories.
 - BUILD detects symlink edits when you redirect JSON output into the checkout.
 - Git change detection reports new and edited dependency files after an ignore rule is removed and continues if a directory disappears during capture.
 - Skills picker changes take effect when you resume, answer a saved planner question, or continue automatically on a new seat. Planner retries also respect a cleared selection.

@@ -21,12 +21,14 @@ import {
 import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
 import type { CheckRunResult } from '../validation/checks/types.js';
 import type { EvidenceCheckEntry } from '../../../core/schemas/evidence.js';
+import { workspaceSnapshotIgnoreDir } from '../run/workspace.js';
 
 export async function currentCandidateId(
   workspaceDir: string,
   baseline: ChangedFilesBaseline,
+  ignoreProjectDir?: string | null,
 ): Promise<string> {
-  const changed = await changedFilesSinceBaseline(workspaceDir, baseline);
+  const changed = await changedFilesSinceBaseline(workspaceDir, baseline, ignoreProjectDir);
   const files = [...new Set([...baseline.fingerprints.keys(), ...changed])];
   const captured = await captureChangedFilesBaseline(workspaceDir, files);
   const pairs = [...captured.fingerprints.entries()]
@@ -57,6 +59,7 @@ export async function recordCheckRuns(input: RecordCheckRunsInput): Promise<void
       workspaceSnapshotId = await currentCandidateId(
         input.workspaceDir,
         deserializeChangedFilesBaseline(baseline),
+        workspaceSnapshotIgnoreDir(input.projectDir, input.state.workspace),
       );
     }
   } catch (err) {

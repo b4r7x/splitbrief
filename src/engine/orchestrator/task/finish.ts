@@ -15,6 +15,7 @@ import type { WorkflowContext } from '../types.js';
 import { runScheduledReview } from '../review/loop/scheduled.js';
 import { type TaskBoundaryExit, taskBoundaryExit } from '../run/boundary-park.js';
 import { recordCheckoutRunSnapshot } from '../run/snapshots.js';
+import { workspaceSnapshotIgnoreDir } from '../run/workspace.js';
 
 export function withBaseline(state: WorkflowState, baseline: ChangedFilesBaseline): WorkflowState {
   return { ...state, changedFilesBaseline: serializeChangedFilesBaseline(baseline) };
@@ -71,6 +72,7 @@ export async function finishTask(input: {
     projectDir: wctx.workspaceDir,
     baseline,
     absorbedFiles: input.taskAcceptedFiles,
+    ignoreProjectDir: workspaceSnapshotIgnoreDir(wctx.projectDir, input.state.workspace),
   });
   if (completedTask?.status === 'in_progress' && active !== undefined) {
     baseline = withActiveTaskSnapshot(baseline, active);

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { checkIgnoredPaths } from '../../lib/git/files.js';
 import { INTERNAL_SKIP_DIRS } from '../../core/paths.js';
 
@@ -29,9 +29,11 @@ export async function* walkProjectEntries(
   opts: CollectTrackedFilesOptions = {},
 ): AsyncGenerator<ProjectEntry> {
   const ignoreDir = opts.ignoreProjectDir === undefined ? projectDir : opts.ignoreProjectDir;
-  // A trailing slash can match a rule for the directory's children.
+  const sourceGitDir =
+    ignoreDir === null || ignoreDir === projectDir ? undefined : resolve(ignoreDir, '.git');
+  const gitDir = sourceGitDir !== undefined && existsSync(sourceGitDir) ? sourceGitDir : undefined;
   const ignorePath = ({ kind, path }: ProjectEntry) =>
-    kind === 'directory' && ignoreDir !== projectDir ? `${path}/` : path;
+    kind === 'directory' && gitDir === undefined && ignoreDir !== projectDir ? `${path}/` : path;
   let level = [''];
   while (level.length > 0) {
     const candidates: ProjectEntry[] = [];
@@ -57,7 +59,13 @@ export async function* walkProjectEntries(
       }
     }
     const ignored = new Set(
-      ignoreDir === null ? [] : await checkIgnoredPaths(ignoreDir, candidates.map(ignorePath)),
+      ignoreDir === null
+        ? []
+        : await checkIgnoredPaths(
+            gitDir === undefined ? ignoreDir : projectDir,
+            candidates.map(ignorePath),
+            gitDir,
+          ),
     );
     level = [];
     for (const entry of candidates) {

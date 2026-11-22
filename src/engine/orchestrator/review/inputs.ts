@@ -41,6 +41,7 @@ import { resolveRunReviewScope } from '../evidence/review-packet/run-scope.js';
 import { resolveRunUniverse, runUserFiles } from '../evidence/review-packet/sections-io.js';
 import { buildChecks } from '../evidence/review-packet/sections.js';
 import { runBaseOf } from '../isolation/run-base/tree.js';
+import { workspaceSnapshotIgnoreDir } from '../run/workspace.js';
 import { touchedNotSuggestedFiles } from '../task/commit.js';
 import { enabledReviewChecks, checkRegistry } from '../validation/checks/runner.js';
 import type { BaseGate } from '../validation/base-gate.js';
@@ -253,6 +254,7 @@ async function collectReviewRenders(input: {
     reviewCandidateId = await currentCandidateId(
       workspaceDir,
       deserializeChangedFilesBaseline(input.baseline),
+      workspaceSnapshotIgnoreDir(projectDir, state.workspace),
     );
   } catch (err) {
     warnError(

@@ -10,6 +10,7 @@ import { registerStartCommand } from '../../../src/cli/commands/start/register.j
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
+import type { IsolationStrategy } from '../../../src/core/schemas/enums.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
@@ -55,7 +56,7 @@ afterEach(() => {
 });
 
 async function fixture(
-  isolation?: 'none',
+  isolation?: IsolationStrategy,
   write = `writeFileSync(path, ${JSON.stringify(AFTER)});`,
 ) {
   const target = createStopContinueFixture(() => '', isolation === undefined ? {} : { isolation });
@@ -246,15 +247,24 @@ it.each([
     patch: { diff: '+ new marker', linesAdded: 1, linesRemoved: 0 },
   },
   {
+    state: 'an eligible staged-copy addition under a directory with ignored children',
+    isolation: 'staged-copy' as const,
+    rules: 'node_modules\nsrc/*\n!src/greet.ts\n!src/marker.ts\n',
+    write: `writeFileSync(${JSON.stringify(MARKER_FILE)}, 'new marker\\n');`,
+    files: [MARKER_FILE],
+    patch: { diff: '+ new marker', linesAdded: 1, linesRemoved: 0 },
+  },
+  {
     state: 'an edit with a temp folder inside the checkout',
     insideTemp: true,
     files: [GREET_FILE],
     patch: { diff: `- ${BEFORE}\n+ ${AFTER}`, linesAdded: 1, linesRemoved: 1 },
   },
 ])(
-  'shows only $state with JSON redirected into an in-place checkout',
-  async ({ write, files, patch, insideTemp, skipReview }) => {
-    const target = await fixture('none', write);
+  'shows only $state with JSON redirected into the checkout',
+  async ({ write, files, patch, insideTemp, skipReview, isolation, rules }) => {
+    const target = await fixture(isolation ?? 'none', write);
+    if (rules !== undefined) writeFileSync(join(target.projectDir, '.gitignore'), rules);
     if (skipReview) {
       writeConfig(target.projectDir, { ...loadConfig(target.projectDir).config, reviewer: 'none' });
     }
@@ -288,12 +298,17 @@ it.each([
     } finally {
       closeSync(output);
     }
-    const records = readFileSync(log, 'utf8')
+    const outputText = readFileSync(log, 'utf8');
+    const records = outputText
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line));
     expect(
       records.find((record) => record.data?.type === 'implementer_generate_done'),
+      outputText
+        .split('\n')
+        .filter((line) => line.includes('without changing any files'))
+        .join('\n'),
     ).toMatchObject({
       data: {
         files,

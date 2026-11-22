@@ -300,13 +300,15 @@ export async function readCallChanges(
   const observed = await readEach(paths, async (file) => {
     let start = before.entries.get(file);
     if (start === undefined) {
-      if (before.wasIgnored(file)) return undefined;
-      start = before.unsupported.has(file)
-        ? {
-            kind: 'unreadable',
-            error: fsError.invalidId('snapshot entry', file, 'must be a regular file').message,
-          }
-        : ABSENT_ENTRY;
+      if (before.unsupported.has(file)) {
+        start = {
+          kind: 'unreadable',
+          error: fsError.invalidId('snapshot entry', file, 'must be a regular file').message,
+        };
+      } else {
+        if (before.wasIgnored(file)) return undefined;
+        start = ABSENT_ENTRY;
+      }
     }
     const end = await observeEntry(projectDir, file, before.kind);
     if (start.kind !== 'unreadable' && end.kind !== 'unreadable' && sameChangeEntry(start, end)) {

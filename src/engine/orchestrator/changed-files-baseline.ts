@@ -82,8 +82,14 @@ async function captureHead(projectDir: string): Promise<string | null> {
   return readHeadSha(projectDir);
 }
 
-async function candidateChangedFiles(projectDir: string, head: string | null): Promise<string[]> {
-  if (!existsSync(join(projectDir, '.git'))) return listWorkspaceEntries(projectDir);
+async function candidateChangedFiles(
+  projectDir: string,
+  head: string | null,
+  ignoreProjectDir?: string | null,
+): Promise<string[]> {
+  if (!existsSync(join(projectDir, '.git'))) {
+    return listWorkspaceEntries(projectDir, { ignoreProjectDir });
+  }
   const base = await resolveRunStartBase({ projectDir, head });
   const working = userVisibleChangedFiles(await getCurrentChangedFiles(projectDir));
   const committed =
@@ -125,12 +131,13 @@ export async function fingerprintFiles(
 export async function captureChangedFilesBaseline(
   projectDir: string,
   files?: string[],
+  ignoreProjectDir?: string | null,
 ): Promise<ChangedFilesBaseline> {
   const head = await captureHead(projectDir);
   const changedFiles =
     files !== undefined
       ? userVisibleChangedFiles(files)
-      : await candidateChangedFiles(projectDir, head);
+      : await candidateChangedFiles(projectDir, head, ignoreProjectDir);
   // Isolation's own .gitignore lines are not a change the run started with.
   const bookkeepingOnly =
     changedFiles.includes('.gitignore') &&
@@ -150,8 +157,9 @@ export async function captureChangedFilesBaseline(
 export async function changedFilesSinceBaseline(
   projectDir: string,
   baseline: ChangedFilesBaseline,
+  ignoreProjectDir?: string | null,
 ): Promise<string[]> {
-  const candidates = await candidateChangedFiles(projectDir, baseline.head);
+  const candidates = await candidateChangedFiles(projectDir, baseline.head, ignoreProjectDir);
   const files = [...new Set([...candidates, ...baseline.fingerprints.keys()])].sort();
   const current = await fingerprintFiles(projectDir, files);
   return files.filter(
@@ -165,8 +173,13 @@ export async function refreshChangedFilesBaseline(opts: {
   projectDir: string;
   baseline: ChangedFilesBaseline;
   absorbedFiles: Set<string>;
+  ignoreProjectDir?: string | null | undefined;
 }): Promise<ChangedFilesBaseline> {
-  const candidates = await candidateChangedFiles(opts.projectDir, opts.baseline.head);
+  const candidates = await candidateChangedFiles(
+    opts.projectDir,
+    opts.baseline.head,
+    opts.ignoreProjectDir,
+  );
   const files = [
     ...new Set([...candidates, ...opts.baseline.fingerprints.keys(), ...opts.absorbedFiles]),
   ].sort();
