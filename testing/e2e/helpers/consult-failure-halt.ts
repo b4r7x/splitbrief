@@ -1,10 +1,12 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, vi } from 'vitest';
 import { loadConfig, writeConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import type { IsolationStrategy } from '../../../src/core/schemas/enums.js';
 import type { PlanProposal } from '../../../src/core/schemas/plan.js';
+import { shellQuoteArg } from '../../../src/utils/shell-quote.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { guidanceConsult, passingVerdict } from '#testing/helpers/typed-planner.js';
@@ -77,7 +79,7 @@ export function consultFailureHaltFixture(
     offlinePath,
     "globalThis.fetch = async () => { throw new Error('E2E network disabled'); };\n",
   );
-  vi.stubEnv('NODE_OPTIONS', `--import=${offlinePath}`);
+  vi.stubEnv('NODE_OPTIONS', `--import=${pathToFileURL(offlinePath).href}`);
   const plannerPath = join(fixture.tmpDir, 'planner.mjs');
   const implementerPath = join(fixture.tmpDir, 'implementer.mjs');
   const failingCheckPath = join(fixture.tmpDir, 'failing-check.mjs');
@@ -145,7 +147,7 @@ console.log(JSON.stringify({ status: 'done', filesChanged: files, touchedNotSugg
     ...config,
     planner: { ...config.planner, args: [plannerPath] },
     implementer: { ...config.implementer, args: [implementerPath] },
-    validation: { ...config.validation, testCommand: `node ${failingCheckPath}` },
+    validation: { ...config.validation, testCommand: `node ${shellQuoteArg(failingCheckPath)}` },
   });
   return { fixture, restorePath };
 }

@@ -25,6 +25,7 @@
 ### Fixed
 
 - Readiness explains when a seat reaches its total time limit before or at the same time as its idle limit. Warnings show sub-second limits in milliseconds, and `doctor --json` and `start --json` include both exact limits in milliseconds.
+- The halt panel shows the full PLAN and REVIEW contract headline at 80 columns, including the attempt count.
 - Hook approvals follow the executable found on PATH and refuse symlinks into the checkout. Approved external runners can use paths with spaces.
 - The BUILD byline clears the elapsed time between briefs and starts a new timer for the next brief. Planner consults show their own elapsed time.
 - The fallback picker keeps the check mark on the saved choice while you browse another tool's models.

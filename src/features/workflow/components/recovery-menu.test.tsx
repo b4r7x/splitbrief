@@ -81,7 +81,7 @@ it.each([
       <ThemeProvider theme={theme}>
         <RecoveryMenu
           issue={makeRecoveryIssue({
-            reason: 'seat-protocol-error',
+            reason: 'planner-call-failed',
             seat: 'review',
             taskId: undefined,
             taskTitle: undefined,

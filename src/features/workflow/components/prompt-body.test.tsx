@@ -144,7 +144,7 @@ describe('PromptBody', () => {
       const theme = resolveTheme({ variant, level: 3, terminalBackground: undefined });
       const prompt = recoveryPromptSummaryRows(
         makeRecoveryIssue({
-          reason: 'seat-protocol-error',
+          reason: 'planner-call-failed',
           seat: 'review',
           message: 'Provider refused request',
           taskId: undefined,

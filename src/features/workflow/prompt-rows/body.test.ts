@@ -2,13 +2,17 @@ import { createElement } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { renderFeature } from '#testing/helpers/ink.js';
-import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
+import {
+  makeContractRecoveryIssue,
+  makeRecoveryIssue,
+} from '#testing/helpers/factories/recovery.js';
 import { replacedFilesSavedIn } from '../../../core/runtime/commands/messages.js';
 import { stateTone } from '../../../core/theme/state-tone.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { DEFAULT_REDACTION_MARKER } from '../../../utils/redact/secrets.js';
 import { PromptBody } from '../components/prompt-body.js';
 import { QuestionPrompt } from '../components/question-prompt.js';
+import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import {
   clipPromptBodyRows,
   countPromptBodyRows,
@@ -27,7 +31,7 @@ const BODY_WIDTH = PANEL_WIDTH - QUESTION_PROMPT_HORIZONTAL_CHROME;
 const LONG_TOKEN = 'x'.repeat(BODY_WIDTH + 32);
 const trailingControlSummary = recoveryPromptSummaryRows(
   makeRecoveryIssue({
-    reason: 'seat-protocol-error',
+    reason: 'planner-call-failed',
     seat: 'review',
     message: 'Provider refused request',
     taskId: undefined,
@@ -66,6 +70,62 @@ function renderedPromptBodyRows(prompt: string, count: number): string[] {
 }
 
 describe('promptBodyRows', () => {
+  it('reserves each wrapped headline row and paints the redacted error below it', () => {
+    const secret = 'CANARY_contract_error'.repeat(5);
+    const issue = makeContractRecoveryIssue('reviewer', ['Wrong or missing value in verdict.']);
+    const details = [`Unexpected password: "${secret}" in the reply.`, ...issue.details];
+    const width = getChromeContentWidth(80) - 4;
+    const prompt = recoveryPromptSummaryRows({ ...issue, details }, width);
+    const rows = promptBodyRows(prompt, width);
+    const height = countPromptBodyRows(prompt, width);
+    const ui = renderFeature(createElement(PromptBody, { prompt, width, height }));
+    const frame = frameRows(ui.lastFrame());
+    ui.unmount();
+
+    expect.soft(height).toBe(5);
+    expect(
+      frame
+        .slice(0, 2)
+        .map((line) => line.trim())
+        .join(' '),
+    ).toBe(`Seat down · ${issue.message}`);
+    expect(frame).toHaveLength(height);
+    expect(frame[3]).toContain(DEFAULT_REDACTION_MARKER);
+    expect(frame[4]).toBe('  Wrong or missing value in verdict.');
+    expect(JSON.stringify(rows)).not.toContain(secret);
+    expect(frame.join('\n')).not.toContain(secret);
+    expect(rows[0]).toMatchObject({
+      row: {
+        parts: [
+          { text: 'Seat down', tone: stateTone('attention') },
+          { text: ' · ', tone: 'textDim' },
+          { text: expect.stringContaining('The reviewer seat'), tone: 'text' },
+        ],
+      },
+    });
+    expect(rows[1]).toMatchObject({
+      row: { parts: [{ text: expect.stringContaining('attempts.'), tone: 'text' }] },
+    });
+  });
+
+  it('keeps a wide contract headline on one row above its error', () => {
+    const issue = makeContractRecoveryIssue('planner', ['Wrong or missing value in result.']);
+    const width = getChromeContentWidth(120) - 4;
+    const prompt = recoveryPromptSummaryRows(issue, width);
+
+    expect(promptBodyRows(prompt, width)).toEqual([
+      expect.objectContaining({
+        kind: 'headline',
+        row: expect.objectContaining({
+          text: `Seat down · ${issue.message}`,
+        }),
+      }),
+      { kind: 'blank' },
+      { kind: 'facts-line', text: '  Wrong or missing value in result.' },
+    ]);
+    expect(countPromptBodyRows(prompt, width)).toBe(3);
+  });
+
   it('drops the spaces before a terminal reset that ends a recovery detail', () => {
     const rows = promptBodyRows(trailingControlSummary, 20);
     expect(rows).toEqual([
@@ -146,9 +206,9 @@ describe('promptBodyRows', () => {
     ]);
   });
 
-  it.each([20, 76])('matches HEAD recovery continuation rows and tones at width %s', (width) => {
+  it.each([20, 76])('keeps call failure rows and tones at width %s', (width) => {
     const issue = makeRecoveryIssue({
-      reason: 'seat-protocol-error',
+      reason: 'planner-call-failed',
       seat: 'review',
       taskId: undefined,
       taskTitle: undefined,
@@ -179,7 +239,11 @@ describe('promptBodyRows', () => {
     expect(countPromptBodyRows(prompt, width)).toBe(3);
 
     const withFacts = recoveryPromptSummaryRows(
-      makeRecoveryIssue({ ...issue, files: ['src/example.ts'], details: ['Validation: npm test'] }),
+      makeRecoveryIssue({
+        ...issue,
+        files: ['src/example.ts'],
+        details: ['Validation: npm test'],
+      }),
       width,
     );
     expect(promptBodyRows(withFacts, width)).toEqual([
@@ -203,7 +267,7 @@ describe('promptBodyRows', () => {
   it.each([20, 76])('drops empty recovery fact lines at width %s', (width) => {
     const prompt = recoveryPromptSummaryRows(
       makeRecoveryIssue({
-        reason: 'seat-protocol-error',
+        reason: 'planner-call-failed',
         seat: 'review',
         message: 'Provider refused request',
         taskId: undefined,
@@ -234,7 +298,7 @@ describe('promptBodyRows', () => {
     const headline =
       'Provider refused request because the answer did not include any usable evidence from the required checks';
     const issue = makeRecoveryIssue({
-      reason: 'seat-protocol-error',
+      reason: 'planner-call-failed',
       seat: 'review',
       message: 'Provider refused request',
       taskId: undefined,

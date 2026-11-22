@@ -40,6 +40,7 @@ export type PromptRow =
       text: string;
       detail?: string;
       parts: readonly ConversationRowSegment[];
+      wrapWithFacts?: true;
     }
   | { kind: 'message'; text: string }
   | { kind: 'blank' }
@@ -78,7 +79,13 @@ export function recoveryPromptSummaryRows(
 
   const parts = formatRecoveryHeaderParts(issue);
   const rows: PromptRow[] = [
-    { kind: 'headline', tone: 'attention', text: parts.map((part) => part.text).join(''), parts },
+    {
+      kind: 'headline',
+      tone: 'attention',
+      text: parts.map((part) => part.text).join(''),
+      parts,
+      ...(issue.reason === 'seat-protocol-error' && { wrapWithFacts: true }),
+    },
   ];
   if (facts.length > 0) {
     if (!spendsBlank) rows.push({ kind: 'blank' });

@@ -79,7 +79,10 @@ function parsePromptRows(masked: string): PromptRow[] {
   ];
 }
 
-function wrappedMessageLines(text: string, width: number): PromptBodyLine[] {
+function wrappedMessageLines(
+  text: string,
+  width: number,
+): Extract<PromptBodyLine, { kind: 'message-line' }>[] {
   return wrapHard(clean(text, true), width)
     .split('\n')
     .map((line) => ({ kind: 'message-line', text: line }));
@@ -125,14 +128,25 @@ function factRows(row: Extract<PromptRow, { kind: 'facts' }>, width: number): Pr
   return rows;
 }
 
-function promptBodyLinesForRow(row: PromptRow, width: number): PromptBodyLine[] {
+function promptBodyLinesForRow(row: PromptRow, width: number, lone: boolean): PromptBodyLine[] {
   switch (row.kind) {
     case 'blank':
       return [{ kind: 'blank' }];
     case 'message':
       return wrappedMessageLines(row.text, width);
-    case 'headline':
-      return [{ kind: 'headline', row }];
+    case 'headline': {
+      if (row.tone !== 'attention' || (!lone && !row.wrapWithFacts)) {
+        return [{ kind: 'headline', row }];
+      }
+      let start = 0;
+      return wrappedMessageLines(row.text, width).map((line) => {
+        const parts = segmentsForRowText(row.parts, line.text, start);
+        start += line.text.length;
+        return lone
+          ? { ...line, parts }
+          : { kind: 'headline', row: { ...row, text: line.text, parts } };
+      });
+    }
     case 'facts':
       return factRows(row, width);
     default:
@@ -171,19 +185,7 @@ export function promptBodyRows(
       ...(parts !== undefined && { parts: segmentsForRowText(parts, text) }),
     };
   }
-  const onlyRow = rows.length === 1 ? rows[0] : undefined;
-  if (onlyRow?.kind === 'headline' && onlyRow.tone === 'attention') {
-    const parts = onlyRow.parts;
-    const text = onlyRow.text;
-    let start = 0;
-    return wrappedMessageLines(text, promptWidth).map((row) => {
-      if (row.kind !== 'message-line') return row;
-      const result = { ...row, parts: segmentsForRowText(parts, row.text, start) };
-      start += row.text.length;
-      return result;
-    });
-  }
-  return rows.flatMap((row) => promptBodyLinesForRow(row, promptWidth));
+  return rows.flatMap((row) => promptBodyLinesForRow(row, promptWidth, rows.length === 1));
 }
 
 const SAVED_FOLDER_WORDS = 'saved folder';
@@ -217,11 +219,9 @@ function hiddenFoldWords(rows: readonly PromptBodyLine[]): string {
 }
 
 /**
- * What a panel too short for its prompt keeps: the headline that says what
- * happened. Blank rows give way first, then facts from the bottom; the last kept
- * fact row says what is cut, naming a hidden put-back fact `saved folder` beside
- * the rows it hides, and with no room for a fact row the headline carries that
- * mark, so no text leaves the panel unmarked.
+ * A short panel keeps the headline rows first. Blank rows give way before facts.
+ * The cut mark names omitted lines and any saved folder among them. When there is
+ * no room for a fact row, the last visible headline row carries that mark.
  */
 export function clipPromptBodyRows(
   rows: readonly PromptBodyLine[],
@@ -229,8 +229,10 @@ export function clipPromptBodyRows(
 ): PromptBodyLine[] {
   if (height <= 0) return [];
   if (rows.length <= height) return [...rows];
-  const head = rows.slice(0, 1);
-  const facts = rows.slice(1).filter((row) => row.kind !== 'blank');
+  let headlineRows = 1;
+  while (headlineRows < height && rows[headlineRows]?.kind === 'headline') headlineRows++;
+  const head = rows.slice(0, headlineRows);
+  const facts = rows.slice(headlineRows).filter((row) => row.kind !== 'blank');
   const room = height - head.length;
   if (facts.length <= room) return [...head, ...facts];
   const kept = facts.slice(0, Math.max(0, room - 1));
@@ -251,8 +253,10 @@ export function clipPromptBodyRows(
     const padding = Array.from({ length: freed }, () => BLANK_ROW);
     return [...head, ...kept, { kind: 'facts-line', text: `${FACT_INDENT}${mark}` }, ...padding];
   }
-  const [first] = head;
-  return first?.kind === 'headline' || first?.kind === 'message-line' ? [{ ...first, mark }] : head;
+  const last = head.at(-1);
+  return last?.kind === 'headline' || last?.kind === 'message-line'
+    ? [...head.slice(0, -1), { ...last, mark }]
+    : head;
 }
 
 export function countPromptBodyRows(prompt: string | readonly PromptRow[], width: number): number {
