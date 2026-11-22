@@ -825,29 +825,6 @@ describe('buildRunnerChecks availability guidance', () => {
     expect(checks.find((c) => c.id === 'runners.trust-boundary')?.severity).toBe('info');
   });
 
-  it.each([
-    ['below idle-kill threshold', 200_000, 300_000],
-    ['equal to idle-kill threshold', 300_000, 300_000],
-  ])('warns when timeout is at or below the set idleKillMs (%s)', (_label, timeout, idleKillMs) => {
-    const config = makeConfig({
-      implementer: {
-        kind: 'cli',
-        tool: 'claude-code',
-        timeout,
-        idleKillMs,
-      },
-    });
-
-    const check = buildRunnerChecks({ seatImageFact: NO_IMAGE_FACT, config }).find(
-      (c) => c.id === 'runners.implementer.timeout-disables-watchdog',
-    );
-
-    expect(check).toMatchObject({
-      severity: 'warning',
-      metadata: { timeout, idleKillMs },
-    });
-  });
-
   it('states each timeout fact once when the crew shares its timeout settings', () => {
     const seat = { kind: 'cli', tool: 'claude-code', timeout: 1000, idleKillMs: 300_000 } as const;
     const checks = buildRunnerChecks({
@@ -859,35 +836,6 @@ describe('buildRunnerChecks availability guidance', () => {
       .filter(Boolean);
     expect(new Set(lines).size).toBe(lines.length);
     expect(checks).toHaveLength(3);
-  });
-
-  it('does not warn when timeout leaves room above the idle-kill threshold', () => {
-    const config = makeConfig({
-      implementer: {
-        kind: 'cli',
-        tool: 'claude-code',
-        timeout: 400_000,
-        idleKillMs: 300_000,
-      },
-    });
-
-    const check = buildRunnerChecks({ seatImageFact: NO_IMAGE_FACT, config }).find(
-      (c) => c.id === 'runners.implementer.timeout-disables-watchdog',
-    );
-
-    expect(check).toBeUndefined();
-  });
-
-  it('does not warn about a timeout when idleKillMs is unset: no idle kill exists', () => {
-    const config = makeConfig({
-      implementer: { kind: 'cli', tool: 'claude-code', timeout: 1000 },
-    });
-
-    const check = buildRunnerChecks({ seatImageFact: NO_IMAGE_FACT, config }).find(
-      (c) => c.id === 'runners.implementer.timeout-disables-watchdog',
-    );
-
-    expect(check).toBeUndefined();
   });
 
   it('distinguishes automatic CLI selection from an unset model', () => {
@@ -936,6 +884,112 @@ describe('buildRunnerChecks availability guidance', () => {
   });
 });
 
+describe('buildRunnerChecks watchdog time limits', () => {
+  const cli = { kind: 'cli', tool: 'claude-code', idleWarnMs: 1 } as const;
+  const watchdogChecks = (config: ReturnType<typeof makeConfig>) =>
+    buildRunnerChecks({ seatImageFact: NO_IMAGE_FACT, config }).filter((check) =>
+      check.id.endsWith('.timeout-disables-watchdog'),
+    );
+
+  describe.each([
+    { seat: 'PLAN', role: 'planner', label: 'PLAN' },
+    { seat: 'named BUILD profile', role: 'implementer', label: 'BUILD (quick)' },
+    { seat: 'explicit REVIEW', role: 'reviewer', label: 'REVIEW' },
+  ])('$seat', ({ seat, role, label }) => {
+    it.each([
+      {
+        relation: 'equal',
+        timeout: 300_000,
+        idleKillMs: 300_000,
+        explanation: '(5m 0s) at the same time as its idle limit (5m 0s).',
+      },
+      {
+        relation: 'shorter',
+        timeout: 1001,
+        idleKillMs: 1002,
+        explanation: '(1001 ms) before its idle limit (1002 ms).',
+      },
+    ])(`explains $relation total timeout for ${seat}`, ({ timeout, idleKillMs, explanation }) => {
+      const runner = { ...cli, timeout, idleKillMs };
+      const config = makeConfig(
+        role === 'implementer'
+          ? { implementerProfiles: { default: 'main', profiles: { main: cli, quick: runner } } }
+          : { [role]: runner },
+      );
+      const identity = `${label} Claude Code CLI · auto`;
+
+      expect(watchdogChecks(config)).toEqual([
+        {
+          id: `runners.${role}.timeout-disables-watchdog`,
+          severity: 'warning',
+          summary: `${identity} reaches its total time limit ${explanation}`,
+          fix: `Raise or remove the timeout for ${identity}.`,
+          metadata: { timeout, idleKillMs },
+        },
+      ]);
+    });
+  });
+
+  it('shows sub-second watchdog limits in milliseconds', () => {
+    const cases = [
+      {
+        timeout: 30,
+        idleKillMs: 30,
+        explanation: '(30 ms) at the same time as its idle limit (30 ms).',
+      },
+      {
+        timeout: 30,
+        idleKillMs: 300_000,
+        explanation: '(30 ms) before its idle limit (5m 0s).',
+      },
+      {
+        timeout: 510,
+        idleKillMs: 520,
+        explanation: '(510 ms) before its idle limit (520 ms).',
+      },
+      {
+        timeout: 0.5,
+        idleKillMs: 900,
+        explanation: '(0.5 ms) before its idle limit (900 ms).',
+      },
+    ];
+    for (const { timeout, idleKillMs, explanation } of cases) {
+      const config = makeConfig({ planner: { ...cli, timeout, idleKillMs } });
+      expect
+        .soft(watchdogChecks(config).map((check) => check.summary))
+        .toEqual([`PLAN Claude Code CLI · auto reaches its total time limit ${explanation}`]);
+    }
+  });
+
+  it.each([
+    ['a longer total limit', { timeout: 400_000, idleKillMs: 300_000 }],
+    ['no idle limit', { timeout: 1000 }],
+    ['no total limit', { idleKillMs: 300_000 }],
+  ])('does not warn with %s', (_label, thresholds) => {
+    expect(watchdogChecks(makeConfig({ planner: { ...cli, ...thresholds } }))).toEqual([]);
+  });
+
+  it('does not warn about an API total limit', () => {
+    const config = makeConfig({
+      planner: {
+        kind: 'api',
+        provider: 'custom-endpoint',
+        apiBase: 'https://example.test/v1',
+        model: 'fixture',
+        timeout: 1000,
+      },
+    });
+    expect(watchdogChecks(config)).toEqual([]);
+  });
+
+  it('reports a shared limit once when REVIEW follows PLAN', () => {
+    const config = makeConfig({ planner: { ...cli, timeout: 1000, idleKillMs: 300_000 } });
+    expect(watchdogChecks(config).map((check) => check.id)).toEqual([
+      'runners.planner.timeout-disables-watchdog',
+    ]);
+  });
+});
+
 describe('buildRunnerChecks reviewer seat', () => {
   it('names the PLAN seat as REVIEW without a reviewer block', () => {
     const checks = buildRunnerChecks({
@@ -970,20 +1024,6 @@ describe('buildRunnerChecks reviewer seat', () => {
       summary: 'REVIEW OpenAI Codex CLI · GPT-5.4 configured.',
     });
     expect(checks.find((check) => check.id === 'runners.reviewer.trust-boundary')).toBeUndefined();
-  });
-
-  it('warns when a configured reviewer timeout disables the watchdog', () => {
-    const checks = buildRunnerChecks({
-      seatImageFact: NO_IMAGE_FACT,
-      config: makeConfig({
-        planner: { kind: 'cli', tool: 'claude-code' },
-        reviewer: { kind: 'cli', tool: 'codex', timeout: 1000, idleKillMs: 300_000 },
-      }),
-    });
-
-    expect(
-      checks.find((check) => check.id === 'runners.reviewer.timeout-disables-watchdog'),
-    ).toMatchObject({ severity: 'warning' });
   });
 });
 

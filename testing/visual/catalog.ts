@@ -483,6 +483,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       elements: [{ id: 'preparation-panel', title: 'Preparation problem panel' }],
     }),
     defineScenario({
+      id: 'home-preparation-watchdog-warning',
+      title: 'Home · preparation shows the REVIEW time limits',
+      surface: screenSurface('home'),
+      checkpoint: {
+        id: 'failure',
+        title: 'Blocked start shows the total time limit before the idle limit',
+        kind: 'failure',
+        marker: 'total time limit (30 ms) before its idle limit (5m 0s).',
+      },
+      elements: [{ id: 'preparation-panel', title: 'Preparation problem panel' }],
+    }),
+    defineScenario({
       id: 'home-preparation-isolation-blocked',
       title: 'Home · preparation blocked by workspace links',
       surface: screenSurface('home'),

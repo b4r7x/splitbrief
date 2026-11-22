@@ -1,3 +1,4 @@
+import { formatDuration } from '../../../../utils/format/time.js';
 import type { resolveImplementerProfiles } from '../../../config/accessors/implementer-profiles.js';
 import { resolveReviewerRunner } from '../../../config/accessors/reviewer-runner.js';
 import { formatSlotLabel } from '../../../crew/identity.js';
@@ -42,6 +43,10 @@ export function buildWatchdogTimeoutChecks(
   return checks;
 }
 
+function formatWatchdogLimit(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : formatDuration(ms);
+}
+
 function watchdogTimeoutCheck(opts: {
   id: string;
   label: string;
@@ -53,11 +58,18 @@ function watchdogTimeoutCheck(opts: {
   if (timeout === undefined || idleKillMs === undefined) return [];
   if (timeout > idleKillMs) return [];
 
+  const formattedTotal = formatWatchdogLimit(timeout);
+  const formattedIdle = formatWatchdogLimit(idleKillMs);
+  const useMilliseconds = timeout !== idleKillMs && formattedTotal === formattedIdle;
+  const totalLimit = useMilliseconds ? `${timeout} ms` : formattedTotal;
+  const idleLimit = useMilliseconds ? `${idleKillMs} ms` : formattedIdle;
+  const relation = timeout === idleKillMs ? 'at the same time as' : 'before';
+
   return [
     {
       id: opts.id,
       severity: 'warning',
-      summary: `${opts.label} timeout (${timeout}ms) is at or below the idle-kill threshold (${idleKillMs}ms); the watchdog kill-and-retry never gets a chance to fire.`,
+      summary: `${opts.label} reaches its total time limit (${totalLimit}) ${relation} its idle limit (${idleLimit}).`,
       fix: `Raise or remove the timeout for ${opts.label}.`,
       metadata: {
         timeout,

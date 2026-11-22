@@ -44,6 +44,8 @@ export interface ReadinessDiagnosticCheckJson {
   nextAction?: ReadinessCheck['nextAction'];
   modelSelection?: ReadinessModelSelection | undefined;
   seats?: string[] | undefined;
+  timeout?: number | undefined;
+  idleKillMs?: number | undefined;
 }
 
 export interface ReadinessReportJson {
@@ -110,6 +112,7 @@ export function serializeReadinessCheckJson(check: ReadinessCheck): ReadinessDia
   const stateId = deriveReadinessDiagnosticState(check);
   const remediation = readinessCheckRemediation(check);
   const modelSelection = checkModelSelection(check);
+  const { timeout, idleKillMs } = check.metadata ?? {};
   return {
     id: check.id,
     severity: check.severity,
@@ -120,6 +123,10 @@ export function serializeReadinessCheckJson(check: ReadinessCheck): ReadinessDia
     ...(check.nextAction !== undefined && { nextAction: check.nextAction }),
     ...(modelSelection !== undefined && { modelSelection }),
     ...(check.runnerCause !== undefined && { seats: check.runnerCause.seats }),
+    ...(check.severity === 'warning' &&
+      check.id.endsWith('.timeout-disables-watchdog') &&
+      typeof timeout === 'number' &&
+      typeof idleKillMs === 'number' && { timeout, idleKillMs }),
   };
 }
 

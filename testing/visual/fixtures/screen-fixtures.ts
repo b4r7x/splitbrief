@@ -1026,6 +1026,7 @@ export function createHomePreparationFailedFixture(details = false): FixtureLife
 
 function createHomePreparationBlockedFixture(
   warnings: readonly ReadinessCheck[],
+  config: VisualConfigOverrides = { planner: BASE_IMPLEMENTER },
 ): FixtureLifecycle {
   return homePreparationProblem(
     () => ({
@@ -1045,7 +1046,7 @@ function createHomePreparationBlockedFixture(
       ]),
     }),
     warnings.length > 0,
-    { config: { planner: BASE_IMPLEMENTER } },
+    { config },
   );
 }
 
@@ -1759,6 +1760,23 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
           seatImageFact: () => undefined,
         }).filter((check) => check.id === 'runners.reviewer.effort-not-applied'),
       ),
+  ],
+  [
+    scenarioId('home-preparation-watchdog-warning'),
+    () => {
+      const config: VisualConfigOverrides = {
+        planner: BASE_IMPLEMENTER,
+        reviewer: { kind: 'cli', tool: 'claude-code', timeout: 30, idleKillMs: 300_000 },
+      };
+      const checks = buildRunnerChecks({
+        config: visualConfig(config),
+        seatImageFact: () => undefined,
+      });
+      return createHomePreparationBlockedFixture(
+        checks.filter((check) => check.id === 'runners.reviewer.timeout-disables-watchdog'),
+        config,
+      );
+    },
   ],
   [
     scenarioId('home-preparation-isolation-blocked'),
