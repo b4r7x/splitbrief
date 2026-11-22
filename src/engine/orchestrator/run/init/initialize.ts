@@ -2,6 +2,7 @@ import { getIsolationStrategy } from '../../../../core/config/accessors/values.j
 import { resolveReviewCadence } from '../../../../core/config/runtime/resolve.js';
 import { initLogger } from '../../../../core/logger.js';
 import { projectName } from '../../../../core/project-meta.js';
+import type { Phase } from '../../../../core/schemas/enums.js';
 import { awaitsApply } from '../../../../core/sessions/run/status.js';
 import { ensureSplitbriefDir, ensureSessionDir } from '../../../../core/sessions/spec-files.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
@@ -130,7 +131,7 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
       bus,
     };
   }
-  const { skillIds, ...skills } = seats.skills;
+  const { skills } = seats;
   const { planner, reviewer, reviewerSeat } = seats.plannerSeat;
   const { implementer, createPreparedImplementer } = seats.implementerSeat;
 
@@ -146,31 +147,70 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
   }
   const workspaceDir = planningWorkspace ? runCodeDir(projectDir, state.workspace) : projectDir;
 
-  publishWorkflowConfig(
-    { bus: bus, phase: state.phase },
-    {
-      plannerTool: summaryBase.plannerTool,
-      plannerModel: summaryBase.plannerModel,
-      plannerKind: summaryBase.plannerKind,
-      plannerAxes: summaryBase.plannerAxes,
-      implementerTool: summaryBase.implementerTool,
-      implementerModel: summaryBase.implementerModel,
-      implementerKind: summaryBase.implementerKind,
-      implementerAxes: summaryBase.implementerAxes,
-      reviewerTool: reviewerSeat?.tool,
-      reviewerModel: reviewerSeat?.model,
-      reviewerKind: reviewerSeat?.kind,
-      reviewerAxes: reviewerSeat?.axes,
-      reviewerSeat: summaryBase.reviewerSeat,
-      skills: skillIds,
-    },
-  );
+  const publishConfig = (phase: Phase, skillIds: string[] | undefined) =>
+    publishWorkflowConfig(
+      { bus, phase },
+      {
+        plannerTool: summaryBase.plannerTool,
+        plannerModel: summaryBase.plannerModel,
+        plannerKind: summaryBase.plannerKind,
+        plannerAxes: summaryBase.plannerAxes,
+        implementerTool: summaryBase.implementerTool,
+        implementerModel: summaryBase.implementerModel,
+        implementerKind: summaryBase.implementerKind,
+        implementerAxes: summaryBase.implementerAxes,
+        reviewerTool: reviewerSeat?.tool,
+        reviewerModel: reviewerSeat?.model,
+        reviewerKind: reviewerSeat?.kind,
+        reviewerAxes: reviewerSeat?.axes,
+        reviewerSeat: summaryBase.reviewerSeat,
+        skills: skillIds,
+      },
+    );
+  publishConfig(state.phase, skills.current.skillIds);
 
   const context: ProjectContext = {
     name: projectName(projectDir),
     dir: workspaceDir,
-    ...skills,
+    get skillsContext() {
+      return skills.current.skillsContext;
+    },
+    get skillDelivery() {
+      return skills.current.skillDelivery;
+    },
+    get hasSkillOverride() {
+      return skills.hasOverride;
+    },
+    get skillRoots() {
+      return skills.current.skillRoots;
+    },
   };
+  const { onContinuationNeeded, onPlannerReply } = callbacks;
+  const { getSelectedSkills } = opts;
+  const runCallbacks = { ...callbacks };
+  if (getSelectedSkills !== undefined) {
+    const refreshSkills = async () => {
+      if (opts.signal?.aborted) return;
+      const phase = args.getTrackedState?.()?.phase ?? state.phase;
+      if (await skills.update(getSelectedSkills(), phase)) {
+        publishConfig(phase, skills.current.skillIds ?? []);
+      }
+    };
+    if (onContinuationNeeded !== undefined) {
+      runCallbacks.onContinuationNeeded = async (partial, at, kept) => {
+        const steer = await onContinuationNeeded(partial, at, kept);
+        await refreshSkills();
+        return steer;
+      };
+    }
+    if (onPlannerReply !== undefined) {
+      runCallbacks.onPlannerReply = async (reply) => {
+        const answer = await onPlannerReply(reply);
+        if (answer !== undefined) await refreshSkills();
+        return answer;
+      };
+    }
+  }
 
   const validator = createValidator();
   // A continue carries no runtime `@file` context; the state kept the one the run started with.
@@ -181,7 +221,7 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
     sessionId,
     config,
     isolation,
-    callbacks,
+    callbacks: runCallbacks,
     bus,
     planner,
     reviewer,

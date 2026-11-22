@@ -59,6 +59,9 @@
 - Press Ctrl+D on a completed CLI BUILD to see its text changes and line counts, including after you reopen the run.
 - BUILD detects symlink edits when you redirect JSON output into the checkout.
 - Git change detection reports new and edited dependency files after an ignore rule is removed and continues if a directory disappears during capture.
+- Skills picker changes take effect when you resume, answer a saved planner question, or continue automatically on a new seat. Planner retries also respect a cleared selection.
+- Confirmed skills keep their order as discovery updates the picker. SPLITBRIEF names unavailable skills and leaves them out.
+- In the skills picker, Ctrl+A clears every selected skill when the filter is empty and all listed skills are selected.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
 - For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.

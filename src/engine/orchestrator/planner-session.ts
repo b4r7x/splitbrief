@@ -21,6 +21,8 @@ export type PlannerSessionCall<T> = Readonly<{
   replayedMessageIds?: ReadonlySet<string> | undefined;
   /** The conversation so far, for a call that runs on a fresh session. */
   priorMessages?: readonly PriorMessage[] | undefined;
+  /** Digest of the skill instructions this planning turn delivers. */
+  skillDigest?: string | undefined;
   /**
    * The turn to send: `onSession` says the planner's saved thread continues, so a short turn
    * is enough; a fresh session needs the whole prompt and the conversation it reads back.
@@ -143,13 +145,23 @@ export async function askPlannerSession<T>(
     },
   });
 
-  if ('value' in result && result.nativeSessionId !== null) {
-    apply(
-      transitionAndSave(ref, state, {
-        type: 'SET_PLANNER_SESSION_ID',
-        sessionId: result.nativeSessionId,
-      }),
-    );
+  if ('value' in result) {
+    const sessionId = result.nativeSessionId ?? state.plannerSessionId;
+    if (
+      sessionId != null &&
+      (result.nativeSessionId !== null ||
+        (ctx.planner.capabilities.supportsSessionResume &&
+          call.skillDigest !== undefined &&
+          call.skillDigest !== state.plannerSkillDigest))
+    ) {
+      apply(
+        transitionAndSave(ref, state, {
+          type: 'SET_PLANNER_SESSION_ID',
+          sessionId,
+          ...(call.skillDigest !== undefined && { skillDigest: call.skillDigest }),
+        }),
+      );
+    }
   }
   return { result, state };
 }

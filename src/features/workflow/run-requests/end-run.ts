@@ -51,7 +51,10 @@ export async function rereadRunAtRest(ref: SessionRef, signal?: AbortSignal): Pr
     if (signal?.aborted || attempt !== rereadAttempt || routerStore.get() !== route) return;
     if (reportMissingProject(ref.projectDir)) return;
     publish();
-    routerStore.updateRun({ run, execution: atRestExecution(run, route.execution.observing) });
+    routerStore.updateRun({
+      run,
+      execution: atRestExecution(run, route.execution.observing, route.execution.selectedSkills),
+    });
     sessionsStore.refresh();
     if (run.status.kind !== 'closed' && run.status.kind !== 'ready-to-apply') return;
     const stop = stopStore.get();

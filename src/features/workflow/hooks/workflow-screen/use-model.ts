@@ -9,6 +9,7 @@ import {
   sessionDir,
 } from '../../../../core/paths.js';
 import { isRunHeld } from '../../../../core/sessions/run/record.js';
+import type { SkillSelection } from '../../../../core/skills/types.js';
 import { readRunOwner } from '../../../../core/sessions/run/record-io.js';
 import { LOCKFILE_PING_INTERVAL_MS } from '../../../../engine/orchestrator/run/heartbeat.js';
 import { requestLeaveSession } from '../../run-requests/departure.js';
@@ -147,6 +148,7 @@ export function useWorkflowScreen({ onRuntimeCommand, deps }: UseWorkflowScreenO
     message: UserMessageInput,
     run = atRestRecord,
     resumeCause?: 'seat-change',
+    selectedSkills: SkillSelection | undefined = execution?.selectedSkills,
   ): string | undefined => {
     const sessionSelect = deps?.sessionSelect;
     if (run === undefined || sessionSelect === undefined) return undefined;
@@ -165,6 +167,7 @@ export function useWorkflowScreen({ onRuntimeCommand, deps }: UseWorkflowScreenO
             state,
             ...(steer !== undefined && { steer }),
             ...(resumeCause !== undefined && { resumeCause }),
+            ...(selectedSkills !== undefined && { selectedSkills }),
             deps: sessionSelect,
           });
         },
@@ -198,7 +201,8 @@ export function useWorkflowScreen({ onRuntimeCommand, deps }: UseWorkflowScreenO
     inputMode,
     continuation,
     runWorkflow: deps?.runWorkflow,
-    continueAtRest: (run, steer, resumeCause) => continueAtRest(steer, run, resumeCause),
+    continueAtRest: (run, steer, resumeCause, selection) =>
+      continueAtRest(steer, run, resumeCause, selection),
   });
 
   const approvalPromptState = approvalPromptStore.use((s) => s);

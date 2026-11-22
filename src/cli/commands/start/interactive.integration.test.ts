@@ -95,7 +95,11 @@ describe('interactive start --skills', () => {
         createElement<AppProps>(App, {
           workflowDeps: {
             runWorkflow: async ({ selectedSkills }) => {
-              firstEntry.resolve(selectedSkills?.map(({ id }) => id) ?? []);
+              firstEntry.resolve(
+                Array.isArray(selectedSkills)
+                  ? selectedSkills.map(({ id }) => id)
+                  : [...(selectedSkills?.ids ?? [])],
+              );
               return makeSummary();
             },
           },

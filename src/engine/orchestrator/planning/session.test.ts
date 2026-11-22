@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'n
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { makeRunnerCallResult } from '#testing/helpers/factories/runner-call.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import {
   makeBusRecorder,
@@ -180,6 +181,148 @@ const sendBackWarnings = (events: readonly { type: string; message?: string }[])
   );
 
 describe('the planning thread', () => {
+  it.each([
+    {
+      answer: 'composer',
+      change: 'replacement',
+      nextSkills: 'SKILL B INSTRUCTIONS',
+      followUp: 'repair',
+    },
+    {
+      answer: 'steer',
+      change: 'partial removal',
+      nextSkills: 'SKILL A INSTRUCTIONS',
+      followUp: 'answer',
+    },
+    { answer: 'steer', change: 'clear', nextSkills: undefined, followUp: 'repair' },
+    {
+      answer: 'composer',
+      change: 'replacement after an expired thread',
+      nextSkills: 'SKILL B INSTRUCTIONS',
+      followUp: 'expired',
+    },
+    {
+      answer: 'steer',
+      change: 'replacement after a failed delivery',
+      nextSkills: 'SKILL B INSTRUCTIONS',
+      followUp: 'failed',
+    },
+    {
+      answer: 'composer',
+      change: 'clear after a failed delivery',
+      nextSkills: undefined,
+      followUp: 'failed',
+    },
+    {
+      answer: 'composer',
+      change: 'clear after a second selection',
+      nextSkills: 'SKILL B INSTRUCTIONS',
+      followUp: 'clear',
+    },
+  ])(
+    'updates a saved thread after $change with an answer from the $answer',
+    async ({ answer, nextSkills, followUp }) => {
+      const ref = setupProject(dirs);
+      const initial = {
+        ...transition(createInitialState('greet people'), { type: 'START' }),
+        selectedSkills: ['skill-a', 'skill-c'],
+      };
+      saveState(ref, initial);
+      const seen: string[] = [];
+      const outputs: Array<PlanResult | Error> = [questions(1)];
+      const planner = makePlanner({
+        capabilities: { ...makePlanner().capabilities, supportsSessionResume: true },
+        typedCall: ({ seat }) => ({
+          seat,
+          typedOutput: 'fallback',
+          canResume: true,
+          invoke: async ({ prompt }) => {
+            seen.push(prompt);
+            const result = outputs.shift();
+            if (result === undefined) throw new Error('Unexpected planner turn');
+            if (result instanceof Error) throw result;
+            return makeRunnerCallResult({
+              status: 'completed',
+              nativeSessionId:
+                seen.length === 3 && followUp === 'expired' ? 'fresh' : 'native-skill',
+              text: JSON.stringify({ result }),
+            });
+          },
+        }),
+      });
+      let currentSkills: string | undefined = 'SKILL A INSTRUCTIONS\nSKILL C INSTRUCTIONS';
+      const run = async (state: WorkflowState, resumed: boolean) => {
+        const steer =
+          resumed && answer === 'steer' ? plainUserMessage('ANSWER FOR THE PLANNER') : undefined;
+        return runPlanningPhase({
+          wctx: {
+            ...ref,
+            config: makeConfig(),
+            callbacks: makeCallbacks({
+              onApprovalNeeded: async () => ({ approved: true }),
+              ...(resumed && {
+                onPlannerReply: async () => {
+                  if (followUp === 'clear' && seen.length > 1) currentSkills = undefined;
+                  return plainUserMessage('ANSWER FOR THE PLANNER');
+                },
+              }),
+            }).callbacks,
+            bus: makeBusRecorder().bus,
+            metadata: TEST_METADATA,
+            sinks: TEST_SINKS,
+            skills: {
+              get skillsContext() {
+                return currentSkills;
+              },
+            },
+            continuation: await resumeContinuation({ ref, state, reviewNone: false, steer }),
+          },
+          planner,
+          state,
+          feature: initial.feature,
+        });
+      };
+      const first = await run(initial, false);
+      expect(first).toMatchObject({ disposition: 'terminal', outcome: 'input-required' });
+      expect(seen[0]).toContain('SKILL A INSTRUCTIONS');
+      const saved = loadState(ref);
+      if (saved === null) throw new Error('Expected a saved planner question');
+      currentSkills = nextSkills;
+      if (followUp === 'repair') outputs.push(uncoveredPlan, makePlanProposal());
+      else if (followUp === 'answer' || followUp === 'clear')
+        outputs.push(questions(2), makePlanProposal());
+      else if (followUp === 'expired') {
+        outputs.push(sessionResumeExpiredError('native-skill', 'Expired'), makePlanProposal());
+      } else outputs.push(new Error('Planner transport failed before delivery'));
+      const resumed = await run(saved, true);
+      const clear = 'No project skills are selected for this continuation.';
+      expect(seen[1]).toContain(nextSkills ?? clear);
+      expect(seen[1]).toContain('ANSWER FOR THE PLANNER');
+      expect(seen[1]).not.toContain('# Plan the change');
+      expect(seen[1]).not.toContain('SKILL C INSTRUCTIONS');
+      if (followUp === 'failed') {
+        expect(resumed).toMatchObject({ disposition: 'terminal', outcome: 'halted' });
+        const retry = transition(resumed.state, { type: 'RESOLVE_PENDING_RECOVERY' });
+        saveState(ref, retry);
+        outputs.push(makePlanProposal());
+        expect((await run(retry, true)).disposition).toBe('ready-for-tasks');
+        expect(seen[2]).toContain('# Plan the change');
+        expect(seen[2]).toContain(nextSkills ?? clear);
+        return;
+      }
+      expect(resumed.disposition).toBe('ready-for-tasks');
+      if (followUp === 'expired') {
+        expect(seen[2]).toContain('# Plan the change');
+        expect(seen[2]).toContain(nextSkills);
+      } else {
+        expect(seen[2]).not.toContain('# Plan the change');
+        if (followUp === 'clear') expect(seen[2]).toContain(clear);
+        else expect(seen[2]).not.toContain(nextSkills ?? clear);
+      }
+      expect(loadState(ref)?.selectedSkills).toEqual(initial.selectedSkills);
+    },
+  );
+
   it.each([true, false])(
     'gates queued and initial images for PLAN vision=%s',
     async (supportsImages) => {

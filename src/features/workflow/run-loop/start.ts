@@ -8,8 +8,6 @@ import { resetEventBlockCache } from '../conversation-rows/cache/block.js';
 import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
 import { configStore } from '../../../stores/project/config.js';
 import { skillsStore } from '../../../stores/project/skills.js';
-import { matchSkillsById } from '../../../core/skills/match-by-id.js';
-import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { hasStaleHalt } from '../../../engine/orchestrator/run/init/resume-repair.js';
 import { WORKFLOW_USER_CANCELLED_ABORT_REASON } from '../../../engine/events/workflow-cancel.js';
 import type { WorkflowSinks } from '../../../engine/orchestrator/types.js';
@@ -55,19 +53,6 @@ function readBoundaryRequest<T>(read: () => T): T {
 /** The run opens the stop sheet by itself only over an empty composer: a draft keeps the keys. */
 export function openStopSheetOverEmptyComposer(): void {
   if (composerLiveStore.get().empty) overlayStore.open('stop-sheet');
-}
-
-function pickerSkillsForEntry(state: WorkflowState | undefined) {
-  const { available, selected } = skillsStore.get();
-  const { skills } = matchSkillsById(available, selected);
-  if (state === undefined) return skills;
-  if (skills.length === 0) return undefined;
-
-  // A rescan can drop unavailable saved IDs from the picker. The engine still checks those IDs.
-  const { skills: saved } = matchSkillsById(available, state.selectedSkills ?? []);
-  const unchanged =
-    skills.length === saved.length && skills.every((skill, index) => skill === saved[index]);
-  return unchanged ? undefined : skills;
 }
 
 /**
@@ -121,17 +106,32 @@ export async function runTuiWorkflow(input: TuiWorkflowInput): Promise<void> {
     }
     state = hydrated.state;
   }
+  const skills = skillsStore.get();
+  const resumeCause = inlineForPrepared === undefined ? input.resumeCause : undefined;
+  const selectedSkills =
+    resumeCause === 'seat-change'
+      ? input.selectedSkills
+      : (skillsStore.selectedForRun(skills, state === undefined ? 'start' : 'continue') ??
+        input.selectedSkills);
   const loop: RunLoop = {
-    input: { ...input, selectedSkills: input.selectedSkills ?? pickerSkillsForEntry(state) },
+    input: {
+      ...input,
+      settleRun: (ref, handoff) =>
+        loop.selectedSkills === undefined
+          ? settleRun(ref, handoff)
+          : settleRun(ref, handoff, loop.selectedSkills),
+    },
     sinks,
     state,
     steer: inlineForPrepared?.steer ?? input.steer,
-    resumeCause: input.resumeCause,
+    resumeCause,
     recoveryPromptPublished: false,
     staleHalt: state !== undefined && hasStaleHalt(state),
     switchSeat: undefined,
     prepared,
     configOfRun: prepared.sourceConfig,
+    selectedSkills,
+    skillSelectionRevision: skills.selectionRevision,
     seatChangedAtBoundary: undefined,
     steerAtBoundary: plainUserMessage(''),
   };
@@ -176,7 +176,7 @@ export async function runTuiWorkflow(input: TuiWorkflowInput): Promise<void> {
     if (abortedRef.current) return;
     const message = toErrorMessage(err);
     if (endRunError.isApplying(err)) {
-      await settleRun(session.ref, true);
+      await loop.input.settleRun(session.ref, true);
       feedbackStore.setError(message);
       return;
     }
@@ -195,7 +195,7 @@ export async function runTuiWorkflow(input: TuiWorkflowInput): Promise<void> {
       });
       openStopSheetOverEmptyComposer();
     } else {
-      await settleRun(session.ref, true);
+      await loop.input.settleRun(session.ref, true);
     }
   } finally {
     offConfig();

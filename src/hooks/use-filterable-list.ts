@@ -13,6 +13,7 @@ export type PageSize<T> = number | ((ctx: PageNavigationContext<T>) => number);
 type UpAtStart = 'wrap' | 'close';
 
 export interface FilterableListKeyContext<T> {
+  filter: string;
   filtered: T[];
   selectedIndex: number;
   appendToFilter: (text: string) => void;
@@ -368,6 +369,7 @@ export function useFilterableList<T>({
     (input, key) => {
       if (
         customKeys?.(input, key, {
+          filter: state.filter,
           filtered: projection.filtered,
           selectedIndex: projection.selectedIndex,
           appendToFilter,

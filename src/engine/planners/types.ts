@@ -13,8 +13,8 @@ export interface PlannerFactoryOptions {
   /** The run seat whose admitted CLI gate every call of the adapter starts from. */
   cliSeat?: CliSeat | undefined;
   customRuntime?: CustomRunnerRuntimePort | undefined;
-  /** The run's global skills, which the seat may read and never write. */
-  skillRoots?: readonly string[] | undefined;
+  /** The global skills the seat may read for its next call. */
+  getSkillRoots?: (() => readonly string[] | undefined) | undefined;
   /** The run's signal: a stop during the availability check is not a verdict on the seat. */
   signal?: AbortSignal | undefined;
   /** The model cache whose listing tells whether the seat's own model reads images. */

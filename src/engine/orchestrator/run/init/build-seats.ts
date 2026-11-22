@@ -11,7 +11,7 @@ import type { ResumeContextHolder } from '../../types.js';
 import { publishResumedSteer } from './resume-repair.js';
 import type { RunWorkflowOptions } from './options.js';
 import { plannerUnavailableMessage } from './custom-runtime.js';
-import { buildSkillsContext } from '../skills-context.js';
+import { createRunSkills } from '../skills-context.js';
 import {
   createPlannerSeat,
   createImplementerSeat,
@@ -40,7 +40,7 @@ type RunSeats =
   | Readonly<{
       ok: true;
       savedState: WorkflowState | undefined;
-      skills: Awaited<ReturnType<typeof buildSkillsContext>>;
+      skills: Awaited<ReturnType<typeof createRunSkills>>;
       plannerSeat: PlannerSeat;
       implementerSeat: ImplementerSeat;
     }>;
@@ -50,7 +50,7 @@ export async function buildSeats(input: SeatStepInput): Promise<RunSeats> {
   const { opts, config, projectDir, sessionId, bus, setTrackedState } = input;
   const { planSeatChanged, hasPendingRecovery } = input;
   const savedState = input.savedState;
-  const skills = await buildSkillsContext({
+  const skills = await createRunSkills({
     projectDir,
     bus,
     phase: savedState?.phase ?? 'idle',
@@ -67,7 +67,7 @@ export async function buildSeats(input: SeatStepInput): Promise<RunSeats> {
     initialSessionId,
     injectedPlanner: opts._planner,
     injectedReviewer: opts._reviewer,
-    skillRoots: skills.skillRoots,
+    getSkillRoots: () => skills.current.skillRoots,
     signal: opts.signal,
     modelCache: input.modelCache,
   });

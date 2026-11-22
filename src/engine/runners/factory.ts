@@ -63,7 +63,7 @@ async function loadPlanner(
           idleWarnMs: config.planner.idleWarnMs,
           idleKillMs: config.planner.idleKillMs,
           maxToolCalls: config.planner.maxToolCalls,
-          skillRoots: options?.skillRoots,
+          getSkillRoots: options?.getSkillRoots,
         });
       }
       const mod = await loadCliPlanner();

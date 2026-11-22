@@ -103,7 +103,15 @@ export function transition(
       };
 
     case 'SET_PLANNER_SESSION_ID':
-      return { ...state, plannerSessionId: action.sessionId };
+      return {
+        ...state,
+        plannerSessionId: action.sessionId,
+        plannerSkillDigest:
+          action.skillDigest ??
+          (action.sessionId !== null && action.sessionId === state.plannerSessionId
+            ? state.plannerSkillDigest
+            : undefined),
+      };
 
     case 'START_TASK':
     case 'TASK_SENT':

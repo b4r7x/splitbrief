@@ -1,7 +1,7 @@
 import type { Config } from '../../../../core/schemas/config.js';
 import { configuredReviewerSeat } from '../../../../core/config/accessors/reviewer-seat.js';
 import { resolveImplementerProfiles } from '../../../../core/config/accessors/implementer-profiles.js';
-import type { Planner } from '../../../planners/types.js';
+import type { Planner, PlannerFactoryOptions } from '../../../planners/types.js';
 import type { Reviewer } from '../../../planners/reviewer.js';
 import type { Implementer, ImplementerFactoryOptions } from '../../../implementers/types.js';
 import type { CustomRunnerRuntimePort } from '../../../runners/types.js';
@@ -23,7 +23,7 @@ export type PlannerSeatInput = SeatBase & {
   initialSessionId: string | null;
   injectedPlanner: Planner | undefined;
   injectedReviewer: Reviewer | undefined;
-  skillRoots: readonly string[] | undefined;
+  getSkillRoots: NonNullable<PlannerFactoryOptions['getSkillRoots']>;
   modelCache?: ModelCacheAccessor | undefined;
 };
 
@@ -47,7 +47,7 @@ export async function createPlannerSeat(input: PlannerSeatInput): Promise<Planne
       cliSeats: prepared.cliSeats,
       slot: { role: 'planner' },
       customRuntime,
-      skillRoots: input.skillRoots,
+      getSkillRoots: input.getSkillRoots,
       signal: input.signal,
       modelCache: input.modelCache,
     }));
@@ -63,7 +63,7 @@ export async function createPlannerSeat(input: PlannerSeatInput): Promise<Planne
           cliSeats: prepared.cliSeats,
           slot: { role: 'reviewer' },
           customRuntime,
-          skillRoots: input.skillRoots,
+          getSkillRoots: input.getSkillRoots,
         }));
   return { planner, reviewer, reviewerSeat };
 }

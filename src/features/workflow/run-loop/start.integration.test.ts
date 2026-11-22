@@ -213,7 +213,11 @@ describe('runTuiWorkflow', () => {
     await loop.run;
 
     const entry = loop.runWorkflow.mock.calls[0]?.[0];
-    expect(entry?.selectedSkills?.map((skill) => skill.id)).toEqual(['second', 'first']);
+    const selection = entry?.selectedSkills;
+    expect(Array.isArray(selection) ? selection.map((skill) => skill.id) : selection?.ids).toEqual([
+      'second',
+      'first',
+    ]);
     expect(entry?.savedState?.selectedSkills).toEqual(['saved']);
   });
 

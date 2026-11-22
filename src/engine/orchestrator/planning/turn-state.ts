@@ -11,6 +11,7 @@ import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { questionsText, sessionConversation } from '../../../core/state/planning-conversation.js';
 import { appendMessage } from '../../../core/sessions/log/writer.js';
 import { createLogger } from '../../../lib/logger.js';
+import { sha256Hex } from '../../../utils/sha256.js';
 import type { Planner, PriorMessage } from '../../planners/types.js';
 import type { RequestTypedResult } from '../../runners/typed-output.js';
 import { planRepairWarning } from '../../spec/plan/checks.js';
@@ -31,6 +32,7 @@ import {
 import { publishWarning } from '../publish/notice.js';
 import { askPlannerSession } from '../planner-session.js';
 import { imagesFromMessages } from '../queue/prompt.js';
+import { skillsForSeat } from '../run/skills-context.js';
 import { transitionAndSave } from '../state-ops/transition.js';
 import type { PlannerCallbacksContext } from '../types.js';
 import { recordAnswers } from './answers.js';
@@ -63,8 +65,9 @@ async function composeTurn(
   steers: readonly UserMessageInput[],
   images: readonly Attachment[],
   prior: readonly PriorMessage[] | undefined,
+  skillUpdate: string,
 ): Promise<string> {
-  const { lead, standing } = input;
+  const { lead, standing, wctx } = input;
   const sessionBody = !onSession
     ? undefined
     : turn.kind === 'answers'
@@ -79,9 +82,21 @@ async function composeTurn(
           ? ''
           : undefined;
   const opening = sessionBody !== undefined && !shared.standingHeard ? standing : '';
+  const skillNotice = onSession ? skillUpdate : '';
+  const shortSkills =
+    sessionBody !== undefined && skillNotice !== ''
+      ? skillsForSeat(wctx.skills, wctx.config.planner, wctx.workspaceDir ?? wctx.projectDir)
+      : undefined;
   const around = (body: string) =>
-    [note, opening, body, ...steers.map(({ text }) => `The user says: ${text}`)]
-      .filter((part) => part !== '')
+    [
+      note,
+      opening,
+      skillNotice,
+      shortSkills,
+      body,
+      ...steers.map(({ text }) => `The user says: ${text}`),
+    ]
+      .filter(Boolean)
       .join('\n\n');
   if (sessionBody !== undefined) return around(sessionBody);
   return input.turnText(
@@ -137,6 +152,16 @@ async function callPlanner(
   if (previous?.steerId !== undefined) replayedMessageIds.add(previous.steerId);
   if (call.steerId !== undefined) replayedMessageIds.add(call.steerId);
   const heartbeat = startPlannerHeartbeat(bus, shared.state.phase, Date.now());
+  const skills = wctx.skills?.skillsContext;
+  const skillDigest = sha256Hex(skills ?? '');
+  const priorSkillDigest = shared.state.plannerSkillDigest;
+  const skillUpdate =
+    skillDigest === priorSkillDigest ||
+    (priorSkillDigest === undefined && !wctx.skills?.hasSkillOverride)
+      ? ''
+      : skills === undefined
+        ? 'No project skills are selected for this continuation. Disregard earlier project skill instructions.'
+        : 'Use only the project skills below. They replace earlier project skill instructions.';
   try {
     const asked = await askPlannerSession(
       {
@@ -158,6 +183,7 @@ async function callPlanner(
         jsonSchema: PLAN_ANSWER_JSON_SCHEMA,
         schemaName: 'plan_result',
         replayedMessageIds,
+        skillDigest,
         ...(shared.priorMessages !== undefined && { priorMessages: shared.priorMessages }),
         compose: async ({ onSession, priorMessages: prior }) => {
           const replay = onSession ? undefined : previous;
@@ -189,6 +215,7 @@ async function callPlanner(
               steers,
               delivered,
               prior,
+              skillUpdate,
             ),
             images: delivered,
           };

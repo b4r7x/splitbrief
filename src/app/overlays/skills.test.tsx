@@ -16,6 +16,8 @@ const END = '\u001b[F';
 const ARROW_DOWN = '\u001b[B';
 const SPACE = ' ';
 const ENTER = '\r';
+const CTRL_A = '\u001b[97;5u';
+const BACKSPACE = '\u007f';
 
 function skill(id: string, scope: SkillMeta['scope'] = 'global'): SkillMeta {
   return {
@@ -35,6 +37,86 @@ describe('SkillsPicker', () => {
 
   afterEach(() => {
     resetAllStores();
+  });
+
+  it.each([
+    {
+      state: 'a confirmed skill reappears during discovery',
+      initiallyAvailable: ['alpha', 'charlie'],
+      confirmed: ['alpha', 'bravo'],
+    },
+    {
+      state: 'confirmed priority differs from display order',
+      initiallyAvailable: ['alpha', 'bravo', 'charlie'],
+      confirmed: ['bravo', 'alpha'],
+    },
+  ])('keeps the confirmed selection when adding a skill and $state', async (test) => {
+    const { initiallyAvailable, confirmed } = test;
+    skillsStore.setAvailable(initiallyAvailable.map((id) => skill(id)));
+    skillsStore.restoreSelected(confirmed);
+    const ui = renderFeature(<SkillsPicker />);
+    try {
+      await flushEffects();
+      skillsStore.setAvailable(['alpha', 'bravo', 'charlie'].map((id) => skill(id)));
+      const frame = () => stripAnsiStyles(ui.lastFrame() ?? '');
+      await vi.waitFor(() => expect(frame()).toContain('bravo'));
+      const bravo = frame()
+        .split('\n')
+        .find((line) => line.includes('bravo'));
+      await flushEffects();
+      ui.stdin.write(END);
+      await vi.waitFor(() => expect(frame()).toContain('space toggle'));
+      await flushEffects();
+      ui.stdin.write(SPACE);
+      await vi.waitFor(() => {
+        const charlie = frame()
+          .split('\n')
+          .find((line) => line.includes('charlie'));
+        expect(charlie?.includes(glyph('check'))).toBe(true);
+      });
+      await flushEffects();
+      ui.stdin.write(ENTER);
+      await vi.waitFor(() => expect(skillsStore.get().selectionRevision).toBe(1));
+      expect({
+        bravoChecked: bravo?.includes(glyph('check')),
+        confirmed: [...skillsStore.get().selected],
+      }).toEqual({ bravoChecked: true, confirmed: [...confirmed, 'charlie'] });
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('clears unavailable selections when Ctrl+A clears the unfiltered picker', async () => {
+    const alpha = skill('alpha');
+    const bravo = skill('bravo');
+    skillsStore.setAvailable([alpha]);
+    skillsStore.restoreSelected([alpha.id, bravo.id]);
+    const ui = renderFeature(<SkillsPicker />);
+    const frame = () => stripAnsiStyles(ui.lastFrame() ?? '');
+    const press = async (keys: string, visible: string) => {
+      await flushEffects();
+      ui.stdin.write(keys);
+      await vi.waitFor(() => expect(frame()).toContain(visible));
+    };
+    try {
+      await press('a', `${glyph('prompt')} a`);
+      await press(CTRL_A, '0 selected');
+      await press(END, 'space toggle');
+      await press(SPACE, '1 selected');
+      skillsStore.setAvailable([alpha, bravo]);
+      await vi.waitFor(() => expect(frame()).toContain('2 selected'));
+
+      skillsStore.setAvailable([alpha]);
+      await vi.waitFor(() => expect(frame()).toContain('1 selected'));
+      await press(BACKSPACE, 'Type to filter');
+      await press(CTRL_A, '0 selected');
+      await flushEffects();
+      ui.stdin.write(ENTER);
+      await vi.waitFor(() => expect(skillsStore.get().selectionRevision).toBe(1));
+      expect(skillsStore.selectedForRun(skillsStore.get(), 'continue')).toEqual({ ids: [] });
+    } finally {
+      ui.unmount();
+    }
   });
 
   it('shows one project skill folder and only the close key when no skills exist', async () => {

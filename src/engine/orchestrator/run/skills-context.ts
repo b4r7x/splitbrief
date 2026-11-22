@@ -4,7 +4,7 @@ import type { RunnerConfig } from '../../../core/config/accessors/runner-config.
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import type { Phase } from '../../../core/schemas/enums.js';
 import { matchSkillsById } from '../../../core/skills/match-by-id.js';
-import type { SkillMeta } from '../../../core/skills/types.js';
+import type { SkillMeta, SkillSelection } from '../../../core/skills/types.js';
 import type { ProjectContext, SeatSkillContext } from '../../../core/state/types.js';
 import { readProjectFileBytesConfined } from '../../../lib/fs/read.js';
 import { checkIgnoredPaths } from '../../../lib/git/files.js';
@@ -25,22 +25,22 @@ const WORKSPACE_ROOT_TOOLS = new Set<CliToolId>([
 ]);
 
 export function skillsForSeat(
-  context: SeatSkillContext,
+  context: SeatSkillContext | undefined,
   runner: RunnerConfig,
   workspaceDir: string,
 ): string | undefined {
-  return context.skillDelivery?.(runner, workspaceDir) ?? context.skillsContext;
+  return context?.skillDelivery?.(runner, workspaceDir) ?? context?.skillsContext;
 }
 
 async function resolveSkills(
-  selected: SkillMeta[] | undefined,
+  selected: SkillSelection | undefined,
   persisted: readonly string[] | undefined,
   projectDir: string,
 ): Promise<{ skills: SkillMeta[]; unresolved: string[] }> {
-  if (selected && selected.length > 0) return { skills: selected, unresolved: [] };
-  const saved = persisted ?? [];
-  if (saved.length === 0) return { skills: [], unresolved: [] };
-  return matchSkillsById(await discoverSkills(projectDir), saved);
+  if (Array.isArray(selected)) return { skills: selected, unresolved: [] };
+  const ids = selected?.ids ?? persisted ?? [];
+  if (ids.length === 0) return { skills: [], unresolved: [] };
+  return matchSkillsById(await discoverSkills(projectDir), ids);
 }
 
 /**
@@ -77,20 +77,20 @@ async function seatReach(skills: SkillMeta[], projectDir: string): Promise<Skill
   });
 }
 
-/** Loads the selected skill files once for this start or continue. */
+/** Loads the current selection or the saved IDs, and prepares delivery for each seat. */
 export async function buildSkillsContext(opts: {
   projectDir: string;
   bus: EventBus;
   phase: Phase;
-  selected: SkillMeta[] | undefined;
+  selected: SkillSelection | undefined;
   persisted: readonly string[] | undefined;
-}): Promise<Pick<ProjectContext, 'skillDelivery' | 'skillRoots'> & { skillIds?: string[] }> {
+}): Promise<SeatSkillContext & Pick<ProjectContext, 'skillRoots'> & { skillIds?: string[] }> {
   const resolved = await resolveSkills(opts.selected, opts.persisted, opts.projectDir);
   if (resolved.unresolved.length > 0) {
     publishWarning({
       bus: opts.bus,
       phase: opts.phase,
-      message: `Saved ${pluralize(resolved.unresolved.length, 'skill')} not found, left out: ${resolved.unresolved.join(', ')}`,
+      message: `${opts.selected === undefined ? 'Saved' : 'Selected'} ${pluralize(resolved.unresolved.length, 'skill')} not found, left out: ${resolved.unresolved.join(', ')}`,
       safety: { category: 'skills', code: 'skills_unresolved' },
     });
   }
@@ -120,16 +120,39 @@ export async function buildSkillsContext(opts: {
   const carried = sections.map(({ skill }) => skill);
   const skillRoots = carried.filter((skill) => skill.scope === 'global').map(skillRoot);
   const rootBytes = sections.find((section) => section.rootBytes !== undefined)?.rootBytes;
+  const skillsContext = buildSkillsSection(sections, false);
   return {
+    skillsContext,
     skillDelivery: (runner, workspaceDir) => {
       const useWorkspaceRoot =
         rootBytes !== undefined &&
         runner.kind === 'cli' &&
         WORKSPACE_ROOT_TOOLS.has(runner.tool) &&
         readProjectFileBytesConfined(workspaceDir, ROOT_INSTRUCTIONS)?.equals(rootBytes) === true;
-      return buildSkillsSection(sections, useWorkspaceRoot);
+      return useWorkspaceRoot ? buildSkillsSection(sections, true) : skillsContext;
     },
     ...(skillRoots.length > 0 && { skillRoots }),
     skillIds: carried.map((skill) => skill.id),
+  };
+}
+
+export async function createRunSkills(opts: Parameters<typeof buildSkillsContext>[0]) {
+  let selected = opts.selected;
+  let current = await buildSkillsContext(opts);
+  return {
+    get current() {
+      return current;
+    },
+    get hasOverride() {
+      return selected !== undefined;
+    },
+    async update(next: SkillSelection | undefined, phase: Phase): Promise<boolean> {
+      const selection = next ?? selected;
+      const previous = current;
+      current = await buildSkillsContext({ ...opts, selected: selection, phase });
+      const changed = selected !== selection || previous.skillsContext !== current.skillsContext;
+      selected = selection;
+      return changed;
+    },
   };
 }

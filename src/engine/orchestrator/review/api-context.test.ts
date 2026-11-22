@@ -481,7 +481,7 @@ async function review(opts: {
       plannerTool: 'ollama',
       implementerTool: 'ollama',
     },
-    ...(opts.skillsContext !== undefined && { skillsContext: opts.skillsContext }),
+    ...(opts.skillsContext !== undefined && { skills: { skillsContext: opts.skillsContext } }),
   });
 }
 

@@ -52,12 +52,14 @@ function EmptySkills() {
 
 export function SkillsPicker() {
   const t = useTheme();
-  const [{ available: skills, selected: initial }] = useStores(skillsStore);
-  const [checked, setChecked] = useState<Set<string>>(new Set(initial));
+  const [{ available: skills, selected }] = useStores(skillsStore);
+  const [initial] = useState(() => new Set(selected));
+  const [checked, setChecked] = useState(initial);
   const [navigating, setNavigating] = useState(false);
 
   if (skills.length === 0) return <EmptySkills />;
 
+  const visibleSelected = skills.filter((skill) => checked.has(skill.id)).length;
   const sortedSkills = [
     ...skills.filter((s) => s.scope === 'project'),
     ...skills.filter((s) => s.scope === 'global'),
@@ -73,7 +75,9 @@ export function SkillsPicker() {
   };
 
   const handleConfirm = () => {
-    skillsStore.setSelected(checked);
+    if (checked.size !== initial.size || [...checked].some((id) => !initial.has(id))) {
+      skillsStore.setSelected(checked);
+    }
     overlayStore.close();
   };
 
@@ -91,13 +95,13 @@ export function SkillsPicker() {
       getKey={(skill) => skill.id}
       onConfirm={handleConfirm}
       onActivate={(skill) => toggle(skill.id)}
-      title={`Skills for every seat${SOFT_SEP}${checked.size} selected`}
+      title={`Skills for every seat${SOFT_SEP}${visibleSelected} selected`}
       hint={hintText}
       density={OVERLAY_DENSITY}
       customKeys={(
         input,
         key,
-        { filtered: current, selectedIndex: currentIndex, appendToFilter },
+        { filter, filtered: current, selectedIndex: currentIndex, appendToFilter },
       ) => {
         if (key.upArrow || key.downArrow || key.pageUp || key.pageDown || key.home || key.end) {
           setNavigating(true);
@@ -111,6 +115,7 @@ export function SkillsPicker() {
           const ids = current.map((skill) => skill.id);
           setChecked((prev) => {
             const allChecked = ids.length > 0 && ids.every((id) => prev.has(id));
+            if (allChecked && filter === '') return new Set<string>();
             const next = new Set(prev);
             if (allChecked) {
               for (const id of ids) next.delete(id);

@@ -60,7 +60,7 @@ createImplementer          — builds another implementer for a profile switch
 implementerProfile, routingDecision
                            — the selected implementer profile and the router's decision
 steering                   — the SteeringPort for mid-call delivery
-context                    — ProjectContext (name, dir, skillDelivery for the receiving seat and workspace)
+context                    — ProjectContext (name, dir, current skill delivery for each seat and its file roots)
 signal                     — optional AbortSignal for cancellation
 metadata                   — SpecMetadata for written artifacts
 sinks                      — WorkflowSinks (abort handler, queue handler)

@@ -106,7 +106,7 @@ export async function planTurnText(opts: {
   const { wctx, planner } = opts;
   const { workspaceDir: projectDir = wctx.projectDir, config } = wctx;
   const languageContext = buildProjectLanguageContext(projectDir, opts.language);
-  const resolveSkills = () => skillsForSeat(wctx, config.planner, projectDir);
+  const resolveSkills = () => skillsForSeat(wctx.skills, config.planner, projectDir);
   const compose = (projectContext: string, skillsContext: string | undefined): string =>
     plannerRejectionContext(wctx) +
     buildPlanSessionPrompt({

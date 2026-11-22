@@ -65,6 +65,7 @@ type FinalReviewPhaseOptions = {
   continuation?: ContinuationHolder | undefined;
   summaryBase?: SummaryBase | undefined;
   setTrackedState?: ((state: WorkflowState) => void) | undefined;
+  skills?: SeatSkillContext | undefined;
   /** The integration re-check section when an Apply merge changed the reviewed candidate. */
   integration?: string | undefined;
   /** The cadence this review serves: 'task' is the scheduled mid-run review, 'final' the run's last. */
@@ -81,7 +82,7 @@ type FinalReviewPhaseOptions = {
    * re-answers a pending question on the same candidate skips it.
    */
   reviewChecks?: { baseGate: BaseGate | undefined } | undefined;
-} & SeatSkillContext;
+};
 
 /**
  * The start of the phase: the state rebased on the saved one, ALL_DONE on a fresh final review,
@@ -267,7 +268,7 @@ export async function runFinalReviewPhase(
               bounds,
               inputs,
               integration: opts.integration,
-              skillsContext: skillsForSeat(opts, reviewRunner, workspaceDir),
+              skillsContext: skillsForSeat(opts.skills, reviewRunner, workspaceDir),
               reviewedBeforeStart,
               sent,
             },

@@ -16,6 +16,7 @@ describe('createPlannerSeat', () => {
   it("builds the planner and the reviewer with the run's global skills", async () => {
     const config = makeConfig({ reviewer: { kind: 'cli', tool: 'claude-code' } });
     const skillRoots = ['/home/me/.claude/skills/auth'];
+    const getSkillRoots = () => skillRoots;
 
     await createPlannerSeat({
       config,
@@ -30,12 +31,12 @@ describe('createPlannerSeat', () => {
       initialSessionId: null,
       injectedPlanner: undefined,
       injectedReviewer: undefined,
-      skillRoots,
+      getSkillRoots,
       signal: undefined,
     });
 
-    expect(createPlanner).toHaveBeenCalledWith(config, expect.objectContaining({ skillRoots }));
-    expect(createReviewer).toHaveBeenCalledWith(config, expect.objectContaining({ skillRoots }));
+    expect(createPlanner).toHaveBeenCalledWith(config, expect.objectContaining({ getSkillRoots }));
+    expect(createReviewer).toHaveBeenCalledWith(config, expect.objectContaining({ getSkillRoots }));
   });
 
   it('None keeps the planner for the summaries', async () => {
@@ -55,7 +56,7 @@ describe('createPlannerSeat', () => {
       initialSessionId: null,
       injectedPlanner: undefined,
       injectedReviewer: undefined,
-      skillRoots: [],
+      getSkillRoots: () => undefined,
       signal: undefined,
     });
 

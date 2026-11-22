@@ -7,7 +7,7 @@ import type { AttachedInput } from '../../core/schemas/attachment.js';
 import type { Screen } from '../../core/navigation/types.js';
 import type { PreparedExecution } from '../../engine/runners/prepare-execution/prepared.js';
 import type { UserMessageInput } from '../../core/types/user-input.js';
-import type { SkillMeta } from '../../core/skills/types.js';
+import type { SkillSelection } from '../../core/skills/types.js';
 
 /**
  * Whether a process in this session is running the run on screen. `at-rest` is a run read back from
@@ -21,18 +21,24 @@ export type WorkflowExecution =
       steer?: UserMessageInput | undefined;
       /** Set when the run continues by itself after a boundary park that only changed a seat. */
       resumeCause?: 'seat-change' | undefined;
-      selectedSkills?: SkillMeta[] | undefined;
+      selectedSkills?: SkillSelection | undefined;
       observing?: true | undefined;
     }>
-  | Readonly<{ kind: 'at-rest'; observing?: true | undefined }>;
+  | Readonly<{
+      kind: 'at-rest';
+      observing?: true | undefined;
+      selectedSkills?: SkillSelection | undefined;
+    }>;
 
 export function atRestExecution(
   run: RunRecord,
   observing?: true,
+  selectedSkills?: SkillSelection,
 ): Extract<WorkflowExecution, { kind: 'at-rest' }> {
   return {
     kind: 'at-rest',
     ...((observing === true || isRunHeldElsewhere(run)) && { observing: true }),
+    ...(selectedSkills !== undefined && { selectedSkills }),
   };
 }
 

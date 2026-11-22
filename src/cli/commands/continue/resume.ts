@@ -290,7 +290,7 @@ export async function resumeSavedSession(args: {
   );
   const renderOptions = await deps.setupWorkflow({ ...opts, project: projectDir });
   await deps.initStores(projectDir, resolved.options);
-  skillsStore.setSelected(new Set(state.selectedSkills ?? []));
+  skillsStore.restoreSelected(state.selectedSkills ?? []);
   const outcome = await initial();
   if (outcome.kind === 'blocked' && panelModel(outcome)?.isolationRepair) {
     const record = readRunRecord(ref, configStore.reviewNone());

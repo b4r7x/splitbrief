@@ -1,5 +1,5 @@
 import { useRef, useEffect, useEffectEvent } from 'react';
-import type { SkillMeta } from '../../../core/skills/types.js';
+import type { SkillSelection } from '../../../core/skills/types.js';
 import type { RunRecord } from '../../../core/sessions/run/record.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
 import { hydrateFromState } from '../../../stores/workflow/actions/hydrate.js';
@@ -45,7 +45,7 @@ interface UseRunLoopOptions {
   steer?: UserMessageInput | undefined;
   /** Set when the run continues by itself after a boundary park that only changed a seat. */
   resumeCause?: 'seat-change' | undefined;
-  selectedSkills?: SkillMeta[] | undefined;
+  selectedSkills?: SkillSelection | undefined;
   inputMode: UseInputModeResult;
   /** How this run is re-entered — the loop reads its state. */
   continuation: UseRunContinueResult;
@@ -145,6 +145,7 @@ export function useRunLoop({
   const settleRun = async (
     ref: PreparedExecution['session']['ref'],
     handoff: boolean,
+    selectedSkills?: SkillSelection,
   ): Promise<RunRecord> => {
     const record = readRunRecord(ref, configStore.reviewNone());
     const route = routerStore.get();
@@ -167,9 +168,12 @@ export function useRunLoop({
     setCancelHandler(null);
     // The run is at rest from here. A steer that waits for this stop to land continues it there,
     // not on the execution that just returned.
-    setResumeHandler((steer) => continueAtRest?.(record, steer));
+    setResumeHandler((steer) => continueAtRest?.(record, steer, undefined, selectedSkills));
     inputMode.resetMode();
-    routerStore.updateRun({ run: record, execution: atRestExecution(record, observing) });
+    routerStore.updateRun({
+      run: record,
+      execution: atRestExecution(record, observing, selectedSkills),
+    });
     sessionsStore.refresh();
     if (wasStopping) {
       if (record.status.kind === 'closed' || record.status.kind === 'ready-to-apply') {

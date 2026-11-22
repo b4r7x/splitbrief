@@ -3,6 +3,7 @@ import { seatIdentityChanges } from '../../../core/state/seats/changes.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import type { OrchestratorCallbacks } from '../../../engine/orchestrator/types.js';
 import { configStore } from '../../../stores/project/config.js';
+import { skillsStore } from '../../../stores/project/skills.js';
 import {
   landBoundaryPause,
   requestSeatChangeAtBoundary,
@@ -36,8 +37,19 @@ export function requestSeatChanges(loop: RunLoop): void {
 export function runCallbacks(loop: RunLoop): OrchestratorCallbacks {
   const { inputMode, abortedRef, controller } = loop.input;
   const promptCallbacks = buildPromptCallbacks({ inputMode, abortedRef, controller });
+  const readConfirmedSkills = () => {
+    const skills = skillsStore.get();
+    if (loop.skillSelectionRevision === skills.selectionRevision) return;
+    loop.skillSelectionRevision = skills.selectionRevision;
+    loop.selectedSkills = skillsStore.selectedForRun(skills, 'continue') ?? loop.selectedSkills;
+  };
   return {
     ...promptCallbacks,
+    onPlannerReply: async (reply) => {
+      const answer = await promptCallbacks.onPlannerReply?.(reply);
+      if (answer !== undefined) readConfirmedSkills();
+      return answer;
+    },
     // Continuing a park settles the stop store and a waiting seat change with it, so the saved
     // seats are compared again: a cut brief takes them at the next boundary, a boundary park now.
     onContinuationNeeded: async (partial, at, kept) => {
@@ -49,10 +61,10 @@ export function runCallbacks(loop: RunLoop): OrchestratorCallbacks {
         if (controller.signal.aborted) return steer;
         if (at !== 'boundary') configStore.reloadIfChanged();
         requestSeatChanges(loop);
-        if (at !== 'boundary') return steer;
-        landed = landBoundaryPause();
-        if (landed === 'park') return steer;
+        if (at === 'boundary') landed = landBoundaryPause();
       }
+      readConfirmedSkills();
+      if (landed === 'park') return steer;
       loop.seatChangedAtBoundary = landed;
       loop.steerAtBoundary = steer;
       controller.abort();

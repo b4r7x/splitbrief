@@ -74,6 +74,7 @@ const WorkflowStateFields = {
   attempt: z.number().int().nonnegative(),
   tasks: z.array(TaskSchema),
   plannerSessionId: z.string().nullable().optional(),
+  plannerSkillDigest: z.string().optional(),
   startedAt: z.string(),
   completedAt: z.string().optional(),
   taskBreakdowns: z.array(BriefExecutionSchema).optional(),

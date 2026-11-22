@@ -2,7 +2,12 @@ import { once } from 'node:events';
 import { error } from '../../../utils/error.js';
 import { throwIfAborted } from '../../../utils/abort.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
-import type { Planner, PlannerCallbacks, PlannerUserTurnResult } from '../types.js';
+import type {
+  Planner,
+  PlannerCallbacks,
+  PlannerFactoryOptions,
+  PlannerUserTurnResult,
+} from '../types.js';
 import type { EffortLevel } from '../../../core/schemas/enums.js';
 import type { Attachment } from '../../../core/schemas/attachment.js';
 import { CONVERSATIONAL_CAPS } from '../types.js';
@@ -43,8 +48,8 @@ interface ClaudeCodePlannerOptions {
   idleWarnMs?: number | undefined;
   idleKillMs?: number | undefined;
   maxToolCalls?: number | undefined;
-  /** The run's global skills, which every call of this seat may read and never write. */
-  skillRoots?: readonly string[] | undefined;
+  /** The global skills the seat may read for its next call. */
+  getSkillRoots?: PlannerFactoryOptions['getSkillRoots'];
 }
 
 /** One planner seat: its options, the model and runner they resolve to, and its resumable session. */
@@ -64,7 +69,7 @@ function claudeRunnerPrep(
   seat: ClaudeCodePlannerSeat,
   input: { env: NodeJS.ProcessEnv; signal?: AbortSignal | undefined },
 ) {
-  const { cliSeat, effort, args, skillRoots, timeout, idleWarnMs, idleKillMs, maxToolCalls } =
+  const { cliSeat, effort, args, getSkillRoots, timeout, idleWarnMs, idleKillMs, maxToolCalls } =
     seat.options;
   return {
     model: seat.resolvedModel,
@@ -72,7 +77,7 @@ function claudeRunnerPrep(
     cliSeat,
     ...(effort !== undefined && { effort }),
     configuredArgs: args,
-    ...(skillRoots !== undefined && { skillRoots }),
+    skillRoots: getSkillRoots?.(),
     ...(input.signal !== undefined && { signal: input.signal }),
     ...(timeout !== undefined && { timeoutMs: timeout }),
     ...(idleWarnMs !== undefined && { idleWarnMs }),

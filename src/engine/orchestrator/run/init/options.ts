@@ -3,7 +3,7 @@ import type { Config } from '../../../../core/schemas/config.js';
 import type { Summary } from '../../../../core/schemas/summary.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import type { SpecMetadata } from '../../../../core/sessions/spec-files.js';
-import type { SkillMeta } from '../../../../core/skills/types.js';
+import type { SkillSelection } from '../../../../core/skills/types.js';
 import type { UserMessageInput } from '../../../../core/types/user-input.js';
 import type { EventSink, EventBus } from '../../../events/types.js';
 import type { Implementer } from '../../../implementers/types.js';
@@ -26,7 +26,9 @@ export type RunWorkflowOptions = {
   callbacks: OrchestratorCallbacks;
   sinks: WorkflowSinks;
   savedState?: WorkflowState | undefined;
-  selectedSkills?: SkillMeta[] | undefined;
+  selectedSkills?: SkillSelection | undefined;
+  /** The selection confirmed by the host at the park that just continued. */
+  getSelectedSkills?: (() => SkillSelection | undefined) | undefined;
   signal?: AbortSignal | undefined;
   /**
    * What the operator said when they continued this run. It seeds the first

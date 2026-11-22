@@ -152,4 +152,5 @@ export type PlannerCallbacksContext = Pick<
   | 'steering'
 > & {
   workspaceDir?: string | undefined;
-} & SeatSkillContext;
+  skills?: (SeatSkillContext & Pick<ProjectContext, 'hasSkillOverride'>) | undefined;
+};

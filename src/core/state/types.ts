@@ -112,7 +112,7 @@ export type StateAction =
     }
   | { type: 'SET_PLANNER_CONVERSATION'; conversation: PlannerConversation }
   | { type: 'CLEAR_PLANNER_CONVERSATION' }
-  | { type: 'SET_PLANNER_SESSION_ID'; sessionId: string | null }
+  | { type: 'SET_PLANNER_SESSION_ID'; sessionId: string | null; skillDigest?: string }
   | { type: 'RESET_TASK'; taskId: TaskId; profile?: string | undefined }
   | { type: 'REPLACE_TASK'; taskId: TaskId; task: Task }
   | { type: 'INSERT_TASKS'; parentId: TaskId | null; afterTaskId?: TaskId; tasks: Task[] }
@@ -172,6 +172,8 @@ export interface SeatSkillContext {
 export interface ProjectContext extends SeatSkillContext {
   name: string;
   dir: string;
+  /** Whether this pass has an explicit skill selection, including a clear. */
+  hasSkillOverride?: boolean | undefined;
   /** Where the run's global skills live: an implementer in isolation may read them, never write. */
   skillRoots?: readonly string[] | undefined;
 }

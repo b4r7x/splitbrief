@@ -73,11 +73,5 @@ export type PlanningProducerResult =
 /** What a plan is checked against: the build seat's context, the project, the run's skills. */
 export type PlanCheckContext = Pick<
   PlannerCallbacksContext,
-  | 'config'
-  | 'projectDir'
-  | 'workspaceDir'
-  | 'modelCache'
-  | 'detectedContextLength'
-  | 'skillsContext'
-  | 'skillDelivery'
+  'config' | 'projectDir' | 'workspaceDir' | 'modelCache' | 'detectedContextLength' | 'skills'
 >;

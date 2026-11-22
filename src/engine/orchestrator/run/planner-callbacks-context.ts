@@ -20,8 +20,7 @@ export function plannerCallbacksContextOf(wctx: WorkflowContext): PlannerCallbac
       detectedContextLength: wctx.detectedContextLength,
     }),
     ...(wctx.continuation !== undefined && { continuation: wctx.continuation }),
-    skillsContext: wctx.context.skillsContext,
-    skillDelivery: wctx.context.skillDelivery,
+    skills: wctx.context,
   };
 }
 

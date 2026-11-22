@@ -8,3 +8,5 @@ export interface SkillMeta {
   /** The directory a `SKILL.md` skill owns; a loose `.md` skill and AGENTS.md own only their file. */
   dir?: string | undefined;
 }
+
+export type SkillSelection = SkillMeta[] | Readonly<{ ids: readonly string[] }>;

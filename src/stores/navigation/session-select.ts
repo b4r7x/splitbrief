@@ -3,7 +3,7 @@ import type { UserMessageInput } from '../../core/types/user-input.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import type { OwnedResumeState } from '../../core/state/resume-hydration.js';
 import type { SessionRef } from '../../core/types/session-ref.js';
-import type { SkillMeta } from '../../core/skills/types.js';
+import type { SkillSelection } from '../../core/skills/types.js';
 import type { OverlayType } from '../../core/navigation/types.js';
 import type { RunRecord } from '../../core/sessions/run/record.js';
 import { readRunRecord } from '../../core/sessions/run/record-io.js';
@@ -40,6 +40,7 @@ type PreparationRequest = Readonly<{
   /** What the operator typed to continue this run; it rides into the first step's own prompt. */
   steer?: UserMessageInput | undefined;
   resumeCause?: 'seat-change' | undefined;
+  selectedSkills?: SkillSelection | undefined;
   deps: SessionSelectDeps;
   returnOverlay: OverlayType;
 }>;
@@ -84,7 +85,7 @@ export interface SessionSelectDeps {
     input: Readonly<{ ref: SessionRef; state: WorkflowState }>,
     signal: AbortSignal,
   ) => Promise<PreparationOutcome>;
-  loadResumeSkills?: ((ref: SessionRef) => Promise<SkillMeta[] | undefined>) | undefined;
+  loadResumeSkills?: ((ref: SessionRef) => Promise<SkillSelection | undefined>) | undefined;
   /** Replays a run's history into the workflow stores; the feature layer owns the replay itself. */
   hydrateRun: (record: RunRecord) => Promise<void>;
   /**
@@ -117,6 +118,7 @@ export function continueRunInPlace(
     state: WorkflowState;
     steer?: UserMessageInput | undefined;
     resumeCause?: 'seat-change' | undefined;
+    selectedSkills?: SkillSelection | undefined;
     deps: SessionSelectDeps;
   }>,
 ): Promise<void> {
@@ -125,6 +127,7 @@ export function continueRunInPlace(
     state: input.state,
     ...(input.steer !== undefined && { steer: input.steer }),
     ...(input.resumeCause !== undefined && { resumeCause: input.resumeCause }),
+    ...(input.selectedSkills !== undefined && { selectedSkills: input.selectedSkills }),
     deps: input.deps,
     returnOverlay: overlayStore.get().active,
   });
@@ -133,13 +136,13 @@ export function continueRunInPlace(
 function beginPreparation(request: PreparationRequest): Promise<void> {
   const { projectDir, sessionId } = request.record.ref;
   const ref = { projectDir, sessionId };
-  let selectedSkills: SkillMeta[] | undefined;
+  let selectedSkills = request.selectedSkills;
   const handle = preparationStore.submit({
     origin: 'continue',
     stage: CHECKING_TOOLS_STAGE,
     key: `${projectDir}\0${sessionId}`,
     prepare: async (signal) => {
-      if (request.deps.loadResumeSkills !== undefined) {
+      if (selectedSkills === undefined && request.deps.loadResumeSkills !== undefined) {
         selectedSkills = await request.deps.loadResumeSkills(ref);
         if (signal.aborted) return { kind: 'aborted' };
       }
@@ -265,9 +268,8 @@ export async function showRunAtRest(record: RunRecord, deps: SessionSelectDeps):
   if (deps.readRunHistory) resetWorkflowControls();
   if (!sameRun) conversationScrollStore.reset();
   publish();
-  // Continuing the run carries the skills it saved, never the last run's selection.
   if (record.hydration.kind === 'loaded') {
-    skillsStore.setSelected(new Set(record.hydration.state.selectedSkills ?? []));
+    skillsStore.restoreSelected(record.hydration.state.selectedSkills ?? []);
   }
   const observing = sameRun ? current.execution.observing : undefined;
   routerStore.navigate({

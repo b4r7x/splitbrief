@@ -178,6 +178,10 @@ async function initializeTestWorkflow(
     /** Builds the configured implementer seat itself instead of a test double. */
     configuredImplementer?: boolean;
     selectedSkills?: SkillMeta[];
+    getSelectedSkills?: () => SkillMeta[] | undefined;
+    onContinuationNeeded?: NonNullable<
+      ReturnType<typeof makeCallbacks>['callbacks']['onContinuationNeeded']
+    >;
     eventSink?: (event: EngineEvent) => void;
     eventBus?: EventBus;
     signal?: AbortSignal;
@@ -235,10 +239,11 @@ async function initializeTestWorkflow(
   const init = await initializeWorkflow({
     opts: {
       prepared: prepared.execution,
-      callbacks: makeCallbacks().callbacks,
+      callbacks: makeCallbacks({ onContinuationNeeded: input.onContinuationNeeded }).callbacks,
       sinks: { setAbortHandler: () => {}, setQueueHandler: () => {} },
       savedState: input.savedState,
       selectedSkills: input.selectedSkills,
+      getSelectedSkills: input.getSelectedSkills,
       headless: input.headless,
       ...(input.modelCache !== undefined && { modelCache: input.modelCache }),
       eventBus: input.eventBus,
@@ -774,9 +779,63 @@ describe('initializeWorkflow', () => {
       });
 
       expect(init.ok).toBe(true);
-      expect(createPlannerSeat).toHaveBeenCalledWith(
-        expect.objectContaining({ skillRoots: [realpathSync(globalSkill)] }),
-      );
+      const seat = vi.mocked(createPlannerSeat).mock.lastCall?.[0];
+      expect(seat?.getSkillRoots()).toEqual([realpathSync(globalSkill)]);
+    });
+  });
+
+  it('updates the prompt and global file roots together after a continuation', async () => {
+    await withTempDir('splitbrief-init-continued-skills', async (tempDir) => {
+      const projectDir = join(tempDir, 'project');
+      createTestGitRepo(projectDir);
+      const [auth, tests, docs] = ['auth', 'tests', 'docs'].map((id): SkillMeta => {
+        const dir = join(trustHome.home, '.claude', 'skills', id);
+        mkdirSync(dir, { recursive: true });
+        const path = join(dir, 'SKILL.md');
+        writeFileSync(path, `---\nname: ${id}\n---\n${id}-skill-body\n`);
+        return { id, name: id, description: '', scope: 'global', path, dir };
+      });
+      if (auth === undefined || tests === undefined || docs === undefined) {
+        throw new Error('Expected three test skills.');
+      }
+      const sessionId = 'session-init-continued-skills';
+      let selectedSkills = [auth];
+      let nextSelection = selectedSkills;
+      const { init } = await initializeTestWorkflow({
+        projectDir,
+        sessionId,
+        feature: 'Continue with different skills',
+        newWorkflow: true,
+        selectedSkills,
+        getSelectedSkills: () => selectedSkills,
+        onContinuationNeeded: async () => {
+          selectedSkills = nextSelection;
+          return plainUserMessage('Keep the helper small.');
+        },
+      });
+      if (!init.ok) throw new Error('Expected the run to initialize.');
+      const resume = init.wctx.callbacks.onContinuationNeeded;
+      if (resume === undefined) throw new Error('Expected a continuation callback.');
+      const seat = vi.mocked(createPlannerSeat).mock.lastCall?.[0];
+
+      for (const [at, selection] of [
+        ['boundary', [auth, tests]],
+        ['mid-step', [tests]],
+        ['boundary', [docs]],
+        ['mid-step', []],
+      ] as const) {
+        nextSelection = [...selection];
+        expect(await resume('', at, [])).toEqual(plainUserMessage('Keep the helper small.'));
+        const { skillsContext, skillRoots } = init.wctx.context;
+        expect(skillRoots ?? []).toEqual(selection.map((skill) => join(skill.path, '..')));
+        expect(seat?.getSkillRoots()).toEqual(skillRoots);
+        for (const skill of [auth, tests, docs]) {
+          expect(skillsContext?.includes(`${skill.id}-skill-body`) ?? false).toBe(
+            selection.some((selected) => selected === skill),
+          );
+        }
+        expect(loadState({ projectDir, sessionId })?.selectedSkills).toEqual(['auth']);
+      }
     });
   });
 
@@ -2656,7 +2715,7 @@ it.each(['inherited REVIEW', 'separate REVIEW'] as const)(
       const { wctx } = init;
       const review = await runFinalReviewPhase({
         ...wctx,
-        ...wctx.context,
+        skills: wctx.context,
         state: init.state,
         reviewer,
         modelCache: wctx.modelCache,

@@ -7,7 +7,7 @@ import {
 } from '../../../../core/readiness/format.js';
 import type { Config } from '../../../../core/schemas/config.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
-import type { SkillMeta } from '../../../../core/skills/types.js';
+import type { SkillSelection } from '../../../../core/skills/types.js';
 import { createInitialState } from '../../../../core/state/machine.js';
 import { plainUserMessage } from '../../../../core/types/user-input.js';
 import type { EventBus } from '../../../events/types.js';
@@ -36,7 +36,7 @@ type RunStateInput = Readonly<{
   savedState: WorkflowState | undefined;
   /** The state a new workflow starts from when its caller holds one. */
   startFrom: WorkflowState | undefined;
-  selectedSkills: SkillMeta[] | undefined;
+  selectedSkills: SkillSelection | undefined;
   resumeCause: RunWorkflowOptions['resumeCause'];
   signal: AbortSignal | undefined;
   setTrackedState: (s: WorkflowState) => void;
@@ -73,15 +73,17 @@ export function enterRunState(input: RunStateInput): WorkflowState {
     }
   } else {
     state = input.startFrom ?? createInitialState(feature);
+    const { selectedSkills } = input;
+    const skillIds = Array.isArray(selectedSkills)
+      ? selectedSkills.map((skill) => skill.id)
+      : selectedSkills?.ids;
     // Saved with the start, as planning resolves them: planning keeps them only in memory, and
     // its first call reads the saved state back, so a run that saved none later took the config's.
     state = {
       ...state,
       approve: resolveApproveLevel(config),
       ...seatFieldsOf(input.summaryBase),
-      ...(input.selectedSkills && input.selectedSkills.length > 0
-        ? { selectedSkills: input.selectedSkills.map((s) => s.id) }
-        : {}),
+      ...(skillIds !== undefined && skillIds.length > 0 && { selectedSkills: [...skillIds] }),
       ...(runtime.plannerContext !== undefined && { plannerContext: runtime.plannerContext }),
     };
     state = transitionAndSave(

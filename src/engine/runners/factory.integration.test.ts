@@ -297,7 +297,7 @@ describe('factory Claude mid-call steering', () => {
           gates,
           cliSeats: testCliSeats(gates),
           initialSessionId: seat === 'planner' ? 'steering-session' : null,
-          skillRoots: ['/tmp/factory-steering-skills'],
+          getSkillRoots: () => ['/tmp/factory-steering-skills'],
         };
         let sent = false;
         const callbacks = {
@@ -501,7 +501,7 @@ describe("claude-code seats and the run's global skills", () => {
 
     const planner = await createPlanner(withPlanner(claude), undefined, {
       cliGate,
-      skillRoots,
+      getSkillRoots: () => skillRoots,
     });
     await planner.review('prompt', projectDir, { onOutput: () => {} });
     expect(readRoots()).toEqual(skillRoots);
@@ -525,7 +525,7 @@ describe("claude-code seats and the run's global skills", () => {
       slot,
       gates,
       cliSeats: testCliSeats(gates),
-      skillRoots,
+      getSkillRoots: () => skillRoots,
     });
     await reviewer.review('prompt', projectDir, { onOutput: () => {} });
     expect(readRoots()).toEqual(skillRoots);

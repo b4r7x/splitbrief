@@ -209,7 +209,7 @@ async function enterEngine(
   callbacks: OrchestratorCallbacks,
 ): Promise<'next-pass' | 'end'> {
   const { inputMode, abortedRef, retentionNoticeHandled, controller, settleRun } = loop.input;
-  const { prepared, continuation, continueAtRest, selectedSkills } = loop.input;
+  const { prepared, continuation, continueAtRest } = loop.input;
   const { ref } = prepared.session;
   const storeStreamingSink: StreamingSink = {
     start: (tid) => streamingOutputStore.startStreaming(tid),
@@ -245,7 +245,8 @@ async function enterEngine(
     signal: controller.signal,
     callbacks,
     savedState: loop.state,
-    selectedSkills,
+    selectedSkills: loop.selectedSkills,
+    getSelectedSkills: () => loop.selectedSkills,
     ...(loop.steer !== undefined && { steer: loop.steer }),
     ...(loop.resumeCause !== undefined && { resumeCause: loop.resumeCause }),
     ...(detectedContextLength !== undefined && { detectedContextLength }),
@@ -262,6 +263,7 @@ async function enterEngine(
         await settleRun(ref, false),
         loop.steerAtBoundary,
         'seat-change',
+        loop.selectedSkills,
       );
       if (refusal !== undefined) feedbackStore.setWarning(refusal);
     } else await settleRun(ref, true);

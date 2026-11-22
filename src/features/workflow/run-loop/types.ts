@@ -1,7 +1,7 @@
 import type { Config } from '../../../core/schemas/config.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { RunRecord } from '../../../core/sessions/run/record.js';
-import type { SkillMeta } from '../../../core/skills/types.js';
+import type { SkillSelection } from '../../../core/skills/types.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
 import type { SeatSwapChoice } from '../../../engine/orchestrator/run/seat-swap.js';
 import type { runWorkflow } from '../../../engine/orchestrator/run/workflow.js';
@@ -16,13 +16,14 @@ export type ContinueAtRest = (
   record: RunRecord,
   steer: UserMessageInput,
   resumeCause?: 'seat-change',
+  selectedSkills?: SkillSelection,
 ) => string | undefined;
 
 export interface TuiWorkflowInput {
   prepared: PreparedExecution;
   steer: UserMessageInput | undefined;
   resumeCause: 'seat-change' | undefined;
-  selectedSkills: SkillMeta[] | undefined;
+  selectedSkills: SkillSelection | undefined;
   inputMode: UseInputModeResult;
   continuation: UseRunContinueResult;
   runWorkflow: typeof runWorkflow;
@@ -33,7 +34,11 @@ export interface TuiWorkflowInput {
   controller: AbortController;
   scope: ProcessScope;
   /** Hands the run at rest to the screen it is on. */
-  settleRun: (ref: PreparedExecution['session']['ref'], handoff: boolean) => Promise<RunRecord>;
+  settleRun: (
+    ref: PreparedExecution['session']['ref'],
+    handoff: boolean,
+    selectedSkills?: SkillSelection,
+  ) => Promise<RunRecord>;
 }
 
 /**
@@ -71,6 +76,9 @@ export interface RunLoop {
   prepared: PreparedExecution;
   /** The config the preparation read: the saved seats are compared with it. */
   configOfRun: Config;
+  /** The confirmed skills applied to this run, and the last picker revision it considered. */
+  selectedSkills: SkillSelection | undefined;
+  skillSelectionRevision: number;
   /** How the run continues after it stopped itself at a boundary to take a changed seat. */
   seatChangedAtBoundary: 'continue' | 'stop' | undefined;
   /** The words the boundary park was continued with, for the run at rest to continue with. */

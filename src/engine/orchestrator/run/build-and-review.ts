@@ -26,9 +26,25 @@ export async function buildAndReview(
   args: BuildReviewRun & { state: WorkflowState },
 ): Promise<BuildReviewResult> {
   const { state, wctx: initialContext, ...rest } = args;
+  const { context, workspaceDir } = initialContext;
   const wctx = {
     ...initialContext,
-    context: { ...initialContext.context, dir: initialContext.workspaceDir },
+    context: {
+      name: context.name,
+      dir: workspaceDir,
+      get skillsContext() {
+        return context.skillsContext;
+      },
+      get skillDelivery() {
+        return context.skillDelivery;
+      },
+      get skillRoots() {
+        return context.skillRoots;
+      },
+      get hasSkillOverride() {
+        return context.hasSkillOverride;
+      },
+    },
   };
   const run = { ...rest, wctx };
   const shared: BuildReviewState = { state };
@@ -236,8 +252,7 @@ async function runReview(
     ...(wctx.continuation !== undefined && { continuation: wctx.continuation }),
     summaryBase: run.summaryBase,
     setTrackedState,
-    skillsContext: wctx.context.skillsContext,
-    skillDelivery: wctx.context.skillDelivery,
+    skills: wctx.context,
     ...(integration !== undefined && { integration }),
     ...(!reviewAgain && {
       preReview: (s: WorkflowState) => runPreReview({ wctx, state: s, setTrackedState }),

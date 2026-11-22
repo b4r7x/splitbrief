@@ -37,7 +37,8 @@ import { buildLanguageContext } from '../../spec/prompts/language-context.js';
 import { buildPlanSessionPrompt } from '../../spec/prompts/plan-session.js';
 import { discoverSkills } from '../../skills/discover.js';
 import { buildApiReviewContext } from '../review/api-context.js';
-import { buildSkillsContext, skillsForSeat } from './skills-context.js';
+import { buildSkillsContext, createRunSkills, skillsForSeat } from './skills-context.js';
+import { skillsStore } from '../../../stores/project/skills.js';
 
 // What a seat needs to use the skill: its instructions, where its files live, and the
 // reference it points to.
@@ -62,6 +63,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  skillsStore.reset();
   cleanupTempDir(projectDir);
   home.restore();
 });
@@ -80,6 +82,72 @@ async function savedSkills(): Promise<string> {
 }
 
 describe('buildSkillsContext', () => {
+  it('rechecks restored saved skills after a park without changing their IDs', async () => {
+    const { bus, events } = makeBusRecorder();
+    const persisted = ['auth-skill'];
+    const selection = await createRunSkills({
+      projectDir,
+      bus,
+      phase: 'implementing',
+      selected: undefined,
+      persisted,
+    });
+    expect(selection.current.skillsContext).toContain('AUTH-BODY');
+
+    const skill = join(projectDir, '.claude', 'skills', 'auth-skill', 'SKILL.md');
+    const original = readFileSync(skill);
+    rmSync(skill);
+    await selection.update(undefined, 'implementing');
+    expect(selection.current).toEqual({});
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'warning', message: expect.stringContaining('auth-skill') }),
+    );
+
+    writeFileSync(skill, original);
+    await selection.update(undefined, 'implementing');
+    expect(selection.current.skillsContext).toContain('AUTH-BODY');
+    expect(persisted).toEqual(['auth-skill']);
+  });
+  it.each([
+    { name: 'pending discovery', available: false, erase: false, partial: false, reappear: false },
+    { name: 'complete loss', available: true, erase: true, partial: false, reappear: false },
+    { name: 'partial loss', available: true, erase: true, partial: true, reappear: false },
+    { name: 'reappearance', available: true, erase: true, partial: false, reappear: true },
+  ])(
+    'resolves confirmed IDs on continuation after $name',
+    async ({ available, erase, partial, reappear }) => {
+      const globalDir = join(home.home, '.claude', 'skills', 'replacement');
+      const content = '---\nname: Replacement\ndescription: d\n---\nREPLACEMENT-BODY';
+      mkdirSync(globalDir, { recursive: true });
+      writeFileSync(join(globalDir, 'SKILL.md'), content);
+      if (available) skillsStore.setAvailable(await discoverSkills(projectDir));
+      skillsStore.restoreSelected(['auth-skill']);
+      skillsStore.setSelected(new Set(partial ? ['auth-skill', 'replacement'] : ['replacement']));
+      if (erase) {
+        rmSync(join(globalDir, 'SKILL.md'));
+        skillsStore.setAvailable(await discoverSkills(projectDir));
+      }
+      if (reappear) {
+        writeFileSync(join(globalDir, 'SKILL.md'), content);
+        skillsStore.setAvailable(await discoverSkills(projectDir));
+      }
+      const { bus, events } = makeBusRecorder();
+      const { skillsContext, skillRoots } = await buildSkillsContext({
+        projectDir,
+        bus,
+        phase: 'implementing',
+        selected: skillsStore.selectedForRun(skillsStore.get(), 'continue'),
+        persisted: ['auth-skill'],
+      });
+      expect((skillsContext ?? '').includes('AUTH-BODY')).toBe(partial);
+      expect((skillsContext ?? '').includes('REPLACEMENT-BODY')).toBe(!erase || reappear);
+      expect(skillRoots ?? []).toEqual(!erase || reappear ? [realpathSync(globalDir)] : []);
+      expect(
+        events.filter((event) => event.type === 'warning').map((event) => event.message),
+      ).toEqual(erase && !reappear ? [expect.stringContaining('replacement')] : []);
+    },
+  );
+
   it('builds nothing when the run selected no skill', async () => {
     const skills = await buildSkillsContext({
       projectDir,
@@ -90,6 +158,20 @@ describe('buildSkillsContext', () => {
     });
 
     expect(skills).toEqual({});
+  });
+
+  it('omits saved skills when a continue explicitly selects none', async () => {
+    const { bus, events } = makeBusRecorder();
+    const skills = await buildSkillsContext({
+      projectDir,
+      bus,
+      phase: 'implementing',
+      selected: [],
+      persisted: ['auth-skill', 'gone-skill'],
+    });
+
+    expect(skills).toEqual({});
+    expect(events).toEqual([]);
   });
 
   it('opens the directory of an attached global skill to the implementer, never a project one', async () => {
@@ -687,7 +769,7 @@ it('preserves root selection across resumed planner thread', async () => {
   });
   const result = await runPlanningSession({
     wctx: {
-      ...skills,
+      skills,
       projectDir,
       sessionId,
       bus: makeBusRecorder().bus,
@@ -758,7 +840,7 @@ describe.each(['answer', 'repair'] as const)('full PLAN %s turn', (turn) => {
       const result = await runPlanningSession({
         wctx: {
           ...ref,
-          ...skills,
+          skills,
           bus: makeBusRecorder().bus,
           config: makeConfig({
             planner: { kind: 'cli', tool: 'command-code' },

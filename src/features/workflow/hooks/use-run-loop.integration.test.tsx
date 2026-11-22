@@ -7,9 +7,10 @@ import { routerStore } from '../../../stores/navigation/router.js';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'ink-testing-library';
 import { Box, Text } from 'ink';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join, relative } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { tick } from '#testing/helpers/ink.js';
 import { execFileSync } from 'node:child_process';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -17,6 +18,8 @@ import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
 import { makeSession } from '#testing/helpers/factories/session.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
+import { makePlanProposal } from '#testing/helpers/factories/plan.js';
+import { typedCallAnswering } from '#testing/helpers/typed-planner.js';
 import { makeImplState, RUN_CREW } from '#testing/helpers/factories/workflow-state.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import type { Config } from '../../../core/schemas/config.js';
@@ -37,6 +40,11 @@ import {
 import { makeAttemptBrief } from '#testing/helpers/factories/attempt-brief.js';
 import { detectionStore } from '../../../stores/discovery/detection.js';
 import { runWorkflow } from '../../../engine/orchestrator/run/workflow.js';
+import { buildSkillsContext } from '../../../engine/orchestrator/run/skills-context.js';
+import { discoverSkills } from '../../../engine/skills/discover.js';
+import { skillsStore } from '../../../stores/project/skills.js';
+import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
+import type { ContinueAtRest } from '../run-loop/types.js';
 import { createRunIsolation } from '../../../engine/orchestrator/isolation/create.js';
 import { readWorkspaceRecord } from '../../../engine/orchestrator/isolation/retention.js';
 import { createSnapshot } from '../../../engine/snapshots/create.js';
@@ -65,6 +73,7 @@ import { toolRowFocus } from '../../../core/navigation/types.js';
 import { configStore } from '../../../stores/project/config.js';
 import { abortTurn, clearAllHandlers } from '../run-requests/registry.js';
 import { requestBoundaryPause } from '../run-requests/boundary.js';
+import { requestResume } from '../run-requests/stop-resume.js';
 import { requestStopNow, requestCancel } from '../run-requests/stop-resume.js';
 import { requestEndRun } from '../run-requests/end-run.js';
 import { stopStore } from '../../../stores/workflow/stop.js';
@@ -113,7 +122,8 @@ interface HarnessProps {
   captureRunner?: { current: RunnerHandle | null };
   runWorkflow?: RunWorkflowFn | undefined;
   prepareExecution?: PrepareExecutionFn | undefined;
-  continueAtRest?: ((record: RunRecord, steer: UserMessageInput) => string | undefined) | undefined;
+  continueAtRest?: ContinueAtRest | undefined;
+  selectedSkills?: Parameters<RunWorkflowFn>[0]['selectedSkills'];
 }
 
 function Harness({
@@ -124,6 +134,7 @@ function Harness({
   runWorkflow,
   prepareExecution = reprepareSameSession(),
   continueAtRest,
+  selectedSkills,
 }: HarnessProps) {
   const inputMode = useInputMode();
   const continuation = useRunContinue({ prepared, inputMode });
@@ -136,6 +147,7 @@ function Harness({
     runWorkflow,
     prepareExecution,
     continueAtRest,
+    selectedSkills,
   });
   useEffect(() => {
     if (captureRunner)
@@ -388,10 +400,189 @@ afterEach(() => {
   feedbackStore.reset();
   configStore.__testReset();
   overlayStore.reset();
+  skillsStore.reset();
   cleanupTempDir(projectDir);
 });
 
 describe('useRunLoop', () => {
+  it('sends the confirmed replacement with the composer reply to a saved planner question', async () => {
+    const home = useTrustHome('workflow-question-skills');
+    onTestFinished(home.restore);
+    const sessionId = '2026-11-21-question-skills';
+    const ref = { projectDir, sessionId };
+    const question: ClarificationQuestion = {
+      id: 'module',
+      type: 'input',
+      text: 'Which module should change?',
+      default: 'src/app.ts',
+    };
+    const state: WorkflowState = {
+      ...createInitialState('add auth'),
+      ...RUN_CREW,
+      phase: 'planning',
+      selectedSkills: ['skill-a'],
+      pendingPlannerConversation: {
+        call: 'plan',
+        text: questionsText([question]),
+        questions: [question],
+        answers: [],
+        answered: false,
+      },
+    };
+    saveState(ref, state);
+    for (const id of ['skill-a', 'skill-b']) {
+      const dir = join(projectDir, '.claude', 'skills', id);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${id}\n---\nInstructions for ${id}\n`);
+    }
+    skillsStore.setAvailable(await discoverSkills(projectDir));
+    skillsStore.restoreSelected(state.selectedSkills ?? []);
+    const prepared = preparedExecution({
+      projectDir,
+      feature: state.feature,
+      sessionId,
+      resumeState: state,
+    });
+    const captureRunner: HarnessProps['captureRunner'] = { current: null };
+    const { promise: sent, resolve: capturePrompt } = Promise.withResolvers<string>();
+    const planner = makePlanner({
+      typedCall: typedCallAnswering((prompt) => {
+        capturePrompt(prompt);
+        return makePlanProposal();
+      }),
+    });
+    const inst = renderHarness({
+      prepared,
+      captureRunner,
+      runWorkflow: (options) =>
+        runWorkflow({ ...options, _planner: planner, _implementer: makeImplementer() }),
+    });
+    onTestFinished(() => inst.unmount());
+    await vi.waitFor(() => expect(inst.lastFrame()).toContain('Type your answer'));
+    skillsStore.setSelected(new Set(['skill-b']));
+    const runner = captureRunner.current;
+    if (runner === null) throw new Error('Expected the run to accept an answer.');
+    runner.answer(plainAnswer('Change src/auth.ts'));
+    const prompt = await sent;
+    expect(prompt).toContain('Change src/auth.ts');
+    expect(prompt).toContain('Instructions for skill-b');
+    expect(prompt).not.toContain('Instructions for skill-a');
+    expect(loadState(ref)?.selectedSkills).toEqual(['skill-a']);
+  });
+
+  it.each([
+    { boundary: 'brief', changed: ['skill-b'], expected: ['skill-b'] },
+    {
+      boundary: 'review',
+      changed: ['skill-a', 'skill-c', 'skill-b'],
+      expected: ['skill-a', 'skill-c', 'skill-b'],
+    },
+    { boundary: 'brief', changed: ['skill-a'], expected: ['skill-a'] },
+    { boundary: 'review', changed: [], expected: [] },
+    { boundary: 'park', changed: ['skill-b', 'skill-missing'], expected: ['skill-b'] },
+    { boundary: 'requested pause', changed: ['skill-b'], expected: ['skill-b'] },
+  ])(
+    'carries $changed to the new seat after a $boundary boundary',
+    async ({ boundary, changed, expected }) => {
+      const home = useTrustHome('workflow-picker-skills');
+      onTestFinished(home.restore);
+      const sessionId = '2026-11-21-continue-picker';
+      const ref = { projectDir, sessionId };
+      const state = {
+        ...createInitialState('add auth'),
+        ...RUN_CREW,
+        phase: 'implementing' as const,
+        selectedSkills: ['skill-a', 'skill-c'],
+      };
+      ensureSessionDir(projectDir, sessionId);
+      saveState(ref, state);
+      const prepared = preparedExecution({ projectDir, feature: state.feature, sessionId });
+      configStore.__testReset({ projectDir, config: prepared.config });
+      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '.claude/skills/\n');
+      for (const id of ['skill-a', 'skill-b', 'skill-c', 'skill-missing']) {
+        const dir = join(projectDir, '.claude', 'skills', id);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${id}\n---\nInstructions for ${id}\n`);
+      }
+      const available = await discoverSkills(projectDir);
+      skillsStore.setAvailable(available);
+      skillsStore.restoreSelected(state.selectedSkills);
+      const active = available.filter((skill) => state.selectedSkills.includes(skill.id));
+      const { promise: boundaryReached, resolve: reachBoundary } = Promise.withResolvers<void>();
+      const { promise: engineEntered, resolve: entered } = Promise.withResolvers<void>();
+      const { promise: handedOff, resolve: handOff } =
+        Promise.withResolvers<Parameters<RunWorkflowFn>[0]['selectedSkills']>();
+      const runWorkflow: RunWorkflowFn = async (options) => {
+        entered();
+        await boundaryReached;
+        if (boundary === 'park') requestBoundaryPause();
+        if (boundary === 'review') expect(options.sinks.seatChangeWaits?.()).toBe(true);
+        else options.sinks.consumeBoundaryPause?.();
+        await options.callbacks.onContinuationNeeded?.('', 'boundary', []);
+        return makeSummary();
+      };
+      const inst = renderHarness({
+        prepared,
+        runWorkflow,
+        selectedSkills: active,
+        continueAtRest: (_record, _steer, _cause, selection) => {
+          handOff(selection);
+          return undefined;
+        },
+      });
+      onTestFinished(() => {
+        inst.unmount();
+        reachBoundary();
+      });
+      await engineEntered;
+      runViewStore.__testReset({ phase: 'implementing' });
+      lifecycleStore.__testReset({ status: 'running' });
+      if (boundary === 'park') {
+        reachBoundary();
+        await vi.waitFor(() => expect(stopStore.get().phase).toBe('parked'));
+      }
+      skillsStore.setSelected(new Set(changed));
+      if (boundary === 'park') {
+        rmSync(join(projectDir, '.claude', 'skills', 'skill-missing'), { recursive: true });
+        skillsStore.setAvailable(await discoverSkills(projectDir));
+      }
+      configStore.__testReset({
+        projectDir,
+        config: makeConfig({ implementer: { kind: 'cli', tool: 'codex' } }),
+      });
+      if (boundary === 'requested pause') requestBoundaryPause();
+      if (boundary === 'park') requestResume(plainUserMessage(''));
+      else reachBoundary();
+      if (boundary === 'requested pause') {
+        await vi.waitFor(() => expect(settledRun()?.ref).toEqual(ref));
+        expect(stopStore.get().phase).toBe('parked');
+        requestResume(plainUserMessage(''));
+      }
+      const { bus, events } = makeBusRecorder();
+      const next = await buildSkillsContext({
+        projectDir,
+        bus,
+        phase: 'implementing',
+        selected: await handedOff,
+        persisted: state.selectedSkills,
+      });
+      expect(next.skillIds ?? []).toEqual(expected);
+      expect(next.skillRoots?.map((root) => basename(root)) ?? []).toEqual(expected);
+      for (const id of expected) expect(next.skillsContext).toContain(`Instructions for ${id}`);
+      for (const id of ['skill-a', 'skill-b', 'skill-c'].filter((id) => !expected.includes(id))) {
+        expect(next.skillsContext ?? '').not.toContain(`Instructions for ${id}`);
+      }
+      if (boundary === 'park') {
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            type: 'warning',
+            message: expect.stringContaining('skill-missing'),
+          }),
+        );
+      }
+      expect(loadState(ref)?.selectedSkills).toEqual(state.selectedSkills);
+    },
+  );
   async function saveRetainedRun(sessionId: string, state: WorkflowState) {
     const ref = { projectDir, sessionId };
     ensureSessionDir(projectDir, sessionId);
@@ -1587,6 +1778,7 @@ describe('useRunLoop', () => {
       expect.objectContaining({ ref: { projectDir, sessionId } }),
       plainUserMessage(''),
       'seat-change',
+      undefined,
     );
     expect(stopStore.get()).toMatchObject({ intent: 'none', phase: 'idle' });
     expect(overlayStore.get().active).toBe('none');
