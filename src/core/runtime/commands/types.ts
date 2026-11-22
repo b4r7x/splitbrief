@@ -161,7 +161,7 @@ export const COMMAND_CATEGORY_LABELS: Readonly<Record<CommandCategory, string>> 
 
 export const RUN_ACTIONS = ['accept', 'reject'] as const;
 
-export const QUEUE_ACTIONS = ['show', 'clear'] as const;
+export const QUEUE_ACTIONS = ['clear'] as const;
 
 export const IMAGE_ACTIONS = ['list', 'remove'] as const;
 
@@ -227,6 +227,7 @@ type CommandArgSpec =
       /** Display grammar for option sets too large to spell out in a palette or help row. */
       hint?: string;
       optional?: true;
+      preselect?: false;
       multi?: boolean;
       match?: 'prefix' | 'fuzzy';
     }

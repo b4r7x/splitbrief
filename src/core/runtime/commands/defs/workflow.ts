@@ -89,21 +89,19 @@ export function workflowCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[
       label: 'queue',
       description: 'Show or clear the message queue',
       category: 'workflow',
-      args: { kind: 'closed', options: QUEUE_ACTIONS, optional: true },
+      args: { kind: 'closed', options: QUEUE_ACTIONS, optional: true, preselect: false },
       validScreens: ['workflow'],
       handler: async (args) => {
         const sub = args?.trim().toLowerCase();
-        if (!sub || sub === 'show') {
+        if (!sub) {
           ctx.setFeedbackMessage(ctx.getQueueCopy().summary);
           return undefined;
         }
-        if (sub === 'clear') {
-          const result = await ctx.clearQueue();
-          if (result.status === 'unavailable') return result.message;
-          ctx.setFeedbackMessage(ctx.getQueueCopy(result.count).clearFeedback);
-          return undefined;
-        }
-        return `Unknown queue command: ${sub}. Use: /queue show or /queue clear`;
+        if (sub !== 'clear') return `Unknown queue command: ${sub}. Use: /queue or /queue clear`;
+        const result = await ctx.clearQueue();
+        if (result.status === 'unavailable') return result.message;
+        ctx.setFeedbackMessage(ctx.getQueueCopy(result.count).clearFeedback);
+        return undefined;
       },
     },
     {

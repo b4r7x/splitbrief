@@ -10245,6 +10245,7 @@ const projections = [
   },
   resumingApplyReviewNoneProjection,
   implementationQueuedProjection,
+  { ...implementationQueuedProjection, scenarioId: scenarioId('workflow-queue-argument') },
   implementationDeliveredProjection,
   implementationSteerableProjection,
   crewWideProjection,

@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createRuntimeCommands } from './registry.js';
 import { makeCtx, noop, runCommandInTest } from '#testing/helpers/runtime-commands.js';
+import { queueCopy } from '../../../features/workflow/queue-copy.js';
 import type { ScrollCommandTarget } from './types.js';
 
 describe('/scroll command', () => {
@@ -163,75 +164,108 @@ describe('/activity command', () => {
 });
 
 describe('/queue command', () => {
-  it('shows the pending queue depth', () => {
-    let feedback: string | undefined;
-    const commands = createRuntimeCommands(
-      makeCtx({
-        getQueueCopy: () => ({
-          summary: '2 queued for BUILD on T003',
-          clearFeedback: 'Queue is already empty',
-        }),
-        setFeedbackMessage: (message) => {
-          feedback = message;
-        },
-      }),
+  it.each([
+    {
+      state: 'live',
+      phase: 'implementing',
+      openRunAtRest: false,
+      depth: 'nonempty',
+      count: 2,
+      summary: '2 queued for BUILD on T003',
+    },
+    {
+      state: 'parked',
+      phase: 'implementing',
+      openRunAtRest: true,
+      depth: 'nonempty',
+      count: 2,
+      summary: '2 queued for BUILD on T003',
+    },
+    {
+      state: 'closed',
+      phase: 'complete',
+      openRunAtRest: false,
+      depth: 'empty',
+      count: 0,
+      summary: 'Queue is empty',
+    },
+  ] as const)(
+    'bare /queue reports $depth without clearing when $state',
+    async ({ phase, openRunAtRest, count, summary }) => {
+      const clearQueue = vi.fn(makeCtx().clearQueue);
+      const setFeedbackMessage = vi.fn();
+      const onError = vi.fn();
+      const getQueueCopy = vi.fn(() => queueCopy({ seat: 'build', taskId: 'T003', count }));
+      const commands = createRuntimeCommands(
+        makeCtx({ getQueueCopy, clearQueue, setFeedbackMessage }),
+      );
+
+      await runCommandInTest({
+        commands,
+        raw: '/queue',
+        screen: 'workflow',
+        phase,
+        openRunAtRest,
+        onError,
+      });
+
+      expect(getQueueCopy).toHaveBeenCalledExactlyOnceWith();
+      expect(setFeedbackMessage).toHaveBeenCalledExactlyOnceWith(summary);
+      expect(clearQueue).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { sub: 'show', name: 'explicit show is refused with /queue and /queue clear' },
+    { sub: 'purge', name: 'unknown queue subcommands are refused before clearing' },
+  ])('$name', async ({ sub }) => {
+    const clearQueue = vi.fn(makeCtx().clearQueue);
+    const setFeedbackMessage = vi.fn();
+    const onError = vi.fn();
+    const commands = createRuntimeCommands(makeCtx({ clearQueue, setFeedbackMessage }));
+    const raw = `/queue ${sub}`;
+
+    await runCommandInTest({ commands, raw, screen: 'workflow', onError });
+
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      `Unknown queue command: ${sub}. Use: /queue or /queue clear`,
+      raw,
+      'refused',
     );
-
-    runCommandInTest({ commands: commands, raw: '/queue show', screen: 'workflow', onError: noop });
-
-    expect(feedback).toBe('2 queued for BUILD on T003');
+    expect(setFeedbackMessage).not.toHaveBeenCalled();
+    expect(clearQueue).not.toHaveBeenCalled();
   });
 
-  it('clears pending queue messages', async () => {
-    let feedback: string | undefined;
-    const formattedCounts: Array<number | undefined> = [];
-    const commands = createRuntimeCommands(
-      makeCtx({
-        getQueueCopy: (count) => {
-          formattedCounts.push(count);
-          return { summary: '', clearFeedback: 'Cleared 3 queued messages' };
-        },
-        clearQueue: () => ({ status: 'cleared', count: 3 }),
-        setFeedbackMessage: (message) => {
-          feedback = message;
-        },
-      }),
+  it.each(['/queue', '/queue clear'])('refuses %s on Home', async (raw) => {
+    const getQueueCopy = vi.fn(makeCtx().getQueueCopy);
+    const clearQueue = vi.fn(makeCtx().clearQueue);
+    const onError = vi.fn();
+    const commands = createRuntimeCommands(makeCtx({ getQueueCopy, clearQueue }));
+
+    await runCommandInTest({ commands, raw, screen: 'home', onError });
+
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      '/queue is only available on the workflow screen.',
+      raw,
+      'refused',
     );
-
-    await runCommandInTest({
-      commands: commands,
-      raw: '/queue clear',
-      screen: 'workflow',
-      onError: noop,
-    });
-
-    expect(feedback).toBe('Cleared 3 queued messages');
-    expect(formattedCounts).toEqual([3]);
+    expect(getQueueCopy).not.toHaveBeenCalled();
+    expect(clearQueue).not.toHaveBeenCalled();
   });
+});
 
-  it('surfaces unknown queue subcommands before clearing', async () => {
-    let error: string | undefined;
-    let cleared = false;
-    const commands = createRuntimeCommands(
-      makeCtx({
-        clearQueue: () => {
-          cleared = true;
-          return { status: 'cleared', count: 1 };
-        },
-      }),
-    );
+describe('/palette command', () => {
+  it('/palette opens Commands', async () => {
+    const openOverlay = vi.fn();
+    const onError = vi.fn();
+    const commands = createRuntimeCommands(makeCtx({ openOverlay }));
 
-    await runCommandInTest({
-      commands: commands,
-      raw: '/queue purge',
-      screen: 'workflow',
-      onError: (message) => {
-        error = message;
-      },
-    });
+    await runCommandInTest({ commands, raw: '/palette', screen: 'workflow', onError });
 
-    expect(cleared).toBe(false);
-    expect(error).toBe('Unknown queue command: purge. Use: /queue show or /queue clear');
+    expect(openOverlay).toHaveBeenCalledExactlyOnceWith('command-palette');
+    expect(onError).not.toHaveBeenCalled();
+    expect(commands.find((entry) => entry.name === '/palette')?.hidden).toBe(true);
   });
 });
 

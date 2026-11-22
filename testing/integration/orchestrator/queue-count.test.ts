@@ -119,12 +119,12 @@ describe('queue count across delivery and reopening', () => {
           throw new Error(text);
         },
       });
-    await command('/queue show');
+    await command('/queue');
     expect(feedback).toBe('1 queued for REVIEW');
     await command('/queue clear');
     expect(feedback).toBe('Cleared 1 queued message');
     expect(current.messageQueue.map((queued) => queued.id)).toEqual([message.id]);
-    await command('/queue show');
+    await command('/queue');
     expect(feedback).toBe('Queue is empty');
     await command('/queue clear');
     expect(feedback).toBe('Queue is already empty');

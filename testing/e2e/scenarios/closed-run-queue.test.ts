@@ -153,12 +153,14 @@ setInterval(() => {}, 1000);
             ),
           ).toMatchObject([{ data: { id: queued?.[0]?.id, preview: MESSAGE, seat: 'build' } }]);
 
+          await expect.poll(screen, STEERING_WAIT).toContain('Session options');
           child.write('\t');
-          await expect.poll(screen, STEERING_WAIT).not.toContain('Session options');
+          await expect.poll(screen, STEERING_WAIT).toContain('/ for a command…');
+          expect(screen()).not.toContain('Session options');
           expect(screen()).toContain('Run closed · ');
           expect(byline()).toBe('');
-          child.write('/queue show');
-          await expect.poll(screen, STEERING_WAIT).toContain('/queue show');
+          child.write('/queue');
+          await expect.poll(screen, STEERING_WAIT).toContain('/queue');
           child.write('\r');
           await expect.poll(screen, STEERING_WAIT).toContain('1 queued for BUILD');
           expect(screen()).toContain('Run closed · ');

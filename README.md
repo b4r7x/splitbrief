@@ -169,7 +169,7 @@ With `workflow.approve: plan` (the default) the plan card waits for your approva
 
 | Command | What it does |
 |---------|-------------|
-| `/queue show` | Show the count awaiting first delivery |
+| `/queue` | Show the count awaiting first delivery |
 | `/queue clear` | Remove messages awaiting first delivery |
 
 Those are the ones you reach for mid-run. The full set — `/crew` and `/stop` — is in [docs/SLASH-COMMANDS-REFERENCE.md](./docs/SLASH-COMMANDS-REFERENCE.md).

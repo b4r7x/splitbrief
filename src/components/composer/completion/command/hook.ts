@@ -175,15 +175,18 @@ export function useCommandCompletion({
     fuzzyMatch,
   });
   const { effectiveSelectedIndex, latestRef, moveSelection } =
-    useCompletionSelection<LatestCommandState>({
-      value,
-      currentScreen,
-      selectionKey,
-      itemCount: filtered.length,
-      filtered,
-      fuzzyMatch,
-      argPrefix,
-    });
+    useCompletionSelection<LatestCommandState>(
+      {
+        value,
+        currentScreen,
+        selectionKey,
+        itemCount: filtered.length,
+        filtered,
+        fuzzyMatch,
+        argPrefix,
+      },
+      closedArgs?.preselect === false ? -1 : 0,
+    );
 
   const { inputKey, bumpInputKey, acceptReturn } = useCompletionNavigation({
     isActive: showSuggestions,
@@ -197,11 +200,7 @@ export function useCommandCompletion({
       bumpInputKey();
     },
     onReturn: (l) => {
-      // While the option menu is open Enter runs the highlighted row, as the menu's own footer
-      // advertises. The bare `/cmd` invocation stays reachable by pressing Enter before the space.
       const selected = l.filtered[l.effectiveSelectedIndex];
-      // A highlighted command runs; otherwise submit the raw slash line so the dispatcher decides
-      // (unknown-command feedback, fuzzy suggestion) instead of silently running the fuzzy guess.
       const command = selected ? `${l.argPrefix ?? ''}${selected.name}` : l.value;
       setValue('');
       onRuntimeCommand(command);

@@ -342,7 +342,7 @@ Messages stay in the queue history. Only confirmed native delivery marks `delive
 
 ### Queued count
 
-The byline and `/queue show` count a message until its first delivery to any seat. BUILD and REVIEW drains, PLAN native delivery, and confirmed mid-call delivery each end that count for the message. Delivery to another seat does not lower the count again. A message that REVIEW read can therefore await BUILD while its queued count is already zero.
+The byline and `/queue` count a message until its first delivery to any seat. BUILD and REVIEW drains, PLAN native delivery, and confirmed mid-call delivery each end that count for the message. Delivery to another seat does not lower the count again. A message that REVIEW read can therefore await BUILD while its queued count is already zero.
 
 The lifecycle store derives `queueDepth` from `queuedMessageIds`. `message_queued` adds its id. The first delivery event removes that id; a repeated id changes nothing and cannot remove another queued message. Older drain events without ids retain count-based replay compatibility.
 

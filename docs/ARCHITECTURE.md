@@ -506,7 +506,7 @@ The registry holds 22 commands in five categories. A removed command, such as `/
 | Runtime command | Description |
 |---|---|
 | `/run <accept\|reject>` | Apply or discard this run, or undo its Apply |
-| `/queue [show\|clear]` | Show or clear the message queue |
+| `/queue [clear]` | Show or clear the message queue |
 | `/stop` | Open stop and session options |
 | `/resume` | Continue a paused or stopped run |
 | `/steer <text>` | Send a correction now; a running call stops first |

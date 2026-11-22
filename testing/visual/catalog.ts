@@ -1081,6 +1081,22 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-queue-argument',
+      title: 'Workflow · queue argument completion',
+      surface: screenSurface('workflow'),
+      viewports: REQUIRED_VIEWPORTS,
+      checkpoint: {
+        id: 'queue-argument',
+        title: 'Queue clear argument offered',
+        kind: 'implementation',
+        marker: 'clear',
+      },
+      elements: [
+        { id: 'composer', title: 'Workflow composer' },
+        { id: 'completion', title: 'Queue argument menu' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-implementation-delivered',
       title: 'Workflow · a message delivered to the running brief',
       surface: screenSurface('workflow'),

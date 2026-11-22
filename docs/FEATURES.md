@@ -432,7 +432,7 @@ The summary of a closed run shows a `Scope` row with the counts, such as `1 erro
 
 | Command | Purpose |
 |---|---|
-| `/queue [show\|clear]` | Show or clear the message queue |
+| `/queue [clear]` | Show or clear the message queue |
 | `/run <accept\|reject>` | Accept or reject what this run wrote (rejection needs `/run reject confirm`) |
 | `/resume` | Open Sessions on Home. Continue a paused or stopped run on the workflow screen. |
 | `/steer <correction>` | Send a correction now; a running call stops first. The correction takes `@file` references. Over a waiting plan card, request changes with it. Over a waiting planner question, answer the round with it. Over a waiting recovery panel, send it as the typed correction. |
@@ -592,11 +592,11 @@ A run with REVIEW None in your checkout has no Apply, so no seat reads a message
 
 See [Message queue](./ENGINE.md#message-queue) for each seat's delivery rules, corrections during checks, and retry behavior.
 
-The `queueCopy` function supplies the placeholder, byline, transcript labels, and `/queue show` output. It also supplies feedback. For a message to BUILD on T003, the surfaces read:
+The `queueCopy` function supplies the placeholder, byline, transcript labels, and `/queue` output. It also supplies feedback. For a message to BUILD on T003, the surfaces read:
 
 | Surface | Text |
 |---|---|
-| Byline and `/queue show` | `1 queued for BUILD on T003` |
+| Byline and `/queue` | `1 queued for BUILD on T003` |
 | Feedback | `Queued for BUILD on T003 · ctrl+⏎ sends now`. While a stop is in progress: `Queued for BUILD on T003`, because `ctrl+⏎` then shows `Finish stopping before steering.` |
 | Transcript, pending | `Queued for BUILD on T003 · read when its call ends`, or `· read after its checks` while the brief's checks run, or `· read when its call starts` before the brief starts |
 | Transcript, delivered | `Delivered to BUILD on T003` |
@@ -614,13 +614,13 @@ The byline stays `1 queued for BUILD on T003` until the first delivery event rem
 
 `message_queued` has optional `steerable: boolean`. It records whether the queue captured a matching call for this submission. The transcript uses this saved value to select the pending row's delivery timing. It also carries optional `starting: true` when BUILD has not started the brief. The pending row then reads `read when its call starts`.
 
-`message_queued` and `queue_drained` supply the transcript's optional `seat` and `taskId`. A mid-call delivery adds `via: 'mid-call'` to `queue_drained`. Older events without these fields still render. `/queue show` reports the queued count. `/queue clear` removes only messages awaiting first delivery. See [Queued count](./ENGINE.md#queued-count) and [Delivery to a running call](./ENGINE.md#delivery-to-a-running-call) for state fields and delivery outcomes.
+`message_queued` and `queue_drained` supply the transcript's optional `seat` and `taskId`. A mid-call delivery adds `via: 'mid-call'` to `queue_drained`. Older events without these fields still render. `/queue` reports the queued count. `/queue clear` removes only messages awaiting first delivery. See [Queued count](./ENGINE.md#queued-count) and [Delivery to a running call](./ENGINE.md#delivery-to-a-running-call) for state fields and delivery outcomes.
 
 `ctrl+⏎` with text stops now and continues with the text and attachments, like `/steer <text>`, also while a brief's checks run. While the plan card waits, `ctrl+⏎` with text and `/steer <text>` send the text as the change request and stop nothing. Enter on a draft does the same, except that a draft of only `approve` approves the plan. While a planner question waits, both send the text as the answer to the round, as Enter on a composer draft does, and stop nothing. While a recovery panel (`Needs you`, `Seat down`) waits, both send the text as the typed correction, as Enter on a composer draft does, and stop nothing. Suggestions and runtime commands keep their own Enter behavior. A terminal without extended keys reports this key as Enter, which queues the message. `/steer` works in every terminal.
 
 **Steer, queue, interrupt.** The composer means a different thing in each state, and its placeholder says which:
 
-- **Queue** — Enter with text queues a message for the active stage's seat. The tables above show its delivery copy. `/queue show` reports the queued count. `/queue clear` removes only messages awaiting first delivery.
+- **Queue** — Enter with text queues a message for the active stage's seat. The tables above show its delivery copy. `/queue` reports the queued count. `/queue clear` removes only messages awaiting first delivery.
 - **Steer** — while the run is parked (`Stop now`, or an interrupted call), a blank Enter resumes a run parked in this process exactly as `/resume` does, and typed text steers it. A continuable run at rest resumes on a blank Enter. `/steer <correction>` is the explicit form: it stops the run now and continues it with the correction, holding the text through the stop race. It accepts `@file` references. Over a waiting plan card or planner question it stops nothing: the correction is the change request or the answer to the round. A refused `/steer` stays in the composer, and the feedback line names the one reason, such as `Finish stopping before steering.` while a stop is in progress.
 - **Interrupt** — `ctrl+c` stops the run at once, `esc` opens the stop menu. Neither is reachable by typing.
 

@@ -184,14 +184,14 @@ Commands that act on the active run: stop, resume or end the run, manage the que
 - **Implementation**: `requestSteer`.
 - **See also**: `/queue`, `/resume`, `/stop`.
 
-### `/queue [show|clear]`
+### `/queue [clear]`
 
 - **Purpose**: Inspect the queued count or clear messages awaiting first delivery to any seat.
 - **Screens**: `workflow`.
 - **Delivery**: Enter with text queues a message for the seat of the active stage. See [Message queue](./ENGINE.md#message-queue) for delivery rules, corrections, retries, and verdicts. See [Mid-call steering](./PLANNERS-AND-IMPLEMENTERS.md#mid-call-steering) for tool support and transport details.
-- **Args**: `show` (default when no argument is given) or `clear` (the `QUEUE_ACTIONS` tuple). Any other value prints `"Unknown queue command: <sub>. Use: /queue show or /queue clear"`.
-- **Example**: `/queue`, `/queue show`, `/queue clear`.
-- **Behavior**: `show` prints `Queue is empty` or the shared byline copy, such as `2 queued for BUILD on T003`. `clear` prints `"Cleared N queued message(s)"` or `"Queue is already empty"`. The queued count drops at first delivery to any seat. A message that REVIEW read also goes to the next fix brief's BUILD call without changing the count again. Clearing removes only messages awaiting first delivery and preserves delivered history. See [Queued count](./ENGINE.md#queued-count).
+- **Args**: Press Enter after picking `/queue` in the palette to see the summary. To clear, type `/queue clear` or use the arrow keys to select `clear` and press Enter.
+- **Example**: `/queue`, `/queue clear`.
+- **Behavior**: `/queue` shows the byline summary, such as `2 queued for BUILD on T003`, or `Queue is empty`. `/queue clear` reports the number removed or shows `Queue is already empty`. The queued count drops at first delivery to any seat. A message that REVIEW read also goes to the next fix brief's BUILD call without changing the count again. Clearing removes only messages awaiting first delivery and preserves delivered history. See [Queued count](./ENGINE.md#queued-count).
 - **Implementation**: depth read from `lifecycleStore.get().queueDepth`; clearing routes through `requestClearQueue()`.
 - **See also**: `/steer`, `/stop`.
 
@@ -448,7 +448,7 @@ Alphabetical, for fast lookup.
 - [`/home`](#home) — navigate to the home screen.
 - [`/image`](#image-pathlistremove) — attach, list, or remove images for the next planner call.
 - [`/palette`](#palette) — open the command palette.
-- [`/queue`](#queue-showclear) — inspect or clear messages awaiting first delivery to any seat.
+- [`/queue`](#queue-clear) — inspect or clear messages awaiting first delivery to any seat.
 - [`/quit`](#quit) — exit the application.
 - [`/refresh`](#refresh) — re-run tool detection.
 - [`/resume`](#resume) — open Sessions from Home or continue the current run.

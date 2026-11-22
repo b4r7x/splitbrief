@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { queueCopy } from '../../../../features/workflow/queue-copy.js';
 import { workflowCommands } from './workflow.js';
 import { executeRuntimeCommand } from '../dispatch.js';
 import { makeCtx, runCommandInTest } from '#testing/helpers/runtime-commands.js';
@@ -397,4 +398,66 @@ describe('/end', () => {
       'No active run to end.',
     );
   });
+});
+
+describe('/queue', () => {
+  it('clear reports the removed count', async () => {
+    const getQueueCopy = vi.fn((count?: number) => queueCopy({ seat: null, count }));
+    const clearQueue = vi.fn<ReturnType<typeof makeCtx>['clearQueue']>(async () => ({
+      status: 'cleared',
+      count: 3,
+    }));
+    const setFeedbackMessage = vi.fn();
+    const queue = argCommand('/queue', { getQueueCopy, clearQueue, setFeedbackMessage });
+
+    await expect(queue.handler('clear')).resolves.toBeUndefined();
+
+    expect(clearQueue).toHaveBeenCalledExactlyOnceWith();
+    expect(getQueueCopy).toHaveBeenCalledExactlyOnceWith(3);
+    expect(setFeedbackMessage).toHaveBeenCalledExactlyOnceWith('Cleared 3 queued messages');
+  });
+
+  it.each([
+    { state: 'parked', phase: 'implementing', openRunAtRest: true },
+    { state: 'closed', phase: 'complete', openRunAtRest: false },
+  ] as const)(
+    'unavailable clear preserves pending messages when $state',
+    async ({ phase, openRunAtRest }) => {
+      const refusal = 'Queue clear is not available for this workflow.';
+      const getQueueCopy = vi.fn(() => queueCopy({ seat: null, count: 2 }));
+      const clearQueue = vi.fn<ReturnType<typeof makeCtx>['clearQueue']>(async () => ({
+        status: 'unavailable',
+        message: refusal,
+      }));
+      const setFeedbackMessage = vi.fn();
+      const onError = vi.fn();
+      const commands = workflowCommands(makeCtx({ getQueueCopy, clearQueue, setFeedbackMessage }));
+
+      await runCommandInTest({
+        commands,
+        raw: '/queue clear',
+        screen: 'workflow',
+        phase,
+        openRunAtRest,
+        onError,
+      });
+
+      expect(clearQueue).toHaveBeenCalledExactlyOnceWith();
+      expect(onError).toHaveBeenCalledExactlyOnceWith(refusal, '/queue clear', 'refused');
+      expect(getQueueCopy).not.toHaveBeenCalled();
+      expect(setFeedbackMessage).not.toHaveBeenCalled();
+
+      await runCommandInTest({
+        commands,
+        raw: '/queue',
+        screen: 'workflow',
+        phase,
+        openRunAtRest,
+        onError,
+      });
+
+      expect(setFeedbackMessage).toHaveBeenCalledExactlyOnceWith('2 queued');
+      expect(clearQueue).toHaveBeenCalledExactlyOnceWith();
+    },
+  );
 });

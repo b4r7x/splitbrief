@@ -133,3 +133,23 @@ describe('src paths in the docs', () => {
     expect(stalePaths('The `engine/UI` boundary and the `cli/shell/agent` kinds.')).toEqual([]);
   });
 });
+
+describe('/queue documentation', () => {
+  it('omits the removed show argument in docs and shipped Markdown', () => {
+    const removed = /\/queue(?: show\b|[ \t]+\[show\b|.*\[show\|clear\])/iu;
+    const stale = [...docFiles(), 'CHANGELOG.md'].flatMap((doc) =>
+      readFileSync(join(ROOT, doc), 'utf8')
+        .split('\n')
+        .flatMap((line, index) => (removed.test(line) ? [`${doc}:${index + 1}: ${line}`] : [])),
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it('links /queue in the command index to the summary and clear instructions', () => {
+    const reference = readFileSync(join(ROOT, 'docs/SLASH-COMMANDS-REFERENCE.md'), 'utf8');
+    const section = /^### `\/queue \[clear\]`\n([\s\S]*?)(?=^### )/m.exec(reference)?.[1];
+    expect(section).toContain('`/queue` shows the byline summary');
+    expect(section).toContain('`/queue clear` reports the number removed');
+    expect(/^\s*- \[`\/queue`\]\(#([^)]*)\)/m.exec(reference)?.[1]).toBe('queue-clear');
+  });
+});

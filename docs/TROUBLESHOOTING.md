@@ -669,7 +669,7 @@ A related case does not halt at startup. When SPLITBRIEF itself runs inside anot
 **Fix:**
 
 1. Read the byline for the receiving seat and brief, for example `1 queued for BUILD on T003`.
-2. Use `/queue show` to inspect the queued count.
+2. Use `/queue` to inspect the queued count.
 3. Use `/queue clear` to remove messages awaiting first delivery.
 4. To send now, press `ctrl+⏎` with text or use `/steer <text>`.
 

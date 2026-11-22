@@ -204,6 +204,9 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
       },
     });
   }
+  if (projection.scenarioId === 'workflow-queue-argument') {
+    return () => ({ ...base(), afterMount: () => composerDraftStore.request('/queue ') });
+  }
   if (projection.scenarioId === 'workflow-plan-card-typed-command') {
     return () => ({ ...base(), afterMount: () => composerDraftStore.request('e') });
   }
@@ -1355,6 +1358,7 @@ const checkpointPredicates = [
     checkpointId('implementation-queued'),
     includesAll('Queued', 'Keep the parser changes small.', '1 queued for BUILD on T003'),
   ],
+  [checkpointId('queue-argument'), includesAll('/queue', '1 queued for BUILD on T003')],
   [checkpointId('implementation-delivered'), includesAll('Delivered', 'to BUILD on T003')],
   [
     checkpointId('implementation-steerable'),

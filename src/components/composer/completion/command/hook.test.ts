@@ -13,9 +13,11 @@ import { routerStore } from '../../../../stores/navigation/router.js';
 import { makeCtx } from '#testing/helpers/runtime-commands.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
+import { listRowLead } from '../../../list-row/lead.js';
 
 const ENTER = '\r';
 const ARROW_UP = '\u001b[A';
+const ARROW_DOWN = '\u001b[B';
 
 const COMMANDS: RuntimeCommandDef[] = [
   {
@@ -166,7 +168,10 @@ function rowContaining(frame: string, text: string): string {
   return row;
 }
 
-function renderComposer(commands: RuntimeCommandDef[] = COMMANDS) {
+function renderComposer(
+  commands: RuntimeCommandDef[] = COMMANDS,
+  currentScreen: 'home' | 'workflow' = 'home',
+) {
   const commandCalls: string[] = [];
   const submits: string[] = [];
   const ui = renderFeature(
@@ -175,7 +180,7 @@ function renderComposer(commands: RuntimeCommandDef[] = COMMANDS) {
       { flexDirection: 'column', height: 12, justifyContent: 'flex-end' },
       createElement(Composer, {
         commands,
-        currentScreen: 'home',
+        currentScreen,
         mode: 'normal',
         hint: '',
         onSubmit: (submission) => submits.push(submission.message.text),
@@ -280,6 +285,77 @@ function WorkflowNamesHarness({ value }: { value: string }) {
   });
   return createElement(Text, null, command.filtered.map((row) => row.name).join(' '));
 }
+
+describe('/queue completion', () => {
+  beforeEach(() => {
+    resetAllStores();
+  });
+
+  it('only clear is offered as an argument', async () => {
+    const ui = renderFeature(createElement(WorkflowNamesHarness, { value: '/queue ' }));
+
+    try {
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('clear'));
+      expect(ui.lastFrame().trim()).toBe('clear');
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('submits the exact bare /queue through completion', async () => {
+    const { ui, commandCalls, submits } = renderComposer(workflowCommands(makeCtx()), 'workflow');
+
+    try {
+      await flushEffects();
+      ui.stdin.write('/queue');
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('Show or clear the message queue'));
+
+      ui.stdin.write(ENTER);
+      await vi.waitFor(() => expect(commandCalls).toEqual(['/queue']));
+      expect(submits).toEqual([]);
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it.each(['/queue ', '/queue c'])('submits %j without completing it to clear', async (typed) => {
+    const { ui, commandCalls } = renderComposer(workflowCommands(makeCtx()), 'workflow');
+
+    try {
+      await flushEffects();
+      ui.stdin.write(typed);
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('clear'));
+      ui.stdin.write(ENTER);
+      await vi.waitFor(() => expect(commandCalls).toEqual([typed]));
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('runs clear when picked and resets the selection for the next /queue', async () => {
+    const { ui, commandCalls } = renderComposer(workflowCommands(makeCtx()), 'workflow');
+
+    try {
+      await flushEffects();
+      ui.stdin.write('/queue ');
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('clear'));
+      ui.stdin.write(ARROW_DOWN);
+      await vi.waitFor(() =>
+        expect(rowContaining(ui.lastFrame(), 'clear')).toContain(`${listRowLead('active')}clear`),
+      );
+      ui.stdin.write(ENTER);
+      await vi.waitFor(() => expect(commandCalls).toEqual(['/queue clear']));
+      await vi.waitFor(() => expect(ui.lastFrame()).not.toContain('clear'));
+
+      ui.stdin.write('/queue ');
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('clear'));
+      ui.stdin.write(ENTER);
+      await vi.waitFor(() => expect(commandCalls).toEqual(['/queue clear', '/queue ']));
+    } finally {
+      ui.unmount();
+    }
+  });
+});
 
 describe('useCommandCompletion on a run at rest', () => {
   beforeEach(() => {

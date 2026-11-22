@@ -9,6 +9,7 @@
 ### Changed
 
 - Ctrl+P opens Commands. Ctrl+K deletes from the caret to the end of the current line.
+- Use `/queue` to read the queue summary, including when you pick it from the command palette. Type `/queue clear` or select `clear` to remove pending messages.
 - Older configs with `approval.allowed_paths` or `approval.allowedPaths` load with a notice to remove the key. Protected writes still require confirmation.
 - When a run has a session, JSON output from start, resume and continue gives its ID on the first line and the command outcome on the last line.
 - Headless runs use the planner's default answers during planning. JSON output shows each question and its chosen answer.

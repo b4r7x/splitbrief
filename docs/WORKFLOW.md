@@ -428,7 +428,7 @@ A stopped workspace keeps its private CLI state and caches. Static credential co
 
 **Queue lifecycle.** The queued count drops at a message's first delivery to any seat. A later delivery of that id changes no count. A message that REVIEW read also goes to the next fix brief's BUILD call. After first delivery, the message is history and `/queue clear` preserves it. See [Queued count](./ENGINE.md#queued-count) for state and replay rules.
 
-Queue submissions return accepted or rejected results. Unsupported live phases and the 50-message cap cause a rejection. The UI shows the reason near the composer. `/queue show` reports the queued count. `/queue clear` removes only messages awaiting first delivery. It reports unavailable when the run has no live clear handler.
+Queue submissions return accepted or rejected results. Unsupported live phases and the 50-message cap cause a rejection. The UI shows the reason near the composer. `/queue` reports the queued count. `/queue clear` removes only messages awaiting first delivery. It reports unavailable when the run has no live clear handler.
 
 **Stopping a run.** `esc` opens the inline menu above the composer; another `esc` stops resumably. A third press requests home after cleanup and persistence, even when all three presses arrive together. After stopping, the menu offers **Resume / End run / Back to sessions**. When the composer holds text as the stop ends, the menu stays closed and the keys stay in the composer. Tab returns to the composer; `/stop` or the command palette reopens these options. End run remains an explicit action; no Escape or Ctrl+C sequence closes the saved run.
 
@@ -486,7 +486,7 @@ A run saved inside `validating-task` or `escalating` with no parked step resets 
 | No native session | A transcript rebuilt from `session.jsonl`: the latest compact summary entry plus every message after it, passed as initial context to a fresh planner call. It holds the planner conversation only. It leaves out implementer output and the documents the planner landed, older logs included. It also leaves out the cut call's partial when the continuation hands that partial to the step, and the steer, which is logged after the rebuild. |
 | No transcript either | `applyRebuiltContext()` publishes a warning and continues with the Task Brief transport plus `plan.md`. |
 
-Pending queue entries remain in `state.json`. A continuation excludes still-pending queued user messages from the stateless transcript rebuild so they are not duplicated, and `hydrateFromState` restores message ids awaiting first delivery. The footer and `/queue show` count those ids.
+Pending queue entries remain in `state.json`. A continuation excludes still-pending queued user messages from the stateless transcript rebuild so they are not duplicated, and `hydrateFromState` restores message ids awaiting first delivery. The footer and `/queue` count those ids.
 
 ### Every stop, and what continuing it does
 

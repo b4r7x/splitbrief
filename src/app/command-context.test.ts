@@ -248,7 +248,7 @@ describe('buildCommandContext', () => {
       count: 1,
     });
     const commands = workflowCommands(build());
-    await executeRuntimeCommand(commands, '/queue show', {
+    await executeRuntimeCommand(commands, '/queue', {
       screen: 'workflow',
       phase: 'implementing',
       plannerSupportsImages: true,

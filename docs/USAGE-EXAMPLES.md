@@ -845,7 +845,7 @@ Press `Ctrl+P` or enter `/palette` in the composer.
 │    /refresh   Re-detect available tools                                │ │
 │  Workflow                                                              │ │
 │    /stop      Open stop and session options                            │ │
-│    /queue     Show or clear the message queue  [show|clear]            │ │
+│    /queue     Show or clear the message queue  [clear]                 │ │
 │    /run       Apply or discard this run, or undo its Apply             │ │
 │   ↓ 9 more                                                               │
 │                                                                          │
