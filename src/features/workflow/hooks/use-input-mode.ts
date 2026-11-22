@@ -48,20 +48,8 @@ export function answerWaitingQuestion(
 }
 
 export function useInputMode(): UseInputModeResult {
-  const [modeState, setModeState] = useState<{
-    mode: InputMode;
-    hint: string;
-    questionEpoch: number;
-  }>({
-    mode: 'normal',
-    hint: '',
-    questionEpoch: 0,
-  });
-  // Mirror committed mode into a ref: resolve() can be invoked after `await` boundaries
-  // (e.g. review-parser.ts awaits runEditor before calling resolve), where a captured
-  // closure value would go stale across intervening renders/mode changes.
-  const modeRef = useRef(modeState.mode);
-  modeRef.current = modeState.mode;
+  const mode = controlsStore.use((state) => state.inputMode);
+  const [{ hint, questionEpoch }, setPrompt] = useState({ hint: '', questionEpoch: 0 });
   const reviewResolverRef = useRef<((value: ApprovalReviewResult) => void) | null>(null);
   const questionResolverRef = useRef<((value: QuestionAnswer) => void) | null>(null);
   const questionRejectorRef = useRef<((reason: unknown) => void) | null>(null);
@@ -81,26 +69,17 @@ export function useInputMode(): UseInputModeResult {
     supersedePending();
     return new Promise((resolve) => {
       reviewResolverRef.current = resolve;
-      setModeState((state) => ({ ...state, mode: 'review', hint: h }));
-      controlsStore.setInputMode('review');
+      setPrompt((state) => ({ ...state, hint: h }));
       markWaitStarted();
+      controlsStore.setInputMode('review');
     });
   };
 
   const setQuestionMode = (h: string): Promise<QuestionAnswer> => {
     supersedePending();
-    const asked = new Promise<QuestionAnswer>((resolve, reject) => {
-      questionResolverRef.current = resolve;
-      questionRejectorRef.current = reject;
-      questionPromptStore.setHint(h);
-      setModeState((state) => ({
-        mode: 'question',
-        hint: h,
-        questionEpoch: state.questionEpoch + 1,
-      }));
-      controlsStore.setInputMode('question');
-      markWaitStarted();
-    });
+    const asked = Promise.withResolvers<QuestionAnswer>();
+    questionResolverRef.current = asked.resolve;
+    questionRejectorRef.current = asked.reject;
     // A steer answers the question as ⏎ on a composer draft over it does, and stops nothing.
     const closeSteer = setWaitingPromptHandler((message) =>
       answerWaitingQuestion(
@@ -108,31 +87,30 @@ export function useInputMode(): UseInputModeResult {
         { message, document: createDraftDocument(message.displayText) },
       ),
     );
-    asked.then(closeSteer, closeSteer);
-    return asked;
+    void asked.promise.then(closeSteer, closeSteer);
+    questionPromptStore.setHint(h);
+    setPrompt((state) => ({ hint: h, questionEpoch: state.questionEpoch + 1 }));
+    markWaitStarted();
+    controlsStore.setInputMode('question');
+    return asked.promise;
   };
 
   const resolve = (value: ApprovalReviewResult | QuestionAnswer): void => {
-    const currentMode = modeRef.current;
-    const answersReview = currentMode === 'review' && 'approved' in value;
-    const answersQuestion = currentMode === 'question' && !('approved' in value);
-    // A value that does not match the committed mode belongs to a superseded prompt: leaving the
-    // open gate untouched keeps its prompt on screen and its resolver settleable.
-    if (!answersReview && !answersQuestion) return;
-    setModeState((state) => ({ ...state, mode: 'normal', hint: '' }));
-    controlsStore.clearInputMode();
-    questionPromptStore.clearHint();
-    markWaitEnded();
+    const currentMode = controlsStore.get().inputMode;
     if ('approved' in value) {
       const resolver = reviewResolverRef.current;
+      if (currentMode !== 'review' || resolver === null) return;
       reviewResolverRef.current = null;
-      resolver?.(value);
+      resolver(value);
     } else {
       const resolver = questionResolverRef.current;
+      if (currentMode !== 'question' || resolver === null) return;
       questionResolverRef.current = null;
       questionRejectorRef.current = null;
-      resolver?.(value);
+      resolver(value);
     }
+    setPrompt((state) => ({ ...state, hint: '' }));
+    clearWaitingMode();
   };
 
   // Ending a run leaves the question unanswered: resolving it with an empty string would put words
@@ -143,10 +121,8 @@ export function useInputMode(): UseInputModeResult {
     reviewResolverRef.current = null;
     questionResolverRef.current = null;
     questionRejectorRef.current = null;
-    setModeState((state) => ({ ...state, mode: 'normal', hint: '' }));
-    controlsStore.clearInputMode();
-    questionPromptStore.clearHint();
-    markWaitEnded();
+    setPrompt((state) => ({ ...state, hint: '' }));
+    clearWaitingMode();
     reviewResolver?.({ approved: false });
     questionRejector?.(WORKFLOW_USER_CANCELLED_ABORT_REASON);
   };
@@ -158,19 +134,23 @@ export function useInputMode(): UseInputModeResult {
       reviewResolverRef.current = null;
       questionResolverRef.current = null;
       questionRejectorRef.current = null;
-      controlsStore.clearInputMode();
-      questionPromptStore.clearHint();
-      markWaitEnded();
+      clearWaitingMode();
     };
   }, []);
 
   return {
-    mode: modeState.mode,
-    hint: modeState.hint,
-    questionEpoch: modeState.questionEpoch,
+    mode,
+    hint,
+    questionEpoch,
     setReviewMode,
     setQuestionMode,
     resolve,
     resetMode,
   };
+}
+
+function clearWaitingMode(): void {
+  questionPromptStore.clearHint();
+  markWaitEnded();
+  controlsStore.clearInputMode();
 }

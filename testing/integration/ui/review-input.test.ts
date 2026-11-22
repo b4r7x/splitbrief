@@ -18,6 +18,7 @@ import {
 } from '../../../src/features/workflow/run-requests/registry.js';
 import { composerDraftStore } from '../../../src/stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../src/stores/ui/composer-live.js';
+import { controlsStore } from '../../../src/stores/ui/controls.js';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
 import { createReviewInputHandler } from '../../../src/features/workflow/review-gate/input-handler.js';
 import { openReviewFileExternally } from '../../../src/features/workflow/review-gate/external-edit.js';
@@ -49,6 +50,7 @@ function makeInputMode(
   mode: 'normal' | 'review' | 'question',
   resolve: UseInputModeResult['resolve'] = vi.fn(),
 ): UseInputModeResult {
+  controlsStore.setInputMode(mode);
   return {
     mode,
     hint: '',
@@ -89,6 +91,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  controlsStore.reset();
   process.stdout.write = originalStdoutWrite;
   setActiveTerminalHandover(undefined);
   vi.unstubAllEnvs();

@@ -40,6 +40,7 @@ import { lifecycleStore } from '../../../../stores/workflow/lifecycle/state.js';
 import { feedbackStore } from '../../../../stores/ui/feedback.js';
 import { composerDraftStore } from '../../../../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../../stores/ui/composer-live.js';
+import { controlsStore } from '../../../../stores/ui/controls.js';
 import { stopStore } from '../../../../stores/workflow/stop.js';
 import { departureStore } from '../../../../stores/workflow/departure.js';
 import { reviewStore } from '../../../../stores/workflow/review.js';
@@ -241,12 +242,15 @@ export function useWorkflowScreen({ onRuntimeCommand, deps }: UseWorkflowScreenO
 
   // A parked brief and a run at rest continue the same way — one path, which settles the park or
   // re-enters the run and says so when it cannot.
+  const sendToContinuation = sendFromComposer(continuation.handleResume);
   const handleInput =
     atRestRecord !== undefined
       ? sendFromComposer(continueAtRest)
-      : parked || cancelled
-        ? sendFromComposer(continuation.handleResume)
-        : review.handleInput;
+      : (message: UserMessageInput) =>
+          controlsStore.get().inputMode === 'normal' &&
+          (stopStore.get().phase === 'parked' || lifecycleStore.get().cancelled)
+            ? sendToContinuation(message)
+            : review.handleInput(message);
 
   const inputHint =
     composer !== null

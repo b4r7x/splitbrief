@@ -29,6 +29,8 @@
 - Open transcript folds stay open when earlier rows leave the log. Streamed input shows at most one activity update per tool use.
 - Parallel Claude Code tools keep their own targets. Older runs show the latest tool details among the newest activity rows. Long activity batches use less memory.
 - Tool updates stay in the order they arrived when a warning splits the activity into groups.
+- Pressing Enter as a planner question opens sends your draft as the answer to that question.
+- Pressing Enter as the plan card opens sends your draft as a change request. A draft containing only `approve` approves the plan.
 - Retrying BUILD after signing in keeps the files BUILD wrote before it stopped.
 - Claude Code seat pickers show the account models from `CLAUDE_CONFIG_DIR` when it is set.
 - On Home, `/resume` opens Sessions so you can choose a run. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.

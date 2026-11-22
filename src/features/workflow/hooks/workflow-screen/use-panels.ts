@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { draftLength } from '../../../../core/composer/document.js';
 import type { DraftSubmission } from '../../../../core/composer/submission.js';
 import { plainUserMessage } from '../../../../core/types/user-input.js';
+import { approvalPromptStore } from '../../../../stores/prompts/approval.js';
 import {
   questionPromptStore,
   type QuestionPromptState,
@@ -9,11 +10,17 @@ import {
 import { overlayStore } from '../../../../stores/ui/overlay.js';
 import { composerDraftStore } from '../../../../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../../stores/ui/composer-live.js';
+import { controlsStore } from '../../../../stores/ui/controls.js';
 import { reviewKeysStore } from '../../../../stores/ui/review-keys.js';
 import { resultMenuStore } from '../../../../stores/workflow/result-menu.js';
+import { reviewStore } from '../../../../stores/workflow/review.js';
+import { runViewStore } from '../../../../stores/workflow/run-view.js';
 import type { RunRecord } from '../../../../core/sessions/run/record.js';
 import { changedFileCount } from '../../closed/projections.js';
-import { reviewDocumentOptions } from '../../prompt-rows/review-document.js';
+import {
+  reviewArtifactForPhase,
+  reviewDocumentOptions,
+} from '../../prompt-rows/review-document.js';
 import type { ResultMenuInput } from '../../result/options.js';
 import { draftApprovesPlan } from '../../review-gate/commands.js';
 import type { useWorkflowScreen } from './use-model.js';
@@ -147,18 +154,22 @@ export function usePanelKeys(input: {
   const handleInput = (submission: Extract<DraftSubmission, { ok: true }>): void => {
     const { message } = submission;
     composerLiveStore.setDraft(submission.document);
-    if (question.structured) {
-      if (message.text.trim() !== '') void model.handleInput(message);
+    // The plan card can open before the footer commits. The current prompt owns the draft.
+    const planCardFocused = review.focused && review.ownerToken === reviewStore.get().ownerToken;
+    if (
+      !planCardFocused &&
+      controlsStore.get().inputMode === 'review' &&
+      approvalPromptStore.get().status !== 'pending' &&
+      reviewArtifactForPhase(runViewStore.get().phase) !== null
+    ) {
+      const approve = !reviewKeysStore.get().requested && draftApprovesPlan(submission.document);
+      model.inputMode.resolve(
+        approve ? { approved: true } : { approved: false, action: 'revise', message },
+      );
       return;
     }
-    // The card opened over the draft, so the whole draft is the change request, whatever word it
-    // opens with. A draft of only approve takes the Approve row.
-    if (review.waits) {
-      if (draftApprovesPlan(submission.document)) {
-        void model.handleInput(plainUserMessage('approve'));
-        return;
-      }
-      model.inputMode.resolve({ approved: false, action: 'revise', message });
+    if (question.structured) {
+      if (message.text.trim() !== '') void model.handleInput(message);
       return;
     }
     if (review.artifact !== null && message.displayText.trim() === '') {

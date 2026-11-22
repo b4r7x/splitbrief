@@ -90,6 +90,7 @@ const workflowDeps = { runWorkflow };
 
 const { configStore } = await import('../../stores/project/config.js');
 const { terminalSizeStore } = await import('../../stores/ui/terminal-size.js');
+const { controlsStore } = await import('../../stores/ui/controls.js');
 const { routerStore } = await import('../../stores/navigation/router.js');
 const { overlayStore } = await import('../../stores/ui/overlay.js');
 const { inputHeightStore } = await import('../../stores/ui/input-height.js');
@@ -3960,8 +3961,7 @@ describe('WorkflowScreen when a menu opens over a draft', () => {
 
   const APPROVE_ROW = 'Approve plan and start the build';
 
-  // The planner holds while the test types, then the plan card opens over what the composer holds.
-  async function openPlanCardAfter(draft: string) {
+  function holdPlanCard() {
     const reviewPath = join(projectDir, 'plan.md');
     writeFileSync(reviewPath, 'Greet people by name.', 'utf8');
     const hold = Promise.withResolvers<void>();
@@ -3978,6 +3978,12 @@ describe('WorkflowScreen when a menu opens over a draft', () => {
       outcomes.push(await opts.callbacks.onApprovalNeeded('plan', reviewPath, []));
       return pendingWorkflow();
     });
+    return { hold, outcomes };
+  }
+
+  // The planner holds while the test types, then the plan card opens over what the composer holds.
+  async function openPlanCardAfter(draft: string) {
+    const { hold, outcomes } = holdPlanCard();
     const onRuntimeCommand = vi.fn();
     const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={onRuntimeCommand} deps={workflowDeps} />,
@@ -4012,6 +4018,52 @@ describe('WorkflowScreen when a menu opens over a draft', () => {
     approved: false,
     action: 'revise',
     message: { text, displayText: text, images: [], attachedInputs: [] },
+  });
+
+  it.each(
+    ['no', 'ok', 'edit', DRAFT, 'approve'].flatMap((draft) => [
+      { draft, timing: 'before' },
+      { draft, timing: 'after' },
+    ]),
+  )('submits "$draft" $timing the plan card commits', async ({ draft, timing }) => {
+    const { hold, outcomes } = holdPlanCard();
+    const ui = renderThroughFilteredStdin(
+      <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
+      { cols: 120, rows: 40 },
+    );
+    onTestFinished(ui.unmount);
+    const frame = () => stripAnsiStyles(ui.lastFrame() ?? '');
+    await vi.waitFor(() => expect(runViewStore.get().phase).toBe('planning'));
+    await ui.settled();
+    ui.pressBytes(draft);
+    await ui.settled();
+    expect(composerLiveStore.get().text).toBe(draft);
+
+    const sends: { mode: string; cardPainted: boolean }[] = [];
+    const sendEnter = () => {
+      sends.push({
+        mode: controlsStore.get().inputMode,
+        cardPainted: frame().includes(APPROVE_ROW),
+      });
+      ui.pressBytes('\r');
+    };
+    if (timing === 'before') {
+      const off = controlsStore.subscribe(() => {
+        if (controlsStore.get().inputMode !== 'review') return;
+        off();
+        sendEnter();
+      });
+      onTestFinished(off);
+    }
+    hold.resolve();
+    if (timing === 'after') {
+      await vi.waitFor(() => expect(frame()).toContain(APPROVE_ROW));
+      await ui.settled();
+      sendEnter();
+    }
+    await ui.settled();
+    expect(sends).toEqual([{ mode: 'review', cardPainted: timing === 'after' }]);
+    expect(outcomes).toEqual([draft === 'approve' ? { approved: true } : changeRequest(draft)]);
   });
 
   it('paints the plan card without the keys and sends the whole draft as a change request', async () => {

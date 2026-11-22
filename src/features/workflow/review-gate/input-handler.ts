@@ -6,6 +6,7 @@ import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { approvalPromptStore } from '../../../stores/prompts/approval.js';
 import { composerDraftStore } from '../../../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
+import { controlsStore } from '../../../stores/ui/controls.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { reviewKeysStore } from '../../../stores/ui/review-keys.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
@@ -57,7 +58,8 @@ export function createReviewInputHandler(
 ): ReviewInputHandler {
   const handleInput = async (message: UserMessageInput) => {
     const text = message.displayText;
-    if (inputMode.mode === 'normal') {
+    const mode = controlsStore.get().inputMode;
+    if (mode === 'normal') {
       const lifecycle = lifecycleStore.get();
       // Dead-zone window: the interrupt landed but the continuation prompt has not
       // parked yet, so typed text can neither steer nor queue — tell the user why.
@@ -124,7 +126,7 @@ export function createReviewInputHandler(
       return;
     }
 
-    if (inputMode.mode === 'review') {
+    if (mode === 'review') {
       // After Request changes the whole draft is the change request, whatever word it opens with.
       if (reviewKeysStore.get().requested) {
         inputMode.resolve({ approved: false, action: 'revise', message });
@@ -163,9 +165,7 @@ export function createReviewInputHandler(
       return;
     }
 
-    if (inputMode.mode === 'question') {
-      answerWaitingQuestion(inputMode, { message, document: composerLiveStore.get().document });
-    }
+    answerWaitingQuestion(inputMode, { message, document: composerLiveStore.get().document });
   };
 
   return { handleInput };

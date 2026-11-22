@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBriefBoundaryEvents } from '#testing/helpers/events/task.js';
-import { makeInputMode } from '#testing/helpers/review-input-mode.js';
+import { makeInputMode as makeInputModeFixture } from '#testing/helpers/review-input-mode.js';
 import { seedBriefs } from '#testing/helpers/stores.js';
 import { createDraftDocument } from '../../../core/composer/document.js';
 import { plainUserMessage, type UserMessageInput } from '../../../core/types/user-input.js';
@@ -11,6 +11,7 @@ import { setActiveTerminalHandover } from '../../../lib/terminal/editor-handover
 import { approvalPromptStore, openApprovalPrompt } from '../../../stores/prompts/approval.js';
 import { composerDraftStore } from '../../../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
+import { controlsStore } from '../../../stores/ui/controls.js';
 import { editorStore } from '../../../stores/ui/editor.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
@@ -27,6 +28,12 @@ import { createReviewInputHandler, type ReviewInputEffects } from './input-handl
 
 const CONFIRM_WAITING_NOTE = 'Confirm or deny the prompt first. Tab back to the actions.';
 
+function makeInputMode(mode: Parameters<typeof makeInputModeFixture>[0]) {
+  const input = makeInputModeFixture(mode);
+  controlsStore.setInputMode(input.mode);
+  return input;
+}
+
 describe('review input ownership', () => {
   beforeEach(() => {
     feedbackStore.reset();
@@ -36,6 +43,7 @@ describe('review input ownership', () => {
   });
 
   afterEach(() => {
+    controlsStore.reset();
     feedbackStore.reset();
     reviewStore.reset();
     lifecycleStore.reset();
@@ -104,6 +112,7 @@ describe('review input effects', () => {
   });
 
   afterEach(() => {
+    controlsStore.reset();
     setActiveTerminalHandover(undefined);
     clearAllHandlers();
     feedbackStore.reset();
