@@ -246,9 +246,7 @@ it.for([true, false])(
         write('-new\x1b[A');
         await vi.waitFor(() => expect(box()).toBe('› /help'), { timeout: 10_000 });
         write('\x1b[B');
-        await vi.waitFor(() => expect(box()).not.toBe('› /help'), { timeout: 10_000 });
-
-        expect(box()).toBe('› draft-new');
+        await vi.waitFor(() => expect(box()).toBe('› draft-new'), { timeout: 10_000 });
       },
       (reason) => context.skip(reason),
     );
