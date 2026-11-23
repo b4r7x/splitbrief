@@ -8,7 +8,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { holdTestDeadlines } from '#testing/helpers/fake-timers.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -1268,29 +1270,48 @@ describe('SetupScreen', () => {
     expect(frame).toContain(PRESET_SECTION);
   });
 
-  it('keeps the focused preset reachable while a save notice takes list rows', async () => {
+  it('keeps the focused preset reachable while a save notice takes list rows', async ({
+    signal,
+  }) => {
     await withTempDir('setup-scroll-presets', async (projectDir) => {
       configStore.load(projectDir);
       const viewport = { cols: 60, rows: 18 };
       terminalSizeStore.__testReset(viewport);
       freshDiscovery(beginDiscovery(), 1);
-      const ui = renderFeature(<SetupScreen />, viewport);
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+      holdTestDeadlines();
+      const ui = await act(() => renderFeature(<SetupScreen />, viewport));
+      const feedback = Promise.withResolvers<void>();
+      const abortFeedback = () => feedback.reject(signal.reason);
+      const stopWaitingForFeedback = feedbackStore.subscribe(() => {
+        if (feedbackStore.get().message !== null) feedback.resolve();
+      });
       try {
         const first = 'Claude crew, Codex review';
-        await vi.waitFor(() => expect(ui.lastFrame()).toContain(CREW_TITLE));
-        ui.stdin.write('\u001b[H');
-        await vi.waitFor(() => expect(markedRows(ui).join(' ')).toContain(first));
-        ui.stdin.write(ENTER);
-        await vi.waitFor(() => expect(feedbackStore.get().message).toContain('Saved Claude crew'));
-        await flushEffects();
+        const notice = `Saved ${first}`;
+        expect(ui.lastFrame()).toContain(CREW_TITLE);
+        await act(() => ui.stdin.write('\u001b[H'));
         expect(markedRows(ui).join(' ')).toContain(first);
-        ui.stdin.write('\u001b[F');
-        await vi.waitFor(() => expect(markedRows(ui).join(' ')).toContain('Continue'));
+
+        await act(() => ui.stdin.write(ENTER));
+        signal.throwIfAborted();
+        signal.addEventListener('abort', abortFeedback, { once: true });
+        await act(() => feedback.promise);
+        expect(ui.lastFrame()).toContain(notice);
+        expect(markedRows(ui).join(' ')).toContain(first);
+
+        await act(() => ui.stdin.write('\u001b[F'));
+        expect(ui.lastFrame()).toContain(notice);
+        expect(markedRows(ui).join(' ')).toContain('Continue');
         expect(ui.lastFrame().trimEnd().split('\n').length).toBeLessThanOrEqual(viewport.rows);
-        ui.stdin.write('\u001b[H');
-        await vi.waitFor(() => expect(markedRows(ui).join(' ')).toContain(first));
+        await act(() => ui.stdin.write('\u001b[H'));
+        expect(ui.lastFrame()).toContain(notice);
+        expect(markedRows(ui).join(' ')).toContain(first);
       } finally {
-        ui.unmount();
+        signal.removeEventListener('abort', abortFeedback);
+        stopWaitingForFeedback();
+        await act(() => ui.unmount());
+        feedbackStore.reset();
       }
     });
   });
