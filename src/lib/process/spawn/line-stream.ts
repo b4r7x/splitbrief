@@ -13,9 +13,9 @@ import {
   type SpawnPipeFatalSignal,
 } from './types.js';
 
-type LineStreamCallback<T> =
-  | ((value: T) => void)
-  | ((value: T) => SpawnPipeFatalSignal | undefined);
+type LineStreamCallback<Args extends unknown[]> =
+  | ((...args: Args) => void)
+  | ((...args: Args) => SpawnPipeFatalSignal | undefined);
 
 export async function spawnWithStdin(opts: {
   command: string;
@@ -24,8 +24,8 @@ export async function spawnWithStdin(opts: {
   cwd?: string | undefined;
   env?: NodeJS.ProcessEnv | undefined;
   stdin?: string | undefined;
-  onLine: LineStreamCallback<string>;
-  onStderr?: LineStreamCallback<string> | undefined;
+  onLine: LineStreamCallback<[line: string, isStdinEcho: boolean]>;
+  onStderr?: LineStreamCallback<[chunk: string]> | undefined;
   errorDetail?: (() => string | undefined) | undefined;
   notFoundMessage?: string | undefined;
   signal?: AbortSignal | undefined;
@@ -48,8 +48,9 @@ export async function spawnWithStdin(opts: {
   const stdin = opts.stdin;
   let stdinLines: Set<string> | undefined;
   let stdoutTailIsStdinEcho = false;
-  let onLine: LineStreamCallback<string> | undefined = opts.onLine;
+  let onLine: typeof opts.onLine | undefined = opts.onLine;
   const stdoutBuf = createLineBuffer((line) => {
+    let isStdinEcho = false;
     if (stdin !== undefined) {
       // The buffer handles LF and CRLF. Recovery also treats bare CR as a line break.
       const lastVisibleLine = line
@@ -58,9 +59,10 @@ export async function spawnWithStdin(opts: {
       if (lastVisibleLine !== undefined) {
         stdinLines ??= new Set(stdin.split(/\r?\n/u));
         stdoutTailIsStdinEcho = stdinLines.has(lastVisibleLine);
+        isStdinEcho = lastVisibleLine === line && stdoutTailIsStdinEcho;
       }
     }
-    const result = onLine?.(line);
+    const result = onLine?.(line, isStdinEcho);
     return isFatalSignal(result) ? result : undefined;
   });
 

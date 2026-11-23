@@ -21,6 +21,7 @@ import {
 import { hasUnrelatedProcessReset } from '../../runners/seat-failure/reset-time.js';
 import { isRecord } from '../../../utils/type-guards.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
+import { sanitizeTerminalDiagnosticText } from '../../../utils/display-text/diagnostic.js';
 import { errorHintSummary } from '../../error-hints.js';
 import { formattedStreamErrorMessage } from '../../streaming/stream-errors.js';
 
@@ -235,24 +236,15 @@ export function isSeatDown(classification: SeatFailureClassification): boolean {
 }
 
 export function seatFailureStderr(err: unknown, source: SeatFailureSource): string | undefined {
-  if (source === 'stdout-tail') return undefined;
+  if (source === 'stdout-tail' || source === 'result-error') return undefined;
   const stderr = processError.isExitCode(err)
     ? err.data.stderr
     : typedRunnerCallError(err)?.processExit?.stderr;
   return stderr?.trim() ? stderr : undefined;
 }
 
-/**
- * The one reading of a thrown runner error: the runner's own words, else the
- * error's message, with the HTTP status an API error carries or the status and
- * provider type a failed call's own error carries. A `shell` or
- * `agent` seat that exits non-zero keeps its stdout out of the message, so when
- * those words name neither an account refusal nor a limit, the last line it
- * printed is matched against the halt phrases unless it echoes the prompt.
- * A matching refusal supplies the halt's words and reset. Only that exit is read so:
- * the output a timeout or a cut call keeps is the model's own text.
- */
-export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
+/** Read the runner's structured error or diagnostic, including any response status and header. */
+export function thrownSeatDiagnostic(err: unknown): ThrownSeatFailure {
   if (planningMutationError.isUnexpectedMutations(err)) {
     const input = { code: err.kind, message: err.message, source: 'thrown' as const };
     return {
@@ -263,7 +255,10 @@ export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
   }
   const data = errorData(err);
   const callError = isRecord(data?.error) ? data.error : null;
+  const processExit = processError.isExitCode(err);
+  const parsedResult = processExit && callError !== null;
   const status = callError?.status ?? data?.status ?? data?.statusCode;
+  const responseRetryAfter = data?.responseRetryAfter;
   const providerType = callError?.providerType;
   const deliveryCause =
     callError?.code === 'prompt-transport-error' && err instanceof Error ? err.cause : undefined;
@@ -273,18 +268,29 @@ export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
     : (runnerOwnWords(err) ??
       toErrorMessage(streamError === undefined ? err : errorHintSummary(streamError)));
   const ignoreReset =
-    processError.isExitCode(err) && hasUnrelatedProcessReset(words, err.data.stderr);
+    processExit && !parsedResult && hasUnrelatedProcessReset(words, err.data.stderr);
+  // The quoted exit message flattens stderr. Delay ownership needs its line breaks.
+  const resetText =
+    processExit && !parsedResult && err.data.stderr.trim().includes('\n')
+      ? sanitizeTerminalDiagnosticText(err.data.stderr, { preserveLineBreaks: true })
+      : undefined;
   const diagnostic: SeatFailureInput = {
     message: words,
     ...(ignoreReset && { ignoreReset }),
+    ...(resetText !== undefined && { resetText }),
     ...(typeof status === 'number' && { status }),
+    ...(typeof responseRetryAfter === 'string' && { responseRetryAfter }),
     ...(typeof providerType === 'string' && { providerType }),
-    source: 'thrown',
+    source: parsedResult ? 'result-error' : 'thrown',
   };
-  const classification = classifySeatFailure(diagnostic);
-  const failure = { words, classification, diagnostic };
+  return { words, classification: classifySeatFailure(diagnostic), diagnostic };
+}
+
+/** A nonzero exit can fall back to the last stdout line if it supplies a refusal and is not an echo. */
+export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
+  const failure = thrownSeatDiagnostic(err);
   if (
-    isSeatDown(classification) ||
+    isSeatDown(failure.classification) ||
     !processError.isExitCode(err) ||
     err.data.stdoutTailIsStdinEcho
   ) {

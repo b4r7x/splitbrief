@@ -89,7 +89,10 @@ vi.mock('../../lib/process/spawn/line-stream.js', async (importOriginal) => {
         dispatch.controller.abort();
         throw Object.assign(new Error('scripted aborted'), { name: 'AbortError' });
       }
-      opts.onLine(JSON.stringify({ type: 'result', session_id: 'sess-new', result: 'done' }));
+      opts.onLine(
+        JSON.stringify({ type: 'result', session_id: 'sess-new', result: 'done' }),
+        false,
+      );
       return { text: '' };
     },
   };

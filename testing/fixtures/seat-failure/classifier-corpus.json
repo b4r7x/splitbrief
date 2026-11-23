@@ -23290,6 +23290,40 @@
     }
   },
   "intended": {
+    "PD1": {
+      "acceptance-b24": {
+        "thrown": "account:quota",
+        "stderr": "account:quota",
+        "stdoutTail": "account:quota",
+        "resultError": "account:quota",
+        "status429": "account:quota",
+        "exit": "account:quota",
+        "exitWait": null,
+        "reset": null,
+        "wait": null,
+        "plannerReset": null
+      },
+      "f2-unrelated-reset": {
+        "thrown": "transient",
+        "stderr": "transient",
+        "stdoutTail": "transient",
+        "resultError": "transient",
+        "status429": "account:quota",
+        "reset": null,
+        "transient": true,
+        "firstRetryDelay": 2000,
+        "wait": null
+      },
+      "rev-c10-f4-cache-retry-after-progress": {
+        "thrown": "account:quota",
+        "stderr": "account:quota",
+        "stdoutTail": "account:quota",
+        "resultError": "account:quota",
+        "status429": "account:quota",
+        "reset": null,
+        "wait": null
+      }
+    },
     "F1": {
       "f1-cache-retry": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",

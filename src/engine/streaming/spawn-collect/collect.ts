@@ -79,8 +79,9 @@ export async function spawnAndCollect(opts: SpawnAndCollectOptions): Promise<Col
         onWarn: (silentMs) => recorder.stalled({ silentMs }),
         onClear: () => recorder.stallCleared(),
       },
-      onLine(line) {
-        applyParsed(stream, parseLine(line));
+      onLine(line, isStdinEcho) {
+        const parsed = parseLine(line);
+        if (!isStdinEcho || !parsed.isError) applyParsed(stream, parsed);
         return toolInputCapacitySignal(stream);
       },
     });

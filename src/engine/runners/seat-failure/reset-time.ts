@@ -1,16 +1,36 @@
-import { isUsageLimitDiagnostic, withoutInvalidRetryAfter } from './usage-limit.js';
+import { objectEnd } from '../extract-json.js';
+import type { SeatFailureInput } from './classify.js';
+import { maskJsonRetryAfter } from './retry-after.js';
+import {
+  hasRateLimitStatus,
+  isUsageLimitDiagnostic,
+  withoutInvalidRetryAfter,
+} from './usage-limit.js';
 
 const ORDINAL_DAY = /(\d{1,2})(?:st|nd|rd|th)/i;
 const TRY_AGAIN_AT =
   /try again at ([a-z]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4},? \d{1,2}:\d{2}\s?(?:am|pm)?)/i;
 const TRY_AGAIN_AT_BARE_CLOCK = /try again at (\d{1,2}):(\d{2})\s?(am|pm)/i;
-const TRY_AGAIN_IN_SECONDS = /try again in ([\d.]+)\s*s(?:econds?)?\b/i;
+const TRY_AGAIN_IN_SECONDS = /try again in ([\d.]+)\s*s(?:econds?)?\b/gi;
 const TRY_AGAIN_IN_PARTS =
   /try again in (?:(\d+) days?)?\s*(?:(\d+) hours?)?\s*(?:(\d+) minutes?)?/gi;
 const RESETS_IN_COMPACT = /resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?(?![\w:])/gi;
-const RETRY_AFTER_SECONDS = /retry-after:\s*(\d+(?:\.\d+)?)\s*(?:s(?:ec(?:onds?)?)?)?(?![\w:])/i;
+const RETRY_AFTER_SECONDS = /retry-after:\s*(\d+(?:\.\d+)?)\s*(?:s(?:ec(?:onds?)?)?)?(?![\w:])/gi;
 const RETRY_AFTER_HTTP_DATE =
-  /retry-after:\s*([a-z]{3},\s*\d{1,2}\s+[a-z]{3}\s+\d{4}\s+\d{1,2}:\d{2}:\d{2}\s+gmt)/i;
+  /retry-after:\s*([a-z]{3},\s*\d{1,2}\s+[a-z]{3}\s+\d{4}\s+\d{1,2}:\d{2}:\d{2}\s+gmt)/gi;
+const STATEMENT_END = /(?<=[.!?])[ \t]+|\r?\n/;
+const ADVICE = /^\s*(?:try again|please|upgrade|resets in|the server sent)\b/i;
+const FAILURE = /\b(?:fail(?:ed|ing|s|ure)?|errors?|unavailable|missing)\b/i;
+const REQUEST_OR_PROCESS_FAILURE =
+  /(?:the\s+)?(?:(?:[\w.-]+\s+)?(?:request|command|process|tool)\s+(?:failed|error)\b|[\w.-]+(?:\s+(?:command|process))?\s+exited\b)(?:\s+with\s+(?:an?\s+)?(?:(?:error|exit)\s+)?(?:code\s+-?\d+|error\b))?/;
+const FAILURE_WITHOUT_SUBJECT =
+  /(?:an?\s+)?(?:(?:error|failure)(?:\s+occurred)?|failed)[\s.!?;,:(]*$/;
+const GENERIC_FAILURE = new RegExp(
+  `^\\s*(?:error:\\s*)?(?:${REQUEST_OR_PROCESS_FAILURE.source}|${FAILURE_WITHOUT_SUBJECT.source})?`,
+  'i',
+);
+const JSON_STATUS_429 = /"status(?:code)?"\s*:\s*429\s*[,}]/i;
+const JSON_RETRY_SECONDS = /(?<!\\)"retry-after"\s*:\s*(?:"(\d+)"|(\d+))\s*[,}]/i;
 const LIMIT_EPOCH = /limit reached\|(\d{10,13})\b/i;
 const RESETS_AT =
   /resets (?:at )?(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]* )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)(?:\s*\(([A-Za-z]+(?:\/[A-Za-z0-9_+-]+)+|UTC|GMT)\))?/i;
@@ -139,31 +159,86 @@ function nextZonedClock(
   return candidate;
 }
 
-function firstNumericDuration(text: string, pattern: RegExp): RegExpMatchArray | undefined {
+type DelaySource = { kind: 'text' | 'response'; match: RegExpMatchArray } | { kind: 'record' };
+
+function namesLimit(text: string): boolean {
+  return isUsageLimitDiagnostic(text) || hasRateLimitStatus(text);
+}
+
+/**
+ * Whether a delay is the limit's. In prose, the nearest statement at or before
+ * the delay that names a failure decides: the limit owns the delay, another
+ * failure takes it. Advice, progress, an "Error:" label, a failure with no
+ * subject ("An error occurred.") and a restatement of the failed request or
+ * process ("The request failed.", "Error: claude exited with code 1") name no
+ * other subject and are skipped, so a header line stays with the 429 status
+ * line above it.
+ */
+function delayBelongsToDiagnostic(text: string, source: DelaySource): boolean {
+  if (source.kind === 'response') return source.match[0] === text;
+  if (source.kind === 'record') {
+    const record = maskJsonRetryAfter(text);
+    return isUsageLimitDiagnostic(record) || JSON_STATUS_429.test(record);
+  }
+  if (!namesLimit(text)) return true;
+
+  const statements = text
+    .slice(0, source.match.index ?? 0)
+    .split(STATEMENT_END)
+    .reverse();
+  for (const statement of statements) {
+    if (namesLimit(statement)) return true;
+    if (!ADVICE.test(statement) && FAILURE.test(statement.replace(GENERIC_FAILURE, ''))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function firstOwnedDelay(
+  text: string,
+  pattern: RegExp,
+  kind: 'text' | 'response' = 'text',
+): RegExpMatchArray | undefined {
   for (const match of text.matchAll(pattern)) {
-    if ((match[1] ?? match[2] ?? match[3]) !== undefined) return match;
+    if (
+      (match[1] ?? match[2] ?? match[3]) !== undefined &&
+      delayBelongsToDiagnostic(text, { kind, match })
+    ) {
+      return match;
+    }
   }
   return undefined;
 }
 
-function parseRelative(text: string, now: Date): Date | null {
-  const httpDate = RETRY_AFTER_HTTP_DATE.exec(text);
+function parseRetryAfter(text: string, now: Date, kind: 'text' | 'response'): Date | null {
+  const httpDate = firstOwnedDelay(text, RETRY_AFTER_HTTP_DATE, kind);
   if (httpDate?.[1] !== undefined) {
     const parsed = new Date(httpDate[1]);
     if (!Number.isNaN(parsed.getTime())) return parsed;
   }
-  const seconds = TRY_AGAIN_IN_SECONDS.exec(text) ?? RETRY_AFTER_SECONDS.exec(text);
-  if (seconds?.[1] !== undefined) {
-    return new Date(now.getTime() + Math.ceil(Number.parseFloat(seconds[1]) * 1000));
-  }
-  const compact = firstNumericDuration(text, RESETS_IN_COMPACT);
+  const proseSeconds = kind === 'text' ? firstOwnedDelay(text, TRY_AGAIN_IN_SECONDS) : undefined;
+  const seconds = proseSeconds ?? firstOwnedDelay(text, RETRY_AFTER_SECONDS, kind);
+  return delayFromSeconds(seconds?.[1], now);
+}
+
+function delayFromSeconds(seconds: string | undefined, now: Date): Date | null {
+  if (seconds === undefined) return null;
+  const reset = new Date(now.getTime() + Math.ceil(Number.parseFloat(seconds) * 1000));
+  return Number.isNaN(reset.getTime()) ? null : reset;
+}
+
+function parseRelative(text: string, now: Date): Date | null {
+  const retryAt = parseRetryAfter(text, now, 'text');
+  if (retryAt !== null) return retryAt;
+  const compact = firstOwnedDelay(text, RESETS_IN_COMPACT);
   if (compact !== undefined) {
     const hours = compact[1] === undefined ? 0 : Number.parseInt(compact[1], 10);
     const minutes = compact[2] === undefined ? 0 : Number.parseInt(compact[2], 10);
     const seconds = compact[3] === undefined ? 0 : Number.parseInt(compact[3], 10);
     return new Date(now.getTime() + ((hours * 60 + minutes) * 60 + seconds) * 1000);
   }
-  const parts = firstNumericDuration(text, TRY_AGAIN_IN_PARTS);
+  const parts = firstOwnedDelay(text, TRY_AGAIN_IN_PARTS);
   if (parts === undefined) return null;
   const days = parts[1] === undefined ? 0 : Number.parseInt(parts[1], 10);
   const hours = parts[2] === undefined ? 0 : Number.parseInt(parts[2], 10);
@@ -248,17 +323,45 @@ function parseProviderClock(message: string, now: Date, clause = PROVIDER_CLOCK)
 export function parseUsageLimitReset(
   message: string,
   now: Date = new Date(Date.now()),
+  responseRetryAfter?: string,
 ): Date | null {
   const absolute =
     parseEpoch(message) ?? parseTryAgainAt(message) ?? parseTryAgainAtBareClock(message, now);
   if (absolute !== null) return absolute;
   const withoutInvalidDelay = withoutInvalidRetryAfter(message);
-  const relative = parseRelative(withoutInvalidDelay, now);
+  const responseReset =
+    responseRetryAfter === undefined
+      ? null
+      : parseRetryAfter(
+          withoutInvalidRetryAfter(`retry-after: ${responseRetryAfter}`),
+          now,
+          'response',
+        );
+  const relative = responseReset ?? parseRelative(withoutInvalidDelay, now);
   if (relative !== null) return parseProviderClock(message, now) ?? relative;
   if (withoutInvalidDelay !== message) {
     return parseProviderClock(message, now) ?? parseProviderClock(message, now, LIMIT_CLAUSE_CLOCK);
   }
   return parseResetsAt(RESETS_AT.exec(message), now);
+}
+
+export function seatFailureReset(input: SeatFailureInput, now: Date): Date | null {
+  if (input.ignoreReset === true) return null;
+  const message = input.resetText ?? input.message;
+  const plain = parseUsageLimitReset(maskJsonRetryAfter(message), now, input.responseRetryAfter);
+  if (plain !== null || input.source === 'stdout-tail' || !/retry-after/i.test(message)) {
+    return plain;
+  }
+  for (let start = message.indexOf('{'); start !== -1; start = message.indexOf('{', start + 1)) {
+    const end = objectEnd(message, start);
+    if (end === undefined) break;
+    const record = message.slice(start, end);
+    start = end - 1;
+    if (!delayBelongsToDiagnostic(record, { kind: 'record' })) continue;
+    const delay = JSON_RETRY_SECONDS.exec(record);
+    return delayFromSeconds(delay?.[1] ?? delay?.[2], now);
+  }
+  return null;
 }
 
 /** Stderr can veto a reset from unrelated prose without changing the tool's quoted words. */

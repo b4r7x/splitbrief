@@ -39,6 +39,7 @@ function redactStreamErrorData(
         provider: redactString(data.provider),
         status: typeof data.status === 'number' ? data.status : undefined,
         detail: redactString(data.detail),
+        responseRetryAfter: redactString(data.responseRetryAfter),
       };
     case 'stream-api-error':
       return {

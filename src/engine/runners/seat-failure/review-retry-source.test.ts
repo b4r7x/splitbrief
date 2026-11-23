@@ -66,15 +66,13 @@ it('uses the first delay when stderr has two quota failures', () => {
   );
 });
 
-it('preserves a plain delay on the quota line', () => {
+it('ignores a delay attached to another sentence on the quota line', () => {
   const error = processError.exitCode({
     command: 'planner',
     code: 1,
     stderr: 'Provider quota exceeded. Cache refresh failed (Retry-After: 3600).',
   });
-  expect(seatResetWaitDeadline(seatFailureFromError(error), now)).toEqual(
-    new Date('2026-11-21T11:00:00Z'),
-  );
+  expect(seatResetWaitDeadline(seatFailureFromError(error), now)).toBeUndefined();
 });
 
 it('uses the terminal stdout refusal when stderr only reports progress', () => {

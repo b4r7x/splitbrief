@@ -26,6 +26,7 @@
 
 ### Fixed
 
+- Seat recovery uses retry delays sent by API providers and shell tools. It ignores unrelated delays, prompt examples echoed by a tool, and error text in recorded tool arguments.
 - Planner failure and quota headlines wrap on narrow terminals. Recovery keeps tools marked not ready available for manual selection and recommends another action.
 - Seat recovery detects sign-in refusals in long tool output and gives them priority over quota warnings. It uses JSON retry delays from limit errors and records one final error per failed call.
 - Crew and Settings changes that conflict with the current command leave the config file untouched. Start, continue, and resume report invalid or missing option values as JSON errors in JSON mode.

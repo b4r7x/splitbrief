@@ -9,7 +9,10 @@ import {
   RUNNER_CALL_STOPPED_ERROR,
 } from '../../calls/status.js';
 import { stdinPromptTransportError } from '../../calls/prompt-transport.js';
-import { thrownSeatFailure } from '../../implementers/pipeline/call-result.js';
+import {
+  thrownSeatDiagnostic,
+  thrownSeatFailure,
+} from '../../implementers/pipeline/call-result.js';
 import { customRunnerToolInputStateLimitError } from '../../runners/custom/tool-input-redaction.js';
 import { classifySeatFailure, seatFailureRank } from '../../runners/seat-failure/classify.js';
 import { spawnCollectError } from './cancellation.js';
@@ -63,25 +66,33 @@ export function thrownCollectResult(call: CollectCall, err: unknown): CollectRes
     throw failure;
   }
   let redactedError = redactThrownError(err, redactCredential);
+  const parsedFailure = call.parsedRecorder.failure;
+  const parsedRank =
+    parsedFailure === undefined
+      ? 0
+      : seatFailureRank(classifySeatFailure({ ...parsedFailure, source: 'result-error' }));
   if (
-    stderrRefusal !== undefined &&
     cancellationSource === 'none' &&
     processError.isExitCode(redactedError) &&
     redactedError.data.code !== null &&
     redactedError.data.code !== 0
   ) {
-    const refusal = classifySeatFailure({ message: stderrRefusal, source: 'stderr' });
-    if (
-      seatFailureRank(refusal) > seatFailureRank(thrownSeatFailure(redactedError).classification)
-    ) {
+    const stderrRank = seatFailureRank(thrownSeatDiagnostic(redactedError).classification);
+    const retainedRank =
+      stderrRefusal === undefined
+        ? 0
+        : seatFailureRank(classifySeatFailure({ message: stderrRefusal, source: 'stderr' }));
+    if (stderrRefusal !== undefined && retainedRank > Math.max(stderrRank, parsedRank)) {
       redactedError = processError.exitCode({ ...redactedError.data, stderr: stderrRefusal });
+    } else if (parsedFailure !== undefined && parsedRank > 0 && parsedRank >= stderrRank) {
+      redactedError = spawnCollectError.redacted({
+        kind: redactedError.kind,
+        message: redactedError.message,
+        data: { ...redactedError.data, error: parsedFailure },
+      });
     }
   }
-  const parsedFailure = call.parsedRecorder.failure;
   if (parsedFailure !== undefined && !recorder.hasTerminal()) {
-    const parsedRank = seatFailureRank(
-      classifySeatFailure({ ...parsedFailure, source: 'result-error' }),
-    );
     const processRank =
       cancellationSource === 'none' && processError.isExitCode(redactedError)
         ? seatFailureRank(thrownSeatFailure(redactedError).classification)

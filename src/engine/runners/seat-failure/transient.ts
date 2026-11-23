@@ -1,6 +1,7 @@
 import { BOUNDS } from '../../../core/pipeline-spec/bounds.js';
 import { abortError, throwIfAborted } from '../../../utils/abort.js';
-import { classifySeatFailure, seatFailureReset, type SeatFailureInput } from './classify.js';
+import { classifySeatFailure, type SeatFailureInput } from './classify.js';
+import { seatFailureReset } from './reset-time.js';
 
 /**
  * One failed seat call, in the runner's own words and its machine outcome when

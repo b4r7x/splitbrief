@@ -16,11 +16,16 @@ const reset = '2026-11-21T17:00:00.000Z';
 const accountHalt = { type: 'recovery_prompted', issue: { reason: 'runner-usage-limit' } };
 const clockWait = { type: 'seat_wait_started', resetAt: reset };
 
-function fixtureFor(seat: string, stderr: string) {
-  const run =
-    'process.stdin.resume(); process.stdin.on("end", () => { console.error(' +
-    JSON.stringify(stderr) +
-    '); process.exitCode = 1; });';
+function fixtureFor(
+  seat: string,
+  diagnostic: string,
+  outputFormat: 'text' | 'stream-json' = 'text',
+) {
+  const write =
+    outputFormat === 'stream-json'
+      ? `console.log(${JSON.stringify(JSON.stringify({ type: 'result', is_error: true, result: diagnostic }))});`
+      : `console.error(${JSON.stringify(diagnostic)});`;
+  const run = `process.stdin.resume(); process.stdin.on('end', () => { ${write} process.exitCode = 1; });`;
   const fixture = createStopContinueFixture(seat === 'build' ? () => run : undefined, {
     builtCli: true,
   });
@@ -28,7 +33,7 @@ function fixtureFor(seat: string, stderr: string) {
     const { config } = loadConfig(fixture.projectDir);
     writeConfig(fixture.projectDir, {
       ...config,
-      planner: { kind: 'shell', command: 'node', args: ['-e', run], outputFormat: 'text' },
+      planner: { kind: 'shell', command: 'node', args: ['-e', run], outputFormat },
     });
   }
   return fixture;
@@ -75,10 +80,12 @@ it.each([
     'API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes.',
     clockWait,
   ],
+  ['PD1', 'plan', corpus.samples['acceptance-b24'].message, accountHalt],
+  ['PD2', 'plan', "You've hit your session limit · resets 5pm (UTC)", clockWait, 'stream-json'],
 ] as const)(
   'review %s: start publishes the correct %s recovery decision',
-  async (_id, seat, stderr, expected) => {
-    const fixture = fixtureFor(seat, stderr);
+  async (_id, seat, diagnostic, expected, outputFormat?: 'stream-json') => {
+    const fixture = fixtureFor(seat, diagnostic, outputFormat);
     const clock = join(fixture.tmpDir, 'clock.mjs');
     writeFileSync(
       clock,

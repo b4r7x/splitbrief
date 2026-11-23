@@ -34,13 +34,26 @@ export const streamError = {
       cause,
     );
   },
-  httpStatus: (provider: string, status: number, detail: string, cause?: unknown) => {
-    const safeDetail = redactSecrets(detail);
+  httpStatus: (
+    provider: string,
+    status: number,
+    detail: string,
+    cause?: unknown,
+    responseRetryAfter?: string,
+  ) => {
+    const safeDetail = redactSecrets(
+      responseRetryAfter === undefined ? detail : `${detail} (retry-after: ${responseRetryAfter})`,
+    );
     const raw = redactSecrets(`API error ${status} from ${provider}: ${safeDetail}`);
     return error(
       FORMATTED_STREAM_ERRORS.httpStatus,
       formatErrorWithHint(raw),
-      { provider, status, detail: safeDetail },
+      {
+        provider,
+        status,
+        detail: safeDetail,
+        ...(responseRetryAfter !== undefined && { responseRetryAfter }),
+      },
       cause,
     );
   },
@@ -67,14 +80,8 @@ export const streamError = {
   },
 } as const;
 
-/**
- * The Retry-After a response carried, as the detail spells it: whole seconds
- * as "30s", an HTTP date as sent. OpenAI-compatible SDK errors expose the
- * response headers on the thrown error; appending the value to the diagnostic
- * lets the seat retry wait for it and the usage-limit recovery name the reset
- * moment. A value `parseUsageLimitReset` cannot read is dropped.
- */
-export function retryAfterHeader(err: Record<string, unknown>): string | null {
+/** Read the SDK's response header as seconds or an HTTP date. The detail quotes the same value. */
+function retryAfterHeader(err: Record<string, unknown>): string | undefined {
   const headers = err.headers;
   const value =
     headers instanceof Headers
@@ -82,10 +89,10 @@ export function retryAfterHeader(err: Record<string, unknown>): string | null {
       : isRecord(headers)
         ? (headers['retry-after'] ?? headers['Retry-After'])
         : null;
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   const kept = /^\d+$/.test(trimmed) ? `${trimmed}s` : trimmed;
-  return parseUsageLimitReset(`retry-after: ${kept}`) === null ? null : kept;
+  return parseUsageLimitReset('', undefined, kept) === null ? undefined : kept;
 }
 
 function hasConnectionRefusedInChain(err: Record<string, unknown>): boolean {
@@ -110,12 +117,8 @@ export function throwMappedError(
   }
   if (typeof err.status === 'number' && err.status >= 400) {
     const retryable = err.status === 408 || err.status === 429 || err.status >= 500;
-    const retryAfter = retryable ? retryAfterHeader(err) : null;
-    const detail =
-      retryAfter === null
-        ? toErrorMessage(err)
-        : `${toErrorMessage(err)} (retry-after: ${retryAfter})`;
-    throw streamError.httpStatus(provider, err.status, detail, err);
+    const retryAfter = retryable ? retryAfterHeader(err) : undefined;
+    throw streamError.httpStatus(provider, err.status, toErrorMessage(err), err, retryAfter);
   }
   throw err;
 }

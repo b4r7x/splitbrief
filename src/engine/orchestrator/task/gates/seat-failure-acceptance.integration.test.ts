@@ -36,6 +36,7 @@ import { invokeProcessCli } from '../../../runners/cli-tools/process-invoke/invo
 import type { SeatFailureSource } from '../../../runners/seat-failure/classify.js';
 import { withSeatRetry } from '../../../runners/seat-failure/transient.js';
 import { spawnAndCollect } from '../../../streaming/spawn-collect/collect.js';
+import { throwMappedError } from '../../../streaming/stream-errors.js';
 import { seatFailureFromError } from '../../escalation/seat/call.js';
 import { seatResetWaitDeadline } from '../../escalation/seat/wait.js';
 import { createImplementerPublisher } from '../../publish/runner.js';
@@ -60,8 +61,18 @@ const headerStatus = '{"Retry-After":{"status":429},"message":"Missing manifest.
 const stringDelay =
   '{"type":"error","error":{"type":"rate_limit_error","message":"Rate limited"},"headers":{"retry-after":"30"}}';
 const sessionLimit = "You've hit your session limit · resets 5pm (UTC)";
+const codexLimit = corpus.samples['codex-limit-relative'].message;
 const resultLine = (result: string) => JSON.stringify({ type: 'result', is_error: true, result });
 const parsed = resultLine('Request failed');
+const echoedLimit = resultLine("You've hit your session limit · resets 6pm (UTC)");
+const resultWithSearch = JSON.stringify({
+  type: 'result',
+  is_error: true,
+  result: sessionLimit,
+  permission_denials: [
+    { tool_name: 'Grep', tool_use_id: 'search', tool_input: { pattern: 'HTTP 401 Unauthorized' } },
+  ],
+});
 const bigLine = 'working ' + 'x'.repeat(1000) + '\n';
 const big = bigLine.repeat(Math.ceil(DEFAULT_PROCESS_STDERR_MAX_BYTES / bigLine.length));
 const pretty = (value: object) => JSON.stringify(value, null, 2);
@@ -78,6 +89,8 @@ type Row = {
   stderr?: string;
   stdout?: string;
   echo?: boolean;
+  stdinEcho?: string;
+  response?: { body: string; retryAfter: string; verdict: Verdict };
   unit?: Verdict;
   halt?: null | Readonly<{ code: string; message?: string }>;
   hint?: 'raw' | 'limit';
@@ -230,7 +243,18 @@ const rows: Row[] = [
   {
     id: 'B6',
     stdout: resultLine(sessionLimit),
-    shell: { verdict: ['other'], terminal: ['runner_result_error', sessionLimit] },
+    shell: {
+      verdict: ['rate-limited', 25200, 'result-error'],
+      terminal: ['runner_result_error', sessionLimit],
+    },
+  },
+  {
+    id: 'B6b',
+    stdout: resultLine(codexLimit),
+    shell: {
+      verdict: ['rate-limited', 511860, 'result-error'],
+      terminal: ['runner_result_error', codexLimit],
+    },
   },
   {
     id: 'B7',
@@ -304,7 +328,18 @@ const rows: Row[] = [
   {
     id: 'B24',
     stderr: 'Provider quota exceeded. Cache refresh failed (Retry-After: 3600).',
+    unit: ['quota'],
+  },
+  {
+    id: 'B24b',
+    stderr: 'Cache refresh failed. Provider quota exceeded (Retry-After: 3600).',
     unit: ['rate-limited', 3600],
+  },
+  {
+    id: 'B24c',
+    stderr:
+      'Provider quota exceeded. Cache refresh failed: Retry-After: 3600. HTTP 429 (Retry-After: 120).',
+    unit: ['rate-limited', 120],
   },
   {
     id: 'B25',
@@ -400,6 +435,251 @@ const rows: Row[] = [
       '\n',
     shell: { verdict: ['other'] },
   },
+  {
+    id: 'F2 numeric single-sentence response',
+    response: { body: 'Too Many Requests', retryAfter: '60', verdict: ['rate-limited', 60] },
+  },
+  {
+    id: 'F2 numeric multi-sentence response',
+    response: {
+      body: 'Too Many Requests. Reduce the request rate',
+      retryAfter: '60',
+      verdict: ['rate-limited', 60],
+    },
+  },
+  {
+    id: 'F2 HTTP-date single-sentence response',
+    response: {
+      body: 'Too Many Requests',
+      retryAfter: 'Sat, 21 Nov 2026 10:01:00 GMT',
+      verdict: ['rate-limited', 60],
+    },
+  },
+  {
+    id: 'F2 HTTP-date multi-sentence response',
+    response: {
+      body: 'Too Many Requests. Reduce the request rate',
+      retryAfter: 'Sat, 21 Nov 2026 10:01:00 GMT',
+      verdict: ['rate-limited', 60],
+    },
+  },
+  {
+    id: 'F3 echoed JSON result',
+    stdinEcho: resultLine(sessionLimit),
+    shell: { verdict: ['other'], terminal: ['process-output', 'exited with code 1'] },
+  },
+  {
+    id: 'F3 genuine JSON result',
+    stdout: resultLine(sessionLimit),
+    shell: {
+      verdict: ['rate-limited', 25200, 'result-error'],
+      terminal: ['runner_result_error', sessionLimit],
+    },
+  },
+  {
+    id: 'F3 genuine result before an echoed line',
+    stdout: resultLine(sessionLimit),
+    stdinEcho: echoedLimit,
+    shell: {
+      verdict: ['rate-limited', 25200, 'result-error'],
+      terminal: ['runner_result_error', sessionLimit],
+    },
+  },
+  {
+    id: 'F1 cache header before quota',
+    stderr: 'Cache refresh failed (Retry-After: 3600). Provider quota exceeded.',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'F1 cache header after quota',
+    stderr: 'Provider quota exceeded. Cache refresh failed, Retry-After: 3600.',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'F1 cache prose before quota',
+    stderr: 'Cache refresh failed (try again in 3600 seconds). Provider quota exceeded.',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'F1 cache prose after quota',
+    stderr: 'Provider quota exceeded. Cache refresh failed (try again in 3600 seconds).',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'F1 genuine provider header',
+    stderr: 'Cache refresh failed. Provider quota exceeded (Retry-After: 60).',
+    unit: ['rate-limited', 60],
+    shell: { verdict: ['rate-limited', 60] },
+  },
+  {
+    id: 'F1 genuine provider retry advice',
+    stderr: 'Provider quota exceeded. Please try again in 60 seconds.',
+    unit: ['rate-limited', 60],
+    shell: { verdict: ['rate-limited', 60] },
+  },
+  {
+    id: 'PD1 cache delay after the quota in the same sentence',
+    stderr: 'Provider quota exceeded. Cache refresh failed; try again in 3 minutes.',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'PD1 sync delay in the sentence after its failure',
+    stderr: 'Provider quota exceeded. Background sync failed. Try again in 3 minutes.',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'PD2 retry advice in the sentence after the limit',
+    stderr: 'Rate limit exceeded. You can try again in 60 seconds.',
+    unit: ['rate-limited', 60],
+    shell: { verdict: ['rate-limited', 60] },
+  },
+  {
+    id: 'PD2 reset in the sentence after the limit',
+    stderr: "You've hit your usage limit. Your limit resets in 2h.",
+    unit: ['rate-limited', 7200],
+    shell: { verdict: ['rate-limited', 7200] },
+  },
+  {
+    id: 'PD2 header in the sentence after the quota',
+    stderr: 'Quota exceeded for this project. The server sent Retry-After: 60.',
+    unit: ['rate-limited', 60],
+    shell: { verdict: ['rate-limited', 60] },
+  },
+  {
+    id: 'PD2 Antigravity reset after the upgrade advice',
+    stderr:
+      'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h6m30s.',
+    unit: ['rate-limited', 7590],
+    shell: { verdict: ['rate-limited', 7590] },
+  },
+  {
+    id: 'PD2 numeric delay after vague advice',
+    stderr: 'Usage limit reached. Please try again in a few minutes. Try again in 2 hours.',
+    unit: ['rate-limited', 7200],
+    shell: { verdict: ['rate-limited', 7200] },
+  },
+  {
+    id: 'PD2 please advice that names an error',
+    stderr:
+      'Rate limit exceeded. Please contact support if the error persists. Try again in 60 seconds.',
+    unit: ['rate-limited', 60],
+    shell: { verdict: ['rate-limited', 60] },
+  },
+  {
+    id: 'PD2 upgrade advice that names an error',
+    stderr: "You've hit your usage limit. Upgrade your plan to avoid this error. Resets in 2h.",
+    unit: ['rate-limited', 7200],
+    shell: { verdict: ['rate-limited', 7200] },
+  },
+  {
+    id: 'PD3 generic request failure between the limit and its retry advice',
+    stderr: 'Rate limit exceeded. The request failed. Try again in 60 seconds.',
+    unit: ['rate-limited', 60],
+    shell: { verdict: ['rate-limited', 60] },
+  },
+  {
+    id: 'PD3 tool exit line between the 429 status and its Retry-After',
+    stderr: limited + '\nError: tool exited with code 1\nRetry-After: 120',
+    unit: ['rate-limited', 120],
+    shell: { verdict: ['rate-limited', 120] },
+  },
+  {
+    id: 'PD3 generic lines that name an error between the 429 status and its Retry-After',
+    stderr:
+      limited +
+      '\nError: planner command failed\nError: claude exited with error code 1\nThe request failed with an error.\nRetry-After: 120',
+    unit: ['rate-limited', 120],
+    shell: { verdict: ['rate-limited', 120] },
+  },
+  {
+    id: 'PD3 error lines with no other subject between the 429 status and its Retry-After',
+    stderr:
+      limited +
+      '\nError: exit status 1\nError: Process completed with exit code 1.\nAn error occurred.\nError: API request failed\nRetry-After: 120',
+    unit: ['rate-limited', 120],
+    shell: { verdict: ['rate-limited', 120] },
+  },
+  {
+    id: 'PD3 error words after the delay',
+    stderr:
+      'Rate limit exceeded. Try again in 60 seconds or contact support if the error persists.',
+    unit: ['rate-limited', 60],
+    shell: { verdict: ['rate-limited', 60] },
+  },
+  {
+    id: 'PD3 timeout between the quota and its header',
+    stderr: 'Provider quota exceeded. Request timed out. Retry-After: 30',
+    unit: ['rate-limited', 30],
+    shell: { verdict: ['rate-limited', 30] },
+  },
+  {
+    id: 'PD3 timeout line between the quota and its header line',
+    stderr: 'Provider quota exceeded.\nRequest timed out.\nRetry-After: 30',
+    unit: ['rate-limited', 30],
+    shell: { verdict: ['rate-limited', 30] },
+  },
+  {
+    id: 'PD3 another subject failing between the 429 status and its Retry-After',
+    stderr: limited + '\nCache refresh failed.\nRetry-After: 120',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'PD3 another subject failing after an error label',
+    stderr: limited + '\nError: Cache unavailable\nRetry-After: 120',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'PD3 failure that names its subject after the failure word',
+    stderr: 'Rate limit exceeded. Failed to refresh the cache. Try again in 60 seconds.',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'PD3 missing manifest between the 429 status and its Retry-After',
+    stderr: limited + '\nManifest missing.\nRetry-After: 120',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'PD3 request failure of another subject',
+    stderr: 'Rate limit exceeded. Cache refresh request failed. Try again in 60 seconds.',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'PD3 request failure that names another subject failing',
+    stderr: 'Rate limit exceeded. Request failed: cache unavailable. Try again in 60 seconds.',
+    unit: ['quota'],
+    shell: { verdict: ['quota'] },
+  },
+  {
+    id: 'F4 incidental 401 in parsed result metadata',
+    stdout: resultWithSearch,
+    shell: {
+      verdict: ['rate-limited', 25200, 'result-error'],
+      terminal: ['runner_result_error', sessionLimit],
+    },
+  },
+  {
+    id: 'F4 genuine authentication refusal on stderr',
+    stdout: resultWithSearch,
+    stderr: 'HTTP 401 Unauthorized',
+    shell: { verdict: ['auth'], terminal: ['process-output', 'HTTP 401 Unauthorized'] },
+  },
+  {
+    id: 'F4 stdout-only refusal',
+    stdout: login,
+    stderr: banner,
+    shell: { verdict: ['auth', undefined, 'stdout-tail'] },
+  },
 ];
 
 isolateCliPathPerTest();
@@ -437,14 +717,16 @@ async function checkShell(row: Row, expected: NonNullable<Row['shell']>) {
   const events: RunnerCallEvent[] = [];
   const stdout = row.stdout ?? '';
   const stderr = row.stderr ?? '';
-  const streamJson = stdout.startsWith('{"type":"result"');
+  const streamJson = (stdout || row.stdinEcho)?.startsWith('{"type":"result"');
   const emit = expected.console
     ? 'console.log(stdout); console.error(stderr);'
     : 'fs.writeSync(1, stdout); fs.writeSync(2, stderr);';
   const script = `
     const fs = require('node:fs');
-    const { stdout, stderr } = JSON.parse(fs.readFileSync(0, 'utf8'));
+    const [output, ...echo] = fs.readFileSync(0, 'utf8').split('\\n');
+    const { stdout, stderr } = JSON.parse(output);
     ${emit}
+    if (echo.length > 0) fs.writeSync(1, echo.join('\\n'));
   `;
   const textSeen = Promise.withResolvers<void>();
   const controller = new AbortController();
@@ -462,10 +744,11 @@ async function checkShell(row: Row, expected: NonNullable<Row['shell']>) {
           ? 'setInterval(() => {}, 1000);'
           : `process.exitCode = ${expected.status ? 0 : 1};`),
     ],
-    stdin: JSON.stringify({
-      stdout: streamJson && !expected.console ? stdout.trimEnd() + '\n' : stdout,
-      stderr,
-    }),
+    stdin:
+      JSON.stringify({
+        stdout: streamJson && stdout && !expected.console ? stdout.trimEnd() + '\n' : stdout,
+        stderr,
+      }) + (row.stdinEcho === undefined ? '' : '\n' + row.stdinEcho + '\n'),
     format: streamJson ? 'stream-json' : 'text',
     ...(expected.timeout && { timeoutMs: 800, signal: controller.signal }),
     callContext: { callId: createRunnerCallId('call'), role: 'planner', backendKind: 'shell' },
@@ -649,6 +932,20 @@ it.each(rows)('seat failure acceptance $id', async (row) => {
     expect.soft(title).toBe('Rate limited by provider');
     expect.soft(hint).toContain('Wait for the limit to reset');
     expect.soft(diagnostic).toBe('  ' + stderr);
+  }
+  if (row.response) {
+    const { body, retryAfter, verdict } = row.response;
+    const response = Object.assign(new Error(body), {
+      status: 429,
+      headers: new Headers({ 'Retry-After': retryAfter }),
+    });
+    let failure: unknown;
+    try {
+      throwMappedError(response, { provider: 'openai' });
+    } catch (err) {
+      failure = err;
+    }
+    expectVerdict(failure, verdict);
   }
   if (row.shell) await checkShell(row, row.shell);
   if (row.native) await checkNative(row, row.native);

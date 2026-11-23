@@ -4,7 +4,6 @@ import type { SeatAccountCause } from '../../../core/recovery/account-cause.js';
 import { isAuthFailureDiagnostic } from './auth.js';
 import { looksOfflineDiagnostic } from '../cli-tools/probe/auth.js';
 import type { RunnerFailureOutcomeState } from '../errors.js';
-import { objectEnd } from '../extract-json.js';
 import { maskJsonRetryAfter } from './retry-after.js';
 import {
   hasRateLimitStatus,
@@ -13,7 +12,7 @@ import {
   isUsageLimitDiagnostic,
   withoutRetryAfter429,
 } from './usage-limit.js';
-import { parseUsageLimitReset } from './reset-time.js';
+import { seatFailureReset } from './reset-time.js';
 
 /**
  * Where a failed seat call's words came from. `stderr` is a failed CLI call's diagnostic channel;
@@ -32,6 +31,8 @@ export type SeatFailureInput = Readonly<{
   message: string;
   code?: string | undefined;
   status?: number | undefined;
+  responseRetryAfter?: string | undefined;
+  resetText?: string | undefined;
   providerType?: string | undefined;
   outcome?: RunnerFailureOutcomeState | undefined;
   ignoreReset?: true | undefined;
@@ -145,31 +146,6 @@ function isAuthPhrase(input: SeatFailureInput, text: string): boolean {
     return HALT_SIGNATURES.auth.some((phrase) => text.includes(phrase));
   }
   return isAuthFailureDiagnostic(input.message);
-}
-
-const JSON_STATUS_429 = /"status(?:code)?"\s*:\s*429\s*[,}]/i;
-const JSON_RETRY_SECONDS = /(?<!\\)"retry-after"\s*:\s*(?:"(\d+)"|(\d+))\s*[,}]/i;
-
-export function seatFailureReset(input: SeatFailureInput, now: Date): Date | null {
-  if (input.ignoreReset === true) return null;
-  const plain = parseUsageLimitReset(maskJsonRetryAfter(input.message), now);
-  if (plain !== null || isTailSource(input.source)) return plain;
-
-  const message = input.message;
-  if (!/retry-after/i.test(message)) return null;
-  for (let start = message.indexOf('{'); start !== -1; start = message.indexOf('{', start + 1)) {
-    const end = objectEnd(message, start);
-    if (end === undefined) break;
-    const record = message.slice(start, end);
-    start = end - 1;
-    const visible = maskJsonRetryAfter(record);
-    if (!isUsageLimitDiagnostic(visible) && !JSON_STATUS_429.test(visible)) continue;
-    const delay = JSON_RETRY_SECONDS.exec(record);
-    if (delay === null) return null;
-    const reset = new Date(now.getTime() + Number(delay[1] ?? delay[2]) * 1000);
-    return Number.isNaN(reset.getTime()) ? null : reset;
-  }
-  return null;
 }
 
 function rateLimitedReset(input: SeatFailureInput, text: string, now: Date): Date | null {
