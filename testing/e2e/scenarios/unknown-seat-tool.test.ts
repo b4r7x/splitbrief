@@ -167,11 +167,16 @@ describe.each(['--plain', '--json'])('first-run custom crew via %s', (mode) => {
       provider === undefined
         ? []
         : [`reviewer.apiKey: Custom provider ${provider} reviewer requires reviewer.apiKey`];
-    expect(result).toEqual({
-      exitCode: 1,
-      stdout: '',
-      stderr: `Error: ${[planner, ...reviewer].join('\n')}\n`,
-    });
+    const message = [planner, ...reviewer].join('\n');
+    expect(result).toEqual(
+      mode === '--json'
+        ? {
+            exitCode: 1,
+            stdout: `${JSON.stringify({ type: 'error', message })}\n`,
+            stderr: '',
+          }
+        : { exitCode: 1, stdout: '', stderr: `Error: ${message}\n` },
+    );
     expect(readFileSync(calls, 'utf8').split('\n')).toContain('["--version"]');
     expect(existsSync(configPath(projectDir))).toBe(false);
   });

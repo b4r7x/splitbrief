@@ -31,6 +31,7 @@ describe('e2e: a refused command that is still on hold in Settings', { timeout: 
       const stateHome = join(dir, 'state');
       const projectDir = join(dir, 'project');
       const binDir = join(dir, 'bin');
+      mkdirSync(home);
       mkdirSync(binDir);
       mkdirSync(join(projectDir, '.git', 'objects'), { recursive: true });
       mkdirSync(join(projectDir, '.git', 'refs', 'heads'), { recursive: true });
@@ -72,7 +73,7 @@ describe('e2e: a refused command that is still on hold in Settings', { timeout: 
       const result = await runWithPtyChild(
         {
           requirement: process.env.SPLITBRIEF_REQUIRE_PTY === '1' ? 'required' : 'optional',
-          argv: ['--import', 'tsx', '--import', offlinePath, 'src/cli.ts', '--project', projectDir],
+          argv: ['--import', offlinePath, 'dist/cli.js', '--project', projectDir],
           spawnOptions: {
             name: 'xterm-256color',
             ...VIEWPORT,

@@ -52,7 +52,7 @@ it.each<{
   {
     situation: 'when all briefs are skipped',
     tasks: [skippedBrief, haltedBrief],
-    description: `${SKIP_FILE_CONSEQUENCE} and ends the run with nothing built`,
+    description: 'undoes brief file changes and ends with nothing built',
   },
 ])(
   'Skip brief says what happens to files $situation',

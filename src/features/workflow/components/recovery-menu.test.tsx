@@ -338,9 +338,7 @@ it('warns when Skip brief would end a run with no built briefs', async () => {
     const frame = stripAnsiStyles(ui.lastFrame())
       .replace(/\brecommended\b|[│|]/gu, ' ')
       .replace(/\s+/gu, ' ');
-    expect(frame).toContain(
-      "Skip brief undoes this brief's file changes and ends the run with nothing built",
-    );
+    expect(frame).toContain('Skip brief undoes brief file changes and ends with nothing built');
   } finally {
     ui.unmount();
   }

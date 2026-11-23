@@ -115,8 +115,9 @@ function recoveryMenuConsequence(
   skipEndsRun: boolean,
 ): string | undefined {
   if (action === 'skip-current-task') {
-    const change = "undoes this brief's file changes";
-    return skipEndsRun ? `${change} and ends the run with nothing built` : change;
+    return skipEndsRun
+      ? 'undoes brief file changes and ends with nothing built'
+      : "undoes this brief's file changes";
   }
   if (action === 'end-run') return briefFinished ? 'closes this run, keeps its changes' : undefined;
   if (action === 'accept-as-is')

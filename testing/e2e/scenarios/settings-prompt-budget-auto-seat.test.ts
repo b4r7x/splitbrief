@@ -1,12 +1,11 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import XtermHeadless from '@xterm/headless';
 import { describe, expect, it, vi } from 'vitest';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
-import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
+import { loadRememberedCatalogs } from '../../../src/engine/detection/cache/store.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -168,7 +167,6 @@ process.exit(1);`,
         });
         try {
           await shows('Describe your feature', 30_000);
-          await delay(PROMPT_TYPEAHEAD_GRACE_MS);
           await input.steps({ text, write, shows }, projectDir);
         } finally {
           try {
@@ -214,10 +212,12 @@ describe('e2e: Settings reads the prompt budget of an auto build seat', {
         ...(selectedModel !== undefined && { selectedModel }),
         steps: async (screen, projectDir) => {
           await vi.waitFor(
-            () =>
-              expect(existsSync(join(projectDir, '.splitbrief', 'detection-cache.json'))).toBe(
-                true,
-              ),
+            async () => {
+              const catalogs = await loadRememberedCatalogs(projectDir);
+              const kilo = catalogs.find(({ tool }) => tool === 'kilo-code');
+              expect(kilo?.models.map(({ id }) => id)).toContain('kilo/openai/gpt-3.5-turbo-0613');
+              expect(screen.text()).not.toMatch(/(?:Checking|Refreshing) your tools…/u);
+            },
             { timeout: 30_000 },
           );
           await openPromptBudget(screen);

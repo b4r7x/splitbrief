@@ -117,7 +117,7 @@ it('warns before the last skip and shows the ended run without opening review', 
   const { screen, ref, runWorkflow } = await openDependencyBlockedRun();
   expect
     .soft(stripAnsiStyles(screen.lastFrame()))
-    .toMatch(/Skip brief +undoes this brief's file changes and ends the run with nothing built/u);
+    .toMatch(/Skip brief +undoes brief file changes and ends with nothing built/u);
 
   const { promise: closed, resolve: runClosed } = Promise.withResolvers<void>();
   onTestFinished(

@@ -9,11 +9,12 @@ import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
-import { loadRememberedCatalog } from '../../../src/cli/bootstrap/discovery.js';
 import { registerInitCommand } from '../../../src/cli/commands/init.js';
 import { configPath } from '../../../src/core/config/load/document.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
+import { detectionContextsForCurrentConfig } from '../../../src/engine/detection/store-publication.js';
+import { detectionStore } from '../../../src/stores/discovery/detection.js';
 import { modelCacheStore } from '../../../src/stores/discovery/model-cache/state.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
@@ -32,15 +33,23 @@ it('browses another fallback then saves it and reopens the picker', async () => 
   try {
     await withTempDir('fallback-picker-e2e', async (projectDir) => {
       const build = { kind: 'cli', tool: 'claude-code', model: 'opus' } as const;
-      writeConfig(projectDir, makeConfig({ planner: build, implementer: build }));
-      await rememberDetectedTools(projectDir, cliDetectionsFor('ready', ['claude-code', 'codex']));
+      const config = makeConfig({ planner: build, implementer: build });
+      const cliTools = cliDetectionsFor('ready', ['claude-code', 'codex']);
+      writeConfig(projectDir, config);
       const program = new Command();
       registerInitCommand(program, {
         initStores: async (dir) => {
           configStore.load(dir);
           terminalSizeStore.__testReset(VIEWPORT);
           modelCacheStore.__testSetClaudeCodeModelOptions(PINNED_CLAUDE_CODE_OPTIONS);
-          await loadRememberedCatalog(dir);
+          await rememberDetectedTools(dir, cliTools);
+          const request = detectionStore.beginRefresh({
+            contexts: detectionContextsForCurrentConfig({ projectDir: dir, config }),
+          });
+          detectionStore.publish({
+            request,
+            result: { providers: [], cliTools, catalog: null, cliModels: [], generation: 1 },
+          });
         },
         renderApp: async (app) => {
           const ui = renderFeature(app, VIEWPORT);

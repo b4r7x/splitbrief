@@ -118,7 +118,7 @@ describe('e2e: the planner says a brief cannot be done', () => {
     const haltLine = stderr.findIndex((line) => line.startsWith('Error: Needs you'));
     expect(stderr[haltLine + 1]).toBe(`Planner said: ${REASON}`);
     expect(frame).toMatch(
-      /Skip brief {2,}undoes this brief's file changes and ends the run with nothing built +recommended/u,
+      /Skip brief {2,}undoes brief file changes and ends with nothing built +recommended/u,
     );
     expect(frame).not.toContain('Decide for me');
     expect(frame).not.toMatch(/Try again {2,}recommended/);

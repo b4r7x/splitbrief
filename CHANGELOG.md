@@ -34,6 +34,7 @@
 - Headless runs continue automatic seat recovery while halt hooks run, then wait for halt and error hooks before exiting.
 - Readiness explains when a seat reaches its total time limit before or at the same time as its idle limit. Warnings show sub-second limits in milliseconds, and `doctor --json` and `start --json` include both exact limits in milliseconds.
 - The halt panel shows the full PLAN and REVIEW contract headline at 80 columns, including the attempt count.
+- The Skip brief warning takes less space on short terminals, leaving more room for the brief's files below a long question.
 - Apply honors reviewed deletions when a Git-ignored file replaces the deleted files' folder.
 - Final review includes files deleted when a folder becomes a file. Apply continues if your checkout already holds the same replacement, and Undo Apply lists conflicts under folders you replaced with files or circular symlinks.
 - Native CLI seats keep the tool’s final answer. Remove output format settings and flags for these seats. `start --json` reports format refusals as JSON errors.
