@@ -1,0 +1,58 @@
+Usage: splitbrief [options] [command]
+
+SPLITBRIEF — an orchestrator of two coding tools: one plans and reviews, the
+other executes, and it holds the contract, validation, retry, escalation and
+evidence
+
+Options:
+  -V, --version                         output the version number
+  -h, --help                            display help for command
+
+Commands:
+  start [options] [feature] [files...]  Full workflow: the planner plans and
+                                        reviews, the implementer executes
+  doctor [options]                      Check run readiness without creating a
+                                        workflow session
+  spec [options] <feature>              Plan a feature and write its plan and
+                                        Task Briefs (no implementation)
+  init [options]                        Create .splitbrief/config.yaml with
+                                        detected models
+  status [options]                      Show current workflow state
+  resume [options] [session-id]         Resume the most recent run or select one
+                                        by id or alias
+  review [options]                      Review the working-tree diff in one
+                                        reviewer call (no session, no planning)
+  continue [options] [session-id]       Continue a run by id, with recovery and
+                                        Apply actions
+  help [command]                        display help for command
+
+Examples:
+
+  Quick start (shorthand — no subcommand needed):
+    $ splitbrief "add user authentication with OAuth2"
+    $ splitbrief "fix the broken pagination on /users endpoint"
+    $ splitbrief "refactor database queries to use connection pooling"
+
+  With context files:
+    $ splitbrief "implement the auth flow" @design.md @screenshot.png
+    $ splitbrief "fix this bug" @error-log.txt @repro-steps.md
+
+  Planning only:
+    $ splitbrief spec "add caching layer"
+
+  Provider overrides:
+    $ splitbrief "add tests" --planner claude-code --implementer codex
+    $ splitbrief "refactor models" --model sonnet
+    $ splitbrief "complex migration" --planner-effort xhigh
+
+  Headless:
+    $ splitbrief "run migration" --json | jq .
+
+  Explicit start (equivalent to shorthand):
+    $ splitbrief start "add feature"
+
+  Other commands:
+    $ splitbrief status
+    $ splitbrief resume
+    $ splitbrief doctor
+

@@ -28,6 +28,7 @@
 
 - Planner failure and quota headlines wrap on narrow terminals. Recovery keeps tools marked not ready available for manual selection and recommends another action.
 - Seat recovery detects sign-in refusals in long tool output and gives them priority over quota warnings. It uses JSON retry delays from limit errors and records one final error per failed call.
+- Crew and Settings changes that conflict with the current command leave the config file untouched. Start, continue, and resume report invalid or missing option values as JSON errors in JSON mode.
 - Continuing an interrupted fallback keeps the run paused and explains the config change if you remove or disable REVIEW or remove or rename the BUILD profile.
 - Seat recovery uses the provider's quota reset and ignores retry delays from unrelated errors. Error hints and seat halts show the tool's diagnostic.
 - Sign-in errors quote a short excerpt in the transcript. JSON output keeps the full diagnostic.

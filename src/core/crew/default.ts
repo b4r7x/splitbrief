@@ -21,21 +21,38 @@ export type CrewDetection = Readonly<{
   cliCatalog?: SavedCatalogOf | undefined;
 }>;
 
-// A context length is the invocation's Prompt budget: it never chooses a seat, and the saved crew never keeps it.
+type SeatOverrides = CLIOverrides['planner'];
+
+// A format with no runner choice of its seat, like a Prompt budget, sets the invocation only: it never chooses a seat.
+function settingsOf(seat: SeatOverrides): SeatOverrides {
+  const { contextLength, outputFormat, ...choice } = seat ?? {};
+  const chooses = Object.values(choice).some((value) => value !== undefined);
+  return { contextLength, outputFormat: chooses ? undefined : outputFormat };
+}
+
+function choiceOf(seat: SeatOverrides): SeatOverrides {
+  const settings = settingsOf(seat);
+  return {
+    ...seat,
+    contextLength: undefined,
+    outputFormat: settings?.outputFormat === undefined ? seat?.outputFormat : undefined,
+  };
+}
+
 function withoutPromptBudgets(overrides: CLIOverrides): CLIOverrides {
   return {
     ...overrides,
-    planner: { ...overrides.planner, contextLength: undefined },
-    implementer: { ...overrides.implementer, contextLength: undefined },
-    reviewer: { ...overrides.reviewer, contextLength: undefined },
+    planner: choiceOf(overrides.planner),
+    implementer: choiceOf(overrides.implementer),
+    reviewer: choiceOf(overrides.reviewer),
   };
 }
 
 function promptBudgets(overrides: CLIOverrides): CLIOverrides {
   return {
-    planner: { contextLength: overrides.planner?.contextLength },
-    implementer: { contextLength: overrides.implementer?.contextLength },
-    reviewer: { contextLength: overrides.reviewer?.contextLength },
+    planner: settingsOf(overrides.planner),
+    implementer: settingsOf(overrides.implementer),
+    reviewer: settingsOf(overrides.reviewer),
   };
 }
 
@@ -44,6 +61,8 @@ export function resolveInitialCrew(input: {
   overrides: CLIOverrides;
 }): EffectiveConfigResult {
   const { persisted } = input;
+  // The check the no-config load runs, so Setup and a headless start refuse alike.
+  resolveEffectiveConfig({ base: createDefaultConfig(), overrides: input.overrides });
   const overrides = withoutPromptBudgets(input.overrides);
   const hasSeatOverride = (role: 'planner' | 'implementer' | 'reviewer') =>
     Object.values(overrides[role] ?? {}).some((value) => value !== undefined) ||

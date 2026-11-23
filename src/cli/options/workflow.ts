@@ -6,6 +6,7 @@ import {
 import { isCustomCommandAuthoringEnabled } from '../../core/providers/hidden.js';
 import { isListedCliTool, IMPLEMENTER_CLI_TOOL_IDS } from '../../core/runners/cli-tool/catalog.js';
 import { PLANNER_TOOL_IDS, META_PROVIDER_IDS } from '../../core/schemas/enums.js';
+import { writeHeadlessJsonRecord } from '../../engine/events/public-json.js';
 import { includes } from '../../utils/type-guards.js';
 import { cliError } from '../errors.js';
 import { parseSkillIdsOption } from './skills.js';
@@ -171,6 +172,16 @@ export function allowUnverifiedAuthOption(description: string): Option {
   return new Option('--allow-unverified-auth', description).default(false);
 }
 
+function hasJsonFlag(argv: readonly string[], valueFlags: ReadonlySet<string>): boolean {
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === '--json') return true;
+    if (arg === '--') return false;
+    if (arg !== undefined && valueFlags.has(arg)) index++;
+  }
+  return false;
+}
+
 export function addWorkflowOptions(cmd: Command): Command {
   addRunnerOptions(cmd)
     .option('--project <dir>', 'Project directory (default: cwd)')
@@ -207,7 +218,7 @@ export function addWorkflowOptions(cmd: Command): Command {
       parseContinueActionOption,
     );
   }
-  return cmd
+  cmd
     .option(
       '--on-seat-down <policy>',
       "Headless: halt on a seat-down, or switch to the seat's declared fallback (halt|switch)",
@@ -216,6 +227,20 @@ export function addWorkflowOptions(cmd: Command): Command {
     .hook('preAction', (command) => {
       assertOutputModeExclusive(command.opts<OutputModeOpts>());
     });
+  const valueFlags = valueTakingFlags(cmd);
+  const commandLine = cmd.parent ?? cmd;
+  const { outputError } = cmd.configureOutput();
+  return cmd.configureOutput({
+    outputError(message, write) {
+      // A parse error can occur before Commander reaches a later --json.
+      if (hasJsonFlag(commandLine.args, valueFlags)) {
+        writeHeadlessJsonRecord({ type: 'error', message: message.trimEnd() });
+        return;
+      }
+      if (outputError) outputError(message, write);
+      else write(message);
+    },
+  });
 }
 
 interface OutputModeOpts {

@@ -30,6 +30,7 @@ import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { checkingStatusText, prepareStart, type StartRequest } from '../prepare-start.js';
 import { PreparationGate } from '../preparation-gate.js';
 import { ColdDiscoveryPanel } from '../../features/runners/cold-discovery-panel.js';
+import { toErrorMessage } from '../../utils/format/errors.js';
 
 type Step = 'discovery' | 'crew';
 
@@ -50,7 +51,7 @@ interface SetupScreenProps {
  * The step that the page shows. A fresh discovery opens the crew step, and with no config it
  * selects the default crew first.
  */
-function useSetupStep(noConfig: boolean) {
+function useSetupStep(noConfig: boolean, exit: ReturnType<typeof useApp>['exit']) {
   const initialCrewSelected = useRef(false);
   const refresh = detectionStore.use((state) => state.refresh);
   const readiness = refresh.readiness;
@@ -80,9 +81,13 @@ function useSetupStep(noConfig: boolean) {
     const crew = selectDefaultCrew(detectionStore.get());
     if (crew !== null) {
       initialCrewSelected.current = true;
-      configStore.setInitialCrew(crew);
+      try {
+        configStore.setInitialCrew(crew);
+      } catch (err) {
+        exit(err instanceof Error ? err : new Error(toErrorMessage(err)));
+      }
     }
-  }, [noConfig, readiness.outcome, readiness.generation, readiness.refreshing]);
+  }, [noConfig, readiness.outcome, readiness.generation, readiness.refreshing, exit]);
 
   useEffect(() => {
     if (step === 'discovery' && readiness.outcome === 'fresh' && !readiness.refreshing) {
@@ -156,7 +161,7 @@ export function SetupScreen({ prepare, deps }: SetupScreenProps) {
     },
   });
 
-  const { effectiveStep, showCrew, coldState, rememberedStepLabel } = useSetupStep(noConfig);
+  const { effectiveStep, showCrew, coldState, rememberedStepLabel } = useSetupStep(noConfig, exit);
 
   const crewSave = useFinalize(
     onComplete === 'workflow' && pendingFeature

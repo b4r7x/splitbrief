@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -25,6 +26,8 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
+import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
+import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import {
   cli,
   createStopContinueFixture,
@@ -787,4 +790,135 @@ globalThis.fetch = async (input, init) => {
     expect(existsSync(calls)).toBe(false);
     expect(readActive(target.projectDir)).toBeNull();
   });
+});
+
+it('A1 refuses a format alone when REVIEW inherits a shell planner', async () => {
+  const { target } = freshProject();
+  const saved = stringifyYaml(
+    toYaml(makeConfig({ planner: { kind: 'shell', command: process.execPath } })),
+  );
+  const path = configPath(target.projectDir);
+  const ignore = join(target.projectDir, '.gitignore');
+  writeFileSync(path, saved);
+  writeFileSync(ignore, 'build/\n');
+  const run = await cli(
+    { ...target, builtCli: true },
+    ['start', 'Example', '--reviewer-output-format', 'jsonl'],
+    { json: true, timeoutMs: 60_000 },
+  );
+  expect(run.exitCode, run.stderr).toBe(1);
+  expect(JSON.parse(run.stdout)).toEqual({
+    type: 'error',
+    message: expect.stringContaining('REVIEW has no shell or agent runner of its own.'),
+  });
+  expect(readFileSync(path, 'utf8')).toBe(saved);
+  expect(readFileSync(ignore, 'utf8')).toBe('build/\n');
+});
+
+it('A6 refuses a first-start format with no reviewer choice', async () => {
+  const { target, bin, calls, home } = freshProject();
+  readyCodex(bin, calls, home);
+  readyClaude(bin, calls, home);
+  const ignore = join(target.projectDir, '.gitignore');
+  writeFileSync(ignore, 'build/\n');
+  const run = await cli(
+    { ...target, builtCli: true },
+    [
+      'start',
+      'Example',
+      '--planner-command',
+      process.execPath,
+      '--reviewer-output-format',
+      'jsonl',
+    ],
+    { json: true, timeoutMs: 60_000 },
+  );
+  expect(run.exitCode, run.stderr).toBe(1);
+  expect(existsSync(configPath(target.projectDir)), run.stdout).toBe(false);
+  expect(readFileSync(ignore, 'utf8')).toBe('build/\n');
+  expect(JSON.parse(run.stdout)).toEqual({
+    type: 'error',
+    message: expect.stringContaining('REVIEW has no shell or agent runner of its own.'),
+  });
+});
+
+it('A9 exits Setup when the detected reviewer cannot use the format', async () => {
+  const { target, bin, calls, home } = freshProject();
+  readyCodex(bin, calls, home);
+  readyClaude(bin, calls, home);
+  const ignore = join(target.projectDir, '.gitignore');
+  writeFileSync(ignore, 'build/\n');
+  const result = await runWithPtyChild(
+    {
+      requirement: 'required',
+      argv: [
+        '--import',
+        join(target.tmpDir, 'offline.mjs'),
+        'dist/cli.js',
+        'start',
+        '--project',
+        target.projectDir,
+        '--no-fullscreen',
+        '--planner-command',
+        process.execPath,
+        '--reviewer-context-length',
+        '65536',
+        '--reviewer-output-format',
+        'text',
+      ],
+      spawnOptions: {
+        name: 'xterm-256color',
+        cols: 140,
+        rows: 40,
+        cwd: resolve(import.meta.dirname, '../../..'),
+        env: { ...safeChildEnvironment(home, [bin]), XDG_STATE_HOME: target.stateHome },
+      },
+    },
+    async (child) => {
+      const exit = Promise.withResolvers<PtyExitEvent>();
+      let output = '';
+      const exitListener = child.onExit(exit.resolve);
+      const dataListener = child.onData((chunk) => {
+        output += chunk;
+        if (stripVTControlCharacters(output).includes('Set up your crew')) child.kill();
+      });
+      const deadline = setTimeout(() => child.kill('SIGKILL'), 30_000);
+      try {
+        const event = await exit.promise;
+        return { ...event, output: stripVTControlCharacters(output) };
+      } finally {
+        clearTimeout(deadline);
+        dataListener.dispose();
+        exitListener.dispose();
+      }
+    },
+  );
+  expect(result).toMatchObject({
+    exitCode: 1,
+    output: expect.stringContaining('The flag only applies to shell and agent runners.'),
+  });
+  expect(existsSync(configPath(target.projectDir))).toBe(false);
+  expect(readFileSync(ignore, 'utf8')).toBe('build/\n');
+});
+
+it('reviewer arguments enable REVIEW before its format is checked', async () => {
+  const { target } = freshProject();
+  writeFileSync(
+    configPath(target.projectDir),
+    stringifyYaml(
+      toYaml(
+        makeConfig({
+          planner: { kind: 'shell', command: process.execPath },
+          implementer: { kind: 'shell', command: process.execPath, model: 'fixture' },
+          reviewer: 'none',
+        }),
+      ),
+    ),
+  );
+  const run = await cli(
+    { ...target, builtCli: true },
+    ['start', 'Example', '--reviewer-args', 'review.mjs', '--reviewer-output-format', 'jsonl'],
+    { json: true, timeoutMs: 60_000 },
+  );
+  expect(run.stdout, run.stderr).toContain('runners.reviewer.configured');
 });

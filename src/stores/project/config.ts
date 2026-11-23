@@ -208,6 +208,7 @@ async function saveOnce(
       ? [{ path: [], value: toYaml(persisted) }]
       : editsForSave(diskConfig, persisted, rawYaml);
   try {
+    resolveEffectiveConfig({ base: persisted, overrides: revision === null ? {} : overrides });
     const result = await transactConfigDocument(projectDir, revision, edits);
     if (result.kind === 'conflict') {
       reloadIfChanged();

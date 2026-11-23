@@ -86,6 +86,30 @@ describe('selectInitialCrew', () => {
     });
   });
 
+  it('first start checks the format against the detected reviewer', () => {
+    const detected = makeConfig({ reviewer: { kind: 'cli', tool: 'codex' } });
+    const planner = { command: 'node' };
+    expect(selectInitialCrew({ detected, overrides: { planner } }).effective.reviewer).toEqual(
+      detected.reviewer,
+    );
+    expect(() =>
+      selectInitialCrew({ detected, overrides: { planner, reviewer: { outputFormat: 'jsonl' } } }),
+    ).toThrow(/--reviewer-output-format.+REVIEW has no shell or agent runner of its own/);
+  });
+
+  it('keeps the planner budget off the separate reviewer selected by its arguments', () => {
+    const selected = selectInitialCrew({
+      detected: null,
+      overrides: {
+        planner: { command: 'node', contextLength: 65_536 },
+        reviewer: { args: ['review.mjs'] },
+      },
+    });
+    const reviewer = { kind: 'shell', command: 'node', args: ['review.mjs'] };
+    expect(selected.effective.reviewer).toEqual(reviewer);
+    expect(selected.persisted.reviewer).toEqual(reviewer);
+  });
+
   it('keeps a Prompt budget out of the saved crew when no crew is detected', () => {
     const selected = selectInitialCrew({
       detected: null,

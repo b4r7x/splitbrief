@@ -100,29 +100,8 @@ export function applyRunnerOverrides(
         ignoredFlags,
       };
     }
-    case 'reviewer': {
-      if (
-        config.reviewer === 'none' &&
-        overrides.outputFormat !== undefined &&
-        overrides.tool === undefined &&
-        overrides.command === undefined
-      ) {
-        throw configError.invalidOverride(
-          '--reviewer-output-format',
-          overrides.outputFormat,
-          `REVIEW is set to None. ${REMOVE_FLAG_FIX}`,
-        );
-      }
-      const { runner, ignoredFlags } = buildRunnerFromOverrides(
-        'reviewer',
-        overrides,
-        readActiveRunner({ config, role: 'reviewer' }),
-      );
-      return {
-        config: runner === undefined ? config : { ...config, reviewer: runner },
-        ignoredFlags,
-      };
-    }
+    case 'reviewer':
+      return applyReviewerOverrides(config, overrides);
     case 'implementer': {
       const { runner, ignoredFlags } = buildRunnerFromOverrides(
         'implementer',
@@ -137,6 +116,66 @@ export function applyRunnerOverrides(
     default:
       return assertNever(role);
   }
+}
+
+function supportsOutputFormat<T extends { kind: RunnerKind }>(
+  runner: T,
+): runner is T & { kind: 'shell' | 'agent' } {
+  const { kind } = runner;
+  return kind === 'shell' || kind === 'agent';
+}
+
+function unsupportedOutputFormat(
+  role: ActiveRunnerRole,
+  format: NonNullable<RunnerOverrides['outputFormat']>,
+) {
+  return configError.invalidOverride(
+    `--${role}-output-format`,
+    format,
+    `The flag only applies to shell and agent runners. ${REMOVE_FLAG_FIX}`,
+  );
+}
+
+function applyReviewerOverrides(config: Config, overrides: RunnerOverrides): AppliedOverrides {
+  const { outputFormat, ...seatOverrides } = overrides;
+  const { tool, model, command, args } = seatOverrides;
+  if (
+    outputFormat !== undefined &&
+    config.reviewer === 'none' &&
+    [tool, model, command, args].every((value) => value === undefined)
+  ) {
+    throw configError.invalidOverride(
+      '--reviewer-output-format',
+      outputFormat,
+      `REVIEW is set to None. ${REMOVE_FLAG_FIX}`,
+    );
+  }
+  const { runner, ignoredFlags } = buildRunnerFromOverrides(
+    'reviewer',
+    seatOverrides,
+    readActiveRunner({ config, role: 'reviewer' }),
+  );
+  if (outputFormat === undefined) {
+    return {
+      config: runner === undefined ? config : { ...config, reviewer: runner },
+      ignoredFlags,
+    };
+  }
+
+  const reviewer = runner ?? config.reviewer;
+  if (reviewer === undefined || reviewer === 'none') {
+    const reason =
+      reviewer === 'none'
+        ? 'REVIEW is set to None.'
+        : 'REVIEW has no shell or agent runner of its own.';
+    throw configError.invalidOverride(
+      '--reviewer-output-format',
+      outputFormat,
+      `${reason} ${REMOVE_FLAG_FIX}`,
+    );
+  }
+  if (!supportsOutputFormat(reviewer)) throw unsupportedOutputFormat('reviewer', outputFormat);
+  return { config: { ...config, reviewer: { ...reviewer, outputFormat } }, ignoredFlags };
 }
 
 function unusableProviderFlags(input: {
@@ -189,12 +228,8 @@ function buildRunnerFromOverrides(
         ? { kind: 'shell' as const }
         : existingToOpts(existing);
   const kind = baseOpts.kind ?? existing.kind;
-  if (outputFormat !== undefined && kind !== 'shell' && kind !== 'agent') {
-    throw configError.invalidOverride(
-      `--${role}-output-format`,
-      outputFormat,
-      `The flag only applies to shell and agent runners. ${REMOVE_FLAG_FIX}`,
-    );
+  if (outputFormat !== undefined && !supportsOutputFormat({ kind })) {
+    throw unsupportedOutputFormat(role, outputFormat);
   }
   const ignoredFlags = unusableProviderFlags({ role, kind, tool, apiBase, apiKey });
   const applies =

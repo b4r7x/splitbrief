@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import './node-env.js';
-import { Command } from 'commander';
+import { Command, CommanderError } from 'commander';
 import { pruneClipboardImages } from './core/attachments/clipboard-retention.js';
 import { plainTheme } from './core/theme/resolve.js';
 import { paint } from './core/theme/paint.js';
@@ -26,7 +26,7 @@ import { getSplitbriefVersion } from './core/version.js';
 import { SPLITBRIEF_IDENTITY } from './core/identity.js';
 import { SIGNAL_EXIT_CODE } from './lib/process/signals.js';
 
-const program = new Command();
+const program = new Command().exitOverride();
 
 program
   .name(SPLITBRIEF_IDENTITY.executable)
@@ -71,6 +71,10 @@ async function main(): Promise<void> {
 
 main().catch((err) => {
   if (isProcessStopping()) return;
+  if (err instanceof CommanderError) {
+    process.exitCode = err.exitCode;
+    return;
+  }
   const message = toErrorMessage(err, { preserveLineBreaks: true });
   // No-op for a fatal before the logger starts. canonicalizeProjectDir starts it at the git
   // repository root only: configuring from cwd would create .splitbrief outside the project.

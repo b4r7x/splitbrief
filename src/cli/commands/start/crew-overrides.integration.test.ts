@@ -462,3 +462,32 @@ describe('a first run that puts an OpenCode storing no credential on BUILD', () 
     });
   });
 });
+
+it('checks a reviewer format against the detected reviewer in Setup and headless', async () => {
+  await withTempDir('detected-reviewer-format', async (projectDir) => {
+    createTestGitRepo(projectDir);
+    const detection = {
+      cliTools: [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'codex')],
+      providers: [],
+    };
+    boundary.detectAll.mockResolvedValue(detection);
+    const detected = selectDefaultCrew(detection);
+    if (detected === null) throw new Error('Expected a ready default crew');
+    const overrides = workflowOptsToCLIOverrides(
+      parse([
+        '--planner-command',
+        process.execPath,
+        '--reviewer-context-length',
+        '65536',
+        '--reviewer-output-format',
+        'text',
+      ]),
+    );
+    const refusal = /--reviewer-output-format.+only applies to shell and agent runners/;
+
+    configStore.load(projectDir, overrides);
+    expect.soft(() => configStore.setInitialCrew(detected)).toThrow(refusal);
+    await expect.soft(ensureHeadlessConfig({ projectDir, overrides })).rejects.toThrow(refusal);
+    expect(existsSync(configPath(projectDir))).toBe(false);
+  });
+});

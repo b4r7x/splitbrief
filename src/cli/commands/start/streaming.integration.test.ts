@@ -34,6 +34,8 @@ import {
   writeActiveReceiptLocked,
 } from '../../../core/sessions/active-pointer.js';
 import { cliError } from '../../errors.js';
+import { registerContinueCommand } from '../continue/register.js';
+import { registerResumeCommand } from '../resume.js';
 import { registerStartCommand } from './register.js';
 
 setupFetchMock();
@@ -43,6 +45,7 @@ async function startStreams(
   projectDir: string,
   args: string[],
   openingWrite?: StdoutWrite,
+  command = 'start',
 ): Promise<{ stdout: string; stderr: string; rejection: unknown }> {
   const out: string[] = [];
   const err: string[] = [];
@@ -59,7 +62,9 @@ async function startStreams(
     const program = new Command();
     program.exitOverride();
     registerStartCommand(program, fakeDeps);
-    await program.parseAsync(['node', 'splitbrief', 'start', '--project', projectDir, ...args]);
+    registerContinueCommand(program);
+    registerResumeCommand(program);
+    await program.parseAsync(['node', 'splitbrief', command, '--project', projectDir, ...args]);
   } catch (caught) {
     rejection = caught;
   } finally {
@@ -410,4 +415,48 @@ describe('start --plain', () => {
       delete (process.stdin as { isTTY?: boolean }).isTTY;
     }
   });
+});
+
+it('writes JSON errors for invalid and missing output formats in start --json', async () => {
+  for (const role of ['planner', 'implementer', 'reviewer']) {
+    const flag = `--${role}-output-format`;
+    for (const { args, reason } of [
+      { args: [flag, 'json', '--json'], reason: 'not a valid output format' },
+      { args: ['--json', flag], reason: 'argument missing' },
+    ]) {
+      const { stdout, stderr, rejection } = await startStreams('.', ['add a greeting', ...args]);
+      const records =
+        stdout.trim() === ''
+          ? []
+          : stdout
+              .trim()
+              .split('\n')
+              .map((line) => JSON.parse(line));
+      expect.soft(rejection).toMatchObject({ exitCode: 1 });
+      expect
+        .soft(records, args.join(' '))
+        .toEqual([{ type: 'error', message: expect.stringContaining(`${flag} <format>`) }]);
+      expect.soft(stdout, args.join(' ')).toContain(reason);
+      expect.soft(stderr, args.join(' ')).toBe('');
+    }
+  }
+});
+
+it.each([
+  [
+    'continue',
+    ['--json', '--reviewer-output-format', 'json'],
+    '--reviewer-output-format',
+    'not a valid output format',
+  ],
+  ['resume', ['--json', '--planner-output-format'], '--planner-output-format', 'argument missing'],
+])('writes a JSON parse error for %s', async (command, args, flag, reason) => {
+  const { stdout, stderr, rejection } = await startStreams('.', args, undefined, command);
+  expect(rejection).toMatchObject({ exitCode: 1 });
+  expect(stderr).toBe('');
+  expect(JSON.parse(stdout)).toEqual({
+    type: 'error',
+    message: expect.stringContaining(`${flag} <format>`),
+  });
+  expect(stdout).toContain(reason);
 });

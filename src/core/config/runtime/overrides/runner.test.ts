@@ -603,3 +603,22 @@ describe('applyCLIOverrides — runner commands', () => {
     );
   });
 });
+
+it('requires a separate reviewer to set the format when REVIEW inherits a command', () => {
+  for (const kind of ['shell', 'agent'] as const) {
+    const config = makeConfig({ planner: { kind, command: 'node', outputFormat: 'text' } });
+    expect
+      .soft(() => applyCLIOverrides(config, { reviewer: format }), kind)
+      .toThrow(/--reviewer-output-format.+REVIEW has no shell or agent runner of its own/);
+  }
+});
+
+it('a reviewer selected with arguments also accepts its format', () => {
+  const config = makeConfig({ planner: { kind: 'shell', command: 'node' }, reviewer: 'none' });
+  const reviewer = { args: ['review.mjs'] };
+  const selected = applyCLIOverrides(config, { reviewer }).config.reviewer;
+  expect(selected).toMatchObject({ kind: 'shell', args: reviewer.args });
+  expect(
+    applyCLIOverrides(config, { reviewer: { ...reviewer, ...format } }).config.reviewer,
+  ).toMatchObject({ kind: 'shell', command: 'node', args: reviewer.args, ...format });
+});
