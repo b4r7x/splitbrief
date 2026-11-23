@@ -7,6 +7,7 @@ import { loadConfig } from '../../../src/core/config/load/io.js';
 import type { Summary } from '../../../src/core/schemas/summary.js';
 import type { WorkflowState } from '../../../src/core/schemas/workflow/state.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import type { RunRecord } from '../../../src/core/sessions/run/record.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { loadState } from '../../../src/core/state/persistence.js';
 import type { SessionRef } from '../../../src/core/types/session-ref.js';
@@ -23,6 +24,7 @@ import { prepareWorkflowExecution } from '#testing/helpers/workflow-screen.js';
 import type { StopContinueFixture } from './stop-continue-fixture.js';
 
 const VIEWPORT = { cols: 120, rows: 40, isSmall: false };
+type RunViewport = RenderViewport & { readonly isSmall?: boolean };
 
 /** Every engine entry an opened screen made, until `settleOpenedRuns` waits for it. */
 const openedEngines: Mock<RunWorkflowFn>[] = [];
@@ -49,6 +51,23 @@ export function heldUntilAborted(signal: AbortSignal | undefined): Promise<Summa
   });
 }
 
+export function mountRunScreen(
+  record: RunRecord,
+  prepared: PreparedExecution,
+  engine: RunWorkflowFn,
+  viewport: RunViewport = VIEWPORT,
+) {
+  terminalSizeStore.__testReset({ ...viewport, isSmall: viewport.isSmall ?? VIEWPORT.isSmall });
+  routerStore.init({ screen: 'workflow', run: record, execution: { kind: 'local', prepared } });
+  const runWorkflow = vi.fn<RunWorkflowFn>(engine);
+  openedEngines.push(runWorkflow);
+  const screen = renderFeature(
+    createElement<AppProps>(App, { workflowDeps: { runWorkflow } }),
+    viewport,
+  );
+  return { screen, runWorkflow };
+}
+
 /**
  * Opens a run the CLI left halted in the App, on its workflow screen with its recovery menu up.
  * By default the preparation is a stand-in and each engine entry stays open until the screen
@@ -61,7 +80,7 @@ export async function openHaltedRun(
     heading: string;
     cliOutput?: Readonly<{ stdout: string; stderr: string }>;
     draft?: string | undefined;
-    viewport?: (RenderViewport & { readonly isSmall?: boolean }) | undefined;
+    viewport?: RunViewport | undefined;
     runWorkflow?: RunWorkflowFn | undefined;
     prepare?:
       | ((input: Readonly<{ ref: SessionRef; state: WorkflowState }>) => Promise<PreparedExecution>)
@@ -89,11 +108,6 @@ export async function openHaltedRun(
   const record = readRunRecord(ref, false);
   const { config } = loadConfig(projectDir);
   configStore.load(projectDir);
-  const viewport = options.viewport ?? VIEWPORT;
-  terminalSizeStore.__testReset({
-    ...viewport,
-    isSmall: viewport.isSmall ?? VIEWPORT.isSmall,
-  });
   await hydrateRun(record);
   const prepared =
     options.prepare === undefined
@@ -105,14 +119,11 @@ export async function openHaltedRun(
           resumeState: state,
         })
       : await options.prepare({ ref, state });
-  routerStore.init({ screen: 'workflow', run: record, execution: { kind: 'local', prepared } });
-  const runWorkflow = vi.fn<RunWorkflowFn>(
+  const { screen, runWorkflow } = mountRunScreen(
+    record,
+    prepared,
     options.runWorkflow ?? ((opts) => heldUntilAborted(opts.signal)),
-  );
-  openedEngines.push(runWorkflow);
-  const screen = renderFeature(
-    createElement<AppProps>(App, { workflowDeps: { runWorkflow } }),
-    viewport,
+    options.viewport,
   );
   try {
     await vi.waitFor(() => expect(stripAnsiStyles(screen.lastFrame())).toContain(options.heading));

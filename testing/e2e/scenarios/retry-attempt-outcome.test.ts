@@ -5,7 +5,9 @@ import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { waitPastGrace } from '#testing/helpers/typeahead-grace.js';
 import { cannotConsult, guidanceConsult } from '#testing/helpers/typed-planner.js';
 import { CONFIRM_PHRASE } from '../../../src/core/approval/types.js';
 import { plainUserMessage } from '../../../src/core/types/user-input.js';
@@ -15,11 +17,13 @@ import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { readEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { WORKFLOW_CANCEL_REASON_USER } from '../../../src/engine/events/workflow-cancel.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import { prepareExecution } from '../../../src/engine/runners/prepare-execution/prepare.js';
-import { openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
+import { configStore } from '../../../src/stores/project/config.js';
+import { mountRunScreen, openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -99,9 +103,53 @@ if (Number(readFileSync(${JSON.stringify(join(fixture.tmpDir, 'build-calls'))}, 
 
 it('Deny on retry leaves earlier work and offers Try again', async () => {
   const fixture = retryFixture('deny');
-  const output = await cli(fixture, ['start', 'Add a greeting and a run marker']);
-  const sessionId = readActive(fixture.projectDir);
-  if (sessionId === null) throw new Error(output.stderr);
+  vi.stubEnv('XDG_STATE_HOME', fixture.stateHome);
+  resetAllStores();
+  onTestFinished(() => {
+    resetAllStores();
+    vi.unstubAllEnvs();
+  });
+  const projectDir = await canonicalizeProjectDir({ project: fixture.projectDir });
+  const config = loadConfig(projectDir).config;
+  await trustDeclaredRunners({ projectDir, config, pathEnv: process.env.PATH ?? '' });
+  const prepared = await prepareExecution({
+    projectDir,
+    feature: 'Add a greeting and a run marker',
+    effectiveConfig: config,
+    configWarnings: [],
+    signal: new AbortController().signal,
+    policy: {
+      purpose: 'new-workflow',
+      interaction: 'interactive',
+      allowRepoRunners: true,
+      allowHooks: false,
+      unverifiedAuth: 'allowed',
+    },
+  });
+  if (prepared.kind !== 'prepared') throw new Error(`Run preparation returned ${prepared.kind}`);
+  const ref = prepared.execution.session.ref;
+  const { sessionId } = ref;
+  configStore.load(projectDir);
+  const { screen: live } = mountRunScreen(
+    readRunRecord(ref, false),
+    prepared.execution,
+    runWorkflow,
+  );
+  const liveFrame = () => stripAnsiStyles(live.lastFrame());
+  try {
+    await expect.poll(liveFrame, { timeout: 30_000 }).toContain('x  Deny');
+    expect(liveFrame()).toContain('write package.json');
+    expect(readFileSync(join(fixture.tmpDir, 'build-calls'), 'utf8')).toBe('2');
+    expect(readState(fixture, sessionId).pendingRecovery).toBeUndefined();
+    await waitPastGrace(live, 'x  Deny');
+    live.stdin.write('x');
+    await expect.poll(liveFrame, { timeout: 30_000 }).toMatch(/\br {2}Try again\b/u);
+  } finally {
+    vi.useRealTimers();
+    live.unmount();
+    await settleOpenedRuns();
+  }
+
   const state = readState(fixture, sessionId);
   expect(state.pendingRecovery).toMatchObject({
     reason: 'approval-denied',
@@ -113,9 +161,10 @@ it('Deny on retry leaves earlier work and offers Try again', async () => {
   expect(readEvidenceLedger({ projectDir: fixture.projectDir, sessionId })?.rejections).toEqual([
     expect.objectContaining({ actionDescription: 'write package.json' }),
   ]);
-  const { screen } = await openHaltedRun(fixture, { heading: 'Try again', cliOutput: output });
+  resetAllStores();
+  const { screen } = await openHaltedRun(fixture, { heading: 'Try again' });
   try {
-    expect(stripAnsiStyles(screen.lastFrame())).toContain('Try again');
+    expect(stripAnsiStyles(screen.lastFrame())).toMatch(/\br {2}Try again\b/u);
   } finally {
     screen.unmount();
     await settleOpenedRuns();
