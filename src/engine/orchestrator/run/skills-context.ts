@@ -1,5 +1,6 @@
 import { realpath } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { RunnerConfig } from '../../../core/config/accessors/runner-config.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import type { Phase } from '../../../core/schemas/enums.js';
@@ -136,6 +137,10 @@ export async function buildSkillsContext(opts: {
   };
 }
 
+function selectionIds(selection: SkillSelection | undefined): readonly string[] | undefined {
+  return Array.isArray(selection) ? selection.map((skill) => skill.id) : selection?.ids;
+}
+
 export async function createRunSkills(opts: Parameters<typeof buildSkillsContext>[0]) {
   let selected = opts.selected;
   let current = await buildSkillsContext(opts);
@@ -146,8 +151,18 @@ export async function createRunSkills(opts: Parameters<typeof buildSkillsContext
     get hasOverride() {
       return selected !== undefined;
     },
-    async update(next: SkillSelection | undefined, phase: Phase): Promise<boolean> {
+    async update(
+      next: SkillSelection | undefined,
+      phase: Phase,
+      trigger: 'park' | 'answer' = 'park',
+    ): Promise<boolean> {
       const selection = next ?? selected;
+      if (
+        trigger === 'answer' &&
+        isDeepStrictEqual(selectionIds(selection), selectionIds(selected))
+      ) {
+        return false;
+      }
       const previous = current;
       current = await buildSkillsContext({ ...opts, selected: selection, phase });
       const changed = selected !== selection || previous.skillsContext !== current.skillsContext;

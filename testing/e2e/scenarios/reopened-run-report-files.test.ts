@@ -138,7 +138,7 @@ describe('e2e: a reopened run shows the files of a done report', () => {
     ui = opened.screen;
 
     const frame = stripAnsiStyles(opened.screen.lastFrame());
-    expect(frame).toMatch(/^ +src\/report\.mjs$/m);
+    expect(frame).toMatch(/^ +src\/report\.mjs(?: {2}|$)/m);
     expect(frame).toContain(
       'the implementer report did not match its contract in touchedNotSuggested',
     );

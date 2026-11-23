@@ -194,24 +194,24 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
   const { getSelectedSkills } = opts;
   const runCallbacks = { ...callbacks };
   if (getSelectedSkills !== undefined) {
-    const refreshSkills = async () => {
+    const refreshSkills = async (trigger: 'park' | 'answer') => {
       if (opts.signal?.aborted) return;
       const phase = args.getTrackedState?.()?.phase ?? state.phase;
-      if (await skills.update(getSelectedSkills(), phase)) {
+      if (await skills.update(getSelectedSkills(), phase, trigger)) {
         publishConfig(phase, skills.current.skillIds ?? []);
       }
     };
     if (onContinuationNeeded !== undefined) {
       runCallbacks.onContinuationNeeded = async (partial, at, kept) => {
         const steer = await onContinuationNeeded(partial, at, kept);
-        await refreshSkills();
+        await refreshSkills('park');
         return steer;
       };
     }
     if (onPlannerReply !== undefined) {
       runCallbacks.onPlannerReply = async (reply) => {
         const answer = await onPlannerReply(reply);
-        if (answer !== undefined) await refreshSkills();
+        if (answer !== undefined) await refreshSkills('answer');
         return answer;
       };
     }

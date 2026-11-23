@@ -186,6 +186,7 @@ async function initializeTestWorkflow(
     onContinuationNeeded?: NonNullable<
       ReturnType<typeof makeCallbacks>['callbacks']['onContinuationNeeded']
     >;
+    onPlannerReply?: ReturnType<typeof makeCallbacks>['callbacks']['onPlannerReply'];
     eventSink?: (event: EngineEvent) => void;
     eventBus?: EventBus;
     signal?: AbortSignal;
@@ -243,7 +244,10 @@ async function initializeTestWorkflow(
   const init = await initializeWorkflow({
     opts: {
       prepared: prepared.execution,
-      callbacks: makeCallbacks({ onContinuationNeeded: input.onContinuationNeeded }).callbacks,
+      callbacks: makeCallbacks({
+        onContinuationNeeded: input.onContinuationNeeded,
+        onPlannerReply: input.onPlannerReply,
+      }).callbacks,
       sinks: { setAbortHandler: () => {}, setQueueHandler: () => {} },
       savedState: input.savedState,
       selectedSkills: input.selectedSkills,
@@ -840,6 +844,54 @@ describe('initializeWorkflow', () => {
         }
         expect(loadState({ projectDir, sessionId })?.selectedSkills).toEqual(['auth']);
       }
+    });
+  });
+
+  it('keeps the selected skill snapshot across PLAN answers until the selected skills change', async () => {
+    await withTempDir('splitbrief-init-planner-skill-snapshot', async (projectDir) => {
+      createTestGitRepo(projectDir);
+      const root = join(projectDir, 'AGENTS.md');
+      writeFileSync(root, 'Use the original greeting.\n');
+      const style = join(projectDir, '.claude', 'skills', 'greeting-style');
+      mkdirSync(style, { recursive: true });
+      writeFileSync(
+        join(style, 'SKILL.md'),
+        '---\nname: Greeting style\n---\nUse a friendly tone.\n',
+      );
+      const availableSkills = await discoverSkills(projectDir);
+      let selectedSkills = availableSkills.filter((skill) => skill.id === 'agents-root');
+      const answer = plainUserMessage('Use a short greeting.');
+      const { init } = await initializeTestWorkflow({
+        projectDir,
+        sessionId: 'session-init-planner-skill-snapshot',
+        feature: 'Add a greeting',
+        newWorkflow: true,
+        selectedSkills,
+        getSelectedSkills: () => selectedSkills,
+        onPlannerReply: async () => answer,
+      });
+      if (!init.ok) throw new Error('Expected the run to initialize.');
+      const reply = init.wctx.callbacks.onPlannerReply;
+      if (reply === undefined) throw new Error('Expected a PLAN reply callback.');
+      const question: Parameters<typeof reply>[0] = {
+        call: 'plan',
+        text: 'Which greeting?',
+        questions: [],
+        answers: [],
+        answered: false,
+      };
+
+      writeFileSync(root, 'Use the revised greeting.\n');
+      expect(await reply(question)).toEqual(answer);
+      expect(init.wctx.context.skillsContext).toContain('Use the original greeting.');
+
+      selectedSkills = [
+        ...selectedSkills,
+        ...availableSkills.filter((skill) => skill.id === 'greeting-style'),
+      ];
+      expect(await reply(question)).toEqual(answer);
+      expect(init.wctx.context.skillsContext).toContain('Use the revised greeting.');
+      expect(init.wctx.context.skillsContext).toContain('Use a friendly tone.');
     });
   });
 

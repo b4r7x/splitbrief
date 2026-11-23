@@ -108,6 +108,30 @@ describe('buildSkillsContext', () => {
     expect(selection.current.skillsContext).toContain('AUTH-BODY');
     expect(persisted).toEqual(['auth-skill']);
   });
+  it('review F1: a skill toggled on and off before a PLAN answer keeps the selected snapshot', async () => {
+    const root = join(projectDir, 'AGENTS.md');
+    writeFileSync(root, 'ROOT-ORIGINAL\n');
+    skillsStore.setAvailable(await discoverSkills(projectDir));
+    skillsStore.setSelected(new Set(['agents-root']));
+    const started = skillsStore.selectedForRun(skillsStore.get(), 'start');
+    const skills = await createRunSkills({
+      projectDir,
+      bus: makeBusRecorder().bus,
+      phase: 'planning',
+      selected: started,
+      persisted: undefined,
+    });
+    expect(skills.current.skillsContext).toContain('ROOT-ORIGINAL');
+
+    writeFileSync(root, 'ROOT-EDITED\n');
+    skillsStore.toggleSelected('auth-skill');
+    skillsStore.toggleSelected('auth-skill');
+    const confirmed = skillsStore.selectedForRun(skillsStore.get(), 'continue');
+    expect(confirmed).toEqual(started);
+    await skills.update(confirmed, 'planning', 'answer');
+    expect(skills.current.skillsContext).toContain('ROOT-ORIGINAL');
+    expect(skills.current.skillsContext).not.toContain('ROOT-EDITED');
+  });
   it.each([
     { name: 'pending discovery', available: false, erase: false, partial: false, reappear: false },
     { name: 'complete loss', available: true, erase: true, partial: false, reappear: false },

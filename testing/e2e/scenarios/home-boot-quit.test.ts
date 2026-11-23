@@ -134,8 +134,7 @@ it('handles the first key and quits the real CLI while the cache parser and the 
     for (const tool of Object.values(CLI_TOOL_CATALOG)) {
       writeFakeNodeCli(binDir, tool.command, 'process.exit(1);');
     }
-    // Command Code answers its version, then never answers its sign-in status: the quit comes
-    // while both lanes check it, each with a copy of the sign-in file.
+    // Command Code reports its version and holds the sign-in probe shared by both lanes.
     writeFakeNodeCli(
       binDir,
       CLI_TOOL_CATALOG['command-code'].command,
@@ -217,7 +216,7 @@ it('handles the first key and quits the real CLI while the cache parser and the 
               expect(existsSync(startedPath), rawIo).toBe(true);
               expect(stripTerminalControls(rawIo), rawIo).toContain('Describe your feature');
               expect(existsSync(statusLaunches) ? readFileSync(statusLaunches, 'utf8') : '').toBe(
-                'status\nstatus\n',
+                'status\n',
               );
             },
             { timeout: 20_000 },
@@ -236,6 +235,7 @@ it('handles the first key and quits the real CLI while the cache parser and the 
           child.write('\x03');
           await vi.waitFor(() => expect(didExit, rawIo).toBe(true), { timeout: 3_000 });
           expect(await exited.promise).toMatchObject({ exitCode: 0 });
+          expect(readFileSync(statusLaunches, 'utf8')).toBe('status\n');
           expect(performance.now() - quitAt).toBeLessThan(3_000);
           expect(existsSync(releasePath)).toBe(false);
           expect(existsSync(finishedPath)).toBe(false);

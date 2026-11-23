@@ -457,6 +457,107 @@ it('sends the selected snapshot when the root changes while a PLAN question wait
   );
 });
 
+async function runTuiToggledSkill(target: StopContinueFixture, home: string, offline: string) {
+  const env: Readonly<Record<string, string>> = {
+    ...safeChildEnvironment(home, [join(target.tmpDir, 'bin')]),
+    XDG_STATE_HOME: target.stateHome,
+  };
+  await trustDeclaredRunners({
+    projectDir: target.projectDir,
+    config: loadConfig(target.projectDir).config,
+    pathEnv: env.PATH ?? '',
+  });
+  await runWithPtyChild(
+    {
+      requirement: 'required',
+      argv: [
+        '--import',
+        offline,
+        CLI_ENTRYPOINT,
+        '--allow-repo-runners',
+        '--project',
+        target.projectDir,
+      ],
+      spawnOptions: {
+        name: 'xterm-256color',
+        ...VIEWPORT,
+        cwd: resolve(import.meta.dirname, '../../..'),
+        env,
+      },
+    },
+    async (child) => {
+      const exited = Promise.withResolvers<PtyExitEvent>();
+      const exitListener = child.onExit(exited.resolve);
+      const terminal = new XtermHeadless.Terminal({
+        ...VIEWPORT,
+        allowProposedApi: true,
+        convertEol: true,
+      });
+      const onData = child.onData((data) => terminal.write(data));
+      const screen = () =>
+        Array.from(
+          { length: VIEWPORT.rows },
+          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
+        ).join('\n');
+      try {
+        await expect.poll(screen, WAIT).toContain('Describe your feature');
+        child.write('/skills agents-root');
+        await expect.poll(screen, WAIT).toContain('› /skills agents-root');
+        child.write(PTY_SUBMIT_INPUT);
+        await expect.poll(screen, WAIT).toContain('skills: AGENTS.md');
+        child.write(FEATURE);
+        await expect.poll(screen, WAIT).toContain(`› ${FEATURE}`);
+        child.write(PTY_SUBMIT_INPUT);
+        await expect.poll(screen, WAIT).toContain(PLAN_QUESTION);
+        await expect.poll(screen, WAIT).toContain('send answers');
+        const sessionId = sessionOf(target);
+        writeFileSync(join(target.projectDir, 'AGENTS.md'), EDITED_ROOT);
+        for (const word of ['Attached', 'Detached']) {
+          child.write('/skills house-style');
+          await expect.poll(screen, WAIT).toContain('/skills house-style');
+          child.write(PTY_SUBMIT_INPUT);
+          await expect.poll(screen, WAIT).toContain(`${word}: House style`);
+        }
+        child.write('\t');
+        await expect.poll(screen, WAIT).not.toContain('Questions paused');
+        const planCalls = join(target.tmpDir, 'plan-calls.jsonl');
+        await expect
+          .poll(() => {
+            if (readFileSync(planCalls, 'utf8').trim().split('\n').length === 2) return true;
+            if (readState(target, sessionId).pendingPlannerConversation?.answered === false) {
+              child.write(PTY_SUBMIT_INPUT);
+            }
+            return screen();
+          }, WAIT)
+          .toBe(true);
+      } finally {
+        await terminatePtyProcessGroup(child, exited.promise);
+        onData.dispose();
+        exitListener.dispose();
+        terminal.dispose();
+      }
+    },
+  );
+}
+
+it('review F1: a skill toggled on and off while a PLAN question waits keeps the selected snapshot', async () => {
+  await withReplay(
+    async (target, home, offline) => {
+      await runTuiToggledSkill(target, home, offline);
+      const prompts = readFileSync(join(target.tmpDir, 'plan-calls.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(prompts).toHaveLength(2);
+      expect(prompts[0]).toContain('Apply the root instructions in `AGENTS.md`');
+      expect(prompts[1]).toContain(ROOT);
+      expect(prompts[1]).not.toContain(EDITED_ROOT);
+    },
+    undefined,
+    true,
+  );
+});
+
 it.each(['TUI', '--plain', '--json'] as const)(
   'keeps one selected root across a mixed-crew start and continue in %s',
   async (mode) => {

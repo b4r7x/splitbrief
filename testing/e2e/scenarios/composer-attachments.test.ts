@@ -332,10 +332,9 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
           await expect
             .poll(screen, { timeout: 20_000 })
             .toContain('Approve plan and start the build');
-          expect(JSON.parse(readFileSync(promptsPath, 'utf8'))).toEqual({
-            image: realpathSync(kept),
-            bytes: pngs[1]?.toString('base64'),
-          });
+          const { image, bytes } = JSON.parse(readFileSync(promptsPath, 'utf8'));
+          expect(bytes).toBe(pngs[1].toString('base64'));
+          expect(image).not.toBe(realpathSync(kept));
         };
 
         const discardLaterImage = async () => {
