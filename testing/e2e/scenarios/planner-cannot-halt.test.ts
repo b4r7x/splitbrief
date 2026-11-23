@@ -134,27 +134,34 @@ describe('e2e: the planner says a brief cannot be done', () => {
     'runs no action on an empty Enter in the composer of a %s halt',
     async (next, recommended) => {
       fixture = createStopContinueFixture(idleImplementerScript, {
+        isolation: 'none',
         consult: () => cannotConsult(next),
       });
       const halted = await cli(fixture, ['start', 'smoke']);
       expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
       const { screen, ref } = await openHaltedRun(fixture, { heading: 'Needs you' });
       ui = screen;
+      const frame = () => stripAnsiStyles(screen.lastFrame());
+
+      await expect.poll(frame).toContain('⏎ confirm');
+      screen.stdin.write('\t');
+      await expect.poll(frame).toContain('tab back to the actions');
+      await flushEffects();
+
+      for (let submit = 0; submit < 2; submit += 1) {
+        const previousFeedback = feedbackStore.get();
+        screen.stdin.write('\r');
+        await vi.waitFor(() => {
+          const feedback = feedbackStore.get();
+          expect(feedback).not.toBe(previousFeedback);
+          expect(feedback.message).toBe('Nothing to send. Tab to choose an action.');
+          expect(frame()).toContain('tab back to the actions');
+        });
+        expect(await selectedActions(ref)).toEqual([]);
+      }
 
       screen.stdin.write('\t');
-      await flushEffects();
-      screen.stdin.write('\r');
-      await vi.waitFor(() =>
-        expect(feedbackStore.get().message).toBe('Nothing to send. Tab to choose an action.'),
-      );
-      expect(stripAnsiStyles(screen.lastFrame())).toContain('tab back to the actions');
-
-      screen.stdin.write('\r');
-      await flushEffects();
-      expect(stripAnsiStyles(screen.lastFrame())).toContain('tab back to the actions');
-      expect(await selectedActions(ref)).toEqual([]);
-
-      screen.stdin.write('\t');
+      await expect.poll(frame).toContain('⏎ confirm');
       await flushEffects();
       screen.stdin.write('\r');
       await vi.waitFor(async () => expect(await selectedActions(ref)).toEqual([recommended]));

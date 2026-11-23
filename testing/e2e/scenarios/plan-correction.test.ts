@@ -248,18 +248,21 @@ it(
       const { screen } = tui;
       await requestChanges(tui, SEVEN_GATE_CORRECTION);
 
-      await expect
-        .poll(() => /Seat down|a project gate of 7 commands/.test(screen()), PATIENCE)
-        .toBe(true);
-      expect(screen()).not.toContain('Seat down');
-      expect(words(screen())).not.toContain('did not match its contract');
-      await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
-
-      expect(words(screen())).toContain(
-        SEVEN_GATE_COMMANDS.map((command, index) => `V${index + 1}: ${command}`).join(' • '),
+      const gate = SEVEN_GATE_COMMANDS.map((command, index) => `V${index + 1}: ${command}`).join(
+        ' • ',
       );
-      expect(savedRun(run).plan?.gate).toEqual(SEVEN_GATE_COMMANDS);
-      expect(savedRun(run).phase).toBe('reviewing-plan');
+      await vi.waitFor(() => {
+        const frame = screen();
+        const content = words(frame);
+        expect(frame).not.toContain('Seat down');
+        expect(content).not.toContain('did not match its contract');
+        expect(frame).toContain(APPROVE_ACTIVE);
+        expect(content).toContain('a project gate of 7 commands');
+        expect(content).toContain(gate);
+      }, PATIENCE);
+      const state = savedRun(run);
+      expect(state.plan?.gate).toEqual(SEVEN_GATE_COMMANDS);
+      expect(state.phase).toBe('reviewing-plan');
     });
   },
 );

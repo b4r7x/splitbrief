@@ -1,13 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
-import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -21,6 +19,7 @@ import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty
 const VIEWPORT = { cols: 100, rows: 30 };
 const EMPTY_BOX = /^› +Describe your feature/;
 const PREPARATION_BLOCKED = 'Git repository has no commits yet.';
+const BRACKETED_PASTE_REPLY = '\x1b[?2004;1$y';
 
 interface Home {
   readonly write: (keys: string) => void;
@@ -143,10 +142,15 @@ async function withHome(
           exited.resolve(event);
         });
         try {
-          await vi.waitFor(() => expect(screen()).toContain('Describe your feature'), {
-            timeout: 30_000,
-          });
-          await delay(PROMPT_TYPEAHEAD_GRACE_MS);
+          await vi.waitFor(
+            () => {
+              expect(screen()).toContain('Describe your feature');
+              expect(terminal.modes.bracketedPasteMode).toBe(true);
+            },
+            { timeout: 30_000 },
+          );
+          // Keep the terminal reply out of the stdin read that carries the first key.
+          if (pasteWord) await waitForStdinRead(projectDir, BRACKETED_PASTE_REPLY);
           await drive({
             write: (keys) => child.write(keys),
             paste: (text) =>

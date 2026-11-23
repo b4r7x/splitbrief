@@ -153,23 +153,31 @@ it('keys, wheel and stage click follow the visible frame after resize', async ()
     child.write(PTY_SUBMIT_INPUT);
     await waitForText('resized-tail.ts');
 
-    const initialAbove = Number(screen().match(/(\d+) lines above/u)?.[1]);
+    const tailOffset = () => {
+      const frame = screen();
+      expect(frame).toContain('resized-tail.ts');
+      const offset = Number(frame.match(/(\d+) lines above/u)?.[1]);
+      expect(offset, frame).toBeGreaterThan(0);
+      return offset;
+    };
+    const initialAbove = await vi.waitFor(tailOffset);
+    const resizedOffset = () => {
+      const offset = tailOffset();
+      expect(offset).toBeGreaterThan(initialAbove);
+      return offset;
+    };
     terminal.resize(100, 20);
     if (!('resize' in child) || typeof child.resize !== 'function') {
       throw new Error('Expected a resizable PTY');
     }
     child.resize(100, 20);
-    await vi.waitFor(() =>
-      expect(Number(screen().match(/(\d+) lines above/u)?.[1])).toBeGreaterThan(initialAbove),
-    );
+    await vi.waitFor(resizedOffset);
     child.write('\x1b[H');
     await waitForText('resized replay message 1');
     child.write('\x1b[F');
     await waitForText('resized-tail.ts');
 
-    const above = () => Number(screen().match(/(\d+) lines above/u)?.[1]);
-    await vi.waitFor(() => expect(above()).toBeGreaterThan(initialAbove));
-    const before = above();
+    const before = await vi.waitFor(resizedOffset);
     child.write('\x1b[<64;2;5M\x1b[<64;2;5M');
     await waitForText(`${before - 2} lines above`);
 

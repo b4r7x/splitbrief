@@ -3,28 +3,20 @@ import { existsSync, realpathSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import {
-  cli,
-  createStopContinueFixture,
-  GREET_FILE,
-  GREET_SOURCE,
-  MARKER_FILE,
-  MARKER_SOURCE,
-} from '../../e2e/helpers/stop-continue-fixture.js';
+import { makeWorkflowState, RUN_CREW } from '#testing/helpers/factories/workflow-state.js';
+import { saveState } from '#testing/helpers/state-ops.js';
+import { cli, createStopContinueFixture } from '../../e2e/helpers/stop-continue-fixture.js';
 
-it('review F1: the next clean headless run reclaims a previous owner’s unused call copy', async () => {
+it('reclaims a previous owner’s unused call copy after headless End run', async () => {
   const home = useTrustHome('headless-copy-retention');
-  const fixture = createStopContinueFixture(
-    () => `
-    import { mkdirSync, writeFileSync } from 'node:fs';
-    for await (const chunk of process.stdin) void chunk;
-    mkdirSync('src', { recursive: true });
-    writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
-    writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
-  `,
-    { isolation: 'none' },
-  );
+  const fixture = createStopContinueFixture(() => '');
+  const projectDir = realpathSync(fixture.projectDir);
+  const sessionId = 'headless-copy-retention';
   try {
+    saveState(
+      { projectDir, sessionId },
+      makeWorkflowState({ ...RUN_CREW, phase: 'implementing', awaitingContinue: true }),
+    );
     const path = execFileSync(
       process.execPath,
       [
@@ -39,12 +31,15 @@ it('review F1: the next clean headless run reclaims a previous owner’s unused 
       const image = { id: 'layout', kind: 'image', path: 'layout.png', mimeType: 'image/png', sizeBytes: 5 };
       process.stdout.write(await storeCallImage(image, Buffer.from('image')));
     `,
-        realpathSync(fixture.projectDir),
+        projectDir,
       ],
       { encoding: 'utf8' },
     );
-    const result = await cli(fixture, ['start', 'smoke']);
-    expect(result.exitCode, result.stderr + result.stdout).toBe(0);
+    expect(existsSync(path), path).toBe(true);
+
+    const result = await cli(fixture, ['continue', sessionId, '--action', 'end-run']);
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.stdout).toContain(`Run ${sessionId} closed.`);
     expect(existsSync(path), path).toBe(false);
   } finally {
     home.restore();
