@@ -244,16 +244,24 @@ describe('history recall on install', () => {
       label: 'an object with a corrupt separator',
       content: '{"version"=1,"entries":[' + JSON.stringify(readable) + ']}',
     },
-    {
-      label: 'an entries-first envelope missing the last brace',
-      content: '{"entries":[' + JSON.stringify(readable) + '],"version":1',
-    },
   ])('recalls $label as text and backs up the original bytes', async ({ content }) => {
     seedHistoryFile(content);
 
     await recallAndSaveHistory([content]);
 
     expect(historyBackups()).toEqual([Buffer.from(content)]);
+  });
+
+  it.each([
+    { order: 'entries first', envelope: { entries: [readable], version: 1 } },
+    { order: 'version first', envelope: { version: 1, entries: [readable] } },
+  ])('recalls drafts when the final brace is missing with $order', async ({ envelope }) => {
+    const content = Buffer.from(JSON.stringify(envelope).slice(0, -1));
+    seedHistoryFile(content);
+
+    await recallAndSaveHistory([draftDocumentText(readable)]);
+
+    expect(historyBackups()).toEqual([content]);
   });
 
   it('B1 recalls entries from an envelope with extra fields and backs up the original bytes', async () => {
@@ -709,4 +717,12 @@ describe('installHistoryPersistence', () => {
       expect(existsSync(join(tmpHome, 'pwned'))).toBe(false);
     },
   );
+});
+
+it('audit rev-cb2-F4: Up recalls a complete draft from a truncated history envelope', async () => {
+  const draft = createDraftDocument('ship the docs');
+  const content = JSON.stringify({ entries: [draft], version: 1 }).slice(0, -1);
+  seedHistoryFile(content);
+  await recallAndSaveHistory(['ship the docs']);
+  expect(historyBackups()).toEqual([Buffer.from(content)]);
 });

@@ -83,6 +83,7 @@
 - First-time setup proposes a different tool for REVIEW when a ready alternative to BUILD can review. With one ready tool, REVIEW follows PLAN.
 - Quitting frees disk space used by discarded clipboard images while keeping images used by saved drafts, history, and runs.
 - History recalls older prompts that start with JSON followed by an instruction. Clipboard cleanup waits when saved history is incomplete or its format is unclear.
+- Press Up to recall intact prompts when the history file is missing its closing brace. The original file is backed up before the next save.
 - When preparation asks you to choose isolation, press Alt+C to use your checkout or Alt+W to keep the worktree. SPLITBRIEF saves your choice if isolation is still unset and checks the request again with the current runner settings.
 - Continuing after a BUILD seat switch uses the selected tool's saved Prompt budget unless you pass an explicit budget.
 - A CLI usage-limit reset reported on the next line now lets SPLITBRIEF wait and resume at the reported time when there’s no eligible fallback.

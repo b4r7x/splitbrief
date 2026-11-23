@@ -56,12 +56,13 @@ type HistoryFile = ReadableHistory | { kind: 'unreadable'; error: unknown };
 function parseHistory(bytes: Buffer): HistoryContents {
   const content = bytes.toString('utf8');
   const parsed = parseJsonlLine(content);
-  const raw = parsed.kind === 'value' ? parsed.value : undefined;
+  const candidate = parsed.kind === 'corrupt' ? parseJsonlLine(`${content}}`) : parsed;
+  const raw = candidate.kind === 'value' ? candidate.value : undefined;
   const envelope = HistoryEnvelopeSchema.safeParse(raw);
-  if (envelope.success) {
+  if (envelope.success && (parsed.kind === 'value' || envelope.data.entries.length > 0)) {
     return {
       kind: 'complete',
-      exact: isUtf8(bytes) && isDeepStrictEqual(raw, envelope.data),
+      exact: parsed.kind === 'value' && isUtf8(bytes) && isDeepStrictEqual(raw, envelope.data),
       bytes,
       entries: envelope.data.entries,
     };
