@@ -9,8 +9,9 @@ import {
   RUNNER_CALL_STOPPED_ERROR,
 } from '../../calls/status.js';
 import { stdinPromptTransportError } from '../../calls/prompt-transport.js';
-import { isSeatDown, thrownSeatFailure } from '../../implementers/pipeline/call-result.js';
+import { thrownSeatFailure } from '../../implementers/pipeline/call-result.js';
 import { customRunnerToolInputStateLimitError } from '../../runners/custom/tool-input-redaction.js';
+import { classifySeatFailure, seatFailureRank } from '../../runners/seat-failure/classify.js';
 import { spawnCollectError } from './cancellation.js';
 import { flushStderr, flushStdout, toolInputCapacityExceeded } from './redacted-stream.js';
 import type { CollectCall, CollectResult } from './types.js';
@@ -24,12 +25,20 @@ export function thrownCollectResult(call: CollectCall, err: unknown): CollectRes
   if (call.limitSignal.aborted) {
     flushStdout(stream);
     flushStderr(stream);
-    return { ...recorder.finalResult(), sessionId: call.parsedRecorder.sessionId };
+    const parsedFailure = call.parsedRecorder.failure;
+    const result =
+      parsedFailure === undefined
+        ? recorder.finalResult()
+        : recorder.finishFailed({ status: 'failed', error: parsedFailure });
+    return { ...result, sessionId: call.parsedRecorder.sessionId };
   }
   if (toolInputCapacityExceeded(stream)) {
     flushStderr(stream);
     const stateLimitError = customRunnerToolInputStateLimitError();
-    if (!recorder.hasTerminal()) {
+    const parsedFailure = call.parsedRecorder.failure;
+    if (parsedFailure !== undefined) {
+      recorder.finishFailed({ status: 'failed', error: parsedFailure });
+    } else {
       recorder.finishFailed({
         status: 'failed',
         error: runnerCallErrorFromUnknown(
@@ -50,27 +59,35 @@ export function thrownCollectResult(call: CollectCall, err: unknown): CollectRes
     recorder.finishFailed({
       status: 'failed',
       error: failure.data.error,
-      supersedeParsedFailure: true,
     });
     throw failure;
   }
-  const redactedError = redactThrownError(err, redactCredential);
+  let redactedError = redactThrownError(err, redactCredential);
   if (
     stderrRefusal !== undefined &&
     cancellationSource === 'none' &&
     processError.isExitCode(redactedError) &&
     redactedError.data.code !== null &&
-    redactedError.data.code !== 0 &&
-    !isSeatDown(thrownSeatFailure(redactedError).classification)
+    redactedError.data.code !== 0
   ) {
-    const exit = processError.exitCode({ ...redactedError.data, stderr: stderrRefusal });
-    if (isSeatDown(thrownSeatFailure(exit).classification)) {
-      recorder.finishFailed({
-        status: 'failed',
-        error: runnerCallErrorFromUnknown(exit, 'runner_process_error', credentialValues),
-        supersedeParsedFailure: true,
-      });
-      throw exit;
+    const refusal = classifySeatFailure({ message: stderrRefusal, source: 'stderr' });
+    if (
+      seatFailureRank(refusal) > seatFailureRank(thrownSeatFailure(redactedError).classification)
+    ) {
+      redactedError = processError.exitCode({ ...redactedError.data, stderr: stderrRefusal });
+    }
+  }
+  const parsedFailure = call.parsedRecorder.failure;
+  if (parsedFailure !== undefined && !recorder.hasTerminal()) {
+    const parsedRank = seatFailureRank(
+      classifySeatFailure({ ...parsedFailure, source: 'result-error' }),
+    );
+    const processRank =
+      cancellationSource === 'none' && processError.isExitCode(redactedError)
+        ? seatFailureRank(thrownSeatFailure(redactedError).classification)
+        : 0;
+    if (parsedRank >= processRank) {
+      recorder.finishFailed({ status: 'failed', error: parsedFailure });
     }
   }
   if (!recorder.hasTerminal()) {

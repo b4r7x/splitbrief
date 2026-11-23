@@ -314,14 +314,13 @@ async function thrownOutcome(
   // failed call result, so the one classifier reads them here too. The raw
   // provider detail is kept over the rewritten hint: the recovery needs
   // the reset time the provider's own words carry.
-  const { words, classification, ignoreReset, source } = thrownSeatFailure(err);
-  const seatFailure = ignoreReset && { seatFailure: { message: words, ignoreReset } };
+  const { words, classification, diagnostic } = thrownSeatFailure(err);
   if (isSeatDown(classification)) {
     const authFailure = classification.class === 'account' && classification.cause === 'auth';
-    const recoveryDiagnostic = seatFailureStderr(err, source) ?? words;
+    const recoveryDiagnostic = seatFailureStderr(err, diagnostic.source) ?? words;
     let recordDiagnostic = recoveryDiagnostic;
     if (processError.isExitCode(err)) {
-      recordDiagnostic = source === 'stdout-tail' ? `${err.message}: ${words}` : words;
+      recordDiagnostic = diagnostic.source === 'stdout-tail' ? `${err.message}: ${words}` : words;
     }
     seat.failTask(opts, recordDiagnostic);
     return {
@@ -329,7 +328,7 @@ async function thrownOutcome(
       output,
       error: recoveryDiagnostic,
       outcome: authFailure ? 'unauthenticated' : 'usage-limit',
-      ...seatFailure,
+      seatFailure: diagnostic,
     };
   }
   // A provider or a tool that refuses the prompt as too long refuses the same prompt on every retry.
@@ -347,7 +346,7 @@ async function thrownOutcome(
     success: false,
     output,
     error,
-    ...seatFailure,
+    seatFailure: diagnostic,
     ...((processError.isTimeout(err) || isApiDeadlineError(err)) && { outcome: 'timeout' }),
     ...(processError.isIdleTimeout(err) && { outcome: 'no-progress-cut' }),
   };

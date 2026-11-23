@@ -5,7 +5,6 @@ import { runnerCallLineOutputLimit } from '../../calls/output-limit.js';
 import type { RunnerCallRecorder } from '../../calls/recorder/types.js';
 import { RUNNER_CALL_MESSAGE_MAX_LENGTH } from '../../calls/schema.js';
 import type { TextChunkMarks } from '../../events/types.js';
-import { isSeatDown } from '../../implementers/pipeline/call-result.js';
 import {
   type CustomRunnerRedactor,
   type CustomRunnerStreamingRedactor,
@@ -18,7 +17,8 @@ import {
   createCustomRunnerToolInputRedactor,
   customRunnerToolInputStateLimitError,
 } from '../../runners/custom/tool-input-redaction.js';
-import { classifySeatFailure } from '../../runners/seat-failure/classify.js';
+import { classifySeatFailure, seatFailureRank } from '../../runners/seat-failure/classify.js';
+import { createRetryAfterMask } from '../../runners/seat-failure/retry-after.js';
 import type { ParsedLine, ParsedTextChannel } from '../../runners/types.js';
 import type { ParsedLineRecorder } from '../parsed-line-recorder.js';
 
@@ -238,72 +238,85 @@ export function flushStderr(stream: RedactedStream): string | undefined {
 }
 
 const STDERR_REFUSAL_LINE_MAX_LENGTH = 1000;
-const REFUSAL_RANK = { quota: 1, rateLimited: 2, account: 3, auth: 4 } as const;
+const STDERR_REFUSAL_WINDOW_STEP = STDERR_REFUSAL_LINE_MAX_LENGTH / 2;
+const WORD_CHARACTER = /[\p{L}\p{N}_]/u;
 
 function createStderrRefusal() {
+  const mask = createRetryAfterMask();
   let tail = '';
-  let clipped = false;
-  let retained: string | undefined;
-  let retainedRank = 0;
-  let pendingLimit: { words: string; rank: number } | undefined;
+  let beforeTail = '';
+  let retained: { words: string; rank: number } | undefined;
+  let pendingLimit: string | undefined;
+  let lineLimit: string | undefined;
+  let lineHasWords = false;
 
   function retain(words: string, rank: number): void {
-    if (rank <= retainedRank) return;
-    retained = words;
-    retainedRank = rank;
+    if (rank > (retained?.rank ?? 0)) retained = { words, rank };
   }
 
-  function finishLimit(next?: string): void {
-    if (pendingLimit === undefined) return;
-    if (next !== undefined) {
-      const words = pendingLimit.words + '\n' + next;
-      if (classifySeatFailure({ message: words, source: 'stderr' }).class === 'rate-limited') {
-        retain(words, REFUSAL_RANK.rateLimited);
-        pendingLimit = undefined;
-        return;
-      }
-    }
-    retain(pendingLimit.words, pendingLimit.rank);
-    pendingLimit = undefined;
-  }
-
-  function finishLine(): void {
-    const words = sanitizeTerminalDisplayText(clipped ? tail.replace(/^\S*/, '') : tail).trim();
-    tail = '';
-    clipped = false;
+  function inspect(fragment: string): void {
+    const words = sanitizeTerminalDisplayText(fragment).trim();
     if (words === '') return;
-    finishLimit(words);
-    const classification = classifySeatFailure({ message: words, source: 'stderr' });
-    if (!isSeatDown(classification)) return;
-    if (classification.class === 'account' && classification.cause !== 'quota') {
-      retain(words, classification.cause === 'auth' ? REFUSAL_RANK.auth : REFUSAL_RANK.account);
-    } else {
-      const rank =
-        classification.class === 'rate-limited' ? REFUSAL_RANK.rateLimited : REFUSAL_RANK.quota;
-      pendingLimit = { words, rank };
+    lineHasWords = true;
+    if (pendingLimit !== undefined && pendingLimit.length + 1 < STDERR_REFUSAL_LINE_MAX_LENGTH) {
+      const next = words.slice(0, STDERR_REFUSAL_LINE_MAX_LENGTH - pendingLimit.length - 1);
+      const joined = pendingLimit + '\n' + next;
+      const combined = classifySeatFailure({ message: joined, source: 'stderr' });
+      if (combined.class === 'rate-limited') retain(joined, seatFailureRank(combined));
     }
+    const classification = classifySeatFailure({ message: words, source: 'stderr' });
+    if (classification.class === 'account' && classification.cause === 'quota') {
+      lineLimit ??= words;
+    }
+    retain(words, seatFailureRank(classification));
+  }
+
+  function window(line: string, start: number, end: number): string {
+    let fragment = line.slice(start, end);
+    const before = start === 0 ? beforeTail : line.charAt(start - 1);
+    if (WORD_CHARACTER.test(before)) fragment = fragment.replace(/^[\p{L}\p{N}_]+/u, '');
+    if (WORD_CHARACTER.test(line.charAt(end))) {
+      fragment = fragment.replace(/[\p{L}\p{N}_]+$/u, '');
+    }
+    return fragment;
   }
 
   function append(segment: string): void {
-    clipped ||= tail.length + segment.length > STDERR_REFUSAL_LINE_MAX_LENGTH;
-    const suffix = segment.slice(-STDERR_REFUSAL_LINE_MAX_LENGTH);
-    tail = (tail + suffix).slice(-STDERR_REFUSAL_LINE_MAX_LENGTH);
+    const line = tail + segment;
+    let start = 0;
+    while (line.length - start > STDERR_REFUSAL_LINE_MAX_LENGTH) {
+      inspect(window(line, start, start + STDERR_REFUSAL_LINE_MAX_LENGTH));
+      start += STDERR_REFUSAL_WINDOW_STEP;
+    }
+    if (start > 0) beforeTail = line.charAt(start - 1);
+    tail = line.slice(start);
+  }
+
+  function finishLine(): void {
+    inspect(window(tail, 0, tail.length));
+    tail = '';
+    beforeTail = '';
+    if (lineHasWords) pendingLimit = lineLimit;
+    lineLimit = undefined;
+    lineHasWords = false;
+  }
+
+  function push(chunk: string): void {
+    let offset = 0;
+    for (const ending of chunk.matchAll(/\r\n?|\n/g)) {
+      append(chunk.slice(offset, ending.index));
+      finishLine();
+      offset = ending.index + ending[0].length;
+    }
+    append(chunk.slice(offset));
   }
 
   return {
-    push(chunk: string): void {
-      let offset = 0;
-      for (const ending of chunk.matchAll(/\r\n?|\n/g)) {
-        append(chunk.slice(offset, ending.index));
-        finishLine();
-        offset = ending.index + ending[0].length;
-      }
-      append(chunk.slice(offset));
-    },
+    push: (chunk: string) => push(mask.push(chunk)),
     flush(): string | undefined {
+      push(mask.flush());
       finishLine();
-      finishLimit();
-      return retained;
+      return retained?.words;
     },
   };
 }

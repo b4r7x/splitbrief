@@ -62,3 +62,34 @@ it.each([
   const failure = seatFailureFromError(exitWith(stderr));
   expect(seatResetWaitDeadline(failure)?.toISOString()).toBe('2026-11-21T17:00:00.000Z');
 });
+
+it('audit f1-G1: a JSON header value cannot supply an HTTP status', () => {
+  for (const id of ['rr-c1d-json-array', 'rr-c1d-json-object'] as const) {
+    const failure = thrownSeatFailure(exitWith(corpus.samples[id].message));
+    expect.soft(failure.classification.class, id).toBe('other');
+  }
+});
+
+it('audit f1-M1: a rejected batch numbered 1429 is an ordinary command failure', () => {
+  const failure = thrownSeatFailure(exitWith(corpus.samples['rr-c1b-false-429'].message));
+  expect(failure.classification.class).toBe('other');
+});
+
+it('audit f1-M5: a numeric upstream Retry-After supplies the quota retry deadline', () => {
+  const failure = seatFailureFromError(exitWith(corpus.samples['rr-c1d-quoted-conflict'].message));
+  expect(seatResetWaitDeadline(failure)?.toISOString()).toBe('2026-11-21T10:07:09.000Z');
+});
+
+it('ignores a status inside a JSON Retry-After object', () => {
+  const failure = thrownSeatFailure(
+    exitWith('{"Retry-After":{"status":429},"message":"Missing manifest."}'),
+  );
+  expect(failure.classification).toEqual({ class: 'other' });
+});
+
+it('waits on a JSON retry delay when the status is outside the header', () => {
+  const failure = seatFailureFromError(
+    exitWith('{"Retry-After":429,"status":429,"message":"Request rejected."}'),
+  );
+  expect(seatResetWaitDeadline(failure)?.toISOString()).toBe('2026-11-21T10:07:09.000Z');
+});

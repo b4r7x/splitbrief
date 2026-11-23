@@ -5,7 +5,7 @@ import { makeFifo } from '#testing/helpers/stderr-handshake.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { spawnAndCollect } from './collect.js';
 
-it('publishes a parsed error before the command finishes reading the prompt', async () => {
+it('publishes one parsed error when the command closes after reading the prompt', async () => {
   await withTempDir('prompt-delivery-ack', async (cwd) => {
     const fifo = makeFifo(join(cwd, 'ack'));
     const fd = openSync(fifo, constants.O_RDWR | constants.O_NONBLOCK);
@@ -38,7 +38,6 @@ it('publishes a parsed error before the command finishes reading the prompt', as
         onCallEvent(event) {
           if (event.type === 'call_error') {
             order.push(event.error.code);
-            acknowledge('call_error');
           }
         },
         onText(text) {
@@ -50,8 +49,8 @@ it('publishes a parsed error before the command finishes reading the prompt', as
       });
 
       expect(result.error?.code).toBe('runner_result_error');
-      expect(releasedBy).toBe('call_error');
-      expect(order).toEqual(['runner_result_error', `Consumed ${stdin.length} bytes`]);
+      expect(releasedBy).toBe('onText');
+      expect(order).toEqual([`Consumed ${stdin.length} bytes`, 'runner_result_error']);
     } finally {
       closeSync(fd);
     }

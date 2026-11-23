@@ -89,12 +89,22 @@ describe('command stderr refusals', () => {
   });
 
   it.each([
-    { name: 'recognizes a refusal split across writes and flushed at EOF', credential: '' },
+    {
+      name: 'recognizes a refusal split across writes and flushed at EOF',
+      credential: '',
+      padding: '',
+    },
     {
       name: 'redacts a split credential in the retained refusal',
       credential: 'command-seat-credential-9da627',
+      padding: '',
     },
-  ])('$name', async ({ credential }) => {
+    {
+      name: 'recognizes a split refusal in the middle of an overlong line',
+      credential: '',
+      padding: 'workspace '.repeat(160),
+    },
+  ])('$name', async ({ credential, padding }) => {
     await withTempDir('command-stderr-split', async (dir) => {
       const ack = join(dir, 'drained');
       const half = Math.ceil(credential.length / 2);
@@ -108,10 +118,10 @@ describe('command stderr refusals', () => {
         const waiting = setInterval(() => {
           if (!fs.existsSync(ack)) return;
           clearInterval(waiting);
-          fs.writeSync(2, ${JSON.stringify(after)});
+          fs.writeSync(2, ${JSON.stringify(after + (padding ? '. ' + padding : ''))});
           process.exitCode = 1;
         }, 5);
-        fs.writeSync(2, ${JSON.stringify(STDERR_PROGRESS + before)});
+        fs.writeSync(2, ${JSON.stringify(STDERR_PROGRESS + padding + before)});
       `;
       const events: RunnerCallEvent[] = [];
       let output = '';
@@ -131,6 +141,15 @@ describe('command stderr refusals', () => {
       );
 
       const words = credential ? `${SIGN_IN_REFUSAL} for ***REDACTED***` : SIGN_IN_REFUSAL;
+      if (padding) {
+        expect(output).toContain(words);
+        expect(thrownSeatFailure(failure).classification).toEqual({
+          class: 'account',
+          cause: 'auth',
+        });
+        expect(runnerCallErrors(events).at(-1)?.error.message).toContain(words);
+        return;
+      }
       expect(output.endsWith(words)).toBe(true);
       expectRefusal(failure, events, words);
       if (credential) {
@@ -237,10 +256,7 @@ describe('command stderr refusals', () => {
       ),
     );
 
-    expect(runnerCallErrors(events)[0]?.error).toMatchObject({
-      code: 'runner_result_error',
-      message: 'Request failed',
-    });
+    expect(runnerCallErrors(events)).toHaveLength(1);
     expectRefusal(failure, events);
   });
 
@@ -1898,7 +1914,8 @@ describe('spawnAndCollect thrown call', () => {
         timeoutMs: 500,
         onCallEvent: (event) => {
           events.push(event);
-          if (event.type === 'call_error') writeFileSync(recorded, '');
+          if (event.type === 'call_text_delta' && event.text === 'tool failed')
+            writeFileSync(recorded, '');
         },
       }).then(
         () => undefined,
@@ -2055,4 +2072,23 @@ describe('CLI implementer JSONL parsing', () => {
     expect(result.text).toContain('Applied changes to src/main.ts');
     expect(result.text).toContain('Done.');
   });
+});
+
+it('audit f1-M2: a sign-in refusal inside a late long stderr line reaches recovery', async () => {
+  const line = 'Tool diagnostic: ' + SIGN_IN_REFUSAL + '. Details: ' + 'workspace '.repeat(160);
+  const failure = await thrownBy(collectProgram(stderrProgram(STDERR_PROGRESS + line + '\n', 1)));
+  expect(thrownSeatFailure(failure).classification).toEqual({ class: 'account', cause: 'auth' });
+});
+
+it('audit f1-M4: a short stderr sign-out also explains the final failed call record', async () => {
+  const events: RunnerCallEvent[] = [];
+  const failure = await thrownBy(
+    collectProgram(
+      streamJsonProgram([{ type: 'result', is_error: true, result: 'Request failed' }]) +
+        stderrProgram(SIGN_IN_REFUSAL + '\n', 1),
+      { format: 'stream-json', onCallEvent: (event) => events.push(event) },
+    ),
+  );
+  expect(thrownSeatFailure(failure).classification).toEqual({ class: 'account', cause: 'auth' });
+  expect(runnerCallErrors(events).at(-1)?.error.message).toContain(SIGN_IN_REFUSAL);
 });

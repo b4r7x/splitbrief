@@ -1,7 +1,6 @@
 import { BOUNDS } from '../../../core/pipeline-spec/bounds.js';
 import { abortError, throwIfAborted } from '../../../utils/abort.js';
-import { classifySeatFailure, type SeatFailureInput } from './classify.js';
-import { parseUsageLimitReset } from './reset-time.js';
+import { classifySeatFailure, seatFailureReset, type SeatFailureInput } from './classify.js';
 
 /**
  * One failed seat call, in the runner's own words and its machine outcome when
@@ -9,7 +8,12 @@ import { parseUsageLimitReset } from './reset-time.js';
  * but the outcome can already rule the retry out: an implementer that left its
  * isolation or wrote a file a call does not allow names paths, not a fault.
  */
-export type SeatFailure = Pick<SeatFailureInput, 'message' | 'code' | 'outcome' | 'ignoreReset'>;
+export type SeatFailure = Omit<SeatFailureInput, 'source'> &
+  Partial<Pick<SeatFailureInput, 'source'>>;
+
+export function seatFailureInput(failure: SeatFailure): SeatFailureInput {
+  return { ...failure, source: failure.source ?? 'thrown' };
+}
 
 /**
  * What one call attempt produced. The failure arm still carries the value the
@@ -33,12 +37,7 @@ export const SEAT_RETRY_MAX_DELAY_MS = 60_000;
  * outcome the message cannot explain is never transient.
  */
 export function isTransientSeatFailure(failure: SeatFailure): boolean {
-  return (
-    classifySeatFailure({
-      ...failure,
-      source: 'thrown',
-    }).class === 'transient'
-  );
+  return classifySeatFailure(seatFailureInput(failure)).class === 'transient';
 }
 
 /**
@@ -47,7 +46,7 @@ export function isTransientSeatFailure(failure: SeatFailure): boolean {
  * doubles from 2s and never goes above 60s.
  */
 function seatRetryDelayMs(failure: SeatFailure, attempt: number, now: Date): number {
-  const retryAt = failure.ignoreReset === true ? null : parseUsageLimitReset(failure.message, now);
+  const retryAt = seatFailureReset(seatFailureInput(failure), now);
   if (retryAt !== null && retryAt.getTime() > now.getTime()) {
     return retryAt.getTime() - now.getTime();
   }

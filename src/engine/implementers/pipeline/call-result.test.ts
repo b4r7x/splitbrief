@@ -42,7 +42,7 @@ describe('thrownSeatFailure', () => {
     expect(failure).toMatchObject({
       words: `sh exited with code 1: ${LIMIT_LINE}`,
       classification: { class: 'rate-limited' },
-      source: 'thrown',
+      diagnostic: { source: 'thrown' },
     });
   });
 
@@ -54,7 +54,7 @@ describe('thrownSeatFailure', () => {
     expect(failure).toMatchObject({
       words: LIMIT_LINE,
       classification: { class: 'rate-limited' },
-      source: 'stdout-tail',
+      diagnostic: { source: 'stdout-tail' },
     });
   });
 
@@ -74,7 +74,7 @@ describe('thrownSeatFailure', () => {
     expect(failure).toMatchObject({
       words: 'sh exited with code 1',
       classification: { class: 'other' },
-      source: 'thrown',
+      diagnostic: { source: 'thrown' },
     });
   });
 
@@ -83,7 +83,7 @@ describe('thrownSeatFailure', () => {
       error('api-error', 'Provider rejected the request', { status: 429, detail: 'slow down' }),
     );
 
-    expect(failure).toMatchObject({ words: 'slow down', source: 'thrown' });
+    expect(failure).toMatchObject({ words: 'slow down', diagnostic: { source: 'thrown' } });
     expect(failure.classification.class).toBe('account');
   });
 });

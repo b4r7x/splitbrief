@@ -4,11 +4,14 @@ import type { SeatAccountCause } from '../../../core/recovery/account-cause.js';
 import { isAuthFailureDiagnostic } from './auth.js';
 import { looksOfflineDiagnostic } from '../cli-tools/probe/auth.js';
 import type { RunnerFailureOutcomeState } from '../errors.js';
+import { objectEnd } from '../extract-json.js';
+import { maskJsonRetryAfter } from './retry-after.js';
 import {
   hasRateLimitStatus,
   hasRetryAfter429,
   hasUsageLimitNounCorroboration,
   isUsageLimitDiagnostic,
+  withoutRetryAfter429,
 } from './usage-limit.js';
 import { parseUsageLimitReset } from './reset-time.js';
 
@@ -144,14 +147,42 @@ function isAuthPhrase(input: SeatFailureInput, text: string): boolean {
   return isAuthFailureDiagnostic(input.message);
 }
 
-function rateLimitedReset(input: SeatFailureInput, text: string): Date | null {
+const JSON_STATUS_429 = /"status(?:code)?"\s*:\s*429\s*[,}]/i;
+const JSON_RETRY_SECONDS = /(?<!\\)"retry-after"\s*:\s*(?:"(\d+)"|(\d+))\s*[,}]/i;
+
+export function seatFailureReset(input: SeatFailureInput, now: Date): Date | null {
   if (input.ignoreReset === true) return null;
-  const signal = input.status === 429 || hasRateLimitStatus(text) || isExhaustion(input, text);
-  if (!signal) return null;
-  return parseUsageLimitReset(input.message);
+  const plain = parseUsageLimitReset(maskJsonRetryAfter(input.message), now);
+  if (plain !== null || isTailSource(input.source)) return plain;
+
+  const message = input.message;
+  if (!/retry-after/i.test(message)) return null;
+  for (let start = message.indexOf('{'); start !== -1; start = message.indexOf('{', start + 1)) {
+    const end = objectEnd(message, start);
+    if (end === undefined) break;
+    const record = message.slice(start, end);
+    start = end - 1;
+    const visible = maskJsonRetryAfter(record);
+    if (!isUsageLimitDiagnostic(visible) && !JSON_STATUS_429.test(visible)) continue;
+    const delay = JSON_RETRY_SECONDS.exec(record);
+    if (delay === null) return null;
+    const reset = new Date(now.getTime() + Number(delay[1] ?? delay[2]) * 1000);
+    return Number.isNaN(reset.getTime()) ? null : reset;
+  }
+  return null;
 }
 
-function accountCause(input: SeatFailureInput, text: string): SeatAccountCause | null {
+function rateLimitedReset(input: SeatFailureInput, text: string, now: Date): Date | null {
+  const signal = input.status === 429 || hasRateLimitStatus(text) || isExhaustion(input, text);
+  if (!signal) return null;
+  return seatFailureReset(input, now);
+}
+
+function accountCause(
+  input: SeatFailureInput,
+  text: string,
+  resetAt: Date | null,
+): SeatAccountCause | null {
   if (input.status === 402) return 'balance';
   if (input.status === 401 || input.status === 403) return 'auth';
   if (isAuthPhrase(input, text) || input.providerType === 'provider.auth') return 'auth';
@@ -161,7 +192,7 @@ function accountCause(input: SeatFailureInput, text: string): SeatAccountCause |
     }
   }
   // A limit with a parseable reset is waited out, not declared account-dead.
-  if (rateLimitedReset(input, text) !== null) return null;
+  if (resetAt !== null) return null;
   if (isExhaustion(input, text)) return 'quota';
   // A 429 status is a refusal even when its body matches no known phrase; a
   // bare number in the text without a status is left to the transient arm.
@@ -176,7 +207,7 @@ function isTransient(input: SeatFailureInput, text: string): boolean {
   }
   if (looksOfflineDiagnostic(input.message)) return true;
   if (TRANSIENT_NETWORK_MARKERS.some((marker) => text.includes(marker))) return true;
-  const status = httpStatusOf(input.message);
+  const status = httpStatusOf(maskJsonRetryAfter(input.message));
   if (status === null) return false;
   if (status === 429) {
     return isUsageLimitDiagnostic(input.message) || hasUsageLimitNounCorroboration(text);
@@ -191,18 +222,33 @@ function isTransient(input: SeatFailureInput, text: string): boolean {
  * is never retried, an account refusal outranks a 429 in the same text, and a
  * limit with a parseable reset is rate-limited so it can be waited out.
  */
-export function classifySeatFailure(input: SeatFailureInput): SeatFailureClassification {
+export function classifySeatFailure(
+  input: SeatFailureInput,
+  now = new Date(Date.now()),
+): SeatFailureClassification {
   if (input.outcome !== undefined && AUTHORITATIVE_OUTCOMES.has(input.outcome)) {
     return { class: 'authoritative' };
   }
   if (input.code !== undefined && AUTHORITATIVE_OUTCOMES.has(input.code)) {
     return { class: 'authoritative' };
   }
-  const text = input.message.toLowerCase();
-  const account = accountCause(input, text);
+  const text = withoutRetryAfter429(input.message).toLowerCase();
+  const resetAt = rateLimitedReset(input, text, now);
+  const account = accountCause(input, text, resetAt);
   if (account !== null) return { class: 'account', cause: account };
-  const resetAt = rateLimitedReset(input, text);
   if (resetAt !== null) return { class: 'rate-limited', resetAt };
   if (isTransient(input, text)) return { class: 'transient' };
   return { class: 'other' };
+}
+
+export function seatFailureRank(classification: SeatFailureClassification): number {
+  switch (classification.class) {
+    case 'account':
+      if (classification.cause === 'auth') return 4;
+      return classification.cause === 'quota' ? 1 : 3;
+    case 'rate-limited':
+      return 2;
+    default:
+      return 0;
+  }
 }

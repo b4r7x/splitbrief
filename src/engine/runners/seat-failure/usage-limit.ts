@@ -1,6 +1,7 @@
 import { type CrewSeatId, CREW_SEAT_LABELS } from '../../../core/crew/identity.js';
 import { HALT_SIGNATURES } from '../../../core/pipeline-spec/halts.js';
 import type { RunnerCallWarning } from '../../calls/types.js';
+import { maskJsonRetryAfter } from './retry-after.js';
 
 /**
  * Diagnostics a runner emits when its account ran out of usage — plan quota,
@@ -41,7 +42,7 @@ const USAGE_LIMIT_STRONG_PATTERNS: readonly RegExp[] = [
   /rate.?limit.?\s+(?:reached|exceeded)/,
   /rate_limit_error/,
   /api\s+error.*\b429\b/,
-  /request rejected.*\(?\s*429\s*\)?/,
+  /request rejected.*\b429\b/,
   /insufficient balance/,
   /payment required/,
   /(?:http |status |"status":)402\b/,
@@ -61,8 +62,8 @@ export function hasRetryAfter429(message: string): boolean {
   return message.search(RETRY_AFTER_429) !== -1;
 }
 
-function withoutRetryAfter429(message: string): string {
-  return message.replace(RETRY_AFTER_429, '   ');
+export function withoutRetryAfter429(message: string): string {
+  return maskJsonRetryAfter(message).replace(RETRY_AFTER_429, '   ');
 }
 
 export function hasRateLimitStatus(message: string): boolean {
@@ -83,9 +84,9 @@ export function hasUsageLimitNounCorroboration(text: string): boolean {
 }
 
 export function isUsageLimitDiagnostic(message: string): boolean {
-  const text = message.toLowerCase();
-  if (HALT_SIGNATURES.usage.some((phrase) => text.includes(phrase))) return true;
+  const text = maskJsonRetryAfter(message).toLowerCase();
   const statusText = withoutRetryAfter429(text);
+  if (HALT_SIGNATURES.usage.some((phrase) => statusText.includes(phrase))) return true;
   if (USAGE_LIMIT_STRONG_PATTERNS.some((pattern) => pattern.test(statusText))) return true;
   const weak = RATE_LIMIT_STATUS.test(statusText) || USAGE_LIMIT_WEAK_RATE_LIMIT.test(text);
   return weak && hasUsageLimitNounCorroboration(text);

@@ -169,3 +169,92 @@ it('review F7: JSON retains the remedy and the halt panel shows the diagnostic o
     cleanupTempDir(fixture.tmpDir);
   }
 });
+
+it.each([
+  ['f1-G1', corpus.samples['rr-c1d-json-array'].message, 'planner-call-failed'],
+  ['f1-M5', corpus.samples['rr-c1d-quoted-conflict'].message, 'wait'],
+  ['f1-M1', corpus.samples['rr-c1b-false-429'].message, 'planner-call-failed'],
+  [
+    'f1-M2',
+    'Checking the workspace index.\n'.repeat(170) +
+      'Tool diagnostic: Error: not logged in. Details: ' +
+      'workspace '.repeat(160),
+    'runner-unauthenticated',
+  ],
+] as const)(
+  'audit %s: start selects the recovery for the actual command failure',
+  async (_id, stderr, reason) => {
+    const fixture = fixtureFor('plan', stderr);
+    const controller = new AbortController();
+    const run = spawnCli({
+      args: [
+        'dist/cli.js',
+        'start',
+        'Add a greeting',
+        '--json',
+        '--allow-repo-runners',
+        '--project',
+        fixture.projectDir,
+      ],
+      signal: controller.signal,
+      stateHome: fixture.stateHome,
+      reapProjectDir: fixture.projectDir,
+      timeoutMs: 60_000,
+    });
+    try {
+      const decision = await vi.waitFor(
+        async () => {
+          const sessionId = readActive(fixture.projectDir);
+          if (!sessionId) throw new Error('Waiting for the run');
+          const { events } = await readRunEvents({ projectDir: fixture.projectDir, sessionId });
+          const first = events.find((event) =>
+            ['seat_wait_started', 'seat_retry', 'recovery_prompted'].includes(event.type),
+          );
+          if (!first) throw new Error('Waiting for the recovery decision');
+          return first;
+        },
+        { timeout: 45_000 },
+      );
+      expect(decision).toMatchObject(
+        reason === 'wait'
+          ? { type: 'seat_wait_started' }
+          : { type: 'recovery_prompted', issue: { reason } },
+      );
+    } finally {
+      controller.abort();
+      await run;
+      cleanupTempDir(fixture.tmpDir);
+    }
+  },
+);
+
+it('audit f1-M4: a signed-out planner has the same explanation in its saved call and halt', async () => {
+  const fixture = fixtureFor('plan', 'Error: not logged in');
+  try {
+    const { config } = loadConfig(fixture.projectDir);
+    writeConfig(fixture.projectDir, {
+      ...config,
+      planner: {
+        kind: 'shell',
+        command: 'node',
+        outputFormat: 'stream-json',
+        args: [
+          '-e',
+          'require("fs").readFileSync(0); console.log(JSON.stringify({type:"result",is_error:true,result:"Request failed"})); console.error("Error: not logged in"); process.exitCode=1;',
+        ],
+      },
+    });
+    const result = await cli(fixture, ['start', 'Add a greeting'], {
+      json: true,
+      timeoutMs: 60_000,
+    });
+    expect(result.stdout).toContain('runner-unauthenticated');
+    const sessionId = readActive(fixture.projectDir);
+    if (!sessionId) throw new Error('Missing the halted session');
+    const { events } = await readRunEvents({ projectDir: fixture.projectDir, sessionId });
+    const errors = events.filter((event) => event.type === 'runner_call_error');
+    expect(errors.at(-1)?.error.message).toContain('Error: not logged in');
+  } finally {
+    cleanupTempDir(fixture.tmpDir);
+  }
+});

@@ -61,9 +61,17 @@ async function firstRetryDelay(failure: SeatFailure): Promise<number | null> {
   return delay;
 }
 
-async function observe(message: string) {
+type CorpusInput = { message: string; output?: string; stdoutTailIsStdinEcho?: boolean };
+
+async function observe({ message, output, stdoutTailIsStdinEcho }: CorpusInput) {
   vi.setSystemTime(now);
-  const err = processError.exitCode({ command: 'bash', code: 1, stderr: message });
+  const err = processError.exitCode({
+    command: 'bash',
+    code: 1,
+    stderr: message,
+    output,
+    ...(stdoutTailIsStdinEcho === true && { stdoutTailIsStdinEcho }),
+  });
   const exit = thrownSeatFailure(err);
   const exitFailure = seatFailureFromError(err);
   const diagnosis = diagnosePlannerCallFailure({ err, label: 'PLAN failed', runner, seat: 'plan' });
@@ -111,14 +119,15 @@ it('includes the complete reviewer exit trace', () => {
 });
 
 type Observation = Awaited<ReturnType<typeof observe>>;
+const samples: Readonly<Record<string, CorpusInput & { baseline: Observation }>> = corpus.samples;
 
 const changesByDefect: Readonly<Record<string, Readonly<Record<string, Partial<Observation>>>>> =
   corpus.intended;
 
-it.each(Object.entries(corpus.samples))('%s', async (id, { message, baseline }) => {
-  const expected = { ...baseline };
+it.each(Object.entries(samples))('%s', async (id, sample) => {
+  const expected = { ...sample.baseline };
   for (const changes of Object.values(changesByDefect)) Object.assign(expected, changes[id]);
-  expect(await observe(message)).toEqual(expected);
+  expect(await observe(sample)).toEqual(expected);
 });
 
 it.each([
@@ -134,13 +143,11 @@ it.each([
   ['f6-service-unavailable', { exit: 'transient', exitRetryDelay: 429_000, exitWait: null }],
   ['d3-minutes', { reset: null, exit: 'account:quota', plannerReset: null }],
 ] as const)('corrects %s', async (id, expected) => {
-  expect(await observe(corpus.samples[id].message)).toMatchObject(expected);
+  expect(await observe(corpus.samples[id])).toMatchObject(expected);
 });
 
 it('keeps the Groq explanation and quotes only the selected reset', async () => {
-  const { plannerReset, plannerMessage } = await observe(
-    corpus.samples['f7-groq-http-date'].message,
-  );
+  const { plannerReset, plannerMessage } = await observe(corpus.samples['f7-groq-http-date']);
   expect(plannerReset).toBe('2026-11-25T08:00:00.000Z');
   expect(plannerMessage).toContain('llama-3.3-70b-versatile');
   expect(plannerMessage).toContain('tokens per minute (TPM).');
@@ -148,7 +155,7 @@ it('keeps the Groq explanation and quotes only the selected reset', async () => 
 });
 
 it('keeps the provider limit wording without the competing header', async () => {
-  const { plannerMessage } = await observe(corpus.samples['f1-f7-clock-and-header'].message);
+  const { plannerMessage } = await observe(corpus.samples['f1-f7-clock-and-header']);
   expect(plannerMessage).toContain('Usage limit reached');
   expect(plannerMessage).not.toMatch(/retry-after|quota resets 3pm/i);
 });
@@ -161,5 +168,5 @@ it.each([
   'manifest-entry-number-401',
 ] as const)('shows %s verbatim', async (id) => {
   const { message } = corpus.samples[id];
-  expect((await observe(message)).hint).toBe(message);
+  expect((await observe(corpus.samples[id])).hint).toBe(message);
 });

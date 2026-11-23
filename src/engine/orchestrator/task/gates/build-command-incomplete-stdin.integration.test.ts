@@ -110,7 +110,6 @@ it.each(rows)('records the BUILD failure after $name before reading stdin', asyn
     consults: 0,
     buildErrors: [expect.stringContaining(message)],
     callErrors: [
-      ...('stderr' in row ? [{ code: 'runner_result_error', message: 'Startup failed' }] : []),
       {
         code: 'prompt-transport-error',
         message: expect.stringContaining('stderr' in row ? `${message}: ${row.stderr}` : message),

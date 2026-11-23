@@ -26,7 +26,7 @@ export interface ImplementerResult {
   /** Machine outcome behind a failure; the message is for humans, this is not. */
   outcome?: RunnerFailureOutcomeState | undefined;
   /** The runner diagnostic and reset decision for the seat retry. */
-  seatFailure?: Pick<SeatFailure, 'message' | 'ignoreReset'> | undefined;
+  seatFailure?: SeatFailure | undefined;
   transportError?: RunnerCallError | undefined;
   /** What a `file-bundle-v1` response actually did on disk; absent for every other grammar. */
   applyResult?: BundleApplyResult | undefined;

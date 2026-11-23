@@ -71,13 +71,7 @@ export function finishFailed(
   state: RunnerCallRecorderState,
   finishOpts: Parameters<RunnerCallRecorder['finishFailed']>[0],
 ): RunnerCallResult {
-  if (state.hasTerminalEvent) {
-    const current = snapshot(state);
-    if (!finishOpts.supersedeParsedFailure || current.error?.code !== 'runner_result_error') {
-      return current;
-    }
-    state.hasTerminalEvent = false;
-  }
+  if (state.hasTerminalEvent) return snapshot(state);
   const defaults = currentTerminalDefaults(state, finishOpts);
   const { promptTransport } = finishOpts.error;
   const providerType =

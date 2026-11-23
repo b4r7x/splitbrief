@@ -12,6 +12,8 @@ import {
   type ModelRefusal,
 } from '../../../core/runners/route-auth.js';
 
+import { withoutRetryAfter429 } from './usage-limit.js';
+
 const SIGN_IN_REFUSALS = [
   'your session ended. please sign in.',
   'please sign in again',
@@ -27,7 +29,7 @@ const SIGN_IN_REFUSALS = [
  * (`RunnerCallResult.error.message`), never task output.
  */
 export function isAuthFailureDiagnostic(message: string): boolean {
-  const text = message.toLowerCase();
+  const text = withoutRetryAfter429(message).toLowerCase();
   return (
     HALT_SIGNATURES.auth.some((phrase) => text.includes(phrase)) ||
     /(?:http |status |"status":)403\b/.test(text) ||

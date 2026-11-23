@@ -116,7 +116,7 @@ export function diagnosePlannerCallFailure(
   // halt that gives its advice starts from the provider's words under the hint.
   // A halt line a seat printed last on its stdout is its own words too.
   const thrown = thrownSeatFailure(err);
-  const words = thrown.source === 'stdout-tail' ? thrown.words : runnerOwnWords(err);
+  const words = thrown.diagnostic.source === 'stdout-tail' ? thrown.words : runnerOwnWords(err);
   const advised =
     words === null ? message : `${input.label}: ${sanitizeTerminalDiagnosticText(words)}`;
   const details =
@@ -196,7 +196,7 @@ export function diagnosePlannerCallFailure(
           : `${endSentence(advice)} ${usageLimitAdvice({ tool, seat: input.seat })}`,
       tool,
       details,
-      words: seatFailureStderr(err, thrown.source) ?? said,
+      words: seatFailureStderr(err, thrown.diagnostic.source) ?? said,
       resetsAt,
       seatDown: { classification },
     };
@@ -207,7 +207,7 @@ export function diagnosePlannerCallFailure(
       message: `${endSentence(advised)} ${runnerLoginInstruction(runner)}`,
       tool,
       details,
-      words: seatFailureStderr(err, thrown.source) ?? said,
+      words: seatFailureStderr(err, thrown.diagnostic.source) ?? said,
       resetsAt: null,
       seatDown: { classification },
     };

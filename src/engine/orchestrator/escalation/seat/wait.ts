@@ -5,8 +5,11 @@ import { seatWaitMoved } from '../../../../core/sessions/held-seat.js';
 import { seatWaitToolWord } from '../../../../core/sessions/seat-wait-line.js';
 import { loadState } from '../../../../core/state/persistence.js';
 import { classifySeatFailure } from '../../../runners/seat-failure/classify.js';
-import { type SeatFailure, abortableDelay } from '../../../runners/seat-failure/transient.js';
-import { parseUsageLimitReset } from '../../../runners/seat-failure/reset-time.js';
+import {
+  type SeatFailure,
+  abortableDelay,
+  seatFailureInput,
+} from '../../../runners/seat-failure/transient.js';
 import { publishSeatWaitStarted, publishSeatWaitEnded } from '../../publish/seat.js';
 import { transitionAndSave } from '../../state-ops/transition.js';
 import type { WorkflowPersistenceContext } from '../../types.js';
@@ -21,13 +24,9 @@ export function seatResetWaitDeadline(
   failure: SeatFailure,
   now: Date = new Date(),
 ): Date | undefined {
-  const classification = classifySeatFailure({
-    ...failure,
-    source: 'thrown',
-  });
+  const classification = classifySeatFailure(seatFailureInput(failure), now);
   if (classification.class !== 'rate-limited') return undefined;
-  const resetAt = parseUsageLimitReset(failure.message, now);
-  if (resetAt === null) return undefined;
+  const { resetAt } = classification;
   const waitMs = resetAt.getTime() - now.getTime();
   if (waitMs <= 0) return undefined;
   return resetAt;

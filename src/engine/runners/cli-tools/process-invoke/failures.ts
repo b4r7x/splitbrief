@@ -14,7 +14,10 @@ import type {
   RunnerCallResult,
   RunnerCallFailureStatus,
 } from '../../../calls/types.js';
+import { isAuthFailureDiagnostic } from '../../seat-failure/auth.js';
 import { classifySeatFailure } from '../../seat-failure/classify.js';
+import { maskJsonRetryAfter } from '../../seat-failure/retry-after.js';
+import { withoutRetryAfter429 } from '../../seat-failure/usage-limit.js';
 import { parseUsageLimitReset } from '../../seat-failure/reset-time.js';
 import type { CliOutputContract } from '../contract.js';
 
@@ -51,19 +54,39 @@ export function haltFailure(
   const normalizedStderr = stripTerminalControls(stderr, { preserveLineBreaks: true });
   const stderrLines = normalizedStderr.split('\n');
   const lines = [...stderrLines, ...stdoutTail];
-  const kind = classifyHaltSignature(lines);
+  const maskedLines = [
+    ...withoutRetryAfter429(normalizedStderr).split('\n'),
+    ...stdoutTail.map(withoutRetryAfter429),
+  ];
+  const kind = classifyHaltSignature(maskedLines);
+  if (kind === 'usage') {
+    const seat = classifySeatFailure({ message: normalizedStderr, source: 'stderr' });
+    if (seat.class === 'account' && seat.cause === 'auth') {
+      const index = maskedLines.findLastIndex(
+        (line, index) => index < stderrLines.length && isAuthFailureDiagnostic(line),
+      );
+      return {
+        code: 'unauthenticated',
+        message: stderrLines[index]?.trim() ?? normalizedStderr.trim(),
+      };
+    }
+  }
   if (kind !== null) {
     const { code, phrases } = HALT_FAILURES[kind];
     const matchStart = kind === 'usage' ? Math.max(0, lines.length - HALT_TAIL_LINES) : 0;
-    const matchIndex = lines.findIndex(
+    const matchIndex = maskedLines.findIndex(
       (line, index) =>
         index >= matchStart && phrases.some((phrase) => line.toLowerCase().includes(phrase)),
     );
     const matched = lines[matchIndex]?.trim();
     if (matched === undefined) return { code, message: code };
     const next = stderrLines[matchIndex + 1]?.trim();
-    if (kind === 'usage' && next !== undefined && parseUsageLimitReset(matched) === null) {
-      const reset = parseUsageLimitReset(next);
+    if (
+      kind === 'usage' &&
+      next !== undefined &&
+      parseUsageLimitReset(maskJsonRetryAfter(matched)) === null
+    ) {
+      const reset = parseUsageLimitReset(maskJsonRetryAfter(next));
       if (reset !== null && Number.isFinite(reset.getTime())) {
         return { code, message: `${matched}\n${next}` };
       }
@@ -95,7 +118,7 @@ export function namesHalt(
 ): boolean {
   return (
     HALT_CODES.has(failure.code) ||
-    classifyHaltSignature([failure.message]) !== null ||
+    classifyHaltSignature([withoutRetryAfter429(failure.message)]) !== null ||
     classifySeatFailure({
       message: failure.message,
       ...(failure.status !== undefined && { status: failure.status }),

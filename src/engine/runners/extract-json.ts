@@ -11,7 +11,7 @@ const FENCE = /```[\w-]*[ \t]*\n([\s\S]*?)\n```/g;
 const JSON_OPENING = /^\s*\{\s*("|\})/;
 
 /** The end of the object that opens at `start`, string-aware; undefined when it never closes. */
-function objectEnd(text: string, start: number): number | undefined {
+export function objectEnd(text: string, start: number): number | undefined {
   let depth = 0;
   let inString = false;
   let escaped = false;

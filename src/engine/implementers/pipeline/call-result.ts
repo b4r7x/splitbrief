@@ -15,6 +15,7 @@ import { spawnPipeError } from '../../../lib/process/spawn/fatal.js';
 import {
   classifySeatFailure,
   type SeatFailureClassification,
+  type SeatFailureInput,
   type SeatFailureSource,
 } from '../../runners/seat-failure/classify.js';
 import { hasUnrelatedProcessReset } from '../../runners/seat-failure/reset-time.js';
@@ -225,20 +226,15 @@ export function runnerOwnWords(err: unknown): string | null {
 /** A thrown runner error as the seat classifier reads it, with the words a halt quotes. */
 export type ThrownSeatFailure = Readonly<{
   words: string;
-  code?: string | undefined;
-  ignoreReset?: true | undefined;
   classification: SeatFailureClassification;
-  source: Extract<SeatFailureSource, 'thrown' | 'stdout-tail'>;
+  diagnostic: SeatFailureInput;
 }>;
 
 export function isSeatDown(classification: SeatFailureClassification): boolean {
   return classification.class === 'account' || classification.class === 'rate-limited';
 }
 
-export function seatFailureStderr(
-  err: unknown,
-  source: ThrownSeatFailure['source'],
-): string | undefined {
+export function seatFailureStderr(err: unknown, source: SeatFailureSource): string | undefined {
   if (source === 'stdout-tail') return undefined;
   const stderr = processError.isExitCode(err)
     ? err.data.stderr
@@ -261,9 +257,8 @@ export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
     const input = { code: err.kind, message: err.message, source: 'thrown' as const };
     return {
       words: input.message,
-      code: input.code,
       classification: classifySeatFailure(input),
-      source: input.source,
+      diagnostic: input,
     };
   }
   const data = errorData(err);
@@ -279,19 +274,15 @@ export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
       toErrorMessage(streamError === undefined ? err : errorHintSummary(streamError)));
   const ignoreReset =
     processError.isExitCode(err) && hasUnrelatedProcessReset(words, err.data.stderr);
-  const classification = classifySeatFailure({
+  const diagnostic: SeatFailureInput = {
     message: words,
     ...(ignoreReset && { ignoreReset }),
     ...(typeof status === 'number' && { status }),
     ...(typeof providerType === 'string' && { providerType }),
     source: 'thrown',
-  });
-  const failure = {
-    words,
-    classification,
-    source: 'thrown' as const,
-    ...(ignoreReset && { ignoreReset }),
   };
+  const classification = classifySeatFailure(diagnostic);
+  const failure = { words, classification, diagnostic };
   if (
     isSeatDown(classification) ||
     !processError.isExitCode(err) ||
@@ -300,8 +291,9 @@ export function thrownSeatFailure(err: unknown): ThrownSeatFailure {
     return failure;
   }
   const lastLine = errorOutput(err).trimEnd().split('\n').at(-1)?.trim() ?? '';
-  const tail = classifySeatFailure({ message: lastLine, source: 'stdout-tail' });
+  const tailDiagnostic: SeatFailureInput = { message: lastLine, source: 'stdout-tail' };
+  const tail = classifySeatFailure(tailDiagnostic);
   return isSeatDown(tail)
-    ? { words: lastLine, classification: tail, source: 'stdout-tail' }
+    ? { words: lastLine, classification: tail, diagnostic: tailDiagnostic }
     : failure;
 }

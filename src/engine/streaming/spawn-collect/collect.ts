@@ -9,6 +9,7 @@ import type { TextChunkMarks } from '../../events/types.js';
 import type { CustomRunnerRedactor } from '../../runners/custom/redaction.js';
 import { credentialValuesFromEnvironment } from '../../runners/sandbox/credential-values.js';
 import { getLineParser } from '../parse/select.js';
+import { classifySeatFailure, seatFailureRank } from '../../runners/seat-failure/classify.js';
 import { createParsedLineRecorder } from '../parsed-line-recorder.js';
 import { createInvocationCancellation } from './cancellation.js';
 import {
@@ -90,8 +91,22 @@ export async function spawnAndCollect(opts: SpawnAndCollectOptions): Promise<Col
   }
 
   flushStdout(stream);
-  flushStderr(stream);
-  if (!recorder.hasTerminal()) {
+  const refusal = flushStderr(stream);
+  const failure = parsedRecorder.failure;
+  if (failure !== undefined) {
+    const parsedRank = seatFailureRank(classifySeatFailure({ ...failure, source: 'result-error' }));
+    const refusalRank =
+      refusal === undefined
+        ? 0
+        : seatFailureRank(classifySeatFailure({ message: refusal, source: 'stderr' }));
+    recorder.finishFailed({
+      status: 'failed',
+      error:
+        refusal !== undefined && refusalRank > parsedRank
+          ? { ...failure, message: refusal }
+          : failure,
+    });
+  } else if (!recorder.hasTerminal()) {
     recorder.finishCompleted({ nativeSessionId: parsedRecorder.sessionId });
   }
 

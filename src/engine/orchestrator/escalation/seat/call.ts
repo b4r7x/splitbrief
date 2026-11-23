@@ -74,8 +74,7 @@ export function implementerSeatAttempt<T extends ImplementerSeatResult>(
 
 /** The runner's own words out of a thrown call error, for the classifier. */
 export function seatFailureFromError(err: unknown): SeatFailure {
-  const { words, code, ignoreReset } = thrownSeatFailure(err);
-  return { message: words, code, ...(ignoreReset && { ignoreReset }) };
+  return thrownSeatFailure(err).diagnostic;
 }
 
 type SeatLadderPort = Readonly<{

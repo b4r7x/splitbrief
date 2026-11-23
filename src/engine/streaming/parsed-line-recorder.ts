@@ -1,3 +1,4 @@
+import type { RunnerCallError } from '../calls/types.js';
 import type { RunnerCallRecorder } from '../calls/recorder/types.js';
 import type { ParsedLine, ParsedTextChannel } from '../runners/types.js';
 import type { TextChunkMarks } from '../events/types.js';
@@ -10,6 +11,7 @@ import { contributesToResultText } from '../calls/result-text.js';
 
 export interface ParsedLineRecorder {
   readonly sessionId: string | null;
+  readonly failure: RunnerCallError | undefined;
   apply: (parsed: ParsedLine, marks?: Pick<TextChunkMarks, 'continues'>) => void;
 }
 
@@ -18,6 +20,7 @@ export function createParsedLineRecorder(opts: {
   onText?: ((text: string, marks?: TextChunkMarks) => void) | undefined;
 }): ParsedLineRecorder {
   let sessionId: string | null = null;
+  let failure: RunnerCallError | undefined;
   /**
    * Bounds only what streams live. The recorder receives every byte, cuts the
    * call's text past its own budget, and reports the cut only when the text the
@@ -80,6 +83,9 @@ export function createParsedLineRecorder(opts: {
     get sessionId() {
       return sessionId;
     },
+    get failure() {
+      return failure;
+    },
     apply(parsed, marks) {
       if (parsed.text) {
         const channel = parsed.channel ?? inferredTextChannel(parsed);
@@ -122,6 +128,9 @@ export function createParsedLineRecorder(opts: {
       }
 
       recordParsedSignals(opts.recorder, parsed);
+      if (parsed.isError) {
+        failure ??= { code: 'runner_result_error', message: parsed.text ?? 'Runner result failed' };
+      }
     },
   };
 }
@@ -145,16 +154,6 @@ function recordParsedSignals(recorder: RunnerCallRecorder, parsed: ParsedLine): 
   }
 
   if (parsed.isHeartbeat) recorder.heartbeat();
-
-  if (parsed.isError) {
-    recorder.finishFailed({
-      status: 'failed',
-      error: {
-        code: 'runner_result_error',
-        message: parsed.text ?? 'Runner result failed',
-      },
-    });
-  }
 }
 
 function inferredTextChannel(parsed: ParsedLine): ParsedTextChannel {

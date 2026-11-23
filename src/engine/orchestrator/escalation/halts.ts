@@ -89,7 +89,8 @@ export async function buildSeatHalt(
               message: toolMessage,
               outcome,
               ignoreReset: failure.seatFailure?.ignoreReset,
-              source: 'result-error',
+              source:
+                failure.seatFailure?.source === 'stdout-tail' ? 'stdout-tail' : 'result-error',
             }),
       words: toolMessage,
       ...(seatSwap !== undefined && { seatSwap }),
