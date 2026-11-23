@@ -77,6 +77,38 @@ describe('RecoveryIssueSchema', () => {
     expect(issue.recommendedAction).toBe('retry-same-worker');
   });
 
+  it.each([
+    { reason: 'runner-usage-limit', phase: 'implementing', seat: 'build', message: 'Halted' },
+    {
+      reason: 'planner-call-failed',
+      phase: 'planning',
+      seat: 'plan',
+      message: 'Planning failed: output token limit reached',
+    },
+  ])(
+    'updates a saved $reason recommendation while keeping the unavailable replacement selectable',
+    ({ reason, phase, seat, message }) => {
+      const issue = RecoveryIssueSchema.parse({
+        ...saved,
+        reason,
+        phase,
+        message,
+        availableActions: ['retry-same-worker', 'switch-seat', 'end-run'],
+        recommendedAction: 'switch-seat',
+        switchSeat: {
+          seat,
+          candidates: [{ tool: 'claude-code', readiness: 'not-ready' }],
+        },
+      });
+
+      expect(issue.recommendedAction).toBe('retry-same-worker');
+      expect(issue.availableActions).toContain('switch-seat');
+      expect(issue.switchSeat?.candidates).toEqual([
+        { tool: 'claude-code', readiness: 'not-ready' },
+      ]);
+    },
+  );
+
   it('keeps End run when nothing an old halt offered is left', () => {
     const issue = RecoveryIssueSchema.parse({
       ...saved,

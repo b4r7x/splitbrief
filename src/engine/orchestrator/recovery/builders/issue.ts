@@ -13,6 +13,7 @@ import {
 } from '../../../../utils/display-text/sanitize.js';
 import { truncateByChars } from '../../../../utils/display-text/truncate.js';
 import { isAskedDetail } from '../../../../core/recovery/causes.js';
+import { eligibleRecoveryRecommendation } from '../../../../core/recovery/halt.js';
 
 export const MAX_SUMMARY_LENGTH = 320;
 
@@ -65,7 +66,7 @@ export function createRecoveryIssue(opts: {
   recommendedAction: RecoveryAction;
   createdAt: string;
 }): RecoveryIssue {
-  const issue: RecoveryIssue = {
+  return {
     id:
       opts.id ??
       buildRecoveryIssueId({
@@ -94,10 +95,9 @@ export function createRecoveryIssue(opts: {
       ? { facts: opts.facts }
       : {}),
     availableActions: opts.availableActions,
-    recommendedAction: opts.recommendedAction,
+    recommendedAction: eligibleRecoveryRecommendation(opts),
     createdAt: opts.createdAt,
   };
-  return issue;
 }
 
 export function compactFacts(

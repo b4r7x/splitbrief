@@ -53,3 +53,16 @@ it('keeps the segment tones aligned across multiple trimmed headline rows', () =
     { kind: 'message-line', text: 'four', parts: [{ text: 'four', tone: 'textDim' }] },
   ]);
 });
+
+it('audit f3-G1: a narrow recovery headline keeps the reason beside diagnostic facts', () => {
+  const width = getChromeContentWidth(60) - 4;
+  const issue = makeRecoveryIssue({
+    reason: 'planner-call-failed',
+    message: 'Planner consult for T901 failed: the prompt is too large',
+    details: ['Claude Code CLI reported: Prompt is too long'],
+  });
+  const rows = promptBodyRows(recoveryPromptSummaryRows(issue, width), width);
+  const headline = rows.flatMap((row) => (row.kind === 'headline' ? [row.row.text] : []));
+  expect(headline.join(' ')).toContain('the prompt is too large');
+  for (const line of headline) expect(line.length).toBeLessThanOrEqual(width);
+});

@@ -163,6 +163,23 @@ it.each(rows)('$snapshot snapshot, $candidate candidate, $surface', async (row) 
   } finally {
     stdout.mockRestore();
   }
+  if (readiness === 'not-ready') {
+    if (surface === 'headless text') {
+      expect(message).toContain(`Recommended: retry-same-worker\n${line}`);
+      expect(message).toContain('--action retry [--plain|--json]');
+    } else {
+      const record = JSON.parse(output.join(''));
+      expect(record).toMatchObject({
+        type: 'recovery_required',
+        recommendedAction: 'retry-same-worker',
+        resumeCommand: expect.stringMatching(/--action retry$/u),
+        switchSeat: { candidates: [{ tool: 'claude-code', readiness }] },
+      });
+      expect(record).not.toHaveProperty('recommendedTool');
+      expect(record.switchSeat.candidates[0].readinessAgeMs).toBe(age);
+    }
+    return;
+  }
   if (surface === 'headless text') {
     expect.soft(message).toContain(`Recommended tool · ${line}`);
     expect(message).toContain('--action switch-seat:claude-code');

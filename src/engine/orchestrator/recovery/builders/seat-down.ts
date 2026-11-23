@@ -27,7 +27,7 @@ import {
 import type { SeatFailureClassification } from '../../../runners/seat-failure/classify.js';
 import { usageLimitAdvice } from '../../../runners/seat-failure/usage-limit.js';
 import type { SeatSwapContext } from '../seat/swap-context.js';
-import { haltActions, chooseRecommended } from './actions.js';
+import { chooseRecommended, haltActions } from './actions.js';
 import { taskFiles, attemptDetails } from './details.js';
 import { type RecoveryBuilderBase, createRecoveryIssue, compactFacts } from './issue.js';
 import { switchSeatOffer, automaticSeatSwitch } from './switch-offer.js';
@@ -156,12 +156,6 @@ export function buildSeatDownIssue(opts: SeatDownRecoveryOptions): RecoveryIssue
               seat: opts.seatSwap?.seat ?? opts.seat,
             })
         : usageLimitAdvice({ tool: displayName, seat: opts.seatSwap?.seat ?? opts.seat });
-  const first = offer?.candidates[0];
-  const preferences =
-    first?.readiness !== 'ready' && auto === undefined
-      ? (['retry-later', 'switch-seat'] as const)
-      : (['switch-seat', 'retry-later'] as const);
-
   return createRecoveryIssue({
     id: opts.id,
     seat: opts.seat,
@@ -190,7 +184,12 @@ export function buildSeatDownIssue(opts: SeatDownRecoveryOptions): RecoveryIssue
       ...(resetAt !== undefined && { resetsAt: resetAt.toISOString() }),
     }),
     availableActions: actions,
-    recommendedAction: chooseRecommended(actions, preferences),
+    recommendedAction: chooseRecommended(
+      actions,
+      offer?.candidates[0]?.readiness === 'ready'
+        ? ['switch-seat', 'retry-later']
+        : ['retry-later', 'switch-seat'],
+    ),
     createdAt: opts.createdAt,
   });
 }

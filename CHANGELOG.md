@@ -26,6 +26,7 @@
 
 ### Fixed
 
+- Planner failure and quota headlines wrap on narrow terminals. Recovery keeps tools marked not ready available for manual selection and recommends another action.
 - Continuing an interrupted fallback keeps the run paused and explains the config change if you remove or disable REVIEW or remove or rename the BUILD profile.
 - Seat recovery uses the provider's quota reset and ignores retry delays from unrelated errors. Error hints and seat halts show the tool's diagnostic.
 - Sign-in errors quote a short excerpt in the transcript. JSON output keeps the full diagnostic.

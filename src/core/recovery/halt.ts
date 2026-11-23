@@ -4,6 +4,7 @@ import {
   type RecoveryReason,
   type RetiredRecoveryReason,
 } from '../schemas/enums.js';
+import type { SwitchSeatOffer } from '../schemas/recovery/schemas.js';
 import { includes } from '../../utils/type-guards.js';
 
 /**
@@ -89,6 +90,19 @@ export function haltOf(reason: RecoveryReason): RecoveryHalt {
 /** The actions a halt may offer; each cause offers the ones its situation allows. */
 export function allowedActionsForHalt(halt: RecoveryHalt): readonly RecoveryAction[] {
   return HALT_ACTIONS[halt];
+}
+
+export function eligibleRecoveryRecommendation(input: {
+  recommendedAction: RecoveryAction;
+  availableActions: readonly RecoveryAction[];
+  switchSeat?: SwitchSeatOffer | undefined;
+}): RecoveryAction {
+  const { recommendedAction, availableActions, switchSeat } = input;
+  if (recommendedAction !== 'switch-seat' || switchSeat?.candidates[0]?.readiness !== 'not-ready') {
+    return recommendedAction;
+  }
+  if (availableActions.includes('retry-later')) return 'retry-later';
+  return availableActions.find((action) => action !== 'switch-seat') ?? recommendedAction;
 }
 
 export function isRetiredRecoveryReason(reason: RecoveryReason): reason is RetiredRecoveryReason {

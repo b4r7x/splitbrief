@@ -12,7 +12,11 @@ import {
 import { TaskIdSchema } from '../task.js';
 import { ImplementerProfileNameSchema } from '../runner/implementer.js';
 import { CREW_SEAT_IDS } from '../../crew/identity.js';
-import { allowedActionsForHalt, haltOf } from '../../recovery/halt.js';
+import {
+  allowedActionsForHalt,
+  eligibleRecoveryRecommendation,
+  haltOf,
+} from '../../recovery/halt.js';
 import { includes, isRecord } from '../../../utils/type-guards.js';
 
 export const RecoveryFactSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
@@ -170,7 +174,8 @@ export const RecoveryIssueSchema = z.preprocess(
     .refine(selectedActionIsAvailable, {
       path: ['selectedAction'],
       message: 'selectedAction must be one of availableActions',
-    }),
+    })
+    .overwrite((issue) => ({ ...issue, recommendedAction: eligibleRecoveryRecommendation(issue) })),
 );
 
 export type RecoveryFact = z.infer<typeof RecoveryFactSchema>;

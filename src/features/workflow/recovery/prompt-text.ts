@@ -84,6 +84,9 @@ export function recoveryPromptSummaryRows(
   const parts = formatRecoveryHeaderParts(issue);
   const wrapWithFacts =
     issue.reason === 'seat-protocol-error' ||
+    (issue.reason === 'planner-call-failed' &&
+      (issue.phase === 'planning' || issue.taskId !== undefined)) ||
+    issue.reason === 'runner-usage-limit' ||
     (readiness.length > 0 && subject.length === 0 && diagnostics.length === 0);
   const rows: PromptRow[] = [
     {

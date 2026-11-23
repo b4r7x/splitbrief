@@ -73,9 +73,12 @@ export function fitRecoveryMenu(input: {
     const innerHeight = boxRows - (framed ? RECOVERY_PROMPT_BORDER_ROWS : 0);
     const summaryShown = innerHeight >= 2;
     const legend = innerHeight >= 4;
+    const keepContinuation =
+      fullRows[1]?.kind === 'headline' && innerHeight - Number(legend) - listFloor >= 2;
+    const summaryFloor = Number(summaryShown) + Number(keepContinuation);
     const actionRows = Math.max(
       1,
-      Math.min(actionCount, innerHeight - (summaryShown ? 1 : 0) - (legend ? 1 : 0)),
+      Math.min(actionCount, innerHeight - summaryFloor - Number(legend)),
     );
     // The rows above the list: the headline and a second summary row, then the divider, then more.
     const aboveList = innerHeight - (legend ? 1 : 0) - actionRows;

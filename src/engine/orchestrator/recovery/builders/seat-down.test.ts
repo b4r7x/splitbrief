@@ -539,3 +539,21 @@ describe('a seat whose plan does not include the model', () => {
     },
   );
 });
+
+it('audit f3-G3: a signed-out replacement stays selectable without becoming the recommended action', () => {
+  const issue = buildSeatDownIssue({
+    seat: 'build',
+    runner: { kind: 'cli', tool: 'codex' },
+    classification: { class: 'account', cause: 'balance' },
+    words: 'Payment required',
+    phase: 'implementing',
+    createdAt,
+    seatSwap: {
+      seat: 'build',
+      currentTool: 'codex',
+      detectedTools: [{ tool: 'claude-code', ready: false }],
+    },
+  });
+  expect(issue.switchSeat?.candidates).toEqual([{ tool: 'claude-code', readiness: 'not-ready' }]);
+  expect(issue.recommendedAction).not.toBe('switch-seat');
+});

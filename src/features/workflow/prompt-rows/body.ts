@@ -144,10 +144,11 @@ function promptBodyLinesForRow(row: PromptRow, width: number, lone: boolean): Pr
         return [{ kind: 'headline', row }];
       }
       return wrappedMessageLines(row.text, width).map(({ text, start }) => {
-        const parts = segmentsForRowText(row.parts, text, start);
+        const content = lone ? text : text.trimEnd();
+        const parts = segmentsForRowText(row.parts, content, start);
         return lone
           ? { kind: 'message-line', text, parts }
-          : { kind: 'headline', row: { ...row, text, parts } };
+          : { kind: 'headline', row: { ...row, text: content, parts } };
       });
     }
     case 'facts':
