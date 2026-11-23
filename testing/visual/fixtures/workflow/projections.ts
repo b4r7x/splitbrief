@@ -5836,9 +5836,9 @@ function planSwappedRecoveryIssue(): RecoveryIssue {
 }
 
 /** The error row the engine publishes before it raises the halt. */
-function haltErrorEvents(issue: RecoveryIssue): EngineEvent[] {
+function haltErrorEvents(issue: RecoveryIssue, message = issue.message): EngineEvent[] {
   return publishedEvents(FIXED_TS + 100, (bus) =>
-    publishError({ bus, phase: issue.phase, message: issue.message, resetAt: issue.resetAt }),
+    publishError({ bus, phase: issue.phase, message, resetAt: issue.resetAt }),
   );
 }
 
@@ -5859,7 +5859,10 @@ const signInRecoveryProjections = haltDiagnostics.map(
       inputMode: 'question',
       sidebarVisible: false,
       config: { planner },
-      events: haltErrorEvents(issue),
+      events: haltErrorEvents(
+        issue,
+        runnerHaltRow(issue, getRunnerCatalogDisplayName(planner), words),
+      ),
       resumeState: makeWorkflowState({
         feature: WORKFLOW_FEATURE,
         startedAt: RESUMED_RUN_STARTED_AT,
@@ -11062,9 +11065,12 @@ export function assertProjectionBounds(projection: WorkflowFixtureProjection): v
   ];
   const engineHaltText = [
     ...halts.flatMap((issue) => [issue.message, ...issue.details]),
-    ...signInRecoveryProjections.flatMap(({ resumeState }) => {
+    ...signInRecoveryProjections.flatMap(({ events, resumeState }) => {
       const issue = resumeState?.pendingRecovery;
-      return issue === undefined ? [] : [issue.facts?.providerMessage, ...issue.details];
+      return [
+        ...(issue === undefined ? [] : [issue.facts?.providerMessage, ...issue.details]),
+        ...events.flatMap((event) => (event.type === 'error' ? [event.message] : [])),
+      ];
     }),
     runnerHaltRow(
       usageLimitRecoveryIssue(),

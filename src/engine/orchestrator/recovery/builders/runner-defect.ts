@@ -21,7 +21,7 @@ import {
 } from '../../../runners/input-limit.js';
 import { haltActions, chooseRecommended } from './actions.js';
 import { taskFiles, attemptDetails } from './details.js';
-import { createRecoveryIssue, compactFacts, MAX_SUMMARY_LENGTH } from './issue.js';
+import { createRecoveryIssue, compactFacts, MAX_SUMMARY_LENGTH, summarizeText } from './issue.js';
 import { buildSeatDownIssue } from './seat-down.js';
 import { switchSeatOffer, seatRouteRefusal, modelRefusalHalt } from './switch-offer.js';
 import type { RunnerFailureRecoveryOptions } from './types.js';
@@ -35,7 +35,7 @@ import type { RunnerFailureRecoveryOptions } from './types.js';
 export function runnerHaltRow(issue: RecoveryIssue, tool: string, toolMessage: string): string {
   if (issue.switchSeat?.auto !== undefined) return formatRecoveryHeadline(issue);
   const words = issue.resetAt === undefined ? toolMessage : stripRecoveryResetClause(toolMessage);
-  return `${issue.message} (${toolReported(tool, words)})`;
+  return `${issue.message} (${summarizeText(toolReported(tool, words))})`;
 }
 
 /**

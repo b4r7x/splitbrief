@@ -1,3 +1,4 @@
+import { readRunEvents } from '../../../src/engine/events/replay.js';
 import chalk from 'chalk';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -102,3 +103,47 @@ it('re-review F2: the 80-column halt panel shows the provider diagnostic after s
     cleanupTempDir(fixture.tmpDir);
   }
 });
+
+it.each([
+  [
+    'f1-G2',
+    'HTTP 401 Unauthorized.\n' +
+      Array.from(
+        { length: 165 },
+        (_, i) => 'Provider requested read permission for workspace ' + i,
+      ).join('\n'),
+  ],
+  ['f1-G3', 'HTTP 401 Unauthorized. Sign in again.'],
+] as const)(
+  'audit %s: the transcript quotes the sign-in failure cleanly',
+  async (id, diagnostic) => {
+    const fixture = signedOutPlanner(diagnostic);
+    try {
+      const result = await cli(fixture, ['start', 'Add a greeting'], {
+        json: true,
+        timeoutMs: 60_000,
+      });
+      const { ref, screen } = await openHaltedRun(fixture, {
+        heading: 'Seat down',
+        cliOutput: result,
+      });
+      try {
+        const { events } = await readRunEvents(ref);
+        const row = events.find(
+          (event) => event.type === 'error' && event.message.includes('Custom Shell reported:'),
+        );
+        if (row?.type !== 'error') throw new Error('Missing the attributed transcript error');
+        if (id === 'f1-G2') {
+          expect(row.message.length).toBeLessThan(diagnostic.length);
+        } else {
+          expect(row.message).toContain('Sign in again.)');
+        }
+      } finally {
+        screen.unmount();
+        await settleOpenedRuns();
+      }
+    } finally {
+      cleanupTempDir(fixture.tmpDir);
+    }
+  },
+);
