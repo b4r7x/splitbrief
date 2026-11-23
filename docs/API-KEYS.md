@@ -26,7 +26,7 @@ Every credential that an `api` runner reads. A session tool gets none of these: 
 |----------|---------------------|-------------------|-------|
 | Custom remote provider | Not inferred | — | Carries an inline `apiKey`, accepted only when you accept **normalized-origin trust** for the declared `apiBase` |
 
-A provider descriptor may declare a `credentialPrefix`; a mismatch fails closed before network access (`provider-credential-prefix-mismatch`), and offering selection never follows from the prefix alone.
+If the provider requires a key prefix, SPLITBRIEF checks it before it contacts the endpoint. A mismatch reports `provider-credential-prefix-mismatch`. Set `offering` separately in your seat configuration.
 
 ## Alternative: config file
 
@@ -83,7 +83,7 @@ See [CONFIGURATION.md](./CONFIGURATION.md#generic-remote-openai-compatible-endpo
 SPLITBRIEF takes several steps to protect your API keys:
 
 - **Restrictive file permissions** — `.splitbrief/` directories are created with `0700` (owner-only access) and config files with `0600` (owner-only read/write). **Note (Windows):** File permission modes (0600/0700) are Unix-specific. On Windows, file access is managed through OS-level ACLs. Ensure your config directory is in a user-private location.
-- **Automatic redaction** — error messages and logs are passed through `redactSecrets()`, which strips patterns matching API keys (`sk-ant-…`, `sk-…`, Bearer tokens, and generic key/token assignments)
+- **Automatic redaction.** SPLITBRIEF redacts common secret patterns in errors and logs, including API keys such as `sk-ant-…` and `sk-…`, bearer tokens and key or token assignments.
 - **No intentional key persistence** — SPLITBRIEF does not intentionally persist configured provider keys to state/session output, and protected outputs redact known secret patterns. Do not paste secrets into prompts or rely on this for external runner logs.
 - **Header-only transport** — keys are only used in HTTP `Authorization` headers, never embedded in URLs or query parameters
 - **Boolean detection flags** — provider detection returns `hasKey: true/false`, never the actual key value
@@ -98,7 +98,7 @@ The cost is stated plainly: on that one channel the planner child resolves `~` t
 
 ### Cursor Agent CLI on macOS
 
-Cursor Agent CLI stores its subscription session in the macOS login keychain, so there is no file for a file bridge to copy. `agent status` inside a remapped HOME reports `Not logged in` even when the host is already signed in via `agent login`. SPLITBRIEF therefore hands a macOS Cursor Agent CLI `session` runner **your real `HOME` and `USER`** (`host-account`) instead of a sandbox home, and copies nothing. That is how the paid subscription plans.
+Cursor Agent CLI stores its subscription session in the macOS login keychain, so there is no file for a file bridge to copy. `agent status` inside a remapped HOME reports `Not logged in` even when the host is already signed in via `agent login`. SPLITBRIEF therefore hands a macOS Cursor Agent CLI `session` runner **your real `HOME` and `USER`** instead of a sandbox home, and copies nothing. That is how the paid subscription plans.
 
 The cost is the same as Claude Code's `session` channel on macOS: `~` resolves to your real home. Everything else the sandbox redirects still points inside `<project>/.splitbrief/sandbox/`, except the private `TMPDIR` in the system temp directory.
 
@@ -106,7 +106,7 @@ On Linux, Cursor Agent CLI keeps its sign-in in `${XDG_CONFIG_HOME:-~/.config}/c
 
 ### Antigravity on macOS
 
-The admitted Antigravity adapter uses the sign-in that `agy` already has, and has no credential file to bridge. SPLITBRIEF hands a macOS Antigravity `session` runner **your real `HOME` and `USER`** (`host-account`) and copies nothing. Being able to reach the keychain is not treated as being signed in: readiness reports `authenticated`, and the picker lists models, only when `agy models` run in that staged environment exits `0`. A non-zero exit is `unauthenticated`, and SPLITBRIEF never runs a sign-in command for you.
+The admitted Antigravity adapter uses the sign-in that `agy` already has, and has no credential file to bridge. SPLITBRIEF hands a macOS Antigravity `session` runner **your real `HOME` and `USER`** and copies nothing. Being able to reach the keychain is not treated as being signed in: readiness reports `authenticated`, and the picker lists models, only when `agy models` run in that staged environment exits `0`. A non-zero exit is `unauthenticated`, and SPLITBRIEF never runs a sign-in command for you.
 
 The cost is the same as Claude Code's: `~` resolves to your real home, and `agy` may write its own state there. Everything else the sandbox redirects still points inside `<project>/.splitbrief/sandbox/`, except the private `TMPDIR` in the system temp directory. SPLITBRIEF passes no credential variable of your shell to `agy`, and `GEMINI_API_KEY` stays out too.
 
@@ -114,11 +114,9 @@ SPLITBRIEF has no admitted Antigravity credential bridge on Linux or Windows. No
 
 <a id="exception-one-keychain-backed-session-channels-on-macos"></a>
 
-### What a `host-account` child can and cannot reach
+### Home directory and keychain access
 
-The discriminants are declared, not scattered through the engine as platform checks: a channel declares `hostKeychainPlatforms`, and the Claude Code, Cursor Agent CLI and Antigravity `session` channels declare `['darwin']`; `cliAuthChannelHostStateAccess()` maps that to `host-account`, everything else to `bridged-files`. Within `bridged-files`, `CLI_CREDENTIAL_MODELS` declares per tool whether the credential is a `static-secret` (sealed snapshot copy) or `rotating-oauth` (live passthrough).
-
-Which runners keep a private HOME, and which do not:
+On macOS, Claude Code, Cursor Agent CLI and Antigravity use your real home directory to access the login keychain. A runner with a private home can receive a read-only copy of its sign-in file or a live link, depending on the tool.
 
 | Runner | HOME | Host state it reads |
 |---|---|---|
@@ -136,7 +134,7 @@ A Codex seat does not load your `~/.codex/config.toml`, including its MCP server
 
 OpenCode 2's model listing, `opencode api GET /api/model --standalone`, is staged as an OpenCode run is. The picker therefore lists a provider only when a run can sign in to it: through a `*_API_KEY` variable of your shell, through OpenCode's own `auth.json`, or with no credential, as OpenCode's `opencode` provider does. When OpenCode is on a seat or a fallback, the listing also names the project directory, and OpenCode then loads the project's OpenCode config with its plugins and its local MCP servers. The listing runs in a neutral temporary directory, and the project directory goes in the `x-opencode-directory` header. A project whose crew does not use OpenCode is never named to the listing. A provider that signs in without an API key, such as Amazon Bedrock through an AWS profile or Google Vertex through `GOOGLE_APPLICATION_CREDENTIALS`, is not listed.
 
-What the `host-account` child gains:
+What a runner with access to your real home directory can do:
 
 - `~`-relative resolution lands in your real home, so a tool reading its own defaults there — `~/.ssh/config`, `~/.aws/credentials`, `~/.npmrc`, `~/.gitconfig` — finds the real file instead of an empty sandbox.
 - The login keychain becomes reachable through its **default** search list, so `security find-generic-password …` with no keychain argument now returns your items. That is the point of the change; it is also its cost.

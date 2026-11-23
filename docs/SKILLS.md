@@ -117,7 +117,7 @@ Fix cycles run until the review passes, at end and at task cadence. A review ans
 The skills run the same review as the CLI: the end/task cadence, the decisions ledger, one typed review answer with verdict and fix work, and reviewer questions about product changes.
 Render checks run only in the CLI.
 
-The reviewer returns tasks, criteria, findings, fixTasks, rejected and ask in one answer matching `ReviewAnswerSchema`.
+The reviewer returns one answer with `tasks`, `criteria`, `findings`, `fixTasks`, `rejected` and `ask`.
 The session saves the whole answer in `review.json`. There is no separate planner call for fix work.
 The next review packet carries rejected finding ids and reasons.
 Every consult goes to the planner, the consult of a still-red fix task included.

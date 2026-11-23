@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
+import { userFacingFiles } from '../../scripts/user-facing-text.js';
 
 const root = join(import.meta.dirname, '../..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -11,13 +12,15 @@ const shipped = new Set(
     .filter((path) => path.endsWith('.md') || path === 'LICENSE'),
 );
 
-it('keeps excluded seat and provider recommendations out of public copy', () => {
+it('keeps excluded seats, providers, and custom commands out of public copy', () => {
   const excluded = [
     /\b(?:ollama|lm[- ]studio|llama[.-]cpp|copilot)\b/i,
     /\bkind\s*:\s*['`"]?(?:shell|agent)(?![-\w])|\bshell\/agent\b/i,
     /^\s*\| `(?:shell|agent)` \|/i,
+    /\bcustom[\s-]?(?:commands?|runners?)\b/i,
   ];
-  const matches = [...shipped, 'docs/README.md', 'website/index.html'].flatMap((path) =>
+  const website = userFacingFiles(root).filter((path) => path.startsWith('website/'));
+  const matches = [...shipped, 'docs/README.md', ...website].flatMap((path) =>
     read(path)
       .split('\n')
       .filter((line) => excluded.some((pattern) => pattern.test(line)))

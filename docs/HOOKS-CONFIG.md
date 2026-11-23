@@ -101,10 +101,10 @@ args: ["${event.file}", "--task=${event.taskId}"]
 | `${event.duration}`  | `post_task`                            | Number (ms): the brief's working time; time the run sat stopped, parked or halted is left out |
 | `${event.method}`    | `post_task`                            | `'local'` or `'consulted'`                |
 | `${event.retries}`   | `post_task`                            | Number of retries for the completed task |
-| `${event.reason}`    | recovery_prompted                      | The halt's `RecoveryReason`, e.g. `'retry-exhausted'` |
+| `${event.reason}`    | recovery_prompted                      | Why the run stopped, for example `retry-exhausted` |
 | `${event.headline}`  | recovery_prompted                      | The operator-facing sentence, e.g. `T003 failed` |
 | `${event.headlineSpans}` | recovery_prompted                  | JSON-stringified headline spans with `text` and an optional `seat` of `plan`, `build` or `review` |
-| `${event.recommendedAction}` | recovery_prompted              | The `RecoveryAction` the halt recommends |
+| `${event.recommendedAction}` | recovery_prompted              | The action SPLITBRIEF recommends to continue the run |
 | `${event.resumeCommand}` | recovery_prompted                  | The step that carries the run on, e.g. `splitbrief continue <id> --action retry`. An action only the recovery panel takes gives a sentence, not a bare command: `splitbrief continue <id>, then choose Continue in the recovery panel` |
 
 Missing fields collapse to empty string. Object/array values are JSON-stringified. Placeholder values are secret-redacted and bounded before substitution; oversized strings are truncated with a placeholder. **No `eval`** — substitution is regex-based.
@@ -159,7 +159,7 @@ A single JSON object is written to the child's stdin, then stdin is closed:
 }
 ```
 
-- `event` is the in-flight `EngineEvent` — the same payload rendered in the TUI. Fields present depend on event type (see [per-event availability](#per-event-availability)). The stdin payload is bounded and secret-redacted before it is written to the child process.
+- `event` contains the workflow event that triggered the hook. The [available fields](#per-event-availability) depend on the event type. SPLITBRIEF limits the payload size and redacts secrets before it writes to the hook's stdin.
 - `workspaceDir` is the run's workspace, the checkout the build actually writes to. On a worktree run it is the worktree path, which a hook that runs with the checkout as its cwd needs in order to reach the files the run changed. It is also on `context`, so a hook can read it from either level.
 - `context` is static for the run: `projectDir` (absolute, the checkout), `workspaceDir` (absolute, the run workspace) and `sessionId` (per-invocation).
 
@@ -252,7 +252,7 @@ Claude Code `PreToolUse` hooks do not sandbox or intercept child processes spawn
 Adding a hook to `.splitbrief/config.yaml` is RCE on the next `splitbrief start`. A malicious PR could drop a `hooks:` block and own the reviewer's machine. To prevent this:
 
 - The first time SPLITBRIEF sees a hook config, it computes `sha256(canonical-JSON + local command script digests)`. The prompt is the disclosure: it names each hook's executable, the absolute path that executable resolves to on this machine, its argv, and the trust boundary the hook runs inside, and ends with `Trust these hooks for this project? [y/N]`. A config-supplied `name:` is never shown in its place — you authorize the command, not the label the repository chose for itself.
-- On `y`: a receipt is written to `~/.splitbrief/trust/hooks.json` (mode `0600`, in a `0700` directory), keyed by the canonical path of this checkout and the config digest. This is the same owner-only store that holds custom runner receipts.
+- When you enter `y`, SPLITBRIEF saves a receipt in `~/.splitbrief/trust/hooks.json` with file mode `0600` and directory mode `0700`. The receipt identifies the checkout by its canonical path and records the config digest.
 - On `N`: refuses to start.
 - Editing the config, a local command hook script, or the `package.json` script a hook runs through a package manager (`npm run <script>` and npm's aliases, `yarn <script>`, `pnpm <script>`, `bun <script>`) invalidates the trust. A hook script counts whether the hook names it `./check.mjs` or gives an interpreter its bare name (`node check.mjs`, `npx tsx check.ts`). An interpreter counts in any letter case (`NODE`), with a version or variant in its name (`python3.13`, `python3.13t`, `pythonw`, `pypy3`, `perl5.34`), and through the loader that runs the file (`nodemon check.mjs`, `pnpm dlx tsx@4 check.ts`). A package manager counts in any letter case (`NPM`), wherever it stands in the argv (`timeout 5 npm run check`, `npx npm run check`, `pnpm exec npm run check`), through its alias (`yarnpkg check`) and through a package spec (`npx npm@10 run check`). A package script counts with the `pre<script>` and `post<script>` scripts that the package manager runs around it, and `restart` also counts `stop` and `start`. The next run re-prompts, and an in-flight run refuses configured hook execution if the trusted bytes change before the hook runs.
 

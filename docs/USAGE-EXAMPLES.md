@@ -841,7 +841,7 @@ approval:
 
 **What happens:**
 
-When `feedRejectionsToPlanner` is `true`, every rejected action is recorded in the session's evidence ledger as an `EvidenceRejection` entry:
+When `feedRejectionsToPlanner` is `true`, SPLITBRIEF records each rejected action in the session's evidence ledger with `type` set to `rejection`.
 
 ```json
 {

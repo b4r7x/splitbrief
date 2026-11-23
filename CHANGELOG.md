@@ -177,7 +177,6 @@
 
 - Shorter runner option lists in `start`, `spec`, `resume`, and `continue` help.
 - Removes the usage screen and cost copying. JSON output and hook events omit token counts and cost fields.
-- Custom command setup moves to your project configuration. The seat picker and CLI help omit those options.
 - API call Timeout and Compaction format move from Settings to your project configuration.
 - SPLITBRIEF ignores temperature settings in older seat configurations.
 - Moved the workflow, concepts, approval and recovery, and task contract guides to the contributor docs.

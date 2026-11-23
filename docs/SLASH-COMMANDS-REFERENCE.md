@@ -170,7 +170,7 @@ When the review pane has a `filePath` set (the plan card's `plan.md`), these key
 
 ### The plan card
 
-While the plan card waits, `↑`/`↓` move the cursor over its rows and a bare `⏎` takes the highlighted row. The rows carry no letter keys, because the composer holds the keyboard: a letter is text, and a word settles the card only when it is sent with `⏎`. While you type, the highlight moves to the row that ⏎ takes for the text, and the legend reads `⏎ confirm · esc back`: `e` highlights **Edit plan.json**, `approve` highlights **Approve plan and start the build**, and `q` highlights **End run**. Any other text highlights **Request changes**, and the legend reads `⏎ send · esc back` (`reviewDraftTarget`). Any typed text that is not one of the words below is a correction, so a sentence that opens with `q` or `y` never ends or approves the run.
+While the plan card waits, `↑`/`↓` move the cursor over its rows and a bare `⏎` takes the highlighted row. The rows carry no letter keys, because the composer holds the keyboard: a letter is text, and a word settles the card only when it is sent with `⏎`. While you type, the highlight moves to the row that ⏎ takes for the text, and the legend reads `⏎ confirm · esc back`: `e` highlights **Edit plan.json**, `approve` highlights **Approve plan and start the build**, and `q` highlights **End run**. Any other text highlights **Request changes**, and the legend reads `⏎ send · esc back`. Any typed text that is not one of the words below is a correction, so a sentence that opens with `q` or `y` never ends or approves the run.
 
 | Typed | Action |
 |---|---|
@@ -205,7 +205,7 @@ Press `Ctrl+E` at the plan card to open `plan.json`. Use these shortcuts while t
 
 `Shift` combined with any motion (`←/→`, word, `Home`/`End`, `Ctrl+Home`/`Ctrl+End`, `PageUp`/`PageDown`) extends the selection; the same motion without `Shift` collapses it. `Ctrl+C` is **never** mapped to copy, cut, or select-all — it keeps its stop / exit semantics (copy is `Alt+C` or `Ctrl+Y`), so the editor cannot swallow the stop chord. `Home`, `End`, `PageUp`, and `PageDown` are recaptured as editor motions while the exclusive overlay is open rather than being surrendered to the conversation transcript.
 
-When the `Ctrl+O` external editor is used instead, `VISUAL` takes precedence over `EDITOR` in editor resolution (`resolveEditorArgv`).
+When you press `Ctrl+O` to open the external editor, SPLITBRIEF checks `VISUAL` before `EDITOR`.
 
 ### A run at rest
 
