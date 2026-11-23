@@ -64,6 +64,7 @@ it('delivers a queued BUILD message to the running brief before checks on the sa
       'codex',
       `
 const fs = require('node:fs');
+const { setTimeout: delay } = require('node:timers/promises');
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
   console.log('codex ${CLI_TOOL_CATALOG.codex.compatibility.testedVersion}'); process.exit(0);
@@ -86,10 +87,11 @@ const finish = () => {
 if (call === 1) {
   fs.writeFileSync(${JSON.stringify(started)}, '');
   const release = ${JSON.stringify(release)};
-  const watcher = fs.watch(${JSON.stringify(target.tmpDir)}, () => {
-    if (fs.existsSync(release)) { watcher.close(); finish(); }
-  });
-  if (fs.existsSync(release)) { watcher.close(); finish(); }
+  const waitForRelease = async () => {
+    while (!fs.existsSync(release)) await delay(20);
+    finish();
+  };
+  void waitForRelease();
 } else {
   if (!prompt.includes(${JSON.stringify(CORRECTION)})) throw new Error('Correction missing from running brief');
   fs.writeFileSync(${JSON.stringify(corrected)}, '');
