@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STATE_FILE, sessionDir } from '../../../src/core/paths.js';
 import { readRunnerPids } from '../../../src/core/sessions/runner-pids.js';
 import { canSignalProcess } from '../../../src/lib/process/liveness.js';
+import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import type { EngineEvent, EngineEventOf } from '../../../src/engine/events/types.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -206,7 +207,24 @@ describe('stop → continue → finish', { timeout: 240_000 }, () => {
       expect(blocked.stderr).toContain('BUILD could not start.');
       expect(blocked.stderr).toContain('`splitbrief continue --allow-repo-runners`');
       expect(blocked.stderr).toContain('Resolve the blockers above');
-      expect(blocked.stdout).toBe('');
+      if (mode === '--plain') {
+        expect(blocked.stdout).toBe('');
+      } else {
+        const records = blocked.stdout
+          .trimEnd()
+          .split('\n')
+          .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
+        expect(records).toEqual([
+          { type: 'session', sessionId: parked.sessionId },
+          {
+            type: 'result',
+            sessionId: parked.sessionId,
+            outcome: 'error',
+            exitCode: 1,
+            status: { kind: 'open' },
+          },
+        ]);
+      }
     }
     expect(
       readFileSync(join(sessionDir(target.projectDir, parked.sessionId), STATE_FILE), 'utf-8'),
