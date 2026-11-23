@@ -33,13 +33,22 @@ export function skillsForSeat(
   return context?.skillDelivery?.(runner, workspaceDir) ?? context?.skillsContext;
 }
 
+function selectionIds(
+  selection: SkillSelection | undefined,
+  persisted: readonly string[] | undefined,
+): readonly string[] {
+  return Array.isArray(selection)
+    ? selection.map((skill) => skill.id)
+    : (selection?.ids ?? persisted ?? []);
+}
+
 async function resolveSkills(
   selected: SkillSelection | undefined,
   persisted: readonly string[] | undefined,
   projectDir: string,
 ): Promise<{ skills: SkillMeta[]; unresolved: string[] }> {
   if (Array.isArray(selected)) return { skills: selected, unresolved: [] };
-  const ids = selected?.ids ?? persisted ?? [];
+  const ids = selectionIds(selected, persisted);
   if (ids.length === 0) return { skills: [], unresolved: [] };
   return matchSkillsById(await discoverSkills(projectDir), ids);
 }
@@ -137,10 +146,6 @@ export async function buildSkillsContext(opts: {
   };
 }
 
-function selectionIds(selection: SkillSelection | undefined): readonly string[] | undefined {
-  return Array.isArray(selection) ? selection.map((skill) => skill.id) : selection?.ids;
-}
-
 export async function createRunSkills(opts: Parameters<typeof buildSkillsContext>[0]) {
   let selected = opts.selected;
   let current = await buildSkillsContext(opts);
@@ -154,13 +159,17 @@ export async function createRunSkills(opts: Parameters<typeof buildSkillsContext
     async update(
       next: SkillSelection | undefined,
       phase: Phase,
-      trigger: 'park' | 'answer' = 'park',
+      trigger: 'park' | 'answer',
     ): Promise<boolean> {
       const selection = next ?? selected;
       if (
         trigger === 'answer' &&
-        isDeepStrictEqual(selectionIds(selection), selectionIds(selected))
+        isDeepStrictEqual(
+          new Set(selectionIds(selection, opts.persisted)),
+          new Set(selectionIds(selected, opts.persisted)),
+        )
       ) {
+        selected = selection;
         return false;
       }
       const previous = current;

@@ -100,7 +100,7 @@
 - BUILD detects symlink edits when you redirect JSON output into the checkout.
 - Git change detection reports new and edited dependency files after an ignore rule is removed and continues if a directory disappears during capture.
 - Skills picker changes take effect when you resume, answer a saved planner question, or continue automatically on a new seat. Planner retries also respect a cleared selection.
-- Answering a PLAN question keeps the run's selected instructions unless you confirm a new selection in the skills picker.
+- Answering a PLAN question keeps the run's selected instructions as long as the same skills are selected, even if you detach and reattach them before answering.
 - Confirmed skills keep their order as discovery updates the picker. SPLITBRIEF names unavailable skills and leaves them out.
 - In the skills picker, Ctrl+A clears every selected skill when the filter is empty and all listed skills are selected.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.

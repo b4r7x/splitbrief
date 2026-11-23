@@ -457,7 +457,12 @@ it('sends the selected snapshot when the root changes while a PLAN question wait
   );
 });
 
-async function runTuiToggledSkill(target: StopContinueFixture, home: string, offline: string) {
+async function runTuiToggledSkill(
+  target: StopContinueFixture,
+  home: string,
+  offline: string,
+  startWithBoth = false,
+) {
   const env: Readonly<Record<string, string>> = {
     ...safeChildEnvironment(home, [join(target.tmpDir, 'bin')]),
     XDG_STATE_HOME: target.stateHome,
@@ -505,6 +510,15 @@ async function runTuiToggledSkill(target: StopContinueFixture, home: string, off
         await expect.poll(screen, WAIT).toContain('› /skills agents-root');
         child.write(PTY_SUBMIT_INPUT);
         await expect.poll(screen, WAIT).toContain('skills: AGENTS.md');
+        if (startWithBoth) {
+          child.write('/skills house-style');
+          await expect.poll(screen, WAIT).toContain('› /skills house-style');
+          child.write(PTY_SUBMIT_INPUT);
+          await expect.poll(screen, WAIT).toContain('House style');
+          await expect
+            .poll(() => screen().includes('skills:') && /skills:.*House style/.test(screen()), WAIT)
+            .toBe(true);
+        }
         child.write(FEATURE);
         await expect.poll(screen, WAIT).toContain(`› ${FEATURE}`);
         child.write(PTY_SUBMIT_INPUT);
@@ -512,11 +526,14 @@ async function runTuiToggledSkill(target: StopContinueFixture, home: string, off
         await expect.poll(screen, WAIT).toContain('send answers');
         const sessionId = sessionOf(target);
         writeFileSync(join(target.projectDir, 'AGENTS.md'), EDITED_ROOT);
-        for (const word of ['Attached', 'Detached']) {
-          child.write('/skills house-style');
-          await expect.poll(screen, WAIT).toContain('/skills house-style');
+        const toggle = startWithBoth ? 'agents-root' : 'house-style';
+        for (const word of startWithBoth ? ['Detached', 'Attached'] : ['Attached', 'Detached']) {
+          child.write(`/skills ${toggle}`);
+          await expect.poll(screen, WAIT).toContain(`/skills ${toggle}`);
           child.write(PTY_SUBMIT_INPUT);
-          await expect.poll(screen, WAIT).toContain(`${word}: House style`);
+          await expect
+            .poll(screen, WAIT)
+            .toContain(`${word}: ${startWithBoth ? 'AGENTS.md' : 'House style'}`);
         }
         child.write('\t');
         await expect.poll(screen, WAIT).not.toContain('Questions paused');
@@ -639,3 +656,19 @@ it.each(['routed BUILD', 'replacement CLI→API', 'replacement API→CLI'] as co
     }, dispatch);
   },
 );
+
+it('audit G-L5a: reattaching the first selected skill keeps the original PLAN instructions', async () => {
+  await withReplay(
+    async (target, home, offline) => {
+      await runTuiToggledSkill(target, home, offline, true);
+      const prompts = readFileSync(join(target.tmpDir, 'plan-calls.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(prompts[0]).toContain(REFERENCE);
+      expect(prompts[1]).toContain(ROOT);
+    },
+    undefined,
+    true,
+  );
+});

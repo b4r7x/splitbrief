@@ -97,14 +97,14 @@ describe('buildSkillsContext', () => {
     const skill = join(projectDir, '.claude', 'skills', 'auth-skill', 'SKILL.md');
     const original = readFileSync(skill);
     rmSync(skill);
-    await selection.update(undefined, 'implementing');
+    await selection.update(undefined, 'implementing', 'park');
     expect(selection.current).toEqual({});
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'warning', message: expect.stringContaining('auth-skill') }),
     );
 
     writeFileSync(skill, original);
-    await selection.update(undefined, 'implementing');
+    await selection.update(undefined, 'implementing', 'park');
     expect(selection.current.skillsContext).toContain('AUTH-BODY');
     expect(persisted).toEqual(['auth-skill']);
   });
@@ -935,4 +935,51 @@ it('uses the selected snapshot for different bytes that decode to the same text'
   const transported = buildText(skills, { kind: 'cli', tool: 'command-code' }, projectDir);
   expect(transported).toContain(ROOT_MARKER);
   expect(transported).not.toContain(ROOT_HANDOFF);
+});
+
+it('audit G-L5a: detaching and reattaching a selected skill keeps the PLAN snapshot', async () => {
+  const root = join(projectDir, 'AGENTS.md');
+  writeFileSync(root, 'ROOT-ORIGINAL\n');
+  skillsStore.setAvailable(await discoverSkills(projectDir));
+  skillsStore.setSelected(new Set(['agents-root', 'auth-skill']));
+  const started = skillsStore.selectedForRun(skillsStore.get(), 'start');
+  const skills = await createRunSkills({
+    projectDir,
+    bus: makeBusRecorder().bus,
+    phase: 'planning',
+    selected: started,
+    persisted: undefined,
+  });
+  expect(skills.current.skillsContext).toContain('ROOT-ORIGINAL');
+  writeFileSync(root, 'ROOT-EDITED\n');
+  skillsStore.toggleSelected('agents-root');
+  skillsStore.toggleSelected('agents-root');
+  const answered = skillsStore.selectedForRun(skillsStore.get(), 'continue');
+  expect(new Set(answered?.ids)).toEqual(new Set(started?.ids));
+  await skills.update(answered, 'planning', 'answer');
+  expect(skills.current.skillsContext).toContain('ROOT-ORIGINAL');
+});
+
+it('keeps the PLAN snapshot when a saved selection is reattached', async () => {
+  const root = join(projectDir, 'AGENTS.md');
+  writeFileSync(root, 'ROOT-ORIGINAL\n');
+  const persisted = ['agents-root', 'auth-skill'];
+  skillsStore.setAvailable(await discoverSkills(projectDir));
+  skillsStore.restoreSelected(persisted);
+  const skills = await createRunSkills({
+    projectDir,
+    bus: makeBusRecorder().bus,
+    phase: 'planning',
+    selected: skillsStore.selectedForRun(skillsStore.get(), 'continue'),
+    persisted,
+  });
+  expect(skills.current.skillsContext).toContain('ROOT-ORIGINAL');
+
+  writeFileSync(root, 'ROOT-EDITED\n');
+  skillsStore.toggleSelected('agents-root');
+  skillsStore.toggleSelected('agents-root');
+  const next = skillsStore.selectedForRun(skillsStore.get(), 'continue');
+  await skills.update(next, 'planning', 'answer');
+  expect(skills.current.skillsContext).toContain('ROOT-ORIGINAL');
+  expect(skills.hasOverride).toBe(true);
 });
