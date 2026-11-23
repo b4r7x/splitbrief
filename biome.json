@@ -18,6 +18,7 @@
       "scripts/**",
       "src/**",
       "testing/**",
+      "!testing/fixtures/seat-failure/classifier-corpus.json",
       "!!**/dist",
       "!!**/node_modules",
       "!!**/coverage",

@@ -239,7 +239,7 @@ it('ends the run when /end runs over the plan card', SCENARIO_TIMEOUT, async () 
       await expect.poll(screen, PATIENCE).toContain('Scrolled conversation to top');
       const frame = screen();
       expect(frame).toMatch(
-        /● Plan ready  1 brief · 1 criterion\s*\n\s*├ Goal     Add a total helper with its test\.\s*\n\s*└ Files    plan\.md · tasks\.md/u,
+        /● Plan ready {2}1 brief · 1 criterion\s*\n\s*├ Goal {5}Add a total helper with its test\.\s*\n\s*└ Files {4}plan\.md · tasks\.md/u,
       );
       expect(frame.match(/● Plan ready/gu)).toHaveLength(1);
       expect(frame).not.toMatch(/Protected operations|more sections/u);

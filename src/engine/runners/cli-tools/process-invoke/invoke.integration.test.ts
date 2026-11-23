@@ -2082,23 +2082,40 @@ process.exit(1);
       timeoutMs: undefined,
     });
 
-    it('completes a call with no timeout and no idle kill after it falls silent past the warning', async () => {
-      const events: RunnerCallEvent[] = [];
-      const result = await invokeCliAdapter({
-        adapter: adapter(),
-        invocation: unbounded("setTimeout(()=>process.stdout.write('RESULT\\n'),600)"),
-        prompt: '',
-        callContext: reviewContext,
-        onCallEvent: (event) => events.push(event),
-        idle: { warnMs: 50 },
-      });
+    itUnix(
+      'completes a call with no timeout and no idle kill after it falls silent past the warning',
+      async () => {
+        holdTestDeadlines();
+        await withTempDir('splitbrief-review-idle', async (dir) => {
+          const ready = join(dir, 'ready');
+          const gate = outputGate(dir);
+          const events: RunnerCallEvent[] = [];
+          const warnMs = 50;
+          const call = invokeCliAdapter({
+            adapter: adapter(),
+            invocation: unbounded(`
+require('node:fs').writeFileSync(${JSON.stringify(ready)}, '');
+require('node:child_process').execFileSync('/bin/sh', ['-c', ${JSON.stringify(gate.wait)}]);
+process.stdout.write('RESULT\\n');
+`),
+            prompt: '',
+            callContext: reviewContext,
+            onCallEvent: (event) => events.push(event),
+            idle: { warnMs },
+          });
 
-      expect(result).toMatchObject({ status: 'completed' });
-      const watchdog = events
-        .map((event) => event.type)
-        .filter((type) => type === 'call_stalled' || type === 'call_stall_cleared');
-      expect(watchdog).toEqual(['call_stalled', 'call_stall_cleared']);
-    });
+          expect(await waitForFile(ready, call)).toBe(true);
+          await vi.advanceTimersByTimeAsync(warnMs);
+          gate.release();
+
+          expect(await call).toMatchObject({ status: 'completed' });
+          const watchdog = events
+            .map((event) => event.type)
+            .filter((type) => type === 'call_stalled' || type === 'call_stall_cleared');
+          expect(watchdog).toEqual(['call_stalled', 'call_stall_cleared']);
+        });
+      },
+    );
 
     it('ends a silent call at an explicit timeout', async () => {
       const result = await invokeCliAdapter({
