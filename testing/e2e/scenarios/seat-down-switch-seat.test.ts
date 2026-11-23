@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App, type AppProps } from '../../../src/app/root.js';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
@@ -50,6 +50,8 @@ import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import { prepareExecution } from '../../../src/engine/runners/prepare-execution/prepare.js';
 import type { PreparedExecution } from '../../../src/engine/runners/prepare-execution/prepared.js';
 import type { RunWorkflowFn } from '../../../src/features/workflow/hooks/use-run-loop.js';
+import { glyph } from '../../../src/lib/glyphs.js';
+import { detectionStore } from '../../../src/stores/discovery/detection.js';
 import { preparationStore } from '../../../src/stores/navigation/preparation.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { configStore } from '../../../src/stores/project/config.js';
@@ -61,7 +63,12 @@ import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { makeRunnerCallStarted } from '#testing/helpers/events/runner-call.js';
 import { makeTaskStart } from '#testing/helpers/events/task.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
-import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
+import {
+  flushEffects,
+  renderFeature,
+  type RenderFeatureResult,
+  tick,
+} from '#testing/helpers/ink.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { heldUntilAborted, openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
@@ -84,6 +91,8 @@ let trustHome: ReturnType<typeof createTrustHome> | undefined;
 
 afterEach(async () => {
   await settleOpenedRuns();
+  overlayStore.reset();
+  detectionStore.reset();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   restorePath?.();
@@ -226,6 +235,7 @@ async function codexSeatFixture(
     'claude-code': 'ready',
   });
   await rememberDetectedTools(target.projectDir, cliTools);
+  detectionStore.setDetection({ providers: [], cliTools });
   const offlinePreload = join(target.tmpDir, 'offline.mjs');
   writeFileSync(
     offlinePreload,
@@ -767,6 +777,32 @@ async function preparedResume(ref: SessionRef, state: WorkflowState): Promise<Pr
   return outcome.execution;
 }
 
+function buildPickerReplay(screen: RenderFeatureResult) {
+  const frame = () => stripAnsiStyles(screen.lastFrame());
+  const shows = (text: string) => vi.waitFor(() => expect(frame()).toContain(text));
+  const press = async (key: string) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    try {
+      await act(() => screen.stdin.write(key));
+    } finally {
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    }
+  };
+  const open = async () => {
+    await press('\r');
+    await shows('BUILD · tool, model, effort');
+    await shows('claude-opus-5-5');
+  };
+  const confirmSonnet = async () => {
+    await shows(`${glyph('liveBar')} Sonnet 5.5`);
+    await press('\r');
+    await shows('esc collapse');
+    await press('\r');
+    await vi.waitFor(() => expect(overlayStore.get().active).toBe('none'));
+  };
+  return { frame, shows, press, open, confirmSonnet };
+}
+
 describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 }, () => {
   it('moves BUILD to the picked tool without announcing a pause at the brief boundary', async () => {
     const { target } = await codexHaltFixture();
@@ -789,12 +825,7 @@ describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 },
         return engineCalls === 1 ? runWorkflow(opts) : heldUntilAborted(opts.signal);
       },
     });
-    const frame = () => stripAnsiStyles(screen.lastFrame());
-    const press = async (key: string) => {
-      screen.stdin.write(key);
-      await flushEffects();
-      await tick(100);
-    };
+    const { frame, press, open, confirmSonnet } = buildPickerReplay(screen);
     try {
       await press('\u001B[A');
       await press('\r');
@@ -804,18 +835,13 @@ describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 },
       expect(engine).toHaveBeenCalledTimes(1);
       expect(lifecycleStore.get().status).toBe('running');
 
-      await press('\r');
-      await vi.waitFor(() => expect(frame()).toContain('BUILD · tool, model, effort'));
-      // This screen opened without the startup detection, so the picker reads the tools now.
-      await press('\u0012');
-      await vi.waitFor(() => expect(frame()).toContain('Sonnet 5.5'), { timeout: 30_000 });
+      await open();
 
       const intents: string[] = [];
       const offStop = stopStore.subscribe(() => intents.push(stopStore.get().intent));
       const firstFrame = screen.frames.length;
       await press('\u001B[B');
-      await press('\r');
-      await press('\r');
+      await confirmSonnet();
       await vi.waitFor(() => expect(engine).toHaveBeenCalledTimes(2), { timeout: 60_000 });
       offStop();
 
@@ -833,18 +859,17 @@ describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 },
   });
 
   it.each([
-    ['BUILD', (current: Config) => claudeOnBuild(current), ['\r', '\r']],
+    ['BUILD', (current: Config) => claudeOnBuild(current)],
     [
       'REVIEW',
       (current: Config): Config => ({
         ...current,
         reviewer: { kind: 'cli', tool: 'codex', model: PRIMARY_MODEL },
       }),
-      ['\u001B[B', '\r', '\r'],
     ],
   ] as const)(
     'starts the next brief with no pause when a %s seat saved under the brief is taken by the swap',
-    async (_label, save, keys) => {
+    async (label, save) => {
       const { target, codexHold } = await codexHaltFixture();
       vi.stubGlobal('fetch', async () => {
         throw new Error('Network disabled in seat switch E2E');
@@ -863,12 +888,7 @@ describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 },
           return engineCalls === 1 ? runWorkflow(opts) : heldUntilAborted(opts.signal);
         },
       });
-      const frame = () => stripAnsiStyles(screen.lastFrame());
-      const press = async (key: string) => {
-        screen.stdin.write(key);
-        await flushEffects();
-        await tick(100);
-      };
+      const { frame, press, open, confirmSonnet } = buildPickerReplay(screen);
       try {
         // Try again: the retried codex call waits on the hold, so the brief runs while the seat is saved.
         writeFileSync(codexHold, '');
@@ -886,11 +906,9 @@ describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 },
 
         // The same brief halts with Seat down on BUILD, and Change BUILD tool takes a row.
         await vi.waitFor(() => expect(frame()).toContain('Change BUILD tool'), { timeout: 60_000 });
-        await press('\r');
-        await vi.waitFor(() => expect(frame()).toContain('BUILD · tool, model, effort'));
-        await press('\u0012');
-        await vi.waitFor(() => expect(frame()).toContain('claude-opus-5-5'), { timeout: 30_000 });
-        for (const key of keys) await press(key);
+        await open();
+        if (label === 'REVIEW') await press('\u001B[B');
+        await confirmSonnet();
         await vi.waitFor(() => expect(engine).toHaveBeenCalledTimes(2), { timeout: 60_000 });
         await tick(200);
 
@@ -948,12 +966,7 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
       prepare: ({ ref, state }) => preparedResume(ref, state),
       runWorkflow: engineFn,
     });
-    const frame = () => stripAnsiStyles(screen.lastFrame());
-    const press = async (key: string) => {
-      screen.stdin.write(key);
-      await flushEffects();
-      await tick(100);
-    };
+    const { frame, press, open, confirmSonnet } = buildPickerReplay(screen);
     const intents: string[] = [];
     const offStop = stopStore.subscribe(() => intents.push(stopStore.get().intent));
     const firstFrame = screen.frames.length;
@@ -997,21 +1010,9 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
       const switches = events.filter((event) => event.type === 'seat_switched');
       return { state, switches };
     };
-    /** Change BUILD tool, then `keys` take a Claude Code model row in the picker. */
-    const pickClaudeInPicker = async (keys: readonly string[]) => {
-      await press('\r');
-      await vi.waitFor(() => expect(frame()).toContain('BUILD · tool, model, effort'));
-      // This screen opened without the startup detection, so the picker reads the tools now.
-      await press('\u0012');
-      // The saved seat already reads Sonnet 5.5, so wait for a model row of the refreshed list.
-      await vi.waitFor(() => expect(frame()).toContain('claude-opus-5-5'), { timeout: 30_000 });
-      for (const key of keys) await press(key);
-      await vi.waitFor(() => expect(overlayStore.get().active).toBe('none'));
-    };
     /** Change BUILD tool, then the picker closed with Escape and no row taken. */
     const closePickerWithNoPick = async () => {
-      await press('\r');
-      await vi.waitFor(() => expect(frame()).toContain('BUILD · tool, model, effort'));
+      await open();
       await press('\u001B');
       await vi.waitFor(() => expect(overlayStore.get().active).toBe('none'));
       await vi.waitFor(() => expect(frame()).toContain('Change BUILD tool'));
@@ -1022,7 +1023,8 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
       press,
       engine,
       expectRanOnSavedSeat,
-      pickClaudeInPicker,
+      open,
+      confirmSonnet,
       closePickerWithNoPick,
       shownSinceSave,
     };
@@ -1045,10 +1047,10 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
   });
 
   it('switches to the saved tool when Change BUILD tool takes its row', async () => {
-    const { screen, expectRanOnSavedSeat, pickClaudeInPicker } = await haltWithSavedSeat();
+    const { screen, expectRanOnSavedSeat, open, confirmSonnet } = await haltWithSavedSeat();
     try {
-      // The picker opens on the saved Sonnet row; ⏎ opens its effort and ⏎ takes the row.
-      await pickClaudeInPicker(['\r', '\r']);
+      await open();
+      await confirmSonnet();
       const { state, switches } = await expectRanOnSavedSeat();
       expect(switches).toEqual([
         expect.objectContaining({ seat: 'build', cause: 'runner-usage-limit', auto: false }),
@@ -1062,13 +1064,14 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
   });
 
   it('switches from the halted seat to the seat saved before the run was opened again', async () => {
-    const { screen, expectRanOnSavedSeat, pickClaudeInPicker } = await haltWithSavedSeat(
+    const { screen, expectRanOnSavedSeat, open, confirmSonnet } = await haltWithSavedSeat(
       claudeOnBuild,
       runWorkflow,
       true,
     );
     try {
-      await pickClaudeInPicker(['\r', '\r']);
+      await open();
+      await confirmSonnet();
       const { state, switches } = await expectRanOnSavedSeat();
       expect(switches).toEqual([
         expect.objectContaining({
@@ -1178,12 +1181,15 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
       ...current,
       reviewer: { kind: 'cli', tool: 'codex', model: PRIMARY_MODEL },
     });
-    const { screen, engine, pickClaudeInPicker } = await haltWithSavedSeat(codexOnReview, (opts) =>
-      heldUntilAborted(opts.signal),
+    const { screen, engine, open, press, confirmSonnet } = await haltWithSavedSeat(
+      codexOnReview,
+      (opts) => heldUntilAborted(opts.signal),
     );
     const frame = () => stripAnsiStyles(screen.lastFrame());
     try {
-      await pickClaudeInPicker(['\u001B[B', '\r', '\r']);
+      await open();
+      await press('\u001B[B');
+      await confirmSonnet();
       await vi.waitFor(() => expect(engine).toHaveBeenCalledTimes(1), { timeout: 60_000 });
 
       const run = engine.mock.calls[0]?.[0].prepared.config;
@@ -1192,8 +1198,12 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
       expect(configStore.get().config?.reviewer).toMatchObject({ kind: 'cli', tool: 'codex' });
 
       overlayStore.open('settings');
-      await vi.waitFor(() => expect(frame()).toMatch(/REVIEW[^\n]*Codex/));
-      expect(frame()).toMatch(/BUILD[^\n]*Claude Code/);
+      await vi.waitFor(() => {
+        const settings = frame();
+        expect(settings).toContain('Settings');
+        expect(settings).toMatch(/REVIEW[^\n]*Codex/);
+        expect(settings).toMatch(/BUILD[^\n]*Claude Code/);
+      });
     } finally {
       overlayStore.close();
       screen.unmount();
@@ -1464,12 +1474,7 @@ it('keeps the custom models of the BUILD seat saved under the halt when Change B
     prepare: ({ ref, state }) => preparedResume(ref, state),
     runWorkflow,
   });
-  const frame = () => stripAnsiStyles(screen.lastFrame());
-  const press = async (key: string) => {
-    screen.stdin.write(key);
-    await flushEffects();
-    await tick(100);
-  };
+  const { open, confirmSonnet } = buildPickerReplay(screen);
   try {
     const current = configStore.get().config;
     if (current === null) throw new Error('the screen loaded no config');
@@ -1486,14 +1491,8 @@ it('keeps the custom models of the BUILD seat saved under the halt when Change B
     expect(saved.kind).toBe('saved');
     await flushEffects();
 
-    await press('\r');
-    await vi.waitFor(() => expect(frame()).toContain('BUILD · tool, model, effort'));
-    await press('\u0012');
-    await vi.waitFor(() => expect(frame()).toContain('claude-opus-5-5'), { timeout: 30_000 });
-    // The picker opens on the saved Sonnet row; ⏎ opens its effort and ⏎ takes the row.
-    await press('\r');
-    await press('\r');
-    await vi.waitFor(() => expect(overlayStore.get().active).toBe('none'));
+    await open();
+    await confirmSonnet();
 
     const ref = { projectDir: target.projectDir, sessionId };
     await vi.waitFor(() => expect(loadState(ref)?.phase).toBe('complete'), { timeout: 60_000 });
@@ -1560,24 +1559,15 @@ it('moves only the halted BUILD profile to the custom model typed in the halt pi
     prepare: ({ ref, state }) => preparedResume(ref, state),
     runWorkflow,
   });
-  const frame = () => stripAnsiStyles(screen.lastFrame());
-  const press = async (key: string) => {
-    screen.stdin.write(key);
-    await flushEffects();
-    await tick(100);
-  };
+  const { shows, press, open } = buildPickerReplay(screen);
   try {
+    await open();
+    await press('my-a');
+    await shows('⏎ add custom');
     await press('\r');
-    await vi.waitFor(() => expect(frame()).toContain('BUILD · tool, model, effort'));
-    await press('\u0012');
-    await vi.waitFor(() => expect(frame()).toContain('claude-opus-5-5'), { timeout: 30_000 });
-    // The picker opens on the offered tool's models; a query no model matches leaves the
-    // custom-model row, and ⏎ on it opens the custom model entry.
-    for (const key of 'my-a') await press(key);
-    await vi.waitFor(() => expect(frame()).toContain('Add custom model'));
-    await press('\r');
-    await vi.waitFor(() => expect(frame()).toContain('Model id for Claude Code CLI'));
-    for (const key of 'my-a') await press(key);
+    await shows('Model id for Claude Code CLI');
+    await press('my-a');
+    await shows(`${glyph('prompt')} my-a`);
     await press('\r');
     await vi.waitFor(() => expect(overlayStore.get().active).toBe('none'));
 

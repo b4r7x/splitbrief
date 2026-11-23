@@ -1,11 +1,9 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import XtermHeadless from '@xterm/headless';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
-import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -17,6 +15,7 @@ import {
   createStopContinueFixture,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
+import { wholeFrames } from '../helpers/whole-frames.js';
 
 const HEADING = 'Needs you · Apply stopped part way';
 const RUN_FILES = [
@@ -92,30 +91,38 @@ it('paints the halt of an Apply cut off with 1499 files left and answers ↓ at 
               .getLine(terminal.buffer.active.viewportY + row)
               ?.translateToString(true) ?? '',
         ).join('\n');
-      const selectedRow = () =>
-        screen()
-          .split('\n')
-          .find((line) => line.includes('▌')) ?? '';
       let panelAt: number | undefined;
+      let pressedAt: number | undefined;
       let movedAt: number | undefined;
-      const data = child.onData((chunk) =>
+      const frames = wholeFrames((chunk) =>
         terminal.write(chunk, () => {
-          if (panelAt === undefined && screen().includes(HEADING)) panelAt = Date.now();
-          if (movedAt === undefined && selectedRow().includes('Restore backup')) {
+          const frame = screen();
+          const selected = frame.split('\n').find((line) => line.includes('▌'));
+          if (
+            panelAt === undefined &&
+            frame.includes(HEADING) &&
+            frame.includes('+1492 more') &&
+            selected?.includes('Re-run Apply')
+          ) {
+            panelAt = Date.now();
+          }
+          if (
+            pressedAt !== undefined &&
+            movedAt === undefined &&
+            selected?.includes('Restore backup')
+          ) {
             movedAt = Date.now();
           }
         }),
       );
+      const data = child.onData(frames.feed);
       const exit = child.onExit((event) => exited.resolve(event));
       try {
         await vi.waitFor(() => expect(panelAt).toBeDefined(), { timeout: 60_000 });
-        const panel = screen();
-        const before = selectedRow();
-        await delay(PROMPT_TYPEAHEAD_GRACE_MS);
-        const pressedAt = Date.now();
+        pressedAt = Date.now();
         child.write('\u001b[B');
         await vi.waitFor(() => expect(movedAt).toBeDefined(), { timeout: 60_000 });
-        return { panel, before, panelAt, pressedAt, movedAt };
+        return { panelAt, pressedAt, movedAt };
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
         data.dispose();
@@ -124,13 +131,11 @@ it('paints the halt of an Apply cut off with 1499 files left and answers ↓ at 
       }
     },
   );
-  if (!('panel' in result)) throw new Error(result.reason);
+  if (!('panelAt' in result)) throw new Error(result.reason);
   const { events } = await readRunEvents(ref);
   const halted = events.find((event) => event.type === 'recovery_prompted');
   if (halted === undefined) throw new Error('Apply did not halt');
 
-  expect(result.panel).toContain('+1492 more');
-  expect(result.before).toContain('Re-run Apply');
   expect.soft((result.panelAt ?? Number.POSITIVE_INFINITY) - halted.ts).toBeLessThan(2000);
   expect((result.movedAt ?? Number.POSITIVE_INFINITY) - result.pressedAt).toBeLessThan(1000);
 }, 180_000);
