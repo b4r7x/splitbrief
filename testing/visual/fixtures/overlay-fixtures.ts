@@ -2101,6 +2101,47 @@ const createReviewerPickerToolFixture: FixtureFactory = () =>
   createOverlayFixture({ overlay: 'reviewer-picker', focus: 'tool:codex' });
 const createReviewerPickerNoneFixture: FixtureFactory = () =>
   createOverlayFixture({ overlay: 'reviewer-picker', seed: seedConfig({ reviewer: 'none' }) });
+// REVIEW is None in the file and the command line shows Claude Code for it: the effort the user
+// steps to low stays in the session, and the line asks for a tool to save it.
+const createReviewerPickerNoneChangeFixture: FixtureFactory = () => {
+  const fixture = createOverlayFixture({
+    overlay: 'reviewer-picker',
+    seed: () => {
+      seedVisualConfig({ reviewer: 'none' });
+      const { config } = configStore.get();
+      if (config === null) throw new Error('Visual overlay fixture requires project config');
+      configStore.__testReset({
+        ...configStore.get(),
+        config: { ...config, reviewer: { kind: 'cli', tool: 'claude-code', model: 'sonnet' } },
+      });
+    },
+  });
+  let restorePicker: (() => void) | null = null;
+  return {
+    ...fixture,
+    setup: async (context) => {
+      // The gallery answers every picker save as saved; this frame needs the store's refusal.
+      const { previewInteractionDeps } = await import('../gallery/fixture-session.js');
+      const previous = previewInteractionDeps.picker;
+      Object.assign(previewInteractionDeps, {
+        picker: { ...previous, saveConfig: configStore.save },
+      });
+      restorePicker = () => Object.assign(previewInteractionDeps, { picker: previous });
+      await fixture.setup(context);
+    },
+    teardown: () => {
+      restorePicker?.();
+      restorePicker = null;
+      return fixture.teardown();
+    },
+    afterMount: async (write) => {
+      await write.press('\x1b[C');
+      await write.press('\r');
+      await write.press(' ');
+      await write.press('\r');
+    },
+  };
+};
 const createFallbackPickerFixture: FixtureFactory = () => ({
   ...createOverlayFixture({
     overlay: 'implementer-fallback-picker',
@@ -2789,6 +2830,7 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('overlay-reviewer-picker-inherited'), createReviewerPickerFixture],
   [scenarioId('overlay-reviewer-picker-tool'), createReviewerPickerToolFixture],
   [scenarioId('overlay-reviewer-picker-none'), createReviewerPickerNoneFixture],
+  [scenarioId('overlay-reviewer-picker-none-change'), createReviewerPickerNoneChangeFixture],
   [scenarioId('overlay-fallback-picker'), createFallbackPickerFixture],
   [scenarioId('overlay-fallback-picker-current'), createFallbackPickerCurrentFixture],
   [scenarioId('overlay-fallback-picker-catalog'), createFallbackPickerCatalogFixture],

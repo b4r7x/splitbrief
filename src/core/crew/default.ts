@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { cliDetectionState } from '../readiness/cli-remediation.js';
 import { createDefaultConfig } from '../config/load/defaults.js';
 import { getRunnerModelName, type RunnerConfig } from '../config/accessors/runner-config.js';
@@ -13,6 +14,10 @@ import {
 } from '../config/runtime/effective-config.js';
 import type { CLIOverrides } from '../config/runtime/overrides/schema.js';
 import { readActiveRunner } from '../config/accessors/active-runner.js';
+import { updateDefaultImplementerConfig } from '../config/accessors/implementer-profiles.js';
+import { sameRunnerTarget } from '../config/runtime/carried-settings.js';
+import type { InitialRunners } from '../config/runtime/overrides/apply.js';
+import type { ActiveRunnerRole } from '../runners/seat-roles.js';
 
 export type CrewDetection = Readonly<{
   cliTools: readonly CliToolDetection[];
@@ -23,11 +28,14 @@ export type CrewDetection = Readonly<{
 
 type SeatOverrides = CLIOverrides['planner'];
 
+function hasSeatOverride(seat: SeatOverrides): boolean {
+  return Object.values(seat ?? {}).some((value) => value !== undefined);
+}
+
 // A format with no runner choice of its seat, like a Prompt budget, sets the invocation only: it never chooses a seat.
 function settingsOf(seat: SeatOverrides): SeatOverrides {
   const { contextLength, outputFormat, ...choice } = seat ?? {};
-  const chooses = Object.values(choice).some((value) => value !== undefined);
-  return { contextLength, outputFormat: chooses ? undefined : outputFormat };
+  return { contextLength, outputFormat: hasSeatOverride(choice) ? undefined : outputFormat };
 }
 
 function choiceOf(seat: SeatOverrides): SeatOverrides {
@@ -56,52 +64,115 @@ function promptBudgets(overrides: CLIOverrides): CLIOverrides {
   };
 }
 
-export function resolveInitialCrew(input: {
-  persisted: Config;
-  overrides: CLIOverrides;
-}): EffectiveConfigResult {
-  const { persisted } = input;
-  // The check the no-config load runs, so Setup and a headless start refuse alike.
-  resolveEffectiveConfig({ base: createDefaultConfig(), overrides: input.overrides });
-  const overrides = withoutPromptBudgets(input.overrides);
-  const hasSeatOverride = (role: 'planner' | 'implementer' | 'reviewer') =>
-    Object.values(overrides[role] ?? {}).some((value) => value !== undefined) ||
-    (role === 'planner' && overrides.plannerEffort !== undefined) ||
-    (role === 'reviewer' && overrides.reviewerEffort !== undefined);
-  const { config: invocation, warnings } = resolveEffectiveConfig({
-    base: createDefaultConfig(),
-    overrides,
-  });
+/**
+ * The crew before a reload or a save: the one the session shows or the save picks, the file's, and
+ * whether a hand edit (reload) or a save changed the file.
+ */
+export type CrewBefore = Readonly<{ shown: Config; disk: Config; via: 'reload' | 'save' }>;
+
+function choosesRunner(seat: SeatOverrides): boolean {
+  const { tool, command, args, apiBase } = seat ?? {};
+  return [tool, command, args, apiBase].some((value) => value !== undefined);
+}
+
+/**
+ * A runner choice (tool, command, args, API base) keeps choosing its seat on every reload. A seat
+ * that the flags only adjust keeps its first-start runner until the user changes the seat; then the
+ * flags adjust the runner the user wrote or picked. A hand edit of any field of the seat's runner
+ * changes the seat. A save changes it when the picked crew shows another tool, or when the file
+ * moves the seat to another tool.
+ */
+function keptFirstStartRunners(
+  firstStart: Readonly<Record<ActiveRunnerRole, RunnerConfig>>,
+  choices: CLIOverrides,
+  { saved, before }: Readonly<{ saved: Config; before: CrewBefore }>,
+): InitialRunners {
+  const keeps = (role: ActiveRunnerRole) => {
+    const seat = (config: Config) => readActiveRunner({ config, role });
+    const fileKeepsSeat =
+      before.via === 'reload'
+        ? isDeepStrictEqual(seat(saved), seat(before.disk))
+        : sameRunnerTarget(seat(saved), seat(before.disk));
+    return (
+      hasSeatOverride(choices[role]) &&
+      (choosesRunner(choices[role]) ||
+        (sameRunnerTarget(seat(before.shown), firstStart[role]) && fileKeepsSeat))
+    );
+  };
   return {
-    config: {
-      ...invocation,
-      planner: hasSeatOverride('planner') ? invocation.planner : persisted.planner,
-      implementer: hasSeatOverride('implementer') ? invocation.implementer : persisted.implementer,
-      ...(hasSeatOverride('reviewer')
-        ? { reviewer: readActiveRunner({ config: invocation, role: 'reviewer' }) }
-        : persisted.reviewer === undefined
-          ? {}
-          : { reviewer: persisted.reviewer }),
-    },
-    warnings,
+    ...(keeps('planner') && { planner: firstStart.planner }),
+    ...(keeps('implementer') && { implementer: firstStart.implementer }),
+    ...(keeps('reviewer') && { reviewer: firstStart.reviewer }),
   };
 }
 
-export function selectInitialCrew(input: { detected: Config | null; overrides: CLIOverrides }): {
+/** A detected crew is undefined while discovery runs and null when discovery finds no ready crew. */
+export function selectInitialCrew(
+  input: { overrides: CLIOverrides } & (
+    | { detected: Config | null | undefined }
+    | { saved: Config; before: CrewBefore }
+  ),
+): {
   persisted: Config;
   effective: Config;
   warnings: EffectiveConfigResult['warnings'];
 } {
-  const { detected, overrides } = input;
-  const { config: crew, warnings } = resolveInitialCrew({
-    persisted: detected ?? createDefaultConfig(),
-    overrides,
+  const { overrides } = input;
+  const defaults = createDefaultConfig();
+  const choices = withoutPromptBudgets(overrides);
+  const choosesPlanner = hasSeatOverride(choices.planner);
+  const choosesImplementer = hasSeatOverride(choices.implementer);
+  const choosesReviewer = hasSeatOverride(choices.reviewer);
+  // Keep the default-based format checks before the detected crew supplies the remaining seats.
+  resolveEffectiveConfig({ base: defaults, overrides, deferReviewerEffort: !choosesReviewer });
+  const choiceOverrides = {
+    ...choices,
+    plannerEffort: choosesPlanner ? overrides.plannerEffort : undefined,
+    reviewerEffort: choosesReviewer ? overrides.reviewerEffort : undefined,
+  };
+  const invocation = resolveEffectiveConfig({ base: defaults, overrides: choiceOverrides });
+  const firstStart = {
+    planner: invocation.config.planner,
+    implementer: invocation.config.implementer,
+    reviewer: readActiveRunner({ config: invocation.config, role: 'reviewer' }),
+  };
+  const reload = 'saved' in input ? input : undefined;
+  const detected = 'detected' in input ? input.detected : undefined;
+  const crew = {
+    ...(detected ?? defaults),
+    ...(choosesPlanner && { planner: firstStart.planner }),
+    ...(choosesReviewer && { reviewer: firstStart.reviewer }),
+  };
+  const withChoices =
+    reload === undefined
+      ? {
+          config: choosesImplementer
+            ? updateDefaultImplementerConfig(crew, () => firstStart.implementer)
+            : crew,
+          warnings: invocation.warnings,
+        }
+      : resolveEffectiveConfig({
+          base: reload.saved,
+          overrides: choiceOverrides,
+          initialRunners: keptFirstStartRunners(firstStart, choices, reload),
+        });
+  const withEffort = resolveEffectiveConfig({
+    base: withChoices.config,
+    overrides: {
+      plannerEffort: choosesPlanner ? undefined : overrides.plannerEffort,
+      reviewerEffort: choosesReviewer ? undefined : overrides.reviewerEffort,
+    },
+    deferReviewerEffort: reload === undefined && detected === undefined,
   });
-  const effective = resolveEffectiveConfig({
-    base: crew,
+  const { config: effective } = resolveEffectiveConfig({
+    base: withEffort.config,
     overrides: promptBudgets(overrides),
-  }).config;
-  return { persisted: detected ?? crew, effective, warnings };
+  });
+  return {
+    persisted: reload?.saved ?? detected ?? withEffort.config,
+    effective,
+    warnings: [...withChoices.warnings, ...withEffort.warnings],
+  };
 }
 
 export function detectedSeatReady(runner: RunnerConfig, detection: CrewDetection): boolean {

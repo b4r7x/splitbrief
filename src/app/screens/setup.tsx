@@ -79,13 +79,11 @@ function useSetupStep(noConfig: boolean, exit: ReturnType<typeof useApp>['exit']
     )
       return;
     const crew = selectDefaultCrew(detectionStore.get());
-    if (crew !== null) {
-      initialCrewSelected.current = true;
-      try {
-        configStore.setInitialCrew(crew);
-      } catch (err) {
-        exit(err instanceof Error ? err : new Error(toErrorMessage(err)));
-      }
+    initialCrewSelected.current = crew !== null;
+    try {
+      configStore.setInitialCrew(crew);
+    } catch (err) {
+      exit(err instanceof Error ? err : new Error(toErrorMessage(err)));
     }
   }, [noConfig, readiness.outcome, readiness.generation, readiness.refreshing, exit]);
 

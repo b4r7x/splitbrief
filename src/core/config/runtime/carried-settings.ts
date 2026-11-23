@@ -31,17 +31,17 @@ export interface CarriedSeatSettings {
 
 type TargetState = 'new' | 'same' | 'changed';
 
-function existingTargetId(existing: PlannerConfig | ImplementerConfig): string | undefined {
-  switch (existing.kind) {
+export function runnerTarget(runner: PlannerConfig | ImplementerConfig): RunnerTarget {
+  switch (runner.kind) {
     case 'cli':
-      return existing.tool;
+      return { kind: runner.kind, id: runner.tool };
     case 'api':
-      return existing.provider;
+      return { kind: runner.kind, id: runner.provider };
     case 'shell':
     case 'agent':
-      return existing.command;
+      return { kind: runner.kind, id: runner.command };
     default:
-      return assertNever(existing);
+      return assertNever(runner);
   }
 }
 
@@ -52,9 +52,16 @@ export function existingAtTarget(
   const existing = opts.existing;
   return existing !== undefined &&
     existing.kind === target.kind &&
-    existingTargetId(existing) === target.id
+    runnerTarget(existing).id === target.id
     ? existing
     : undefined;
+}
+
+export function sameRunnerTarget(
+  runner: PlannerConfig | ImplementerConfig,
+  other: PlannerConfig | ImplementerConfig,
+): boolean {
+  return existingAtTarget({ existing: runner }, runnerTarget(other)) !== undefined;
 }
 
 export function targetState(opts: BuildRunnerOpts, target: RunnerTarget): TargetState {

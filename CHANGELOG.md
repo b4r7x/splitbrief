@@ -27,6 +27,11 @@
 ### Fixed
 
 - Seat recovery uses retry delays sent by API providers and shell tools. It ignores unrelated delays, prompt examples echoed by a tool, and error text in recorded tool arguments.
+- First start applies effort flags to detected PLAN and REVIEW tools. When you edit the saved config, reload keeps the command's overrides and compatible settings the command leaves unset. A command can set only a model, effort or Prompt budget for a seat. Then a tool that you pick for that seat in the crew picker, or any change that you make to that seat in the file, stays, and the setting applies to it.
+- The crew picker saves another tool for a seat while the command sets a model or effort for that seat. The config file gets the tool and model you picked.
+- When the command sets a seat's tool, command or model, you can change the seat's effort or Prompt budget in the crew picker or Settings. The config file then gets only that change, on its own runner for the seat.
+- The crew picker's save line names the seat the config file holds after the save. When the command gives the session another tool for that seat, the line also names the tool the session keeps.
+- When REVIEW is None in the config file and the command sets a REVIEW tool, an effort or Prompt budget change for REVIEW applies to the session and tells you to pick a tool for REVIEW to save it, instead of failing with a raw error.
 - Planner failure and quota headlines wrap on narrow terminals. Recovery keeps tools marked not ready available for manual selection and recommends another action.
 - Seat recovery detects sign-in refusals in long tool output and gives them priority over quota warnings. It uses JSON retry delays from limit errors and records one final error per failed call.
 - Crew and Settings changes that conflict with the current command leave the config file untouched. Start, continue, and resume report invalid or missing option values as JSON errors in JSON mode.

@@ -3,7 +3,7 @@ import { validateConfig } from '../load/validation/config.js';
 import type { ConfigError } from '../load/validation/types.js';
 import type { ConfigLoaderDiagnostic } from '../load/io.js';
 import { configError } from '../errors.js';
-import { applyCLIOverrides } from './overrides/apply.js';
+import { applyCLIOverrides, type InitialRunners } from './overrides/apply.js';
 import type { IgnoredFlag } from './overrides/runner.js';
 import type { CLIOverrides } from './overrides/schema.js';
 import type { ActiveRunnerRole } from '../../runners/seat-roles.js';
@@ -25,10 +25,16 @@ export function resolveEffectiveConfig(opts: {
   base: Config;
   overrides?: CLIOverrides | undefined;
   loaderDiagnostics?: ConfigLoaderDiagnostic[] | undefined;
+  deferReviewerEffort?: boolean | undefined;
+  initialRunners?: InitialRunners | undefined;
 }): EffectiveConfigResult & { selectedRunners: ReadonlySet<ActiveRunnerRole> } {
   const { config, ignoredFlags, selectedRunners } = applyCLIOverrides(
     opts.base,
     opts.overrides ?? {},
+    {
+      deferReviewerEffort: opts.deferReviewerEffort ?? false,
+      initialRunners: opts.initialRunners,
+    },
   );
   const { errors, data } = validateConfig(config);
 

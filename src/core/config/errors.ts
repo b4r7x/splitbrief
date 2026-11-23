@@ -1,4 +1,4 @@
-import { error } from '../../utils/error.js';
+import { error, matches } from '../../utils/error.js';
 import { stripTerminalControls } from '../../utils/display-text/sanitize.js';
 import { nearestName } from '../../utils/nearest-name.js';
 import { includes, isRecord } from '../../utils/type-guards.js';
@@ -135,6 +135,12 @@ export const configError = {
     ),
   reviewIsNone: () =>
     error('config-review-none', 'REVIEW is set to None, so no review seat exists.', {}),
+  reviewNoneChange: () =>
+    error(
+      'config-review-none-change',
+      'REVIEW is None in the config file. Pick a tool for REVIEW to save it.',
+      {},
+    ),
   kindMismatch: (role: ActiveRunnerRole, expectedKind: string) =>
     error('config-kind-mismatch', `Expected ${expectedKind} ${role} config`, {
       role,
@@ -151,6 +157,8 @@ export const configError = {
       profile,
     }),
 } as const;
+
+export const isReviewNoneChange = matches('config-review-none-change');
 
 export function configErrorDiagnosticState(err: unknown): ReadinessDiagnosticStateId | undefined {
   if (!isRecord(err) || !isRecord(err['data'])) return undefined;

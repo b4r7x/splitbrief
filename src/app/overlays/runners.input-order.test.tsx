@@ -35,7 +35,8 @@ const CONFIG = makeConfig({
   planner: { kind: 'cli', tool: 'claude-code', model: 'opus', effort: 'max' },
 });
 
-const SAVED: ConfigSaveResult = {
+/** A fake save that writes the config it receives. */
+const saved = (diskConfig: Config): ConfigSaveResult => ({
   kind: 'saved',
   ok: true,
   revision: {
@@ -43,7 +44,8 @@ const SAVED: ConfigSaveResult = {
     fileIdentity: { dev: 0n, ino: 0n, size: 0n, mtimeNs: 0n },
   },
   ignoreRuleAdded: false,
-};
+  diskConfig,
+});
 
 const ESC = '\u001B';
 const UP = `${ESC}[A`;
@@ -102,7 +104,7 @@ async function run(row: Case, delivery: 'steady' | 'burst') {
   const plan = deriveCrewRows({ config: CONFIG }).find((crewRow) => crewRow.id === 'plan');
   if (plan === undefined) throw new Error('No plan seat row.');
   crewActivate({ target: { kind: 'crew', row: plan }, config: CONFIG });
-  const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async () => SAVED);
+  const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async (config) => saved(config));
   const ui = renderThroughFilteredStdin(
     <ToolModelPicker
       slot="seat"

@@ -318,10 +318,12 @@ describe('first-run seat override parity', () => {
               expect(existsSync(configPath(projectDir)), label).toBe(false);
             }
             if (mask !== 0) {
-              // A context length alone is the Prompt budget of the run: the detected seat stays.
-              const budgetOnly = flags.length === 2 && flags[0] === `--${role}-context-length`;
+              const settings = [`--${role}-context-length`, `--${role}-effort`];
+              const settingsOnly = flags.every(
+                (word, index) => index % 2 === 1 || settings.includes(word),
+              );
               const intended = resolveEffectiveConfig({
-                base: budgetOnly ? persisted : createDefaultConfig(),
+                base: settingsOnly ? persisted : createDefaultConfig(),
                 overrides,
               }).config;
               expect(readActiveRunner({ config: setupConfig, role }), label).toEqual(

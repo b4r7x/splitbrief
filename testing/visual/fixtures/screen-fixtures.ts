@@ -25,6 +25,7 @@ import { createProductionDetectionDeps } from '../../../src/engine/detection/dep
 import { detectionStore } from '../../../src/stores/discovery/detection.js';
 import { trackToolCheck } from '../../../src/engine/probe-activity.js';
 import type { CliToolId } from '../../../src/core/runners/cli-tool/types.js';
+import type { PickerSlot } from '../../../src/core/runners/seat-roles.js';
 import { skillsStore } from '../../../src/stores/project/skills.js';
 import { composerDraftStore } from '../../../src/stores/ui/composer-draft.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
@@ -47,6 +48,8 @@ import { sessionRelativePath } from '../../../src/core/sessions/ownership-marker
 import { formatAttachmentFailure } from '../../../src/core/attachments/failure.js';
 import { SOFT_SEP } from '../../../src/core/separators.js';
 import { formatNeedsSignInSaveFeedback } from '../../../src/features/runners/picker/labels.js';
+import { seatSaveLine } from '../../../src/features/runners/picker/seat-identity.js';
+import { CREW_SEAT_LABELS } from '../../../src/core/crew/identity.js';
 import { formatConfigSaveSuccess } from '../../../src/stores/project/save-feedback.js';
 import type { InputFileFailureReason } from '../../../src/core/attachments/resolve.js';
 import {
@@ -1525,6 +1528,35 @@ function createSaveSignInFixture(options: HomeFixtureOptions = {}): FixtureLifec
   };
 }
 
+/** The REVIEW save line of a slot while `--reviewer claude-code` gives the session its tool. */
+function createReviewFlagSaveFixture(
+  file: NonNullable<Config['reviewer']>,
+  sessionReviewer: NonNullable<Config['reviewer']>,
+  slot: PickerSlot,
+): FixtureLifecycle {
+  const home = createHomeFixture({ config: { reviewer: file } });
+  return {
+    setup: async (context) => {
+      await home.setup(context);
+      const state = configStore.get();
+      if (state.diskConfig === null) throw new Error('Visual home fixture requires project config');
+      const session: Config = { ...state.diskConfig, reviewer: sessionReviewer };
+      configStore.__testReset({ ...state, config: session });
+      feedbackStore.setInfo(
+        seatSaveLine({
+          roleLabel: CREW_SEAT_LABELS.review,
+          role: 'reviewer',
+          slot,
+          profile: undefined,
+          session,
+          saved: { diskConfig: state.diskConfig, ignoreRuleAdded: false },
+        }),
+      );
+    },
+    teardown: home.teardown,
+  };
+}
+
 function createSaveLongDraftFixture(): FixtureLifecycle {
   const home = createHomeFixture({ config: SAVE_SIGN_IN_CONFIG });
   return {
@@ -1870,6 +1902,24 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
   ],
   [scenarioId('home-attachment-not-text'), () => createOutsideAttachmentFailureFixture('not-text')],
   [scenarioId('home-save-sign-in'), createSaveSignInFixture],
+  [
+    scenarioId('home-review-flag-save'),
+    () =>
+      createReviewFlagSaveFixture(
+        { kind: 'cli', tool: 'codex', effort: 'low' },
+        { kind: 'cli', tool: 'claude-code', model: 'sonnet', effort: 'low' },
+        'seat',
+      ),
+  ],
+  [
+    scenarioId('home-review-none-fallback-save'),
+    () =>
+      createReviewFlagSaveFixture(
+        'none',
+        { kind: 'cli', tool: 'claude-code', fallback: { tool: 'codex' } },
+        'fallback',
+      ),
+  ],
   [
     scenarioId('home-cold-detecting-save-sign-in'),
     () => createSaveSignInFixture({ cold: true, detecting: true }),

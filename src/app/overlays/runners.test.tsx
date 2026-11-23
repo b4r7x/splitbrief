@@ -64,7 +64,8 @@ const ARROW_UP = `${ESC}[A`;
 const ARROW_RIGHT = `${ESC}[C`;
 const ARROW_LEFT = `${ESC}[D`;
 
-const SAVED: ConfigSaveResult = {
+/** A fake save that writes the config it receives. */
+const saved = (diskConfig: Config): ConfigSaveResult => ({
   kind: 'saved',
   ok: true,
   revision: {
@@ -72,7 +73,8 @@ const SAVED: ConfigSaveResult = {
     fileIdentity: { dev: 0n, ino: 0n, size: 0n, mtimeNs: 0n },
   },
   ignoreRuleAdded: false,
-};
+  diskConfig,
+});
 
 /**
  * `resetAllStores()` drops the Claude option pin, and the reader memoises the operator's own
@@ -1030,7 +1032,7 @@ describe('ToolModelPicker model catalog', () => {
       providers: [],
       cliTools: [cliDetectionFor('ready', 'claude-code'), cliDetectionFor('ready', 'codex')],
     });
-    const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async () => SAVED);
+    const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async (config) => saved(config));
     const ui = openFromPlanCrewRow(saveConfig);
     await tick(20);
 
@@ -1098,7 +1100,7 @@ describe('ToolModelPicker on a saved model with nothing to open', () => {
     const plan = deriveCrewRows({ config }).find((row) => row.id === 'plan');
     if (plan === undefined) throw new Error('No plan seat row.');
     crewActivate({ target: { kind: 'crew', row: plan }, config });
-    const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async () => SAVED);
+    const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async (config) => saved(config));
     const ui = renderFeature(
       <ToolModelPicker
         slot="seat"
@@ -1131,7 +1133,7 @@ describe('ToolModelPicker on a saved model with nothing to open', () => {
     );
     if (plan === undefined) throw new Error('No plan fallback row.');
     fallbackActivate({ row: plan, config });
-    const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async () => SAVED);
+    const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async (config) => saved(config));
     const ui = renderFeature(
       <ToolModelPicker
         slot="fallback"
@@ -1709,7 +1711,7 @@ describe('ToolModelPicker on a tool that is not ready', () => {
     const plan = deriveCrewRows({ config: PLAN_SEAT }).find((row) => row.id === 'plan');
     if (plan === undefined) throw new Error('No plan seat row.');
     crewActivate({ target: { kind: 'crew', row: plan }, config: PLAN_SEAT });
-    const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async () => SAVED);
+    const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async (config) => saved(config));
     const ui = renderFeature(
       <ToolModelPicker
         slot="seat"

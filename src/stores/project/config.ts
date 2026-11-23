@@ -16,12 +16,12 @@ import { resolveImplementerProfiles } from '../../core/config/accessors/implemen
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
 import type { Config } from '../../core/schemas/config.js';
 import type { ImplementerConfig } from '../../core/schemas/runner/implementer.js';
-import { configError } from '../../core/config/errors.js';
+import { configError, isReviewNoneChange } from '../../core/config/errors.js';
 import { SOFT_SEP } from '../../core/separators.js';
 import { toErrorMessage } from '../../utils/format/errors.js';
 import { feedbackStore } from '../ui/feedback.js';
 import { configErrorLines } from './save-feedback.js';
-import { selectInitialCrew } from '../../core/crew/default.js';
+import { type CrewBefore, selectInitialCrew } from '../../core/crew/default.js';
 import { type SeatIds, sameSeatIds, seatIdsOf } from '../../core/crew/seat-ids.js';
 import {
   cloneConfig,
@@ -35,6 +35,7 @@ interface ConfigState {
   /** The loader diagnostics and the ignored flags of `config`; a run start reports them. */
   configWarnings: readonly EffectiveConfigWarning[];
   diskConfig: Config | null;
+  startedWithoutConfig: boolean;
   rawYaml: string;
   revision: ExpectedConfigRevision;
   projectDir: string;
@@ -52,6 +53,7 @@ const initial: ConfigState = {
   config: null,
   configWarnings: [],
   diskConfig: null,
+  startedWithoutConfig: false,
   rawYaml: '',
   revision: null,
   projectDir: '',
@@ -64,7 +66,14 @@ const initial: ConfigState = {
 const store = createStore<ConfigState>(initial);
 
 export type ConfigSaveResult =
-  | Readonly<{ kind: 'saved'; ok: true; revision: ConfigRevision; ignoreRuleAdded: boolean }>
+  | Readonly<{
+      kind: 'saved';
+      ok: true;
+      revision: ConfigRevision;
+      ignoreRuleAdded: boolean;
+      /** The config the save wrote: a flag can make the session show another seat. */
+      diskConfig: Config;
+    }>
   | Readonly<{
       kind: 'conflict';
       ok: false;
@@ -80,24 +89,54 @@ export type ConfigSaveResult =
 
 let saveQueue: Promise<void> = Promise.resolve();
 
+/** After its first save, a session that started without a config keeps the first-start rules. */
+type LoadSource = 'saved' | CrewBefore;
+
+function loadSource(
+  startedWithoutConfig: boolean,
+  shown: Config | null,
+  disk: Config | null,
+  via: CrewBefore['via'],
+): LoadSource {
+  if (!startedWithoutConfig) return 'saved';
+  if (!shown || !disk) throw configError.loadNotCalled('reload');
+  return { shown, disk, via };
+}
+
+function resolveInvocation(
+  base: Config,
+  overrides: CLIOverrides,
+  source: LoadSource | 'discovering',
+) {
+  if (source === 'saved') {
+    return { ...resolveEffectiveConfig({ base, overrides }), persisted: base };
+  }
+  const { effective, persisted, warnings } = selectInitialCrew(
+    source === 'discovering'
+      ? { detected: undefined, overrides }
+      : { saved: base, before: source, overrides },
+  );
+  return { config: effective, persisted, warnings };
+}
+
 function loadedState(
   projectDir: string,
   overrides: CLIOverrides,
   discovery: Discovery | undefined,
+  source?: LoadSource,
 ): ConfigState {
   const { config: loaded, loaderDiagnostics, rawYaml, revision } = loadConfig(projectDir);
-  const base = cloneConfig(loaded);
-  const { config, warnings } = resolveEffectiveConfig({
-    base,
+  const startedWithoutConfig = source === undefined ? revision === null : source !== 'saved';
+  const { config, persisted, warnings } = resolveInvocation(
+    loaded,
     overrides,
-    loaderDiagnostics,
-  });
+    source ?? (revision === null ? 'discovering' : 'saved'),
+  );
   return withDiscovery({
-    config,
-    configWarnings: warnings,
-    diskConfig: cloneConfig(
-      revision === null ? selectInitialCrew({ detected: null, overrides }).persisted : loaded,
-    ),
+    config: cloneConfig(config),
+    configWarnings: [...warnings, ...loaderDiagnostics],
+    diskConfig: cloneConfig(persisted),
+    startedWithoutConfig,
     rawYaml,
     revision,
     projectDir,
@@ -138,10 +177,18 @@ function withDiscovery(state: ConfigState): ConfigState {
 
 /** Loads the file again when it is not the file the store read: a hand edit while SPLITBRIEF is open. */
 function reloadIfChanged(): void {
-  const { projectDir, overrides, revision, discovery } = store.get();
+  const { projectDir, overrides, revision, discovery, startedWithoutConfig, config, diskConfig } =
+    store.get();
   if (!projectDir) throw configError.loadNotCalled('reload');
   if (configRevisionsMatch(revision, readConfigDocument(projectDir).revision)) return;
-  store.set(loadedState(projectDir, overrides, discovery));
+  store.set(
+    loadedState(
+      projectDir,
+      overrides,
+      discovery,
+      loadSource(startedWithoutConfig, config, diskConfig, 'reload'),
+    ),
+  );
 }
 
 /**
@@ -185,8 +232,8 @@ async function saveOnce(
 ): Promise<ConfigSaveResult> {
   const {
     config,
-    configWarnings,
     diskConfig,
+    startedWithoutConfig,
     projectDir,
     overrides,
     revision,
@@ -198,17 +245,18 @@ async function saveOnce(
   if (projectDir !== expectedProjectDir || !configRevisionsMatch(expectedRevision, revision)) {
     return { kind: 'conflict', ok: false, currentRevision: revision };
   }
-  const persisted = persistedConfigForSave({
-    persisted: diskConfig,
-    effective: config,
-    updated,
-  });
-  const edits =
-    revision === null
-      ? [{ path: [], value: toYaml(persisted) }]
-      : editsForSave(diskConfig, persisted, rawYaml);
+  const source = loadSource(startedWithoutConfig, updated, diskConfig, 'save');
   try {
-    resolveEffectiveConfig({ base: persisted, overrides: revision === null ? {} : overrides });
+    const persisted = persistedConfigForSave({
+      persisted: diskConfig,
+      effective: config,
+      updated,
+    });
+    const edits =
+      revision === null
+        ? [{ path: [], value: toYaml(persisted) }]
+        : editsForSave(diskConfig, persisted, rawYaml);
+    resolveInvocation(persisted, overrides, source);
     const result = await transactConfigDocument(projectDir, revision, edits);
     if (result.kind === 'conflict') {
       reloadIfChanged();
@@ -218,14 +266,7 @@ async function saveOnce(
         currentRevision: result.currentRevision,
       };
     }
-    const next = {
-      ...loadedState(projectDir, revision === null ? {} : overrides, discovery),
-      ...(revision === null && {
-        config: cloneConfig(updated),
-        configWarnings,
-        overrides: cloneValue(overrides),
-      }),
-    };
+    const next = loadedState(projectDir, overrides, discovery, source);
     if (result.kind === 'saved') {
       if (!configRevisionsMatch(result.revision, next.revision)) {
         reloadIfChanged();
@@ -236,7 +277,7 @@ async function saveOnce(
           ...state,
           config: cloneConfig(updated),
           configWarnings: next.configWarnings,
-          diskConfig: cloneConfig(persisted),
+          diskConfig: next.diskConfig,
           rawYaml: next.rawYaml,
           revision: next.revision,
         }),
@@ -246,11 +287,16 @@ async function saveOnce(
         ok: true,
         revision: result.revision,
         ignoreRuleAdded: result.ignoreRuleAdded,
+        diskConfig: persisted,
       };
     }
     store.set(withDiscovery(next));
     return { ...result, ok: false };
   } catch (err) {
+    // The file sets REVIEW to None, so its settings change stays in this session only.
+    if (isReviewNoneChange(err)) {
+      store.set((state) => withDiscovery({ ...state, config: cloneConfig(updated) }));
+    }
     return {
       kind: 'failure',
       ok: false,
@@ -276,16 +322,17 @@ function useConfig(): Config {
   return config;
 }
 
-function setInitialCrew(config: Config): void {
+function setInitialCrew(config: Config | null): void {
   store.set((state) => {
     if (state.revision !== null) return state;
-    const { persisted, effective } = selectInitialCrew({
+    const { persisted, effective, warnings } = selectInitialCrew({
       detected: config,
       overrides: state.overrides,
     });
     return withDiscovery({
       ...state,
       config: cloneConfig(effective),
+      configWarnings: warnings,
       diskConfig: cloneConfig(persisted),
     });
   });

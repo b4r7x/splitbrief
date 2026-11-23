@@ -1,10 +1,14 @@
-import { formatSeatIdentity } from '../../../core/crew/identity.js';
+import type { RunnerConfig } from '../../../core/config/accessors/runner-config.js';
+import { sameRunnerTarget } from '../../../core/config/runtime/carried-settings.js';
+import { REVIEW_NONE, formatSeatIdentity, toolWord } from '../../../core/crew/identity.js';
+import { seatIdsOf } from '../../../core/crew/seat-ids.js';
 import type { SeatChangePoint } from '../../../core/crew/seats.js';
 import { selectSeatChangePoint } from '../../../core/run-view/briefs.js';
 import { CLI_TOOL_IDS } from '../../../core/runners/cli-tool/catalog.js';
 import { routeAuthState } from '../../../core/runners/route-auth.js';
 import type { ActiveRunnerRole, PickerSlot } from '../../../core/runners/seat-roles.js';
 import type { Config } from '../../../core/schemas/config.js';
+import { SOFT_SEP } from '../../../core/separators.js';
 import { seatIdentityChanges } from '../../../core/state/seats/changes.js';
 import { seatIdentitiesFromConfig } from '../../../core/state/seats/record.js';
 import { resolveSeatDisplayName } from '../../../engine/providers/model/display-names.js';
@@ -12,6 +16,7 @@ import { detectionStore } from '../../../stores/discovery/detection.js';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
 import { preparationStore } from '../../../stores/navigation/preparation.js';
 import { routerStore } from '../../../stores/navigation/router.js';
+import { formatConfigSaveSuccess } from '../../../stores/project/save-feedback.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { takesSeatAtBoundary, stopStore } from '../../../stores/workflow/stop.js';
 import { error } from '../../../utils/error.js';
@@ -61,14 +66,53 @@ export function savedSeatIdentity(
   slot: PickerSlot,
   profile: string | undefined,
 ): string {
-  const runner = readPickerRunner(saved, role, slot, profile);
-  if (runner === undefined) {
-    throw error('picker-invalid-fallback', 'Saved fallback has no CLI runner', { role });
-  }
+  const runner = seatRunner(saved, role, slot, profile);
   return formatSeatIdentity({
     seat: runner,
     displayName: resolveSeatDisplayName(runner, role, modelCacheStore),
   });
+}
+
+function seatRunner(
+  config: Config,
+  role: ActiveRunnerRole,
+  slot: PickerSlot,
+  profile: string | undefined,
+): RunnerConfig {
+  const runner = readPickerRunner(config, role, slot, profile);
+  if (runner === undefined) {
+    throw error('picker-invalid-fallback', 'Saved fallback has no CLI runner', { role });
+  }
+  return runner;
+}
+
+/**
+ * The line a seat save shows. It names what the file holds for the saved slot; when a command-line
+ * flag gives this session another seat tool, it also names that tool. No flag sets a fallback, so
+ * the line never names a fallback as the session's tool.
+ */
+export function seatSaveLine(
+  input: Readonly<{
+    roleLabel: string;
+    role: ActiveRunnerRole;
+    slot: PickerSlot;
+    profile: string | undefined;
+    session: Config;
+    saved: Readonly<{ diskConfig: Config; ignoreRuleAdded: boolean }>;
+  }>,
+): string {
+  const { roleLabel, role, slot, profile, session, saved } = input;
+  const reviewNone = role === 'reviewer' && saved.diskConfig.reviewer === 'none';
+  const slotLabel = `${roleLabel}${slot === 'fallback' ? ' fallback' : ''}`;
+  const subject = reviewNone
+    ? `${slotLabel} ${REVIEW_NONE.mark}`
+    : `${slotLabel}${SOFT_SEP}${savedSeatIdentity(saved.diskConfig, role, slot, profile)}`;
+  const line = formatConfigSaveSuccess(subject, saved);
+  const kept = seatRunner(session, role, 'seat', profile);
+  if (!reviewNone && sameRunnerTarget(seatRunner(saved.diskConfig, role, 'seat', profile), kept)) {
+    return line;
+  }
+  return `${line}${SOFT_SEP}this session keeps ${toolWord(seatIdsOf(kept), kept.kind)} from the command line`;
 }
 
 /** The seat rows that can carry a model; the terminal rows never reach a commit. */

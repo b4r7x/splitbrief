@@ -4,6 +4,7 @@ import { configError } from '../../errors.js';
 import type { Config } from '../../../schemas/config.js';
 import type { ActiveRunnerRole } from '../../../runners/seat-roles.js';
 import { readActiveRunner } from '../../accessors/active-runner.js';
+import type { RunnerConfig } from '../../accessors/runner-config.js';
 import {
   applyImplementerOverrides,
   applyPlannerEffort,
@@ -32,7 +33,16 @@ function selectsRunner({ tool, model, command }: RunnerOverrides): boolean {
   return tool !== undefined || model !== undefined || command !== undefined;
 }
 
-export function applyCLIOverrides(config: Config, overrides: CLIOverrides) {
+export type InitialRunners = Readonly<Partial<Record<ActiveRunnerRole, RunnerConfig>>>;
+
+export function applyCLIOverrides(
+  config: Config,
+  overrides: CLIOverrides,
+  {
+    deferReviewerEffort = false,
+    initialRunners,
+  }: { deferReviewerEffort?: boolean; initialRunners?: InitialRunners | undefined } = {},
+) {
   let next = config;
   const ignoredFlags: IgnoredFlag[] = [];
   const selectedRunners = new Set<ActiveRunnerRole>();
@@ -43,20 +53,20 @@ export function applyCLIOverrides(config: Config, overrides: CLIOverrides) {
   };
   if (overrides.planner) {
     take(
-      applyRunnerOverrides('planner', overrides.planner, next),
+      applyRunnerOverrides('planner', overrides.planner, next, initialRunners?.planner),
       selectsRunner(overrides.planner) ? 'planner' : undefined,
     );
   }
   if (overrides.implementer) {
     take(
-      applyImplementerOverrides(overrides.implementer, next),
+      applyImplementerOverrides(overrides.implementer, next, initialRunners?.implementer),
       selectsRunner(overrides.implementer) ? 'implementer' : undefined,
     );
   }
   if (overrides.reviewer) {
     const inheritsSelection = next.reviewer === undefined && selectedRunners.has('planner');
     take(
-      applyRunnerOverrides('reviewer', overrides.reviewer, next),
+      applyRunnerOverrides('reviewer', overrides.reviewer, next, initialRunners?.reviewer),
       selectsRunner(overrides.reviewer) || inheritsSelection ? 'reviewer' : undefined,
     );
   }
@@ -78,7 +88,7 @@ export function applyCLIOverrides(config: Config, overrides: CLIOverrides) {
       input.name,
       EFFORT_LEVELS,
     );
-    take(applyReviewerEffort(next, effort, input), 'reviewer');
+    if (!deferReviewerEffort) take(applyReviewerEffort(next, effort, input), 'reviewer');
   }
   if (overrides.reviewerSpecEffort !== undefined) {
     const level = overrides.reviewerSpecEffort;

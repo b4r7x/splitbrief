@@ -22,7 +22,7 @@ import {
 import type { Config } from '../../../core/schemas/config.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { detectProviderCatalog } from '../../../engine/providers/catalog-detection.js';
-import { configStore } from '../../../stores/project/config.js';
+import { type ConfigSaveResult, configStore } from '../../../stores/project/config.js';
 import {
   reportConfigSaveFailure,
   formatConfigSaveSuccess,
@@ -54,12 +54,15 @@ import type { PickerCatalog } from './use-catalog.js';
 import { usePickerProfile } from './profile.js';
 import {
   savedSeatIdentity,
+  seatSaveLine,
   runningSeatChangePoint,
   type RowEffortLadder,
   needsSignInVariantNote,
   rowEffortLadder,
   runnerItemOf,
 } from './seat-identity.js';
+
+type ConfigSaved = Extract<ConfigSaveResult, { kind: 'saved' }>;
 
 export interface PickerActions {
   confirm(selection: PickerOption, model: ModelOption | null): Promise<void>;
@@ -131,11 +134,17 @@ export function usePickerActions(opts: {
   const profile = usePickerProfile();
   const saveInFlight = useRef(false);
 
-  const seatSaved = (updated: Config) =>
-    `${catalog.roleLabel}${slot === 'fallback' ? ' fallback' : ''}${SOFT_SEP}${savedSeatIdentity(updated, seatRole, slot, profile)}`;
+  const seatSaved = (session: Config) => (saved: ConfigSaved) =>
+    seatSaveLine({ roleLabel: catalog.roleLabel, role: seatRole, slot, profile, session, saved });
+  const subjectSaved = (subject: string) => (saved: ConfigSaved) =>
+    formatConfigSaveSuccess(subject, saved);
 
   // A notice is news the save does not carry, so it joins the save line rather than replacing it.
-  const commit = async (updated: Config, subject: string, notice?: string | undefined) => {
+  const commit = async (
+    updated: Config,
+    saveLine: (saved: ConfigSaved) => string,
+    notice?: string | undefined,
+  ) => {
     // Enter can land again before the first save settles; the hold survives
     // re-renders and every outcome releases it so a later retry can save.
     if (saveInFlight.current) return;
@@ -146,7 +155,7 @@ export function usePickerActions(opts: {
       const changePoint = runningSeatChangePoint(config, updated);
       const words = [
         changePoint === undefined
-          ? formatConfigSaveSuccess(subject, result)
+          ? saveLine(result)
           : seatChangeWords(`${CREW_SEAT_LABELS[PICKER_ROLE_SEAT_IDS[role]]} seat`, changePoint),
         ...(notice === undefined ? [] : [notice]),
       ].join(SOFT_SEP);
@@ -263,7 +272,7 @@ export function usePickerActions(opts: {
           }
           await commit(
             clearSeatFallback(config, seatRole),
-            `${catalog.roleLabel} fallback${SOFT_SEP}none`,
+            subjectSaved(`${catalog.roleLabel} fallback${SOFT_SEP}none`),
             'Seat down pauses and asks',
           );
           return;
@@ -284,12 +293,15 @@ export function usePickerActions(opts: {
         if (selection.kind === 'inherit-planner') {
           await commit(
             clearReviewerSeat(config),
-            `${catalog.roleLabel} ${PLANNER_INHERITANCE.mark}`,
+            subjectSaved(`${catalog.roleLabel} ${PLANNER_INHERITANCE.mark}`),
           );
           return;
         }
         if (selection.kind === 'review-none') {
-          await commit(setReviewNone(config), `${catalog.roleLabel} ${REVIEW_NONE.mark}`);
+          await commit(
+            setReviewNone(config),
+            subjectSaved(`${catalog.roleLabel} ${REVIEW_NONE.mark}`),
+          );
           return;
         }
         await saveModelSelection(

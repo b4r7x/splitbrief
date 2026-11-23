@@ -1,4 +1,5 @@
 import { buildRunnerConfig, inferKindFromTool } from '../build-runner.js';
+import { existingAtTarget, runnerTarget } from '../carried-settings.js';
 import type { BuildRunnerOpts } from '../types.js';
 import { assertNever } from '../../../../utils/type-guards.js';
 import { getProviderDisplayName } from '../../../providers/catalog.js';
@@ -87,6 +88,7 @@ export function applyRunnerOverrides(
   role: ActiveRunnerRole,
   overrides: RunnerOverrides,
   config: Config,
+  initialRunner?: RunnerConfig,
 ): AppliedOverrides {
   switch (role) {
     case 'planner': {
@@ -94,6 +96,7 @@ export function applyRunnerOverrides(
         'planner',
         overrides,
         config.planner,
+        initialRunner,
       );
       return {
         config: runner === undefined ? config : { ...config, planner: runner },
@@ -101,12 +104,13 @@ export function applyRunnerOverrides(
       };
     }
     case 'reviewer':
-      return applyReviewerOverrides(config, overrides);
+      return applyReviewerOverrides(config, overrides, initialRunner);
     case 'implementer': {
       const { runner, ignoredFlags } = buildRunnerFromOverrides(
         'implementer',
         overrides,
         config.implementer,
+        initialRunner,
       );
       return {
         config: runner === undefined ? config : { ...config, implementer: runner },
@@ -136,7 +140,11 @@ function unsupportedOutputFormat(
   );
 }
 
-function applyReviewerOverrides(config: Config, overrides: RunnerOverrides): AppliedOverrides {
+function applyReviewerOverrides(
+  config: Config,
+  overrides: RunnerOverrides,
+  initialRunner: RunnerConfig | undefined,
+): AppliedOverrides {
   const { outputFormat, ...seatOverrides } = overrides;
   const { tool, model, command, args } = seatOverrides;
   if (
@@ -154,6 +162,7 @@ function applyReviewerOverrides(config: Config, overrides: RunnerOverrides): App
     'reviewer',
     seatOverrides,
     readActiveRunner({ config, role: 'reviewer' }),
+    initialRunner,
   );
   if (outputFormat === undefined) {
     return {
@@ -204,35 +213,42 @@ function buildRunnerFromOverrides(
   role: 'planner',
   overrides: RunnerOverrides,
   existing: PlannerConfig,
+  initialRunner: RunnerConfig | undefined,
 ): BuiltRunner<PlannerConfig>;
 function buildRunnerFromOverrides(
   role: 'implementer',
   overrides: RunnerOverrides,
   existing: ImplementerConfig,
+  initialRunner: RunnerConfig | undefined,
 ): BuiltRunner<ImplementerConfig>;
 function buildRunnerFromOverrides(
   role: 'reviewer',
   overrides: RunnerOverrides,
   existing: ReviewerConfig,
+  initialRunner: RunnerConfig | undefined,
 ): BuiltRunner<ReviewerConfig>;
 function buildRunnerFromOverrides(
   role: ActiveRunnerRole,
   overrides: RunnerOverrides,
-  existing: PlannerConfig | ImplementerConfig,
+  existing: RunnerConfig,
+  initialRunner: RunnerConfig | undefined,
 ): BuiltRunner<PlannerConfig | ImplementerConfig> {
   const { tool, model, command, apiBase, apiKey, args, outputFormat, contextLength } = overrides;
   const baseOpts =
-    tool !== undefined
-      ? { kind: inferKindFromTool(tool, { apiBase, existing }), tool }
-      : command !== undefined
-        ? { kind: 'shell' as const }
-        : existingToOpts(existing);
+    initialRunner !== undefined
+      ? existingToOpts(existingAtTarget({ existing }, runnerTarget(initialRunner)) ?? initialRunner)
+      : tool !== undefined
+        ? { kind: inferKindFromTool(tool, { apiBase, existing }), tool }
+        : command !== undefined
+          ? { kind: 'shell' as const }
+          : existingToOpts(existing);
   const kind = baseOpts.kind ?? existing.kind;
   if (outputFormat !== undefined && !supportsOutputFormat({ kind })) {
     throw unsupportedOutputFormat(role, outputFormat);
   }
   const ignoredFlags = unusableProviderFlags({ role, kind, tool, apiBase, apiKey });
   const applies =
+    initialRunner !== undefined ||
     tool !== undefined ||
     model !== undefined ||
     command !== undefined ||
@@ -269,18 +285,24 @@ function buildRunnerFromOverrides(
 export function applyImplementerOverrides(
   overrides: RunnerOverrides,
   config: Config,
+  initialRunner?: RunnerConfig,
 ): AppliedOverrides {
   const profiles = config.implementerProfiles;
-  if (!profiles) return applyRunnerOverrides('implementer', overrides, config);
+  if (!profiles) return applyRunnerOverrides('implementer', overrides, config, initialRunner);
 
   const defaultName = pickDefaultProfileName(profiles);
   const defaultProfile = defaultName === undefined ? undefined : profiles.profiles[defaultName];
   if (defaultName === undefined || defaultProfile === undefined) {
-    return applyRunnerOverrides('implementer', overrides, config);
+    return applyRunnerOverrides('implementer', overrides, config, initialRunner);
   }
 
   const existing = stripProfileMetadata(defaultProfile);
-  const { runner, ignoredFlags } = buildRunnerFromOverrides('implementer', overrides, existing);
+  const { runner, ignoredFlags } = buildRunnerFromOverrides(
+    'implementer',
+    overrides,
+    existing,
+    initialRunner,
+  );
   if (runner === undefined) return { config, ignoredFlags };
 
   return {

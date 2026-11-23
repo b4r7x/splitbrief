@@ -15,6 +15,7 @@ import type { ConfigSaveResult } from '../stores/project/config.js';
 import type { RuntimeCommandContext } from '../core/runtime/commands/types.js';
 import type { ProviderCatalogOutcome } from '../engine/providers/types.js';
 import type { SeatPickerRole } from '../core/runners/seat-roles.js';
+import type { Config } from '../core/schemas/config.js';
 import type { SessionSelectDeps } from '../stores/navigation/session-select.js';
 import type { HomeScreenDeps } from './screens/home.js';
 import type { SetupScreenDeps } from './screens/setup.js';
@@ -105,7 +106,8 @@ const VIEWPORT = { cols: 120, rows: 36 };
 const OLLAMA_SEAT_BASE = 'http://localhost:11435/v1';
 const SEAT_PICKER_ROLES: readonly SeatPickerRole[] = ['planner', 'implementer', 'reviewer'];
 
-const SAVED: ConfigSaveResult = {
+/** A fake save that writes the config it receives. */
+const saved = (diskConfig: Config): ConfigSaveResult => ({
   kind: 'saved',
   ok: true,
   revision: {
@@ -113,7 +115,8 @@ const SAVED: ConfigSaveResult = {
     fileIdentity: { dev: 0n, ino: 0n, size: 0n, mtimeNs: 0n },
   },
   ignoreRuleAdded: false,
-};
+  diskConfig,
+});
 
 const PROBE_CATALOG: ProviderCatalogOutcome = {
   kind: 'success',
@@ -176,7 +179,7 @@ function makePorts() {
     }),
     pickerRefresh: vi.fn<PickerEffectDeps['refresh']>(async () => {}),
     checkConnection: vi.fn<PickerEffectDeps['checkConnection']>(async () => PROBE_CATALOG),
-    saveConfig: vi.fn<PickerEffectDeps['saveConfig']>(async () => SAVED),
+    saveConfig: vi.fn<PickerEffectDeps['saveConfig']>(async (config) => saved(config)),
     requestQuit: vi.fn<AppKeyDeps['requestQuit']>(() => {}),
     requestStopNow: vi.fn<AppKeyDeps['requestStopNow']>(() => true),
     refreshSkills: vi.fn<AppKeyDeps['refreshSkills']>(async () => {}),

@@ -16,12 +16,8 @@ import {
 import type { Config } from '../../../core/schemas/config.js';
 import type { ImplementerConfig } from '../../../core/schemas/runner/implementer.js';
 import type { PlannerConfig } from '../../../core/schemas/runner/planner.js';
-import { SOFT_SEP } from '../../../core/separators.js';
 import { configStore } from '../../../stores/project/config.js';
-import {
-  reportConfigSaveFailure,
-  formatConfigSaveSuccess,
-} from '../../../stores/project/save-feedback.js';
+import { reportConfigSaveFailure } from '../../../stores/project/save-feedback.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { pickerViewStore } from '../../../stores/ui/picker-view.js';
@@ -32,7 +28,7 @@ import type {
 } from '../local-connection/model.js';
 import { type PickerEffectDeps, defaultPickerEffectDeps, reportFailure } from './use-actions.js';
 import { usePickerProfile } from './profile.js';
-import { savedSeatIdentity } from './seat-identity.js';
+import { seatSaveLine } from './seat-identity.js';
 
 /** The three functions the local-server form is driven by, and nothing else. */
 export interface LocalConnectionActions {
@@ -136,10 +132,14 @@ export function useLocalConnectionActions(
         const result = await deps.saveConfig(updated);
         if (reportConfigSaveFailure(result)) return;
         feedbackStore.setInfo(
-          formatConfigSaveSuccess(
-            `${roleLabel}${SOFT_SEP}${savedSeatIdentity(updated, seatRole, 'seat', profile)}`,
-            result,
-          ),
+          seatSaveLine({
+            roleLabel,
+            role: seatRole,
+            slot: 'seat',
+            profile,
+            session: updated,
+            saved: result,
+          }),
         );
         pickerViewStore.setCommitted(true);
         overlayStore.close();

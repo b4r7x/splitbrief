@@ -630,6 +630,34 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         { id: 'composer', title: 'Save message and feature composer' },
       ],
     }),
+    // A REVIEW save while the command line gives the session another tool: the line names the
+    // seat the file holds and the tool the session keeps, whole above the composer.
+    defineScenario({
+      id: 'home-review-flag-save',
+      title: 'Home · a REVIEW save while a flag gives the session another tool',
+      surface: screenSurface('home'),
+      checkpoint: {
+        id: 'ready',
+        title: 'Whole save line above the composer',
+        kind: 'ready',
+        marker: 'from the command line',
+      },
+      elements: [{ id: 'composer', title: 'Save line and feature composer' }],
+    }),
+    // REVIEW is None in the file and the command line gives the session its tool: a fallback save
+    // names REVIEW fallback None and the tool from the command line, never the fallback.
+    defineScenario({
+      id: 'home-review-none-fallback-save',
+      title: 'Home · a REVIEW fallback save while REVIEW is None in the file',
+      surface: screenSurface('home'),
+      checkpoint: {
+        id: 'ready',
+        title: 'Whole save line above the composer',
+        kind: 'ready',
+        marker: 'from the command line',
+      },
+      elements: [{ id: 'composer', title: 'Save line and feature composer' }],
+    }),
     // The same save message while the first tool check runs: the check keeps its sign on screen.
     defineScenario({
       id: 'home-cold-detecting-save-sign-in',
@@ -8170,6 +8198,13 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         id: 'overlay-reviewer-picker-tool',
         title: 'Overlay · reviewer picker · tool chosen',
         marker: PICKER_TITLE_MARKER,
+      },
+      // REVIEW is None in the file while the command line shows its tool: an effort change stays
+      // in the session, and the refusal asks for a tool to save it.
+      {
+        id: 'overlay-reviewer-picker-none-change',
+        title: 'Overlay · reviewer picker · a settings change while REVIEW is None in the file',
+        marker: 'Pick a tool',
       },
     ],
   }),
