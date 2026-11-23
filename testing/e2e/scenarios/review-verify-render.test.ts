@@ -195,7 +195,8 @@ if (!answered || ${reads} || commandCode) for (const path of images) {
     const event = (type, fields) => console.log(JSON.stringify({
       type: 'event', event: { type, toolCallId: 'read-1', toolName: 'read_file', ...fields },
     }));
-    const inside = !relative(process.cwd(), path).startsWith('..');
+    const roots = [process.cwd(), ...args.flatMap((arg, index) => arg === '--add-dir' ? [args[index + 1]] : [])];
+    const inside = roots.some((root) => !relative(root, path).startsWith('..'));
     event('tool_queued', { input: { file_path: path } });
     if (!inside) {
       event('tool_denied', {});

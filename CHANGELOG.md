@@ -43,6 +43,7 @@
 - Stopping a configured `stream-json` runner keeps the command or file target in saved activity when the runner has sent its full input.
 - PLAN keeps screenshots with your messages through clarifications, restarts, and retries. Clearing a queued screenshot before delivery keeps it out of later calls. If a screenshot goes missing, PLAN names it and continues with the text and any readable images. REVIEW retries keep your instructions and label screenshots and renders in the order the reviewer receives them.
 - BUILD and REVIEW keep your message and the screenshots they already read, even if the originals are moved or deleted. They name screenshots that could not be read. The BUILD transcript counts screenshot paths sent to a text-only seat, including after you continue a run. SPLITBRIEF removes unused screenshot copies when it exits cleanly, including in headless mode.
+- After you force-quit during a Command Code review, SPLITBRIEF can remove leftover screenshot copies when a later run exits cleanly.
 - Hook approval follows the executable found on PATH and stops if SPLITBRIEF cannot verify its path. It names and refuses symlinks into or within the checkout, including paths under folders such as `..tools`.
 - Approved external runners can use paths with spaces.
 - Fresh PLAN calls keep earlier queued instructions and screenshots through clarifications, plan repairs, and restarts. This includes older runs.

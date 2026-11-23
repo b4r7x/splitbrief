@@ -591,15 +591,16 @@ it.each([
         writeFileSync(path, TUI_SHOTS_PNG);
       }
       const capture = join(dir, 'delivered.json');
-      const child = invocation({
-        args: ['--add-dir', authorized],
-        stdin: 'script',
-        script: String.raw`
+      const command = writeFakeNodeCli(
+        dir,
+        'cmd',
+        String.raw`
 const fs = require('node:fs');
 const { dirname, join, relative, resolve } = require('node:path');
 const prompt = fs.readFileSync(0, 'utf8');
 const paths = JSON.parse(prompt.split('\nAttached image paths\n')[1]);
-const roots = [process.cwd(), process.argv[process.argv.indexOf('--add-dir') + 1]];
+const args = process.argv.slice(2);
+const roots = [process.cwd(), ...args.flatMap((arg, index) => arg === '--add-dir' ? [args[index + 1]] : [])];
 const output = paths.map((path, index) => {
   const reachable = roots.some((root) => !relative(resolve(root), path).startsWith('..'));
   if (!reachable) return { path, denied: true };
@@ -618,14 +619,17 @@ fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify(output));
 if (${fail}) process.exitCode = 1;
 else console.log(JSON.stringify({ type: 'result', subtype: 'success', finalText: JSON.stringify(output) }));
 `,
-      });
+      );
       const result = await invokeProcessCli(commandCodePlannerAdapter, {
         callContext: { ...callContext, role: 'planner' },
         prompt: 'Inspect each image',
         invocation: {
-          ...child,
+          executable: executableIdentity(command),
+          args: ['--add-dir', authorized],
           cwd,
-          args: [...child.args.slice(0, 2), '--', ...child.args.slice(2)],
+          environment: {},
+          timeoutMs: 5_000,
+          signal: undefined,
           images: [local, remote, shared, paste, removed].map((path) => ({
             id: path,
             kind: 'image',
@@ -638,11 +642,12 @@ else console.log(JSON.stringify({ type: 'result', subtype: 'success', finalText:
       expect(result.status).toBe(fail ? 'failed' : 'completed');
       const bytes = TUI_SHOTS_PNG.toString('hex');
       const delivered = JSON.parse(readFileSync(capture, 'utf8'));
+      const privateCopy = expect.stringContaining(join('.splitbrief', 'clipboard', 'call-images-'));
       expect(delivered).toEqual([
         { path: local, bytes, sibling: false },
-        { path: expect.stringContaining(join(cwd, '.splitbrief')), bytes, sibling: false },
+        { path: privateCopy, bytes, sibling: false },
         { path: shared, bytes, sibling: false },
-        { path: expect.stringContaining(join(cwd, '.splitbrief')), bytes, sibling: false },
+        { path: privateCopy, bytes, sibling: false },
       ]);
       expect(basename(delivered[1].path)).toBe('1.png');
       expect(basename(delivered[3].path)).toBe(`3.${pasteName.split('.').at(-1)}`);
