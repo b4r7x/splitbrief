@@ -127,9 +127,13 @@ describe.each([
     expect(readState(fixture, sessionId).pendingRecovery).toMatchObject({
       reason: 'runner-unauthenticated',
       seat: 'build',
-      facts: { providerMessage: expect.stringContaining(refusal) },
+      facts: { providerMessage: refusal },
     });
     const { events } = await readRunEvents({ projectDir: fixture.projectDir, sessionId });
+    const buildErrors = events.flatMap((event) =>
+      event.type === 'implementer_generate_failed' ? [event.error] : [],
+    );
+    expect(buildErrors).toEqual([expect.stringContaining(`exited with code 1: ${refusal}`)]);
     expect(events.map((event) => event.type)).not.toContain('task_escalating');
     expect(events.filter((event) => event.type === 'consult_answered')).toHaveLength(0);
     expect(readFileSync(join(fixture.tmpDir, 'calls'), 'utf8')).toBe('BUILD\n');
@@ -142,7 +146,7 @@ describe.each([
         expect.objectContaining({
           halt: 'seat-down',
           reason: 'runner-unauthenticated',
-          providerMessage: expect.stringContaining(refusal),
+          providerMessage: refusal,
         }),
       ]);
     }

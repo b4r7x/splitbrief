@@ -318,12 +318,16 @@ async function thrownOutcome(
   const seatFailure = ignoreReset && { seatFailure: { message: words, ignoreReset } };
   if (isSeatDown(classification)) {
     const authFailure = classification.class === 'account' && classification.cause === 'auth';
-    const diagnostic = seatFailureStderr(err, source) ?? words;
-    seat.failTask(opts, diagnostic);
+    const recoveryDiagnostic = seatFailureStderr(err, source) ?? words;
+    let recordDiagnostic = recoveryDiagnostic;
+    if (processError.isExitCode(err)) {
+      recordDiagnostic = source === 'stdout-tail' ? `${err.message}: ${words}` : words;
+    }
+    seat.failTask(opts, recordDiagnostic);
     return {
       success: false,
       output,
-      error: diagnostic,
+      error: recoveryDiagnostic,
       outcome: authFailure ? 'unauthenticated' : 'usage-limit',
       ...seatFailure,
     };

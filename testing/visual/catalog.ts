@@ -5140,7 +5140,6 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: `workflow-recovery-sign-in-${id}`,
         title: `Workflow · sign-in halt with a ${id} diagnostic`,
         surface: screenSurface('workflow'),
-        viewports: [viewport({ cols: 80, rows: 24 }), viewport({ cols: 120, rows: 40 })],
         checkpoint: {
           id: 'recovery-sign-in',
           title: 'Sign-in recovery menu',

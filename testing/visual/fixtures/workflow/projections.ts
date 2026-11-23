@@ -5727,10 +5727,9 @@ const apiContextRecoveryProjection: WorkflowFixtureProjection = {
   }),
 };
 
-/** Claude Code's words at its session limit, and codex's, each naming the fixture's reset. */
+/** Quota diagnostics that name the fixture's reset time. */
 const CLAUDE_LIMIT_WORDS = "You've hit your session limit · resets 5pm";
-const CODEX_LIMIT_WORDS =
-  "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at Jul 13th, 2026 5:00 PM.";
+const CODEX_LIMIT_WORDS = "You've hit your usage limit. Try again at Jul 13th, 2026 5:00 PM.";
 
 /** The seat the owner plans on; with no reviewer of its own, REVIEW follows it. */
 const CODEX_PLAN_SEAT = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' } as const;

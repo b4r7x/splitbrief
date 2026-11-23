@@ -30,6 +30,8 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
 import { seedValidationProject } from '#testing/helpers/validation-project.js';
 import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+import { TUI_SHOTS_PNG } from '#testing/helpers/tui-shots-renders.js';
+import { expectImagePathLine } from '#testing/helpers/user-message.js';
 import {
   guidanceConsult,
   planFromTasks,
@@ -58,13 +60,6 @@ const RESUME_POLICY: Extract<PreparationPolicy, { purpose: 'resume' }> = {
 };
 const USAGE = { inputTokens: 10, outputTokens: 5 };
 const STEER_WORDS = 'Keep the loop in src/loop.ts and add no index file.';
-const SHOT: Attachment = {
-  id: 'img-loop',
-  kind: 'image',
-  path: '/screens/loop.png',
-  mimeType: 'image/png',
-  sizeBytes: 2048,
-};
 const BLOCKED_ERROR =
   'The implementer stopped before it wrote a file.\nIt needs to know which module exports loop.';
 const BLOCKED = {
@@ -149,7 +144,7 @@ function planSeat(turns: readonly ConsultTurn[], calls: string[], consultPrompts
 
 /** A consult-guided BUILD call that logs the file it found and writes the guided fix. */
 function guidedRetry(calls: string[]) {
-  return vi.fn().mockImplementation(async (opts: RetryOptions) => {
+  return vi.fn(async (opts: RetryOptions) => {
     const file = join(opts.projectDir, TARGET);
     calls.push(`retry:${existsSync(file) ? readFileSync(file, 'utf-8') : 'no file'}`);
     expect(opts.error).toContain(GUIDANCE);
@@ -319,17 +314,28 @@ describe('a consult that stops on a usage limit', { timeout: 90_000 }, () => {
   it('gives the fallback consult the words typed to continue, recorded once with their image', async () => {
     const calls: string[] = [];
     const consultPrompts: string[] = [];
+    const screenshotDir = createTempDir('consult-seat-down-screenshot');
+    dirs.push(screenshotDir);
+    const shot: Attachment = {
+      id: 'img-loop',
+      kind: 'image',
+      path: join(screenshotDir, 'loop.png'),
+      mimeType: 'image/png',
+      sizeBytes: TUI_SHOTS_PNG.length,
+    };
+    writeFileSync(shot.path, TUI_SHOTS_PNG);
+    const retry = guidedRetry(calls);
     const { projectDir, sessionId, summary } = await haltOnConsultThenContinue({
       name: 'consult-seat-down-steer',
       implementer: makeImplementer({
         capabilities: { writesFiles: 'direct' },
         implement: writes(calls, FIRST_ATTEMPT),
-        retry: guidedRetry(calls),
+        retry,
       }),
       firstConsults: ['quota'],
       calls,
       consultPrompts,
-      steer: { text: STEER_WORDS, displayText: STEER_WORDS, images: [SHOT], attachedInputs: [] },
+      steer: { text: STEER_WORDS, displayText: STEER_WORDS, images: [shot], attachedInputs: [] },
     });
 
     expect(calls).toEqual([
@@ -343,10 +349,12 @@ describe('a consult that stops on a usage limit', { timeout: 90_000 }, () => {
     expect(fallbackConsult.split(STEER_WORDS)).toHaveLength(2);
     expect(summary).toMatchObject({ totalTasks: 1, failed: 0 });
     const lineage = loadState({ projectDir, sessionId })?.lineages?.T001;
-    expect(lineage?.corrections).toEqual([
-      `${STEER_WORDS}\n\nAttached image paths:\n[image:${SHOT.id}] = ${SHOT.path}`,
-    ]);
-    expect(lineage?.correctionImages).toEqual([SHOT]);
+    expect(lineage?.corrections).toEqual([STEER_WORDS]);
+    expect(lineage?.correctionImages).toEqual([shot]);
+    expect(lineage?.correctionImageIds).toEqual({ 0: [shot.id] });
+    const buildSteer = retry.mock.calls[0]?.[0].continuation?.steer;
+    const imagePathLine = expectImagePathLine(buildSteer, shot.id, shot.path);
+    expect(buildSteer).toBe(`${STEER_WORDS}\n\nAttached image paths:\n${imagePathLine}`);
   });
 
   it('asks the fallback consult the blocked question of the first consult, read back from the saved park', async () => {

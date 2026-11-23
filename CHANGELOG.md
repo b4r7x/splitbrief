@@ -28,6 +28,7 @@
 
 - Continuing an interrupted fallback keeps the run paused and explains the config change if you remove or disable REVIEW or remove or rename the BUILD profile.
 - Seat recovery uses the provider's quota reset and ignores retry delays from unrelated errors. Error hints and seat halts show the tool's diagnostic.
+- The run log records the exit code and diagnostic when a configured BUILD command exits nonzero with a recognized sign-in refusal or usage limit.
 - `continue` honors seat selection flags during fallback recovery. Choosing the halted runner retries it without recording a seat switch. Automatic switches keep the halted runner as the next fallback when it is a CLI runner.
 - Base checks finish before briefs start, so checks can reuse the same local port.
 - Headless runs continue automatic seat recovery while halt hooks run, then wait for halt and error hooks before exiting.
