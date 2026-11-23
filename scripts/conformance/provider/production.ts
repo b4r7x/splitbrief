@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 import { CONFORMANCE_PROMPT, UnregisteredProviderCandidate } from './contract.js';
 import { normalizeCandidateEvidence } from '../evidence.js';
 import {

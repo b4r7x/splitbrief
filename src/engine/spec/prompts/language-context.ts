@@ -78,23 +78,6 @@ export function isJavaScriptLikeLanguage(ctx: LanguageContext): boolean {
   return ctx.language === 'TypeScript' || ctx.language === 'JavaScript';
 }
 
-export function codeFenceLanguage(ctx: LanguageContext): string {
-  switch (ctx.language) {
-    case 'TypeScript':
-      return 'typescript';
-    case 'JavaScript':
-      return 'javascript';
-    case 'Python':
-      return 'python';
-    case 'Go':
-      return 'go';
-    case 'Rust':
-      return 'rust';
-    default:
-      return '';
-  }
-}
-
 export function detectPromptLanguage(projectDir: string): string | undefined {
   return detectStack(projectDir)?.language;
 }

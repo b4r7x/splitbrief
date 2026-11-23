@@ -32,7 +32,7 @@ import {
 } from '../../../../src/features/workflow/conversation-rows/cache/projection.js';
 import type { ConversationRow } from '../../../../src/features/workflow/conversation-rows/types.js';
 import { displayActivityLabel } from '../../../../src/features/workflow/conversation-rows/activity/rows.js';
-import { getSections } from '../../../../src/stores/workflow/actions/sections.js';
+import { readWorkflowSections } from '#testing/helpers/workflow-sections.js';
 import { conversationScrollStore } from '../../../../src/stores/workflow/conversation-scroll.js';
 import { streamingOutputStore } from '../../../../src/stores/workflow/streaming-output.js';
 import type { CheckpointId, ScenarioId } from '../../contracts/identifiers.js';
@@ -1014,7 +1014,7 @@ function readWorkflowTranscriptRows(
   const projection = getConversationRowsProjection({
     runRef: routeRunRef(route),
     closed: routeClosedAtRest(route),
-    sections: getSections(),
+    sections: readWorkflowSections(),
     expandedDiffs,
     expandedActivityBatches,
     cols: conversationWidth,

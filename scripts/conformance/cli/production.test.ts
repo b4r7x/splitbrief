@@ -12,7 +12,7 @@ import { CLI_CONFORMANCE_EXIT_CODES } from './harness.js';
 import { runProductionCliConformance } from './production.js';
 import { runRawCliConformance } from './raw.js';
 import type { RawCliCandidateContract } from './candidate-contract.js';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 import { CandidateEvidence } from '../evidence.js';
 import { readRawCaptureRecord } from '../evidence-file.js';
 

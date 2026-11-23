@@ -9,7 +9,7 @@ import {
   isListedApiProvider,
 } from '../../../src/core/providers/api-catalog.js';
 import { assemblePickerDescriptors } from '../../../src/features/runners/model-catalog/options.js';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 import { RawProviderCandidateContract, UnregisteredProviderCandidate } from './contract.js';
 import { CandidateEvidence } from '../evidence.js';
 import type { OpenAICompatPolicy } from '../../../src/engine/providers/openai-compat-policy.js';

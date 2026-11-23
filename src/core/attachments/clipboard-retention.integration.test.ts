@@ -57,7 +57,7 @@ import { createTuiCleanup } from '../../cli/render/process-lifecycle.js';
 import { registerClipboardProject } from './clipboard-retention.js';
 import { withShutdownHandlers } from '../../engine/orchestrator/session-lifecycle/shutdown.js';
 import { inputHistoryStore } from '../../stores/ui/input-history.js';
-import { loadHistoryFromDisk } from '../../stores/ui/input-history-persistence.js';
+import { installHistoryPersistence } from '../../stores/ui/input-history-persistence.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import { sha256Hex } from '../../utils/sha256.js';
@@ -238,6 +238,15 @@ function imageDraft(image: Attachment): DraftDocument {
       { kind: 'image', attachment: image },
     ],
   };
+}
+
+function recallHistory(): DraftDocument[] {
+  const stop = installHistoryPersistence();
+  try {
+    return inputHistoryStore.get().entries;
+  } finally {
+    stop();
+  }
 }
 
 function writeHistory(...entries: DraftDocument[]) {
@@ -458,7 +467,7 @@ describe('clipboard image retention at TUI shutdown', () => {
 
     await cleanExit();
 
-    const restored = source === 'draft' ? readSessionDraft(ref) : loadHistoryFromDisk()[0];
+    const restored = source === 'draft' ? readSessionDraft(ref) : recallHistory()[0];
     if (!restored) throw new Error('Missing saved input');
     expect(prepareDraftSubmission(restored, submission)).toMatchObject({
       ok: true,
@@ -553,7 +562,7 @@ describe('clipboard image retention at TUI shutdown', () => {
 
     await cleanExit();
 
-    expect(loadHistoryFromDisk()).toEqual([imageDraft(kept)]);
+    expect(recallHistory()).toEqual([imageDraft(kept)]);
     expect(readFileSync(kept.path)).toEqual(PNGS[0]);
     expectReclaimed(discarded);
   });
@@ -1279,7 +1288,7 @@ describe('clipboard image retention at TUI shutdown', () => {
       await cleanExit();
 
       expect(readFileSync(kept.path)).toEqual(PNGS[0]);
-      const [recalled] = loadHistoryFromDisk();
+      const [recalled] = recallHistory();
       if (!recalled) throw new Error('History did not restore the draft');
       if (kind === 'typed image command') {
         const first = recalled.parts[0];

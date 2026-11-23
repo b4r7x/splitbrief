@@ -6,7 +6,7 @@ import {
   OPENAI_COMPAT_STANDARD_FINISH_REASONS,
   type OpenAICompatPolicy,
 } from '../../src/engine/providers/openai-compat-policy.js';
-import { canonicalJson, contractSha256 } from '../../src/utils/contract-sha256.js';
+import { canonicalJson, contractSha256 } from '../../scripts/conformance/contract-sha256.js';
 import {
   RawProviderCandidateContract,
   UnregisteredProviderCandidate,

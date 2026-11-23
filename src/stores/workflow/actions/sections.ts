@@ -18,10 +18,6 @@ export function clearSectionsCache(): void {
   cachedSections = [];
 }
 
-export function getSections(): Section<EngineEvent>[] {
-  return computeSections(eventsStore.get().events);
-}
-
 export function useSections(): Section<EngineEvent>[] {
   const events = eventsStore.use((s) => s.events);
   return computeSections(events);

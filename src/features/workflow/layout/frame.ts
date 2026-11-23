@@ -85,10 +85,6 @@ function diffHint(frame: ReturnType<typeof committed.get>): string | null {
   return viewport?.kind === 'conversation' ? viewport.latestDiffKey : null;
 }
 
-export function readWorkflowDiffHint(): string | null {
-  return diffHint(committed.get());
-}
-
 export function useWorkflowDiffHint(): boolean {
   return committed.use((frame) => diffHint(frame) !== null);
 }

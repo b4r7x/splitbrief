@@ -72,8 +72,3 @@ export const legacyWorkflowStateSchema = z
   });
 
 export type LegacyWorkflowState = z.infer<typeof legacyWorkflowStateSchema>;
-
-export function parseLegacyWorkflowState(value: unknown): LegacyWorkflowState | null {
-  const parsed = legacyWorkflowStateSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}

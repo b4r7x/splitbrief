@@ -2,7 +2,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { z } from 'zod';
 import { isRecord } from '../../../src/utils/type-guards.js';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 import { CONFORMANCE_PROMPT } from '../provider/contract.js';
 import { throwConformance } from '../evidence-file.js';
 import {

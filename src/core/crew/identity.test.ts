@@ -10,7 +10,7 @@ import {
   formatShortSeatIdentity,
   PLANNER_INHERITANCE,
 } from './identity.js';
-import { formatCollapsedSeatSpans, seatLineText } from './seat-line/collapse.js';
+import { formatCollapsedSeatRows, seatLineText } from './seat-line/collapse.js';
 import { cutSeatIdentity, wrapSeatIdentity } from './seat-line/wrap.js';
 import { seatIdsOf } from './seat-ids.js';
 
@@ -282,12 +282,13 @@ describe('formatSeatIdentity', () => {
       );
       expect(
         seatLineText(
-          formatCollapsedSeatSpans({
+          formatCollapsedSeatRows({
+            rows: 1,
             planner: seat,
             build: { ...seat, model: 'ollama-cloud/deepseek-v4.1-flash' },
             reviewer: seat,
             budget: 200,
-          }),
+          }).flat(),
         ),
       ).toBe(
         'PLAN DeepSeek V4.1 Flash via opencode-go · BUILD DeepSeek V4.1 Flash via ollama-cloud · REVIEW DeepSeek V4.1 Flash via opencode-go',
@@ -768,10 +769,10 @@ describe('formatShortSeatIdentity: a seat whose model is automatic', () => {
       reviewer: { kind: 'cli', tool: 'codex' },
     } satisfies Record<string, RunnerConfig>;
 
-    expect(seatLineText(formatCollapsedSeatSpans(seats))).toBe(
+    expect(seatLineText(formatCollapsedSeatRows({ ...seats, rows: 1 }).flat())).toBe(
       'PLAN Claude Code CLI · BUILD Custom Shell · REVIEW OpenAI Codex CLI',
     );
-    expect(seatLineText(formatCollapsedSeatSpans({ ...seats, budget: 50 }))).toBe(
+    expect(seatLineText(formatCollapsedSeatRows({ rows: 1, ...seats, budget: 50 }).flat())).toBe(
       'PLAN claude · BUILD shell · REVIEW codex',
     );
   });
@@ -948,11 +949,12 @@ describe('kind-aware seat identity', () => {
 
   it('carries the API kind into the collapsed crew line', () => {
     const line = seatLineText(
-      formatCollapsedSeatSpans({
+      formatCollapsedSeatRows({
+        rows: 1,
         planner: apiTwin('cursor', 'gpt-5.3-codex-high'),
         build: apiTwin('my-endpoint', 'gpt-5'),
         reviewer: undefined,
-      }),
+      }).flat(),
     );
     expect(line).toContain('GPT-5.3 Codex High');
     expect(line).not.toContain('Cursor Agent CLI');

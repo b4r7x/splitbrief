@@ -3,11 +3,7 @@ import { sha256Hex } from '../../../utils/sha256.js';
 import { releaseAtomicLock } from './lock/acquire.js';
 import { acquireAtomicLock } from './lock/acquire.js';
 import { fsError, nameWriteTarget } from '../secure.js';
-import {
-  type AtomicWriteOperations,
-  atomicWriteOperations,
-  type ConfinedAtomicWriteTestOperations,
-} from './operations.js';
+import { type AtomicWriteOperations, atomicFileSystem } from './operations.js';
 import {
   assertAtomicMode,
   assertRegularOwnerOnly,
@@ -201,23 +197,7 @@ export async function confinedAtomicWriteFile(
     path,
     bytes,
     options,
-    atomicWriteOperations(undefined),
-  ).catch((err: unknown) => {
-    throw nameWriteTarget(err, path);
-  });
-}
-
-export async function confinedAtomicWriteFileForTest(
-  path: string,
-  bytes: Uint8Array,
-  options: AsyncAtomicWriteOptions,
-  operations: ConfinedAtomicWriteTestOperations,
-): Promise<ConfinedAtomicWriteResult> {
-  return confinedAtomicWriteFileWithOperations(
-    path,
-    bytes,
-    options,
-    atomicWriteOperations(operations),
+    atomicFileSystem.asyncOperations(),
   ).catch((err: unknown) => {
     throw nameWriteTarget(err, path);
   });

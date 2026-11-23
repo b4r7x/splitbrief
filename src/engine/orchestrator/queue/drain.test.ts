@@ -4,7 +4,6 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createInitialState, transition } from '../../../core/state/machine.js';
 import { loadState } from '../../../core/state/persistence.js';
 import { saveState } from '#testing/helpers/state-ops.js';
-import { recoverInterruptedNativeDeliveries } from '../../../core/queue/state.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
 import {
@@ -515,31 +514,6 @@ describe('drain', () => {
     } finally {
       releaseQueuedMessage(ref, queued.id, 'native');
     }
-  });
-
-  it('preserves live injecting state on load and recovers it only at a resume boundary', () => {
-    const { projectDir, sessionId } = setupProject(dirs);
-    const staleState = makeResearchingState();
-    saveState(
-      { projectDir, sessionId },
-      {
-        ...makeResearchingState(),
-        messageQueue: [
-          { ...makeMessage('stale in flight'), nativeDeliveryState: 'injecting' as const },
-        ],
-      },
-    );
-    const { bus } = makeBusRecorder();
-
-    const loaded = loadState({ projectDir, sessionId });
-    expect(loaded?.messageQueue[0]?.nativeDeliveryState).toBe('injecting');
-    if (loaded === null) throw new Error('expected persisted workflow state');
-    saveState({ projectDir, sessionId }, recoverInterruptedNativeDeliveries(loaded));
-
-    const result = drainQueue({ projectDir, sessionId, state: staleState, bus });
-
-    expect(result.messages).toEqual([expect.objectContaining({ text: 'stale in flight' })]);
-    expect(result.state.messageQueue[0]?.drainedAt).toBeDefined();
   });
 
   it('marks the implementer destination on drain', () => {

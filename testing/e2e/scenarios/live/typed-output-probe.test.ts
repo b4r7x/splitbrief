@@ -7,7 +7,7 @@ import { createCliPlanner } from '../../../../src/engine/planners/cli.js';
 import { createClaudeCodePlanner } from '../../../../src/engine/planners/claude-code/planner.js';
 import { resolveCliExecutable } from '../../../../src/engine/runners/cli-executable/resolve.js';
 import { requestTyped } from '../../../../src/engine/runners/typed-output.js';
-import { redactPublicPayload } from '../../../../src/core/payload-bounds.js';
+import { boundConsumerPayload } from '../../../../src/core/payload-bounds.js';
 import { isRecord } from '../../../../src/utils/type-guards.js';
 import { shellQuoteArg } from '../../../../src/utils/shell-quote.js';
 import { prependPath, trustedShimGate } from '#testing/helpers/command-shim.js';
@@ -169,10 +169,16 @@ describe('live typed-output probe', () => {
                   .map((line): unknown => JSON.parse(line))
                   .filter((record) => !isRecord(record) || record.type !== 'system')
                   .map((record) =>
-                    JSON.stringify(redactPublicPayload({ payload: record }).payload).replaceAll(
-                      realProjectDir,
-                      '<project>',
-                    ),
+                    JSON.stringify(
+                      boundConsumerPayload({
+                        context: 'stdout-json',
+                        payload: record,
+                        overrides: {
+                          maxBytes: Number.MAX_SAFE_INTEGER,
+                          maxStringBytes: Number.MAX_SAFE_INTEGER,
+                        },
+                      }).payload,
+                    ).replaceAll(realProjectDir, '<project>'),
                   );
                 mkdirSync(FIXTURE_DIR, { recursive: true });
                 writeFileSync(

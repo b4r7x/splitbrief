@@ -1,4 +1,4 @@
-import { contractSha256 } from '../../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../../contract-sha256.js';
 import type {
   CliPlannerAdapter,
   CliImplementerAdapter,

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { breakdownEntry, makeRunMetrics, makeSummary } from './eval-factories.js';
+import {
+  breakdownEntry,
+  makeRunMetrics,
+  makeSummary,
+} from '#testing/helpers/factories/eval-factories.js';
 import {
   aggregateComparisons,
   collectGreenRunAggregates,

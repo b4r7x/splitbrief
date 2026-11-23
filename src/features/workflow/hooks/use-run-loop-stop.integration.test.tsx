@@ -42,7 +42,7 @@ import { buildContextOverflowRecoveryIssue } from '../../../engine/orchestrator/
 import type { PreparedExecution } from '../../../engine/runners/prepare-execution/prepared.js';
 import {
   killAllProcesses,
-  registeredProcessCount,
+  onProcessRegistryChange,
   registerProcess,
 } from '../../../lib/process/registry.js';
 import { installDiagnosticSink } from '../../../lib/warn.js';
@@ -173,7 +173,14 @@ describe('run-loop stop completion', () => {
   let mounted: ReturnType<typeof renderFeature> | undefined;
   let releaseSink: () => void;
 
+  let processCount: number;
+  let stopObservingProcesses: () => void;
+
   beforeEach(() => {
+    processCount = 0;
+    stopObservingProcesses = onProcessRegistryChange((count) => {
+      processCount = count;
+    });
     projectDir = createTempDir('run-loop-stop-');
     execFileSync('git', ['init', projectDir], { stdio: 'ignore' });
     resetAllStores();
@@ -183,6 +190,7 @@ describe('run-loop stop completion', () => {
   });
 
   afterEach(async () => {
+    stopObservingProcesses();
     mounted?.unmount();
     mounted = undefined;
     await killAllProcesses();
@@ -239,7 +247,7 @@ describe('run-loop stop completion', () => {
 
   async function expectParked(prepared: PreparedExecution) {
     await vi.waitFor(() => expect(stopStore.get().phase).toBe('parked'));
-    expect(registeredProcessCount()).toBe(0);
+    expect(processCount).toBe(0);
     const saved = loadState(prepared.session.ref);
     expect(saved?.closed).toBeUndefined();
     expect(saved).toMatchObject({ interruptedStep: expect.anything() });
@@ -372,7 +380,7 @@ describe('run-loop stop completion', () => {
             wait === 'planner question' ? 'question' : 'review',
           );
       });
-      expect(registeredProcessCount()).toBe(0);
+      expect(processCount).toBe(0);
       expect(requestStopNow()).toBe(true);
       await expectParked(prepared);
       expect(controlsStore.get().inputMode).toBe('normal');
@@ -409,7 +417,7 @@ describe('run-loop stop completion', () => {
     mount(prepared);
     await vi.waitFor(() => {
       expect(existsSync(join(projectDir, 'planner-started'))).toBe(true);
-      expect(registeredProcessCount()).toBeGreaterThan(0);
+      expect(processCount).toBeGreaterThan(0);
     });
     requestStopNow();
     await expectParked(prepared);
@@ -427,13 +435,13 @@ describe('run-loop stop completion', () => {
       mount(prepared);
       await vi.waitFor(() => {
         expect(existsSync(join(projectDir, 'planner-started'))).toBe(true);
-        expect(registeredProcessCount()).toBeGreaterThan(1);
+        expect(processCount).toBeGreaterThan(1);
       });
       expect(how === 'stop' ? requestStopNow() : requestEndRun()).toBe(true);
       await vi.waitFor(() =>
         expect(stopStore.get().phase).toBe(how === 'stop' ? 'parked' : 'ended'),
       );
-      expect(registeredProcessCount()).toBe(1);
+      expect(processCount).toBe(1);
       expect(outside.exitCode).toBeNull();
       expect(outside.signalCode).toBeNull();
     },
@@ -462,11 +470,11 @@ describe('run-loop stop completion', () => {
     mount(prepared);
     await vi.waitFor(() => {
       expect(existsSync(join(projectDir, 'planner-started'))).toBe(true);
-      expect(registeredProcessCount()).toBeGreaterThan(0);
+      expect(processCount).toBeGreaterThan(0);
     });
     expect(requestEndRun()).toBe(true);
     await vi.waitFor(() => expect(stopStore.get().phase).toBe('ended'));
-    expect(registeredProcessCount()).toBe(0);
+    expect(processCount).toBe(0);
     const saved = loadState(prepared.session.ref);
     expect(saved?.closed?.as).toBe('ended');
     expect(saved?.interruptedStep).toBeUndefined();
@@ -560,7 +568,7 @@ describe('run-loop stop completion', () => {
     await vi.waitFor(() => expect(controlsStore.get().inputMode).toBe('question'));
     requestStopNow();
     await vi.waitFor(() => expect(stopStore.get().phase).toBe('parked'));
-    expect(registeredProcessCount()).toBe(0);
+    expect(processCount).toBe(0);
     const saved = loadState(prepared.session.ref);
     expect(saved?.closed).toBeUndefined();
     expect(saved?.interruptedStep).toBeUndefined();

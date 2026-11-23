@@ -70,8 +70,8 @@ function historyBackups(): Buffer[] {
 }
 
 async function recallAndSaveHistory(expected: string[]): Promise<void> {
-  const { installHistoryPersistence, inputHistoryStore, loadHistoryFromDisk } = await loadModules();
-  expect.soft(loadHistoryFromDisk().map(draftDocumentText)).toEqual(expected);
+  const { installHistoryPersistence, inputHistoryStore } = await loadModules();
+
   const stop = installHistoryPersistence();
   try {
     expect.soft(inputHistoryStore.get().entries.map(draftDocumentText)).toEqual(expected);
@@ -82,7 +82,6 @@ async function recallAndSaveHistory(expected: string[]): Promise<void> {
     stop();
   }
   expect.soft(savedTexts()).toEqual(['new prompt', ...expected]);
-  expect.soft(loadHistoryFromDisk().map(draftDocumentText)).toEqual(['new prompt', ...expected]);
 }
 
 /** Import a fresh module tree (post-resetModules) so the store and the
@@ -93,12 +92,21 @@ async function loadModules() {
   return { ...mod, inputHistoryStore };
 }
 
-describe('loadHistoryFromDisk', () => {
+function recallHistory(runtime: Awaited<ReturnType<typeof loadModules>>): DraftDocument[] {
+  const stop = runtime.installHistoryPersistence();
+  try {
+    return runtime.inputHistoryStore.get().entries;
+  } finally {
+    stop();
+  }
+}
+
+describe('history recall on install', () => {
   it('reads entries from disk newest-first', async () => {
     seedHistoryFile('add user authentication\n/skills\nfix login bug');
 
-    const { loadHistoryFromDisk } = await loadModules();
-    expect(loadHistoryFromDisk()).toEqual([
+    const runtime = await loadModules();
+    expect(recallHistory(runtime)).toEqual([
       createDraftDocument('add user authentication'),
       createDraftDocument('/skills'),
       createDraftDocument('fix login bug'),
@@ -106,17 +114,17 @@ describe('loadHistoryFromDisk', () => {
   });
 
   it('returns empty array when file is missing', async () => {
-    const { loadHistoryFromDisk } = await loadModules();
-    expect(loadHistoryFromDisk()).toEqual([]);
+    const runtime = await loadModules();
+    expect(recallHistory(runtime)).toEqual([]);
   });
 
   it('returns empty array and writes the cause to the debug log when the history path cannot be read as a file', async () => {
     mkdirSync(historyFile, { recursive: true });
-    const { loadHistoryFromDisk } = await loadModules();
+    const runtime = await loadModules();
     const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
     enableDebugLog(tmpHome);
 
-    expect(loadHistoryFromDisk()).toEqual([]);
+    expect(recallHistory(runtime)).toEqual([]);
     expect(loggedDiagnostics(tmpHome)).toContainEqual(
       expect.stringContaining(
         'Could not read ~/.splitbrief/history, so earlier prompts are not available: ',
@@ -126,15 +134,15 @@ describe('loadHistoryFromDisk', () => {
 
   it('ignores blank lines', async () => {
     seedHistoryFile('first\n\nsecond\n');
-    const { loadHistoryFromDisk } = await loadModules();
-    expect(loadHistoryFromDisk().map(draftDocumentText)).toEqual(['first', 'second']);
+    const runtime = await loadModules();
+    expect(recallHistory(runtime).map(draftDocumentText)).toEqual(['first', 'second']);
   });
 
   it('strips ANSI escapes and raw controls from legacy disk lines', async () => {
     seedHistoryFile('first\u0007 line\n\u001b[31mred\u001b[0m\u007f second\tkept');
 
-    const { loadHistoryFromDisk } = await loadModules();
-    const entries = loadHistoryFromDisk().map(draftDocumentText);
+    const runtime = await loadModules();
+    const entries = recallHistory(runtime).map(draftDocumentText);
     expect(entries).toEqual(['first line', 'red second\tkept']);
   });
 
@@ -143,8 +151,8 @@ describe('loadHistoryFromDisk', () => {
     const olderUnique = Array.from({ length: MAX_INPUT_HISTORY }, (_, i) => `older-${i}`);
     seedHistoryFile([...duplicated, ...olderUnique].join('\n'));
 
-    const { loadHistoryFromDisk } = await loadModules();
-    const entries = loadHistoryFromDisk().map(draftDocumentText);
+    const runtime = await loadModules();
+    const entries = recallHistory(runtime).map(draftDocumentText);
 
     expect(entries).toHaveLength(MAX_INPUT_HISTORY);
     expect(entries[0]).toBe('same');
@@ -163,14 +171,13 @@ describe('loadHistoryFromDisk', () => {
       invalidSnippet,
       'fix login bug',
     ];
-    const { installHistoryPersistence, inputHistoryStore, loadHistoryFromDisk } =
-      await loadModules();
+    const { installHistoryPersistence, inputHistoryStore } = await loadModules();
     for (const expected of [
       prompts,
       ['{"version":"1.0.0"} replace {old} with {new} in app.js', 'fix login bug'],
     ]) {
       seedHistoryFile(expected.join('\n'));
-      expect.soft(loadHistoryFromDisk().map(draftDocumentText)).toEqual(expected);
+
       const stop = installHistoryPersistence();
       expect.soft(inputHistoryStore.get().entries.map(draftDocumentText)).toEqual(expected);
       inputHistoryStore.pushDocumentSubmission(createDraftDocument('new prompt'), {
@@ -298,28 +305,28 @@ describe('linked history', () => {
   it('recalls a readable history link without a read diagnostic', async () => {
     const target = linkHistory();
     writeFileSync(target, content);
-    const { loadHistoryFromDisk } = await loadModules();
+    const runtime = await loadModules();
     const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
     enableDebugLog(tmpHome);
 
-    expect(loadHistoryFromDisk().map(draftDocumentText)).toEqual(['a linked prompt']);
+    expect(recallHistory(runtime).map(draftDocumentText)).toEqual(['a linked prompt']);
     expect(loggedDiagnostics(tmpHome)).toEqual([]);
   });
 
   it('reports a dangling history link until the target becomes readable', async () => {
     const target = linkHistory();
-    const { loadHistoryFromDisk } = await loadModules();
+    const runtime = await loadModules();
     const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
     enableDebugLog(tmpHome);
 
-    expect(loadHistoryFromDisk()).toEqual([]);
+    expect(recallHistory(runtime)).toEqual([]);
     const diagnostics = loggedDiagnostics(tmpHome);
     expect(diagnostics).toEqual([
       expect.stringMatching(/Could not read ~\/\.splitbrief\/history.*no such file or directory/),
     ]);
 
     writeFileSync(target, content);
-    expect(loadHistoryFromDisk().map(draftDocumentText)).toEqual(['a linked prompt']);
+    expect(recallHistory(runtime).map(draftDocumentText)).toEqual(['a linked prompt']);
     expect(loggedDiagnostics(tmpHome)).toEqual(diagnostics);
   });
 
@@ -603,7 +610,7 @@ describe('installHistoryPersistence', () => {
 
     vi.resetModules();
     const second = await loadModules();
-    expect(second.loadHistoryFromDisk()).toEqual([
+    expect(recallHistory(second)).toEqual([
       multiline,
       createDraftDocument('legacy [paste:1f2e3d4c] marker'),
       createDraftDocument('older legacy'),
@@ -692,11 +699,11 @@ describe('installHistoryPersistence', () => {
     'recalls the file as text without a read diagnostic when it has %s',
     async (_name, content) => {
       seedHistoryFile(content);
-      const { loadHistoryFromDisk } = await loadModules();
+      const runtime = await loadModules();
       const { enableDebugLog, loggedDiagnostics } = await import('#testing/helpers/debug-log.js');
       enableDebugLog(tmpHome);
 
-      expect(loadHistoryFromDisk().map(draftDocumentText)).toEqual([content]);
+      expect(recallHistory(runtime).map(draftDocumentText)).toEqual([content]);
       expect(loggedDiagnostics(tmpHome)).toEqual([]);
       expect(readFileSync(historyFile, 'utf-8')).toBe(content);
       expect(existsSync(join(tmpHome, 'pwned'))).toBe(false);

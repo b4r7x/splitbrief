@@ -17,7 +17,7 @@ import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { saveState } from '#testing/helpers/state-ops.js';
 import { configPath } from '../../../src/core/config/load/document.js';
-import { confinedAtomicWriteFileForTest } from '../../../src/lib/fs/atomic-write/write.js';
+import { writeWithFs } from '#testing/helpers/atomic-file-system.js';
 import { SECURE_FILE_MODE } from '../../../src/lib/fs/secure.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
@@ -488,7 +488,7 @@ ${BUILD_REPLY}`,
     const holding = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const releaseReason = new Error('Release lock without replacing config');
-    const owner = confinedAtomicWriteFileForTest(
+    const owner = writeWithFs(
       path,
       before.rawBytes,
       { mode: SECURE_FILE_MODE, expectedRevision: before.revision },

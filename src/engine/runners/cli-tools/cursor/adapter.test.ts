@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
-import { CURSOR_CLI_ADMISSION_VERDICT } from '../../../../core/runners/cli-tool/builders.js';
 
 import { CLI_PROMPT_SENTINEL } from '../sentinels.js';
 import { cursorProtocolEvents } from './protocol.js';
@@ -68,7 +67,6 @@ function terminalOf(events: ReturnType<typeof cursorProtocolEvents>) {
 
 describe('Cursor CLI', () => {
   it('is admitted as an active CLI tool', () => {
-    expect(CURSOR_CLI_ADMISSION_VERDICT).toBe('PASS');
     expect(CLI_TOOL_CATALOG.cursor.admission.state).toBe('active');
     expect(CLI_TOOL_CATALOG.cursor).toMatchObject({
       id: 'cursor',

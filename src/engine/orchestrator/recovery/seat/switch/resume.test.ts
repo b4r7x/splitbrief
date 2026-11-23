@@ -1,3 +1,4 @@
+import { writeWithFs } from '#testing/helpers/atomic-file-system.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { rename } from 'node:fs/promises';
@@ -937,7 +938,7 @@ describe('switchSeatAndPrepareResume', () => {
         const attempted = Promise.withResolvers<void>();
         const heldFailure = new Error('release config without changing its revision');
         const heldWriter = () =>
-          atomicWrite.confinedAtomicWriteFileForTest(
+          writeWithFs(
             path,
             before.rawBytes,
             { expectedRevision: before.revision, mode: SECURE_FILE_MODE },
@@ -963,7 +964,7 @@ describe('switchSeatAndPrepareResume', () => {
         if (wait === 'config lock') {
           vi.spyOn(atomicWrite, 'confinedAtomicWriteFile').mockImplementation(
             (target, bytes, opts) =>
-              atomicWrite.confinedAtomicWriteFileForTest(target, bytes, opts, {
+              writeWithFs(target, bytes, opts, {
                 beforeLockPublish: () => attempted.resolve(),
               }),
           );
@@ -1000,7 +1001,7 @@ describe('switchSeatAndPrepareResume', () => {
     it('preserves the config and pending recovery when cancellation precedes replacement', async () => {
       const { before, stop, input, events } = pendingSwitch(false);
       vi.spyOn(atomicWrite, 'confinedAtomicWriteFile').mockImplementation((target, bytes, opts) =>
-        atomicWrite.confinedAtomicWriteFileForTest(target, bytes, opts, {
+        writeWithFs(target, bytes, opts, {
           compare: () => stop.abort(new Error('cancel before replacement')),
         }),
       );
@@ -1020,7 +1021,7 @@ describe('switchSeatAndPrepareResume', () => {
         const { input, events } = pendingSwitch(true);
         const other = { tool: 'opencode', model: 'opencode/example' };
         vi.spyOn(atomicWrite, 'confinedAtomicWriteFile').mockImplementation((target, bytes, opts) =>
-          atomicWrite.confinedAtomicWriteFileForTest(target, bytes, opts, {
+          writeWithFs(target, bytes, opts, {
             fsync: async (handle, targetType) => {
               if (targetType === 'directory') {
                 writeFileSync(
@@ -1052,7 +1053,7 @@ describe('switchSeatAndPrepareResume', () => {
       async (when) => {
         const { stop, input, events } = pendingSwitch(when !== 'after replacement');
         vi.spyOn(atomicWrite, 'confinedAtomicWriteFile').mockImplementation((target, bytes, opts) =>
-          atomicWrite.confinedAtomicWriteFileForTest(target, bytes, opts, {
+          writeWithFs(target, bytes, opts, {
             rename: async (from, to) => {
               if (when === 'during replacement') stop.abort();
               await rename(from, to);

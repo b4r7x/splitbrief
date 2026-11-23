@@ -20,23 +20,7 @@ import { discoverSkills } from '../../engine/skills/discover.js';
 import type { Config } from '../../core/schemas/config.js';
 import { loadConfig } from '../../core/config/load/io.js';
 
-const inFlightDiscovery = new Set<Promise<void>>();
 let crewWatchTeardown: (() => void) | null = null;
-
-function trackDiscovery(work: Promise<void>): void {
-  inFlightDiscovery.add(work);
-  void work.finally(() => inFlightDiscovery.delete(work));
-}
-
-/**
- * Settles the discovery work boot starts without awaiting — the models.dev
- * catalog seed and the live detection refresh, both of which write caches under
- * the state home. Boot never waits for it; a caller that is about to remove the
- * state home does.
- */
-export async function awaitBackgroundDiscovery(): Promise<void> {
-  while (inFlightDiscovery.size > 0) await Promise.all([...inFlightDiscovery]);
-}
 
 export async function loadDiscovery(
   projectDir: string,
@@ -59,31 +43,27 @@ export async function loadDiscovery(
   // models.dev is the only real model source, so the picker shows bundled
   // fallbacks until this lands. Nothing awaits it and it yields to any catalog
   // a live lane already delivered, so it races the refresh below safely.
-  trackDiscovery(
-    seedModelsDevCatalog().catch((err: unknown) => {
-      warnError('Could not read the remembered model catalog', err);
-    }),
-  );
+  void seedModelsDevCatalog().catch((err: unknown) => {
+    warnError('Could not read the remembered model catalog', err);
+  });
 
-  trackDiscovery(
-    loadDetectionForCurrentConfig({
-      service: getDefaultDetectionService(),
-      publication: detectionStore,
-      current,
+  void loadDetectionForCurrentConfig({
+    service: getDefaultDetectionService(),
+    publication: detectionStore,
+    current,
+  })
+    .catch((err: unknown) => {
+      warnError('Could not check your tools', err, 'feedback');
     })
-      .catch((err: unknown) => {
-        warnError('Could not check your tools', err, 'feedback');
-      })
-      .then(async () => {
-        if (watchCancelled) return;
-        crewWatchTeardown = watchCrewForProjectListing(storeConfig);
-        // A CLI build seat's window is in its tool's own listing, which the cache holds only
-        // now. Reading it again keeps the window boot stored equal to the one a run reads.
-        if (storeConfig.implementer.kind === 'cli' && configStore.buildsOnLoadedSeat(storeConfig)) {
-          await storeContextLength(storeConfig);
-        }
-      }),
-  );
+    .then(async () => {
+      if (watchCancelled) return;
+      crewWatchTeardown = watchCrewForProjectListing(storeConfig);
+      // A CLI build seat's window is in its tool's own listing, which the cache holds only
+      // now. Reading it again keeps the window boot stored equal to the one a run reads.
+      if (storeConfig.implementer.kind === 'cli' && configStore.buildsOnLoadedSeat(storeConfig)) {
+        await storeContextLength(storeConfig);
+      }
+    });
 
   if (scanSkills) skillsStore.setAvailable(await discoverSkills(projectDir));
 }
@@ -121,21 +101,16 @@ function watchCrewForProjectListing(loadedConfig: Config): () => void {
     );
     previous = current;
     if (!gained) return;
-    trackDiscovery(
-      refreshDetectionForCurrentConfig({
-        service: getDefaultDetectionService(),
-        publication: detectionStore,
-        getCurrent: () => {
-          const { config, projectDir } = configStore.get();
-          return config === null ? null : { config, projectDir };
-        },
-      }).then(
-        () => undefined,
-        (err: unknown) => {
-          warnError('Could not check your tools', err, 'feedback');
-        },
-      ),
-    );
+    void refreshDetectionForCurrentConfig({
+      service: getDefaultDetectionService(),
+      publication: detectionStore,
+      getCurrent: () => {
+        const { config, projectDir } = configStore.get();
+        return config === null ? null : { config, projectDir };
+      },
+    }).catch((err: unknown) => {
+      warnError('Could not check your tools', err, 'feedback');
+    });
   };
   refreshOnGain();
   return configStore.subscribe(refreshOnGain);

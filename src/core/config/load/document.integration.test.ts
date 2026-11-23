@@ -1,3 +1,4 @@
+import { writeWithFs } from '#testing/helpers/atomic-file-system.js';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,10 +14,7 @@ import {
   writeConfigDocument,
 } from '#testing/helpers/config-io.js';
 import { readConfigDocument } from './document.js';
-import {
-  confinedAtomicWriteFile,
-  confinedAtomicWriteFileForTest,
-} from '../../../lib/fs/atomic-write/write.js';
+import { confinedAtomicWriteFile } from '../../../lib/fs/atomic-write/write.js';
 
 const dirs: string[] = [];
 
@@ -152,7 +150,7 @@ describe('moved config helpers', () => {
       revision,
       edits,
       (path, bytes, options) =>
-        confinedAtomicWriteFileForTest(path, bytes, options, {
+        writeWithFs(path, bytes, options, {
           fsync: async (handle, target) => {
             if (target === 'directory')
               throw Object.assign(new Error('sync failed'), { code: 'EIO' });

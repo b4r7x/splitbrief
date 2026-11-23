@@ -1,11 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
+import { observeBackgroundDiscovery } from '#testing/helpers/discovery-observer.js';
 import { expect, it, vi } from 'vitest';
-import {
-  awaitBackgroundDiscovery,
-  teardownDiscovery,
-} from '../../../src/cli/bootstrap/discovery.js';
+import { teardownDiscovery } from '../../../src/cli/bootstrap/discovery.js';
 import {
   defaultStartDeps,
   registerStartCommand,
@@ -123,6 +121,7 @@ it.each(cases)(
         await retry.promise;
         if (!succeeds) await fail();
       });
+      const settleDiscovery = observeBackgroundDiscovery();
       vi.spyOn(service, 'loadDetection').mockImplementation((input) =>
         replay.loadDetection({
           ...input,
@@ -254,7 +253,7 @@ it.each(cases)(
       } finally {
         retry.resolve();
         teardownDiscovery();
-        await awaitBackgroundDiscovery();
+        await settleDiscovery();
         await replay.shutdown();
         resetAllStores();
         process.stdin.isTTY = wasTty;

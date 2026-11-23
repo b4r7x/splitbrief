@@ -7,7 +7,7 @@ import { setupFetchMock } from '#testing/helpers/fetch-mock.js';
 import { stubSignInHome } from '#testing/helpers/sign-in-home.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
-import { awaitBackgroundDiscovery } from '../../../src/cli/bootstrap/discovery.js';
+import { observeBackgroundDiscovery } from '#testing/helpers/discovery-observer.js';
 import { initStoresForTuiMount } from '../../../src/cli/bootstrap/init.js';
 import { createTuiCleanup } from '../../../src/cli/render/process-lifecycle.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -81,6 +81,7 @@ it('removes the folders of the checks that a quit stops, sign-in copies included
       readdirSync(tmp, { recursive: true, encoding: 'utf8' }).filter((path) =>
         path.endsWith(join('.commandcode', 'auth.json')),
       );
+    const settleDiscovery = observeBackgroundDiscovery();
     const cleanup = createTuiCleanup({ restore: vi.fn() });
     let awaitDiscovery: Promise<void> | undefined;
     try {
@@ -114,7 +115,7 @@ it('removes the folders of the checks that a quit stops, sign-in copies included
       try {
         await cleanup();
         await awaitDiscovery;
-        await awaitBackgroundDiscovery();
+        await settleDiscovery();
       } finally {
         vi.unstubAllEnvs();
         resetAllStores();

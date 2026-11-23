@@ -1,7 +1,7 @@
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { addEvent } from '../../../stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
-import { foldEventLog, MAX_EVENTS, mergeEventLog } from '../../../stores/workflow/events/merge.js';
+import { foldEventLog, MAX_EVENTS } from '../../../stores/workflow/events/merge.js';
 import { eventsStore } from '../../../stores/workflow/events/state.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createElement, Fragment } from 'react';
@@ -1019,7 +1019,7 @@ describe('buildConversationRows', () => {
     ];
     const marks = (events: EngineEvent[]) => {
       const projection = buildConversationRowsProjection({
-        sections: groupEventsIntoSections(mergeEventLog(events)),
+        sections: groupEventsIntoSections(foldEventLog(events).events),
         expandedDiffs: new Set(),
         expandedActivityBatches: new Set(),
         cols: 100,

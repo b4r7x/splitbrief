@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getChromeHeight, getContentTopRow, WORKFLOW_GUTTER_X } from './chrome-rows.js';
+import { getChromeHeight, WORKFLOW_GUTTER_X } from './chrome-rows.js';
 import {
   clampWorkflowPromptRows,
   getReviewContentLayout,
@@ -8,7 +8,6 @@ import {
   getSidebarTaskListRows,
   getSidebarTaskTitleWidth,
   getSidebarTaskWindow,
-  getWorkflowContentRect,
   getWorkflowContentWidth,
   getWorkflowSidebarWidth,
   getWorkflowViewportHeight,
@@ -114,11 +113,7 @@ describe('workflow viewport layout', () => {
     ).toBe(0);
   });
 
-  it('uses one exact breakpoint and one body bottom row across all required widths', () => {
-    const rows = 30;
-    const inputRows = 3;
-    const contentHeight = getWorkflowViewportHeight({ rows, inputRows, feedbackRows: 1 });
-
+  it('uses one exact sidebar breakpoint across all required widths', () => {
     for (const cols of [400, 160, 121, 120, 119, 80, 50, 40]) {
       const sidebarWidth = getWorkflowSidebarWidth({ cols, sidebarVisible: true });
       const expectedSidebar = cols > SIDEBAR_BREAKPOINT_COLS;
@@ -129,30 +124,7 @@ describe('workflow viewport layout', () => {
           ? cols - sidebarWidth - WORKFLOW_SIDEBAR_GAP - WORKFLOW_GUTTER_X * 2
           : cols - WORKFLOW_GUTTER_X,
       );
-      expect(
-        getWorkflowContentRect({ cols, rows, inputRows, feedbackRows: 1, sidebarVisible: true })
-          .bottom,
-      ).toBe(getContentTopRow() + contentHeight - 1);
     }
-  });
-
-  it('clamps zero, one, and starved content rows without producing a negative rectangle', () => {
-    const inputRows = 4;
-    const chrome = getChromeHeight(inputRows, 1);
-    const top = getContentTopRow();
-    const rectAt = (rows: number) =>
-      getWorkflowContentRect({
-        cols: 100,
-        rows,
-        inputRows,
-        feedbackRows: 1,
-        sidebarVisible: false,
-      });
-
-    expect(rectAt(chrome - 3)).toMatchObject({ height: 0, top, bottom: top });
-    expect(rectAt(chrome)).toMatchObject({ height: 0, top, bottom: top });
-    expect(rectAt(chrome + 1)).toMatchObject({ height: 1, top, bottom: top });
-    expect(rectAt(chrome + 2)).toMatchObject({ height: 2, top, bottom: top + 1 });
   });
 });
 
@@ -160,89 +132,6 @@ describe('review document layout', () => {
   it('spans the workflow content width past the gutter its frame stands in', () => {
     expect(getReviewColumnWidth(180)).toBe(180 - WORKFLOW_GUTTER_X);
     expect(getReviewColumnWidth(80)).toBe(80 - WORKFLOW_GUTTER_X);
-  });
-});
-
-describe('getWorkflowContentRect', () => {
-  it('produces a geometrically consistent rect that agrees with the width/height helpers', () => {
-    const cols = 121;
-    const rows = 30;
-    const inputRows = 4;
-    const sidebarVisible = true;
-
-    const rect = getWorkflowContentRect({
-      cols,
-      rows,
-      inputRows,
-      feedbackRows: 1,
-      sidebarVisible,
-    });
-
-    expect(rect.width).toBe(getWorkflowContentWidth({ cols, sidebarVisible }));
-    const contentHeight = getWorkflowViewportHeight({
-      rows,
-      inputRows,
-      feedbackRows: 1,
-      promptRows: 0,
-    });
-    expect(rect.height).toBe(contentHeight);
-
-    expect(rect.right).toBe(rect.left + rect.width - 1);
-    expect(rect.bottom).toBe(rect.top + rect.height - 1);
-
-    const sidebarWidth = getWorkflowSidebarWidth({ cols, sidebarVisible });
-    expect(rect.left).toBe(WORKFLOW_GUTTER_X + sidebarWidth + WORKFLOW_SIDEBAR_GAP);
-  });
-
-  it('when the sidebar is hidden the rect starts at column 0 and keeps the right gutter empty', () => {
-    const rect = getWorkflowContentRect({
-      cols: 100,
-      rows: 30,
-      inputRows: 2,
-      feedbackRows: 1,
-      sidebarVisible: false,
-    });
-    expect(rect.left).toBe(0);
-    expect(rect.width).toBe(100 - WORKFLOW_GUTTER_X);
-    expect(rect.right).toBe(100 - 1 - WORKFLOW_GUTTER_X);
-  });
-
-  it('keeps edges non-inverted when the terminal has no usable content area', () => {
-    const rect = getWorkflowContentRect({
-      cols: 0,
-      rows: 0,
-      inputRows: 20,
-      feedbackRows: 1,
-      sidebarVisible: true,
-    });
-
-    expect(rect.width).toBe(0);
-    expect(rect.height).toBe(0);
-    expect(rect.right).toBeGreaterThanOrEqual(rect.left);
-    expect(rect.bottom).toBeGreaterThanOrEqual(rect.top);
-  });
-
-  it('keeps the content top row fixed at every body height', () => {
-    const oneRow = getWorkflowContentRect({
-      cols: 100,
-      rows: 8,
-      inputRows: 2,
-      feedbackRows: 1,
-      sidebarVisible: false,
-    });
-    const twoRows = getWorkflowContentRect({
-      cols: 100,
-      rows: 9,
-      inputRows: 2,
-      feedbackRows: 1,
-      sidebarVisible: false,
-    });
-
-    expect(oneRow.height).toBe(1);
-    expect(oneRow.top).toBe(getContentTopRow());
-    expect(oneRow.bottom).toBe(oneRow.top);
-    expect(twoRows.height).toBe(2);
-    expect(twoRows.top).toBe(getContentTopRow());
   });
 });
 
@@ -400,24 +289,10 @@ describe('sidebar task list geometry', () => {
 });
 
 describe('progress rows', () => {
-  it('take their rows from the body and push its top down', () => {
-    const base = getWorkflowContentRect({
-      cols: 120,
-      rows: 40,
-      inputRows: 3,
-      feedbackRows: 1,
-      sidebarVisible: false,
-    });
-    const withBlock = getWorkflowContentRect({
-      cols: 120,
-      rows: 40,
-      inputRows: 3,
-      feedbackRows: 1,
-      sidebarVisible: false,
-      progressRows: 2,
-    });
-
-    expect(withBlock.top).toBe(base.top + 2);
-    expect(withBlock.height).toBe(base.height - 2);
+  it('takes its rows from the body', () => {
+    const layout = { rows: 40, inputRows: 3, feedbackRows: 1 };
+    expect(getWorkflowViewportHeight({ ...layout, progressRows: 2 })).toBe(
+      getWorkflowViewportHeight(layout) - 2,
+    );
   });
 });

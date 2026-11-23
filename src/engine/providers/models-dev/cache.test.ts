@@ -23,7 +23,7 @@ import {
 import {
   MODELS_DEV_CATALOG_MAX_PAYLOAD_BYTES,
   MODELS_DEV_CATALOG_PARSER_VERSION,
-  resolveModelsDevCatalogCachePath,
+  cacheIdentity,
   resolveModelsDevUserCacheDir,
 } from './store.js';
 
@@ -89,7 +89,7 @@ describe('models.dev user cache', () => {
   function writeCachedCatalog(parserVersion?: string, validatedAt = currentTime): void {
     mkdirSync(cacheDir, { recursive: true });
     writeFileSync(
-      resolveModelsDevCatalogCachePath(options({ parserVersion })),
+      cacheIdentity(options({ parserVersion })).cachePath,
       JSON.stringify({
         version: 1,
         sourceUrl,
@@ -165,7 +165,7 @@ describe('models.dev user cache', () => {
 
   it('does not remember concurrent corrupt reads and loads a repaired cache on the next read', async () => {
     mkdirSync(cacheDir, { recursive: true });
-    writeFileSync(resolveModelsDevCatalogCachePath(options()), '{invalid-json');
+    writeFileSync(cacheIdentity(options()).cachePath, '{invalid-json');
 
     expect(
       await Promise.all([
@@ -266,7 +266,7 @@ describe('models.dev user cache', () => {
   it('does not write the cache when aborted during 304 body cancellation', async () => {
     responses.push({ status: 200, body: JSON.stringify(catalog()) });
     await refreshModelsDevCatalogCache(options());
-    const cachePath = resolveModelsDevCatalogCachePath(options());
+    const cachePath = cacheIdentity(options()).cachePath;
     const before = readFileSync(cachePath, 'utf8');
     const cached = await loadModelsDevCatalogCache(options());
     currentTime += 1_000;
@@ -297,11 +297,11 @@ describe('models.dev user cache', () => {
       snapshot: { catalog: catalog('model-a') },
     });
 
-    const cachePath = resolveModelsDevCatalogCachePath(options());
+    const cachePath = cacheIdentity(options()).cachePath;
     expect(cachePath.startsWith(`${cacheDir}/`)).toBe(true);
-    expect(
-      resolveModelsDevCatalogCachePath(options({ parserVersion: 'models-dev-api-json-v2' })),
-    ).not.toBe(cachePath);
+    expect(cacheIdentity(options({ parserVersion: 'models-dev-api-json-v2' })).cachePath).not.toBe(
+      cachePath,
+    );
     expect(resolveModelsDevUserCacheDir()).toBe(join(homedir(), SPLITBRIEF_DIR, 'cache'));
     expect(statSync(cachePath).mode & 0o777).toBe(0o600);
     expect(statSync(cacheDir).mode & 0o777).toBe(0o700);
@@ -327,16 +327,16 @@ describe('models.dev user cache', () => {
       mkdirSync(cacheDir, { recursive: true });
       const unrelatedPath = join(cacheDir, 'unrelated-cache-sentinel.json');
       const symlinkTarget = join(cacheRoot, 'models-dev-symlink-target.json');
-      const symlinkPath = resolveModelsDevCatalogCachePath(
+      const symlinkPath = cacheIdentity(
         options({ parserVersion: 'models-dev-api-json-symlink-sentinel' }),
-      );
+      ).cachePath;
       writeFileSync(unrelatedPath, 'unrelated cache entry');
       writeFileSync(symlinkTarget, 'symlink target remains untouched');
       symlinkSync(symlinkTarget, symlinkPath);
 
       const cacheRecord = (parserVersion: string) => ({
         parserVersion,
-        fileName: basename(resolveModelsDevCatalogCachePath(options({ parserVersion }))),
+        fileName: basename(cacheIdentity(options({ parserVersion })).cachePath),
       });
       const [firstByName, secondByName, thirdByName, lastByName] = [
         'models-dev-api-json-v1',
@@ -435,9 +435,7 @@ describe('models.dev user cache', () => {
       expect(result.snapshot).toBe(first.snapshot);
     }
 
-    expect(
-      JSON.parse(readFileSync(resolveModelsDevCatalogCachePath(options()), 'utf8')),
-    ).toMatchObject({
+    expect(JSON.parse(readFileSync(cacheIdentity(options()).cachePath, 'utf8'))).toMatchObject({
       catalog: catalog(),
     });
   });

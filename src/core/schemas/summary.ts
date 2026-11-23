@@ -153,4 +153,3 @@ export const SummarySchema = z.preprocess((value) => {
 export type BriefQualitySummary = z.infer<typeof BriefQualitySummarySchema>;
 export type FinalReviewVerdict = z.infer<typeof FinalReviewVerdictSchema>;
 export type Summary = z.infer<typeof SummarySchema>;
-export type ReviewPacketSummary = z.infer<typeof ReviewPacketSummarySchema>;

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { CliExecutableIdentity } from '../../../src/core/discovery/detection/executable.js';
 import { CLI_CONFORMANCE_EXIT_CODES } from './harness.js';
 import { runRawCliConformance } from './raw.js';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 import { CONFORMANCE_PROMPT } from '../provider/contract.js';
 import { CandidateEvidence } from '../evidence.js';
 import { MAX_EVIDENCE_OUTPUT_BYTES } from '../evidence.js';

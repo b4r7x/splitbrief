@@ -98,7 +98,3 @@ function protocolEvents(parsed: StreamParseResult): readonly CliProtocolEvent[] 
   }
   return events;
 }
-
-export function claudeProtocolEvents(line: string): readonly CliProtocolEvent[] {
-  return toProtocolEvents(line);
-}

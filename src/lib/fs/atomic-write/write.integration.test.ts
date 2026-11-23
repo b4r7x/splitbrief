@@ -1,3 +1,9 @@
+import {
+  writeWithFs,
+  writeSyncWithFs,
+  type AtomicWriteOverrides,
+  type AtomicWriteSyncOverrides,
+} from '#testing/helpers/atomic-file-system.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import {
@@ -25,12 +31,8 @@ import { createHash } from 'node:crypto';
 import { link, open } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
-import { confinedAtomicWriteFileSync, confinedAtomicWriteFileSyncForTest } from './write-sync.js';
-import { confinedAtomicWriteFile, confinedAtomicWriteFileForTest } from './write.js';
-import type {
-  ConfinedAtomicWriteTestOperations,
-  ConfinedAtomicWriteSyncTestOperations,
-} from './operations.js';
+import { confinedAtomicWriteFileSync } from './write-sync.js';
+import { confinedAtomicWriteFile } from './write.js';
 import type { ConfigRevision } from './types.js';
 import { readProcessStartTimeMs } from '../../process/start-time.js';
 
@@ -96,7 +98,7 @@ function fault(message: string): Error {
 
 function faultingOperations(
   operation: 'open' | 'write' | 'fsync' | 'chmod' | 'read' | 'stat' | 'compare' | 'rename' | 'link',
-): ConfinedAtomicWriteTestOperations {
+): AtomicWriteOverrides {
   switch (operation) {
     case 'open':
       return { open: async () => Promise.reject(fault('open failed')) };
@@ -126,7 +128,7 @@ function faultingOperations(
 
 function faultingSyncOperations(
   operation: 'open' | 'write' | 'fsync' | 'read' | 'stat' | 'compare' | 'rename' | 'link',
-): ConfinedAtomicWriteSyncTestOperations {
+): AtomicWriteSyncOverrides {
   switch (operation) {
     case 'open':
       return {
@@ -247,9 +249,13 @@ try {
           : {}),
         compare: () => { signalCompare(); waitForReleaseSync(); },
       };
+  const { atomicFileSystem } = await import(new URL('./operations.ts', pathToFileURL(sourcePath)));
+  const create = mode === 'async' ? 'asyncOperations' : 'syncOperations';
+  const defaults = atomicFileSystem[create]();
+  atomicFileSystem[create] = () => ({ ...defaults, ...operations });
   const result = mode === 'async'
-    ? await api.confinedAtomicWriteFileForTest(target, Buffer.from(content), options, operations)
-    : api.confinedAtomicWriteFileSyncForTest(target, Buffer.from(content), options, operations);
+    ? await api.confinedAtomicWriteFile(target, Buffer.from(content), options)
+    : api.confinedAtomicWriteFileSync(target, Buffer.from(content), options);
   writeFileSync(resultPath, JSON.stringify({ kind: result.kind }));
 } catch (error) {
   writeFileSync(resultPath, JSON.stringify({ error: String(error) }));
@@ -512,7 +518,7 @@ describe('confinedAtomicWriteFile', () => {
   it('names the file it meant, not its temporary copy, when the copy is refused', async () => {
     const { path, revision } = makeFile();
     await expect(
-      confinedAtomicWriteFileForTest(
+      writeWithFs(
         path,
         Buffer.from('refused'),
         { expectedRevision: revision, mode: 0o600 },
@@ -602,7 +608,7 @@ describe('confinedAtomicWriteFile', () => {
     });
     let replaced = false;
     let writeStarted = false;
-    const operations: ConfinedAtomicWriteTestOperations = {
+    const operations: AtomicWriteOverrides = {
       compare: async () => {
         writeStarted = true;
       },
@@ -614,7 +620,7 @@ describe('confinedAtomicWriteFile', () => {
       },
     };
 
-    const result = await confinedAtomicWriteFileForTest(
+    const result = await writeWithFs(
       path,
       Buffer.from('successor-safe async'),
       { expectedRevision: revision, mode: 0o600 },
@@ -753,14 +759,14 @@ describe('confinedAtomicWriteFile', () => {
   it('returns a conflict when another creator wins the first-save publish race', async () => {
     const dir = createAtomicTempDir('confined-atomic-create-race');
     const path = join(dir, 'config.yaml');
-    const operations: ConfinedAtomicWriteTestOperations = {
+    const operations: AtomicWriteOverrides = {
       link: async (from, to) => {
         writeFileSync(to, 'racing creator', { mode: 0o600 });
         await link(from, to);
       },
     };
 
-    const result = await confinedAtomicWriteFileForTest(
+    const result = await writeWithFs(
       path,
       Buffer.from('replacement'),
       { expectedRevision: null, mode: 0o600 },
@@ -831,14 +837,14 @@ describe('confinedAtomicWriteFile', () => {
   it('opens target and temporary files with no-follow protection, and creates the temp exclusively', async () => {
     const { dir, path, revision } = makeFile();
     const opened: Array<Readonly<{ path: string; flags: number }>> = [];
-    const operations: ConfinedAtomicWriteTestOperations = {
+    const operations: AtomicWriteOverrides = {
       open: async (openPath, flags, mode) => {
         opened.push({ path: openPath, flags });
         return open(openPath, flags, mode);
       },
     };
 
-    const result = await confinedAtomicWriteFileForTest(
+    const result = await writeWithFs(
       path,
       Buffer.from('replacement'),
       { expectedRevision: revision, mode: 0o600 },
@@ -862,7 +868,7 @@ describe('confinedAtomicWriteFile', () => {
       const { dir, path, revision } = makeFile();
 
       await expect(
-        confinedAtomicWriteFileForTest(
+        writeWithFs(
           path,
           Buffer.from('replacement'),
           { expectedRevision: revision, mode: 0o600 },
@@ -880,7 +886,7 @@ describe('confinedAtomicWriteFile', () => {
     const path = join(dir, 'config.yaml');
 
     await expect(
-      confinedAtomicWriteFileForTest(
+      writeWithFs(
         path,
         Buffer.from('replacement'),
         { expectedRevision: null, mode: 0o600 },
@@ -894,14 +900,14 @@ describe('confinedAtomicWriteFile', () => {
   it('reports durability uncertainty after a successful replacement whose directory sync fails', async () => {
     const { path, revision } = makeFile();
     const replacement = Buffer.from('replacement that is already visible');
-    const operations: ConfinedAtomicWriteTestOperations = {
+    const operations: AtomicWriteOverrides = {
       fsync: async (handle, target) => {
         if (target === 'directory') throw fault('directory fsync failed');
         await handle.sync();
       },
     };
 
-    const result = await confinedAtomicWriteFileForTest(
+    const result = await writeWithFs(
       path,
       replacement,
       { expectedRevision: revision, mode: 0o600 },
@@ -922,7 +928,7 @@ describe('confinedAtomicWriteFile', () => {
     const { path, revision } = makeFile();
     let targetOpens = 0;
     let finalTargetRead = false;
-    const operations: ConfinedAtomicWriteTestOperations = {
+    const operations: AtomicWriteOverrides = {
       open: async (openPath, flags, mode) => {
         const handle = await open(openPath, flags, mode);
         if (openPath === path) {
@@ -938,7 +944,7 @@ describe('confinedAtomicWriteFile', () => {
       },
     };
 
-    const result = await confinedAtomicWriteFileForTest(
+    const result = await writeWithFs(
       path,
       Buffer.from('replacement'),
       { expectedRevision: revision, mode: 0o600 },
@@ -955,7 +961,7 @@ describe('confinedAtomicWriteFile', () => {
     const outside = createAtomicTempDir('confined-atomic-parent-swap-outside');
     tmpDirs.push(moved);
     let temporaryPath: string | undefined;
-    const operations: ConfinedAtomicWriteTestOperations = {
+    const operations: AtomicWriteOverrides = {
       open: async (openPath, flags, mode) => {
         temporaryPath = openPath.includes('.tmp.') ? openPath : temporaryPath;
         return open(openPath, flags, mode);
@@ -969,7 +975,7 @@ describe('confinedAtomicWriteFile', () => {
     };
 
     await expect(
-      confinedAtomicWriteFileForTest(
+      writeWithFs(
         path,
         Buffer.from('replacement'),
         { expectedRevision: revision, mode: 0o600 },
@@ -985,14 +991,14 @@ describe('confinedAtomicWriteFile', () => {
   it('writes every byte when the filesystem accepts partial writes', async () => {
     const { path, revision } = makeFile();
     const replacement = Buffer.from('partial-write-safe '.repeat(10_000));
-    const operations: ConfinedAtomicWriteTestOperations = {
+    const operations: AtomicWriteOverrides = {
       write: async (handle, bytes, offset, length, position) => {
         const result = await handle.write(bytes, offset, Math.min(length, 17), position);
         return { bytesWritten: result.bytesWritten };
       },
     };
 
-    const result = await confinedAtomicWriteFileForTest(
+    const result = await writeWithFs(
       path,
       replacement,
       { expectedRevision: revision, mode: 0o600 },
@@ -1040,7 +1046,7 @@ describe('confinedAtomicWriteFileSync', () => {
   it('names the file it meant, not its temporary copy, when the copy is refused', () => {
     const { path, revision } = makeFile();
     expect(() =>
-      confinedAtomicWriteFileSyncForTest(
+      writeSyncWithFs(
         path,
         Buffer.from('refused'),
         { expectedRevision: revision, mode: 0o600 },
@@ -1096,7 +1102,7 @@ describe('confinedAtomicWriteFileSync', () => {
     });
     let replaced = false;
     let writeStarted = false;
-    const operations: ConfinedAtomicWriteSyncTestOperations = {
+    const operations: AtomicWriteSyncOverrides = {
       compare: () => {
         writeStarted = true;
       },
@@ -1108,7 +1114,7 @@ describe('confinedAtomicWriteFileSync', () => {
       },
     };
 
-    const result = confinedAtomicWriteFileSyncForTest(
+    const result = writeSyncWithFs(
       path,
       Buffer.from('successor-safe sync'),
       { expectedRevision: revision, mode: 0o600 },
@@ -1196,14 +1202,14 @@ describe('confinedAtomicWriteFileSync', () => {
   it('returns a conflict when another creator wins the first-save race', () => {
     const dir = createAtomicTempDir('confined-atomic-sync-create-race');
     const path = join(dir, 'config.yaml');
-    const operations: ConfinedAtomicWriteSyncTestOperations = {
+    const operations: AtomicWriteSyncOverrides = {
       link: (from, to) => {
         writeFileSync(to, 'sync racing creator', { mode: 0o600 });
         linkSync(from, to);
       },
     };
 
-    const result = confinedAtomicWriteFileSyncForTest(
+    const result = writeSyncWithFs(
       path,
       Buffer.from('replacement'),
       { expectedRevision: null, mode: 0o600 },
@@ -1257,7 +1263,7 @@ describe('confinedAtomicWriteFileSync', () => {
       const { dir, path, revision } = makeFile();
 
       expect(() =>
-        confinedAtomicWriteFileSyncForTest(
+        writeSyncWithFs(
           path,
           Buffer.from('replacement'),
           { expectedRevision: revision, mode: 0o600 },
@@ -1274,7 +1280,7 @@ describe('confinedAtomicWriteFileSync', () => {
     const path = join(dir, 'config.yaml');
 
     expect(() =>
-      confinedAtomicWriteFileSyncForTest(
+      writeSyncWithFs(
         path,
         Buffer.from('replacement'),
         { expectedRevision: null, mode: 0o600 },
@@ -1289,7 +1295,7 @@ describe('confinedAtomicWriteFileSync', () => {
     const { path, revision } = makeFile();
     let targetOpens = 0;
     let finalTargetRead = false;
-    const operations: ConfinedAtomicWriteSyncTestOperations = {
+    const operations: AtomicWriteSyncOverrides = {
       open: (openPath, flags, mode) => {
         const handle =
           mode === undefined ? openSync(openPath, flags) : openSync(openPath, flags, mode);
@@ -1305,7 +1311,7 @@ describe('confinedAtomicWriteFileSync', () => {
       },
     };
 
-    const result = confinedAtomicWriteFileSyncForTest(
+    const result = writeSyncWithFs(
       path,
       Buffer.from('replacement'),
       { expectedRevision: revision, mode: 0o600 },
@@ -1319,14 +1325,14 @@ describe('confinedAtomicWriteFileSync', () => {
   it('returns durability uncertainty when directory fsync fails', () => {
     const { path, revision } = makeFile();
     const replacement = Buffer.from('replacement after directory fsync');
-    const operations: ConfinedAtomicWriteSyncTestOperations = {
+    const operations: AtomicWriteSyncOverrides = {
       fsync: (handle, target) => {
         if (target === 'directory') throw fault('directory fsync failed');
         fsyncSync(handle);
       },
     };
 
-    const result = confinedAtomicWriteFileSyncForTest(
+    const result = writeSyncWithFs(
       path,
       replacement,
       { expectedRevision: revision, mode: 0o600 },
@@ -1340,12 +1346,12 @@ describe('confinedAtomicWriteFileSync', () => {
   it('writes every byte when the filesystem accepts partial writes', () => {
     const { path, revision } = makeFile();
     const replacement = Buffer.from('partial-write-safe '.repeat(10_000));
-    const operations: ConfinedAtomicWriteSyncTestOperations = {
+    const operations: AtomicWriteSyncOverrides = {
       write: (handle, bytes, offset, length, position) =>
         writeSync(handle, bytes, offset, Math.min(length, 17), position),
     };
 
-    const result = confinedAtomicWriteFileSyncForTest(
+    const result = writeSyncWithFs(
       path,
       replacement,
       { expectedRevision: revision, mode: 0o600 },
@@ -1362,7 +1368,7 @@ describe('confinedAtomicWriteFileSync', () => {
     const outside = createAtomicTempDir('confined-atomic-sync-parent-swap-outside');
     tmpDirs.push(moved);
     let temporaryPath: string | undefined;
-    const operations: ConfinedAtomicWriteSyncTestOperations = {
+    const operations: AtomicWriteSyncOverrides = {
       open: (openPath, flags, mode) => {
         temporaryPath = openPath.includes('.tmp.') ? openPath : temporaryPath;
         return mode === undefined ? openSync(openPath, flags) : openSync(openPath, flags, mode);
@@ -1376,7 +1382,7 @@ describe('confinedAtomicWriteFileSync', () => {
     };
 
     expect(() =>
-      confinedAtomicWriteFileSyncForTest(
+      writeSyncWithFs(
         path,
         Buffer.from('replacement'),
         { expectedRevision: revision, mode: 0o600 },

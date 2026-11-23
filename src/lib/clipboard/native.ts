@@ -13,6 +13,7 @@ const linuxProbeOrder: readonly LinuxCopyTool[] = ['wl-copy', 'xclip', 'xsel'];
 
 let linuxCopy: LinuxCopyTool | null | undefined;
 
+/** @internal */
 export function _resetLinuxCopyCache(): void {
   linuxCopy = undefined;
 }

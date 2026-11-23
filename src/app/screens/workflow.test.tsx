@@ -22,7 +22,10 @@ import {
 import { departureStore } from '../../stores/workflow/departure.js';
 import { eventsStore } from '../../stores/workflow/events/state.js';
 import { diffEventKey } from '../../core/sections/events.js';
-import { readWorkflowDiffHint } from '../../features/workflow/layout/frame.js';
+import {
+  readWorkflowConversationFrame,
+  readWorkflowFrame,
+} from '../../features/workflow/layout/frame.js';
 import { makeDiffReadCounter } from '#testing/helpers/events/implementer.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { join } from 'node:path';
@@ -45,11 +48,7 @@ import {
   parsePreparedConfig,
   type PreparedExecution,
 } from '../../engine/runners/prepare-execution/prepared.js';
-import {
-  getContentTopRow,
-  railConnectorString,
-} from '../../features/workflow/layout/chrome-rows.js';
-import { getWorkflowContentRect } from '../../features/workflow/layout/rect.js';
+import { railConnectorString } from '../../features/workflow/layout/chrome-rows.js';
 import { WorkflowScreen } from './workflow.js';
 import type { WorkflowScreenDeps } from '../../features/workflow/hooks/workflow-screen/use-model.js';
 import { questionPromptStore } from '../../stores/prompts/question.js';
@@ -250,7 +249,7 @@ describe('WorkflowScreen chrome calibration', () => {
     if (projectDir) cleanupTempDir(projectDir);
   });
 
-  it('paints the body on the same row getWorkflowContentRect uses for pointer top', async () => {
+  it('paints the body on the row the committed frame uses for pointer top', async () => {
     const cols = 120;
     const rows = 40;
     const inputRows = 2;
@@ -268,15 +267,7 @@ describe('WorkflowScreen chrome calibration', () => {
     const paintedBodyRow = lines.findIndex((line) => line.includes('no events yet'));
     expect(paintedBodyRow).toBeGreaterThanOrEqual(0);
 
-    const contentRect = getWorkflowContentRect({
-      cols,
-      rows,
-      inputRows,
-      feedbackRows: 1,
-      sidebarVisible: true,
-    });
-    expect(contentRect.top).toBe(getContentTopRow());
-    expect(paintedBodyRow + 1).toBe(contentRect.top);
+    expect(readWorkflowFrame()?.contentRect.top).toBe(paintedBodyRow + 1);
 
     ui.unmount();
   });
@@ -1077,12 +1068,12 @@ describe('WorkflowScreen showing a run at rest', () => {
     });
 
     diffReads.reset();
-    expect(readWorkflowDiffHint()).toBe(diffEventKey(done, 0, ref));
+    expect(readWorkflowConversationFrame()?.latestDiffKey).toBe(diffEventKey(done, 0, ref));
     expect(diffReads.count()).toBe(0);
 
     ui.stdin.write('/');
     await vi.waitFor(() => expect(frame()).toMatch(/> \/ +\|/));
-    expect(readWorkflowDiffHint()).toBe(diffEventKey(done, 0, ref));
+    expect(readWorkflowConversationFrame()?.latestDiffKey).toBe(diffEventKey(done, 0, ref));
     expect(diffReads.count()).toBe(0);
 
     ui.unmount();

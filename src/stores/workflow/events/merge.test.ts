@@ -5,7 +5,6 @@ import {
   appendTranscriptEvent,
   foldEventLog,
   mergeEvent,
-  mergeEventLog,
 } from './merge.js';
 import { eventsStore, type EventsState } from './state.js';
 import { addEvent } from '../actions/event.js';
@@ -145,7 +144,7 @@ describe('eventsStore — append via addEvent', () => {
     const expected = [{ ...started, status: 'stopped' }, resumed, completed];
     for (const event of events) addEvent(event);
     expect(eventsStore.get().events).toEqual(expected);
-    expect(mergeEventLog(events)).toEqual(expected);
+    expect(foldEventLog(events).events).toEqual(expected);
     expect(started.status).toBe('running');
   });
 
@@ -266,7 +265,7 @@ describe('eventsStore — append via addEvent', () => {
     const folded = log.reduce<EngineEvent[]>(mergeEvent, []);
     for (const event of log) addEvent(event);
     const live = eventsStore.get().events;
-    const replay = mergeEventLog(log);
+    const replay = foldEventLog(log).events;
 
     expect(folded).toEqual(expected);
     expect(live).toEqual(folded);
@@ -312,7 +311,7 @@ describe('eventsStore — append via addEvent', () => {
     expect(capped[0]).not.toBe(first);
     expect(capped[capped.length - 1]).toBe(overflow);
 
-    const replay = mergeEventLog(log);
+    const replay = foldEventLog(log).events;
     expect(replay).toHaveLength(MAX_EVENTS);
     expect(replay).toEqual(capped);
     expect(replay[0]).not.toBe(first);
@@ -341,7 +340,7 @@ describe('eventsStore — append via addEvent', () => {
       'First message.',
       'Second message.',
     ]);
-    expect(mergeEventLog(chunks)).toEqual(live);
+    expect(foldEventLog(chunks).events).toEqual(live);
   });
 
   it('joins the held end of a word to the text row it ends, past the tool rows of its hold', () => {
@@ -363,7 +362,7 @@ describe('eventsStore — append via addEvent', () => {
       'Found 3.',
       'Done.',
     ]);
-    expect(mergeEventLog(chunks)).toEqual(live);
+    expect(foldEventLog(chunks).events).toEqual(live);
   });
 
   it('starts a new row for the held end of a word when a call end comes before it', () => {
@@ -378,7 +377,7 @@ describe('eventsStore — append via addEvent', () => {
     const live = eventsStore.get().events;
     expect(live).toHaveLength(4);
     expect(live[3]).toMatchObject({ type: 'planner_text', text: 's' });
-    expect(mergeEventLog(chunks)).toEqual(live);
+    expect(foldEventLog(chunks).events).toEqual(live);
   });
 
   it('joins the held end of a sub-agent word to its sub-agent row and never to a main row', () => {
@@ -406,7 +405,7 @@ describe('eventsStore — append via addEvent', () => {
       'runner_call_activity',
       'x',
     ]);
-    expect(mergeEventLog(chunks)).toEqual(live);
+    expect(foldEventLog(chunks).events).toEqual(live);
   });
 
   it('gives each parallel sub-agent its own row and joins its held word end to its own row', () => {
@@ -432,7 +431,7 @@ describe('eventsStore — append via addEvent', () => {
       'Found 3.',
       'Done.',
     ]);
-    expect(mergeEventLog(chunks)).toEqual(live);
+    expect(foldEventLog(chunks).events).toEqual(live);
   });
 
   it('keeps a held main word start out of the main row before a sub-agent row', () => {
@@ -454,7 +453,7 @@ describe('eventsStore — append via addEvent', () => {
       'runner_call_activity',
       'sure.',
     ]);
-    expect(mergeEventLog(chunks)).toEqual(live);
+    expect(foldEventLog(chunks).events).toEqual(live);
   });
 
   it('keeps legacy and extracted-code chunks joined without a boundary marker', () => {
@@ -465,7 +464,7 @@ describe('eventsStore — append via addEvent', () => {
       ...next,
       messageStart: true,
     });
-    expect(mergeEventLog([old, next])).toMatchObject([{ text: 'export const value = 1;' }]);
+    expect(foldEventLog([old, next]).events).toMatchObject([{ text: 'export const value = 1;' }]);
   });
 
   it('omits runner call text deltas and keeps visible planner text coalesced', () => {
@@ -620,7 +619,7 @@ describe('eventsStore — append via addEvent', () => {
     const expected = expect.objectContaining({ axes: ['high', 'thinking'], redacted: true });
     addEvent(event);
     expect(eventsStore.get().events).toEqual([expected]);
-    expect(mergeEventLog([event])).toEqual([expected]);
+    expect(foldEventLog([event]).events).toEqual([expected]);
   });
 
   it('keeps raw warning model ids through the activity projection and sanitizes them', () => {
@@ -732,7 +731,7 @@ describe('eventsStore — append via addEvent', () => {
         }),
       );
 
-      const events = mergeEventLog(log);
+      const events = foldEventLog(log).events;
 
       expect(events).toHaveLength(MAX_EVENTS);
       expect(events.every((event) => event.type === 'full_suite' && event.status === 'done')).toBe(
@@ -759,7 +758,7 @@ describe('eventsStore — append via addEvent', () => {
       const expected = [done, warning, stop];
       expect(eventsStore.get().events).toEqual(expected);
       expect(log.reduce(mergeEvent, [])).toEqual(expected);
-      expect(mergeEventLog(log)).toEqual(expected);
+      expect(foldEventLog(log).events).toEqual(expected);
       expect(running.status).toBe('running');
     });
 
@@ -781,7 +780,7 @@ describe('eventsStore — append via addEvent', () => {
         stop,
       ];
       expect(log.reduce(mergeEvent, [])).toEqual([done, warning, stop]);
-      expect(mergeEventLog(log)).toEqual([done, warning, stop]);
+      expect(foldEventLog(log).events).toEqual([done, warning, stop]);
     });
 
     it('merges each plan render into its own settled row', () => {
@@ -822,7 +821,7 @@ describe('eventsStore — append via addEvent', () => {
         ];
         for (const event of log) addEvent(event);
         const live = eventsStore.get().events;
-        expect(live).toEqual(mergeEventLog(log));
+        expect(live).toEqual(foldEventLog(log).events);
         expect(live).toContainEqual({ ...fix, status: 'stopped' });
         expect(live).toContainEqual({ ...render, status: 'stopped' });
         expect(live).toContainEqual({ ...verify, status: 'stopped' });
@@ -854,7 +853,7 @@ describe('eventsStore — append via addEvent', () => {
         const log = [fix, check, verify, gate, complete];
         for (const event of log) addEvent(event);
         const live = eventsStore.get().events;
-        expect(live).toEqual(mergeEventLog(log));
+        expect(live).toEqual(foldEventLog(log).events);
         expect(live).toEqual([
           { ...fix, status },
           { ...check, status },
@@ -963,11 +962,11 @@ describe('eventsStore — append via addEvent', () => {
         },
       },
     ] as const)('settles a base re-run still running at $name', ({ end }) => {
-      const log = mergeEventLog([
+      const log = foldEventLog([
         makeFullSuite({ stage: undefined, phase: 'implementing', id: 'V1', moment: 'base' }),
         { type: 'turn_interrupted', ts: 2_000, phase: 'implementing' },
         end,
-      ]);
+      ]).events;
 
       expect(log.flatMap((event) => (event.type === 'full_suite' ? [event.status] : []))).toEqual([
         'stopped',
@@ -1027,11 +1026,11 @@ describe('eventsStore — append via addEvent', () => {
   });
 
   it('keeps the text of two calls apart across the end of the first call', () => {
-    const log = mergeEventLog([
+    const log = foldEventLog([
       makePlannerText({ text: 'first call' }),
       makeRunnerCallCompleted({ role: 'planner' }),
       makePlannerText({ text: 'second call' }),
-    ]);
+    ]).events;
     expect(log.map((event) => event.type)).toEqual([
       'planner_text',
       'runner_call_completed',

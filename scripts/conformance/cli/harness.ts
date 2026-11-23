@@ -6,7 +6,7 @@ import type { z } from 'zod';
 import type { CliExecutableResolver } from '../../../src/engine/runners/cli-executable/types.js';
 import { createSandboxEnv } from '../../../src/engine/runners/sandbox/env.js';
 import type { RawCliCandidateContract } from './candidate-contract.js';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 import { redactCredentialOutput } from '../evidence-file.js';
 import { sanitizeCandidateOutput } from '../evidence.js';
 import type { CandidateEvidence } from '../evidence.js';

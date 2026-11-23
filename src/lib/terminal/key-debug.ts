@@ -46,14 +46,7 @@ export function initKeyDebugLog(target = targetConfig): void {
   };
 }
 
-export function keyLogPath(): string | undefined {
-  if (!logTarget) return undefined;
-  if (logTarget.kind === 'project') {
-    return join(logTarget.projectDir, logTarget.relativePath);
-  }
-  return logTarget.absolutePath;
-}
-
+/** @internal */
 export function resetKeyDebugForTests(): void {
   enabled = false;
   targetConfig = undefined;

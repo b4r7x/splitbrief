@@ -1,16 +1,19 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
-    "scripts/cli-conformance.ts",
-    "scripts/conformance/cli/candidates/*.ts",
-    "scripts/provider-conformance.ts",
+    "src/cli.ts!",
+    "scripts/**/*.{ts,mjs}!",
+    "!scripts/**/*.test.{ts,mjs}",
+    "evals/cli.ts!",
     "testing/integration/cli/terminal-browser/child.ts",
     "testing/e2e/scenarios/**/*.test.ts"
   ],
   "project": [
-    "src/**/*.{ts,tsx}",
+    "src/**/*.{ts,tsx}!",
+    "!src/core/runners/cli-tool/custom-only.ts!",
+    "!src/core/providers/api-verdicts.ts!",
     "scripts/**/*.ts",
-    "evals/**/*.ts",
+    "evals/**/*.ts!",
     "testing/**/*.{ts,tsx}",
     "!**/*.test.{ts,tsx}",
     "!evals/fixtures/**",
@@ -19,6 +22,5 @@
     "!testing/e2e/*.config.ts"
   ],
   "ignore": ["website/**"],
-  "ignoreExportsUsedInFile": true,
-  "includeEntryExports": true
+  "ignoreExportsUsedInFile": true
 }

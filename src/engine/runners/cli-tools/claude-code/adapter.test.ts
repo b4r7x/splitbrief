@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeCodeImplementerAdapter, claudeCodePlannerAdapter } from './adapter.js';
 import { CLI_CONFORMANCE_CANDIDATES } from '../../../../../scripts/conformance/cli/candidates/claude-code.js';
-import { claudeProtocolEvents } from './protocol.js';
+import { toProtocolEvents } from './protocol.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
 import { PLAN_ANSWER_JSON_SCHEMA } from '../../../../core/schemas/plan.js';
 import type { Attachment } from '../../../../core/schemas/attachment.js';
@@ -544,7 +544,7 @@ describe('Claude Code role adapters', () => {
 
 describe('Claude Code stream protocol adapter', () => {
   it('keeps the usage step on a rate_limit_event warning at 75 percent weekly', () => {
-    const events = claudeProtocolEvents(
+    const events = toProtocolEvents(
       JSON.stringify({
         type: 'rate_limit_event',
         session_id: 'sess-weekly',
@@ -613,7 +613,7 @@ describe('Claude Code stream protocol adapter', () => {
     ];
     expect(
       records.flatMap((record) =>
-        claudeProtocolEvents(JSON.stringify({ ...record, parent_tool_use_id: 'agent-1' })),
+        toProtocolEvents(JSON.stringify({ ...record, parent_tool_use_id: 'agent-1' })),
       ),
     ).toEqual([
       {
@@ -651,7 +651,7 @@ describe('Claude Code stream protocol adapter', () => {
   );
 
   it.each([
-    ['one-line', () => claudeProtocolEvents],
+    ['one-line', () => toProtocolEvents],
     ['stateful', () => claudeCodeImplementerAdapter.createParser?.()],
   ] as const)('carries the init model on the session event (%s parser)', (_name, create) => {
     const parse = create();
@@ -678,7 +678,7 @@ describe('Claude Code stream protocol adapter', () => {
   });
 
   it('projects assistant and session records and a required terminal result', () => {
-    const events = claudeProtocolEvents(
+    const events = toProtocolEvents(
       JSON.stringify({
         type: 'assistant',
         session_id: 'session-2',
@@ -690,7 +690,7 @@ describe('Claude Code stream protocol adapter', () => {
       { type: 'text', channel: 'assistant', text: 'hello', semantics: 'final' },
     ]);
 
-    const terminal = claudeProtocolEvents(
+    const terminal = toProtocolEvents(
       JSON.stringify({
         type: 'result',
         session_id: 'session-2',
@@ -708,7 +708,7 @@ describe('Claude Code stream protocol adapter', () => {
   });
 
   it('carries structured_output from a schema-constrained result record to the terminal', () => {
-    const terminal = claudeProtocolEvents(
+    const terminal = toProtocolEvents(
       '{"type":"result","subtype":"success","is_error":false,"result":"","session_id":"s-1","structured_output":{"answer":"ok","count":2}}',
     ).findLast((event) => event.type === 'result');
 
@@ -720,7 +720,7 @@ describe('Claude Code stream protocol adapter', () => {
   });
 
   it('leaves the completed terminal without a structured key when the result carries none', () => {
-    const terminal = claudeProtocolEvents(
+    const terminal = toProtocolEvents(
       JSON.stringify({ type: 'result', subtype: 'success', result: 'plain', session_id: 's-1' }),
     ).findLast((event) => event.type === 'result');
 
@@ -746,7 +746,7 @@ describe('Claude Code stream protocol adapter', () => {
       }),
     ];
     const textEvents = lines
-      .flatMap((line) => claudeProtocolEvents(line))
+      .flatMap((line) => toProtocolEvents(line))
       .filter((event) => event.type === 'text');
 
     const appended = textEvents
@@ -764,7 +764,7 @@ describe('Claude Code stream protocol adapter', () => {
 
   it('marks a content_block_start tool_use as started before the assistant record completes it', () => {
     expect(
-      claudeProtocolEvents(
+      toProtocolEvents(
         JSON.stringify({
           type: 'stream_event',
           session_id: 'session-4',
@@ -780,7 +780,7 @@ describe('Claude Code stream protocol adapter', () => {
       { type: 'tool-use', stage: 'started', id: 'toolu_1', name: 'Read', input: {} },
     ]);
     expect(
-      claudeProtocolEvents(
+      toProtocolEvents(
         JSON.stringify({
           type: 'assistant',
           session_id: 'session-4',
@@ -851,7 +851,7 @@ describe('Claude Code stream protocol adapter', () => {
   });
 
   it('retains explicit failure terminals and bounded parser warnings', () => {
-    const failure = claudeProtocolEvents(
+    const failure = toProtocolEvents(
       JSON.stringify({ type: 'result', is_error: true, result: 'request failed' }),
     );
     expect(failure.at(-1)).toMatchObject({
@@ -861,7 +861,7 @@ describe('Claude Code stream protocol adapter', () => {
       partial: true,
     });
 
-    const malformed = claudeProtocolEvents('{not-json');
+    const malformed = toProtocolEvents('{not-json');
     expect(malformed).toHaveLength(1);
     expect(malformed[0]).toMatchObject({
       type: 'warning',
@@ -1005,7 +1005,7 @@ describe('Claude steering transport', () => {
 
   it('parses input echoes separately from tool results and subagents', () => {
     expect(
-      claudeProtocolEvents(
+      toProtocolEvents(
         JSON.stringify({
           type: 'user',
           parent_tool_use_id: null,
@@ -1014,7 +1014,7 @@ describe('Claude steering transport', () => {
       ),
     ).toEqual([{ type: 'input-ack', text: 'same' }]);
     expect(
-      claudeProtocolEvents(
+      toProtocolEvents(
         JSON.stringify({
           type: 'user',
           parent_tool_use_id: null,
@@ -1023,7 +1023,7 @@ describe('Claude steering transport', () => {
       ),
     ).not.toContainEqual({ type: 'input-ack', text: 'same' });
     expect(
-      claudeProtocolEvents(
+      toProtocolEvents(
         JSON.stringify({
           type: 'user',
           parent_tool_use_id: 'nested',

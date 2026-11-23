@@ -23,7 +23,7 @@ import { overlayStore } from '../../stores/ui/overlay.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
 import { controlsStore } from '../../stores/ui/controls.js';
 import { eventsStore } from '../../stores/workflow/events/state.js';
-import { readWorkflowDiffHint } from '../../features/workflow/layout/frame.js';
+import { readWorkflowConversationFrame } from '../../features/workflow/layout/frame.js';
 import { COMMANDS_ONLY_NOTICE } from '../../components/composer/key-gate.js';
 import { WORKFLOW_GUTTER_X } from '../../features/workflow/layout/chrome-rows.js';
 import { MARK_SLOT_CELLS } from '../../components/row-leading.js';
@@ -320,12 +320,16 @@ describe('the workflow screen showing a closed run', () => {
     });
 
     diffReads.reset();
-    expect(readWorkflowDiffHint()).toBe(diffEventKey(done, 0, route.run.ref));
+    expect(readWorkflowConversationFrame()?.latestDiffKey).toBe(
+      diffEventKey(done, 0, route.run.ref),
+    );
     expect(diffReads.count()).toBe(0);
 
     ui.stdin.write('/');
     await vi.waitFor(() => expect(frame()).toMatch(/> \/ +\|/));
-    expect(readWorkflowDiffHint()).toBe(diffEventKey(done, 0, route.run.ref));
+    expect(readWorkflowConversationFrame()?.latestDiffKey).toBe(
+      diffEventKey(done, 0, route.run.ref),
+    );
     expect(diffReads.count()).toBe(0);
 
     ui.unmount();

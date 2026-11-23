@@ -19,11 +19,6 @@ import {
   typedOutputCapability,
 } from './catalog.js';
 import { CUSTOM_ONLY_CLI_TOOL_DEFINITIONS, EXCLUDED_CLI_TOOL_IDS } from './custom-only.js';
-import {
-  ANTIGRAVITY_CLI_ADMISSION_VERDICT,
-  COMMAND_CODE_CLI_ADMISSION_VERDICT,
-  CURSOR_CLI_ADMISSION_VERDICT,
-} from './builders.js';
 import { cliAuthChannelHostStateAccess } from './auth-channels.js';
 import type { CliModelPolicy } from './types.js';
 import { classifyCliAdmittedVersion } from './version.js';
@@ -75,9 +70,6 @@ describe('CLI tool catalog', () => {
   });
 
   it('admits Cursor, Command Code and Antigravity as active CLI tools', () => {
-    expect(CURSOR_CLI_ADMISSION_VERDICT).toBe('PASS');
-    expect(COMMAND_CODE_CLI_ADMISSION_VERDICT).toBe('PASS');
-    expect(ANTIGRAVITY_CLI_ADMISSION_VERDICT).toBe('PASS');
     expect(CLI_TOOL_CATALOG.cursor.admission.state).toBe('active');
     expect(CLI_TOOL_CATALOG['command-code'].admission.state).toBe('active');
     expect(CLI_TOOL_CATALOG.antigravity.admission.state).toBe('active');

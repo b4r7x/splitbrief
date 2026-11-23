@@ -26,6 +26,7 @@ export function configureLogger(options: {
   enabled = options.enabled;
 }
 
+/** @internal */
 export function resetLoggerForTests(): void {
   projectDir = undefined;
   relativePath = undefined;

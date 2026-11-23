@@ -14,6 +14,7 @@ import { promptOwnsInput } from './use-mouse-scroll.js';
 const HOVER_THROTTLE_MS = 16;
 let lastHoverAt = 0;
 
+/** @internal */
 export function _resetHoverThrottle(): void {
   lastHoverAt = 0;
 }

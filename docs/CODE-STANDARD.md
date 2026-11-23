@@ -52,7 +52,7 @@ utils/  →  lib/  →  core/  →  engine/  →  (stores/)  →  features/
 | `stores/` | `utils/`, `core/`, `lib/` | the only sanctioned engine↔UI channel |
 | `features/{f}/` | everything below + shared `components/`,`hooks/` | imported only by the `app/` shell (the FLAT pages in `app/screens\|overlays` + `app/router.tsx`); **never another feature, never another page** |
 
-Blockers (also gated by [INVARIANTS.md](./INVARIANTS.md) #9, #12, #12b, #12c): `utils/→core/`, `lib/→engine/`, `core/→features/`, `features/A→features/B`, any `engine/→react|ink|features|components|hooks|cli`.
+Blockers (also gated by [INVARIANTS.md](./INVARIANTS.md) #9, #12, #12c, #30): `utils/→core/`, `lib/→engine/`, `core/→features/`, `features/A→features/B`, any `engine/→react|ink|features|components|hooks|cli`.
 
 **Shared-helper reachability is part of layer discipline.** A helper that a lower layer needs must live where that layer can import it. A formatter buried in an engine recovery builder cannot be reused by `core/` or `features/` — so those layers re-implement it and drift (the `formatCost` family, `clamp`, `pluralize`, `escapeRegExp`, the regex-escape and extract-JSON helpers all hit this). **Before duplicating, check whether the existing copy is simply in the wrong layer.** The fix for "I can't reuse it" is usually "move it down to `core/` or `utils/`", not "copy it".
 
@@ -151,7 +151,7 @@ These are non-negotiable and (where noted) gated automatically. Do not re-derive
 | Zero barrels / disguised barrels | [NO-BARRELS.md](./NO-BARRELS.md) | INVARIANTS #1, #1b |
 | External stores via `useSyncExternalStore` — state lives in `src/stores/`, not React Context; zero memoization (`useMemo`/`useCallback`/`React.memo`) | [STORES-AND-UI.md](./STORES-AND-UI.md#store-rules) | INVARIANTS #3 |
 | No `forwardRef` / `useImperativeHandle` — extract to a store | [STORES-AND-UI.md](./STORES-AND-UI.md#store-rules) | INVARIANTS #3 |
-| Engine imports no React/Ink/`features`/`components`/`hooks`/`cli` | [LAYERS.md](./LAYERS.md) | INVARIANTS #12, #12b, #12c |
+| Engine imports no React/Ink/`features`/`components`/`hooks`/`cli` | [LAYERS.md](./LAYERS.md) | INVARIANTS #12, #12c, #30 |
 | Errors at boundaries via `error()` + domain bag (no raw `throw new Error`) | [ERRORS.md](./ERRORS.md) | INVARIANTS #4 |
 | No unsafe `!` / broad `as` outside the sanctioned list | [CLAUDE.md](https://github.com/b4r7x/splitbrief/blob/main/CLAUDE.md) | review |
 | No decorative comments / section banners (`// ═══ X ═══`) — keep related exports near each other; the ordering is the documentation | [STRUCTURE.md](./STRUCTURE.md#no-decorative-comments) | review |

@@ -30,7 +30,7 @@ import { configStore } from '../../../stores/project/config.js';
 import { skillsStore } from '../../../stores/project/skills.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { glyph } from '../../../lib/glyphs.js';
-import { awaitBackgroundDiscovery } from '../../bootstrap/discovery.js';
+import { observeBackgroundDiscovery } from '#testing/helpers/discovery-observer.js';
 import { teardownStores } from '../../bootstrap/init.js';
 import { defaultStartDeps, registerStartCommand } from './register.js';
 import type { StartDeps } from './types.js';
@@ -48,7 +48,10 @@ describe('interactive start --skills', () => {
   let restorePath: () => void;
   const wasTty = process.stdin.isTTY;
 
+  let settleDiscovery: () => Promise<void>;
+
   beforeEach(() => {
+    settleDiscovery = observeBackgroundDiscovery();
     home = useTrustHome('interactive-start-skills-home');
     tmp = realpathSync(createTempDir('interactive-start-skills'));
     restorePath = activateSafeCliShimPath(tmp);
@@ -59,8 +62,9 @@ describe('interactive start --skills', () => {
   });
 
   afterEach(async () => {
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
     teardownStores();
+    vi.restoreAllMocks();
     resetAllStores();
     restorePath();
     home.restore();
@@ -190,7 +194,7 @@ describe('interactive start --skills', () => {
       discovery.resolve(new Response('{}'));
     }
 
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
     expect([...skillsStore.get().selected]).toEqual(['extra']);
     expect(skillsStore.get().available.map(({ id }) => id)).toEqual(
       expect.arrayContaining(['chosen', 'extra', 'global']),
@@ -217,7 +221,7 @@ describe('interactive start --skills', () => {
         expect(await firstEntry).toEqual(['global', 'chosen']);
       });
     } finally {
-      await awaitBackgroundDiscovery();
+      await settleDiscovery();
       restoreCli();
       cleanupTempDir(toolsDir);
     }

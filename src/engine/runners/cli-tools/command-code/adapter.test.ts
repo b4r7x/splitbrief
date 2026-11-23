@@ -7,8 +7,7 @@ import { projectRunnerCallActivity } from '../../../calls/activity/project.js';
 
 import type { EffortLevel } from '../../../../core/schemas/enums.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
-import { COMMAND_CODE_CLI_ADMISSION_VERDICT } from '../../../../core/runners/cli-tool/builders.js';
-import { contractSha256 } from '../../../../utils/contract-sha256.js';
+import { contractSha256 } from '../../../../../scripts/conformance/contract-sha256.js';
 import { CLI_PROMPT_SENTINEL } from '../sentinels.js';
 import { UnregisteredCliCandidate } from '../../../../../scripts/conformance/cli/candidate-contract.js';
 import type { CliProtocolEvent } from '../contract.js';
@@ -114,7 +113,6 @@ function terminalOf(events: ReturnType<typeof commandCodeProtocolEvents>) {
 
 describe('Command Code CLI', () => {
   it('is admitted as an active CLI tool', () => {
-    expect(COMMAND_CODE_CLI_ADMISSION_VERDICT).toBe('PASS');
     expect(CLI_TOOL_CATALOG['command-code'].admission.state).toBe('active');
     expect(CLI_TOOL_CATALOG['command-code']).toMatchObject({
       id: 'command-code',

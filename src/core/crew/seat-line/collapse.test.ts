@@ -9,7 +9,7 @@ import { resolveTheme } from '../../theme/resolve.js';
 import { PLANNER_INHERITANCE, REVIEW_NONE } from '../identity.js';
 import { CREW_SEAT_ROLES } from '../seats.js';
 import {
-  formatCollapsedSeatSpans,
+  formatCollapsedSeatRows,
   formatCollapsedSeatSpansFromIdentities,
   type SeatLineSpan,
   seatLineText,
@@ -36,43 +36,48 @@ describe('seatLineText', () => {
   });
 });
 
-describe('formatCollapsedSeatSpans', () => {
+describe('formatCollapsedSeatRows', () => {
   it('fits three Cursor seats by their tool ID at 42 cells', () => {
     const seat = { kind: 'cli', tool: 'cursor', model: 'auto' } as const;
-    const line = formatCollapsedSeatSpans({
+    const line = formatCollapsedSeatRows({
+      rows: 1,
       planner: seat,
       build: seat,
       reviewer: seat,
       budget: 42,
-    });
+    }).flat();
     expect(seatLineText(line)).toBe('PLAN cursor · BUILD cursor · REVIEW cursor');
   });
 
   it('uses the same compact naming rule for a mixed CLI crew', () => {
-    const line = formatCollapsedSeatSpans({
+    const line = formatCollapsedSeatRows({
+      rows: 1,
       planner: { kind: 'cli', tool: 'cursor' },
       build: { kind: 'cli', tool: 'codex' },
       reviewer: { kind: 'cli', tool: 'claude-code' },
       line: 'tool',
-    });
+    }).flat();
     expect(seatLineText(line)).toBe('PLAN cursor · BUILD codex · REVIEW claude');
   });
 
   it('states all three seats on one line, with the inheritance mark', () => {
-    expect(seatLineText(formatCollapsedSeatSpans({ planner, build, reviewer: undefined }))).toBe(
-      `PLAN Sonnet 4 · BUILD Qwen2.5 Coder 7B · REVIEW ${PLANNER_INHERITANCE.mark}`,
-    );
+    expect(
+      seatLineText(
+        formatCollapsedSeatRows({ rows: 1, planner, build, reviewer: undefined }).flat(),
+      ),
+    ).toBe(`PLAN Sonnet 4 · BUILD Qwen2.5 Coder 7B · REVIEW ${PLANNER_INHERITANCE.mark}`);
   });
 
   it('names every seat by its tool when the models do not fit', () => {
     const config = makeConfig();
     const line = seatLineText(
-      formatCollapsedSeatSpans({
+      formatCollapsedSeatRows({
+        rows: 1,
         planner: config.planner,
         build: resolveImplementerProfiles(config).defaultProfile.config,
         reviewer: configuredReviewerRunner(config),
         budget: 47,
-      }),
+      }).flat(),
     );
 
     expect(line).toBe(`PLAN claude · BUILD ollama · REVIEW ${PLANNER_INHERITANCE.mark}`);
@@ -81,42 +86,46 @@ describe('formatCollapsedSeatSpans', () => {
   it('names a reviewer that has its own setup', () => {
     const reviewer: RunnerConfig = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' };
 
-    expect(seatLineText(formatCollapsedSeatSpans({ planner, build, reviewer }))).toContain(
-      'REVIEW GPT-5 Codex',
-    );
+    expect(
+      seatLineText(formatCollapsedSeatRows({ rows: 1, planner, build, reviewer }).flat()),
+    ).toContain('REVIEW GPT-5 Codex');
   });
 
   it('uses displayNames when provided', () => {
     expect(
       seatLineText(
-        formatCollapsedSeatSpans({
+        formatCollapsedSeatRows({
+          rows: 1,
           planner,
           build,
           reviewer: undefined,
           displayNames: { planner: 'Claude Sonnet 5', build: 'Qwen 2.5 7B' },
-        }),
+        }).flat(),
       ),
     ).toBe(`PLAN Sonnet 5 · BUILD Qwen 2.5 7B · REVIEW ${PLANNER_INHERITANCE.mark}`);
   });
 
   it('states every seat when the budget holds them', () => {
     const line = seatLineText(
-      formatCollapsedSeatSpans({ planner, build, reviewer: undefined, budget: 80 }),
+      formatCollapsedSeatRows({ rows: 1, planner, build, reviewer: undefined, budget: 80 }).flat(),
     );
 
     expect(line).toBe(
-      seatLineText(formatCollapsedSeatSpans({ planner, build, reviewer: undefined })),
+      seatLineText(
+        formatCollapsedSeatRows({ rows: 1, planner, build, reviewer: undefined }).flat(),
+      ),
     );
   });
 
   it('binds a seat note to its own seat', () => {
     const line = seatLineText(
-      formatCollapsedSeatSpans({
+      formatCollapsedSeatRows({
+        rows: 1,
         planner,
         build,
         reviewer: undefined,
         notes: { build: 'resets 17:00' },
-      }),
+      }).flat(),
     );
 
     expect(line).toContain('BUILD Qwen2.5 Coder 7B (resets 17:00)');
@@ -129,11 +138,25 @@ describe('formatCollapsedSeatSpans', () => {
     const budget =
       getTerminalCellWidth(
         seatLineText(
-          formatCollapsedSeatSpans({ planner, build, reviewer: undefined, notes, line: 'tool' }),
+          formatCollapsedSeatRows({
+            rows: 1,
+            planner,
+            build,
+            reviewer: undefined,
+            notes,
+            line: 'tool',
+          }).flat(),
         ),
       ) - 1;
     const line = seatLineText(
-      formatCollapsedSeatSpans({ planner, build, reviewer: undefined, notes, budget }),
+      formatCollapsedSeatRows({
+        rows: 1,
+        planner,
+        build,
+        reviewer: undefined,
+        notes,
+        budget,
+      }).flat(),
     );
 
     expect(line).toBe(
@@ -144,13 +167,14 @@ describe('formatCollapsedSeatSpans', () => {
 
   it('names every seat by its tool before it lets a note crowd a seat out', () => {
     const line = seatLineText(
-      formatCollapsedSeatSpans({
+      formatCollapsedSeatRows({
+        rows: 1,
         planner,
         build,
         reviewer: undefined,
         notes: { build: 'resets 17:00' },
         budget: 45,
-      }),
+      }).flat(),
     );
 
     expect(line).toBe(`PLAN claude · BUILD ollama · REVIEW ${PLANNER_INHERITANCE.mark}`);
@@ -160,20 +184,24 @@ describe('formatCollapsedSeatSpans', () => {
     const reviewer: RunnerConfig = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' };
     const budget =
       getTerminalCellWidth(
-        seatLineText(formatCollapsedSeatSpans({ planner, build, reviewer, line: 'tool' })),
+        seatLineText(
+          formatCollapsedSeatRows({ rows: 1, planner, build, reviewer, line: 'tool' }).flat(),
+        ),
       ) - 1;
 
-    expect(formatCollapsedSeatSpans({ planner, build, reviewer, budget })).toEqual([]);
+    expect(formatCollapsedSeatRows({ rows: 1, planner, build, reviewer, budget }).flat()).toEqual(
+      [],
+    );
   });
 
   it('names all three seats or none at every width', () => {
     const reviewer: RunnerConfig = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' };
     const whole = getTerminalCellWidth(
-      seatLineText(formatCollapsedSeatSpans({ planner, build, reviewer })),
+      seatLineText(formatCollapsedSeatRows({ rows: 1, planner, build, reviewer }).flat()),
     );
 
     for (let budget = whole; budget >= 4; budget -= 1) {
-      const spans = formatCollapsedSeatSpans({ planner, build, reviewer, budget });
+      const spans = formatCollapsedSeatRows({ rows: 1, planner, build, reviewer, budget }).flat();
       const seats = spans.flatMap((span) => (span.seat === undefined ? [] : [span.seat]));
       expect(seats.length === 0 || seats.join(',') === 'plan,build,review').toBe(true);
       expect(getTerminalCellWidth(seatLineText(spans))).toBeLessThanOrEqual(budget);
@@ -190,12 +218,13 @@ describe('formatCollapsedSeatSpans', () => {
       apiBase: 'http://127.0.0.1:11434/v1',
     };
     const line = seatLineText(
-      formatCollapsedSeatSpans({
+      formatCollapsedSeatRows({
+        rows: 1,
         planner: longPlanner,
         build: planner,
         reviewer: undefined,
         budget: 54,
-      }),
+      }).flat(),
     );
 
     expect(line).toBe(`PLAN ollama · BUILD claude · REVIEW ${PLANNER_INHERITANCE.mark}`);
@@ -205,18 +234,24 @@ describe('formatCollapsedSeatSpans', () => {
   it('states nothing at all where a whole crew line does not fit', () => {
     const reviewer: RunnerConfig = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' };
 
-    expect(formatCollapsedSeatSpans({ planner, build, reviewer, budget: 34 })).toEqual([]);
-    expect(formatCollapsedSeatSpans({ planner, build, reviewer, budget: 27 })).toEqual([]);
-    expect(formatCollapsedSeatSpans({ planner, build, reviewer: undefined, budget: 28 })).toEqual(
-      [],
-    );
+    expect(
+      formatCollapsedSeatRows({ rows: 1, planner, build, reviewer, budget: 34 }).flat(),
+    ).toEqual([]);
+    expect(
+      formatCollapsedSeatRows({ rows: 1, planner, build, reviewer, budget: 27 }).flat(),
+    ).toEqual([]);
+    expect(
+      formatCollapsedSeatRows({ rows: 1, planner, build, reviewer: undefined, budget: 28 }).flat(),
+    ).toEqual([]);
   });
 
   it('states no line wider than the budget it was given', () => {
     const reviewer: RunnerConfig = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' };
 
     for (const budget of [20, 12, 4]) {
-      const line = seatLineText(formatCollapsedSeatSpans({ planner, build, reviewer, budget }));
+      const line = seatLineText(
+        formatCollapsedSeatRows({ rows: 1, planner, build, reviewer, budget }).flat(),
+      );
 
       expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(budget);
     }
@@ -307,7 +342,7 @@ describe('formatCollapsedSeatSpansFromIdentities', () => {
   );
 });
 
-describe('formatCollapsedSeatSpans', () => {
+describe('formatCollapsedSeatRows', () => {
   it('shares identity resolution and fitting with the string entry point', () => {
     const input = {
       planner,
@@ -320,7 +355,7 @@ describe('formatCollapsedSeatSpans', () => {
     // Budgets where no tool line answers: the identities entry has no tool words to fall back to.
     for (const budget of [80, 64, 49, 19, 4]) {
       const fittedInput = { ...input, budget };
-      const spans = formatCollapsedSeatSpans(fittedInput);
+      const spans = formatCollapsedSeatRows({ ...fittedInput, rows: 1 }).flat();
 
       expect(spans).toEqual(
         formatCollapsedSeatSpansFromIdentities({
@@ -332,7 +367,7 @@ describe('formatCollapsedSeatSpans', () => {
         }),
       );
       expect(spans.map((span) => span.text).join('')).toBe(
-        seatLineText(formatCollapsedSeatSpans(fittedInput)),
+        seatLineText(formatCollapsedSeatRows({ ...fittedInput, rows: 1 }).flat()),
       );
     }
   });

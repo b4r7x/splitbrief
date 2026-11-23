@@ -99,12 +99,6 @@ export function cacheIdentity(options: ModelsDevCatalogCacheOptions): ModelsDevC
   };
 }
 
-export function resolveModelsDevCatalogCachePath(
-  options: ModelsDevCatalogCacheOptions = {},
-): string {
-  return cacheIdentity(options).cachePath;
-}
-
 export function catalogState(catalog: ModelsDevCatalog): ModelsDevCatalogSnapshot['catalogState'] {
   return Object.keys(catalog).length === 0 ? 'empty' : 'populated';
 }

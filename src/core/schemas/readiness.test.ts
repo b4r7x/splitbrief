@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readyFacts } from '#testing/helpers/factories/cli-readiness.js';
 import { deriveCliReadiness } from '../readiness/cli-remediation.js';
-import {
-  CliInstallationStateSchema,
-  CliReadinessResultSchema,
-  type CliInstallationState,
-} from './readiness.js';
+import { CliInstallationStateSchema, CliReadinessResultSchema } from './readiness.js';
 
 describe('CLI runner readiness', () => {
   it('keeps installation state explicit and closed', () => {
-    const states: readonly CliInstallationState[] = CliInstallationStateSchema.options;
+    const states = CliInstallationStateSchema.options;
     expect(states).toEqual(['installed', 'unavailable']);
   });
 

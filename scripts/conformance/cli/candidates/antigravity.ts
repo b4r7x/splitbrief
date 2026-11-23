@@ -1,4 +1,4 @@
-import { contractSha256 } from '../../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../../contract-sha256.js';
 import type {
   CliPlannerAdapter,
   CliImplementerAdapter,
@@ -13,7 +13,7 @@ import {
   antigravityPlannerAdapter,
   antigravityImplementerAdapter,
 } from '../../../../src/engine/runners/cli-tools/antigravity/adapter.js';
-import { CLI_PROJECT_DIR_SENTINEL } from '../../../../src/engine/runners/cli-tools/sentinels.js';
+import { CLI_PROJECT_DIR_SENTINEL } from '../project-dir-sentinel.js';
 
 export type RawAntigravityCliContract = Readonly<{
   id: typeof ANTIGRAVITY_ID;

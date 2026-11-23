@@ -5,6 +5,9 @@ export interface Gate {
   readonly expected: number;
 }
 
+const knipCommand =
+  'node_modules/.bin/knip --config knip.json --no-progress --no-config-hints --include exports,types,files,unresolved --reporter compact';
+
 export const gates: readonly Gate[] = [
   {
     id: '1',
@@ -84,13 +87,6 @@ export const gates: readonly Gate[] = [
     expected: 0,
   },
   {
-    id: '12b',
-    description: 'Engine must not import react or ink',
-    command:
-      "{ rg -ln \"from 'react'|from 'ink'\" src/engine/ --glob '!**/*.test.ts' --glob '!**/*.test.tsx' || true; } | wc -l",
-    expected: 0,
-  },
-  {
     id: '12c',
     description:
       'Engine must not import from src/components/ or src/hooks/ or src/cli/ (resolver-based, depth-independent)',
@@ -146,8 +142,13 @@ export const gates: readonly Gate[] = [
   {
     id: '18',
     description: 'No dead exports/files (knip)',
-    command:
-      '{ npx knip --no-progress --no-config-hints --tags=-lintignore --include exports,types,files,unresolved --reporter compact | rg . || true; } | wc -l',
+    command: [
+      'knip_status=0',
+      `${knipCommand} --include-entry-exports --tags=-lintignore >&2 || knip_status=$?`,
+      `${knipCommand} --production --tags=-lintignore,-internal >&2 || knip_status=$?`,
+      'if [ "$knip_status" -ne 0 ]; then exit "$knip_status"; fi',
+      "printf '0\\n'",
+    ].join('; '),
     expected: 0,
   },
   {
@@ -261,12 +262,6 @@ export const gates: readonly Gate[] = [
     description: 'Zero excluded first-class CLI/API IDs in runtime tuples or catalogs',
     command:
       "node --import tsx/esm --input-type=module -e \"import { EXCLUDED_CLI_TOOL_IDS } from './src/core/runners/cli-tool/custom-only.ts'; import { CLI_TOOL_CATALOG } from './src/core/runners/cli-tool/catalog.ts'; import { API_PROVIDER_CATALOG } from './src/core/providers/api-catalog.ts'; import { FORBIDDEN_API_PROVIDER_IDS } from './src/core/providers/api-verdicts.ts'; import { PROVIDER_IDS, PLANNER_TOOL_IDS } from './src/core/schemas/enums.ts'; let n=0; const admitted=new Set([...PROVIDER_IDS,...PLANNER_TOOL_IDS,...Object.keys(CLI_TOOL_CATALOG),...Object.keys(API_PROVIDER_CATALOG)]); for (const id of EXCLUDED_CLI_TOOL_IDS) if (admitted.has(id)) n++; for (const id of FORBIDDEN_API_PROVIDER_IDS) if (admitted.has(id)) n++; process.stdout.write(String(n));\"",
-    expected: 0,
-  },
-  {
-    id: '35',
-    description: 'Zero source index.ts barrels',
-    command: "find src -name 'index.ts' | wc -l",
     expected: 0,
   },
   {

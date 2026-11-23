@@ -5,7 +5,7 @@ import { defaultTheme, ThemeProvider } from '../../../components/theme.js';
 import { resolveTheme } from '../../../core/theme/resolve.js';
 import { paint } from '../../../core/theme/paint.js';
 import { CREW_LABEL_WIDTH } from '../../../core/crew/identity.js';
-import { formatCollapsedSeatSpans } from '../../../core/crew/seat-line/collapse.js';
+import { formatCollapsedSeatRows } from '../../../core/crew/seat-line/collapse.js';
 import { CREW_SEAT_ROLES, deriveCrewSeats } from '../../../core/crew/seats.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
@@ -90,12 +90,13 @@ describe('HomeSeatBlock', () => {
           { cols: 120, rows: 18 },
         );
         await tick(20);
-        const spans = formatCollapsedSeatSpans({
+        const spans = formatCollapsedSeatRows({
+          rows: 1,
           planner: config.planner,
           build: config.implementer,
           reviewer: undefined,
           budget: WIDTH - 2,
-        });
+        }).flat();
         if (cold) {
           expect(ui.lastFrame()).toContain(
             paint(theme.textDim, spans.map((span) => span.text).join('')),

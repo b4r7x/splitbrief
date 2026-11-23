@@ -528,7 +528,7 @@ These researched CLIs have **blocked verdicts** — they do not appear in the ad
 |---|---|---|---|---|
 | — | — | — | — | — |
 
-No CLI candidate currently sits on an OMIT verdict. `CURSOR_CLI_ADMISSION_VERDICT`, `COMMAND_CODE_CLI_ADMISSION_VERDICT` and `ANTIGRAVITY_CLI_ADMISSION_VERDICT` are all `PASS` in the CLI tool catalog. Candidate runtime adapter sources must remain absent while a verdict is OMIT. No unverified-auth override can promote an omitted candidate.
+No CLI candidate currently sits on an OMIT verdict. Candidate runtime adapter sources must remain absent while a verdict is OMIT. No unverified-auth override can promote an omitted candidate.
 
 ##### Excluded researched candidates
 
@@ -728,7 +728,7 @@ The planner prompt builders adapt import conventions, type annotation style, and
 
 **Who receives it:** the planning session prompt carries the `LanguageContext`. For non-JavaScript/TypeScript projects, language context is injected as a visible `Language Context` section in the prompt. For JS/TS projects it is omitted (the prompt defaults already assume JS/TS conventions).
 
-**Adding a new language:** add a case to `buildLanguageContext()` mapping the normalized name to a `LanguageContext` struct, add the name to `normalizeLanguage()`, add a code-fence mapping in `codeFenceLanguage()`, and add a manifest check to `detectPromptLanguage()` if applicable.
+**Adding a new language:** add a case to `buildLanguageContext()` mapping the normalized name to a `LanguageContext` struct, add the name to `normalizeLanguage()`, add a code-fence mapping for the generated brief example, and add a manifest check to `detectPromptLanguage()` if applicable.
 
 ---
 

@@ -98,7 +98,6 @@ export const StartReadinessRecordSchema = z.object({
 export type StartReadinessRecord = z.infer<typeof StartReadinessRecordSchema>;
 
 export const CliInstallationStateSchema = z.enum(['installed', 'unavailable']);
-export type CliInstallationState = z.infer<typeof CliInstallationStateSchema>;
 
 export const CliReadinessFactsSchema = z
   .object({

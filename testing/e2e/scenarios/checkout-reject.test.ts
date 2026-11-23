@@ -20,7 +20,7 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { stopByline } from '../../../src/features/workflow/stop/copy.js';
 import { openRunBylineParts } from '../../../src/features/workflow/closed/open-byline.js';
 import { outcomeLineSpans } from '../../../src/features/workflow/closed/outcome.js';
-import { getSections } from '../../../src/stores/workflow/actions/sections.js';
+import { readWorkflowSections } from '#testing/helpers/workflow-sections.js';
 import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
 import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import type { RunRecord } from '../../../src/core/sessions/run/record.js';
@@ -237,7 +237,7 @@ if (brief === 'T001') {
 /** The transcript of the run on screen, one trimmed line per row. */
 function transcriptText(): string {
   const { rows } = buildConversationRows({
-    sections: getSections(),
+    sections: readWorkflowSections(),
     cols: 120,
     viewportHeight: 400,
     expandedDiffs: new Set(),

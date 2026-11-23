@@ -5,7 +5,7 @@ import { parseUsageLimitReset } from './reset-time.js';
 import { isAuthFailureDiagnostic } from './auth.js';
 import { classifySeatFailure } from './classify.js';
 import { codexImplementerAdapter } from '../cli-tools/codex/adapter.js';
-import { claudeProtocolEvents } from '../cli-tools/claude-code/protocol.js';
+import { toProtocolEvents } from '../cli-tools/claude-code/protocol.js';
 import {
   opencodeImplementerAdapter,
   opencodeProtocolEvents,
@@ -162,7 +162,7 @@ describe('end-to-end classification of the live codex limit records', () => {
       is_error: true,
       session_id: 'sess-limit',
     });
-    const terminal = claudeProtocolEvents(line).find((event) => event.type === 'result');
+    const terminal = toProtocolEvents(line).find((event) => event.type === 'result');
     expect(terminal?.type).toBe('result');
     if (terminal?.type !== 'result') return;
     expect(terminal.error?.message).toBe(CLAUDE_SESSION_LIMIT);

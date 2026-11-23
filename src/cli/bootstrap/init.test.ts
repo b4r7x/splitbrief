@@ -7,7 +7,7 @@ import { setupFetchMock } from '#testing/helpers/fetch-mock.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import type { CliToolDetection, ProviderDetection } from '../../core/discovery/detection/tool.js';
 import { initStores, initStoresForTuiMount, teardownStores } from './init.js';
-import { awaitBackgroundDiscovery } from './discovery.js';
+import { observeBackgroundDiscovery } from '#testing/helpers/discovery-observer.js';
 import { configStore } from '../../stores/project/config.js';
 import { detectionStore } from '../../stores/discovery/detection.js';
 import { sessionsStore } from '../../stores/project/sessions.js';
@@ -83,7 +83,10 @@ Skill body for bootstrap proof.
 
 // Skill discovery scans global roots under homedir(); a real HOME would pull the
 // developer's own ~/.claude/skills into these assertions.
+let settleDiscovery: () => Promise<void>;
+
 beforeEach(() => {
+  settleDiscovery = observeBackgroundDiscovery();
   fakeHome = createTempDir('bootstrap-init-home');
   savedHome = process.env.HOME;
   process.env.HOME = fakeHome;
@@ -106,7 +109,7 @@ beforeEach(() => {
 // caches under HOME, so the fake home cannot be removed until they settle.
 afterEach(async () => {
   teardownStores();
-  await awaitBackgroundDiscovery();
+  await settleDiscovery();
   vi.restoreAllMocks();
   resetAllStores();
   if (savedContextLengthEnv === undefined) delete process.env.SPLITBRIEF_CONTEXT_LENGTH;
@@ -642,10 +645,10 @@ describe('a crew change after start-up', () => {
       shutdown: async () => {},
     });
     await initStores(dir);
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     await configStore.save({ ...requireConfig(), implementer: withOpenCode });
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     expect(refreshDetection).toHaveBeenCalledOnce();
     expect(refreshDetection.mock.calls[0]?.[0]?.projectDir).toBe(dir);
@@ -660,7 +663,7 @@ describe('a crew change after start-up', () => {
     await configStore.save({ ...requireConfig(), implementer: codex });
     teardownStores();
     await configStore.save({ ...requireConfig(), implementer: withOpenCode });
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     expect(refreshDetection).toHaveBeenCalledOnce();
   }, 30_000);
@@ -712,7 +715,7 @@ describe('a crew change after start-up', () => {
 
     await configStore.save({ ...requireConfig(), implementer: openCodeSeat });
     held.release();
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     expect(held.order).toEqual(['start-up settled', 'refresh']);
     expect(held.refreshDetection.mock.calls[0]?.[0]?.projectDir).toBe(dir);
@@ -720,7 +723,7 @@ describe('a crew change after start-up', () => {
     expect(held.discover.mock.calls[0]?.[0].crewTools?.has('opencode')).toBe(true);
 
     await configStore.save({ ...requireConfig(), implementer: { ...openCodeSeat, model: 'x/y' } });
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     expect(held.refreshDetection).toHaveBeenCalledOnce();
   }, 30_000);
@@ -732,7 +735,7 @@ describe('a crew change after start-up', () => {
     await initStores(dir);
 
     held.release();
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     expect(held.refreshDetection).not.toHaveBeenCalled();
   }, 30_000);
@@ -743,10 +746,10 @@ describe('a crew change after start-up', () => {
     const held = holdStartupLoad();
     await initStores(dir);
     held.release();
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     await configStore.save({ ...requireConfig(), implementer: openCodeSeat });
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     expect(held.order).toEqual(['start-up settled', 'refresh']);
   }, 30_000);
@@ -759,9 +762,9 @@ describe('a crew change after start-up', () => {
 
     teardownStores();
     held.release();
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
     await configStore.save({ ...requireConfig(), implementer: openCodeSeat });
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     expect(held.refreshDetection).not.toHaveBeenCalled();
   }, 30_000);

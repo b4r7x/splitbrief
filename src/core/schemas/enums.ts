@@ -220,7 +220,6 @@ export const ActionClassSchema = z.enum(ACTION_CLASSES);
 export type ActionClass = z.infer<typeof ActionClassSchema>;
 export const COMMIT_STRATEGIES = ['none', 'checkpoint', 'per-task'] as const;
 export const CommitStrategySchema = z.enum(COMMIT_STRATEGIES);
-export type CommitStrategy = z.infer<typeof CommitStrategySchema>;
 
 export const ISOLATION_STRATEGIES = ['worktree', 'staged-copy', 'none'] as const;
 export const IsolationStrategySchema = z.enum(ISOLATION_STRATEGIES);

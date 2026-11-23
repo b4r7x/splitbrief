@@ -14,7 +14,8 @@ import {
   signInCodexShim,
 } from '#testing/helpers/tool-shim.js';
 import type { RunnerDiscoveryContext } from '../../core/config/accessors/runner-discovery-context.js';
-import type { CliAuthState, CliTrustState } from '../../core/discovery/detection/tool.js';
+import type { CliAuthState } from '../../core/discovery/detection/tool.js';
+import type { CliReadinessFacts } from '../../core/schemas/readiness.js';
 import type { CliAuthChannelId } from '../../core/runners/cli-tool/auth-channels.js';
 import { CLI_TOOL_CATALOG, LISTED_CLI_TOOL_IDS } from '../../core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../core/runners/cli-tool/types.js';
@@ -151,7 +152,7 @@ describe('CLI detection presentation', () => {
         const results: readonly Readonly<{
           tool: CliToolId;
           auth: CliAuthState;
-          trust: CliTrustState;
+          trust: CliReadinessFacts['trust'];
         }>[] = await detect({ projectDir });
 
         expect(results.map(({ tool, auth, trust }) => ({ tool, auth, trust }))).toEqual(

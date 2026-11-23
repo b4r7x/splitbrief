@@ -22,7 +22,7 @@ import {
 import { resolveCliExecutableAliases } from '../../../src/engine/runners/cli-executable/resolve.js';
 import { createRunnerSandboxEnv } from '../../../src/engine/runners/sandbox/env.js';
 import { clearBridgedCliState } from '../../../src/engine/runners/sandbox/state/bridge.js';
-import { CLI_PROJECT_DIR_SENTINEL } from '../../../src/engine/runners/cli-tools/sentinels.js';
+import { CLI_PROJECT_DIR_SENTINEL } from './project-dir-sentinel.js';
 import { CLI_CONFORMANCE_EXIT_CODES, safeReason, type CliConformanceOutcome } from './harness.js';
 import { lookupCliImplementerAdapter } from '../../../src/engine/runners/cli-tools/registry.js';
 

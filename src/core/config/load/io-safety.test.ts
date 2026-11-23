@@ -1,3 +1,4 @@
+import { writeWithFs } from '#testing/helpers/atomic-file-system.js';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, symlinkSync } from 'node:fs';
@@ -15,7 +16,6 @@ import {
   writeConfig,
   writeConfigDocument,
 } from '#testing/helpers/config-io.js';
-import { confinedAtomicWriteFileForTest } from '../../../lib/fs/atomic-write/write.js';
 
 vi.mock('../../../lib/git/files.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/git/files.js')>()),
@@ -612,7 +612,7 @@ describe('config document transaction safety', () => {
         before.revision,
         [{ path: ['workflow', 'approve'], value: 'none' }],
         (path, bytes, options) =>
-          confinedAtomicWriteFileForTest(path, bytes, options, {
+          writeWithFs(path, bytes, options, {
             fsync: async (handle, target) => {
               if (target === 'directory')
                 throw Object.assign(new Error('sync failed'), { code: 'EIO' });
@@ -638,7 +638,7 @@ describe('config document transaction safety', () => {
         before.revision,
         [{ path: ['workflow', 'approve'], value: 'none' }],
         (path, bytes, options) =>
-          confinedAtomicWriteFileForTest(path, bytes, options, {
+          writeWithFs(path, bytes, options, {
             fsync: async (handle, target) => {
               if (target === 'directory') {
                 writeFileSync(
@@ -674,7 +674,7 @@ describe('config document transaction safety', () => {
           before.revision,
           [{ path: ['workflow', 'approve'], value: 'none' }],
           (path, bytes, options) =>
-            confinedAtomicWriteFileForTest(path, bytes, options, {
+            writeWithFs(path, bytes, options, {
               fsync: async (handle, target) => {
                 if (target === 'directory') {
                   writeFileSync(path, rawYaml);

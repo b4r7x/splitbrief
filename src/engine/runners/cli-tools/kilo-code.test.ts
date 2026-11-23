@@ -7,7 +7,7 @@ import {
   nativeCliTerminalCase,
 } from '#testing/helpers/native-cli-protocol-cases.js';
 import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
-import { contractSha256 } from '../../../utils/contract-sha256.js';
+import { contractSha256 } from '../../../../scripts/conformance/contract-sha256.js';
 import {
   kiloImplementerAdapter,
   kiloImplementerProtocolEvents,

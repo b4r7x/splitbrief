@@ -150,6 +150,7 @@ export function saveSessionDraft(ref: SessionRef, document: DraftDocument): void
 // Test escape hatch — see docs/STORES-AND-UI.md#test-escape-hatches. Discards pending drafts without
 // writing them, every home draft and every old file a flush could not remove, so suite isolation
 // never depends on the screens a previous test mounted.
+/** @internal */
 export function __testDiscardPending(): void {
   discardPendingSessionDrafts();
   homeDrafts.clear();

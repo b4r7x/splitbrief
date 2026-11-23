@@ -1,14 +1,21 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   configureKeyDebugLog,
   initKeyDebugLog,
-  keyLogPath,
   logRawChunk,
   resetKeyDebugForTests,
 } from './key-debug.js';
+
+function writtenLog(dir: string): string {
+  const names = readdirSync(dir);
+  expect(names).toEqual([expect.stringMatching(/^log-[0-9a-f]+\.log$/)]);
+  const [name] = names;
+  if (name === undefined) throw new Error('Expected a key debug log');
+  return join(dir, name);
+}
 
 describe('key-debug', () => {
   beforeEach(() => {
@@ -20,19 +27,20 @@ describe('key-debug', () => {
   });
 
   it('uses a randomized temp path instead of a fixed global filename', () => {
-    configureKeyDebugLog({ enabled: true, target: { kind: 'temp', filePrefix: 'keys' } });
-    initKeyDebugLog();
-    const first = keyLogPath();
-    resetKeyDebugForTests();
-    configureKeyDebugLog({ enabled: true, target: { kind: 'temp', filePrefix: 'keys' } });
-    initKeyDebugLog();
-    const second = keyLogPath();
-
-    expect(first).toBeDefined();
-    expect(second).toBeDefined();
-    expect(first).not.toBe(second);
-    expect(first).toMatch(/keys-[0-9a-f]+\.log$/);
-    expect(first).not.toBe(join(tmpdir(), 'keys.log'));
+    const dir = mkdtempSync(join(tmpdir(), 'key-debug-'));
+    const filePrefix = join(basename(dir), 'keys');
+    try {
+      configureKeyDebugLog({ enabled: true, target: { kind: 'temp', filePrefix } });
+      logRawChunk(Buffer.from('first'));
+      resetKeyDebugForTests();
+      configureKeyDebugLog({ enabled: true, target: { kind: 'temp', filePrefix } });
+      logRawChunk(Buffer.from('second'));
+      const names = readdirSync(dir);
+      expect(names).toHaveLength(2);
+      for (const name of names) expect(name).toMatch(/^keys-[0-9a-f]+\.log$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('writes confined project logs under the configured relative directory', () => {
@@ -48,10 +56,9 @@ describe('key-debug', () => {
         },
       });
       initKeyDebugLog();
-      const path = keyLogPath();
-      expect(path).toMatch(/debug[/\\]keys[/\\]log-[0-9a-f]+\.log$/);
       logRawChunk(Buffer.from('x'));
-      expect(readFileSync(path!, 'utf8')).toContain('RAW');
+      const path = writtenLog(join(projectDir, 'debug', 'keys'));
+      expect(readFileSync(path, 'utf8')).toContain('RAW');
     } finally {
       rmSync(projectDir, { recursive: true, force: true });
     }
@@ -81,7 +88,6 @@ describe('key-debug', () => {
         target: { kind: 'project', projectDir, relativeDir: 'debug', filePrefix: 'log' },
       });
       initKeyDebugLog();
-      const path = keyLogPath();
 
       // '日' is three UTF-8 bytes. Feeding the leading bytes then the remainder as separate
       // raw chunks must decode to the intact character — the module's StringDecoder buffers
@@ -90,7 +96,7 @@ describe('key-debug', () => {
       logRawChunk(bytes.subarray(0, 1));
       logRawChunk(bytes.subarray(1));
 
-      const contents = readFileSync(path!, 'utf8');
+      const contents = readFileSync(writtenLog(join(projectDir, 'debug')), 'utf8');
       expect(contents).toContain('日');
       expect(contents).not.toContain('�');
     } finally {
@@ -111,19 +117,19 @@ describe('key-debug', () => {
       // sequence buffered, then reset before the remainder arrives.
       logRawChunk(Buffer.from('日', 'utf8').subarray(0, 1));
 
+      rmSync(writtenLog(join(projectDir, 'debug')));
       resetKeyDebugForTests();
       configureKeyDebugLog({
         enabled: true,
         target: { kind: 'project', projectDir, relativeDir: 'debug', filePrefix: 'log' },
       });
       initKeyDebugLog();
-      const path = keyLogPath();
 
       // A fresh ASCII chunk in the new session must decode cleanly — the buffered partial
       // byte from the previous session must not prepend and corrupt this decode.
       logRawChunk(Buffer.from('A', 'utf8'));
 
-      const contents = readFileSync(path!, 'utf8');
+      const contents = readFileSync(writtenLog(join(projectDir, 'debug')), 'utf8');
       expect(contents).toContain('RAW  bytes=1 A');
       expect(contents).not.toContain('�');
     } finally {

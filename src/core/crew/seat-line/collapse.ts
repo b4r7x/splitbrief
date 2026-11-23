@@ -112,11 +112,6 @@ type SeatLineInput = Readonly<{
     | undefined;
 }>;
 
-/** The crew on one line, or no line. */
-export function formatCollapsedSeatSpans(input: SeatLineInput): SeatLineSpan[] {
-  return formatCollapsedSeatRows({ ...input, rows: 1 })[0] ?? [];
-}
-
 /** The crew on at most `rows` rows, every seat whole, or no rows. */
 export function formatCollapsedSeatRows(
   input: SeatLineInput & Readonly<{ rows: number }>,

@@ -24,10 +24,6 @@ import {
   CLI_TOOL_CATALOG,
   IMPLEMENTER_CLI_TOOL_IDS,
 } from '../../../src/core/runners/cli-tool/catalog.js';
-import {
-  ANTIGRAVITY_CLI_ADMISSION_VERDICT,
-  CURSOR_CLI_ADMISSION_VERDICT,
-} from '../../../src/core/runners/cli-tool/builders.js';
 import type { CliImplementerConfig } from '../../../src/core/schemas/runner/implementer.js';
 import type { ImplementerCliToolId } from '../../../src/core/schemas/enums.js';
 import { RUNNER_OUTCOME_STATES } from '../../../src/engine/runners/errors.js';
@@ -674,8 +670,6 @@ describe('implementer workspace argv', () => {
 
 describe('Cursor and Antigravity admission', () => {
   it('admits Cursor and Antigravity on both seats', () => {
-    expect(CURSOR_CLI_ADMISSION_VERDICT).toBe('PASS');
-    expect(ANTIGRAVITY_CLI_ADMISSION_VERDICT).toBe('PASS');
     expect(IMPLEMENTER_CLI_TOOL_IDS).toContain('cursor');
     expect(IMPLEMENTER_CLI_TOOL_IDS).toContain('antigravity');
     expect(CLI_TOOL_CATALOG.cursor.admission.state).toBe('active');

@@ -1,5 +1,5 @@
 import { PENDING_EVALUATION_CANDIDATE_IDS } from '#testing/helpers/pending-evaluation-candidates.js';
-import type { ProviderId } from '../src/core/schemas/enums.js';
+import type { ProviderId } from '../../src/core/schemas/enums.js';
 
 export const MODEL_EVALUATION_SCENARIO_IDS = Object.freeze([
   'typescript-fix',

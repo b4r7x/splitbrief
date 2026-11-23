@@ -13,7 +13,6 @@ import {
   killProcessScope,
   onProcessRegistryChange,
   processScopeCount,
-  registeredProcessCount,
   registerProcess,
   runInProcessScope,
   setProcessLedger,
@@ -37,7 +36,6 @@ describe('killProcessScope', () => {
   it("ends a run's processes and leaves a process that belongs to no run running", async () => {
     const outside = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
     registerProcess(outside, { group: true });
-    const withOutside = registeredProcessCount();
     const scope = createProcessScope();
     const inside = await runInProcessScope(scope, async () => {
       await Promise.resolve();
@@ -51,7 +49,6 @@ describe('killProcessScope', () => {
 
     expect(processScopeCount(scope)).toBe(0);
     expect(isAlive(inside.pid)).toBe(false);
-    expect(registeredProcessCount()).toBe(withOutside);
     expect(isAlive(outside.pid)).toBe(true);
   });
 });

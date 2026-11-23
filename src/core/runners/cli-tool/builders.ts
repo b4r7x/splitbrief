@@ -5,7 +5,6 @@ import type {
   CliAuthChannels,
 } from './auth-channels.js';
 import type {
-  CliAdmissionVerdict,
   CliPreflightFact,
   RolePolicy,
   RunnerRoleTrustMetadata,
@@ -15,12 +14,6 @@ import type {
   ActiveCliToolDeclaration,
 } from './types.js';
 import type { CliVersionScheme } from './version.js';
-
-export const CURSOR_CLI_ADMISSION_VERDICT = 'PASS' satisfies CliAdmissionVerdict;
-
-export const COMMAND_CODE_CLI_ADMISSION_VERDICT = 'PASS' satisfies CliAdmissionVerdict;
-
-export const ANTIGRAVITY_CLI_ADMISSION_VERDICT = 'PASS' satisfies CliAdmissionVerdict;
 
 export const ALL_ROLES = Object.freeze(['planner', 'implementer'] as const);
 export const CLI_REQUIRED_PREFLIGHT_FACTS = Object.freeze([

@@ -3,7 +3,7 @@ import {
   createEndpointPolicyFetch,
   type EndpointPolicyFetch,
 } from '../../../src/lib/http/policy-fetch.js';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 import { CONFORMANCE_PROMPT, RawProviderCandidateContract } from './contract.js';
 import {
   hasConformanceCode,

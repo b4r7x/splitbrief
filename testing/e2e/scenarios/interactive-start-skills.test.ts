@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
 import { expect, it, vi } from 'vitest';
-import { awaitBackgroundDiscovery } from '../../../src/cli/bootstrap/discovery.js';
+import { observeBackgroundDiscovery } from '#testing/helpers/discovery-observer.js';
 import { teardownStores } from '../../../src/cli/bootstrap/init.js';
 import {
   defaultStartDeps,
@@ -149,6 +149,7 @@ it.each([
 });
 
 it('interactive start spends the skills budget in requested order for every seat', async () => {
+  const settleDiscovery = observeBackgroundDiscovery();
   const home = useTrustHome('interactive-start-skills-home');
   const fixture = createSkillsFixture();
   const { projectDir, tmpDir } = fixture;
@@ -183,7 +184,7 @@ it('interactive start spends the skills budget in requested order for every seat
       },
     });
     await program.parseAsync(['node', 'splitbrief', 'start', '--project', projectDir, ...args]);
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
   };
   try {
     resetAllStores();
@@ -271,7 +272,7 @@ ${'g'.repeat(9_000)}`,
     }
   } finally {
     holdPreparation.resolve();
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
     teardownStores();
     resetAllStores();
     if (wasTty === undefined) delete (process.stdin as { isTTY?: boolean }).isTTY;

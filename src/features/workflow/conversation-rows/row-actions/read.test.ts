@@ -9,7 +9,7 @@ import { terminalSizeStore } from '../../../../stores/ui/terminal-size.js';
 import { eventsStore } from '../../../../stores/workflow/events/state.js';
 import { makeDiffReadCounter } from '#testing/helpers/events/implementer.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
-import { readWorkflowDiffHint } from '../../layout/frame.js';
+import { readWorkflowConversationFrame } from '../../layout/frame.js';
 
 const diffReads = makeDiffReadCounter();
 
@@ -20,7 +20,7 @@ beforeEach(() => {
   diffReads.reset();
 });
 
-describe('readWorkflowDiffHint', () => {
+describe('committed workflow diff hint', () => {
   it('reads the latest diff toggle of a long transcript from the row model, and reads no step again', async () => {
     const latest = diffReads.done('+ latest', 399);
     const events = [
@@ -35,14 +35,14 @@ describe('readWorkflowDiffHint', () => {
     await flushEffects();
     diffReads.reset();
 
-    expect(readWorkflowDiffHint()).toBe(diffEventKey(latest, 399));
+    expect(readWorkflowConversationFrame()?.latestDiffKey).toBe(diffEventKey(latest, 399));
     expect(diffReads.count()).toBe(0);
 
     const newest = diffReads.done('+ newest', 400);
     eventsStore.__testReset({ events: [...events, newest] });
     await flushEffects();
     diffReads.reset();
-    expect(readWorkflowDiffHint()).toBe(diffEventKey(newest, 400));
+    expect(readWorkflowConversationFrame()?.latestDiffKey).toBe(diffEventKey(newest, 400));
     expect(diffReads.count()).toBe(0);
   });
 });

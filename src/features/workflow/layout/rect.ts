@@ -1,6 +1,6 @@
 import { clamp } from '../../../utils/math.js';
 import type { InputMode } from '../../../core/navigation/types.js';
-import { getChromeHeight, getContentTopRow, WORKFLOW_GUTTER_X } from './chrome-rows.js';
+import { getChromeHeight, WORKFLOW_GUTTER_X } from './chrome-rows.js';
 
 export const WORKFLOW_SIDEBAR_GAP = 2;
 
@@ -28,11 +28,6 @@ export function getWorkflowSidebarWidth(input: SidebarWidthInput): number {
     WORKFLOW_SIDEBAR_MIN_WIDTH,
     WORKFLOW_SIDEBAR_MAX_WIDTH,
   );
-}
-
-function getWorkflowBodyBottom(input: { contentTop: number; contentHeight: number }): number {
-  const bodyHeight = Math.max(0, input.contentHeight);
-  return bodyHeight > 0 ? input.contentTop + bodyHeight - 1 : input.contentTop;
 }
 
 export function getSidebarTaskTitleWidth(input: {
@@ -166,16 +161,6 @@ export interface WorkflowContentRect {
   height: number;
 }
 
-export interface WorkflowContentRectInput {
-  cols: number;
-  rows: number;
-  inputRows: number;
-  feedbackRows: number;
-  sidebarVisible: boolean;
-  promptRows?: number;
-  progressRows?: number;
-}
-
 const REVIEW_HEADER_ROWS = 2;
 const REVIEW_FOOTER_ROWS = 2;
 // FramePanel's top and bottom border rows around the review document. Every
@@ -247,40 +232,6 @@ export function getWorkflowViewportHeight(input: {
     getWorkflowMiddleRows(rows, inputRows, feedbackRows, progressRows) -
       clampWorkflowPromptRows({ rows, inputRows, feedbackRows, promptRows, progressRows }),
   );
-}
-
-export function getWorkflowContentRect(input: WorkflowContentRectInput): WorkflowContentRect {
-  const {
-    cols,
-    rows,
-    inputRows,
-    feedbackRows,
-    sidebarVisible,
-    promptRows = 0,
-    progressRows = 0,
-  } = input;
-  const width = getWorkflowContentWidth({ cols, sidebarVisible });
-  const height = getWorkflowViewportHeight({
-    rows,
-    inputRows,
-    feedbackRows,
-    promptRows,
-    progressRows,
-  });
-  // The pane's first painted column, past the sidebar and its gap. The rect is the hit-test truth,
-  // so it must agree with the column the body actually renders at.
-  const left = getWorkflowContentLeft({ cols, sidebarVisible });
-  const top = getContentTopRow() + progressRows;
-  const right = width > 0 ? left + width - 1 : left;
-  const bottom = getWorkflowBodyBottom({ contentTop: top, contentHeight: height });
-  return {
-    left,
-    right,
-    top,
-    bottom,
-    width,
-    height,
-  };
 }
 
 export interface ReviewContentLayout {

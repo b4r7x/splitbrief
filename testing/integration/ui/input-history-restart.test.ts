@@ -18,7 +18,7 @@ async function loadRuntime() {
   const { render } = await import('ink-testing-library');
   const { Composer: ComposerComponent } = await import('../../../src/components/composer/view.js');
   const { initStores, teardownStores } = await import('../../../src/cli/bootstrap/init.js');
-  const { awaitBackgroundDiscovery } = await import('../../../src/cli/bootstrap/discovery.js');
+  const { observeBackgroundDiscovery } = await import('#testing/helpers/discovery-observer.js');
   const { resetAllStores } = await import('#testing/helpers/stores.js');
 
   const renderComposer = (
@@ -32,7 +32,13 @@ async function loadRuntime() {
       ),
     );
 
-  return { awaitBackgroundDiscovery, initStores, teardownStores, renderComposer, resetAllStores };
+  return {
+    settleDiscovery: observeBackgroundDiscovery(),
+    initStores,
+    teardownStores,
+    renderComposer,
+    resetAllStores,
+  };
 }
 
 function seedProject(projectDir: string): void {
@@ -61,7 +67,7 @@ describe('composer input history restart flow', () => {
     const settleDiscovery: Array<() => Promise<void>> = [];
     try {
       let runtime = await loadRuntime();
-      settleDiscovery.push(runtime.awaitBackgroundDiscovery);
+      settleDiscovery.push(runtime.settleDiscovery);
       runtime.resetAllStores();
       await runtime.initStores(projectDir, { allowHooks: true });
       const firstSubmissions: string[] = [];
@@ -96,7 +102,7 @@ describe('composer input history restart flow', () => {
 
       vi.resetModules();
       runtime = await loadRuntime();
-      settleDiscovery.push(runtime.awaitBackgroundDiscovery);
+      settleDiscovery.push(runtime.settleDiscovery);
       runtime.resetAllStores();
       await runtime.initStores(projectDir, { allowHooks: true });
 

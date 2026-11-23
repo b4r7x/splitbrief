@@ -13,7 +13,7 @@ import { composerLiveStore } from '../../src/stores/ui/composer-live.js';
 import { controlsStore } from '../../src/stores/ui/controls.js';
 import { feedbackStore } from '../../src/stores/ui/feedback.js';
 import { terminalSizeStore } from '../../src/stores/ui/terminal-size.js';
-import { MAX_EVENTS, mergeEventLog } from '../../src/stores/workflow/events/merge.js';
+import { MAX_EVENTS, foldEventLog } from '../../src/stores/workflow/events/merge.js';
 import { eventsStore } from '../../src/stores/workflow/events/state.js';
 import { lifecycleStore } from '../../src/stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../src/stores/workflow/run-view.js';
@@ -403,7 +403,7 @@ async function renderProjection(projection: WorkflowFixtureProjection): Promise<
         (projection.resumedRun?.events.length ?? 0) +
         (projection.nextPassEvents?.length ?? 0);
       expect(eventsStore.get().events).toHaveLength(
-        mergeEventLog([...projection.events]).length + drivenEvents,
+        foldEventLog([...projection.events]).events.length + drivenEvents,
       );
     } else {
       // Replay brackets the run's history. At the cap, the opening marker can be evicted.
@@ -842,7 +842,7 @@ describe('workflow visual fixtures', () => {
         (event) => event.type === 'runner_call_activity' && event.taskId === 'T001',
       ),
     ).toHaveLength(5);
-    const merged = mergeEventLog([...projection.events]);
+    const merged = foldEventLog([...projection.events]).events;
     expect(merged).toContainEqual(
       expect.objectContaining({
         type: 'planner_text',

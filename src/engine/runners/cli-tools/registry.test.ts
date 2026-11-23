@@ -8,10 +8,6 @@ import {
   hasNativeCliCatalog,
 } from '../../../core/runners/cli-tool/catalog.js';
 import {
-  ANTIGRAVITY_CLI_ADMISSION_VERDICT,
-  CURSOR_CLI_ADMISSION_VERDICT,
-} from '../../../core/runners/cli-tool/builders.js';
-import {
   CLI_IMPLEMENTER_ADAPTERS,
   CLI_PLANNER_ADAPTERS,
   lookupCliImplementerAdapter,
@@ -22,7 +18,7 @@ import { codexPlannerAdapter } from './codex/adapter.js';
 import { CODEX_NATIVE_MODEL_CATALOG_PROBE } from './codex/adapter.js';
 import {
   parseCopilotHelpConfigCatalog,
-  parseCursorModels,
+  parseCursorNativeModelCatalog,
 } from './probe/native-catalog/listing.js';
 import { parseCommandCodeNativeModelCatalog } from './probe/native-catalog/command-code.js';
 import { nativeCliCatalogToDetectedModels } from './probe/native-catalog/entries.js';
@@ -86,9 +82,6 @@ describe('CLI role registries', () => {
   });
 
   it('keeps Cursor and Antigravity admitted in the catalog and in both adapter maps', () => {
-    expect(CURSOR_CLI_ADMISSION_VERDICT).toBe('PASS');
-    expect(ANTIGRAVITY_CLI_ADMISSION_VERDICT).toBe('PASS');
-
     expect(CLI_TOOL_IDS).toContain('cursor');
     expect(CLI_TOOL_IDS).toContain('command-code');
     expect(CLI_TOOL_IDS).toContain('antigravity');
@@ -392,6 +385,8 @@ describe('admitted readiness probe contracts', () => {
         outputExceeded: false,
       }),
     ).toBe('verified');
+    const catalog = parseCursorNativeModelCatalog(CURSOR_LIST_MODELS_FIXTURE);
+    if (catalog === null) throw new Error('Expected a Cursor model catalog');
     expect(
       planner.catalog.parse({
         stdout: CURSOR_LIST_MODELS_FIXTURE,
@@ -400,7 +395,7 @@ describe('admitted readiness probe contracts', () => {
         timedOut: false,
         outputExceeded: false,
       }),
-    ).toEqual({ kind: 'success', value: parseCursorModels(CURSOR_LIST_MODELS_FIXTURE) });
+    ).toEqual({ kind: 'success', value: nativeCliCatalogToDetectedModels(catalog) });
   });
 
   it('binds Command Code to declared version, auth, and catalog probes', () => {
@@ -546,17 +541,18 @@ describe('admitted readiness probe contracts', () => {
   });
 
   it(`cursor model list fixture parses to ${CURSOR_LIST_MODELS_COUNT} models`, () => {
-    const models = parseCursorModels(CURSOR_LIST_MODELS_FIXTURE);
-    expect(models).not.toBeNull();
+    const catalog = parseCursorNativeModelCatalog(CURSOR_LIST_MODELS_FIXTURE);
+    if (catalog === null) throw new Error('Expected a Cursor model catalog');
+    const models = nativeCliCatalogToDetectedModels(catalog);
     expect(models).toHaveLength(CURSOR_LIST_MODELS_COUNT);
     expect(
-      models?.some((model) => model.id === 'Available models' || model.id.startsWith('Tip')),
+      models.some((model) => model.id === 'Available models' || model.id.startsWith('Tip')),
     ).toBe(false);
   });
 
   it('unrecognisable model output returns null', () => {
-    expect(parseCursorModels('Usage: cursor-agent --list-models')).toBeNull();
-    expect(parseCursorModels('Available models\n\n')).toBeNull();
-    expect(parseCursorModels('')).toBeNull();
+    expect(parseCursorNativeModelCatalog('Usage: cursor-agent --list-models')).toBeNull();
+    expect(parseCursorNativeModelCatalog('Available models\n\n')).toBeNull();
+    expect(parseCursorNativeModelCatalog('')).toBeNull();
   });
 });

@@ -52,11 +52,6 @@ interface ConsumerPayloadResult {
   readonly oversized: boolean;
 }
 
-interface RedactedPublicPayloadResult {
-  readonly payload: PublicPayload;
-  readonly redacted: boolean;
-}
-
 const CONSUMER_POLICIES: Record<CallConsumerContext, ConsumerPayloadPolicy> = {
   tui: {
     context: 'tui',
@@ -106,17 +101,6 @@ export function getConsumerPayloadPolicy(
     context: base.context,
     maxBytes: overrides.maxBytes ?? base.maxBytes,
     maxStringBytes: overrides.maxStringBytes ?? base.maxStringBytes,
-  };
-}
-
-export function redactPublicPayload(opts: {
-  readonly payload: unknown;
-}): RedactedPublicPayloadResult {
-  const state = createTransformState(Number.MAX_SAFE_INTEGER);
-  const payload = normalizePublicPayloadValue(opts.payload, state);
-  return {
-    payload: payload === OMIT_VALUE ? null : payload,
-    redacted: state.redacted,
   };
 }
 

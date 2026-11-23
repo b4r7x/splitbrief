@@ -1,4 +1,4 @@
-import { CLI_PROJECT_DIR_SENTINEL } from '../../../src/engine/runners/cli-tools/sentinels.js';
+import { CLI_PROJECT_DIR_SENTINEL } from './project-dir-sentinel.js';
 import { z } from 'zod';
 import type {
   CliImplementerBuildArgsInput,
@@ -10,7 +10,7 @@ import type {
 } from '../../../src/engine/runners/cli-tools/contract.js';
 import type { CliProbeContract } from '../../../src/engine/runners/cli-tools/probe/contract.js';
 import type { CliArgumentValidation } from '../../../src/engine/runners/cli-tools/validate-args.js';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 import { CandidateEvidence } from '../evidence.js';
 import { isRecord } from '../../../src/utils/type-guards.js';
 

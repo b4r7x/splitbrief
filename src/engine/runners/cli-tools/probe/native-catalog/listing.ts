@@ -1,4 +1,3 @@
-import type { DetectedModel } from '../../../../../core/discovery/detection/model.js';
 import {
   stripTerminalControls,
   normalizeDisplayLabel,
@@ -7,7 +6,6 @@ import {
   type NativeCliModelCatalog,
   type NativeCliModelCatalogEntry,
   catalogFromEntries,
-  nativeCliCatalogToDetectedModels,
 } from './entries.js';
 
 const CATALOG_HEADING_PATTERN = /^(?:available\s+)?models?\s*:?$/i;
@@ -93,9 +91,4 @@ export function parseAntigravityModelCatalog(stdout: string): NativeCliModelCata
     entries.push({ selectionId, ...(displayName === '' ? {} : { displayName }) });
   }
   return entries.length === 0 ? null : catalogFromEntries({ tool: 'antigravity', entries });
-}
-
-export function parseCursorModels(stdout: string): DetectedModel[] | null {
-  const catalog = parseCursorNativeModelCatalog(stdout);
-  return catalog === null ? null : nativeCliCatalogToDetectedModels(catalog);
 }

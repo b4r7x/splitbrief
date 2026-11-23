@@ -38,10 +38,6 @@ function recallHistory(file: ReturnType<typeof readHistoryFile>): DraftDocument[
   return normalizeInputHistoryEntries(file.entries);
 }
 
-export function loadHistoryFromDisk(): DraftDocument[] {
-  return recallHistory(readHistoryFile(historyFile()));
-}
-
 export function installHistoryPersistence(): () => false | undefined {
   const previousFailed = activeTeardown?.() === false;
   const path = historyFile();

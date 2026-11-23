@@ -19,7 +19,7 @@ import type { RunRecord } from '../../core/sessions/run/record.js';
 import type { RouteData } from '../../stores/navigation/router.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
-import type { ReviewPacketSummary } from '../../core/schemas/summary.js';
+import type { Summary } from '../../core/schemas/summary.js';
 import { getRailStages, type RailStageState } from '../../core/phases/rail.js';
 import {
   applyRunning,
@@ -32,7 +32,7 @@ import {
 } from './at-rest.js';
 import { openRunBylineParts } from './closed/open-byline.js';
 
-const PACKET: ReviewPacketSummary = {
+const PACKET: NonNullable<Summary['reviewPacket']> = {
   jsonPath: 'review-packet.json',
   markdownPath: 'review-packet.md',
   generatedAt: '2026-09-14T00:00:00.000Z',

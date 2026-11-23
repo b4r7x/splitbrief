@@ -6,10 +6,10 @@ import {
   buildLanguageContext,
   buildProjectLanguageContext,
   buildLanguageContextSections,
-  codeFenceLanguage,
   isJavaScriptLikeLanguage,
   normalizeLanguage,
 } from './language-context.js';
+import { buildTaskFormatExample } from './task-format-example.js';
 
 describe('buildProjectLanguageContext', () => {
   it('takes the language from the detected stack', () => {
@@ -90,7 +90,7 @@ describe('language helpers', () => {
     const ctx = buildLanguageContext(input);
 
     expect(isJavaScriptLikeLanguage(ctx)).toBe(isJsLike);
-    expect(codeFenceLanguage(ctx)).toBe(fenceLanguage);
+    expect(buildTaskFormatExample(ctx)).toContain(`### Signature\n\`\`\`${fenceLanguage}\n`);
   });
 });
 

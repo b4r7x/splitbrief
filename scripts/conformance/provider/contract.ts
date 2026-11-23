@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { canonicalJson } from '../../../src/utils/contract-sha256.js';
+import { canonicalJson } from '../contract-sha256.js';
 import { isRecord } from '../../../src/utils/type-guards.js';
 import {
   OPENAI_COMPAT_STANDARD_FINISH_REASONS,

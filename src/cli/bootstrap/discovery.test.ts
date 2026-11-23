@@ -1,5 +1,6 @@
 import * as confined from '../../lib/fs/confined.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { observeBackgroundDiscovery } from '#testing/helpers/discovery-observer.js';
 import * as os from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -14,18 +15,13 @@ import { resolveSeatDisplayName } from '../../engine/providers/model/display-nam
 import {
   MODELS_DEV_CATALOG_PARSER_VERSION,
   MODELS_DEV_CATALOG_URL,
-  resolveModelsDevCatalogCachePath,
+  cacheIdentity,
 } from '../../engine/providers/models-dev/store.js';
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
 import { configStore } from '../../stores/project/config.js';
 import { detectionStore } from '../../stores/discovery/detection.js';
 import { installDiagnosticSink } from '../../lib/warn.js';
-import {
-  awaitBackgroundDiscovery,
-  loadDiscovery,
-  loadRememberedCatalog,
-  teardownDiscovery,
-} from './discovery.js';
+import { loadDiscovery, loadRememberedCatalog, teardownDiscovery } from './discovery.js';
 
 vi.mock('node:os', async (original) => ({
   ...(await original<typeof os>()),
@@ -109,7 +105,7 @@ it('loads remembered model labels without running discovery', async () => {
 });
 
 it('loads the remembered models.dev catalog when there is no tool snapshot', async () => {
-  const path = resolveModelsDevCatalogCachePath();
+  const path = cacheIdentity({}).cachePath;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(
     path,
@@ -149,6 +145,7 @@ it('reports a configuration failure when catalog loading cannot continue', async
 });
 
 it('shows a failed tool check on the feedback line', async () => {
+  const settleDiscovery = observeBackgroundDiscovery();
   writeConfig(projectDir, makeConfig());
   configStore.load(projectDir);
   const beginRefresh = vi.spyOn(detectionStore, 'beginRefresh').mockImplementation(() => {
@@ -160,7 +157,7 @@ it('shows a failed tool check on the feedback line', async () => {
   );
   try {
     await loadDiscovery(projectDir);
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
   } finally {
     release();
     teardownDiscovery();
@@ -171,6 +168,7 @@ it('shows a failed tool check on the feedback line', async () => {
 });
 
 it('shows a failed tool check after a crew change on the feedback line', async () => {
+  const settleDiscovery = observeBackgroundDiscovery();
   writeConfig(projectDir, makeConfig());
   configStore.load(projectDir);
   const beginRefresh = vi.spyOn(detectionStore, 'beginRefresh').mockImplementation(() => {
@@ -182,14 +180,14 @@ it('shows a failed tool check after a crew change on the feedback line', async (
   );
   try {
     await loadDiscovery(projectDir);
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
     const shownAtLoad = shown.length;
     writeConfig(
       projectDir,
       makeConfig({ implementer: { kind: 'cli', tool: 'opencode', model: 'openai/gpt-5' } }),
     );
     configStore.load(projectDir);
-    await awaitBackgroundDiscovery();
+    await settleDiscovery();
 
     expect(beginRefresh).toHaveBeenCalledTimes(2);
     expect(shown.slice(shownAtLoad)).toEqual([

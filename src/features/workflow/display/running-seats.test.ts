@@ -1,7 +1,7 @@
 import { seedStaleDiscovery } from '#testing/helpers/factories/detection.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Config } from '../../../core/schemas/config.js';
-import { formatCollapsedSeatSpans, seatLineText } from '../../../core/crew/seat-line/collapse.js';
+import { formatCollapsedSeatRows, seatLineText } from '../../../core/crew/seat-line/collapse.js';
 import { modelCacheStore } from '../../../stores/discovery/model-cache/state.js';
 import type { ActiveOperation } from '../../../stores/workflow/operations/state.js';
 import { EMPTY_BRIEFS, type RunBriefs, type WorkflowTask } from '../../../core/run-view/briefs.js';
@@ -222,7 +222,7 @@ describe('deriveRunningSeats', () => {
     expect(derived).toEqual({});
   });
 
-  it('feeds the derived seat into formatCollapsedSeatSpans and reflects the running model', () => {
+  it('feeds the derived seat into formatCollapsedSeatRows and reflects the running model', () => {
     const config = makeTestConfig();
     const active = makeOperation({
       role: 'implementer',
@@ -234,11 +234,12 @@ describe('deriveRunningSeats', () => {
     const derived = derive({ active, config });
     expect(derived.build).toBeDefined();
 
-    const spans = formatCollapsedSeatSpans({
+    const spans = formatCollapsedSeatRows({
+      rows: 1,
       planner: config.planner,
       build: derived.build?.seat ?? config.implementer,
       reviewer: undefined,
-    });
+    }).flat();
     const text = seatLineText(spans);
     expect(text.toLowerCase()).toContain('gpt-4o');
     expect(text.toLowerCase()).not.toContain('gpt-5');

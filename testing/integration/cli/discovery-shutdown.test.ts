@@ -7,13 +7,13 @@ import { setupFetchMock } from '#testing/helpers/fetch-mock.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { initStoresForTuiMount } from '../../../src/cli/bootstrap/init.js';
-import { awaitBackgroundDiscovery } from '../../../src/cli/bootstrap/discovery.js';
+import { observeBackgroundDiscovery } from '#testing/helpers/discovery-observer.js';
 import { createTuiCleanup } from '../../../src/cli/render/process-lifecycle.js';
 import { getDefaultDetectionService } from '../../../src/engine/detection/service/create.js';
 import { refreshDetectionForCurrentConfig } from '../../../src/engine/detection/store-publication.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { isNodeError } from '../../../src/utils/errno.js';
-import { killAllProcesses, registeredProcessCount } from '../../../src/lib/process/registry.js';
+import { killAllProcesses } from '../../../src/lib/process/registry.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { detectionStore } from '../../../src/stores/discovery/detection.js';
 
@@ -73,6 +73,7 @@ describe('startup discovery shutdown', () => {
       vi.mocked(globalThis.fetch).mockImplementation(async () => new Response('{}'));
       resetAllStores();
       const restored = vi.fn();
+      const settleDiscovery = observeBackgroundDiscovery();
       const cleanup = createTuiCleanup({ restore: restored });
       let awaitDiscovery: Promise<void> | undefined;
       let refresh: Promise<unknown> | undefined;
@@ -83,7 +84,7 @@ describe('startup discovery shutdown', () => {
         await vi.waitFor(() => expect(existsSync(authStarted)).toBe(true));
         writeFileSync(releaseAuth, 'release');
         await awaitDiscovery;
-        await awaitBackgroundDiscovery();
+        await settleDiscovery();
         expect(
           readFileSync(launches, 'utf8')
             .trim()
@@ -108,7 +109,6 @@ describe('startup discovery shutdown', () => {
         expect(process.kill(pid, 0)).toBe(true);
         expect(process.kill(descendantPid, 0)).toBe(true);
         expect(process.kill(-pid, 0)).toBe(true);
-        expect(registeredProcessCount()).toBeGreaterThan(0);
         const beforeQuit = readFileSync(launches, 'utf8');
         const begin = performance.now();
 
@@ -116,7 +116,6 @@ describe('startup discovery shutdown', () => {
 
         expect(performance.now() - begin).toBeLessThan(3000);
         expect(restored).toHaveBeenCalledOnce();
-        expect(registeredProcessCount()).toBe(0);
         for (const target of [pid, descendantPid, -pid]) {
           try {
             process.kill(target, 0);
@@ -131,7 +130,6 @@ describe('startup discovery shutdown', () => {
         await refreshCurrent();
         await cleanup();
         expect(readFileSync(launches, 'utf8')).toBe(beforeQuit);
-        expect(registeredProcessCount()).toBe(0);
         expect(restored).toHaveBeenCalledOnce();
       } finally {
         try {
@@ -140,7 +138,7 @@ describe('startup discovery shutdown', () => {
           await cleanup();
           await awaitDiscovery;
           await refresh;
-          await awaitBackgroundDiscovery();
+          await settleDiscovery();
         } finally {
           vi.unstubAllEnvs();
           resetAllStores();

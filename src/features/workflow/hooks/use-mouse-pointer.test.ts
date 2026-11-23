@@ -35,7 +35,7 @@ import { activityBatchKey } from '../conversation-rows/activity/batch-key.js';
 import { segmentedRow } from '../conversation-rows/row-format/rows.js';
 import { rowText } from '#testing/helpers/event-rows.js';
 import type { ConversationRowBlock } from '../conversation-rows/types.js';
-import { getSections } from '../../../stores/workflow/actions/sections.js';
+import { readWorkflowSections } from '#testing/helpers/workflow-sections.js';
 import { streamingOutputStore } from '../../../stores/workflow/streaming-output.js';
 import type { EngineEventOf } from '../../../engine/events/types.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -146,7 +146,7 @@ function transcriptViewportRows() {
   const scroll = conversationScrollStore.get();
   return computeConversationRowScroll({
     runRef: routeRunRef(routerStore.get()),
-    sections: getSections(),
+    sections: readWorkflowSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
     cols: snapshot.conversationWidth,
@@ -163,7 +163,7 @@ function transcriptRows() {
   const scroll = conversationScrollStore.get();
   return computeConversationRowScroll({
     runRef: routeRunRef(routerStore.get()),
-    sections: getSections(),
+    sections: readWorkflowSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
     cols: snapshot.conversationWidth,
@@ -220,7 +220,7 @@ function windowRowsWithTail() {
   const snapshot = readConversationScrollSnapshot();
   const scroll = conversationScrollStore.get();
   return computeConversationRowScroll({
-    sections: getSections(),
+    sections: readWorkflowSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
     cols: snapshot.conversationWidth,

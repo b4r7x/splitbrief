@@ -20,7 +20,7 @@ import {
   OMIT_PROVIDER_EVALUATION_ROWS,
   buildModelEvaluationEvidence,
   discoverPendingEvaluationCandidates,
-} from './implementer-provider.js';
+} from '#testing/helpers/implementer-provider.js';
 import { buildEvalConfig } from './eval-config.js';
 import {
   aggregateComparisons,
@@ -37,7 +37,11 @@ import type { Summary } from '../src/core/schemas/summary.js';
 import type { EngineEvent } from '../src/engine/events/types.js';
 import { taskId } from '../src/core/schemas/task.js';
 
-import { breakdownEntry, makeRunMetrics, makeSummary } from './eval-factories.js';
+import {
+  breakdownEntry,
+  makeRunMetrics,
+  makeSummary,
+} from '#testing/helpers/factories/eval-factories.js';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MODEL_EVALUATION_EVIDENCE_PATH = join(

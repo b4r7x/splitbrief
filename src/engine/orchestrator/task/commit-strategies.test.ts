@@ -10,7 +10,6 @@ import {
 } from '#testing/helpers/orchestrator-commit.js';
 import { createTempDir } from '#testing/helpers/temp-dir.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
-import type { CommitStrategy } from '../../../core/schemas/enums.js';
 import { validateCommitAndAdvance } from './commit.js';
 import type { ValidationAcceptance } from '../validation/types.js';
 
@@ -47,7 +46,7 @@ const acceptedAcceptance: ValidationAcceptance = {
   accepted: true,
 };
 
-const strategies: Array<CommitStrategy | undefined> = [undefined, 'none', 'per-task', 'checkpoint'];
+const strategies = [undefined, 'none', 'per-task', 'checkpoint'] as const;
 
 afterEach(() => {
   cleanupCommitTestProjects();

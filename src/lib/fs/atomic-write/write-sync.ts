@@ -2,11 +2,7 @@ import { constants } from 'node:fs';
 import { sha256Hex } from '../../../utils/sha256.js';
 import { acquireAtomicLockSync, releaseAtomicLockSync } from './lock/acquire-sync.js';
 import { fsError, nameWriteTarget } from '../secure.js';
-import {
-  type AtomicWriteSyncOperations,
-  atomicWriteSyncOperations,
-  type ConfinedAtomicWriteSyncTestOperations,
-} from './operations.js';
+import { type AtomicWriteSyncOperations, atomicFileSystem } from './operations.js';
 import {
   assertAtomicMode,
   assertRegularOwnerOnly,
@@ -191,25 +187,7 @@ export function confinedAtomicWriteFileSync(
       path,
       bytes,
       options,
-      atomicWriteSyncOperations(undefined),
-    );
-  } catch (err) {
-    throw nameWriteTarget(err, path);
-  }
-}
-
-export function confinedAtomicWriteFileSyncForTest(
-  path: string,
-  bytes: Uint8Array,
-  options: ConfinedAtomicWriteOptions,
-  operations: ConfinedAtomicWriteSyncTestOperations,
-): ConfinedAtomicWriteResult {
-  try {
-    return confinedAtomicWriteFileSyncWithOperations(
-      path,
-      bytes,
-      options,
-      atomicWriteSyncOperations(operations),
+      atomicFileSystem.syncOperations(),
     );
   } catch (err) {
     throw nameWriteTarget(err, path);

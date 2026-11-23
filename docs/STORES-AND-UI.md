@@ -127,7 +127,7 @@ The ready card says that run changes await Apply. A seat switch can save the cre
 
 Activity batch marks describe item severity. `buildActivityBatchViewModel` receives only projected `runner_call_activity` items; call outcomes do not reach the batch. Error items give the mark the failed tone, and warning items give it the attention tone. A batch with neither uses its seat tone, or `textDim` without a seat. It makes no claim that the call passed.
 
-On `turn_interrupted` or `workflow_cancelled`, the operations reducer clears every running command stage. The events store settles unfinished `full_suite` and older `validate` rows as `stopped`. The word `stopped` uses `warning`, and the metadata around it uses `textDim`. Both `mergeEvent` and `mergeEventLog` apply this rule. The engine publishes no command settlement for a stop, and live continuation and hydration retain no stale command clock.
+On `turn_interrupted` or `workflow_cancelled`, the operations reducer clears every running command stage. The events store settles unfinished `full_suite` and older `validate` rows as `stopped`. The word `stopped` uses `warning`, and the metadata around it uses `textDim`. Both `mergeEvent` and `foldEventLog` apply this rule. The engine publishes no command settlement for a stop, and live continuation and hydration retain no stale command clock.
 
 #### Workflow actions module
 
@@ -140,7 +140,7 @@ On `turn_interrupted` or `workflow_cancelled`, the operations reducer clears eve
 | `resetWorkflow()` | Resets the workflow sub-stores (plus the stop, recovery-notice and streaming-output stores, and closes the approval and reviewer-checks prompts) **and invalidates the memo caches** (`cachedEvents`, `cachedSections`, through `clearSectionsCache()`) so subscribers observe a clean slate. It only clears: nothing is synthesized here. Cache invalidation is symmetric with sub-store reset — missing it leaks pre-reset sections into the first post-reset `useSections()` call. |
 | `loadEvents(events)` (`load.ts`) | The hydration counterpart of `addEvent`: resets first, then folds a whole replayed log through the same reducers and commits each store once. |
 | `hydrateFromState(state)` (`hydrate.ts`) | Lays the saved state over whatever the replay rebuilt — the phase, the brief list and the queued count. It never claims a run read back from disk is running: an open run hydrates as `paused`, a finished one as `complete`. |
-| `getSections()` / `useSections()` | Memoized derivation of conversation sections from `eventsStore.events`. Cache lives file-local. |
+| `useSections()` | Memoized derivation of conversation sections from `eventsStore.events`. Cache lives file-local. |
 
 **Reducers live with their owner sub-store** — `events/merge.ts` exports `mergeEvent` + `MAX_EVENTS`, `lifecycle/phase.ts` exports `updatePhase` + `updateQueueDepth` + `updateStall`, and `operations/reducer.ts` exports `updateOperations`. The run view's reducer, `reduceRunView`, and its brief fold, `reduceBriefs`, live in `core`, because the `--plain` sink folds them too. They are pure functions and can be tested directly.
 

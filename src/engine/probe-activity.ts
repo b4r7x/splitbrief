@@ -65,6 +65,7 @@ export function probeActivitySnapshot(): ProbeActivitySnapshot {
 
 // Test escape hatch — see docs/STORES-AND-UI.md#test-escape-hatches. Forgets every probe and tool
 // check, so suite isolation never depends on the tools a previous test checked.
+/** @internal */
 export function __testResetProbeActivity(): void {
   probes.clear();
   toolChecks.clear();

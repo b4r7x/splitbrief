@@ -6,7 +6,7 @@ import { PROVIDER_CONFORMANCE_EXIT_CODES } from './shared.js';
 import { runProductionProviderConformance } from './production.js';
 import { runRawProviderConformance } from './raw.js';
 import { createUnregisteredOpenAICompatProvider } from './unregistered.js';
-import { contractSha256 } from '../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../contract-sha256.js';
 
 const credential = 'ex-live-credential-canary-123';
 

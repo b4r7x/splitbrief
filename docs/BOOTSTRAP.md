@@ -36,7 +36,7 @@ Two things about this flow are load-bearing:
 | File | Holds |
 |---|---|
 | `init.ts` | The entries callers import (`bootstrapStoresSync`, `bootstrapStoresHooks`, `initStoresForTuiMount`, `initStores`, `teardownStores`), `initUIChrome`, `loadProjectState` and the input-history teardown |
-| `discovery.ts` | `loadDiscovery` and `awaitBackgroundDiscovery` |
+| `discovery.ts` | `loadDiscovery` and `teardownDiscovery` |
 
 `bootstrapStoresSync()` initializes UI chrome and project state. `initStoresForTuiMount()` then awaits `bootstrapStoresHooks()` and returns the `awaitDiscovery` promise without awaiting it. `runInteractiveStart()` mounts Ink while discovery continues. The separate `initStores()` entry awaits discovery for callers that require it.
 
@@ -69,7 +69,7 @@ The draft remains editable during preparation; start and continue wait for curre
 
 `prepareExecution()` rechecks execution admission and session ownership for each attempt. A zero-blocker discovery report cannot authorize takeover of a live or unknown session owner. `createInFlightProbeSharing()` shares only compatible observations while they are pending, keyed by current config, executable and authentication context. It retains no completed readiness result; unspecified CLI auth context is not shared. Remembered discovery is presentation data, never authority to execute.
 
-`awaitDiscovery` covers the discovery promise returned at mount. Model-catalog and live detection work also have separately tracked background promises. `awaitBackgroundDiscovery()` settles these promises for tests that remove temporary cache directories. Initial render does not wait for them.
+`awaitDiscovery` covers the discovery promise returned at mount. Model-catalog and live detection work continue in the background while the TUI renders.
 
 See [Shutdown and cleanup order](#shutdown-and-cleanup-order) for process exit and caller-requested unmount.
 
@@ -94,7 +94,7 @@ src/cli/bootstrap/
 └── discovery.ts     # internal — async discovery
 ```
 
-This mirrors the folder-colocation pattern documented in [`STRUCTURE.md`](./STRUCTURE.md#deep-modules-and-folder-colocation). Do not split pre-emptively. A phase gets its own file only when it carries real logic. The UI chrome step is one line, so it stays in `init.ts` (rule 2). Callers import the entries from `init.ts` and `awaitBackgroundDiscovery` from `discovery.ts`. There is no barrel.
+This mirrors the folder-colocation pattern documented in [`STRUCTURE.md`](./STRUCTURE.md#deep-modules-and-folder-colocation). Do not split pre-emptively. A phase gets its own file only when it carries real logic. The UI chrome step is one line, so it stays in `init.ts` (rule 2). Callers import the entries from `init.ts` and the discovery functions from `discovery.ts`. There is no barrel.
 
 ### 2. Do not add a bootstrap file for <20 LOC of one-shot code
 
@@ -146,7 +146,7 @@ Canonical example: `detectCapabilities()` reads `configStore.get().config`, prob
 
 ### 6. Track asynchronous discovery without blocking mount
 
-`loadDiscovery()` first detects provider capabilities and reads remembered presentation data. It starts the model-catalog seed and live detection refresh through `trackDiscovery()`. Each promise reports failures. It then discovers skills. `awaitBackgroundDiscovery()` waits for tracked work in tests.
+`loadDiscovery()` first detects provider capabilities and reads remembered presentation data. It starts the model-catalog seed and live detection refresh in the background. Each promise reports failures. It then discovers skills.
 
 A bootstrap step that reaches detection after shutdown cannot start a refresh lane or queue a cache save. A new independent discovery step belongs in this lifecycle. A step with a data dependency waits for that dependency. Remembered results and background completion do not replace explicit execution preparation.
 

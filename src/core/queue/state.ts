@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { Phase } from '../schemas/enums.js';
-import type { WorkflowState } from '../schemas/workflow/state.js';
 import type { QueuedMessage } from '../schemas/workflow/queue.js';
 import type { UserMessageInput } from '../types/user-input.js';
 import { nowIso } from '../../utils/format/time.js';
@@ -62,24 +61,4 @@ export function isQueuedMessagePendingFirstDelivery(message: QueuedMessage): boo
 
 export function isQueuedMessageClearable(message: QueuedMessage): boolean {
   return isQueuedMessagePendingFirstDelivery(message);
-}
-
-function recoverInterruptedQueuedMessage(message: QueuedMessage): QueuedMessage {
-  if (message.deliveredViaNative || message.nativeDeliveryState === 'delivered') {
-    return { ...message, deliveredViaNative: true, nativeDeliveryState: 'delivered' };
-  }
-  if (message.nativeDeliveryState === 'injecting') {
-    return { ...message, nativeDeliveryState: 'pending' };
-  }
-  return message;
-}
-
-export function recoverInterruptedNativeDeliveries(state: WorkflowState): WorkflowState {
-  let changed = false;
-  const messageQueue = state.messageQueue.map((message) => {
-    const normalized = recoverInterruptedQueuedMessage(message);
-    changed ||= normalized !== message;
-    return normalized;
-  });
-  return changed ? { ...state, messageQueue } : state;
 }

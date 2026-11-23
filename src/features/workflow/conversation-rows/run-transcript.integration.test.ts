@@ -6,7 +6,7 @@ import { buildConversationRows } from '#testing/helpers/event-rows.js';
 import { ConversationRowView } from '../components/conversation-flow/row-view.js';
 import { projectRunnerCallEvents } from '../../../engine/calls/event-projection.js';
 import { addEvent } from '../../../stores/workflow/actions/event.js';
-import { getSections } from '../../../stores/workflow/actions/sections.js';
+import { readWorkflowSections } from '#testing/helpers/workflow-sections.js';
 import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
 import type { EngineEvent } from '../../../engine/events/types.js';
 
@@ -15,7 +15,7 @@ beforeEach(resetWorkflow);
 function transcript(events: EngineEvent[]): string {
   for (const event of events) addEvent(event);
   const { rows } = buildConversationRows({
-    sections: getSections(),
+    sections: readWorkflowSections(),
     expandedDiffs: new Set(),
     expandedActivityBatches: new Set(),
     cols: 120,

@@ -123,6 +123,7 @@ export type CliToolDeclarationBase<Id extends string = string> = Readonly<{
 export type ActiveCliToolDeclaration<Id extends string = string> = CliToolDeclarationBase<Id> &
   Readonly<{ admission: Readonly<{ state: 'active' }> }>;
 
+/** @internal Gate 34 uses this type to validate custom-only CLI declarations. */
 export type CustomOnlyCliToolExclusion = Readonly<{
   id: string;
   displayName: string;
@@ -141,5 +142,3 @@ export type CliToolDescriptor<Id extends string = CliToolId> = Readonly<
     automaticApproval: RolePolicy<boolean>;
   }
 >;
-
-export type CliAdmissionVerdict = 'PASS' | 'OMIT';

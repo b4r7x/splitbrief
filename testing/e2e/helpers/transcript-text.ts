@@ -3,7 +3,7 @@ import { renderToString } from 'ink';
 import { ConversationRowView } from '../../../src/features/workflow/components/conversation-flow/row-view.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
-import { getSections } from '../../../src/stores/workflow/actions/sections.js';
+import { readWorkflowSections } from '#testing/helpers/workflow-sections.js';
 import { buildConversationRows } from '#testing/helpers/event-rows.js';
 
 /** The transcript a replayed run paints, as plain text at `cols` columns. */
@@ -11,7 +11,7 @@ export function transcriptText(events: Parameters<typeof addEvent>[0][], cols = 
   resetWorkflow();
   for (const event of events) addEvent(event);
   const { rows } = buildConversationRows({
-    sections: getSections(),
+    sections: readWorkflowSections(),
     cols,
     viewportHeight: 200,
     expandedDiffs: new Set(),

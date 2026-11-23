@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseLegacyWorkflowState } from './legacy-state.js';
+import { legacyWorkflowStateSchema } from './legacy-state.js';
 import { mapV3State } from './map-v3.js';
 import type { QueuedMessage } from '../../schemas/workflow/queue.js';
 import { plainUserMessage } from '../../types/user-input.js';
@@ -27,22 +27,21 @@ describe('v3 approve level', () => {
     ['default', 'plan'],
     ['none', 'none'],
   ])('loads a v3 approve %s as %s', (saved, loaded) => {
-    const legacy = parseLegacyWorkflowState({
+    const legacy = legacyWorkflowStateSchema.parse({
       ...makeLegacyV3State('legacy-approve'),
       approve: saved,
     });
-    expect(legacy?.approve).toBe(loaded);
+    expect(legacy.approve).toBe(loaded);
   });
 });
 
 describe('v3 queue migration', () => {
   it('v3 reviewing-briefs state migrates without a recovery map', () => {
     const messageQueue = [legacyMessage('pending')];
-    const legacy = parseLegacyWorkflowState({
+    const legacy = legacyWorkflowStateSchema.parse({
       ...makeLegacyV3State('legacy-queue'),
       messageQueue,
     });
-    if (legacy === null) throw new Error('expected a valid v3 state fixture');
     const migrated = mapV3State({
       ref: { projectDir: '/tmp/project', sessionId: SESSION_ID },
       state: legacy,

@@ -11,7 +11,7 @@ import { streamingOutputStore } from '../../src/stores/workflow/streaming-output
 import { eventsStore } from '../../src/stores/workflow/events/state.js';
 import { reviewStore } from '../../src/stores/workflow/review.js';
 import { questionPromptStore } from '../../src/stores/prompts/question.js';
-import { getSections } from '../../src/stores/workflow/actions/sections.js';
+import { readWorkflowSections } from '#testing/helpers/workflow-sections.js';
 import {
   clearWorkflowFrame,
   publishWorkflowFrame,
@@ -91,7 +91,7 @@ export function workflowInputFrame(
     height: layout.contentHeight,
     pendingTasks: [],
     isRunning: status === 'running',
-    sections: getSections(),
+    sections: readWorkflowSections(),
     expandedDiffs: scroll.expandedDiffs,
     expandedActivityBatches: scroll.expandedActivityBatches,
     cols: layout.contentWidth,

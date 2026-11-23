@@ -23,7 +23,6 @@ export const NON_READY_CLI_READINESS_STATES = Object.freeze(
 );
 
 export const CliTrustStateSchema = z.enum(['trusted', 'untrusted', 'not-checked']);
-export type CliTrustState = z.infer<typeof CliTrustStateSchema>;
 
 export const CliCompatibilityStateSchema = z.enum([
   'compatible',

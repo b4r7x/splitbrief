@@ -1,7 +1,7 @@
-import type { Summary } from '../src/core/schemas/summary.js';
-import { taskId } from '../src/core/schemas/task.js';
-import type { BriefExecution } from '../src/core/schemas/brief-execution.js';
-import { collectRunMetrics, type RunMetrics } from './metrics.js';
+import type { Summary } from '../../../src/core/schemas/summary.js';
+import { taskId } from '../../../src/core/schemas/task.js';
+import type { BriefExecution } from '../../../src/core/schemas/brief-execution.js';
+import { collectRunMetrics, type RunMetrics } from '../../../evals/metrics.js';
 
 export function makeSummary(overrides: Partial<Summary> = {}): Summary {
   return {

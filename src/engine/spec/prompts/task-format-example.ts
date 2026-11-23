@@ -1,10 +1,6 @@
 import type { TaskSpec } from '../../../core/schemas/plan.js';
 import { READ_ONLY_CONTEXT_HEADING } from '../headings.js';
-import {
-  buildLanguageContext,
-  codeFenceLanguage,
-  type LanguageContext,
-} from './language-context.js';
+import { buildLanguageContext, type LanguageContext } from './language-context.js';
 
 /**
  * Where each field of a plan task lands in a skill's Markdown brief. SPLITBRIEF's own tasks.md
@@ -105,6 +101,23 @@ Existing codebase pattern or exact snippet the implementer should follow.
 ### Constraints
 - ${ctx.importConvention}
 - Follow existing codebase patterns`;
+}
+
+function codeFenceLanguage(ctx: LanguageContext): string {
+  switch (ctx.language) {
+    case 'TypeScript':
+      return 'typescript';
+    case 'JavaScript':
+      return 'javascript';
+    case 'Python':
+      return 'python';
+    case 'Go':
+      return 'go';
+    case 'Rust':
+      return 'rust';
+    default:
+      return '';
+  }
 }
 
 function signatureExample(ctx: LanguageContext): string {

@@ -1,5 +1,5 @@
-import { sha256Hex } from './sha256.js';
-import { isRecord } from './type-guards.js';
+import { sha256Hex } from '../../src/utils/sha256.js';
+import { isRecord } from '../../src/utils/type-guards.js';
 
 export function canonicalJson(value: unknown): string {
   if (value === null) return 'null';

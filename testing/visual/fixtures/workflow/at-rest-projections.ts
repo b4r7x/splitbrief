@@ -30,7 +30,7 @@ import { unevenRailHistory } from '#testing/helpers/events/rail-stage-click.js';
 import { makeTask } from '../../../helpers/factories/task.js';
 import { makeTaskComplete, makeTaskStart } from '../../../helpers/events/task.js';
 import { makeMessage } from '../../../helpers/queue.js';
-import type { ReviewPacketSummary, Summary } from '../../../../src/core/schemas/summary.js';
+import type { Summary } from '../../../../src/core/schemas/summary.js';
 
 import { taskId, type Task } from '../../../../src/core/schemas/task.js';
 import type { BriefExecution } from '../../../../src/core/schemas/brief-execution.js';
@@ -109,7 +109,7 @@ function reviewPacket(input: {
   readonly review: ReviewRecord;
   readonly driftPassed: boolean;
   readonly tasks: number;
-}): ReviewPacketSummary {
+}): NonNullable<Summary['reviewPacket']> {
   const outcome = reviewOutcomeOf(input.review);
   return {
     jsonPath: `.splitbrief/sessions/${input.sessionId}/review-packet.json`,
@@ -126,7 +126,7 @@ function reviewPacket(input: {
 }
 
 /** The pre-packet mirror of the same verdict, so the two fields can never disagree in a fixture. */
-function legacyReview(packet: ReviewPacketSummary): Summary['review'] {
+function legacyReview(packet: NonNullable<Summary['reviewPacket']>): Summary['review'] {
   return {
     verdict: packet.finalReviewVerdict,
     critical: packet.finalReviewFindingCounts.critical,

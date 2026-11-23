@@ -211,10 +211,6 @@ export function appendTranscriptEvent(state: EventsState, source: EngineEvent): 
   return events === state.events && openCalls === state.openCalls ? state : { events, openCalls };
 }
 
-export function mergeEventLog(events: EngineEvent[]): EngineEvent[] {
-  return foldEventLog(events).events;
-}
-
 // The batch form of mergeEvent uses the same projection, command and text merges, and eviction
 // order. It marks survivors in place and materializes once, so a 50k-event log costs one pass
 // rather than one whole-array copy per event past the cap.

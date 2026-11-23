@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { EffortLevel } from '../../../../core/schemas/enums.js';
 import { CLI_TOOL_CATALOG } from '../../../../core/runners/cli-tool/catalog.js';
-import { ANTIGRAVITY_CLI_ADMISSION_VERDICT } from '../../../../core/runners/cli-tool/builders.js';
 import { classifyCliAdmittedVersion } from '../../../../core/runners/cli-tool/version.js';
-import { CLI_PROJECT_DIR_SENTINEL, CLI_PROMPT_SENTINEL } from '../sentinels.js';
+import { CLI_PROMPT_SENTINEL } from '../sentinels.js';
+import { CLI_PROJECT_DIR_SENTINEL } from '../../../../../scripts/conformance/cli/project-dir-sentinel.js';
 import type { CliSchemaInput } from '../contract.js';
-import { contractSha256 } from '../../../../utils/contract-sha256.js';
+import { contractSha256 } from '../../../../../scripts/conformance/contract-sha256.js';
 import {
   antigravityImplementerAdapter,
   antigravityPlannerAdapter,
@@ -72,7 +72,6 @@ function implementerArgs(
 
 describe('Antigravity role adapters', () => {
   it('is an admitted catalog tool with the agy binary and model-id effort', () => {
-    expect(ANTIGRAVITY_CLI_ADMISSION_VERDICT).toBe('PASS');
     expect(CLI_TOOL_CATALOG.antigravity.command).toBe('agy');
     expect(CLI_TOOL_CATALOG.antigravity.executableAliases).toEqual(['agy']);
     expect(CLI_TOOL_CATALOG.antigravity.effortChannel).toBe('model-id');

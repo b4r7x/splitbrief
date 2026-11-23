@@ -51,6 +51,7 @@ export function clickAt(x: number, y: number, opts?: { minZ?: number }): MouseAc
     zones.find((zone) => zone.id === drawn.id && zone.owner === drawn.owner)?.onClick?.();
 }
 
+/** @internal */
 export function _resetMouseZones(): void {
   zones = [];
 }

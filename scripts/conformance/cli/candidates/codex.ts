@@ -1,4 +1,4 @@
-import { contractSha256 } from '../../../../src/utils/contract-sha256.js';
+import { contractSha256 } from '../../contract-sha256.js';
 import { CODEX_STDIN_PROMPT } from '../../../../src/engine/runners/cli-tools/codex/args.js';
 import type {
   CliPlannerAdapter,

@@ -33,7 +33,7 @@ import {
 import { handleWorkflowMouseWheel } from './use-mouse-scroll.js';
 import { ReviewView } from '../components/review/view.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
-import { getSections } from '../../../stores/workflow/actions/sections.js';
+import { readWorkflowSections } from '#testing/helpers/workflow-sections.js';
 import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 
 const CTRL_O = '\x0f';
@@ -76,7 +76,7 @@ function TranscriptHarness() {
   eventsStore.use((state) => state.events);
   const scroll = conversationScrollStore.use((state) => state);
   const { rows } = buildConversationRows({
-    sections: getSections(),
+    sections: readWorkflowSections(),
     ...scroll,
     cols: 120,
     viewportHeight: 40,

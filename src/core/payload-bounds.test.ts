@@ -13,7 +13,6 @@ import {
   CALL_TUI_MAX_PUBLIC_STRING_BYTES,
   boundConsumerPayload,
   getConsumerPayloadPolicy,
-  redactPublicPayload,
   type PublicPayload,
 } from './payload-bounds.js';
 
@@ -90,17 +89,6 @@ describe('consumer payload bounds', () => {
     expect(serialized).not.toContain(anthropicKey);
     expect(serialized).not.toContain(githubToken);
     expect(serialized).toContain(CALL_CONSUMER_REDACTION_MARKER);
-  });
-
-  it('redacts without requiring a consumer context', () => {
-    const result = redactPublicPayload({
-      payload: { token: 'xai-abcdefghijklmnopqrstuvwxyz123456' },
-    });
-
-    expect(result).toEqual({
-      payload: { token: `xai-${CALL_CONSUMER_REDACTION_MARKER}` },
-      redacted: true,
-    });
   });
 
   it('bounds oversized strings with a stable truncation placeholder', () => {

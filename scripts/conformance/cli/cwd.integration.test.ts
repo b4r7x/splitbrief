@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubSignInHome } from '#testing/helpers/sign-in-home.js';
 import { CLI_CONFORMANCE_EXIT_CODES } from './harness.js';
-import { CLI_PROJECT_DIR_SENTINEL } from '../../../src/engine/runners/cli-tools/sentinels.js';
+import { CLI_PROJECT_DIR_SENTINEL } from './project-dir-sentinel.js';
 import { runRawCliConformance } from './raw.js';
 import { runCwdCliConformance } from './cwd.js';
 

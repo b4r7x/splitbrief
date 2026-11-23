@@ -13,6 +13,22 @@ function captureLog(): { lines: string[]; log: (line?: string) => void } {
 }
 
 describe('check-invariants', () => {
+  it('registry and manual contain one barrel rule and one engine React rule', () => {
+    const manual = readFileSync('docs/INVARIANTS.md', 'utf8');
+    const retained = ['1', '12', '12c', '30'];
+    const ids = [...retained, '35', '12b'];
+    expect(ids.flatMap((id) => getInvariantGates(id).map((gate) => gate.id))).toEqual(retained);
+    expect(ids.filter((id) => manual.includes(`| ${id} |`))).toEqual(retained);
+  });
+
+  it.each(['10', '11', '13', '14', '22', '28', '34', '49', '50', '51', '53', '54', '55'])(
+    'keeps regression guard %s',
+    (id) => {
+      expect(getInvariantGates(id)).toHaveLength(1);
+      expect(readFileSync('docs/INVARIANTS.md', 'utf8')).toContain(`| ${id} |`);
+    },
+  );
+
   it('registers and documents the unit test launch gate 58', () => {
     const gates = getInvariantGates('58');
     expect(gates).toHaveLength(1);
@@ -87,11 +103,11 @@ describe('check-invariants', () => {
     );
   });
 
-  it('gate 18/19 pipeline shape fails closed when the wrapped tool crashes to stderr', () => {
+  it('gate 19 pipeline shape fails closed when the wrapped tool crashes to stderr', () => {
     const crash = 'sh -c \'echo "boom: tool crashed" >&2; exit 2\'';
     const gate: Gate = {
       id: 'tool-crash',
-      description: 'Tool crash via gate 18/19 shape',
+      description: 'Tool crash via gate 19 shape',
       command: `{ ${crash} | rg . || true; } | wc -l`,
       expected: 0,
     };
@@ -99,11 +115,11 @@ describe('check-invariants', () => {
 
     expect(runInvariantGates([gate], undefined, log)).toBe(1);
     expect(lines).toEqual([
-      '  ✗ [tool-crash] Tool crash via gate 18/19 shape: command failed: boom: tool crashed (expected 0) FAIL',
+      '  ✗ [tool-crash] Tool crash via gate 19 shape: command failed: boom: tool crashed (expected 0) FAIL',
     ]);
   });
 
-  it('gate 18/19 shape counts a clean matching run as PASS when injected', () => {
+  it('gate 19 shape counts a clean matching run as PASS when injected', () => {
     const gate: Gate = {
       id: 'matching',
       description: 'Matching count',
@@ -116,7 +132,7 @@ describe('check-invariants', () => {
     expect(lines).toEqual(['  ✓ [matching] Matching count: 0 (expected 0) PASS']);
   });
 
-  it('gate 18/19 shape still counts findings on a clean (non-crashing) tool run', () => {
+  it('gate 19 shape still counts findings on a clean (non-crashing) tool run', () => {
     const findings = 'printf "finding-a\\nfinding-b\\n"';
     const gate: Gate = {
       id: 'findings',
@@ -196,8 +212,8 @@ describe('check-invariants', () => {
     }
   });
 
-  it('registers architecture and transport gates 28 through 35', () => {
-    const ids = ['28', '29', '30', '31', '32', '33', '34', '35'] as const;
+  it('registers architecture and transport gates 28 through 34', () => {
+    const ids = ['28', '29', '30', '31', '32', '33', '34'] as const;
     for (const id of ids) {
       expect(getInvariantGates(id)).toHaveLength(1);
     }
@@ -219,7 +235,7 @@ describe('check-invariants', () => {
     ]);
   });
 
-  it('passes architecture gates 28 through 35 on the maintained tree', () => {
+  it('passes architecture gates 28 through 34 on the maintained tree', () => {
     const architectureGates = [
       ...getInvariantGates('28'),
       ...getInvariantGates('29'),
@@ -228,7 +244,6 @@ describe('check-invariants', () => {
       ...getInvariantGates('32'),
       ...getInvariantGates('33'),
       ...getInvariantGates('34'),
-      ...getInvariantGates('35'),
     ];
     const { lines, log } = captureLog();
 

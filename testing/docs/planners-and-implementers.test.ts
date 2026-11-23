@@ -10,10 +10,6 @@ import {
   isListedCliTool,
 } from '../../src/core/runners/cli-tool/catalog.js';
 import { EXCLUDED_CLI_TOOL_IDS } from '../../src/core/runners/cli-tool/custom-only.js';
-import {
-  ANTIGRAVITY_CLI_ADMISSION_VERDICT,
-  CURSOR_CLI_ADMISSION_VERDICT,
-} from '../../src/core/runners/cli-tool/builders.js';
 import type { CliToolId } from '../../src/core/runners/cli-tool/types.js';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -199,9 +195,6 @@ describe('canonical CLI runner matrix docs', () => {
   });
 
   it('records Antigravity as an admitted CLI tool', () => {
-    expect(CURSOR_CLI_ADMISSION_VERDICT).toBe('PASS');
-    expect(ANTIGRAVITY_CLI_ADMISSION_VERDICT).toBe('PASS');
-
     const support = admittedSupportSection();
     const omit = omitSection();
 
@@ -210,8 +203,6 @@ describe('canonical CLI runner matrix docs', () => {
     expect(omit).not.toContain('| `antigravity` |');
     expect(omit).toContain('No CLI candidate currently sits on an OMIT verdict');
     expect(omit).toContain('Candidate runtime adapter sources must remain absent');
-    expect(DOC).toContain('ANTIGRAVITY_CLI_ADMISSION_VERDICT');
-    expect(DOC).toContain('CURSOR_CLI_ADMISSION_VERDICT');
   });
 
   it('records excluded candidate verdict wording without support rows', () => {

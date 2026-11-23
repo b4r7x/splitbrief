@@ -7,7 +7,7 @@ import { sessionsRoot } from '../../../src/core/paths.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
-import { mergeEventLog } from '../../../src/stores/workflow/events/merge.js';
+import { foldEventLog } from '../../../src/stores/workflow/events/merge.js';
 import { prependPath, writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -115,7 +115,7 @@ console.log(${JSON.stringify(JSON.stringify(verdict))});
     const completion = events.find((event) => event.type === 'review_completed');
     if (completion?.type !== 'review_completed') throw new Error('Missing completed review');
     expect(attempts[1]).toMatchObject({ summary: { duration: completion.duration } });
-    const replayed = groupEventsIntoSections(mergeEventLog(events)).filter(
+    const replayed = groupEventsIntoSections(foldEventLog(events).events).filter(
       (section) => section.type === 'settled-stage' && section.summary.stage === 'review',
     );
     expect(replayed[0]).toMatchObject({

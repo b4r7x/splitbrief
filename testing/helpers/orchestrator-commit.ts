@@ -1,7 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Config } from '../../src/core/schemas/config.js';
-import type { CommitStrategy } from '../../src/core/schemas/enums.js';
 import type { HooksConfig } from '../../src/core/schemas/hooks.js';
 import type { WorkflowState } from '../../src/core/schemas/workflow/state.js';
 import { createInitialState } from '../../src/core/state/machine.js';
@@ -48,7 +47,7 @@ export function makeCommitState(overrides?: Partial<WorkflowState>): WorkflowSta
 // them exists only past the loader. These tests are about the engine ignoring such a value if
 // one reaches it, not about the loader accepting it; rejection is covered by the schema tests.
 export function makeLegacyCommitConfig(options: {
-  commitStrategy?: CommitStrategy | undefined;
+  commitStrategy?: 'none' | 'per-task' | 'checkpoint' | undefined;
   hooks?: HooksConfig | undefined;
 }): Config {
   const config = makeConfig();
