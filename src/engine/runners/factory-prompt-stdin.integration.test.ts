@@ -176,8 +176,19 @@ describe('a shell or agent seat built from config', () => {
         .invoke({ prompt: 'Plan a change.' });
       expect.soft(plan).toMatchObject({ text: answer });
 
+      expect
+        .soft(
+          await callSeat('reviewer', config, projectDir, 'Review the change.'),
+          'Inherited REVIEW',
+        )
+        .toEqual({ text: answer });
+      expect
+        .soft(() => applyCLIOverrides(base, { reviewer: format }))
+        .toThrow(
+          /--reviewer-output-format: jsonl\. REVIEW has no shell or agent runner of its own\./,
+        );
+
       for (const [reviewerBase, overrides] of [
-        [base, format],
         [
           { ...base, reviewer: 'none' },
           { ...format, ...command, tool: 'shell' },
