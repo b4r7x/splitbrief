@@ -45,6 +45,13 @@ describe('a send the queue refuses', () => {
       execution: { kind: 'at-rest' },
     });
     addEvent({ type: 'planner_status', ts: Date.now(), phase: 'implementing', status: 'running' });
+    addEvent({
+      type: 'queue_reader',
+      ts: Date.now(),
+      phase: 'implementing',
+      seat: 'build',
+      timing: 'ends',
+    });
   });
   afterEach(() => {
     flushSessionDrafts();

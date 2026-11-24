@@ -155,9 +155,10 @@ describe('the phase an escalated brief publishes', { timeout: 90_000 }, () => {
     const events = await runConsultedBrief();
     const trace: string[] = [];
     for (const event of events) {
+      const previousPhase = runViewStore.get().phase;
       addEvent(event);
       const { phase } = runViewStore.get();
-      if (phase !== trace.at(-1)) trace.push(phase);
+      if (phase !== previousPhase) trace.push(phase);
     }
 
     expect(trace).toEqual(PHASES);

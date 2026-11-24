@@ -6,6 +6,7 @@ import {
   ClarificationQuestionSchema,
 } from '../../../core/schemas/question.js';
 import { CREW_SEAT_IDS } from '../../../core/crew/identity.js';
+import { MESSAGE_TIMINGS } from '../../../core/queue/state.js';
 import { phaseEvent } from './fields.js';
 
 export const QueueEventSchemas = [
@@ -16,7 +17,8 @@ export const QueueEventSchemas = [
     seat: z.enum(CREW_SEAT_IDS).optional(),
     taskId: z.string().optional(),
     steerable: z.boolean().optional(),
-    /** BUILD has not started the brief, so it reads the message when the brief's first call starts. */
+    timing: z.enum(MESSAGE_TIMINGS).optional(),
+    /** A log written before `timing`: BUILD reads the message when the brief's next call starts. */
     starting: z.boolean().optional(),
   }),
   phaseEvent('message_injected_native').extend({ id: z.string(), preview: z.string().optional() }),
@@ -30,6 +32,12 @@ export const QueueEventSchemas = [
   phaseEvent('steerable_call').extend({
     seat: z.enum(CREW_SEAT_IDS).optional(),
     taskId: z.string().optional(),
+  }),
+  /** Who reads a message typed now, as the saved state decides it, at each change. */
+  phaseEvent('queue_reader').extend({
+    seat: z.enum(CREW_SEAT_IDS).optional(),
+    taskId: z.string().optional(),
+    timing: z.enum(MESSAGE_TIMINGS).optional(),
   }),
   phaseEvent('queue_cleared').extend({ count: z.number().int().nonnegative() }),
   phaseEvent('user_message').extend({

@@ -1,4 +1,9 @@
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
+import {
+  messageReader,
+  messageReaderFields,
+  sameMessageReader,
+} from '../../../core/queue/state.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { resumeStep } from '../../../core/sessions/run/status.js';
 import { createInitialState } from '../../../core/state/machine.js';
@@ -60,6 +65,30 @@ export async function parkRun(
     latest,
     resolveReviewCadence(run.config) === 'none',
   );
+}
+
+/**
+ * Tells the run view who reads a message typed now, decided from the saved `state` as the queue
+ * decides it, whenever the decision changes. The first call on the bus always tells it: an answer
+ * to a halt between two passes, such as an accept of a task review that is too large, changes it
+ * while no run follows the state.
+ */
+export function publishMessageReader(
+  run: Pick<ScopedRun, 'config'>,
+  tracker: RunTracker,
+  state: WorkflowState,
+  bus = tracker.bus,
+): void {
+  const reader = messageReader(state, resolveReviewCadence(run.config) === 'none');
+  const last = tracker.messageReader;
+  if (bus === undefined || (last !== null && sameMessageReader(last, reader))) return;
+  tracker.messageReader = reader;
+  bus.publish({
+    type: 'queue_reader',
+    ts: Date.now(),
+    phase: state.phase,
+    ...messageReaderFields(reader),
+  });
 }
 
 export function publishWorkflowCancellation(

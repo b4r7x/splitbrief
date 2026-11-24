@@ -105,6 +105,23 @@ describe('feedbackStore', () => {
     expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
   });
 
+  it('drops a notice of the live run when the run comes to rest', () => {
+    feedbackStore.setInfo('REVIEW seat changes at the next review or fix brief');
+    feedbackStore.markLiveRunNotice();
+
+    feedbackStore.clearLiveRunNotice();
+    expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
+  });
+
+  it('keeps a newer message when the run comes to rest', () => {
+    feedbackStore.setInfo('REVIEW seat changes at the next review or fix brief');
+    feedbackStore.markLiveRunNotice();
+    feedbackStore.setInfo('Copied');
+
+    feedbackStore.clearLiveRunNotice();
+    expect(feedbackStore.get()).toEqual({ message: 'Copied', severity: 'info' });
+  });
+
   it('publishFeedbackReset clears feedback immediately', () => {
     feedbackStore.setError('persistent');
     expect(feedbackStore.get().message).toBe('persistent');

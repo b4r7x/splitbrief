@@ -12,6 +12,7 @@ const LOGGED: RunView = {
   ...EMPTY_RUN_VIEW,
   phase: 'implementing',
   phaseFirstSeen: { planning: 1_000, implementing: 2_000 },
+  messageReader: { seat: 'build', timing: 'ends' },
 };
 
 describe('settleRunView', () => {
@@ -19,6 +20,7 @@ describe('settleRunView', () => {
     expect(settleRunView(LOGGED, makeWorkflowState({ phase: 'final-review' }), false)).toEqual({
       ...LOGGED,
       phase: 'final-review',
+      messageReader: { seat: 'review' },
     });
   });
 
@@ -49,6 +51,27 @@ describe('settleRunView', () => {
     expect(settleRunView(LOGGED, makeWorkflowState({ phase: 'complete' }), false).phase).toBe(
       'complete',
     );
+  });
+
+  it('takes who reads a message typed now from the saved state over the logged decision', () => {
+    const state = makeWorkflowState({
+      phase: 'implementing',
+      tasks: [makeTask({ id: 'T002', status: 'in_progress' })],
+      dispatchedTaskId: taskId('T002'),
+    });
+    const logged: RunView = { ...LOGGED, messageReader: { seat: 'review' } };
+    expect(settleRunView(logged, state, false).messageReader).toEqual({
+      seat: 'build',
+      taskId: 'T002',
+      timing: 'ends',
+    });
+    expect(
+      settleRunView(
+        logged,
+        { ...state, pendingScheduledReview: { afterTaskId: taskId('T001') } },
+        false,
+      ).messageReader,
+    ).toEqual({ seat: 'review' });
   });
 
   it('keeps the view when the log and the state agree', () => {

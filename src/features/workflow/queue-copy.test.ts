@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { seedBriefs } from '#testing/helpers/stores.js';
 import { phaseStage } from '../../core/phases/rail.js';
+import type { RunView } from '../../core/run-view/reduce.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
-import { operationsStore } from '../../stores/workflow/operations/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
 import { currentQueueCopy, queueCopy, runQueueCopy } from './queue-copy.js';
 
@@ -21,25 +21,18 @@ describe('queueCopy', () => {
   });
 
   it('says BUILD reads a message after its checks while the brief runs them', () => {
-    expect(queueCopy({ seat: 'build', taskId: 'T001', checking: true })).toMatchObject({
-      placeholder: 'Message BUILD on T001 · read after its checks…',
-      queued: { label: 'Queued', value: 'for BUILD on T001 · read after its checks' },
-    });
-    // Checking timing takes precedence when starting is set.
-    expect(
-      queueCopy({ seat: 'build', taskId: 'T001', checking: true, starting: true }),
-    ).toMatchObject({
+    expect(queueCopy({ seat: 'build', taskId: 'T001', timing: 'checks' })).toMatchObject({
       placeholder: 'Message BUILD on T001 · read after its checks…',
       queued: { label: 'Queued', value: 'for BUILD on T001 · read after its checks' },
     });
   });
 
   it('says BUILD reads a message when its call starts before its brief starts', () => {
-    expect(queueCopy({ seat: 'build', taskId: 'T002', starting: true })).toMatchObject({
+    expect(queueCopy({ seat: 'build', taskId: 'T002', timing: 'starts' })).toMatchObject({
       placeholder: 'Message BUILD on T002 · read when its call starts…',
       queued: { label: 'Queued', value: 'for BUILD on T002 · read when its call starts' },
     });
-    expect(queueCopy({ seat: 'review', taskId: 'T002', starting: true })).toMatchObject({
+    expect(queueCopy({ seat: 'review', taskId: 'T002', timing: 'starts' })).toMatchObject({
       placeholder: 'Message REVIEW · read at its verdict call…',
       queued: { label: 'Queued', value: 'for REVIEW · read at its verdict call' },
     });
@@ -66,8 +59,7 @@ describe('queueCopy', () => {
       queued: { label: 'Queued', value: `for ${target} · read after this tool` },
       delivered: { label: 'Delivered', value: `to ${target}` },
     });
-    // Steerable timing takes precedence when starting is set.
-    expect(queueCopy({ seat, taskId: 'T003', steerable: true, starting: true })).toMatchObject({
+    expect(queueCopy({ seat, taskId: 'T003', steerable: true, timing: 'starts' })).toMatchObject({
       placeholder: `Message ${target} · read after this tool…`,
       queued: { label: 'Queued', value: `for ${target} · read after this tool` },
     });
@@ -180,48 +172,31 @@ describe('queueCopy', () => {
 describe('runQueueCopy', () => {
   afterEach(() => {
     runViewStore.__testReset();
-    operationsStore.__testReset();
     lifecycleStore.__testReset();
   });
-  const building = () => {
-    runViewStore.__testReset({ phase: 'implementing' });
+  const decided = (messageReader: RunView['messageReader']) => {
+    runViewStore.__testReset({ phase: 'implementing', messageReader });
     seedBriefs({
-      currentTask: 1,
+      currentTask: 2,
       totalTasks: 2,
       tasks: [
-        { id: 'T003', title: 'T3', status: 'in_progress' },
-        { id: 'T004', title: 'T4', status: 'pending' },
+        { id: 'T003', title: 'T3', status: 'done' },
+        { id: 'T004', title: 'T4', status: 'in_progress' },
       ],
     });
   };
 
-  it('names BUILD on the brief that is building', () => {
-    building();
-    expect(runQueueCopy(runViewStore.get(), operationsStore.get(), 2).byline).toBe(
-      '2 queued for BUILD on T003',
-    );
-  });
-
-  it('names REVIEW while a review is scheduled', () => {
-    building();
-    operationsStore.__testReset({ scheduledReview: true });
-    expect(runQueueCopy(runViewStore.get(), operationsStore.get(), 2).byline).toBe(
-      '2 queued for REVIEW',
-    );
-  });
-
-  it('names no seat when no seat reviews and no brief is left', () => {
-    runViewStore.__testReset({ phase: 'implementing', reviewNone: true });
-    seedBriefs({
-      currentTask: 1,
-      totalTasks: 1,
-      tasks: [{ id: 'T003', title: 'T3', status: 'done' }],
-    });
-    expect(runQueueCopy(runViewStore.get(), operationsStore.get(), 2).byline).toBe('2 queued');
+  it('names the seat and the brief of the decision the run view holds, not its brief list', () => {
+    decided({ seat: 'build', taskId: 'T003', timing: 'ends' });
+    expect(runQueueCopy(runViewStore.get(), 2).byline).toBe('2 queued for BUILD on T003');
+    decided({ seat: 'review' });
+    expect(runQueueCopy(runViewStore.get(), 2).byline).toBe('2 queued for REVIEW');
+    decided({ seat: null });
+    expect(runQueueCopy(runViewStore.get(), 2).byline).toBe('2 queued');
   });
 
   it('gives the run on screen the copy of its queue depth', () => {
-    building();
+    decided({ seat: 'build', taskId: 'T003', timing: 'starts' });
     lifecycleStore.__testReset({ status: 'running', queueDepth: 3 });
     expect(currentQueueCopy().byline).toBe('3 queued for BUILD on T003');
     expect(currentQueueCopy(1).byline).toBe('1 queued for BUILD on T003');

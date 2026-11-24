@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
+import { withTempDir } from '#testing/helpers/temp-dir.js';
+import { SESSION_LOG_FILE, sessionDir } from '../../src/core/paths.js';
+import { readRunEvents } from '../../src/engine/events/replay.js';
+import { queueRowBlock } from '../../src/features/workflow/conversation-rows/event-rows/queue.js';
 import { getWorkflowSidebarWidth } from '../../src/features/workflow/layout/rect.js';
 import { getWorkflowPromptRows } from '../../src/features/workflow/prompt-rows/workflow.js';
 import { approvalPromptStore } from '../../src/stores/prompts/approval.js';
@@ -91,8 +95,9 @@ it.each([
     'planner_text',
     'runner_call_completed',
     'implementer_generate_done',
+    'queue_reader',
     'task_completed',
-    ...(id === 'workflow-seat-switched-balance' ? [] : ['review_started']),
+    ...(id === 'workflow-seat-switched-balance' ? [] : ['queue_reader', 'review_started']),
   ]);
   expect(events.find((event) => event.type === 'implementer_generate_done')).toMatchObject({
     files: ['src/text.js', 'test/text.test.js'],
@@ -124,6 +129,52 @@ it.each(['queued', 'delivered', 'steerable'])(
     expect(call).toMatchObject({ backendKind: 'cli', runnerName: 'claude', taskId: 'T003' });
   },
 );
+
+it.each([
+  ['workflow-implementation-queued', 'T003', 'ends'],
+  ['workflow-between-briefs', 'T902', 'starts'],
+])('records the published reader on the queued row in %s', (id, taskId, timing) => {
+  const projection = workflowFixtureProjections.get(scenarioId(id));
+  if (projection === undefined) throw new Error(`Missing scenario ${id}`);
+  const expected = { seat: 'build', taskId, timing };
+  const queuedAt = projection.events.findIndex((event) => event.type === 'message_queued');
+  expect(projection.events[queuedAt]).toMatchObject(expected);
+  expect(
+    projection.events.slice(0, queuedAt).findLast((event) => event.type === 'queue_reader'),
+  ).toMatchObject(expected);
+});
+
+it('replays saved queue facts and renders a message saved before timing was recorded', async () => {
+  await withTempDir('splitbrief-legacy-queue', async (projectDir) => {
+    const sessionId = 'old-queue';
+    const dir = sessionDir(projectDir, sessionId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      resolve(dir, SESSION_LOG_FILE),
+      [
+        '{"kind":"event","ts":"2026-11-20T09:00:00.000Z","type":"queue_reader","phase":"implementing","data":{"reviewDue":false,"dispatchedTaskId":"T001"}}',
+        '{"kind":"event","ts":"2026-11-20T09:00:01.000Z","type":"message_queued","phase":"implementing","data":{"id":"old-message","taskId":"T002","starting":true,"preview":"Keep the retry check."}}',
+      ].join('\n') + '\n',
+    );
+
+    const { events, diagnostics } = await readRunEvents({ projectDir, sessionId });
+    const queued = events.find((event) => event.type === 'message_queued');
+    if (queued === undefined) throw new Error('Missing saved queued message');
+    const row = queueRowBlock('legacy-queue', queued, 80);
+    const text = row
+      ?.createRows(0, row.rowCount)
+      .map((line) => line.segments.map((segment) => segment.text).join(''))
+      .join('\n');
+    expect(text).toContain('for BUILD on T002 · read when its call starts');
+    expect(text).toContain('Keep the retry check.');
+    expect(diagnostics).toEqual({ total: 2, skipped: 0, unknownTypes: [] });
+    expect(events[1]).toMatchObject({
+      type: 'queue_reader',
+      phase: 'implementing',
+      ts: Date.parse('2026-11-20T09:00:00.000Z'),
+    });
+  });
+});
 
 it.each(['workflow-continuous-transcript', 'workflow-continuous-transcript-ready'])(
   'records the max effort on every started brief in %s',
@@ -1406,6 +1457,8 @@ describe('workflow visual fixtures', () => {
     const events = projection.events;
     expect(events.map((event) => event.type)).toEqual([
       'workflow_started',
+      'queue_reader',
+      'queue_reader',
       'task_started',
       'runner_call_started',
       'runner_call_warning',
@@ -1425,6 +1478,7 @@ describe('workflow visual fixtures', () => {
       'planner_text',
       'runner_call_completed',
       'implementer_generate_done',
+      'queue_reader',
       'task_completed',
     ]);
     const calls = events.filter((event) => event.type.startsWith('runner_call_'));

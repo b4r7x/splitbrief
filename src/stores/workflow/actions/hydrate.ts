@@ -16,7 +16,7 @@ export function hydrateFromState(state: WorkflowState, reviewNone: boolean): voi
   _lifecycleInternal.set((current) => lifecycleFromState(current, state));
 }
 
-/** REVIEW moved while a halt waits on a live run: the run stays as it is and only the halt reads anew. */
+/** Refreshes the waiting halt and message reader after REVIEW moves. */
 export function updateWaitingHalt(state: WorkflowState, reviewNone: boolean): void {
   _runViewInternal.set((view) => settleReviewNone(view, state, reviewNone));
 }

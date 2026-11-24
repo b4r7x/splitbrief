@@ -233,6 +233,14 @@ describe('buildCommandContext', () => {
         { id: 'T002', title: 'Pending', status: 'pending' },
       ],
     });
+    addEvent({
+      type: 'queue_reader',
+      ts: 1,
+      phase: 'implementing',
+      seat: 'build',
+      taskId: 'T901',
+      timing: 'ends',
+    });
     addEvent({ type: 'message_queued', ts: 1, phase: 'implementing', id: 'read' });
     addEvent({ type: 'message_queued', ts: 2, phase: 'implementing', id: 'pending' });
     addEvent({

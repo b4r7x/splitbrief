@@ -1,7 +1,5 @@
 import { isLivePhase, isQueuePhase } from '../../../core/phases/roles.js';
-import { messageSeat } from '../../../core/queue/state.js';
 import { noWordsRefusal } from '../../../core/recovery/typed-words.js';
-import { selectBuildMessageBrief } from '../../../core/run-view/briefs.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { approvalPromptStore } from '../../../stores/prompts/approval.js';
 import { composerDraftStore } from '../../../stores/ui/composer-draft.js';
@@ -10,10 +8,6 @@ import { controlsStore } from '../../../stores/ui/controls.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { reviewKeysStore } from '../../../stores/ui/review-keys.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
-import {
-  selectScheduledReview,
-  operationsStore,
-} from '../../../stores/workflow/operations/state.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { stopInProgress, stopStore } from '../../../stores/workflow/stop.js';
 import { spawnEditorProcess } from '../external-editor/spawn.js';
@@ -69,19 +63,13 @@ export function createReviewInputHandler(
         }
         return;
       }
-      const { phase, briefs, reviewNone, afterLastBrief } = runViewStore.get();
+      const view = runViewStore.get();
+      const { phase, afterLastBrief } = view;
       if (isQueuePhase(phase)) {
         const trimmed = text.trim();
         if (trimmed) {
           const document = composerLiveStore.get().document;
-          const buildBrief = selectBuildMessageBrief(briefs);
-          const seat = messageSeat(
-            phase,
-            selectScheduledReview(operationsStore.get()),
-            reviewNone,
-            buildBrief !== null,
-          );
-          const taskId = buildBrief?.id;
+          const { seat, taskId } = view.messageReader;
           const steerable = lifecycle.steerableCall?.seat === seat;
           const result = await effects.enqueue(message, phase);
           if (!result) {

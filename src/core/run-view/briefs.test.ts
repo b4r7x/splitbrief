@@ -146,6 +146,24 @@ describe('reduceBriefs', () => {
     expect(briefs.taskMap.get('T001')!.status).toBe('pending');
   });
 
+  it('keeps a rewritten brief pending from task_replaced until its task_started', () => {
+    apply(makeTasksPlanned(2));
+    apply(makeTaskStart({ taskId: taskId('T001'), title: 'Task 1', index: 0, total: 2 }));
+    apply(makeTasksPlanned(2));
+    apply({
+      type: 'task_replaced',
+      ts: 2,
+      phase: 'escalating',
+      taskId: taskId('T001'),
+      revision: 2,
+    });
+    expect(briefs.taskMap.get('T001')?.status).toBe('pending');
+    expect(briefs.currentTask).toBe(1);
+
+    apply(makeTaskStart({ taskId: taskId('T001'), title: 'Task 1', index: 0, total: 2 }));
+    expect(briefs.taskMap.get('T001')?.status).toBe('in_progress');
+  });
+
   it('updates task state from escalation lifecycle events', () => {
     apply(makeTaskStart({ taskId: taskId('T001'), title: 'Escalating task' }));
     apply({

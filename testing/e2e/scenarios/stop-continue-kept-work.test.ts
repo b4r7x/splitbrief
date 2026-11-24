@@ -4,10 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { PlannerConversation } from '../../../src/core/schemas/workflow/state.js';
 import { groupEventsIntoSections } from '../../../src/core/sections/group.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
-import { EMPTY_RUN_VIEW } from '../../../src/core/run-view/reduce.js';
+import { EMPTY_RUN_VIEW, reduceRunView } from '../../../src/core/run-view/reduce.js';
 import { settleRunView } from '../../../src/core/run-view/settle.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { deriveSummaryView } from '../../../src/features/workflow/closed/view-model.js';
+import { queuePlaceholder } from '../../../src/features/workflow/input-hints.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
 import { stopByline } from '../../../src/features/workflow/stop/copy.js';
 import { eventsStore } from '../../../src/stores/workflow/events/state.js';
@@ -245,25 +246,39 @@ describe('stop after the brief wrote its files → continue', { timeout: 240_000
       projectDir: target.projectDir,
       sessionId: parked.sessionId,
     });
+    const continuedAt = events.findIndex((event) => event.type === 'workflow_resumed');
+    expect(continuedAt).toBeGreaterThan(0);
+    const continuedView = events.slice(0, continuedAt + 1).reduce(reduceRunView, EMPTY_RUN_VIEW);
+    expect(
+      queuePlaceholder({
+        phase: 'implementing',
+        inputMode: 'normal',
+        running: true,
+        stopping: false,
+        reader: continuedView.messageReader,
+      }),
+    ).toBe('Message BUILD on T001 · read when its call starts…');
+
     const starts = events.flatMap((event) => (event.type === 'task_started' ? [event.ts] : []));
     const stop = events.find((event) => event.type === 'turn_interrupted');
     const doneAt = events.findIndex((event) => event.type === 'task_completed');
     const done = events[doneAt];
-    const beforeDone = events[doneAt - 1];
+    const readerAfterSave = events[doneAt - 1];
+    const beforeSave = events[doneAt - 2];
     const [firstStart, secondStart] = starts;
     if (
       firstStart === undefined ||
       secondStart === undefined ||
       stop === undefined ||
-      beforeDone === undefined ||
+      beforeSave === undefined ||
+      readerAfterSave?.type !== 'queue_reader' ||
       done?.type !== 'task_completed'
     ) {
       throw new Error('expected a brief stopped once and completed after Continue');
     }
-    // The pass reads the brief's time after the event before it and before it publishes its own,
-    // so the second stretch ends between those two events.
+    // The pass reads the brief's time before the save publishes the new reader.
     const firstStretch = stop.ts - firstStart;
-    expect(done.duration).toBeGreaterThanOrEqual(firstStretch + (beforeDone.ts - secondStart));
+    expect(done.duration).toBeGreaterThanOrEqual(firstStretch + (beforeSave.ts - secondStart));
     expect(done.duration).toBeLessThanOrEqual(firstStretch + (done.ts - secondStart));
     await hydrateRun(
       readRunRecord({ projectDir: target.projectDir, sessionId: parked.sessionId }, false),

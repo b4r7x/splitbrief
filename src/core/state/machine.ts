@@ -3,6 +3,7 @@ import { WORKFLOW_STATE_VERSION, type WorkflowState } from '../schemas/workflow/
 import { assertNever } from '../../utils/type-guards.js';
 import { transitionError } from './errors.js';
 import { canApplyAction } from './phase-actions.js';
+import { hasDispatchedBrief } from './lineage.js';
 import { transitionTask } from './transitions/task.js';
 import { transitionReview } from './transitions/review.js';
 import { transitionApply } from './transitions/apply.js';
@@ -41,7 +42,30 @@ export function transition(
   if (!canApplyAction(state.phase, action.type)) {
     throw transitionError.invalidActionForPhase(state.phase, action.type);
   }
+  return dropEndedDispatch(applyAction(state, action, now));
+}
 
+/**
+ * `dispatchedTaskId` names the brief whose current revision has a dispatched call that has not
+ * ended: the current brief, in progress, with that revision dispatched. A result that leaves this
+ * drops it, so no transition clears it by hand. START_TASK and RESUME_STEP still clear it: a new
+ * call or a stop ends the dispatched call while the brief stays as it is.
+ */
+function dropEndedDispatch(state: WorkflowState): WorkflowState {
+  const id = state.dispatchedTaskId;
+  if (id === undefined) return state;
+  const current = state.tasks[state.currentTaskIndex];
+  if (
+    current?.id === id &&
+    current.status === 'in_progress' &&
+    hasDispatchedBrief(state, current)
+  ) {
+    return state;
+  }
+  return { ...state, dispatchedTaskId: undefined };
+}
+
+function applyAction(state: WorkflowState, action: MachineAction, now: Date): WorkflowState {
   switch (action.type) {
     case 'START':
       return { ...state, phase: 'planning' };

@@ -1,6 +1,6 @@
 import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
 
-const TRANSCRIPT_ROWLESS_EVENT_TYPES = [
+export const TRANSCRIPT_ROWLESS_EVENT_TYPES = [
   'workflow_started',
   'workflow_config',
   'spec_approved',
@@ -16,6 +16,7 @@ const TRANSCRIPT_ROWLESS_EVENT_TYPES = [
   'planner_status',
   'planner_heartbeat',
   'steerable_call',
+  'queue_reader',
   'drift_chain_detected',
   'drift_report',
   'snapshot_created',

@@ -3,13 +3,13 @@ import { haltForPlanningMutation } from '../planning/halt.js';
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
-import { seatForRunningCall } from '../../../core/runners/seat-roles.js';
 import type { Planner } from '../../planners/types.js';
+import type { RunningCall } from '../../calls/steering.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { dispatchNativeInjection } from './native-injection.js';
 import { warnError } from '../../../lib/warn.js';
 import { createWriteSequencer, type WriteSequencer } from '../../../utils/serial-executor.js';
-import { messageSeat } from '../../../core/queue/state.js';
+import type { MessageReader } from '../../../core/queue/state.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import type { QueueSubmissionResult, WorkflowContext } from '../types.js';
 import { claimQueuedMessage } from './drain.js';
@@ -17,6 +17,16 @@ import { deliverMidCall } from './delivery.js';
 import { trackMidCallDelivery } from './mid-call.js';
 import type { QueueHandlerContext } from './types.js';
 import { enqueueUserMessage } from './enqueue.js';
+
+type Submitted = {
+  result: QueueSubmissionResult;
+  accepted?: {
+    message: QueuedMessage;
+    state: WorkflowState;
+    seat: MessageReader['seat'];
+    call: RunningCall | null;
+  };
+};
 
 export function createQueueHandler(
   opts: QueueHandlerContext &
@@ -35,56 +45,50 @@ export function createQueueHandler(
   const reviewNone = resolveReviewCadence(opts.config) === 'none';
   return async (message: UserMessageInput, phase: Phase) => {
     const attached = steering?.current() ?? null;
-    const current = getState();
-    const seat = messageSeat(
-      phase,
-      current?.pendingScheduledReview !== undefined,
-      reviewNone,
-      current?.tasks[current.currentTaskIndex] !== undefined,
-    );
-    const call =
-      attached !== null && seat !== null && seatForRunningCall(attached) === seat ? attached : null;
-    const pendingDelivery =
-      call === null && seat !== 'plan' ? undefined : Promise.withResolvers<void>();
+    let pendingDelivery: PromiseWithResolvers<void> | undefined;
     try {
-      const submitted = await serialize(
-        (): {
-          result: QueueSubmissionResult;
-          message?: QueuedMessage | undefined;
-          state?: WorkflowState | undefined;
-        } => {
-          const state = getState();
-          if (!state) {
-            return {
-              result: {
-                status: 'rejected',
-                reason: 'phase-unavailable',
-                message: 'Cannot queue message: no active workflow.',
-              } satisfies QueueSubmissionResult,
-            };
-          }
+      const submitted = await serialize((): Submitted => {
+        const state = getState();
+        if (!state) {
+          return {
+            result: {
+              status: 'rejected',
+              reason: 'phase-unavailable',
+              message: 'Cannot queue message: no active workflow.',
+            } satisfies QueueSubmissionResult,
+          };
+        }
 
-          const result = enqueueUserMessage({
-            projectDir,
-            sessionId,
-            state,
-            message,
-            phase,
-            bus,
-            reviewNone,
-            ...(call !== null && { steerable: true }),
-          });
-          if (pendingDelivery !== undefined && result.message !== undefined) {
-            if (call !== null) claimQueuedMessage(ref, result.message.id, 'mid-call');
-            trackMidCallDelivery(ref, result.message.id, pendingDelivery.promise);
-          }
-          setState(result.state);
-          return { result: result.result, message: result.message, state: result.state };
-        },
-      );
-      if (submitted.result.status === 'accepted' && submitted.message && submitted.state) {
-        const enqueuedState = submitted.state;
-        const enqueuedMessage = submitted.message;
+        const queued = enqueueUserMessage({
+          projectDir,
+          sessionId,
+          state,
+          message,
+          phase,
+          bus,
+          reviewNone,
+          attached,
+        });
+        if (queued.message === undefined) {
+          setState(queued.state);
+          return { result: queued.result };
+        }
+        const { call } = queued;
+        const { seat } = queued.reader;
+        if (call !== null || seat === 'plan') {
+          pendingDelivery = Promise.withResolvers<void>();
+          if (call !== null) claimQueuedMessage(ref, queued.message.id, 'mid-call');
+          trackMidCallDelivery(ref, queued.message.id, pendingDelivery.promise);
+        }
+        setState(queued.state);
+        return {
+          result: queued.result,
+          accepted: { message: queued.message, state: queued.state, seat, call },
+        };
+      });
+      const { accepted } = submitted;
+      if (accepted !== undefined) {
+        const { state: enqueuedState, message: enqueuedMessage, seat, call } = accepted;
         const inject = () =>
           serializeNative(async () => {
             try {

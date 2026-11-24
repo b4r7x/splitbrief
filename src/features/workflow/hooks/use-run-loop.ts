@@ -19,6 +19,7 @@ import {
   setResumeHandler,
   clearAllHandlers,
 } from '../run-requests/registry.js';
+import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { markWorkflowPaused } from '../../../stores/workflow/actions/pause.js';
 import { stopInProgress, stopStore } from '../../../stores/workflow/stop.js';
@@ -170,6 +171,7 @@ export function useRunLoop({
     // not on the execution that just returned.
     setResumeHandler((steer) => continueAtRest?.(record, steer, undefined, selectedSkills));
     inputMode.resetMode();
+    feedbackStore.clearLiveRunNotice();
     routerStore.updateRun({
       run: record,
       execution: atRestExecution(record, observing, selectedSkills),

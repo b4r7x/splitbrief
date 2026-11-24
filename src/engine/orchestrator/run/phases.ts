@@ -3,6 +3,7 @@ import type { WorkflowContext } from '../types.js';
 import type { EngineEvent } from '../../events/types.js';
 import type { PlanningPhaseResult } from '../planning/types.js';
 import { awaitsApply, resumeStep } from '../../../core/sessions/run/status.js';
+import { isStopped } from '../../../core/state/selectors.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import { runApply } from '../apply/run.js';
 import { publishWarning } from '../publish/notice.js';
@@ -18,13 +19,6 @@ export type RunPlanningPhasesOptions = {
   savedState: WorkflowState | undefined;
   setTrackedState: (s: WorkflowState) => void;
 };
-
-/** A run that stopped mid-step, by the recorded step or the legacy flag. */
-function isStopped(state: WorkflowState): boolean {
-  return (
-    state.interruptedStep !== undefined || state.awaitingContinue || state.lastFailure !== undefined
-  );
-}
 
 export async function runPlanningPhases(
   opts: RunPlanningPhasesOptions,

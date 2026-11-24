@@ -50,6 +50,14 @@ import {
 import type { WorkflowState } from '../../../../src/core/schemas/workflow/state.js';
 import type { SeatSwitchRecord } from '../../../../src/core/schemas/workflow/seat.js';
 import { makeTask } from '../../../helpers/factories/task.js';
+import { resolveReviewCadence } from '../../../../src/core/config/runtime/resolve.js';
+import {
+  messageReader,
+  messageReaderFields,
+  sameMessageReader,
+} from '../../../../src/core/queue/state.js';
+import { EMPTY_RUN_VIEW, reduceRunView } from '../../../../src/core/run-view/reduce.js';
+import { createInitialState } from '../../../../src/core/state/machine.js';
 import { makeRunRecord } from '../../../helpers/factories/run-record.js';
 import { makeSummary } from '../../../helpers/factories/summary.js';
 import { CURSOR_MODEL_REFUSAL } from '../../../helpers/cursor-refusal.js';
@@ -567,7 +575,6 @@ const planningQueuedProjection: WorkflowFixtureProjection = {
       ts: FIXED_TS + 81,
       phase: 'planning',
       id: 'visual-plan-message',
-      seat: 'plan',
       preview: 'Keep the public API and add the retry check.',
     },
   ],
@@ -1088,8 +1095,6 @@ const implementationQueuedProjection: WorkflowFixtureProjection = {
       ts: FIXED_TS + 400,
       phase: 'implementing',
       id: 'visual-build-message',
-      seat: 'build',
-      taskId: 'T003',
       preview: 'Keep the parser changes small.',
     },
   ],
@@ -1505,9 +1510,6 @@ const betweenBriefsProjection: WorkflowFixtureProjection = {
       ts: FIXED_TS + 501,
       phase: 'implementing',
       id: 'visual-build-message',
-      seat: 'build',
-      taskId: WORKFLOW_FIXTURE_TASK_ID_2,
-      starting: true,
       preview: 'Use the new date helper',
     },
   ],
@@ -10949,6 +10951,64 @@ function settledReviewProjection(projection: WorkflowFixtureProjection): Workflo
   };
 }
 
+/**
+ * A live run publishes who reads a message typed now from its saved state at each change
+ * (`publishMessageReader`), before the event of the step that saved it, and once after the run
+ * starts. The fixture run saves no state, so the state comes from its events:
+ * the phase, the briefs and their position, the brief its last `task_started` dispatched, and a
+ * task review open from its `review_started` until a brief or its fix cycle starts. A recorded
+ * log keeps the events it recorded.
+ */
+function withReaderEvents(projection: WorkflowFixtureProjection): WorkflowFixtureProjection {
+  if (projection === spentB2ReplayProjection) return projection;
+  const reviewNone = resolveReviewCadence(visualConfig(projection.config)) === 'none';
+  let view = EMPTY_RUN_VIEW;
+  let published = EMPTY_RUN_VIEW.messageReader;
+  let dispatched: TaskId | undefined;
+  let reviewAfter: TaskId | undefined;
+  return {
+    ...projection,
+    events: projection.events.flatMap((event): EngineEvent[] => {
+      view = reduceRunView(view, event);
+      if (event.type === 'task_started') {
+        dispatched = event.taskId;
+        reviewAfter = undefined;
+      }
+      if (event.type === 'review_started' && event.afterTaskId !== undefined)
+        reviewAfter = taskId(event.afterTaskId);
+      if (event.type === 'review_fix_started') reviewAfter = undefined;
+      const reader = messageReader(
+        {
+          ...createInitialState(projection.feature),
+          phase: view.phase,
+          tasks: view.briefs.tasks.map((task) =>
+            makeTask({ id: task.id, title: task.title, status: task.status }),
+          ),
+          currentTaskIndex: Math.max(view.briefs.currentTask - 1, 0),
+          ...(dispatched !== undefined && { dispatchedTaskId: dispatched }),
+          ...(reviewAfter !== undefined && {
+            pendingScheduledReview: { afterTaskId: reviewAfter },
+          }),
+        },
+        reviewNone,
+      );
+      const fields = messageReaderFields(reader);
+      const recordedEvent = event.type === 'message_queued' ? { ...event, ...fields } : event;
+      if (sameMessageReader(published, reader)) return [recordedEvent];
+      published = reader;
+      const readerEvent: EngineEvent = {
+        type: 'queue_reader',
+        ts: event.ts,
+        phase: view.phase,
+        ...fields,
+      };
+      return event.type === 'workflow_started' || event.type === 'workflow_resumed'
+        ? [recordedEvent, readerEvent]
+        : [readerEvent, recordedEvent];
+    }),
+  };
+}
+
 export const workflowFixtureProjections: ReadonlyMap<ScenarioId, WorkflowFixtureProjection> =
   new Map(
     [
@@ -10967,8 +11027,8 @@ export const workflowFixtureProjections: ReadonlyMap<ScenarioId, WorkflowFixture
       /^workflow-review-(?:settled-.+|base-rejected|check-crash|corrected|none-end|resumed|verify-rerun)$/u.test(
         projection.scenarioId,
       )
-        ? settledReviewProjection(projection)
-        : projection,
+        ? settledReviewProjection(withReaderEvents(projection))
+        : withReaderEvents(projection),
     ]),
   );
 

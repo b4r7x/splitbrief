@@ -174,6 +174,33 @@ describe('activeTimeOf', () => {
     expect(activeTimeOf(marks)).toBe(6 * MIN);
   });
 
+  it('ends an open stretch at the last work event before a queue reader decision', () => {
+    const marks: RunMark[] = [
+      { type: 'workflow_started', ts: 100, phase: 'implementing' },
+      { type: 'task_started', ts: 200, phase: 'implementing' },
+      { type: 'queue_reader', ts: 300, phase: 'final-review' },
+    ];
+
+    expect(activeTimeOf(marks)).toBe(100);
+    expect(phaseTimesOf(marks)).toEqual({ implementing: 100 });
+    expect(activeTimeOf([...marks, { type: 'workflow_cancelled', ts: 500, atRestFrom: 400 }])).toBe(
+      100,
+    );
+  });
+
+  it('opens a stretch after Apply at the first review-phase run event', () => {
+    const marks: RunMark[] = [
+      { type: 'workflow_resumed', ts: 100, phase: 'complete' },
+      { type: 'queue_reader', ts: 150, phase: 'final-review' },
+      { type: 'workflow_config', ts: 200, phase: 'final-review' },
+      { type: 'review_started', ts: 300, phase: 'final-review' },
+      { type: 'workflow_complete', ts: 400, phase: 'complete' },
+    ];
+
+    expect(activeTimeOf(marks)).toBe(200);
+    expect(phaseTimesOf(marks)).toEqual({ review: 200 });
+  });
+
   it('counts a run that started and stopped at once as no time, and a run never started as null', () => {
     expect(
       activeTimeOf([
@@ -187,6 +214,17 @@ describe('activeTimeOf', () => {
 });
 
 describe('phaseTimesOf', () => {
+  it('uses the phase of a warning and ignores the phase of a queue reader', () => {
+    const marks: RunMark[] = [
+      { type: 'workflow_started', ts: 100, phase: 'planning' },
+      { type: 'warning', ts: 200, phase: 'implementing' },
+      { type: 'queue_reader', ts: 250, phase: 'final-review' },
+      { type: 'workflow_complete', ts: 300, phase: 'complete' },
+    ];
+
+    expect(phaseTimesOf(marks)).toEqual({ planning: 100, implementing: 100 });
+  });
+
   // The run S shape: planning, a stop inside the brief, a Continue in a new process, the review.
   it('adds each phase across a stop and a Continue that picks up at the brief', () => {
     const marks = [

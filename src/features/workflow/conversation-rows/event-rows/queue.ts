@@ -1,4 +1,5 @@
 import { phaseStage } from '../../../../core/phases/rail.js';
+import type { MessageTiming } from '../../../../core/queue/state.js';
 import type { Section } from '../../../../core/sections/types.js';
 import { releasedMessageIds } from '../../../../stores/workflow/lifecycle/queue-receipt.js';
 import type { EngineEvent, EngineEventOf } from '../../../../engine/events/types.js';
@@ -30,6 +31,13 @@ export function settledQueueMessages(
   return settled;
 }
 
+/** When BUILD reads a queued message. A log written before `timing` names it by the phase and `starting`. */
+function queuedTiming(event: EngineEventOf<'message_queued'>): MessageTiming {
+  if (event.timing !== undefined) return event.timing;
+  if (event.phase === 'validating-task') return 'checks';
+  return event.starting === true ? 'starts' : 'ends';
+}
+
 export function queueRowBlock(
   keyPrefix: string,
   event: EngineEventOf<
@@ -49,8 +57,7 @@ export function queueRowBlock(
         seat,
         taskId: event.type === 'message_queued' ? event.taskId : undefined,
         steerable: event.type === 'message_queued' && event.steerable,
-        checking: event.phase === 'validating-task',
-        starting: event.type === 'message_queued' ? event.starting : undefined,
+        timing: event.type === 'message_queued' ? queuedTiming(event) : undefined,
       });
       const header =
         event.type === 'message_injected_native'

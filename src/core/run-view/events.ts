@@ -1,5 +1,6 @@
 import type { CrewSeatId } from '../crew/identity.js';
 import type { SeatIdentity } from '../providers/seat-identity.js';
+import type { MessageTiming } from '../queue/state.js';
 import type { FileAction, RunnerKind, TaskCompletionMethod } from '../schemas/enums.js';
 import type { ClarificationQuestion } from '../schemas/question.js';
 import type { RUNNER_CALL_ROLES } from '../schemas/runner-call.js';
@@ -86,6 +87,13 @@ export type TaskCompletedEvent = {
 };
 export type TaskSkippedEvent = { type: 'task_skipped'; taskId: string };
 export type TaskEscalatingEvent = { type: 'task_escalating'; taskId: string };
+export type TaskReplacedEvent = { type: 'task_replaced'; taskId: string };
+export type QueueReaderEvent = {
+  type: 'queue_reader';
+  seat?: CrewSeatId | undefined;
+  taskId?: string | undefined;
+  timing?: MessageTiming | undefined;
+};
 export type TaskResetEvent = { type: 'task_reset'; taskId: string };
 export type ChecksRunEvent = {
   type: 'checks_run';
@@ -104,6 +112,7 @@ export type BriefEvent =
   | TaskCompletedEvent
   | TaskSkippedEvent
   | TaskEscalatingEvent
+  | TaskReplacedEvent
   | TaskResetEvent
   | ChecksRunEvent
   | WorkflowCompleteEvent;

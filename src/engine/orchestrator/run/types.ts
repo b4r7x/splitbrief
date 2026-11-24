@@ -1,3 +1,4 @@
+import type { MessageReader } from '../../../core/queue/state.js';
 import type { Summary } from '../../../core/schemas/summary.js';
 import type { Task } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
@@ -59,4 +60,6 @@ export type RunTracker = {
   currentTask: Pick<Task, 'suggestedFiles' | 'action'> | undefined;
   result: Summary | undefined;
   bus: WorkflowContext['bus'] | undefined;
+  /** The decision `queue_reader` last carried on this run's bus; `null` before the first. */
+  messageReader: MessageReader | null;
 };

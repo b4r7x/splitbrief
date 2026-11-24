@@ -145,6 +145,8 @@ const WorkflowStateFields = {
   triage: z.array(TriageRecordSchema).optional(),
   pendingTriage: PendingTriageSchema.optional(),
   pendingScheduledReview: z.object({ afterTaskId: TaskIdSchema }).optional(),
+  /** The current brief, in progress, whose current revision has a dispatched call that has not ended. */
+  dispatchedTaskId: TaskIdSchema.optional(),
   reviewStatus: z.enum(REVIEW_STATUSES).optional(),
   interruptedStep: z
     .object({

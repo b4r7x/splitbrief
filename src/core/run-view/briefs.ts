@@ -51,6 +51,7 @@ const BRIEF_EVENT_TYPES: Record<BriefEvent['type'], true> = {
   task_completed: true,
   task_skipped: true,
   task_escalating: true,
+  task_replaced: true,
   task_reset: true,
   checks_run: true,
   workflow_complete: true,
@@ -152,7 +153,8 @@ function updateTaskMap(
     next.set(event.taskId, { ...existing, status: 'in_progress' });
     return next;
   }
-  if (event.type === 'task_reset') {
+  // A reset or a rewritten brief waits for its next `task_started`.
+  if (event.type === 'task_reset' || event.type === 'task_replaced') {
     const existing = taskMap.get(event.taskId);
     if (!existing || existing.status === 'pending') return taskMap;
     const next = new Map(taskMap);

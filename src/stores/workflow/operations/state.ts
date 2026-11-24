@@ -130,12 +130,6 @@ export interface OperationsState {
   reviewStage?: RunningOperation | null;
   /** The reviewer's answer was refused: its next call asks it again. */
   reviewerAnswerRefused?: boolean;
-  /**
-   * A task review is due inside the build phase: the engine's `pendingScheduledReview`, from the
-   * review's start until BUILD starts a brief or the review's fix cycle starts. A halt, a stop or
-   * a question inside it keeps it.
-   */
-  scheduledReview?: boolean;
 }
 
 /**
@@ -167,11 +161,6 @@ export function endsBaseCommand(event: EngineEvent): boolean {
   );
 }
 
-/** REVIEW reads what is typed: a task review is due inside the build phase. */
-export function selectScheduledReview(state: OperationsState): boolean {
-  return state.scheduledReview === true;
-}
-
 const initial = (): OperationsState => ({
   active: null,
   last: null,
@@ -180,7 +169,6 @@ const initial = (): OperationsState => ({
   suiteStage: null,
   baseStage: null,
   reviewStage: null,
-  scheduledReview: false,
 });
 
 const store = createStore<OperationsState>(initial);

@@ -1,4 +1,5 @@
 import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
+import { isRunAccountingEvent } from '../../../core/phases/of-event.js';
 import { sanitizeTerminalDiagnosticText } from '../../../utils/display-text/diagnostic.js';
 import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitize.js';
 
@@ -66,8 +67,11 @@ export function projectEventForTuiEventLog(event: EngineEvent): EngineEvent | nu
       };
     case 'error':
       return { ...event, message: sanitizeTerminalDiagnosticText(event.message) };
-    default:
+    case 'replay_started':
+    case 'replay_complete':
       return event;
+    default:
+      return isRunAccountingEvent(event) ? event : null;
   }
 }
 

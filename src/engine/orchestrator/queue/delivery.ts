@@ -1,4 +1,4 @@
-import type { messageSeat } from '../../../core/queue/state.js';
+import type { MessageReader } from '../../../core/queue/state.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
@@ -22,7 +22,7 @@ type MidCallDelivery = Pick<QueueHandlerContext, 'getState' | 'setState' | 'bus'
   Pick<WorkflowContext, 'config' | 'modelCache'> & {
     ref: SessionRef;
     call: RunningCall;
-    seat: ReturnType<typeof messageSeat>;
+    seat: MessageReader['seat'];
     message: QueuedMessage;
     plannerSupportsImages: boolean;
     enqueuedState: WorkflowState;

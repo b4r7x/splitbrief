@@ -1,3 +1,4 @@
+import { isRunAccountingEvent } from '../../../core/phases/of-event.js';
 import { phaseStage } from '../../../core/phases/rail.js';
 import type { Phase } from '../../../core/schemas/enums.js';
 import { SessionLogEventEntrySchema } from '../../../core/schemas/session-log.js';
@@ -44,7 +45,10 @@ const RUN_STARTS_AND_STOPS = new Set([
  * before that End began, so neither the days at rest nor what the End itself writes count. Null
  * when the log never started the run.
  */
-function runStretches(marks: readonly RunMark[]): RunStretch[] | null {
+function runTimeline(
+  events: readonly RunMark[],
+): { marks: RunMark[]; stretches: RunStretch[] } | null {
+  const marks = events.filter(isRunAccountingEvent);
   const stretches: RunStretch[] = [];
   let started = false;
   let stretch: Stretch | null = null;
@@ -98,41 +102,42 @@ function runStretches(marks: readonly RunMark[]): RunStretch[] | null {
         );
         return;
       }
-      default:
+      default: {
+        const phase = reopen === 'at-stage' ? mark.phase : undefined;
         if (
-          reopen === 'at-call'
-            ? mark.type === 'runner_call_started'
-            : reopen === 'at-stage' && mark.phase !== undefined && phaseStage(mark.phase) !== null
+          (reopen === 'at-call' && mark.type === 'runner_call_started') ||
+          (phase !== undefined && phaseStage(phase) !== null)
         ) {
           stretch = { start: mark.ts, latest: mark.ts, from: index };
           reopen = null;
           return;
         }
         if (stretch !== null) stretch.latest = Math.max(stretch.latest, mark.ts);
+      }
     }
   });
   close((open) => open.latest, marks.length);
-  return started ? stretches : null;
+  return started ? { marks, stretches } : null;
 }
 
 /** How long the run ran: the sum of its running stretches. Null when the log never started the run. */
 export function activeTimeOf(marks: readonly RunMark[]): number | null {
-  const stretches = runStretches(marks);
-  if (stretches === null) return null;
-  return stretches.reduce((total, s) => total + Math.max(0, s.end - s.start), 0);
+  const timeline = runTimeline(marks);
+  if (timeline === null) return null;
+  return timeline.stretches.reduce((total, s) => total + Math.max(0, s.end - s.start), 0);
 }
 
 const PHASE_TIME_KEYS = { plan: 'planning', build: 'implementing', review: 'review' } as const;
 
 /**
  * How long the run ran in each stage, keyed `planning`, `implementing` and `review`, over the same
- * stretches as {@link activeTimeOf}. Each mark splits its stretch, and the piece up to the next mark
- * counts for the stage of the phase the mark was written in. A mark that names no phase, as an
- * old log line can, keeps the phase of the mark before it. Null when the log never started the run.
+ * stretches as {@link activeTimeOf}. Each included mark sets the phase for the next interval.
+ * A mark with no phase keeps the previous phase. Null when the log never started the run.
  */
-export function phaseTimesOf(marks: readonly RunMark[]): Record<string, number> | null {
-  const stretches = runStretches(marks);
-  if (stretches === null) return null;
+export function phaseTimesOf(events: readonly RunMark[]): Record<string, number> | null {
+  const timeline = runTimeline(events);
+  if (timeline === null) return null;
+  const { marks, stretches } = timeline;
   let phase: Phase | undefined;
   const phases = marks.map((mark) => {
     phase = mark.phase ?? phase;

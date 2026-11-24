@@ -3,6 +3,12 @@ import type { Task, TaskId } from '../schemas/task.js';
 import type { TaskStatus } from '../schemas/enums.js';
 import type { FixCycles } from '../schemas/workflow/review-record.js';
 
+export function isStopped(state: WorkflowState): boolean {
+  return (
+    state.interruptedStep !== undefined || state.awaitingContinue || state.lastFailure !== undefined
+  );
+}
+
 function getTaskIdsByStatus(state: Pick<WorkflowState, 'tasks'>, status: TaskStatus): TaskId[] {
   return state.tasks.filter((t) => t.status === status).map((t) => t.id);
 }

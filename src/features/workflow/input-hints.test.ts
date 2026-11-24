@@ -11,109 +11,111 @@ import { RESULT_MENU_COMPOSER_HINT } from './result/options.js';
 import { STOP_SHEET_COMPOSER_HINT } from './stop/options.js';
 
 describe('queuePlaceholder', () => {
-  const working = {
-    inputMode: 'normal' as const,
-    running: true,
-    stopping: false,
-    reviewing: false,
-    reviewNone: false,
-  };
+  const working = { inputMode: 'normal' as const, running: true, stopping: false };
+  const plan = { seat: 'plan' } as const;
+  const build = (taskId?: string) => ({ seat: 'build' as const, ...(taskId && { taskId }) });
 
   it.each(['researching', 'specifying', 'planning'] as const)(
     'invites a message for the planner while %s',
     (phase) => {
-      expect(queuePlaceholder({ ...working, phase })).toBe('Message PLAN · read at its next call…');
+      expect(queuePlaceholder({ ...working, phase, reader: plan })).toBe(
+        'Message PLAN · read at its next call…',
+      );
     },
   );
 
-  it('invites a message for the reviewer during the final review, where no brief runs', () => {
-    expect(queuePlaceholder({ ...working, phase: 'final-review' })).toBe(
-      'Message REVIEW · read at its verdict call…',
-    );
+  it('invites a message for the reviewer at its verdict call', () => {
+    expect(
+      queuePlaceholder({ ...working, phase: 'final-review', reader: { seat: 'review' } }),
+    ).toBe('Message REVIEW · read at its verdict call…');
+    expect(
+      queuePlaceholder({ ...working, phase: 'implementing', reader: { seat: 'review' } }),
+    ).toBe('Message REVIEW · read at its verdict call…');
   });
 
   // REVIEW None rechecks the merged result for Apply with its checks only: no seat reads a message,
   // and the queue refuses one, so the composer offers a command.
-  it('offers a command while a REVIEW None run checks its merged result again', () => {
-    expect(queuePlaceholder({ ...working, phase: 'final-review', reviewNone: true })).toBe(
-      '/ for a command…',
-    );
-  });
-
-  it('offers a command when a REVIEW None run has no brief left after its due task review', () => {
-    expect(
-      queuePlaceholder({ ...working, phase: 'implementing', reviewing: true, reviewNone: true }),
-    ).toBe('/ for a command…');
-  });
-
-  it('names the next brief when a REVIEW None run has one left after its due task review', () => {
-    expect(
-      queuePlaceholder({
-        ...working,
-        phase: 'implementing',
-        reviewing: true,
-        reviewNone: true,
-        taskId: 'T002',
-      }),
-    ).toContain('BUILD on T002');
-  });
+  it.each(['final-review', 'implementing'] as const)(
+    'offers a command when no seat reads a message while %s',
+    (phase) => {
+      expect(queuePlaceholder({ ...working, phase, reader: { seat: null } })).toBe(
+        '/ for a command…',
+      );
+    },
+  );
 
   it.each([
-    ['implementing', 'build', 'BUILD on T003'],
-    ['planning', 'plan', 'PLAN'],
-    ['final-review', 'review', 'REVIEW'],
-  ] as const)('names the tool boundary only for the receiving %s seat', (phase, seat, target) => {
-    expect(queuePlaceholder({ ...working, phase, taskId: 'T003', steerableSeat: seat })).toBe(
+    ['implementing', build('T003'), 'BUILD on T003'],
+    ['planning', plan, 'PLAN'],
+    ['final-review', { seat: 'review' } as const, 'REVIEW'],
+  ] as const)('names the tool boundary only for the receiving %s seat', (phase, reader, target) => {
+    expect(queuePlaceholder({ ...working, phase, reader, steerableSeat: reader.seat })).toBe(
       `Message ${target} · read after this tool…`,
     );
-    expect(
-      queuePlaceholder({ ...working, phase, taskId: 'T003', steerableSeat: null }),
-    ).not.toContain('read after this tool');
+    expect(queuePlaceholder({ ...working, phase, reader, steerableSeat: null })).not.toContain(
+      'read after this tool',
+    );
     expect(
       queuePlaceholder({
         ...working,
         phase,
-        taskId: 'T003',
-        steerableSeat: seat === 'build' ? 'plan' : 'build',
+        reader,
+        steerableSeat: reader.seat === 'build' ? 'plan' : 'build',
       }),
     ).not.toContain('read after this tool');
   });
 
   it.each(['implementing', 'escalating'] as const)('names the running brief while %s', (phase) => {
-    expect(queuePlaceholder({ ...working, phase, taskId: 'T003' })).toBe(
+    expect(queuePlaceholder({ ...working, phase, reader: build('T003') })).toBe(
       'Message BUILD on T003 · read when its call ends…',
     );
   });
 
-  it('names call-start timing for a pending BUILD brief', () => {
+  it('names call-start timing for a brief whose call has not started', () => {
     expect(
-      queuePlaceholder({ ...working, phase: 'implementing', taskId: 'T002', starting: true }),
+      queuePlaceholder({
+        ...working,
+        phase: 'implementing',
+        reader: { ...build('T002'), timing: 'starts' },
+      }),
     ).toBe('Message BUILD on T002 · read when its call starts…');
   });
 
   it('offers no BUILD call while the brief runs its checks: BUILD reads the message after them', () => {
-    expect(queuePlaceholder({ ...working, phase: 'validating-task', taskId: 'T003' })).toBe(
-      'Message BUILD on T003 · read after its checks…',
-    );
-  });
-
-  it('invites a message for the reviewer while a task review runs inside the build phase', () => {
     expect(
-      queuePlaceholder({ ...working, phase: 'implementing', reviewing: true, taskId: 'T002' }),
-    ).toBe('Message REVIEW · read at its verdict call…');
+      queuePlaceholder({
+        ...working,
+        phase: 'validating-task',
+        reader: { ...build('T003'), timing: 'checks' },
+      }),
+    ).toBe('Message BUILD on T003 · read after its checks…');
   });
 
   it.each(['idle', 'complete'] as const)('names no queue destination while %s', (phase) => {
-    expect(queuePlaceholder({ ...working, phase })).toBeUndefined();
+    expect(queuePlaceholder({ ...working, phase, reader: { seat: null } })).toBeUndefined();
   });
 
   it('says nothing while a prompt owns the composer, the run is parked, or it is stopping', () => {
-    const question = { ...working, phase: 'planning', inputMode: 'question' } as const;
-    const review = { ...working, phase: 'reviewing-spec', inputMode: 'review' } as const;
+    const question = {
+      ...working,
+      phase: 'planning',
+      inputMode: 'question',
+      reader: plan,
+    } as const;
+    const review = {
+      ...working,
+      phase: 'reviewing-spec',
+      inputMode: 'review',
+      reader: plan,
+    } as const;
     expect(queuePlaceholder(question)).toBeUndefined();
     expect(queuePlaceholder(review)).toBeUndefined();
-    expect(queuePlaceholder({ ...working, phase: 'planning', running: false })).toBeUndefined();
-    expect(queuePlaceholder({ ...working, phase: 'planning', stopping: true })).toBeUndefined();
+    expect(
+      queuePlaceholder({ ...working, phase: 'planning', running: false, reader: plan }),
+    ).toBeUndefined();
+    expect(
+      queuePlaceholder({ ...working, phase: 'planning', stopping: true, reader: plan }),
+    ).toBeUndefined();
   });
 });
 

@@ -1,13 +1,7 @@
 import { CREW_SEAT_LABELS, type CrewSeatId } from '../../core/crew/identity.js';
-import { messageSeat } from '../../core/queue/state.js';
-import { selectBuildMessageBrief } from '../../core/run-view/briefs.js';
+import type { MessageTiming } from '../../core/queue/state.js';
 import type { RunView } from '../../core/run-view/reduce.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
-import {
-  type OperationsState,
-  operationsStore,
-  selectScheduledReview,
-} from '../../stores/workflow/operations/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
 import { pluralize } from '../../utils/pluralize.js';
 
@@ -18,10 +12,8 @@ export function queueCopy(input: {
   steerable?: boolean | undefined;
   /** A stop is in progress: the send-now key is refused until the run parks. */
   stopping?: boolean | undefined;
-  /** The brief's checks run: no BUILD call is open, and BUILD reads the message after them. */
-  checking?: boolean | undefined;
-  /** The brief has not started: BUILD reads the message when its first call starts. */
-  starting?: boolean | undefined;
+  /** When BUILD reads the message on its brief. */
+  timing?: MessageTiming | undefined;
   via?: 'mid-call' | undefined;
 }) {
   const label = input.seat === null ? null : CREW_SEAT_LABELS[input.seat];
@@ -32,9 +24,9 @@ export function queueCopy(input: {
   const timing = input.steerable
     ? 'read after this tool'
     : input.seat === 'build'
-      ? input.checking
+      ? input.timing === 'checks'
         ? 'read after its checks'
-        : input.starting
+        : input.timing === 'starts'
           ? 'read when its call starts'
           : 'read when its call ends'
       : input.seat === 'review'
@@ -76,29 +68,11 @@ export function queueCopy(input: {
 }
 
 /** The queue copy of a run: the seat that reads a message typed now, and its brief. */
-export function runQueueCopy(
-  view: Pick<RunView, 'phase' | 'briefs' | 'reviewNone'>,
-  operations: OperationsState,
-  count: number,
-) {
-  const buildBrief = selectBuildMessageBrief(view.briefs);
-  return queueCopy({
-    seat: messageSeat(
-      view.phase,
-      selectScheduledReview(operations),
-      view.reviewNone,
-      buildBrief !== null,
-    ),
-    taskId: buildBrief?.id,
-    count,
-  });
+export function runQueueCopy(view: Pick<RunView, 'messageReader'>, count: number) {
+  return queueCopy({ ...view.messageReader, count });
 }
 
 /** The queue copy of the run on screen. */
 export function currentQueueCopy(count?: number) {
-  return runQueueCopy(
-    runViewStore.get(),
-    operationsStore.get(),
-    count ?? lifecycleStore.get().queueDepth,
-  );
+  return runQueueCopy(runViewStore.get(), count ?? lifecycleStore.get().queueDepth);
 }

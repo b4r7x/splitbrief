@@ -148,7 +148,7 @@ export function InputFooter({
     recordByline: stopped === null ? givenByline : undefined,
     queued:
       lifecycle.queueDepth > 0 && (atRestStatus === null || atRestStatus === 'open')
-        ? runQueueCopy(runView, operations, lifecycle.queueDepth)
+        ? runQueueCopy(runView, lifecycle.queueDepth)
         : null,
     worktreeName,
   });

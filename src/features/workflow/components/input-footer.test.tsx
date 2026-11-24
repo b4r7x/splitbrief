@@ -1142,6 +1142,7 @@ describe('InputFooter', () => {
       terminalSizeStore.__testReset({ cols, rows: 24, isSmall: false });
       const state = makeWorkflowState({
         phase: 'implementing',
+        tasks: [makeTask({ id: 'T003', status: 'in_progress' })],
         interruptedStep: {
           step: { kind: 'brief', taskId: taskId('T003'), attempt: 0 },
           source: 'user',
@@ -1315,7 +1316,10 @@ describe('InputFooter', () => {
 
   it('keeps the queued byline until the attached BUILD call delivers the message', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 24, isSmall: false });
-    runViewStore.__testReset({ phase: 'implementing' });
+    runViewStore.__testReset({
+      phase: 'implementing',
+      messageReader: { seat: 'build', taskId: 'T003', timing: 'ends' },
+    });
     lifecycleStore.__testReset({ status: 'running', queueDepth: 1 });
     seedBriefs({
       currentTask: 1,
@@ -1345,7 +1349,7 @@ describe('InputFooter', () => {
     ui.unmount();
   });
 
-  it('names the brief the queue waits for while a brief is building', () => {
+  it('names the brief of the reader the run published while a brief is building', () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 24, isSmall: false });
     runViewStore.__testReset({ phase: 'implementing' });
     lifecycleStore.__testReset({ status: 'running', queueDepth: 1 });
@@ -1356,6 +1360,14 @@ describe('InputFooter', () => {
         { id: 'T003', title: 'T3', status: 'in_progress' as const },
         { id: 'T004', title: 'T4', status: 'pending' as const },
       ],
+    });
+    addEvent({
+      type: 'queue_reader',
+      ts: 1,
+      phase: 'implementing',
+      seat: 'build',
+      taskId: 'T003',
+      timing: 'ends',
     });
 
     const ui = renderFeature(<InputFooter />);
@@ -1393,7 +1405,7 @@ describe('InputFooter', () => {
     },
   );
 
-  it('names REVIEW for the queue while a task review runs inside the build phase', () => {
+  it('names REVIEW for the queue while a task review is due inside the build phase', () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 24, isSmall: false });
     runViewStore.__testReset({ phase: 'implementing' });
     lifecycleStore.__testReset({ status: 'running', queueDepth: 1 });
@@ -1405,14 +1417,7 @@ describe('InputFooter', () => {
         { id: 'T004', title: 'T4', status: 'pending' as const },
       ],
     });
-    addEvent({
-      type: 'review_started',
-      ts: 1,
-      phase: 'implementing',
-      scope: 'task',
-      afterTaskId: 'T003',
-      tool: 'codex',
-    });
+    addEvent({ type: 'queue_reader', ts: 1, phase: 'implementing', seat: 'review' });
 
     const ui = renderFeature(<InputFooter />);
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');

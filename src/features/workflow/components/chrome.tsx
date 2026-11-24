@@ -17,12 +17,7 @@ import type { readClipboardImage as readSystemClipboardImage } from '../../../co
 import type { listProjectFiles as listFiles } from '../../../lib/fs/listing.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
-import { selectBuildMessageBrief } from '../../../core/run-view/briefs.js';
 import { stopStore } from '../../../stores/workflow/stop.js';
-import {
-  operationsStore,
-  selectScheduledReview,
-} from '../../../stores/workflow/operations/state.js';
 import { requestSteer } from '../run-requests/stop-resume.js';
 import { composerDraftStore } from '../../../stores/ui/composer-draft.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
@@ -149,26 +144,18 @@ export function WorkflowFooter({
   const phase = runViewStore.use((state) => state.phase);
   const running = lifecycleStore.use((state) => state.status === 'running');
   const steerableSeat = lifecycleStore.use((state) => state.steerableCall?.seat ?? null);
-  const taskId = runViewStore.use((view) => selectBuildMessageBrief(view.briefs)?.id);
-  const starting = runViewStore.use(
-    (view) => selectBuildMessageBrief(view.briefs)?.status === 'pending',
-  );
+  const reader = runViewStore.use((state) => state.messageReader);
   const stopping = stopStore.use((state) => state.intent !== 'none');
   const parked = stopStore.use((state) => state.phase === 'parked');
   const stopSheetOpen = overlayStore.use((state) => state.active === 'stop-sheet');
   const compactRows = parked && stopSheetOpen ? 2 : 1;
-  const reviewing = operationsStore.use(selectScheduledReview);
-  const reviewNone = runViewStore.use((view) => view.reviewNone);
   const placeholder = queuePlaceholder({
     phase,
     inputMode: mode,
     running,
     stopping,
-    reviewing,
-    reviewNone,
-    taskId,
+    reader,
     steerableSeat,
-    starting,
   });
   // A slash typed while a panel holds the keys is a command: the composer takes the whole read, so
   // a pasted `/settings` arrives in one piece, and the screen moves the keys to it.

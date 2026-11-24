@@ -82,6 +82,7 @@ export type InitializeWorkflowArgs = {
   setTrackedState: (s: WorkflowState) => void;
   getTrackedState?: (() => WorkflowState | undefined) | undefined;
   setTrackedBus?: ((bus: EventBus) => void) | undefined;
+  onEnteredState?: ((bus: EventBus, state: WorkflowState) => void) | undefined;
   resumeHolder: ResumeContextHolder;
   isolation: RunIsolation;
   savedState?: WorkflowState | undefined;

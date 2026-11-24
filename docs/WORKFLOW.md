@@ -96,10 +96,10 @@ Verified against the `transition()` reducer and the `phaseActions` map.
 | any retired phase / `reviewing-plan` | `BEGIN_PLANNING` | `planning` | After `CORRECT_PLAN`, the correction goes back to the planning session, which compiles the plan again and returns with `PLAN_DONE`. An older run continues as one planning session |
 | `implementing` | `START_TASK` | `implementing` | Sets task to `in_progress`, resets `attempt` to 0 |
 | `implementing` | `TASK_SENT` | `validating-task` | — |
-| `validating-task` | `VALIDATION_PASS` | `implementing` | Marks task `done`, advances `currentTaskIndex`, resets `attempt` |
+| `validating-task` | `VALIDATION_PASS` | `implementing` | Marks task `done`, advances `currentTaskIndex`, resets `attempt` and clears `dispatchedTaskId` |
 | `validating-task` | `VALIDATION_FAIL` | `escalating` | Keeps `attempt`. Every red goes to the consult |
-| `implementing` / `validating-task` / `escalating` | `SKIP_TASK` | *(same)* | Marks task `skipped`, advances `currentTaskIndex` |
-| `implementing` / `validating-task` / `escalating` | `RESET_TASK` | `implementing` | Sets task to `pending`, rewinds `currentTaskIndex` to that task's index, resets `attempt`. Tasks after it keep their status. |
+| `implementing` / `validating-task` / `escalating` | `SKIP_TASK` | *(same)* | Marks task `skipped`, advances `currentTaskIndex` and clears `dispatchedTaskId` |
+| `implementing` / `validating-task` / `escalating` | `RESET_TASK` | `implementing` | Sets task to `pending`, rewinds `currentTaskIndex` to that task's index, resets `attempt` and clears `dispatchedTaskId`. Tasks after it keep their status. |
 | `implementing` | `ALL_DONE` | `final-review` | — |
 | `final-review` | `START_FIX_CYCLE` | `implementing` | Records the fix cycle (`fixCycles.used` + 1) and opens it for its judging review (`fixCycles.open`), clears `reviewStatus`, `completedAt` and `pendingTriage`, and sets `currentTaskIndex` to the first open task. Runs the fix tasks from the review answer |
 | `implementing` | `REVIEW_DONE` | `complete` | With REVIEW None, records `reviewStatus: 'none'` after the last brief. No `ALL_DONE` and no final review |
@@ -198,8 +198,8 @@ These fire from any phase. They modify sub-state without changing `phase`.
 | `CLOSE_RUN` | Records `closed` as `ended` or `discarded`, clears `interruptedStep` and `pendingRecovery`, and leaves `phase` alone. The shared close path first preserves unapplied workspace work. Repeating it preserves the first closure and timestamp. See [Apply](#apply). |
 | `RECORD_WORKSPACE` | Records the run workspace and its base snapshot. |
 | `INTERRUPT_STEP` | Records `interruptedStep: { step, source, cut, partialRef?, steer?, kept?, consult?, at }` and sets `awaitingContinue: true`. `cut` is where the stop landed — `mid-step` inside a call, `boundary` where it cut nothing: between two briefs, before a review, or at a gate — and `deriveRunStatus` reads it for `paused.at`. `kept` is recorded only when files the cut brief wrote are still changed, and lists them with its declared files first; `settleRunView` reads it for the run view's `stopKept`. `consult` holds the question of a consult a *Seat down* halt cut, its failing output bounded to `BOUNDS.consultFailingOutputChars`. The run stays open and resumes at that step. |
-| `RESUME_STEP` | Clears `interruptedStep` and sets `awaitingContinue: false`. The run is picking the step up again. |
-| `CONTINUE_STEP` | Clears the same fields as `RESUME_STEP` and keeps `phase`: a call the operator cut continues in place, so a consult-guided attempt stays `escalating`. |
+| `RESUME_STEP` | Clears `interruptedStep` and `dispatchedTaskId`, and sets `awaitingContinue: false`. The run is picking the step up again: no call of the stopped pass runs. |
+| `CONTINUE_STEP` | Clears the same fields as `RESUME_STEP` except `dispatchedTaskId`, and keeps `phase`: a call the operator cut continues in place, so a consult-guided attempt stays `escalating`. |
 | `RESTORE_BRIEF_PARK` | Puts a cut brief's park back on resume: the task `in_progress`, `attempt` the cut attempt, `phase: 'implementing'`, `interruptedStep` with `cut: 'mid-step'`, `awaitingContinue: true`. Dispatched only by `initializeWorkflow`, when the state has no park and the session log's most recent brief cut has not run again. The conversation shows one SPLITBRIEF row, such as `T001 continues where the stop left it.` |
 | `SET_PLANNER_SESSION_ID` | Stores backend session handle for resume. |
 | `ENQUEUE_USER_MSG` | Appends message to `messageQueue`. |
@@ -211,15 +211,15 @@ These fire from any phase. They modify sub-state without changing `phase`.
 | `SET_PENDING_RECOVERY` | Sets `pendingRecovery` to the provided `RecoveryIssue`. |
 | `MARK_RECOVERY_APPLYING` | Sets `pendingRecovery` to status `applying` and records the selected recovery action. It records no timestamp. |
 | `RESOLVE_PENDING_RECOVERY` | Removes `pendingRecovery` after the selected recovery path is handled. |
-| `REPLACE_TASK` | A consult's `rewrite-task` answer: replaces a task in place at the same id, keeps its criteria and `parentId`, sets `status: 'pending'`, raises `revision` by one and resets `attempt` to 0 |
-| `INSERT_TASKS` | A consult's `split-task` answer (with `parentId`): removes the parent from `state.tasks`, appends it to its lineage's `replacedParents`, inserts the subtasks at the parent's position with `parentId` set to the lineage root, re-points every pending `dependsOn` that named the parent to all subtasks and adjusts `currentTaskIndex`. With `parentId: null` the review answer's fix tasks are appended at the end, with no lineage change |
+| `REPLACE_TASK` | A consult's `rewrite-task` answer: replaces a task in place at the same id, keeps its criteria and `parentId`, sets `status: 'pending'`, raises `revision` by one, resets `attempt` to 0 and clears `dispatchedTaskId` |
+| `INSERT_TASKS` | A consult's `split-task` answer (with `parentId`): removes the parent from `state.tasks`, appends it to its lineage's `replacedParents`, inserts the subtasks at the parent's position with `parentId` set to the lineage root, re-points every pending `dependsOn` that named the parent to all subtasks, adjusts `currentTaskIndex` and clears `dispatchedTaskId`. With `parentId: null` the review answer's fix tasks are appended at the end, with no lineage change |
 | `RECORD_CONSULT` | Appends the answer to the task's lineage with its reason, action and diagnosis and raises the lineage's consult count |
 | `RECORD_DECISIONS` | Adds the decisions a done report names to the plan's decisions ledger with the brief's id, except a decision the ledger already holds for that brief |
 | `RECORD_REVIEW` | Stores the typed review as `state.review`: its verdict, its derived outcome and the check runs behind its unverified claims |
 | `RECORD_TRIAGE` | Appends the fix part of one review answer (`cycle`, input ids and result) to `state.triage` |
 | `QUEUE_TRIAGE` | Saves check, user or Apply inputs as `state.pendingTriage`. The reviewer answers them. A correction or question answer reviews again without the reviewer checks |
 | `COUNT_ATTEMPT` | Raises the lineage's attempt count. Never reset by a split or a resume |
-| `RECORD_DISPATCH` | Records the task's revision in its lineage's `dispatchedRevision` after the task-start snapshot, before the implementer runs. A Try again of that revision then runs on the brief's own files: the first task-start snapshot and the same action |
+| `RECORD_DISPATCH` | Records the task's revision in its lineage's `dispatchedRevision` after the task-start snapshot, before the implementer runs. A Try again of that revision then runs on the brief's own files: the first task-start snapshot and the same action. It also sets `dispatchedTaskId`, which the brief's next `START_TASK`, a `RESUME_STEP`, a `VALIDATION_PASS` or `SKIP_TASK` that settles the brief, a `RESET_TASK`, `REPLACE_TASK` or split that starts the brief over, or a `RECORD_REJECT` that moves the run back clears: the queue reads it to say whether BUILD reads a message when the brief's call starts |
 | `RECORD_CHECK_RESULTS` | Merges a `verify` answer's check results into the task |
 | `SET_SEAT_WAIT` / `CLEAR_SEAT_WAIT` | Persists and releases the rate-limit reset deadline a seat is waiting for |
 

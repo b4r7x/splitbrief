@@ -12,6 +12,7 @@ import { composerDraftStore } from '../../../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { controlsStore } from '../../../stores/ui/controls.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
+import { addEvent } from '../../../stores/workflow/actions/event.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { createReviewInputHandler } from '../review-gate/input-handler.js';
@@ -233,6 +234,7 @@ it.each([
 
 it('queues ordinary input while no question or review waits', async () => {
   const { press } = await mountComposer();
+  addEvent({ type: 'queue_reader', ts: 1, phase: 'planning', seat: 'plan' });
   const queue: string[] = [];
   setQueueHandler((message) => {
     queue.push(message.displayText);

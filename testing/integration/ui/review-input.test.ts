@@ -4,6 +4,8 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
+import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
+import { messageReader, messageReaderFields } from '../../../src/core/queue/state.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
@@ -68,7 +70,10 @@ function stubReviewEditor(editor: string) {
 }
 
 function setPhase(phase: Phase) {
-  addEvent({ type: 'planner_status', ts: Date.now(), phase, status: 'running' });
+  const ts = Date.now();
+  const reader = messageReader(makeWorkflowState({ phase }), false);
+  addEvent({ type: 'queue_reader', ts, phase, ...messageReaderFields(reader) });
+  addEvent({ type: 'planner_status', ts, phase, status: 'running' });
 }
 
 beforeEach(async () => {

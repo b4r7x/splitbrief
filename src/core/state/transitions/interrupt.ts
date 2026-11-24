@@ -117,6 +117,8 @@ export function transitionInterrupt(
         interruptedStep: undefined,
         awaitingContinue: false,
         lastFailure: undefined,
+        // The stop ended the dispatched call: the brief's next call starts after its START_TASK.
+        dispatchedTaskId: undefined,
       };
 
     case 'CONTINUE_STEP':

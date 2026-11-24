@@ -19,12 +19,13 @@ it('keeps an equal-length dispatch and records the attempt writes at the same mt
   const dir = ref.projectDir;
   try {
     createTestGitRepo(dir, { 'tracked.txt': 'before\n' });
-    const task = makeTask({ id: 'T001', revision: 2 });
+    const task = makeTask({ id: 'T001', revision: 2, status: 'in_progress' });
     const taskStartSnapshot = { ...(await captureWorkspaceSnapshot(dir, ref)), restoreFiles: [] };
     const state = withLineage(
       makeState({
         stateRevision: 16,
         tasks: [task],
+        dispatchedTaskId: task.id,
         changedFilesBaseline: {
           head: null,
           fingerprints: {},

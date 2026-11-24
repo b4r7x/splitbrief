@@ -1,3 +1,4 @@
+import { messageReader } from '../queue/state.js';
 import type { WorkflowState } from '../schemas/workflow/state.js';
 import { afterLastBrief, reopensPlanCard, resumeStep } from '../sessions/run/status.js';
 import { briefPosition } from '../state/selectors.js';
@@ -8,8 +9,8 @@ import { EMPTY_RUN_VIEW, type RunView } from './reduce.js';
 /**
  * The saved state laid over the folded log. Every step saves the state before it publishes its
  * event, so a run whose process went away between the two has a log one step behind; the state
- * wins on the facts it holds: the phase, the halt, the brief list, what the run asks and why it
- * stopped. A log written before its events named these facts reads them from the state too.
+ * wins on the facts it holds: the phase, the halt, the brief list, what the run asks, why it
+ * stopped and who reads a message typed now. A log written before its events named these facts reads them from the state too.
  * `reviewNone` is REVIEW None in the config the next pass runs on: the log names the last pass's.
  */
 export function settleRunView(view: RunView, state: WorkflowState, reviewNone: boolean): RunView {
@@ -53,6 +54,7 @@ export function settleReviewNone(
     halt: settleHalt(state, reviewNone),
     reviewNone,
     afterLastBrief: afterLastBrief(state, reviewNone, 0),
+    messageReader: messageReader(state, reviewNone),
   };
 }
 

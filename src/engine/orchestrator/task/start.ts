@@ -86,6 +86,21 @@ export async function runPreTaskHooksAndPublish(opts: {
     }
   }
 
+  // `task_started` follows the task-start snapshot, right before `RECORD_DISPATCH`: the run shows
+  // the brief as running when it dispatches the brief's call.
+  const embeddedRepos: string[] = [];
+  let taskStartSnapshot: ChangedFilesSnapshot | undefined;
+  let captureError: unknown;
+  if (activeTaskSnapshot === undefined) {
+    try {
+      taskStartSnapshot = await captureWorkspaceSnapshot(wctx.workspaceDir, wctx, (dir) =>
+        embeddedRepos.push(dir),
+      );
+    } catch (err) {
+      captureError = err;
+    }
+  }
+
   publishTaskStart(
     { bus: wctx.bus, phase: state.phase },
     {
@@ -105,26 +120,27 @@ export async function runPreTaskHooksAndPublish(opts: {
       ...buildRoutingEventFields(wctx.routingDecision),
     },
   );
-
-  if (activeTaskSnapshot !== undefined) {
-    const taskStartSnapshot = {
-      ...activeTaskSnapshot,
-      restoreFiles: activeTaskSnapshot.restoreFiles ?? [],
-    };
-    return { proceed: true, state, taskStartSnapshot };
+  for (const dir of embeddedRepos) {
+    publishWarning({
+      bus: wctx.bus,
+      phase: state.phase,
+      message: `embedded repository ${dir} ignored`,
+    });
   }
 
-  let taskStartSnapshot: ChangedFilesSnapshot;
-  try {
-    taskStartSnapshot = await captureWorkspaceSnapshot(wctx.workspaceDir, wctx, (dir) =>
-      publishWarning({
-        bus: wctx.bus,
-        phase: state.phase,
-        message: `embedded repository ${dir} ignored`,
-      }),
-    );
-  } catch (err) {
-    const detail = `Failed to capture task baseline snapshot: ${toErrorMessage(err)}`;
+  if (activeTaskSnapshot !== undefined) {
+    return {
+      proceed: true,
+      state,
+      taskStartSnapshot: {
+        ...activeTaskSnapshot,
+        restoreFiles: activeTaskSnapshot.restoreFiles ?? [],
+      },
+    };
+  }
+
+  if (taskStartSnapshot === undefined) {
+    const detail = `Failed to capture task baseline snapshot: ${toErrorMessage(captureError)}`;
     publishError({ bus: wctx.bus, phase: state.phase, message: detail });
     state = raisePendingRecovery(
       wctx,

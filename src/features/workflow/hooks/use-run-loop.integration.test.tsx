@@ -45,6 +45,7 @@ import { buildSkillsContext } from '../../../engine/orchestrator/run/skills-cont
 import { discoverSkills } from '../../../engine/skills/discover.js';
 import { skillsStore } from '../../../stores/project/skills.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
+import { currentQueueCopy } from '../queue-copy.js';
 import type { ContinueAtRest } from '../run-loop/types.js';
 import { createRunIsolation } from '../../../engine/orchestrator/isolation/create.js';
 import { readWorkspaceRecord } from '../../../engine/orchestrator/isolation/retention.js';
@@ -2578,6 +2579,37 @@ describe('useRunLoop', () => {
       expect(errorMessages()).toEqual([expect.stringContaining('is not available')]);
 
       inst.unmount();
+    });
+
+    it('names the next queued-message reader before the engine re-enters after Skip brief', async () => {
+      const sessionId = 'skip-halt-queue-reader';
+      const captureRunner: NonNullable<HarnessProps['captureRunner']> = { current: null };
+      const prepared = preparedExecution({ projectDir, feature: 'add auth', sessionId });
+      const secondReader = Promise.withResolvers<string>();
+      const run = recordedEngine({
+        1: async () => {
+          saveHaltedRun(sessionId, makeTask({ id: 'T002' }));
+          return makeSummary();
+        },
+        2: async () => {
+          secondReader.resolve(currentQueueCopy().placeholder);
+          return makeSummary();
+        },
+      });
+
+      const inst = renderHarness({ prepared, captureRunner, runWorkflow: run.engine });
+      onTestFinished(() => inst.unmount());
+      await vi.waitFor(() => {
+        expect(controlsStore.get().inputMode).toBe('question');
+        expect(captureRunner.current).not.toBeNull();
+      });
+      expect(currentQueueCopy().placeholder).toBe(
+        'Message BUILD on T001 · read when its call starts…',
+      );
+      captureRunner.current?.answer({ ...plainAnswer('s'), row: true });
+      await expect(secondReader.promise).resolves.toBe(
+        'Message BUILD on T002 · read when its call starts…',
+      );
     });
 
     it('moves a halted seat that can no longer be admitted without admitting it again', async () => {

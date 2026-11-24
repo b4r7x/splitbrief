@@ -175,13 +175,17 @@ describe('WorkflowFooter', () => {
   }
 
   it.each([
-    ['implementing', 'Message BUILD on T003 · read when its call ends…'],
-    ['planning', 'Message PLAN · read at its next call…'],
-    ['final-review', 'Message REVIEW · read at its verdict call…'],
+    [
+      'implementing',
+      { seat: 'build', taskId: 'T003', timing: 'ends' },
+      'Message BUILD on T003 · read when its call ends…',
+    ],
+    ['planning', { seat: 'plan' }, 'Message PLAN · read at its next call…'],
+    ['final-review', { seat: 'review' }, 'Message REVIEW · read at its verdict call…'],
   ] as const)(
     'shows the queue destination in the composer while %s',
-    async (phase, placeholder) => {
-      runViewStore.__testReset({ phase });
+    async (phase, messageReader, placeholder) => {
+      runViewStore.__testReset({ phase, messageReader });
       lifecycleStore.__testReset({ status: 'running' });
       seedBriefs({
         currentTask: 1,
@@ -219,7 +223,10 @@ describe('WorkflowFooter', () => {
     'keeps the steerable %s placeholder on one row at 60 columns',
     async (phase, seat, target) => {
       terminalSizeStore.__testReset({ cols: 60, rows: 18, isSmall: false });
-      runViewStore.__testReset({ phase });
+      runViewStore.__testReset({
+        phase,
+        messageReader: seat === 'build' ? { seat, taskId: 'T003', timing: 'ends' } : { seat },
+      });
       lifecycleStore.__testReset({ status: 'running' });
       seedBriefs({
         currentTask: 1,
@@ -238,7 +245,10 @@ describe('WorkflowFooter', () => {
   );
 
   it('keeps wave 1 copy when the attached call belongs to another seat', async () => {
-    runViewStore.__testReset({ phase: 'implementing' });
+    runViewStore.__testReset({
+      phase: 'implementing',
+      messageReader: { seat: 'build', timing: 'ends' },
+    });
     lifecycleStore.__testReset({ status: 'running' });
     addEvent({ type: 'steerable_call', ts: 1, phase: 'implementing', seat: 'plan' });
     const ui = renderFooter();

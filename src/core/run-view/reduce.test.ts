@@ -175,6 +175,34 @@ describe('reduceRunView seat wait', () => {
 });
 
 describe('reduceRunView phase', () => {
+  it('sets the reader before the first phase without starting its clock', () => {
+    const decision = { ...at('queue_reader', 1_000, 'planning'), seat: 'plan' };
+    const beforeStart = reduceRunView(EMPTY_RUN_VIEW, decision);
+
+    expect(beforeStart).toEqual({ ...EMPTY_RUN_VIEW, messageReader: { seat: 'plan' } });
+    expect(reduceRunView(beforeStart, at('workflow_started', 2_000, 'planning'))).toEqual({
+      ...beforeStart,
+      phase: 'planning',
+      phaseFirstSeen: { planning: 2_000 },
+    });
+  });
+
+  it('updates the queue reader without moving the phase or its clock', () => {
+    const view = fold([at('workflow_started', 1_000, 'final-review')]);
+    const decision = at('queue_reader', 2_000, 'complete');
+    const updated = reduceRunView({ ...view, messageReader: { seat: 'review' } }, decision);
+
+    expect(updated.messageReader).toEqual({ seat: null });
+    expect(updated.phase).toBe('final-review');
+    expect(updated.phaseFirstSeen).toBe(view.phaseFirstSeen);
+    expect(
+      reduceRunView(updated, at('workflow_complete', 3_000, 'complete')).phaseFirstSeen,
+    ).toEqual({
+      'final-review': 1_000,
+      complete: 3_000,
+    });
+  });
+
   it('moves to the phase an event names and dates each phase once, at its first event', () => {
     const view = fold([
       at('workflow_started', 1_000, 'planning'),

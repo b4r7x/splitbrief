@@ -58,6 +58,11 @@ it('counts planning and the whole brief in the closed stage rows after a stop an
   expect(stages.reduce((sum, value) => sum + value, 0)).toBe(shownSeconds(lastFact('Ran')));
 
   const { events } = await readRunEvents(ref);
+  const readerAt = events.findIndex(
+    (event) => event.type === 'queue_reader' && event.phase === 'complete',
+  );
+  expect(readerAt).toBeGreaterThanOrEqual(0);
+  expect(readerAt).toBeLessThan(events.findIndex((event) => event.type === 'workflow_complete'));
   const completed = events.find((event) => event.type === 'task_completed');
   if (completed?.type !== 'task_completed') throw new Error('The brief never completed');
   const timings = record.summary?.phaseTimings ?? {};

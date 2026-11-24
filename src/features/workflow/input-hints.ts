@@ -1,6 +1,6 @@
 import type { InputMode } from '../../core/navigation/types.js';
 import type { CrewSeatId } from '../../core/crew/identity.js';
-import { messageSeat } from '../../core/queue/state.js';
+import type { MessageReader } from '../../core/queue/state.js';
 import { isLivePhase } from '../../core/phases/roles.js';
 import { AT_REST_PLACEHOLDER } from './closed/open-byline.js';
 import type { Phase } from '../../core/schemas/enums.js';
@@ -20,22 +20,18 @@ export function queuePlaceholder(input: {
   inputMode: InputMode;
   running: boolean;
   stopping: boolean;
-  reviewing: boolean;
-  reviewNone: boolean;
-  taskId?: string | null | undefined;
+  reader: MessageReader;
   steerableSeat?: CrewSeatId | null | undefined;
-  starting?: boolean | undefined;
 }): string | undefined {
   if (input.inputMode !== 'normal' || !input.running || input.stopping) return undefined;
-  const seat = messageSeat(input.phase, input.reviewing, input.reviewNone, input.taskId != null);
+  const { seat, taskId, timing } = input.reader;
   // The queue refuses words no seat reads while the run is live (`enqueueUserMessage`).
   if (seat === null) return isLivePhase(input.phase) ? AT_REST_PLACEHOLDER.noWords : undefined;
   return queueCopy({
     seat,
-    taskId: input.taskId,
+    taskId,
     steerable: input.steerableSeat === seat,
-    checking: input.phase === 'validating-task',
-    starting: input.starting,
+    timing,
   }).placeholder;
 }
 

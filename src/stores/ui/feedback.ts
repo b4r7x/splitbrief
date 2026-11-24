@@ -66,6 +66,16 @@ preparationStore.subscribe(() => {
     reset();
 });
 
+// A notice about the live run, such as where a saved seat takes over, is false once the run comes
+// to rest. A newer message still owns the slot.
+let liveRunNotice: FeedbackState | undefined;
+const markLiveRunNotice = () => {
+  liveRunNotice = store.get();
+};
+const clearLiveRunNotice = () => {
+  if (store.get() === liveRunNotice) reset();
+};
+
 subscribeFeedbackErrors(setError);
 subscribeFeedbackReset(reset);
 
@@ -76,4 +86,6 @@ export const feedbackStore = {
   setInfo,
   setTransientError,
   reset,
+  markLiveRunNotice,
+  clearLiveRunNotice,
 };

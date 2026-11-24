@@ -1,19 +1,17 @@
-import {
-  eventPhase,
-  isInfrastructurePhaseEvent,
-  type EventTypeCarrier,
-} from '../phases/of-event.js';
+import { eventPhase, isRunAccountingEvent, type EventTypeCarrier } from '../phases/of-event.js';
 import type { Phase } from '../schemas/enums.js';
 import type { ClarificationQuestion } from '../schemas/question.js';
 import type { StepRef } from '../schemas/run-step.js';
 import type { SeatWait } from '../schemas/workflow/seat.js';
 import type { CrewSeatId } from '../crew/identity.js';
+import { type MessageReader, sameMessageReader } from '../queue/state.js';
 import type { SeatIdentity } from '../providers/seat-identity.js';
 import { seatForRunningCall } from '../runners/seat-roles.js';
 import { EMPTY_BRIEFS, reduceBriefs, type RunBriefs } from './briefs.js';
 import type {
   BriefKeptEvent,
   PlannerQuestionsAskedEvent,
+  QueueReaderEvent,
   RunFailedEvent,
   RunRejectedEvent,
   RunnerCallStartedEvent,
@@ -82,6 +80,8 @@ export interface RunView {
    * workspace, so a run the state has not settled yet reads the review.
    */
   readonly afterLastBrief: StepRef;
+  /** Who reads a message typed now, as the engine last published it, or as the saved state names it at rest. */
+  readonly messageReader: MessageReader;
 }
 
 const NO_FILES: readonly string[] = [];
@@ -104,6 +104,7 @@ export const EMPTY_RUN_VIEW: RunView = {
   seatCallIds: {},
   resolvedModels: {},
   afterLastBrief: { kind: 'review', cycle: 0 },
+  messageReader: { seat: null },
 };
 
 type RunViewEvent = EventTypeCarrier & { readonly ts: number };
@@ -156,14 +157,21 @@ function isRunnerModel<T extends EventTypeCarrier>(event: T): event is T & Runne
   return event.type === 'runner_call_session_id';
 }
 
+function isQueueReader<T extends EventTypeCarrier>(event: T): event is T & QueueReaderEvent {
+  return event.type === 'queue_reader';
+}
+
 /**
  * One event folded into the view. An event that changes nothing returns the same view, so a store
  * that holds it does not notify.
  */
 export function reduceRunView(view: RunView, event: RunViewEvent): RunView {
   const withSeats = reduceSeatIdentity(view, event);
-  const next = reduceBriefKept(
-    reduceStop(reduceAsk(reduceSeatWait(reducePhase(withSeats, event), event), event), event),
+  const next = reduceMessageReader(
+    reduceBriefKept(
+      reduceStop(reduceAsk(reduceSeatWait(reducePhase(withSeats, event), event), event), event),
+      event,
+    ),
     event,
   );
   const halt = reduceHalt(next.halt, event);
@@ -237,12 +245,10 @@ function reduceSeatIdentity(view: RunView, event: RunViewEvent): RunView {
 }
 
 /**
- * The phase every phase event names. A run start begins the first-seen times again; the replay
- * markers carry the phase of the reading, not of the run, and `idle` is where a run stands before
- * its first phase, so neither moves it.
+ * Phase evidence from the run's events. A run start resets the first-seen times.
  */
 function reducePhase(view: RunView, event: RunViewEvent): RunView {
-  if (isInfrastructurePhaseEvent(event)) return view;
+  if (!isRunAccountingEvent(event)) return view;
   const phase = eventPhase(event);
   if (event.type === 'workflow_started') {
     return {
@@ -334,6 +340,16 @@ function reduceBriefKept(view: RunView, event: RunViewEvent): RunView {
     return event.briefKept === view.briefKept ? view : { ...view, briefKept: event.briefKept };
   if (!ATTEMPT_STARTS.has(event.type) || view.briefKept === null) return view;
   return { ...view, briefKept: null };
+}
+
+function reduceMessageReader(view: RunView, event: RunViewEvent): RunView {
+  if (!isQueueReader(event)) return view;
+  const reader: MessageReader = {
+    seat: event.seat ?? null,
+    ...(event.taskId !== undefined && { taskId: event.taskId }),
+    ...(event.timing !== undefined && { timing: event.timing }),
+  };
+  return sameMessageReader(view.messageReader, reader) ? view : { ...view, messageReader: reader };
 }
 
 /** An Apply's clock: it starts with the Apply and stops when the Apply ends. */

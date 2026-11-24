@@ -81,6 +81,7 @@ export function transitionTask(state: WorkflowState, action: FamilyAction): Work
       return {
         ...setTaskStatus(state, action.taskId, 'in_progress'),
         ...(index >= 0 && { currentTaskIndex: index }),
+        dispatchedTaskId: undefined,
       };
     }
 
@@ -165,17 +166,20 @@ export function transitionTask(state: WorkflowState, action: FamilyAction): Work
       }));
 
     case 'RECORD_DISPATCH':
-      return withLineage(state, lineageKeyFor(state, action.taskId), (lineage) => ({
-        ...lineage,
-        dispatchedRevision: {
-          ...lineage.dispatchedRevision,
-          [action.taskId]: state.tasks.find((task) => task.id === action.taskId)?.revision ?? 1,
-        },
-        ...(lineage.startSnapshot === undefined &&
-          state.changedFilesBaseline?.activeTaskSnapshot !== undefined && {
-            startSnapshot: state.changedFilesBaseline.activeTaskSnapshot,
-          }),
-      }));
+      return {
+        ...withLineage(state, lineageKeyFor(state, action.taskId), (lineage) => ({
+          ...lineage,
+          dispatchedRevision: {
+            ...lineage.dispatchedRevision,
+            [action.taskId]: state.tasks.find((task) => task.id === action.taskId)?.revision ?? 1,
+          },
+          ...(lineage.startSnapshot === undefined &&
+            state.changedFilesBaseline?.activeTaskSnapshot !== undefined && {
+              startSnapshot: state.changedFilesBaseline.activeTaskSnapshot,
+            }),
+        })),
+        dispatchedTaskId: action.taskId,
+      };
 
     case 'RECORD_CHECK_RESULTS':
       return {

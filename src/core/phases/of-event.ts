@@ -16,6 +16,10 @@ export function isInfrastructurePhaseEvent(event: EventTypeCarrier): boolean {
   return infrastructurePhaseEventTypes.has(event.type);
 }
 
+export function isRunAccountingEvent(event: EventTypeCarrier): boolean {
+  return event.type !== 'queue_reader' && !isInfrastructurePhaseEvent(event);
+}
+
 /** The replay end of a reopened run whose process went away mid-step: what it ran then never finished. */
 export function isProcessWentAwayMark(event: EventTypeCarrier): boolean {
   return (

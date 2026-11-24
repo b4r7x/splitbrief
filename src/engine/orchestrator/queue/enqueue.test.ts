@@ -4,6 +4,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import { taskId as brand } from '../../../core/schemas/task.js';
 import type { QueuedMessage } from '../../../core/schemas/workflow/queue.js';
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { Config } from '../../../core/schemas/config.js';
@@ -25,10 +26,13 @@ import {
   expectCompactMessage,
   expectResumedMessage,
 } from '#testing/helpers/user-message.js';
-import { isQueuedMessagePendingDelivery } from '../../../core/queue/state.js';
+import { isQueuedMessagePendingDelivery, messageReader } from '../../../core/queue/state.js';
+import { commitWorkflowState } from '../state-ops/commit.js';
+import { realignPassedTaskIndex } from '../run/init/resume-repair.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { createSteeringPort } from '../../calls/steering.js';
 import { formatDrainedMessages } from './prompt.js';
+import { settleMidCallDeliveries } from './mid-call.js';
 import { MAX_QUEUE_SIZE } from './types.js';
 
 let dirs: string[] = [];
@@ -203,9 +207,16 @@ describe('enqueue', () => {
     },
   );
 
-  it.each(['pending', 'in_progress'] as const)(
-    'marks a BUILD message for a %s brief as read when its call starts',
-    async (status) => {
+  // A started brief waits for its pre_task hook until this pass dispatches it, and Try again or a
+  // resume runs a brief that an earlier pass dispatched: until then its next call has not started.
+  it.each([
+    { status: 'pending', dispatched: 'none', timing: 'starts' },
+    { status: 'in_progress', dispatched: 'none', timing: 'starts' },
+    { status: 'in_progress', dispatched: 'earlier pass', timing: 'starts' },
+    { status: 'in_progress', dispatched: 'this pass', timing: 'ends' },
+  ] as const)(
+    'marks a BUILD message for a $status brief (dispatched: $dispatched) as read when its call $timing',
+    async ({ status, dispatched, timing }) => {
       const { projectDir, sessionId } = setupProject(dirs);
       const done = makeTask({ id: 'T001', status: 'done' });
       const current = makeTask({ id: 'T002', status });
@@ -214,6 +225,17 @@ describe('enqueue', () => {
         phase: 'implementing',
         tasks: [done, current],
         currentTaskIndex: 1,
+        ...(dispatched !== 'none' && {
+          lineages: {
+            T002: {
+              attempts: 1,
+              dispatchedRevision: { T002: 1 },
+              consultRecords: [],
+              replacedParents: [],
+            },
+          },
+        }),
+        ...(dispatched === 'this pass' && { dispatchedTaskId: brand('T002') }),
       };
       const { bus, events } = makeBusRecorder();
       const handler = createQueueHandler({
@@ -235,15 +257,63 @@ describe('enqueue', () => {
 
       const queued = events.find((event) => event.type === 'message_queued');
       if (queued?.type !== 'message_queued') throw new Error('message_queued missing');
-      expect(queued.taskId).toBe('T002');
-      if (status === 'pending') {
-        expect(queued.starting).toBe(true);
-      } else {
-        expect(queued.starting).toBeUndefined();
-        expect(queued).not.toHaveProperty('starting');
-      }
+      expect(queued).toMatchObject({ seat: 'build', taskId: 'T002', timing });
+      expect(queued).not.toHaveProperty('starting');
     },
   );
+
+  // A resume of an older run points the task index at the brief that ran and leaves the fix for the
+  // next save: the message's save is that save, so its row names the reader that save publishes.
+  it('names the reader of the state that holds the message when the run holds an unsaved index fix', async () => {
+    const ref = setupProject(dirs);
+    const saved = commitWorkflowState({
+      ref,
+      expected: null,
+      next: {
+        ...makeResearchingState(),
+        phase: 'implementing',
+        stateRevision: 3,
+        tasks: [
+          makeTask({ id: 'T001', status: 'in_progress' }),
+          makeTask({ id: 'T002', status: 'done' }),
+        ],
+        currentTaskIndex: 1,
+      },
+    });
+    if (saved.kind !== 'committed') throw new Error('The run state was not saved');
+    const { bus, events } = makeBusRecorder();
+    let state = realignPassedTaskIndex(bus, saved.state);
+    const handler = createQueueHandler({
+      config: makeConfig(),
+      ...ref,
+      getState: () => state,
+      setState: (next) => {
+        state = next;
+      },
+      bus,
+      planner: makePlanner(),
+      serialize: createWriteSequencer(),
+    });
+
+    expect(await handler(plainUserMessage('keep it short'), 'implementing')).toMatchObject({
+      status: 'accepted',
+    });
+
+    const queued = events.find((event) => event.type === 'message_queued');
+    const holding = loadState(ref);
+    if (queued?.type !== 'message_queued' || holding === null) throw new Error('No queued message');
+    expect(holding.currentTaskIndex).toBe(0);
+    expect({ seat: queued.seat, taskId: queued.taskId, timing: queued.timing }).toEqual({
+      seat: 'build',
+      taskId: 'T001',
+      timing: 'starts',
+    });
+    expect(messageReader(holding, false)).toEqual({
+      seat: 'build',
+      taskId: 'T001',
+      timing: 'starts',
+    });
+  });
 
   it('enqueues a message into state and emits message-queued event', async () => {
     const { projectDir, sessionId } = setupProject(dirs);
@@ -453,6 +523,29 @@ describe('enqueue', () => {
     );
     expect(events.filter((event) => event.type === 'warning')).toEqual([]);
     expect(state?.messageQueue).toHaveLength(0);
+  });
+
+  it('lets the queue drain past a delivery it tracked when the queue then failed', async () => {
+    const ref = setupProject(dirs);
+    enableDebugLog(ref.projectDir);
+    const { bus } = makeBusRecorder();
+    const handler = createQueueHandler({
+      config: makeConfig(),
+      ...ref,
+      getState: () => makeResearchingState(),
+      setState: () => {
+        throw new Error('tracked state rejected');
+      },
+      bus,
+      planner: makePlanner(),
+      serialize: createWriteSequencer(),
+    });
+
+    expect(await handler(plainUserMessage('for PLAN'), 'researching')).toMatchObject({
+      status: 'rejected',
+      reason: 'failed',
+    });
+    await expect(settleMidCallDeliveries(ref)).resolves.toBeUndefined();
   });
 
   it.each([

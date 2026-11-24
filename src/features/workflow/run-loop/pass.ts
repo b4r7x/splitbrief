@@ -27,7 +27,7 @@ import { clearSessionScopedStores } from '../session-stores.js';
 import { addTuiEvent } from '../tui-sink.js';
 import { finishStoppedRun } from './finish-stopped.js';
 import { requestSeatChanges } from './run-callbacks.js';
-import { nextEntryConfig, swapBaseConfig } from './seat-config.js';
+import { nextEntryConfig, nextEntryReviewNone, swapBaseConfig } from './seat-config.js';
 import type { RunLoop } from './types.js';
 
 /**
@@ -46,6 +46,17 @@ export async function runPass(
   loop.staleHalt = false;
   const swap = await takeSeatSwap(loop);
   if (swap !== 'next-step') return swap;
+  const { state } = loop;
+  if (
+    halted?.pendingRecovery !== undefined &&
+    state !== undefined &&
+    state.pendingRecovery === undefined
+  ) {
+    hydrateFromState(
+      state,
+      nextEntryReviewNone({ configOfRun: loop.configOfRun, prepared: loop.prepared.config, state }),
+    );
+  }
   if ((await admitAgain(loop)) === 'end') return 'end';
   return enterEngine(loop, callbacks);
 }

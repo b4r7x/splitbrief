@@ -157,8 +157,13 @@ describe('run with no reviewer configured', () => {
     );
 
     // Seat resolution happens at init, so a new event there would show here too.
-    const types = events.map((event) => event.type);
-    expect(types).toEqual([
+    const sequence = events.map((event) => {
+      if (event.type !== 'queue_reader') return event.type;
+      const { ts: _ts, ...decision } = event;
+      return decision;
+    });
+    expect(sequence).toEqual([
+      { type: 'queue_reader', phase: 'planning', seat: 'plan' },
       'workflow_started',
       'planner_status',
       'user_message',
@@ -170,16 +175,38 @@ describe('run with no reviewer configured', () => {
       'planner_status',
       'planner_status',
       'plan_compiled',
+      {
+        type: 'queue_reader',
+        phase: 'implementing',
+        seat: 'build',
+        taskId: 'T001',
+        timing: 'starts',
+      },
       'tasks_planned',
       'task_started',
-
+      {
+        type: 'queue_reader',
+        phase: 'implementing',
+        seat: 'build',
+        taskId: 'T001',
+        timing: 'ends',
+      },
+      {
+        type: 'queue_reader',
+        phase: 'validating-task',
+        seat: 'build',
+        taskId: 'T001',
+        timing: 'checks',
+      },
       'task_validating',
       // The brief's own check runs at its gate.
       'task_validating',
       'checks_run',
+      { type: 'queue_reader', phase: 'implementing', seat: 'build', timing: 'ends' },
       'task_completed',
       'task_settled',
       'snapshot_created',
+      { type: 'queue_reader', phase: 'final-review', seat: 'review' },
       'full_suite',
       'full_suite',
       'checks_run',
@@ -192,6 +219,7 @@ describe('run with no reviewer configured', () => {
       'drift_report',
 
       'review_completed',
+      { type: 'queue_reader', phase: 'complete' },
       'workflow_complete',
     ]);
     const reviews = events.filter(

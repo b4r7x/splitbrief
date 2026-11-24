@@ -162,6 +162,7 @@ export function usePickerActions(opts: {
       // A save that still needs a step from the user, such as a sign-in, is a warning.
       if (notice === undefined) feedbackStore.setInfo(words);
       else feedbackStore.setWarning(words);
+      if (changePoint !== undefined) feedbackStore.markLiveRunNotice();
       pickerViewStore.setCommitted(true);
       overlayStore.close();
     } finally {

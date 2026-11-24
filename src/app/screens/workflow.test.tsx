@@ -952,6 +952,14 @@ describe('WorkflowScreen chrome calibration', () => {
         model: 'stand-down-model',
       });
       publishEvent(opts, {
+        type: 'queue_reader',
+        ts: FIXED_TS + 2,
+        phase: 'implementing',
+        seat: 'build',
+        taskId: brief,
+        timing: 'ends',
+      });
+      publishEvent(opts, {
         type: 'message_queued',
         ts: FIXED_TS + 3,
         phase: 'implementing',
@@ -4349,8 +4357,16 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
       feature: 'panel slash',
     });
     publishEvent(opts, {
-      type: 'task_started',
+      type: 'queue_reader',
       ts: FIXED_TS + 1,
+      phase: 'implementing',
+      seat: 'build',
+      taskId: brief,
+      timing: 'starts',
+    });
+    publishEvent(opts, {
+      type: 'task_started',
+      ts: FIXED_TS + 2,
       phase: 'implementing',
       taskId: brief,
       title: 'Panel brief',

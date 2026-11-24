@@ -1,3 +1,5 @@
+import { isRunAccountingEvent } from './phases/of-event.js';
+
 /**
  * One event line of a session log, as much of it as a brief's time needs. `taskId` names the brief
  * the mark belongs to; a stop that cut a brief mid-call belongs to that brief.
@@ -36,6 +38,7 @@ export function endsBriefClock(clock: BriefClockState, mark: BriefMark): boolean
 }
 
 export function foldBriefClock(clock: BriefClockState, mark: BriefMark): BriefClockState {
+  if (!isRunAccountingEvent(mark)) return clock;
   const own = mark.taskId === clock.taskId;
   if (endsBriefClock(clock, mark)) {
     return { taskId: clock.taskId, workedMs: 0, stretch: null, cut: false };

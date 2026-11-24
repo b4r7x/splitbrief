@@ -93,7 +93,15 @@ export function rebaseOnPersistedWorkflowState(
   state: WorkflowState,
   options?: Readonly<{ keepUnsaved?: boolean | undefined }>,
 ): WorkflowState {
-  const persisted = readStateHead(ref)?.state;
+  return rebaseOnSavedState(readStateHead(ref)?.state, state, options);
+}
+
+/** `state` laid over the saved head `persisted`, as `rebaseOnPersistedWorkflowState` lays it. */
+export function rebaseOnSavedState(
+  persisted: WorkflowState | undefined,
+  state: WorkflowState,
+  options?: Readonly<{ keepUnsaved?: boolean | undefined }>,
+): WorkflowState {
   if (persisted === undefined) return state;
   // Queue reads keep unsaved workflow fields their caller has not saved yet while the
   // caller and disk share a committed revision. Every other caller treats the persisted

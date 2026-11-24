@@ -6,6 +6,8 @@ import { makeBriefBoundaryEvents } from '#testing/helpers/events/task.js';
 import { makeInputMode as makeInputModeFixture } from '#testing/helpers/review-input-mode.js';
 import { seedBriefs } from '#testing/helpers/stores.js';
 import { createDraftDocument } from '../../../core/composer/document.js';
+import type { CrewSeatId } from '../../../core/crew/identity.js';
+import type { MessageReader } from '../../../core/queue/state.js';
 import { plainUserMessage, type UserMessageInput } from '../../../core/types/user-input.js';
 import { setActiveTerminalHandover } from '../../../lib/terminal/editor-handover.js';
 import { approvalPromptStore, openApprovalPrompt } from '../../../stores/prompts/approval.js';
@@ -27,6 +29,11 @@ import { openReviewFileExternally } from './external-edit.js';
 import { createReviewInputHandler, type ReviewInputEffects } from './input-handler.js';
 
 const CONFIRM_WAITING_NOTE = 'Confirm or deny the prompt first. Tab back to the actions.';
+
+/** The reader the run publishes while BUILD runs `taskId`, or the seat of another phase. */
+function readerOf(seat: CrewSeatId, taskId: string): MessageReader {
+  return seat === 'build' ? { seat, taskId, timing: 'ends' } : { seat };
+}
 
 function makeInputMode(mode: Parameters<typeof makeInputModeFixture>[0]) {
   const input = makeInputModeFixture(mode);
@@ -283,7 +290,7 @@ describe('review input effects', () => {
   ])(
     'queues live planner input through the supplied enqueue — $label',
     async ({ outcome, feedback }) => {
-      runViewStore.__testReset({ phase: 'researching' });
+      runViewStore.__testReset({ phase: 'researching', messageReader: { seat: 'plan' } });
       lifecycleStore.__testReset({ status: 'running' });
       const registered = vi.fn(() => ({ status: 'accepted' as const, messageId: 'from-the-run' }));
       setQueueHandler(registered);
@@ -328,7 +335,7 @@ describe('review input effects', () => {
   ] as const)(
     'confirms tool-boundary delivery to %s using the call attached at submit',
     async (phase, seat, target) => {
-      runViewStore.__testReset({ phase });
+      runViewStore.__testReset({ phase, messageReader: readerOf(seat, 'T003') });
       lifecycleStore.__testReset({ status: 'running' });
       seedBriefs({
         currentTask: 1,
@@ -351,7 +358,7 @@ describe('review input effects', () => {
   );
 
   it('keeps queue feedback when the attached call belongs to another seat', async () => {
-    runViewStore.__testReset({ phase: 'final-review' });
+    runViewStore.__testReset({ phase: 'final-review', messageReader: { seat: 'review' } });
     lifecycleStore.__testReset({ status: 'running' });
     addEvent({ type: 'steerable_call', ts: 1, phase: 'final-review', seat: 'plan' });
     const effects = makeEffects(async () => ({ status: 'accepted', messageId: 'm-1' }));
@@ -362,7 +369,7 @@ describe('review input effects', () => {
   });
 
   it('queues a correction typed during a brief instead of refusing it', async () => {
-    runViewStore.__testReset({ phase: 'implementing' });
+    runViewStore.__testReset({ phase: 'implementing', messageReader: readerOf('build', 'T003') });
     lifecycleStore.__testReset({ status: 'running' });
     seedBriefs({
       currentTask: 1,
@@ -386,7 +393,7 @@ describe('review input effects', () => {
   });
 
   it('names no key in the queue notice while a stop is in progress', async () => {
-    runViewStore.__testReset({ phase: 'implementing' });
+    runViewStore.__testReset({ phase: 'implementing', messageReader: readerOf('build', 'T001') });
     lifecycleStore.__testReset({ status: 'running' });
     seedBriefs({
       currentTask: 1,
@@ -424,7 +431,7 @@ describe('review input effects', () => {
   );
 
   it('confirms a message queued during the final review is for the reviewer', async () => {
-    runViewStore.__testReset({ phase: 'final-review' });
+    runViewStore.__testReset({ phase: 'final-review', messageReader: { seat: 'review' } });
     lifecycleStore.__testReset({ status: 'running' });
     const effects = makeEffects(async () => ({ status: 'accepted' as const, messageId: 'm-1' }));
 
@@ -552,7 +559,7 @@ describe('review input effects', () => {
   });
 
   it('keeps the registered queue handler when no effects are supplied', async () => {
-    runViewStore.__testReset({ phase: 'specifying' });
+    runViewStore.__testReset({ phase: 'specifying', messageReader: { seat: 'plan' } });
     lifecycleStore.__testReset({ status: 'running' });
     const registered = vi.fn(() => ({ status: 'accepted' as const, messageId: 'from-the-run' }));
     setQueueHandler(registered);

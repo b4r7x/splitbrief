@@ -2417,3 +2417,74 @@ describe('the run workspace and Apply', () => {
     expect(WorkflowStateSchema.safeParse(applying).success).toBe(true);
   });
 });
+
+describe('the brief whose call the run dispatched', () => {
+  function dispatched(id: string, overrides: Partial<WorkflowState> = {}): WorkflowState {
+    const state: WorkflowState = {
+      ...createInitialState('feat'),
+      phase: 'implementing',
+      tasks: [makeTask({ id: 'T001', status: 'in_progress' }), makeTask({ id: 'T002' })],
+      ...overrides,
+    };
+    return transition(state, { type: 'RECORD_DISPATCH', taskId: taskId(id) });
+  }
+  const parked = (state: WorkflowState, id: string) =>
+    transition(state, {
+      type: 'INTERRUPT_STEP',
+      step: { kind: 'brief', taskId: taskId(id), attempt: 0 },
+      source: 'user',
+      cut: 'mid-step',
+    });
+
+  it.each<{ name: string; state: () => WorkflowState; action: StateAction }>([
+    {
+      name: 'RESET_TASK starts the brief from the top',
+      state: () => dispatched('T001'),
+      action: { type: 'RESET_TASK', taskId: taskId('T001') },
+    },
+    {
+      name: 'REPLACE_TASK gives the brief a revision no call ran',
+      state: () => dispatched('T001'),
+      action: { type: 'REPLACE_TASK', taskId: taskId('T001'), task: makeTask({ id: 'T001' }) },
+    },
+    {
+      name: 'INSERT_TASKS takes the split brief out of the plan',
+      state: () => dispatched('T001'),
+      action: { type: 'INSERT_TASKS', parentId: taskId('T001'), tasks: [makeTask({ id: 'T003' })] },
+    },
+    {
+      name: 'RECORD_REJECT moves the run back before the stopped brief',
+      state: () =>
+        parked(
+          dispatched('T002', {
+            tasks: [
+              makeTask({ id: 'T001', status: 'done' }),
+              makeTask({ id: 'T002', status: 'in_progress' }),
+            ],
+            currentTaskIndex: 1,
+          }),
+          'T002',
+        ),
+      action: { type: 'RECORD_REJECT', removed: ['src/a.ts'], booked: [taskId('T001')] },
+    },
+    {
+      name: 'VALIDATION_PASS settles the brief',
+      state: () => dispatched('T001'),
+      action: { type: 'VALIDATION_PASS' },
+    },
+    {
+      name: 'SKIP_TASK settles the brief',
+      state: () => dispatched('T001'),
+      action: { type: 'SKIP_TASK', taskId: taskId('T001') },
+    },
+  ])('$name: no call of it is open', ({ state, action }) => {
+    const before = state();
+    expect(before.dispatchedTaskId).toBeDefined();
+    expect(transition(before, action).dispatchedTaskId).toBeUndefined();
+  });
+
+  it('CONTINUE_STEP keeps it: the cut call goes on in place', () => {
+    const next = transition(parked(dispatched('T001'), 'T001'), { type: 'CONTINUE_STEP' });
+    expect(next.dispatchedTaskId).toBe('T001');
+  });
+});

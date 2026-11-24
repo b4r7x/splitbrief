@@ -102,7 +102,10 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
       resumeCause: opts.resumeCause,
       drainPendingAttachments: opts.drainPendingAttachments,
       signal: opts.signal,
-      setTrackedState,
+      setTrackedState: (state) => {
+        setTrackedState(state);
+        args.onEnteredState?.(bus, state);
+      },
     });
   let entered: WorkflowState | undefined;
   if (planningWorkspace && recorded?.workspace !== undefined && !awaitsApply(recorded)) {

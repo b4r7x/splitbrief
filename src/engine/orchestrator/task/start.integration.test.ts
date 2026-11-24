@@ -20,13 +20,23 @@ import { EngineEventSchema } from '../../events/schema.js';
 import { createContinuationHolder } from '../continuation/holder.js';
 import { runPreTaskHooksAndPublish } from './start.js';
 
-const capture = vi.hoisted(() => ({ snapshotFails: false }));
+const capture = vi.hoisted(() => ({
+  snapshotFails: false,
+  held: undefined as
+    | { embeddedRepo: string; entered: () => void; release: Promise<void> }
+    | undefined,
+}));
 vi.mock('../approval/file-snapshots/capture.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../approval/file-snapshots/capture.js')>();
   return {
     ...actual,
     getChangedFilesSnapshot: async (...args: Parameters<typeof actual.getChangedFilesSnapshot>) => {
       if (capture.snapshotFails) throw new Error('git status exited 128');
+      if (capture.held !== undefined) {
+        args[1]?.(capture.held.embeddedRepo);
+        capture.held.entered();
+        await capture.held.release;
+      }
       return actual.getChangedFilesSnapshot(...args);
     },
   };
@@ -34,6 +44,7 @@ vi.mock('../approval/file-snapshots/capture.js', async (importOriginal) => {
 
 afterEach(() => {
   capture.snapshotFails = false;
+  capture.held = undefined;
   cleanupTaskProjects();
 });
 
@@ -130,11 +141,44 @@ describe('runPreTaskHooksAndPublish', () => {
       taskId: 'T001',
       recommendedAction: 'retry-same-worker',
     });
-    expect(
-      events.some(
-        (e) => e.type === 'error' && e.message.startsWith('Failed to capture task baseline'),
-      ),
-    ).toBe(true);
+    const failed = events.findIndex(
+      (e) => e.type === 'error' && e.message.startsWith('Failed to capture task baseline'),
+    );
+    expect(failed).toBeGreaterThan(events.findIndex((e) => e.type === 'task_started'));
+    expect(events.filter((e) => e.type === 'task_started')).toHaveLength(1);
+  });
+
+  // The run shows the brief as running when it dispatches the brief, after the capture.
+  it('announces the brief after its task-start snapshot, then the embedded repositories it ignored', async () => {
+    const task = makeTask({ id: 'T001' });
+    const { bus, events } = makeBusRecorder();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    capture.held = {
+      embeddedRepo: 'vendor/lib',
+      entered: entered.resolve,
+      release: release.promise,
+    };
+
+    const started = runPreTaskHooksAndPublish({
+      wctx: makeWorkflowContext({ bus }),
+      task,
+      state: implementingState([task]),
+      index: 0,
+      totalTasks: 1,
+      setTrackedState: vi.fn(),
+    });
+    await entered.promise;
+    expect(events.map((e) => e.type)).not.toContain('task_started');
+    expect(events.filter((e) => e.type === 'warning')).toEqual([]);
+
+    release.resolve();
+    expect((await started).proceed).toBe(true);
+    const warned = events.findIndex(
+      (e) => e.type === 'warning' && e.message === 'embedded repository vendor/lib ignored',
+    );
+    expect(warned).toBeGreaterThan(events.findIndex((e) => e.type === 'task_started'));
+    expect(events.filter((e) => e.type === 'task_started')).toHaveLength(1);
   });
 
   it("announces the brief with its lineage's attempt number", async () => {

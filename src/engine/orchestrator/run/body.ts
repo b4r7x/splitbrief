@@ -20,7 +20,8 @@ import {
 import { initializeWorkflow } from './init/initialize.js';
 import { runPlanningPhases } from './phases.js';
 import { runTasksAndReview } from './task-execution.js';
-import { recordFailure, trackedPhase } from './tracker.js';
+import { publishMessageReader, recordFailure, trackedPhase } from './tracker.js';
+import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import type { RunTracker, ScopedRun } from './types.js';
 
 export type ClaimedRunState =
@@ -139,6 +140,9 @@ async function initializeRun(
     getTrackedState: () => tracker.state,
     setTrackedBus: (bus) => {
       tracker.bus = bus;
+    },
+    onEnteredState: (bus, state) => {
+      publishMessageReader(run, tracker, rebaseOnPersistedWorkflowState(ref, state), bus);
     },
     resumeHolder,
     isolation: run.isolation,

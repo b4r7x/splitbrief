@@ -1522,3 +1522,79 @@ it('e2e: continue --plain after a move to REVIEW None over a failed review names
     cleanupTempDir(target.tmpDir);
   }
 });
+
+/** The rejecting planner, holding its second task review until `release` exists. */
+function secondReviewHeldPlanner(
+  callsPath: string,
+  release: string,
+  proposal: typeof plan,
+): string {
+  return rejectingTaskReviewPlanner(callsPath, proposal)
+    .replace(
+      "import { appendFileSync } from 'node:fs';",
+      "import { appendFileSync, existsSync, readFileSync } from 'node:fs';",
+    )
+    .replace(
+      'process.stdout.write(JSON.stringify(answer));',
+      `const reviews = readFileSync(${JSON.stringify(callsPath)}, 'utf8').split('\\n').filter((line) => line === 'task-review').length;
+if (kind === 'task-review' && reviews === 2) {
+  const deadline = Date.now() + 120000;
+  while (!existsSync(${JSON.stringify(release)}) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+}
+process.stdout.write(JSON.stringify(answer));`,
+    );
+}
+
+it('review F1: a message queued in a failed task review names BUILD on the next brief after a move to REVIEW None over its panel', {
+  timeout: 300_000,
+}, async () => {
+  const target = createStopContinueFixture(() => '');
+  const trustHome = useTrustHome('rr-fxpr-b-f1');
+  const run = prepareFailedReview(target, twoBriefPlan, 'task');
+  const release = join(target.tmpDir, 'review-release');
+  writeFileSync(
+    join(target.tmpDir, 'planner.mjs'),
+    secondReviewHeldPlanner(run.callsPath, release, twoBriefPlan),
+  );
+  const words = 'also handle negative numbers';
+  try {
+    await inTui(
+      target,
+      trustHome.home,
+      run.offlinePath,
+      () => {},
+      async (tui) => {
+        const { screen, write } = tui;
+        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+        write('add a total helper');
+        await expect.poll(screen).toContain('› add a total helper');
+        write(PTY_SUBMIT_INPUT);
+        await vi.waitFor(
+          () => expect(run.calls().filter((call) => call === 'task-review')).toHaveLength(2),
+          { timeout: 120_000 },
+        );
+        const sessionId = readActive(target.projectDir);
+        if (sessionId === null) throw new Error('no active session');
+        write(words);
+        await expect.poll(screen).toContain(`› ${words}`);
+        write(PTY_SUBMIT_INPUT);
+        await vi.waitFor(() => expect(readState(target, sessionId).messageQueue).toHaveLength(1), {
+          timeout: 30_000,
+        });
+        writeFileSync(release, '');
+        await expect.poll(screen, { timeout: 120_000 }).toContain('Review again');
+        await expect.poll(screen).toContain('1 queued for REVIEW');
+
+        await moveReview(tui, target, 'none');
+        await expect.poll(screen).not.toContain('Settings');
+        await expect.poll(screen, { timeout: 10_000 }).toMatch(CONTINUE_ROW);
+        await expect.poll(screen, { timeout: 10_000 }).toContain('1 queued for BUILD on T002');
+      },
+    );
+  } finally {
+    rmSync(release, { force: true });
+    rmSync(run.reviewHold, { force: true });
+    trustHome.restore();
+    cleanupTempDir(target.tmpDir);
+  }
+});

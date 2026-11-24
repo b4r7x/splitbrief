@@ -34,7 +34,7 @@ import { acquireLiveness } from './liveness.js';
 import { runBody, type ClaimedRunState } from './body.js';
 import { settleRun } from './settle.js';
 import { teardownRun } from './teardown.js';
-import { trackedPhase } from './tracker.js';
+import { publishMessageReader, trackedPhase } from './tracker.js';
 import type { RunTracker, ScopedRun } from './types.js';
 import { followCommittedState } from '../state-ops/commit.js';
 import { readWorkflowStateHead } from '../state-ops/head.js';
@@ -46,6 +46,17 @@ function resolveSessionStart(savedState: WorkflowState | undefined): number {
   if (!savedState) return Date.now();
   const original = Date.parse(savedState.startedAt);
   return Number.isNaN(original) ? Date.now() : original;
+}
+
+/** Keeps the tracked state and the view's message reader on the committed head. */
+export function followRunState(
+  run: Pick<ScopedRun, 'ref' | 'config'>,
+  tracker: RunTracker,
+): () => void {
+  return followCommittedState(run.ref, (state) => {
+    tracker.state = state;
+    publishMessageReader(run, tracker, state);
+  });
 }
 
 function readClaimedRunState(
@@ -139,6 +150,7 @@ async function runScopedWorkflow(
     currentTask: undefined,
     result: undefined,
     bus: undefined,
+    messageReader: null,
   };
 
   await reapOrphanRunners(projectDir);
@@ -183,11 +195,7 @@ async function runScopedWorkflow(
   const unbindCheckoutSandbox = bindCheckoutSandbox(processScope, ref);
   let stopFollowingState: (() => void) | undefined;
   try {
-    // A head a nested call commits reaches the tracked state too, so no event is stamped with
-    // the phase the run has already left.
-    stopFollowingState = followCommittedState(ref, (state) => {
-      tracker.state = state;
-    });
+    stopFollowingState = followRunState(run, tracker);
     const { cancelled } = await withShutdownHandlers(
       {
         projectDir,

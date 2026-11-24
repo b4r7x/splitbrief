@@ -17,6 +17,17 @@ const mark = (type: string, iso: string, taskId?: string): BriefMark => ({
 /** A stop that cut the brief mid-call, as `readBriefWorkedMs` reads its step. */
 const cutOf = (taskId: string, iso: string): BriefMark => mark('turn_interrupted', iso, taskId);
 
+it('keeps a brief clock unchanged when the queue reader changes', () => {
+  const clock: BriefClockState = {
+    taskId: 'T001',
+    workedMs: 0,
+    stretch: { start: 100, latest: 200 },
+    cut: false,
+  };
+
+  expect(foldBriefClock(clock, { type: 'queue_reader', ts: 300, taskId: 'T001' })).toBe(clock);
+});
+
 /** The marks of a brief stopped mid-call after it wrote its files, then continued in a new process. */
 const STOPPED_AND_CONTINUED: readonly BriefMark[] = [
   mark('workflow_started', '2026-10-15T17:05:48.351Z'),
