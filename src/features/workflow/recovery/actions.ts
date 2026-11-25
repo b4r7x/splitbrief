@@ -1,3 +1,4 @@
+import { TAB_KEY } from '../../../core/keybindings/registry.js';
 import { leavesWordsUnread } from '../../../core/recovery/typed-words.js';
 import { RECOVERY_ACTIONS, type RecoveryAction } from '../../../core/schemas/enums.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
@@ -74,11 +75,13 @@ export function recoveryComposerHint(
     return correction
       ? 'Choose an action above, or tab to type a correction…'
       : 'Choose an action above…';
-  return correction ? 'Type a correction, or tab to choose an action…' : 'Tab to choose an action…';
+  return correction
+    ? `Type a correction, or ${TAB_KEY} to choose an action…`
+    : `${TAB_KEY} to choose an action…`;
 }
 
 /** An empty ⏎ in the composer runs no action: words or a row do. */
-export const RECOVERY_EMPTY_ENTER_NOTICE = 'Nothing to send. Tab to choose an action.';
+export const RECOVERY_EMPTY_ENTER_NOTICE = `Nothing to send. ${TAB_KEY} to choose an action.`;
 
 export function recommendedRecoveryAction(issue: RecoveryIssue): RecoveryAction | undefined {
   if (issue.facts?.projectMoved === true) return undefined;

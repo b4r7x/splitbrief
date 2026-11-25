@@ -1746,6 +1746,14 @@ const plannerCommandsRefusedProjection: WorkflowFixtureProjection = {
   },
 };
 
+const FIXTURE_PLANNED_BRIEFS = [
+  { id: WORKFLOW_FIXTURE_TASK_ID, title: WORKFLOW_FIXTURE_TEXT.implementationTask, index: 0 },
+  { id: WORKFLOW_FIXTURE_TASK_ID_2, title: 'Register the bounded fixture projection', index: 1 },
+  { id: WORKFLOW_FIXTURE_TASK_ID_3, title: 'Capture the bounded fixture frame', index: 2 },
+] as const;
+
+const RETRY_FAILED_BRIEF = { ...FIXTURE_PLANNED_BRIEFS[1], file: WORKFLOW_FIXTURE_SECOND_FILE };
+
 const implementationRetryProjection: WorkflowFixtureProjection = {
   scenarioId: WORKFLOW_IMPLEMENTATION_RETRY_ID,
   feature: WORKFLOW_FEATURE,
@@ -1759,15 +1767,16 @@ const implementationRetryProjection: WorkflowFixtureProjection = {
       feature: WORKFLOW_FEATURE,
     },
     FIXTURE_TASKS_PLANNED,
+    orphanBriefStarted(RETRY_FAILED_BRIEF, FIXED_TS + 60),
     {
       type: 'task_completed',
-      ts: FIXED_TS + 50,
+      ts: FIXED_TS + 90,
       phase: 'implementing',
-      taskId: WORKFLOW_FIXTURE_TASK_ID_2,
-      title: 'Register the bounded fixture projection',
+      taskId: RETRY_FAILED_BRIEF.id,
+      title: RETRY_FAILED_BRIEF.title,
       method: 'failed',
       retries: 0,
-      duration: 0,
+      duration: 30,
     },
     {
       type: 'task_started',
@@ -1804,12 +1813,6 @@ const implementationRetryProjection: WorkflowFixtureProjection = {
     },
   ],
 };
-
-const FIXTURE_PLANNED_BRIEFS = [
-  { id: WORKFLOW_FIXTURE_TASK_ID, title: WORKFLOW_FIXTURE_TEXT.implementationTask, index: 0 },
-  { id: WORKFLOW_FIXTURE_TASK_ID_2, title: 'Register the bounded fixture projection', index: 1 },
-  { id: WORKFLOW_FIXTURE_TASK_ID_3, title: 'Capture the bounded fixture frame', index: 2 },
-] as const;
 
 // The plan announced each brief, so a completion alone marks it passed and times it.
 function fixtureBriefPassed(
@@ -3297,10 +3300,16 @@ const planCardReviewNoneProjection: WorkflowFixtureProjection = {
   },
 };
 
+const NO_IMAGE_REVIEW_RUNNER = {
+  kind: 'shell',
+  command: './review.sh',
+  model: 'auto',
+} as const;
+
 // The same plan with validation.render set, reviewed by a seat that cannot see images: the card
 // opens with the one note that names the review seat.
 const NO_IMAGE_REVIEW_CREW: VisualConfigOverrides = {
-  reviewer: { kind: 'cli', tool: 'antigravity', model: 'gemini-3.8-flash-high' },
+  reviewer: NO_IMAGE_REVIEW_RUNNER,
   validation: { render: 'npm run tui-shots -- --scenario {id} --output {out}' },
 };
 
@@ -4008,12 +4017,16 @@ function haltedResumeState(issue: RecoveryIssue, task: Task = HALTED_TASK): Work
   });
 }
 
-const usageLimitRecoveryProjection: WorkflowFixtureProjection = {
-  scenarioId: WORKFLOW_RECOVERY_USAGE_LIMIT_ID,
+const USAGE_LIMIT_RECOVERY_FIXTURE = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
   config: { implementer: { ...BASE_IMPLEMENTER, fallback: SEAT_FALLBACK } },
+} as const;
+
+const usageLimitRecoveryProjection: WorkflowFixtureProjection = {
+  ...USAGE_LIMIT_RECOVERY_FIXTURE,
+  scenarioId: WORKFLOW_RECOVERY_USAGE_LIMIT_ID,
   get events() {
     const issue = usageLimitRecoveryIssue();
     return publishedEvents(FIXED_TS + 100, (bus) =>
@@ -4057,7 +4070,7 @@ function buildRetrySignedOutIssue(): RecoveryIssue {
 }
 
 const buildRetrySignedOutProjection: WorkflowFixtureProjection = {
-  ...usageLimitRecoveryProjection,
+  ...USAGE_LIMIT_RECOVERY_FIXTURE,
   scenarioId: scenarioId('workflow-recovery-build-retry-signed-out'),
   config: { implementer: SIGNED_OUT_BUILD },
   get events() {
@@ -4125,7 +4138,7 @@ function balanceSpentRecoveryIssue(): RecoveryIssue {
 }
 
 const balanceSpentRecoveryProjection: WorkflowFixtureProjection = {
-  ...usageLimitRecoveryProjection,
+  ...USAGE_LIMIT_RECOVERY_FIXTURE,
   scenarioId: scenarioId('workflow-recovery-balance-spent'),
   config: { implementer: OPENCODE_BALANCE_SEAT },
   get events() {
@@ -4169,7 +4182,7 @@ function cursorRefusalRecoveryIssue(): RecoveryIssue {
       currentTool: 'cursor',
       detectedTools: [
         { tool: 'claude-code', ready: true, readinessAgeMs: 600_001 },
-        { tool: 'opencode', ready: false },
+        { tool: 'opencode', ready: false, readinessState: 'unauthenticated' },
         { tool: 'codex' },
       ],
     },
@@ -4178,7 +4191,7 @@ function cursorRefusalRecoveryIssue(): RecoveryIssue {
 }
 
 const cursorRefusalRecoveryProjection: WorkflowFixtureProjection = {
-  ...usageLimitRecoveryProjection,
+  ...USAGE_LIMIT_RECOVERY_FIXTURE,
   scenarioId: scenarioId('workflow-recovery-cursor-refusal'),
   config: { implementer: CURSOR_REFUSAL_SEAT },
   get events() {
@@ -4238,7 +4251,7 @@ function modelRefusalProjection(
   routeAuth: ModelRefusalRouteAuth,
 ): WorkflowFixtureProjection {
   return {
-    ...usageLimitRecoveryProjection,
+    ...USAGE_LIMIT_RECOVERY_FIXTURE,
     scenarioId: scenarioId(id),
     config: { implementer: OPENCODE_ROUTE_SEAT },
     get events() {
@@ -6351,7 +6364,7 @@ function fallbackRecoveryProjection(
       seatSwitches: input.seatSwitches,
     });
   return {
-    ...usageLimitRecoveryProjection,
+    ...USAGE_LIMIT_RECOVERY_FIXTURE,
     scenarioId: input.scenarioId,
     config: { implementer: input.config.implementer },
     get events() {
@@ -6711,11 +6724,6 @@ const crewChangedSeatProjection: WorkflowFixtureProjection = {
 
 // The BUILD and REVIEW seats moved in the crew, REVIEW to a tool that cannot see images while the
 // plan has a render check: the two crew change rows, then the one neutral note the run publishes.
-const NO_IMAGE_REVIEW_RUNNER = {
-  kind: 'shell',
-  command: './review.sh',
-  model: 'auto',
-} as const;
 const NO_IMAGE_REVIEW_SEAT_CREW: VisualConfigOverrides = {
   ...crewChangedSeatProjection.config,
   reviewer: NO_IMAGE_REVIEW_RUNNER,
@@ -9209,7 +9217,7 @@ const implementationShellSeatResolvedProjection: WorkflowFixtureProjection = {
 // The BUILD seat saved to Claude Code while its Ollama quota halt waits. The clock stays in the
 // halt title; the seat on screen has no limit to wait for, so it carries no reset note.
 const usageLimitSeatSavedProjection: WorkflowFixtureProjection = {
-  ...usageLimitRecoveryProjection,
+  ...USAGE_LIMIT_RECOVERY_FIXTURE,
   scenarioId: scenarioId('workflow-recovery-usage-limit-seat-saved'),
   config: { implementer: CLAUDE_PLAN_SEAT },
   get events() {
@@ -9221,7 +9229,7 @@ const usageLimitSeatSavedProjection: WorkflowFixtureProjection = {
 };
 
 const recoveryEmptyEnterProjection: WorkflowFixtureProjection = {
-  ...usageLimitRecoveryProjection,
+  ...USAGE_LIMIT_RECOVERY_FIXTURE,
   scenarioId: scenarioId('workflow-recovery-empty-enter'),
   get events() {
     return usageLimitRecoveryProjection.events;
@@ -9232,7 +9240,7 @@ const recoveryEmptyEnterProjection: WorkflowFixtureProjection = {
 };
 
 const recoveryTypedWordsProjection: WorkflowFixtureProjection = {
-  ...usageLimitRecoveryProjection,
+  ...USAGE_LIMIT_RECOVERY_FIXTURE,
   scenarioId: scenarioId('workflow-recovery-typed-words'),
   get events() {
     return usageLimitRecoveryProjection.events;
@@ -10961,52 +10969,57 @@ function settledReviewProjection(projection: WorkflowFixtureProjection): Workflo
  */
 function withReaderEvents(projection: WorkflowFixtureProjection): WorkflowFixtureProjection {
   if (projection === spentB2ReplayProjection) return projection;
+  return new Proxy(projection, {
+    get(target, key, receiver) {
+      return key === 'events' ? readerEvents(target) : Reflect.get(target, key, receiver);
+    },
+  });
+}
+
+function readerEvents(projection: WorkflowFixtureProjection): EngineEvent[] {
   const reviewNone = resolveReviewCadence(visualConfig(projection.config)) === 'none';
   let view = EMPTY_RUN_VIEW;
   let published = EMPTY_RUN_VIEW.messageReader;
   let dispatched: TaskId | undefined;
   let reviewAfter: TaskId | undefined;
-  return {
-    ...projection,
-    events: projection.events.flatMap((event): EngineEvent[] => {
-      view = reduceRunView(view, event);
-      if (event.type === 'task_started') {
-        dispatched = event.taskId;
-        reviewAfter = undefined;
-      }
-      if (event.type === 'review_started' && event.afterTaskId !== undefined)
-        reviewAfter = taskId(event.afterTaskId);
-      if (event.type === 'review_fix_started') reviewAfter = undefined;
-      const reader = messageReader(
-        {
-          ...createInitialState(projection.feature),
-          phase: view.phase,
-          tasks: view.briefs.tasks.map((task) =>
-            makeTask({ id: task.id, title: task.title, status: task.status }),
-          ),
-          currentTaskIndex: Math.max(view.briefs.currentTask - 1, 0),
-          ...(dispatched !== undefined && { dispatchedTaskId: dispatched }),
-          ...(reviewAfter !== undefined && {
-            pendingScheduledReview: { afterTaskId: reviewAfter },
-          }),
-        },
-        reviewNone,
-      );
-      const fields = messageReaderFields(reader);
-      const recordedEvent = event.type === 'message_queued' ? { ...event, ...fields } : event;
-      if (sameMessageReader(published, reader)) return [recordedEvent];
-      published = reader;
-      const readerEvent: EngineEvent = {
-        type: 'queue_reader',
-        ts: event.ts,
+  return projection.events.flatMap((event): EngineEvent[] => {
+    view = reduceRunView(view, event);
+    if (event.type === 'task_started') {
+      dispatched = event.taskId;
+      reviewAfter = undefined;
+    }
+    if (event.type === 'review_started' && event.afterTaskId !== undefined)
+      reviewAfter = taskId(event.afterTaskId);
+    if (event.type === 'review_fix_started') reviewAfter = undefined;
+    const reader = messageReader(
+      {
+        ...createInitialState(projection.feature),
         phase: view.phase,
-        ...fields,
-      };
-      return event.type === 'workflow_started' || event.type === 'workflow_resumed'
-        ? [recordedEvent, readerEvent]
-        : [readerEvent, recordedEvent];
-    }),
-  };
+        tasks: view.briefs.tasks.map((task) =>
+          makeTask({ id: task.id, title: task.title, status: task.status }),
+        ),
+        currentTaskIndex: Math.max(view.briefs.currentTask - 1, 0),
+        ...(dispatched !== undefined && { dispatchedTaskId: dispatched }),
+        ...(reviewAfter !== undefined && {
+          pendingScheduledReview: { afterTaskId: reviewAfter },
+        }),
+      },
+      reviewNone,
+    );
+    const fields = messageReaderFields(reader);
+    const recordedEvent = event.type === 'message_queued' ? { ...event, ...fields } : event;
+    if (sameMessageReader(published, reader)) return [recordedEvent];
+    published = reader;
+    const readerEvent: EngineEvent = {
+      type: 'queue_reader',
+      ts: event.ts,
+      phase: view.phase,
+      ...fields,
+    };
+    return event.type === 'workflow_started' || event.type === 'workflow_resumed'
+      ? [recordedEvent, readerEvent]
+      : [readerEvent, recordedEvent];
+  });
 }
 
 export const workflowFixtureProjections: ReadonlyMap<ScenarioId, WorkflowFixtureProjection> =

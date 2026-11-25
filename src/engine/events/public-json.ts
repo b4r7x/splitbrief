@@ -1,7 +1,11 @@
 import { z } from 'zod';
+import type { FallbackBlock } from '../../core/crew/fallback.js';
+import { formatFallbackRecoveryDetail } from '../../core/recovery/fallback-detail.js';
 import { continueRunCommand } from '../../core/recovery/resume-command.js';
 import {
   SeatSwapOfferCandidateSchema,
+  type SeatSwapOfferCandidate,
+  type SwitchSeatOffer,
   SwitchSeatOfferSchema,
 } from '../../core/schemas/recovery/schemas.js';
 import { publicSessionReference } from '../../core/sessions/id.js';
@@ -17,6 +21,8 @@ import { RedCheckSchema } from '../../core/schemas/workflow/review-record.js';
 import { boundConsumerPayload, type CallConsumerContext } from '../../core/payload-bounds.js';
 import { EngineEventSchema } from './schema.js';
 import { boundEngineEventForConsumer } from './bound.js';
+
+const PublicSeatSwapCandidateSchema = SeatSwapOfferCandidateSchema.omit({ readinessState: true });
 
 export const HeadlessJsonRecordSchema = z.discriminatedUnion('type', [
   z.strictObject({
@@ -70,8 +76,10 @@ export const HeadlessJsonRecordSchema = z.discriminatedUnion('type', [
     availableActions: z.array(RecoveryActionSchema),
     recommendedAction: RecoveryActionSchema,
     resumeCommand: z.string(),
-    switchSeat: SwitchSeatOfferSchema.pick({ seat: true, candidates: true }).optional(),
-    recommendedTool: SeatSwapOfferCandidateSchema.optional(),
+    switchSeat: SwitchSeatOfferSchema.pick({ seat: true })
+      .extend({ candidates: z.array(PublicSeatSwapCandidateSchema).min(1) })
+      .optional(),
+    recommendedTool: PublicSeatSwapCandidateSchema.optional(),
     /** A seat-down halt's finer cause, tool words, request id, reset and declared fallback. */
     cause: z.string().optional(),
     providerMessage: z.string().optional(),
@@ -135,7 +143,7 @@ export function boundHeadlessJsonRecord(
   record: HeadlessJsonRecord,
   opts: BoundHeadlessJsonRecordOptions = {},
 ): HeadlessJsonRecord {
-  const publicRecord = withPublicSessionReference(record);
+  const publicRecord = withPublicRecovery(withPublicSessionReference(record));
   const bounded = boundRecord(publicRecord, opts);
   // A halt that names thousands of files still tells a script how to carry the run on.
   if (bounded.type === 'warning' && publicRecord.type === 'recovery_required') {
@@ -143,6 +151,48 @@ export function boundHeadlessJsonRecord(
     if (files?.length) return boundRecord(withoutFiles, opts);
   }
   return bounded;
+}
+
+function publicCandidate({ readinessState: _, ...candidate }: SeatSwapOfferCandidate) {
+  return candidate;
+}
+
+function publicSwitchSeat<T extends Pick<SwitchSeatOffer, 'candidates'>>(offer: T): T {
+  return { ...offer, candidates: offer.candidates.map(publicCandidate) };
+}
+
+function publicFallbackBlock(state: FallbackBlock): string {
+  if (state === 'unavailable' || state === 'unchecked') return 'not installed';
+  return state === 'route-sign-in' ? 'needs sign-in' : state;
+}
+
+function withPublicRecovery(record: HeadlessJsonRecord): HeadlessJsonRecord {
+  if (record.type === 'recovery_required') {
+    const { switchSeat, recommendedTool } = record;
+    return {
+      ...record,
+      ...(switchSeat !== undefined && { switchSeat: publicSwitchSeat(switchSeat) }),
+      ...(recommendedTool !== undefined && { recommendedTool: publicCandidate(recommendedTool) }),
+    };
+  }
+  if (record.type !== 'event' || record.data.type !== 'recovery_prompted') return record;
+  const { data } = record;
+  const { issue } = data;
+  if (issue === undefined) return record;
+  const { switchSeat } = issue;
+  return {
+    ...record,
+    data: {
+      ...data,
+      issue: {
+        ...issue,
+        details: issue.details.map((detail) =>
+          formatFallbackRecoveryDetail(detail, publicFallbackBlock),
+        ),
+        ...(switchSeat !== undefined && { switchSeat: publicSwitchSeat(switchSeat) }),
+      },
+    },
+  };
 }
 
 function publicResumeCommand(command: string): string {

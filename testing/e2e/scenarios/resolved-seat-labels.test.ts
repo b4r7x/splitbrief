@@ -39,7 +39,7 @@ import {
 
 const VIEWPORT = { cols: 160, rows: 45 };
 const MODEL = 'claude-fable-5-1';
-const MODEL_LABEL = 'Fable 5.1';
+const MODEL_LABEL = 'Claude Fable 5.1';
 
 function wideTerminal(): void {
   terminalSizeStore.__testReset({ ...VIEWPORT, isSmall: false });
@@ -51,7 +51,7 @@ function readCrew(screen: ReturnType<typeof renderFeature>) {
     header: lines[0],
     sidebar: lines
       .map((line) => line.trimStart())
-      .filter((line) => /^[│|] (?:PLAN|BUILD|REVIEW) {2,}/u.test(line))
+      .filter((line) => /^[│|] (?:(?:PLAN|BUILD|REVIEW) {2,}| {8}\S)/u.test(line))
       .map((line) => line.slice(0, line.indexOf(line.charAt(0), 1) + 1))
       .join('\n'),
   };
@@ -121,7 +121,7 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', session_id, res
           resolvedModel: 'claude-sonnet-4-6',
         });
         const currentHeader = () => stripAnsiStyles(local.screen.lastFrame()).split('\n')[0];
-        await vi.waitFor(() => expect(currentHeader()).toContain('PLAN Sonnet 4.6'));
+        await vi.waitFor(() => expect(currentHeader()).toContain('PLAN Claude Sonnet 4.6'));
         addEvent(
           makeRunnerCallCompleted({ ...newer, type: 'runner_call_completed', ts: 5, endedAt: 5 }),
         );
@@ -198,7 +198,7 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', session_id, res
         });
         const compactionRows = rows.filter((row) => row.kind === 'activity').map(rowText);
         expect(compactionRows).toContainEqual(
-          expect.stringContaining('[Claude Code CLI · Sonnet 4.6]'),
+          expect.stringContaining('[Claude Code CLI · Claude Sonnet 4.6]'),
         );
         for (const { header, sidebar } of [current, replay]) {
           expect(header).toContain(`PLAN ${MODEL_LABEL}`);

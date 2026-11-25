@@ -1,12 +1,15 @@
+import { TAB_KEY } from '../../../core/keybindings/registry.js';
 import { isLivePhase, isQueuePhase } from '../../../core/phases/roles.js';
 import { noWordsRefusal } from '../../../core/recovery/typed-words.js';
 import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { approvalPromptStore } from '../../../stores/prompts/approval.js';
+import { routerStore } from '../../../stores/navigation/router.js';
 import { composerDraftStore } from '../../../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { controlsStore } from '../../../stores/ui/controls.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { reviewKeysStore } from '../../../stores/ui/review-keys.js';
+import { terminalOutputStore } from '../../../stores/ui/terminal-output.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { stopInProgress, stopStore } from '../../../stores/workflow/stop.js';
@@ -24,7 +27,7 @@ import { openReviewFileExternally } from './external-edit.js';
 import { reviewEditPath, openReviewEditor } from './plan-editor.js';
 
 // Words typed in a review phase belong to the confirmation that waits there, not to a seat.
-const CONFIRM_WAITING_MESSAGE = 'Confirm or deny the prompt first. Tab back to the actions.';
+const CONFIRM_WAITING_MESSAGE = `Confirm or deny the prompt first. ${TAB_KEY} back to the actions.`;
 
 export interface ReviewInputHandler {
   handleInput: (message: UserMessageInput) => Promise<void>;
@@ -86,12 +89,21 @@ export function createReviewInputHandler(
             if (result.reason === 'failed') feedbackStore.setError(result.message);
             else feedbackStore.setInfo(result.message);
           } else if (seat !== null) {
+            const stop = stopStore.get();
+            const runActive = lifecycleStore.get().status === 'running' || stop.phase === 'parked';
             feedbackStore.setInfo(
               queueCopy({
                 seat,
                 taskId,
                 steerable,
-                stopping: stopInProgress(stopStore.get()),
+                stopping: stopInProgress(stop),
+                shortcutContext: runActive
+                  ? {
+                      screen: routerStore.get().screen,
+                      inputMode: controlsStore.get().inputMode,
+                      keyboardActive: terminalOutputStore.get()?.keyboardActive === true,
+                    }
+                  : undefined,
               }).feedback,
             );
           }

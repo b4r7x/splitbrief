@@ -178,7 +178,10 @@ if (process.argv[2] === 'T002') {
           child.write(WORDS);
           await shows(`› ${WORDS}`);
           child.write('\r');
-          await shows('Queued for BUILD on T002 · ctrl+⏎ sends now');
+          await vi.waitFor(
+            () => expect(screen()).toMatch(/Queued for BUILD on T002(?! · read)/u),
+            WAIT,
+          );
           await shows('1 queued for BUILD on T002');
           const held = screen();
           expect(held).toContain('Queued for BUILD on T002 · read when its call starts');

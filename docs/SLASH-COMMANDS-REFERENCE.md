@@ -136,7 +136,7 @@ macOS terminals do not always forward physical `PageUp`, `PageDown`, `Home`, or 
 | Key | Action |
 |---|---|
 | `Enter` with text | Queue a message for the active stage's seat while the run is live |
-| `ctrl+⏎` with text | The same as `/steer <text>`: stop now and continue with the text; over a waiting plan card, request changes with the text (also with `approve`, which `Enter` takes as the approval), over a waiting planner question, answer the round with the text, and over a waiting recovery panel, send the text as the typed correction, as `Enter` does; a refusal shows its reason and keeps the text in the composer |
+| `ctrl+enter` with text (extended keys) | The same as `/steer <text>`: stop now and continue with the text; over a waiting plan card, request changes with the text (also with `approve`, which `Enter` takes as the approval), over a waiting planner question, answer the round with the text, and over a waiting recovery panel, send the text as the typed correction, as `Enter` does; a refusal shows its reason and keeps the text in the composer |
 | `Ctrl+D` | Open preparation details when Continue blocks or fails. Otherwise, show or hide the details of the latest conversation row that has them |
 | `Enter` | Retry when Continue blocks or fails |
 | `Esc` | Open the stop menu while a run is live; go home once the run is stopping or parked, and on a run at rest |

@@ -58,7 +58,6 @@ export function isReviewNone(seat: object | undefined): seat is typeof REVIEW_NO
 
 /** The one middle dot that joins the parts of every crew identity, on the row and in the fold marker. */
 export const CREW_IDENTITY_SEPARATOR = SOFT_SEP;
-const CLAUDE_BRAND = 'Claude';
 export const HANGING_SEPARATOR = /[ ·]+$/u;
 
 /**
@@ -195,23 +194,8 @@ export function formatSeatChangeIdentities(
   };
 }
 
-/**
- * The collapsed form names the model without its brand or axes. A provider route keeps its
- * provider, joined by a space because the middle dot already parts the seats on the line.
- * An automatic model names no seat, so the form names the tool of the long form instead.
- */
-export function formatShortSeatIdentity(input: SeatIdentityInput): string {
-  return formatModelIdentity(input, compactSeatModelName);
-}
-
+/** The model and its provider route, or the tool name for an automatic model. */
 export function formatSeatModelIdentity(input: SeatIdentityInput): string {
-  return formatModelIdentity(input, sanitizeTerminalDisplayText);
-}
-
-function formatModelIdentity(
-  input: SeatIdentityInput,
-  formatName: (name: string) => string,
-): string {
   const { seat, displayName, resolvedModel } = input;
   const ids = seatModelIds(idsOf(seat), resolvedModel);
   const kind = input.kind ?? runnerKindOf(seat);
@@ -219,14 +203,9 @@ function formatModelIdentity(
   if (model === undefined || model === AUTOMATIC_MODEL) {
     return sanitizeTerminalDisplayText(toolWord(ids, kind));
   }
-  const name = formatName(modelName(ids, displayName, kind));
+  const name = sanitizeTerminalDisplayText(modelName(ids, displayName, kind));
   const provider = providerWord(ids, kind);
   return provider === undefined ? name : `${name} ${provider}`;
-}
-
-export function compactSeatModelName(name: string): string {
-  const words = sanitizeTerminalDisplayText(name).split(' ').filter(Boolean);
-  return (words[0] === CLAUDE_BRAND && words.length > 1 ? words.slice(1) : words).join(' ');
 }
 
 /**

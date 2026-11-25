@@ -95,7 +95,7 @@ describe('fallback items', () => {
 
     expect(build).toMatchObject({
       kind: 'fallback',
-      row: { id: 'build', fallback: { tool: 'opencode' }, note: 'not installed' },
+      row: { id: 'build', fallback: { tool: 'opencode' }, note: 'Unchecked' },
     });
   });
 

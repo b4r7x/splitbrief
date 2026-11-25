@@ -142,12 +142,16 @@ if (readFileSync(starts, 'utf8').split('\\n').filter((id) => id === 'T001').leng
           child.write(WORDS);
           await shows(`› ${WORDS}`);
           child.write('\r');
-          await shows('Queued for BUILD on T001 · ctrl+⏎ sends now');
+          await vi.waitFor(
+            () => expect(screen()).toMatch(/Queued for BUILD on T001(?! · read)/u),
+            WAIT,
+          );
           await shows('Message BUILD on T001');
           const held = screen();
           expect(held).toContain('Queued for BUILD on T001 · read when its call starts');
           expect(held).toContain('Message BUILD on T001 · read when its call starts');
           expect(held).not.toContain('read when its call ends');
+          expect(held).not.toMatch(/ctrl\+(?:⏎|enter) sends now/u);
 
           writeFileSync(join(tmpDir, 'start-retry'), '');
           await expect.poll(() => existsSync(join(tmpDir, 'prompt-2.txt')), WAIT).toBe(true);

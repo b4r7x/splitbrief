@@ -5,7 +5,7 @@ import {
   CREW_SEAT_LABELS,
   CREW_IDENTITY_SEPARATOR,
   REVIEW_NONE,
-  formatShortSeatIdentity,
+  formatSeatModelIdentity,
   isReviewNone,
   formatSeatToolWord,
   PLANNER_INHERITANCE,
@@ -131,12 +131,12 @@ export function formatCollapsedSeatRows(
   const plannerName = input.displayNames?.planner ?? input.displayNames?.plan;
   const buildName = input.displayNames?.build;
   const reviewerName = input.displayNames?.reviewer ?? input.displayNames?.review;
-  const planWord = formatShortSeatIdentity({ seat: input.planner, displayName: plannerName });
-  const buildWord = formatShortSeatIdentity({ seat: input.build, displayName: buildName });
+  const planWord = formatSeatModelIdentity({ seat: input.planner, displayName: plannerName });
+  const buildWord = formatSeatModelIdentity({ seat: input.build, displayName: buildName });
   const reviewWord =
     reviewer === undefined
       ? absentReview
-      : formatShortSeatIdentity({ seat: reviewer, displayName: reviewerName });
+      : formatSeatModelIdentity({ seat: reviewer, displayName: reviewerName });
   if (input.line === 'model') {
     return formatCollapsedSeatRowsFromIdentities({
       plan: planWord,

@@ -149,8 +149,8 @@ describe('StartPreparationPanel', () => {
       );
       for (const width of [50, 100]) {
         const hint = preparationHint(problem, width, 'composer');
-        expect(hint.match(/Alt\+C use your checkout/gu) ?? []).toHaveLength(offer ? 1 : 0);
-        expect(hint.match(/Alt\+W keep the worktree/gu) ?? []).toHaveLength(offer ? 1 : 0);
+        expect(hint.match(/alt\+c use your checkout/gu) ?? []).toHaveLength(offer ? 1 : 0);
+        expect(hint.match(/alt\+w keep the worktree/gu) ?? []).toHaveLength(offer ? 1 : 0);
       }
       const ui = renderPanel({ state }, { cols: 60, rows: 18 });
       try {

@@ -1,3 +1,4 @@
+import { formatPickerStatusLabel } from '../../../core/readiness/cli-remediation.js';
 import { parseApiKeyEnvRef } from '../../../core/config/credentials.js';
 import type { DetectedModel } from '../../../core/discovery/detection/model.js';
 import {
@@ -71,7 +72,7 @@ export interface LocalConnectionModelRow {
    * left blank, because a blank would read as a claim.
    */
   readonly state:
-    | 'not checked'
+    | 'unchecked'
     | 'unknown'
     | 'listed'
     | 'loaded'
@@ -99,7 +100,7 @@ export function localConnectionModelRows(input: {
   const { seatModel, catalog } = input;
   if (catalog === undefined) {
     if (seatModel === undefined) return [];
-    return [{ id: seatModel, label: seatModel, state: input.probed ? 'unknown' : 'not checked' }];
+    return [{ id: seatModel, label: seatModel, state: input.probed ? 'unknown' : 'unchecked' }];
   }
   const listed = catalog.map(
     (model): LocalConnectionModelRow => ({
@@ -225,14 +226,17 @@ export function connectionStatus(input: {
     answered: false,
   });
   if (probe.kind === 'idle') {
-    return plain(`Not checked yet${SOFT_SEP}⏎ asks what this server serves`);
+    return plain(
+      `${formatPickerStatusLabel({ state: 'unchecked' })}${SOFT_SEP}⏎ asks what this server serves`,
+    );
   }
   if (probe.kind === 'refused') return plain(probe.message);
   if (probe.kind === 'checking') {
+    const label = formatPickerStatusLabel({ state: 'checking' });
     return plain(
       input.slow === null
-        ? `${input.frame} Checking…`
-        : `${input.frame} Checking…${SOFT_SEP}${input.slow.name} ${input.slow.check}`,
+        ? `${input.frame} ${label}`
+        : `${input.frame} ${label}${SOFT_SEP}${input.slow.name} ${input.slow.check}`,
     );
   }
   if (probe.kind === 'failed') return plain('The check could not run', probe.message);

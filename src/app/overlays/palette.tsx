@@ -1,6 +1,6 @@
 import { ThemeText as Text, useTheme } from '../../components/theme.js';
 import { useEffect, useState } from 'react';
-import { Box, useInput } from 'ink';
+import { Box, useInput, useStdout } from 'ink';
 import { FilterInput } from '../../components/filter-input.js';
 import { CLOSE_HINT, formatKeyHints, SELECT_HINT } from '../../components/key-legend.js';
 import { overlayListRows } from '../../components/pickers/scroll-offset.js';
@@ -17,6 +17,8 @@ import type {
 import { buildPaletteSources } from '../../features/palette/sources.js';
 import { commandPaletteMruStore } from '../../stores/ui/command-palette-mru.js';
 import { composerDraftStore } from '../../stores/ui/composer-draft.js';
+import { controlsStore } from '../../stores/ui/controls.js';
+import { useTerminalKeyboardActive } from '../../stores/ui/terminal-output.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
@@ -25,6 +27,7 @@ import { configStore } from '../../stores/project/config.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
 import { sessionsStore } from '../../stores/project/sessions.js';
 import { COMMAND_CATEGORY_LABELS } from '../../core/runtime/commands/types.js';
+import { getAvailableShortcutKey } from '../../core/keybindings/registry.js';
 import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
 import { overlayRect, type OverlayDensity } from '../../core/navigation/overlay-rect.js';
 import { toErrorMessage } from '../../utils/format/errors.js';
@@ -63,6 +66,10 @@ export function CommandPaletteOverlay({ commands, onRuntimeCommand }: CommandPal
 
   const route = routerStore.use((s) => s);
   const screen = route.screen;
+  const inputMode = controlsStore.use((state) => state.inputMode);
+  const { stdout } = useStdout();
+  const keyboardActive = useTerminalKeyboardActive(stdout);
+  const shortcutContext = { screen, inputMode, keyboardActive };
   const config = configStore.useConfig();
   const phase = runViewStore.use((s) => s.phase);
   const mruIds = commandPaletteMruStore.use((s) => s.ids);
@@ -102,7 +109,7 @@ export function CommandPaletteOverlay({ commands, onRuntimeCommand }: CommandPal
     description: result.source === 'task' || result.source === 'session' ? '' : result.description,
     hint: result.hint,
     trailing: result.source === 'task' || result.source === 'session' ? result.description : null,
-    badge: result.shortcut,
+    badge: getAvailableShortcutKey(result.shortcutId, shortcutContext),
     group: result.source,
   }));
   const section =

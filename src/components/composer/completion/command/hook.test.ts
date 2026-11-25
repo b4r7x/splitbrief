@@ -133,7 +133,7 @@ const COMMANDS: RuntimeCommandDef[] = [
 function ShowSuggestionsHarness({ value, suppressed }: { value: string; suppressed?: boolean }) {
   const command = useCommandCompletion({
     commands: COMMANDS,
-    currentScreen: 'home',
+    shortcutContext: { screen: 'home', inputMode: 'normal', keyboardActive: false },
     value,
     setValue: () => {},
     onRuntimeCommand: () => {},
@@ -278,7 +278,7 @@ describe('useCommandCompletion submit routing', () => {
 function WorkflowNamesHarness({ value }: { value: string }) {
   const command = useCommandCompletion({
     commands: workflowCommands(makeCtx()),
-    currentScreen: 'workflow',
+    shortcutContext: { screen: 'workflow', inputMode: 'normal', keyboardActive: false },
     value,
     setValue: () => {},
     onRuntimeCommand: () => {},

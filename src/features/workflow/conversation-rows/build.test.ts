@@ -135,7 +135,7 @@ describe.each(['live append', 'bulk replay'] as const)('model evidence through %
       ];
       for (const events of [history, atCap, beyond]) {
         expect(activityText(rowsOf(events))).toEqual([
-          expect.stringContaining('[Claude Code CLI · Sonnet 4.6]'),
+          expect.stringContaining('[Claude Code CLI · Claude Sonnet 4.6]'),
         ]);
       }
     },
@@ -152,7 +152,7 @@ describe.each(['live append', 'bulk replay'] as const)('model evidence through %
       for (const count of [0, MAX_EVENTS - 3, MAX_EVENTS - 1, MAX_EVENTS]) {
         expect
           .soft(activityText(rowsOf([...history, ...quiet.slice(0, count), activity])))
-          .toEqual([expect.stringContaining('[Claude Code CLI · Sonnet 4.6]')]);
+          .toEqual([expect.stringContaining('[Claude Code CLI · Claude Sonnet 4.6]')]);
       }
     },
   );
@@ -192,7 +192,7 @@ describe.each(['live append', 'bulk replay'] as const)('model evidence through %
       ),
     ).toEqual([
       expect.stringContaining('[Claude Code CLI · Fable 5.1]'),
-      expect.stringContaining('[Claude Code CLI · Sonnet 4.6]'),
+      expect.stringContaining('[Claude Code CLI · Claude Sonnet 4.6]'),
     ]);
   });
 
@@ -212,7 +212,7 @@ describe.each(['live append', 'bulk replay'] as const)('model evidence through %
       const history = [start, reportOf(start), ...quiet, activityOf(start, 0), end];
       expect
         .soft(activityText(rowsOf(history)))
-        .toEqual([expect.stringContaining('[Claude Code CLI · Sonnet 4.6]')]);
+        .toEqual([expect.stringContaining('[Claude Code CLI · Claude Sonnet 4.6]')]);
       const reported = [start, reportOf(start)];
       expect(retainState(reported).openCalls.get(start.callId)?.report?.resolvedModel).toBe(
         'claude-sonnet-4-6',
@@ -240,14 +240,14 @@ describe.each(['live append', 'bulk replay'] as const)('model evidence through %
       ];
       expect
         .soft(activityText(rowsOf(history)))
-        .toEqual([expect.stringContaining('[Claude Code CLI · Sonnet 4.6]')]);
+        .toEqual([expect.stringContaining('[Claude Code CLI · Claude Sonnet 4.6]')]);
       const retained = rowsOf([...history, ...quiet]);
       expect(
         retained
           .filter((row) => row.kind !== 'activity')
           .map(rowText)
           .join('\n'),
-      ).toContain('Claude Code CLI · Sonnet 4.6');
+      ).toContain('Claude Code CLI · Claude Sonnet 4.6');
     },
   );
 
@@ -270,7 +270,7 @@ describe.each(['live append', 'bulk replay'] as const)('model evidence through %
         ...Array<EngineEvent>(10).fill(filler),
       ]);
       const retryModel = mode === 'with' ? 'Fable 5.1' : 'auto';
-      expect(activityText(rows)[0]).toContain('[Claude Code CLI · Sonnet 4.6]');
+      expect(activityText(rows)[0]).toContain('[Claude Code CLI · Claude Sonnet 4.6]');
       expect(activityText(rows)[1]).toContain(`[Claude Code CLI · ${retryModel}]`);
       expect(
         rows

@@ -141,7 +141,7 @@ describe('/skills command', () => {
   it('advertises no shortcut, since ctrl+s is bound on home alone', () => {
     const { command } = skillsCommand({ listSkills: () => SKILL_OPTIONS });
 
-    expect(command.shortcut).toBeUndefined();
+    expect(command.shortcutId).toBeUndefined();
   });
 
   it('describes each skill option with its name and description', () => {

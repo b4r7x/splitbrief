@@ -7,13 +7,22 @@ interface ShortcutInfo {
   description: string;
   screens: readonly Screen[];
   inputModes?: readonly InputMode[] | undefined;
+  requiresKeyboardProtocol?: boolean;
 }
 
+export interface ShortcutContext {
+  screen: Screen;
+  inputMode: InputMode | undefined;
+  keyboardActive: boolean;
+}
+
+export const ENTER_KEY = 'enter';
+export const TAB_KEY = 'tab';
 export const ACTIVITY_DESCRIPTION = 'Expand or collapse the last folded rows';
 export const COMMAND_PALETTE_KEY = 'p';
 export const COMMAND_PALETTE_CHORD = `ctrl+${COMMAND_PALETTE_KEY}`;
 
-const SHORTCUTS: ShortcutInfo[] = [
+const SHORTCUTS = [
   {
     id: 'exit',
     key: 'ctrl+c',
@@ -53,7 +62,13 @@ const SHORTCUTS: ShortcutInfo[] = [
     screens: ['home'],
   },
   { id: 'skills', key: 'ctrl+s', description: 'Skills picker', screens: ['home'] },
-  { id: 'settings', key: 'ctrl+,', description: 'Settings', screens: ALL_SCREENS },
+  {
+    id: 'settings',
+    key: 'ctrl+,',
+    description: 'Settings',
+    screens: ALL_SCREENS,
+    requiresKeyboardProtocol: true,
+  },
   // Workflow spends esc on the stop sheet; an open overlay states its own esc inside its border,
   // so listing the key twice on one screen would give one chord two published meanings.
   {
@@ -70,18 +85,18 @@ const SHORTCUTS: ShortcutInfo[] = [
   },
   {
     id: 'newline',
-    key: 'ctrl+j, alt+enter',
-    description:
-      'Insert a newline while editing a draft or an existing /command. Use \\ then enter, or shift+enter if supported.',
+    key: `ctrl+j, alt+${ENTER_KEY}`,
+    description: `Insert a newline while editing a draft or an existing /command. Use \\ then ${ENTER_KEY}, or shift+${ENTER_KEY} if supported.`,
     screens: ['home', 'workflow'],
   },
   {
     id: 'send-now',
-    key: 'ctrl+enter',
+    key: `ctrl+${ENTER_KEY}`,
     description:
-      'In a live or paused run that takes corrections, accept a highlighted suggestion. With suggestions closed, send the draft. Requires extended keys.',
+      'In a live or paused run that takes corrections, accept a highlighted suggestion. With suggestions closed, send the draft.',
     screens: ['workflow'],
     inputModes: ['normal'],
+    requiresKeyboardProtocol: true,
   },
   {
     id: 'paste-image',
@@ -100,7 +115,7 @@ const SHORTCUTS: ShortcutInfo[] = [
   {
     id: 'scroll',
     key: 'shift+↑/↓, pgup/pgdn, home/end',
-    description: 'Scroll; PageUp/PageDown; /scroll top|bottom',
+    description: 'Scroll the transcript. /scroll top|bottom',
     screens: ['workflow'],
   },
   {
@@ -117,21 +132,49 @@ const SHORTCUTS: ShortcutInfo[] = [
     screens: ['workflow'],
     inputModes: ['normal'],
   },
-];
+] as const satisfies readonly ShortcutInfo[];
+
+export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
 
 export function getShortcutKey(id: string): string | null {
   return SHORTCUTS.find((s) => s.id === id)?.key ?? null;
 }
 
+function shortcutAvailable(shortcut: ShortcutInfo, context: ShortcutContext): boolean {
+  return (
+    shortcut.screens.includes(context.screen) &&
+    (shortcut.inputModes === undefined ||
+      (context.inputMode !== undefined && shortcut.inputModes.includes(context.inputMode))) &&
+    (!shortcut.requiresKeyboardProtocol || context.keyboardActive)
+  );
+}
+
+export function getAvailableShortcutKey(
+  id: ShortcutId | null | undefined,
+  context: ShortcutContext,
+): string | null {
+  return (
+    SHORTCUTS.find((shortcut) => shortcut.id === id && shortcutAvailable(shortcut, context))?.key ??
+    null
+  );
+}
+
 export function getShortcutsForScreen(
   screen: Screen,
-  opts: { inputMode?: InputMode | undefined; preparationDetails?: boolean } = {},
+  {
+    inputMode,
+    keyboardActive = false,
+    preparationDetails = false,
+  }: {
+    inputMode?: InputMode | undefined;
+    keyboardActive?: boolean;
+    preparationDetails?: boolean;
+  } = {},
 ): ShortcutInfo[] {
+  const context = { screen, inputMode, keyboardActive };
   return SHORTCUTS.filter((shortcut) => {
-    if (!shortcut.screens.includes(screen)) return false;
-    if (shortcut.id === 'preparation-details') return opts.preparationDetails === true;
-    if (shortcut.id === 'toggle-diff' && opts.preparationDetails) return false;
-    if (shortcut.inputModes === undefined) return true;
-    return opts.inputMode !== undefined && shortcut.inputModes.includes(opts.inputMode);
+    if (shortcut.id === 'preparation-details' && !preparationDetails) return false;
+    if (shortcut.id === 'toggle-diff' && preparationDetails) return false;
+    return shortcutAvailable(shortcut, context);
   });
 }

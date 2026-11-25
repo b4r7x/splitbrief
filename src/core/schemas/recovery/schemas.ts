@@ -17,6 +17,7 @@ import {
   eligibleRecoveryRecommendation,
   haltOf,
 } from '../../recovery/halt.js';
+import { CliReadinessStateSchema } from '../../discovery/detection/tool.js';
 import { includes, isRecord } from '../../../utils/type-guards.js';
 
 export const RecoveryFactSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
@@ -39,6 +40,7 @@ export const SeatSwapOfferCandidateSchema = SeatSwapCandidateSchema.extend({
   // Older saved offers have no readiness observation.
   readiness: z.enum(['ready', 'not-ready', 'unchecked']).optional(),
   readinessAgeMs: z.number().nonnegative().optional(),
+  readinessState: CliReadinessStateSchema.optional(),
 });
 
 const RecoverySeatIdentitySchema = z.discriminatedUnion('kind', [

@@ -46,7 +46,7 @@ const PAINT = { timeout: 15_000 };
 const PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
 const LINE = '/steer fix the layout';
-const REFUSAL = 'A command sends no image. Remove the command, then press ctrl+⏎.';
+const REFUSAL = 'A command sends no image. Remove the image.';
 
 it('refuses a command line that holds an image and keeps the line and the image', {
   timeout: 200_000,
@@ -196,7 +196,8 @@ if (fs.existsSync(release)) {
           await expect.poll(screen, PAINT).toContain(`${LINE} [image #1]`);
 
           child.write(PTY_SUBMIT_INPUT);
-          await expect.poll(screen, PAINT).toContain(REFUSAL);
+          await expect.poll(screen, PAINT).toContain('A command sends no image.');
+          expect(screen()).toContain(REFUSAL);
           expect(screen()).toContain(`${LINE} [image #1]`);
           expect(existsSync(sigterm)).toBe(false);
           expect(existsSync(finished)).toBe(false);

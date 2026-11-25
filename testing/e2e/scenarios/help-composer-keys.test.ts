@@ -42,7 +42,7 @@ it('reads composer actions from Help and uses a listed newline', async () => {
   );
 });
 
-it('explains Ctrl+Enter in parked run Help for highlighted and fuzzy suggestions', async () => {
+it('omits the send-now key from parked run Help on a legacy terminal', async () => {
   const feature = 'Keep the parked run';
   await withHelpTerminal(
     {
@@ -75,8 +75,9 @@ it('explains Ctrl+Enter in parked run Help for highlighted and fuzzy suggestions
       await expect.poll(screen, wait).toContain('Help · commands & shortcuts');
       child.write('\x1b[F');
       const readHelp = () => acrossNoticeEdges(screen().replace(/█/gu, ''));
-      await expect.poll(readHelp, wait).toContain('Requires extended keys.');
-      const help = readHelp();
+      await expect.poll(readHelp, wait).toContain('Type @ at the start');
+      expect(readHelp()).not.toContain('ctrl+enter');
+      expect(readHelp()).toContain('shift+↑/↓, pgup/pgdn Scroll the transcript.');
 
       child.write('\x1b');
       await expect.poll(screen, wait).toContain('Stopped at the plan');
@@ -94,10 +95,6 @@ it('explains Ctrl+Enter in parked run Help for highlighted and fuzzy suggestions
       await expect
         .poll(() => acrossNoticeEdges(screen()), wait)
         .toContain('Unknown command: /hlp. Did you mean /help?');
-
-      expect(help).toContain(
-        'ctrl+enter In a live or paused run that takes corrections, accept a highlighted suggestion. With suggestions closed, send the draft. Requires extended keys.',
-      );
     },
   );
 });

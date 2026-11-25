@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import { mkdirSync, realpathSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Box } from 'ink';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -23,6 +23,7 @@ import { createDraftDocument } from '../../core/composer/document.js';
 import { composerDraftStore } from '../../stores/ui/composer-draft.js';
 import { getInputHistoryDocuments, inputHistoryStore } from '../../stores/ui/input-history.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
+import { terminalOutputStore } from '../../stores/ui/terminal-output.js';
 import { attachmentsStore } from '../../stores/workflow/attachments.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
@@ -802,7 +803,7 @@ describe('Composer blocking-question isolation', () => {
       currentScreen: 'workflow',
       mode: 'question',
       hint: '',
-      emptyAnswerNotice: 'Tab to choose an action.',
+      emptyAnswerNotice: 'tab to choose an action.',
       onSubmit,
       onRuntimeCommand: () => {},
     });
@@ -810,7 +811,7 @@ describe('Composer blocking-question isolation', () => {
     ui.stdin.write('\r');
     await flushEffects();
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(feedbackStore.get().message).toBe('Tab to choose an action.');
+    expect(feedbackStore.get().message).toBe('tab to choose an action.');
   });
 
   it('sends an empty answer in question mode when no notice is named', async () => {
@@ -1397,7 +1398,7 @@ describe('Composer image attach gate', () => {
   });
 
   it.each<[boolean, string]>([
-    [true, 'A command sends no image. Remove the command, then press ctrl+⏎.'],
+    [true, 'A command sends no image. Remove the image.'],
     [false, 'A command sends no image. Remove the image.'],
   ])(
     'refuses a command line that holds an image and keeps the line and the image (onSendNow: %s), as a warning',
@@ -1470,6 +1471,9 @@ describe('Composer image attach gate', () => {
         onRuntimeCommand={(command) => dispatched.push(command)}
       />,
     );
+    terminalOutputStore.mount(ui.stdout);
+    terminalOutputStore.setKeyboardActive(ui.stdout, true);
+    onTestFinished(() => terminalOutputStore.unmount(ui.stdout));
     await flushEffects();
     ui.stdin.write('/steer fix the layout ');
     await flushEffects();
@@ -1481,7 +1485,7 @@ describe('Composer image attach gate', () => {
 
     expect(feedbackStore.get()).toEqual({
       severity: 'warning',
-      message: 'A command sends no image. Remove the command, then press ctrl+⏎.',
+      message: 'A command sends no image. Remove the command, then press ctrl+enter.',
     });
     expect(sends).not.toHaveBeenCalled();
     expect(submissions).not.toHaveBeenCalled();

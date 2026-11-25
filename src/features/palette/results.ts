@@ -1,6 +1,7 @@
 import { fuzzyMatch, fuzzyMatchExtended } from './fuzzy-match.js';
 import { COMMAND_CATEGORIES } from '../../core/runtime/commands/types.js';
 import type { CommandCategory } from '../../core/runtime/commands/types.js';
+import type { ShortcutId } from '../../core/keybindings/registry.js';
 
 export type CategorizedPaletteSource = 'command';
 export type PaletteSource = CategorizedPaletteSource | 'task' | 'session' | 'custom' | 'skill';
@@ -14,13 +15,13 @@ export interface PaletteCommandItem {
   description: string;
   /** The argument grammar, carried apart from the description so a row can drop it whole. */
   hint: string | null;
-  shortcut: string | null;
+  shortcutId: ShortcutId | null;
   category: CommandCategory;
   action: PaletteAction;
 }
 
 /** A discovered skill with a section of its own: `⏎` attaches or detaches it. */
-export type PaletteSkillItem = Omit<PaletteCommandItem, 'shortcut' | 'category'> & {
+export type PaletteSkillItem = Omit<PaletteCommandItem, 'shortcutId' | 'category'> & {
   id: string;
   name: string;
   category: null;
@@ -33,7 +34,7 @@ interface PaletteCandidateBase {
   label: string;
   description: string;
   hint: string | null;
-  shortcut: string | null;
+  shortcutId: ShortcutId | null;
   action: PaletteAction;
 }
 
@@ -79,7 +80,7 @@ function buildCandidates(inputs: PaletteInputs): PaletteCandidate[] {
       hint: item.hint,
       source: 'command',
       category: item.category,
-      shortcut: item.shortcut,
+      shortcutId: item.shortcutId,
       action: item.action,
     });
   }
@@ -93,7 +94,7 @@ function buildCandidates(inputs: PaletteInputs): PaletteCandidate[] {
       hint: null,
       source: 'task',
       category: null,
-      shortcut: null,
+      shortcutId: null,
       action: { kind: 'run', run: item.action },
     });
   }
@@ -107,7 +108,7 @@ function buildCandidates(inputs: PaletteInputs): PaletteCandidate[] {
       hint: null,
       source: 'session',
       category: null,
-      shortcut: null,
+      shortcutId: null,
       action: { kind: 'run', run: item.action },
     });
   }
@@ -121,7 +122,7 @@ function buildCandidates(inputs: PaletteInputs): PaletteCandidate[] {
       hint: null,
       source: 'custom',
       category: null,
-      shortcut: null,
+      shortcutId: null,
       action: { kind: 'run', run: item.action },
     });
   }
@@ -135,7 +136,7 @@ function buildCandidates(inputs: PaletteInputs): PaletteCandidate[] {
       hint: item.hint,
       source: 'skill',
       category: null,
-      shortcut: null,
+      shortcutId: null,
       action: item.action,
     });
   }

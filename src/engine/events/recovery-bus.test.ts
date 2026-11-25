@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { Writable } from 'node:stream';
 import { createEventBus } from './bus.js';
 import { parseEngineEvent } from './schema.js';
@@ -70,6 +71,27 @@ describe('recovery EventBus boundary', () => {
         reason: 'context-overflow',
         recommendedAction: 'retry-same-worker',
       },
+    });
+  });
+
+  it.each([
+    ['unchecked', 'not installed'],
+    ['unavailable', 'not installed'],
+    ['route-sign-in', 'needs sign-in'],
+    ['unauthenticated', 'unauthenticated'],
+  ])('keeps the public recovery detail for the %s blocker', (block, publicWord) => {
+    const { output, writes } = writeCapture();
+    const detail = 'fallback: OpenCode CLI · automatic switch unavailable';
+    const issue = makeRecoveryIssue({
+      reason: 'runner-usage-limit',
+      details: [`${detail} (${block})`],
+    });
+
+    createStdoutJsonSink({ output })(recoveryEvent({ reason: issue.reason, issue }));
+
+    expect(readRecords(writes)[0]).toMatchObject({
+      type: 'event',
+      data: { issue: { details: [`${detail} (${publicWord})`] } },
     });
   });
 

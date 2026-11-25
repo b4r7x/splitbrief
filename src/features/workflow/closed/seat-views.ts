@@ -1,5 +1,5 @@
 import {
-  formatShortSeatIdentity,
+  formatSeatModelIdentity,
   formatSeatIdentity,
   formatSeatToolWord,
 } from '../../../core/crew/identity.js';
@@ -38,7 +38,7 @@ function seatView(input: {
       : resolveModelDisplayName({ providerId: tool, model, role, cache: modelCacheStore, kind });
   return {
     kind: 'named',
-    short: formatShortSeatIdentity({ seat, displayName, kind }),
+    short: formatSeatModelIdentity({ seat, displayName, kind }),
     full: formatSeatIdentity({ seat, displayName, kind }),
     tool: formatSeatToolWord({ seat, kind }),
   };

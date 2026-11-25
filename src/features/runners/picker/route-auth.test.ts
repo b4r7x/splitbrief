@@ -33,9 +33,9 @@ describe('formatRouteAuth', () => {
 
     expect(configured.word).toBe('signed in · oauth');
     expect(configured.dim).toBe(false);
-    expect(missing.word).toBe('needs sign-in');
+    expect(missing.word).toBe('Needs sign-in');
     expect(missing.dim).toBe(true);
-    expect(unknown.word).toBe('sign-in unknown');
+    expect(unknown.word).toBe('Unverified');
     expect(unknown.dim).toBe(true);
     expect(new Set([configured.word, missing.word, unknown.word]).size).toBe(3);
   });
@@ -45,7 +45,7 @@ describe('formatRouteAuth', () => {
       formatRouteAuth({
         auth: { kind: 'unknown', reason: 'empty', tool: 'opencode', provider: 'ollama' },
       }),
-    ).toEqual({ word: 'needs sign-in', dim: true });
+    ).toEqual({ word: 'Needs sign-in', dim: true });
   });
 
   it('reads a route the tool lists, with no credential behind it, as available rather than signed in', () => {

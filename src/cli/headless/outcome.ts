@@ -9,7 +9,7 @@ import {
   continuesHeadless,
   recommendedSwapCandidate,
 } from '../../core/recovery/resume-command.js';
-import { formatSwapCandidateReadiness } from '../../core/recovery/swap-candidate-readiness.js';
+import { formatSwapCandidateLabel } from '../../core/recovery/swap-candidate-label.js';
 import { recoveryFactString } from '../../core/schemas/recovery/facts.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import { sessionStatusWord } from '../../core/sessions/display.js';
@@ -79,8 +79,8 @@ export function emitRecoveryAndFailIfPending({
   const alternatives =
     issue.switchSeat?.candidates.map((candidate) =>
       candidate === recommendedTool
-        ? `Recommended tool · ${formatSwapCandidateReadiness(candidate)}`
-        : formatSwapCandidateReadiness(candidate),
+        ? `Recommended tool · ${formatSwapCandidateLabel(candidate)}`
+        : formatSwapCandidateLabel(candidate),
     ) ?? [];
   const toolLines = alternatives.length === 0 ? '' : `\n${alternatives.join('\n')}`;
   // A seat-down halt is self-contained for a machine consumer: the finer cause,

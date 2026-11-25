@@ -190,7 +190,7 @@ describe('createReviewInputHandler – enqueue during live planner phase (Bug #4
     expect(enqueue).toHaveBeenCalledWith(plainUserMessage(input), phase);
     expect(feedbackStore.get()).toMatchObject({
       severity: 'info',
-      message: 'Queued for PLAN · ctrl+⏎ sends now',
+      message: 'Queued for PLAN',
     });
   });
 

@@ -142,9 +142,9 @@ describe('e2e: the crew strip at a narrow width', () => {
       summary: makeSummary({
         feature: awaitingApply.feature,
         plannerTool: 'claude-code',
-        plannerModel: 'opus',
+        plannerModel: 'claude-sonnet-4-6',
         implementerTool: 'claude-code',
-        implementerModel: 'haiku',
+        implementerModel: 'claude-haiku-4-5',
       }),
       state: awaitingApply,
     });
@@ -171,6 +171,12 @@ describe('e2e: the crew strip at a narrow width', () => {
         expect(firstRow, `at ${cols}`).not.toContain('Plan');
         expect(firstRow, `at ${cols}`).not.toContain('Build');
       }
+      terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
+      await flushEffects();
+      const wideHeader = stripAnsiStyles(opened.screen.lastFrame() ?? '').split('\n')[0] ?? '';
+      expect(wideHeader).toContain(
+        'PLAN Claude Sonnet 4.6 · BUILD Claude Haiku 4.5 · REVIEW = PLAN',
+      );
     } finally {
       opened.screen.unmount();
       await settleOpenedRuns();

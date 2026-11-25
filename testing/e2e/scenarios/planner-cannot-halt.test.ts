@@ -154,7 +154,7 @@ describe('e2e: the planner says a brief cannot be done', () => {
         await vi.waitFor(() => {
           const feedback = feedbackStore.get();
           expect(feedback).not.toBe(previousFeedback);
-          expect(feedback.message).toBe('Nothing to send. Tab to choose an action.');
+          expect(feedback.message).toBe('Nothing to send. tab to choose an action.');
           expect(frame()).toContain('tab back to the actions');
         });
         expect(await selectedActions(ref)).toEqual([]);

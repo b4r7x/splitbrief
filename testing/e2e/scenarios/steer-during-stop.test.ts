@@ -287,7 +287,7 @@ it('names no key in the queue notice when ⏎ sends words before the run stopped
       await vi.waitFor(() => expect(queueNotice(screen())).toBeDefined(), PAINT);
       expect(screen()).toContain('Stopping T001');
       expect(queueNotice(screen())).toBe('Queued for BUILD on T001');
-      expect(screen()).not.toContain('ctrl+⏎');
+      expect(screen()).not.toMatch(/ctrl\+(?:⏎|enter)/u);
 
       await expect.poll(screen, PAINT).toContain('○ Stopped at T001');
       write(PTY_SUBMIT_INPUT);

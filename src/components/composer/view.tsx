@@ -1,12 +1,13 @@
 import { ThemeText as Text, useTheme } from '../theme.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Box, type Key } from 'ink';
+import { Box, type Key, useStdout } from 'ink';
 import { MultilineInput } from '../input/field.js';
 import type { InputEdit } from '../input/atoms.js';
 import { useCommandCompletion } from './completion/command/hook.js';
 import { useReferenceCompletion } from './completion/reference/hook.js';
 import { CompletionOverlay } from './completion/overlay.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
+import { useTerminalKeyboardActive } from '../../stores/ui/terminal-output.js';
 import { inputHistoryStore } from '../../stores/ui/input-history.js';
 import { inputHeightStore } from '../../stores/ui/input-height.js';
 import { completionStore } from '../../stores/ui/completion.js';
@@ -150,6 +151,9 @@ function ComposerInput({
   listProjectFiles,
 }: ComposerProps & { sessionRef: SessionRef | null }) {
   const theme = useTheme();
+  const { stdout } = useStdout();
+  const keyboardActive = useTerminalKeyboardActive(stdout);
+  const shortcutContext = { screen: currentScreen, inputMode: mode, keyboardActive };
   const [{ cols, rows }] = useStores(terminalSizeStore);
   const [{ projectDir, config }] = useStores(configStore);
   const [{ message: feedbackMessage, severity: feedbackSeverity }] = useStores(feedbackStore);
@@ -233,7 +237,7 @@ function ComposerInput({
   // A command runs from an answer too, so its list opens there.
   const command = useCommandCompletion({
     commands,
-    currentScreen,
+    shortcutContext,
     value: mode === 'review' ? '' : view.text,
     setValue: setText,
     onRuntimeCommand: runCommand,
@@ -292,11 +296,15 @@ function ComposerInput({
     insertText: insertPastedText,
   });
 
+  const lifecycleRunning = lifecycleStore.use((state) => state.status === 'running');
+  const parked = stopStore.use((state) => state.phase === 'parked');
+  const stopping = stopStore.use((state) => state.intent !== 'none');
+  const runActive = lifecycleRunning || parked;
   const { submit, sendNow } = useSend({
     projectDir,
     supportsImages,
-    currentScreen,
-    mode,
+    shortcutContext,
+    runActive,
     document,
     commandsOnly,
     submitKeepsDraft,
@@ -337,9 +345,6 @@ function ComposerInput({
     hintKeys,
   });
 
-  const lifecycleRunning = lifecycleStore.use((state) => state.status === 'running');
-  const parked = stopStore.use((state) => state.phase === 'parked');
-  const stopping = stopStore.use((state) => state.intent !== 'none');
   const reserveHomeHint = currentScreen === 'home';
   const homeActive =
     reserveHomeHint &&
@@ -448,7 +453,7 @@ function ComposerInput({
                 const action = gateComposerKey(input, key, {
                   mode,
                   hasSendNow: onSendNow !== undefined,
-                  runActive: lifecycleRunning || parked,
+                  runActive,
                   hasTab: onTab !== undefined,
                   completionOpen,
                 });

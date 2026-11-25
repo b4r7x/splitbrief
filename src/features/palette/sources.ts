@@ -117,7 +117,7 @@ export function buildCommandItems({
       label: command.name,
       description: runtimeCommandDescription(command, guardContext.screen),
       hint: commandHint(command),
-      shortcut: command.shortcut ?? null,
+      shortcutId: command.shortcutId ?? null,
       category: command.category,
       action:
         command.kind === 'arg'

@@ -66,7 +66,7 @@ describe('localConnectionModelRows', () => {
       probed: true,
     });
 
-    expect(before[0]?.state).toBe('not checked');
+    expect(before[0]?.state).toBe('unchecked');
     expect(after[0]?.state).toBe('unknown');
   });
 });

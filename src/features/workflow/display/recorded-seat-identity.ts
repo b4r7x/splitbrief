@@ -1,4 +1,4 @@
-import { compactSeatModelName, formatSeatIdentity } from '../../../core/crew/identity.js';
+import { formatSeatIdentity } from '../../../core/crew/identity.js';
 import { idsOf, type SeatIds } from '../../../core/crew/seat-ids.js';
 import { resolveCliModel } from '../../../core/providers/automatic-model.js';
 import type { RunnerModelEvent } from '../../../core/run-view/events.js';
@@ -84,9 +84,7 @@ export function resolveRunningSeatLabel({
     kind: shownKind,
     cache: modelCacheStore,
   });
-  return displayName === undefined
-    ? identity
-    : { ...identity, resolvedModel, displayName: compactSeatModelName(displayName) };
+  return displayName === undefined ? identity : { ...identity, resolvedModel, displayName };
 }
 
 export function formatRecordedSeatChangeIdentities(

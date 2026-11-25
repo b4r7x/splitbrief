@@ -68,13 +68,13 @@ describe('progress model reports', () => {
       start('first', NOW - 9);
       expect(identity()).toBe('Claude Code CLI · auto');
       report('first', 'claude-sonnet-4-6', NOW - 8);
-      expect(identity()).toBe('Claude Code CLI · Sonnet 4.6');
+      expect(identity()).toBe('Claude Code CLI · Claude Sonnet 4.6');
       start('second', NOW - 7);
       expect(identity()).toBe('Claude Code CLI · auto');
       report('first', 'claude-fable-5-1', NOW - 6);
       expect(identity()).toBe('Claude Code CLI · auto');
       report('second', 'claude-sonnet-4-6', NOW - 5);
-      expect(identity()).toBe('Claude Code CLI · Sonnet 4.6');
+      expect(identity()).toBe('Claude Code CLI · Claude Sonnet 4.6');
       addEvent(makeRunnerCallCompleted({ ...call, callId: 'second', ts: NOW - 4 }));
       expect(identity()).toBe('Claude Code CLI · Fable 5.1');
     },

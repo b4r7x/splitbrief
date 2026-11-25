@@ -333,7 +333,7 @@ describe('LocalConnectionForm', () => {
     await retype(ui, SECOND_SERVER);
 
     expect(ui.lastFrame()).not.toContain('gemma3:27b');
-    expect(ui.lastFrame()).toContain('Not checked yet');
+    expect(ui.lastFrame()).toContain('Unchecked');
     ui.unmount();
   });
 

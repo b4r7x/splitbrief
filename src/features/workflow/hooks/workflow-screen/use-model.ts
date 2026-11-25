@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 import { existsSync, watchFile, unwatchFile, type Stats } from 'node:fs';
 import { join } from 'node:path';
+import { ENTER_KEY } from '../../../../core/keybindings/registry.js';
 import {
   LOCKFILE,
   SESSION_LOG_FILE,
@@ -154,7 +155,7 @@ export function useWorkflowScreen({ onRuntimeCommand, deps }: UseWorkflowScreenO
     const sessionSelect = deps?.sessionSelect;
     if (run === undefined || sessionSelect === undefined) return undefined;
     if (isRunHeld(run)) return 'This run is open in another terminal.';
-    if (observing && message.text.trim() !== '') return 'Press Enter to continue this run.';
+    if (observing && message.text.trim() !== '') return `Press ${ENTER_KEY} to continue this run.`;
     const outcome = continueRun({
       ref: run.ref,
       ...(message.text.trim() === '' ? {} : { steer: message }),

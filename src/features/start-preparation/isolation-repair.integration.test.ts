@@ -107,7 +107,7 @@ it.each(['a rejected save', 'a durability warning'] as const)(
           ),
         );
         expect(prepare).toHaveBeenCalledOnce();
-        expect(ui.lastFrame()).toContain('Alt+C use your checkout');
+        expect(ui.lastFrame()).toContain('alt+c use your checkout');
         expect(readFileSync(path, 'utf8')).toContain('# Preserve this comment.');
         expect(readConfigDocument(projectDir).document.getIn(['workflow', 'isolation'])).toBe(
           problem === 'a rejected save' ? undefined : 'none',
@@ -170,7 +170,7 @@ it('a saved isolation choice still reports the remaining blocker', async () => {
           expect.objectContaining({ id: 'repo.no-commits', severity: 'blocker' }),
         ]),
       );
-      await vi.waitFor(() => expect(ui.lastFrame()).not.toContain('Alt+C use your checkout'));
+      await vi.waitFor(() => expect(ui.lastFrame()).not.toContain('alt+c use your checkout'));
     } finally {
       ui.unmount();
     }

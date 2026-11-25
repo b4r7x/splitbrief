@@ -130,11 +130,17 @@ it.each(rows)('$snapshot snapshot, $candidate candidate, $surface', async (row) 
   const age = checked && snapshot === 'expired' ? OLD_AGE : undefined;
   const words =
     readiness === 'unchecked'
-      ? 'not checked yet'
+      ? 'Unchecked'
       : readiness === 'not-ready'
-        ? 'not ready'
-        : 'ready';
-  const line = `${DISPLAY} · ${words}${age === undefined ? '' : ' (checked 10m 0s ago)'}`;
+        ? 'Needs sign-in'
+        : undefined;
+  const status =
+    age === undefined
+      ? words
+      : words === undefined
+        ? 'checked 10m 0s ago'
+        : `${words} (checked 10m 0s ago)`;
+  const line = status === undefined ? DISPLAY : `${DISPLAY} · ${status}`;
   expect(existsSync(probe)).toBe(false);
 
   if (surface === 'TUI offer') {

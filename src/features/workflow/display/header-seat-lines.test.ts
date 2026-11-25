@@ -160,7 +160,7 @@ describe.each(['live append', 'replay'] as const)('seat labels through %s', (mod
         .soft(rows.filter(({ kind }) => kind === 'activity').map(rowText))
         .toEqual([
           ...(seat === 'build' && overlaps
-            ? [expect.stringContaining('[Claude Code CLI · Sonnet 4.6]')]
+            ? [expect.stringContaining('[Claude Code CLI · Claude Sonnet 4.6]')]
             : []),
           expect.stringContaining(`[${full}]`),
         ]);
@@ -580,7 +580,7 @@ describe.each(['live', 'replay'] as const)('overlapping crew calls on %s', (mode
           resolvedModel: 'claude-opus-4-6',
         },
       ]);
-      expect(replay.labels('plan').header).toBe('PLAN Sonnet 4.6');
+      expect(replay.labels('plan').header).toBe('PLAN Claude Sonnet 4.6');
     }
     if ('route' in variant || 'pass' in variant) {
       expect(shown.labels('build')).toEqual({
@@ -648,13 +648,13 @@ describe.each(['live', 'replay'] as const)('overlapping crew calls on %s', (mode
         state: 'both calls report',
         events: [first, firstReport, second, secondReport],
         firstModel: 'Fable 5.1',
-        secondModel: 'Sonnet 4.6',
+        secondModel: 'Claude Sonnet 4.6',
       },
       {
         state: 'only the newer call reports',
         events: [first, second, secondReport],
         firstModel: 'Sonnet 5.5',
-        secondModel: 'Sonnet 4.6',
+        secondModel: 'Claude Sonnet 4.6',
       },
       {
         state: 'only the older call reports',
@@ -666,7 +666,7 @@ describe.each(['live', 'replay'] as const)('overlapping crew calls on %s', (mode
         state: 'the older call reports late',
         events: [first, second, secondReport, { ...firstReport, ts: 5 }],
         firstModel: 'Fable 5.1',
-        secondModel: 'Sonnet 4.6',
+        secondModel: 'Claude Sonnet 4.6',
       },
     ])(
       'uses the running call in both completion orders when $state',
@@ -701,7 +701,10 @@ describe('a model reported by a runner', () => {
       build: shown.labels('build'),
     }).toEqual({
       plan: { header: 'PLAN Fable 5.1', sidebar: ['Claude Code CLI · Fable 5.1'] },
-      build: { header: 'BUILD Sonnet 4.6', sidebar: ['Claude Code CLI · Sonnet 4.6'] },
+      build: {
+        header: 'BUILD Claude Sonnet 4.6',
+        sidebar: ['Claude Code CLI · Claude Sonnet 4.6'],
+      },
     });
   });
 
@@ -843,8 +846,8 @@ describe.each([
   ])('uses a matching observation on the $source seat', ({ running = {}, model }) => {
     const shown = crew(config, { review: { ...report, model } }, { running });
     expect(shown.labels('review')).toEqual({
-      header: 'REVIEW Fable 5.1',
-      sidebar: [`${toolWord} · Fable 5.1`],
+      header: 'REVIEW Claude Fable 5.1',
+      sidebar: [`${toolWord} · Claude Fable 5.1`],
     });
   });
 

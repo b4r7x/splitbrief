@@ -1,5 +1,4 @@
 import { ALL_SCREENS } from '../../../navigation/types.js';
-import { getShortcutKey } from '../../../keybindings/registry.js';
 import { pluralize } from '../../../../utils/pluralize.js';
 import type { RuntimeCommandDef, RuntimeCommandContext } from '../types.js';
 
@@ -11,7 +10,7 @@ export function navigateCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[
       name: '/help',
       label: 'help',
       description: 'Show help',
-      shortcut: getShortcutKey('help'),
+      shortcutId: 'help',
       category: 'navigate',
       validScreens: ALL_SCREENS,
       handler: () => ctx.openOverlay('help'),
@@ -100,7 +99,7 @@ export function navigateCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[
       name: '/settings',
       label: 'settings',
       description: 'Crew, fallback, validation, workflow',
-      shortcut: getShortcutKey('settings'),
+      shortcutId: 'settings',
       category: 'navigate',
       validScreens: ALL_SCREENS,
       handler: () => ctx.openOverlay('settings'),
@@ -119,7 +118,7 @@ export function navigateCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[
       name: '/quit',
       label: 'quit',
       description: 'Exit application',
-      shortcut: getShortcutKey('quit'),
+      shortcutId: 'quit',
       category: 'navigate',
       validScreens: ALL_SCREENS,
       handler: () => ctx.quit(),

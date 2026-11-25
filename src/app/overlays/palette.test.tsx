@@ -24,6 +24,7 @@ import { runViewStore } from '../../stores/workflow/run-view.js';
 import { commandPaletteMruStore } from '../../stores/ui/command-palette-mru.js';
 import { composerDraftStore } from '../../stores/ui/composer-draft.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
+import { terminalOutputStore } from '../../stores/ui/terminal-output.js';
 import { createRuntimeCommands } from '../../core/runtime/commands/registry.js';
 import { executeRuntimeCommand } from '../../core/runtime/commands/dispatch.js';
 import { COMMAND_CATEGORY_LABELS } from '../../core/runtime/commands/types.js';
@@ -31,7 +32,7 @@ import type {
   RuntimeCommandContext,
   RuntimeCommandDef,
 } from '../../core/runtime/commands/types.js';
-import { flushEffects, tick } from '#testing/helpers/ink.js';
+import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import {
   type FilteredStdinHarness,
   renderThroughFilteredStdin,
@@ -781,25 +782,33 @@ describe('CommandPaletteOverlay', () => {
     expect(tallRows.length).toBeGreaterThan(8);
   });
 
-  it('keeps palette command shortcuts visible when descriptions overflow', async () => {
-    terminalSizeStore.__testReset({ cols: 58, rows: 24, isSmall: false });
-    const instance = renderCommandPalette();
-    await tick(1);
-    await tick(1);
+  it.each([false, true])(
+    'shows the Settings shortcut only with active keyboard protocol (%s)',
+    async (keyboardActive) => {
+      terminalSizeStore.__testReset({ cols: 58, rows: 24, isSmall: false });
+      const instance = renderFeature(
+        <CommandPaletteOverlay commands={createTestCommands()} onRuntimeCommand={() => {}} />,
+        { cols: 58, rows: 24 },
+      );
+      terminalOutputStore.mount(instance.stdout);
+      terminalOutputStore.setKeyboardActive(instance.stdout, keyboardActive);
+      onTestFinished(() => {
+        instance.unmount();
+        terminalOutputStore.unmount(instance.stdout);
+      });
+      await flushEffects();
+      instance.stdin.write('settings');
+      await vi.waitFor(() => expect(instance.lastFrame()).toContain('/settings'));
 
-    await write(instance, 'settings');
-    await tick(1);
-    await tick(1);
-
-    const frame = instance.lastFrame() ?? '';
-    const settingsRow = rowContaining(paletteResultRows(frame), 'ctrl+,');
-    expect(settingsRow).toContain('/settings');
-    expect(settingsRow).toContain('ctrl+,');
-    expect(frame).not.toContain('[ctrl+,]');
-    expect(frame.split('\n').filter((line) => line.includes('ctrl+,'))).toHaveLength(1);
-
-    instance.unmount();
-  });
+      const frame = instance.lastFrame();
+      const settingsRow = rowContaining(paletteResultRows(frame), '/settings');
+      expect(settingsRow?.includes('ctrl+,')).toBe(keyboardActive);
+      expect(frame).not.toContain('[ctrl+,]');
+      expect(frame.split('\n').filter((line) => line.includes('ctrl+,'))).toHaveLength(
+        keyboardActive ? 1 : 0,
+      );
+    },
+  );
 
   it('opening a run from the palette clears every overlay and shows it at rest', async () => {
     const uniqueFeature = 'uniquefeaturexyz987';

@@ -96,7 +96,12 @@ export function planSwitchSeatRecoveryAction(
     });
   }
 
-  const { readiness: _readiness, readinessAgeMs: _age, ...firstCandidate } = first;
+  const {
+    readiness: _readiness,
+    readinessAgeMs: _age,
+    readinessState: _state,
+    ...firstCandidate
+  } = first;
   const chosen = opts.candidate ?? firstCandidate;
   const outsideOffer =
     explicit && !offer.candidates.some((candidate) => candidate.tool === chosen.tool);

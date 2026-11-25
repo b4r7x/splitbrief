@@ -210,7 +210,7 @@ describe('runInteractiveStart', () => {
       try {
         const shown = await Promise.race([
           vi
-            .waitFor(() => expect(ui.lastFrame()).toContain('Alt+W keep the worktree'))
+            .waitFor(() => expect(ui.lastFrame()).toContain('alt+w keep the worktree'))
             .then(() => true),
           restored.promise.then(() => false),
         ]);

@@ -6,6 +6,7 @@ import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 import { stripTerminalControls } from '../../utils/display-text/sanitize.js';
 import { wrapPathAware } from '../../utils/display-text/wrap.js';
 import { fitRowValue } from './fit.js';
+import { fitKeyLegend } from '../key-legend.js';
 import type { TextTone } from '../../core/theme/tone-color.js';
 import type { TextSpan } from '../text-spans.js';
 
@@ -32,7 +33,7 @@ interface ListRowFields {
 
 export type ListRowModel = ListRowFields &
   (
-    | { nameParts?: undefined; nameTruncate?: 'path' | undefined }
+    | { nameParts?: undefined; nameTruncate?: 'path' | 'shortcut' | undefined }
     | { nameParts?: readonly TextSpan[] | undefined; nameTruncate?: undefined }
   );
 
@@ -71,7 +72,7 @@ export function planListRows(
       row.checked !== undefined ||
       row.treeLead ||
       (row.keepWhole && !row.description) ||
-      row.nameTruncate
+      row.nameTruncate === 'path'
         ? fitRowValue(row, rowWidth - lead)
         : row;
     const plan = (trailing: string) =>
@@ -124,7 +125,13 @@ function planRow(
   const below = hasDescription && (row.descriptionBelow || beside < minimumDetail);
   const useColumn = hasDescription && !row.descriptionBelow && !(below && keepLabel);
   const nameWidth = useColumn ? Math.min(columnWidth, labelRoom) : labelRoom;
-  const label = truncateTerminalDisplayText(name, nameWidth);
+  const label =
+    row.nameTruncate === 'shortcut'
+      ? fitKeyLegend(
+          name.split(', ').map((text) => ({ text, separator: ', ' })),
+          nameWidth,
+        ).text
+      : truncateTerminalDisplayText(name, nameWidth);
   const detailWidth = below ? room : Math.max(1, beside);
   const detail = stripTerminalControls(row.description ?? '');
   const withHint = row.hint ? [detail, row.hint].filter(Boolean).join('  ') : detail;

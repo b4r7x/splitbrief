@@ -79,6 +79,7 @@ function offerCandidate({
   effort,
   variant,
   ready,
+  readinessState,
   readinessAgeMs,
 }: SeatSwapContext['detectedTools'][number]): SeatSwapOfferCandidate {
   return {
@@ -87,6 +88,7 @@ function offerCandidate({
     ...(effort !== undefined && { effort }),
     ...(variant !== undefined && { variant }),
     readiness: ready === undefined ? 'unchecked' : ready ? 'ready' : 'not-ready',
+    ...(readinessState !== undefined && { readinessState }),
     ...(readinessAgeMs !== undefined && { readinessAgeMs }),
   };
 }

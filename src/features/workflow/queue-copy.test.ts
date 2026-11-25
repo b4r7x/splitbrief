@@ -1,10 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { seedBriefs } from '#testing/helpers/stores.js';
+import type { ShortcutContext } from '../../core/keybindings/registry.js';
 import { phaseStage } from '../../core/phases/rail.js';
 import type { RunView } from '../../core/run-view/reduce.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../stores/workflow/run-view.js';
 import { currentQueueCopy, queueCopy, runQueueCopy } from './queue-copy.js';
+
+const shortcutContext: ShortcutContext = {
+  screen: 'workflow',
+  inputMode: 'normal',
+  keyboardActive: true,
+};
 
 describe('queueCopy', () => {
   it.each([0, 1, 2])('owns clear feedback and transcript copy for %s messages', (count) => {
@@ -50,12 +57,12 @@ describe('queueCopy', () => {
     ['plan', 'PLAN'],
     ['review', 'REVIEW'],
   ] as const)('names the next tool boundary on every steerable %s surface', (seat, target) => {
-    expect(queueCopy({ seat, taskId: 'T003', steerable: true })).toMatchObject({
+    expect(queueCopy({ seat, taskId: 'T003', steerable: true, shortcutContext })).toMatchObject({
       placeholder: `Message ${target} · read after this tool…`,
       byline: `1 queued for ${target}`,
       shortByline: '1 queued',
       summary: `1 queued for ${target}`,
-      feedback: `Sent to ${target} · read after this tool · ctrl+⏎ interrupts`,
+      feedback: `Sent to ${target} · read after this tool · ctrl+enter interrupts`,
       queued: { label: 'Queued', value: `for ${target} · read after this tool` },
       delivered: { label: 'Delivered', value: `to ${target}` },
     });
@@ -97,7 +104,7 @@ describe('queueCopy', () => {
       byline: '1 queued for BUILD on T003',
       shortByline: '1 queued',
       summary: '1 queued for BUILD on T003',
-      feedback: 'Queued for BUILD on T003 · ctrl+⏎ sends now',
+      feedback: 'Queued for BUILD on T003 · ctrl+enter sends now',
       queued: { label: 'Queued', value: 'for BUILD on T003 · read when its call ends' },
       delivered: { label: 'Delivered', value: 'to BUILD on T003' },
     },
@@ -108,7 +115,7 @@ describe('queueCopy', () => {
       byline: '1 queued for PLAN',
       shortByline: '1 queued',
       summary: '1 queued for PLAN',
-      feedback: 'Queued for PLAN · ctrl+⏎ sends now',
+      feedback: 'Queued for PLAN · ctrl+enter sends now',
       queued: { label: 'Queued', value: 'for PLAN · read at its next call' },
       delivered: { label: 'Delivered', value: 'to PLAN' },
     },
@@ -119,12 +126,12 @@ describe('queueCopy', () => {
       byline: '1 queued for REVIEW',
       shortByline: '1 queued',
       summary: '1 queued for REVIEW',
-      feedback: 'Queued for REVIEW · ctrl+⏎ sends now',
+      feedback: 'Queued for REVIEW · ctrl+enter sends now',
       queued: { label: 'Queued', value: 'for REVIEW · read at its verdict call' },
       delivered: { label: 'Delivered', value: 'to REVIEW' },
     },
   ] as const)('names $seat consistently on all four surfaces', ({ seat, taskId, ...expected }) => {
-    expect(queueCopy({ seat, taskId })).toMatchObject(expected);
+    expect(queueCopy({ seat, taskId, shortcutContext })).toMatchObject(expected);
   });
 
   it.each([
@@ -137,7 +144,7 @@ describe('queueCopy', () => {
     const copy = queueCopy({ seat });
     expect(copy.placeholder).toBe(`Message ${label} · ${timing}…`);
     expect(copy.byline).toBe(`1 queued for ${label}`);
-    expect(copy.feedback).toBe(`Queued for ${label} · ctrl+⏎ sends now`);
+    expect(copy.feedback).toBe(`Queued for ${label}`);
     expect(copy.queued).toEqual({ label: 'Queued', value: `for ${label} · ${timing}` });
     expect(copy.delivered).toEqual({ label: 'Delivered', value: `to ${label}` });
   });
@@ -146,9 +153,10 @@ describe('queueCopy', () => {
     [false, 'Queued for BUILD on T001'],
     [true, 'Sent to BUILD on T001 · read after this tool'],
   ])('names no key while a stop is in progress, steerable %s', (steerable, feedback) => {
-    expect(queueCopy({ seat: 'build', taskId: 'T001', steerable, stopping: true }).feedback).toBe(
-      feedback,
-    );
+    expect(
+      queueCopy({ seat: 'build', taskId: 'T001', steerable, stopping: true, shortcutContext })
+        .feedback,
+    ).toBe(feedback);
   });
 
   it('names the count only when more than one message is delivered', () => {

@@ -91,7 +91,7 @@ describe('recovery prompt', () => {
   });
 
   it('tells the user that an empty Enter sent nothing', () => {
-    expect(RECOVERY_EMPTY_ENTER_NOTICE).toBe('Nothing to send. Tab to choose an action.');
+    expect(RECOVERY_EMPTY_ENTER_NOTICE).toBe('Nothing to send. tab to choose an action.');
     expect(recoveryComposerHint(baseIssue, false, false)).toBe(
       'Type a correction, or tab to choose an action…',
     );
@@ -105,7 +105,7 @@ describe('recovery prompt', () => {
         false,
         false,
       ),
-    ).toBe('Tab to choose an action…');
+    ).toBe('tab to choose an action…');
   });
 
   it('returns null for unknown or unavailable non-empty input so the caller re-prompts', () => {
@@ -185,7 +185,7 @@ describe('recovery prompt', () => {
     [true, true, 'Choose an action above, or tab to type a correction…'],
     [true, false, 'Type a correction, or tab to choose an action…'],
     [false, true, 'Choose an action above…'],
-    [false, false, 'Tab to choose an action…'],
+    [false, false, 'tab to choose an action…'],
   ] as const)(
     'names the focused side in the composer placeholder (correction %s, menu focused %s)',
     (takesCorrection, menuFocused, hint) => {
@@ -216,7 +216,7 @@ describe('recovery prompt', () => {
       };
 
       expect(correctionActionFor(issue, true)).toBeUndefined();
-      expect(recoveryComposerHint(issue, false, true)).toBe('Tab to choose an action…');
+      expect(recoveryComposerHint(issue, false, true)).toBe('tab to choose an action…');
       expect(recoveryComposerHint(issue, true, true)).toBe('Choose an action above…');
     },
   );
@@ -231,7 +231,7 @@ describe('recovery prompt', () => {
     };
 
     expect(correctionActionFor(issue, true)).toBeUndefined();
-    expect(recoveryComposerHint(issue, false, true)).toBe('Tab to choose an action…');
+    expect(recoveryComposerHint(issue, false, true)).toBe('tab to choose an action…');
     expect(recoveryComposerHint(issue, true, true)).toBe('Choose an action above…');
     expect(correctionActionFor(issue, false)).toBe('revise');
   });

@@ -313,7 +313,7 @@ describe('resume on a blocked run', () => {
             renderApp: async (app) => {
               const ui = renderFeature(app, { cols: 90, rows: 25 });
               try {
-                await vi.waitFor(() => expect(ui.lastFrame()).toContain('Alt+C use your checkout'));
+                await vi.waitFor(() => expect(ui.lastFrame()).toContain('alt+c use your checkout'));
                 await flushEffects();
                 expect(routerStore.get()).toMatchObject({
                   run: { ref },

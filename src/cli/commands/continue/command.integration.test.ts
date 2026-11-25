@@ -792,7 +792,7 @@ describe('continueCommand', () => {
         renderApp: async (app) => {
           const ui = renderFeature(app, { cols: 90, rows: 25 });
           try {
-            await vi.waitFor(() => expect(ui.lastFrame()).toContain('Alt+C use your checkout'));
+            await vi.waitFor(() => expect(ui.lastFrame()).toContain('alt+c use your checkout'));
             if (switching) {
               expect(loadState(ref)?.pendingRecovery).toEqual(state.pendingRecovery);
               expect(readConfigDocument(projectDir).document.getIn(['implementer', 'tool'])).toBe(

@@ -4,7 +4,7 @@ import {
   isCommandDraft,
   prepareDraftSubmission,
 } from '../../core/composer/submission.js';
-import type { InputMode, Screen } from '../../core/navigation/types.js';
+import { getAvailableShortcutKey, type ShortcutContext } from '../../core/keybindings/registry.js';
 import type { DraftDocument } from '../../core/schemas/draft-document.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
 import {
@@ -13,6 +13,7 @@ import {
   inputHistoryStore,
 } from '../../stores/ui/input-history.js';
 import { attachmentsStore } from '../../stores/workflow/attachments.js';
+import { stopInProgress, stopStore } from '../../stores/workflow/stop.js';
 import { formatSubmissionFailure } from './home-hint.js';
 import { COMMANDS_ONLY_NOTICE } from './key-gate.js';
 import { isBlankDraft, trimDraftDocument } from './use-paste-drafts.js';
@@ -22,8 +23,8 @@ type AcceptedSubmission = Extract<DraftSubmission, { ok: true }>;
 interface UseSendParams {
   projectDir: string;
   supportsImages: boolean;
-  currentScreen: Screen;
-  mode: InputMode;
+  shortcutContext: ShortcutContext;
+  runActive: boolean;
   document: DraftDocument;
   commandsOnly: boolean | undefined;
   submitKeepsDraft: boolean | undefined;
@@ -42,8 +43,8 @@ interface UseSendParams {
 export function useSend({
   projectDir,
   supportsImages,
-  currentScreen,
-  mode,
+  shortcutContext,
+  runActive,
   document,
   commandsOnly,
   submitKeepsDraft,
@@ -56,6 +57,7 @@ export function useSend({
   clearDraft,
   runCommand,
 }: UseSendParams): { submit: () => void; sendNow: () => void } {
+  const { screen: currentScreen, inputMode: mode } = shortcutContext;
   const submittedImageIdsRef = useRef<readonly string[]>([]);
 
   // One send path for every mode: the serializer decides what the runner reads, and the images it
@@ -100,10 +102,14 @@ export function useSend({
     // A command runs in every mode: typed under a question or a recovery menu, it is never the answer.
     if (isCommandDraft(trimmed)) {
       if (trimmed.parts.some((part) => part.kind === 'image')) {
+        const sendNowKey =
+          onSendNow !== undefined && runActive && !stopInProgress(stopStore.get())
+            ? getAvailableShortcutKey('send-now', shortcutContext)
+            : null;
         feedbackStore.setWarning(
-          onSendNow === undefined
+          sendNowKey === null
             ? 'A command sends no image. Remove the image.'
-            : 'A command sends no image. Remove the command, then press ctrl+⏎.',
+            : `A command sends no image. Remove the command, then press ${sendNowKey}.`,
         );
         return;
       }

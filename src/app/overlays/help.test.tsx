@@ -13,6 +13,7 @@ import { makeCtx } from '#testing/helpers/runtime-commands.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { addEvent } from '../../stores/workflow/actions/event.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
+import { terminalOutputStore } from '../../stores/ui/terminal-output.js';
 import { controlsStore } from '../../stores/ui/controls.js';
 import { configStore } from '../../stores/project/config.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
@@ -334,24 +335,32 @@ describe('HelpOverlay', () => {
     expect(lines[legend - 1]).toMatch(/↓ \d+ more/u);
   });
 
-  it('keeps a long shortcut on one name line at 80 columns', async () => {
-    const ui = renderFeature(<HelpOverlay currentScreen="workflow" commands={[]} />);
-    try {
-      await flushEffects();
-      ui.stdin.write(END);
-      await flushEffects();
-      const frame = ui.lastFrame() ?? '';
-      expect(frame).toMatch(/shift\+↑\/↓,[^\n]*…/);
-      expect(frame).not.toMatch(/^[^\w\n]*home\/end/m);
-    } finally {
-      ui.unmount();
-    }
+  it.each([
+    [60, 18],
+    [80, 24],
+  ])('keeps only whole scroll key groups at %i×%i', async (cols, rows) => {
+    terminalSizeStore.__testReset({ cols, rows, isSmall: cols === 60 });
+    const ui = renderFeature(<HelpOverlay currentScreen="workflow" commands={[]} />, {
+      cols,
+      rows,
+    });
+    onTestFinished(ui.unmount);
+    await flushEffects();
+    ui.stdin.write(END);
+    await flushEffects();
+    const label = ui.lastFrame().match(/shift\+[^\n]*?(?=\s+Scroll the transcript\.)/u)?.[0];
+    expect(label).toBe('shift+↑/↓, pgup/pgdn');
   });
 
-  async function readShortcutRows(screen: Screen) {
+  async function readShortcutRows(screen: Screen, keyboardActive = false) {
     const commands = Array.from({ length: 24 }, (_, i) => command(`/cmd-${i}`, [screen]));
     const ui = renderFeature(<HelpOverlay currentScreen={screen} commands={commands} />);
-    onTestFinished(ui.unmount);
+    terminalOutputStore.mount(ui.stdout);
+    terminalOutputStore.setKeyboardActive(ui.stdout, keyboardActive);
+    onTestFinished(() => {
+      ui.unmount();
+      terminalOutputStore.unmount(ui.stdout);
+    });
     await vi.waitFor(() => expect(ui.lastFrame()).toContain('/cmd-0'));
     ui.stdin.write(END);
     await vi.waitFor(() => expect(ui.lastFrame()).not.toContain('/cmd-0'));
@@ -477,8 +486,8 @@ describe('HelpOverlay', () => {
       expect(sent).toEqual(row.suggestions === 'closed' ? [row.draft] : []);
       ui.unmount();
 
-      expect(await readShortcutRows('workflow')).toContain(
-        'ctrl+enter In a live or paused run that takes corrections, accept a highlighted suggestion. With suggestions closed, send the draft. Requires extended keys.',
+      expect(await readShortcutRows('workflow', true)).toContain(
+        'ctrl+enter In a live or paused run that takes corrections, accept a highlighted suggestion. With suggestions closed, send the draft.',
       );
     });
   });
@@ -503,7 +512,7 @@ describe('HelpOverlay', () => {
     expect(frame).toContain('/activity');
     expect(frame).toContain('/sidebar');
     expect(frame).toContain('shift+↑/↓, pgup/pgdn, home/end');
-    expect(frame).toContain('PageUp/PageDown');
+    expect(frame).not.toContain('PageUp/PageDown');
     expect(frame).toContain('/scroll top|bottom');
     expect(frame).not.toMatch(/\bctrl\+e\b/u);
 

@@ -133,7 +133,7 @@ it('uses the reported model in the active reviewer byline', () => {
       activeOperation: operationsStore.get().active,
     });
     expect(byline?.parts.map((part) => part.text).join('')).toBe(
-      'Review · Claude Code CLI · Sonnet 4.6 · reviewing changes',
+      'Review · Claude Code CLI · Claude Sonnet 4.6 · reviewing changes',
     );
   } finally {
     resetWorkflow();

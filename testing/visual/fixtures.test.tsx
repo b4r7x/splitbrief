@@ -177,12 +177,12 @@ describe('visual screen and overlay fixtures', () => {
     }
   });
 
-  it('shows unavailable and current-seat notes in the configured fallback scenario', async () => {
+  it('shows unchecked and current-seat notes in the configured fallback scenario', async () => {
     const frame = await renderFixture({
       scenarioId: 'overlay-settings-fallback-set',
       factory: requireOverlayFixture('overlay-settings-fallback-set'),
     });
-    expect(frame).toContain('not installed');
+    expect(frame).toContain('Unchecked');
     expect(frame).toContain('same as the seat');
   });
 

@@ -55,7 +55,7 @@ describe('buildPaletteSources command items', () => {
         name: '/help',
         label: 'Help',
         description: 'Show help',
-        shortcut: 'ctrl+/',
+        shortcutId: 'help',
         category: 'navigate',
         validScreens: ['home'],
         handler: noop,
@@ -66,7 +66,7 @@ describe('buildPaletteSources command items', () => {
     expect(items[0]).toMatchObject({
       label: '/help',
       description: 'Show help',
-      shortcut: 'ctrl+/',
+      shortcutId: 'help',
       category: 'navigate',
     });
   });

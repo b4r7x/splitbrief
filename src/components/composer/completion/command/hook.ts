@@ -1,4 +1,8 @@
 import type { Phase } from '../../../../core/schemas/enums.js';
+import {
+  getAvailableShortcutKey,
+  type ShortcutContext,
+} from '../../../../core/keybindings/registry.js';
 import type { Screen } from '../../../../core/navigation/types.js';
 import type {
   CommandGuardContext,
@@ -28,7 +32,7 @@ import { activeApply } from '../../../../engine/orchestrator/session-lifecycle/s
 
 interface UseCommandCompletionOptions {
   commands: RuntimeCommandDef[];
-  currentScreen: Screen;
+  shortcutContext: ShortcutContext;
   value: string;
   setValue: (v: string) => void;
   onRuntimeCommand: (command: string) => void;
@@ -76,13 +80,14 @@ function buildCommandSelectionKey(input: SelectionKeyInput): string {
 
 export function useCommandCompletion({
   commands,
-  currentScreen,
+  shortcutContext,
   value,
   setValue,
   onRuntimeCommand,
   disabled,
   suppressed,
 }: UseCommandCompletionOptions): UseCommandCompletionResult {
+  const { screen: currentScreen } = shortcutContext;
   const phase = runViewStore.use((s) => s.phase);
   const config = configStore.use((s) => s.config);
   const draft = composerLiveStore.use((s) => s.document);
@@ -158,7 +163,7 @@ export function useCommandCompletion({
         .filter((cmd) => cmd.name.toLowerCase().startsWith(query))
         .map((cmd) => ({
           ...completionRow(cmd),
-          trailing: cmd.shortcut ?? null,
+          trailing: getAvailableShortcutKey(cmd.shortcutId, shortcutContext),
         })))
     : [];
 

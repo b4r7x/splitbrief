@@ -7,7 +7,7 @@ import {
   formatSeatChangeIdentities,
   formatSeatIdentity,
   formatSeatToolWord,
-  formatShortSeatIdentity,
+  formatSeatModelIdentity,
   PLANNER_INHERITANCE,
 } from './identity.js';
 import { formatCollapsedSeatRows, seatLineText } from './seat-line/collapse.js';
@@ -30,7 +30,7 @@ it.each([
   const identity = `Google Antigravity CLI · Gemini 3.8 Flash · ${level}`;
   expect(formatSeatIdentity({ seat, displayName: label })).toBe(identity);
   expect(formatSeatIdentity({ seat: seatIdsOf(seat), displayName: label })).toBe(identity);
-  expect(formatShortSeatIdentity({ seat, displayName: label })).toBe('Gemini 3.8 Flash');
+  expect(formatSeatModelIdentity({ seat, displayName: label })).toBe('Gemini 3.8 Flash');
   expect(formatSeatCandidateIdentity(seat, label)).toBe(identity);
 });
 
@@ -81,9 +81,9 @@ describe('formatSeatChangeIdentities', () => {
     expect(formatSeatCandidateIdentity(to, displayName)).toBe(
       'OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · high',
     );
-    const shortIdentity = formatShortSeatIdentity({ seat: to, displayName });
+    const shortIdentity = formatSeatModelIdentity({ seat: to, displayName });
     expect(shortIdentity).toBe('DeepSeek V4.1 Flash via opencode-go');
-    expect(formatShortSeatIdentity({ seat: from, displayName })).toBe(
+    expect(formatSeatModelIdentity({ seat: from, displayName })).toBe(
       'DeepSeek V4.1 Flash via deepseek',
     );
     expect(shortIdentity).not.toContain('high');
@@ -258,7 +258,7 @@ describe('formatSeatIdentity', () => {
     expect(formatSeatIdentity({ seat })).toBe(
       'OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go',
     );
-    expect(formatShortSeatIdentity({ seat })).toBe('DeepSeek V4.1 Flash via opencode-go');
+    expect(formatSeatModelIdentity({ seat })).toBe('DeepSeek V4.1 Flash via opencode-go');
     expect(formatSeatCandidateIdentity(seat)).toBe(
       'OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go',
     );
@@ -277,7 +277,7 @@ describe('formatSeatIdentity', () => {
       expect(formatSeatIdentity({ seat, displayName })).toBe(identity);
       expect(formatSeatIdentity({ seat: seatIdsOf(seat), displayName })).toBe(identity);
       expect(formatSeatCandidateIdentity(seat, displayName)).toBe(identity);
-      expect(formatShortSeatIdentity({ seat, displayName })).toBe(
+      expect(formatSeatModelIdentity({ seat, displayName })).toBe(
         'DeepSeek V4.1 Flash via opencode-go',
       );
       expect(
@@ -386,7 +386,7 @@ describe('formatSeatIdentity', () => {
     expect(formatSeatCandidateIdentity(copilot)).toBe(
       'Kilo Code CLI · GPT-5.5 · via github-copilot',
     );
-    expect(formatShortSeatIdentity({ seat: copilot })).toBe('GPT-5.5 via github-copilot');
+    expect(formatSeatModelIdentity({ seat: copilot })).toBe('GPT-5.5 via github-copilot');
     expect(formatSeatChangeIdentities({ seat: openai }, { seat: copilot })).toEqual({
       from: 'Kilo Code CLI · GPT-5.5 · via openai',
       to: 'Kilo Code CLI · GPT-5.5 · via github-copilot',
@@ -462,7 +462,7 @@ describe('formatSeatIdentity', () => {
 
   it('keeps a shell model alias literal in both identity forms', () => {
     expect(
-      formatShortSeatIdentity({ seat: { tool: 'claude-code', model: 'opus' }, kind: 'shell' }),
+      formatSeatModelIdentity({ seat: { tool: 'claude-code', model: 'opus' }, kind: 'shell' }),
     ).toBe('Opus');
     expect(
       formatSeatIdentity({ seat: { tool: 'claude-code', model: 'opus', axes: [], kind: 'shell' } }),
@@ -674,23 +674,23 @@ describe('formatSeatIdentity', () => {
   });
 });
 
-describe('formatShortSeatIdentity', () => {
-  it('drops the brand and keeps every remaining word', () => {
-    expect(formatShortSeatIdentity({ seat: planner })).toBe('Sonnet 4');
-    expect(formatShortSeatIdentity({ seat: build })).toBe('Qwen2.5 Coder 7B');
-    expect(formatShortSeatIdentity({ seat: { kind: 'cli', tool: 'claude-code' } })).toBe(
+describe('formatSeatModelIdentity', () => {
+  it('keeps the catalog name', () => {
+    expect(formatSeatModelIdentity({ seat: planner })).toBe('Claude Sonnet 4');
+    expect(formatSeatModelIdentity({ seat: build })).toBe('Qwen2.5 Coder 7B');
+    expect(formatSeatModelIdentity({ seat: { kind: 'cli', tool: 'claude-code' } })).toBe(
       'Claude Code CLI',
     );
   });
 
   it('carries no axis word, in the suffix or inside the model word', () => {
-    expect(formatShortSeatIdentity({ seat: cursorMultiAxis })).toBe('Opus 5');
-    expect(formatShortSeatIdentity({ seat: openCodeMax })).toBe('GPT-5.6 Luna via openai');
+    expect(formatSeatModelIdentity({ seat: cursorMultiAxis })).toBe('Claude Opus 5');
+    expect(formatSeatModelIdentity({ seat: openCodeMax })).toBe('GPT-5.6 Luna via openai');
   });
 
   it('peels the catalog name of a cursor seat the same way the full form does', () => {
     expect(
-      formatShortSeatIdentity({
+      formatSeatModelIdentity({
         seat: { kind: 'cli', tool: 'cursor', model: 'gpt-5.3-codex-high' },
         displayName: 'Codex 5.3 High',
       }),
@@ -699,12 +699,12 @@ describe('formatShortSeatIdentity', () => {
 
   it('still names a model whose only word is the brand', () => {
     expect(
-      formatShortSeatIdentity({ seat: { kind: 'cli', tool: 'claude-code', model: 'claude' } }),
+      formatSeatModelIdentity({ seat: { kind: 'cli', tool: 'claude-code', model: 'claude' } }),
     ).toBe('Claude');
   });
 });
 
-describe('formatShortSeatIdentity: a seat whose model is automatic', () => {
+describe('formatSeatModelIdentity: a seat whose model is automatic', () => {
   const AUTOMATIC: ReadonlyArray<{ name: string; seat: RunnerConfig; short: string }> = [
     { name: 'cli with no model', seat: { kind: 'cli', tool: 'codex' }, short: 'OpenAI Codex CLI' },
     {
@@ -735,7 +735,7 @@ describe('formatShortSeatIdentity: a seat whose model is automatic', () => {
   ];
 
   it.each(AUTOMATIC)('names the tool of a $name seat, as the long form does', ({ seat, short }) => {
-    expect(formatShortSeatIdentity({ seat })).toBe(short);
+    expect(formatSeatModelIdentity({ seat })).toBe(short);
     expect(formatSeatIdentity({ seat }).startsWith(`${short} · `)).toBe(true);
   });
 
@@ -754,12 +754,12 @@ describe('formatShortSeatIdentity: a seat whose model is automatic', () => {
   ] satisfies ReadonlyArray<{ name: string; seat: RunnerConfig; short: string }>)(
     'keeps the model word of a $name seat',
     ({ seat, short }) => {
-      expect(formatShortSeatIdentity({ seat })).toBe(short);
+      expect(formatSeatModelIdentity({ seat })).toBe(short);
     },
   );
 
   it('names a recorded tool with no catalog name by its own word, never an empty one', () => {
-    expect(formatShortSeatIdentity({ seat: { tool: 'my-tool' } })).toBe('my-tool');
+    expect(formatSeatModelIdentity({ seat: { tool: 'my-tool' } })).toBe('my-tool');
   });
 
   it('lays three automatic seats out by tool, then by command when they do not fit', () => {
@@ -835,8 +835,8 @@ describe('a seat named by the ids a run recorded', () => {
       expect(formatSeatIdentity({ seat: ids, displayName: 'Label 1' })).toBe(
         formatSeatIdentity({ seat: runner, displayName: 'Label 1' }),
       );
-      expect(formatShortSeatIdentity({ seat: ids })).toBe(
-        formatShortSeatIdentity({ seat: runner }),
+      expect(formatSeatModelIdentity({ seat: ids })).toBe(
+        formatSeatModelIdentity({ seat: runner }),
       );
     }
     expect(formatSeatIdentity({ seat: seatIdsOf(opusMax), displayName: 'Opus 5.5' })).toBe(
@@ -844,23 +844,23 @@ describe('a seat named by the ids a run recorded', () => {
     );
   });
 
-  it('shortens a label the way the rail does: the brand dropped, a cursor axis peeled', () => {
+  it('keeps the catalog name and peels the Cursor axis', () => {
     expect(
-      formatShortSeatIdentity({
+      formatSeatModelIdentity({
         seat: { tool: 'ollama', model: 'claude-sonnet-5' },
         displayName: 'Claude Sonnet 5',
       }),
-    ).toBe('Sonnet 5');
+    ).toBe('Claude Sonnet 5');
     expect(
-      formatShortSeatIdentity({
+      formatSeatModelIdentity({
         seat: { tool: 'cursor', model: 'gpt-5.3-codex-high' },
         displayName: 'Codex 5.3 High',
       }),
     ).toBe('Codex 5.3');
-    expect(formatShortSeatIdentity({ seat: { tool: 'cursor', model: 'gpt-5.3-codex-high' } })).toBe(
+    expect(formatSeatModelIdentity({ seat: { tool: 'cursor', model: 'gpt-5.3-codex-high' } })).toBe(
       'GPT-5.3 Codex',
     );
-    expect(formatShortSeatIdentity({ seat: { tool: 'codex' } })).toBe('OpenAI Codex CLI');
+    expect(formatSeatModelIdentity({ seat: { tool: 'codex' } })).toBe('OpenAI Codex CLI');
   });
 });
 
@@ -898,7 +898,7 @@ describe('kind-aware seat identity', () => {
     expect(formatSeatIdentity({ seat: apiTwin('cursor', 'gpt-5.3-codex-high') })).toBe(
       'cursor · GPT-5.3 Codex High',
     );
-    expect(formatShortSeatIdentity({ seat: apiTwin('cursor', 'gpt-5.3-codex-high') })).toBe(
+    expect(formatSeatModelIdentity({ seat: apiTwin('cursor', 'gpt-5.3-codex-high') })).toBe(
       'GPT-5.3 Codex High',
     );
   });
@@ -909,7 +909,7 @@ describe('kind-aware seat identity', () => {
     expect(formatSeatIdentity({ seat: recorded, displayName: undefined, kind: 'api' })).toBe(
       'opencode · GPT-5',
     );
-    expect(formatShortSeatIdentity({ seat: recorded, displayName: undefined, kind: 'api' })).toBe(
+    expect(formatSeatModelIdentity({ seat: recorded, displayName: undefined, kind: 'api' })).toBe(
       'GPT-5',
     );
   });
@@ -919,7 +919,7 @@ describe('kind-aware seat identity', () => {
 
     expect(recorded.kind).toBe('api');
     expect(formatSeatIdentity({ seat: recorded })).toBe('opencode · GPT-5');
-    expect(formatShortSeatIdentity({ seat: recorded })).toBe('GPT-5');
+    expect(formatSeatModelIdentity({ seat: recorded })).toBe('GPT-5');
   });
 
   it('keeps a kind-qualified recorded API provider word literal, with no axis words', () => {
@@ -928,7 +928,7 @@ describe('kind-aware seat identity', () => {
     const recorded = { tool: 'opencode', model: 'gpt-5', kind: 'api' as const };
 
     expect(formatSeatIdentity({ seat: recorded })).toBe('opencode · GPT-5');
-    expect(formatShortSeatIdentity({ seat: recorded })).toBe('GPT-5');
+    expect(formatSeatModelIdentity({ seat: recorded })).toBe('GPT-5');
   });
 
   it('keeps the tool word literal for a recorded CLI identity whose tool left the catalog', () => {
@@ -937,14 +937,14 @@ describe('kind-aware seat identity', () => {
     const recorded = { tool: 'retired-tool', model: 'gpt-5', kind: 'cli' as const };
 
     expect(formatSeatIdentity({ seat: recorded })).toBe('retired-tool · GPT-5');
-    expect(formatShortSeatIdentity({ seat: recorded })).toBe('GPT-5');
+    expect(formatSeatModelIdentity({ seat: recorded })).toBe('GPT-5');
   });
 
   it('keeps the recorded axis words when a recorded CLI seat carries its kind', () => {
     const recorded = seatIdsOf({ kind: 'cli', tool: 'claude-code', model: 'opus', effort: 'max' });
 
     expect(formatSeatIdentity({ seat: recorded })).toBe('Claude Code CLI · Opus 5.5 · max');
-    expect(formatShortSeatIdentity({ seat: recorded })).toBe('Opus 5.5');
+    expect(formatSeatModelIdentity({ seat: recorded })).toBe('Opus 5.5');
   });
 
   it('carries the API kind into the collapsed crew line', () => {

@@ -65,7 +65,7 @@ describe('formatCollapsedSeatRows', () => {
       seatLineText(
         formatCollapsedSeatRows({ rows: 1, planner, build, reviewer: undefined }).flat(),
       ),
-    ).toBe(`PLAN Sonnet 4 · BUILD Qwen2.5 Coder 7B · REVIEW ${PLANNER_INHERITANCE.mark}`);
+    ).toBe(`PLAN Claude Sonnet 4 · BUILD Qwen2.5 Coder 7B · REVIEW ${PLANNER_INHERITANCE.mark}`);
   });
 
   it('names every seat by its tool when the models do not fit', () => {
@@ -102,7 +102,7 @@ describe('formatCollapsedSeatRows', () => {
           displayNames: { planner: 'Claude Sonnet 5', build: 'Qwen 2.5 7B' },
         }).flat(),
       ),
-    ).toBe(`PLAN Sonnet 5 · BUILD Qwen 2.5 7B · REVIEW ${PLANNER_INHERITANCE.mark}`);
+    ).toBe(`PLAN Claude Sonnet 5 · BUILD Qwen 2.5 7B · REVIEW ${PLANNER_INHERITANCE.mark}`);
   });
 
   it('states every seat when the budget holds them', () => {
@@ -129,11 +129,11 @@ describe('formatCollapsedSeatRows', () => {
     );
 
     expect(line).toContain('BUILD Qwen2.5 Coder 7B (resets 17:00)');
-    expect(line).toContain('PLAN Sonnet 4');
+    expect(line).toContain('PLAN Claude Sonnet 4');
   });
 
   it('drops the note before it drops any seat when the noted lines do not fit', () => {
-    const notes = { build: 'resets 17:00' };
+    const notes = { build: 'resets tomorrow at 17:00' };
     // One cell under the complete tool line with the note: the plain model line still fits.
     const budget =
       getTerminalCellWidth(
@@ -160,7 +160,7 @@ describe('formatCollapsedSeatRows', () => {
     );
 
     expect(line).toBe(
-      `PLAN Sonnet 4 · BUILD Qwen2.5 Coder 7B · REVIEW ${PLANNER_INHERITANCE.mark}`,
+      `PLAN Claude Sonnet 4 · BUILD Qwen2.5 Coder 7B · REVIEW ${PLANNER_INHERITANCE.mark}`,
     );
     expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(budget);
   });
@@ -352,14 +352,14 @@ describe('formatCollapsedSeatRows', () => {
       notes: { build: 'resets 17:00' },
     };
 
-    // Budgets where no tool line answers: the identities entry has no tool words to fall back to.
     for (const budget of [80, 64, 49, 19, 4]) {
       const fittedInput = { ...input, budget };
       const spans = formatCollapsedSeatRows({ ...fittedInput, rows: 1 }).flat();
 
       expect(spans).toEqual(
         formatCollapsedSeatSpansFromIdentities({
-          plan: 'Sonnet 5',
+          plan: 'Claude Sonnet 5',
+          tools: { plan: 'claude', build: 'ollama' },
           build: 'Qwen 2.5 7B',
           review: null,
           budget,

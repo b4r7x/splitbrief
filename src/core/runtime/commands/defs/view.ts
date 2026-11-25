@@ -5,7 +5,7 @@ import {
   type RuntimeCommandContext,
   type ScrollCommandTarget,
 } from '../types.js';
-import { ACTIVITY_DESCRIPTION, getShortcutKey } from '../../../keybindings/registry.js';
+import { ACTIVITY_DESCRIPTION } from '../../../keybindings/registry.js';
 import type { TaskStatus } from '../../../schemas/enums.js';
 import { includes } from '../../../../utils/type-guards.js';
 
@@ -67,7 +67,7 @@ export function viewCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[] {
       name: '/activity',
       label: 'activity',
       description: ACTIVITY_DESCRIPTION,
-      shortcut: getShortcutKey('activity'),
+      shortcutId: 'activity',
       category: 'view',
       validScreens: ['workflow'],
       handler: () => {

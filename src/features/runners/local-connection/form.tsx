@@ -9,6 +9,7 @@ import {
   type ApiProviderDescriptor,
   API_PROVIDER_CATALOG,
 } from '../../../core/providers/api-catalog.js';
+import { formatPickerStatusLabel } from '../../../core/readiness/cli-remediation.js';
 import { localProviderStartup } from '../../../core/readiness/checks/availability.js';
 import { PICKER_ROLE_SEAT_IDS } from '../../../core/runners/seat-roles.js';
 import { SOFT_SEP } from '../../../core/separators.js';
@@ -68,7 +69,10 @@ export function LocalConnectionForm(props: LocalConnectionFormProps) {
       ...modelRows.map((model) => ({
         name: model.label,
         metadata: model.label === model.id ? undefined : model.id,
-        trailing: model.state,
+        trailing:
+          model.state === 'unchecked'
+            ? formatPickerStatusLabel({ state: model.state })
+            : model.state,
         checked: model.id === seat.model,
         trailingParts:
           model.state === 'not in this catalog'

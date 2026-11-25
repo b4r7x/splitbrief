@@ -14,6 +14,7 @@ export interface RenderFeatureResult {
   frames: string[];
   unmount: () => void;
   stdin: { write: (data: string) => void };
+  stdout: NodeJS.WriteStream;
   rerender: (element: ReactElement) => void;
 }
 
@@ -80,10 +81,10 @@ export function renderFeature(
 ): RenderFeatureResult {
   const stdout = makeCaptureStdout(viewport);
   const stdin = makeCaptureStdin();
+  // Interop boundary: these capture streams satisfy the TTY members Ink reads.
+  const stdoutStream = stdout.stream as unknown as NodeJS.WriteStream;
   const instance = render(element, {
-    // Interop boundary: the capture streams satisfy the TTY members Ink reads, the
-    // same shape the filtered-stdin harness passes as streams.
-    stdout: stdout.stream as unknown as NodeJS.WriteStream,
+    stdout: stdoutStream,
     stderr: makeCaptureStderr() as unknown as NodeJS.WriteStream,
     stdin: stdin as unknown as NodeJS.ReadStream,
     debug: true,
@@ -95,6 +96,7 @@ export function renderFeature(
     frames: stdout.frames,
     unmount: instance.unmount,
     stdin: { write: (data: string) => stdin.write(data) },
+    stdout: stdoutStream,
     rerender: instance.rerender,
   };
 }

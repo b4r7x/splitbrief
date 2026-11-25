@@ -5,6 +5,15 @@ import type { Screen } from '../navigation/types.js';
 import { getShortcutsForScreen } from './registry.js';
 
 describe('composer shortcuts', () => {
+  it('omits shortcuts that need the keyboard protocol from a legacy terminal', () => {
+    const keys = getShortcutsForScreen('workflow', { inputMode: 'normal' }).map(
+      (shortcut) => shortcut.key,
+    );
+    expect(keys).toContain('ctrl+/');
+    expect(keys).not.toContain('ctrl+,');
+    expect(keys).not.toContain('ctrl+enter');
+  });
+
   const actions = [
     { name: 'newline', id: 'newline', key: 'ctrl+j, alt+enter' },
     { name: 'send now', id: 'send-now', key: 'ctrl+enter' },
@@ -26,7 +35,9 @@ describe('composer shortcuts', () => {
     ),
   )('lists $name for $screen $inputMode', ({ id, key, screen, inputMode }) => {
     expect(
-      getShortcutsForScreen(screen, { inputMode }).find((shortcut) => shortcut.id === id),
+      getShortcutsForScreen(screen, { inputMode, keyboardActive: true }).find(
+        (shortcut) => shortcut.id === id,
+      ),
     ).toMatchObject({ key });
   });
 
@@ -34,14 +45,14 @@ describe('composer shortcuts', () => {
     'omits unavailable actions for $screen $inputMode',
     ({ screen, inputMode, listed }) => {
       const excluded = actions.filter((action) => !listed.some(({ id }) => id === action.id));
-      const shortcuts = getShortcutsForScreen(screen, { inputMode });
+      const shortcuts = getShortcutsForScreen(screen, { inputMode, keyboardActive: true });
       expect(shortcuts.filter(({ id }) => excluded.some((action) => action.id === id))).toEqual([]);
     },
   );
 
   it('lists each composer action at most once per screen and mode', () => {
     for (const { screen, inputMode } of contexts) {
-      const ids = getShortcutsForScreen(screen, { inputMode })
+      const ids = getShortcutsForScreen(screen, { inputMode, keyboardActive: true })
         .filter(({ id }) => actions.some((action) => action.id === id))
         .map(({ id }) => id);
       expect(ids, `${screen} ${inputMode}`).toEqual([...new Set(ids)]);
@@ -54,7 +65,7 @@ describe('workflow scroll shortcut', () => {
     const scroll = getShortcutsForScreen('workflow').find((s) => s.id === 'scroll');
     expect(scroll).toBeDefined();
     expect(scroll?.key).toBe('shift+↑/↓, pgup/pgdn, home/end');
-    expect(scroll?.description).toBe('Scroll; PageUp/PageDown; /scroll top|bottom');
+    expect(scroll?.description).toBe('Scroll the transcript. /scroll top|bottom');
   });
 
   it('advertises no toggle-sidebar shortcut on workflow', () => {
@@ -85,7 +96,9 @@ describe('workflow scroll shortcut', () => {
     const screens: readonly Screen[] = ['home', 'workflow', 'setup'];
     const labels = screens.flatMap((screen) =>
       (['normal', 'review', 'question'] as const).flatMap((inputMode) =>
-        getShortcutsForScreen(screen, { inputMode }).map((shortcut) => shortcut.key),
+        getShortcutsForScreen(screen, { inputMode, keyboardActive: true }).map(
+          (shortcut) => shortcut.key,
+        ),
       ),
     );
 
@@ -127,7 +140,7 @@ describe('workflow scroll shortcut', () => {
   it('Ctrl+O owns the last fold in normal workflow', () => {
     const command = viewCommands(makeCtx({})).find((entry) => entry.name === '/activity');
     expect(command?.description).toMatch(/expand or collapse/iu);
-    expect(command?.shortcut).toBe('ctrl+o');
+    expect(command?.shortcutId).toBe('activity');
     const activity = getShortcutsForScreen('workflow', { inputMode: 'normal' }).find(
       (s) => s.id === 'activity',
     );

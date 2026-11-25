@@ -17,7 +17,7 @@ import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js'
 import { arrowSep } from '../../../core/separators.js';
 import { crewLine } from './copy/crew-line.js';
 import { factSpans, runRows } from './copy/rows.js';
-import { bylineParts } from './byline.js';
+import { bylineText } from '#testing/helpers/byline.js';
 import { outcomeLineSpans } from './outcome.js';
 import { deriveSummaryView, type SummaryView } from './view-model.js';
 import { atRestRailStages } from '../at-rest.js';
@@ -235,11 +235,9 @@ describe('a run with a workspace', () => {
             }),
           },
         });
-        expect(
-          bylineParts(view, 120)
-            .map((part) => part.text)
-            .join(''),
-        ).toBe(backedUp && kind !== 'checkout' ? 'Undo the Apply with /run reject confirm' : '');
+        expect(bylineText(view, 120)).toBe(
+          backedUp && kind !== 'checkout' ? 'Undo the Apply with /run reject confirm' : '',
+        );
       }
     },
   );
@@ -392,9 +390,7 @@ describe('a run with a workspace', () => {
   // the closed block of that run says the undo happened and offers it no second time.
   it('reads an applied run whose Apply was undone as undone, offering no second undo', () => {
     const view = derive(readySummary({ changedFiles: CHANGED }), undoneRecord([]));
-    const byline = bylineParts(view, 120)
-      .map((part) => part.text)
-      .join('');
+    const byline = bylineText(view, 120);
     expect(byline).not.toContain('/run reject');
     expect(byline).toBe('');
     expect(outcomeLineSpans(view, 120)[0]?.text).toBe('Apply undone');
@@ -418,11 +414,7 @@ describe('a run with a workspace', () => {
       },
     ]);
     expect(view.rail.find((stage) => stage.stage === 'apply')?.status).toBe('cancelled');
-    expect(
-      bylineParts(view, 120)
-        .map((part) => part.text)
-        .join(''),
-    ).not.toContain('/run reject');
+    expect(bylineText(view, 120)).not.toContain('/run reject');
   });
 
   it('reads a discarded run as discarded, its changes saved in run.patch', () => {
@@ -563,7 +555,7 @@ describe('seats', () => {
     );
     expect(view.seats.plan).toEqual({
       kind: 'named',
-      short: 'Sonnet 4',
+      short: 'Claude Sonnet 4',
       full: 'Claude Code CLI · Claude Sonnet 4',
       tool: 'claude',
     });

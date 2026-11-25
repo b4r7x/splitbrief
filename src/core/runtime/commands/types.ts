@@ -5,6 +5,7 @@ import { CREW_SEAT_IDS } from '../../crew/identity.js';
 import type { OverlayType, Screen } from '../../navigation/types.js';
 import type { CopyOutcome } from '../../../lib/clipboard/copy.js';
 import type { AttachmentFailureReason } from '../../attachments/failure.js';
+import type { ShortcutId } from '../../keybindings/registry.js';
 
 /** A returned string is a refusal: the command did nothing, and the string is the reason. */
 type CommandHandlerResult = void | string | Promise<void> | Promise<string | undefined>;
@@ -238,7 +239,7 @@ interface RuntimeCommandBase {
   label?: string;
   description: string;
   descriptionByScreen?: Partial<Record<Screen, string>>;
-  shortcut?: string | null;
+  shortcutId?: ShortcutId;
   validScreens: readonly Screen[];
   category: CommandCategory;
   hidden?: true;

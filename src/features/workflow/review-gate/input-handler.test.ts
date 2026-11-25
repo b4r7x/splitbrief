@@ -28,7 +28,7 @@ import { REVIEW_UNKNOWN_COMMAND_MESSAGE, reviewOpeningPromptMessage } from './co
 import { openReviewFileExternally } from './external-edit.js';
 import { createReviewInputHandler, type ReviewInputEffects } from './input-handler.js';
 
-const CONFIRM_WAITING_NOTE = 'Confirm or deny the prompt first. Tab back to the actions.';
+const CONFIRM_WAITING_NOTE = 'Confirm or deny the prompt first. tab back to the actions.';
 
 /** The reader the run publishes while BUILD runs `taskId`, or the seat of another phase. */
 function readerOf(seat: CrewSeatId, taskId: string): MessageReader {
@@ -268,7 +268,7 @@ describe('review input effects', () => {
     {
       label: 'accepted',
       outcome: { status: 'accepted' as const, messageId: 'm-1' },
-      feedback: { message: 'Queued for PLAN · ctrl+⏎ sends now', severity: 'info' },
+      feedback: { message: 'Queued for PLAN', severity: 'info' },
     },
     {
       label: 'rejected',
@@ -351,7 +351,7 @@ describe('review input effects', () => {
         plainUserMessage('smaller diffs'),
       );
       expect(feedbackStore.get()).toEqual({
-        message: `Sent to ${target} · read after this tool · ctrl+⏎ interrupts`,
+        message: `Sent to ${target} · read after this tool`,
         severity: 'info',
       });
     },
@@ -365,7 +365,7 @@ describe('review input effects', () => {
     await createReviewInputHandler(makeInputMode('normal'), effects).handleInput(
       plainUserMessage('check the icons'),
     );
-    expect(feedbackStore.get().message).toBe('Queued for REVIEW · ctrl+⏎ sends now');
+    expect(feedbackStore.get().message).toBe('Queued for REVIEW');
   });
 
   it('queues a correction typed during a brief instead of refusing it', async () => {
@@ -387,7 +387,7 @@ describe('review input effects', () => {
       'implementing',
     );
     expect(feedbackStore.get()).toEqual({
-      message: 'Queued for BUILD on T003 · ctrl+⏎ sends now',
+      message: 'Queued for BUILD on T003',
       severity: 'info',
     });
   });
@@ -411,9 +411,9 @@ describe('review input effects', () => {
   });
 
   it.each([
-    ['run-start', 'Queued for BUILD on T001 · ctrl+⏎ sends now'],
-    ['between-briefs', 'Queued for BUILD on T002 · ctrl+⏎ sends now'],
-    ['after-last-brief', 'Queued for BUILD · ctrl+⏎ sends now'],
+    ['run-start', 'Queued for BUILD on T001'],
+    ['between-briefs', 'Queued for BUILD on T002'],
+    ['after-last-brief', 'Queued for BUILD'],
   ] as const)(
     'names the brief BUILD reads a correction on at the %s boundary, where no brief runs',
     async (boundary, message) => {
@@ -444,7 +444,7 @@ describe('review input effects', () => {
       'final-review',
     );
     expect(feedbackStore.get()).toEqual({
-      message: 'Queued for REVIEW · ctrl+⏎ sends now',
+      message: 'Queued for REVIEW',
       severity: 'info',
     });
   });
@@ -570,7 +570,7 @@ describe('review input effects', () => {
 
     expect(registered).toHaveBeenCalledWith(plainUserMessage('make it simpler'), 'specifying');
     expect(feedbackStore.get()).toEqual({
-      message: 'Queued for PLAN · ctrl+⏎ sends now',
+      message: 'Queued for PLAN',
       severity: 'info',
     });
   });

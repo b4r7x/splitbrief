@@ -103,7 +103,7 @@ describe('e2e: a word typed beside a halt', () => {
     await vi.waitFor(() =>
       expect(feedbackStore.get()).toEqual({
         severity: 'info',
-        message: 'Nothing to send. Tab to choose an action.',
+        message: 'Nothing to send. tab to choose an action.',
       }),
     );
     const { events } = await readRunEvents(ref);

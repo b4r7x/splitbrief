@@ -159,7 +159,7 @@ describe('/activity command', () => {
 
     expect(commands.find((command) => command.name === '/scroll')?.label).toBe('scroll');
     expect(commands.find((command) => command.name === '/activity')?.label).toBe('activity');
-    expect(commands.find((command) => command.name === '/activity')?.shortcut).toBe('ctrl+o');
+    expect(commands.find((command) => command.name === '/activity')?.shortcutId).toBe('activity');
   });
 });
 
@@ -325,6 +325,6 @@ describe('/sidebar command', () => {
       description: 'Show or hide workflow sidebar',
       validScreens: ['workflow'],
     });
-    expect(command?.shortcut).toBeUndefined();
+    expect(command?.shortcutId).toBeUndefined();
   });
 });

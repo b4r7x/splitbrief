@@ -99,8 +99,8 @@ describe('buildIsolationChecks', () => {
         fix: expect.stringContaining('workflow.isolation: worktree'),
       }),
     ]);
-    expect(repairHint(checks)).toContain('Alt+C use your checkout');
-    expect(repairHint(checks)).toContain('Alt+W keep the worktree');
+    expect(repairHint(checks)).toContain('alt+c use your checkout');
+    expect(repairHint(checks)).toContain('alt+w keep the worktree');
   });
 
   it.each([
@@ -119,7 +119,7 @@ describe('buildIsolationChecks', () => {
         ? [expect.objectContaining({ id: 'isolation.workspace-links', severity: 'warning' })]
         : [],
     );
-    expect(repairHint(checks)).not.toMatch(/Alt\+[CW]/u);
+    expect(repairHint(checks)).not.toMatch(/alt\+[cw]/u);
   });
 
   it('warns for a monorepo fixture with workspace links', () => {

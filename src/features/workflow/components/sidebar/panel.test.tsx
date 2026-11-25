@@ -1341,7 +1341,11 @@ describe('Sidebar — the model a Claude Code seat resolved', () => {
     addEvent({ ...event, backendKind: kind });
     await tick();
 
-    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual([`PLAN    ${name} · Opus 5.5`]);
+    expect(seatRows(ui.lastFrame() ?? '', 'PLAN')).toEqual(
+      kind === 'shell'
+        ? [`PLAN    ${name}`, 'Claude Opus 5.5']
+        : [`PLAN    ${name} · Claude Opus 5.5`],
+    );
     ui.unmount();
   });
 
