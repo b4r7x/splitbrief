@@ -276,7 +276,7 @@ describe('a start after a version check that timed out', () => {
           requiredFacts: ['compatible-version', 'authentication'],
           interaction,
           unverifiedAuth: 'allowed',
-          route: { kind: 'unchecked' },
+          seatReady: false,
         }),
       ).toMatchObject({ kind: 'denied', reason: { kind: 'compatibility', fact: 'timeout' } });
     },

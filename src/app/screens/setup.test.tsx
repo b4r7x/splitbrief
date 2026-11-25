@@ -1564,16 +1564,14 @@ describe('SetupScreen', () => {
       expect(frame).toContain(
         'Sign in to Claude Code CLI, OpenAI Codex CLI, then ⏎ on a seat and ctrl+r.',
       );
-      expect(frame).toContain(
-        'Claude crew, Codex review    Unavailable · needs Claude Code CLI, OpenAI Codex CLI',
-      );
+      expect(frame).toMatch(/Claude crew, Codex review\s+Unavailable/);
 
       const panelTop = (text: string) =>
         text.split('\n').findIndex((row) => row.includes('Set up your crew'));
       await focusRow(ui, UP, 'Claude crew, Codex review');
       const focused = stripAnsiStyles(ui.lastFrame() ?? '');
-      expect(focused).toContain('↑↓ select · this crew needs ready tools · esc quit');
-      expect.soft(focused).toContain('Unavailable · needs Claude Code CLI, OpenAI Codex CLI');
+      expect(focused).toContain('↑↓ select · change the seats listed above · esc quit');
+      expect.soft(focused).toContain('Claude Code CLI, OpenAI Codex CLI · Needs sign-in');
       expect(panelTop(focused)).toBe(panelTop(frame));
       ui.stdin.write(ENTER);
       await flushEffects();
@@ -1879,8 +1877,8 @@ describe('SetupScreen', () => {
         await vi.waitFor(() =>
           expect(ui.lastFrame()).toContain('The project links workspace packages'),
         );
-        expect(ui.lastFrame()).toContain('Alt+C use your checkout');
-        expect(ui.lastFrame()).toContain('Alt+W keep the worktree');
+        expect(ui.lastFrame()).toContain('alt+c use your checkout');
+        expect(ui.lastFrame()).toContain('alt+w keep the worktree');
         expect(savedChoice()).toBeUndefined();
         ui.stdin.write(key);
         await vi.waitFor(() => expect(savedChoice()).toBe(choice));

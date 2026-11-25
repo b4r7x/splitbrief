@@ -2,7 +2,6 @@ import type { CliProviderAuth } from './detection/auth.js';
 import type { ExecutableIdentity } from './detection/executable.js';
 import type { DetectedModel } from './detection/model.js';
 import { signInOutranksUnreadVersion } from '../runners/cli-tool/catalog.js';
-import type { RouteAuthState } from '../runners/route-auth.js';
 
 export type { ExecutableIdentity };
 
@@ -126,8 +125,8 @@ export type StartAdmissionOptions = Readonly<{
   requiredFacts: readonly StartFact[];
   interaction: 'interactive' | 'headless';
   unverifiedAuth: 'denied' | 'disclosed' | 'allowed';
-  /** Whether the seat's model route can call, which a tool storing no credential still can. */
-  route: RouteAuthState;
+  /** Whether the seat is ready even when the tool stores no credential. */
+  seatReady: boolean;
 }>;
 
 export type StartAdmission =
@@ -263,7 +262,7 @@ export function isUnverifiedAuth(auth: unknown): auth is UnverifiedAuthFact {
 function admitAuthentication(options: StartAdmissionOptions): StartAdmission | null {
   const { auth } = options.evidence;
   if (auth === 'verified' || auth === 'not-required') return null;
-  if (auth === 'missing' && options.route.kind === 'configured') return null;
+  if (auth === 'missing' && options.seatReady) return null;
   if (!isUnverifiedAuth(auth)) {
     return { kind: 'denied', reason: { kind: 'authentication', fact: auth } };
   }

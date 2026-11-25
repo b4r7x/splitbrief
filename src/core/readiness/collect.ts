@@ -88,9 +88,8 @@ export function applyRunnerPreparationChecks(
   report: ReadinessReport,
   runnerChecks: readonly ReadinessCheck[],
 ): ReadinessReport {
-  // A seat verdict that carries a readiness check as one of its warnings (a route with no
-  // credential) supersedes that check, so one fact is reported and counted once.
   const restated = new Set(runnerChecks.flatMap((check) => check.metadata?.warnings ?? []));
+  for (const check of runnerChecks) restated.add(check.id);
   const sections = report.sections.map((section) =>
     section.id === 'runners'
       ? {

@@ -102,7 +102,7 @@ describe('readConfiguredCliRoutes', () => {
 
   it.each([
     { model: 'auto', status: 'authenticated', warning: true, severity: 'ok' },
-    { model: 'auto', status: 'unauthenticated', warning: true, severity: 'blocker' },
+    { model: 'auto', status: 'unauthenticated', warning: true, severity: 'ok' },
     { model: 'ollama/llama3', status: 'unauthenticated', warning: false, severity: 'ok' },
     { model: 'lmstudio/qwen3', status: 'unauthenticated', warning: false, severity: 'blocker' },
   ] as const)(
@@ -142,7 +142,7 @@ describe('readConfiguredCliRoutes', () => {
       );
 
       expect(routes.seatModels.get('implementer.default')).toBe(
-        model === 'auto' ? undefined : model,
+        model === 'auto' ? LOCAL_ROUTE.model : model,
       );
       if (warning) {
         expect(variant).toMatchObject({

@@ -6,13 +6,20 @@ import type {
   CliRouteInputs,
   RememberedToolCatalog,
 } from '../core/readiness/checks/cli-readiness.js';
+import {
+  cliCanReadRouteCatalog,
+  cliNeedsHostModelSelection,
+  cliSeatModel,
+  cliSeatReadiness,
+  type CliRouteReadinessFacts,
+} from '../core/readiness/cli-remediation.js';
 import { CLI_TOOL_IDS } from '../core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../core/runners/cli-tool/types.js';
-import { routeAuthState } from '../core/runners/route-auth.js';
 import type { Config } from '../core/schemas/config.js';
 import type { CliReadinessResult } from '../core/schemas/readiness.js';
 import type { WorkflowOpts } from '../core/types/config-options.js';
 import { loadRememberedCatalogs } from '../engine/detection/cache/store.js';
+import { readHostModelSelection } from '../engine/runners/host-model-selection.js';
 import type { RememberedCliCatalog } from '../engine/detection/cache/schema.js';
 import { cliSeatDiscoveryContext } from '../engine/detection/cli-context.js';
 import { detectAvailableCliReadiness } from '../engine/detection/detect.js';
@@ -69,7 +76,7 @@ export async function readConfiguredCliRoutes(
   input: Readonly<{
     projectDir: string;
     config: Config;
-    cliReadiness: readonly Pick<CliReadinessResult, 'tool' | 'status' | 'providerAuth'>[];
+    cliReadiness: readonly CliRouteReadinessFacts[];
     routeCatalogs: RouteCatalogReads;
   }>,
 ): Promise<CliRouteInputs> {
@@ -77,6 +84,7 @@ export async function readConfiguredCliRoutes(
   const remembered = await loadRememberedCatalogs(projectDir);
   const saved: RememberedCliCatalog[] = [];
   const seatModels = new Map<string, string | undefined>();
+  const selections = new Map<CliToolId, string | undefined>();
   let candidates: readonly RunnerCandidate[];
   try {
     candidates = runnerCandidates(config, 'new-workflow').candidates;
@@ -91,20 +99,35 @@ export async function readConfiguredCliRoutes(
   }
   for (const { slot, runner } of candidates) {
     if (runner.kind !== 'cli') continue;
-    const model = resolveCliModel(runner.model, runner.tool);
+    const readiness = input.cliReadiness.find((result) => result.tool === runner.tool);
+    const configuredModel = resolveCliModel(runner.model, runner.tool);
+    if (
+      configuredModel === undefined &&
+      readiness !== undefined &&
+      cliNeedsHostModelSelection(readiness) &&
+      !selections.has(runner.tool)
+    ) {
+      selections.set(
+        runner.tool,
+        readiness.selectedModel ?? (await readHostModelSelection(runner.tool))?.model,
+      );
+    }
+    const model = cliSeatModel(
+      { tool: runner.tool, selectedModel: selections.get(runner.tool) },
+      configuredModel,
+    );
     const catalog = savedRouteCatalog(remembered, runner.tool, model);
     if (catalog !== undefined && !saved.includes(catalog)) saved.push(catalog);
     seatModels.set(runnerSlotId(slot), model);
-    const readiness = input.cliReadiness.find((result) => result.tool === runner.tool);
     if (
-      (readiness?.status === 'ready' || readiness?.status === 'unauthenticated') &&
+      readiness !== undefined &&
+      cliCanReadRouteCatalog(readiness.status) &&
       routeReadsCatalog(
-        routeAuthState({
-          tool: runner.tool,
-          model,
-          providerAuth: readiness.providerAuth,
+        cliSeatReadiness(
+          { ...readiness, selectedModel: selections.get(runner.tool) },
+          configuredModel,
           catalog,
-        }),
+        ).route,
       )
     ) {
       await freshRouteCatalog(input.routeCatalogs, runner.tool, () =>

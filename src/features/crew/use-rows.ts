@@ -1,9 +1,8 @@
-import { cliDetectionState } from '../../core/readiness/cli-remediation.js';
+import { cliSeatReadiness, cliToolReadiness } from '../../core/readiness/cli-remediation.js';
 import type { CrewLabVerdict } from '../../core/crew/labs.js';
 import { computeCrewPresets, type CrewPreset } from '../../core/crew/presets.js';
 import { deriveCrewRows, type CrewRow } from '../../core/crew/rows.js';
 import { CLI_TOOL_CATALOG } from '../../core/runners/cli-tool/catalog.js';
-import { servedProviders } from '../../core/runners/route-auth.js';
 import { modelCacheStore } from '../../stores/discovery/model-cache/state.js';
 import { configStore } from '../../stores/project/config.js';
 import { detectionStore } from '../../stores/discovery/detection.js';
@@ -34,10 +33,20 @@ export function useCrew(): Crew {
       cliCatalog: (tool) => modelCacheStore.getCliCatalogRuntime({ tool }),
     },
   });
-  const relevant = new Set([
-    ...rows.flatMap(({ seat }) => (seat.runner?.kind === 'cli' ? [seat.runner.tool] : [])),
-    ...presets.flatMap((preset) => preset.notReady),
-  ]);
+  const relevant = new Set(
+    presets.flatMap((preset) =>
+      preset.notReady.filter(({ state }) => state === 'unauthenticated').map(({ tool }) => tool),
+    ),
+  );
+  for (const { seat } of rows) {
+    const runner = seat.runner;
+    if (runner?.kind !== 'cli') continue;
+    const detection = cliTools.find((entry) => entry.tool === runner.tool);
+    if (detection === undefined) continue;
+    const catalog = modelCacheStore.getCliCatalogRuntime({ tool: runner.tool });
+    if (cliSeatReadiness(detection, runner.model, catalog).state === 'unauthenticated')
+      relevant.add(runner.tool);
+  }
 
   return {
     rows,
@@ -47,12 +56,10 @@ export function useCrew(): Crew {
       .filter(
         (detection) =>
           relevant.has(detection.tool) &&
-          cliDetectionState(detection) === 'unauthenticated' &&
-          servedProviders({
-            tool: detection.tool,
-            providerAuth: detection.evidence.providerAuth,
-            catalog: modelCacheStore.getCliCatalogRuntime({ tool: detection.tool }),
-          }).length === 0,
+          cliToolReadiness(
+            detection,
+            modelCacheStore.getCliCatalogRuntime({ tool: detection.tool }),
+          ).state === 'unauthenticated',
       )
       .map((detection) => CLI_TOOL_CATALOG[detection.tool].displayName),
   };

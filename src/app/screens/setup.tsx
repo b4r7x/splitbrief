@@ -6,6 +6,7 @@ import { overlayRect } from '../../core/navigation/overlay-rect.js';
 import { REFRESHING_TOOLS_TITLE } from '../../core/discovery/copy.js';
 import { prepareExecution } from '../../engine/runners/prepare-execution/prepare.js';
 import { CREW_PANEL_DENSITY, CrewStep } from '../../features/crew/setup/crew-step.js';
+import { withCliCatalogs } from '../../features/crew/setup/availability.js';
 import { useFinalize } from '../../features/crew/setup/use-finalize.js';
 import { useSpinnerFrame } from '../../hooks/use-spinner-frame.js';
 import { useSlowProbeText } from '../../hooks/use-slow-probe-text.js';
@@ -55,6 +56,7 @@ function useSetupStep(noConfig: boolean, exit: ReturnType<typeof useApp>['exit']
   const initialCrewSelected = useRef(false);
   const refresh = detectionStore.use((state) => state.refresh);
   const readiness = refresh.readiness;
+  const catalogGeneration = refresh.cliModels.generation;
   const [step, setStep] = useState<Step>('discovery');
 
   const hasRememberedDiscovery = readiness.fetchedAt !== null;
@@ -78,14 +80,21 @@ function useSetupStep(noConfig: boolean, exit: ReturnType<typeof useApp>['exit']
       readiness.refreshing
     )
       return;
-    const crew = selectDefaultCrew(detectionStore.get());
+    const crew = selectDefaultCrew(withCliCatalogs(detectionStore.get()));
     initialCrewSelected.current = crew !== null;
     try {
       configStore.setInitialCrew(crew);
     } catch (err) {
       exit(err instanceof Error ? err : new Error(toErrorMessage(err)));
     }
-  }, [noConfig, readiness.outcome, readiness.generation, readiness.refreshing, exit]);
+  }, [
+    noConfig,
+    readiness.outcome,
+    readiness.generation,
+    readiness.refreshing,
+    catalogGeneration,
+    exit,
+  ]);
 
   useEffect(() => {
     if (step === 'discovery' && readiness.outcome === 'fresh' && !readiness.refreshing) {

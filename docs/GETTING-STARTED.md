@@ -30,7 +30,7 @@ Run the command from your project.
 splitbrief "fix the typo in src/auth.ts"
 ```
 
-Without a project config, SPLITBRIEF opens Setup. Select a preset or choose a tool and model on each seat row. If a tool needs sign-in, sign in to that tool, then open its picker and press `Ctrl+R` to check again. Select **Continue** to save the crew and start planning.
+Without a project config, SPLITBRIEF opens Setup. Select a preset or choose a tool and model on each seat row. If Setup asks for a model, choose one on the seat row. If a tool needs sign-in, sign in to that tool, then open its picker and press `Ctrl+R` to check again. Select **Continue** to save the crew and start planning.
 
 You can run `splitbrief doctor` to check readiness or `splitbrief init` to save a crew separately. Use `--project <dir>` to select another project.
 

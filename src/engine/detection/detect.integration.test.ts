@@ -190,9 +190,9 @@ describe('CLI detection presentation', () => {
 
   it.runIf(platform !== 'win32').each([
     ['stores no credential', 'Credentials\n0 credentials\n', 'unauthenticated', 'ollama/llama3'],
-    ['is signed in', 'Credentials\nanthropic  oauth\n1 credential\n', 'ready', undefined],
+    ['is signed in', 'Credentials\nanthropic  oauth\n1 credential\n', 'ready', 'ollama/llama3'],
   ] as const)(
-    'carries the model an OpenCode that %s selects in its own config only when its route decides the seat',
+    'carries the model an OpenCode that %s selects in its own config for use by automatic seats',
     async (_case, listing, state, selectedModel) => {
       await withTempDir('detect-selected-model', async (directory) => {
         await installToolShim(directory, 'opencode', opencodeShim(listing));

@@ -15,48 +15,64 @@
 - Older configs with `approval.allowed_paths` or `approval.allowedPaths` load with a notice to remove the key. Protected writes still require confirmation.
 - When a run has a session, JSON output from start, resume and continue gives its ID on the first line and the command outcome on the last line.
 - Headless runs use the planner's default answers during planning. JSON output shows each question and its chosen answer.
-- Setup and the tool picker show "Needs sign-in" when a tool needs you to sign in.
-- Review packets list BUILD routes in settlement order, including briefs a validation hook skips after BUILD runs, and explain routing refusals.
+- Setup, Settings, recovery, local server setup and the tool picker use the same readiness labels, including "Needs sign-in." Setup and recovery agree with the picker on sign-in status when OpenCode or Kilo Code has a saved model list.
+- Review packets count validation results for the current plan and list BUILD routes in the order the brief outcomes were recorded. They keep the route for briefs skipped after BUILD ran and explain why a route was refused.
 - The transcript shows each plan’s goal, brief count, criteria count and file links together. Older runs show one link for each planning document.
 - Menu shortcuts stay visible while you type. Command lists align names and descriptions. Overlays keep their full height as you filter. Lists use the available rows before showing a scroll indicator. Command suggestions and confirmation panels span the full width of the input. Page Up and Page Down reveal the rest of a long confirmation.
 - Messages are centered above the input. They now look the same on Home, on the run screen, in Settings, in Setup and in the tool picker: a small box in the colour of the message, with ✗ for a failure and ⚠ for a refusal or a step you need to take. A long message drops the box for coloured edges before it is cut.
 - A long path in a message keeps its first folder and its file name instead of breaking in the middle of a folder name.
 - "Tool check failed" and "Tools not checked" now show as that message above the input on Home, at every terminal size. While the first check runs, Home shows only "Checking your tools…" in a small box.
 - On a small terminal Home shows a one-row `splitbrief` heading where the logo does not fit, and the Recent sessions list uses it when that shows more sessions.
+- `start`, `spec`, `resume`, and `continue` show shorter lists of runner options in help.
+- Set API call Timeout and Compaction format in your project configuration.
 
 ### Fixed
 
-- Seat recovery uses retry delays sent by API providers and shell tools. It ignores unrelated delays, prompt examples echoed by a tool, and error text in recorded tool arguments.
+- Short menus keep the selected action and its full description together. Stop and result menus keep scroll marks in view. The stop menu shows the full pause action at 60 columns.
+- Recovery panels wrap long headlines and keep the question visible while you scroll through actions. Page Up and Page Down reveal the rest of the summary, including while you type a correction. A one-row panel shows the key to read its summary.
+- Short recovery panels use the space above the composer for more of the question.
+- Recovery paging hints show the directions available on the current page. Short panels keep the paging hint visible and point toward the rest of the actions.
+- The seat picker keeps tool names whole when it can switch to one pane. The command palette shows the `/copy` targets once.
+- When you reopen a run, Pending includes unstarted briefs after a stop before the next brief or task review. It also includes briefs that need to run again after a partial rejection.
+- An interrupted review shows the time it ran before the interruption, even when you reopen the session later.
+- Help shows complete scroll shortcuts on narrow terminals and scrolls on every arrow press until the end.
+- Shortcut labels use lowercase key names. Help, command lists, recovery and result menus, and send notices show shortcuts available with the current focus and terminal size.
+- Crew rows keep the same model names across screens. Narrow rows can show the tool names.
+- Recovery shows OpenCode and Kilo Code fallbacks as ready when the tool serves the configured model's provider.
+- `doctor` and `start` accept automatic OpenCode and Kilo Code seats when the tool is signed in or serves its selected model's provider. When the tool lacks both sign-in and a selected model, both commands ask you to choose a model. For a seat without sign-in that uses a model ID such as `llama3`, both commands ask for an ID that includes the provider.
+- Setup asks you to choose a model for an automatic OpenCode or Kilo Code seat when the tool has no selected model and no sign-in.
+- Long run notices mark how much text remains and show the shortcut to read it.
+- Apply as is wraps findings and checks, with page keys when they exceed the confirmation.
+- Shortcuts and run actions stay readable in narrow terminals. The queued count leaves room for the full Enter action.
 - First start applies effort flags to detected PLAN and REVIEW tools. When you edit the saved config, reload keeps the command's overrides and compatible settings the command leaves unset. A command can set only a model, effort or Prompt budget for a seat. Then a tool that you pick for that seat in the crew picker, or any change that you make to that seat in the file, stays, and the setting applies to it.
 - The crew picker saves another tool for a seat while the command sets a model or effort for that seat. The config file gets the tool and model you picked.
 - When the command sets a seat's tool, command or model, you can change the seat's effort or Prompt budget in the crew picker or Settings. The config file then gets only that change, on its own runner for the seat.
 - The crew picker's save line names the seat the config file holds after the save. When the command gives the session another tool for that seat, the line also names the tool the session keeps.
 - When REVIEW is None in the config file and the command sets a REVIEW tool, an effort or Prompt budget change for REVIEW applies to the session and tells you to pick a tool for REVIEW to save it, instead of failing with a raw error.
 - A message sent while a `pre_task` hook holds the next brief, also a brief that the planner rewrote or that Try again or a resume runs again, says in its row and in the composer that BUILD reads it when the brief's call starts. This also holds while Continue prepares a new call after a stop or an unexpected exit during BUILD. With a task review after each brief, the row, the composer, the send notice and the queued count name the same seat: REVIEW from the moment the review is due, BUILD once it passed or was skipped with a note. A seat saved just before the final review passes no longer leaves its "changes at the next review" notice on the closed run.
-- Planner failure and quota headlines wrap on narrow terminals. Recovery keeps tools marked not ready available for manual selection and recommends another action.
-- Seat recovery detects sign-in refusals in long tool output and gives them priority over quota warnings. It uses JSON retry delays from limit errors and records one final error per failed call.
+- Recovery keeps tools marked not ready available for manual selection and recommends another action.
+- Seat recovery detects sign-in refusals in long tool output and gives them priority over quota warnings. It records one final error for each failed call and shows the tool's diagnostic in error hints and seat halts.
+- Seat recovery uses quota reset times and retry delays from API providers and shell tools. It ignores unrelated errors, prompt examples echoed by a tool, and error text in recorded tool arguments.
 - Crew and Settings changes that conflict with the current command leave the config file untouched. Start, continue, and resume report invalid or missing option values as JSON errors in JSON mode.
 - Continuing an interrupted fallback keeps the run paused and explains the config change if you remove or disable REVIEW or remove or rename the BUILD profile.
-- Seat recovery uses the provider's quota reset and ignores retry delays from unrelated errors. Error hints and seat halts show the tool's diagnostic.
 - Sign-in errors quote a short excerpt in the transcript. JSON output keeps the full diagnostic.
 - The run log records the exit code and diagnostic when a configured BUILD command exits nonzero with a recognized sign-in refusal or usage limit.
 - `continue` honors seat selection flags during fallback recovery. Choosing the halted runner retries it without recording a seat switch. Automatic switches keep the halted runner as the next fallback when it is a CLI runner.
 - Base checks finish before briefs start, so checks can reuse the same local port.
 - Headless runs continue automatic seat recovery while halt hooks run, then wait for halt and error hooks before exiting.
 - Readiness explains when a seat reaches its total time limit before or at the same time as its idle limit. Warnings show sub-second limits in milliseconds, and `doctor --json` and `start --json` include both exact limits in milliseconds.
-- The halt panel shows the full PLAN and REVIEW contract headline at 80 columns, including the attempt count.
+- The halt panel wraps planner failure and quota headlines, keeps action names readable, and shows the full PLAN and REVIEW failure headline with the attempt count at 80 columns.
 - The Skip brief warning takes less space on short terminals, leaving more room for the brief's files below a long question.
 - Apply honors reviewed deletions when a Git-ignored file replaces the deleted files' folder.
 - Final review includes files deleted when a folder becomes a file. Apply continues if your checkout already holds the same replacement, and Undo Apply lists conflicts under folders you replaced with files or circular symlinks.
 - Native CLI seats keep the tool’s final answer. Remove output format settings and flags for these seats. `start --json` reports format refusals as JSON errors.
 - The mouse wheel moves one transcript row at a time as new output arrives. Open Help updates when transcript details become available.
 - Stopping a configured `stream-json` runner keeps the command or file target in saved activity when the runner has sent its full input.
-- PLAN keeps screenshots with your messages through clarifications, restarts, and retries. Clearing a queued screenshot before delivery keeps it out of later calls. If a screenshot goes missing, PLAN names it and continues with the text and any readable images. REVIEW retries keep your instructions and label screenshots and renders in the order the reviewer receives them.
+- PLAN keeps queued instructions and screenshots through clarifications, plan repairs, restarts, and retries, including when you reopen older runs. Clearing a queued screenshot before delivery keeps it out of later calls. If a screenshot goes missing, PLAN names it and continues with the text and any readable images. REVIEW retries keep your instructions and label screenshots and renders in the order the reviewer receives them.
 - BUILD and REVIEW keep your message and the screenshots they already read, even if the originals are moved or deleted. They name screenshots that could not be read. The BUILD transcript counts screenshot paths sent to a text-only seat, including after you continue a run. SPLITBRIEF removes unused screenshot copies when it exits cleanly, including in headless mode.
 - After you force-quit during a Command Code review, SPLITBRIEF can remove leftover screenshot copies when a later run exits cleanly.
 - Hook approval follows the executable found on PATH and stops if SPLITBRIEF cannot verify its path. It names and refuses symlinks into or within the checkout, including paths under folders such as `..tools`.
 - Approved external runners can use paths with spaces.
-- Fresh PLAN calls keep earlier queued instructions and screenshots through clarifications, plan repairs, and restarts. This includes older runs.
 - Continuing an interrupted PLAN, BUILD, or REVIEW call without a new instruction keeps your earlier instruction and its attachments.
 - The BUILD byline clears the elapsed time between briefs and starts a new timer for the next brief. Planner consults show their own elapsed time.
 - The fallback picker keeps the check mark on the saved choice while you browse another tool's models.
@@ -70,7 +86,7 @@
 - Prompt history saves through symbolic links, preserves synced prompts, and retries failed saves on quit. Clipboard cleanup stops if history changes during cleanup.
 - Retrying BUILD after signing in keeps the files BUILD wrote before it stopped.
 - Claude Code seat pickers show the account models from `CLAUDE_CONFIG_DIR` when it is set.
-- On Home, `/resume` opens Sessions so you can choose a run. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.
+- On Home, `/resume` opens Sessions so you can choose a run. Home labels `/skills` for skills and `/crew` for seats. `/exit`, `/model`, and `/new` work as aliases for `/quit`, `/crew`, and `/home`.
 - Command seats ignore a usage-limit message on stdout when it repeats a line from their prompt verbatim.
 - Retry a cancelled first tool check in Setup. A startup check already in progress can finish after you cancel a refresh.
 - Tool pickers show running checks and let you browse remembered models before fresh model lists load. Each tool runs its version and sign-in checks once per refresh.
@@ -117,11 +133,11 @@
 - In the skills picker, Ctrl+A clears every selected skill when the filter is empty and all listed skills are selected.
 - When a proposed rewrite or split breaks the brief's requirements, SPLITBRIEF shows why and offers two ways to keep working on the original brief. Press Enter for the default, choose the other option, or write your own reply. Headless runs use the same default.
 - The run screen shows “Repairing the plan…” throughout a plan repair and keeps elapsed planning time when you answer a question.
-- For isolated runs, the review packet's pre-final-review checkpoint captures the workspace and excludes later edits in the checkout.
+- Final review of an isolated run sees changes in its workspace and excludes later edits in your checkout.
 - Seat flags report unknown tool names and suggest a known tool when the spelling is close.
 - `spec` accepts runner overrides and honours `--allow-unverified-auth` on the first run in CI. In a terminal, it reports an unknown or timed-out sign-in check before planning, including after a retry.
 - Unexpected Claude Code file changes during planning, including queued messages and conversation summaries, halt the run. Recovery keeps the changed paths and offers another ready PLAN tool when available.
-- For automatic CLI seats, the tool chooses the model and SPLITBRIEF checks the tool's sign-in for readiness and fallback. Seat details show the model reported by the latest call.
+- For automatic CLI seats, the tool chooses the model. Seat details show the model reported by the latest call.
 - BUILD profile routing uses the configured model's window or an automatic estimate.
 - OpenCode 2 warns when an automatic seat can't send a variant and points to the model setting for that seat or BUILD profile.
 - Readiness shows the Antigravity host model and its settings path when the model appears in the catalog.
@@ -156,20 +172,15 @@
 - The planner keeps instructions from text files you attach to the original request or to an answer during a consult or stuck review.
 - Follow-up consult questions show file references for earlier attachments and include the rest of your queued instructions after you continue a run.
 - When `/steer` is refused during a stop, the warning appears with the command ready to retry.
-- Short recovery panels keep the question in view as you scroll through the actions. Page Up and Page Down let you read a question that spans several screens.
 - The command palette finds abbreviations across words in command descriptions and hides custom actions that name unknown commands.
-- Skip brief shows that it undoes the brief's file changes before you choose it.
-- If you skip the last brief and every brief was skipped, the run ends without a final review. The Skip brief row warns you before you choose it.
+- Skip brief explains that it undoes the brief's file changes. If skipping the last brief would leave every brief skipped, it warns that the run will end without a final review.
 - Recovery shows the field that needs attention, names the checkout when a tool writes outside it, and keeps the original reason when you skip a brief.
 - The run screen shows which work stopped and which briefs belong to an earlier plan. Command suggestions cover the action panel, and a run with no changed files offers **Close run**.
 - A blocked start keeps your draft and attachments on Home. Press Enter to retry with the current draft or Ctrl+D to read the diagnostic. A blocked Continue keeps the conversation visible.
-- Narrow halt menus keep action names and make room for the reason. The stop menu shows the full pause action at 60 columns.
 - Completion shows how many entries are above and below the visible list. It highlights the selected entry. Each Help shortcut starts on its own row.
 - Setup keeps crew presets reachable on small terminals and lets you choose a remembered crew after a failed refresh. Continue checks the selected seats.
 - The runner picker keeps tool names and sign-in status readable at narrow widths. A refused config edit names the field to remove.
 - Clear Context length, Prompt budget or Test command in Settings and press Enter to restore `auto`.
-- Review packets count validation results for the briefs in the current plan.
-- Review packets keep the BUILD route when you skip a brief that already ran.
 - The closed run summary shows the findings that blocked review. Queued messages show whether they reached a seat, and the brief count appears during Build.
 - If Skip brief finds a moved project, the run screen shows where the run started and offers End run.
 - Paused runs show the Enter key to continue. The consult status tells you when the planner starts answering.
@@ -180,18 +191,15 @@
 - Home keeps room for PLAN, BUILD and REVIEW above recent sessions. Narrow run screens use short tool names and wrap the crew when needed. Closed summaries keep the recorded crew visible.
 - Plan approval keeps the plan text visible when a command is refused. Refused commands and duplicate fallback choices show a warning.
 - Home keeps tool-check failures visible while you browse recent sessions. Draft errors appear above the input, with a link to the file when its path is shortened.
-- Home shows `/refresh` to retry a tool check that failed or did not run.
-- Home shows how to retry a tool check from Recent sessions and labels `/skills` for skills and `/crew` for seats.
+- Home shows `/refresh` to retry a tool check that failed or did not run, including while you browse Recent sessions.
 - Older review findings keep the reason SPLITBRIEF could not verify a failure at the run base.
 - Short closed summaries keep the Session row when the header already names the tools. Compact crew lines use consistent tool names.
 - The run screen gives old draft removal a short notice and keeps the details in the transcript. Long file notices keep more of the message.
 
 ### Removed
 
-- Shorter runner option lists in `start`, `spec`, `resume`, and `continue` help.
-- Removes the usage screen and cost copying. JSON output and hook events omit token counts and cost fields.
-- API call Timeout and Compaction format move from Settings to your project configuration.
-- SPLITBRIEF ignores temperature settings in older seat configurations.
+- The usage screen and cost copying are gone. JSON output and hook events omit token counts and cost fields.
+- Older seat configurations can still load with temperature settings, which SPLITBRIEF ignores.
 - Moved the workflow, concepts, approval and recovery, and task contract guides to the contributor docs.
 - SPLITBRIEF no longer sends a repository map to planners. API planners receive project instructions, attachments, and the contents of files named in the request.
 

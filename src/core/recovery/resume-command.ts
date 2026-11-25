@@ -51,7 +51,7 @@ export function continuesHeadless(issue: RecoveryIssue): boolean {
 export function recommendedSwapCandidate(issue: RecoveryIssue): SeatSwapOfferCandidate | undefined {
   return issue.recommendedAction === 'switch-seat' &&
     recoveryFactString(issue.facts, 'question') === undefined
-    ? issue.switchSeat?.candidates[0]
+    ? issue.switchSeat?.candidates.find((candidate) => candidate.readiness !== 'not-ready')
     : undefined;
 }
 

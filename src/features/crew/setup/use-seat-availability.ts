@@ -1,6 +1,8 @@
-import { cliDetectionState } from '../../../core/readiness/cli-remediation.js';
+import {
+  cliSeatReadiness,
+  type CliSeatReadinessState,
+} from '../../../core/readiness/cli-remediation.js';
 import { useEffect, useState } from 'react';
-import type { CliReadinessState } from '../../../core/discovery/detection/tool.js';
 import type { CrewSeat } from '../../../core/crew/seats.js';
 import type { Config } from '../../../core/schemas/config.js';
 import { unavailableCrewSeats } from '../../../engine/detection/crew.js';
@@ -29,9 +31,10 @@ export function useSeatAvailability(config: Config) {
     availability?.config === config &&
     availability.persisted === persisted &&
     availability.detection === detection;
+  const crewDetection = withCliCatalogs(detection);
   const unavailableSeats = checked
     ? availability.seats
-    : unavailableCrewSeats({ config, detection: withCliCatalogs(detection) });
+    : unavailableCrewSeats({ config, detection: crewDetection });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,12 +50,15 @@ export function useSeatAvailability(config: Config) {
     return () => controller.abort();
   }, [config, persisted, detection]);
 
-  const seatStatuses = new Map<CrewSeat['id'], CliReadinessState>();
+  const seatStatuses = new Map<CrewSeat['id'], CliSeatReadinessState>();
   for (const seat of unavailableSeats) {
     const runner = seat.runner;
     const cli =
       runner?.kind === 'cli' && detection.cliTools.find((tool) => tool.tool === runner.tool);
-    const state = cli ? cliDetectionState(cli) : 'unavailable';
+    const state =
+      cli && runner?.kind === 'cli'
+        ? cliSeatReadiness(cli, runner.model, crewDetection.cliCatalog(cli.tool)).state
+        : 'unavailable';
     seatStatuses.set(seat.id, state === 'ready' ? 'unavailable' : state);
   }
   return { seatStatuses, canContinue: checked && unavailableSeats.length === 0 };

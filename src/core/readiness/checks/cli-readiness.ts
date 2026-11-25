@@ -4,7 +4,6 @@ import type { SavedCatalog } from '../../discovery/catalog-read-merge.js';
 import { CLI_TOOL_CATALOG } from '../../runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../runners/cli-tool/types.js';
 import {
-  routeAuthState,
   routeNoCredential,
   routeSignInCommand,
   type RouteAuthState,
@@ -14,7 +13,11 @@ import {
   type CliReadinessResult,
   type ReadinessDiagnosticStateId,
 } from '../../schemas/readiness.js';
-import { cliUnverifiedAuthNotice, CODEX_KEYRING_SIGN_IN } from '../cli-remediation.js';
+import {
+  cliSeatReadiness,
+  cliUnverifiedAuthNotice,
+  CODEX_KEYRING_SIGN_IN,
+} from '../cli-remediation.js';
 import type { ReadinessCheck, RunnerReadinessCauseId } from '../types.js';
 import { assertNever } from '../../../utils/type-guards.js';
 
@@ -43,6 +46,7 @@ export type CliRouteInputs = Readonly<{
 export type ConfiguredCliSeat = Readonly<{
   slot: RunnerConfigSlot;
   model: string | undefined;
+  selectedModel?: string | undefined;
 }>;
 
 /**
@@ -64,6 +68,29 @@ export function routeSignInCheck(
   };
 }
 
+export function cliSeatModelBlocker(
+  slot: RunnerConfigSlot,
+  tool: CliToolId,
+  { state, selectedModel }: ReturnType<typeof cliSeatReadiness>,
+): ReadinessCheck | undefined {
+  if (state !== 'model-required') return undefined;
+  const name = CLI_TOOL_CATALOG[tool].displayName;
+  const seat = formatSlotLabel(slot);
+  return {
+    id: `runners.route.${runnerSlotId(slot)}`,
+    severity: 'blocker',
+    summary:
+      selectedModel === undefined
+        ? `SPLITBRIEF could not find the model selected in ${name}.`
+        : `Model ${JSON.stringify(selectedModel)} names no provider that ${name} serves.`,
+    fix:
+      selectedModel === undefined
+        ? `Choose a model in ${name} or in Settings > Crew > ${seat}.`
+        : `Choose a provider/model ID from the ${name} model list in Settings > Crew > ${seat}.`,
+    nextAction: 'prepare-runner',
+  };
+}
+
 export function configuredCliReadinessChecks(
   configuredTools: ReadonlyMap<CliToolId, readonly ConfiguredCliSeat[]>,
   results: readonly CliReadinessResult[],
@@ -76,23 +103,32 @@ export function configuredCliReadinessChecks(
     const catalog = catalogs.find((saved) => saved.tool === tool);
     const routes = seats.map((seat) => ({
       seat,
-      auth: routeAuthState({
-        tool,
-        model: seat.model,
-        providerAuth: result.providerAuth,
-        catalog,
-      }),
+      ...cliSeatReadiness({ ...result, selectedModel: seat.selectedModel }, seat.model, catalog),
     }));
-    const routeChecks = routes.flatMap(({ seat, auth }) => routeSignInCheck(seat.slot, auth) ?? []);
-    // A tool that stores no credential still calls a provider set up in its own
-    // config: a seat whose route its model list serves needs no sign-in.
-    const signInSeats =
-      result.status === 'unauthenticated'
-        ? routes.filter(({ auth }) => auth.kind !== 'configured').map(({ seat }) => seat)
-        : seats;
-    if (signInSeats.length === 0) return [configRoutedCliReadinessCheck(result), ...routeChecks];
+    const routeChecks = routes.flatMap(
+      ({ seat, ...readiness }) =>
+        cliSeatModelBlocker(seat.slot, tool, readiness) ??
+        routeSignInCheck(seat.slot, readiness.route) ??
+        [],
+    );
+    const authBlocked = routes.filter(
+      ({ state }) => state !== 'ready' && state !== 'model-required',
+    );
+    if (result.status === 'unauthenticated' && authBlocked.length === 0) {
+      return [
+        ...(routes.some(({ state }) => state === 'ready')
+          ? [configRoutedCliReadinessCheck(result)]
+          : []),
+        ...routeChecks,
+      ];
+    }
     return [
-      cliToolReadinessCheck(tool, signInSeats, result, routeChecks.length > 0),
+      cliToolReadinessCheck(
+        tool,
+        result.status === 'unauthenticated' ? authBlocked.map(({ seat }) => seat) : seats,
+        result,
+        routeChecks.length > 0,
+      ),
       ...routeChecks,
     ];
   });

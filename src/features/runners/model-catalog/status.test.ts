@@ -106,7 +106,7 @@ describe('CLI picker rows', () => {
     { provider: 'openrouter', label: 'signed in · oauth', remedy: undefined, ready: true },
     {
       provider: 'anthropic',
-      label: 'needs sign-in',
+      label: 'Needs sign-in',
       remedy: 'opencode auth login anthropic',
       ready: false,
     },

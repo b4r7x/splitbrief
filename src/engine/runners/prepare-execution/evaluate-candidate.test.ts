@@ -557,7 +557,7 @@ describe('evaluateCandidate on a local-only OpenCode seat', () => {
     expect(result.gate).toMatchObject({ kind: 'cli', tool: 'opencode' });
   });
 
-  it('does not certify an automatic route from the host model', async () => {
+  it('admits an automatic route when its selected model is listed', async () => {
     const home = stubHome();
     writeHostFile(home, '.config/opencode/opencode.json', '{"model":"ollama/llama3"}');
     const { candidate, context } = localSeat('auto');
@@ -566,8 +566,12 @@ describe('evaluateCandidate on a local-only OpenCode seat', () => {
     const result = await evaluateCandidate(candidate, context);
 
     expect(result).toMatchObject({
-      kind: 'blocked',
-      check: { runnerCause: { tool: 'opencode', cause: 'unauthenticated' } },
+      kind: 'admitted',
+      check: {
+        details: [
+          `Host model ollama/llama3 (from ${join(home, '.config/opencode/opencode.json')})`,
+        ],
+      },
     });
   });
 

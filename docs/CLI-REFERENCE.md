@@ -294,16 +294,21 @@ Check whether the current repository and SPLITBRIEF configuration are ready for 
 
 With plan approval enabled, the TUI waits for you to approve the plan. Headless runs approve it automatically. Context windows are sized automatically unless you set an override. Tool permission warnings explain what your coding tools can do; open Settings > Crew to change a seat.
 
-Doctor and `start` check the tool's sign-in for automatic seats, including seats with no model field. For OpenCode and Kilo Code, an explicit `provider/model` selection also lets them check the provider route. When a route needs a model listing, both commands use the saved listing if it applies or read it from the tool. If a listing saved before OpenCode joined the crew omits the selected provider, doctor and `start` request a fresh listing that includes providers from the project's `opencode.json`.
+For OpenCode and Kilo Code, doctor and `start` check the provider route of the seat's model. Seats on `auto` or with no model field let the tool choose the model. Sign-in is enough for an automatic seat. Without sign-in, the seat can use a provider the tool serves for its selected model. When a route needs a model listing, both commands use the saved listing if it applies or read it from the tool. If a listing saved before OpenCode joined the crew omits the selected provider, doctor and `start` request a fresh listing that includes providers from the project's `opencode.json`.
 
-| Sign-in state | Doctor result |
+The table covers the model and sign-in checks. `start` refuses the same seats that doctor marks as blockers.
+
+| Seat and sign-in state | Doctor result |
 |---|---|
-| Empty credential store, own gateway (`opencode/…` or `kilo/…`) | Tool sign-in blocker only, whether the gateway model is listed, missing, or the model listing cannot be read. |
-| Empty credential store, explicit external provider | A current listing of any model from that provider clears the blocker for that seat. If the provider is absent or the listing cannot be read, the blocker remains. Neither case produces a route warning. |
-| Empty credential store, automatic, omitted, or providerless model | Tool sign-in blocker only. It names only the seats that still need sign-in. |
-| Matching provider credential | The gateway or external route passes the sign-in check regardless of the model listing. |
-| Credentials for other providers only | The tool's own gateway gets a route warning regardless of the model listing. An external provider gets one only if a readable listing contains no current model from that provider. |
-| Unreadable credential listing | No provider-specific warning. |
+| Empty credential store, own gateway (`opencode/…` or `kilo/…`) | Blocker. Sign in to the tool, even if the gateway appears in the model listing. |
+| Empty credential store, external provider appears in the current listing | OK. Any model from that provider is enough for the provider check. |
+| Empty credential store, external provider absent or model listing unreadable | Blocker. Sign in or choose a model from a provider the tool serves. |
+| Empty credential store, model ID without a provider (for example, `gpt-5.6-luna`) | Blocker. Choose a model ID that includes a provider, such as `openai/gpt-5.6-luna` if the tool lists it. |
+| Automatic seat with no model selection in the tool, signed in | OK. The tool chooses the model when it runs. |
+| Automatic seat with no model selection in the tool, signed out | Blocker. Choose a model in the tool or set one for the seat in Settings > Crew. |
+| Matching provider credential | OK, regardless of the model listing. |
+| Credentials for other providers only | OK with a warning for the tool's own gateway, or for an external provider absent from a readable model listing. Otherwise OK. |
+| Unreadable credential listing | OK if the tool has a stored sign-in. Otherwise blocker. |
 
 With an empty credential store, a seat on `opencode/big-pickle` reports `OpenCode CLI is not signed in.` even when the model appears in the listing.
 

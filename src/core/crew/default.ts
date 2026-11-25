@@ -1,11 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
-import { cliDetectionState } from '../readiness/cli-remediation.js';
+import { cliSeatReadiness } from '../readiness/cli-remediation.js';
 import { createDefaultConfig } from '../config/load/defaults.js';
 import { getRunnerModelName, type RunnerConfig } from '../config/accessors/runner-config.js';
 import type { SavedCatalogOf } from '../discovery/catalog-read-merge.js';
 import type { CliToolDetection, ProviderDetection } from '../discovery/detection/tool.js';
-import { routeAuthState } from '../runners/route-auth.js';
-import { resolveCliModel } from '../providers/automatic-model.js';
 import { cliToolSupportsRole, LISTED_CLI_TOOL_IDS } from '../runners/cli-tool/catalog.js';
 import type { Config } from '../schemas/config.js';
 import {
@@ -177,19 +175,11 @@ export function selectInitialCrew(
 
 export function detectedSeatReady(runner: RunnerConfig, detection: CrewDetection): boolean {
   switch (runner.kind) {
-    // A model list can establish that an explicitly configured route is callable without a credential.
     case 'cli':
       return detection.cliTools.some(
         (tool) =>
           tool.tool === runner.tool &&
-          (cliDetectionState(tool) === 'ready' ||
-            (cliDetectionState(tool) === 'unauthenticated' &&
-              routeAuthState({
-                tool: tool.tool,
-                model: resolveCliModel(runner.model, runner.tool),
-                providerAuth: tool.evidence.providerAuth,
-                catalog: detection.cliCatalog?.(tool.tool),
-              }).kind === 'configured')),
+          cliSeatReadiness(tool, runner.model, detection.cliCatalog?.(tool.tool)).state === 'ready',
       );
     case 'api': {
       const model = getRunnerModelName(runner);
@@ -209,7 +199,10 @@ export function detectedSeatReady(runner: RunnerConfig, detection: CrewDetection
 export function selectDefaultCrew(detection: CrewDetection): Config | null {
   const ready = new Set(
     detection.cliTools
-      .filter((tool) => cliDetectionState(tool) === 'ready')
+      .filter(
+        (tool) =>
+          cliSeatReadiness(tool, undefined, detection.cliCatalog?.(tool.tool)).state === 'ready',
+      )
       .map((tool) => tool.tool),
   );
   const planOrder = ['claude-code', 'codex', ...LISTED_CLI_TOOL_IDS] as const;

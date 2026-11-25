@@ -1,16 +1,12 @@
 import type { CliToolDetection, ProviderDetection } from '../../core/discovery/detection/tool.js';
-import {
-  LISTED_CLI_TOOL_IDS,
-  PROVIDER_ORACLE_TOOL_IDS,
-  defaultCliAuthChannel,
-} from '../../core/runners/cli-tool/catalog.js';
+import { LISTED_CLI_TOOL_IDS, defaultCliAuthChannel } from '../../core/runners/cli-tool/catalog.js';
 import type { CliToolId } from '../../core/runners/cli-tool/types.js';
-import { deriveCliReadinessStatus, type CliReadinessResult } from '../../core/schemas/readiness.js';
+import type { CliReadinessResult } from '../../core/schemas/readiness.js';
 import {
+  cliNeedsHostModelSelection,
   cliReadinessFactsFromDetection,
   deriveCliReadiness,
 } from '../../core/readiness/cli-remediation.js';
-import { includes } from '../../utils/type-guards.js';
 import { throwIfAborted } from '../../utils/abort.js';
 import { detectAvailableProviders } from '../providers/catalog-detection.js';
 import type { CliRunnerDiscoveryContext } from './cli-context.js';
@@ -25,7 +21,7 @@ export interface DetectCliToolsOptions {
   signal?: AbortSignal | undefined;
 }
 
-function standaloneCliContext(tool: CliToolId): CliRunnerDiscoveryContext {
+export function standaloneCliContext(tool: CliToolId): CliRunnerDiscoveryContext {
   return {
     role: 'planner',
     kind: 'cli',
@@ -65,12 +61,7 @@ export function detectCliToolsForContexts(
     contexts.map(async (context) => {
       const evidence = await detectRunnerEvidence({ ...input, context });
       const detection = { tool: context.id, evidence };
-      if (
-        !includes(PROVIDER_ORACLE_TOOL_IDS, context.id) ||
-        deriveCliReadinessStatus(cliReadinessFactsFromDetection(detection)) !== 'unauthenticated'
-      ) {
-        return detection;
-      }
+      if (!cliNeedsHostModelSelection(detection)) return detection;
       const selection = await readHostModelSelection(context.id);
       return selection === null ? detection : { ...detection, selectedModel: selection.model };
     }),

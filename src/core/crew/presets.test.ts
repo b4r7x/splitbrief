@@ -11,7 +11,7 @@ function readyDetection(readyTools: readonly CliToolId[]) {
 function notReadyOf(readyTools: readonly CliToolId[]) {
   return Object.fromEntries(
     computeCrewPresets({ config: makeConfig(), detection: readyDetection(readyTools) }).map(
-      (preset) => [preset.id, preset.notReady],
+      (preset) => [preset.id, preset.notReady.map(({ tool }) => tool)],
     ),
   );
 }
@@ -113,7 +113,7 @@ describe('computeCrewPresets', () => {
 
   it.each([
     ['a kept seat on a route its model list serves', 'ollama-cloud/glm-5.3', []],
-    ['a seat with no model, so no route', undefined, ['opencode']],
+    ['a seat with no selected model', undefined, [{ tool: 'opencode', state: 'model-required' }]],
   ])(
     'reads an OpenCode that stores no credential by the seat rule: %s',
     (_case, model, notReady) => {
@@ -154,7 +154,7 @@ describe('computeCrewPresets', () => {
   it.each([
     ['on auto', { model: 'auto' }],
     ['with no model', {}],
-  ])('keeps a signed-out OpenCode seat %s unready with a listed host model', (_case, model) => {
+  ])('admits an OpenCode seat %s with a listed host model', (_case, model) => {
     const [preset] = computeCrewPresets({
       config: makeConfig({
         planner: { kind: 'cli', tool: 'claude-code' },
@@ -163,10 +163,10 @@ describe('computeCrewPresets', () => {
       detection: configOnlyOpencode(),
     }).filter((entry) => entry.id === 'claude-plan-opencode-build');
 
-    expect(preset?.notReady).toEqual(['opencode']);
+    expect(preset?.notReady).toEqual([]);
   });
 
-  it('keeps a seat the preset makes for an OpenCode that stores no credential not ready', () => {
+  it('admits a new preset seat when OpenCode serves its own selected model', () => {
     const [preset] = computeCrewPresets({
       config: makeConfig({
         planner: { kind: 'cli', tool: 'claude-code' },
@@ -175,7 +175,7 @@ describe('computeCrewPresets', () => {
       detection: configOnlyOpencode(),
     }).filter((entry) => entry.id === 'claude-plan-opencode-build');
 
-    expect(preset?.notReady).toEqual(['opencode']);
+    expect(preset?.notReady).toEqual([]);
   });
 
   it('replaces a seat runner whose tool the preset changes', () => {

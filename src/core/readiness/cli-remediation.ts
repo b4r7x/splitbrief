@@ -1,4 +1,7 @@
 import type { z } from 'zod';
+import { includes } from '../../utils/type-guards.js';
+import type { SavedCatalog } from '../discovery/catalog-read-merge.js';
+import { cliProviderAuthFacts } from '../discovery/detection/auth.js';
 import { parseDigestBoundExecutableFingerprint } from '../discovery/detection/executable.js';
 import type {
   CliAuthState,
@@ -12,7 +15,18 @@ import {
   cliAuthChannelPlatformSupported,
   cliAuthChannelHostStateAccess,
 } from '../runners/cli-tool/auth-channels.js';
-import { CLI_TOOL_CATALOG, defaultCliAuthChannel } from '../runners/cli-tool/catalog.js';
+import {
+  CLI_TOOL_CATALOG,
+  defaultCliAuthChannel,
+  PROVIDER_ORACLE_TOOL_IDS,
+} from '../runners/cli-tool/catalog.js';
+import { resolveCliModel } from '../providers/automatic-model.js';
+import {
+  modelProviderAuthKey,
+  routeAuthState,
+  routeRefusal,
+  servedProviders,
+} from '../runners/route-auth.js';
 import {
   type CliReadinessFacts,
   type CliReadinessResult,
@@ -21,10 +35,13 @@ import {
   cliReadinessCheckId,
 } from '../schemas/readiness.js';
 
+export type CliSeatReadinessState = CliReadinessState | 'model-required';
 export type PickerStatusState = CliReadinessState | 'checking' | 'unchecked';
+type ReadinessLabelState = PickerStatusState | CliSeatReadinessState;
 
-const STATUS_LABELS: Readonly<Record<PickerStatusState, string | undefined>> = {
+const STATUS_LABELS = {
   ready: undefined,
+  'model-required': 'Choose a model',
   unavailable: 'Unavailable',
   unauthenticated: 'Needs sign-in',
   incompatible: 'Incompatible',
@@ -33,10 +50,12 @@ const STATUS_LABELS: Readonly<Record<PickerStatusState, string | undefined>> = {
   disabled: 'Disabled',
   checking: 'Checking…',
   unchecked: 'Unchecked',
-};
+} as const satisfies Readonly<Record<ReadinessLabelState, string | undefined>>;
 
-export function formatPickerStatusLabel<T extends { state: PickerStatusState }>(status: T) {
-  return STATUS_LABELS[status.state];
+export function formatPickerStatusLabel<State extends ReadinessLabelState, Status extends object>({
+  state,
+}: Status & { state: State }): (typeof STATUS_LABELS)[State] {
+  return STATUS_LABELS[state];
 }
 
 const PLATFORM_NAMES: Readonly<Record<string, string>> = {
@@ -237,6 +256,7 @@ export function cliReadinessFactsFromDetection({
   };
 }
 
+/** @internal Diagnostic for raw detection fixtures. */
 export function cliDetectionDiagnostic(
   detection: CliToolDetection,
   recheck: CliRecheck,
@@ -250,4 +270,101 @@ export function cliDetectionDiagnostic(
 
 export function cliDetectionState(detection: CliToolDetection): CliReadinessState {
   return deriveCliReadinessStatus(cliReadinessFactsFromDetection(detection));
+}
+
+export type CliRouteReadinessFacts = Pick<CliReadinessResult, 'tool' | 'status' | 'providerAuth'> &
+  Pick<CliToolDetection, 'selectedModel'>;
+
+type CliReadinessInput = CliToolDetection | CliRouteReadinessFacts;
+
+/** A conclusive provider listing supplies configuredProviders, even when the list is empty. */
+export function cliToolReadiness(
+  detection: CliReadinessInput,
+  catalog: SavedCatalog | null | undefined,
+): Readonly<{ state: CliReadinessState; configuredProviders?: readonly string[] }> {
+  const {
+    tool,
+    status: state,
+    providerAuth,
+  } = 'evidence' in detection ? cliRouteReadinessFacts(detection) : detection;
+  if (!cliCanReadRouteCatalog(state)) return { state };
+  if (CLI_TOOL_CATALOG[tool].auth.kind !== 'provider-dependent') return { state };
+  const facts = cliProviderAuthFacts(providerAuth);
+  if (facts === undefined) return { state };
+
+  const configuredProviders =
+    facts.length > 0
+      ? [...new Set(facts.map((fact) => fact.provider))]
+      : servedProviders({ tool, providerAuth, catalog });
+  return {
+    state: configuredProviders.length > 0 ? 'ready' : 'unauthenticated',
+    configuredProviders,
+  };
+}
+
+export function cliRouteReadinessFacts(detection: CliToolDetection): CliRouteReadinessFacts {
+  return {
+    tool: detection.tool,
+    status: cliDetectionState(detection),
+    providerAuth: detection.evidence.providerAuth,
+    selectedModel: detection.selectedModel,
+  };
+}
+
+/** The route to check, including the tool's selection for an automatic seat. */
+export function cliSeatModel(
+  detection: Pick<CliToolDetection, 'tool' | 'selectedModel'>,
+  model: string | undefined,
+): string | undefined {
+  return (
+    resolveCliModel(model, detection.tool) ??
+    resolveCliModel(detection.selectedModel, detection.tool)
+  );
+}
+
+export function cliSeatReadiness(
+  detection: CliReadinessInput,
+  model: string | undefined,
+  catalog: SavedCatalog | null | undefined,
+) {
+  const facts = 'evidence' in detection ? cliRouteReadinessFacts(detection) : detection;
+  const { state: toolState } = cliToolReadiness(facts, catalog);
+  const configuredModel = resolveCliModel(model, facts.tool);
+  const selectedModel = configuredModel ?? cliSeatModel(facts, undefined);
+  const route = routeAuthState({
+    tool: facts.tool,
+    model: selectedModel,
+    providerAuth: facts.providerAuth,
+    catalog,
+  });
+  let state: CliSeatReadinessState = toolState;
+  if (cliCanReadRouteCatalog(facts.status) && includes(PROVIDER_ORACLE_TOOL_IDS, facts.tool)) {
+    if (route.kind === 'configured' || (configuredModel === undefined && facts.status === 'ready'))
+      state = 'ready';
+    else if (
+      facts.status === 'unauthenticated' &&
+      (selectedModel === undefined || modelProviderAuthKey(selectedModel) === undefined)
+    )
+      state = 'model-required';
+    else if (routeRefusal(route).kind === 'signed-out') state = 'unauthenticated';
+    else if (facts.status === 'unauthenticated') state = 'unverified';
+  }
+  return { state, toolState, route, selectedModel };
+}
+
+export function cliCanReadRouteCatalog(status: CliReadinessState | undefined): boolean {
+  return status === 'ready' || status === 'unauthenticated';
+}
+
+export function cliHasKnownInstallation(detection: CliToolDetection): boolean {
+  return cliDetectionState(detection) !== 'unavailable';
+}
+
+export function cliNeedsHostModelSelection(detection: CliReadinessInput): boolean {
+  return (
+    includes(PROVIDER_ORACLE_TOOL_IDS, detection.tool) &&
+    cliCanReadRouteCatalog(
+      'evidence' in detection ? cliDetectionState(detection) : detection.status,
+    )
+  );
 }

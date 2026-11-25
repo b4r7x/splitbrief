@@ -61,19 +61,23 @@ export function buildRunnerChecks({
     formatSeatIdentity({ seat: runner, displayName: seatDisplayName?.(runner, role) });
   const checks: ReadinessCheck[] = [];
   const configuredCliTools = new Map<CliToolId, ConfiguredCliSeat[]>();
-  const cliRoute = (slot: RunnerConfigSlot, runner: RunnerConfig): CliSeatRoute =>
+  const cliRoute = (runner: RunnerConfig): CliSeatRoute =>
     runner.kind === 'cli'
       ? {
           installedVersion:
             cliReadiness.find((result) => result.tool === runner.tool)?.installedVersion ??
             undefined,
-          model: cliSeatModels?.get(runnerSlotId(slot)) ?? runner.model,
+          model: runner.model,
         }
       : { installedVersion: undefined, model: undefined };
   const addCliSeat = (slot: RunnerConfigSlot, runner: RunnerConfig): void => {
     if (runner.kind !== 'cli') return;
     const seats = configuredCliTools.get(runner.tool) ?? [];
-    seats.push({ slot, model: cliRoute(slot, runner).model });
+    seats.push({
+      slot,
+      model: runner.model,
+      selectedModel: cliSeatModels?.get(runnerSlotId(slot)),
+    });
     configuredCliTools.set(runner.tool, seats);
   };
   const plannerSlot = { role: 'planner' } as const;
@@ -81,12 +85,7 @@ export function buildRunnerChecks({
   checks.push(seatConfiguredCheck('planner', config.planner, nameSeat, []));
   checks.push(...typedOutputFallbackCheck('planner', config.planner));
   checks.push(
-    ...droppedRunnerFieldChecks(
-      config,
-      plannerSlot,
-      config.planner,
-      cliRoute(plannerSlot, config.planner),
-    ),
+    ...droppedRunnerFieldChecks(config, plannerSlot, config.planner, cliRoute(config.planner)),
   );
 
   let resolved: ReturnType<typeof resolveImplementerProfiles> | null = null;
@@ -134,7 +133,7 @@ export function buildRunnerChecks({
       const slot = { role: 'implementer', profile: profile.name } as const;
       addCliSeat(slot, profile.config);
       checks.push(
-        ...droppedRunnerFieldChecks(config, slot, profile.config, cliRoute(slot, profile.config)),
+        ...droppedRunnerFieldChecks(config, slot, profile.config, cliRoute(profile.config)),
       );
     }
   }
@@ -154,7 +153,7 @@ export function buildRunnerChecks({
           config,
           reviewerSlot,
           reviewer.runner,
-          cliRoute(reviewerSlot, reviewer.runner),
+          cliRoute(reviewer.runner),
         ),
       );
     } else {

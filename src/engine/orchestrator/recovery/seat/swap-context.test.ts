@@ -516,13 +516,14 @@ describe('loadSeatSwapContext', () => {
         tool: 'claude-code',
         model: 'sonnet',
         ready: true,
+        readinessState: 'unverified',
         ...(ageMs !== undefined && { readinessAgeMs: ageMs }),
       },
     ]);
   });
 
   it.each(['recovery prompt', 'headless text', 'headless JSON'] as const)(
-    'shows an eligible unverified fallback as ready in %s',
+    'keeps an eligible fallback unverified in the display and eligible in JSON (%s)',
     async (surface) => {
       const projectDir = createTempDir('seat-swap-fallback-output');
       dirs.push(projectDir);
@@ -553,7 +554,7 @@ describe('loadSeatSwapContext', () => {
         createdAt: '2026-10-22T12:00:00.000Z',
       });
       expect(issue.switchSeat?.auto?.candidate).toEqual(fallback);
-      const line = 'Claude Code CLI · ready';
+      const line = 'Claude Code CLI · Unverified';
       if (surface === 'recovery prompt') {
         expect(formatRecoveryPrompt(issue).split('\n')).toContain(line);
         return;
@@ -601,9 +602,13 @@ describe('loadSeatSwapContext', () => {
     });
 
     expect(context?.fallbackBlockedReason).toBe('unauthenticated');
-    expect(context?.detectedTools).toContainEqual({ tool: 'claude-code', ready: false });
+    expect(context?.detectedTools).toContainEqual({
+      tool: 'claude-code',
+      ready: false,
+      readinessState: 'unauthenticated',
+    });
     expect(switchSeatOffer(context)?.candidates).toEqual([
-      { tool: 'claude-code', readiness: 'not-ready' },
+      { tool: 'claude-code', readiness: 'not-ready', readinessState: 'unauthenticated' },
     ]);
     expect(live.detectAvailableCliTools).not.toHaveBeenCalled();
   });
@@ -658,7 +663,7 @@ describe('loadSeatSwapContext', () => {
   it.each([
     ['takes', ['ollama/llama3'], true, undefined],
     ['takes, from a list that did not name the project,', ['ollama/llama3'], false, undefined],
-    ['names why it does not take', ['lmstudio/qwen3'], true, 'unauthenticated'],
+    ['names why it does not take', ['lmstudio/qwen3'], true, 'route-sign-in'],
   ])(
     'reads a fallback tool that stores no credential against its saved model list: %s it',
     async (_case, models, namesProject, blocked) => {
@@ -698,7 +703,7 @@ describe('loadSeatSwapContext', () => {
       expect(switchSeatOffer(context)?.candidates).toEqual(
         blocked === undefined
           ? [{ ...fallback, readiness: 'ready' }]
-          : [{ tool: fallback.tool, readiness: 'not-ready' }],
+          : [{ tool: fallback.tool, readiness: 'not-ready', readinessState: 'ready' }],
       );
     },
   );
@@ -709,82 +714,86 @@ describe('loadSeatSwapContext', () => {
       { model: undefined, saved: false },
       { model: 'AuTo', saved: true },
       { model: 'AuTo', saved: false },
-    ])('checks sign-in for model $model with saved detection $saved', async ({ model, saved }) => {
-      const projectDir = createTempDir('seat-swap-fallback-auto');
-      dirs.push(projectDir);
-      const fallback = { tool, ...(model !== undefined && { model }) };
-      const runner = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex', fallback } as const;
-      const config = makeConfig({ implementer: runner });
-      writeConfig(projectDir, config);
-      const models = [{ id: 'ollama/llama3' }];
-      evidence.detectRunnerEvidence.mockResolvedValue({
-        catalog: { kind: 'success', value: models },
-      });
+    ])(
+      'checks the selected route for model $model with saved detection $saved',
+      async ({ model, saved }) => {
+        const projectDir = createTempDir('seat-swap-fallback-auto');
+        dirs.push(projectDir);
+        const fallback = { tool, ...(model !== undefined && { model }) };
+        const runner = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex', fallback } as const;
+        const config = makeConfig({ implementer: runner });
+        writeConfig(projectDir, config);
+        const models = [{ id: 'ollama/llama3' }];
+        evidence.detectRunnerEvidence.mockResolvedValue({
+          catalog: { kind: 'success', value: models },
+        });
 
-      for (const selectedModel of ['ollama/llama3', undefined]) {
-        for (const status of ['unauthenticated', 'ready'] as const) {
-          const detection = {
-            ...cliDetectionFor(status, tool, {
-              providerAuth:
-                status === 'ready'
-                  ? {
-                      kind: 'read' as const,
-                      facts: [{ id: 'anthropic', provider: 'Anthropic', source: 'oauth' as const }],
-                    }
-                  : { kind: 'empty' },
-            }),
-            ...(selectedModel !== undefined && { selectedModel }),
-          };
-          if (saved) {
-            await rememberDetectedTools(
-              projectDir,
-              [cliDetectionFor('ready', 'codex'), detection],
-              [
-                {
-                  tool,
-                  models,
-                  namesProject: true,
-                  probedAt: Date.now(),
-                },
-              ],
+        for (const selectedModel of ['ollama/llama3', undefined]) {
+          for (const status of ['unauthenticated', 'ready'] as const) {
+            const detection = {
+              ...cliDetectionFor(status, tool, {
+                providerAuth:
+                  status === 'ready'
+                    ? {
+                        kind: 'read' as const,
+                        facts: [
+                          { id: 'anthropic', provider: 'Anthropic', source: 'oauth' as const },
+                        ],
+                      }
+                    : { kind: 'empty' },
+              }),
+              ...(selectedModel !== undefined && { selectedModel }),
+            };
+            if (saved) {
+              await rememberDetectedTools(
+                projectDir,
+                [cliDetectionFor('ready', 'codex'), detection],
+                [
+                  {
+                    tool,
+                    models,
+                    namesProject: true,
+                    probedAt: Date.now(),
+                  },
+                ],
+              );
+            }
+            live.detectAvailableCliTools.mockResolvedValue([detection]);
+            const context = await loadSeatDownSwapContext(
+              {
+                modelCache: undefined,
+                signal: undefined,
+                projectDir,
+                seat: 'build',
+                runner,
+                config,
+              },
+              undefined,
             );
-          }
-          live.detectAvailableCliTools.mockResolvedValue([detection]);
-          const context = await loadSeatDownSwapContext(
-            {
-              modelCache: undefined,
-              signal: undefined,
-              projectDir,
+            const issue = buildSeatDownIssue({
               seat: 'build',
               runner,
-              config,
-            },
-            undefined,
-          );
-          const issue = buildSeatDownIssue({
-            seat: 'build',
-            runner,
-            phase: 'implementing',
-            classification: { class: 'account', cause: 'balance' },
-            words: 'Insufficient Balance',
-            seatSwap: context,
-            createdAt: '2026-10-22T12:00:00.000Z',
-          });
-          expect(context?.fallbackBlockedReason, `host model ${selectedModel}`).toBe(
-            status === 'ready' ? undefined : 'unauthenticated',
-          );
-          expect(issue.switchSeat?.auto?.candidate).toEqual(
-            status === 'ready' ? fallback : undefined,
-          );
+              phase: 'implementing',
+              classification: { class: 'account', cause: 'balance' },
+              words: 'Insufficient Balance',
+              seatSwap: context,
+              createdAt: '2026-10-22T12:00:00.000Z',
+            });
+            const ready = status === 'ready' || selectedModel !== undefined;
+            expect(context?.fallbackBlockedReason, `host model ${selectedModel}, ${status}`).toBe(
+              ready ? undefined : 'model-required',
+            );
+            expect(issue.switchSeat?.auto?.candidate).toEqual(ready ? fallback : undefined);
+          }
         }
-      }
-      expect(evidence.detectRunnerEvidence).not.toHaveBeenCalled();
-    });
+        expect(evidence.detectRunnerEvidence).toHaveBeenCalledTimes(saved ? 0 : 2);
+      },
+    );
   });
 
   it.each([
     ['moves to it', ['ollama-cloud/glm-5'], undefined],
-    ['does not move to it', ['anthropic/claude-sonnet-4'], 'needs sign-in'],
+    ['does not move to it', ['anthropic/claude-sonnet-4'], 'route-sign-in'],
   ])(
     'reads a fallback on a ready tool signed in to another provider against its saved model list: an account halt %s',
     async (_case, models, blocked) => {
@@ -823,7 +832,7 @@ describe('loadSeatSwapContext', () => {
     },
   );
 
-  it('calls a declared fallback with no executable not installed', async () => {
+  it('calls a declared fallback with no executable unavailable', async () => {
     const projectDir = await projectWithRememberedTools('seat-swap-fallback-absent', [
       cliDetectionFor('ready', 'codex'),
       cliDetectionFor('unavailable', 'claude-code'),
@@ -841,7 +850,7 @@ describe('loadSeatSwapContext', () => {
       }),
     });
 
-    expect(context?.fallbackBlockedReason).toBe('not installed');
+    expect(context?.fallbackBlockedReason).toBe('unavailable');
   });
   describe('the declared automatic fallback is checked before it is used', () => {
     const runner = { kind: 'cli', tool: 'codex', fallback: { tool: 'claude-code' } } as const;
@@ -906,19 +915,18 @@ describe('loadSeatSwapContext', () => {
       expect(live.detectAvailableCliTools).toHaveBeenCalledWith(
         expect.objectContaining({ projectDir, tools: ['claude-code'] }),
       );
-      expect(context?.fallbackBlockedReason).toBe('not installed');
+      expect(context?.fallbackBlockedReason).toBe('unavailable');
       expect(switchSeatOffer(context)).toBeUndefined();
     });
 
     describe("a fallback on a provider only the tool's own config declares", () => {
-      const fallback = { tool: 'opencode', model: 'ollama/llama3' };
-      const configRunner = { kind: 'cli', tool: 'codex', fallback } as const;
-
-      async function haltWithNoCredential(name: string) {
+      async function haltWithNoCredential(name: string, tool: 'opencode' | 'kilo-code') {
         const projectDir = createTempDir(name);
         dirs.push(projectDir);
+        const fallback = { tool, model: 'ollama/llama3' };
+        const configRunner = { kind: 'cli', tool: 'codex', fallback } as const;
         live.detectAvailableCliTools.mockResolvedValue([
-          cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
+          cliDetectionFor('unauthenticated', tool, { providerAuth: { kind: 'empty' } }),
         ]);
         const config = makeConfig({ implementer: configRunner });
         writeConfig(projectDir, config);
@@ -933,24 +941,36 @@ describe('loadSeatSwapContext', () => {
           },
           undefined,
         );
-        return { projectDir, context };
+        return { projectDir, context, fallback };
       }
 
-      it('offers it when the fresh model list serves its model', async () => {
-        evidence.detectRunnerEvidence.mockResolvedValue({
-          providerAuth: { kind: 'empty' },
-          catalog: { kind: 'success', value: [{ id: 'ollama/llama3' }] },
-        });
+      it.each(['opencode', 'kilo-code'] as const)(
+        'offers %s when the fresh model list serves its model',
+        async (tool) => {
+          evidence.detectRunnerEvidence.mockResolvedValue({
+            providerAuth: { kind: 'empty' },
+            catalog: { kind: 'success', value: [{ id: 'ollama/llama3' }] },
+          });
 
-        const { projectDir, context } = await haltWithNoCredential('seat-swap-fallback-live-route');
+          const { projectDir, context, fallback } = await haltWithNoCredential(
+            'seat-swap-fallback-live-route',
+            tool,
+          );
 
-        expect(evidence.detectRunnerEvidence).toHaveBeenCalledTimes(1);
-        expect(evidence.detectRunnerEvidence).toHaveBeenCalledWith(
-          expect.objectContaining({ projectDir, includeCatalog: true, catalogNamesProject: true }),
-        );
-        expect(context?.fallbackBlockedReason).toBeUndefined();
-        expect(switchSeatOffer(context)?.candidates).toEqual([{ ...fallback, readiness: 'ready' }]);
-      });
+          expect(evidence.detectRunnerEvidence).toHaveBeenCalledTimes(1);
+          expect(evidence.detectRunnerEvidence).toHaveBeenCalledWith(
+            expect.objectContaining({
+              projectDir,
+              includeCatalog: true,
+              catalogNamesProject: true,
+            }),
+          );
+          expect(context?.fallbackBlockedReason).toBeUndefined();
+          expect(switchSeatOffer(context)?.candidates).toEqual([
+            { ...fallback, readiness: 'ready' },
+          ]);
+        },
+      );
 
       it('names why it does not take it when the fresh model list cannot be read', async () => {
         evidence.detectRunnerEvidence.mockResolvedValue({
@@ -958,11 +978,14 @@ describe('loadSeatSwapContext', () => {
           catalog: { kind: 'command-failed', cause: 'exit 1' },
         });
 
-        const { context } = await haltWithNoCredential('seat-swap-fallback-live-route-unread');
+        const { context, fallback } = await haltWithNoCredential(
+          'seat-swap-fallback-live-route-unread',
+          'opencode',
+        );
 
-        expect(context?.fallbackBlockedReason).toBe('unauthenticated');
+        expect(context?.fallbackBlockedReason).toBe('unverified');
         expect(switchSeatOffer(context)?.candidates).toEqual([
-          { tool: fallback.tool, readiness: 'not-ready' },
+          { tool: fallback.tool, readiness: 'not-ready', readinessState: 'unauthenticated' },
         ]);
       });
     });

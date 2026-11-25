@@ -1,5 +1,6 @@
 import { FIRST_RAIL_BRIEF } from '#testing/helpers/events/rail-stage-click.js';
 import { ACTIVE_OVERLAYS, ALL_SCREENS, type Screen } from '../../src/core/navigation/types.js';
+import { formatPickerStatusLabel } from '../../src/core/readiness/cli-remediation.js';
 import { BOOT_MANIFEST_TITLE, TOOL_CHECK_CANCELLED_TITLE } from '../../src/core/discovery/copy.js';
 import {
   ScenarioDefinitionSchema,
@@ -503,7 +504,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'failure',
         title: 'Isolation choices are visible',
         kind: 'failure',
-        marker: 'Alt+W keep the worktree',
+        marker: 'alt+w keep the worktree',
       },
       elements: [{ id: 'preparation-notice', title: 'Preparation notice above the composer' }],
     }),
@@ -2448,7 +2449,11 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'workflow-review-fix-narrow-rail',
       title: 'Workflow · inserted review fixes in the narrow rail',
       surface: screenSurface('workflow'),
-      viewports: [viewport({ cols: 22, rows: 45 }), viewport({ cols: 160, rows: 45 })],
+      viewports: [
+        viewport({ cols: 22, rows: 45 }),
+        viewport({ cols: 160, rows: 45 }),
+        ...REQUIRED_VIEWPORTS,
+      ],
       checkpoint: [
         {
           id: 'review-fix-narrow-rail',
@@ -3404,7 +3409,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'run-lock-not-released',
         title: 'Run lock not released',
         kind: 'ready',
-        marker: 'lockfile.json',
+        marker: 'Could not release the run lock',
       },
       elements: [{ id: 'composer', title: 'Workflow composer' }],
     }),
@@ -3987,7 +3992,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'workflow-ready-to-apply',
       title: 'Workflow · a reviewed workspace waiting to apply',
       surface: screenSurface('workflow'),
-      viewports: WIDE_VIEWPORTS,
+      viewports: [...WIDE_VIEWPORTS, viewport({ cols: 60, rows: 12 })],
       checkpoint: {
         id: 'ready-to-apply',
         title: 'Ready to apply',
@@ -6491,7 +6496,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'failure',
         title: 'Isolation choices are visible',
         kind: 'failure',
-        marker: 'Alt+W keep the worktree',
+        marker: 'alt+w',
       },
       elements: [{ id: 'preparation-notice', title: 'Preparation notice above the composer' }],
     }),
@@ -7288,7 +7293,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'failure',
         title: 'Isolation choices are visible',
         kind: 'failure',
-        marker: 'Alt+W keep the worktree',
+        marker: 'alt+w keep the worktree',
       },
       elements: [{ id: 'setup-panel', title: 'Setup panel' }],
     }),
@@ -7362,7 +7367,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
           id: 'focused-preset',
           title: 'The focused crew names both tools it needs',
           kind: 'ready',
-          marker: 'this crew needs ready tools',
+          marker: 'change the seats listed above',
         },
       ],
       elements: [
@@ -7469,6 +7474,20 @@ function overlayGroup(input: OverlayGroupInput): readonly ScenarioDefinition[] {
 const PICKER_TITLE_MARKER = 'tool, model, effort';
 
 const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> = {
+  'feedback-details': [
+    defineScenario({
+      id: 'overlay-feedback-details',
+      title: 'Workflow · run lock notice details',
+      surface: overlaySurface('feedback-details', 'workflow'),
+      checkpoint: {
+        id: 'ready',
+        title: 'Full run lock notice',
+        kind: 'ready',
+        marker: 'Notice details',
+      },
+      elements: [{ id: 'overlay-panel', title: 'Notice details panel' }],
+    }),
+  ],
   'preparation-details': [
     defineScenario({
       id: 'home-preparation-failed-details',
@@ -7565,6 +7584,11 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
           marker: 'Type a command…',
         },
         {
+          id: 'overlay-command-palette-copy',
+          title: 'Overlay · command palette filtered to /copy',
+          marker: '[message|command]',
+        },
+        {
           id: 'overlay-command-palette-session-task',
           title: 'Overlay · command palette session row of a task written on several lines',
           marker: 'Add generated JSON',
@@ -7654,12 +7678,12 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
       {
         id: 'overlay-settings-fallback-needs-sign-in',
         title: 'Overlay · settings · a ready fallback tool whose route needs a sign-in',
-        marker: 'needs sign-in',
+        marker: formatPickerStatusLabel({ state: 'unauthenticated' }),
       },
       {
         id: 'overlay-settings-fallback-host-model',
-        title: 'Overlay · settings · an automatic fallback that needs tool sign-in',
-        marker: 'unauthenticated',
+        title: 'Overlay · settings · an automatic fallback with a configured provider',
+        marker: 'OpenCode CLI · auto',
       },
       {
         id: 'overlay-settings-fallback-catalog',
@@ -8289,8 +8313,11 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
           viewport({ cols: 80, rows: 14 }),
           viewport({ cols: 80, rows: 12 }),
           viewport({ cols: 80, rows: 10 }),
+          viewport({ cols: 80, rows: 9 }),
           viewport({ cols: 60, rows: 12 }),
           viewport({ cols: 40, rows: 12 }),
+          viewport({ cols: 40, rows: 11 }),
+          viewport({ cols: 60, rows: 18 }),
         ],
       },
       {

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { RouteAuthState } from '../runners/route-auth.js';
 import {
   admitStart,
   type AuthFact,
@@ -60,7 +59,7 @@ function freshEvidence(
 function startAdmission(
   evidence: RunnerEvidence,
   requiredFacts: readonly StartFact[] = [],
-  route: RouteAuthState = { kind: 'unchecked' },
+  seatReady = false,
 ) {
   return admitStart({
     evidence,
@@ -69,7 +68,7 @@ function startAdmission(
     requiredFacts,
     interaction: 'interactive',
     unverifiedAuth: 'denied',
-    route,
+    seatReady,
   });
 }
 
@@ -99,7 +98,7 @@ describe('runner evidence', () => {
         requiredFacts: ['authentication'],
         interaction,
         unverifiedAuth,
-        route: { kind: 'unchecked' },
+        seatReady: false,
       });
 
     expect(admit('interactive', 'disclosed')).toEqual({ kind: 'admitted' });
@@ -129,7 +128,7 @@ describe('runner evidence', () => {
         requiredFacts: ['authentication'],
         interaction,
         unverifiedAuth,
-        route: { kind: 'unchecked' },
+        seatReady: false,
       });
 
     expect(admit('interactive', 'disclosed')).toEqual({ kind: 'admitted' });
@@ -144,26 +143,18 @@ describe('runner evidence', () => {
     });
   });
 
-  it('admits a tool with no stored credential on a route its model list serves', () => {
+  it('admits a tool with no stored credential when its seat is ready', () => {
     const evidence = freshEvidence({ auth: 'missing' });
 
-    expect(
-      startAdmission(evidence, ['authentication'], { kind: 'configured', source: 'listed' }),
-    ).toEqual({ kind: 'admitted' });
+    expect(startAdmission(evidence, ['authentication'], true)).toEqual({ kind: 'admitted' });
   });
 
-  it.each([
-    { kind: 'unchecked' },
-    { kind: 'unknown', reason: 'empty', tool: 'opencode', provider: 'ollama' },
-    { kind: 'needs-sign-in', tool: 'opencode', provider: 'ollama' },
-  ] satisfies readonly RouteAuthState[])(
-    'denies a tool with no stored credential on a $kind route',
-    (route) => {
-      expect(startAdmission(freshEvidence({ auth: 'missing' }), ['authentication'], route)).toEqual(
-        { kind: 'denied', reason: { kind: 'authentication', fact: 'missing' } },
-      );
-    },
-  );
+  it('denies a tool with no stored credential when its seat is unavailable', () => {
+    expect(startAdmission(freshEvidence({ auth: 'missing' }), ['authentication'])).toEqual({
+      kind: 'denied',
+      reason: { kind: 'authentication', fact: 'missing' },
+    });
+  });
 
   it.each([
     { kind: 'unsupported' },

@@ -1,5 +1,6 @@
 import { planListRows, type ListRowModel } from '../../components/list-row/plan.js';
 import type { CrewPreset } from '../../core/crew/presets.js';
+import { formatPickerStatusLabel } from '../../core/readiness/cli-remediation.js';
 import { CLI_TOOL_CATALOG } from '../../core/runners/cli-tool/catalog.js';
 import { SOFT_SEP } from '../../core/separators.js';
 
@@ -10,10 +11,16 @@ export function planPresetRows(
   width: number,
   options: { focusedId: string | undefined; compact?: boolean },
 ) {
-  const reasons = presets.map(({ notReady }) =>
-    notReady.length === 0
-      ? undefined
-      : `needs ${notReady.map((tool) => CLI_TOOL_CATALOG[tool].displayName).join(', ')}`,
+  const reasons = presets.map(
+    ({ notReady }) =>
+      [...Map.groupBy(notReady, ({ state }) => state)]
+        .map(([state, blocked]) => {
+          const names = blocked.map(({ tool }) => CLI_TOOL_CATALOG[tool].displayName).join(', ');
+          return state === 'unavailable'
+            ? `needs ${names}`
+            : names + SOFT_SEP + formatPickerStatusLabel({ state });
+        })
+        .join(SOFT_SEP) || undefined,
   );
   const plan = (inline: boolean) =>
     planListRows(

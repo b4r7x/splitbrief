@@ -103,14 +103,15 @@ describe('BootManifest', () => {
   );
 
   describe.each(['opencode', 'kilo-code'] as const)('automatic %s seats', (tool) => {
-    it.each([undefined, 'AuTo'])('shows readiness from sign-in for model %s', (model) => {
+    it.each([undefined, 'AuTo'])('marks readiness by selected route for %s', (model) => {
       configStore.__testReset({
         projectDir: '/tmp/project',
         config: makeConfig({ planner: { kind: 'cli', tool, model } }),
       });
       const catalog = { tool, models: [{ id: 'ollama/llama3' }], probedAt: 100 };
-      for (const selectedModel of ['ollama/llama3', undefined]) {
-        for (const state of ['unauthenticated', 'ready'] as const) {
+      for (const state of ['unauthenticated', 'ready'] as const) {
+        const readyModel = state === 'ready' ? 'anthropic/sonnet' : 'ollama/llama3';
+        for (const selectedModel of [readyModel, undefined]) {
           seedStaleDiscovery({
             providers: [],
             cliTools: [
@@ -139,8 +140,11 @@ describe('BootManifest', () => {
             .split('\n')
             .find((line) => line.includes('PLAN'));
           ui.unmount();
-          const mark = glyph(state === 'ready' ? 'check' : 'statusWarning', 'unicode');
-          expect(plan?.trim().endsWith(mark), `${state}, host model ${selectedModel}`).toBe(true);
+          const mark = glyph(
+            state === 'ready' || selectedModel !== undefined ? 'check' : 'statusWarning',
+            'unicode',
+          );
+          expect.soft(plan?.trimEnd().at(-1), `${state}, host model ${selectedModel}`).toBe(mark);
         }
       }
     });

@@ -477,7 +477,7 @@ describe('doctor command', () => {
       expect(output).toContain('The project links workspace packages');
       expect(output).toContain('workflow.isolation: none');
       expect(output).toContain('workflow.isolation: worktree');
-      expect(output).not.toMatch(/Alt\+[CW]/u);
+      expect(output).not.toMatch(/alt\+[cw]/u);
       expect(process.exitCode).toBe(1);
       expect(readFileSync(path, 'utf8')).toBe(before);
     });
@@ -812,7 +812,7 @@ describe('doctor command', () => {
     { label: 'on auto', model: '\n  model: AuTo' },
     { label: 'with no model', model: '' },
   ])(
-    'requires OpenCode sign-in for a seat $label even when its host model is listed',
+    'admits an OpenCode seat $label when its selected model route is listed',
     async ({ model }) => {
       initGitRepo(tmp);
       const configHome = join(tmp, 'config-home');
@@ -867,7 +867,7 @@ describe('doctor command', () => {
             ?.checks ?? [];
 
         expect(checks.find((check) => check.id === 'runners.cli.opencode.readiness')).toMatchObject(
-          { severity: 'blocker', stateId: 'unauthenticated', seats: ['BUILD'] },
+          { severity: 'ok', stateId: null },
         );
       } finally {
         vi.unstubAllEnvs();

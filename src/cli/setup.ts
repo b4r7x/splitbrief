@@ -1,4 +1,9 @@
-import { cliDetectionState } from '../core/readiness/cli-remediation.js';
+import {
+  cliCanReadRouteCatalog,
+  cliRouteReadinessFacts,
+  cliSeatModel,
+  cliSeatReadiness,
+} from '../core/readiness/cli-remediation.js';
 import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadConfig, initConfig } from '../core/config/load/io.js';
@@ -7,7 +12,19 @@ import { selectDefaultCrew, selectInitialCrew } from '../core/crew/default.js';
 import { inferKindFromTool } from '../core/config/runtime/build-runner.js';
 import type { CLIOverrides } from '../core/config/runtime/overrides/schema.js';
 import type { EffectiveConfigResult } from '../core/config/runtime/effective-config.js';
-import { detectAll, detectAvailableCliTools } from '../engine/detection/detect.js';
+import { loadRememberedCatalogs } from '../engine/detection/cache/store.js';
+import {
+  detectAll,
+  detectAvailableCliTools,
+  standaloneCliContext,
+} from '../engine/detection/detect.js';
+import { detectRunnerEvidence } from '../engine/detection/runner-evidence/detect.js';
+import {
+  freshRouteCatalog,
+  routeReadsCatalog,
+  savedRouteCatalog,
+  type RouteCatalogReads,
+} from '../engine/detection/route-catalog.js';
 import { checkCrewAvailability } from '../engine/detection/crew.js';
 import { readConfiguredCliRoutes } from './configured-readiness.js';
 import { isGitRepo, getRepoToplevel } from '../lib/git/repository.js';
@@ -104,19 +121,42 @@ export async function ensureHeadlessConfig(input: {
   const detection = await detectAll({
     detectCliTools: (options) => detectAvailableCliTools({ ...options, projectDir }),
   });
-  const detected = selectDefaultCrew(detection);
+  const remembered = await loadRememberedCatalogs(projectDir);
+  const routeCatalogs: RouteCatalogReads = new Map();
+  const defaultCatalogs = new Map(
+    await Promise.all(
+      detection.cliTools.map(async (cli) => {
+        const model = cliSeatModel(cli, undefined);
+        const saved = savedRouteCatalog(remembered, cli.tool, model);
+        const facts = cliRouteReadinessFacts(cli);
+        const { route } = cliSeatReadiness(facts, model, saved);
+        const catalog =
+          cliCanReadRouteCatalog(facts.status) && routeReadsCatalog(route)
+            ? await freshRouteCatalog(routeCatalogs, cli.tool, () =>
+                detectRunnerEvidence({
+                  context: standaloneCliContext(cli.tool),
+                  projectDir,
+                  includeCatalog: true,
+                  catalogNamesProject: true,
+                }),
+              )
+            : saved;
+        return [cli.tool, catalog] as const;
+      }),
+    ),
+  );
+  const detected = selectDefaultCrew({
+    ...detection,
+    cliCatalog: (tool) => defaultCatalogs.get(tool),
+  });
   const { persisted, effective, warnings } = selectInitialCrew({ detected, overrides });
   const configToCheck = input.validateCrew === 'persisted' ? persisted : effective;
   // A tool that stores no credential is ready on a route its model list serves, read as start reads it.
   const { catalogs } = await readConfiguredCliRoutes({
     projectDir,
     config: configToCheck,
-    cliReadiness: detection.cliTools.map((row) => ({
-      tool: row.tool,
-      status: cliDetectionState(row),
-      providerAuth: row.evidence.providerAuth,
-    })),
-    routeCatalogs: new Map(),
+    cliReadiness: detection.cliTools.map(cliRouteReadinessFacts),
+    routeCatalogs,
   });
   const [unavailable] = await checkCrewAvailability({
     config: configToCheck,

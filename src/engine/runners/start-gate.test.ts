@@ -133,7 +133,7 @@ function admit(
     expectedSelectionId: 'unselected',
     interaction: overrides.interaction ?? 'interactive',
     unverifiedAuth: overrides.unverifiedAuth ?? 'denied',
-    route: { kind: 'unchecked' },
+    seatReady: false,
   });
 }
 
@@ -221,7 +221,7 @@ describe('fresh CLI start gate', () => {
       expectedSelectionId: 'unselected',
       interaction: 'interactive',
       unverifiedAuth: 'denied',
-      route: { kind: 'unchecked' },
+      seatReady: false,
     });
     const disclosed = admitFreshCliStart({
       tool: 'copilot',
@@ -230,7 +230,7 @@ describe('fresh CLI start gate', () => {
       expectedSelectionId: 'unselected',
       interaction: 'interactive',
       unverifiedAuth: 'disclosed',
-      route: { kind: 'unchecked' },
+      seatReady: false,
     });
 
     expect(initial).toEqual({ kind: 'disclosure-required', auth: 'unknown' });
@@ -268,7 +268,7 @@ describe('fresh CLI start gate', () => {
       expectedSelectionId: 'unselected',
       interaction: 'headless',
       unverifiedAuth: 'denied',
-      route: { kind: 'unchecked' },
+      seatReady: false,
     });
     const allowed = admitFreshCliStart({
       tool: 'copilot',
@@ -277,7 +277,7 @@ describe('fresh CLI start gate', () => {
       expectedSelectionId: 'unselected',
       interaction: 'headless',
       unverifiedAuth: 'allowed',
-      route: { kind: 'unchecked' },
+      seatReady: false,
     });
 
     expect(denied).toEqual({

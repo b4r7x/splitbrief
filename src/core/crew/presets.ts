@@ -1,8 +1,8 @@
-import { cliDetectionState } from '../readiness/cli-remediation.js';
+import { cliSeatReadiness, type CliSeatReadinessState } from '../readiness/cli-remediation.js';
 import { resolveImplementerProfiles } from '../config/accessors/implementer-profiles.js';
 import { readActiveRunner } from '../config/accessors/active-runner.js';
 import type { CliToolId } from '../runners/cli-tool/types.js';
-import { detectedSeatReady, type CrewDetection } from './default.js';
+import type { CrewDetection } from './default.js';
 import type { Config } from '../schemas/config.js';
 import type { ImplementerCliToolId, PlannerCliToolId } from '../schemas/enums.js';
 import type { ImplementerConfig } from '../schemas/runner/implementer.js';
@@ -20,8 +20,10 @@ export type CrewPreset = Readonly<{
   label: string;
   description: string;
   seats: CrewPresetSeats;
-  /** The preset's tools whose seat is not ready (not installed, or not signed in for its route), in seat order. */
-  notReady: readonly CliToolId[];
+  notReady: readonly Readonly<{
+    tool: CliToolId;
+    state: Exclude<CliSeatReadinessState, 'ready'>;
+  }>[];
 }>;
 
 type CrewPresetDeclaration = Readonly<{
@@ -64,13 +66,7 @@ const CREW_PRESET_DECLARATIONS: readonly CrewPresetDeclaration[] = Object.freeze
  * The configured seat when it already runs the preset's tool (`kept`), else a seat the preset makes
  * for that tool. An inherited review seat is the plan seat.
  */
-function presetSeats(
-  config: Config,
-  preset: CrewPresetDeclaration,
-): Readonly<{
-  seats: CrewPresetSeats;
-  kept: Readonly<Record<'plan' | 'build' | 'review', boolean>>;
-}> {
+function presetSeats(config: Config, preset: CrewPresetDeclaration): CrewPresetSeats {
   const implementer = resolveImplementerProfiles(config).defaultProfile.config;
   const reviewer =
     preset.review === preset.plan ? undefined : readActiveRunner({ config, role: 'reviewer' });
@@ -78,51 +74,44 @@ function presetSeats(
   const keepsBuild = implementer.kind === 'cli' && implementer.tool === preset.build;
   const keepsReview = reviewer?.kind === 'cli' && reviewer.tool === preset.review;
   return {
-    seats: {
-      planner: keepsPlan ? config.planner : { kind: 'cli', tool: preset.plan },
-      implementer: keepsBuild ? implementer : { kind: 'cli', tool: preset.build },
-      ...(reviewer === undefined
-        ? {}
-        : { reviewer: keepsReview ? reviewer : { kind: 'cli', tool: preset.review } }),
-    },
-    kept: {
-      plan: keepsPlan,
-      build: keepsBuild,
-      review: reviewer === undefined ? keepsPlan : keepsReview,
-    },
+    planner: keepsPlan ? config.planner : { kind: 'cli', tool: preset.plan },
+    implementer: keepsBuild ? implementer : { kind: 'cli', tool: preset.build },
+    ...(reviewer === undefined
+      ? {}
+      : { reviewer: keepsReview ? reviewer : { kind: 'cli', tool: preset.review } }),
   };
 }
 
 export function computeCrewPresets(
   input: Readonly<{ config: Config; detection: CrewDetection }>,
 ): readonly CrewPreset[] {
-  // A seat the preset makes names no model, and a tool that stores no credential is safe only on a
-  // route its model list serves, so only a ready tool fills it.
-  const toolReady = (tool: CliToolId) =>
-    input.detection.cliTools.some(
-      (detection) => detection.tool === tool && cliDetectionState(detection) === 'ready',
-    );
+  const { cliTools, cliCatalog } = input.detection;
   return CREW_PRESET_DECLARATIONS.map((preset) => {
-    const { seats, kept } = presetSeats(input.config, preset);
+    const seats = presetSeats(input.config, preset);
     const runners = [
-      [preset.plan, seats.planner, kept.plan],
-      [preset.build, seats.implementer, kept.build],
-      [preset.review, seats.reviewer ?? seats.planner, kept.review],
+      [preset.plan, seats.planner.model],
+      [preset.build, seats.implementer.model],
+      [preset.review, (seats.reviewer ?? seats.planner).model],
     ] as const;
+    const notReady: CrewPreset['notReady'][number][] = [];
+    for (const [tool, model] of runners) {
+      const detection = cliTools.find((candidate) => candidate.tool === tool);
+      const state =
+        detection === undefined
+          ? 'unavailable'
+          : cliSeatReadiness(detection, model, cliCatalog?.(tool)).state;
+      if (
+        state !== 'ready' &&
+        !notReady.some((entry) => entry.tool === tool && entry.state === state)
+      )
+        notReady.push({ tool, state });
+    }
     return {
       id: preset.id,
       label: preset.label,
       description: preset.description,
       seats,
-      notReady: [
-        ...new Set(
-          runners
-            .filter(([tool, runner, isKept]) =>
-              isKept ? !detectedSeatReady(runner, input.detection) : !toolReady(tool),
-            )
-            .map(([tool]) => tool),
-        ),
-      ],
+      notReady,
     };
   });
 }

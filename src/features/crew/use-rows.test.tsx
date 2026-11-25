@@ -21,7 +21,7 @@ function CrewProbe() {
       </Text>
       {crew.presets.map((preset) => (
         <Text key={preset.id}>
-          {preset.id}:{preset.notReady.join('+') || 'ready'}
+          {preset.id}:{preset.notReady.map(({ tool }) => tool).join('+') || 'ready'}
         </Text>
       ))}
       <Text>signedOut:{crew.signedOut.join(',')}</Text>
@@ -115,7 +115,10 @@ describe('useCrew', () => {
       detectionStore.setDetection({
         providers: [],
         cliTools: [
-          cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
+          {
+            ...cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
+            selectedModel: ids[0],
+          },
         ],
       });
       const contexts = { readiness: 'readiness', modelsDev: 'catalog', cliModels: 'tools' };

@@ -1,19 +1,29 @@
-import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { cliDetectionFor, rememberDetectedTools } from '#testing/helpers/factories/detection.js';
+import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { loadSeatSwapContext } from '../../../src/engine/orchestrator/recovery/seat/swap-context.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import type { RunnerConfig } from '../../../src/core/config/accessors/runner-config.js';
+import { configPath } from '../../../src/core/config/load/document.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
+import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { readSeatIdentities } from '../../../src/core/state/seats/record.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
@@ -43,7 +53,12 @@ afterEach(() => {
   resetAllStores();
 });
 
-function setup(isolation: 'none' | 'worktree', stopOnFirstBuild = false, signedIn = true) {
+function setup(
+  isolation: 'none' | 'worktree',
+  stopOnFirstBuild = false,
+  signedIn = true,
+  servedModel?: string,
+) {
   const target = createStopContinueFixture(() => '', { isolation, builtCli: true });
   onTestFinished(() => cleanupTempDir(target.tmpDir));
   const { projectDir } = target;
@@ -51,12 +66,15 @@ function setup(isolation: 'none' | 'worktree', stopOnFirstBuild = false, signedI
     '.gitignore': 'node_modules\n',
     'tools/planner.mjs': readFileSync(join(projectDir, 'tools/planner.mjs')),
     'tools/implementer.mjs': '',
-    'opencode.json': JSON.stringify({ model: PROJECT_MODEL }),
+    'opencode.json': JSON.stringify({ model: servedModel ?? PROJECT_MODEL }),
   });
   const configHome = join(target.tmpDir, 'home', '.config');
   const hostConfig = join(configHome, 'opencode');
   mkdirSync(hostConfig, { recursive: true });
-  writeFileSync(join(hostConfig, 'opencode.json'), JSON.stringify({ model: HOST_MODEL }));
+  writeFileSync(
+    join(hostConfig, 'opencode.json'),
+    JSON.stringify({ model: servedModel ?? HOST_MODEL }),
+  );
   vi.stubEnv('HOME', join(target.tmpDir, 'home'));
   vi.stubEnv('XDG_CONFIG_HOME', configHome);
   vi.stubEnv('XDG_DATA_HOME', join(target.tmpDir, 'home', '.local', 'share'));
@@ -78,6 +96,16 @@ if (argv[0] === 'auth' && argv[1] === 'list') {
       ? [{ id: 'opencode-go', name: 'OpenCode Go', connections: [{ type: 'credential' }] }]
       : [],
   )}));
+}
+if (argv.slice(0, 3).join(' ') === 'api GET /api/model') {
+  return console.log(${JSON.stringify(
+    JSON.stringify({
+      data:
+        servedModel === undefined
+          ? []
+          : [{ id: servedModel, providerID: servedModel.split('/')[0] }],
+    }),
+  )});
 }
 if (argv.includes('--help')) return;
 if (argv[0] === 'serve') {
@@ -238,8 +266,124 @@ it('a call that reports no model leaves the selection automatic', async () => {
   expect(readSeatIdentities(ref)?.build).toBe('OpenCode CLI · auto');
 });
 
+it.each(['doctor', 'start'] as const)(
+  '%s admits auto when OpenCode serves its selected Ollama route without stored credentials',
+  async (command) => {
+    const model = 'ollama/llama3';
+    const { target, invocations } = setup('none', false, false, model);
+    if (command === 'doctor') {
+      const config = loadConfig(target.projectDir).config;
+      writeConfig(target.projectDir, { ...config, planner: AUTO_SEAT });
+    }
+    const args = command === 'doctor' ? [command] : [command, 'Add a greeting helper'];
+
+    const result = await cli(target, args, { timeoutMs: 60_000, json: true });
+
+    const records = result.stdout
+      .trim()
+      .split('\n')
+      .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
+    const report = records.find((record) => record.type === 'readiness_report')?.report;
+    expect(result.exitCode, JSON.stringify(report) + result.stderr).toBe(0);
+    expect(JSON.stringify(report)).not.toContain('OpenCode CLI is not signed in');
+    if (command === 'start') {
+      expect(invocations()).toEqual([
+        expect.objectContaining({ model, argv: expect.not.arrayContaining(['--model']) }),
+      ]);
+    }
+  },
+);
+
+it.each(['doctor', 'start'] as const)(
+  '%s names the provider missing from an OpenCode model ID',
+  async (command) => {
+    const servedModel = 'ollama/llama3';
+    const { target } = setup('none', false, false, servedModel);
+    const { projectDir } = target;
+    await rememberDetectedTools(
+      projectDir,
+      [],
+      [{ tool: 'opencode', models: [{ id: servedModel }], namesProject: true, probedAt: 1 }],
+    );
+    writeConfig(projectDir, {
+      ...loadConfig(projectDir).config,
+      planner: { kind: 'cli', tool: 'opencode', model: 'llama3' },
+    });
+    const args = command === 'doctor' ? [command] : [command, 'Add a greeting helper'];
+
+    const result = await cli(target, args, { timeoutMs: 60_000, json: true });
+
+    expect(result.exitCode, result.stderr || result.stdout).toBe(1);
+    const records = result.stdout
+      .trim()
+      .split('\n')
+      .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
+    const report = records.find((record) => record.type === 'readiness_report')?.report;
+    expect(report).toMatchObject({
+      counts: { blocker: 1 },
+      checks: expect.arrayContaining([
+        expect.objectContaining({
+          severity: 'blocker',
+          summary: 'Model "llama3" names no provider that OpenCode CLI serves.',
+        }),
+      ]),
+    });
+  },
+);
+
+it.each(['doctor', 'start'] as const)(
+  '%s admits a signed-in automatic OpenCode seat without a recorded selection',
+  async (command) => {
+    const { target } = setup('none');
+    writeFileSync(join(target.tmpDir, 'home', '.config', 'opencode', 'opencode.json'), '{}');
+    if (command === 'doctor') {
+      const config = loadConfig(target.projectDir).config;
+      writeConfig(target.projectDir, { ...config, planner: AUTO_SEAT });
+    }
+    const args = command === 'doctor' ? [command] : [command, 'Add a greeting helper'];
+
+    const result = await cli(target, args, { timeoutMs: 60_000, json: true });
+
+    expect(result.exitCode, result.stderr || result.stdout).toBe(0);
+  },
+);
+
+it.each(['doctor', 'start'] as const)(
+  '%s names the missing model when OpenCode has no automatic selection',
+  async (command) => {
+    const { target } = setup('none', false, false);
+    writeFileSync(join(target.projectDir, 'opencode.json'), '{}');
+    writeFileSync(join(target.tmpDir, 'home', '.config', 'opencode', 'opencode.json'), '{}');
+    if (command === 'doctor') {
+      const config = loadConfig(target.projectDir).config;
+      writeConfig(target.projectDir, { ...config, planner: AUTO_SEAT });
+    }
+    const args = command === 'doctor' ? [command] : [command, 'Add a greeting helper'];
+
+    const result = await cli(target, args, { timeoutMs: 60_000, json: true });
+
+    expect(result.exitCode, result.stderr).toBe(1);
+    expect(result.stdout).toContain('Choose a model');
+    expect(result.stdout).not.toContain('OpenCode CLI is not signed in');
+  },
+);
+
+it('init selects OpenCode when its own selected Ollama route is ready', async () => {
+  const { target } = setup('none', false, false, 'ollama/llama3');
+  unlinkSync(configPath(target.projectDir));
+
+  const result = await cli(target, ['init', '--yes'], { timeoutMs: 60_000 });
+
+  expect(result.exitCode, result.stderr || result.stdout).toBe(0);
+  const config = loadConfig(target.projectDir).config;
+  const seat = { kind: 'cli', tool: 'opencode' };
+  expect(config.planner).toEqual(seat);
+  expect(config.implementer).toEqual(seat);
+});
+
 it('keeps an automatic fallback ineligible when start requires OpenCode sign-in', async () => {
-  const { target } = setup('none', false, false);
+  const gatewayModel = 'opencode/host-a';
+  const { target } = setup('none', false, false, gatewayModel);
   const fallback = { tool: 'opencode', model: 'AuTo' } as const;
   const runner = { kind: 'cli', tool: 'claude-code', fallback } as const;
   const { projectDir } = target;
@@ -251,10 +395,10 @@ it('keeps an automatic fallback ineligible when start requires OpenCode sign-in'
     [
       {
         ...cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
-        selectedModel: HOST_MODEL,
+        selectedModel: gatewayModel,
       },
     ],
-    [{ tool: 'opencode', models: [{ id: HOST_MODEL }], namesProject: true, probedAt: 1 }],
+    [{ tool: 'opencode', models: [{ id: gatewayModel }], namesProject: true, probedAt: 1 }],
   );
 
   const offer = await loadSeatSwapContext({
@@ -316,6 +460,7 @@ it(
     const { projectDir } = target;
     const claude = { kind: 'cli', tool: 'claude-code', model: 'auto' } as const;
     writeConfig(projectDir, { ...loadConfig(projectDir).config, implementer: claude });
+    seedSignInFile(join(target.tmpDir, 'home'), 'claude-code');
     const marker = join(target.tmpDir, 'first-claude-build');
     const reported = 'claude-sonnet-5-5';
     const version = CLI_TOOL_CATALOG['claude-code'].compatibility.testedVersion;
@@ -346,26 +491,37 @@ process.stdin.once('data', () => {
     );
 
     let pid: number | undefined;
+    let exited: Awaited<ReturnType<typeof cli>> | undefined;
     const running = cli(target, ['start', 'Add a greeting helper'], {
       timeoutMs: 90_000,
       json: true,
       onSpawn: (childPid) => {
         pid = childPid;
       },
+    }).then((outcome) => {
+      exited = outcome;
+      return outcome;
     });
-    await vi.waitFor(
+    await vi.waitUntil(
       async () => {
-        const { events } = await readRunEvents(sessionRef(projectDir));
-        expect(events).toContainEqual(
-          expect.objectContaining({
-            type: 'runner_call_session_id',
-            role: 'implementer',
-            resolvedModel: reported,
-          }),
+        if (exited !== undefined) return true;
+        const sessionId = readActive(projectDir);
+        if (sessionId === null) return false;
+        const { events } = await readRunEvents({ projectDir: realpathSync(projectDir), sessionId });
+        return events.some(
+          (event) =>
+            event.type === 'runner_call_session_id' &&
+            event.role === 'implementer' &&
+            event.resolvedModel === reported,
         );
       },
       { timeout: 75_000 },
     );
+    if (exited !== undefined) {
+      throw new Error(
+        `CLI exited (${exited.exitCode}) before BUILD reported its model\n${exited.stdout}\n${exited.stderr}`,
+      );
+    }
     if (pid === undefined) throw new Error('Expected a CLI pid');
     process.kill(-pid, 'SIGINT');
     const stopped = await running;

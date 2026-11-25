@@ -2,13 +2,12 @@ import type {
   CliToolDetection,
   ProviderDetection,
 } from '../../../core/discovery/detection/tool.js';
-import { cliProviderAuthFacts } from '../../../core/discovery/detection/auth.js';
-import type { CliReadinessState } from '../../../core/discovery/detection/tool.js';
-import type { SavedCatalog, SavedCatalogOf } from '../../../core/discovery/catalog-read-merge.js';
+import type { SavedCatalogOf } from '../../../core/discovery/catalog-read-merge.js';
 import type { CliToolDescriptor } from '../../../core/runners/cli-tool/types.js';
-import { servedProviders } from '../../../core/runners/route-auth.js';
 import {
-  cliDetectionDiagnostic,
+  cliReadinessFactsFromDetection,
+  cliReadinessRemediation,
+  cliToolReadiness,
   type PickerStatusState,
   thenRecheck,
 } from '../../../core/readiness/cli-remediation.js';
@@ -55,39 +54,6 @@ function findCliDetection(
 
 const PROVIDER_SIGN_IN_REMEDIATION = `Sign in or configure a provider, ${thenRecheck('picker')}. Free models require sign-in.`;
 
-/**
- * A provider-dependent CLI's own credential listing outranks presence-derived
- * auth, but only on the auth axis: trust, compatibility, and availability
- * blockers stand. An unread credential listing resolves nothing
- * so the presence-derived diagnostic keeps governing. A tool that stores no
- * credential is ready on the providers its model listing serves.
- */
-function providerFactStatus(
-  descriptor: CliToolDescriptor,
-  detection: CliToolDetection,
-  state: CliReadinessState,
-  catalog: SavedCatalog | null | undefined,
-): PickerOptionStatus | undefined {
-  if (descriptor.auth.kind !== 'provider-dependent') return undefined;
-  const facts = cliProviderAuthFacts(detection.evidence.providerAuth);
-  if (facts === undefined) return undefined;
-  if (state !== 'ready' && state !== 'unauthenticated') {
-    return undefined;
-  }
-  const providers =
-    facts.length > 0
-      ? [...new Set(facts.map((fact) => fact.provider))]
-      : servedProviders({
-          tool: detection.tool,
-          providerAuth: detection.evidence.providerAuth,
-          catalog,
-        });
-  if (providers.length === 0) {
-    return { state: 'unauthenticated', remediation: PROVIDER_SIGN_IN_REMEDIATION };
-  }
-  return { state: 'ready', remediation: null, configuredProviders: providers };
-}
-
 export function deriveCliStatus(
   descriptor: CliToolDescriptor,
   detections: PickerDetectionSnapshot,
@@ -97,15 +63,24 @@ export function deriveCliStatus(
     return detections.checkingCliTools === true
       ? { state: 'checking', remediation: 'Checking version and sign-in…' }
       : { state: 'unchecked', remediation: 'Press ctrl+r to check this tool.' };
-  const diagnostic = cliDetectionDiagnostic(cliDetection, 'picker');
-  return (
-    providerFactStatus(
-      descriptor,
-      cliDetection,
-      diagnostic.state,
-      detections.cliCatalog?.(cliDetection.tool),
-    ) ?? diagnostic
+  const { state, configuredProviders } = cliToolReadiness(
+    cliDetection,
+    detections.cliCatalog?.(cliDetection.tool),
   );
+  if (state === 'ready') {
+    return {
+      state,
+      remediation: null,
+      ...(configuredProviders !== undefined && { configuredProviders }),
+    };
+  }
+  return {
+    state,
+    remediation:
+      configuredProviders === undefined
+        ? cliReadinessRemediation(cliReadinessFactsFromDetection(cliDetection), state, 'picker')
+        : PROVIDER_SIGN_IN_REMEDIATION,
+  };
 }
 
 export function resolveCliVersion(

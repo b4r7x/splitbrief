@@ -203,10 +203,9 @@ export const gates: readonly Gate[] = [
   },
   {
     id: '26',
-    description:
-      'TUI key-token notation: no Ctrl+/Shift+/ESC/Esc/⌃/PgUp/PgDn in rendered TUI sources (lowercase tokens only)',
+    description: 'TUI key-token notation: rendered TUI sources use lowercase registry tokens',
     command:
-      "{ rg -n \"Ctrl\\+|Shift\\+|\\bESC\\b|\\bEsc\\b|⌃|PgUp|PgDn\" src/app src/features src/components src/core/keybindings src/core/settings src/core/runtime/commands -g '!**/*.test.*' | rg -v ':\\s*(//|\\*|/\\*)' | rg -v '^src/core/keybindings/normalize\\.ts:' || true; } | wc -l",
+      "{ rg -n \"(Ctrl|Shift|Alt)\\+|\\b(ESC|Esc|PgUp|PgDn|PageUp|PageDown|Tab|Enter)\\b|⌃|ctrl\\+⏎\" src/app src/features src/components src/core/keybindings src/core/settings src/core/runtime/commands -g '!**/*.test.*' | rg -v ':\\s*(//|\\*|/\\*)' | rg -v '^src/core/keybindings/normalize\\.ts:' || true; } | wc -l",
     expected: 0,
   },
   {
@@ -363,6 +362,12 @@ export const gates: readonly Gate[] = [
       'Every shell and agent runner spawns through one call: spawnAndCollect only in src/engine/runners/command-based.ts',
     command:
       "{ rg -n \"spawnAndCollect\\(\" src --glob '!**/*.test.ts' --glob '!**/*.test.tsx' | rg -v '^src/engine/runners/command-based.ts:' | rg -v 'function spawnAndCollect\\(' || true; } | wc -l",
+    expected: 0,
+  },
+  {
+    id: '61',
+    description: 'Only core calls the raw CLI readiness functions',
+    command: String.raw`{ rg -lU '\b(cliDetectionState|deriveCliReadinessStatus)\s*\(' src --glob '!src/core/**' || true; } | wc -l`,
     expected: 0,
   },
 ];

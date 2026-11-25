@@ -1359,7 +1359,7 @@ describe('runner row grammar', () => {
       expect(narrow).toContain('opencode-go');
       expect(narrow).not.toContain('sign');
       expect(narrow).not.toContain(ELLIPSIS);
-      expect(roomy).toMatch(/opencode-go +needs sign-in/);
+      expect(roomy).toMatch(/opencode-go +Needs sign-in/);
     });
 
     it('checks only the persisted route among siblings', async () => {

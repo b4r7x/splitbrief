@@ -28,6 +28,7 @@ import type { CliToolId } from '../../../src/core/runners/cli-tool/types.js';
 import type { PickerSlot } from '../../../src/core/runners/seat-roles.js';
 import { skillsStore } from '../../../src/stores/project/skills.js';
 import { composerDraftStore } from '../../../src/stores/ui/composer-draft.js';
+import { composerLiveStore } from '../../../src/stores/ui/composer-live.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
 import {
   __testDiscardPending,
@@ -93,6 +94,7 @@ import { scenarioId } from '../contracts/identifiers.js';
 import { makeConfig } from '../../helpers/factories/config.js';
 import { cliDetectionFor, failedDiscoveryResult } from '../../helpers/factories/detection.js';
 import { createTestGitRepo } from '../../helpers/git.js';
+import { flushEffects } from '../../helpers/ink.js';
 import { makeRunRecord } from '../../helpers/factories/run-record.js';
 import { resetAllStores } from '../../helpers/stores.js';
 import { prepareWorkflowExecution } from '../../helpers/workflow-screen.js';
@@ -569,7 +571,7 @@ export function createSetupFixture(
       }
       if (state === 'config-only') {
         seedVisualConfig({
-          implementer: { kind: 'cli', tool: 'opencode', model: 'ollama-cloud/glm-5.3' },
+          implementer: { kind: 'cli', tool: 'opencode', model: 'auto' },
         });
       }
       if (state === 'custom-api' || state === 'custom-unavailable') {
@@ -653,7 +655,12 @@ export function createSetupFixture(
           cliTools: [
             cliDetectionFor('ready', 'claude-code'),
             cliDetectionFor('ready', 'codex'),
-            cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
+            {
+              ...cliDetectionFor('unauthenticated', 'opencode', {
+                providerAuth: { kind: 'empty' },
+              }),
+              selectedModel: 'ollama-cloud/glm-5.3',
+            },
           ],
           cliModels: [
             {
@@ -1329,15 +1336,35 @@ function createSkillsCompletionFixture(): FixtureLifecycle {
 // command, and the draft comes back.
 function createPalettePrefillFixture(cleared: boolean): FixtureLifecycle {
   const home = createHomeFixture();
+  let timeoutMs: number;
   return {
     setup: async (context) => {
       await home.setup(context);
+      timeoutMs = context.checkpoint.timeoutMs;
       composerDraftStore.request('keep the scanner screen as it is');
     },
     teardown: home.teardown,
     afterMount: async (write) => {
-      for (const key of ['\x10', 'crew', '\r']) await write.press(key);
-      if (cleared) for (const _ of '/crew ') await write.press('\b');
+      await write.press('\x10');
+      await write.press('crew');
+      const prefilled = Promise.withResolvers<void>();
+      const unsubscribe = composerLiveStore.subscribe(() => {
+        if (composerLiveStore.get().text === '/crew ') prefilled.resolve();
+      });
+      const deadline = setTimeout(
+        () => prefilled.reject(new Error('The composer did not receive the palette command.')),
+        timeoutMs,
+      );
+      try {
+        await Promise.all([write.press('\r'), prefilled.promise]);
+      } finally {
+        clearTimeout(deadline);
+        unsubscribe();
+      }
+      if (cleared) {
+        await flushEffects();
+        await write.press('\x15');
+      }
     },
   };
 }
@@ -1447,10 +1474,10 @@ export const UNSAVED_DRAFT_ERROR = sessionError.draftNotSaved(
 export const RUN_LOCK_NOT_RELEASED = `${sessionFileFailure(
   'Could not release the run lock',
   sessionRelativePath(LONG_SESSION_ID, LOCKFILE),
-  Object.assign(new Error("EACCES: permission denied, open '/x/lockfile.json'"), {
-    code: 'EACCES',
+  Object.assign(new Error("EPERM: operation not permitted, open '/x/lockfile.json'"), {
+    code: 'EPERM',
   }),
-)}${SOFT_SEP}other SPLITBRIEF processes can see the run as running for a few more seconds`;
+)}${SOFT_SEP}other SPLITBRIEF processes may have to wait for this process to exit`;
 
 /**
  * Empties a run's draft over an old `draft.json` its session folder no longer lets SPLITBRIEF

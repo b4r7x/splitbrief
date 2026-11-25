@@ -105,7 +105,13 @@ describe('crew preset row', () => {
   });
 
   it('shows the tools a focused unavailable preset needs on a second narrow row', async () => {
-    const preset = { ...PRESET, notReady: ['claude-code', 'codex'] } satisfies CrewPreset;
+    const preset = {
+      ...PRESET,
+      notReady: [
+        { tool: 'claude-code', state: 'unavailable' },
+        { tool: 'codex', state: 'unavailable' },
+      ],
+    } satisfies CrewPreset;
     const [label, reason] = stripAnsiStyles(await frameFor(50, 60, true, preset)).split('\n');
 
     expect(label).toContain(PRESET.label);
@@ -115,7 +121,13 @@ describe('crew preset row', () => {
   });
 
   it('names the tools an unavailable crew needs in place of its description', async () => {
-    const frame = await frameFor(102, 120, true, { ...PRESET, notReady: ['claude-code', 'codex'] });
+    const frame = await frameFor(102, 120, true, {
+      ...PRESET,
+      notReady: [
+        { tool: 'claude-code', state: 'unavailable' },
+        { tool: 'codex', state: 'unavailable' },
+      ],
+    });
     const [label, reason] = stripAnsiStyles(frame).split('\n');
 
     expect(label).toContain(
@@ -127,7 +139,7 @@ describe('crew preset row', () => {
 
   it('keeps the gutter and full name when the description moves below it', async () => {
     const width = getTerminalCellWidth(PRESET.label) + 3;
-    for (const notReady of [[], ['opencode']] as const) {
+    for (const notReady of [[], [{ tool: 'opencode', state: 'unavailable' }]] as const) {
       const line =
         stripAnsiStyles(await frameFor(width, 40, true, { ...PRESET, notReady })).split('\n')[0] ??
         '';

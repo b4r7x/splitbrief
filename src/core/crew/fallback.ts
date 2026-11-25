@@ -1,11 +1,14 @@
-import { cliDetectionState } from '../readiness/cli-remediation.js';
+import {
+  cliSeatReadiness,
+  type CliSeatReadinessState,
+  formatPickerStatusLabel,
+} from '../readiness/cli-remediation.js';
 import { readActiveRunner } from '../config/accessors/active-runner.js';
 import type { RunnerConfig } from '../config/accessors/runner-config.js';
 import type { SavedCatalog, SavedCatalogOf } from '../discovery/catalog-read-merge.js';
 import type { CliToolDetection } from '../discovery/detection/tool.js';
-import { resolveCliModel } from '../providers/automatic-model.js';
 import { isCliToolId } from '../runners/cli-tool/catalog.js';
-import { ROUTE_NEEDS_SIGN_IN, routeAuthState } from '../runners/route-auth.js';
+import { routeRefusal } from '../runners/route-auth.js';
 import type { ActiveRunnerRole } from '../runners/seat-roles.js';
 import type { Config } from '../schemas/config.js';
 import type { SeatSwitchRecord } from '../schemas/workflow/seat.js';
@@ -26,10 +29,7 @@ export type FallbackRow = Readonly<{
   identity?: string | undefined;
   /** REVIEW with no block of its own: it runs PLAN's fallback. */
   inherited: boolean;
-  /**
-   * Why a halt would not take it: 'same as the seat', 'not installed', the readiness state word, or
-   * the route word 'needs sign-in'.
-   */
+  /** Why the halt cannot switch to this fallback automatically. */
   note?: string | undefined;
 }>;
 
@@ -67,27 +67,24 @@ export function fallbackRunner(fallback: SeatFallback): RunnerConfig | undefined
   };
 }
 
-/**
- * Why a halt would not take the fallback. An automatic fallback uses the tool's sign-in status.
- * An explicit route can also qualify through the tool's model list or require its own sign-in.
- */
+export type FallbackBlock = Exclude<CliSeatReadinessState, 'ready'> | 'unchecked' | 'route-sign-in';
+
+export function formatFallbackBlock(state: FallbackBlock): string {
+  return formatPickerStatusLabel({ state: state === 'route-sign-in' ? 'unauthenticated' : state });
+}
+
+/** Why a halt would not take the fallback. Unverified tools can still be tried. */
 export function fallbackBlockedReason(
   fallback: SeatFallback,
   detection: CliToolDetection | undefined,
   catalog: SavedCatalog | null | undefined,
-): string | undefined {
-  const state = detection === undefined ? undefined : cliDetectionState(detection);
-  if (state === undefined || state === 'unavailable') return 'not installed';
-  const route = routeAuthState({
-    tool: detection?.tool,
-    model: resolveCliModel(fallback.model, fallback.tool),
-    providerAuth: detection?.evidence.providerAuth,
-    catalog,
-  });
-  if (state === 'ready' || state === 'unverified') {
-    return route.kind === 'needs-sign-in' ? ROUTE_NEEDS_SIGN_IN : undefined;
-  }
-  return state === 'unauthenticated' && route.kind === 'configured' ? undefined : state;
+): FallbackBlock | undefined {
+  if (detection === undefined) return 'unchecked';
+  const { state, toolState, route } = cliSeatReadiness(detection, fallback.model, catalog);
+  if (state === 'ready') return undefined;
+  if (toolState === 'unverified')
+    return routeRefusal(route).kind === 'signed-out' ? 'route-sign-in' : undefined;
+  return state === 'unauthenticated' && toolState === 'ready' ? 'route-sign-in' : state;
 }
 
 export function deriveFallbackRows(
@@ -113,17 +110,23 @@ export function deriveFallbackRows(
               seat: runner,
               displayName: input.seatDisplayName?.(runner, CREW_SEAT_ROLES[seat.id]),
             });
-      const detection = input.cliTools.find((candidate) => candidate.tool === fallback.tool);
-      const note = isSeatIdentity(
-        { tool: seat.runner.kind === 'cli' ? seat.runner.tool : '', model: seat.runner.model },
-        fallback,
-      )
-        ? 'same as the seat'
-        : fallbackBlockedReason(
-            fallback,
-            detection,
-            detection === undefined ? undefined : input.cliCatalog?.(detection.tool),
-          );
+      let note: string | undefined;
+      if (
+        isSeatIdentity(
+          { tool: seat.runner.kind === 'cli' ? seat.runner.tool : '', model: seat.runner.model },
+          fallback,
+        )
+      ) {
+        note = 'same as the seat';
+      } else {
+        const detection = input.cliTools.find((candidate) => candidate.tool === fallback.tool);
+        const block = fallbackBlockedReason(
+          fallback,
+          detection,
+          detection === undefined ? undefined : input.cliCatalog?.(detection.tool),
+        );
+        if (block !== undefined) note = formatFallbackBlock(block);
+      }
       return {
         id: seat.id,
         fallback,

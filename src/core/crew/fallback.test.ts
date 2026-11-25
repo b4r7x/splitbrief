@@ -149,13 +149,19 @@ describe('deriveFallbackRows', () => {
       'build',
     );
     const signedOut = rowOf(
-      deriveFallbackRows({ config, cliTools: [cliDetectionFor('unauthenticated', 'opencode')] }),
+      deriveFallbackRows({
+        config,
+        cliTools: [
+          cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
+        ],
+        cliCatalog: () => ({ models: [] }),
+      }),
       'build',
     );
 
-    expect(missing.note).toBe('not installed');
-    expect(unavailable.note).toBe('not installed');
-    expect(signedOut.note).toBe('unauthenticated');
+    expect(missing.note).toBe('Unchecked');
+    expect(unavailable.note).toBe('Unavailable');
+    expect(signedOut.note).toBe('Needs sign-in');
   });
 
   it('notes a fallback that names the identity the seat already runs', () => {
@@ -222,7 +228,7 @@ describe('deriveFallbackRows on a fallback tool that stores no credential', () =
     expect(rowOf(rows, 'build').note).toBeUndefined();
   });
 
-  it('names it signed out when its model list does not serve the model or was not read', () => {
+  it('reads an unserved route as signed out and an unread route as unverified', () => {
     const unserved = deriveFallbackRows({
       config,
       cliTools,
@@ -230,12 +236,12 @@ describe('deriveFallbackRows on a fallback tool that stores no credential', () =
     });
     const unread = deriveFallbackRows({ config, cliTools });
 
-    expect(rowOf(unserved, 'build').note).toBe('unauthenticated');
-    expect(rowOf(unread, 'build').note).toBe('unauthenticated');
+    expect(rowOf(unserved, 'build').note).toBe('Needs sign-in');
+    expect(rowOf(unread, 'build').note).toBe('Unverified');
   });
 
   it.each([undefined, 'AuTo'])(
-    'keeps a signed-out fallback on model %s ineligible with a listed host model',
+    "reads the tool's selected route for a fallback on model %s",
     (model) => {
       const autoConfig = makeConfig({
         implementer: {
@@ -263,8 +269,8 @@ describe('deriveFallbackRows on a fallback tool that stores no credential', () =
         cliCatalog: listing(['ollama/llama3']),
       });
 
-      expect(rowOf(served, 'build').note).toBe('unauthenticated');
-      expect(rowOf(unselected, 'build').note).toBe('unauthenticated');
+      expect(rowOf(served, 'build').note).toBeUndefined();
+      expect(rowOf(unselected, 'build').note).toBe('Choose a model');
     },
   );
 });
@@ -305,10 +311,10 @@ describe('fallbackBlockedReason', () => {
     );
   });
 
-  it('reads an absent or unavailable tool as not installed and names every other state', () => {
-    expect(fallbackBlockedReason(codex, undefined, undefined)).toBe('not installed');
+  it('distinguishes an unchecked tool from an unavailable tool', () => {
+    expect(fallbackBlockedReason(codex, undefined, undefined)).toBe('unchecked');
     expect(fallbackBlockedReason(codex, cliDetectionFor('unavailable', 'codex'), undefined)).toBe(
-      'not installed',
+      'unavailable',
     );
     expect(fallbackBlockedReason(codex, cliDetectionFor('incompatible', 'codex'), undefined)).toBe(
       'incompatible',
@@ -332,7 +338,7 @@ describe('fallbackBlockedReason', () => {
       it('names the route needs sign-in when its model list was read and does not serve the route', () => {
         expect(
           fallbackBlockedReason(fallback, opencode, listing(['anthropic/claude-sonnet-4'])),
-        ).toBe('needs sign-in');
+        ).toBe('route-sign-in');
       });
 
       it('offers it when its model list serves the route or was not read', () => {
@@ -353,7 +359,7 @@ describe('fallbackBlockedReason', () => {
           cliCatalog: () => listing(['anthropic/claude-sonnet-4']),
         });
 
-        expect(rowOf(rows, 'build').note).toBe('needs sign-in');
+        expect(rowOf(rows, 'build').note).toBe('Needs sign-in');
       });
     },
   );

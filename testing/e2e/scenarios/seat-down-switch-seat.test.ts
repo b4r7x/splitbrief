@@ -34,6 +34,7 @@ import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { CURSOR_REFUSAL_CHUNKS } from '#testing/helpers/cursor-refusal.js';
 import {
+  cliDetectionFor,
   detectionPresentation,
   rememberDetectedTools,
 } from '#testing/helpers/factories/detection.js';
@@ -313,7 +314,7 @@ describe('e2e: explicit seat-down switch', { timeout: 240_000 }, () => {
     ]);
   });
 
-  it('reports an eligible declared fallback as ready when headless policy halts', async () => {
+  it('labels an unverified fallback in the headless text and keeps its JSON readiness', async () => {
     const { target } = await codexSeatFixture(false, PRIMARY_MODEL);
     const { config } = loadConfig(target.projectDir);
     const fallback = { tool: 'claude-code' };
@@ -337,16 +338,54 @@ else throw new Error('Unexpected claude invocation: ' + command);`,
     const state = loadState({ projectDir: target.projectDir, sessionId });
     expect(state?.pendingRecovery?.switchSeat?.auto?.candidate).toEqual(fallback);
 
-    const recovery = halted.stdout
+    const records = halted.stdout
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line))
-      .find((record) => record.type === 'recovery_required');
-    expect.soft(halted.stderr.split('\n')).toContain('Recommended tool · Claude Code CLI · ready');
+      .map((line) => JSON.parse(line));
+    const recovery = records.find((record) => record.type === 'recovery_required');
+    expect
+      .soft(halted.stderr.split('\n'))
+      .toContain('Recommended tool · Claude Code CLI · Unverified');
     expect(recovery).toMatchObject({
       sessionId,
       recommendedTool: { ...fallback, readiness: 'ready' },
     });
+    expect(recovery.recommendedTool).toEqual({ ...fallback, readiness: 'ready' });
+    expect(recovery.switchSeat.candidates).toContainEqual({ ...fallback, readiness: 'ready' });
+    const prompted = records.find(
+      (record) => record.type === 'event' && record.data.type === 'recovery_prompted',
+    );
+    expect(prompted?.data.issue.switchSeat.candidates).toContainEqual({
+      ...fallback,
+      readiness: 'ready',
+    });
+  });
+
+  it('recommends a fallback whose model list serves its route without a sign-in warning', async () => {
+    const { target } = await codexSeatFixture(false, PRIMARY_MODEL);
+    const { config } = loadConfig(target.projectDir);
+    const fallback = { tool: 'opencode', model: 'ollama/llama3' };
+    writeConfig(target.projectDir, { ...config, implementer: { ...config.implementer, fallback } });
+    writeFakeNodeCli(
+      join(target.tmpDir, 'bin'),
+      'opencode',
+      `const args = process.argv.slice(2);
+if (args[0] === '--version') console.log('${CLI_TOOL_CATALOG.opencode.compatibility.testedVersion}');
+else if (args[0] === 'auth' && args[1] === 'list') console.log('[]');
+else if (args.slice(0, 3).join(' ') === 'api GET /api/model') {
+  console.log(JSON.stringify({ data: [{ id: 'llama3', providerID: 'ollama', name: 'Llama3' }] }));
+} else throw new Error('Unexpected opencode invocation: ' + args.join(' '));`,
+    );
+
+    const halted = await cli(target, ['start', 'smoke', '--on-seat-down', 'halt'], {
+      json: true,
+      timeoutMs: 90_000,
+    });
+    expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
+    const recommendation = halted.stderr
+      .split('\n')
+      .find((line) => line.startsWith('Recommended tool'));
+    expect(recommendation).toBe('Recommended tool · OpenCode CLI · Llama3 · via ollama');
   });
 });
 
@@ -454,7 +493,7 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
     expect(halted.stderr).toContain(
       `Continue with: splitbrief continue ${sessionId} --action switch-seat:claude-code`,
     );
-    expect.soft(halted.stderr).toContain('Recommended tool · Claude Code CLI · not checked yet');
+    expect.soft(halted.stderr).toContain('Recommended tool · Claude Code CLI · Unchecked');
     expect(existsSync(`${claudeCalls}.auth`)).toBe(false);
     expect(haltState?.pendingRecovery).toMatchObject({
       reason: 'runner-usage-limit',
@@ -804,6 +843,40 @@ function buildPickerReplay(screen: RenderFeatureResult) {
 }
 
 describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 }, () => {
+  it('shows OpenCode without a sign-in warning when its saved list serves ollama', async () => {
+    const { target } = await codexHaltFixture();
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('Network disabled in seat switch E2E');
+    });
+    await trustDeclaredRunners({
+      projectDir: target.projectDir,
+      config: loadConfig(target.projectDir).config,
+      pathEnv: process.env.PATH ?? '',
+    });
+    const { screen, ref } = await openHaltedRun(target, {
+      heading: 'Seat down',
+      prepare: ({ ref, state }) => preparedResume(ref, state),
+      runWorkflow,
+    });
+    const { frame, press } = buildPickerReplay(screen);
+    try {
+      await rememberDetectedTools(
+        ref.projectDir,
+        [
+          ...detectionStore.get().cliTools,
+          cliDetectionFor('unauthenticated', 'opencode', { providerAuth: { kind: 'empty' } }),
+        ],
+        [{ tool: 'opencode', models: [{ id: 'ollama/llama3' }], probedAt: Date.now() }],
+      );
+      await press('\u001B[A');
+      await press('\r');
+      await vi.waitFor(() => expect(frame()).toContain('OpenCode CLI'), { timeout: 60_000 });
+      expect(frame()).not.toMatch(/OpenCode CLI[^\n]*Needs sign-in/);
+    } finally {
+      screen.unmount();
+    }
+  });
+
   it('moves BUILD to the picked tool without announcing a pause at the brief boundary', async () => {
     const { target } = await codexHaltFixture();
     vi.stubGlobal('fetch', async () => {
@@ -822,7 +895,7 @@ describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 },
       // started on this screen raises it. Every later entry stays open for the test to read.
       runWorkflow: (opts) => {
         engineCalls += 1;
-        return engineCalls === 1 ? runWorkflow(opts) : heldUntilAborted(opts.signal);
+        return engineCalls === 1 ? runWorkflow(opts) : heldUntilAborted(opts);
       },
     });
     const { frame, press, open, confirmSonnet } = buildPickerReplay(screen);
@@ -885,7 +958,7 @@ describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 },
         prepare: ({ ref, state }) => preparedResume(ref, state),
         runWorkflow: (opts) => {
           engineCalls += 1;
-          return engineCalls === 1 ? runWorkflow(opts) : heldUntilAborted(opts.signal);
+          return engineCalls === 1 ? runWorkflow(opts) : heldUntilAborted(opts);
         },
       });
       const { frame, press, open, confirmSonnet } = buildPickerReplay(screen);
@@ -1116,7 +1189,7 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
     });
     const { screen, engine, closePickerWithNoPick, shownSinceSave } = await haltWithSavedSeat(
       codexOnAuto,
-      (opts) => heldUntilAborted(opts.signal),
+      heldUntilAborted,
     );
     try {
       await closePickerWithNoPick();
@@ -1183,7 +1256,7 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
     });
     const { screen, engine, open, press, confirmSonnet } = await haltWithSavedSeat(
       codexOnReview,
-      (opts) => heldUntilAborted(opts.signal),
+      heldUntilAborted,
     );
     const frame = () => stripAnsiStyles(screen.lastFrame());
     try {
@@ -1233,7 +1306,7 @@ describe('e2e: a setting saved while the brief runs', { timeout: 150_000 }, () =
       // The retried brief starts its implementer call and keeps it open for the test to read.
       runWorkflow: (opts) => {
         opts.tuiSink?.(makeRunnerCallStarted({ ts: Date.now(), runnerName: 'codex' }));
-        return heldUntilAborted(opts.signal);
+        return heldUntilAborted(opts);
       },
     });
     const frame = () => stripAnsiStyles(screen.lastFrame());
@@ -1305,7 +1378,7 @@ describe('e2e: a BUILD seat saved while the start check runs', { timeout: 150_00
     // entry after it stays open for the test to read.
     const { promise: briefRead, resolve: briefReadNow } = Promise.withResolvers<void>();
     const runWorkflow = vi.fn<RunWorkflowFn>(async (opts) => {
-      if (runWorkflow.mock.calls.length > 1) return heldUntilAborted(opts.signal);
+      if (runWorkflow.mock.calls.length > 1) return heldUntilAborted(opts);
       const { ref } = opts.prepared.session;
       saveState(ref, {
         ...createInitialState(opts.prepared.runtime.feature),
@@ -1316,7 +1389,7 @@ describe('e2e: a BUILD seat saved while the start check runs', { timeout: 150_00
       await opts.callbacks.onApprovalNeeded('plan', planPath, []);
       opts.tuiSink?.(makeTaskStart({ total: 2 }));
       await briefRead;
-      if (!opts.sinks.consumeBoundaryPause?.()) return heldUntilAborted(opts.signal);
+      if (!opts.sinks.consumeBoundaryPause?.()) return heldUntilAborted(opts);
       await opts.callbacks.onContinuationNeeded?.('', 'boundary', []);
       return makeSummary();
     });

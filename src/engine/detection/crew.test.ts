@@ -224,28 +224,25 @@ describe('detected default crew connections', () => {
   it.each([
     ['on auto', { model: 'auto' }],
     ['with no model', {}],
-  ])(
-    'requires sign-in for an OpenCode build seat %s even when the host model is listed',
-    async (_case, model) => {
-      const detection = noCredentialOpencode(['ollama/llama3']);
-      const config = makeConfig({
-        planner: { kind: 'cli', tool: 'claude-code' },
-        implementer: { kind: 'cli', tool: 'opencode', ...model },
-      });
+  ])('admits an OpenCode build seat %s when the selected route is listed', async (_case, model) => {
+    const detection = noCredentialOpencode(['ollama/llama3']);
+    const config = makeConfig({
+      planner: { kind: 'cli', tool: 'claude-code' },
+      implementer: { kind: 'cli', tool: 'opencode', ...model },
+    });
 
-      const seats = await checkCrewAvailability({
-        config,
-        detection: {
-          ...detection,
-          cliTools: detection.cliTools.map((tool) =>
-            tool.tool === 'opencode' ? { ...tool, selectedModel: 'ollama/llama3' } : tool,
-          ),
-        },
-      });
+    const seats = await checkCrewAvailability({
+      config,
+      detection: {
+        ...detection,
+        cliTools: detection.cliTools.map((tool) =>
+          tool.tool === 'opencode' ? { ...tool, selectedModel: 'ollama/llama3' } : tool,
+        ),
+      },
+    });
 
-      expect(seats.map((seat) => seat.id)).toEqual(['build']);
-    },
-  );
+    expect(seats).toEqual([]);
+  });
 
   it('uses ambient detection only for an Ollama seat on its default endpoint', () => {
     const detection = {

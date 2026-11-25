@@ -5,13 +5,18 @@ import {
 import { formatSlotLabel } from '../../../core/crew/identity.js';
 import { isUnverifiedAuth, type RunnerEvidence } from '../../../core/discovery/runner-evidence.js';
 import { resolveCliModel } from '../../../core/providers/automatic-model.js';
-import { routeSignInCheck } from '../../../core/readiness/checks/cli-readiness.js';
 import {
+  cliSeatModelBlocker,
+  routeSignInCheck,
+} from '../../../core/readiness/checks/cli-readiness.js';
+import {
+  cliNeedsHostModelSelection,
+  cliSeatModel,
+  cliSeatReadiness,
   cliUnverifiedAuthNotice,
   UNVERIFIED_AUTH_FIX,
 } from '../../../core/readiness/cli-remediation.js';
 import { CLI_TOOL_CATALOG, defaultCliAuthChannel } from '../../../core/runners/cli-tool/catalog.js';
-import { type RouteAuthState, routeAuthState } from '../../../core/runners/route-auth.js';
 import { READINESS_DIAGNOSTIC_STATE_IDS } from '../../../core/schemas/readiness.js';
 import { throwIfAborted } from '../../../utils/abort.js';
 import { includes } from '../../../utils/type-guards.js';
@@ -72,22 +77,21 @@ export async function evaluateCli(
   let evidence = await detect();
   throwIfAborted(context.signal);
   const warnings: PreparationWarning[] = [];
-  const model = resolveCliModel(candidate.runner.model, candidate.runner.tool);
-  // A tool that stores no credential still calls a provider set up in its own
-  // config, so the seat's route, read against its model list, is part of admission.
+  const { tool } = candidate.runner;
+  const model = resolveCliModel(candidate.runner.model, tool);
+  const usesProviderSelection =
+    model === undefined && cliNeedsHostModelSelection({ tool, evidence });
+  const providerSelection = usesProviderSelection ? await readHostModelSelection(tool) : null;
+  const selectedModel = providerSelection?.model;
+  const routeModel = cliSeatModel({ tool, selectedModel }, model);
   let catalog: RouteCatalog | undefined = savedRouteCatalog(
     await loadRememberedCatalogs(context.projectDir),
-    candidate.runner.tool,
-    model,
+    tool,
+    routeModel,
   );
-  const routeOf = (fresh: RunnerEvidence): RouteAuthState =>
-    routeAuthState({
-      tool: candidate.runner.tool,
-      model,
-      providerAuth: fresh.providerAuth,
-      catalog,
-    });
-  const admit = (fresh: RunnerEvidence, route = routeOf(fresh)): FreshCliStartGateResult =>
+  const readinessOf = (fresh: RunnerEvidence) =>
+    cliSeatReadiness({ tool, evidence: fresh, selectedModel }, model, catalog);
+  const admit = (fresh: RunnerEvidence, seatReady: boolean): FreshCliStartGateResult =>
     admitFreshCliStart({
       tool: candidate.runner.tool,
       evidence: fresh,
@@ -95,9 +99,10 @@ export async function evaluateCli(
       expectedSelectionId: candidate.runner.model ?? 'unselected',
       interaction: context.policy.interaction,
       unverifiedAuth: context.policy.unverifiedAuth,
-      route,
+      seatReady,
     });
-  let admission = admit(evidence);
+  let readiness = readinessOf(evidence);
+  let admission = admit(evidence, readiness.state === 'ready');
   // A session channel's auth fact is whatever the tool's own status command
   // answered a moment ago, and that command is cold on the first call of a
   // continue: it can report no session for a host that has one. One denial is
@@ -111,7 +116,8 @@ export async function evaluateCli(
     throwIfAborted(context.signal);
     evidence = await detect();
     throwIfAborted(context.signal);
-    admission = admit(evidence);
+    readiness = readinessOf(evidence);
+    admission = admit(evidence, readiness.state === 'ready');
     if (evidence.auth === 'verified') {
       warnings.push({
         code: 'readiness_probe_retried',
@@ -121,10 +127,7 @@ export async function evaluateCli(
   }
   // The fresh list costs a tool call, so it is read only when the route waits on it and the gate
   // would admit the seat were the route callable: a seat refused on another fact never reads it.
-  if (
-    routeReadsCatalog(routeOf(evidence)) &&
-    admit(evidence, { kind: 'configured', source: 'listed' }).kind === 'admitted'
-  ) {
+  if (routeReadsCatalog(readiness.route) && admit(evidence, true).kind === 'admitted') {
     catalog = await freshRouteCatalog(context.routeCatalogs, candidate.runner.tool, () =>
       context.deps.detectRunnerEvidence({
         context: discoveryContext,
@@ -136,7 +139,12 @@ export async function evaluateCli(
       }),
     );
     throwIfAborted(context.signal);
-    admission = admit(evidence);
+    readiness = readinessOf(evidence);
+    admission = admit(evidence, readiness.state === 'ready');
+  }
+  if (admission.kind === 'denied' && admission.reason.kind === 'authentication') {
+    const check = cliSeatModelBlocker(candidate.slot, tool, readiness);
+    if (check !== undefined) return { kind: 'blocked', check };
   }
   if (admission.kind === 'disclosure-required') {
     return {
@@ -181,12 +189,13 @@ export async function evaluateCli(
   }
   // The seat starts, but every call on a route with no credential is refused: the seat reads
   // ready with warnings, and the warning code names the readiness route check it restates.
-  const routeCheck = routeSignInCheck(candidate.slot, routeOf(evidence));
+  const routeCheck = routeSignInCheck(candidate.slot, readiness.route);
   if (routeCheck !== undefined) {
     warnings.push({ code: routeCheck.id, message: routeCheck.summary });
   }
-  const hostSelection =
-    model === undefined
+  const hostSelection = usesProviderSelection
+    ? providerSelection
+    : model === undefined
       ? await readHostModelSelection(
           candidate.runner.tool,
           process.env,

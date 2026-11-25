@@ -110,7 +110,7 @@ export function crewKeysHint(item: SetupItem | undefined): string {
   if (item === undefined) return '⏎ change seat';
   switch (item.kind) {
     case 'preset':
-      return item.preset.notReady.length > 0 ? 'this crew needs ready tools' : '⏎ use this crew';
+      return item.preset.notReady.length > 0 ? 'change the seats listed above' : '⏎ use this crew';
     case 'crew':
       return '⏎ change seat';
     case 'continue':

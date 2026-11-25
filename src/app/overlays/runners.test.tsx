@@ -668,13 +668,37 @@ describe('ToolModelPicker discovery state', () => {
   );
 
   it.each([
-    { host: 'ollama/qwen3', word: 'ollama/qwen3', model: 'auto' },
-    { host: 'ollama/other', word: 'ollama/other', model: 'auto' },
-    { host: undefined, word: 'tool decides', model: 'auto' },
-    { host: 'ollama/other', word: 'ollama/other', model: 'ollama/qwen3' },
+    {
+      host: 'ollama/qwen3',
+      word: 'ollama/qwen3',
+      model: 'auto',
+      autoReady: true,
+      reason: 'The saved list serves the host model.',
+    },
+    {
+      host: 'ollama/other',
+      word: 'ollama/other',
+      model: 'auto',
+      autoReady: true,
+      reason: 'The saved list serves the host model’s provider through another Ollama model.',
+    },
+    {
+      host: undefined,
+      word: 'tool decides',
+      model: 'auto',
+      autoReady: false,
+      reason: 'OpenCode has neither a selected model nor a sign-in.',
+    },
+    {
+      host: 'ollama/other',
+      word: 'ollama/other',
+      model: 'ollama/qwen3',
+      autoReady: true,
+      reason: 'Switching to Auto uses the host choice, whose provider the saved list serves.',
+    },
   ])(
     'shows the host choice $host on the REVIEW Auto row with $model selected',
-    async ({ host, word, model }) => {
+    async ({ host, word, model, autoReady, reason }) => {
       forceUnicodeGlyphs();
       const reviewer = { kind: 'cli', tool: 'opencode', model } as const;
       const config = makeConfig({ reviewer });
@@ -711,7 +735,7 @@ describe('ToolModelPicker discovery state', () => {
           ...detection,
           cliCatalog: () => modelCacheStore.getCliCatalogRuntime({ tool: 'opencode' }),
         };
-        expect(detectedSeatReady({ ...reviewer, model: 'auto' }, facts)).toBe(false);
+        expect(detectedSeatReady({ ...reviewer, model: 'auto' }, facts), reason).toBe(autoReady);
         expect(detectedSeatReady({ ...reviewer, model: 'ollama/qwen3' }, facts)).toBe(true);
       } finally {
         ui.unmount();
