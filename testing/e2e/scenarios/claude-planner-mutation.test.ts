@@ -17,6 +17,7 @@ import {
 import { detectionPresentation } from '#testing/helpers/factories/detection.js';
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
+import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
@@ -140,6 +141,7 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
     { isolation },
   );
   const home = createTrustHome('e2e-claude-planner-mutation-home');
+  seedSignInFile(home.home, 'claude-code');
   const bin = join(fixture.tmpDir, 'bin');
   mkdirSync(bin);
   const restorePath = activateSafeCliShimPath(bin);

@@ -335,7 +335,7 @@ it.each([
     writeFileSync(path, TUI_SHOTS_PNG);
     const bin = join(fixture.tmpDir, 'bin');
     mkdirSync(bin);
-    seedSignInFile(trustHome.home, 'cursor', { xdgConfigHome: trustHome.home });
+    seedSignInFile(trustHome.home, 'cursor');
     seedSignInFile(trustHome.home, 'cursor', { xdgConfigHome: join(trustHome.home, 'xdg') });
     writeFakeNodeCli(
       bin,

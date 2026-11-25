@@ -218,8 +218,8 @@ describe('e2e: the booking of a brief the planner rewrote or split', { timeout: 
       stateHome: target.stateHome,
       timeoutMs: RUN_TIMEOUT_MS,
     });
-    const { taskStart, dispatch } = JSON.parse(readFileSync(stamp, 'utf8'));
-    expect(dispatch).toEqual({ ...taskStart, revision: taskStart.revision + 1 });
+    const { verifyDecision, nextSave } = JSON.parse(readFileSync(stamp, 'utf8'));
+    expect(nextSave).toEqual({ ...verifyDecision, revision: verifyDecision.revision + 1 });
     expect(`${run.stdout}\n${run.stderr}`).not.toContain(
       'the file changed on disk before SPLITBRIEF could save it',
     );

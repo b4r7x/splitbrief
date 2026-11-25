@@ -97,7 +97,7 @@ async function runBuildScenario({
   writeFileSync(sibling, bytes);
   writeFileSync(notePath, note);
   try {
-    seedSignInFile(home.home, tool, { xdgConfigHome: home.home });
+    seedSignInFile(home.home, tool);
     if (tool === 'cursor')
       seedSignInFile(home.home, tool, { xdgConfigHome: join(home.home, 'xdg') });
     const bin = join(target.tmpDir, 'bin');
