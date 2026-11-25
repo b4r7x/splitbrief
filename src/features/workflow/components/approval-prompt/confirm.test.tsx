@@ -30,7 +30,7 @@ import { composerLiveStore } from '../../../../stores/ui/composer-live.js';
 import { createDraftDocument } from '../../../../core/composer/document.js';
 import { terminalSizeStore } from '../../../../stores/ui/terminal-size.js';
 import { approvalTextWidth } from '../../prompt-rows/measure.js';
-import { fitKeyLegend } from '../../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../../components/key-legend.js';
 import { CONFIRM_PHRASE } from '../../../../core/approval/types.js';
 import type {
   TieredApprovalRequest,
@@ -468,7 +468,7 @@ describe('ApprovalPrompt confirm tier', () => {
     await waitPastGrace(ui, '.git/config');
 
     const width = approvalTextWidth(34);
-    const legend = fitKeyLegend(CHOOSE_HINTS, width);
+    const legend = fitKeyLegend(legendSegments(CHOOSE_HINTS), width).text;
     expect(legend).toBe('↑↓ select · ⏎ confirm');
     const chooseStep = stripColor(ui.lastFrame());
     expect(chooseStep).toContain(legend);
@@ -477,7 +477,7 @@ describe('ApprovalPrompt confirm tier', () => {
 
     ui.stdin.write('y');
     await tick(20);
-    const nudge = fitKeyLegend(confirmNudge('destructive'), width);
+    const nudge = fitKeyLegend(legendSegments(confirmNudge('destructive')), width).text;
     expect(nudge).toBe('⏎ confirms this write');
     const nudged = stripColor(ui.lastFrame());
     expect(nudged).toContain(nudge);

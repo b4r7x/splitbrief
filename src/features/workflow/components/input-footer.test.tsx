@@ -4,7 +4,7 @@ import { recoveryNoticeStore } from '../../../stores/workflow/recovery-notice.js
 import chalk from 'chalk';
 import { defaultTheme } from '../../../components/theme.js';
 import { paint } from '../../../core/theme/paint.js';
-import { openRunBylineParts } from '../closed/open-byline.js';
+import { openRunByline } from '../closed/open-byline.js';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
@@ -1175,14 +1175,15 @@ describe('InputFooter', () => {
       const ui = renderFeature(
         <InputFooter
           byline={[
-            { text: 'Stopped at T003', tone: 'warning' },
-            { text: ' · type a correction or ⏎ to continue', tone: 'textDim' },
+            { text: 'Stopped at T003', tone: 'warning', dropOrder: -1 },
+            { text: 'type a correction or ⏎ to continue', tone: 'textDim', dropOrder: 2 },
           ]}
         />,
         { cols, rows: 24 },
       );
       const frame = stripAnsiStyles(ui.lastFrame() ?? '');
-      expect(frame).toContain('Stopped at T003');
+      if (cols > 60) expect(frame).toContain('Stopped at T003');
+      expect(frame).toContain('⏎ to continue');
       expect(frame).toContain('1 queued');
       expect(frame.match(/1 queued/gu)).toHaveLength(1);
       expect(frame).not.toContain('2 queued');
@@ -1215,9 +1216,14 @@ describe('InputFooter', () => {
         <InputFooter
           byline={[
             { text: 'Ended', tone: 'warning' },
-            { text: ' · ', tone: 'textDim' },
-            { text: 'Build', tone: 'implementer' },
-            { text: ' 0/1', tone: 'textDim' },
+            {
+              text: 'Build 0/1',
+              tone: 'textDim',
+              spans: [
+                { text: 'Build', tone: 'implementer' },
+                { text: ' 0/1', tone: 'textDim' },
+              ],
+            },
           ]}
         />,
         { cols, rows: 24 },
@@ -1619,7 +1625,7 @@ describe('InputFooter', () => {
     ['failed', 'error', 'Stopped by an error · Disk full', '⏎ to retry the step'],
   ] as const)('paints the at-rest %s reason and dim action', (kind, tone, reason, action) => {
     chalk.level = 3;
-    const byline = openRunBylineParts({
+    const byline = openRunByline({
       status: {
         kind: 'open',
         stop: {
@@ -1632,7 +1638,6 @@ describe('InputFooter', () => {
       planCard: false,
       failure: kind === 'failed' ? 'Disk full' : null,
       continuable: true,
-      width: 120,
       now: Date.now(),
     });
     const ui = renderFeature(<InputFooter width={120} byline={byline} />);
@@ -1685,11 +1690,11 @@ describe('InputFooter', () => {
       stop: 'settling',
       expected: 'Stopping the review · Finishing cleanup and saving 0:42',
     },
-    { width: 50, stop: 'terminating', expected: 'Stopping the review · Waiting for … 0:42' },
+    { width: 50, stop: 'terminating', expected: 'Stopping the review 0:42' },
     {
       width: 50,
       stop: 'settling',
-      expected: 'Stopping the review · Finishing cleanup … 0:42',
+      expected: 'Stopping the review 0:42',
     },
   ] as const)('keeps the clock of a $stop stop of the review at $width columns', (row) => {
     onTestFinished(() => {
@@ -1922,7 +1927,7 @@ describe('InputFooter', () => {
         <InputFooter
           byline={[
             { text: 'Stopped at the stop point', tone: 'warning' },
-            { text: ' · ⏎ to continue', tone: 'textDim' },
+            { text: '⏎ to continue', tone: 'textDim' },
           ]}
         />,
       );

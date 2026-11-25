@@ -1,4 +1,5 @@
 import { ThemeText as Text, useTheme } from '../../theme.js';
+import { fitKeyLegend, legendSegments } from '../../key-legend.js';
 import { useRef, type ReactNode } from 'react';
 import { Box } from 'ink';
 import { PanelSurface } from '../../overlays/surface.js';
@@ -104,9 +105,7 @@ export function CompletionPanel<T>({
   );
   rows.push(
     <Box key="footer" width="100%" height={1} overflow="hidden">
-      <Text color={t.textDim} wrap="truncate-end">
-        {footer}
-      </Text>
+      <Text color={t.textDim}>{fitKeyLegend(legendSegments(footer), panelWidth - 4).text}</Text>
     </Box>,
   );
 

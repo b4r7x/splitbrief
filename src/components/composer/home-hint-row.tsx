@@ -15,9 +15,7 @@ export function HomeHintRow({ height, notice, hintLine }: HomeHintRowProps) {
     <Box flexDirection="column" height={height}>
       {hintLine !== null ? (
         <Box justifyContent="center">
-          <Text color={theme.textDim} wrap="truncate-end">
-            {hintLine}
-          </Text>
+          <Text color={theme.textDim}>{hintLine}</Text>
         </Box>
       ) : (
         notice === null && <Text> </Text>

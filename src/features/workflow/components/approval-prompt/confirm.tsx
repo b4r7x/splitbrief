@@ -36,7 +36,7 @@ import {
   type ConfirmKeyResult,
 } from '../../prompt-rows/confirm-keys.js';
 import type { TieredApprovalRequest } from '../../../../core/approval/types.js';
-import { fitKeyLegend } from '../../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../../components/key-legend.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
 import { ELLIPSIS } from '../../../../utils/display-text/truncate.js';
 import { countNoun } from '../../../../utils/pluralize.js';
@@ -216,11 +216,14 @@ export function ConfirmApprovalPrompt({
           {fit.legend &&
             (keys.nudged ? (
               <Text color={t.warning}>
-                {fitKeyLegend(confirmNudge(request.actionClass), frame.width)}
+                {fitKeyLegend(legendSegments(confirmNudge(request.actionClass)), frame.width).text}
               </Text>
             ) : (
               <Text color={t.textDim}>
-                {fitKeyLegend(focused ? CHOOSE_HINTS : composerLegend, frame.width)}
+                {
+                  fitKeyLegend(legendSegments(focused ? CHOOSE_HINTS : composerLegend), frame.width)
+                    .text
+                }
               </Text>
             ))}
         </>

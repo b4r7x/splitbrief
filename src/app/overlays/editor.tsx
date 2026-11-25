@@ -4,7 +4,12 @@ import { Box } from 'ink';
 import { editorStore } from '../../stores/ui/editor.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
-import { CANCEL_HINT, formatKeyHints } from '../../components/key-legend.js';
+import {
+  CANCEL_HINT,
+  fitKeyLegend,
+  formatKeyHints,
+  legendSegments,
+} from '../../components/key-legend.js';
 import { useEditorKeys } from '../../features/editor/use-keys.js';
 import { usePlanEditorSession } from '../../features/editor/use-session.js';
 import { EditorBufferView } from '../../features/editor/buffer-view.js';
@@ -65,12 +70,19 @@ export function EditorOverlay() {
           </Box>
         )}
         <Box height={1}>
-          <Text color={t.textDim} wrap="truncate">
-            {formatKeyHints([
-              { key: 'ctrl+s', verb: 'save' },
-              { key: 'ctrl+o', verb: 'external' },
-              CANCEL_HINT,
-            ])}
+          <Text color={t.textDim}>
+            {
+              fitKeyLegend(
+                legendSegments(
+                  formatKeyHints([
+                    { key: 'ctrl+s', verb: 'save' },
+                    { key: 'ctrl+o', verb: 'external' },
+                    CANCEL_HINT,
+                  ]),
+                ),
+                cols - OVERLAY_FRAME_COLS,
+              ).text
+            }
           </Text>
         </Box>
       </FramePanel>

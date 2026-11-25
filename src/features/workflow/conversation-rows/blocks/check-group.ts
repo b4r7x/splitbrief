@@ -1,8 +1,7 @@
-import { fitKeyLegend } from '../../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../../components/key-legend.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
 import { stateTone, type StateMeaning } from '../../../../core/theme/state-tone.js';
 import type { EngineEventOf } from '../../../../engine/events/types.js';
-import { truncateTerminalDisplayText } from '../../../../utils/display-text/truncate.js';
 import { segmentsForRowText } from '../../../../utils/display-text/width.js';
 import { formatDuration } from '../../../../utils/format/time.js';
 import { COLLAPSED_ACTIVITY_BATCH_ITEM_COUNT } from '../activity/batch-model.js';
@@ -126,7 +125,7 @@ function headerRow(
   ];
   const full = segments.map((segment) => segment.text).join('');
   const budget = width - rowLeadingCells('activity');
-  const text = truncateTerminalDisplayText(fitKeyLegend(full, budget) || full, budget);
+  const text = fitKeyLegend(legendSegments(full), budget).text;
   return {
     ...segmentedRow(key, segmentsForRowText(segments, text), 'activity'),
     markerTone: stateTone(mark),

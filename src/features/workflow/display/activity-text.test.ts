@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { projectRunnerCallActivity } from '../../../engine/calls/activity/project.js';
 import { normalizeRunnerCallWarning } from '../../../engine/calls/warnings.js';
 import { runnerActivityLedgerItem } from './runner-activity/ledger-item.js';
-import { truncateTerminalDisplayTextMiddleAtWords } from '../../../utils/display-text/truncate.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { rowLeadingCells } from '../conversation-rows/row-format/markers.js';
 import { getWorkflowContentWidth } from '../layout/rect.js';
@@ -200,16 +199,16 @@ describe('a WARN row', () => {
     expect(prefixCells + getTerminalCellWidth(line.text)).toBeLessThanOrEqual(rowCells);
   });
 
-  it('cuts the middle when the first segment alone does not fit', () => {
-    const { line, valueCells } = renderWarning(usage, 50);
+  it('omits the warning text when its first segment does not fit', () => {
+    const { line } = renderWarning(usage, 50);
 
-    expect(line.value).toBe(truncateTerminalDisplayTextMiddleAtWords(usage, valueCells));
+    expect(line.value).toBe('');
   });
 
-  it('cuts the middle when the text has no segments', () => {
+  it('omits an overwide warning with one segment', () => {
     const message = "You've used 75% of your Claude Code weekly limit, it resets Thursday";
-    const { line, valueCells } = renderWarning(message, 60);
+    const { line } = renderWarning(message, 60);
 
-    expect(line.value).toBe(truncateTerminalDisplayTextMiddleAtWords(message, valueCells));
+    expect(line.value).toBe('');
   });
 });

@@ -1,7 +1,6 @@
 import { CREW_SEAT_LABELS } from '../../core/crew/identity.js';
-import { getTerminalCellWidth } from '../../utils/display-text/width.js';
+import { fitKeyLegend, legendSegments } from '../key-legend.js';
 import { sanitizeTerminalDisplayText } from '../../utils/display-text/sanitize.js';
-import { SOFT_SEP } from '../../core/separators.js';
 import { formatAttachmentFailure } from '../../core/attachments/failure.js';
 import type { DraftSubmission } from '../../core/composer/submission.js';
 import { formatSeatIdentity } from '../../core/crew/identity.js';
@@ -17,7 +16,6 @@ const SESSION_FAILED_PREFIX = 'Session "';
 const SESSION_FAILED_SUFFIX = '" failed without a summary to display';
 const NO_VISION_PREFIX = `Cannot attach: ${CREW_SEAT_LABELS.plan} seat `;
 const NO_VISION_SUFFIX = ' cannot see images — /crew plan';
-const DROP_AFFORDANCE = `${SOFT_SEP}drop an image`;
 // The rows the Home notice may take, frame included: 3 text rows in a frame, or 5 on bars.
 const HOME_NOTICE_ROWS = 5;
 
@@ -85,9 +83,15 @@ export function deriveHomeHintLine(opts: {
 }): string | null {
   const { active, homeHint, status, notice, noticeShown, dropEnabled } = opts;
   if (!active || homeHint === undefined) return null;
-  if (status !== undefined) return status;
-  if (noticeShown) return notice ?? null;
-  const line = notice ?? homeHint;
-  const dropFits = getTerminalCellWidth(`${line}${DROP_AFFORDANCE}`) <= Math.max(1, opts.width);
-  return `${line}${dropEnabled && dropFits ? DROP_AFFORDANCE : ''}`;
+  const line = status ?? notice ?? (noticeShown ? null : homeHint);
+  if (line === null) return null;
+  const showsHomeKeys = status === undefined && notice === undefined;
+  const segments = legendSegments(line).map((segment) => ({
+    ...segment,
+    dropOrder: showsHomeKeys && /^(ctrl\+|esc )/u.test(segment.text) ? 1 : 0,
+  }));
+  if (status === undefined && !noticeShown && dropEnabled) {
+    segments.push({ text: 'drop an image', dropOrder: -1 });
+  }
+  return fitKeyLegend(segments, opts.width).text;
 }

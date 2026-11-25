@@ -6,7 +6,7 @@ import {
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitize.js';
 import { assertNever } from '../../../utils/type-guards.js';
-import { fitKeyLegend } from '../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
 
 const LABEL_VALUE_SEPARATOR = '  ';
 
@@ -68,10 +68,8 @@ function fitActivityValue(
       return truncateTerminalDisplayTextMiddleAtWords(value, maxCells);
     case 'start':
       return truncateTerminalDisplayTextStart(value, maxCells);
-    case 'segments': {
-      const fitted = fitKeyLegend(value, maxCells);
-      return fitted === '' ? truncateTerminalDisplayTextMiddleAtWords(value, maxCells) : fitted;
-    }
+    case 'segments':
+      return fitKeyLegend(legendSegments(value), maxCells).text;
     default:
       return assertNever(valueFit);
   }

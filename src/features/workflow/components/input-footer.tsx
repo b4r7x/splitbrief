@@ -13,7 +13,7 @@ import { routerStore } from '../../../stores/navigation/router.js';
 import { preparationStore, selectCheckingStage } from '../../../stores/navigation/preparation.js';
 import { deriveLiveStatus } from '../display/live-activity.js';
 import { deriveBylineLead } from '../display/byline-lead.js';
-import type { ConversationRowSegment } from '../conversation-rows/types.js';
+import type { BylineSegment } from '../closed/byline.js';
 import { collapsedReviewSeat } from '../../../core/crew/seats.js';
 import { TextSpans } from '../../../components/text-spans.js';
 import { getChromeContentWidth } from '../layout/chrome-rows.js';
@@ -36,14 +36,18 @@ export function InputFooter({
   width,
   waiting = false,
   buildBlockShown = false,
+  feedbackDetailsHint,
+  preparationNoticeCut = false,
   byline: givenByline,
 }: {
   width?: number | undefined;
   waiting?: boolean | undefined;
   /** The build block is on screen, and its freshness line states the seat's silence. */
   buildBlockShown?: boolean | undefined;
+  feedbackDetailsHint?: string | null | undefined;
+  preparationNoticeCut?: boolean | undefined;
   /** A run at rest states where it stands from its record; there is no live status to derive. */
-  byline?: readonly ConversationRowSegment[] | undefined;
+  byline?: readonly BylineSegment[] | undefined;
 }) {
   const t = useTheme();
   const [lifecycle, { cols }, operations, controls, approval, recovery, runView] = useStores(
@@ -144,7 +148,10 @@ export function InputFooter({
     lead,
     leadClock,
     hintText,
-    preparation: problem?.isolationRepair && !canRepair ? null : problem,
+    feedbackDetailsHint,
+    preparation: problem?.isolationRepair && !canRepair && !preparationNoticeCut ? null : problem,
+    preparationNoticeCut,
+    canRepair: canRepair || problem?.isolationRepair !== true,
     recordByline: stopped === null ? givenByline : undefined,
     queued:
       lifecycle.queueDepth > 0 && (atRestStatus === null || atRestStatus === 'open')
@@ -156,13 +163,14 @@ export function InputFooter({
   if (checkingStage !== null) {
     return (
       <Box width="100%" height={1} flexShrink={0}>
-        <Text color={t.textDim} wrap="truncate-end">
+        <Text color={t.textDim}>
           <Text color={t[stateTone('running')]}>{`${frame} `}</Text>
           {fitCheckingRow({
             frame,
             stage: checkingStage,
             slowProbe,
             cancellable: true,
+            feedbackDetailsHint,
             width: getChromeContentWidth(Math.max(1, width ?? cols)),
           })}
         </Text>
@@ -172,7 +180,7 @@ export function InputFooter({
 
   return (
     <Box width="100%" height={1} flexShrink={0}>
-      <Text color={t.textDim} wrap="truncate-end">
+      <Text color={t.textDim}>
         <TextSpans parts={byline} />
       </Text>
     </Box>

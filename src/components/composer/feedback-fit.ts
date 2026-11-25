@@ -22,6 +22,11 @@ interface FeedbackBox {
   maxRows: number;
 }
 
+interface FittedText {
+  text: string;
+  clipped: boolean;
+}
+
 // A separator stays on the row of the text before it: the space in front of it never breaks.
 const GLUED_SEPARATOR = '\u00a0·';
 
@@ -105,9 +110,10 @@ function truncateToBox(text: string, box: FeedbackBox): string {
 // before it in the middle at whole words; a path that opens the message keeps what fits of its name.
 // A message cut after a path, whole or shortened, ends on its last whole part and ` …`, or on the
 // path when ` …` does not fit.
-function shortenPaths(text: string, box: FeedbackBox): string {
+function shortenPaths(text: string, box: FeedbackBox): FittedText {
   const parts = text.split(SOFT_SEP);
   let lastPath = -1;
+  let clipped = false;
   for (const [index, path] of parts.entries()) {
     if (!path.includes('/') || /\s/u.test(path)) continue;
     const cause = index > 0 ? parts[index - 1] : undefined;
@@ -151,18 +157,20 @@ function shortenPaths(text: string, box: FeedbackBox): string {
           causeHigh = mid - 1;
         }
       }
-      parts[index - 1] = truncateTerminalDisplayTextMiddleAtWords(cause, causeLow);
+      const shortCause = truncateTerminalDisplayTextMiddleAtWords(cause, causeLow);
+      clipped ||= shortCause !== cause;
+      parts[index - 1] = shortCause;
       parts[index] = name;
       lastPath = index;
     }
   }
   const joined = parts.join(SOFT_SEP);
-  if (lastPath < 0 || fitsBox(joined, box)) return joined;
+  if (lastPath < 0 || fitsBox(joined, box)) return { text: joined, clipped };
   for (let kept = parts.length - 1; kept > lastPath; kept--) {
     const head = `${parts.slice(0, kept).join(SOFT_SEP)} ${ELLIPSIS}`;
-    if (fitsBox(head, box)) return head;
+    if (fitsBox(head, box)) return { text: head, clipped: true };
   }
-  return parts.slice(0, lastPath + 1).join(SOFT_SEP);
+  return { text: parts.slice(0, lastPath + 1).join(SOFT_SEP), clipped: true };
 }
 
 // A name cut to fewer cells no longer tells which folder or file it is, so a message that needs a
@@ -246,22 +254,28 @@ export function matchKnownFeedbackMessage(
   };
 }
 
-function fitText(message: FeedbackMessageInput, text: string, box: FeedbackBox): string {
-  if (fitsBox(text, box)) return text;
-  if (typeof message === 'string')
-    return truncateToBox(shortenPaths(shortenSentencePaths(message, box), box), box);
+function fitText(message: FeedbackMessageInput, text: string, box: FeedbackBox): FittedText {
+  if (fitsBox(text, box)) return { text, clipped: false };
+  if (typeof message === 'string') {
+    const shortened = shortenPaths(shortenSentencePaths(message, box), box);
+    const fitted = truncateToBox(shortened.text, box);
+    return { text: fitted, clipped: shortened.clipped || fitted !== shortened.text };
+  }
 
   const emptyTitle = `${message.prefix}${message.suffix}`;
-  if (!fitsBox(emptyTitle, box)) return truncateToBox(text, box);
+  if (!fitsBox(emptyTitle, box)) return { text: truncateToBox(text, box), clipped: true };
 
   const ellipsizedTitle = `${message.prefix}${ELLIPSIS}${message.suffix}`;
-  if (!fitsBox(ellipsizedTitle, box)) return emptyTitle;
+  if (!fitsBox(ellipsizedTitle, box)) return { text: emptyTitle, clipped: true };
 
-  return longestFittingHead(
-    message.title,
-    (head) => `${message.prefix}${head}${ELLIPSIS}${message.suffix}`,
-    box,
-  );
+  return {
+    text: longestFittingHead(
+      message.title,
+      (head) => `${message.prefix}${head}${ELLIPSIS}${message.suffix}`,
+      box,
+    ),
+    clipped: true,
+  };
 }
 
 /**
@@ -273,15 +287,16 @@ function fitText(message: FeedbackMessageInput, text: string, box: FeedbackBox):
 function fitProse(
   message: FeedbackMessageInput,
   { width, maxRows }: { width: number; maxRows: number },
-): string {
+): FittedText {
   const text =
     typeof message === 'string' ? message : `${message.prefix}${message.title}${message.suffix}`;
-  if (!Number.isFinite(width)) return text;
+  if (!Number.isFinite(width)) return { text, clipped: false };
 
   const max = Math.max(0, Math.floor(width));
-  const fitted = shortenWidePaths(fitText(message, text, { maxWidth: max, maxRows }), max);
+  const fit = fitText(message, text, { maxWidth: max, maxRows });
+  const fitted = shortenWidePaths(fit.text, max);
   const rowCount = wrapFeedback(fitted, max).split('\n').length;
-  if (rowCount === 1) return fitted;
+  if (rowCount === 1) return { ...fit, text: fitted };
 
   let low = widestPathAwareUnit(glueSeparators(fitted), max);
   let high = max;
@@ -293,10 +308,13 @@ function fitProse(
       low = mid + 1;
     }
   }
-  return wrapFeedback(fitted, low)
-    .split('\n')
-    .map((row) => row.trim())
-    .join('\n');
+  return {
+    ...fit,
+    text: wrapFeedback(fitted, low)
+      .split('\n')
+      .map((row) => row.trim())
+      .join('\n'),
+  };
 }
 
 export interface FeedbackLine {
@@ -307,13 +325,19 @@ export interface FeedbackLine {
 type FeedbackSize = { width: number; maxRows: number };
 
 /** A wide path starts a row and keeps its original path for the terminal link. */
-export function fitFeedbackRows(message: FeedbackMessageInput, size: FeedbackSize): FeedbackLine[] {
+export function fitFeedbackRows(
+  message: FeedbackMessageInput,
+  size: FeedbackSize,
+): { rows: FeedbackLine[]; clipped: boolean } {
   const { width, maxRows } = size;
-  const prose = (part: FeedbackMessageInput, rows: number) =>
-    fitProse(part, { width, maxRows: rows })
-      .split('\n')
-      .map((text) => ({ text }));
-  if (typeof message !== 'string' || maxRows < 2 || width < 4) return prose(message, maxRows);
+  let clipped = false;
+  const prose = (part: FeedbackMessageInput, rows: number) => {
+    const fit = fitProse(part, { width, maxRows: rows });
+    clipped ||= fit.clipped;
+    return fit.text.split('\n').map((text) => ({ text }));
+  };
+  if (typeof message !== 'string' || maxRows < 2 || width < 4)
+    return { rows: prose(message, maxRows), clipped };
 
   const parts = message.split(SOFT_SEP);
   const rows: FeedbackLine[] = [];
@@ -324,15 +348,15 @@ export function fitFeedbackRows(message: FeedbackMessageInput, size: FeedbackSiz
       const cause = parts.slice(start, index).join(SOFT_SEP) + SOFT_SEP.trimEnd();
       rows.push(...prose(cause, Math.max(1, maxRows - rows.length - 1)));
     }
-    if (rows.length >= maxRows) return rows;
+    if (rows.length >= maxRows) return { rows, clipped: true };
     const more = index < parts.length - 1;
     const suffix = more ? (rows.length === maxRows - 1 ? ' …' : SOFT_SEP.trimEnd()) : '';
     const label = elidePathMiddle(path, width - getTerminalCellWidth(suffix));
     rows.push({ text: label + suffix, link: { label, path } });
-    if (rows.length === maxRows) return rows;
+    if (rows.length === maxRows) return { rows, clipped: clipped || more };
     start = index + 1;
   }
-  if (start === 0) return prose(message, maxRows);
+  if (start === 0) return { rows: prose(message, maxRows), clipped };
   if (start < parts.length) {
     const tail = parts.slice(start).join(SOFT_SEP);
     const tailRows = maxRows - rows.length;
@@ -341,16 +365,16 @@ export function fitFeedbackRows(message: FeedbackMessageInput, size: FeedbackSiz
       const [first, ...rest] = wrapFeedback(`${pathRow.text} ${tail}`, width).split('\n');
       if (first !== undefined && rest.length <= tailRows) {
         rows.splice(-1, 1, { ...pathRow, text: first }, ...rest.map((text) => ({ text })));
-        return rows;
+        return { rows, clipped };
       }
     }
     rows.push(...prose(tail, tailRows));
   }
-  return rows;
+  return { rows, clipped };
 }
 
 export function fitFeedbackMessage(message: FeedbackMessageInput, size: FeedbackSize): string {
   return fitFeedbackRows(message, size)
-    .map((row) => row.text)
+    .rows.map((row) => row.text)
     .join('\n');
 }

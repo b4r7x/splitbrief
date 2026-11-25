@@ -2,7 +2,11 @@ import { UNSET_EFFORT_WORD } from '../../../core/runners/effort-channel.js';
 import { isCliToolId } from '../../../core/runners/cli-tool/catalog.js';
 import { declaredCatalogProbe } from '../../../engine/runners/cli-tools/probe/catalog.js';
 import { SOFT_SEP } from '../../../core/separators.js';
-import { ELLIPSIS } from '../../../utils/display-text/truncate.js';
+import {
+  fitKeyLegend,
+  legendSegments,
+  type LegendSegment,
+} from '../../../components/key-legend.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { countNoun } from '../../../utils/pluralize.js';
 import {
@@ -26,15 +30,21 @@ import {
 // bundled list, so the byline names which list the user is reading instead of denying it exists.
 const BUNDLED_LIST = 'Bundled model list';
 
+export const BYLINE_ROWS = 2;
+
 /** A sentence broken on words into at most `maxLines` lines of `cells`; `cut` when words are left over. */
 export function wrapOnWords(
   sentence: string,
   cells: number,
   maxLines: number,
 ): Readonly<{ lines: string[]; cut: boolean }> {
+  return wrapWords(sentence.split(' '), cells, maxLines);
+}
+
+function wrapWords(words: readonly string[], cells: number, maxLines: number) {
   const lines: string[] = [];
   let line = '';
-  for (const word of sentence.split(' ')) {
+  for (const word of words) {
     const next = line === '' ? word : `${line} ${word}`;
     if (line !== '' && getTerminalCellWidth(next) > cells) {
       lines.push(line);
@@ -45,6 +55,42 @@ export function wrapOnWords(
     line = next;
   }
   return { lines: line === '' ? lines : [...lines, line], cut: false };
+}
+
+function retryTail(text: string) {
+  for (const separator of [SOFT_SEP, '. Press ']) {
+    const index = text.lastIndexOf(separator);
+    if (index < 0) continue;
+    const action = text.slice(index + separator.length);
+    if (action.startsWith('ctrl+r')) {
+      const [key = '', followup = ''] = action.split('; ', 2);
+      return { message: text.slice(0, index), separator, key, followup };
+    }
+  }
+  if (!text.startsWith('ctrl+r')) return null;
+  const [key = '', followup = ''] = text.split('; ', 2);
+  return { message: '', separator: '', key, followup };
+}
+
+export function wrapPickerByline(text: string, cells: number, maxLines: number) {
+  const words = text.split(SOFT_SEP).flatMap((part, index) => {
+    const retry = retryTail(part);
+    const tokens =
+      retry === null
+        ? part.split(' ')
+        : [
+            ...(retry.message ? `${retry.message}. Press`.split(' ') : []),
+            retry.followup ? `${retry.key};` : retry.key,
+            ...retry.followup.split(' '),
+          ];
+    return index === 0 ? tokens : ['·', ...tokens];
+  });
+  return wrapWords(words.filter(Boolean), cells, maxLines);
+}
+
+export function measurePickerByline(text: string, width: number): number {
+  const wrapped = wrapPickerByline(text, width, BYLINE_ROWS);
+  return wrapped.cut ? Infinity : Math.max(0, ...wrapped.lines.map(getTerminalCellWidth));
 }
 
 function laneStatus(lane: CatalogLane): string | undefined {
@@ -66,21 +112,25 @@ export function bylineDiagnostic(input: {
   if (input.modelCount > 0 && diagnostic.kind === 'unsupported') return undefined;
   // Rows are listed and detection has not run: they are the bundled list. Saying detection has not
   // run would contradict the column beside it, so name the list the user is reading instead.
-  if (input.modelCount > 0 && isDetectionNotRun(diagnostic)) {
-    return `${BUNDLED_LIST}${DETECT_RETRY}`;
-  }
-  if (diagnostic.kind !== 'probe-failed' || diagnostic.failure !== 'command-failed') {
-    return formatCatalogDiagnostic(diagnostic, input.toolName);
-  }
-  const words = diagnostic.cause.trim().split(/\s+/u);
-  for (let kept = words.length; kept > 0; kept--) {
-    const cause = words.slice(0, kept).join(' ') + (kept < words.length ? ELLIPSIS : '');
-    const line = commandFailedCopy(input.toolName, cause);
-    const wrapped = wrapOnWords(line, input.budget, 2);
-    if (!wrapped.cut && wrapped.lines.every((row) => getTerminalCellWidth(row) <= input.budget))
-      return line;
-  }
-  return commandFailedCopy(input.toolName, ELLIPSIS);
+  const commandFailed =
+    diagnostic.kind === 'probe-failed' && diagnostic.failure === 'command-failed';
+  const text =
+    input.modelCount > 0 && isDetectionNotRun(diagnostic)
+      ? `${BUNDLED_LIST}${DETECT_RETRY}`
+      : commandFailed
+        ? commandFailedCopy(input.toolName, diagnostic.cause.trim().replace(/\s+/gu, ' '))
+        : formatCatalogDiagnostic(diagnostic, input.toolName);
+  const retry = retryTail(text);
+  const segments: LegendSegment[] =
+    retry === null
+      ? [{ text }]
+      : [
+          { text: retry.message, ...(commandFailed && { shortenMessage: true as const }) },
+          { text: retry.key, separator: retry.separator, dropOrder: 1 },
+          { text: retry.followup, separator: '; ', dropOrder: 1 },
+        ];
+  return fitKeyLegend(segments, input.budget, (text) => measurePickerByline(text, input.budget))
+    .text;
 }
 
 /**
@@ -108,13 +158,16 @@ export function formatToolsByline(input: {
   const lane = laneStatus(input.lane);
   const probe = isCliToolId(input.toolId) ? declaredCatalogProbe(input.toolId) : undefined;
   const count = probe?.kind === 'not-run' ? undefined : countNoun(input.modelCount, 'model');
-  const compose = (version: string | undefined, capabilities: readonly string[]) =>
-    [input.toolName, version, count, lane, ...capabilities].filter(Boolean).join(SOFT_SEP);
-  for (let kept = input.capabilities.length; kept >= 0; kept--) {
-    const line = compose(input.version, input.capabilities.slice(0, kept));
-    if (getTerminalCellWidth(line) <= input.budget) return line;
-  }
-  return compose(undefined, []);
+  return fitKeyLegend(
+    [
+      { text: input.toolName, dropOrder: 3 },
+      { text: input.version ?? '', dropOrder: 1 },
+      { text: count ?? '', dropOrder: 2 },
+      ...legendSegments(lane ?? '').map((part) => ({ ...part, dropOrder: 2 })),
+      ...input.capabilities.map((text) => ({ text })),
+    ],
+    input.budget,
+  ).text;
 }
 
 /**

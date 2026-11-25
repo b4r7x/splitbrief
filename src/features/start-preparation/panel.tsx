@@ -16,7 +16,7 @@ import { overlayStore } from '../../stores/ui/overlay.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { useStores } from '../../stores/use-many.js';
 import type { PreparationViewState } from '../../stores/navigation/preparation.js';
-import { fitHint, panelModel } from '../../components/preparation-problem.js';
+import { panelModel } from '../../components/preparation-problem.js';
 import { panelLines, type LineTone } from './panel-lines.js';
 
 const DENSITY: OverlayDensity = 'roomy';
@@ -92,7 +92,7 @@ export function StartPreparationPanel({
     <OverlayPanel
       title={`Tool preparation${SOFT_SEP}Details`}
       density={DENSITY}
-      hint={fitHint(['esc close', ...(overflows ? ['↑↓ scroll'] : [])], rect.innerWidth)}
+      hint={overflows ? 'esc close · ↑↓ scroll' : 'esc close'}
     >
       <ScrollableDocument
         rows={documentRows}

@@ -109,3 +109,28 @@ it('routes /resume on Home through Sessions with no saved runs', async () => {
     await home.unmount();
   }
 });
+
+it('shows the whole command palette shortcut on narrow Home', async () => {
+  const home = await mountShowDiffEditor({
+    editor: 'cursor',
+    exitCode: 0,
+    fullscreen: true,
+    viewport: { cols: 60, rows: 18 },
+  });
+  try {
+    await home.waitForText('Describe your feature');
+    await home.waitForText('/help · /crew');
+    const row = home
+      .screen()
+      .split('\n')
+      .find((line) => line.includes('/help · /crew'));
+    expect(row).toContain('ctrl+p commands');
+    expect(row).toContain('ctrl+r recent');
+    expect(row).not.toContain('…');
+
+    home.child.write('\x10');
+    await home.waitForText('Type a command');
+  } finally {
+    await home.unmount();
+  }
+});

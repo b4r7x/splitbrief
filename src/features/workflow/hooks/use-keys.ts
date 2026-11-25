@@ -20,6 +20,7 @@ import {
 } from '../keyboard.js';
 import { readWorkflowFrame, type ReviewFrame, type ConversationFrame } from '../layout/frame.js';
 import type { InputMode, OverlayType } from '../../../core/navigation/types.js';
+import type { FeedbackDetails } from '../components/feedback-row.js';
 
 function applyAction(action: WorkflowKeyAction, viewport: ReviewFrame | ConversationFrame) {
   switch (action.type) {
@@ -115,7 +116,13 @@ function getConversationScrollAction(
   });
 }
 
-export function useWorkflowKeys({ isActive }: { isActive: boolean }) {
+export function useWorkflowKeys({
+  isActive,
+  feedbackDetails,
+}: {
+  isActive: boolean;
+  feedbackDetails?: FeedbackDetails | null | undefined;
+}) {
   const [overlay, completion] = useStores(overlayStore, completionStore);
   const { active: overlayActive } = overlay;
   const isOpen = overlayActive !== 'none';
@@ -123,9 +130,23 @@ export function useWorkflowKeys({ isActive }: { isActive: boolean }) {
     ({ preparation }) => preparation.kind === 'failed' || preparation.kind === 'blocked',
   );
 
+  const canReadNotice = !completion.open && (!isOpen || overlayActive === 'stop-sheet');
   useInput(
     (input, key) => {
-      if (preparationDetails && key.ctrl && input === 'd') return;
+      if (
+        feedbackDetails &&
+        input === 'd' &&
+        key.ctrl === (feedbackDetails.key === 'ctrl') &&
+        key.meta === (feedbackDetails.key === 'alt')
+      ) {
+        overlayStore.open('feedback-details', feedbackDetails.message);
+      }
+    },
+    { isActive: canReadNotice && feedbackDetails != null },
+  );
+  useInput(
+    (input, key) => {
+      if ((preparationDetails || feedbackDetails) && key.ctrl && input === 'd') return;
       const question = questionPromptStore.get();
       if (question.questions?.length && question.focus !== 'composer') return;
       const viewport = readWorkflowFrame()?.viewport;

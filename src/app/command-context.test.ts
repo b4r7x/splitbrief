@@ -55,6 +55,7 @@ import { composerDraftStore } from '../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../stores/ui/composer-live.js';
 import { inputHistoryStore } from '../stores/ui/input-history.js';
 import { WorkflowFooter } from '../features/workflow/components/chrome.js';
+import { layoutWorkflowFeedback } from '../features/workflow/components/feedback-row.js';
 import { Composer } from '../components/composer/view.js';
 import { createDraftDocument } from '../core/composer/document.js';
 import { attachmentsStore } from '../stores/workflow/attachments.js';
@@ -599,6 +600,9 @@ function RuntimeCommandsHarness({
 // The command list draws over the rows above the footer, so the frame keeps rows there for it.
 function CommandComposerHarness({ phase = 'implementing' }: { phase?: Phase }) {
   const model = useRuntimeCommands({ exit: () => {}, phase });
+  const feedback = feedbackStore.use((state) => state);
+  const cols = terminalSizeStore.use((state) => state.cols);
+  const notice = layoutWorkflowFeedback(feedback, cols, null, 3);
   return createElement(
     Box,
     { flexDirection: 'column' },
@@ -607,6 +611,7 @@ function CommandComposerHarness({ phase = 'implementing' }: { phase?: Phase }) {
       commands: model.commands,
       mode: 'normal',
       inputHint: '',
+      notice: notice?.layout,
       handleInput: () => {},
       disabled: false,
       onRuntimeCommand: (raw) => model.handleRuntimeCommand(raw, 'workflow'),

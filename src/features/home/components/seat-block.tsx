@@ -5,7 +5,7 @@ import { configStore } from '../../../stores/project/config.js';
 import { detectionStore } from '../../../stores/discovery/detection.js';
 import { skillsStore } from '../../../stores/project/skills.js';
 import type { SkillMeta } from '../../../core/skills/types.js';
-import { SOFT_SEP } from '../../../core/separators.js';
+import { fitKeyLegend } from '../../../components/key-legend.js';
 import { resolveImplementerProfiles } from '../../../core/config/accessors/implementer-profiles.js';
 import { DETECTING_TOOLS_STATUS } from '../../../core/discovery/copy.js';
 import { CREW_LABEL_WIDTH } from '../../../core/crew/identity.js';
@@ -17,7 +17,6 @@ import {
   crewSeatWord,
   deriveCrewSeats,
 } from '../../../core/crew/seats.js';
-import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import type { Config } from '../../../core/schemas/config.js';
 import { homeConfigBlockRows } from '../layout.js';
 import { deriveHomeToolCheck } from '../tool-check.js';
@@ -89,15 +88,14 @@ export function HomeSeatBlock({
   const textWidth = Math.max(1, width - MARK_SLOT_CELLS);
   const summary = selectedSkillsText(skills);
   const detecting = coldDiscovery && !settledCold ? DETECTING_TOOLS_STATUS : undefined;
-  const status =
+  const status = fitKeyLegend(
     [
-      [summary, detecting, CREW_HINT],
-      [SKILLS_HINT, detecting, CREW_HINT],
-      [summary, CREW_HINT],
-      [SKILLS_HINT, CREW_HINT],
-    ]
-      .map((parts) => parts.filter(Boolean).join(SOFT_SEP))
-      .find((line) => getTerminalCellWidth(line) <= textWidth) ?? CREW_HINT;
+      { text: summary, short: SKILLS_HINT, shortOrder: -2 },
+      { text: detecting ?? '', dropOrder: -1 },
+      { text: CREW_HINT, dropOrder: 1 },
+    ],
+    textWidth,
+  ).text;
 
   return (
     <Box flexDirection="column" width={width} flexShrink={0} paddingLeft={MARK_SLOT_CELLS}>
@@ -131,9 +129,7 @@ export function HomeSeatBlock({
               </Text>
             </Text>
           ))}
-      <Text color={theme.textDim} wrap="truncate-end">
-        {status}
-      </Text>
+      <Text color={theme.textDim}>{status}</Text>
     </Box>
   );
 }

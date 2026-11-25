@@ -6,7 +6,7 @@ import {
   reviewDraftTarget,
   reviewOpeningPromptMessage,
 } from './commands.js';
-import { fitKeyLegend } from '../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
 
 describe('REVIEW_HINT', () => {
   // Asserted against the literal legend rather than against the constant it names, so the
@@ -20,11 +20,13 @@ describe('REVIEW_HINT', () => {
 
   it('fits the review legend on one 78-column row and drops nothing above 34', () => {
     expect(REVIEW_HINT.length).toBeLessThanOrEqual(78);
-    expect(fitKeyLegend(REVIEW_HINT, 78)).toBe(REVIEW_HINT);
+    expect(fitKeyLegend(legendSegments(REVIEW_HINT), 78).text).toBe(REVIEW_HINT);
     // At 34 columns the fourth token does not fit; it is dropped whole rather than ellipsised,
     // and edit stays reachable through ctrl+e and the composer placeholder.
-    expect(fitKeyLegend(REVIEW_HINT, 34)).toBe('approve · comment <text> · end-run');
-    expect(fitKeyLegend(REVIEW_HINT, 34)).not.toContain('…');
+    expect(fitKeyLegend(legendSegments(REVIEW_HINT), 34).text).toBe(
+      'approve · comment <text> · end-run',
+    );
+    expect(fitKeyLegend(legendSegments(REVIEW_HINT), 34).text).not.toContain('…');
   });
 
   it('offers only commands the parser accepts when it rejects one', () => {

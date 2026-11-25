@@ -9,8 +9,8 @@ import { RECOVERY_ACTIONS, type RecoveryAction } from '../../../core/schemas/enu
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
 import { seatWaitSentence } from '../../../core/sessions/seat-wait-line.js';
 import type { ViewSeatWait } from '../../../core/run-view/reduce.js';
-import { bylineParts } from './byline.js';
-import { AT_REST_PLACEHOLDER, openRunBylineParts } from './open-byline.js';
+import { closedByline, fitByline } from './byline.js';
+import { AT_REST_PLACEHOLDER, openRunByline as buildOpenRunByline } from './open-byline.js';
 import { stopPoint } from '../display/step-words.js';
 import { NOW, bylineText, joinedByline, openRunByline } from '#testing/helpers/byline.js';
 
@@ -163,8 +163,8 @@ describe('bylineText', () => {
     );
   });
 
-  it('truncates the Apply undo command only when it will not fit', () => {
-    expect(bylineText(makeView({ outcome: { kind: 'applied' } }), 10)).toHaveLength(10);
+  it('drops the Apply undo command when it will not fit', () => {
+    expect(bylineText(makeView({ outcome: { kind: 'applied' } }), 10)).toBe('');
   });
 });
 
@@ -452,7 +452,7 @@ describe('openRunByline', () => {
 
   it('names the tool a stopped run waits on and the clock its reset lands', () => {
     const resetAt = new Date(new Date(NOW).setHours(17, 0, 0, 0)).toISOString();
-    const parts = openRunBylineParts({
+    const byline = buildOpenRunByline({
       ...OPEN,
       wait: codexWait(resetAt, false),
       status: {
@@ -461,6 +461,7 @@ describe('openRunByline', () => {
         resumeAt: { kind: 'review', cycle: 0 },
       },
     });
+    const parts = fitByline(byline, OPEN.width);
     expect(joinedByline(parts)).toBe('Waiting for OpenAI Codex CLI · resets 17:00');
     expect(parts[0]).toEqual({ text: 'Waiting for OpenAI Codex CLI', tone: 'warning' });
   });
@@ -576,11 +577,12 @@ describe('openRunByline', () => {
   });
 
   it('says an Apply is writing to the checkout, with its clock and no key to continue', () => {
-    const parts = openRunBylineParts({
+    const byline = buildOpenRunByline({
       ...OPEN,
       status: { kind: 'running' },
       apply: { elapsedMs: 4_000, queued: null },
     });
+    const parts = fitByline(byline, OPEN.width);
     expect(joinedByline(parts)).toBe('Applying to your checkout · 0:04');
     expect(parts[0]).toEqual({ text: 'Applying to your checkout', tone: 'accent' });
   });
@@ -595,9 +597,9 @@ describe('openRunByline', () => {
   });
 
   it.each([
-    [null, 30, 'Applying to your check… · 0:07'],
+    [null, 30, 'Applying · 0:07'],
     ['quit', 40, 'Quits when Apply finishes · 0:07'],
-    ['home', 30, 'Returns home when Appl… · 0:07'],
+    ['home', 30, 'Home after Apply · 0:07'],
   ] as const)(
     'keeps the clock on a narrow line and, with %s queued, says where it goes',
     (queued, width, text) => {
@@ -649,7 +651,7 @@ describe('openRunByline', () => {
       stop: { kind: 'stopped', on: { kind: 'paused', at: 'mid-step' } },
       resumeAt: { kind: 'brief', taskId: taskId('T003'), attempt: 0 },
     } as const;
-    expect(openRunByline({ ...OPEN, status, width: 30 })).toBe('Type a correction or ⏎ to con…');
+    expect(openRunByline({ ...OPEN, status, width: 30 })).toBe('⏎ to continue');
   });
 });
 
@@ -740,7 +742,7 @@ describe('openRunByline on a halt whose action was chosen', () => {
 
   it('keeps the chosen action when a narrow line sheds the cause', () => {
     const issue = makeRecoveryIssue({ status: 'applying', selectedAction: 'retry-same-worker' });
-    const parts = openRunBylineParts({
+    const byline = openRunByline({
       wait: null,
       planCard: false,
       failure: null,
@@ -753,7 +755,7 @@ describe('openRunByline on a halt whose action was chosen', () => {
         resumeAt: { kind: 'brief', taskId: taskId('T001'), attempt: 1 },
       },
     });
-    expect(joinedByline(parts)).toBe('Needs you · ⏎ to try again');
+    expect(byline).toBe('Needs you · ⏎ to try again');
   });
 });
 
@@ -782,7 +784,7 @@ describe('fitted byline parts', () => {
       now: NOW,
       width: WIDE,
     } as const;
-    const parts = openRunBylineParts(input);
+    const parts = fitByline(buildOpenRunByline(input), input.width);
     expect(parts.slice(0, reason.includes(' · ') ? 3 : 1)).toEqual(
       reason.includes(' · ')
         ? [
@@ -810,32 +812,20 @@ describe('fitted byline parts', () => {
       },
       resumeAt: { kind: 'brief', taskId: taskId('T002'), attempt: 1 },
     };
-    expect(
-      openRunBylineParts({
-        wait: null,
-        planCard: false,
-        failure: null,
-        status,
-        continuable: true,
-        width: 40,
-        now: NOW,
-      }),
-    ).toEqual([
+    const byline = buildOpenRunByline({
+      wait: null,
+      planCard: false,
+      failure: null,
+      status,
+      continuable: true,
+      now: NOW,
+    });
+    expect(fitByline(byline, 40)).toEqual([
       { text: 'Seat down', tone: 'warning' },
       { text: ' · ', tone: 'textDim' },
       { text: '⏎ to decide', tone: 'textDim' },
     ]);
-    expect(
-      openRunBylineParts({
-        wait: null,
-        planCard: false,
-        failure: null,
-        status,
-        continuable: true,
-        width: 12,
-        now: NOW,
-      }),
-    ).toEqual([{ text: '⏎ to decide', tone: 'textDim' }]);
+    expect(fitByline(byline, 12)).toEqual([{ text: '⏎ to decide', tone: 'textDim' }]);
   });
 
   it.each([
@@ -843,17 +833,15 @@ describe('fitted byline parts', () => {
     [{ kind: 'ready-to-apply', override: true }, 'warning'],
     [{ kind: 'running' }, 'accent'],
   ] as const)('colors %s from its state', (status, reasonTone) => {
-    expect(
-      openRunBylineParts({
-        wait: null,
-        planCard: false,
-        failure: null,
-        status,
-        continuable: true,
-        width: WIDE,
-        now: NOW,
-      })[0],
-    ).toEqual({
+    const byline = buildOpenRunByline({
+      wait: null,
+      planCard: false,
+      failure: null,
+      status,
+      continuable: true,
+      now: NOW,
+    });
+    expect(fitByline(byline, WIDE)[0]).toEqual({
       text:
         status.kind === 'running'
           ? 'Running in another terminal'
@@ -871,7 +859,7 @@ describe('fitted byline parts', () => {
     'keeps the %s state separate from its dim action',
     (checkpoint, reason, reasonTone) => {
       const view = makeView({ checkpoint: { kind: checkpoint } });
-      const parts = bylineParts(view, WIDE);
+      const parts = fitByline(closedByline(view), WIDE);
       expect(parts.slice(0, reason.includes(' · ') ? 3 : 1)).toEqual(
         reason.includes(' · ')
           ? [

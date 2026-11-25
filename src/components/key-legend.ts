@@ -1,5 +1,6 @@
 import { getTerminalCellWidth } from '../utils/display-text/width.js';
 import { SOFT_SEP } from '../core/separators.js';
+import { ELLIPSIS } from '../utils/display-text/truncate.js';
 
 // The two-cell slot a key legend opens with: the mark, its trailing space, and nothing else, so
 // its first key lands on the text column the words around it open on. The guillemet is untiered
@@ -7,19 +8,96 @@ import { SOFT_SEP } from '../core/separators.js';
 // the other.
 export const KEY_LEGEND_LEADING = '» ';
 
-/**
- * A legend that ends in an ellipsis has cut a key in half and still claims to name it. Too narrow a
- * row drops whole trailing tokens instead, so everything left standing is a complete, live key.
- */
-export function fitKeyLegend(legend: string, width: number): string {
-  if (getTerminalCellWidth(legend) <= width) return legend;
-  let fitted = '';
-  for (const token of legend.split(SOFT_SEP)) {
-    const next = fitted === '' ? token : `${fitted}${SOFT_SEP}${token}`;
-    if (getTerminalCellWidth(next) > width) break;
-    fitted = next;
+export interface LegendSegment {
+  text: string;
+  short?: string | undefined;
+  /** Smaller values leave first. Ties leave from the end of the row. */
+  dropOrder?: number;
+  /** A short form can take effect before a lower-priority segment leaves. */
+  shortOrder?: number;
+  separator?: string;
+  /** Only for a free-text message before a whole key. */
+  shortenMessage?: true;
+}
+
+export function legendSegments(text: string): LegendSegment[] {
+  return text.split(SOFT_SEP).map((part) => ({ text: part }));
+}
+
+/** Keep whole segments in display order, reducing them in priority order. */
+export function fitKeyLegend<T extends LegendSegment>(
+  input: readonly T[],
+  width: number,
+  measure = getTerminalCellWidth,
+) {
+  const entries = input
+    .filter((segment) => segment.text !== '')
+    .map((segment) => ({ segment, text: segment.text }));
+  const row = () => {
+    const segments = entries
+      .filter((entry) => entry.text !== '')
+      .map((entry, index) => ({
+        ...entry,
+        separator: index === 0 ? '' : (entry.segment.separator ?? SOFT_SEP),
+      }));
+    return { text: segments.map(({ text, separator }) => separator + text).join(''), segments };
+  };
+  const fits = () => measure(row().text) <= width;
+  if (fits()) return row();
+
+  const reductions = entries
+    .toReversed()
+    .flatMap((entry) => {
+      const { short, shortOrder, dropOrder = 0 } = entry.segment;
+      const drop = { entry, kind: 'drop', order: dropOrder } as const;
+      return short === undefined && !entry.segment.shortenMessage
+        ? [drop]
+        : [
+            {
+              entry,
+              kind: 'shorten' as const,
+              order: Math.min(shortOrder ?? dropOrder, dropOrder),
+            },
+            drop,
+          ];
+    })
+    .sort((a, b) => a.order - b.order);
+  const shortened = [];
+  for (const { entry, kind } of reductions) {
+    if (kind === 'drop') {
+      entry.text = '';
+    } else {
+      const { short, shortenMessage } = entry.segment;
+      if (shortenMessage) {
+        const words = entry.text.trim().split(/\s+/u);
+        let first = 1;
+        let last = words.length - 1;
+        let message = '';
+        while (first <= last) {
+          const count = Math.floor((first + last) / 2);
+          entry.text = words.slice(0, count).join(' ') + ELLIPSIS;
+          if (fits()) {
+            message = entry.text;
+            first = count + 1;
+          } else {
+            last = count - 1;
+          }
+        }
+        entry.text = message;
+      } else if (short !== undefined) {
+        entry.text = short;
+      }
+      shortened.push(entry);
+    }
+    if (fits()) break;
   }
-  return fitted;
+  for (const entry of shortened.reverse()) {
+    if (entry.text === '') continue;
+    const short = entry.text;
+    entry.text = entry.segment.text;
+    if (!fits()) entry.text = short;
+  }
+  return row();
 }
 
 export interface KeyHint {

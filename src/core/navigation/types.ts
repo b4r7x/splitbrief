@@ -62,6 +62,7 @@ export const ACTIVE_OVERLAYS = [
   'help',
   'command-palette',
   'preparation-details',
+  'feedback-details',
   'skills',
   'settings',
   ...SEAT_PICKER_OVERLAYS,

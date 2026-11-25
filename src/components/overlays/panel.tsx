@@ -3,8 +3,7 @@ import type { ReactNode } from 'react';
 import { Box } from 'ink';
 import { PanelSurface } from './surface.js';
 import { borderStyleFor } from '../../lib/glyphs.js';
-import { fitKeyLegend } from '../key-legend.js';
-import { SOFT_SEP } from '../../core/separators.js';
+import { fitKeyLegend, legendSegments } from '../key-legend.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { type OverlayDensity, overlayRect } from '../../core/navigation/overlay-rect.js';
 import { useStores } from '../../stores/use-many.js';
@@ -45,12 +44,9 @@ export function OverlayPanel({
     </Box>
   );
 
-  // A key legend sheds whole trailing keys; any other hint, such as an error or a status, truncates.
   const hintNode = hint && (
     <Box width={rect.innerWidth} flexShrink={0}>
-      <Text color={t.textDim} wrap="truncate-end">
-        {hint.includes(SOFT_SEP) ? fitKeyLegend(hint, rect.innerWidth) : hint}
-      </Text>
+      <Text color={t.textDim}>{fitKeyLegend(legendSegments(hint), rect.innerWidth).text}</Text>
     </Box>
   );
 

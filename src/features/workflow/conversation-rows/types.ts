@@ -47,6 +47,8 @@ export interface ConversationRow {
    * outcome needs the reader (`attention`), or it holds a failure (`failed`).
    */
   doneAs?: 'cancelled' | 'attention' | 'failed';
+  /** The activity shortcut when it fits this fold row. */
+  foldHint?: string;
   headerContinuation?: boolean;
   codeBg?: true;
   /**

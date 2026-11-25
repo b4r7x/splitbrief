@@ -4,6 +4,7 @@ import type { FeedbackSeverity, FeedbackState } from '../stores/ui/feedback.js';
 import { sanitizeTerminalDisplayText } from '../utils/display-text/sanitize.js';
 import { getTerminalCellWidth } from '../utils/display-text/width.js';
 import { filePathUrl } from '../utils/path/links.js';
+import { countNoun } from '../utils/pluralize.js';
 import { osc8Hyperlink, terminalSupportsHyperlinks } from '../lib/terminal/hyperlinks.js';
 import { configStore } from '../stores/project/config.js';
 import {
@@ -27,6 +28,7 @@ export interface NoticeLayout {
   readonly width: number;
   /** The rows down, frame included. */
   readonly height: number;
+  readonly omittedRows: number;
 }
 
 // A frame or a bar and one padding cell on each side of the text.
@@ -46,13 +48,30 @@ function leadOf(severity: FeedbackSeverity): string {
 export function layoutNotice(
   message: FeedbackMessageInput,
   severity: FeedbackSeverity,
-  { maxWidth, maxRows, frame = true }: { maxWidth: number; maxRows: number; frame?: boolean },
+  {
+    maxWidth,
+    maxRows,
+    frame = true,
+    markOmitted = false,
+  }: { maxWidth: number; maxRows: number; frame?: boolean; markOmitted?: boolean },
 ): NoticeLayout {
   const leadCells = getTerminalCellWidth(leadOf(severity));
-  const rows = fitFeedbackRows(message, {
-    width: maxWidth - EDGE_CELLS - leadCells,
-    maxRows,
-  });
+  const width = maxWidth - EDGE_CELLS - leadCells;
+  const fitted = fitFeedbackRows(message, { width, maxRows });
+  let rows = fitted.rows;
+  let omittedRows = 0;
+  if (fitted.clipped) {
+    const full = fitFeedbackRows(message, { width, maxRows: Infinity }).rows;
+    if (!markOmitted) {
+      omittedRows = Math.max(1, full.length - maxRows);
+    } else if (full.length <= maxRows) {
+      rows = full;
+    } else {
+      const shownRows = Math.max(0, maxRows - 1);
+      omittedRows = full.length - shownRows;
+      rows = [...full.slice(0, shownRows), { text: `… ${countNoun(omittedRows, 'more line')}` }];
+    }
+  }
   const form = frame && rows.length + FRAME_ROWS <= maxRows ? 'framed' : 'bars';
   return {
     severity,
@@ -60,6 +79,7 @@ export function layoutNotice(
     rows,
     width: Math.max(...rows.map((row) => getTerminalCellWidth(row.text))) + leadCells + EDGE_CELLS,
     height: rows.length + (form === 'framed' ? FRAME_ROWS : 0),
+    omittedRows,
   };
 }
 

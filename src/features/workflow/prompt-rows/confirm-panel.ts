@@ -1,7 +1,7 @@
 import { planListRows } from '../../../components/list-row/plan.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { SOFT_SEP } from '../../../core/separators.js';
-import { fitKeyLegend } from '../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
 import type { OverlayCard } from '../../../components/overlays/panel.js';
 import type { TieredApprovalRequest } from '../../../core/approval/types.js';
 import type { ActionClass } from '../../../core/schemas/enums.js';
@@ -44,7 +44,9 @@ function confirmPanelRows(actionClass: ActionClass, width: number): ConfirmPanel
   const lines = planListRows(options, { width });
   const optionRows = options.map((_, i) => lines.filter((line) => line.row === i).length);
   const chooseLegend = Math.max(
-    ...chooseLegends(actionClass).map((legend) => wrappedRows(fitKeyLegend(legend, width), width)),
+    ...chooseLegends(actionClass).map((legend) =>
+      wrappedRows(fitKeyLegend(legendSegments(legend), width).text, width),
+    ),
   );
   const chooseAnswer = optionRows.reduce((rows, optionRow) => rows + optionRow, 0);
   const reason = options.some((option) => option.key === 'r');
@@ -312,7 +314,7 @@ export function confirmCardFits(
 ): boolean {
   return (
     chooseLegends(request.actionClass).every(
-      (legend) => fitKeyLegend(legend, frame.width) === legend,
+      (legend) => fitKeyLegend(legendSegments(legend), frame.width).text === legend,
     ) && confirmPanelMinRows(request, frame) <= regionRows
   );
 }

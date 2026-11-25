@@ -2,8 +2,8 @@ import type { RunStatus } from '../../../core/sessions/run/status.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WIDE, endedInBuild, makeView } from '#testing/helpers/factories/summary-view.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
-import { bylineParts, legendText, runClosedLabel } from './byline.js';
-import { openRunBylineParts } from './open-byline.js';
+import { closedByline, fitByline, legendText, runClosedLabel } from './byline.js';
+import { openRunByline as buildOpenRunByline } from './open-byline.js';
 import { NOW, bylineText, joinedByline, openRunByline } from '#testing/helpers/byline.js';
 
 describe('legendText', () => {
@@ -45,18 +45,22 @@ it('shows an Ended receipt and fits the undo conflict warning to the row', () =>
     ...ended,
     files: { ...ended.files, patch: '.splitbrief/sessions/run/run.patch' },
   };
-  expect(bylineParts(endedWithPatch, WIDE)[0]).toEqual({ text: 'Ended', tone: 'warning' });
+  expect(fitByline(closedByline(endedWithPatch), WIDE)[0]).toEqual({
+    text: 'Ended',
+    tone: 'warning',
+  });
   const full = 'Apply undone · your later edits were kept';
-  expect(joinedByline(bylineParts(undone, WIDE))).toBe(full);
+  expect(bylineText(undone, WIDE)).toBe(full);
   for (const width of [5, 11, 12, 13, 14, 15, 16, 20]) {
-    const parts = bylineParts(undone, width);
-    expect(joinedByline(parts)).toBe(full.slice(0, width - 1) + '…');
-    expect(parts[0]?.tone).toBe('warning');
+    const parts = fitByline(closedByline(undone), width);
+    const reason = 'Apply undone';
+    expect(joinedByline(parts)).toBe(width < reason.length ? '' : reason);
+    if (width >= reason.length) expect(parts[0]?.tone).toBe('warning');
   }
 });
 
 it('keeps the separator inside a failed reason dim', () => {
-  const parts = openRunBylineParts({
+  const byline = buildOpenRunByline({
     wait: null,
     planCard: false,
     failure: 'Disk full',
@@ -67,8 +71,8 @@ it('keeps the separator inside a failed reason dim', () => {
     },
     continuable: true,
     now: NOW,
-    width: WIDE,
   });
+  const parts = fitByline(byline, WIDE);
   expect(parts).toEqual([
     { text: 'Stopped by an error', tone: 'error' },
     { text: ' · ', tone: 'textDim' },
@@ -80,7 +84,7 @@ it('keeps the separator inside a failed reason dim', () => {
 
 it('keeps the review seat in an at-rest halt title', () => {
   const issue = makeRecoveryIssue({ reason: 'planner-call-failed', seat: 'review' });
-  const parts = openRunBylineParts({
+  const byline = buildOpenRunByline({
     wait: null,
     planCard: false,
     failure: null,
@@ -91,8 +95,8 @@ it('keeps the review seat in an at-rest halt title', () => {
     },
     continuable: true,
     now: NOW,
-    width: WIDE,
   });
+  const parts = fitByline(byline, WIDE);
   expect(joinedByline(parts)).toBe('Seat down · Reviewer call failed · ⏎ to decide');
   expect(parts).toEqual([
     { text: 'Seat down', tone: 'warning' },

@@ -10,15 +10,19 @@ import type { RunStatus, StopReason } from '../../../core/sessions/run/status.js
 import { seatWaitParts } from '../../../core/sessions/seat-wait-line.js';
 import { stateTone } from '../../../core/theme/state-tone.js';
 import type { DepartureKind } from '../../../stores/workflow/departure.js';
-import { truncateTerminalDisplayText } from '../../../utils/display-text/truncate.js';
-import { getTerminalCellWidth, segmentsForRowText } from '../../../utils/display-text/width.js';
 import { formatElapsedClock } from '../../../utils/format/time.js';
 import { separatedSpans } from '../conversation-rows/row-format/text.js';
 import type { ConversationRowSegment } from '../conversation-rows/types.js';
 import { CONTINUE_KEY_HINT, stopPoint, stepWord } from '../display/step-words.js';
 import { recoveryHeadlineParts } from '../recovery/headline.js';
 import { recoveryMenuActionLabel } from '../recovery/menu-label.js';
-import { type Byline, fitByline, fitStatusByline, lowercaseLead } from './byline.js';
+import {
+  actionByline,
+  type Byline,
+  type BylineSegment,
+  lowercaseLead,
+  statusByline,
+} from './byline.js';
 
 const HOME_AGAIN = 'Start it again from home';
 
@@ -62,14 +66,14 @@ const QUEUED_AFTER_APPLY: Record<DepartureKind, string> = {
  * Apply has no safe cancel, so its byline offers no key; its clock proves it is alive. A line too
  * narrow for every word keeps the clock and, once a key queued a departure, says where it goes.
  */
-export function applyByline(apply: ApplyByline, width: number): readonly ConversationRowSegment[] {
-  const clock = `${SOFT_SEP}${formatElapsedClock(apply.elapsedMs)}`;
-  const budget = Math.max(1, width - getTerminalCellWidth(clock));
-  const reason: ConversationRowSegment = {
+export function applyByline(apply: ApplyByline): BylineSegment[] {
+  const reason: BylineSegment = {
     text: apply.cleanup ? 'Finishing Apply cleanup' : 'Applying to your checkout',
+    short: apply.cleanup ? 'Finishing cleanup' : 'Applying',
     tone: stateTone('running'),
+    dropOrder: -1,
   };
-  const queued: ConversationRowSegment | null =
+  const queued: BylineSegment | null =
     apply.queued === null
       ? null
       : {
@@ -78,23 +82,21 @@ export function applyByline(apply: ApplyByline, width: number): readonly Convers
               ? 'Quits after cleanup'
               : 'Returns home after cleanup'
             : QUEUED_AFTER_APPLY[apply.queued],
+          short: apply.queued === 'quit' ? 'Quit queued' : 'Home after Apply',
           tone: 'textDim',
         };
-  const whole: ConversationRowSegment[] =
-    queued === null ? [reason] : [reason, { ...queued, text: `${SOFT_SEP}${queued.text}` }];
-  const fitted =
-    queued === null || getTerminalCellWidth(whole.map((span) => span.text).join('')) <= budget
-      ? whole
-      : [queued];
-  const words = truncateTerminalDisplayText(fitted.map((span) => span.text).join(''), budget);
-  return [...segmentsForRowText(fitted, words), { text: clock, tone: 'textDim' }];
+  return [
+    reason,
+    ...(queued === null ? [] : [queued]),
+    { text: formatElapsedClock(apply.elapsedMs), tone: 'textDim', dropOrder: 2 },
+  ];
 }
 
 /**
  * The row under the composer of a run at rest: where it stopped, then the one key that moves it.
  * A run nothing can pick up says why before it says where to go.
  */
-export function openRunBylineParts(
+export function openRunByline(
   input: Readonly<{
     status: RunStatus;
     owner?: RunOwner | undefined;
@@ -107,85 +109,72 @@ export function openRunBylineParts(
     /** The run view's `failure`: the message of the error the run stopped on. */
     failure: string | null;
     continuable: boolean;
-    width: number;
     now: number;
     apply?: ApplyByline | undefined;
     /** The Apply as is confirmation is open, so its two rows are the only ones on the screen. */
     confirming?: boolean | undefined;
     emptyResult?: boolean;
   }>,
-): readonly ConversationRowSegment[] {
-  const { status, width, now } = input;
+): BylineSegment[] {
+  const { status, now } = input;
   if (input.owner?.kind === 'stale') {
-    return fitStatusByline(
+    return statusByline(
       'Viewing last saved activity',
       'Run is unresponsive',
       stateTone('attention'),
-      width,
     );
   }
   // A wait whose reset has passed reads as the stop it now is.
   const wait =
     input.wait === null ? null : seatWaitParts(input.wait.tool, input.wait.wait.resetAt, now);
-  if (status.kind === 'running' && input.apply !== undefined)
-    return applyByline(input.apply, width);
+  if (status.kind === 'running' && input.apply !== undefined) return applyByline(input.apply);
   if (status.kind === 'running') {
     if (input.waitingForAnswer === true) {
-      return fitStatusByline(
+      return statusByline(
         'Waiting for an answer in another terminal',
         'View only',
         stateTone('attention'),
-        width,
       );
     }
     // Another process waits on it now; a wait a steer cut there shows the running line.
-    if (input.wait?.live === true && wait !== null) return fitByline(waitByline(wait), width);
+    if (input.wait?.live === true && wait !== null) return actionByline(waitByline(wait));
     if (input.owner?.kind === 'live') {
-      return fitStatusByline('Viewing live', RUNNING_BYLINE.reason, stateTone('running'), width);
+      return statusByline('Viewing live', RUNNING_BYLINE.reason, stateTone('running'));
     }
-    return fitStatusByline(
-      RUNNING_BYLINE.reason,
-      RUNNING_BYLINE.action,
-      RUNNING_BYLINE.tone,
-      width,
-    );
+    return statusByline(RUNNING_BYLINE.reason, RUNNING_BYLINE.action, RUNNING_BYLINE.tone);
   }
   if (status.kind === 'ready-to-apply') {
-    return fitByline(
-      {
-        reason: [
-          {
-            text: status.override ? 'Ready to apply as is' : 'Ready to apply',
-            tone: stateTone(status.override ? 'attention' : 'running'),
-          },
-        ],
-        action:
-          input.confirming === true
-            ? 'Pick Apply as is or Back'
-            : input.emptyResult
-              ? 'Pick Close run'
-              : `Pick ${status.override ? 'Apply as is' : 'Apply'}, Show diff or Discard`,
-      },
-      width,
-    );
+    return actionByline({
+      reason: [
+        {
+          text: status.override ? 'Ready to apply as is' : 'Ready to apply',
+          tone: stateTone(status.override ? 'attention' : 'running'),
+        },
+      ],
+      action:
+        input.confirming === true
+          ? 'Pick Apply as is or Back'
+          : input.emptyResult
+            ? 'Pick Close run'
+            : `Pick ${status.override ? 'Apply as is' : 'Apply'}, Show diff or Discard`,
+    });
   }
   if (status.kind === 'closed') {
-    return fitByline({ reason: null, action: HOME_AGAIN }, width);
+    return actionByline({ reason: null, action: HOME_AGAIN });
   }
   if (!input.continuable) {
     if (movedProjectPath(input.failure) !== undefined)
-      return fitByline({ reason: null, action: MOVED_PROJECT_ACTION }, width);
-    return fitByline(UNREADABLE_BYLINE, width);
+      return actionByline({ reason: null, action: MOVED_PROJECT_ACTION });
+    return actionByline(UNREADABLE_BYLINE);
   }
   // A halt, a question and a gate wait for you and keep their own line.
-  if (status.stop.kind === 'stopped' && wait !== null) return fitByline(waitByline(wait), width);
-  return fitByline(
+  if (status.stop.kind === 'stopped' && wait !== null) return actionByline(waitByline(wait));
+  return actionByline(
     openByline(status.stop, status.resumeAt, {
       reviewNone: status.reviewNone === true,
       ...input,
       wordsUnread: input.observing === true || statusLeavesWordsUnread(status),
     }),
-    width,
   );
 }
 
@@ -211,6 +200,7 @@ function openByline(
           { text: `Stopped ${stopPoint(resumeAt, stop.on.at)}`, tone: stateTone('attention') },
         ],
         action: wordsUnread ? CONTINUE_KEY_HINT : `Type a correction or ${CONTINUE_KEY_HINT}`,
+        shortAction: CONTINUE_KEY_HINT,
       };
     // Only a typed plan's card reopens. An old run parked at a gate of the old chain continues as one
     // planning session, which takes a typed correction as its lead.
@@ -223,6 +213,7 @@ function openByline(
       return {
         reason: [{ text: 'Waiting for your answer', tone: stateTone('attention') }],
         action: wordsUnread ? CONTINUE_KEY_HINT : `Type a reply or ${CONTINUE_KEY_HINT}`,
+        shortAction: CONTINUE_KEY_HINT,
       };
     case 'halt':
       return {

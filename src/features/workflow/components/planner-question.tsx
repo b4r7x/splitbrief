@@ -16,8 +16,7 @@ import { borderStyleFor } from '../../../lib/glyphs.js';
 import { ListRow } from '../../../components/list-row/row.js';
 import { planListRows } from '../../../components/list-row/plan.js';
 import { formatKeyHints, SELECT_HINT } from '../../../components/key-legend.js';
-import { fitKeyLegend } from '../../../components/key-legend.js';
-import { SOFT_SEP } from '../../../core/separators.js';
+import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../lib/terminal/typeahead-grace.js';
 import { clamp } from '../../../utils/math.js';
 
@@ -129,25 +128,32 @@ export function PlannerQuestion({
   const reply = { key: 'esc', verb: 'type a reply' };
   const legend = focused
     ? fitKeyLegend(
-        formatKeyHints([
-          SELECT_HINT,
-          { key: '⏎', verb: next },
-          reply,
-          { key: 'tab', verb: 'write' },
-        ]),
+        legendSegments(
+          formatKeyHints([
+            SELECT_HINT,
+            { key: '⏎', verb: next },
+            reply,
+            { key: 'tab', verb: 'write' },
+          ]),
+        ),
         innerWidth,
-      )
+      ).text
     : writing
       ? fitKeyLegend(
-          formatKeyHints([
-            { key: '⏎', verb: next },
-            { key: '↑/tab', verb: 'menu' },
-            reply,
-            { key: '↓', verb: 'instruction' },
-          ]),
+          legendSegments(
+            formatKeyHints([
+              { key: '⏎', verb: next },
+              { key: '↑/tab', verb: 'menu' },
+              reply,
+              { key: '↓', verb: 'instruction' },
+            ]),
+          ),
           innerWidth,
-        )
-      : 'Questions paused · tab to return · esc type a reply';
+        ).text
+      : fitKeyLegend(
+          legendSegments('Questions paused · tab to return · esc type a reply'),
+          innerWidth,
+        ).text;
   return (
     <PanelSurface
       width={width}
@@ -255,7 +261,12 @@ export function PlannerQuestion({
         </Box>
       )}
       {chrome.extraRows > 0 && (
-        <Text color={t.textDim}>{maxOffset > 0 ? `${mark}${SOFT_SEP}pgup/pgdn scroll` : ' '}</Text>
+        <Text color={t.textDim}>
+          {maxOffset > 0
+            ? fitKeyLegend([{ text: mark }, { text: 'pgup/pgdn scroll', dropOrder: 1 }], innerWidth)
+                .text
+            : ' '}
+        </Text>
       )}
       {chrome.legend && <Text color={t.textDim}>{legend}</Text>}
     </PanelSurface>

@@ -1,11 +1,9 @@
 import { stateTone, type StateTone } from '../../../core/theme/state-tone.js';
 import type { SummaryView } from './view-model.js';
-import { fitKeyLegend } from '../../../components/key-legend.js';
+import { fitKeyLegend, type LegendSegment } from '../../../components/key-legend.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { COMMAND_PALETTE_CHORD } from '../../../core/keybindings/registry.js';
-import { truncateTerminalDisplayText } from '../../../utils/display-text/truncate.js';
 import { segmentsForRowText } from '../../../utils/display-text/width.js';
-import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { countNoun } from '../../../utils/pluralize.js';
 import { formatDatedClock } from '../../../utils/format/time.js';
 import type { ConversationRowSegment } from '../conversation-rows/types.js';
@@ -15,85 +13,95 @@ import { separatedSpans } from '../conversation-rows/row-format/text.js';
  * What the user can do next, and — when the run needs one — why. The action is held as it reads
  * standing alone; a reason clause leads the line and lowercases the action behind it.
  */
-export type Byline = { reason: readonly ConversationRowSegment[] | null; action: string };
+export type Byline = {
+  reason: readonly ConversationRowSegment[] | null;
+  action: string;
+  shortAction?: string;
+};
 
 // The path is the Run block's Patch row; a byline cut at 80 columns would name no file.
 const BRING_BACK = 'Bring the changes back with git apply on the Patch file';
 
-/** One sentence for a line too narrow for both halves: the reason goes, the action stays. */
-export function fitByline(byline: Byline, width: number): readonly ConversationRowSegment[] {
-  const { action } = byline;
-  const reason = byline.reason?.map((part) => part.text).join('') ?? null;
-  if (reason !== null && byline.reason !== null) {
-    const whole = `${reason}${SOFT_SEP}${lowercaseLead(action)}`;
-    if (getTerminalCellWidth(whole) <= width) {
-      return [
-        ...byline.reason,
-        { text: SOFT_SEP, tone: 'textDim' },
-        { text: lowercaseLead(action), tone: 'textDim' },
-      ];
-    }
-    // A reason in parts leads with its name ("Seat down", "Stopped by an error"): keep that much.
-    const lead = reason.split(SOFT_SEP)[0];
-    if (lead !== undefined && lead !== reason) {
-      const named = `${lead}${SOFT_SEP}${lowercaseLead(action)}`;
-      if (getTerminalCellWidth(named) <= width) {
-        return [
-          ...segmentsForRowText(byline.reason, lead),
-          { text: SOFT_SEP, tone: 'textDim' },
-          { text: lowercaseLead(action), tone: 'textDim' },
-        ];
-      }
-    }
-  }
-  if (getTerminalCellWidth(action) <= width) return [{ text: action, tone: 'textDim' }];
-  return [{ text: truncateTerminalDisplayText(action, width), tone: 'textDim' }];
+export interface BylineSegment extends LegendSegment {
+  tone: ConversationRowSegment['tone'];
+  spans?: readonly ConversationRowSegment[];
+  separatorSpans?: readonly ConversationRowSegment[];
+  capitalize?: boolean;
 }
 
-/**
- * The row under the composer of a closed run: what to do next, never what just happened. A line too
- * narrow for everything sheds the reason first.
- */
-export function bylineParts(view: SummaryView, width: number): readonly ConversationRowSegment[] {
+export function bylineSegments(
+  parts: readonly ConversationRowSegment[],
+  dropOrder = 0,
+): BylineSegment[] {
+  const text = parts.map((part) => part.text).join('');
+  let offset = 0;
+  return text.split(SOFT_SEP).map((part) => {
+    const spans = segmentsForRowText(parts, part, offset);
+    const separatorSpans =
+      offset === 0 ? [] : segmentsForRowText(parts, SOFT_SEP, offset - SOFT_SEP.length);
+    offset += part.length + SOFT_SEP.length;
+    return { text: part, tone: 'textDim', spans, separatorSpans, dropOrder };
+  });
+}
+
+export function fitByline(
+  segments: readonly BylineSegment[],
+  width: number,
+): ConversationRowSegment[] {
+  return fitKeyLegend(segments, width).segments.flatMap(({ segment, text, separator }) => {
+    const { tone } = segment;
+    if (segment.capitalize && separator === '') {
+      text = text.slice(0, 1).toUpperCase() + text.slice(1);
+    }
+    if (separator === ' ') return [{ text: separator + text, tone }];
+    return [
+      ...(separator === ''
+        ? []
+        : (segment.separatorSpans ?? [{ text: separator, tone: 'textDim' }])),
+      ...(segment.spans ?? [{ text, tone }]),
+    ];
+  });
+}
+
+export function actionByline({ reason, action, shortAction }: Byline): BylineSegment[] {
+  return [
+    ...bylineSegments(reason ?? [], -1),
+    {
+      text: reason === null ? action : lowercaseLead(action),
+      short: shortAction,
+      shortOrder: 0,
+      tone: 'textDim',
+      capitalize: reason !== null,
+      dropOrder: 2,
+    },
+  ];
+}
+
+export function closedByline(view: SummaryView): BylineSegment[] {
   if (view.applyUndo !== null) {
     if (view.applyUndo.conflicts.length === 0) return [];
-    return fitStatusByline(
-      'Apply undone',
-      'your later edits were kept',
-      stateTone('attention'),
-      width,
-    );
+    return statusByline('Apply undone', 'your later edits were kept', stateTone('attention'));
   }
   if (view.checkpoint?.kind === 'accepted') {
-    return fitStatusByline('Accepted', 'nothing left to do', stateTone('passed'), width);
+    return statusByline('Accepted', 'nothing left to do', stateTone('passed'));
   }
   if (view.checkpoint?.kind === 'rejected') {
-    return fitStatusByline('Rejected', 'its files were restored', stateTone('attention'), width);
+    return statusByline('Rejected', 'its files were restored', stateTone('attention'));
   }
-  return fitByline(bylineFor(view), width);
+  return actionByline(bylineFor(view));
 }
 
-export function fitStatusByline(
+export function statusByline(
   reason: string,
   action: string,
   reasonTone: StateTone,
-  width: number,
-): readonly ConversationRowSegment[] {
-  const whole = action === '' ? reason : `${reason}${SOFT_SEP}${action}`;
-  const fitted =
-    getTerminalCellWidth(whole) <= width ? whole : truncateTerminalDisplayText(whole, width);
-  return segmentsForRowText(
-    [
-      ...separatedSpans(reason, reasonTone),
-      ...(action === ''
-        ? []
-        : ([
-            { text: SOFT_SEP, tone: 'textDim' },
-            { text: action, tone: 'textDim' },
-          ] satisfies ConversationRowSegment[])),
-    ],
-    fitted,
-  );
+): BylineSegment[] {
+  return [
+    ...separatedSpans(reason, reasonTone)
+      .filter((part) => part.text !== SOFT_SEP)
+      .map((part) => ({ ...part, dropOrder: 1 })),
+    { text: action, tone: 'textDim' },
+  ];
 }
 
 export function lowercaseLead(sentence: string): string {
@@ -173,5 +181,8 @@ export function legendText(
     ...(input.canOpenCommands === false ? [] : [commands]),
     ...rest,
   ];
-  return fitKeyLegend(keys.join(SOFT_SEP), input.width);
+  return fitKeyLegend(
+    keys.map((text) => ({ text })),
+    input.width,
+  ).text;
 }

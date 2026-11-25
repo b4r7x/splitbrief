@@ -1,8 +1,7 @@
 import { getScrollViewportContentWidth } from '../../../components/scrollbar.js';
 import { overlayListRows } from '../../../components/pickers/scroll-offset.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
-import { BYLINE_ROWS } from './hint.js';
-import { wrapOnWords } from '../picker/byline.js';
+import { BYLINE_ROWS, wrapOnWords } from '../picker/byline.js';
 import { overlayRect } from '../../../core/navigation/overlay-rect.js';
 
 const INNER_PADDING = 4;

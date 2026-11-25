@@ -5,21 +5,21 @@ import { readinessCheckRemediation } from '../core/readiness/json.js';
 import { flattenReadinessChecks } from '../core/readiness/status.js';
 import type { ReadinessCheck } from '../core/readiness/types.js';
 import { sessionPreparationError } from '../core/sessions/errors.js';
-import { SOFT_SEP } from '../core/separators.js';
 import { glyph } from '../lib/glyphs.js';
 import type { PreparationViewState } from '../stores/navigation/preparation.js';
 import { sanitizeTerminalDiagnosticText } from '../utils/display-text/diagnostic.js';
 import { sanitizeTerminalDisplayText } from '../utils/display-text/sanitize.js';
-import { getTerminalCellWidth } from '../utils/display-text/width.js';
+import { fitKeyLegend, type LegendSegment } from './key-legend.js';
 
 export const ISOLATION_REPAIR_CHOICES = [
-  { key: 'c', value: 'none', label: 'Alt+C use your checkout' },
-  { key: 'w', value: 'worktree', label: 'Alt+W keep the worktree' },
-] as const satisfies readonly { key: string; value: IsolationStrategy; label: string }[];
-
-export const ISOLATION_REPAIR_HINT = ISOLATION_REPAIR_CHOICES.map((choice) => choice.label).join(
-  SOFT_SEP,
-);
+  { key: 'c', value: 'none', label: 'use your checkout', short: 'checkout' },
+  { key: 'w', value: 'worktree', label: 'keep the worktree', short: 'worktree' },
+] as const satisfies readonly {
+  key: string;
+  value: IsolationStrategy;
+  label: string;
+  short: string;
+}[];
 
 export interface PreparationProblem {
   failed: boolean;
@@ -106,21 +106,26 @@ export function preparationHint(
   width: number,
   input: 'composer' | 'setup',
 ): string {
-  return fitHint(
-    [
-      ...(model.isolationRepair ? [ISOLATION_REPAIR_HINT] : []),
-      input === 'composer' ? '⏎ try again' : 'r retry',
-      'ctrl+d details',
-      ...(model.settings ? [input === 'composer' ? '/settings' : 's settings'] : []),
-      'esc dismiss',
-    ],
-    width,
-  );
+  return fitKeyLegend(preparationHintSegments(model, input), width).text;
 }
 
-/** The keys shed from the tail, so the repair actions survive the narrowest panel. */
-export function fitHint(segments: readonly string[], budget: number): string {
-  const kept = [...segments];
-  while (kept.length > 1 && getTerminalCellWidth(kept.join(SOFT_SEP)) > budget) kept.pop();
-  return kept.join(SOFT_SEP);
+export function preparationHintSegments(
+  model: PreparationProblem,
+  input: 'composer' | 'setup',
+  { noticeCut = false, canRepair = true }: { noticeCut?: boolean; canRepair?: boolean } = {},
+): LegendSegment[] {
+  return [
+    ...(model.isolationRepair && canRepair
+      ? ISOLATION_REPAIR_CHOICES.map(({ key, label, short }) => ({
+          text: `alt+${key} ${label}`,
+          short: `alt+${key} ${short}`,
+          shortOrder: noticeCut ? 0 : 2,
+          dropOrder: 3,
+        }))
+      : []),
+    { text: input === 'composer' ? '⏎ try again' : 'r retry' },
+    { text: 'ctrl+d details', dropOrder: noticeCut ? 4 : 0 },
+    ...(model.settings ? [{ text: input === 'composer' ? '/settings' : 's settings' }] : []),
+    { text: 'esc dismiss' },
+  ];
 }

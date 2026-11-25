@@ -9,6 +9,7 @@ import { CommandPaletteOverlay } from './overlays/palette.js';
 import { SkillsPicker } from './overlays/skills.js';
 import { SessionsPicker } from './overlays/sessions.js';
 import { EditorOverlay } from './overlays/editor.js';
+import { FeedbackDetailsOverlay } from './overlays/feedback-details.js';
 import { SettingsOverlay } from './overlays/settings.js';
 import { ToolModelPicker } from './overlays/runners.js';
 import type { RuntimeCommandDef } from '../core/runtime/commands/types.js';
@@ -118,6 +119,8 @@ function renderOverlay({
       return null;
     case 'preparation-details':
       return <PreparationDetails />;
+    case 'feedback-details':
+      return <FeedbackDetailsOverlay />;
     case 'help':
       return <HelpOverlay currentScreen={screen} commands={commands} />;
     case 'command-palette':

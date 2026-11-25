@@ -7,7 +7,7 @@ import type { StreamingOutputState } from '../../../../stores/workflow/streaming
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
 import { makeRunnerCallActivity } from '#testing/helpers/events/runner-call.js';
 import { activityBatchKey } from '../activity/batch-key.js';
-import { foldRowKey } from '../fold-row.js';
+import { foldRow, foldRowKey } from '../fold-row.js';
 import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { buildConversationRowsProjection } from '../build.js';
 import { buildConversationRowActions, findLatestConversationRowAction } from './build.js';
@@ -400,11 +400,7 @@ describe('buildConversationRowActions', () => {
         foldRowKey: `${tailKey}-hidden`,
         createRows: () => [
           segmentedRow(`${tailKey}:outcome`, [{ text: 'Complete', tone: 'success' }], 'activity'),
-          segmentedRow(
-            `${tailKey}-hidden`,
-            [{ text: '+4 more', tone: 'textDim' }],
-            'activity-more',
-          ),
+          foldRow({ foldKey: tailKey, expanded: false, hidden: ['+4 more'], width: 88 }),
           segmentedRow(
             `${tailKey}:session`,
             [{ text: 'Session', tone: 'text' }],

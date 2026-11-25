@@ -19,7 +19,7 @@ import {
 } from '../../prompt-rows/review-document.js';
 import type { ReviewDraftTarget } from '../../review-gate/commands.js';
 import { approvalTextWidth } from '../../prompt-rows/measure.js';
-import { fitKeyLegend } from '../../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../../components/key-legend.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
 import { MARK_SLOT_CELLS } from '../../../../components/row-leading.js';
 import { DocumentRows } from './document-rows.js';
@@ -112,7 +112,10 @@ export function DocumentReviewPrompt({
         >
           {draftLegendInConfirms ? (
             <Text color={t.textDim}>
-              {fitKeyLegend(legendAt(confirmsLegendWidth), confirmsLegendWidth)}
+              {
+                fitKeyLegend(legendSegments(legendAt(confirmsLegendWidth)), confirmsLegendWidth)
+                  .text
+              }
             </Text>
           ) : (
             <Text color={t.warning}>{form.confirmsText}</Text>
@@ -144,7 +147,9 @@ export function DocumentReviewPrompt({
           in the column the option cursors above it take. */}
       {form.legend ? (
         <Box paddingLeft={form.framed ? 0 : MARK_SLOT_CELLS}>
-          <Text color={t.textDim}>{fitKeyLegend(legendAt(legendWidth), legendWidth)}</Text>
+          <Text color={t.textDim}>
+            {fitKeyLegend(legendSegments(legendAt(legendWidth)), legendWidth).text}
+          </Text>
         </Box>
       ) : null}
     </PanelSurface>

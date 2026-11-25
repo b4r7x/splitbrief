@@ -4,7 +4,6 @@ import { MARK_SLOT_CELLS } from '../../components/row-leading.js';
 import { SOFT_SEP } from '../../core/separators.js';
 import { glyph } from '../../lib/glyphs.js';
 import { taskId } from '../../core/schemas/task.js';
-import { truncateTerminalDisplayText } from '../../utils/display-text/truncate.js';
 import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 import { getChromeContentWidth } from './layout/chrome-rows.js';
 import {
@@ -70,7 +69,7 @@ describe('buildInputFooterByline', () => {
   const stageLead = `${marker} build 3/7`;
   const stageParts = [{ text: stageLead, tone: 'textDim' }] as const;
 
-  it('fits a waiting state, a seat word and ends on a whole word, not on the separator, without merging tones', () => {
+  it('drops the whole seat detail when only the waiting state fits', () => {
     const parts = [
       { text: 'Waiting for your answer', tone: 'warning' },
       { text: ' · ', tone: 'textDim' },
@@ -84,10 +83,7 @@ describe('buildInputFooterByline', () => {
         lead: parts,
         queuedText: null,
       }),
-    ).toEqual([
-      { text: 'Waiting for your answer', tone: 'warning' },
-      { text: ' …', tone: 'textDim' },
-    ]);
+    ).toEqual([{ text: 'Waiting for your answer', tone: 'warning' }]);
   });
 
   it('keeps clock, command and queue separators as their own dim spans', () => {
@@ -121,7 +117,7 @@ describe('buildInputFooterByline', () => {
 
   const VITEST_CHECK = 'npx vitest run src/features/workflow/display/build-progress.test.ts';
 
-  function reviewerCheckByline(cols: number, command = VITEST_CHECK): string {
+  function reviewerCheckByline(cols: number, command: string): string {
     return fullByline(
       buildInputFooterByline({
         cols,
@@ -136,51 +132,25 @@ describe('buildInputFooterByline', () => {
     );
   }
 
-  it('cuts a long reviewer check command, never its label or its clock', () => {
-    const line = reviewerCheckByline(60);
-
-    expect(line).toBe('⠋ Reviewer check V1 · npx vitest run … 0:42');
-    expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(getChromeContentWidth(60));
-  });
-
-  it('shortens the path of a long reviewer check command from the middle so its file name shows', () => {
-    const line = reviewerCheckByline(80);
-
-    expect(line).toBe(
-      '⠋ Reviewer check V1 · npx vitest run src/…/display/build-progress.test.ts 0:42',
-    );
-    expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(getChromeContentWidth(80));
-  });
-
-  it('cuts the file name of a reviewer check command in its middle so the argument after it shows', () => {
-    const line = reviewerCheckByline(80, `${VITEST_CHECK} --reporter=dot`);
-
-    expect(line).toBe(
-      '⠋ Reviewer check V1 · npx vitest run …/build-pro…s.test.ts --reporter=dot 0:42',
-    );
-    expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(getChromeContentWidth(80));
-  });
-
-  it('keeps both file names of a reviewer check command with two paths whole when the later path gives up its folders', () => {
-    const line = reviewerCheckByline(
+  it.each([
+    [60, VITEST_CHECK],
+    [80, VITEST_CHECK],
+    [80, `${VITEST_CHECK} --reporter=dot`],
+    [
       108,
       'node scripts/check-user-facing-text.mjs src/features/workflow/components/recovery-menu.tsx',
-    );
+    ],
+    [60, 'curl -fsS http://localhost:3000/api/health --retry 3'],
+    [80, 'curl -fsS http://localhost:3000/api/health --retry 3'],
+  ] as const)(
+    'omits an overwide check command at %i columns and keeps the clock',
+    (cols, command) => {
+      const line = reviewerCheckByline(cols, command);
 
-    expect(line).toBe(
-      '⠋ Reviewer check V1 · node scripts/check-user-facing-text.mjs src/…/components/recovery-menu.tsx 0:42',
-    );
-    expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(getChromeContentWidth(108));
-  });
-
-  it.each([
-    [80, '⠋ Reviewer check V1 · curl -fsS http://localhost:3000/api/health … 0:42'],
-    [60, '⠋ Reviewer check V1 · curl -fsS … 0:42'],
-  ])('keeps a URL in a reviewer check command whole at %i columns', (cols, expected) => {
-    expect(reviewerCheckByline(cols, 'curl -fsS http://localhost:3000/api/health --retry 3')).toBe(
-      expected,
-    );
-  });
+      expect(line).toBe('⠋ Reviewer check V1 0:42');
+      expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(getChromeContentWidth(cols));
+    },
+  );
 
   it('keeps the clock after the lead when the whole line fits', () => {
     const byline = buildInputFooterByline({
@@ -242,7 +212,7 @@ describe('buildInputFooterByline', () => {
     expect(fullByline(buildInputFooterByline({ ...base, cols: colsForLine(core) }))).toBe(core);
   });
 
-  it('truncates the worktree name to the room that remains', () => {
+  it('drops the worktree when its full name does not fit', () => {
     const core = `${marker} build 3/7`;
     const worktreeLabel = 'a-very-long-worktree-branch-name';
     const width = getTerminalCellWidth(core) + getTerminalCellWidth(' · ') + 12;
@@ -255,8 +225,7 @@ describe('buildInputFooterByline', () => {
       }),
     );
 
-    expect(byline.startsWith(`${core} · ${glyph('cursor')}`)).toBe(true);
-    expect(byline).not.toContain(worktreeLabel);
+    expect(byline).toBe(core);
     expect(getTerminalCellWidth(byline)).toBeLessThanOrEqual(getChromeContentWidth(width));
   });
 
@@ -403,21 +372,17 @@ describe('the stop byline through the footer', () => {
       }),
     );
 
-    expect(line.startsWith('Reviewer check V1 · npx vitest')).toBe(true);
-    expect(line.endsWith('… 0:42')).toBe(true);
+    expect(line).toBe('Reviewer check V1 0:42');
   });
 
   const STATE_FAILURE =
     'Could not save the run state: permission denied · .splitbrief/sessions/2026-10-23-create-src-kebab-js-commonjs-exporting-kebab-text-/state.json';
 
   it.each([
-    [
-      120,
-      'Stop failed · Could not save the run state: permission denied · .splitbrief/…/state.json',
-    ],
-    [80, 'Stop failed · Could not save the run state: permission denied · …/state.json'],
-    [60, 'Stop failed · Could not save the … denied · …/state.json'],
-  ])('keeps the file name of a failed stop at %i columns', (cols, line) => {
+    [120, 'Stop failed · Could not save the run state: permission denied'],
+    [80, 'Stop failed · Could not save the run state: permission denied'],
+    [60, 'Stop failed'],
+  ])('keeps whole details of a failed stop at %i columns', (cols, line) => {
     const stopped = stopByline({
       ...running,
       phase: 'failed',
@@ -564,17 +529,11 @@ describe('fitInputFooterByline', () => {
     expect(text).toContain(`${SOFT_SEP}2 queued`);
   });
 
-  it('cuts a long record byline to the room the short queued count leaves', () => {
+  it('drops a long record segment to fit the queued count', () => {
     const cols = colsForLine(`${' '.repeat(MARK_SLOT_CELLS)}Run paused at${SOFT_SEP}2 queued`);
-    const room = getChromeContentWidth(cols) - getTerminalCellWidth(`${SOFT_SEP}2 queued`);
-    const cut = truncateTerminalDisplayText(
-      `${' '.repeat(MARK_SLOT_CELLS)}Run paused at T002`,
-      room,
-    );
     expect(fullByline(fitInputFooterByline({ ...live, cols, recordByline: record, queued }))).toBe(
-      `${cut}${SOFT_SEP}2 queued`,
+      `${' '.repeat(MARK_SLOT_CELLS)}${queued.shortByline}`,
     );
-    expect(cut).not.toContain('T002');
   });
 
   it('strips control sequences from the worktree name', () => {

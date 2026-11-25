@@ -1,5 +1,4 @@
 import { changedFileCount } from '../../closed/projections.js';
-import { MARK_SLOT_CELLS } from '../../../../components/row-leading.js';
 import { seatWaitMoved } from '../../../../core/sessions/held-seat.js';
 import { seatWaitParts } from '../../../../core/sessions/seat-wait-line.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
@@ -10,8 +9,8 @@ import { departureStore } from '../../../../stores/workflow/departure.js';
 import { runViewStore } from '../../../../stores/workflow/run-view.js';
 import { stopStore } from '../../../../stores/workflow/stop.js';
 import { applyRunning } from '../../at-rest.js';
-import { bylineParts, legendText, runClosedLabel } from '../../closed/byline.js';
-import { applyByline, openRunBylineParts } from '../../closed/open-byline.js';
+import { closedByline, legendText, runClosedLabel } from '../../closed/byline.js';
+import { applyByline, openRunByline } from '../../closed/open-byline.js';
 import { CONTINUE_KEY_HINT } from '../../display/step-words.js';
 import { getChromeContentWidth } from '../../layout/chrome-rows.js';
 import type { useWorkflowScreen } from './use-model.js';
@@ -33,9 +32,6 @@ export function useAtRestByline(input: {
   scrollBelowLabel: string;
 }) {
   const { model, cols, scrollBelowLabel } = input;
-  // The at-rest and Apply bylines carry no pip, so they open on the text column and their budget is
-  // what is left of the chrome row past the mark slot.
-  const bylineWidth = Math.max(1, getChromeContentWidth(cols) - MARK_SLOT_CELLS);
   const config = configStore.useConfig();
   const atRestStatus = model.atRestRecord?.status;
   const owner = model.atRestRecord?.owner;
@@ -82,12 +78,12 @@ export function useAtRestByline(input: {
     atRestStatus === undefined
       ? apply === undefined
         ? undefined
-        : applyByline(apply, bylineWidth)
+        : applyByline(apply)
       : model.closedView !== null && owner?.kind !== 'stale'
         ? apply !== undefined
-          ? applyByline({ ...apply, cleanup: true }, bylineWidth)
-          : bylineParts(model.closedView, bylineWidth)
-        : openRunBylineParts({
+          ? applyByline({ ...apply, cleanup: true })
+          : closedByline(model.closedView)
+        : openRunByline({
             status: atRestStatus,
             owner,
             waitingForAnswer,
@@ -96,7 +92,6 @@ export function useAtRestByline(input: {
             planCard,
             failure,
             continuable: model.continuable,
-            width: bylineWidth,
             now,
             apply,
             confirming: input.confirming,

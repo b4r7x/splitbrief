@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { foldRow, withFoldHint } from './fold-row.js';
 import { rowText } from '#testing/helpers/event-rows.js';
 
@@ -20,9 +19,8 @@ describe('foldRow', () => {
     expect(rowText(fold(45))).toBe('+15 briefs · 62 files · 3 reviews');
     expect(rowText(fold(44))).toBe('+15 briefs · 62 files');
     expect(rowText(fold(32))).toBe('+15 briefs');
-    const cut = rowText(fold(17));
-    expect(cut.endsWith('…')).toBe(true);
-    expect(getTerminalCellWidth(cut)).toBe(5);
+    expect(rowText(fold(17))).toBe('');
+    expect(rowText(withFoldHint(fold(17)))).toBe('ctrl+o');
   });
 });
 

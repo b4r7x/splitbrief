@@ -1,8 +1,6 @@
 import { fitKeyLegend } from '../../../components/key-legend.js';
 import { getShortcutKey } from '../../../core/keybindings/registry.js';
 import { SOFT_SEP } from '../../../core/separators.js';
-import { truncateTerminalDisplayText } from '../../../utils/display-text/truncate.js';
-import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { segmentedRow } from './row-format/rows.js';
 import { rowLeadingCells } from './row-format/markers.js';
 import type { ConversationRow } from './types.js';
@@ -24,30 +22,28 @@ export function foldRow(input: {
   hidden: readonly string[];
   width: number;
 }): ConversationRow {
-  const budget = Math.max(
-    0,
-    input.width - rowLeadingCells('activity-more') - getTerminalCellWidth(foldHint()),
-  );
-  const [first = ''] = input.hidden;
-  const label = input.expanded
-    ? 'collapse'
-    : fitKeyLegend(input.hidden.join(SOFT_SEP), budget) || first;
-  return segmentedRow(
-    foldRowKey(input.foldKey),
-    [{ text: truncateTerminalDisplayText(label, budget), tone: 'textDim' }],
-    'activity-more',
-  );
+  const width = input.width - rowLeadingCells('activity-more');
+  const shortcut = { text: getShortcutKey('activity') ?? '', dropOrder: 1 };
+  const labels = (input.expanded ? ['collapse'] : input.hidden).map((text) => ({ text }));
+  const { segments } = fitKeyLegend([...labels, shortcut], width);
+  const text = segments
+    .filter(({ segment }) => segment !== shortcut)
+    .map(({ text, separator }) => separator + text)
+    .join('');
+  const hint = segments.find(({ segment }) => segment === shortcut)?.text;
+  return {
+    ...segmentedRow(
+      foldRowKey(input.foldKey),
+      text === '' ? [] : [{ text, tone: 'textDim' }],
+      'activity-more',
+    ),
+    ...(hint !== undefined && { foldHint: hint }),
+  };
 }
 
 /** The activity key toggles the lowest fold of the transcript, so that row alone names the key. */
 export function withFoldHint(row: ConversationRow): ConversationRow {
-  const hint = foldHint();
-  return hint === ''
-    ? row
-    : { ...row, segments: [...row.segments, { text: hint, tone: 'textDim' }] };
-}
-
-function foldHint(): string {
-  const shortcut = getShortcutKey('activity');
-  return shortcut === null ? '' : `${SOFT_SEP}${shortcut}`;
+  if (row.foldHint === undefined) return row;
+  const hint = (row.segments.length === 0 ? '' : SOFT_SEP) + row.foldHint;
+  return { ...row, segments: [...row.segments, { text: hint, tone: 'textDim' }] };
 }

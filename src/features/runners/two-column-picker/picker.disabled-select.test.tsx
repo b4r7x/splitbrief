@@ -333,6 +333,7 @@ describe('TwoColumnPicker model column when the parent reorders the tools', () =
     ui.stdin.write(ARROW_DOWN);
     await vi.waitFor(() => expect(stripAnsiStyles(ui.lastFrame())).toContain('>m-2'));
     expect(stripAnsiStyles(ui.lastFrame())).toContain('*Alpha');
+    await flushEffects();
     ui.stdin.write(ENTER);
     await vi.waitFor(() => expect(log.at(-1)).toBe('confirm alpha:m-2'));
 

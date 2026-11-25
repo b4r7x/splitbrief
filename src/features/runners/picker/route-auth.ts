@@ -1,9 +1,6 @@
+import { formatPickerStatusLabel } from '../../../core/readiness/cli-remediation.js';
 import type { CliProviderAuthFact } from '../../../core/discovery/detection/auth.js';
-import {
-  type RouteAuthState,
-  ROUTE_NEEDS_SIGN_IN,
-  routeSignInCommand,
-} from '../../../core/runners/route-auth.js';
+import { type RouteAuthState, routeSignInCommand } from '../../../core/runners/route-auth.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { assertNever } from '../../../utils/type-guards.js';
 
@@ -24,11 +21,14 @@ export function formatRouteAuth(input: { auth: RouteAuthState }): {
             dim: false,
           };
     case 'needs-sign-in':
-      return { word: ROUTE_NEEDS_SIGN_IN, dim: true };
+      return { word: formatPickerStatusLabel({ state: 'unauthenticated' }), dim: true };
     case 'unknown':
-      return auth.reason === 'empty'
-        ? { word: ROUTE_NEEDS_SIGN_IN, dim: true }
-        : { word: 'sign-in unknown', dim: true };
+      return {
+        word: formatPickerStatusLabel({
+          state: auth.reason === 'empty' ? 'unauthenticated' : 'unverified',
+        }),
+        dim: true,
+      };
     default:
       return assertNever(auth);
   }
@@ -52,10 +52,7 @@ function credentialSourceWord(
   }
 }
 
-/**
- * The preview truncates right, so the command that fixes the route leads —
- * except a parse failure, where no command helps and saying so is the remedy.
- */
+/** The route preview puts the step the user can take before its explanation. */
 export function formatRouteRemedy(input: {
   auth: RouteAuthState;
   toolName: string;

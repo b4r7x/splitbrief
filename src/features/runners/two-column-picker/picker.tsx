@@ -13,7 +13,8 @@ import { useTwoColumnState } from './use-nav-state.js';
 import { isRealRightItem } from './virtual-items.js';
 import { layoutNotice, Notice } from '../../../components/notice.js';
 import type { FeedbackSeverity } from '../../../stores/ui/feedback.js';
-import { bylineLines, BYLINE_ROWS, getHint, type PickerHintKind } from './hint.js';
+import { bylineLines, getHint, type PickerHintKind } from './hint.js';
+import { BYLINE_ROWS } from '../picker/byline.js';
 import { PaneDetails } from './terminal-pane-card.js';
 import { wrapPaneLines, fitPaneLines } from './pane-lines.js';
 import { Divider } from '../../../components/divider.js';
@@ -279,9 +280,7 @@ export function TwoColumnPicker<L extends FilterableItem, R extends { id: string
         </Box>
       )}
       <Box width={totalBoxWidth}>
-        <Text color={t.textDim} wrap="truncate-end">
-          {hint}
-        </Text>
+        <Text color={t.textDim}>{hint}</Text>
       </Box>
     </Box>
   );

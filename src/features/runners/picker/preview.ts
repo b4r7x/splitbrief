@@ -1,3 +1,4 @@
+import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
 import { REVIEW_NONE, PLANNER_INHERITANCE } from '../../../core/crew/identity.js';
 import { isAutomaticModel } from '../../../core/providers/automatic-model.js';
 import { formatModelName } from '../../../core/providers/model-display.js';
@@ -19,6 +20,7 @@ import {
   formatToolsByline,
   formatModelsByline,
   modelBylineAxes,
+  measurePickerByline,
   bylineDiagnostic,
 } from './byline.js';
 import { CUSTOM_COMMAND_PANE_LINES, notReadyPane, formatPermissionLabels } from './labels.js';
@@ -131,12 +133,16 @@ export function resolvePreview(
   const remedyFor = (routeAuth: RouteAuthState, variant: ModelVariant): string | undefined => {
     // Option-axis children have no provider to sign into; their prefix is empty.
     if (variant.providerPrefix === '') return undefined;
-    return formatRouteRemedy({
+    const remedy = formatRouteRemedy({
       auth: routeAuth,
       toolName: tool.displayName,
       oracleCommand: oracleCommand ?? '',
       versions,
     });
+    if (remedy === undefined) return undefined;
+    const width = ctx.bylineBudget;
+    return fitKeyLegend(legendSegments(remedy), width, (text) => measurePickerByline(text, width))
+      .text;
   };
   const row = ctx.rightItem;
   if (row?.kind === 'route') {

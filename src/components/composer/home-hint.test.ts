@@ -149,6 +149,7 @@ describe('layoutHomeNotice', () => {
       rows: [{ text: 'Attached: notes.md' }],
       width: 22,
       height: 3,
+      omittedRows: 0,
     });
   });
 });

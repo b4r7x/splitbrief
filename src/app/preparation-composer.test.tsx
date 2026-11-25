@@ -631,8 +631,8 @@ describe('the isolation choice beside a request', () => {
     const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
     const ui = await blockedHome(prepare);
     try {
-      expect(ui.lastFrame()).toContain('Alt+C use your checkout');
-      expect(ui.lastFrame()).toContain('Alt+W keep the worktree');
+      expect(ui.lastFrame()).toContain('alt+c use your checkout');
+      expect(ui.lastFrame()).toContain('alt+w keep the worktree');
       ui.stdin.write(TYPED_AFTER_SUBMIT);
       await vi.waitFor(() => expect(composerLiveStore.get().text).toBe(DRAFT + TYPED_AFTER_SUBMIT));
       ui.stdin.write(key);
@@ -677,8 +677,7 @@ describe('the isolation choice beside a request', () => {
       await vi.waitFor(() =>
         expect(ui.lastFrame()).toContain('The project links workspace packages'),
       );
-      expect(ui.lastFrame()).toContain('Alt+C use your checkout');
-      expect(ui.lastFrame()).toContain('Alt+W keep the worktree');
+      expect(ui.lastFrame()).toContain('alt+c checkout · alt+w worktree · ctrl+d details');
       await flushEffects();
       ui.stdin.write(key);
       await vi.waitFor(() => expect(readChoice()).toBe(choice));
@@ -858,7 +857,7 @@ describe('the isolation choice beside a request', () => {
         if (location !== 'unchanged') {
           expect(readFileSync(configPath(projectDir), 'utf8')).toContain('# Other edit.');
         }
-        expect(ui.lastFrame()).not.toContain('Alt+C use your checkout');
+        expect(ui.lastFrame()).not.toContain('alt+c use your checkout');
         expect(composerLiveStore.get().text).toBe(DRAFT);
       } finally {
         ui.unmount();
@@ -897,7 +896,7 @@ describe('the isolation choice beside a request', () => {
     await flushEffects();
     const before = frameRows(ui);
     await continueRunInPlace({ record, state, deps });
-    await vi.waitFor(() => expect(ui.lastFrame()).toContain('Alt+C use your checkout'));
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain('alt+c'));
     await flushEffects();
     return { ui, record, deps, prepareResume, before };
   }
@@ -965,7 +964,7 @@ describe('the isolation choice beside a request', () => {
             break;
         }
         await flushEffects();
-        const labels = ['Alt+C use your checkout', 'Alt+W keep the worktree'];
+        const labels = ['alt+c use your checkout', 'alt+w keep the worktree'];
         const shownBeforeInput = labels.map((label) => ui.lastFrame()?.includes(label) ?? false);
         ui.stdin.write(key);
         if (runState === 'eligible') {
@@ -1016,12 +1015,13 @@ describe('the isolation choice beside a request', () => {
       };
       const { ui, before } = await blockedContinuation(queuedState, { cols, rows: 25 });
       try {
-        const repair = frameRows(ui).find((row) => row.includes('Alt+C use your checkout'));
+        const repair = frameRows(ui).find((row) => row.includes('alt+c'));
         const ordinary = before.find((row) => row.includes('queued'));
-        expect(repair).toContain('Alt+C use your checkout · Alt+W keep the worktree');
+        expect(repair).toMatch(/alt\+c (?:use your )?checkout · alt\+w (?:keep the )?worktree/u);
+        expect(repair).toContain('ctrl+d details');
         expect(repair?.match(/\d+ queued(?: for PLAN)?/u)?.[0] ?? '').toBe(repairQueue);
         expect(ordinary?.match(/\d+ queued(?: for PLAN)?/u)?.[0] ?? '').toBe(ordinaryQueue);
-        expect(before.join('\n')).not.toMatch(/Alt\+[CW]/u);
+        expect(before.join('\n')).not.toMatch(/alt\+[cw]/u);
       } finally {
         ui.unmount();
       }
@@ -1039,7 +1039,7 @@ describe('the isolation choice beside a request', () => {
       expect(readChoice()).toBeUndefined();
       expect(prepare).toHaveBeenCalledOnce();
       expect(readFileSync(configPath(projectDir), 'utf8')).toContain('# Concurrent edit.');
-      expect(ui.lastFrame()).toContain('Alt+C use your checkout');
+      expect(ui.lastFrame()).toContain('alt+c use your checkout');
       ui.stdin.write(checkoutKey);
       await vi.waitFor(() => expect(readChoice()).toBe('none'));
       expect(readFileSync(configPath(projectDir), 'utf8')).toContain('# Concurrent edit.');
@@ -1058,7 +1058,7 @@ describe('the isolation choice beside a request', () => {
       ui.stdin.write(checkoutKey);
       await vi.waitFor(() => expect(readChoice()).toBe('none'));
       await vi.waitFor(() => expect(ui.lastFrame()).toContain('Make the first commit.'));
-      expect(ui.lastFrame()).not.toContain('Alt+C use your checkout');
+      expect(ui.lastFrame()).not.toContain('alt+c use your checkout');
       expect(prepare).toHaveBeenCalledTimes(2);
       expect(routerStore.get().screen).toBe('home');
       expect(composerLiveStore.get().text).toBe(DRAFT);

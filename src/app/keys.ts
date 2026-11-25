@@ -36,11 +36,11 @@ type AppKeyAction =
 
 const NONE: AppKeyAction = { type: 'none' };
 
-// Help renders no Escape handler of its own and relies on this global close. Every other overlay
-// closes itself on Escape, so the global handler must stand down once one of them sits on a
+// Help and notice details rely on this global close. Other overlays
+// close themselves on Escape, so the global handler must stand down once one sits on a
 // non-empty stack — otherwise a single Escape would fire both handlers and pop past the parent
 // (e.g. a runner picker opened from settings would skip settings and close outright).
-const GLOBAL_ESC_OVERLAYS = new Set<OverlayType>(['help']);
+const GLOBAL_ESC_OVERLAYS = new Set<OverlayType>(['help', 'feedback-details']);
 
 // These overlays handle Escape themselves — the runner pickers give it a meaning beyond closing
 // (a non-empty filter query clears first, only a second press exits). The global close must stand

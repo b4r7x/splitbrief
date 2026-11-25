@@ -5,6 +5,7 @@ import {
   CLOSE_HINT,
   CONFIRM_HINT,
   fitKeyLegend,
+  legendSegments,
   formatKeyHints,
   KEY_LEGEND_LEADING,
   SCROLL_HINT,
@@ -22,18 +23,18 @@ describe('fitKeyLegend', () => {
   it('drops whole trailing tokens rather than ellipsising a key in half', () => {
     const legend = 'y approve · c comment · q reject · e edit';
 
-    expect(fitKeyLegend(legend, legend.length)).toBe(legend);
-    expect(fitKeyLegend(legend, 40)).toBe('y approve · c comment · q reject');
-    expect(fitKeyLegend(legend, 20)).toBe('y approve');
-    expect(fitKeyLegend(legend, 40)).not.toContain('…');
+    expect(fitKeyLegend(legendSegments(legend), legend.length).text).toBe(legend);
+    expect(fitKeyLegend(legendSegments(legend), 40).text).toBe('y approve · c comment · q reject');
+    expect(fitKeyLegend(legendSegments(legend), 20).text).toBe('y approve');
+    expect(fitKeyLegend(legendSegments(legend), 40).text).not.toContain('…');
   });
 
   it('measures terminal cells, not string length', () => {
-    expect(fitKeyLegend('界界 · ab', 8)).toBe('界界');
+    expect(fitKeyLegend(legendSegments('界界 · ab'), 8).text).toBe('界界');
   });
 
   it('shows nothing rather than a fragment when not even one token fits', () => {
-    expect(fitKeyLegend('y approve · c comment', 4)).toBe('');
+    expect(fitKeyLegend(legendSegments('y approve · c comment'), 4).text).toBe('');
   });
 });
 

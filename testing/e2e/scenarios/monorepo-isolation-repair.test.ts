@@ -129,7 +129,7 @@ it.each([
     expect(result[channel]).toContain(WORKSPACE_CAUSE);
     expect(result[channel]).toContain('workflow.isolation: none');
     expect(result[channel]).toContain('workflow.isolation: worktree');
-    expect(result.stdout + result.stderr).not.toMatch(/Alt\+[CW]/u);
+    expect(result.stdout + result.stderr).not.toMatch(/alt\+[cw]/u);
     if (json && args[0] === 'start') {
       expect(JSON.parse(result.stdout.split('\n')[0] ?? '')).toMatchObject({
         type: 'readiness_report',
@@ -220,8 +220,8 @@ async function withTerminal(
 }
 
 it.for([
-  ['none', 'Alt+C use your checkout', '\x1bc'],
-  ['worktree', 'Alt+W keep the worktree', '\x1bw'],
+  ['none', 'alt+c use your checkout', '\x1bc'],
+  ['worktree', 'alt+w keep the worktree', '\x1bw'],
 ] as const)(
   'a workspace user presses one key to use %s',
   { timeout: 90_000 },
@@ -231,13 +231,14 @@ it.for([
       ['start', FEATURE],
       async ({ child, screen, output, exited }) => {
         await Promise.race([
-          expect.poll(screen, { timeout: 30_000 }).toContain(shownKey),
+          expect.poll(screen, { timeout: 30_000 }).toContain('use your checkout'),
           exited.then(({ exitCode }) => {
             throw new Error(
               `Terminal exited with ${exitCode} before showing the choice.\n${output()}`,
             );
           }),
         ]);
+        expect(screen()).toContain(shownKey);
         expect(screen()).toContain('The project links workspace packages');
         expect(configuredChoice()).toBeUndefined();
         expect(existsSync(fixture.markerPath)).toBe(false);
@@ -287,7 +288,7 @@ it.for([
   },
 );
 
-const REPAIR_OFFER = /Alt\+C use your checkout · Alt\+W keep the worktree/u;
+const REPAIR_OFFER = /alt\+c (?:use your )?checkout · alt\+w (?:keep the )?worktree/u;
 const CHECKOUT_KEY = '\x1bc';
 
 it.for([
@@ -320,24 +321,30 @@ it.for([
   const result = await withTerminal(
     ['continue', SESSION],
     async ({ child, screen }) => {
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Alt+C use your checkout');
+      await expect.poll(screen, { timeout: 30_000 }).toMatch(REPAIR_OFFER);
       if (scenario === 'preserves another operator’s isolation choice') {
         const { document } = readConfigDocument(fixture.projectDir);
         document.setIn(['workflow', 'isolation'], 'staged-copy');
         writeFileSync(configPath(fixture.projectDir), document.toString());
         child.write(CHECKOUT_KEY);
-        await expect.poll(screen).not.toContain('Alt+C use your checkout');
+        await expect.poll(screen).not.toMatch(/alt\+[cw]/u);
         expect(configuredChoice()).toBe('staged-copy');
       } else if (scenario === 'keeps both choices visible with a queued message') {
         expect(screen()).toMatch(REPAIR_OFFER);
         expect(screen()).not.toContain('1 queued');
+        expect(screen()).toContain('ctrl+d details');
+        child.write('\x04');
+        await expect.poll(screen).toContain('Tool preparation · Details');
+        await expect.poll(screen).toContain('workflow.isolation: worktree');
+        child.write('\x1b');
+        await expect.poll(screen).toMatch(REPAIR_OFFER);
       } else {
         saveState(ref, {
           ...state,
           phase: 'planning',
           closed: { as: 'ended', at: '2026-08-04T00:00:00.000Z' },
         });
-        await expect.poll(screen).not.toMatch(/Alt\+[CW]/u);
+        await expect.poll(screen).not.toMatch(/alt\+[cw]/u);
         child.write(CHECKOUT_KEY);
       }
     },
@@ -364,7 +371,7 @@ it.for(['retry'] as const)(
     const result = await withTerminal(
       ['continue', SESSION, '--action', action],
       async ({ child, screen }) => {
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Alt+C use your checkout');
+        await expect.poll(screen, { timeout: 30_000 }).toContain('alt+c use your checkout');
         const { document } = readConfigDocument(fixture.projectDir);
         document.setIn(['planner', 'command'], 'missing-updated-plan');
         writeFileSync(configPath(fixture.projectDir), document.toString());
@@ -426,7 +433,7 @@ it('stops an oversized brief at the saved budget when recovery replaces --implem
   const result = await withTerminal(
     ['continue', SESSION, '--implementer', 'codex', '--action', 'switch-seat:claude-code'],
     async ({ child, screen }) => {
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Alt+C use your checkout');
+      await expect.poll(screen, { timeout: 30_000 }).toContain('alt+c use your checkout');
       const budget = 1024;
       const { document } = readConfigDocument(projectDir);
       expect(document.getIn(['implementer', 'kind'])).toBe('agent');
