@@ -16,7 +16,7 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import type { EngineEvent } from '../../../src/engine/events/types.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import { prepareExecution } from '../../../src/engine/runners/prepare-execution/prepare.js';
-import { openRunBylineParts } from '../../../src/features/workflow/closed/open-byline.js';
+import { openRunByline } from '#testing/helpers/byline.js';
 import { requestBoundaryPause } from '../../../src/features/workflow/run-requests/boundary.js';
 import { clearAllHandlers } from '../../../src/features/workflow/run-requests/registry.js';
 import { resumeParkedRun } from '../../../src/features/workflow/run-requests/stop-resume.js';
@@ -273,7 +273,7 @@ function statusCommand(target: StopContinueFixture, projectDir: string) {
 }
 
 function reopenedByline(status: ReturnType<typeof readRunRecord>['status']) {
-  return openRunBylineParts({
+  return openRunByline({
     status,
     width: 120,
     now: 0,
@@ -281,9 +281,7 @@ function reopenedByline(status: ReturnType<typeof readRunRecord>['status']) {
     planCard: false,
     failure: null,
     continuable: true,
-  })
-    .map((segment) => segment.text)
-    .join('');
+  });
 }
 
 it('the live stop row and reopened byline say Stopped before the review', async () => {

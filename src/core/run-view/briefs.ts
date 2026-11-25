@@ -30,6 +30,9 @@ export interface RunBriefs {
   /** The position of the brief the run is on, from 1; 0 when it is on none. */
   readonly currentTask: number;
   readonly totalTasks: number;
+  readonly loggedStarts: ReadonlyMap<string, { revision: number; started: boolean }>;
+  /** The saved cursor points to a brief that has not started its current revision. */
+  readonly unstartedAtRest?: true | undefined;
   readonly checks: ReadonlyMap<string, readonly CheckResult[]>;
   /** The run's completed briefs as its last `workflow_complete` counted them, an earlier process's included. */
   readonly completedTasks: number | null;
@@ -40,6 +43,7 @@ export const EMPTY_BRIEFS: RunBriefs = {
   taskMap: new Map(),
   currentTask: 0,
   totalTasks: 0,
+  loggedStarts: new Map(),
   checks: new Map(),
   completedTasks: null,
 };
@@ -74,15 +78,35 @@ export function reduceBriefs(briefs: RunBriefs, event: EventTypeCarrier): RunBri
   const taskMap = updateTaskMap(briefs.taskMap, event);
   const tasks = taskMap !== briefs.taskMap ? Array.from(taskMap.values()) : briefs.tasks;
   const counts = updateTaskCounts(briefs, event, tasks);
+  const loggedStarts = updateLoggedStarts(briefs.loggedStarts, event);
+  const unstartedAtRest =
+    event.type === 'workflow_resumed' || event.type === 'task_started'
+      ? undefined
+      : briefs.unstartedAtRest;
   if (
     taskMap === briefs.taskMap &&
-    tasks === briefs.tasks &&
+    loggedStarts === briefs.loggedStarts &&
+    unstartedAtRest === briefs.unstartedAtRest &&
     counts.currentTask === briefs.currentTask &&
     counts.totalTasks === briefs.totalTasks
   ) {
     return briefs;
   }
-  return { ...briefs, ...counts, taskMap, tasks };
+  return { ...briefs, ...counts, taskMap, tasks, loggedStarts, unstartedAtRest };
+}
+
+function updateLoggedStarts(
+  starts: RunBriefs['loggedStarts'],
+  event: BriefEvent,
+): RunBriefs['loggedStarts'] {
+  if (event.type === 'task_replaced') {
+    return new Map(starts).set(event.taskId, { revision: event.revision, started: false });
+  }
+  if (event.type === 'task_started') {
+    const revision = starts.get(event.taskId)?.revision ?? 1;
+    return new Map(starts).set(event.taskId, { revision, started: true });
+  }
+  return starts;
 }
 
 function updateTaskMap(
@@ -224,20 +248,19 @@ export interface RunningBrief {
   next: WorkflowTask | null;
 }
 
-type BriefFocus = Pick<RunBriefs, 'tasks' | 'currentTask'>;
+type BriefFocus = Pick<RunBriefs, 'tasks' | 'currentTask' | 'unstartedAtRest'>;
 
-// The brief a stop would interrupt and the one it would not start. One derivation, so the stop
-// sheet, the byline and the park can never name a different pair. The run's own position names the
-// brief, not its status: continuing a halt resets the brief to pending before the build starts it
-// again, and the run is on it all the same. A brief that already finished is no brief a stop would
-// interrupt, and outside the build a pending brief is only one the plan lists.
+// A live retry can focus a pending brief before BUILD starts it again. A saved cursor can also
+// point to the next brief while the run waits at a boundary, before that brief has ever started.
 export function selectRunningBrief(briefs: BriefFocus, phase: Phase): RunningBrief {
   const index = briefs.currentTask - 1;
   const current = briefs.tasks[index];
   const onIt =
     current?.status === 'in_progress' ||
     (current?.status === 'pending' && isImplementerPhase(phase));
-  if (current === undefined || !onIt) return { current: null, next: null };
+  if (current === undefined || !onIt || briefs.unstartedAtRest) {
+    return { current: null, next: null };
+  }
   return { current, next: briefs.tasks[index + 1] ?? null };
 }
 

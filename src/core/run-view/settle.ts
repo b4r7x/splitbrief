@@ -1,6 +1,7 @@
 import { messageReader } from '../queue/state.js';
 import type { WorkflowState } from '../schemas/workflow/state.js';
 import { afterLastBrief, reopensPlanCard, resumeStep } from '../sessions/run/status.js';
+import { hasDispatchedBrief } from '../state/lineage.js';
 import { briefPosition } from '../state/selectors.js';
 import type { RunBriefs, WorkflowTask } from './briefs.js';
 import type { RunHalt } from './halt.js';
@@ -66,10 +67,21 @@ function settleHalt(state: WorkflowState, reviewNone: boolean): RunHalt | null {
 }
 
 function settleBriefs(briefs: RunBriefs, state: WorkflowState): RunBriefs {
+  const currentTask = briefPosition(state)?.position ?? 0;
+  const focused = state.tasks[currentTask - 1];
+  const logged =
+    focused?.status === 'in_progress' ? briefs.loggedStarts.get(focused.id) : undefined;
+  const unstartedAtRest =
+    focused !== undefined &&
+    !(logged?.started === true && logged.revision === (focused.revision ?? 1)) &&
+    !hasDispatchedBrief(state, focused);
   const tasks = state.tasks.map<WorkflowTask>((task) => ({
     id: task.id,
     title: task.title,
-    status: task.status,
+    status:
+      task === focused && unstartedAtRest && task.status === 'in_progress'
+        ? 'pending'
+        : task.status,
     file: task.suggestedFiles[0],
     action: task.action,
   }));
@@ -77,7 +89,8 @@ function settleBriefs(briefs: RunBriefs, state: WorkflowState): RunBriefs {
     ...briefs,
     tasks,
     taskMap: new Map(tasks.map((task) => [task.id, task])),
-    currentTask: briefPosition(state)?.position ?? 0,
+    currentTask,
+    unstartedAtRest: unstartedAtRest ? true : undefined,
     totalTasks: state.tasks.length,
   };
 }

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { makeTaskStart } from '#testing/helpers/events/task.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
+import type { EngineEvent } from '../../engine/events/types.js';
 import type { ClarificationQuestion } from '../schemas/question.js';
 import { taskId } from '../schemas/task.js';
-import { EMPTY_BRIEFS } from './briefs.js';
-import { EMPTY_RUN_VIEW, type RunView } from './reduce.js';
+import type { WorkflowState } from '../schemas/workflow/state.js';
+import { EMPTY_BRIEFS, selectRunningBrief } from './briefs.js';
+import { EMPTY_RUN_VIEW, reduceRunView, type RunView } from './reduce.js';
 import { settleRunView } from './settle.js';
 
 const LOGGED: RunView = {
@@ -14,6 +17,144 @@ const LOGGED: RunView = {
   phaseFirstSeen: { planning: 1_000, implementing: 2_000 },
   messageReader: { seat: 'build', timing: 'ends' },
 };
+
+describe('the running brief of a saved run', () => {
+  const at = '2026-09-01T00:00:00.000Z';
+  const first = taskId('T001');
+  const focus = taskId('T002');
+  const boundary = { source: 'user', cut: 'boundary', at } as const;
+  const saved = makeWorkflowState({
+    phase: 'implementing',
+    currentTaskIndex: 1,
+    tasks: [
+      makeTask({ id: first, status: 'done' }),
+      makeTask({ id: focus }),
+      makeTask({ id: 'T003' }),
+    ],
+  });
+  const started = reduceRunView(LOGGED, makeTaskStart({ taskId: focus, index: 1, total: 3 }));
+
+  it.each([
+    [
+      'paused between briefs',
+      {
+        interruptedStep: { ...boundary, step: { kind: 'brief', taskId: focus, attempt: 0 } },
+      },
+    ],
+    [
+      'reopened by a rejection',
+      {
+        interruptedStep: { ...boundary, step: { kind: 'brief', taskId: focus, attempt: 0 } },
+      },
+      started,
+    ],
+    [
+      'stopped before the task review',
+      {
+        pendingScheduledReview: { afterTaskId: first },
+        interruptedStep: { ...boundary, step: { kind: 'review', cycle: 0 } },
+      },
+    ],
+    [
+      'halted before dispatch',
+      {
+        tasks: saved.tasks.map((task) =>
+          task.id === focus ? { ...task, status: 'in_progress' } : task,
+        ),
+        pendingRecovery: makeRecoveryIssue({ taskId: focus, affectedTaskIds: [focus] }),
+      },
+    ],
+    [
+      'closed with work pending',
+      {
+        closed: { at, as: 'ended' },
+      },
+    ],
+  ] satisfies [string, Partial<WorkflowState>, RunView?][])(
+    'keeps the unstarted brief pending when %s',
+    (_, state, log = LOGGED) => {
+      const view = settleRunView(log, { ...saved, ...state }, false);
+
+      expect(view.briefs.currentTask).toBe(2);
+      expect(selectRunningBrief(view.briefs, view.phase)).toEqual({ current: null, next: null });
+      expect(
+        view.briefs.tasks.filter((task) => task.status === 'pending').map((task) => task.id),
+      ).toEqual(['T002', 'T003']);
+    },
+  );
+
+  it('ignores an earlier revision start when the saved rewrite has yet to dispatch', () => {
+    const state = {
+      ...saved,
+      tasks: saved.tasks.map((task) => (task.id === focus ? { ...task, revision: 2 } : task)),
+      lineages: {
+        [focus]: {
+          attempts: 1,
+          dispatchedRevision: { [focus]: 1 },
+          consultRecords: [],
+          replacedParents: [],
+        },
+      },
+    };
+    const view = settleRunView(started, state, false);
+
+    expect(selectRunningBrief(view.briefs, view.phase)).toEqual({ current: null, next: null });
+    expect(view.briefs.taskMap.get(focus)?.status).toBe('pending');
+  });
+
+  it.each(['logged', 'dispatched'] as const)(
+    'keeps the started brief when its current revision was %s',
+    (evidence) => {
+      const tasks = saved.tasks.map((task) =>
+        task.id === focus ? { ...task, revision: 2, status: 'in_progress' as const } : task,
+      );
+      const rewrite: EngineEvent = {
+        type: 'task_replaced',
+        ts: 3_000,
+        phase: 'implementing',
+        taskId: focus,
+        revision: 2,
+      };
+      const replaced = reduceRunView(started, rewrite);
+      const log =
+        evidence === 'logged'
+          ? reduceRunView(replaced, makeTaskStart({ taskId: focus, index: 1, total: 3 }))
+          : replaced;
+      const lineages =
+        evidence === 'dispatched'
+          ? {
+              [focus]: {
+                attempts: 1,
+                dispatchedRevision: { [focus]: 2 },
+                consultRecords: [],
+                replacedParents: [],
+              },
+            }
+          : undefined;
+      const view = settleRunView(log, { ...saved, tasks, lineages }, false);
+
+      expect(selectRunningBrief(view.briefs, view.phase)).toMatchObject({
+        current: { id: 'T002', status: 'in_progress' },
+        next: { id: 'T003' },
+      });
+    },
+  );
+
+  it('keeps the pending focus after the run resumes and before its next start event', () => {
+    const parked = settleRunView(LOGGED, saved, false);
+    const resume: EngineEvent = {
+      type: 'workflow_resumed',
+      ts: 3_000,
+      phase: 'implementing',
+    };
+    const live = reduceRunView(parked, resume);
+
+    expect(selectRunningBrief(live.briefs, live.phase)).toMatchObject({
+      current: { id: 'T002', status: 'pending' },
+      next: { id: 'T003' },
+    });
+  });
+});
 
 describe('settleRunView', () => {
   it('takes the saved phase over a log one step behind and keeps the logged times', () => {

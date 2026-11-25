@@ -87,7 +87,7 @@ export type TaskCompletedEvent = {
 };
 export type TaskSkippedEvent = { type: 'task_skipped'; taskId: string };
 export type TaskEscalatingEvent = { type: 'task_escalating'; taskId: string };
-export type TaskReplacedEvent = { type: 'task_replaced'; taskId: string };
+export type TaskReplacedEvent = { type: 'task_replaced'; taskId: string; revision: number };
 export type QueueReaderEvent = {
   type: 'queue_reader';
   seat?: CrewSeatId | undefined;

@@ -30,7 +30,7 @@ import {
   displayedRailStages,
   recordPhase,
 } from './at-rest.js';
-import { openRunBylineParts } from './closed/open-byline.js';
+import { openRunByline } from '#testing/helpers/byline.js';
 
 const PACKET: NonNullable<Summary['reviewPacket']> = {
   jsonPath: 'review-packet.json',
@@ -359,7 +359,7 @@ function reviewNoneAtRest(state: WorkflowState, reviewNone = true): RunRecord {
 }
 
 function openBylineOf(record: RunRecord): string {
-  return openRunBylineParts({
+  return openRunByline({
     status: record.status,
     wait: null,
     planCard: false,
@@ -367,9 +367,7 @@ function openBylineOf(record: RunRecord): string {
     continuable: true,
     width: 120,
     now: Date.now(),
-  })
-    .map((part) => part.text)
-    .join('');
+  });
 }
 
 // The project checkout keeps its review step under REVIEW None: the pass closes a skipped Review, and
@@ -549,7 +547,7 @@ describe('atRestComposer', () => {
     (_, stop, action) => {
       const status = openWith(stop);
       const composer = atRestComposer(recordAt({ status, phase: 'implementing' }));
-      const byline = openRunBylineParts({
+      const byline = openRunByline({
         status,
         wait: null,
         planCard: false,
@@ -557,9 +555,7 @@ describe('atRestComposer', () => {
         continuable: true,
         width: 120,
         now: Date.now(),
-      })
-        .map((part) => part.text)
-        .join('');
+      });
       expect(composer.placeholder).toBe('Type a correction…');
       expect(byline).toContain(action);
     },

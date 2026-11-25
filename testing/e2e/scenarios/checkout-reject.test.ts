@@ -18,7 +18,7 @@ import {
 } from '../../../src/core/runtime/commands/messages.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { stopByline } from '../../../src/features/workflow/stop/copy.js';
-import { openRunBylineParts } from '../../../src/features/workflow/closed/open-byline.js';
+import { bylineText, openRunByline } from '#testing/helpers/byline.js';
 import { outcomeLineSpans } from '../../../src/features/workflow/closed/outcome.js';
 import { readWorkflowSections } from '#testing/helpers/workflow-sections.js';
 import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
@@ -29,7 +29,6 @@ import { routerStore } from '../../../src/stores/navigation/router.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
 import { isLivePhase } from '../../../src/core/phases/roles.js';
 import { createRuntimeCommands } from '../../../src/core/runtime/commands/registry.js';
-import { bylineParts } from '../../../src/features/workflow/closed/byline.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
 import { runViewStore } from '../../../src/stores/workflow/run-view.js';
 import { EMPTY_RUN_VIEW } from '../../../src/core/run-view/reduce.js';
@@ -375,11 +374,7 @@ describe('run rejection after a source CLI run', () => {
       expect(record.status).toEqual({ kind: 'closed', as: 'applied' });
       const view = deriveSummaryView({ record });
       if (view === null) throw new Error('applied run left no closed view');
-      expect(
-        bylineParts(view, 120)
-          .map((part) => part.text)
-          .join(''),
-      ).toBe('Undo the Apply with /run reject confirm');
+      expect(bylineText(view, 120)).toBe('Undo the Apply with /run reject confirm');
       writeFileSync(fixture.greetPath, 'later user edit\n');
 
       expect(await commands.rejectRun()).toEqual({
@@ -464,11 +459,7 @@ describe('run rejection after a source CLI run', () => {
     expect(record.status).toEqual({ kind: 'closed', as: 'complete' });
     const view = deriveSummaryView({ record });
     if (view === null) throw new Error('completed run left no closed view');
-    expect(
-      bylineParts(view, 120)
-        .map((part) => part.text)
-        .join(''),
-    ).not.toContain('/run');
+    expect(bylineText(view, 120)).not.toContain('/run');
     writeFileSync(fixture.greetPath, 'later user edit\n');
     writeFileSync(join(fixture.projectDir, 'user.txt'), 'later user file\n');
 
@@ -759,7 +750,7 @@ else {
     expect(transcriptText().replace(/\s+/g, ' ')).toContain(whole);
     if (reopened.status.kind !== 'open') throw new Error('the partial reject closed the run');
     expect(
-      openRunBylineParts({
+      openRunByline({
         status: reopened.status,
         wait: null,
         planCard: false,
@@ -767,9 +758,7 @@ else {
         continuable: true,
         width: 120,
         now: Date.now(),
-      })
-        .map((part) => part.text)
-        .join(''),
+      }),
     ).not.toContain('kept');
 
     writeFileSync(target.greetPath, GREET_SOURCE);
