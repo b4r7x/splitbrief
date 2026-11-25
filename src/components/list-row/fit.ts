@@ -17,7 +17,7 @@ const HANGING_SEPARATOR = /[\s·:/(-]+$/u;
 const HAS_WORD = /[\p{L}\p{N}]/u;
 
 /** A label's whole-word forms, richest first: all of it, then ever fewer leading words and an ellipsis. */
-export function wholeWordLabelForms(label: string): string[] {
+function wholeWordLabelForms(label: string): string[] {
   const words = label.split(' ');
   const forms = [label];
   for (let kept = words.length - 1; kept >= 1; kept--) {

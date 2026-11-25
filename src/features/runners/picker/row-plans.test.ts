@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { deriveModelCatalogCapability } from '../model-catalog/posture.js';
-import type { PickerOption } from '../model-catalog/options.js';
+import {
+  assemblePickerDescriptors,
+  buildPickerOptions,
+  type PickerOption,
+} from '../model-catalog/options.js';
 import { planModelRows } from '../model-catalog/row-plan.js';
 import type { RightRow } from '../model-catalog/types.js';
+import { planListRows } from '../../../components/list-row/plan.js';
+import { getScrollViewportContentWidth } from '../../../components/scrollbar.js';
+import { NON_READY_CLI_READINESS_STATES } from '../../../core/discovery/detection/tool.js';
+import { SEAT_PICKER_ROLES } from '../../../core/runners/seat-roles.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { formatPickerStatusLabel } from '../../../core/readiness/cli-remediation.js';
+import { toolRowModel } from '../tool-row.js';
+import { pickerLayout } from '../two-column-picker/layout.js';
 import { rowPlansFor } from './row-plans.js';
 
 function tool(id: string, displayName: string, status: PickerOption['status']): PickerOption {
@@ -54,6 +64,47 @@ const rightRows: RightRow[] = [
 const catalog = { items, rightRows, currentItem: items[2] };
 
 describe('rowPlansFor', () => {
+  it.each(['ready', ...NON_READY_CLI_READINESS_STATES, 'checking', 'unchecked'] as const)(
+    'keeps every tool name whole at candidate split widths 28 through 40 (%s)',
+    (state) => {
+      const descriptors = assemblePickerDescriptors();
+      const snapshot = { cliTools: [], providers: [] };
+      const tools = new Map(
+        SEAT_PICKER_ROLES.flatMap((role) =>
+          buildPickerOptions(role, descriptors, snapshot, undefined),
+        ).map((item) => [item.id, item]),
+      );
+      const status: PickerOption['status'] =
+        state === 'ready' ? { state, remediation: null } : { state, remediation: 'Check it.' };
+      const viewports = new Map<number, Parameters<typeof pickerLayout>[0]>();
+      for (let cols = 76; cols <= 110; cols++) {
+        const viewport = { cols, rows: 24, title: 'PLAN', stepLabel: undefined, minRowWidth: 0 };
+        const width = getScrollViewportContentWidth(pickerLayout(viewport).leftContentWidth);
+        if (width >= 28 && width <= 40) viewports.set(width, viewport);
+      }
+      expect(viewports.size).toBe(13);
+
+      for (const item of tools.values()) {
+        const option = { ...item, status, available: state === 'ready', isCurrent: true };
+        const plans = rowPlansFor({ items: [option], rightRows: [], currentItem: option });
+        for (const [splitWidth, viewport] of viewports) {
+          const layout = pickerLayout({ ...viewport, minRowWidth: plans.toolRowWidth });
+          const width = getScrollViewportContentWidth(layout.leftContentWidth);
+          const row = toolRowModel({
+            item: option,
+            isCursor: true,
+            isContext: false,
+            showStatus: plans.statusesFitAt(width),
+          });
+          expect(
+            planListRows([row], { width })[0]?.name,
+            `${item.id}, split width ${splitWidth}`,
+          ).toBe(row.name);
+        }
+      }
+    },
+  );
+
   it('plans the model rows once for each width the rows ask at', () => {
     const plans = rowPlansFor(catalog);
     const at31 = plans.rowPlanAt(31);

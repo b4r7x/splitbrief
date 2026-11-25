@@ -3,7 +3,7 @@ import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import { mountShowDiffEditor } from '#testing/helpers/show-diff-editor.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 
-it('offers message and command and explains a retired argument', async () => {
+it('shows the copy targets once in the palette, completes them and explains a retired argument', async () => {
   const fixture = await mountShowDiffEditor({
     editor: 'cursor',
     exitCode: 0,
@@ -30,7 +30,13 @@ it('offers message and command and explains a retired argument', async () => {
         screen().matchAll(/^[ │▌]*(message|brief|path|command)[ │]*$/gmu),
         ([, name]) => name,
       );
-    child.write('/copy ');
+    child.write('\x10');
+    await waitForText('Type a command…');
+    child.write('copy');
+    await vi.waitFor(() => expect(screen()).toMatch(/▌ \/copy /u));
+    await waitForText('[message|command]');
+    expect(screen()).toMatch(/\/copy +Copy to clipboard +\[message\|command\]/u);
+    child.write(PTY_SUBMIT_INPUT);
     await vi.waitFor(() => expect(optionNames(), screen()).toContain('command'));
     expect.soft(optionNames()).toEqual(['message', 'command']);
 

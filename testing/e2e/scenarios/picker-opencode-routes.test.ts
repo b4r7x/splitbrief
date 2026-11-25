@@ -112,7 +112,7 @@ throw new Error('The route check reached the planner');`
       ]);
     }
     for (const tool of Object.values(CLI_TOOL_CATALOG)) {
-      writeFakeNodeCli(binDir, tool.command, 'process.exit(1);');
+      if (tool.id !== 'antigravity') writeFakeNodeCli(binDir, tool.command, 'process.exit(1);');
     }
     const authList = [{ ...account.signedIn, connections: [{ type: 'credential' }] }];
     writeFakeNodeCli(
@@ -313,7 +313,7 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
     );
   });
 
-  it('shows full tool names and their status in the 80-column picker', async (context) => {
+  it('shows the full tool name and its status at the two-pane breakpoint', async (context) => {
     await withOpencodeHome(
       'picker-full-tool-name',
       {
@@ -335,12 +335,10 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
           .text()
           .split('\n')
           .find((row) => row.includes('▌ Google'));
-        expect(tool).toMatch(
-          /▌ Google Antigravity CLI +(?:Unavailable|Unverified|Incompatible|Untrusted|Disabled|Needs sign-in)\b/u,
-        );
+        expect(tool).toMatch(/▌ Google Antigravity CLI +Unavailable\b/u);
       },
       (reason) => context.skip(reason),
-      { cols: 80, rows: 24 },
+      { cols: 102, rows: 24 },
     );
   });
 

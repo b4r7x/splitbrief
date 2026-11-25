@@ -9,12 +9,12 @@ afterEach(() => {
 });
 
 describe('/copy command', () => {
-  it('completion offers only working target names', () => {
+  it('gives the copy action a description and lists the targets as arguments', () => {
     const command = createRuntimeCommands(makeCtx()).find(
       (candidate) => candidate.name === '/copy',
     );
     expect(command).toMatchObject({
-      description: 'Copy to clipboard: message | command',
+      description: 'Copy to clipboard',
       args: { kind: 'closed', options: ['message', 'command'], optional: true },
     });
   });

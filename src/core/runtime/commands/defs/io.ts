@@ -21,7 +21,7 @@ export function ioCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[] {
       kind: 'arg',
       name: '/copy',
       label: 'copy',
-      description: `Copy to clipboard: ${COPY_TARGETS.join(' | ')}`,
+      description: 'Copy to clipboard',
       category: 'io',
       args: { kind: 'closed', options: COPY_TARGETS, optional: true },
       validScreens: ['workflow'],
