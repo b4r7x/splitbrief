@@ -140,7 +140,7 @@ function promptBodyLinesForRow(row: PromptRow, width: number, lone: boolean): Pr
         text,
       }));
     case 'headline': {
-      if (row.tone !== 'attention' || (!lone && !row.wrapWithFacts)) {
+      if (row.tone !== 'attention') {
         return [{ kind: 'headline', row }];
       }
       return wrappedMessageLines(row.text, width).map(({ text, start }) => {
@@ -170,8 +170,7 @@ export function promptBodyRows(
       ? clean(prompt, true)
       : promptRowsToString(prompt, (row) => clean(row, true)),
   );
-  // A summary whose cut asked row spent the blank row starts its facts under the headline. The
-  // serialized form cannot say that, so the parsed body takes the source's own leading blank.
+  // The serialized form cannot distinguish a source that starts its facts under the headline.
   if (rows[1]?.kind === 'blank' && sourceRows?.[1]?.kind === 'facts') rows.splice(1, 1);
   const headline = rows[0];
   const sourceHeadline = typeof prompt === 'string' ? undefined : prompt[0];
@@ -207,7 +206,7 @@ function factGroups(rows: readonly PromptBodyLine[]): PromptBodyLine[][] {
   return groups;
 }
 
-function hiddenFoldWords(rows: readonly PromptBodyLine[]): string {
+export function hiddenFoldWords(rows: readonly PromptBodyLine[]): string {
   const saved = factGroups(rows).find((group) =>
     group
       .map((row) => (row.kind === 'facts-line' ? row.text : ''))

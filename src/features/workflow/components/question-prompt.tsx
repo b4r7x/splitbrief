@@ -1,7 +1,7 @@
 import { PanelSurface } from '../../../components/overlays/surface.js';
 import { borderStyleFor } from '../../../lib/glyphs.js';
 import { useTheme } from '../../../components/theme.js';
-import { PromptBody } from './prompt-body.js';
+import { QuestionPromptBody } from './prompt-body.js';
 import { QUESTION_PROMPT_HORIZONTAL_CHROME } from '../prompt-rows/question.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
 import type { ClarificationQuestion } from '../../../core/schemas/question.js';
@@ -15,6 +15,7 @@ export function QuestionPrompt({
   clampedBoxRows,
   recoveryIssue,
   recoveryMenuFocused,
+  recoveryPagingDisabled,
   onRecoveryFocusChange,
   onRecoveryResolve,
   questions,
@@ -34,6 +35,7 @@ export function QuestionPrompt({
   clampedBoxRows: number;
   recoveryIssue?: RecoveryIssue | null | undefined;
   recoveryMenuFocused?: boolean | undefined;
+  recoveryPagingDisabled?: boolean | undefined;
   onRecoveryFocusChange?: ((menuFocused: boolean) => void) | undefined;
   onRecoveryResolve?: ((answer: string) => void) | undefined;
   questions?: readonly ClarificationQuestion[] | undefined;
@@ -51,6 +53,7 @@ export function QuestionPrompt({
         width={width}
         clampedBoxRows={clampedBoxRows}
         focused={recoveryMenuFocused === true}
+        pagingDisabled={recoveryPagingDisabled}
         onFocusChange={onRecoveryFocusChange}
         onResolve={onRecoveryResolve}
       />
@@ -75,7 +78,7 @@ export function QuestionPrompt({
       overflow="hidden"
       flexShrink={0}
     >
-      <PromptBody prompt={hint} height={innerHeight} width={innerWidth} />
+      <QuestionPromptBody prompt={hint} height={innerHeight} width={innerWidth} />
     </PanelSurface>
   );
 }

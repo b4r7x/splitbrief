@@ -55,7 +55,10 @@ const plan = makePlanProposal({
   criteria: [{ id: 'C1', text: 'total returns the sum.', checkIds: ['T001-K1'] }],
   tasks: [brief],
 });
-const FINDINGS = Array.from({ length: 8 }, (_, index) => `Open finding ${index + 1} needs a fix`);
+const FINDINGS = [
+  'Open finding 1 needs a fix because the form re-validates on every keystroke and resets the cursor to the start of the input.',
+  ...Array.from({ length: 7 }, (_, index) => `Open finding ${index + 2} needs a fix`),
+];
 const findings = FINDINGS.map((text, index) => ({
   id: `F${index + 1}`,
   kind: 'defect',
@@ -184,6 +187,7 @@ it('shows the planner note once in the transcript and all open findings in the A
       },
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
+        let screenRows = VIEWPORT.rows;
         let outcome: PtyExitEvent | undefined;
         const terminal = new XtermHeadless.Terminal({
           ...VIEWPORT,
@@ -194,7 +198,7 @@ it('shows the planner note once in the transcript and all open findings in the A
         });
         const screen = () =>
           Array.from(
-            { length: VIEWPORT.rows },
+            { length: screenRows },
             (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
           ).join('\n');
         const dataListener = child.onData((data) => terminal.write(data));
@@ -209,6 +213,27 @@ it('shows the planner note once in the transcript and all open findings in the A
           child.write('\r');
           await expect.poll(screen).toContain('Apply with 8 open findings?');
           confirm = screen().split('\n');
+
+          if (!('resize' in child) || typeof child.resize !== 'function') {
+            throw new Error('PTY does not support resize');
+          }
+          screenRows = 10;
+          terminal.resize(VIEWPORT.cols, screenRows);
+          child.resize(VIEWPORT.cols, screenRows);
+          await expect.poll(screen).toMatch(/\+\d+ detail lines · pgdn details/);
+          expect(screen()).not.toContain('pgup actions');
+          child.write('\x1b[6~');
+          await expect.poll(screen).toContain('pgup actions');
+          expect(screen()).toContain('tab to type a command…');
+          await expect.poll(screen).toContain('re-validates on every keystroke');
+          child.write('\x1b[5~');
+          await expect.poll(screen).toMatch(/\+\d+ detail lines · pgdn details/);
+          await expect.poll(screen).toContain('▌ Apply as is');
+
+          screenRows = VIEWPORT.rows;
+          terminal.resize(VIEWPORT.cols, screenRows);
+          child.resize(VIEWPORT.cols, screenRows);
+          await expect.poll(screen).toContain('Apply with 8 open findings?');
           child.write('\x1b[B');
           await expect.poll(screen).toContain('▌ Back');
           child.write('\r');
@@ -241,9 +266,16 @@ it('shows the planner note once in the transcript and all open findings in the A
     ]);
     const title = confirm.findIndex((row) => row.includes('Apply with 8 open findings?'));
     expect(title, confirm.join('\n')).toBeGreaterThan(-1);
-    for (const [index, finding] of FINDINGS.entries()) {
-      expect(confirm[title + 1 + index]).toContain(`- ${finding}`);
-    }
+    const actions = confirm.findIndex(
+      (row, index) => index > title && row.includes('▌ Apply as is'),
+    );
+    const shown = confirm
+      .slice(title + 1, actions)
+      .join(' ')
+      .replace(/[│|]/gu, ' ')
+      .replace(/\s+/gu, ' ')
+      .trim();
+    expect(shown).toBe(FINDINGS.map((finding) => `- ${finding}`).join(' '));
     expect(confirm.slice(title).join('\n')).not.toContain(NOTE);
     expect(confirm.join('\n')).not.toContain('more open finding');
     expect(confirm.join('\n')).toContain('Ready to apply as is · pick Apply as is or Back');

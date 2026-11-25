@@ -44,7 +44,7 @@ import { withAttemptRestoreScope } from '../engine/orchestrator/task/restore-sco
 import { createSnapshot } from '../engine/snapshots/create.js';
 import * as lifecycle from '../engine/snapshots/run/lifecycle.js';
 import { atRestComposer, atRestRailStages } from '../features/workflow/at-rest.js';
-import { openRunBylineParts } from '../features/workflow/closed/open-byline.js';
+import { openRunByline } from '#testing/helpers/byline.js';
 import { stopPoint } from '../features/workflow/display/step-words.js';
 import { configStore } from '../stores/project/config.js';
 import { routerStore } from '../stores/navigation/router.js';
@@ -415,7 +415,7 @@ describe('/run on a run with a workspace', () => {
           { stage: 'apply', status: 'cancelled' },
         ];
         const byline = (record: ReturnType<typeof readRunRecord>) =>
-          openRunBylineParts({
+          openRunByline({
             status: record.status,
             wait: null,
             planCard: false,
@@ -423,9 +423,7 @@ describe('/run on a run with a workspace', () => {
             continuable: true,
             width: 120,
             now: Date.now(),
-          })
-            .map((part) => part.text)
-            .join('');
+          });
 
         const rested = readRunRecord(ref, configStore.reviewNone());
         expect(rested.status).toEqual(atApply);
@@ -537,7 +535,7 @@ describe('/run on a run with a workspace', () => {
         });
         expect({
           resumeAt: record.status.kind === 'open' ? record.status.resumeAt : record.status.kind,
-          byline: openRunBylineParts({
+          byline: openRunByline({
             status: record.status,
             wait: null,
             planCard: false,
@@ -545,9 +543,7 @@ describe('/run on a run with a workspace', () => {
             continuable: true,
             width: 120,
             now: Date.now(),
-          })
-            .map((part) => part.text)
-            .join(''),
+          }),
           placeholder: atRestComposer(record).placeholder,
           review: atRestRailStages(record).find((stage) => stage.stage === 'review')?.status,
           words: words.kind,

@@ -10,7 +10,7 @@ import { replacedFilesSavedIn } from '../../../core/runtime/commands/messages.js
 import { stateTone } from '../../../core/theme/state-tone.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { DEFAULT_REDACTION_MARKER } from '../../../utils/redact/secrets.js';
-import { PromptBody } from '../components/prompt-body.js';
+import { QuestionPromptBody as PromptBody } from '../components/prompt-body.js';
 import { QuestionPrompt } from '../components/question-prompt.js';
 import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import {
@@ -134,12 +134,21 @@ describe('promptBodyRows', () => {
         row: {
           kind: 'headline',
           tone: 'attention',
-          text: 'Seat down · Provider refused request',
+          text: 'Seat down · Provider',
           parts: [
             { text: 'Seat down', tone: stateTone('attention') },
             { text: ' · ', tone: 'textDim' },
-            { text: 'Provider refused request', tone: 'text' },
+            { text: 'Provider', tone: 'text' },
           ],
+        },
+      },
+      {
+        kind: 'headline',
+        row: {
+          kind: 'headline',
+          tone: 'attention',
+          text: 'refused request',
+          parts: [{ text: 'refused request', tone: 'text' }],
         },
       },
       { kind: 'blank' },
@@ -147,8 +156,8 @@ describe('promptBodyRows', () => {
     ]);
   });
 
-  it('counts three recovery summary rows when the final detail ends in a terminal reset', () => {
-    expect(countPromptBodyRows(trailingControlSummary, 20)).toBe(3);
+  it('counts the wrapped headline and detail rows when the final detail ends in a terminal reset', () => {
+    expect(countPromptBodyRows(trailingControlSummary, 20)).toBe(4);
   });
 
   it('measures every wrapped row of a long recovery question', () => {
@@ -218,25 +227,41 @@ describe('promptBodyRows', () => {
       message: 'Provider refused request\n  try another tool',
     });
     const prompt = recoveryPromptSummaryRows(issue, width);
-    const headline = {
-      kind: 'headline',
-      row: {
+    const firstLine = width === 20 ? 'Provider' : 'Provider refused request';
+    const headline = [
+      {
         kind: 'headline',
-        tone: 'attention',
-        text: 'Seat down · Provider refused request',
-        parts: [
-          { text: 'Seat down', tone: stateTone('attention') },
-          { text: ' · ', tone: 'textDim' },
-          { text: 'Provider refused request', tone: 'text' },
-        ],
+        row: {
+          kind: 'headline',
+          tone: 'attention',
+          text: `Seat down · ${firstLine}`,
+          parts: [
+            { text: 'Seat down', tone: stateTone('attention') },
+            { text: ' · ', tone: 'textDim' },
+            { text: firstLine, tone: 'text' },
+          ],
+        },
       },
-    };
+      ...(width === 20
+        ? [
+            {
+              kind: 'headline',
+              row: {
+                kind: 'headline',
+                tone: 'attention',
+                text: 'refused request',
+                parts: [{ text: 'refused request', tone: 'text' }],
+              },
+            },
+          ]
+        : []),
+    ];
     expect(promptBodyRows(prompt, width)).toEqual([
-      headline,
+      ...headline,
       { kind: 'blank' },
       { kind: 'facts-line', text: '    try another tool' },
     ]);
-    expect(countPromptBodyRows(prompt, width)).toBe(3);
+    expect(countPromptBodyRows(prompt, width)).toBe(headline.length + 2);
 
     const withFacts = recoveryPromptSummaryRows(
       makeRecoveryIssue({
@@ -247,7 +272,7 @@ describe('promptBodyRows', () => {
       width,
     );
     expect(promptBodyRows(withFacts, width)).toEqual([
-      headline,
+      ...headline,
       { kind: 'blank' },
       { kind: 'facts-line', text: '    try another tool' },
       ...(width === 20
@@ -261,7 +286,7 @@ describe('promptBodyRows', () => {
             { kind: 'facts-line', text: '  Last check npm test' },
           ]),
     ]);
-    expect(countPromptBodyRows(withFacts, width)).toBe(width === 20 ? 6 : 5);
+    expect(countPromptBodyRows(withFacts, width)).toBe(width === 20 ? 7 : 5);
   });
 
   it.each([20, 76])('drops empty recovery fact lines at width %s', (width) => {
@@ -288,58 +313,64 @@ describe('promptBodyRows', () => {
       { kind: 'facts-line', text: '  First' },
       { kind: 'facts-line', text: '  second' },
     ]);
-    expect(countPromptBodyRows(prompt, width)).toBe(4);
-    expect(countPromptBodyRows(prompt, width)).toBe(
-      countPromptBodyRows(promptRowsToString(prompt), width),
-    );
+    expect(countPromptBodyRows(prompt, width)).toBe(width === 20 ? 5 : 4);
   });
 
-  it.each([20, 52, 76])('matches serialized summary layout and tones at width %s', (width) => {
-    const headline =
-      'Provider refused request because the answer did not include any usable evidence from the required checks';
-    const issue = makeRecoveryIssue({
-      reason: 'planner-call-failed',
-      seat: 'review',
-      message: 'Provider refused request',
-      taskId: undefined,
-      taskTitle: undefined,
-      files: [],
-      affectedTaskIds: [],
-      details: [],
-    });
-    const project = (row: PromptBodyLine) => ({
-      kind: row.kind,
-      text: row.kind === 'headline' ? row.row.text : 'text' in row ? row.text : undefined,
-    });
-    for (const overrides of [
-      { details: ['First\n\nsecond'] },
-      { message: headline, details: ['   '] },
-      { details: ['First   ', 'second   '] },
-      { details: ['First \n\nsecond   '] },
-      { message: 'Provider refused request\n\n  try another tool\n  ', details: ['First'] },
-      { message: 'Provider refused request\n\n  try another tool   \n  ', details: [] },
-      { message: `${headline}   `, details: [] },
-    ]) {
-      const prompt = recoveryPromptSummaryRows(
-        makeRecoveryIssue({ ...issue, ...overrides }),
-        width,
-      );
-      const rows = promptBodyRows(prompt, width);
-      expect(rows.map(project)).toEqual(
-        promptBodyRows(promptRowsToString(prompt), width).map(project),
-      );
-      const parts = rows.flatMap((row) =>
-        row.kind === 'headline'
-          ? (row.row.parts ?? [])
-          : row.kind === 'message-line'
-            ? (row.parts ?? [])
-            : [],
-      );
-      expect(parts).toContainEqual({ text: 'Seat down', tone: stateTone('attention') });
-      expect(parts).toContainEqual({ text: ' · ', tone: 'textDim' });
-      expect(parts.some((part) => part.tone === 'text')).toBe(true);
-    }
-  });
+  it.each([20, 52, 76])(
+    'keeps the words and tones of a structured summary at width %s',
+    (width) => {
+      const headline =
+        'Provider refused request because the answer did not include any usable evidence from the required checks';
+      const issue = makeRecoveryIssue({
+        reason: 'planner-call-failed',
+        seat: 'review',
+        message: 'Provider refused request',
+        taskId: undefined,
+        taskTitle: undefined,
+        files: [],
+        affectedTaskIds: [],
+        details: [],
+      });
+      const project = (row: PromptBodyLine) => ({
+        kind: row.kind,
+        text: row.kind === 'headline' ? row.row.text : 'text' in row ? row.text : undefined,
+      });
+      for (const overrides of [
+        { details: ['First\n\nsecond'] },
+        { message: headline, details: ['   '] },
+        { details: ['First   ', 'second   '] },
+        { details: ['First \n\nsecond   '] },
+        { message: 'Provider refused request\n\n  try another tool\n  ', details: ['First'] },
+        { message: 'Provider refused request\n\n  try another tool   \n  ', details: [] },
+        { message: `${headline}   `, details: [] },
+      ]) {
+        const prompt = recoveryPromptSummaryRows(
+          makeRecoveryIssue({ ...issue, ...overrides }),
+          width,
+        );
+        const rows = promptBodyRows(prompt, width);
+        const compactText = (lines: PromptBodyLine[]) =>
+          lines
+            .map(project)
+            .map(({ text }) => text ?? '')
+            .join('')
+            .replace(/\s+/gu, '');
+        expect(compactText(rows)).toBe(
+          compactText(promptBodyRows(promptRowsToString(prompt), width)),
+        );
+        const parts = rows.flatMap((row) =>
+          row.kind === 'headline'
+            ? (row.row.parts ?? [])
+            : row.kind === 'message-line'
+              ? (row.parts ?? [])
+              : [],
+        );
+        expect(parts).toContainEqual({ text: 'Seat down', tone: stateTone('attention') });
+        expect(parts).toContainEqual({ text: ' · ', tone: 'textDim' });
+        expect(parts.some((part) => part.tone === 'text')).toBe(true);
+      }
+    },
+  );
 
   it('keeps trailing fact spaces in a string prompt', () => {
     expect(

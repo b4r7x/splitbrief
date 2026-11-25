@@ -8,7 +8,7 @@ import { resolveTheme } from '../../../core/theme/resolve.js';
 import { stateTone } from '../../../core/theme/state-tone.js';
 import { render } from 'ink-testing-library';
 import { renderFeature } from '#testing/helpers/ink.js';
-import { PromptBody } from './prompt-body.js';
+import { QuestionPromptBody as PromptBody } from './prompt-body.js';
 import { countPromptBodyRows } from '../prompt-rows/body.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 
@@ -163,9 +163,10 @@ describe('PromptBody', () => {
       );
       try {
         const frame = ui.lastFrame();
-        expect(height).toBe(3);
+        expect(height).toBe(4);
         expect(stripAnsiStyles(frame).split('\n')).toEqual([
-          'Seat down · Provide…',
+          'Seat down · Provider',
+          'refused request',
           '',
           '  abcdefghijklmnopqr',
         ]);
@@ -173,7 +174,7 @@ describe('PromptBody', () => {
           paint(theme[stateTone('attention')], 'Seat down').replace('\u001b[39m', ''),
         );
         expect(frame).toContain(paint(theme.textDim, ' · ').replace('\u001b[39m', ''));
-        expect(frame).toContain(paint(theme.text, 'Provide').replace('\u001b[39m', ''));
+        expect(frame).toContain(paint(theme.text, 'Provider').replace('\u001b[39m', ''));
         expect(frame).toContain(
           paint(theme.textDim, '  abcdefghijklmnopqr').replace('\u001b[39m', ''),
         );

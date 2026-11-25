@@ -79,7 +79,11 @@ console.log('Implemented');
 `;
 }
 
-type Tui = Readonly<{ screen: () => string; write: (keys: string) => void }>;
+type Tui = Readonly<{
+  screen: () => string;
+  write: (keys: string) => void;
+  resize: (size: typeof VIEWPORT) => void;
+}>;
 
 function setup(
   isolation: 'none' | 'worktree',
@@ -156,9 +160,10 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
         scrollback: 0,
         logLevel: 'off',
       });
+      let rows = VIEWPORT.rows;
       const screen = () =>
         Array.from(
-          { length: VIEWPORT.rows },
+          { length: rows },
           (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
         ).join('\n');
       const frames = wholeFrames((data) => terminal.write(data));
@@ -169,7 +174,18 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
         exit.resolve(event);
       });
       try {
-        await drive({ screen, write: (keys) => child.write(keys) });
+        await drive({
+          screen,
+          write: (keys) => child.write(keys),
+          resize: ({ cols, rows: nextRows }) => {
+            if (!('resize' in child) || typeof child.resize !== 'function') {
+              throw new Error('PTY does not support resize');
+            }
+            terminal.resize(cols, nextRows);
+            child.resize(cols, nextRows);
+            rows = nextRows;
+          },
+        });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
@@ -181,22 +197,30 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
   );
 }
 
-async function startRun({ screen, write }: Tui): Promise<void> {
+async function startRun({ screen, write }: Pick<Tui, 'screen' | 'write'>): Promise<void> {
   await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
   write('add a total helper');
   await expect.poll(screen).toContain('› add a total helper');
   write(PTY_SUBMIT_INPUT);
 }
 
-async function pauseAfterLastBrief(tui: Tui, run: Run, stopPoint: string): Promise<void> {
+async function pauseAfterLastBrief(
+  tui: Tui,
+  run: Run,
+  stopPoint: string,
+  viewport = VIEWPORT,
+): Promise<void> {
   const { screen, write } = tui;
   writeFileSync(run.hold, '');
   await startRun(tui);
   await vi.waitFor(() => expect(run.callsMade()).toContain('implement'), { timeout: 120_000 });
+  if (viewport !== VIEWPORT) tui.resize(viewport);
   write('\x1b');
-  await expect.poll(screen, { timeout: 30_000 }).toContain('Pause after this brief');
-  await moveCursorTo(screen, write, '\x1b[B', /▌ Pause after this brief/);
+  const sheet = () => screen().replace(/[│|]/gu, ' ').replace(/\s+/gu, ' ');
+  await expect.poll(sheet, { timeout: 30_000 }).toContain('Pause after this brief');
+  await moveCursorTo(sheet, write, '\x1b[B', /▌ Pause after this brief/);
   write('\r');
+  if (viewport !== VIEWPORT) tui.resize(VIEWPORT);
   await expect.poll(screen, { timeout: 30_000 }).toContain('Pause requested');
   rmSync(run.hold);
   await expect.poll(screen, { timeout: 60_000 }).toContain(`${stopPoint} · 1/1 briefs passed`);
@@ -275,7 +299,7 @@ it('a REVIEW None run on the project checkout reads no words once its last brief
   const trustHome = useTrustHome('review-none-co-last-brief');
   try {
     await inTui(run, trustHome.home, async (tui) => {
-      await pauseAfterLastBrief(tui, run, 'Stopped before completion');
+      await pauseAfterLastBrief(tui, run, 'Stopped before completion', { cols: 22, rows: 45 });
       await refusesWords(tui, COMPLETION_REFUSAL);
       const sessionId = sessionOf(run);
       expect(readState(run.target, sessionId).interruptedStep).toMatchObject({

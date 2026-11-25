@@ -6,7 +6,6 @@ import { clipPromptBodyRows, promptBodyRows, type PromptBodyLine } from '../prom
 import { stateTone } from '../../../core/theme/state-tone.js';
 import { FACT_INDENT, passHeadlinePrefix, type PromptRow } from '../recovery/prompt-text.js';
 import { TextSpans } from '../../../components/text-spans.js';
-import { ScrollableDocument } from '../../../components/scrollable-document/document.js';
 
 type Theme = ReturnType<typeof useTheme>;
 
@@ -19,7 +18,7 @@ function renderHeadline(
 ): ReactNode {
   if (row.parts !== undefined) {
     return (
-      <Text key={key} wrap="truncate">
+      <Text key={key}>
         <TextSpans parts={row.parts} />
       </Text>
     );
@@ -73,13 +72,19 @@ export function withMark(
   );
 }
 
-function renderPromptRows(rows: PromptBodyLine[], width: number, t: Theme): ReactNode[] {
+function renderPromptRows(
+  rows: readonly PromptBodyLine[],
+  width: number,
+  t: Theme,
+  inlineMark: { row: number; text: string } | undefined,
+): ReactNode[] {
   const halfWidth = Math.floor(width / 2);
   const nodes: ReactNode[] = [];
   let counter = 0;
   const key = (): string => `prompt-${counter++}`;
 
   for (const row of rows) {
+    const mark = inlineMark?.row === nodes.length ? inlineMark.text : undefined;
     switch (row.kind) {
       case 'blank':
         nodes.push(<Text key={key()}> </Text>);
@@ -97,7 +102,7 @@ function renderPromptRows(rows: PromptBodyLine[], width: number, t: Theme): Reac
                 <TextSpans parts={row.parts} />
               )}
             </Text>,
-            row.mark,
+            mark ?? row.mark,
             rowKey,
             t,
           ),
@@ -106,16 +111,23 @@ function renderPromptRows(rows: PromptBodyLine[], width: number, t: Theme): Reac
       }
       case 'headline': {
         const rowKey = key();
-        nodes.push(withMark(renderHeadline(row.row, rowKey, t), row.mark, rowKey, t));
+        nodes.push(withMark(renderHeadline(row.row, rowKey, t), mark ?? row.mark, rowKey, t));
         break;
       }
-      case 'facts-line':
+      case 'facts-line': {
+        const rowKey = key();
         nodes.push(
-          <Text key={key()} wrap="truncate" color={t.textDim}>
-            {row.text || ' '}
-          </Text>,
+          withMark(
+            <Text key={rowKey} color={t.textDim}>
+              {row.text || ' '}
+            </Text>,
+            mark,
+            rowKey,
+            t,
+          ),
         );
         break;
+      }
       case 'facts-grid-pair':
         nodes.push(
           <Box key={key()} flexDirection="row" width={width - 2} marginLeft={2}>
@@ -138,36 +150,37 @@ function renderPromptRows(rows: PromptBodyLine[], width: number, t: Theme): Reac
 }
 
 export function PromptBody({
+  rows,
+  height,
+  width,
+  inlineMark,
+}: {
+  rows: readonly PromptBodyLine[];
+  height: number;
+  width: number;
+  inlineMark?: { row: number; text: string } | undefined;
+}) {
+  const t = useTheme();
+  if (height <= 0) return null;
+  return (
+    <Box flexDirection="column" height={height} width={width} overflow="hidden" flexShrink={0}>
+      {renderPromptRows(rows, width, t, inlineMark)}
+    </Box>
+  );
+}
+
+export function QuestionPromptBody({
   prompt,
   height,
   width,
-  scrollFocused,
 }: {
   prompt: string | readonly PromptRow[];
   height: number;
   width: number;
-  scrollFocused?: boolean | undefined;
 }) {
-  const t = useTheme();
-  if (height <= 0) return null;
-
-  const promptWidth = Math.max(MIN_PROMPT_WIDTH, width);
-  const fullRows = promptBodyRows(prompt, promptWidth);
-  const rows = scrollFocused === undefined ? clipPromptBodyRows(fullRows, height) : fullRows;
-  const nodes = renderPromptRows(rows, promptWidth, t);
-
-  return (
-    <Box flexDirection="column" height={height} width={width} overflow="hidden">
-      {scrollFocused === undefined ? (
-        nodes
-      ) : (
-        <ScrollableDocument
-          height={height}
-          isActive={scrollFocused}
-          showScrollIndicators={false}
-          rows={nodes.map((node, index) => ({ key: String(index), node }))}
-        />
-      )}
-    </Box>
+  const rows = clipPromptBodyRows(
+    promptBodyRows(prompt, Math.max(MIN_PROMPT_WIDTH, width)),
+    height,
   );
+  return <PromptBody rows={rows} height={height} width={width} />;
 }

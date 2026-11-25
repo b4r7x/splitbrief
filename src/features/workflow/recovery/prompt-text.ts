@@ -1,8 +1,9 @@
 import { formatTruncatedList } from '../../../core/formatting.js';
 import { isAskedDetail, isRecoveryQuestion } from '../../../core/recovery/causes.js';
+import { formatFallbackRecoveryDetail } from '../../../core/recovery/fallback-detail.js';
 import { reportedDetail } from '../../../core/recovery/reported.js';
 import { formatResetAt, stripRecoveryResetClause } from '../../../core/recovery/reset-clock.js';
-import { formatSwapCandidateReadiness } from '../../../core/recovery/swap-candidate-readiness.js';
+import { formatSwapCandidateLabel } from '../../../core/recovery/swap-candidate-label.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { glyph } from '../../../lib/glyphs.js';
@@ -42,7 +43,6 @@ export type PromptRow =
       text: string;
       detail?: string;
       parts: readonly ConversationRowSegment[];
-      wrapWithFacts?: true;
     }
   | { kind: 'message'; text: string }
   | { kind: 'blank' }
@@ -54,8 +54,7 @@ export function formatMiddotList(values: string[], max: number): string {
 
 /**
  * On a short panel the question or planner reason moves ahead of the task and files.
- * A question stays whole. A reason uses the given row budget and can take the blank
- * row under the headline when it is the only fact.
+ * A question stays whole. A reason uses the given row budget.
  */
 export function recoveryPromptSummaryRows(
   issue: RecoveryIssue,
@@ -65,40 +64,26 @@ export function recoveryPromptSummaryRows(
   const subject = formatSubjectLines(issue, width);
   const room = width - getTerminalCellWidth(FACT_INDENT);
   const diagnostics = formatDetailLines(issue, room);
-  const readiness = issue.switchSeat?.candidates.map(formatSwapCandidateReadiness) ?? [];
+  const readiness = issue.switchSeat?.candidates.map(formatSwapCandidateLabel) ?? [];
   const details = [...diagnostics, ...readiness];
   const asked = details.filter(isAskedDetail);
   const after = details.filter((detail) => !isAskedDetail(detail));
-  const spendsBlank =
-    askedRows !== undefined &&
-    askedRows > 0 &&
-    subject.length === 0 &&
-    after.length === 0 &&
-    asked.some((detail) => fitAskedDetail(detail, room, askedRows) !== oneLineDisplayText(detail));
-  const askedBudget = askedRows !== undefined && spendsBlank ? askedRows + 1 : askedRows;
   const facts =
-    askedBudget === undefined
+    askedRows === undefined
       ? [...subject, ...details]
-      : [...asked.map((detail) => fitAskedDetail(detail, room, askedBudget)), ...subject, ...after];
+      : [...asked.map((detail) => fitAskedDetail(detail, room, askedRows)), ...subject, ...after];
 
   const parts = formatRecoveryHeaderParts(issue);
-  const wrapWithFacts =
-    issue.reason === 'seat-protocol-error' ||
-    (issue.reason === 'planner-call-failed' &&
-      (issue.phase === 'planning' || issue.taskId !== undefined)) ||
-    issue.reason === 'runner-usage-limit' ||
-    (readiness.length > 0 && subject.length === 0 && diagnostics.length === 0);
   const rows: PromptRow[] = [
     {
       kind: 'headline',
       tone: 'attention',
       text: parts.map((part) => part.text).join(''),
       parts,
-      ...(wrapWithFacts && { wrapWithFacts: true }),
     },
   ];
   if (facts.length > 0) {
-    if (!spendsBlank) rows.push({ kind: 'blank' });
+    rows.push({ kind: 'blank' });
     rows.push({ kind: 'facts', items: facts, grid: false });
   }
   return rows;
@@ -197,7 +182,7 @@ function formatDetailLines(issue: RecoveryIssue, width: number): string[] {
       (detail) =>
         !/^(?:Worker profile|Estimated prompt|Untruncated estimate|Context limit): /.test(detail),
     )
-    .map(formatDetailLine)
+    .map((detail) => formatDetailLine(formatFallbackRecoveryDetail(detail)))
     .map((detail) => (dropQuotedReset ? stripRecoveryResetClause(detail) : detail));
   if (reported !== undefined) details.unshift(reported);
   const context = readRecoveryContext(issue);

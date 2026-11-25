@@ -50,6 +50,7 @@ export function composerHintFor(input: {
   stopMenuOpen: boolean;
   recovery: { issue: RecoveryIssue; menuFocused: boolean; stepReadsNone: boolean } | null;
   resultMenuFocused: boolean;
+  resultDetailsPage?: boolean | undefined;
   questionPanelFocused: boolean;
   structuredQuestion: boolean;
   /** The planner asked a round, so the input mode's hint names what the composer takes. */
@@ -62,7 +63,9 @@ export function composerHintFor(input: {
     const { issue, menuFocused, stepReadsNone } = input.recovery;
     return recoveryComposerHint(issue, menuFocused, stepReadsNone);
   }
-  if (input.resultMenuFocused) return RESULT_MENU_COMPOSER_HINT;
+  if (input.resultMenuFocused) {
+    return input.resultDetailsPage ? 'tab to type a command…' : RESULT_MENU_COMPOSER_HINT;
+  }
   if (input.questionPanelFocused) return 'Answer the question above…';
   if (input.structuredQuestion) return 'New instruction — replaces these questions…';
   return input.plannerAsked ? input.inputModeHint : input.inputHint;

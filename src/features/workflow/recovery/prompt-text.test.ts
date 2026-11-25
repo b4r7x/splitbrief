@@ -17,7 +17,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { renderFeature, tick } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import { PromptBody } from '../components/prompt-body.js';
+import { QuestionPromptBody as PromptBody } from '../components/prompt-body.js';
 import { countPromptBodyRows, promptBodyRows } from '../prompt-rows/body.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import {

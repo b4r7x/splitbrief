@@ -67,8 +67,10 @@ export function usePanels(input: {
   const resultMenuOpen = ready !== undefined && !input.stopMenuOpen;
   const resultKey = ready?.ref.sessionId ?? '';
   const [confirming, setConfirming] = useState(false);
+  const [resultOffset, setResultOffset] = useState<number | null>(null);
   useLayoutEffect(() => {
     setConfirming(false);
+    setResultOffset(null);
   }, [resultKey, resultMenuOpen]);
   const result = usePanelFocus(resultKey, resultMenuOpen);
   const gate = usePanelFocus(input.gate.key, input.gate.open);
@@ -84,7 +86,19 @@ export function usePanels(input: {
     confirming,
     files: ready === undefined ? null : changedFileCount(ready.summary),
   };
-  return { recovery, result, gate, resultMenuOpen, resultMenu, setConfirming };
+  return {
+    recovery,
+    result,
+    gate,
+    resultMenuOpen,
+    resultMenu,
+    resultOffset,
+    setResultOffset,
+    setConfirming: (next: boolean) => {
+      setConfirming(next);
+      setResultOffset(null);
+    },
+  };
 }
 
 /** Which panel reads the keys, and what the footer does with a submission, an empty ⏎ and Tab. */

@@ -1327,7 +1327,7 @@ const READY_OVERRIDE = record({
   ledger: READY_LEDGER,
 });
 
-/** A reviewer finding keeps its title and body on two lines; the confirmation names it on one row. */
+/** A reviewer finding keeps its title and body on two lines. */
 const READY_OVERRIDE_MULTILINE = record({
   sessionId: 'visual-ready-override-confirm',
   status: READY_OVERRIDE.status,

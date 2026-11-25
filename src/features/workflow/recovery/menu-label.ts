@@ -84,6 +84,7 @@ export function recoveryMenuRow(
     key: recoveryActionKey(action),
     name: label.map((part) => part.text).join(''),
     nameParts: label,
+    wrapName: true,
     keepWhole: 'label' as const,
     description: recoveryMenuConsequence(action, issue, briefFinished, reviewNone, skipEndsRun),
     badge: action === recommendedRecoveryAction(issue) ? 'recommended' : undefined,
