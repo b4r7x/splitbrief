@@ -23,6 +23,7 @@ import { composerDraftStore } from '../../../stores/ui/composer-draft.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { settleSlashHandoff, startSlashHandoff } from '../slash-handoff.js';
+import type { NoticeLayout } from '../../../components/notice.js';
 
 export function WorkflowHeader({
   scrollAboveLabel = '',
@@ -76,7 +77,10 @@ export function WorkflowFooter({
   mode,
   inputHint,
   feedbackHint,
-  noticeBudget,
+  notice,
+  panelOwnsLegend = false,
+  feedbackDetailsHint,
+  preparationNoticeCut,
   boxHintOverride,
   commandsOnly,
   byline,
@@ -108,7 +112,10 @@ export function WorkflowFooter({
   mode: InputMode;
   inputHint: string;
   feedbackHint?: string | undefined;
-  noticeBudget?: number | undefined;
+  notice?: NoticeLayout | null | undefined;
+  panelOwnsLegend?: boolean;
+  feedbackDetailsHint?: string | null | undefined;
+  preparationNoticeCut?: boolean | undefined;
   boxHintOverride?: ComposerBoxHintOverride | undefined;
   /** A stopped run that cannot be resumed has nothing to take but commands. */
   commandsOnly?: boolean | undefined;
@@ -170,10 +177,10 @@ export function WorkflowFooter({
   const footer = (
     <Box flexDirection="column" paddingX={WORKFLOW_GUTTER_X}>
       <FeedbackRow
-        noticeBudget={noticeBudget}
+        notice={notice}
         keyHint={feedbackHint ?? undefined}
         inputHint={inputHint}
-        panelBelow={beforeComposer !== undefined}
+        panelOwnsLegend={panelOwnsLegend}
       />
       {beforeComposer}
       <Composer
@@ -211,6 +218,8 @@ export function WorkflowFooter({
       />
       <InputFooter
         waiting={waitingForUser}
+        feedbackDetailsHint={feedbackDetailsHint}
+        preparationNoticeCut={preparationNoticeCut}
         buildBlockShown={buildBlockShown}
         {...(byline !== undefined && { byline })}
       />

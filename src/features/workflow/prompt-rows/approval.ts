@@ -3,7 +3,7 @@ import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitiz
 import { SOFT_SEP } from '../../../core/separators.js';
 import type { ActionClass } from '../../../core/schemas/enums.js';
 import { OVERLAY_FRAME_ROWS } from '../../../core/navigation/overlay-rect.js';
-import { RESULT_MENU_UNFOCUSED_LEGEND } from '../result/options.js';
+import { BACK_TO_ACTIONS } from '../inline-menu/keys.js';
 import {
   formatKeyHints,
   SELECT_HINT,
@@ -58,11 +58,11 @@ export function unfocusedPromptLegend(input: {
   width: number;
 }): string {
   if (input.blank) return 'tab/⏎ back to the actions';
-  if (input.command) return `${PROMPT_COMMAND_LEGEND}${SOFT_SEP}${RESULT_MENU_UNFOCUSED_LEGEND}`;
-  if (input.words === null) return RESULT_MENU_UNFOCUSED_LEGEND;
-  const long = `${input.words.long}${SOFT_SEP}${RESULT_MENU_UNFOCUSED_LEGEND}`;
+  if (input.command) return `${PROMPT_COMMAND_LEGEND}${SOFT_SEP}${BACK_TO_ACTIONS}`;
+  if (input.words === null) return BACK_TO_ACTIONS;
+  const long = `${input.words.long}${SOFT_SEP}${BACK_TO_ACTIONS}`;
   if (getTerminalCellWidth(long) <= input.width) return long;
-  return `${input.words.short}${SOFT_SEP}${RESULT_MENU_UNFOCUSED_LEGEND}`;
+  return `${input.words.short}${SOFT_SEP}${BACK_TO_ACTIONS}`;
 }
 
 // The engine rejects a confirm response with an empty reason, so a keyed confirm still

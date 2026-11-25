@@ -1,12 +1,14 @@
 import { acceptedCounts, redCheckLine } from '../../../core/review/accepted.js';
 import type { RedCheck } from '../../../core/schemas/workflow/review-record.js';
 import { SOFT_SEP } from '../../../core/separators.js';
-import { CONFIRM_HINT, formatKeyHints, SELECT_HINT } from '../../../components/key-legend.js';
+import { fitKeyLegend } from '../../../components/key-legend.js';
+import { inlineMenuKeys, inlineMenuPageKeys, PAGE_DOWN, PAGE_UP } from '../inline-menu/keys.js';
 import { stateTone } from '../../../core/theme/state-tone.js';
 import type { ConversationRowSegment } from '../conversation-rows/types.js';
 import { countNoun, pluralize } from '../../../utils/pluralize.js';
 import { oneLineDisplayText } from '../../../utils/display-text/sanitize.js';
-import { inlineMenuLayout } from '../inline-menu/layout.js';
+import { fitInlineMenuFrame, inlineMenuChrome, inlineMenuLayout } from '../inline-menu/layout.js';
+import { wrapPathAware } from '../../../utils/display-text/wrap.js';
 
 export type ResultRowId = 'apply' | 'show-diff' | 'discard' | 'confirm-apply' | 'back';
 
@@ -26,12 +28,6 @@ export interface ResultMenuInput {
   readonly files: number | null;
 }
 
-export const RESULT_MENU_LEGEND = formatKeyHints([
-  SELECT_HINT,
-  CONFIRM_HINT,
-  { key: 'tab', verb: 'type a command' },
-]);
-export const RESULT_MENU_UNFOCUSED_LEGEND = 'tab back to the actions';
 export const RESULT_MENU_COMPOSER_HINT = 'Choose an action above, or tab to type a command…';
 
 type OpenList = Pick<ResultMenuInput, 'redChecks' | 'findings'>;
@@ -91,40 +87,159 @@ export function resultMenuRows(input: ResultMenuInput): ResultRow[] {
   ];
 }
 
-/** The rows the confirmation asks for its list: one per red check and one per open finding. */
-export function resultMenuOpenCount(open: OpenList): number {
-  return (open.redChecks?.length ?? 0) + open.findings.length;
-}
-
-/**
- * What the confirmation names, one row each: the red checks first, then the open findings. A line
- * break reads as a space, so the menu height counts its rows. Rows the menu cannot spare are
- * counted on a last line rather than cut: the count is what the operator confirms against, and it
- * names the red checks when it hides one.
- */
-export function resultMenuOpenLines(open: OpenList, budget: number): string[] {
-  if (budget <= 0) return [];
+function resultMenuOpenRows(open: OpenList, width: number) {
   const redChecks = (open.redChecks ?? []).map(redCheckLine);
-  const lines = [
+  return [
     ...redChecks,
     ...open.findings.map((finding) => finding.replace(/\r?\n/u, ' — ')),
-  ].map((line) => `- ${oneLineDisplayText(line)}`);
-  if (lines.length <= budget) return lines;
-  const shown = budget - 1;
-  const hidden = lines.length - shown;
-  const hiddenRows =
-    shown >= redChecks.length
-      ? pluralize(hidden, 'open finding')
-      : open.findings.length === 0
-        ? 'red checks'
-        : 'red checks and open findings';
-  return [...lines.slice(0, shown), `+${hidden} more ${hiddenRows}`];
+  ].flatMap((line, entry) =>
+    wrapPathAware(`- ${oneLineDisplayText(line)}`, width)
+      .split('\n')
+      .map((text) => ({ text, entry, redCheck: entry < redChecks.length })),
+  );
 }
 
-export function resultMenuHeight(input: ResultMenuInput, cols: number): number {
-  const sheet = inlineMenuLayout(resultMenuRows(input), cols).height;
-  if (!input.confirming) return sheet;
-  return sheet + resultMenuOpenCount(input);
+export function resultMenuLayout(input: ResultMenuInput, cols: number) {
+  const rows = resultMenuRows(input);
+  const layout = inlineMenuLayout(rows, cols);
+  const details = input.confirming ? resultMenuOpenRows(input, layout.innerWidth) : [];
+  return {
+    ...layout,
+    rows,
+    details,
+    override: input.override,
+    confirming: input.confirming,
+    title: resultMenuTitle(input),
+    height: layout.height + details.length,
+  };
+}
+
+function fitPageMark(mark: string, keys: string, shortKeys: string, width: number): string {
+  return fitKeyLegend([{ text: `${mark}${SOFT_SEP}${keys}`, short: `… ${shortKeys}` }], width).text;
+}
+
+export function resultMenuFrame(
+  layout: ReturnType<typeof resultMenuLayout>,
+  height: number,
+  offset: number | null,
+  { focused, keysAvailable }: { focused: boolean; keysAvailable: boolean },
+) {
+  const chrome = inlineMenuChrome(height, layout.bodyRows);
+  const { details, innerWidth } = layout;
+  const spare = height - layout.bodyRows;
+  const base = {
+    ...chrome,
+    ...fitInlineMenuFrame(layout, height, chrome.listRows),
+    mark: '',
+    footer: '',
+    detailsOpen: false,
+  };
+  const keysFor = (listRows: number, pager?: Parameters<typeof inlineMenuPageKeys>[0]) =>
+    inlineMenuKeys({
+      focused,
+      rowCount: layout.rows.length,
+      listRows,
+      tabToComposer: 'tab type a command',
+      composerAvailable: keysAvailable,
+      page: inlineMenuPageKeys(keysAvailable ? pager : undefined, focused),
+    });
+  if (height > 0 && details.length > 0 && spare < 3) {
+    const last = Math.max(0, details.length - height);
+    const start = offset === null ? null : Math.min(offset, last);
+    const pager = { kind: 'separate' as const, pageSize: height, start, last };
+    if (start === null) {
+      const keys = keysFor(base.listRows, pager);
+      return {
+        ...base,
+        keys,
+        body: [],
+        footer: keys.page?.down
+          ? fitPageMark(
+              `+${countNoun(details.length, 'detail line')}`,
+              `${PAGE_DOWN} details`,
+              PAGE_DOWN,
+              innerWidth,
+            )
+          : '',
+      };
+    }
+    const end = Math.min(start + height, details.length);
+    const keys = keysFor(0, pager);
+    return {
+      ...base,
+      height,
+      framed: false,
+      titled: false,
+      legend: false,
+      listRows: 0,
+      lists: [],
+      detailsOpen: true,
+      body: details.slice(start, end).map(({ text }) => text),
+      keys,
+      footer:
+        keys.page === undefined
+          ? ''
+          : fitPageMark(
+              pageRange(start, end, details.length),
+              keys.page.down ? `${PAGE_UP} actions · ${PAGE_DOWN} details` : `${PAGE_UP} actions`,
+              keys.page.label,
+              innerWidth,
+            ),
+    };
+  }
+
+  const compact = details.length > chrome.extraRows && chrome.extraRows < 2 && spare >= 3;
+  const extraRows = compact
+    ? spare - Number(chrome.titled) - Number(chrome.legend)
+    : chrome.extraRows;
+  const { body, pager } = resultMenuOpenPage(details, extraRows, offset ?? 0);
+  const keys = keysFor(
+    chrome.listRows,
+    pager === undefined ? undefined : { ...pager, kind: 'inline' },
+  );
+  return {
+    ...base,
+    body,
+    framed: !compact && chrome.framed,
+    keys,
+    mark:
+      pager === undefined || keys.page === undefined
+        ? ''
+        : fitPageMark(pager.mark, keys.page.label, keys.page.label, innerWidth),
+  };
+}
+
+function pageRange(start: number, end: number, total: number): string {
+  return `${end - start === 1 ? end : `${start + 1}–${end}`} of ${total}`;
+}
+
+export function resultMenuOpenPage(
+  rows: ReturnType<typeof resultMenuOpenRows>,
+  budget: number,
+  offset: number,
+) {
+  if (budget <= 0) return { body: [], pager: undefined };
+  if (rows.length <= budget) return { body: rows.map(({ text }) => text), pager: undefined };
+  const pageSize = budget - 1;
+  const last = rows.length - pageSize;
+  const start = Math.min(offset, last);
+  const end = start + pageSize;
+  const remaining = rows.slice(end);
+  const hidden = new Set(remaining.map(({ entry }) => entry)).size;
+  const noun = !remaining.some(({ redCheck }) => redCheck)
+    ? pluralize(hidden, 'open finding')
+    : remaining.every(({ redCheck }) => redCheck)
+      ? 'red checks'
+      : 'red checks and open findings';
+  return {
+    body: rows.slice(start, end).map(({ text }) => text),
+    pager: {
+      pageSize,
+      start,
+      last,
+      mark: start === 0 ? `+${hidden} more ${noun}` : pageRange(start, end, rows.length),
+    },
+  };
 }
 
 export function resultMenuTitle(input: ResultMenuInput): readonly ConversationRowSegment[] {

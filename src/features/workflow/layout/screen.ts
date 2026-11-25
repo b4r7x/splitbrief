@@ -16,6 +16,7 @@ export function workflowScreenLayout(input: {
   sidebarVisible: boolean;
   /** The rows the panel above the composer asks for: a menu, a gate, the plan card, a question. */
   requestedPromptRows: number;
+  panelBelow?: boolean;
   phase: Phase;
   cancelled: boolean;
   halted: boolean;
@@ -41,8 +42,8 @@ export function workflowScreenLayout(input: {
   });
   // An open panel keeps a row while the chrome fits; the header gives its row up first.
   const promptBoxRows =
-    rows < getChromeHeight(inputRows, feedbackRows, progressRows)
-      ? 0
+    input.panelBelow || rows < getChromeHeight(inputRows, feedbackRows, progressRows)
+      ? promptRows
       : Math.max(Math.min(1, requestedPromptRows), promptRows);
   return {
     sidebarWidth: getWorkflowSidebarWidth({ cols, sidebarVisible }),

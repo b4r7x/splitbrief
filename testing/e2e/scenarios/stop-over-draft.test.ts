@@ -12,6 +12,7 @@ import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-r
 import { glyph } from '../../../src/lib/glyphs.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
+import { stripTerminalControls } from '../../../src/utils/display-text/sanitize.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
@@ -60,12 +61,79 @@ it('keeps the lock path linked and the full stop notice at 80 columns', async ()
         .join(''),
     ).toBe('.splitbrief/…/lockfile.json');
     expect(acrossNoticeEdges(cells.map((cell) => cell.grapheme).join(''))).toContain(
-      'lockfile.json · other SPLITBRIEF processes can see the run as running for a few more seconds',
+      'lockfile.json · other SPLITBRIEF processes may have to wait for this process to exit',
     );
   } finally {
     await handle.unmount();
   }
 });
+
+it.for([
+  ['workflow-run-lock-not-released', /may have to wait for this process to exit/u],
+  ['workflow-continue-isolation-blocked', /workflow\.isolation: worktree/u],
+] as const)('opens the full notice with Ctrl+D in %s at 60 columns', async ([id, details]) => {
+  const scenario = findVisualScenario(id);
+  if (scenario === undefined) throw new Error(`Missing scenario ${id}.`);
+  const handle = await mountGalleryScenario({
+    scenario,
+    checkpoint: requireCheckpoint(scenario),
+    viewport: viewport({ cols: 60, rows: 18 }),
+  });
+  try {
+    const notice = await handle.waitForCheckpoint();
+    expect(notice).toContain('more lines');
+    expect(notice).toContain('ctrl+d details');
+    expect(notice).not.toMatch(details);
+    handle.stdin.write('\x04');
+    await expect.poll(() => noticeWords(handle.lastFrame() ?? '')).toMatch(details);
+    handle.stdin.write('\x1b');
+    await expect.poll(handle.lastFrame).toContain('ctrl+d details');
+  } finally {
+    await handle.unmount();
+  }
+});
+
+it.for([
+  ['workflow-ready-override-confirm', 'ready-override-confirm', 60, 18, /on\s+every keystroke/u],
+  [
+    'workflow-review-fix-narrow-rail',
+    'review-fix-narrow-rail-stop',
+    22,
+    45,
+    /Pause after\s+this brief/u,
+  ],
+  ['workflow-stop-sheet-short', 'ready', 80, 9, /Stop now.*↓ more/u],
+] as const)(
+  'shows menu text and navigation in %s',
+  async ([id, checkpointId, cols, rows, text]) => {
+    const scenario = findVisualScenario(id);
+    if (scenario === undefined) throw new Error(`Missing scenario ${id}.`);
+    const checkpoint = scenario.checkpoints.find(({ id }) => id === checkpointId);
+    if (checkpoint === undefined) throw new Error(`Missing checkpoint ${checkpointId}.`);
+    const handle = await mountGalleryScenario({
+      scenario,
+      checkpoint,
+      viewport: viewport({ cols, rows }),
+    });
+    try {
+      expect(noticeWords(await handle.waitForCheckpoint())).toMatch(text);
+      if (id === 'workflow-stop-sheet-short') {
+        const frame = () => noticeWords(handle.lastFrame() ?? '');
+        handle.stdin.write('\x1b[B');
+        await expect.poll(frame).toMatch(/Pause after this brief/u);
+        expect(frame()).toMatch(/↑(?:↓| more · ↓) more/u);
+        handle.stdin.write('\x1b[B');
+        await expect.poll(frame).toMatch(/↑ more.*End run|End run.*↑ more/u);
+      }
+    } finally {
+      await handle.unmount();
+    }
+  },
+);
+
+function noticeWords(frame: string): string {
+  return acrossNoticeEdges(stripTerminalControls(frame, { preserveLineBreaks: true }));
+}
 
 const TOTAL_FILE = 'src/total.mjs';
 const TOTAL_TEST_FILE = 'src/total.test.mjs';

@@ -17,31 +17,41 @@ describe('CLI reference doctor sign-in diagnostics', () => {
   it.each([
     {
       state: 'Empty credential store, own gateway (`opencode/…` or `kilo/…`)',
-      outcome:
-        'Tool sign-in blocker only, whether the gateway model is listed, missing, or the model listing cannot be read.',
+      outcome: 'Blocker. Sign in to the tool, even if the gateway appears in the model listing.',
     },
     {
-      state: 'Empty credential store, explicit external provider',
-      outcome:
-        'A current listing of any model from that provider clears the blocker for that seat. If the provider is absent or the listing cannot be read, the blocker remains. Neither case produces a route warning.',
+      state: 'Empty credential store, external provider appears in the current listing',
+      outcome: 'OK. Any model from that provider is enough for the provider check.',
     },
     {
-      state: 'Empty credential store, automatic, omitted, or providerless model',
-      outcome: 'Tool sign-in blocker only. It names only the seats that still need sign-in.',
+      state: 'Empty credential store, external provider absent or model listing unreadable',
+      outcome: 'Blocker. Sign in or choose a model from a provider the tool serves.',
+    },
+    {
+      state: 'Empty credential store, model ID without a provider (for example, `gpt-5.6-luna`)',
+      outcome:
+        'Blocker. Choose a model ID that includes a provider, such as `openai/gpt-5.6-luna` if the tool lists it.',
+    },
+    {
+      state: 'Automatic seat with no model selection in the tool, signed in',
+      outcome: 'OK. The tool chooses the model when it runs.',
+    },
+    {
+      state: 'Automatic seat with no model selection in the tool, signed out',
+      outcome: 'Blocker. Choose a model in the tool or set one for the seat in Settings > Crew.',
     },
     {
       state: 'Matching provider credential',
-      outcome:
-        'The gateway or external route passes the sign-in check regardless of the model listing.',
+      outcome: 'OK, regardless of the model listing.',
     },
     {
       state: 'Credentials for other providers only',
       outcome:
-        "The tool's own gateway gets a route warning regardless of the model listing. An external provider gets one only if a readable listing contains no current model from that provider.",
+        "OK with a warning for the tool's own gateway, or for an external provider absent from a readable model listing. Otherwise OK.",
     },
     {
       state: 'Unreadable credential listing',
-      outcome: 'No provider-specific warning.',
+      outcome: 'OK if the tool has a stored sign-in. Otherwise blocker.',
     },
   ])('documents $state', ({ state, outcome }) => {
     expect(doctorSection?.split('\n')).toContain(`| ${state} | ${outcome} |`);

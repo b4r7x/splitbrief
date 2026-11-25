@@ -2,7 +2,7 @@ import { listRowLead } from '../../../components/list-row/lead.js';
 import chalk from 'chalk';
 import { defaultTheme } from '../../../components/theme.js';
 import { paint } from '../../../core/theme/paint.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useState } from 'react';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
@@ -14,6 +14,7 @@ import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { UNREAD_WORDS_MESSAGE } from '../inline-menu/use-keys.js';
 import { PASTE_END, PASTE_START } from '../../../lib/terminal/filtered-stdin/paste.js';
 import { ResultMenu } from './menu.js';
+import { resultMenuFrame, resultMenuLayout } from './options.js';
 
 const originalColorLevel = chalk.level;
 
@@ -40,16 +41,30 @@ function menuElement(
   const onFocusChange = vi.fn<(menuFocused: boolean) => void>();
   function ControlledMenu() {
     const [confirming, setConfirming] = useState(false);
+    const [offset, setOffset] = useState<number | null>(null);
+    const layout = resultMenuLayout(
+      {
+        override: input.override ?? false,
+        findings: input.findings ?? [],
+        redChecks: input.redChecks,
+        files: 4,
+        confirming,
+      },
+      terminalSizeStore.get().cols,
+    );
     return (
       <ResultMenu
-        override={input.override ?? false}
-        findings={input.findings ?? []}
-        redChecks={input.redChecks}
-        files={4}
+        layout={layout}
+        frame={resultMenuFrame(layout, input.height ?? layout.height, offset, {
+          focused: input.focused ?? true,
+          keysAvailable: true,
+        })}
         focused={input.focused ?? true}
-        height={input.height}
-        confirming={confirming}
-        onConfirmingChange={setConfirming}
+        onPage={setOffset}
+        onConfirmingChange={(next) => {
+          setConfirming(next);
+          setOffset(null);
+        }}
         onFocusChange={onFocusChange}
         onCommand={onCommand}
         onShowDiff={onShowDiff}
@@ -236,6 +251,7 @@ describe('ResultMenu', () => {
       findings: Array.from({ length: 8 }, (_, index) => `Open finding ${index + 1} needs a fix`),
       height: 9,
     });
+    onTestFinished(() => ui.unmount());
     await flushEffects();
     ui.stdin.write('\r');
     await tick(30);
@@ -245,6 +261,19 @@ describe('ResultMenu', () => {
     expect(asking).toContain('more open findings');
     expect(asking).toMatch(/Back {2,}return to the result menu/);
     expect(asking).toContain('tab type a command');
+    expect(asking).toContain('pgdn');
+    expect(asking).not.toContain('pgup');
+
+    for (let finding = 2; finding <= 8; finding++) {
+      ui.stdin.write('\x1b[6~');
+      await flushEffects();
+      expect(stripAnsiStyles(ui.lastFrame())).toContain(`Open finding ${finding} needs a fix`);
+    }
+    expect(stripAnsiStyles(ui.lastFrame())).toContain('pgup');
+    expect(stripAnsiStyles(ui.lastFrame())).not.toContain('pgdn');
+    ui.stdin.write('\x1b[5~');
+    await flushEffects();
+    expect(stripAnsiStyles(ui.lastFrame())).toContain('Open finding 7 needs a fix');
 
     ui.stdin.write(DOWN);
     await tick(30);
@@ -252,7 +281,6 @@ describe('ResultMenu', () => {
     await tick(30);
     expect(onCommand).not.toHaveBeenCalled();
     expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('Show diff');
-    ui.unmount();
   });
 
   it('keeps the title in view when a finding carries a line break', async () => {

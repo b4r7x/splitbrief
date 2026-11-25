@@ -1,16 +1,75 @@
-import { planListRows } from '../../../components/list-row/plan.js';
+import { computeListDisplayWindow } from '../../../components/pickers/scroll-window.js';
+import { getScrollViewportContentWidth } from '../../../components/scrollbar.js';
+import { planListRows, type ListRowModel } from '../../../components/list-row/plan.js';
 import { getChromeContentWidth } from '../layout/chrome-rows.js';
+import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 
 export function inlineMenuLayout(
   rows: readonly { label: string; consequence: string }[],
   cols: number,
 ) {
   const width = getChromeContentWidth(cols);
-  const lines = planListRows(
-    rows.map((row) => ({ name: row.label, description: row.consequence, keepWhole: 'label' })),
-    { width: Math.max(1, width - 4) },
+  const innerWidth = Math.max(1, width - 4);
+  const items = rows.map(
+    (row): ListRowModel => ({
+      name: row.label,
+      description: row.consequence,
+      keepWhole: 'label',
+      wrapName: true,
+    }),
   );
-  return { width, lines, bodyRows: lines.length, height: lines.length + 4 };
+  const nameColumnLimit = Math.max(0, ...rows.map((row) => getTerminalCellWidth(row.label)));
+  const lines = planListRows(items, { width: innerWidth });
+  return {
+    width,
+    innerWidth,
+    items,
+    lines,
+    nameColumnLimit,
+    bodyRows: lines.length,
+    height: lines.length + 4,
+  };
+}
+
+export function fitInlineMenuFrame(
+  layout: ReturnType<typeof inlineMenuLayout>,
+  boxHeight: number,
+  listRows: number,
+) {
+  const scrolling = listRows < layout.bodyRows;
+  const width = scrolling
+    ? getScrollViewportContentWidth(layout.innerWidth, 'padding')
+    : layout.innerWidth;
+  const lines = scrolling
+    ? planListRows(layout.items, { width, nameColumnLimit: layout.nameColumnLimit })
+    : layout.lines;
+  const lists = layout.items.map((item, selected) => {
+    const plan = (lines: typeof layout.lines) => ({
+      lines,
+      window: computeListDisplayWindow({
+        items: lines,
+        rowBudget: listRows,
+        selectedIndex: lines.findIndex((line) => line.row === selected),
+      }),
+    });
+    const full = plan(lines);
+    if (!scrolling || full.window.requiredRows <= listRows) return full;
+
+    const compact = planListRows([item], { width, nameColumnLimit: width });
+    const first = lines.findIndex((line) => line.row === selected);
+    const last = lines.findLastIndex((line) => line.row === selected);
+    return compact.length < last - first + 1
+      ? plan([
+          ...lines.slice(0, first),
+          ...compact.map((line) => ({ ...line, row: selected })),
+          ...lines.slice(last + 1),
+        ])
+      : full;
+  });
+  return {
+    height: boxHeight - listRows + Math.max(0, ...lists.map(({ window }) => window.height)),
+    lists,
+  };
 }
 
 /**

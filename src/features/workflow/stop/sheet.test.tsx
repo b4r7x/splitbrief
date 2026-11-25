@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
@@ -17,8 +17,8 @@ import {
 import { consumeBoundaryPause } from '../run-requests/boundary.js';
 import { UNREAD_WORDS_MESSAGE } from '../inline-menu/use-keys.js';
 import { PASTE_END, PASTE_START } from '../../../lib/terminal/filtered-stdin/paste.js';
-import { StopSheet } from './sheet.js';
-import { stopSheetRows } from './options.js';
+import { StopSheet, stopSheetFrame } from './sheet.js';
+import { stopSheetRows, type StopRow } from './options.js';
 
 const ARROW_DOWN = '\u001B[B';
 
@@ -28,12 +28,25 @@ const RUNNING_BRIEF = {
   boundaryPauseRequested: false,
 };
 
+function Sheet({
+  rows,
+  footer,
+  height,
+}: {
+  rows: readonly StopRow[];
+  footer: string | null;
+  height?: number;
+}) {
+  const cols = terminalSizeStore.use((state) => state.cols);
+  return <StopSheet rows={rows} footer={footer} frame={stopSheetFrame(rows, cols, height)} />;
+}
+
 function renderSheet(
   rows = stopSheetRows(RUNNING_BRIEF),
   footer: string | null = 'Changes and draft stay.',
 ) {
   overlayStore.open('stop-sheet');
-  return renderFeature(<StopSheet rows={rows} footer={footer} />);
+  return renderFeature(<Sheet rows={rows} footer={footer} />);
 }
 
 describe('StopSheet', () => {
@@ -140,7 +153,7 @@ describe('StopSheet', () => {
     terminalSizeStore.__testReset({ cols: 40, rows: 18, isSmall: true });
     overlayStore.open('stop-sheet');
     const ui = renderFeature(
-      <StopSheet rows={stopSheetRows(RUNNING_BRIEF)} height={8} footer={null} />,
+      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} height={8} footer={null} />,
     );
     await tick();
     const marks = (ui.lastFrame() ?? '').split(listRowLead('active').trimEnd()).length - 1;
@@ -153,12 +166,33 @@ describe('StopSheet', () => {
   it('starts an unframed row on the composer text column', async () => {
     overlayStore.open('stop-sheet');
     const ui = renderFeature(
-      <StopSheet rows={stopSheetRows(RUNNING_BRIEF)} height={3} footer={null} />,
+      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} height={3} footer={null} />,
     );
     await tick();
 
     expect(stripAnsiStyles(ui.lastFrame() ?? '').split('\n')[0]).toMatch(/^ {2}\S/);
     ui.unmount();
+  });
+
+  it('names the arrow keys that bring more actions into a one-row sheet', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 9, isSmall: true });
+    overlayStore.open('stop-sheet');
+    const ui = renderFeature(
+      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} height={1} footer={null} />,
+    );
+    onTestFinished(() => ui.unmount());
+    const frame = () => stripAnsiStyles(ui.lastFrame() ?? '');
+    await flushEffects();
+    expect(frame()).toMatch(/Stop now.*↓ more/u);
+
+    ui.stdin.write(ARROW_DOWN);
+    await flushEffects();
+    expect(frame()).toMatch(/Pause after this brief.*↑↓ more/u);
+
+    ui.stdin.write(ARROW_DOWN);
+    await flushEffects();
+    expect(frame()).toMatch(/End run.*↑ more/u);
+    expect(frame()).not.toContain('↓ more');
   });
 
   it('paints no blank row above the legend and keeps one height, whichever row is selected', async () => {
@@ -267,7 +301,7 @@ describe('StopSheet', () => {
     await tick(30);
 
     ui.rerender(
-      <StopSheet
+      <Sheet
         footer="Changes and draft stay."
         rows={stopSheetRows({
           currentTaskId: null,
@@ -309,7 +343,7 @@ describe('StopSheet', () => {
     createAbortHandlerScope()(abort);
     overlayStore.open('stop-sheet');
     const ui = renderThroughFilteredStdin(
-      <StopSheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
+      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
     );
     try {
       await ui.settled();
@@ -331,7 +365,7 @@ describe('StopSheet', () => {
     createAbortHandlerScope()(abort);
     overlayStore.open('stop-sheet');
     const ui = renderThroughFilteredStdin(
-      <StopSheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
+      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
     );
     try {
       await ui.settled();
@@ -354,7 +388,7 @@ describe('StopSheet', () => {
     createAbortHandlerScope()(abort);
     overlayStore.open('stop-sheet');
     const ui = renderThroughFilteredStdin(
-      <StopSheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
+      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
     );
     try {
       await ui.settled();

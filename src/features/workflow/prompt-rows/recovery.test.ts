@@ -10,9 +10,8 @@ import { PLAN_CORRECTION_GOES_AGAIN } from '../../../core/recovery/causes.js';
 import { EMPTY_BRIEFS } from '../../../core/run-view/briefs.js';
 import { RecoveryMenu } from '../components/recovery-menu.js';
 import { fitRecoveryMenu, getRecoveryPromptRows } from './recovery.js';
-import { clipPromptBodyRows, countPromptBodyRows, promptBodyRows } from './body.js';
+import { countPromptBodyRows } from './body.js';
 import { recoveryPromptSummaryRows } from '../recovery/prompt-text.js';
-import { planListRows } from '../../../components/list-row/plan.js';
 import { recoveryMenuRows } from '../recovery/menu-label.js';
 import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import { clampWorkflowPromptRows } from '../layout/rect.js';
@@ -136,67 +135,64 @@ describe('fitRecoveryMenu', () => {
   });
 
   function fitMenu(issue: ReturnType<typeof makeRecoveryIssue>, width: number, boxRows: number) {
-    const actionLines = planListRows(recoveryMenuRows(issue, EMPTY_BRIEFS, false), {
-      width: Math.max(1, width - 4),
+    return fitRecoveryMenu({
+      issue,
+      width,
+      boxRows,
+      actions: recoveryMenuRows(issue, EMPTY_BRIEFS, false),
+      selected: 0,
+      offset: 0,
+      focused: true,
+      reviewNone: false,
+      stepReadsNone: false,
+      commandDraft: false,
+      composerEmpty: true,
     });
-    return fitRecoveryMenu({ issue, width, boxRows, actionLines });
   }
 
-  function layout(width: number, boxRows: number) {
-    const { summary, ...rest } = fitMenu(makeRecoveryIssue(), width, boxRows);
-    return rest;
-  }
-
-  it('marks clipped contract text and facts beside the only summary row', () => {
+  it('marks every page of a short contract summary', () => {
     const issue = makeContractRecoveryIssue('reviewer', [
       'Wrong or missing value in verdict.',
       'The response is missing its evidence.',
     ]);
     const fit = fitMenu(issue, getChromeContentWidth(80), 3);
-    const summary = clipPromptBodyRows(
-      promptBodyRows(fit.summary, fit.innerWidth),
-      fit.summaryRows,
-    );
 
-    expect(fit).toMatchObject({ summaryRows: 1, listRows: 2 });
-    expect(summary).toEqual([
-      expect.objectContaining({ kind: 'headline', mark: '… 3 more lines' }),
-    ]);
+    expect(fit.keys.page).toMatchObject({ up: false, down: true });
+    expect(fit.summary.inlineMark?.text).toMatch(/… \d+ more lines? pgdn details$/);
+    expect(fit.actionWindow.some((slot) => slot.kind === 'item')).toBe(true);
   });
 
-  it.each([
-    [36, 5],
-    [80, 3],
-    [126, 3],
-  ])('gives every row a place on a panel of its full height at %s columns', (cols, listRows) => {
-    const issue = makeRecoveryIssue();
-    const width = getChromeContentWidth(cols);
-    const fit = fitMenu(issue, width, getRecoveryPromptRows(issue, cols));
-    const summary = recoveryPromptSummaryRows(issue, width - 4);
-    expect(fit).toEqual({
-      innerWidth: width - 4,
-      framed: true,
-      summary,
-      summaryRows: countPromptBodyRows(summary, width - 4),
-      legend: true,
-      divided: true,
-      listRows,
-    });
-  });
+  it.each([36, 80, 126])(
+    'gives every row a place on a panel of its full height at %s columns',
+    (cols) => {
+      const issue = makeRecoveryIssue();
+      const width = getChromeContentWidth(cols);
+      const fit = fitMenu(issue, width, getRecoveryPromptRows(issue, cols));
+      const summary = recoveryPromptSummaryRows(issue, width - 4);
 
-  it.each([
-    [1, { framed: false, summaryRows: 0, legend: false, divided: false, listRows: 1 }],
-    [2, { framed: false, summaryRows: 1, legend: false, divided: false, listRows: 1 }],
-    [3, { framed: false, summaryRows: 1, legend: false, divided: false, listRows: 2 }],
-    [4, { framed: false, summaryRows: 1, legend: true, divided: false, listRows: 2 }],
-    [5, { framed: false, summaryRows: 1, legend: true, divided: false, listRows: 3 }],
-    [6, { framed: true, summaryRows: 1, legend: true, divided: false, listRows: 2 }],
-    [8, { framed: true, summaryRows: 2, legend: true, divided: false, listRows: 3 }],
-    [9, { framed: true, summaryRows: 2, legend: true, divided: true, listRows: 3 }],
-  ])(
-    'keeps the action rows before the summary and the chrome on a %s-row panel',
-    (boxRows, kept) => {
-      expect(layout(76, boxRows)).toEqual({ innerWidth: 72, ...kept });
+      expect(fit).toMatchObject({ innerWidth: width - 4, framed: true, divided: true });
+      expect(fit.summary.height).toBe(countPromptBodyRows(summary, width - 4));
+      expect(fit.keys.page).toBeUndefined();
+      expect(fit.actionWindow.every((slot) => slot.kind === 'item')).toBe(true);
+      expect(fit.legend).toContain('↑↓ select');
+    },
+  );
+
+  it.each([1, 2, 3, 4, 5, 6, 8, 9])(
+    'keeps a visible action and gives up the border before an action at %i rows',
+    (boxRows) => {
+      const issue = makeRecoveryIssue();
+      const fit = fitMenu(issue, 76, boxRows);
+      const visible = new Set(
+        fit.actionWindow.flatMap((slot) => (slot.kind === 'item' ? [slot.item.row] : [])),
+      );
+      expect(visible.has(0)).toBe(true);
+      if (visible.size < recoveryMenuRows(issue, EMPTY_BRIEFS, false).length) {
+        expect(fit.framed).toBe(false);
+        expect(
+          fit.actionMark !== '' || fit.actionWindow.some((slot) => slot.kind === 'indicator'),
+        ).toBe(true);
+      }
     },
   );
 
@@ -210,16 +206,10 @@ describe('fitRecoveryMenu', () => {
         'Implementer said: I changed the expiry, but the clock is frozen in the test',
       ],
     });
-    const { summary, ...fit } = fitMenu(issue, 56, 8);
+    const fit = fitMenu(issue, 56, 8);
 
-    expect(fit).toEqual({
-      innerWidth: 52,
-      framed: true,
-      summaryRows: 1,
-      legend: true,
-      divided: false,
-      listRows: 4,
-    });
+    expect(fit.actionWindow.filter((slot) => slot.kind === 'item')).toHaveLength(4);
+    expect(fit.keys.page?.down).toBe(true);
   });
 
   it.each([
@@ -227,7 +217,7 @@ describe('fitRecoveryMenu', () => {
     ['Planner said: ', 4, 9],
     [PLAN_CORRECTION_GOES_AGAIN, 3, 8],
   ] as const)(
-    'gives up the border before the row that starts with %s on a %i-action halt of %i rows',
+    'keeps the row that starts with %s on a %i-action halt of %i rows',
     (asked, actions, boxRows) => {
       const issue = makeRecoveryIssue({
         details:
@@ -240,26 +230,17 @@ describe('fitRecoveryMenu', () => {
             : ['retry-same-worker', 'skip-current-task', 'end-run'],
       });
       const fit = fitMenu(issue, 76, boxRows);
-      const shown = clipPromptBodyRows(
-        promptBodyRows(fit.summary, fit.innerWidth),
-        fit.summaryRows,
-      );
 
-      expect(fit).toMatchObject({ framed: false, legend: true, listRows: actions });
+      expect(fit.actionWindow.filter((slot) => slot.kind === 'item')).toHaveLength(actions);
       expect(
-        shown.some((row) => row.kind === 'facts-line' && row.text.trimStart().startsWith(asked)),
+        fit.summary.rows.some(
+          (row) => row.kind === 'facts-line' && row.text.trimStart().startsWith(asked),
+        ),
       ).toBe(true);
     },
   );
 
   it.each([2, 5])('keeps a text width of one cell on a %s-column panel', (width) => {
-    expect(layout(width, 12)).toEqual({
-      innerWidth: 1,
-      framed: true,
-      summaryRows: 1,
-      legend: true,
-      divided: false,
-      listRows: 8,
-    });
+    expect(fitMenu(makeRecoveryIssue(), width, 12).innerWidth).toBe(1);
   });
 });

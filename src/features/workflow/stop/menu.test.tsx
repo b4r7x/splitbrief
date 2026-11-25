@@ -7,7 +7,14 @@ import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { createDraftDocument } from '../../../core/composer/document.js';
 import { taskId } from '../../../core/schemas/task.js';
-import { StopMenu } from './menu.js';
+import { StopSheet, stopSheetFrame } from './sheet.js';
+import { useStopMenuRows } from './use-menu-rows.js';
+
+function StopMenu() {
+  const { cols } = terminalSizeStore.use((state) => state);
+  const menu = useStopMenuRows();
+  return <StopSheet {...menu} frame={stopSheetFrame(menu.rows, cols)} />;
+}
 
 function seedRunningBrief(): void {
   addEvent({

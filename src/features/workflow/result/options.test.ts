@@ -4,8 +4,7 @@ import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import { inlineMenuLayout } from '../inline-menu/layout.js';
 import * as options from './options.js';
 import {
-  RESULT_MENU_LEGEND,
-  resultMenuHeight,
+  resultMenuLayout,
   resultMenuRows,
   resultMenuTitle as titleParts,
   resultRowCommand,
@@ -20,9 +19,17 @@ function resultMenuTitle(input: Parameters<typeof titleParts>[0]): string {
     .join('');
 }
 
+function resultMenuHeight(input: Parameters<typeof resultMenuLayout>[0], cols: number): number {
+  return resultMenuLayout(input, cols).height;
+}
+
 function openLines(open: { redChecks?: RedCheck[]; findings: string[] }, budget: number): string[] {
-  expect(options.resultMenuOpenLines).toBeTypeOf('function');
-  return options.resultMenuOpenLines(open, budget);
+  const { details } = options.resultMenuLayout(
+    { ...open, override: true, confirming: true, files: 4 },
+    120,
+  );
+  const { body, pager } = options.resultMenuOpenPage(details, budget, 0);
+  return pager === undefined ? body : [...body, pager.mark];
 }
 
 it('keeps the ready state, facts and separators in distinct title parts', () => {
@@ -179,7 +186,7 @@ describe('resultMenuRows', () => {
   );
 });
 
-describe('resultMenuOpenLines', () => {
+describe('resultMenuOpenPage', () => {
   const sixFindings = Array.from({ length: 6 }, (_, index) => `finding ${index + 1}`);
 
   it('lists every open finding that fits', () => {
@@ -423,9 +430,5 @@ describe('result menu layout', () => {
     expect(layout.width).toBe(getChromeContentWidth(120));
     expect(layout.height).toBe(layout.bodyRows + 4);
     expect(layout.bodyRows).toBe(3);
-  });
-
-  it('binds no bare letters', () => {
-    expect(RESULT_MENU_LEGEND).toBe('↑↓ select · ⏎ confirm · tab type a command');
   });
 });

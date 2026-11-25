@@ -1,15 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
-import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capability.js';
+import type { PtyProcess } from '../../integration/cli/pty/capability.js';
 import type { PtyRequirement } from '../../integration/cli/pty/contract.js';
-import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
-import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
-import { forwardTerminalReplies } from './terminal-replies.js';
-import { wholeFrames } from './whole-frames.js';
+import { safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { withBuiltCliTerminal } from './built-cli-terminal.js';
 
 export function withHelpTerminal(
   options: {
@@ -42,51 +39,14 @@ export function withHelpTerminal(
       "globalThis.fetch = async () => { throw new Error('Network disabled in replay'); };\n",
     );
 
-    return runWithPtyChild(
+    return withBuiltCliTerminal(
       {
+        viewport,
         requirement,
         argv: ['--import', offlinePath, 'dist/cli.js', '--project', projectDir],
-        spawnOptions: {
-          name: 'xterm-256color',
-          ...viewport,
-          cwd: join(import.meta.dirname, '../../..'),
-          env: { ...safeChildEnvironment(dir), XDG_STATE_HOME: join(dir, 'state') },
-        },
+        env: { ...safeChildEnvironment(dir), XDG_STATE_HOME: join(dir, 'state') },
       },
-      async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
-        const screen = () => {
-          const buffer = terminal.buffer.active;
-          return Array.from(
-            { length: viewport.rows },
-            (_, row) => buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? '',
-          ).join('\n');
-        };
-        const exited = Promise.withResolvers<PtyExitEvent>();
-        const frames = wholeFrames((data) => terminal.write(data));
-        const replies = forwardTerminalReplies(terminal, child);
-        const data = child.onData(frames.feed);
-        const exit = child.onExit((event) => {
-          frames.flush();
-          exited.resolve(event);
-        });
-        try {
-          await observe(child, screen);
-        } finally {
-          try {
-            await terminatePtyProcessGroup(child, exited.promise);
-          } finally {
-            data.dispose();
-            exit.dispose();
-            replies.dispose();
-            terminal.dispose();
-          }
-        }
-      },
+      observe,
     );
   });
 }

@@ -132,7 +132,8 @@ export function CrewStep({
     innerWidth,
     budget,
   });
-  const listBudget = budget - (presetPlan.lines.length + presetPlan.spareRows - presets.length);
+  const presetEntries = Map.groupBy(presetPlan.lines, (line) => line.row);
+  const listBudget = budget - presetPlan.spareRows;
 
   const keys =
     focusedItem?.kind === 'continue' && !canContinue
@@ -166,6 +167,9 @@ export function CrewStep({
         items={list.filtered}
         selectedIndex={list.selectedIndex}
         getKey={(item) => item.key}
+        itemHeight={(item, index) =>
+          item.kind === 'preset' ? (presetEntries.get(index)?.length ?? 1) : 1
+        }
         rowBudget={listBudget}
         section={{
           by: sectionOf,
@@ -200,8 +204,7 @@ export function CrewStep({
             ],
             width,
           );
-          const presetEntries = Map.groupBy(presetPlan.lines, (line) => line.row);
-          return (item, { globalIndex, isCursor }) => (
+          return (item, { globalIndex, isCursor, clippedRows }) => (
             <ListEntry
               lines={
                 (item.kind === 'preset'
@@ -209,6 +212,7 @@ export function CrewStep({
                   : actions.get(globalIndex - presets.length)) ?? []
               }
               selected={isCursor}
+              clippedRows={clippedRows}
               width={width}
             />
           );

@@ -18,14 +18,14 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import type { EngineEvent } from '../../../src/engine/events/types.js';
 import { recordRows } from '../../../src/features/workflow/closed/copy/rows.js';
 import { deriveSummaryView } from '../../../src/features/workflow/closed/view-model.js';
-import { readStopMenuRows } from '../../../src/features/workflow/stop/options.js';
+import { stopMenuRows } from '../../../src/features/workflow/stop/options.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { reduceBriefs, selectRunningBrief } from '../../../src/core/run-view/briefs.js';
 import { runViewStore } from '../../../src/stores/workflow/run-view.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { buildConversationRows, rowText } from '#testing/helpers/event-rows.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
-import { resetAllStores } from '#testing/helpers/stores.js';
+import { readStopMenuInput, resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import {
@@ -472,7 +472,8 @@ describe('e2e: task review cadence', () => {
       next: { id: 'T002', title: beta.title, status: 'pending' },
     });
     for (const event of events.slice(0, fixStartIndex + 1)) addEvent(event);
-    expect(readStopMenuRows().find((row) => row.id === 'pause-after-brief')?.consequence).toBe(
+    const stopRows = stopMenuRows(readStopMenuInput());
+    expect(stopRows.find((row) => row.id === 'pause-after-brief')?.consequence).toBe(
       'finish T003 including checks and review; do not start T002',
     );
     const completed = events.reduce(reduceBriefs, initial);

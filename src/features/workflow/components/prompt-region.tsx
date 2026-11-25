@@ -75,7 +75,8 @@ export function PromptRegion({
           width={getChromeContentWidth(cols)}
           clampedBoxRows={boxRows}
           recoveryIssue={recoveryIssue}
-          recoveryMenuFocused={panels.recovery.focused && !keysHeldAbove}
+          recoveryMenuFocused={panels.recovery.focused && !keysHeldAbove && !panels.resultMenuOpen}
+          recoveryPagingDisabled={keysHeldAbove || panels.resultMenuOpen}
           onRecoveryFocusChange={panels.recovery.setMenu}
           onRecoveryResolve={(answer) =>
             model.inputMode.resolve({ ...plainAnswer(answer), row: true })

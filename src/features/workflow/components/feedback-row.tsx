@@ -1,23 +1,28 @@
-import { panelModel, preparationNotice } from '../../../components/preparation-problem.js';
-import { sessionSelectStore } from '../../../stores/navigation/session-select.js';
+import {
+  preparationNotice,
+  type PreparationProblem,
+} from '../../../components/preparation-problem.js';
 import { ThemeText as Text, useTheme } from '../../../components/theme.js';
 import { Box } from 'ink';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { COMMAND_PALETTE_CHORD } from '../../../core/keybindings/registry.js';
-import { feedbackStore, type FeedbackState } from '../../../stores/ui/feedback.js';
+import type { FeedbackState } from '../../../stores/ui/feedback.js';
 import { approvalPromptStore } from '../../../stores/prompts/approval.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
-import { useStores } from '../../../stores/use-many.js';
 import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitize.js';
 import {
   getReviewDocumentPromptRows,
   type ReviewArtifact,
 } from '../prompt-rows/review-document.js';
 import { getReviewPanelBudget } from '../layout/rect.js';
-import { getChromeContentWidth, getChromeHeight } from '../layout/chrome-rows.js';
+import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import { controlsStore } from '../../../stores/ui/controls.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
-import { fitKeyLegend, KEY_LEGEND_LEADING } from '../../../components/key-legend.js';
+import {
+  fitKeyLegend,
+  KEY_LEGEND_LEADING,
+  legendSegments,
+} from '../../../components/key-legend.js';
 import { MARK_SLOT_CELLS } from '../../../components/row-leading.js';
 import { layoutNotice, Notice, type NoticeLayout } from '../../../components/notice.js';
 import { hintStateSeverity, resolveInputHint } from '../input-hints.js';
@@ -42,6 +47,11 @@ function summarizeDisplayLine(text: string): string {
 // halt panel above keeps every action at 60x18: one text row keeps its frame, more drop it.
 const NOTICE_MAX_ROWS = 3;
 
+export interface FeedbackDetails {
+  key: 'ctrl' | 'alt';
+  message: string;
+}
+
 export function workflowNoticeBudget(
   cols: number,
   rows: number,
@@ -56,55 +66,43 @@ export function workflowNoticeBudget(
 }
 
 // A continuation uses bars to keep the transcript in place when the cause fits on the legend row.
-function layoutFeedback(
+export function layoutWorkflowFeedback(
   feedback: FeedbackState,
   terminalCols: number,
-  problem: ReturnType<typeof panelModel>,
+  problem: PreparationProblem | null,
   maxRows: number,
-): NoticeLayout | null {
+): { layout: NoticeLayout; details: FeedbackDetails | null } | null {
   const standing = feedback.message === null && problem !== null;
   const notice = standing ? preparationNotice(problem) : feedback;
   if (notice.message === null) return null;
-  const text = standing ? notice.message : summarizeDisplayLine(notice.message);
-  if (!text) return null;
-  return layoutNotice(text, notice.severity, {
+  const message = sanitizeTerminalDisplayText(notice.message, { preserveLineBreaks: true }).trim();
+  if (!message) return null;
+  const key = problem === null ? 'ctrl' : 'alt';
+  const layout = layoutNotice(message, notice.severity, {
     maxWidth: getChromeContentWidth(terminalCols),
     maxRows,
     frame: !standing,
+    markOmitted: true,
   });
+  return { layout, details: !standing && layout.omittedRows > 0 ? { key, message } : null };
 }
 
-export function getFeedbackRows(input: {
-  feedback: FeedbackState;
-  terminalCols: number;
-  problem: ReturnType<typeof panelModel>;
-  maxRows: number;
-  bodyRows: number;
-  inputRows: number;
-  stopMenuRows: number;
-}): number {
-  const { feedback, terminalCols, problem, maxRows, bodyRows, inputRows, stopMenuRows } = input;
-  const stopMenuNeedsRow =
-    stopMenuRows > 0 && bodyRows === getChromeHeight(inputRows, 0) + stopMenuRows;
-  return (
-    layoutFeedback(feedback, terminalCols, problem, maxRows)?.height ?? (stopMenuNeedsRow ? 0 : 1)
-  );
+export function getFeedbackRows(input: { notice: NoticeLayout | null; panelOwnsLegend: boolean }) {
+  return input.notice?.height ?? (input.panelOwnsLegend ? 0 : 1);
 }
 
 export function FeedbackRow({
   inputHint = '',
   keyHint = '',
-  panelBelow = false,
-  noticeBudget = NOTICE_MAX_ROWS,
+  panelOwnsLegend = false,
+  notice = null,
 }: {
   inputHint?: string | undefined;
   /** A caller's key legend — the row's own mark grammar, not a message's. */
   keyHint?: string | undefined;
-  /** A sheet sits under the row and owns the footer's keys; an empty row leaves no blank line. */
-  panelBelow?: boolean | undefined;
-  noticeBudget?: number | undefined;
+  panelOwnsLegend?: boolean | undefined;
+  notice?: NoticeLayout | null | undefined;
 }) {
-  const [feedback] = useStores(feedbackStore);
   const inputMode = controlsStore.use((s) => s.inputMode);
   const questions = questionPromptStore.use((s) => s.questions);
   const approvalPending = approvalPromptStore.use((s) => s.status === 'pending');
@@ -122,31 +120,29 @@ export function FeedbackRow({
     approvalPending ||
     inputMode === 'review' ||
     (inputMode === 'question' && questions?.length !== 0);
-  const preparation = sessionSelectStore.use((snapshot) => snapshot.preparation);
-  const notice = layoutFeedback(feedback, terminalCols, panelModel(preparation), noticeBudget);
   // One cell short of the edge: a legend that ends in the last column reads as cut off even when
   // every token it names is whole. The leading is spent before the keys are fitted.
   const legendWidth = cols - 1 - KEY_LEGEND_LEADING.length;
-  const runningHint = running ? fitKeyLegend(RUNNING_LEGEND, legendWidth) : '';
+  const runningHint = running ? fitKeyLegend(legendSegments(RUNNING_LEGEND), legendWidth).text : '';
   // A seat change stops nothing, so the run keeps the keys it answers to after the seat's words.
   const stopHint =
     stopped === null || stopped.hint === ''
       ? ''
       : fitKeyLegend(
-          stopped.parts.length === 0 && runningHint !== ''
-            ? `${stopped.hint}${SOFT_SEP}${RUNNING_LEGEND}`
-            : stopped.hint,
+          legendSegments(
+            stopped.parts.length === 0 && runningHint !== ''
+              ? `${stopped.hint}${SOFT_SEP}${RUNNING_LEGEND}`
+              : stopped.hint,
+          ),
           legendWidth,
-        );
+        ).text;
 
-  // A notice keeps its row while a panel owns the keys.
+  if (getFeedbackRows({ notice, panelOwnsLegend }) === 0) return null;
   if (notice !== null) return <Notice layout={notice} />;
-  const keyHintFitted = keyHint === '' ? '' : fitKeyLegend(keyHint, legendWidth);
+  const keyHintFitted = fitKeyLegend(legendSegments(keyHint), legendWidth).text;
   let word = '';
   let isLegend = false;
-  // A sheet under the row names its own keys, so above it the row carries a message or nothing;
-  // a fallback yields to a panel that owns the keys.
-  if (!owned && !panelBelow) {
+  if (!owned) {
     if (stopHint !== '') {
       word = stopHint;
       isLegend = true;
@@ -154,7 +150,10 @@ export function FeedbackRow({
       word = keyHintFitted;
       isLegend = true;
     } else {
-      const inputWord = summarizeDisplayLine(resolveInputHint({ inputHint, inputMode }));
+      const inputWord = fitKeyLegend(
+        legendSegments(summarizeDisplayLine(resolveInputHint({ inputHint, inputMode }))),
+        cols - MARK_SLOT_CELLS,
+      ).text;
       if (inputWord !== '') word = inputWord;
       else if (runningHint !== '') {
         word = runningHint;
@@ -167,17 +166,13 @@ export function FeedbackRow({
   const wordColor = severity === 'error' ? t.error : severity === 'warning' ? t.warning : null;
   const lead = word === '' ? '' : isLegend ? KEY_LEGEND_LEADING : ' '.repeat(MARK_SLOT_CELLS);
 
-  // A sheet under the row is the panel that owns the footer while it is up. A row with no word
-  // then has nothing to stand on, so it leaves no blank line between the sheet and the divider.
-  if (word === '' && panelBelow) return null;
-
   return (
     <Box flexDirection="column" height={1} flexShrink={0}>
       {word &&
         (wordColor !== null ? (
           <StateWordVoice lead={lead} text={word} color={wordColor} />
         ) : (
-          <Text color={t.textDim} wrap="truncate-end">
+          <Text color={t.textDim}>
             {lead}
             {word}
           </Text>
@@ -199,14 +194,14 @@ function StateWordVoice({
   const spaceIndex = text.indexOf(' ');
   if (spaceIndex === -1) {
     return (
-      <Text wrap="truncate-end">
+      <Text>
         <Text color={t.textDim}>{lead}</Text>
         <Text color={color}>{text}</Text>
       </Text>
     );
   }
   return (
-    <Text wrap="truncate-end">
+    <Text>
       <Text color={t.textDim}>{lead}</Text>
       <Text color={color}>{text.slice(0, spaceIndex)}</Text>
       <Text color={t.textDim}>{text.slice(spaceIndex)}</Text>

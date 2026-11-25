@@ -526,6 +526,7 @@ describe('WorkflowFooter', () => {
         mode="question"
         inputHint=""
         disabled={false}
+        panelOwnsLegend
         beforeComposer={<Text>Stop options</Text>}
       />,
       { cols: 100, rows: 24 },
@@ -550,6 +551,7 @@ describe('WorkflowFooter', () => {
         mode="normal"
         inputHint=""
         disabled={false}
+        panelOwnsLegend
         beforeComposer={<Text>Stop options</Text>}
       />,
       { cols: 100, rows: 24 },

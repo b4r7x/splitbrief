@@ -1,9 +1,9 @@
 import { plainUserMessage } from '../../core/types/user-input.js';
 import { useLayoutEffect, useState } from 'react';
 import { Box } from 'ink';
-import { readStopMenuRows } from '../../features/workflow/stop/options.js';
-import { inlineMenuLayout } from '../../features/workflow/inline-menu/layout.js';
-import { resultMenuHeight } from '../../features/workflow/result/options.js';
+import { resultMenuFrame, resultMenuLayout } from '../../features/workflow/result/options.js';
+import { stopSheetFrame } from '../../features/workflow/stop/sheet.js';
+import { useStopMenuRows } from '../../features/workflow/stop/use-menu-rows.js';
 import { conversationScrollStore } from '../../stores/workflow/conversation-scroll.js';
 import { completionStore } from '../../stores/ui/completion.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
@@ -78,6 +78,7 @@ import { observePreparationCleanup } from '../../features/start-preparation/obse
 import { panelModel } from '../../components/preparation-problem.js';
 import {
   getFeedbackRows,
+  layoutWorkflowFeedback,
   workflowNoticeBudget,
 } from '../../features/workflow/components/feedback-row.js';
 
@@ -100,6 +101,7 @@ export function WorkflowScreen({
   const { cols, rows } = terminal;
   useStores(stopStore, runViewStore);
   const stopMenuOpen = overlayStore.use((state) => state.active === 'stop-sheet');
+  const stopMenu = useStopMenuRows();
   const parked = stopStore.use((state) => state.phase === 'parked');
   const inputRows = input.rows;
   const sidebarVisible = controlsStore.use((s) => s.sidebarVisible);
@@ -141,8 +143,10 @@ export function WorkflowScreen({
     },
   });
   const { resultMenuOpen } = panels;
+  const resultLayout = resultMenuOpen ? resultMenuLayout(panels.resultMenu, cols) : undefined;
   const completing = completionStore.use((state) => state.open);
   const panelBelow = stopMenuOpen || resultMenuOpen;
+  const panelOwnsLegend = panelBelow || recoveryPromptOpen;
   const displayedSeatLines = useHeaderSeatLines();
   const railStages = useRailStages(model.railStages);
   const shortStageCells = useRailCells({
@@ -158,7 +162,6 @@ export function WorkflowScreen({
     model.atRestRecord?.status.kind === 'closed',
   );
   const bodyRows = rows - crewRows.length;
-  const stopMenuRows = stopMenuOpen ? inlineMenuLayout(readStopMenuRows(), cols).height : 0;
   const noticeBudget = workflowNoticeBudget(
     cols,
     bodyRows,
@@ -166,34 +169,28 @@ export function WorkflowScreen({
     review.artifact,
     reviewConfirms,
   );
+  const notice = layoutWorkflowFeedback(feedback, cols, problem, noticeBudget);
   const feedbackRows = getFeedbackRows({
-    feedback,
-    terminalCols: cols,
-    problem,
-    maxRows: noticeBudget,
-    bodyRows,
-    inputRows,
-    stopMenuRows,
+    notice: notice?.layout ?? null,
+    panelOwnsLegend,
   });
   const reviewBudgetRows = getReviewPanelBudget({ rows: bodyRows, inputRows, feedbackRows });
-  const requestedPromptRows = stopMenuOpen
-    ? stopMenuRows
-    : resultMenuOpen
-      ? resultMenuHeight(panels.resultMenu, cols)
-      : getWorkflowPromptRows({
-          approvalState: model.approvalPromptState,
-          questionHint,
-          review: {
-            artifact: review.artifact,
-            confirms: reviewConfirms,
-            budgetRows: reviewBudgetRows,
-          },
-          recoveryIssue: recoveryPromptOpen ? recoveryIssue : null,
-          questions: plannerQuestions,
-          questionIndex: question.state.index,
-          questionWriting: question.state.focus === 'answer',
-          cols,
-        });
+  const requestedPromptRows = panelBelow
+    ? bodyRows
+    : getWorkflowPromptRows({
+        approvalState: model.approvalPromptState,
+        questionHint,
+        review: {
+          artifact: review.artifact,
+          confirms: reviewConfirms,
+          budgetRows: reviewBudgetRows,
+        },
+        recoveryIssue: recoveryPromptOpen ? recoveryIssue : null,
+        questions: plannerQuestions,
+        questionIndex: question.state.index,
+        questionWriting: question.state.focus === 'answer',
+        cols,
+      });
   const layout = workflowScreenLayout({
     cols,
     rows: bodyRows,
@@ -201,14 +198,12 @@ export function WorkflowScreen({
     feedbackRows,
     sidebarVisible,
     requestedPromptRows,
+    panelBelow,
     phase: model.phase,
     cancelled: model.cancelled,
     halted: recoveryIssue !== null,
     atRest: model.atRestRecord !== undefined,
     parked,
-  });
-  useWorkflowKeys({
-    isActive: !model.promptPending && !(panels.recovery.focused && layout.contentHeight === 0),
   });
   const covered = useSessionPreparationTakesPage();
   const retryPreparation = () => observePreparationCleanup(retrySessionPreparation());
@@ -222,6 +217,28 @@ export function WorkflowScreen({
     readyToApply: ready !== undefined,
     covered,
     promptBoxRows: layout.promptBoxRows,
+  });
+  const stop = stopMenuOpen
+    ? { ...stopMenu, frame: stopSheetFrame(stopMenu.rows, cols, layout.promptBoxRows) }
+    : undefined;
+  const resultFrame =
+    resultLayout === undefined
+      ? undefined
+      : resultMenuFrame(
+          resultLayout,
+          Math.min(layout.promptBoxRows, resultLayout.height),
+          panels.resultOffset,
+          {
+            focused: panels.result.focused && !keys.keysHeldAbove && !completing,
+            keysAvailable: !keys.keysHeldAbove && !completing,
+          },
+        );
+  const occupiedMenuRows = stop?.frame.height ?? resultFrame?.height ?? 0;
+  const contentHeight =
+    layout.contentHeight + (panelBelow ? layout.promptBoxRows - occupiedMenuRows : 0);
+  useWorkflowKeys({
+    isActive: !model.promptPending && !(panels.recovery.focused && contentHeight === 0),
+    feedbackDetails: notice?.details,
   });
 
   const railWidths = {
@@ -280,9 +297,9 @@ export function WorkflowScreen({
       top,
       left,
       width: layout.contentWidth,
-      height: layout.contentHeight,
+      height: contentHeight,
       right: left + Math.max(0, layout.contentWidth - 1),
-      bottom: top + Math.max(0, layout.contentHeight - 1),
+      bottom: top + Math.max(0, contentHeight - 1),
     },
     railZones: getRailStageZones({
       form: railForm,
@@ -332,7 +349,7 @@ export function WorkflowScreen({
     viewQuestions,
     draftRefusal,
     width: layout.contentWidth,
-    viewportRows: layout.contentHeight,
+    viewportRows: contentHeight,
   });
   const chrome = useAtRestByline({
     model,
@@ -342,6 +359,8 @@ export function WorkflowScreen({
     scrollAboveLabel,
     scrollBelowLabel,
   });
+  const resultFooter = resultFrame?.footer ?? '';
+  const resultDetailsOpen = resultFrame?.detailsOpen ?? false;
 
   return (
     <ScreenShell
@@ -369,7 +388,12 @@ export function WorkflowScreen({
         <Box flexDirection="column" width="100%" flexShrink={0}>
           <Divider width={cols} tone="textDim" label={chrome.ruleLabel} />
           <WorkflowFooter
-            noticeBudget={noticeBudget}
+            notice={notice?.layout}
+            panelOwnsLegend={panelOwnsLegend}
+            feedbackDetailsHint={notice?.details && `${notice.details.key}+d details`}
+            preparationNoticeCut={
+              feedback.message === null && (notice?.layout.omittedRows ?? 0) > 0
+            }
             {...keys.footer}
             {...(problem && {
               handleInput: retryPreparation,
@@ -379,14 +403,18 @@ export function WorkflowScreen({
             compactInput={panelBelow}
             beforeComposer={
               panelBelow ? (
-                <Box height={layout.promptBoxRows} flexDirection="column">
+                <Box height={completing ? occupiedMenuRows : undefined} flexDirection="column">
                   <Box display={completing ? 'none' : 'flex'} flexDirection="column">
                     <PanelSlot
-                      stopMenuOpen={stopMenuOpen}
-                      height={layout.promptBoxRows}
+                      stop={stop}
                       ready={ready}
                       panels={panels}
-                      keysHeldAbove={keys.keysHeldAbove}
+                      result={
+                        resultLayout === undefined || resultFrame === undefined
+                          ? undefined
+                          : { layout: resultLayout, frame: resultFrame }
+                      }
+                      keysHeldAbove={keys.keysHeldAbove || completing}
                       onCommand={(raw) => model.handleRuntimeCommand(raw, 'row')}
                     />
                   </Box>
@@ -410,6 +438,7 @@ export function WorkflowScreen({
                     }
                   : null,
               resultMenuFocused: panels.result.focused,
+              resultDetailsPage: resultDetailsOpen,
               questionPanelFocused: question.panelFocused,
               structuredQuestion: question.structured,
               plannerAsked: plannerQuestions !== undefined,
@@ -427,7 +456,7 @@ export function WorkflowScreen({
               recoveryPromptOpen || model.atRestRecord !== undefined || model.applying
             }
             onReviewBoundaryNavigate={review.navigateBoundary}
-            byline={chrome.byline}
+            byline={resultFooter ? [{ text: resultFooter, tone: 'textDim' }] : chrome.byline}
             {...(review.artifact !== null
               ? {
                   onEditShortcut: () => {
@@ -446,7 +475,7 @@ export function WorkflowScreen({
         sidebarWidth={layout.sidebarWidth}
         inputMode={model.inputMode}
         reviewFilePath={model.reviewFilePath}
-        contentHeight={layout.contentHeight}
+        contentHeight={contentHeight}
         contentWidth={layout.contentWidth}
         onScrollAbove={setScrollAboveLabel}
         onScrollBelow={setScrollBelowLabel}

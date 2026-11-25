@@ -39,6 +39,8 @@ import type { RunHalt } from '../../src/core/run-view/halt.js';
 import { recoveryNoticeStore } from '../../src/stores/workflow/recovery-notice.js';
 import { __testDiscardPending as discardPendingSessionDrafts } from '../../src/stores/ui/session-drafts.js';
 import { __testResetProbeActivity } from '../../src/engine/probe-activity.js';
+import { activeApply } from '../../src/engine/orchestrator/session-lifecycle/shutdown.js';
+import type { StopMenuInput } from '../../src/features/workflow/stop/options.js';
 
 export function resetAllStores(): void {
   eventsStore.reset();
@@ -90,4 +92,14 @@ export function seedBriefs(briefs: Partial<RunBriefs> = {}): void {
 /** Puts a halt on the run view, or takes it off, as the run's events and the settle step do. */
 export function setRunHalt(halt: RunHalt | null): void {
   _runViewInternal.set((view) => ({ ...view, halt }));
+}
+
+export function readStopMenuInput(): StopMenuInput {
+  return {
+    stop: stopStore.get(),
+    route: routerStore.get(),
+    view: runViewStore.get(),
+    applying: activeApply() !== undefined,
+    hasDraft: !composerLiveStore.get().empty,
+  };
 }

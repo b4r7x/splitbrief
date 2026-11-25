@@ -14,6 +14,7 @@ import { loadState } from '../../../src/core/state/persistence.js';
 import { buildReviewFailedRecoveryIssue } from '../../../src/engine/orchestrator/recovery/builders/review-failed.js';
 import { conversationScrollStore } from '../../../src/stores/workflow/conversation-scroll.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
+import { glyph } from '../../../src/lib/glyphs.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { flushEffects, type renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
@@ -204,21 +205,46 @@ describe('e2e: a halt panel too short for its text', () => {
     [140, 16],
     [140, 17],
     [80, 16],
-  ])(
-    'reopens the saved halt with the whole question as the actions scroll at %dx%d',
-    async (cols, rows) => {
-      const opened = await openSavedConsultHalt();
-      terminalSizeStore.__testReset({ cols, rows, isSmall: true });
-      await flushEffects();
-      for (const action of ['Try again', 'Decide for me', 'Skip brief', 'End run']) {
-        const frame = stripAnsiStyles(opened.screen.lastFrame());
-        expect(frame.replace(/[│|\s]/gu, '')).toContain(QUESTION.replace(/\s/gu, ''));
-        expect(frame).toContain(action);
-        opened.screen.stdin.write('\u001b[B');
+  ])('reopens the saved halt with readable actions and question at %dx%d', async (cols, rows) => {
+    const opened = await openSavedConsultHalt();
+    terminalSizeStore.__testReset({ cols, rows, isSmall: true });
+    await flushEffects();
+    const actions = [
+      ['r', 'Try again', ''],
+      ['d', 'Decide for me', 'lets the implementer decide'],
+      ['s', 'Skip brief', 'undoes brief file changes and ends with nothing built'],
+      ['a', 'End run', ''],
+    ];
+    for (const [key, action, consequence] of actions) {
+      const frame = stripAnsiStyles(opened.screen.lastFrame());
+      const text = frame.replace(/[│|\s]/gu, '');
+      expect(frame).toContain(`${glyph('liveBar')} ${key}  ${action}`);
+      expect(text).toContain(`${action}${consequence}`.replace(/\s/gu, ''));
+      if (cols === 60 && rows === 18) {
+        const lines = frame.split('\n');
+        const divider = lines.findLastIndex((line) => /^[-─]{60}$/u.test(line));
+        expect(divider, frame).toBeGreaterThan(-1);
+        expect(lines[divider + 1], frame).toMatch(/^\s*[+╭]/u);
+        expect(frame).toContain('Needs you · T001 needs your answer');
+        expect(frame).toContain('the brief names no locale source. Which file holds');
+      }
+      if (!text.includes(QUESTION.replace(/\s/gu, ''))) {
+        expect(frame).toContain('Needs you · T001 needs your answer');
+        expect(frame).toContain('Question: greet.ts needs a locale table,');
+        expect(frame).toMatch(/… \d+ more lines/u);
+        expect(frame).toMatch(/\bpgdn\b/u);
+
+        opened.screen.stdin.write('\u001b[6~');
+        await flushEffects();
+        const next = stripAnsiStyles(opened.screen.lastFrame()).replace(/[│|\s]/gu, '');
+        expect(next).toContain('Whichfileholdsthelocales?');
+        opened.screen.stdin.write('\u001b[5~');
         await flushEffects();
       }
-    },
-  );
+      opened.screen.stdin.write('\u001b[B');
+      await flushEffects();
+    }
+  });
 
   it('keeps the task and its files under the long question at 80x24', async () => {
     const opened = await openConsultHalt();
@@ -251,9 +277,11 @@ describe('e2e: a halt panel too short for its text', () => {
     const actions = rows.findIndex(
       (row, index) => index > headline && row.includes('Review again'),
     );
-    expect(actions, rows.join('\n')).toBe(headline + 5);
-    const reason = rows.slice(headline + 1, actions).map(panelRow);
-    expect(reason).toHaveLength(4);
+    const reasonStart = rows.findIndex((row) => row.includes('Planner said: The type test'));
+    expect(reasonStart, rows.join('\n')).toBeGreaterThan(headline);
+    expect(actions, rows.join('\n')).toBeGreaterThan(reasonStart);
+    const reason = rows.slice(reasonStart, actions).map(panelRow);
+    expect(reason.length, rows.join('\n')).toBeGreaterThanOrEqual(2);
     for (const reasonRow of reason) expect(reasonRow, rows.join('\n')).not.toBe('');
     expect(reason[0]).toContain('Planner said: The type test');
     expect(reason.at(-1), rows.join('\n')).toMatch(/…$/);
@@ -286,11 +314,46 @@ describe('e2e: a halt panel too short for its text', () => {
     const { screen } = await openSavedConsultHalt();
     terminalSizeStore.__testReset({ cols: 60, rows: 12, isSmall: true });
     await flushEffects();
-    expect(stripAnsiStyles(screen.lastFrame())).toContain('pgup/pgdn question');
+    const frame = () => stripAnsiStyles(screen.lastFrame());
+    const first = frame();
+    expect(first).toContain('pgdn question');
+    expect(first).not.toContain('pgup');
     const position = conversationScrollStore.get().scrollOffset;
+
+    screen.stdin.write('\u001b[6~');
+    await flushEffects();
+    expect(frame()).not.toBe(first);
+    expect(frame()).toContain('pgup');
+    expect(conversationScrollStore.get().scrollOffset).toBe(position);
+
     screen.stdin.write('\u001b[5~');
     await flushEffects();
+    expect(frame()).toBe(first);
     expect(conversationScrollStore.get().scrollOffset).toBe(position);
+  });
+
+  it('shows the paging key and reads the rest of a saved question from the composer', async () => {
+    const { screen } = await openSavedConsultHalt();
+    terminalSizeStore.__testReset({ cols: 60, rows: 12, isSmall: true });
+    await flushEffects();
+    screen.stdin.write('\t');
+    await flushEffects();
+
+    const before = stripAnsiStyles(screen.lastFrame());
+    expect(before).toMatch(/… \d+ more lines pgdn\b/u);
+    expect(before).not.toContain('locales?');
+    const transcriptOffset = conversationScrollStore.get().scrollOffset;
+
+    for (let page = 0; page < 8; page++) {
+      if (stripAnsiStyles(screen.lastFrame()).includes('locales?')) break;
+      screen.stdin.write('\u001b[6~');
+      await flushEffects();
+    }
+    expect(stripAnsiStyles(screen.lastFrame())).toContain('locales?');
+    screen.stdin.write('\u001b[5~');
+    await flushEffects();
+    expect(stripAnsiStyles(screen.lastFrame())).not.toContain('locales?');
+    expect(conversationScrollStore.get().scrollOffset).toBe(transcriptOffset);
   });
 
   it('keeps the chosen action while the terminal shrinks to 12 rows', async () => {

@@ -5,6 +5,7 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { _resetMouseZones } from '../../lib/terminal/mouse-zones.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { FilterableList } from './filterable-list.js';
+import { listRowLead } from '../list-row/lead.js';
 
 const ENTER = '\r';
 const PAGE_DOWN = '\u001b[6~';
@@ -116,4 +117,42 @@ describe('FilterableList row activation', () => {
 
     ui.unmount();
   });
+});
+
+it.each([
+  { rows: 13, clipped: false },
+  { rows: 12, clipped: true },
+])('fits a wrapped filterable entry and its mark at 40x$rows', async ({ rows, clipped }) => {
+  const size = { cols: 40, rows };
+  terminalSizeStore.__testReset(size);
+  const ui = renderFeature(
+    <FilterableList
+      items={['alpha', 'bravo']}
+      filterFn={(item, query) => item.includes(query)}
+      getKey={(item) => item}
+      title="Options"
+      hint="esc close"
+      density="wide"
+      rowModel={(item) => ({
+        name: item,
+        description: 'Read the skill and keep its notes for this session.',
+        descriptionBelow: true,
+      })}
+    />,
+    size,
+  );
+  try {
+    await flushEffects();
+    const frame = ui.lastFrame();
+    const first = frame.indexOf(`${listRowLead('active')}alpha`);
+    const mark = frame.indexOf('↓ more');
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(mark, frame).toBeGreaterThan(first);
+    expect(frame).toContain('esc close');
+    const action = frame.slice(first, mark);
+    expect(action.includes('…')).toBe(clipped);
+    expect(action.includes('this session.')).toBe(!clipped);
+  } finally {
+    ui.unmount();
+  }
 });

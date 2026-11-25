@@ -246,7 +246,8 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-review-task-out-of-scope', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-complete-after-fix-tasks', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-review-fix-no-change', ['120x40', '80x24', '60x18', '160x45']],
-  ['workflow-ready-to-apply', ['120x40', '80x24', '60x18', '160x45']],
+  // At 60x12, moving the result menu selection must leave the transcript height fixed.
+  ['workflow-ready-to-apply', ['120x40', '80x24', '60x18', '160x45', '60x12']],
   ['workflow-ready-crew-saved', ['120x40', '80x24', '60x18', '160x45', '200x50']],
   ['workflow-ready-seat-moved-auto', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-ready-seat-moved-model-line', ['100x30']],
@@ -287,7 +288,7 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-review-check-reused', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-implementation-retry', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-implementation-escalated', ['120x40', '80x24', '60x18', '160x45']],
-  ['workflow-review-fix-narrow-rail', ['22x45', '160x45']],
+  ['workflow-review-fix-narrow-rail', ['22x45', '160x45', '120x40', '80x24', '60x18']],
   ['workflow-task-statuses', ['160x45', '80x24']],
   ['workflow-plan-card', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-plan-card-edited', ['120x40', '80x24', '60x18', '160x45']],
@@ -309,7 +310,10 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-attempt-reverted-checkout', ['120x40', '80x24', '60x18', '60x40']],
   ['workflow-stop-sheet-fix-inserted', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-stop-sheet', ['120x40', '80x24', '60x18', '160x45']],
-  ['workflow-stop-sheet-short', ['80x15', '80x14', '80x12', '80x10', '60x12', '40x12']],
+  [
+    'workflow-stop-sheet-short',
+    ['80x15', '80x14', '80x12', '80x10', '80x9', '60x12', '40x12', '40x11', '60x18'],
+  ],
   [
     'workflow-approval-confirm-short',
     ['120x40', '80x24', '60x18', '80x11', '80x10', '80x9', '80x8', '60x10'],
@@ -1053,9 +1057,9 @@ describe('visual catalog', () => {
       const frame = stripAnsiStyles(await handle.waitForCheckpoint());
       expect(feedbackStore.get()).toEqual({
         severity: 'warning',
-        message: 'A command sends no image. Remove the command, then press ctrl+⏎.',
+        message: 'A command sends no image. Remove the image.',
       });
-      expect(frame).toContain('A command sends no image. Remove the command, then press ctrl+⏎.');
+      expect(frame).toContain('A command sends no image. Remove the image.');
       expect(frame).toContain('/steer fix the layout [image #1]');
     } finally {
       await handle.unmount();
@@ -1119,7 +1123,13 @@ describe('visual catalog', () => {
   it('covers Form C with inserted fixes and status words with a sidebar', () => {
     const narrow = findVisualScenario('workflow-review-fix-narrow-rail');
     expect(narrow?.checkpoints[0]?.marker).toBe('4/7 briefs passed');
-    expect(narrow?.viewports.map(formatViewport)).toEqual(['22x45', '160x45']);
+    expect(narrow?.viewports.map(formatViewport)).toEqual([
+      '22x45',
+      '160x45',
+      '120x40',
+      '80x24',
+      '60x18',
+    ]);
     expect(narrow?.checkpoints.map((checkpoint) => checkpoint.id)).toEqual([
       'review-fix-narrow-rail',
       'review-fix-narrow-rail-stop',

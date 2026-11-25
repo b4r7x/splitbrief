@@ -6,13 +6,17 @@ import { makePreparedExecution } from '#testing/helpers/factories/prepared-execu
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { useAppKeys, type AppKeyDeps } from '../../../src/app/keys.js';
-import { FeedbackRow } from '../../../src/features/workflow/components/feedback-row.js';
+import {
+  FeedbackRow,
+  layoutWorkflowFeedback,
+} from '../../../src/features/workflow/components/feedback-row.js';
 import { installTerminalSelection } from '../../../src/lib/terminal/selection/install.js';
 import { createFilteredStdin } from '../../../src/lib/terminal/filtered-stdin/create.js';
 import { setActiveFilteredStdin } from '../../../src/lib/terminal/filtered-stdin/active.js';
 import type { CopyOutcome } from '../../../src/lib/clipboard/copy.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
 import { controlsStore } from '../../../src/stores/ui/controls.js';
+import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { lifecycleStore } from '../../../src/stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../../src/stores/workflow/run-view.js';
@@ -25,10 +29,13 @@ const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 40));
 
 function Keys({ exit, deps }: { exit: () => void; deps: AppKeyDeps }) {
   useAppKeys({ exit, deps });
+  const feedback = feedbackStore.use((state) => state);
+  const cols = terminalSizeStore.use((state) => state.cols);
+  const notice = layoutWorkflowFeedback(feedback, cols, null, 3);
   return (
     <Box flexDirection="column">
       <Text>selected text</Text>
-      <FeedbackRow />
+      <FeedbackRow notice={notice?.layout} />
     </Box>
   );
 }

@@ -1,12 +1,14 @@
 import { preparationStore } from '../../stores/navigation/preparation.js';
 import { useState } from 'react';
-import { Box, useInput, useStdout } from 'ink';
+import { useInput, useStdout } from 'ink';
 import { overlayListRows } from '../../components/pickers/scroll-offset.js';
 import { OverlayPanel } from '../../components/overlays/panel.js';
+import { computeListDisplayWindow } from '../../components/pickers/scroll-window.js';
+import type { ListLine } from '../../components/list-row/plan.js';
 import { ListRows, planViewportRows } from '../../components/list-row/rows.js';
 import { CLOSE_HINT, formatKeyHints, SCROLL_HINT } from '../../components/key-legend.js';
 import { buildCommandItems } from '../../features/palette/sources.js';
-import { getShortcutsForScreen } from '../../core/keybindings/registry.js';
+import { getAvailableShortcutKey, getShortcutsForScreen } from '../../core/keybindings/registry.js';
 import { resolveScrollKey, stepForScrollAction } from '../../core/keybindings/scroll.js';
 import { overlayRect, type OverlayDensity } from '../../core/navigation/overlay-rect.js';
 import type { Screen } from '../../core/navigation/types.js';
@@ -49,7 +51,7 @@ interface HelpOverlayProps {
 }
 
 export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
-  const [cursor, setCursor] = useState(0);
+  const [offset, setOffset] = useState(0);
   const { stdout } = useStdout();
   const keyboardActive = useTerminalKeyboardActive(stdout);
   const cols = terminalSizeStore.use((s) => s.cols);
@@ -79,12 +81,10 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
   const hasTranscriptDetails = useWorkflowDiffHint();
   const shortcuts = getShortcutsForScreen(currentScreen, {
     inputMode,
+    keyboardActive,
     preparationDetails: hasPreparationDetails,
-  }).filter((shortcut) => {
-    if (shortcut.id === 'settings') return keyboardActive;
-    if (shortcut.id === 'toggle-diff') return hasTranscriptDetails;
-    return true;
-  });
+  }).filter((shortcut) => shortcut.id !== 'toggle-diff' || hasTranscriptDetails);
+  const shortcutContext = { screen: currentScreen, inputMode, keyboardActive };
 
   const helpRows: HelpRow[] = [
     ...COMMAND_CATEGORIES.flatMap((category) =>
@@ -95,9 +95,7 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
           label: item.label,
           description: item.description,
           hint: item.hint,
-          shortcut: shortcuts.some((shortcut) => shortcut.key === item.shortcut)
-            ? item.shortcut
-            : null,
+          shortcut: getAvailableShortcutKey(item.shortcutId, shortcutContext),
           section: COMMAND_CATEGORY_LABELS[category],
         })),
     ),
@@ -121,6 +119,7 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
       description: row.description,
       hint: row.hint,
       badge: row.shortcut,
+      nameTruncate: row.section === SHORTCUTS_SECTION ? 'shortcut' : undefined,
       group: row.section === SHORTCUTS_SECTION ? 'shortcuts' : 'commands',
     })),
     innerWidth,
@@ -128,15 +127,26 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
     section,
   );
 
-  // A scrolled list spends two of its budget rows on the up/down indicators, so a page step of
-  // the full budget would carry the cursor past rows that were never rendered.
+  const window = computeListDisplayWindow<ListLine>({
+    items: lines,
+    selectedIndex: -1,
+    scrollOffset: offset,
+    rowBudget: listBudget,
+    ...(section && { section: { by: (line) => section(line.row) } }),
+  });
   const pageStep = Math.max(1, listBudget - 2);
 
   useInput((input, key) => {
     const action = resolveScrollKey({ input, key, lineKeys: 'plain' });
     if (action === null) return;
-    const lastIndex = Math.max(0, lines.length - 1);
-    setCursor((c) => stepForScrollAction({ action, position: c, page: pageStep, last: lastIndex }));
+    setOffset((position) =>
+      stepForScrollAction({
+        action,
+        position: Math.min(position, window.lastScrollOffset),
+        page: pageStep,
+        last: window.lastScrollOffset,
+      }),
+    );
   });
 
   return (
@@ -146,19 +156,17 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
       titleSpacing="tight"
       density={PANEL_DENSITY}
     >
-      <Box flexDirection="column" height={listBudget}>
-        <ListRows
-          lines={lines}
-          selectedIndex={-1}
-          scrollIndex={cursor}
-          focused={false}
-          getKey={(i) => helpRows[i]?.key ?? ''}
-          rowBudget={listBudget}
-          width={innerWidth}
-          showRemainingCount
-          section={section}
-        />
-      </Box>
+      <ListRows
+        lines={lines}
+        selectedIndex={-1}
+        window={window}
+        focused={false}
+        getKey={(i) => helpRows[i]?.key ?? ''}
+        rowBudget={listBudget}
+        width={innerWidth}
+        showRemainingCount
+        section={section}
+      />
     </OverlayPanel>
   );
 }

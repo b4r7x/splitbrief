@@ -10,7 +10,7 @@ import {
   type ScrollbarColumn,
 } from '../scrollbar.js';
 import { ScrollIndicator } from '../scroll-indicator.js';
-import { computeListDisplayWindow } from './scroll-window.js';
+import { computeListDisplayWindow, type ListDisplayWindow } from './scroll-window.js';
 import { RowZone, ROW_ZONE_Z_OVERLAY } from './row-zone.js';
 import { ListGroupHeader } from '../list-row/row.js';
 import { PanelRow } from '../overlays/row.js';
@@ -26,6 +26,8 @@ interface ListRowContext {
   globalIndex: number;
   /** The row's available width, narrowed to leave room for the scrollbar when one is drawn. */
   contentWidth: number;
+  clippedRows?: number | undefined;
+  inlineIndicator?: ListDisplayWindow<unknown>['inlineIndicator'];
 }
 
 export interface ListDecorationsConfig<T> {
@@ -48,6 +50,8 @@ interface ListViewportBaseProps<T> {
   section?: ListSectionConfig<T>;
   decorations?: ListDecorationsConfig<T> | undefined;
   pinnedHead?: number | undefined;
+  itemHeight?: ((item: T, index: number) => number) | undefined;
+  window?: ListDisplayWindow<T> | undefined;
   onRowActivate?: ((globalIndex: number) => void) | undefined;
   rowZonePrefix?: string | undefined;
   rowZoneZ?: number | undefined;
@@ -90,6 +94,7 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
     section,
     decorations,
     pinnedHead,
+    itemHeight,
     onRowActivate,
     rowZonePrefix = 'list-row',
     rowZoneZ = ROW_ZONE_Z_OVERLAY,
@@ -110,7 +115,11 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
     visibleSlots,
     totalSlots,
     scrollOffset,
-  } = computeListDisplayWindow({
+    contentRows,
+    height,
+    inlineIndicator,
+  } = props.window ??
+  computeListDisplayWindow({
     items,
     selectedIndex,
     ...rowBudgetInput,
@@ -127,6 +136,7 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
       ? { decorations: { before: decorations.hasBefore, after: decorations.hasAfter } }
       : {}),
     ...(pinnedHead === undefined ? {} : { pinnedHead }),
+    itemHeight,
   });
   if (resolvedRows <= 0) return null;
 
@@ -137,7 +147,6 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
       ? showRemainingCount(lastVisibleItemIndex)
       : Math.max(0, items.length - lastVisibleItemIndex - 1);
 
-  const contentRows = visibleSlots.filter((slot) => slot.kind !== 'indicator').length;
   const overflows =
     width !== undefined &&
     contentRows > 1 &&
@@ -200,6 +209,8 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
               isCursor,
               globalIndex: slot.itemIndex,
               contentWidth: rowContentWidth,
+              clippedRows: slot.clippedRows,
+              inlineIndicator,
             });
             const rendered = highlightCursor ? (
               <PanelRow active={isCursor} width="100%">
@@ -233,7 +244,10 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
   );
 
   // Keep an indivisible section heading with its first row and the scroll marker at the viewport edge.
-  const headroom = totalSlots > resolvedRows ? Math.max(0, resolvedRows - visibleSlots.length) : 0;
+  const headroom =
+    totalSlots > resolvedRows && (section !== undefined || decorations !== undefined)
+      ? resolvedRows - height
+      : 0;
   return (
     <Box
       flexDirection="row"

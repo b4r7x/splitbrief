@@ -1,6 +1,6 @@
 import { PanelSurface } from '../../../components/overlays/surface.js';
 import type { ReactNode } from 'react';
-import { fitKeyLegend } from '../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
 import { ThemeText as Text, useTheme } from '../../../components/theme.js';
 import { borderStyleFor } from '../../../lib/glyphs.js';
 
@@ -11,6 +11,7 @@ export function InlineMenuPanel({
   focused,
   title,
   legend,
+  paddingX = framed ? 1 : 2,
   children,
 }: {
   width: number;
@@ -19,6 +20,7 @@ export function InlineMenuPanel({
   focused: boolean;
   title?: ReactNode;
   legend?: string | undefined;
+  paddingX?: number | undefined;
   children: ReactNode;
 }) {
   const t = useTheme();
@@ -31,21 +33,15 @@ export function InlineMenuPanel({
         borderColor: focused ? t.accent : t.border,
         borderDimColor: !focused,
       })}
-      paddingX={framed ? 1 : 2}
+      paddingX={paddingX}
       flexDirection="column"
       overflow="hidden"
       flexShrink={0}
     >
-      {title !== undefined && (
-        <Text color={t.textDim} wrap="truncate-end">
-          {title}
-        </Text>
-      )}
+      {title !== undefined && <Text color={t.textDim}>{title}</Text>}
       {children}
       {legend !== undefined && (
-        <Text color={t.textDim} wrap="truncate-end">
-          {fitKeyLegend(legend, Math.max(1, width - 4))}
-        </Text>
+        <Text color={t.textDim}>{fitKeyLegend(legendSegments(legend), width - 4).text}</Text>
       )}
     </PanelSurface>
   );

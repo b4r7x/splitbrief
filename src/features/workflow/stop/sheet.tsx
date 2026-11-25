@@ -1,9 +1,7 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { Box } from 'ink';
-import { fitKeyLegend } from '../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
-import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import { ListRows } from '../../../components/list-row/rows.js';
 import { cancelBoundaryPause, requestBoundaryPause } from '../run-requests/boundary.js';
@@ -17,7 +15,7 @@ import {
   type StopRow,
   type StopRowId,
 } from './options.js';
-import { inlineMenuChrome, inlineMenuLayout } from '../inline-menu/layout.js';
+import { fitInlineMenuFrame, inlineMenuChrome, inlineMenuLayout } from '../inline-menu/layout.js';
 import { InlineMenuPanel } from '../inline-menu/panel.js';
 import { useInlineMenuKeys } from '../inline-menu/use-keys.js';
 
@@ -49,31 +47,38 @@ function performStop(id: StopRowId): void {
   }
 }
 
+export function stopSheetFrame(rows: readonly StopRow[], cols: number, maxHeight?: number) {
+  const layout = inlineMenuLayout(rows, cols);
+  const boxHeight = Math.min(maxHeight ?? layout.height, layout.height);
+  const chrome = inlineMenuChrome(boxHeight, layout.bodyRows);
+  return {
+    width: layout.width,
+    innerWidth: layout.innerWidth,
+    ...chrome,
+    ...fitInlineMenuFrame(layout, boxHeight, chrome.listRows),
+  };
+}
+
 export function StopSheet({
   rows,
-  height,
   footer,
+  frame,
 }: {
   rows: readonly StopRow[];
-  height?: number | undefined;
   footer: string | null;
+  frame: ReturnType<typeof stopSheetFrame>;
 }) {
-  const cols = terminalSizeStore.use((state) => state.cols);
-  const layout = inlineMenuLayout(rows, cols);
   const title = rows.some((row) => row.id === 'leave') ? 'Session options' : STOP_SHEET_TITLE;
   const legend = rows.some((row) => row.id === 'leave')
     ? STOP_SHEET_PARKED_LEGEND
     : STOP_SHEET_LEGEND;
-  const boxHeight = height ?? layout.height;
-  const chrome = inlineMenuChrome(boxHeight, layout.bodyRows);
-
   const selectedIndex = useInlineMenuKeys<StopRow>({
     items: rows,
     // The run keeps going behind the sheet and the middle row comes and goes with the running
     // brief, so the cursor is pinned to its row id rather than to a slot End run can slide into.
     keyOf: (row) => row.id,
     focused: true,
-    listRows: chrome.listRows,
+    listRows: frame.listRows,
     onSelect: (row) => {
       overlayStore.close();
       performStop(row.id);
@@ -81,32 +86,34 @@ export function StopSheet({
     onTab: () => overlayStore.close(),
   });
 
+  const list = frame.lists[selectedIndex];
   return (
     <InlineMenuPanel
-      width={layout.width}
-      height={boxHeight}
-      framed={chrome.framed}
+      width={frame.width}
+      height={frame.height}
+      framed={frame.framed}
       focused
       title={
-        chrome.titled
+        frame.titled
           ? fitKeyLegend(
-              footer === null ? title : `${title} · ${footer}`,
-              Math.max(1, layout.width - 4),
-            )
+              legendSegments(footer === null ? title : `${title} · ${footer}`),
+              frame.innerWidth,
+            ).text
           : undefined
       }
-      legend={chrome.legend ? legend : undefined}
+      legend={frame.legend ? legend : undefined}
     >
-      <Box height={chrome.listRows} flexDirection="column" flexShrink={0}>
+      {list !== undefined && (
         <ListRows
-          lines={layout.lines}
+          lines={list.lines}
+          window={list.window}
           getKey={(i) => rows[i]?.id ?? ''}
           selectedIndex={selectedIndex}
           focused
-          rowBudget={chrome.listRows}
-          width={layout.width - 4}
+          rowBudget={frame.listRows}
+          width={frame.innerWidth}
         />
-      </Box>
+      )}
     </InlineMenuPanel>
   );
 }

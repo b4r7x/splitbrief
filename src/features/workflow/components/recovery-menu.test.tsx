@@ -101,8 +101,12 @@ it.each([
     try {
       const frame = ui.lastFrame();
       const rows = stripAnsiStyles(frame).split('\n');
-      expect(rows.slice(1, 4).map((line) => line.slice(2, -2).trimEnd())).toEqual([
-        width === 24 ? 'Seat down · Provide…' : 'Seat down · Provider refused request',
+      expect(
+        rows.slice(1, width === 24 ? 5 : 4).map((line) => line.slice(2, -2).trimEnd()),
+      ).toEqual([
+        ...(width === 24
+          ? ['Seat down · Provider', 'refused request']
+          : ['Seat down · Provider refused request']),
         '',
         '    try another tool',
       ]);
@@ -112,7 +116,7 @@ it.each([
       );
       expect(frame).toContain(paint(theme.textDim, ' · ').replace('\u001b[39m', ''));
       expect(frame).toContain(
-        paint(theme.text, width === 24 ? 'Provide' : 'Provider refused request').replace(
+        paint(theme.text, width === 24 ? 'Provider' : 'Provider refused request').replace(
           '\u001b[39m',
           '',
         ),
@@ -197,10 +201,10 @@ it('lists offered readiness and takes the seat swap in one press', async () => {
   const onResolve = vi.fn();
   const ui = mount(onResolve, 80, seatSwapIssue());
   await flushEffects();
-  expect(stripAnsiStyles(ui.lastFrame())).toContain('OpenCode CLI · not checked yet');
+  expect(stripAnsiStyles(ui.lastFrame())).toContain('OpenCode CLI · Unchecked');
   ui.stdin.write('\u001b[6~');
   await flushEffects();
-  expect(stripAnsiStyles(ui.lastFrame())).toContain('OpenAI Codex CLI · not checked yet');
+  expect(stripAnsiStyles(ui.lastFrame())).toContain('OpenAI Codex CLI · Unchecked');
   ui.stdin.write('\r');
   await flushEffects();
   expect(onResolve).toHaveBeenCalledExactlyOnceWith('w');
@@ -463,7 +467,8 @@ it('offers tab edit the words on an apply-partial halt with words, and no tab hi
   empty.unmount();
 });
 
-it('says what ⏎ in the composer does while it holds focus, and lists no live keys', async () => {
+it('names Enter for a typed correction and Tab while the composer holds focus', async () => {
+  composerLiveStore.setDraft(createDraftDocument('Use the locale table in src/locales.ts'));
   const ui = renderFeature(
     <RecoveryMenu
       issue={makeRecoveryIssue({
@@ -503,6 +508,7 @@ it.each<[string, Partial<RecoveryIssue>, string]>([
 ])(
   'names the action without its consequence while the composer holds focus after %s',
   async (_label, overrides, action) => {
+    composerLiveStore.setDraft(createDraftDocument('Use the locale table in src/locales.ts'));
     const ui = renderFeature(
       <RecoveryMenu
         issue={makeRecoveryIssue(overrides)}
@@ -674,7 +680,7 @@ it('marks the halt text an 80x24 panel cuts and keeps every action and the legen
         details: [
           "Last error: src/features/workflow/display/activity.ts(42,18): error TS2339: Property 'stop' does not exist on type 'Projection'.",
           'Attempts: 4',
-          `Implementer said: ${'activity.ts reads projection.stop, but Projection has no stop field. '.repeat(4)}I changed nothing.`,
+          `Implementer said: ${'activity.ts reads projection.stop, but Projection has no stop field. '.repeat(5)}I changed nothing.`,
         ],
       })}
       width={getChromeContentWidth(80)}
@@ -728,11 +734,12 @@ it.each([
 );
 
 it("gives the divider's row to the whole question at 80 columns", async () => {
+  const issue = askedIssue(`Question: ${LONG_ASKED_TEXT}`, FOUR_ACTIONS, 'retry-same-worker');
   const ui = renderFeature(
     <RecoveryMenu
-      issue={askedIssue(`Question: ${LONG_ASKED_TEXT}`, FOUR_ACTIONS, 'retry-same-worker')}
+      issue={issue}
       width={getChromeContentWidth(80)}
-      clampedBoxRows={panelBoxRows(24)}
+      clampedBoxRows={panelBoxRows(24) - 3}
       focused
       onFocusChange={() => {}}
       onResolve={() => {}}
@@ -745,7 +752,7 @@ it("gives the divider's row to the whole question at 80 columns", async () => {
   expect(question).toBeGreaterThan(-1);
   expect(task - question).toBe(5);
   expect(rows.some((row) => row.includes('──────'))).toBe(false);
-  expect(rows.filter((row) => /^[│|] [▌|]? +[rdsa] {2}/.test(row))).toHaveLength(4);
+  for (const action of FOUR_ACTIONS) expect(actionShown(rows, issue, action)).toBe(true);
   ui.unmount();
 });
 
@@ -755,7 +762,7 @@ it('shows the whole question at 80 columns, and the rows after it give way', asy
     <RecoveryMenu
       issue={askedIssue(asked, FOUR_ACTIONS, 'retry-same-worker')}
       width={getChromeContentWidth(80)}
-      clampedBoxRows={panelBoxRows(24)}
+      clampedBoxRows={panelBoxRows(24) - 3}
       focused
       onFocusChange={() => {}}
       onResolve={() => {}}
@@ -763,7 +770,7 @@ it('shows the whole question at 80 columns, and the rows after it give way', asy
   );
   await flushEffects();
   const rows = frameRows(ui);
-  expect(panelText(rows)).toContain(asked);
+  expect(compact(panelText(rows))).toContain(compact(asked));
   expect(rows.some((row) => row.includes('Brief T001'))).toBe(true);
   expect(rows.some((row) => /… \d+ more lines/.test(row))).toBe(true);
   expect(rows.some((row) => row.includes('Attempts: 2'))).toBe(false);
@@ -799,25 +806,40 @@ it('wraps the whole planner reason of a review stuck halt at 80x24', async () =>
   ui.unmount();
 });
 
-it.each([8, 9, 10])('keeps the whole question in %i rows as the actions scroll', async (height) => {
-  const asked = `Question: ${LONG_ASKED_TEXT}`;
-  const issue = askedIssue(asked, FOUR_ACTIONS, 'retry-same-worker');
-  const ui = mountBox(issue, height);
-  try {
-    await flushEffects();
-    expect(actionShown(frameRows(ui), issue, 'end-run')).toBe(false);
-    for (const action of FOUR_ACTIONS) {
-      const rows = frameRows(ui);
-      expect(rows).toHaveLength(height);
-      expect(compact(panelText(rows))).toContain(compact(asked));
-      expect(actionShown(rows, issue, action)).toBe(true);
-      ui.stdin.write('\u001b[B');
+it.each([8, 9, 10])(
+  'keeps the question readable in %i rows as the actions scroll',
+  async (height) => {
+    const asked = `Question: ${LONG_ASKED_TEXT}`;
+    const issue = askedIssue(asked, FOUR_ACTIONS, 'retry-same-worker');
+    const ui = mountBox(issue, height);
+    try {
       await flushEffects();
+      expect(actionShown(frameRows(ui), issue, 'end-run')).toBe(false);
+      for (const action of FOUR_ACTIONS) {
+        const rows = frameRows(ui);
+        expect(rows).toHaveLength(height);
+        const text = panelText(rows);
+        expect(text).toContain('Needs you · T001 failed');
+        if (height === 8) {
+          expect(text).toContain('Question: greet.ts needs a locale table');
+          expect(text).toContain('pgdn');
+          ui.stdin.write('\u001b[6~');
+          await flushEffects();
+          expect(panelText(frameRows(ui))).toContain('Which file?');
+          ui.stdin.write('\u001b[5~');
+          await flushEffects();
+        } else {
+          expect(compact(text)).toContain(compact(asked));
+        }
+        expect(actionShown(rows, issue, action)).toBe(true);
+        ui.stdin.write('\u001b[B');
+        await flushEffects();
+      }
+    } finally {
+      ui.unmount();
     }
-  } finally {
-    ui.unmount();
-  }
-});
+  },
+);
 
 it('gives the blank row to a cut reason at 60x18', async () => {
   // The reason is the panel's only fact, so its cut rows take the blank row under the headline.
@@ -1110,11 +1132,12 @@ function mountBox(
   issue: RecoveryIssue,
   box: number,
   onResolve: (answer: string) => void = () => {},
+  cols = 60,
 ) {
   return renderFeature(
     <RecoveryMenu
       issue={issue}
-      width={getChromeContentWidth(60)}
+      width={getChromeContentWidth(cols)}
       clampedBoxRows={box}
       focused
       onFocusChange={() => {}}
@@ -1164,6 +1187,7 @@ it('keeps the typed correction under REVIEW None when the next brief reads it', 
 });
 
 it('names Continue in the typed-correction legend under REVIEW None', async () => {
+  composerLiveStore.setDraft(createDraftDocument('Use the locale table in src/locales.ts'));
   runViewStore.__testReset({
     halt: {
       issue: FAILED_REVIEW_HALT,
@@ -1319,16 +1343,46 @@ it('names the changes End run keeps once a brief finished', async () => {
 
 it('shares a single row between the question and the action the arrow keys select', async () => {
   const issue = askedIssue('Question: Which file?', FOUR_ACTIONS, 'retry-same-worker');
-  const ui = mountBox(issue, 1);
+  const ui = mountBox(issue, 1, undefined, 80);
   try {
     await flushEffects();
     expect(frameRows(ui)).toHaveLength(1);
     expect(frameRows(ui)[0]).toContain('Question: Which file?');
-    expect(frameRows(ui)[0]).toMatch(/Which file\? +[|▌] r {2}Try again/u);
+    expect(frameRows(ui)[0]).toMatch(/Which file\?.*pgdn +[|▌] r {2}Try again.*↓ more/u);
     ui.stdin.write('\u001b[B');
     await flushEffects();
     expect(frameRows(ui)[0]).toContain('Question: Which file?');
     expect(frameRows(ui)[0]).toContain('Decide for me');
+  } finally {
+    ui.unmount();
+  }
+});
+
+it('omits the paging keys when the result menu owns paging', async () => {
+  const issue = askedIssue(
+    `Question: Which source? ${LONG_ASKED_TEXT.repeat(3)} End of question?`,
+    FOUR_ACTIONS,
+    'retry-same-worker',
+  );
+  const ui = renderFeature(
+    <RecoveryMenu
+      issue={issue}
+      width={80}
+      clampedBoxRows={7}
+      focused={false}
+      pagingDisabled
+      onFocusChange={() => {}}
+      onResolve={() => {}}
+    />,
+  );
+  try {
+    await flushEffects();
+    expect(panelText(frameRows(ui))).toContain('Question: Which source?');
+    const before = ui.lastFrame();
+    ui.stdin.write('\u001b[6~');
+    await flushEffects();
+    expect(ui.lastFrame()).toBe(before);
+    expect(panelText(frameRows(ui))).not.toMatch(/pgup|pgdn/u);
   } finally {
     ui.unmount();
   }
@@ -1341,8 +1395,10 @@ it('pages a question longer than the terminal independently of the selected acti
   try {
     await flushEffects();
     expect(panelText(frameRows(ui))).toContain('Question: Which source?');
-    expect(panelText(frameRows(ui))).toContain('pgup/pgdn');
+    expect(panelText(frameRows(ui))).toContain('pgdn');
+    expect(panelText(frameRows(ui))).not.toContain('pgup');
     for (let page = 0; page < 8; page++) {
+      if (compact(panelText(frameRows(ui))).includes('Endofquestion?')) break;
       ui.stdin.write('\u001b[6~');
       await flushEffects();
     }
@@ -1414,20 +1470,21 @@ it.each([12, 13, 14, 15, 16])(
     const rows = frameRows(ui);
     expect(rows).toHaveLength(panelBoxRows(terminalRows));
     expect(rows.some((row) => row.includes('Seat down'))).toBe(true);
-    expect(panelText(rows)).toContain('pgup/pgdn details');
+    expect(panelText(rows)).toContain('pgdn details');
+    expect(panelText(rows)).not.toContain('pgup');
     expect(actionShown(rows, issue, 'switch-seat'), rows.join('\n')).toBe(true);
     expect(rows.some((row) => row.includes('recommended'))).toBe(true);
     expectHiddenActionsMarked(rows, issue);
     expect(rows.some((row) => row.includes('↑↓ select · ⏎ confirm'))).toBe(true);
     ui.stdin.write('\u001b[F');
     await flushEffects();
-    expect(panelText(frameRows(ui))).toContain('OpenAI Codex CLI · not checked yet');
+    expect(panelText(frameRows(ui))).toContain('OpenAI Codex CLI · Unchecked');
     expect(actionShown(frameRows(ui), issue, 'switch-seat')).toBe(true);
     ui.unmount();
   },
 );
 
-it.each([12, 14])('counts one cut line in the singular at 140x%s', async (terminalRows) => {
+it('counts one cut line in the singular at 140x12', async () => {
   const issue = makeRecoveryIssue({
     reason: 'seat-protocol-error',
     seat: 'plan',
@@ -1440,7 +1497,7 @@ it.each([12, 14])('counts one cut line in the singular at 140x%s', async (termin
     taskId: undefined,
     taskTitle: undefined,
   });
-  const ui = await mountPanel(issue, terminalRows);
+  const ui = await mountPanel(issue, 12);
   const frame = frameRows(ui).join('\n');
   expect(frame).toContain('… 1 more line');
   expect(frame).not.toContain('1 more lines');

@@ -7,6 +7,7 @@ import { defaultTheme } from '../../../components/theme.js';
 import { paint } from '../../../core/theme/paint.js';
 import { glyph, resolveGlyphTier } from '../../../lib/glyphs.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
+import type { ComponentProps } from 'react';
 import { controlsStore } from '../../../stores/ui/controls.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
@@ -18,8 +19,20 @@ import { KEY_LEGEND_LEADING } from '../../../components/key-legend.js';
 import { formatCopyResult } from '../../../core/runtime/commands/types.js';
 import { clearAllHandlers } from '../run-requests/registry.js';
 import { requestSeatChangeAtBoundary } from '../run-requests/boundary.js';
-import { getChromeContentWidth, getChromeHeight } from '../layout/chrome-rows.js';
-import { FeedbackRow, getFeedbackRows, RUNNING_LEGEND } from './feedback-row.js';
+import { getChromeContentWidth } from '../layout/chrome-rows.js';
+import {
+  FeedbackRow as WorkflowFeedbackRow,
+  getFeedbackRows,
+  layoutWorkflowFeedback,
+  RUNNING_LEGEND,
+} from './feedback-row.js';
+
+function FeedbackRow(props: ComponentProps<typeof WorkflowFeedbackRow>) {
+  const feedback = feedbackStore.use((state) => state);
+  const cols = terminalSizeStore.use((state) => state.cols);
+  const notice = layoutWorkflowFeedback(feedback, cols, null, 3);
+  return <WorkflowFeedbackRow {...props} notice={notice?.layout} />;
+}
 
 // The frames carry their SGR escapes only when chalk emits colour at all; a silent terminal would
 // make every colour comparison agree by accident.
@@ -79,19 +92,9 @@ function plainRows(frame: string | undefined): string[] {
     .map((row) => row.trim());
 }
 
-it('gives the stop menu the legend row when it fills the body exactly', () => {
-  const input = {
-    feedback: { message: null, severity: 'info' } as const,
-    terminalCols: 60,
-    problem: null,
-    maxRows: 3,
-    inputRows: 3,
-    stopMenuRows: 5,
-  };
-  const bodyRows = getChromeHeight(input.inputRows, 0) + input.stopMenuRows;
-  expect(getFeedbackRows({ ...input, bodyRows: bodyRows - 1 })).toBe(1);
-  expect(getFeedbackRows({ ...input, bodyRows })).toBe(0);
-  expect(getFeedbackRows({ ...input, bodyRows: bodyRows + 1 })).toBe(1);
+it('gives an open menu every row the feedback does not paint', () => {
+  expect(getFeedbackRows({ notice: null, panelOwnsLegend: true })).toBe(0);
+  expect(getFeedbackRows({ notice: null, panelOwnsLegend: false })).toBe(1);
 });
 
 describe('FeedbackRow', () => {
@@ -333,11 +336,11 @@ describe('FeedbackRow', () => {
 
   // The sheet under the row is the panel that owns the footer, so a row with nothing to say must
   // not leave its reserved blank line behind.
-  it('drops its empty slot when a panel under it owns the footer', () => {
+  it('drops its empty slot when a panel owns the legend', () => {
     const ui = renderFeature(
       <>
         <Text>above</Text>
-        <FeedbackRow panelBelow />
+        <FeedbackRow panelOwnsLegend />
         <Text>below</Text>
       </>,
     );
@@ -349,13 +352,13 @@ describe('FeedbackRow', () => {
 
   // The stop sheet names its own keys; the run's legend above it would offer `esc stop options`
   // for a sheet that is already open.
-  it('leaves the legend to a panel under it', () => {
+  it('leaves the legend to its owning panel', () => {
     runViewStore.__testReset({ phase: 'implementing' });
     lifecycleStore.__testReset({ status: 'running' });
     const ui = renderFeature(
       <>
         <Text>above</Text>
-        <FeedbackRow panelBelow />
+        <FeedbackRow panelOwnsLegend />
         <Text>below</Text>
       </>,
     );
@@ -367,7 +370,7 @@ describe('FeedbackRow', () => {
 
   it('keeps the row when a message resolves above a panel that owns the footer', () => {
     feedbackStore.setInfo('Queued for PLAN · ctrl+⏎ sends now');
-    const ui = renderFeature(<FeedbackRow panelBelow />);
+    const ui = renderFeature(<FeedbackRow panelOwnsLegend />);
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
 
     expect(frame).toContain('Queued for PLAN · ctrl+⏎ sends now');
@@ -437,13 +440,13 @@ describe('FeedbackRow', () => {
     );
   });
 
-  it('keeps the lock file name and its first folder whole, never a broken folder name, at 60 columns', () => {
+  it('keeps the lock file name and marks the rest at 60 columns', () => {
     expect(renderRunLockRelease(60)).toEqual(
       barred(
         [
           'Could not release the run lock: permission denied ·',
           '.splitbrief/…/lockfile.json ·',
-          'other SPLITBRIEF processes can see the run as …',
+          '… 2 more lines',
         ],
         FAILED,
         57,

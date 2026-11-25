@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, onTestFinished } from 'vitest';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
-import { resetAllStores, setRunHalt } from '#testing/helpers/stores.js';
+import { readStopMenuInput, resetAllStores, setRunHalt } from '#testing/helpers/stores.js';
 import { routerStore } from '../../../stores/navigation/router.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { createDraftDocument } from '../../../core/composer/document.js';
@@ -25,8 +25,6 @@ import {
 import {
   STOP_SHEET_LEGEND,
   STOP_SHEET_PARKED_LEGEND,
-  readStopMenuInput,
-  readStopMenuRows,
   stopMenuFooter,
   stopMenuRows,
   type StopMenuInput,
@@ -34,6 +32,8 @@ import {
   stopSheetRows,
 } from './options.js';
 import { inlineMenuLayout } from '../inline-menu/layout.js';
+
+const readRows = () => stopMenuRows(readStopMenuInput());
 
 describe('stopSheetRows', () => {
   it('keeps action spans through the existing clause wrapping', () => {
@@ -260,7 +260,7 @@ describe('stopMenuRows', () => {
   });
 });
 
-describe('readStopMenuRows on a run another process holds', () => {
+describe('stop menu rows on a run another process holds', () => {
   afterEach(() => {
     resetAllStores();
   });
@@ -276,7 +276,7 @@ describe('readStopMenuRows on a run another process holds', () => {
   it('offers only the way back on a run another process holds, never Resume or End run', () => {
     openHeldRun();
 
-    expect(readStopMenuRows()).toEqual([
+    expect(readRows()).toEqual([
       {
         id: 'leave',
         label: 'Back to sessions',
@@ -286,7 +286,7 @@ describe('readStopMenuRows on a run another process holds', () => {
   });
 });
 
-describe('readStopMenuRows on a run ready to apply', () => {
+describe('stop menu rows on a run ready to apply', () => {
   afterEach(() => {
     resetAllStores();
   });
@@ -300,7 +300,7 @@ describe('readStopMenuRows on a run ready to apply', () => {
         execution: { kind: 'at-rest' },
       });
 
-      const rows = readStopMenuRows();
+      const rows = readRows();
       expect(rows.map((row) => row.id)).toEqual(['end-run', 'leave']);
       expect(rows[0]?.consequence).toBe('discard the result; save its changes in run.patch');
     },
@@ -316,14 +316,14 @@ describe('readStopMenuRows on a run ready to apply', () => {
       execution: { kind: 'at-rest' },
     });
 
-    const rows = readStopMenuRows();
+    const rows = readRows();
     expect(rows.map((row) => row.id)).toEqual(['end-run', 'leave']);
     expect(rows[0]?.consequence).toBe('discard the result; it changed no files');
     expect(rows[0]?.consequence).not.toContain('run.patch');
   });
 });
 
-describe('readStopMenuRows during an unfinished Apply', () => {
+describe('stop menu rows during an unfinished Apply', () => {
   afterEach(() => {
     resetAllStores();
   });
@@ -355,13 +355,13 @@ describe('readStopMenuRows during an unfinished Apply', () => {
       execution: { kind: 'at-rest' },
     });
 
-    expect(readStopMenuRows().map((row) => row.id)).toEqual(['resume', 'leave']);
+    expect(readRows().map((row) => row.id)).toEqual(['resume', 'leave']);
   });
 
   it('offers no End run at a live halt whose actions refuse it', () => {
     setRunHalt({ issue: applyPartial, at: { kind: 'review', cycle: 0 } });
 
-    expect(readStopMenuRows().map((row) => row.id)).toEqual(['stop-now']);
+    expect(readRows().map((row) => row.id)).toEqual(['stop-now']);
   });
 
   it('offers neither Stop now nor End run while this process applies the run live', async () => {
@@ -372,11 +372,11 @@ describe('readStopMenuRows during an unfinished Apply', () => {
       await activeApply();
     });
 
-    expect(readStopMenuRows().map((row) => row.id)).toEqual(['leave']);
+    expect(readRows().map((row) => row.id)).toEqual(['leave']);
   });
 });
 
-describe('readStopMenuRows right after a continue', () => {
+describe('stop menu rows right after a continue', () => {
   afterEach(() => {
     resetAllStores();
   });
@@ -384,12 +384,12 @@ describe('readStopMenuRows right after a continue', () => {
   it('pauses after the inserted running fix and holds back the next fix before pending plan work', () => {
     resetAllStores();
     for (const event of makeReviewFixInsertedEvents()) addEvent(event);
-    expect(readStopMenuRows().find((row) => row.id === 'pause-after-brief')?.consequence).toBe(
+    expect(readRows().find((row) => row.id === 'pause-after-brief')?.consequence).toBe(
       'finish T006 including checks and review; do not start T007',
     );
     addEvent(makeTaskComplete({ taskId: taskId('T006') }));
     addEvent(makeTaskStart({ taskId: taskId('T007'), index: 0, total: 7 }));
-    expect(readStopMenuRows().find((row) => row.id === 'pause-after-brief')?.consequence).toBe(
+    expect(readRows().find((row) => row.id === 'pause-after-brief')?.consequence).toBe(
       'finish T007 including checks and review; do not start T005',
     );
   });
@@ -406,7 +406,7 @@ describe('readStopMenuRows right after a continue', () => {
       reviewerSeat: 'none',
     });
 
-    expect(readStopMenuRows().find((row) => row.id === 'pause-after-brief')?.consequence).toBe(
+    expect(readRows().find((row) => row.id === 'pause-after-brief')?.consequence).toBe(
       'finish T006 including checks; do not start T007',
     );
   });
@@ -460,12 +460,12 @@ describe('readStopMenuRows right after a continue', () => {
     });
     addEvent({ type: 'task_reset', ts: 5, phase, taskId: taskId('T002') });
 
-    const pause = readStopMenuRows().find((row) => row.id === 'pause-after-brief');
+    const pause = readRows().find((row) => row.id === 'pause-after-brief');
     expect(pause?.consequence).toBe('finish T002 including checks and review; do not start T003');
   });
 });
 
-describe('readStopMenuRows at a recovery halt', () => {
+describe('stop menu rows at a recovery halt', () => {
   afterEach(() => {
     resetAllStores();
   });
@@ -500,17 +500,13 @@ describe('readStopMenuRows at a recovery halt', () => {
   });
 
   it('offers Stop now and End run, and no pause after the halted brief', () => {
-    expect(readStopMenuRows().map((row) => row.id)).toEqual(['stop-now', 'end-run']);
+    expect(readRows().map((row) => row.id)).toEqual(['stop-now', 'end-run']);
   });
 
   it('offers pause after the running brief once the halt notice is cleared', () => {
     setRunHalt(null);
 
-    expect(readStopMenuRows().map((row) => row.id)).toEqual([
-      'stop-now',
-      'pause-after-brief',
-      'end-run',
-    ]);
+    expect(readRows().map((row) => row.id)).toEqual(['stop-now', 'pause-after-brief', 'end-run']);
   });
 });
 
@@ -534,16 +530,14 @@ describe('Session options after a stop cut a brief', () => {
     stopStore.park('mid-brief', 'T001', null, []);
 
     expect(stopMenuFooter(readStopMenuInput())).toBeNull();
-    expect(readStopMenuRows().find((row) => row.id === 'end-run')?.consequence).toBe(
-      'close this run',
-    );
+    expect(readRows().find((row) => row.id === 'end-run')?.consequence).toBe('close this run');
   });
 
   it('keeps changes when the cut brief had written files', () => {
     stopStore.park('mid-brief', 'T001', null, ['src/sum.js']);
 
     expect(stopMenuFooter(readStopMenuInput())).toBe('Changes stay.');
-    expect(readStopMenuRows().find((row) => row.id === 'end-run')?.consequence).toBe(
+    expect(readRows().find((row) => row.id === 'end-run')?.consequence).toBe(
       'close this run; keep changes',
     );
   });
@@ -580,20 +574,18 @@ describe('the draft in the stop rows and footer', () => {
     stopStore.park('mid-brief', 'T001', null, []);
 
     expect(stopMenuFooter(readStopMenuInput())).toBeNull();
-    expect(readStopMenuRows().find((row) => row.id === 'leave')?.consequence).toBe(
+    expect(readRows().find((row) => row.id === 'leave')?.consequence).toBe(
       'return home; keep the run',
     );
-    expect(readStopMenuRows().find((row) => row.id === 'resume')?.consequence).toBe(
-      'continue this run',
-    );
+    expect(readRows().find((row) => row.id === 'resume')?.consequence).toBe('continue this run');
 
     composerLiveStore.setDraft(createDraftDocument('note'));
 
     expect(stopMenuFooter(readStopMenuInput())).toBe('Draft stays.');
-    expect(readStopMenuRows().find((row) => row.id === 'leave')?.consequence).toBe(
+    expect(readRows().find((row) => row.id === 'leave')?.consequence).toBe(
       'return home; keep the run and draft',
     );
-    expect(readStopMenuRows().find((row) => row.id === 'resume')?.consequence).toBe(
+    expect(readRows().find((row) => row.id === 'resume')?.consequence).toBe(
       'continue this run; keep the unsent draft',
     );
   });
@@ -622,7 +614,7 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
   });
 
   const sheet = () => {
-    const rows = readStopMenuRows();
+    const rows = readRows();
     return {
       stopNow: rows.find((row) => row.id === 'stop-now')?.consequence,
       endRun: rows.find((row) => row.id === 'end-run')?.consequence,
@@ -712,7 +704,7 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
       at: { kind: 'brief', taskId: taskId('T001'), attempt: 0 },
     });
 
-    expect(readStopMenuRows().map((row) => row.id)).toEqual(['stop-now', 'end-run']);
+    expect(readRows().map((row) => row.id)).toEqual(['stop-now', 'end-run']);
     expect(sheet()).toEqual({ ...NOTHING, stopNow: 'park the run; keep it open' });
   });
 
@@ -736,7 +728,7 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
       briefKept: 0,
     });
 
-    expect(readStopMenuRows().map((row) => row.id)).toEqual(['stop-now', 'end-run']);
+    expect(readRows().map((row) => row.id)).toEqual(['stop-now', 'end-run']);
     expect(sheet()).toEqual({ ...NOTHING, stopNow: 'park the run; keep it open' });
   });
 });

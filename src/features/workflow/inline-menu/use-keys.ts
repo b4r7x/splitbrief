@@ -4,6 +4,7 @@ import { useStaticSelector } from '../../../hooks/use-static-selector.js';
 import { isItemIndexVisible } from '../../../components/pickers/scroll-window.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { slashHandoffPending } from '../slash-handoff.js';
+import { inlineMenuKeys } from './keys.js';
 
 /** The answer to ⏎ after a word, a paste or a letter that takes no row: a menu reads no typed words. */
 export const UNREAD_WORDS_MESSAGE = 'Typed words choose no action. Choose one with ↑↓ and ⏎.';
@@ -18,7 +19,8 @@ export function useInlineMenuKeys<T>({
   initialIndex,
   focused,
   listRows,
-  lines,
+  keys = () => inlineMenuKeys({ focused, rowCount: items.length, listRows }),
+  isVisible,
   onSelect,
   onTab,
 }: {
@@ -29,7 +31,8 @@ export function useInlineMenuKeys<T>({
   initialIndex?: number | undefined;
   focused: boolean;
   listRows: number;
-  lines?: readonly { row: number }[] | undefined;
+  keys?: () => ReturnType<typeof inlineMenuKeys>;
+  isVisible?: ((index: number) => boolean) | undefined;
   onSelect: (item: T) => void;
   onTab: () => void;
 }): number {
@@ -42,8 +45,8 @@ export function useInlineMenuKeys<T>({
     initialIndex,
     isActive: focused,
     keyOf,
-    shouldHandleInput: () => !slashHandoffPending(),
-    isIndexActionable: () => listRows > 0,
+    shouldHandleInput: (_input, key) =>
+      !slashHandoffPending() && (key.return ? keys().confirm.live : keys().select.live),
     onSelect: (item) => {
       if (!unread.current) {
         onSelect(item);
@@ -58,27 +61,22 @@ export function useInlineMenuKeys<T>({
     const itemIndex = items.findIndex((item) => letterOf?.(item) === letter);
     const inView =
       itemIndex >= 0 &&
-      (lines
-        ? isItemIndexVisible({
-            items: [...lines],
-            selectedIndex: lines.findIndex((line) => line.row === selectedIndex),
-            itemIndex: lines.findIndex((line) => line.row === itemIndex),
-            rowBudget: listRows,
-          })
-        : isItemIndexVisible({ items: [...items], selectedIndex, itemIndex, rowBudget: listRows }));
+      (isVisible?.(itemIndex) ??
+        isItemIndexVisible({ items: [...items], selectedIndex, itemIndex, rowBudget: listRows }));
     return inView ? items[itemIndex] : undefined;
   };
   // Escape belongs to the app's stop ladder; Tab only lets go of the keys.
   useInput(
     (input, key) => {
-      if (key.tab) onTab();
+      const table = keys();
+      if (key.tab && table.tab.owner === 'menu') onTab();
       if ((key.upArrow || key.downArrow) && !key.shift) {
         unread.current = false;
         return;
       }
       const letter = input.length === 1 && !key.ctrl && !key.meta;
       if (letter && slashHandoffPending()) return;
-      const row = letter ? letterRow(input.toLowerCase()) : undefined;
+      const row = letter && table.confirm.live ? letterRow(input.toLowerCase()) : undefined;
       if (row !== undefined) onSelect(row);
       else if ((letter || input.length > 1) && TYPED_WORDS.test(input)) unread.current = true;
     },

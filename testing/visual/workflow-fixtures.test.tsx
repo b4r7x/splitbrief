@@ -8,6 +8,8 @@ import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../src/core/paths.js';
 import { readRunEvents } from '../../src/engine/events/replay.js';
 import { queueRowBlock } from '../../src/features/workflow/conversation-rows/event-rows/queue.js';
+import { formatSwapCandidateLabel } from '../../src/core/recovery/swap-candidate-label.js';
+import { formatFallbackRecoveryDetail } from '../../src/core/recovery/fallback-detail.js';
 import { getWorkflowSidebarWidth } from '../../src/features/workflow/layout/rect.js';
 import { getWorkflowPromptRows } from '../../src/features/workflow/prompt-rows/workflow.js';
 import { approvalPromptStore } from '../../src/stores/prompts/approval.js';
@@ -414,6 +416,25 @@ async function captureGalleryFrame(id: string, cols = 120): Promise<CapturedGall
   }
 }
 
+it('shows the review seat image note on the plan card', async () => {
+  const { frame } = await captureGalleryFrame('workflow-plan-card-no-image-reviewer', 80);
+  expect(acrossNoticeEdges(frame)).toMatch(/The review seat, .*?, cannot see images\./u);
+});
+
+it('starts the failed brief before its completion in the retry fixture', async () => {
+  const { events, frame } = await captureGalleryFrame('workflow-implementation-retry', 80);
+  const start = events.findIndex(
+    (event) => event.type === 'task_started' && event.taskId === 'T902',
+  );
+  const failure = events.findIndex(
+    (event) =>
+      event.type === 'task_completed' && event.taskId === 'T902' && event.method === 'failed',
+  );
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(failure).toBeGreaterThan(start);
+  expect(frame).toMatch(/T902[\s\S]*?failed/u);
+});
+
 // A notice row opens on its frame or bar edge and, for an error or a warning, on its glyph.
 function startsWithText(frame: string, text: string): boolean {
   return frame.split('\n').some((line) => {
@@ -608,18 +629,16 @@ describe('workflow visual fixtures', () => {
   });
 
   it.each([
-    ['workflow-recovery-no-fallback', 'no fallback set', 24],
+    ['workflow-recovery-no-fallback', 'no fallback set'],
     [
       'workflow-recovery-fallback-used',
       'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via deepseek · automatic switch already used in this run',
-      40,
     ],
     [
       'workflow-recovery-fallback-not-installed',
-      'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · max · automatic switch unavailable (not installed)',
-      40,
+      'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · max · automatic switch unavailable (Unchecked)',
     ],
-  ])('renders the fallback detail and BUILD action for %s', async (id, detail, detailRows) => {
+  ])('renders the fallback detail and BUILD action for %s', async (id, detail) => {
     const scenario = findVisualScenario(id);
     const checkpoint = scenario?.checkpoints[0];
     const projection = workflowFixtureProjections.get(scenarioId(id));
@@ -628,7 +647,7 @@ describe('workflow visual fixtures', () => {
     const issue = state?.pendingRecovery;
     expect(issue?.seat).toBe('build');
     expect(issue?.reason).toBe('runner-usage-limit');
-    expect(issue?.details?.some((row) => row.includes(detail))).toBe(true);
+    expect(issue?.details.map((row) => formatFallbackRecoveryDetail(row))).toContain(detail);
     expect(issue?.switchSeat?.auto).toBeUndefined();
     if (id === 'workflow-recovery-no-fallback') {
       expect(projection.config?.implementer?.fallback).toBeUndefined();
@@ -653,13 +672,15 @@ describe('workflow visual fixtures', () => {
         }).replace(/[│\s]+/g, ' ');
         expect(frame).toContain('Seat down');
         expect(frame).toContain('Change BUILD tool');
-        if (renderViewport.rows >= detailRows) expect(frame).toContain(detail);
-        else if (renderViewport.rows === 24) {
-          expect(frame).toContain('pgup/pgdn details');
-          ui.stdin.write('\u001b[6~');
-          await vi.waitFor(() => {
-            expect(stripAnsiStyles(ui.lastFrame() ?? '')).toMatch(/CLI[^\n]* · ready/);
-          });
+        if (renderViewport.rows >= 24) {
+          expect(frame).toContain(detail);
+          const candidate = issue?.switchSeat?.candidates[0];
+          if (candidate === undefined) throw new Error('Expected a replacement tool');
+          const lines = stripAnsiStyles(ui.lastFrame() ?? '')
+            .split('\n')
+            .map((line) => line.replaceAll('│', '').trim());
+          expect(lines).toContain(formatSwapCandidateLabel(candidate));
+          expect(frame).not.toContain('pgup/pgdn details');
         }
       } finally {
         await ui.unmount();
@@ -1606,21 +1627,26 @@ describe('workflow visual fixtures', () => {
         preserveLineBreaks: true,
       });
       const lines = frame.split('\n');
-      const label = 'Claude Code CLI · Sonnet 4.6';
+      const label = 'Claude Code CLI · Claude Sonnet 4.6';
       const sidebar = lines
         .map((line) => line.trimStart())
         .filter((line) => line.startsWith('│'))
         .map((line) => line.slice(0, line.indexOf('│', 1) + 1));
+      const buildIndex = sidebar.findIndex((line) => line.includes('BUILD'));
+      expect(buildIndex).toBeGreaterThanOrEqual(0);
       expect({
         header: lines[0],
-        sidebar: sidebar.find((line) => line.includes('BUILD')),
+        sidebar: sidebar
+          .slice(buildIndex, buildIndex + 2)
+          .map((line) => line.replaceAll('│', '').trim())
+          .join(' · '),
         progress: lines.find((line) => line.includes('working on T901')),
         activity: lines.find((line) => line.includes('BUILD activity')),
         brief: lines.find((_line, index) =>
           lines[index - 1]?.includes('Project deterministic workflow activity'),
         ),
       }).toEqual({
-        header: expect.stringContaining('BUILD Sonnet 4.6'),
+        header: expect.stringContaining('BUILD Claude Sonnet 4.6'),
         sidebar: expect.stringContaining(label),
         progress: expect.stringContaining(label),
         activity: expect.stringContaining(`[${label}]`),
@@ -1652,7 +1678,7 @@ describe('workflow visual fixtures', () => {
           const lines = frame.split('\n');
           const buildIndex = lines.findIndex((line) => line.includes('BUILD   Custom Shell'));
           expect(buildIndex).toBeGreaterThanOrEqual(0);
-          expect(lines[buildIndex]).toContain('Custom Shell · Sonnet 5.5');
+          expect(lines[buildIndex + 1]).toMatch(/^\s*│\s+Claude Sonnet 5\.5/);
           expect(frame).not.toContain('claude-sonnet-5-5');
         }
       } finally {
@@ -2018,7 +2044,7 @@ describe('workflow visual fixtures', () => {
       const frame = stripAnsiStyles(await ui.waitForCheckpoint());
       expect(approvalPromptStore.get().status).toBe('pending');
       expect(feedbackStore.get()).toEqual({
-        message: 'Confirm or deny the prompt first. Tab back to the actions.',
+        message: 'Confirm or deny the prompt first. tab back to the actions.',
         severity: 'info',
       });
       expect(composerLiveStore.get().text).toBe('keep the old lockfile');
@@ -2166,7 +2192,8 @@ describe('workflow visual fixtures', () => {
     expect(skip.frame).not.toContain('Skip brief');
     expect(skip.frame).not.toContain('Try again');
     expect(skip.frame).toContain('End run');
-    expect(skip.frame).toContain('↑↓ select · ⏎ confirm');
+    expect(skip.frame).toContain('⏎ confirm');
+    expect(skip.frame).not.toContain('↑↓ select');
   });
 
   it.each([
@@ -2260,7 +2287,7 @@ describe('workflow visual fixtures', () => {
 
     const image = await captureGalleryFrame('workflow-command-image-refused');
     expect(image.feedback).toEqual({
-      message: 'A command sends no image. Remove the command, then press ctrl+⏎.',
+      message: 'A command sends no image. Remove the image.',
       severity: 'warning',
     });
     expect(image.frame).toContain('/steer fix the layout [image #1]');

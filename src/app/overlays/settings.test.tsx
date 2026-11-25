@@ -192,7 +192,7 @@ describe('SettingsOverlay', () => {
       const lines = frameLines(ui);
       const build = lineWith(lines.slice(indexOfLine(lines, 'Fallback') + 1), 'BUILD');
       expect(build).toContain('OpenCode');
-      expect(build?.includes('unauthenticated')).toBe(noted);
+      expect(build?.includes('Needs sign-in')).toBe(noted);
 
       ui.unmount();
     },
@@ -833,6 +833,25 @@ describe('SettingsOverlay', () => {
     ).toBe('↑↓ select · ⏎ change seat');
 
     ui.unmount();
+  });
+
+  it('fits a long test command on one Settings row at 40x18', async () => {
+    seed({
+      validation: { testCommand: 'npm run test -- --project integration --reporter verbose' },
+    });
+    overlayStore.open('settings', 'validation.testCommand');
+    const ui = renderAt(40, 18);
+    try {
+      await flushEffects();
+      const lines = frameLines(ui);
+      const row = lines.find((line) => line.includes(`${listRowLead('active')}Test co…`));
+      expect(row).toMatch(/npm run test -- …/u);
+      expect(lines.filter((line) => line.includes('npm run test'))).toHaveLength(1);
+      expect(lines.join('\n')).not.toContain('--reporter verbose');
+      expect(lines.join('\n')).toContain('esc close');
+    } finally {
+      ui.unmount();
+    }
   });
 
   it('reads an unset test command as auto', async () => {

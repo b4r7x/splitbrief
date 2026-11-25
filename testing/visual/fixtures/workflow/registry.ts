@@ -124,7 +124,7 @@ const STEER_REFUSED_LINE = '/steer use the old name';
 const STOP_STEER_REFUSED_LINE = `/steer ${REFUSED_WORDS}`;
 const COMMAND_IMAGE_TEXT = '/steer fix the layout ';
 const COMMAND_IMAGE_LINE = `${COMMAND_IMAGE_TEXT}[image #1]`;
-const COMMAND_IMAGE_REASON = 'A command sends no image. Remove the command, then press ctrl+⏎.';
+const COMMAND_IMAGE_REASON = 'A command sends no image. Remove the image.';
 const PLAN_CARD_END_DRAFT = '/end now';
 const PLAN_CARD_STEER_DRAFT = '/st';
 const END_USAGE_REFUSAL = '/end takes no argument. Usage: /end';
@@ -1265,7 +1265,10 @@ const checkpointPredicates = [
   ],
   [checkpointId('build-brief-check-seat-change'), includesAll('T901 check K2')],
   [checkpointId('implementation-shell-seat'), includesAll('Custom Shell')],
-  [checkpointId('implementation-shell-seat-resolved'), includesAll('Custom Shell · Sonnet 5.5')],
+  [
+    checkpointId('implementation-shell-seat-resolved'),
+    includesAll('Custom Shell · Claude Sonnet 5.5'),
+  ],
   [
     checkpointId('build-fix-consult'),
     includesAll('PLAN → T904', 'Claude Code CLI', 'answering the consult on T904'),
@@ -2280,16 +2283,14 @@ const checkpointPredicates = [
   ],
   [
     checkpointId('ready-red-check-confirm'),
-    // The red checks come before the findings. A view too short for the whole list counts the
-    // findings on its last row.
+    // The red checks come before the findings.
     (context) => {
       const text = panelText(context.output);
       const at = [
         '- V1 failed · npm test · Error: 2 specs failed',
         '- K004 failed · src/a.ts(3,1): TS2322',
-        context.viewport.rows < 24
-          ? '+2 more open findings'
-          : '- src/form.ts re-validates on every keystroke',
+        '- src/form.ts re-validates on every keystroke',
+        '- docs/validation-errors.md names a retired code',
         'Apply as is write the changes; the red checks and these findings stay open',
       ].map((row) => text.indexOf(row));
       return (
@@ -2372,7 +2373,7 @@ const checkpointPredicates = [
   ],
   [
     checkpointId('recovery-empty-enter'),
-    includesAll('Change BUILD tool', 'Nothing to send. Tab to choose an action.'),
+    includesAll('Change BUILD tool', 'Nothing to send. tab to choose an action.'),
   ],
   [checkpointId('recovery-typed-words'), includesAll('Change BUILD tool', UNREAD_WORDS_MESSAGE)],
   [checkpointId('recovery-no-fallback'), includesAll(WORKFLOW_FIXTURE_TEXT.recovery)],
@@ -2609,17 +2610,16 @@ const checkpointPredicates = [
       const rows = stripAnsiStyles(context.output)
         .split('\n')
         .map((row) => row.replace(/[│|]/gu, '').trim());
-      const headline = rows.findIndex((row) => row.includes('no progress on F1'));
-      if (headline < 0) return false;
+      const reasonStart = rows.findIndex((row) => row.startsWith('Planner said: The type test'));
+      if (reasonStart < 0) return false;
       const reason = rows.slice(
-        headline + 1,
+        reasonStart,
         rows.findIndex((row) => row.includes('Review again')),
       );
       return (
         reason.length >= 2 &&
         reason.every((row) => row.length > 0) &&
-        reason[0]?.startsWith('Planner said: The type test') === true &&
-        reason.at(-1)?.includes('…') === true
+        reason.at(-1)?.endsWith('…') === true
       );
     },
   ],
@@ -2850,7 +2850,8 @@ const checkpointPredicates = [
       }
       if (
         context.viewport.rows === 18 &&
-        !context.output.includes('… saved folder and 3 more lines')
+        !context.output.includes('… saved folder') &&
+        !panelText(context.output).includes('Backup of the replaced files:')
       ) {
         return false;
       }

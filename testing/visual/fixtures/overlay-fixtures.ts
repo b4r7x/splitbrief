@@ -975,7 +975,8 @@ const createHelpDetailsFixture: FixtureFactory = () => ({
       feature: 'Add a total helper',
     });
     addEvent(makeImplementerGenerate({ ts: HELP_DETAILS_TS, diff: '+ export const total = 1;' }));
-    await write('\u001b[F');
+    await flushEffects();
+    await write.press('\u001b[F');
   },
 });
 const createPaletteFixture: FixtureFactory = () =>
@@ -984,6 +985,10 @@ const createPaletteFixture: FixtureFactory = () =>
     underlyingScreen: 'workflow',
     seed: seedSkills,
   });
+const createPaletteCopyFixture: FixtureFactory = () => ({
+  ...createOverlayFixture({ overlay: 'command-palette', underlyingScreen: 'workflow' }),
+  afterMount: (write) => write('copy'),
+});
 const createPaletteSessionTaskFixture: FixtureFactory = () => ({
   ...createOverlayFixture({
     overlay: 'command-palette',
@@ -2669,6 +2674,7 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('overlay-help-legacy-settings'), () => createOverlayFixture({ overlay: 'help' })],
   [scenarioId('overlay-help-details'), createHelpDetailsFixture],
   [scenarioId('overlay-command-palette'), createPaletteFixture],
+  [scenarioId('overlay-command-palette-copy'), createPaletteCopyFixture],
   [scenarioId('overlay-command-palette-session-task'), createPaletteSessionTaskFixture],
   [scenarioId('overlay-command-palette-typed-name'), createPaletteTypedNameFixture(true)],
   [
@@ -2930,6 +2936,13 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
   [
     scenarioId('workflow-run-lock-not-released'),
     () => createParkedFeedbackFixture(() => feedbackStore.setError(RUN_LOCK_NOT_RELEASED)),
+  ],
+  [
+    scenarioId('overlay-feedback-details'),
+    () =>
+      createParkedFeedbackFixture(() =>
+        overlayStore.open('feedback-details', RUN_LOCK_NOT_RELEASED),
+      ),
   ],
   [
     scenarioId('workflow-draft-not-saved'),

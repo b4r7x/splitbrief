@@ -3,6 +3,7 @@ import { segmentsForRowText } from '../../utils/display-text/width.js';
 import { stripTerminalControls } from '../../utils/display-text/sanitize.js';
 import { ThemeText as Text, useTheme } from '../theme.js';
 import { TextSpans } from '../text-spans.js';
+import { ELLIPSIS } from '../../utils/display-text/truncate.js';
 import { listRowLead, type ListRowState } from './lead.js';
 import type { ListLine } from './plan.js';
 
@@ -11,11 +12,13 @@ export function ListRow({
   selected,
   width,
   marker = true,
+  clipped = false,
   state = selected ? 'active' : 'default',
 }: {
   line: ListLine;
   selected: boolean;
   marker?: boolean;
+  clipped?: boolean | undefined;
   state?: ListRowState | undefined;
   width?: number | undefined;
 }) {
@@ -37,7 +40,10 @@ export function ListRow({
           ) : (
             line.name
           )}
-          <Text color={t.textDim}>{line.description}</Text>
+          <Text color={t.textDim}>
+            {line.description}
+            {clipped && ELLIPSIS}
+          </Text>
         </Text>
       </Box>
       {line.trailing && (

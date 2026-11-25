@@ -1926,8 +1926,8 @@ describe('WorkflowScreen showing a run at rest', () => {
       ui.unmount();
     });
 
-    it('runs nothing on Enter with no row for the menu', async () => {
-      const ui = await openHalt(7);
+    it('runs nothing on Enter with no row for the menu at 80 x 6', async () => {
+      const ui = await openHalt(6);
       const before = runWorkflow.mock.calls.length;
       expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('Skip brief');
       ui.stdin.write('\r');
@@ -1937,9 +1937,11 @@ describe('WorkflowScreen showing a run at rest', () => {
       ui.unmount();
     });
 
-    it.each([9, 10])('ends no run on the letter of a row out of view at %i rows', async (rows) => {
+    it.each([8, 9])('ends no run on the letter of a row out of view at %i rows', async (rows) => {
       const ui = await openHalt(rows);
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('End run');
+      const frame = stripAnsiStyles(ui.lastFrame() ?? '');
+      expect(frame).toContain('Skip brief');
+      expect(frame).not.toContain('End run');
       ui.stdin.write('a');
       await flushEffects();
       await tick(60);
@@ -1961,8 +1963,7 @@ describe('WorkflowScreen showing a run at rest', () => {
     ];
 
     it('takes the letter of a row in view when other rows are cut', async () => {
-      // Every action keeps its row before the summary, so a list is cut only on a terminal this low.
-      const ui = await openHalt(14, fourActions);
+      const ui = await openHalt(11, fourActions);
       const frame = stripAnsiStyles(ui.lastFrame() ?? '');
       expect(frame).toMatch(/r\s+Try again/);
       expect(frame).not.toContain('End run');
@@ -1975,7 +1976,7 @@ describe('WorkflowScreen showing a run at rest', () => {
     });
 
     it('ends no run on the letter of a row cut from a longer list', async () => {
-      const ui = await openHalt(14, fourActions);
+      const ui = await openHalt(11, fourActions);
       expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('End run');
       ui.stdin.write('a');
       await flushEffects();
@@ -1984,12 +1985,30 @@ describe('WorkflowScreen showing a run at rest', () => {
       ui.unmount();
     });
 
-    it('keeps the mark of the cut rows over the key legend at 80 x 11', async () => {
-      const ui = await openHalt(11, fourActions);
+    it('keeps the mark of the cut rows over the key legend at 80 x 10', async () => {
+      const ui = await openHalt(10, fourActions);
       const frame = stripAnsiStyles(ui.lastFrame() ?? '');
-      expect(frame).toContain('↓ more');
+      expect(frame).toMatch(/^\s*↓ more\s*$/m);
       expect(frame).not.toContain('⏎ confirm');
       ui.unmount();
+    });
+
+    it.each([10, 11])('names only live details paging keys at 80 x %i', async (rows) => {
+      const ui = await openHalt(rows, rows === 11 ? fourActions : undefined);
+      onTestFinished(() => ui.unmount());
+      const frame = () => stripAnsiStyles(ui.lastFrame() ?? '');
+      const first = frame();
+      expect(first).toContain('pgdn details');
+      expect(first).not.toContain('pgup');
+
+      ui.stdin.write('\u001b[6~');
+      await flushEffects();
+      expect(frame()).not.toBe(first);
+      expect(frame()).toContain('pgup');
+
+      ui.stdin.write('\u001b[5~');
+      await flushEffects();
+      expect(frame()).toBe(first);
     });
 
     it('keeps a row of the menu in view at 80 x 8, and Enter takes it', async () => {
@@ -2014,13 +2033,13 @@ describe('WorkflowScreen showing a run at rest', () => {
     });
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
     expect(frame).toContain('Choose an action above…');
-    expect(frame).not.toContain('Tab to choose an action…');
+    expect(frame).not.toContain('tab to choose an action…');
     expect(frame).not.toContain('type a correction');
 
     ui.stdin.write('\t');
     await flushEffects();
     const composerFocused = stripAnsiStyles(ui.lastFrame() ?? '');
-    expect(composerFocused).toContain('Tab to choose an action…');
+    expect(composerFocused).toContain('tab to choose an action…');
     expect(composerFocused).not.toContain('Type a correction, or tab to choose an action…');
     ui.unmount();
   });
@@ -2810,10 +2829,10 @@ describe('WorkflowScreen showing a run at rest', () => {
 
   it.each([
     { rows: 14, title: true, legend: true },
-    { rows: 13, title: true, legend: false },
+    { rows: 13, title: true, legend: true },
     { rows: 12, title: true, legend: false },
     { rows: 11, title: true, legend: false },
-    { rows: 10, title: false, legend: false },
+    { rows: 10, title: true, legend: false },
   ])(
     'keeps both actions of the confirmation at $rows rows, with no row painted over another',
     async ({ rows, title, legend }) => {
@@ -2842,6 +2861,49 @@ describe('WorkflowScreen showing a run at rest', () => {
       ui.unmount();
     },
   );
+
+  it('reads findings and returns to both actions in the shortest confirmation', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 10 });
+    readyRun(
+      true,
+      Array.from({ length: 6 }, (_, index) => `Open finding ${index + 1} needs a fix`),
+    );
+    const onRuntimeCommand = vi.fn();
+    const ui = renderFeature(<WorkflowScreen commands={[]} onRuntimeCommand={onRuntimeCommand} />, {
+      cols: 80,
+      rows: 10,
+    });
+    onTestFinished(() => ui.unmount());
+    const frame = () => stripAnsiStyles(ui.lastFrame());
+    await flushEffects();
+    ui.stdin.write('\r');
+    await flushEffects();
+    expect(frame()).toContain('+6 detail lines · pgdn details');
+    expect(frame()).not.toContain('pgup actions');
+
+    ui.stdin.write('\x1b[6~');
+    await flushEffects();
+    expect(frame()).toContain('- Open finding 1 needs a fix');
+    expect(frame()).toContain('tab to type a command…');
+    expect(frame()).toContain('pgup actions');
+    expect(frame()).toContain('pgdn details');
+    ui.stdin.write('\r');
+    await flushEffects();
+    expect(onRuntimeCommand).not.toHaveBeenCalled();
+
+    for (let page = 0; page < 6 && !frame().includes('Open finding 6 needs a fix'); page++) {
+      ui.stdin.write('\x1b[6~');
+      await flushEffects();
+    }
+    expect(frame()).toContain('Open finding 6 needs a fix');
+    expect(frame()).toContain('pgup actions');
+    expect(frame()).not.toContain('pgdn details');
+
+    ui.stdin.write('\x1b[5~');
+    await flushEffects();
+    expect(frame()).toMatch(/Apply as is {2,}write the changes/);
+    expect(frame()).toMatch(/Back {2,}return to the result menu/);
+  });
 
   it.each([14, 13, 12, 11])(
     'keeps the three rows of the result menu whole at %i rows',
@@ -2900,7 +2962,10 @@ describe('WorkflowScreen showing a run at rest', () => {
 
   it('runs no row of the result menu at 80 x 7, and the composer still runs a command', async () => {
     terminalSizeStore.__testReset({ cols: 80, rows: 7 });
-    readyRun(true, ['Open finding 1 needs a fix']);
+    readyRun(
+      true,
+      Array.from({ length: 6 }, (_, index) => `Open finding ${index + 1} needs a fix`),
+    );
     const onRuntimeCommand = vi.fn();
     const ui = renderFeature(<WorkflowScreen commands={[]} onRuntimeCommand={onRuntimeCommand} />, {
       cols: 80,
@@ -2940,7 +3005,10 @@ describe('WorkflowScreen showing a run at rest', () => {
 
   it('runs no row of the confirmation when a resize to 80 x 7 takes the rows from view', async () => {
     terminalSizeStore.__testReset({ cols: 80, rows: 24 });
-    readyRun(true, ['Open finding 1 needs a fix']);
+    readyRun(
+      true,
+      Array.from({ length: 6 }, (_, index) => `Open finding ${index + 1} needs a fix`),
+    );
     const onRuntimeCommand = vi.fn();
     const ui = renderFeature(<WorkflowScreen commands={[]} onRuntimeCommand={onRuntimeCommand} />, {
       cols: 80,

@@ -1,12 +1,20 @@
 import { normalizeCount, availableRows, computeScrollOffset } from './scroll-offset.js';
 
+type ScrollDirection = 'up' | 'down' | 'both';
+
 export type ListDisplaySlot<T> =
-  | { kind: 'indicator'; direction: 'up' | 'down' | 'both' }
+  | { kind: 'indicator'; direction: ScrollDirection }
   | { kind: 'header'; itemIndex: number; section: string }
   | { kind: 'gap'; itemIndex: number }
   | { kind: 'before'; itemIndex: number }
   | { kind: 'after'; itemIndex: number }
-  | { kind: 'item'; item: T; itemIndex: number; section: string | null };
+  | {
+      kind: 'item';
+      item: T;
+      itemIndex: number;
+      section: string | null;
+      clippedRows?: number;
+    };
 
 interface ListSectionOptions<T> {
   by: (item: T) => string;
@@ -22,6 +30,7 @@ interface ListDecorationOptions<T> {
 interface ListDisplayWindowInput<T> {
   items: T[];
   selectedIndex: number;
+  scrollOffset?: number | undefined;
   rowBudget?: number | undefined;
   terminalRows?: number | undefined;
   chromeRows?: number | undefined;
@@ -30,11 +39,7 @@ interface ListDisplayWindowInput<T> {
   section?: ListSectionOptions<T> | undefined;
   decorations?: ListDecorationOptions<T> | undefined;
   pinnedHead?: number | undefined;
-}
-
-function clampWindowSize(windowSize: number, totalItems: number): number {
-  if (totalItems <= 0) return 0;
-  return Math.max(1, Math.min(normalizeCount(windowSize), totalItems));
+  itemHeight?: ((item: T, index: number) => number) | undefined;
 }
 
 function buildListDisplaySlots<T>(
@@ -83,81 +88,129 @@ function resolveRowBudget<T>(opts: ListDisplayWindowInput<T>): number {
     : Math.min(available, normalizeCount(opts.maxVisible));
 }
 
-function selectedDisplaySlotIndex<T>(slots: ListDisplaySlot<T>[], selectedIndex: number): number {
-  const index = slots.findIndex((slot) => slot.kind === 'item' && slot.itemIndex === selectedIndex);
-  return Math.max(0, index);
+function itemRow(item: unknown): number | undefined {
+  return typeof item === 'object' && item !== null && 'row' in item && typeof item.row === 'number'
+    ? item.row
+    : undefined;
 }
 
-function computeContentWindow(opts: {
-  totalSlots: number;
-  selectedSlotIndex: number;
+function computeContentWindow<T>({
+  slots,
+  selectedIndex,
+  rowBudget,
+  pinToStart,
+  itemHeight,
+  scrollOffset: offset,
+}: {
+  slots: ListDisplaySlot<T>[];
+  selectedIndex: number;
   rowBudget: number;
   pinToStart: boolean;
-}): {
-  contentRows: number;
-  scrollOffset: number;
-  showScrollUp: boolean;
-  showScrollDown: boolean;
-} {
-  const { totalSlots, selectedSlotIndex, rowBudget, pinToStart } = opts;
-  if (totalSlots <= rowBudget) {
-    return { contentRows: totalSlots, scrollOffset: 0, showScrollUp: false, showScrollDown: false };
+  itemHeight: ListDisplayWindowInput<T>['itemHeight'];
+  scrollOffset: number | undefined;
+}) {
+  const edges: { slot: number; row: number }[] = [];
+  const heightOf = (slot: ListDisplaySlot<T>) =>
+    slot.kind === 'item' ? (itemHeight?.(slot.item, slot.itemIndex) ?? 1) : 1;
+  let totalRows = 0;
+  let selectedGroup = 0;
+  let previousRow: number | undefined;
+  for (const [index, slot] of slots.entries()) {
+    const row = slot.kind === 'item' ? itemRow(slot.item) : undefined;
+    if (row === undefined || row !== previousRow) edges.push({ slot: index, row: totalRows });
+    if (slot.kind === 'item' && slot.itemIndex === selectedIndex) selectedGroup = edges.length - 1;
+    totalRows += heightOf(slot);
+    previousRow = row;
   }
+  edges.push({ slot: slots.length, row: totalRows });
 
-  if (rowBudget <= 1) {
-    return {
-      contentRows: clampWindowSize(1, totalSlots),
-      scrollOffset: Math.min(selectedSlotIndex, Math.max(0, totalSlots - 1)),
-      showScrollUp: false,
-      showScrollDown: false,
-    };
-  }
-
-  if (rowBudget === 2) {
-    const scrollOffset = Math.min(selectedSlotIndex, Math.max(0, totalSlots - 1));
-    return {
-      contentRows: 1,
+  if (offset !== undefined) {
+    const lastScrollOffset = totalRows <= rowBudget ? 0 : totalRows - Math.max(1, rowBudget - 1);
+    const scrollOffset = Math.min(normalizeCount(offset), lastScrollOffset);
+    const showScrollUp = scrollOffset > 0;
+    const remaining = totalRows - scrollOffset;
+    const room = Math.max(1, rowBudget - Number(showScrollUp));
+    const showScrollDown = remaining > room;
+    const content = slots.slice(
       scrollOffset,
-      showScrollUp: scrollOffset > 0,
-      showScrollDown: scrollOffset + 1 < totalSlots,
+      scrollOffset + Math.max(1, room - Number(showScrollDown)),
+    );
+    return {
+      content,
+      contentRows: content.length,
+      totalRows,
+      scrollOffset,
+      lastScrollOffset,
+      requiredRows: 0,
+      showScrollUp,
+      showScrollDown,
     };
   }
 
-  if (pinToStart) {
-    const pinnedRows = clampWindowSize(rowBudget - 1, totalSlots);
-    if (selectedSlotIndex < pinnedRows) {
-      return {
-        contentRows: pinnedRows,
-        scrollOffset: 0,
-        showScrollUp: false,
-        showScrollDown: true,
-      };
+  const selectedStart = edges[selectedGroup]?.row ?? 0;
+  const selectedEnd = edges[selectedGroup + 1]?.row ?? totalRows;
+  const selectedHeight = selectedEnd - selectedStart;
+  const startSlot = edges[selectedGroup]?.slot ?? 0;
+  const endSlot = edges[selectedGroup + 1]?.slot ?? slots.length;
+  const hiddenUp = slots.slice(0, startSlot).some((slot) => slot.kind === 'item');
+  const hiddenDown = slots.slice(endSlot).some((slot) => slot.kind === 'item');
+  const hasMarks = hiddenUp || hiddenDown;
+  const requiredRows = selectedHeight + Number(hasMarks);
+  const markerRoom = rowBudget - selectedHeight;
+  if (requiredRows > rowBudget) {
+    const markRows = Number(hasMarks && rowBudget > 1);
+    let contentRows = 0;
+    const content: ListDisplaySlot<T>[] = [];
+    for (const slot of slots.slice(startSlot, endSlot)) {
+      const room = rowBudget - markRows - contentRows;
+      if (room <= 0 || slot.kind !== 'item') break;
+      const height = Math.min(heightOf(slot), room);
+      contentRows += height;
+      const clipped = contentRows < selectedHeight && contentRows === rowBudget - markRows;
+      content.push(clipped ? { ...slot, clippedRows: height } : slot);
     }
+    return {
+      content,
+      contentRows,
+      totalRows,
+      scrollOffset: selectedStart,
+      lastScrollOffset: 0,
+      requiredRows,
+      showScrollUp: hiddenUp,
+      showScrollDown: hiddenDown,
+    };
   }
 
-  let contentRows = clampWindowSize(rowBudget - 2, totalSlots);
-  let scrollOffset = 0;
-  let showScrollUp = false;
-  let showScrollDown = false;
-
-  for (let i = 0; i < 4; i++) {
-    scrollOffset = computeScrollOffset({
-      index: selectedSlotIndex,
-      windowSize: contentRows,
-      totalItems: totalSlots,
+  const windowAt = (room: number, pinned = false) => {
+    const size = Math.max(selectedHeight, room);
+    const centered = computeScrollOffset({
+      index: selectedStart,
+      windowSize: size,
+      totalItems: totalRows,
     });
-    showScrollUp = scrollOffset > 0;
-    showScrollDown = scrollOffset + contentRows < totalSlots;
+    const target = pinned ? 0 : Math.max(centered, selectedEnd - size);
+    const start = edges.find((edge) => edge.row >= target) ?? { slot: 0, row: 0 };
+    const end = edges.findLast((edge) => edge.row <= start.row + size) ?? start;
+    return {
+      content: slots.slice(start.slot, end.slot),
+      scrollOffset: start.row,
+      showScrollUp: start.row > 0,
+      showScrollDown: end.row < totalRows,
+    };
+  };
 
-    const nextContentRows = clampWindowSize(
-      rowBudget - Number(showScrollUp) - Number(showScrollDown),
-      totalSlots,
-    );
-    if (nextContentRows === contentRows) break;
-    contentRows = nextContentRows;
+  const pinned = pinToStart && totalRows > rowBudget && selectedEnd < rowBudget;
+  let window =
+    totalRows <= rowBudget
+      ? windowAt(totalRows)
+      : windowAt(rowBudget - Math.min(pinned ? 1 : 2, markerRoom), pinned);
+  if (!pinned && markerRoom >= 2 && window.showScrollUp !== window.showScrollDown) {
+    const wider = windowAt(rowBudget - 1);
+    if (!wider.showScrollUp || !wider.showScrollDown) window = wider;
   }
-
-  return { contentRows, scrollOffset, showScrollUp, showScrollDown };
+  const content = trimEdgeDecorations(window.content);
+  const contentRows = content.reduce((rows, slot) => rows + heightOf(slot), 0);
+  return { ...window, content, contentRows, totalRows, requiredRows, lastScrollOffset: 0 };
 }
 
 // A window edge never shows a slot whose row is somewhere else: an `after` or a gap with no row
@@ -205,24 +258,48 @@ export function computeListDisplayWindow<T>(opts: ListDisplayWindowInput<T>) {
       rowBudget,
       scrollOffset: 0,
       totalSlots: 0,
+      contentRows: 0,
+      height: 0,
+      requiredRows: 0,
+      lastScrollOffset: 0,
+      inlineIndicator: undefined,
       visibleSlots: [],
       showScrollUp: false,
       showScrollDown: false,
     };
   }
 
-  const selectedSlot = selectedDisplaySlotIndex(slots, opts.selectedIndex);
-  const { contentRows, scrollOffset, showScrollUp, showScrollDown } = computeContentWindow({
-    totalSlots: slots.length,
-    selectedSlotIndex: selectedSlot,
+  const {
+    content,
+    contentRows,
+    totalRows,
+    scrollOffset,
+    requiredRows,
+    lastScrollOffset,
+    showScrollUp,
+    showScrollDown,
+  } = computeContentWindow({
+    slots,
+    selectedIndex: opts.selectedIndex,
     rowBudget,
     pinToStart: opts.selectedIndex < normalizeCount(opts.pinnedHead ?? 0),
+    itemHeight: opts.itemHeight,
+    scrollOffset: opts.scrollOffset,
   });
-  const content = trimEdgeDecorations(slots.slice(scrollOffset, scrollOffset + contentRows));
+  const markerRows = rowBudget - contentRows;
   const visibleSlots: ListDisplaySlot<T>[] = [];
-  // A 2-row window has one row for its marks, so a window that hides slots on both sides names
-  // both on that row.
-  if (showScrollUp && showScrollDown && rowBudget === 2) {
+  let inlineIndicator: ScrollDirection | undefined;
+  if (markerRows <= 0) {
+    inlineIndicator =
+      showScrollUp && showScrollDown
+        ? 'both'
+        : showScrollUp
+          ? 'up'
+          : showScrollDown
+            ? 'down'
+            : undefined;
+    visibleSlots.push(...content);
+  } else if (showScrollUp && showScrollDown && markerRows === 1) {
     visibleSlots.push({ kind: 'indicator', direction: 'both' }, ...content);
   } else {
     if (showScrollUp) visibleSlots.push({ kind: 'indicator', direction: 'up' });
@@ -233,9 +310,16 @@ export function computeListDisplayWindow<T>(opts: ListDisplayWindowInput<T>) {
   return {
     rowBudget,
     scrollOffset,
-    totalSlots: slots.length,
+    totalSlots: totalRows,
+    contentRows,
+    height: contentRows + visibleSlots.filter((slot) => slot.kind === 'indicator').length,
+    requiredRows,
+    lastScrollOffset,
+    inlineIndicator,
     visibleSlots,
     showScrollUp,
     showScrollDown,
   };
 }
+
+export type ListDisplayWindow<T> = ReturnType<typeof computeListDisplayWindow<T>>;

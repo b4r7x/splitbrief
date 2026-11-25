@@ -1,14 +1,7 @@
-import {
-  isApplyUnfinishedAtRest,
-  routerStore,
-  type RouteData,
-} from '../../../stores/navigation/router.js';
-import { composerLiveStore } from '../../../stores/ui/composer-live.js';
+import { isApplyUnfinishedAtRest, type RouteData } from '../../../stores/navigation/router.js';
 import { selectRunningBrief, selectTaskListView } from '../../../core/run-view/briefs.js';
 import type { RunView } from '../../../core/run-view/reduce.js';
-import { stopStore, type StopState } from '../../../stores/workflow/stop.js';
-import { runViewStore } from '../../../stores/workflow/run-view.js';
-import { activeApply } from '../../../engine/orchestrator/session-lifecycle/shutdown.js';
+import type { StopState } from '../../../stores/workflow/stop.js';
 import { changedFileCount } from '../closed/projections.js';
 import { stopKeptFiles } from './copy.js';
 import { routeClosedAtRest } from '../at-rest.js';
@@ -249,19 +242,4 @@ export function stopSheetFooter(input: { hasChanges: boolean; hasDraft: boolean 
 
 export function stopMenuFooter(input: StopMenuInput): string | null {
   return stopSheetFooter({ hasChanges: runHasChanges(input), hasDraft: input.hasDraft });
-}
-
-/** The stop menu input as the stores hold it now, for a reader outside render. */
-export function readStopMenuInput(): StopMenuInput {
-  return {
-    stop: stopStore.get(),
-    route: routerStore.get(),
-    view: runViewStore.get(),
-    applying: activeApply() !== undefined,
-    hasDraft: !composerLiveStore.get().empty,
-  };
-}
-
-export function readStopMenuRows(): StopRow[] {
-  return stopMenuRows(readStopMenuInput());
 }

@@ -1,8 +1,54 @@
 import { describe, expect, it } from 'vitest';
 import { items } from '#testing/helpers/scroll-items.js';
+import { planListEntries } from '../list-row/rows.js';
 import { computeListDisplayWindow, isItemIndexVisible } from './scroll-window.js';
 
 describe('computeListDisplayWindow', () => {
+  it('keeps a combined mark and the start of the selected item within two rows', () => {
+    const items = [0, 0, 1, 1, 1, 2, 2].map((row, index) => ({ row, index }));
+    const window = computeListDisplayWindow({ items, selectedIndex: 3, rowBudget: 2 });
+
+    expect(
+      window.visibleSlots.flatMap((slot) => (slot.kind === 'item' ? [slot.item.index] : [])),
+    ).toEqual([2]);
+    expect(window.visibleSlots[0]).toMatchObject({ kind: 'indicator', direction: 'both' });
+    expect(window.showScrollUp).toBe(true);
+    expect(window.showScrollDown).toBe(true);
+  });
+
+  it('charges grouped list entries for the rows they render', () => {
+    const entries = planListEntries(
+      [
+        {
+          name: 'First',
+          description: 'This description is on its own row',
+          descriptionBelow: true,
+        },
+        {
+          name: 'Second',
+          description: 'This description is on its own row',
+          descriptionBelow: true,
+        },
+        { name: 'Third' },
+      ],
+      50,
+    );
+    const input = {
+      items: [...entries.values()],
+      selectedIndex: 0,
+      rowBudget: 3,
+      itemHeight: (lines: readonly unknown[]) => lines.length,
+    };
+    const window = computeListDisplayWindow(input);
+    const visibleRows = window.visibleSlots.reduce(
+      (rows, slot) => rows + (slot.kind === 'item' ? slot.item.length : 1),
+      0,
+    );
+
+    expect(visibleRows).toBe(3);
+    expect(window.visibleSlots.at(-1)).toMatchObject({ kind: 'indicator', direction: 'down' });
+  });
+
   it('shows every item without indicators when all display rows fit', () => {
     const window = computeListDisplayWindow({
       items: [1, 2, 3, 4, 5, 6],
