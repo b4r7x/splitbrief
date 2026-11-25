@@ -45,7 +45,20 @@ export async function settleOpenedRuns(): Promise<void> {
  * An engine entry that stays open until the screen aborts it. The screen aborts at unmount, so
  * the run ends there and no later test meets its config subscriber.
  */
-export function heldUntilAborted(signal: AbortSignal | undefined): Promise<Summary> {
+export function heldUntilAborted({
+  savedState,
+  tuiSink,
+  resumeCause,
+  signal,
+}: Parameters<RunWorkflowFn>[0]): Promise<Summary> {
+  if (savedState !== undefined) {
+    tuiSink?.({
+      type: 'workflow_resumed',
+      ts: Date.now(),
+      phase: savedState.phase,
+      ...(resumeCause !== undefined && { cause: resumeCause }),
+    });
+  }
   return new Promise((_, reject) => {
     signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
   });
@@ -122,7 +135,7 @@ export async function openHaltedRun(
   const { screen, runWorkflow } = mountRunScreen(
     record,
     prepared,
-    options.runWorkflow ?? ((opts) => heldUntilAborted(opts.signal)),
+    options.runWorkflow ?? heldUntilAborted,
     options.viewport,
   );
   try {

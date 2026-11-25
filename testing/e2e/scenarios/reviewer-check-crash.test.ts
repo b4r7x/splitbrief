@@ -106,6 +106,9 @@ console.log(${JSON.stringify(JSON.stringify(verdict))});
       (section) => section.type === 'settled-stage' && section.summary.stage === 'review',
     );
     expect(attempts).toHaveLength(2);
+    expect(attempts[0]?.items).toContainEqual(
+      expect.objectContaining({ type: 'queue_reader', phase: 'final-review' }),
+    );
     expect(attempts[0]).toMatchObject({
       summary: { outcome: 'stopped', duration: last.ts - firstStart.ts, rerunsBefore: 0 },
     });

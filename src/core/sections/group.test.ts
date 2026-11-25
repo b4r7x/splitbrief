@@ -1912,12 +1912,44 @@ describe('groupEventsIntoSections', () => {
 
     it.each(runningBeforeAHalt)(
       'ends the review at its last mark when the process went away while %s',
-      (_state, review) => {
+      (state, review) => {
         const wentAway = lastSection([...brief, ...review, processWentAway(9_000)]);
-        expect(wentAway).toMatchObject({ summary: { outcome: 'stopped', duration: 5_000 } });
+        expect(wentAway).toMatchObject({
+          summary: { outcome: 'stopped', duration: state === 'a plan check runs' ? 0 : 1_000 },
+        });
         expect(wentAway).not.toHaveProperty('summary.endUnknown');
       },
     );
+
+    it.each([
+      ['Continue', at(65_000, 'final-review', 'workflow_resumed')],
+      [
+        'End run',
+        at(65_000, 'final-review', 'workflow_cancelled', {
+          reason: 'user_cancelled',
+          atRestFrom: 65_000,
+        }),
+      ],
+    ])('excludes queue reader updates from the stopped review duration on %s', (_action, end) => {
+      const sections = groupEventsIntoSections([
+        ...brief,
+        reviewStarted(4_000),
+        reviewerCheck(5_000),
+        midReviewStop(6_000),
+        at(64_000, 'final-review', 'queue_reader', { seat: 'review', timing: 'ends' }),
+        end,
+      ]);
+      expect(sections).toContainEqual(
+        expect.objectContaining({
+          type: 'settled-stage',
+          summary: expect.objectContaining({
+            stage: 'review',
+            outcome: 'stopped',
+            duration: 2_000,
+          }),
+        }),
+      );
+    });
 
     it('starts the clock where the first plan check started once it finished', () => {
       const events = [
@@ -1947,7 +1979,7 @@ describe('groupEventsIntoSections', () => {
       [
         'a process that went away in a plan check',
         [reviewerCheck(4_000, { id: 'K1', moment: 'plan' }), processWentAway(5_000)],
-        1_000,
+        0,
       ],
     ])('counts no time at rest when End run at rest follows %s', (_state, review, duration) => {
       const endedAtRest = at(3_606_000, 'final-review', 'workflow_cancelled', {

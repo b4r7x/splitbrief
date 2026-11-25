@@ -1,4 +1,4 @@
-import { isProcessWentAwayMark } from '../phases/of-event.js';
+import { isProcessWentAwayMark, isRunAccountingEvent } from '../phases/of-event.js';
 import { phaseStage } from '../phases/rail.js';
 import { endBeforeAtRest } from '../sessions/at-rest-end.js';
 import {
@@ -14,6 +14,10 @@ import {
   isWorkflowCancelledEvent,
 } from './events.js';
 import type { ReviewCounts, ReviewStage, StageSummary } from './types.js';
+
+function isStageTimingEvent(event: SectionableEvent): boolean {
+  return event.type !== 'runner_call_session_id' && isRunAccountingEvent(event);
+}
 
 export function reviewStage<TEvent extends SectionableEvent>(
   items: TEvent[],
@@ -57,7 +61,7 @@ export function settledStageSummary<TEvent extends SectionableEvent>(
   let firstTs: number | undefined;
   let lastTs: number | undefined;
   for (const event of items) {
-    if (event.ts === undefined || event.type === 'runner_call_session_id') continue;
+    if (event.ts === undefined || !isStageTimingEvent(event)) continue;
     firstTs ??= event.ts;
     lastTs = event.ts;
   }
@@ -121,7 +125,11 @@ export function settledStageSummary<TEvent extends SectionableEvent>(
   const endTs =
     atRestFrom === undefined || startTs === undefined
       ? lastTs
-      : endBeforeAtRest(items.slice(Math.max(0, openIndex)), atRestFrom, startTs);
+      : endBeforeAtRest(
+          items.slice(Math.max(0, openIndex)).filter(isStageTimingEvent),
+          atRestFrom,
+          startTs,
+        );
   const duration = startTs === undefined || endTs === undefined ? 0 : endTs - startTs;
   const stopped =
     stopIndex >= 0 &&
