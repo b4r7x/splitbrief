@@ -4,7 +4,7 @@ import { mountShowDiffEditor } from '#testing/helpers/show-diff-editor.js';
 import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 
-it('review F1: Help shows the details shortcut when the open run receives a diff', async () => {
+it('Help lists ctrl+d once the open run receives its first diff, and ctrl+d then shows that diff', async () => {
   const fixture = await mountShowDiffEditor({
     editor: 'cursor',
     exitCode: 0,
@@ -23,14 +23,22 @@ it('review F1: Help shows the details shortcut when the open run receives a diff
     child.write('\x1f');
     await waitForText('Help · commands & shortcuts');
     child.write('\x1b[F');
-    await waitForText('Expand or collapse the last folded rows');
-    expect(screen()).not.toContain('Show or hide details');
+    await expect.poll(screen).toMatch(/ctrl\+o\s+Expand or collapse the last folded rows/u);
+    expect(screen()).not.toMatch(/Show or hide details|↓ \d+ more/u);
 
     appendEngineEvent(
       { projectDir, sessionId },
       makeImplementerGenerate({ ts: 100, file: 'first-diff.ts', diff: '+const total = 1;' }),
     );
-    await expect.poll(screen, { timeout: 5_000 }).toMatch(/ctrl\+d\s+Show or hide details/u);
+    await expect.poll(screen, { timeout: 5_000 }).toMatch(/Show or hide details|↓ \d+ more/u);
+    child.write('\x1b[F');
+    await expect.poll(screen).toMatch(/ctrl\+d\s+Show or hide details/u);
+
+    child.write('\x1b');
+    await waitForText('first-diff.ts');
+    expect(screen()).not.toContain('const total = 1;');
+    child.write('\x04');
+    await waitForText('const total = 1;');
   } finally {
     await fixture.unmount();
   }
