@@ -1,6 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { InputFooter } from '../../../src/features/workflow/components/input-footer.js';
+import { configStore } from '../../../src/stores/project/config.js';
+import { addEvent } from '../../../src/stores/workflow/actions/event.js';
+import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
+import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { readyToApplyMessage } from '../../../src/cli/sessions/resolve.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -383,5 +390,32 @@ describe('e2e: brief escalation', { timeout: 240_000 }, () => {
     expect(events.filter((event) => event.type === 'task_skipped')).toMatchObject([
       { taskId: 'T002' },
     ]);
+  });
+
+  it('names BUILD in the byline while it runs the attempt the consult guided', async () => {
+    const { target, ref } = await startEscalatingRun();
+    const { events } = await readRunEvents(ref);
+    const answered = events.findIndex(
+      (event) => event.type === 'consult_answered' && event.action === 'guidance',
+    );
+    const guided = events.findIndex(
+      (event, index) =>
+        index > answered && event.type === 'runner_call_started' && event.role === 'implementer',
+    );
+    expect(answered).toBeGreaterThanOrEqual(0);
+    expect(events[guided]).toMatchObject({ phase: 'escalating' });
+    resetWorkflow();
+    configStore.load(target.projectDir);
+    for (const event of events.slice(0, guided + 1)) addEvent(event);
+    const footer = renderFeature(createElement(InputFooter, { width: 100, buildBlockShown: true }));
+    try {
+      await flushEffects();
+      const frame = stripAnsiStyles(footer.lastFrame());
+      expect(frame).not.toContain('Waiting for the consult answer');
+      expect(frame).toContain('Implementing…');
+    } finally {
+      footer.unmount();
+      configStore.reset();
+    }
   });
 });

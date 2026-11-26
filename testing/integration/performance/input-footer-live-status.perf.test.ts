@@ -54,6 +54,7 @@ function derivationLoopMs({
 }): number {
   const input = {
     phase: view.phase,
+    briefCut: view.briefCut,
     status: state.status,
     cancelled: state.cancelled,
     startedAt: state.startedAt,

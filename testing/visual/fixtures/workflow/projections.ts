@@ -94,6 +94,7 @@ import { taskFromSpec } from '../../../../src/engine/spec/plan/tasks.js';
 import { planConfirmations } from '../../../../src/engine/orchestrator/approval/confirm.js';
 import { makeImplState, makeWorkflowState } from '../../../helpers/factories/workflow-state.js';
 import { transition } from '../../../../src/core/state/machine.js';
+import { isStopped } from '../../../../src/core/state/selectors.js';
 import { deriveRunStatus } from '../../../../src/core/sessions/run/status.js';
 import type { EngineEvent, EngineEventOf, EventBus } from '../../../../src/engine/events/types.js';
 import type { ClarificationQuestion } from '../../../../src/core/schemas/question.js';
@@ -1301,6 +1302,70 @@ const buildConsultSplitProjection: WorkflowFixtureProjection = {
       tool: 'ollama',
       model: FIXED_RUNNER_MODEL,
     },
+  ],
+};
+
+// The planner answered the consult with guidance, and BUILD runs the attempt it guided. The whole
+// consult, that attempt included, runs in the escalating phase.
+const consultGuidedEvents: EngineEvent[] = [
+  ...consultFailedEvents,
+  {
+    type: 'consult_answered',
+    ts: FIXED_TS + 400,
+    phase: 'escalating',
+    taskId: WORKFLOW_FIXTURE_TASK_ID,
+    reason: 'failed',
+    action: 'guidance',
+    diagnosis: 'The projection reads the old field; read the activity from the event instead.',
+    newTaskIds: null,
+  },
+  {
+    ...fixtureBuildCall(WORKFLOW_FIXTURE_TASK_ID, FIXED_TS + 500, 'visual-build-consult-guided'),
+    phase: 'escalating',
+    attempt: 2,
+  },
+];
+
+const buildConsultGuidedProjection: WorkflowFixtureProjection = {
+  ...implementationProjection,
+  scenarioId: scenarioId('workflow-build-consult-guided'),
+  events: consultGuidedEvents,
+};
+
+// A stop cut the attempt the consult guided, and Continue takes the brief up again before BUILD's
+// next call starts.
+const buildConsultContinuedProjection: WorkflowFixtureProjection = {
+  ...implementationProjection,
+  scenarioId: scenarioId('workflow-build-consult-continued'),
+  events: [
+    ...consultGuidedEvents,
+    {
+      type: 'turn_interrupted',
+      ts: FIXED_TS + 600,
+      phase: 'escalating',
+      source: 'user',
+      at: 'mid-step',
+      step: { kind: 'brief', taskId: WORKFLOW_FIXTURE_TASK_ID, attempt: 2 },
+    },
+    { type: 'workflow_resumed', ts: FIXED_TS + 30_000, phase: 'escalating' },
+  ],
+};
+
+// A stop cut the brief while its check ran, and Continue takes the brief up again: BUILD goes first.
+const buildChecksContinuedProjection: WorkflowFixtureProjection = {
+  ...implementationProjection,
+  scenarioId: scenarioId('workflow-build-checks-continued'),
+  events: [
+    ...consultFailedEvents.slice(0, 4),
+    {
+      type: 'turn_interrupted',
+      ts: FIXED_TS + 600,
+      phase: 'validating-task',
+      source: 'user',
+      at: 'mid-step',
+      step: { kind: 'brief', taskId: WORKFLOW_FIXTURE_TASK_ID, attempt: 0 },
+    },
+    { type: 'workflow_resumed', ts: FIXED_TS + 30_000, phase: 'validating-task' },
   ],
 };
 
@@ -10382,6 +10447,9 @@ const projections = [
   buildConsultProjection,
   buildConsultRewriteProjection,
   buildConsultSplitProjection,
+  buildConsultGuidedProjection,
+  buildConsultContinuedProjection,
+  buildChecksContinuedProjection,
   buildBriefCheckProjection,
   buildBriefCheckOwnIdProjection,
   buildBriefCheckBaseWaitProjection,
@@ -10963,9 +11031,10 @@ function settledReviewProjection(projection: WorkflowFixtureProjection): Workflo
  * A live run publishes who reads a message typed now from its saved state at each change
  * (`publishMessageReader`), before the event of the step that saved it, and once after the run
  * starts. The fixture run saves no state, so the state comes from its events:
- * the phase, the briefs and their position, the brief its last `task_started` dispatched, and a
- * task review open from its `review_started` until a brief or its fix cycle starts. A recorded
- * log keeps the events it recorded.
+ * the phase, the briefs and their position, the brief its last `task_started` or BUILD call
+ * dispatched, a task review open from its `review_started` until a brief or its fix cycle starts,
+ * and the step a `turn_interrupted` parked. A `workflow_resumed` takes a stopped state through
+ * `RESUME_STEP`, as the run does before it goes on. A recorded log keeps the events it recorded.
  */
 function withReaderEvents(projection: WorkflowFixtureProjection): WorkflowFixtureProjection {
   if (projection === spentB2ReplayProjection) return projection;
@@ -10982,30 +11051,49 @@ function readerEvents(projection: WorkflowFixtureProjection): EngineEvent[] {
   let published = EMPTY_RUN_VIEW.messageReader;
   let dispatched: TaskId | undefined;
   let reviewAfter: TaskId | undefined;
+  let stop: WorkflowState['interruptedStep'];
   return projection.events.flatMap((event): EngineEvent[] => {
     view = reduceRunView(view, event);
     if (event.type === 'task_started') {
       dispatched = event.taskId;
       reviewAfter = undefined;
     }
+    if (
+      event.type === 'runner_call_started' &&
+      event.role === 'implementer' &&
+      event.taskId !== undefined
+    )
+      dispatched = taskId(event.taskId);
     if (event.type === 'review_started' && event.afterTaskId !== undefined)
       reviewAfter = taskId(event.afterTaskId);
     if (event.type === 'review_fix_started') reviewAfter = undefined;
-    const reader = messageReader(
-      {
-        ...createInitialState(projection.feature),
-        phase: view.phase,
-        tasks: view.briefs.tasks.map((task) =>
-          makeTask({ id: task.id, title: task.title, status: task.status }),
-        ),
-        currentTaskIndex: Math.max(view.briefs.currentTask - 1, 0),
-        ...(dispatched !== undefined && { dispatchedTaskId: dispatched }),
-        ...(reviewAfter !== undefined && {
-          pendingScheduledReview: { afterTaskId: reviewAfter },
-        }),
-      },
-      reviewNone,
-    );
+    if (event.type === 'turn_interrupted' && event.step !== undefined) {
+      stop = {
+        step: event.step,
+        source: event.source ?? 'user',
+        ...(event.at !== undefined && { cut: event.at }),
+        at: new Date(event.ts).toISOString(),
+      };
+    }
+    let state: WorkflowState = {
+      ...createInitialState(projection.feature),
+      phase: view.phase,
+      tasks: view.briefs.tasks.map((task) =>
+        makeTask({ id: task.id, title: task.title, status: task.status }),
+      ),
+      currentTaskIndex: Math.max(view.briefs.currentTask - 1, 0),
+      ...(dispatched !== undefined && { dispatchedTaskId: dispatched }),
+      ...(reviewAfter !== undefined && {
+        pendingScheduledReview: { afterTaskId: reviewAfter },
+      }),
+      ...(stop !== undefined && { interruptedStep: stop, awaitingContinue: true }),
+    };
+    if (event.type === 'workflow_resumed' && isStopped(state)) {
+      state = transition(state, { type: 'RESUME_STEP' });
+      stop = state.interruptedStep;
+      dispatched = state.dispatchedTaskId;
+    }
+    const reader = messageReader(state, reviewNone);
     const fields = messageReaderFields(reader);
     const recordedEvent = event.type === 'message_queued' ? { ...event, ...fields } : event;
     if (sameMessageReader(published, reader)) return [recordedEvent];

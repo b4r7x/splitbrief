@@ -1,5 +1,6 @@
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { PlannerCall } from '../../../core/schemas/run-step.js';
+import type { RunView } from '../../../core/run-view/reduce.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import type { LifecycleState } from '../../../stores/workflow/lifecycle/types.js';
 import type {
@@ -15,6 +16,21 @@ import { CREW_SEAT_ROLES } from '../../../core/crew/seats.js';
 import type { ConversationRowSegment } from '../conversation-rows/types.js';
 
 export const WAITING_FOR_CONSULT = 'Waiting for the consult answer';
+
+/**
+ * An escalating brief waits on its consult unless BUILD holds it: a BUILD call of the attempt the
+ * consult guided runs, or a stop cut the brief and BUILD takes it up again.
+ */
+export function awaitsConsult(
+  view: Pick<RunView, 'phase' | 'briefCut'>,
+  operation: ActiveOperation | null | undefined,
+): boolean {
+  return (
+    view.phase === 'escalating' &&
+    !view.briefCut &&
+    !(operation?.status === 'running' && operation.role === 'implementer')
+  );
+}
 
 const REVIEW_PREFIX_PARTS: readonly ConversationRowSegment[] = [
   { text: 'Review', tone: CREW_SEAT_ROLES.review },

@@ -15,6 +15,7 @@ import { operationsStore, selectRunningSuite } from '../../../stores/workflow/op
 import { taskId } from '../../../core/schemas/task.js';
 
 const base = {
+  briefCut: false,
   status: 'running' as const,
   cancelled: false,
   startedAt: 1000,
@@ -49,6 +50,7 @@ function buildStatusAt(now: number) {
     status: lifecycle.status,
     startedAt: lifecycle.startedAt,
     phase: view.phase,
+    briefCut: view.briefCut,
     phaseFirstSeen: view.phaseFirstSeen,
     resumedAt: lifecycle.resumedAt ?? null,
     activeOperation: operations.active,

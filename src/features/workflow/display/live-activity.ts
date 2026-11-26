@@ -5,6 +5,7 @@ import type { PhaseFirstSeen } from '../../../core/run-view/reduce.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import {
   activeVerb,
+  awaitsConsult,
   WAITING_FOR_CONSULT,
   suiteStatusParts,
   reviewActivityParts,
@@ -63,6 +64,8 @@ export interface LiveStatus {
 
 export function deriveLiveStatus(input: {
   phase: Phase;
+  /** The run view's `briefCut`: a stop cut the brief, and BUILD takes it up again. */
+  briefCut: boolean;
   status: LifecycleState['status'];
   cancelled: boolean;
   startedAt: number | null;
@@ -127,11 +130,17 @@ export function deriveLiveStatus(input: {
         )
       : answeringConsult
         ? [{ text: activeVerb('escalating', null, input.plannerCall), tone: CREW_SEAT_ROLES.plan }]
-        : input.phase === 'escalating'
+        : awaitsConsult(input, operation)
           ? [{ text: WAITING_FOR_CONSULT, tone: 'textDim' as const }]
           : [
               {
-                text: activeVerb(input.phase, null, input.plannerCall, input.plannerTurn),
+                // An escalating brief that waits on no consult is BUILD's, and so is a brief a stop cut.
+                text: activeVerb(
+                  input.phase === 'escalating' || input.briefCut ? 'implementing' : input.phase,
+                  null,
+                  input.plannerCall,
+                  input.plannerTurn,
+                ),
                 tone: stageTone,
               },
             ];

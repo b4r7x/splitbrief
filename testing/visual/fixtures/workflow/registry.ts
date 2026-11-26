@@ -1230,6 +1230,23 @@ const checkpointPredicates = [
       includesTranscript('split into T904, T905')(context) &&
       excludesAll('passed · attempt', 'failed · attempt')(context),
   ],
+  [
+    checkpointId('build-consult-guided'),
+    (context) =>
+      includesAll('Implementing…')(context) &&
+      excludesAll('Waiting for the consult answer')(context),
+  ],
+  [
+    checkpointId('build-consult-continued'),
+    (context) =>
+      includesAll('Between calls', 'Implementing…')(context) &&
+      excludesAll('Waiting for the consult answer')(context),
+  ],
+  [
+    checkpointId('build-checks-continued'),
+    (context) =>
+      includesAll('Between calls', 'Implementing…')(context) && excludesAll('Validating…')(context),
+  ],
   [checkpointId('build-brief-check'), includesAll('T901 check K2', 'read after its checks')],
   [checkpointId('build-brief-check-own-id'), includesAll('Check T901-K2', 'read after its checks')],
   [
@@ -2788,7 +2805,7 @@ const checkpointPredicates = [
   [checkpointId('fix-check-running'), includesAll('Fix check V2 · npm test')],
   [
     checkpointId('fix-check-stopped-continued'),
-    includesAll('Fix check V2 · npm test · stopped', 'working on T904'),
+    includesAll('Fix check V2 · npm test · stopped', 'working on T904', 'read when its call ends'),
   ],
   [
     checkpointId('fix-check-done'),

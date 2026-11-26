@@ -19,6 +19,7 @@ import { assertNever } from '../../../../utils/type-guards.js';
 import { separatedSpans } from '../../conversation-rows/row-format/text.js';
 import { stallRunnerHint } from '../live-activity.js';
 import {
+  awaitsConsult,
   reviewActivityParts,
   reviewActivitySpans,
   suiteStatusParts,
@@ -72,7 +73,7 @@ function activityLine(
   if (operation === null) {
     return activityResult([
       {
-        text: input.runView.phase === 'escalating' ? WAITING_FOR_CONSULT : 'Between calls',
+        text: awaitsConsult(input.runView, operation) ? WAITING_FOR_CONSULT : 'Between calls',
         tone: 'textDim',
       },
     ]);

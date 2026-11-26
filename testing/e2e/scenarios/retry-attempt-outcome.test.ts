@@ -260,7 +260,16 @@ it('Continue after cancelled confirmation re-enters the same brief', async () =>
   expect(readEvidenceLedger({ projectDir, sessionId })?.rejections ?? []).toEqual([]);
   const { screen } = await openHaltedRun(fixture, { heading: 'Stopped at T001' });
   try {
-    expect(stripAnsiStyles(screen.lastFrame())).toContain('Resuming T001');
+    await vi.waitFor(() => {
+      const frame = stripAnsiStyles(screen.lastFrame());
+      expect(frame).toContain('Run continued');
+      expect(frame).not.toContain('Resuming T001');
+    });
+    const continued = stripAnsiStyles(screen.lastFrame());
+    expect(continued).not.toContain('Waiting for the consult answer');
+    expect(continued).toContain('Between calls');
+    expect(continued).toContain('Implementing…');
+    expect(continued).toContain('Message BUILD on T001');
   } finally {
     screen.unmount();
     await settleOpenedRuns();

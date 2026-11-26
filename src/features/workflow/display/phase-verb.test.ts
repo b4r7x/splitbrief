@@ -5,8 +5,16 @@ import { EngineEventSchema } from '../../../engine/events/schema.js';
 import { addEvent } from '../../../stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
-import { operationsStore } from '../../../stores/workflow/operations/state.js';
-import { makeRunnerCallStarted } from '#testing/helpers/events/runner-call.js';
+import { operationsStore, selectRunningSuite } from '../../../stores/workflow/operations/state.js';
+import { runViewStore } from '../../../stores/workflow/run-view.js';
+import type { EngineEvent } from '../../../engine/events/types.js';
+import {
+  makeRunnerCallCompleted,
+  makeRunnerCallStarted,
+} from '#testing/helpers/events/runner-call.js';
+import { makeTaskStart } from '#testing/helpers/events/task.js';
+import { deriveBuildProgress } from './build-progress/derive.js';
+import { deriveLiveStatus } from './live-activity.js';
 import {
   activeVerb,
   suiteStatusParts,
@@ -330,4 +338,139 @@ function suiteStatusText(input: {
 
 it('names the consult while the planner answers for Build', () => {
   expect(activeVerb('escalating', null, null)).toMatch(/consult/i);
+});
+
+describe('the BUILD activity of a brief after a consult or a stop', () => {
+  const T001 = taskId('T001');
+  const consultDue: EngineEvent[] = [
+    { type: 'workflow_started', ts: 1_000, phase: 'planning', feature: 'Test' },
+    makeTaskStart({ ts: 2_000, taskId: T001 }),
+    makeRunnerCallStarted({ ts: 2_100, callId: 'build-1', taskId: T001 }),
+    makeRunnerCallCompleted({ ts: 3_000, callId: 'build-1', startedAt: 2_100, endedAt: 3_000 }),
+    { type: 'task_escalating', ts: 3_100, phase: 'escalating', taskId: T001 },
+  ];
+  const consultCall = makeRunnerCallStarted({
+    ts: 3_200,
+    phase: 'escalating',
+    callId: 'consult-1',
+    role: 'planner',
+    taskId: T001,
+  });
+  const guidedBuild: EngineEvent[] = [
+    consultCall,
+    makeRunnerCallCompleted({
+      ts: 4_000,
+      phase: 'escalating',
+      callId: 'consult-1',
+      role: 'planner',
+      startedAt: 3_200,
+      endedAt: 4_000,
+    }),
+    makeRunnerCallStarted({ ts: 4_100, phase: 'escalating', callId: 'build-2', taskId: T001 }),
+  ];
+  const cut: EngineEvent = {
+    type: 'turn_interrupted',
+    ts: 5_000,
+    phase: 'escalating',
+    source: 'user',
+    at: 'mid-step',
+    step: { kind: 'brief', taskId: T001, attempt: 1 },
+  };
+  const resumed: EngineEvent = { type: 'workflow_resumed', ts: 6_000, phase: 'escalating' };
+  const retakenBuild: EngineEvent[] = [
+    makeRunnerCallStarted({ ts: 6_100, phase: 'escalating', callId: 'build-3', taskId: T001 }),
+    makeRunnerCallCompleted({
+      ts: 6_900,
+      phase: 'escalating',
+      callId: 'build-3',
+      startedAt: 6_100,
+      endedAt: 6_900,
+    }),
+  ];
+  const checksCut: EngineEvent[] = [
+    ...consultDue.slice(0, 4),
+    {
+      type: 'task_validating',
+      ts: 3_100,
+      phase: 'validating-task',
+      taskId: T001,
+      check: { id: 'K1', command: 'npm test' },
+    },
+    { ...cut, phase: 'validating-task', step: { kind: 'brief', taskId: T001, attempt: 0 } },
+    { ...resumed, phase: 'validating-task' },
+  ];
+  const WAIT = 'Waiting for the consult answer';
+
+  function surfaces(): { block: string; byline: string | null } {
+    const lifecycle = lifecycleStore.get();
+    const runView = runViewStore.get();
+    const operations = operationsStore.get();
+    const now = 7_000;
+    const live = deriveLiveStatus({
+      phase: runView.phase,
+      briefCut: runView.briefCut,
+      status: lifecycle.status,
+      cancelled: lifecycle.cancelled,
+      startedAt: lifecycle.startedAt,
+      phaseFirstSeen: runView.phaseFirstSeen,
+      waitedMs: lifecycle.waitedMs ?? {},
+      resumedAt: lifecycle.resumedAt ?? null,
+      reviewerLabel: null,
+      reviewNone: runView.reviewNone,
+      plannerCall: lifecycle.plannerCall ?? null,
+      plannerCallStartedTs: lifecycle.plannerCallStartedTs ?? null,
+      suiteStage: selectRunningSuite(operations),
+      activeOperation: operations.active,
+      briefClock: lifecycle.briefClock ?? null,
+      now,
+    });
+    return {
+      block: deriveBuildProgress({ lifecycle, operations, runView, now }).activity,
+      byline: live === null ? null : live.parts.map((part) => part.text).join(''),
+    };
+  }
+
+  it.each<[string, readonly EngineEvent[], string, string | null]>([
+    ['waits on its consult', consultDue, WAIT, WAIT],
+    [
+      'has the consult seat answering',
+      [...consultDue, consultCall],
+      'answering the consult on T001',
+      'Answering the consult…',
+    ],
+    [
+      'has BUILD on the attempt the consult guided',
+      [...consultDue, ...guidedBuild],
+      'working on T001',
+      'Implementing…',
+    ],
+    ['was cut by a stop mid-attempt', [...consultDue, ...guidedBuild, cut], 'Between calls', null],
+    [
+      'continues after the stop that cut it',
+      [...consultDue, ...guidedBuild, cut, resumed],
+      'Between calls',
+      'Implementing…',
+    ],
+    [
+      'continues after a stop that cut its consult call',
+      [...consultDue, consultCall, cut, resumed],
+      'Between calls',
+      'Implementing…',
+    ],
+    ['continues after a stop that cut its checks', checksCut, 'Between calls', 'Implementing…'],
+    [
+      'ended the BUILD call that took it up again',
+      [...consultDue, ...guidedBuild, cut, resumed, ...retakenBuild],
+      WAIT,
+      WAIT,
+    ],
+    ['continues at its consult wait', [...consultDue, resumed], WAIT, WAIT],
+  ])('reads the brief that %s', (_name, events, block, byline) => {
+    resetWorkflow();
+    for (const event of events) addEvent(event);
+    const shown = surfaces();
+    expect(shown.block).toContain(block);
+    expect(shown.byline).toBe(byline);
+    resetWorkflow();
+  });
 });

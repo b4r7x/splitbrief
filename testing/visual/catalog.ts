@@ -1297,6 +1297,51 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-build-consult-guided',
+      title: 'Workflow · BUILD runs the attempt the consult guided',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'build-consult-guided',
+        title: 'BUILD works on the brief after the consult answer, and no row waits on the consult',
+        kind: 'implementation',
+        marker: 'working on T901',
+      },
+      elements: [
+        { id: 'header', title: 'Build progress' },
+        { id: 'transcript', title: 'Running brief' },
+      ],
+    }),
+    defineScenario({
+      id: 'workflow-build-consult-continued',
+      title: 'Workflow · Continue takes up a consult-guided brief that a stop cut',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'build-consult-continued',
+        title: "The continued brief is BUILD's, and no row waits on the consult",
+        kind: 'implementation',
+        marker: 'Run continued',
+      },
+      elements: [
+        { id: 'header', title: 'Build progress' },
+        { id: 'transcript', title: 'Running brief' },
+      ],
+    }),
+    defineScenario({
+      id: 'workflow-build-checks-continued',
+      title: 'Workflow · Continue takes up a brief that a stop cut during its check',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'build-checks-continued',
+        title: "The continued brief is BUILD's, and the byline does not say it validates",
+        kind: 'implementation',
+        marker: 'Run continued',
+      },
+      elements: [
+        { id: 'header', title: 'Build progress' },
+        { id: 'transcript', title: 'Running brief' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-build-brief-check',
       title: 'Workflow · a brief running its own check after its BUILD call',
       surface: screenSurface('workflow'),

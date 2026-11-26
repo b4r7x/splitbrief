@@ -166,6 +166,7 @@ describe('deriveBylineLead', () => {
       const runView = runViewStore.get();
       const liveStatus = deriveLiveStatus({
         phase: runView.phase,
+        briefCut: runView.briefCut,
         status: lifecycle.status,
         cancelled: lifecycle.cancelled,
         startedAt: lifecycle.startedAt,

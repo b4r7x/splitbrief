@@ -62,6 +62,8 @@ export interface RunView {
   readonly stopKept: readonly string[];
   /** The step the last stop landed on, until the run goes on. */
   readonly stopStep: StepRef | null;
+  /** A stop cut the running brief mid-step, and no call has started since: BUILD takes it up again. */
+  readonly briefCut: boolean;
   /** The error that stopped the run, until the run takes its step again. */
   readonly failure: string | null;
   /**
@@ -96,6 +98,7 @@ export const EMPTY_RUN_VIEW: RunView = {
   planCard: false,
   stopKept: NO_FILES,
   stopStep: null,
+  briefCut: false,
   failure: null,
   briefKept: null,
   apply: null,
@@ -169,7 +172,10 @@ export function reduceRunView(view: RunView, event: RunViewEvent): RunView {
   const withSeats = reduceSeatIdentity(view, event);
   const next = reduceMessageReader(
     reduceBriefKept(
-      reduceStop(reduceAsk(reduceSeatWait(reducePhase(withSeats, event), event), event), event),
+      reduceBriefCut(
+        reduceStop(reduceAsk(reduceSeatWait(reducePhase(withSeats, event), event), event), event),
+        event,
+      ),
       event,
     ),
     event,
@@ -325,6 +331,16 @@ function reduceStop(view: RunView, event: RunViewEvent): RunView {
   if (event.type !== 'workflow_resumed' && event.type !== 'workflow_started') return view;
   if (view.stopKept === NO_FILES && view.failure === null && view.stopStep === null) return view;
   return { ...view, stopKept: NO_FILES, stopStep: null, failure: null };
+}
+
+const BRIEF_CUT_ENDS = new Set(['runner_call_started', 'task_started', 'workflow_started']);
+
+/** A brief a stop cut mid-step stays cut through a resume, until the run starts a call or a brief. */
+function reduceBriefCut(view: RunView, event: RunViewEvent): RunView {
+  const briefCut = isTurnInterrupted(event)
+    ? event.at === 'mid-step' && event.step?.kind === 'brief'
+    : !BRIEF_CUT_ENDS.has(event.type) && view.briefCut;
+  return briefCut === view.briefCut ? view : { ...view, briefCut };
 }
 
 const ATTEMPT_STARTS = new Set([

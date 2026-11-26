@@ -5,7 +5,7 @@ import type { FileAction, RunnerKind, TaskCompletionMethod } from '../schemas/en
 import type { ClarificationQuestion } from '../schemas/question.js';
 import type { RUNNER_CALL_ROLES } from '../schemas/runner-call.js';
 import type { RecoveryIssue } from '../schemas/recovery/schemas.js';
-import type { StepRef } from '../schemas/run-step.js';
+import type { StepCut, StepRef } from '../schemas/run-step.js';
 import type { CheckResult } from '../schemas/task.js';
 import type { SeatWait } from '../schemas/workflow/seat.js';
 
@@ -38,6 +38,7 @@ export type PlannerQuestionsAskedEvent = {
 };
 export type TurnInterruptedEvent = {
   type: 'turn_interrupted';
+  at?: StepCut | undefined;
   kept?: readonly string[] | undefined;
   step?: StepRef | undefined;
 };

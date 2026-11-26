@@ -345,6 +345,42 @@ describe('reduceRunView stop', () => {
     expect(fold([event('run_failed', 1_000, { message: 'Disk full' })]).failure).toBe('Disk full');
   });
 
+  const briefCut = event('turn_interrupted', 1_000, {
+    at: 'mid-step',
+    step: { kind: 'brief', taskId: 'T001', attempt: 1 },
+  });
+
+  it.each<[string, Record<string, unknown>, boolean]>([
+    [
+      'a stop inside a brief',
+      { at: 'mid-step', step: { kind: 'brief', taskId: 'T001', attempt: 1 } },
+      true,
+    ],
+    [
+      'a stop before a brief',
+      { at: 'boundary', step: { kind: 'brief', taskId: 'T001', attempt: 0 } },
+      false,
+    ],
+    [
+      'a stop inside a planner call',
+      { at: 'mid-step', step: { kind: 'planner', call: 'plan' } },
+      false,
+    ],
+    ['a stop that names no step', { at: 'mid-step' }, false],
+  ])('marks the brief cut only for %s', (_name, fields, cut) => {
+    expect(fold([event('turn_interrupted', 1_000, fields)]).briefCut).toBe(cut);
+  });
+
+  it.each<[string, { type: string; ts: number }]>([
+    ['a call starts', event('runner_call_started', 3_000, { callId: 'c1', role: 'implementer' })],
+    ['a brief starts', taskStarted(3_000)],
+    ['a new run starts', event('workflow_started', 3_000, { phase: 'planning' })],
+  ])('keeps the brief cut through a resume, until %s', (_name, next) => {
+    const view = fold([briefCut, event('workflow_resumed', 2_000, { phase: 'escalating' })]);
+    expect(view.briefCut).toBe(true);
+    expect(reduceRunView(view, next).briefCut).toBe(false);
+  });
+
   it.each(['workflow_resumed', 'workflow_started'])('clears the stop on %s', (type) => {
     const view = fold([cut, event('run_failed', 1_500, { message: 'Disk full' })]);
     expect(reduceRunView(view, event(type, 2_000))).toMatchObject({ stopKept: [], failure: null });
