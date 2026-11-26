@@ -18,6 +18,7 @@ export function useStopMenuRows(): { rows: StopRow[]; footer: string | null } {
       briefs: runViewStore.use((s) => s.briefs),
       phase: runViewStore.use((s) => s.phase),
       briefKept: runViewStore.use((s) => s.briefKept),
+      attempt: runViewStore.use((s) => s.attempt),
       reviewNone: runViewStore.use((s) => s.reviewNone),
       stopKept: runViewStore.use((s) => s.stopKept),
       halt: runViewStore.use((s) => s.halt),

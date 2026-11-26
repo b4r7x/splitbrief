@@ -29,7 +29,8 @@ function reportMissingProject(projectDir: string): boolean {
 /**
  * The run on screen at rest, read again from its record. Another process can close a run this
  * screen holds, so a changed record replays its history and paints it as it stands now, and the
- * listings with it. A closed or ready run takes no stop: a park the screen still offered goes.
+ * listings with it. A closed or ready run takes no stop: a park the screen still offered goes, and
+ * so does a sheet left open. A stop of this screen that ended the run keeps the sheet it offers.
  */
 export async function rereadRunAtRest(ref: SessionRef, signal?: AbortSignal): Promise<void> {
   const route = routerStore.get();
@@ -58,6 +59,7 @@ export async function rereadRunAtRest(ref: SessionRef, signal?: AbortSignal): Pr
     sessionsStore.refresh();
     if (run.status.kind !== 'closed' && run.status.kind !== 'ready-to-apply') return;
     const stop = stopStore.get();
+    if (stop.phase === 'ended') return;
     if (stop.phase === 'parked' && stop.parked?.resolve === null) stopStore.reset();
     if (overlayStore.get().active === 'stop-sheet') overlayStore.close();
   } catch (err) {

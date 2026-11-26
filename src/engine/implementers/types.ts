@@ -40,7 +40,7 @@ export interface ImplementerPublisher {
   publishRunning(
     opts: { phase: Phase; taskId: TaskId; file?: string | undefined } & Pick<
       ImplementerOptions,
-      'lineageAttempt'
+      'lineageAttempt' | 'keptAtStart'
     >,
   ): void;
   publishCallEvent(opts: {
@@ -130,6 +130,8 @@ export interface ImplementerOptions extends UndeclaredWritesPolicy, Pick<InvokeO
   phase?: Phase | undefined;
   /** The lineage's number of this attempt: its spent attempts plus one. */
   lineageAttempt?: number | undefined;
+  /** The brief's files that a put-back of this call's attempt leaves, counted at the attempt start. */
+  keptAtStart?: number | undefined;
   /**
    * Paths an earlier attempt of this same task is recorded to have created. A
    * retry rewrites them instead of refusing to create them twice; what this

@@ -138,17 +138,24 @@ describe('StopMenu changes copy', () => {
     ui.unmount();
   });
 
-  it('claims the changes a running brief makes', async () => {
+  it('claims the changes a running brief makes on Stop now, and none on End run, which takes them back', async () => {
     seedRunningBrief();
+    addEvent({
+      type: 'implementer_generate_running',
+      ts: 1_200,
+      phase: 'implementing',
+      taskId: taskId('T002'),
+      keptAtStart: 0,
+    });
     const ui = renderFeature(<StopMenu />);
     await tick();
     const frame = ui.lastFrame() ?? '';
 
     expect(frame).toContain('Stop options · Changes stay.');
     expect(frame).toMatch(/Stop now {2,}stop execution; keep partial changes/);
-    expect(await selectRow(ui, 2)).toMatch(
-      /End run {2,}stop execution; close this run; keep changes/,
-    );
+    const endRun = await selectRow(ui, 2);
+    expect(endRun).toMatch(/End run {2,}stop execution; close this run/);
+    expect(endRun).not.toContain('keep changes');
     ui.unmount();
   });
 

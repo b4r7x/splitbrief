@@ -2654,6 +2654,30 @@ describe('runWorkflow — smoke', () => {
     ).toEqual([['plan_approved', 'reviewing-plan']]);
   });
 
+  it('records in session.jsonl that a fresh brief starts with no kept file', async () => {
+    const projectDir = setupProject();
+    const sessionId = 'brief-start-count-sid';
+
+    await runWorkflow({
+      feature: 'count the kept files at the brief start',
+      projectDir,
+      config: makeConfig({
+        validation: { endChecks: false, testCommand: 'noop' },
+        workflow: { approve: 'none' },
+      }),
+      callbacks: makeCallbacks().callbacks,
+      sessionId,
+      sinks: { setAbortHandler: () => {}, setQueueHandler: () => {} },
+      _planner: makePassingPlanner(),
+      _implementer: makeImplementer(),
+    });
+
+    const { events } = await readRunEvents({ projectDir, sessionId });
+    expect(events.filter((event) => event.type === 'task_started')).toEqual([
+      expect.objectContaining({ briefKept: 0 }),
+    ]);
+  }, 20_000);
+
   it('keeps the active session for an aborted run so it can be picked up', async () => {
     const projectDir = setupProject();
     const { callbacks } = makeCallbacks();
@@ -2902,6 +2926,8 @@ describe('runWorkflow — smoke', () => {
       return {
         open: handle.open,
         acquire: handle.acquire,
+        keptAtBriefStart: handle.keptAtBriefStart,
+        putBacksSettled: handle.putBacksSettled,
         dispose: async () => {
           disposeCalls += 1;
           await handle.dispose();
@@ -2949,6 +2975,8 @@ describe('runWorkflow — smoke', () => {
       return {
         open: handle.open,
         acquire: handle.acquire,
+        keptAtBriefStart: handle.keptAtBriefStart,
+        putBacksSettled: handle.putBacksSettled,
         dispose: async () => {
           throw new Error('dispose boom');
         },
@@ -2985,6 +3013,8 @@ describe('runWorkflow — checkout run snapshot', () => {
       return {
         open: handle.open,
         acquire: handle.acquire,
+        keptAtBriefStart: handle.keptAtBriefStart,
+        putBacksSettled: handle.putBacksSettled,
         dispose: async () => {
           writeFileSync(join(projectDir, 'settled-at-dispose.txt'), 'settled\n');
           await handle.dispose();

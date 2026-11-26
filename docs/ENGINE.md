@@ -436,7 +436,7 @@ From `EngineEventSchema`. Every event carries `ts: number` (epoch ms); workflow-
 ```ts
 // Task lifecycle
 { type: 'task_started'; taskId: TaskId; title: string; index: number; total: number;
-  lineageAttempt?: number; attemptAllowance?: number;
+  lineageAttempt?: number; attemptAllowance?: number; briefKept?: number;
   file: string; files?: string[]; action: 'create' | 'modify'; tool?: string; model?: string;
   axes?: readonly string[]; backendKind?: 'cli' | 'api' | 'shell' | 'agent';
   implementerProfile?: string; contextFit?: TaskContextFit;
@@ -444,7 +444,16 @@ From `EngineEventSchema`. Every event carries `ts: number` (epoch ms); workflow-
   currentCodeContextMode?: CurrentCodeContextMode;
   routingReason?: string }
 // `lineageAttempt` is the attempt the brief's lineage is on; older logs omit it. Older logs
-// also carry `attemptAllowance`, which nothing reads.
+// also carry `attemptAllowance`, which nothing reads. `briefKept` counts the brief's files that
+// stay when nothing is put back: 0 on a fresh brief; on any other brief, what its earlier attempts,
+// the attempt the run holds for it and the attempts a rewrite or a split of its lineage replaced
+// left. It is absent when the files cannot be counted, and on older logs.
+
+{ type: 'task_attempt_started'; taskId: TaskId; keptAtStart?: number }
+// Row-less. The run isolation publishes it each time an attempt of the brief takes the workspace.
+// `keptAtStart` counts the brief's files that a put-back of the attempt leaves, compared by content
+// with the brief's starts; `implementer_generate_running` carries the same count when the call
+// starts. It is absent when the files cannot be counted. Older logs have no such event.
 
 { type: 'task_completed'; taskId: TaskId; title: string;
   method: TaskCompletionMethod; retries: number; duration: number;

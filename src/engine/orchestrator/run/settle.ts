@@ -20,6 +20,9 @@ export async function settleRun(
   cancelled: boolean,
 ): Promise<Summary> {
   const { opts, feature } = run;
+  // A stop queues the put-back of the call it cut. The close and the park read the project after
+  // it, so they record the files the put-back left.
+  await run.isolation.putBacksSettled();
   const signalCancellationReason = workflowCancelledReasonFromSignal(opts.signal);
   const stoppedState = tracker.state;
   if (stoppedState !== undefined) {

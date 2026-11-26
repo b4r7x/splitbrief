@@ -1,5 +1,6 @@
 import { expectTypeOf, it } from 'vitest';
 import type {
+  AttemptStartedEvent,
   BriefKeptEvent,
   ChecksRunEvent,
   PlannerQuestionsAskedEvent,
@@ -58,6 +59,11 @@ it('gives the run view the crew of a run pass and the model reports of its calls
   expectTypeOf<EngineEventOf<'workflow_config'>>().toExtend<WorkflowConfigEvent>();
   expectTypeOf<EngineEventOf<'runner_call_started'>>().toExtend<RunnerCallStartedEvent>();
   expectTypeOf<EngineEventOf<'runner_call_session_id'>>().toExtend<RunnerModelEvent>();
+});
+
+it('gives the run view the brief files that an attempt and its BUILD call start on', () => {
+  expectTypeOf<EngineEventOf<'task_attempt_started'>>().toExtend<AttemptStartedEvent>();
+  expectTypeOf<EngineEventOf<'implementer_generate_running'>>().toExtend<AttemptStartedEvent>();
 });
 
 it('gives the run view the brief files a revert, a restore or a denial row left', () => {

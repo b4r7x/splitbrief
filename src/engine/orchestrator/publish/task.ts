@@ -37,6 +37,7 @@ export function publishTaskStart(
     index: number;
     total: number;
     lineageAttempt: number;
+    briefKept?: number;
     file: string;
     files?: string[];
     action: 'create' | 'modify';

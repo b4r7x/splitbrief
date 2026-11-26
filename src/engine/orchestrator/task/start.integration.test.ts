@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeCommandHookEntry } from '#testing/helpers/factories/hook-entry.js';
@@ -6,18 +8,28 @@ import {
   makeImplState,
   makeImplStateWithMetadata as implementingState,
 } from '#testing/helpers/factories/workflow-state.js';
-import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
+import {
+  makeBusRecorder,
+  makeCheckoutIsolation,
+  makeWorktreeIsolation,
+} from '#testing/helpers/orchestrator-factories.js';
 import {
   cleanupTaskProjects,
   makeTaskWorkflowContext as makeWorkflowContext,
+  setupTaskProject,
 } from '#testing/helpers/orchestrator-task-context.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
 import { markHooksConfigTrusted } from '../../../core/hooks/trust.js';
+import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { EngineEventSchema } from '../../events/schema.js';
-import { createContinuationHolder } from '../continuation/holder.js';
+import { createContinuationHolder, type ContinuationHolder } from '../continuation/holder.js';
+import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
+import type { AttemptWorkspace, RunIsolation } from '../isolation/types.js';
+import { withAttemptRestoreScope } from './restore-scope.js';
 import { runPreTaskHooksAndPublish } from './start.js';
 
 const capture = vi.hoisted(() => ({
@@ -243,5 +255,195 @@ describe('runPreTaskHooksAndPublish', () => {
     });
 
     expect(result.proceed && result.taskStartSnapshot).toEqual(started);
+  });
+});
+
+describe('the brief files a brief start says its next attempt keeps', () => {
+  const task = makeTask({
+    id: 'T001',
+    action: 'modify',
+    suggestedFiles: ['src/a.ts', 'src/b.ts'],
+    scope: { inBounds: ['src/a.ts', 'src/b.ts'] },
+  });
+  const BASE = {
+    'README.md': '# test\n',
+    'package.json': '{}\n',
+    'src/a.ts': 'one\n',
+    'src/b.ts': 'one\n',
+  };
+  const config = makeConfig();
+
+  /** Writes `file` inside the attempt's restore scope, where every production writer runs. */
+  const writeInScope = (
+    ref: { projectDir: string; sessionId: string },
+    taskStartSnapshot: ChangedFilesSnapshot,
+    attempt: AttemptWorkspace,
+    file: string,
+  ) =>
+    withAttemptRestoreScope({
+      ref,
+      dir: attempt.projectDir,
+      taskStartSnapshot,
+      attemptSnapshot: attempt.snapshot,
+      run: async () => writeFileSync(join(attempt.projectDir, file), 'written\n'),
+    });
+
+  /** The brief's first start in `isolation`: its task-start snapshot of the run workspace. */
+  async function firstStart(
+    isolation: RunIsolation,
+    ref: { projectDir: string; sessionId: string },
+  ) {
+    const opened = await isolation.open({ config });
+    const taskStartSnapshot = await captureWorkspaceSnapshot(opened.projectDir, ref);
+    return { ...taskStartSnapshot, restoreFiles: [] };
+  }
+
+  /** Starts the brief in an opened run workspace and returns its published `task_started`. */
+  async function publishedStart(
+    isolation: RunIsolation,
+    ref: { projectDir: string; sessionId: string },
+    state: WorkflowState,
+    continuation?: ContinuationHolder,
+  ) {
+    const opened = await isolation.open({ config });
+    const { bus, events } = makeBusRecorder();
+    await runPreTaskHooksAndPublish({
+      wctx: makeWorkflowContext({
+        ...ref,
+        bus,
+        isolation,
+        workspaceDir: opened.projectDir,
+        ...(continuation !== undefined && { continuation }),
+      }),
+      task,
+      state,
+      index: 0,
+      totalTasks: 1,
+      setTrackedState: vi.fn(),
+    });
+    return EngineEventSchema.parse(events.find((event) => event.type === 'task_started'));
+  }
+
+  const startedOn = (taskStartSnapshot: ChangedFilesSnapshot): WorkflowState => ({
+    ...implementingState([task]),
+    changedFilesBaseline: {
+      head: taskStartSnapshot.head,
+      runStartChangedFiles: [],
+      fingerprints: {},
+      activeTaskSnapshot: taskStartSnapshot,
+    },
+  });
+  const resumedAttempt = (state: WorkflowState) =>
+    createContinuationHolder({
+      step: { kind: 'brief', taskId: task.id, attempt: state.attempt },
+      keepWorkspace: true,
+      briefFingerprint: hashTaskBrief([task]),
+    });
+
+  it('says a fresh brief keeps nothing yet', { timeout: 60_000 }, async () => {
+    const ref = setupTaskProject(BASE);
+    const isolation = makeCheckoutIsolation(ref);
+
+    const started = await publishedStart(isolation, ref, implementingState([task]));
+
+    expect(started).toMatchObject({ type: 'task_started', briefKept: 0 });
+    await isolation.dispose();
+  });
+
+  it('counts the files from before the stop on a brief resumed in the checkout', {
+    timeout: 60_000,
+  }, async () => {
+    const ref = setupTaskProject(BASE);
+    const stopped = makeCheckoutIsolation(ref);
+    const taskStart = await firstStart(stopped, ref);
+    const cut = await stopped.acquire({
+      role: 'implementer',
+      config,
+      brief: { task, taskStartSnapshot: taskStart },
+    });
+    await writeInScope(ref, taskStart, cut, 'src/a.ts');
+    await cut.retain?.();
+    await stopped.dispose();
+    const state = startedOn(taskStart);
+
+    const continued = makeCheckoutIsolation(ref);
+    const started = await publishedStart(continued, ref, state, resumedAttempt(state));
+
+    expect(started).toMatchObject({ type: 'task_started', briefKept: 1 });
+    await continued.dispose();
+  });
+
+  it('counts on a brief resumed in the checkout the files of its attempt that waits on approval too', {
+    timeout: 60_000,
+  }, async () => {
+    const ref = setupTaskProject(BASE);
+    const stopped = makeCheckoutIsolation(ref);
+    const taskStart = await firstStart(stopped, ref);
+    const brief = { task, taskStartSnapshot: taskStart };
+    const failed = await stopped.acquire({ role: 'implementer', config, brief });
+    await writeInScope(ref, taskStart, failed, 'src/a.ts');
+    const cut = await stopped.acquire({ role: 'implementer', config, brief });
+    await writeInScope(ref, taskStart, cut, 'package.json');
+    await cut.retain?.();
+    await stopped.dispose();
+    const state = startedOn(taskStart);
+
+    const continued = makeCheckoutIsolation(ref);
+    const started = await publishedStart(continued, ref, state, resumedAttempt(state));
+
+    expect(started).toMatchObject({ type: 'task_started', briefKept: 2 });
+    await continued.dispose();
+  });
+
+  it('counts on a brief resumed in the worktree the files of its kept attempt too, and at the attempt start only the files its put-back leaves', {
+    timeout: 60_000,
+  }, async () => {
+    const ref = setupTaskProject(BASE);
+    const stopped = makeWorktreeIsolation(ref);
+    const taskStart = await firstStart(stopped, ref);
+    const brief = { task, taskStartSnapshot: taskStart };
+    const failed = await stopped.acquire({ role: 'implementer', config, brief });
+    await writeInScope(ref, taskStart, failed, 'src/a.ts');
+    const cut = await stopped.acquire({ role: 'implementer', config, brief });
+    await writeInScope(ref, taskStart, cut, 'src/b.ts');
+    await cut.retain?.();
+    await stopped.dispose();
+    const state = startedOn(taskStart);
+
+    const continued = makeWorktreeIsolation(ref);
+    const started = await publishedStart(continued, ref, state, resumedAttempt(state));
+    const resumed = await continued.acquire({ role: 'implementer', config, brief, resume: true });
+
+    expect(started).toMatchObject({ type: 'task_started', briefKept: 2 });
+    expect(resumed.keptAtStart).toBe(1);
+    await continued.dispose();
+  });
+
+  it('counts on a Try again the files the failed attempt left', { timeout: 60_000 }, async () => {
+    const ref = setupTaskProject(BASE);
+    const isolation = makeCheckoutIsolation(ref);
+    const taskStart = await firstStart(isolation, ref);
+    const failed = await isolation.acquire({
+      role: 'implementer',
+      config,
+      brief: { task, taskStartSnapshot: taskStart },
+    });
+    await writeInScope(ref, taskStart, failed, 'src/a.ts');
+    const state: WorkflowState = {
+      ...startedOn(taskStart),
+      lineages: {
+        T001: {
+          attempts: 1,
+          dispatchedRevision: { T001: 1 },
+          consultRecords: [],
+          replacedParents: [],
+        },
+      },
+    };
+
+    const started = await publishedStart(isolation, ref, state);
+
+    expect(started).toMatchObject({ type: 'task_started', briefKept: 1 });
+    await isolation.dispose();
   });
 });

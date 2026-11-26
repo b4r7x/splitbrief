@@ -57,8 +57,22 @@ export type RunnerModelEvent = SeatCall & {
   backendKind: RunnerKind;
   resolvedModel?: string | undefined;
 };
-/** The row of an attempt revert, a brief restore or a denied write, with the brief files it left. */
-export type BriefKeptEvent = { type: 'info' | 'warning' | 'error'; briefKept?: number | undefined };
+/**
+ * An attempt takes the workspace, or its BUILD call starts, with the brief files that a put-back of
+ * the attempt leaves.
+ */
+export type AttemptStartedEvent = {
+  type: 'task_attempt_started' | 'implementer_generate_running';
+  keptAtStart?: number | undefined;
+};
+/**
+ * The row of a brief start, an attempt revert, a brief restore or a denied write, with the brief
+ * files it left.
+ */
+export type BriefKeptEvent = {
+  type: 'task_started' | 'info' | 'warning' | 'error';
+  briefKept?: number | undefined;
+};
 export type RunRejectedEvent = { type: 'run_rejected'; restored: readonly string[] };
 
 export type TasksPlannedEvent = {

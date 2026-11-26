@@ -11,6 +11,7 @@ import type { PreWriteApprovals } from './gates/write.js';
 import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
 import { settleThrownCall } from '../isolation/thrown-call.js';
+import { attemptBrief } from '../kept-work.js';
 import { recordCorrection, runImplementerLoop } from './implementer-loop.js';
 import type { ImplementerLoopState } from './types.js';
 
@@ -50,7 +51,7 @@ export async function runImplementation(opts: {
     role: 'implementer',
     config,
     resume: seed?.keepWorkspace === true,
-    brief: { task, taskStartSnapshot: opts.taskStartSnapshot },
+    brief: attemptBrief(shared.state, task, opts.taskStartSnapshot),
   });
   // A direct writer narrates between tool calls; that text has one home, the transcript rows
   // textHandler feeds. The preview under `working on <file>…` is for the code an extractor

@@ -1206,6 +1206,8 @@ describe('runImplementation continuation note', () => {
         revert: vi.fn(),
         discard: vi.fn(),
       }),
+      keptAtBriefStart: async () => undefined,
+      putBacksSettled: async () => {},
       dispose: async () => {},
     };
   }
@@ -1263,6 +1265,8 @@ describe('runImplementation continuation note', () => {
           discard: vi.fn(),
         };
       },
+      keptAtBriefStart: async () => undefined,
+      putBacksSettled: async () => {},
       dispose: async () => {},
     };
     const continuation = createContinuationHolder({
@@ -1465,6 +1469,8 @@ describe('runImplementation live preview', () => {
           discard: vi.fn(),
         };
       },
+      keptAtBriefStart: async () => undefined,
+      putBacksSettled: async () => {},
       dispose: async () => {},
     };
     const implementer = makeImplementer({
@@ -2232,6 +2238,8 @@ describe('BUILD steering wiring', () => {
         acquired.resolve();
         return workspace;
       },
+      keptAtBriefStart: async () => undefined,
+      putBacksSettled: async () => {},
       dispose: async () => {},
     };
     const running = runImplementation({
@@ -2391,6 +2399,8 @@ describe('runImplementation step and dispose order', () => {
         log.push('workspace acquired');
         return workspace;
       },
+      keptAtBriefStart: async () => undefined,
+      putBacksSettled: async () => {},
       dispose: async () => {},
     };
     const sink: StreamingSink = {

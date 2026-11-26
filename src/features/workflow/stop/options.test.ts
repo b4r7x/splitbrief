@@ -10,6 +10,8 @@ import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { stopStore } from '../../../stores/workflow/stop.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
+import type { RunRecord } from '../../../core/sessions/run/record.js';
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { taskId } from '../../../core/schemas/task.js';
 import { EMPTY_BRIEFS, type RunBriefs } from '../../../core/run-view/briefs.js';
 import { EMPTY_RUN_VIEW } from '../../../core/run-view/reduce.js';
@@ -23,8 +25,6 @@ import {
   makeTaskStart,
 } from '#testing/helpers/events/task.js';
 import {
-  STOP_SHEET_LEGEND,
-  STOP_SHEET_PARKED_LEGEND,
   stopMenuFooter,
   stopMenuRows,
   type StopMenuInput,
@@ -102,11 +102,6 @@ describe('stopSheetRows', () => {
     expect(rows[1]?.consequence).toBe('finish T002 including checks; do not start T003');
   });
 
-  it('promises no revert and names confirm as the shared key', () => {
-    expect(STOP_SHEET_LEGEND).toBe('↑↓ select · ⏎ confirm · esc stop · tab close');
-    expect(STOP_SHEET_PARKED_LEGEND).toBe('↑↓ select · ⏎ confirm · esc back · tab close');
-  });
-
   it('names only what stays: the changes, the draft, both, or nothing', () => {
     expect(stopSheetFooter({ hasChanges: true, hasDraft: true })).toBe('Changes and draft stay.');
     expect(stopSheetFooter({ hasChanges: true, hasDraft: false })).toBe('Changes stay.');
@@ -124,7 +119,7 @@ describe('stopSheetRows', () => {
       currentTaskId: 'T002',
       nextTaskId: 'T003',
       boundaryPauseRequested: false,
-      hasChanges: true,
+      endRunKeeps: true,
     });
 
     expect(idle[0]?.consequence).toBe('stop execution; keep the run open');
@@ -145,19 +140,17 @@ describe('stopSheetRows', () => {
     expect(rows(1)[0]?.consequence).toBe('stop execution; keep partial changes');
   });
 
-  it('claims kept changes on End run only once a brief has run', () => {
-    const rows = (input: { hasChanges: boolean }) =>
+  it('claims kept changes on End run only when End run leaves some', () => {
+    const rows = (endRunKeeps: boolean) =>
       stopSheetRows({
         currentTaskId: null,
         nextTaskId: null,
         boundaryPauseRequested: false,
-        hasChanges: input.hasChanges,
+        endRunKeeps,
       });
 
-    expect(rows({ hasChanges: false }).at(-1)?.consequence).toBe('stop execution; close this run');
-    expect(rows({ hasChanges: true }).at(-1)?.consequence).toBe(
-      'stop execution; close this run; keep changes',
-    );
+    expect(rows(false).at(-1)?.consequence).toBe('stop execution; close this run');
+    expect(rows(true).at(-1)?.consequence).toBe('stop execution; close this run; keep changes');
   });
 });
 
@@ -503,6 +496,12 @@ describe('stop menu rows at a recovery halt', () => {
     expect(readRows().map((row) => row.id)).toEqual(['stop-now', 'end-run']);
   });
 
+  it('keeps the files the halt kept on End run, as a halt runs no call to take back', () => {
+    expect(readRows().find((row) => row.id === 'end-run')?.consequence).toBe(
+      'stop execution; close this run; keep changes',
+    );
+  });
+
   it('offers pause after the running brief once the halt notice is cleared', () => {
     setRunHalt(null);
 
@@ -631,6 +630,8 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
     endRun: 'stop execution; close this run',
     footer: null,
   };
+  // End run is a stop the run cannot resume: it takes the running call's files back to the call's start.
+  const CALL_TAKEN_BACK = { ...KEPT, endRun: NOTHING.endRun };
   const reverted = (ts: number, briefKept: number) =>
     addEvent({
       type: 'info',
@@ -639,6 +640,10 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
       message: 'T001 attempt reverted: 1 file',
       briefKept,
     });
+
+  it('keeps partial changes on Stop now, and none on End run, while the first attempt runs', () => {
+    expect(sheet()).toEqual(CALL_TAKEN_BACK);
+  });
 
   it('keeps nothing after the first attempt was put back, until the next attempt runs', () => {
     reverted(3, 0);
@@ -652,7 +657,7 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
       taskId: taskId('T001'),
     });
 
-    expect(sheet()).toEqual(KEPT);
+    expect(sheet()).toEqual(CALL_TAKEN_BACK);
   });
 
   it('keeps partial changes after a failed retry, which leaves the files of the attempt before it', () => {
@@ -678,7 +683,70 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
     expect(sheet()).toEqual(KEPT);
   });
 
-  it('keeps partial changes after a denial, which takes back only the denied files', () => {
+  const callDone = (ts: number) =>
+    addEvent({
+      type: 'implementer_generate_done',
+      ts,
+      phase: 'implementing',
+      taskId: taskId('T001'),
+      file: 'src/sum.js',
+      files: ['src/sum.js'],
+      duration: 1,
+    });
+  const callRunning = (ts: number, keptAtStart: number) =>
+    addEvent({
+      type: 'implementer_generate_running',
+      ts,
+      phase: 'implementing',
+      taskId: taskId('T001'),
+      keptAtStart,
+    });
+
+  it('keeps nothing on End run while the first attempt runs on a brief that kept nothing yet', () => {
+    callRunning(3, 0);
+
+    expect(sheet()).toEqual(CALL_TAKEN_BACK);
+  });
+
+  it('keeps changes on End run during a retry, which takes back only the retry call', () => {
+    callDone(3);
+    addEvent({ type: 'task_validating', ts: 4, phase: 'implementing', taskId: taskId('T001') });
+    callRunning(5, 1);
+
+    expect(sheet()).toEqual(KEPT);
+  });
+
+  it('keeps changes on End run during a resumed call, which keeps the files from before the stop', () => {
+    addEvent({ type: 'workflow_resumed', ts: 3, phase: 'implementing' });
+    addEvent(makeTaskStart({ ts: 4, taskId: taskId('T001'), index: 0, total: 1 }));
+    callRunning(5, 1);
+
+    expect(sheet()).toEqual(KEPT);
+  });
+
+  it('keeps changes on End run during the checks, which take nothing back', () => {
+    callDone(3);
+    addEvent({ type: 'task_validating', ts: 4, phase: 'implementing', taskId: taskId('T001') });
+
+    expect(sheet()).toEqual(KEPT);
+  });
+
+  it('keeps changes on End run during the checks after a denial, which kept the other writes', () => {
+    callDone(3);
+    addEvent({
+      type: 'error',
+      ts: 4,
+      phase: 'implementing',
+      message:
+        "Approval gate denied package.json: no. SPLITBRIEF discarded this attempt's writes to package.json.",
+      briefKept: 2,
+    });
+    addEvent({ type: 'task_validating', ts: 5, phase: 'implementing', taskId: taskId('T001') });
+
+    expect(sheet()).toEqual(KEPT);
+  });
+
+  it('keeps partial changes on Stop now after a denial, which takes back only the denied files', () => {
     addEvent({
       type: 'error',
       ts: 3,
@@ -687,7 +755,7 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
         "Approval gate denied .env.local: no. SPLITBRIEF discarded this attempt's writes to .env.local.",
     });
 
-    expect(sheet()).toEqual(KEPT);
+    expect(sheet()).toEqual(CALL_TAKEN_BACK);
   });
 
   it('keeps nothing at the halt after a denial took back every write of the brief', () => {
@@ -730,5 +798,179 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
 
     expect(readRows().map((row) => row.id)).toEqual(['stop-now', 'end-run']);
     expect(sheet()).toEqual({ ...NOTHING, stopNow: 'park the run; keep it open' });
+  });
+});
+
+describe('the stop sheet between a brief start and its first BUILD call', () => {
+  afterEach(() => {
+    resetAllStores();
+  });
+
+  beforeEach(() => {
+    addEvent({
+      type: 'tasks_planned',
+      ts: 1,
+      phase: 'implementing',
+      tasks: [{ id: taskId('T001'), title: 'Sum', index: 0, file: 'src/sum.js', action: 'create' }],
+      total: 1,
+    });
+  });
+
+  const sheet = () => {
+    const rows = readRows();
+    return {
+      stopNow: rows.find((row) => row.id === 'stop-now')?.consequence,
+      endRun: rows.find((row) => row.id === 'end-run')?.consequence,
+      footer: stopMenuFooter(readStopMenuInput()),
+    };
+  };
+  const KEPT = {
+    stopNow: 'stop execution; keep partial changes',
+    endRun: 'stop execution; close this run; keep changes',
+    footer: 'Changes stay.',
+  };
+  const NOTHING = {
+    stopNow: 'stop execution; keep the run open',
+    endRun: 'stop execution; close this run',
+    footer: null,
+  };
+  const started = (ts: number, briefKept?: number) =>
+    addEvent(
+      makeTaskStart({
+        ts,
+        taskId: taskId('T001'),
+        index: 0,
+        total: 1,
+        ...(briefKept !== undefined && { briefKept }),
+      }),
+    );
+
+  it('keeps nothing on any row while a fresh brief has written nothing yet', () => {
+    started(2, 0);
+
+    expect(sheet()).toEqual(NOTHING);
+  });
+
+  it('keeps changes on every row while a resumed brief starts on the files from before its stop', () => {
+    addEvent({ type: 'workflow_resumed', ts: 2, phase: 'implementing' });
+    started(3, 1);
+
+    expect(sheet()).toEqual(KEPT);
+  });
+
+  it('keeps changes on every row after a brief start of a log written before the count', () => {
+    started(2);
+
+    expect(sheet()).toEqual(KEPT);
+  });
+
+  it('keeps partial changes on Stop now once the first BUILD call starts', () => {
+    started(2, 0);
+    addEvent({
+      type: 'implementer_generate_running',
+      ts: 3,
+      phase: 'implementing',
+      taskId: taskId('T001'),
+      keptAtStart: 0,
+    });
+
+    expect(sheet()).toEqual({ ...KEPT, endRun: NOTHING.endRun });
+  });
+});
+
+describe('the Session options footer over a closed run', () => {
+  // The run view still holds a finished brief and the one the close stopped at: only the closed
+  // record says what the project keeps.
+  const VIEW: StopMenuInput['view'] = {
+    ...EMPTY_RUN_VIEW,
+    phase: 'implementing',
+    briefs: {
+      ...EMPTY_BRIEFS,
+      tasks: [
+        { id: 'T001', title: 'One', status: 'done' },
+        { id: 'T002', title: 'Two', status: 'in_progress' },
+      ],
+      currentTask: 2,
+      totalTasks: 2,
+    },
+  };
+  const closedRun = (record: Partial<RunRecord>): StopMenuInput => ({
+    stop: { phase: 'idle', intent: 'none', parked: null },
+    route: { screen: 'workflow', run: makeRunRecord(record), execution: { kind: 'at-rest' } },
+    view: VIEW,
+    applying: false,
+    hasDraft: false,
+  });
+  const ended = { kind: 'closed', as: 'ended' } as const;
+  const changed = makeSummary({ changedFiles: ['src/one.ts'] });
+  const loaded = (state: Partial<WorkflowState>): RunRecord['hydration'] => ({
+    kind: 'loaded',
+    state: makeWorkflowState(state),
+  });
+  const AT = '2026-11-26T00:00:00.000Z';
+
+  it.each<[string, Partial<RunRecord>, string | null]>([
+    ['an ended run that kept its changes', { status: ended, summary: changed }, 'Changes stay.'],
+    [
+      'an ended run that kept the partial changes of the brief it stopped at',
+      {
+        status: ended,
+        summary: makeSummary({
+          changedFiles: ['src/two.ts'],
+          stoppedAt: { taskId: taskId('T002'), partialFiles: ['src/two.ts'] },
+        }),
+      },
+      'Changes stay.',
+    ],
+    [
+      'an ended run that built nothing',
+      { status: ended, summary: makeSummary({ changedFiles: [] }) },
+      null,
+    ],
+    ['an ended run whose files were not recorded', { status: ended, summary: makeSummary() }, null],
+    [
+      'an ended run that saved its changes in run.patch',
+      {
+        status: ended,
+        summary: changed,
+        hydration: loaded({ closed: { at: AT, as: 'ended', patch: 'run.patch' } }),
+      },
+      null,
+    ],
+    [
+      'a complete run that changed files',
+      { status: { kind: 'closed', as: 'complete' }, summary: changed },
+      'Changes stay.',
+    ],
+    [
+      'a complete run that changed no file',
+      { status: { kind: 'closed', as: 'complete' }, summary: makeSummary({ changedFiles: [] }) },
+      null,
+    ],
+    [
+      'an applied run',
+      { status: { kind: 'closed', as: 'applied' }, summary: changed },
+      'Changes stay.',
+    ],
+    [
+      'an applied run whose Apply was undone',
+      {
+        status: { kind: 'closed', as: 'undone' },
+        summary: changed,
+        hydration: loaded({
+          applied: {
+            at: AT,
+            backupId: 'b1',
+            files: ['src/one.ts'],
+            undone: { at: AT, conflicts: [] },
+          },
+        }),
+      },
+      null,
+    ],
+    ['a discarded run', { status: { kind: 'closed', as: 'discarded' }, summary: changed }, null],
+    ['a closed run with no record', { status: ended, summary: null }, null],
+  ])('%s', (_case, record, footer) => {
+    expect(stopMenuFooter(closedRun(record))).toBe(footer);
   });
 });

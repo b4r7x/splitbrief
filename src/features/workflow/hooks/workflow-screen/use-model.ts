@@ -32,7 +32,7 @@ import {
 } from '../../../../engine/orchestrator/session-lifecycle/shutdown.js';
 import { configStore } from '../../../../stores/project/config.js';
 import { overlayStore, selectHasOverlay } from '../../../../stores/ui/overlay.js';
-import { routerStore } from '../../../../stores/navigation/router.js';
+import { routeClosedAtRest, routerStore } from '../../../../stores/navigation/router.js';
 import {
   continueRunInPlace,
   type SessionSelectDeps,
@@ -53,7 +53,6 @@ import {
   atRestComposer,
   displayedCrewRecord,
   displayedRailStages,
-  routeClosedAtRest,
 } from '../../at-rest.js';
 import { deriveSummaryView } from '../../closed/view-model.js';
 import { AT_REST_PLACEHOLDER } from '../../closed/open-byline.js';

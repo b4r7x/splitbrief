@@ -15,6 +15,7 @@ import {
 } from '../../../utils/display-text/sanitize.js';
 import type { RailStageState } from '../../../core/phases/rail.js';
 import { acceptedCounts, acceptedNote } from '../../../core/review/accepted.js';
+import { assertNever } from '../../../utils/type-guards.js';
 import { atRestRailStages } from '../at-rest.js';
 import { filesView, phaseTimings, runDigest, scopeView } from './projections.js';
 import { failedReviewViews, reviewView } from './review-views.js';
@@ -301,4 +302,40 @@ function savedPatch(state: WorkflowState | null, changed: readonly string[] | nu
 /** The rail froze before Build, so no brief started: a run with no changed set built nothing. */
 export function stoppedBeforeBuild(view: SummaryView): boolean {
   return view.rail.find((state) => state.stage === 'build')?.status === 'pending';
+}
+
+/** What a run somebody closed left of its work, as its record names it. */
+export type HaltedChanges = 'not-recorded' | 'none' | 'patch' | 'partial' | 'kept';
+
+export function haltedChanges(view: SummaryView): HaltedChanges {
+  if (view.files.changed === null)
+    return stoppedBeforeBuild(view) && view.briefs.earlierRows.length === 0
+      ? 'none'
+      : 'not-recorded';
+  if (view.files.patch !== null) return 'patch';
+  if (view.files.partial.size > 0) return 'partial';
+  if (view.files.changed.length > 0) return 'kept';
+  return 'none';
+}
+
+/**
+ * The project still holds changes of the closed run: an ended run kept them, or a finished or applied
+ * run changed files. A discard, an undone Apply and a run.patch took them out of the checkout.
+ */
+export function closedRunKeepsChanges(view: SummaryView): boolean {
+  switch (view.outcome.kind) {
+    case 'ended': {
+      const changes = haltedChanges(view);
+      return changes === 'partial' || changes === 'kept';
+    }
+    case 'discarded':
+      return false;
+    case 'applied':
+      return view.applyUndo === null && (view.files.changed?.length ?? 0) > 0;
+    case 'complete':
+    case 'needs-attention':
+      return (view.files.changed?.length ?? 0) > 0;
+    default:
+      return assertNever(view.outcome.kind);
+  }
 }

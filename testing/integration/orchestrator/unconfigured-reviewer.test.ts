@@ -191,6 +191,7 @@ describe('run with no reviewer configured', () => {
         taskId: 'T001',
         timing: 'ends',
       },
+      'task_attempt_started',
       {
         type: 'queue_reader',
         phase: 'validating-task',

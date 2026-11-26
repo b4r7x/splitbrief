@@ -162,7 +162,7 @@ Press Esc to open **Stop options**. Use the arrow keys to choose an action.
 |---|---|
 | Stop now | Stops the active work and saves the open run with its partial changes. |
 | Pause after this brief | Finishes the active brief and its checks, then pauses before the next one. |
-| End run | Closes the run and preserves unapplied changes. |
+| End run | Closes the run and preserves unapplied changes. If BUILD is still working on a brief, the changes of its current attempt go back. |
 
 Press `Ctrl+C` to stop active work. Press `Ctrl+Q` or run `/quit` to stop, save and exit. Open the saved run with `splitbrief resume`. If Apply is writing, the app waits for it to finish.
 

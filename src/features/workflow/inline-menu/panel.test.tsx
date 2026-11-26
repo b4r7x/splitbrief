@@ -104,7 +104,7 @@ describe('InlineMenuPanel', () => {
         currentTaskId: 'T002',
         nextTaskId: 'T003',
         boundaryPauseRequested: false,
-        hasChanges: true,
+        endRunKeeps: true,
       }),
       60,
     );

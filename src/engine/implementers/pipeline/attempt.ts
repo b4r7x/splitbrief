@@ -195,6 +195,7 @@ async function runCall(
       taskId: task.id,
       file: task.suggestedFiles[0],
       lineageAttempt: opts.lineageAttempt,
+      keptAtStart: opts.keptAtStart,
     });
   const startTime = Date.now();
   const callContext = createImplementerCallContext({

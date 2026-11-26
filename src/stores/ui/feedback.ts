@@ -1,4 +1,5 @@
 import { preparationStore } from '../navigation/preparation.js';
+import { routeClosedAtRest, routerStore } from '../navigation/router.js';
 import { createStore, storeBase } from '../create.js';
 import { subscribeFeedbackErrors, subscribeFeedbackReset } from '../channels/feedback.js';
 
@@ -76,6 +77,18 @@ const clearLiveRunNotice = () => {
   if (store.get() === liveRunNotice) reset();
 };
 
+// The receipt of a queued message holds while the run on screen can still read it. A closed run
+// reads none, and its row says Not delivered, so the receipt goes with the close; a park keeps it.
+let queueReceipt: FeedbackState | undefined;
+const setQueueReceipt = (msg: string) => {
+  if (routeClosedAtRest(routerStore.get())) return;
+  setInfo(msg);
+  queueReceipt = store.get();
+};
+routerStore.subscribe(() => {
+  if (store.get() === queueReceipt && routeClosedAtRest(routerStore.get())) reset();
+});
+
 subscribeFeedbackErrors(setError);
 subscribeFeedbackReset(reset);
 
@@ -88,4 +101,5 @@ export const feedbackStore = {
   reset,
   markLiveRunNotice,
   clearLiveRunNotice,
+  setQueueReceipt,
 };

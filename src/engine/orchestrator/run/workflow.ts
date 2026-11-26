@@ -255,5 +255,14 @@ function createTrackedIsolation(
         ...row,
       });
     },
+    attemptPublisher: ({ taskId, keptAtStart }): void => {
+      tracker.bus?.publish({
+        type: 'task_attempt_started',
+        ts: Date.now(),
+        phase: trackedPhase(tracker, feature),
+        taskId,
+        ...(keptAtStart !== undefined && { keptAtStart }),
+      });
+    },
   });
 }

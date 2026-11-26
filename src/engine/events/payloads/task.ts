@@ -37,6 +37,13 @@ export const TaskEventSchemas = [
     /** The attempt this brief's lineage is on, and its allowance; absent on older logs. */
     lineageAttempt: z.number().int().positive().optional(),
     attemptAllowance: z.number().int().nonnegative().optional(),
+    /**
+     * The brief's files that stay when nothing is put back, counted when the brief starts: 0 on a
+     * fresh brief; what its earlier attempts, the attempt the run holds for it and the attempts a
+     * rewrite or a split of its lineage replaced left on any other. Absent when they could not be
+     * counted, and on a log written before the field.
+     */
+    briefKept: z.number().int().nonnegative().optional(),
     file: z.string(),
     files: stringArray.optional(),
     action: FileActionSchema,
@@ -49,6 +56,14 @@ export const TaskEventSchemas = [
     currentCodeTruncated: z.boolean().optional(),
     currentCodeContextMode: CurrentCodeContextModeSchema.optional(),
     routingReason: z.string().optional(),
+  }),
+  phaseEvent('task_attempt_started').extend({
+    taskId: TaskIdSchema,
+    /**
+     * The brief's files that a put-back of this attempt leaves, counted when the attempt took the
+     * workspace. Absent when they could not be counted.
+     */
+    keptAtStart: z.number().int().nonnegative().optional(),
   }),
   phaseEvent('task_completed').extend({
     taskId: TaskIdSchema,

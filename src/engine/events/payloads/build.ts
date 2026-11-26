@@ -52,6 +52,12 @@ export const BuildEventSchemas = [
     file: z.string().optional(),
     lineageAttempt: z.number().int().positive().optional(),
     attemptAllowance: z.number().int().positive().optional(),
+    /**
+     * The brief's files that its earlier attempts left at this attempt's start: a stop that takes
+     * the attempt back leaves them. Absent when they could not be counted, and on a log written
+     * before the field.
+     */
+    keptAtStart: z.number().int().nonnegative().optional(),
   }),
   phaseEvent('implementer_generate_done').extend({
     taskId: TaskIdSchema,

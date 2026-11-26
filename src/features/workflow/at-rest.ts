@@ -113,15 +113,6 @@ export function routeBriefMark(route: RouteData): RailHalt | null {
     : null;
 }
 
-/** Whether the workflow screen shows a closed run at rest: its Closed block, and no queue. */
-export function routeClosedAtRest(route: RouteData): boolean {
-  return (
-    route.screen === 'workflow' &&
-    route.execution.kind === 'at-rest' &&
-    route.run.status.kind === 'closed'
-  );
-}
-
 /**
  * The record whose crew the run on screen names: a run read back from disk, or a local run the
  * engine left at Apply. A local run builds again on today's seats once Apply sends it back.

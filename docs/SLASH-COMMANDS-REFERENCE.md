@@ -11,7 +11,7 @@ Type `/` to show commands you can use. Press Tab to complete a command or Enter 
 | `/activity` | Workflow | Expand or collapse the last activity group. | `/activity` |
 | `/copy` | Workflow | Copy the latest assistant message or the planner command. | `/copy message` |
 | `/crew` | All | Choose a tool and model for a seat. | `/crew build` |
-| `/end` | Workflow | Close the run and keep unapplied work. | `/end` |
+| `/end` | Workflow | Close the run and keep unapplied work. If BUILD is still working on a brief, the changes of its current attempt go back. | `/end` |
 | `/help` | All | Show commands and shortcuts for this screen. | `/help` |
 | `/home` | Workflow | Go home. If this terminal drives the run, it stops the run first. | `/home` |
 | `/image` | Home, Workflow | Attach, list or remove images. | `/image ./screenshots/bug.png` |

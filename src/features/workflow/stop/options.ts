@@ -1,16 +1,14 @@
-import { isApplyUnfinishedAtRest, type RouteData } from '../../../stores/navigation/router.js';
+import {
+  isApplyUnfinishedAtRest,
+  routeClosedAtRest,
+  type RouteData,
+} from '../../../stores/navigation/router.js';
 import { selectRunningBrief, selectTaskListView } from '../../../core/run-view/briefs.js';
 import type { RunView } from '../../../core/run-view/reduce.js';
 import type { StopState } from '../../../stores/workflow/stop.js';
 import { changedFileCount } from '../closed/projections.js';
+import { closedRunKeepsChanges, deriveSummaryView } from '../closed/view-model.js';
 import { stopKeptFiles } from './copy.js';
-import { routeClosedAtRest } from '../at-rest.js';
-import {
-  BACK_HINT,
-  CONFIRM_HINT,
-  formatKeyHints,
-  SELECT_HINT,
-} from '../../../components/key-legend.js';
 
 export type StopRowId =
   | 'stop-now'
@@ -29,30 +27,19 @@ export interface StopRow {
 }
 
 export const STOP_SHEET_TITLE = 'Stop options';
-export const STOP_SHEET_LEGEND = formatKeyHints([
-  SELECT_HINT,
-  CONFIRM_HINT,
-  { key: 'esc', verb: 'stop' },
-  { key: 'tab', verb: 'close' },
-]);
-export const STOP_SHEET_PARKED_LEGEND = formatKeyHints([
-  SELECT_HINT,
-  CONFIRM_HINT,
-  BACK_HINT,
-  { key: 'tab', verb: 'close' },
-]);
 export const STOP_SHEET_COMPOSER_HINT = 'Choose an action above…';
 
 export interface StopSheetInput {
   readonly halted?: boolean;
   readonly currentTaskId: string | null;
   readonly nextTaskId: string | null;
-  /** The run has changes to keep. */
-  readonly hasChanges?: boolean | undefined;
+  /** End run leaves changes in the project. */
+  readonly endRunKeeps?: boolean | undefined;
   readonly boundaryPauseRequested: boolean;
   /**
-   * The files a put-back of the running brief still acts on after its last revert, restore or
-   * denied write; at 0 it has no partial changes to keep. Null or absent while no such row was read.
+   * The running brief's files that stay when nothing is put back, as its start or its last revert,
+   * restore or denied write counted them; at 0 it has no partial changes to keep. Null or absent
+   * while no such row was read.
    */
   readonly briefKept?: number | null | undefined;
   /** The run pass has REVIEW None, so no brief ends in a review. */
@@ -89,7 +76,7 @@ export function stopSheetRows(input: StopSheetInput): StopRow[] {
     id: 'end-run',
     label: 'End run',
     consequence:
-      input.hasChanges === true
+      input.endRunKeeps === true
         ? 'stop execution; close this run; keep changes'
         : 'stop execution; close this run',
   });
@@ -102,7 +89,7 @@ export interface StopMenuInput {
   readonly route: RouteData;
   readonly view: Pick<
     RunView,
-    'briefs' | 'phase' | 'briefKept' | 'reviewNone' | 'stopKept' | 'halt'
+    'briefs' | 'phase' | 'briefKept' | 'attempt' | 'reviewNone' | 'stopKept' | 'halt'
   >;
   /** This process applies the run. */
   readonly applying: boolean;
@@ -195,7 +182,7 @@ export function stopMenuRows(input: StopMenuInput): StopRow[] {
     halted: halt?.issue != null,
     currentTaskId: brief.current?.id ?? null,
     nextTaskId: brief.next?.id ?? null,
-    hasChanges: runHasChanges(input),
+    endRunKeeps: runHasChanges(input, 'taken-back'),
     boundaryPauseRequested: stop.intent === 'pause-after-brief',
     briefKept,
     reviewNone,
@@ -212,22 +199,32 @@ export function stopMenuRows(input: StopMenuInput): StopRow[] {
 }
 
 /**
- * A finished brief left changes behind. A stop that cut a brief kept the files the byline names, and
- * no others. Without a stop to say so, a brief that started or failed may have written, unless a
- * revert, a restore or a denial left none of its writes changed.
+ * A closed run keeps what its record says, as its Closed block does. Otherwise a finished brief left
+ * changes behind. A stop that cut a brief kept the files the byline names, and no others. Without a
+ * stop to say so, a brief that failed may have written, and so may the running brief, unless its
+ * start, a revert, a restore or a denial left none of its writes changed. A stop the run cannot
+ * resume, End run, takes the attempt the running brief holds back to the attempt's start: of the
+ * brief it leaves what the engine counted when the attempt took the workspace. Before the brief's
+ * attempt takes the workspace, and after its BUILD call ends, it takes nothing back.
  */
-function runHasChanges({
-  stop,
-  route,
-  view: { briefs, phase, stopKept, briefKept },
-}: StopMenuInput): boolean {
-  const view = selectTaskListView(briefs);
-  if (view.finished > 0) return true;
+function runHasChanges(
+  { stop, route, view: { briefs, phase, stopKept, briefKept, attempt } }: StopMenuInput,
+  runningCall: 'kept' | 'taken-back' = 'kept',
+): boolean {
   const record =
     route.screen === 'workflow' && route.execution.kind === 'at-rest' ? route.run : null;
+  if (record?.status.kind === 'closed') {
+    const closed = deriveSummaryView({ record });
+    return closed !== null && closedRunKeepsChanges(closed);
+  }
+  const view = selectTaskListView(briefs);
+  if (view.finished > 0) return true;
   const kept = stopKeptFiles(stop.parked, record, stopKept);
   if (kept !== null) return kept.length > 0;
-  return (selectRunningBrief(briefs, phase).current !== null && briefKept !== 0) || view.failed > 0;
+  if (view.failed > 0) return true;
+  if (selectRunningBrief(briefs, phase).current === null) return false;
+  if (runningCall === 'taken-back' && attempt !== null) return (attempt.kept ?? 0) > 0;
+  return briefKept !== 0;
 }
 
 /**

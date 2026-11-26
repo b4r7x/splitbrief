@@ -98,6 +98,34 @@ describe('createImplementerBase — bus events', () => {
     });
   });
 
+  it('publishes on the call start what the brief kept when the attempt started', async () => {
+    const bus = createEventBus();
+    const events: EngineEvent[] = [];
+    bus.subscribe((event) => events.push(event));
+    const implementer = createImplementerBase(
+      makeBaseConfig({
+        extractsCode: false,
+        detectChanges: createChangeDetector('Direct implementer'),
+        publisher: createImplementerPublisher(bus),
+        invoke: async () => makeRunnerCallResult({ status: 'completed', text: 'Already correct' }),
+      }),
+    );
+    await implementer.implement({
+      task: makeTask({ suggestedFiles: ['src/text.js'] }),
+      projectDir,
+      allowNoChange: true,
+      keptAtStart: 2,
+      config: makeConfig(),
+      context: defaultContext,
+      onOutput: () => {},
+      phase: 'implementing',
+    });
+
+    expect(events.find((event) => event.type === 'implementer_generate_running')).toMatchObject({
+      keptAtStart: 2,
+    });
+  });
+
   it('publishes an empty file list for an allowed no-change verification', async () => {
     const events: PublisherEvent[] = [];
     const implementer = createImplementerBase(

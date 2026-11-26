@@ -3,9 +3,13 @@ import type { StepRef } from '../../core/schemas/run-step.js';
 import type { Task } from '../../core/schemas/task.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import type { ChangedFilesSnapshot } from '../../core/schemas/workflow/changed-files.js';
+import { lineageIdOf } from '../../core/state/task-insert.js';
 import { orderChangedFiles } from '../change-detection.js';
 import { getChangedFilesSinceSnapshot } from './approval/file-snapshots/changed-since.js';
+import { snapshotEntry } from './approval/file-snapshots/restore.js';
+import { checkoutFingerprint } from './isolation/checkout-entries.js';
 import { restorableFiles } from './isolation/entry-snapshot.js';
+import type { AttemptBrief } from './isolation/types.js';
 import type { ImplementerOptions } from '../implementers/types.js';
 
 /** Where the run's code lives: its isolation workspace, or the checkout when it has none. */
@@ -52,11 +56,83 @@ export async function briefKeptFiles(
   }
 }
 
+/** The brief an attempt builds: its task start and the starts a rewrite or a split of its lineage replaced. */
+export function attemptBrief(
+  state: Pick<WorkflowState, 'lineages'>,
+  task: Task,
+  taskStartSnapshot: ChangedFilesSnapshot,
+): AttemptBrief {
+  const replaced = state.lineages?.[lineageIdOf(task)]?.replacedStarts ?? [];
+  return { task, taskStartSnapshot, replacedStarts: replaced.map(({ snapshot }) => snapshot) };
+}
+
+/** Each start of the brief with its writes still changed since then, its own task start first. */
+async function startWrites(
+  codeDir: string,
+  brief: AttemptBrief,
+): Promise<{ start: ChangedFilesSnapshot; files: string[] }[]> {
+  const writes: { start: ChangedFilesSnapshot; files: string[] }[] = [];
+  for (const start of [brief.taskStartSnapshot, ...(brief.replacedStarts ?? [])]) {
+    writes.push({ start, files: await restorableFiles(codeDir, start) });
+  }
+  return writes;
+}
+
+/** The entry of `file` that a put-back to `snapshot` writes. */
+async function entryAt(
+  codeDir: string,
+  snapshot: ChangedFilesSnapshot,
+  file: string,
+): Promise<string> {
+  const entry = await snapshotEntry(codeDir, snapshot, file);
+  return checkoutFingerprint(entry.kind === 'stored' ? { ...entry, kind: 'file' } : entry);
+}
+
 /**
- * What a stop that cuts `step` leaves kept: the files its brief wrote that are still changed, its
- * declared files first. A step that is no brief, or a brief other than the running one, whose start
- * the state does not hold, kept nothing that can be named; nor does a start the run code can no
- * longer be compared with, which must not stop the stop.
+ * The brief's files at the start of an attempt on `attemptSnapshot`, counted two ways. `kept` counts
+ * the files that stay when nothing is put back: the brief's writes still changed since its start or
+ * since a start its lineage replaced, and the files the attempt already holds. `afterPutBack` counts
+ * the ones a put-back of the attempt leaves: a file the put-back restores stays only when the
+ * attempt started on other bytes than a start that recorded it. Without `attemptSnapshot` nothing
+ * is put back. Undefined when the run code cannot be compared with a snapshot, as `briefKeptFiles`
+ * reads it.
+ */
+export async function keptAtAttemptStart(
+  codeDir: string,
+  brief: AttemptBrief,
+  attemptSnapshot: ChangedFilesSnapshot | undefined,
+): Promise<{ kept: number; afterPutBack: number } | undefined> {
+  try {
+    const writes = await startWrites(codeDir, brief);
+    const restored =
+      attemptSnapshot === undefined ? [] : await restorableFiles(codeDir, attemptSnapshot);
+    const kept = new Set([...writes.flatMap(({ files }) => files), ...restored]);
+    if (attemptSnapshot === undefined) return { kept: kept.size, afterPutBack: kept.size };
+    let afterPutBack = 0;
+    for (const file of kept) {
+      if (!restored.includes(file)) {
+        afterPutBack += 1;
+        continue;
+      }
+      const back = await entryAt(codeDir, attemptSnapshot, file);
+      for (const { start, files } of writes) {
+        if (files.includes(file) && (await entryAt(codeDir, start, file)) !== back) {
+          afterPutBack += 1;
+          break;
+        }
+      }
+    }
+    return { kept: kept.size, afterPutBack };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What a stop that cuts `step` leaves kept: the files its brief and the attempts its lineage
+ * replaced wrote that are still changed, its declared files first. A step that is no brief, or a
+ * brief other than the running one, whose start the state does not hold, kept nothing that can be
+ * named; nor does a start the run code can no longer be compared with, which must not stop the stop.
  */
 export async function keptBriefFiles(
   codeDir: string,
@@ -67,8 +143,13 @@ export async function keptBriefFiles(
   const task = state.tasks[state.currentTaskIndex];
   const taskStart = state.changedFilesBaseline?.activeTaskSnapshot;
   if (task?.id !== step.taskId || taskStart === undefined) return [];
-  const kept = await briefKeptFiles(codeDir, taskStart);
-  return kept === undefined ? [] : orderChangedFiles(kept, task.suggestedFiles);
+  try {
+    const writes = await startWrites(codeDir, attemptBrief(state, task, taskStart));
+    const kept = [...new Set(writes.flatMap(({ files }) => files))];
+    return orderChangedFiles(kept, task.suggestedFiles);
+  } catch {
+    return [];
+  }
 }
 
 /**

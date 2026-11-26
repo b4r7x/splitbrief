@@ -9,6 +9,7 @@ import type { SeatIdentity } from '../providers/seat-identity.js';
 import { seatForRunningCall } from '../runners/seat-roles.js';
 import { EMPTY_BRIEFS, reduceBriefs, type RunBriefs } from './briefs.js';
 import type {
+  AttemptStartedEvent,
   BriefKeptEvent,
   PlannerQuestionsAskedEvent,
   QueueReaderEvent,
@@ -67,10 +68,18 @@ export interface RunView {
   /** The error that stopped the run, until the run takes its step again. */
   readonly failure: string | null;
   /**
-   * The files a put-back of the running brief still acts on after its last revert, restore or
-   * denied write, until its next attempt starts; null while no such row was read.
+   * The running brief's files that stay when nothing is put back, as its start, or its last revert,
+   * restore or denied write, counted them, until its next BUILD call starts, a retry or a resume;
+   * null while no such row was read.
    */
   readonly briefKept: number | null;
+  /**
+   * The attempt of the running brief that a stop the run cannot resume takes back, from the moment
+   * it took the workspace until its BUILD call ends, with `kept`, the brief files that a put-back of
+   * the attempt leaves. Null while no attempt is held; `kept` is null when the engine could not
+   * count them, and on a log written before the count.
+   */
+  readonly attempt: { readonly kept: number | null } | null;
   readonly apply: ViewApply | null;
   /** The latest run pass has REVIEW None, so no seat reviews what it runs. */
   readonly reviewNone: boolean;
@@ -101,6 +110,7 @@ export const EMPTY_RUN_VIEW: RunView = {
   briefCut: false,
   failure: null,
   briefKept: null,
+  attempt: null,
   apply: null,
   reviewNone: false,
   passSeats: null,
@@ -143,7 +153,16 @@ function isRunFailed<T extends EventTypeCarrier>(event: T): event is T & RunFail
 }
 
 function isBriefKeptRow<T extends EventTypeCarrier>(event: T): event is T & BriefKeptEvent {
-  return event.type === 'info' || event.type === 'warning' || event.type === 'error';
+  return (
+    event.type === 'task_started' ||
+    event.type === 'info' ||
+    event.type === 'warning' ||
+    event.type === 'error'
+  );
+}
+
+function isAttemptStarted<T extends EventTypeCarrier>(event: T): event is T & AttemptStartedEvent {
+  return event.type === 'task_attempt_started' || event.type === 'implementer_generate_running';
 }
 
 function isWorkflowConfig<T extends EventTypeCarrier>(event: T): event is T & WorkflowConfigEvent {
@@ -171,9 +190,12 @@ function isQueueReader<T extends EventTypeCarrier>(event: T): event is T & Queue
 export function reduceRunView(view: RunView, event: RunViewEvent): RunView {
   const withSeats = reduceSeatIdentity(view, event);
   const next = reduceMessageReader(
-    reduceBriefKept(
-      reduceBriefCut(
-        reduceStop(reduceAsk(reduceSeatWait(reducePhase(withSeats, event), event), event), event),
+    reduceAttempt(
+      reduceBriefKept(
+        reduceBriefCut(
+          reduceStop(reduceAsk(reduceSeatWait(reducePhase(withSeats, event), event), event), event),
+          event,
+        ),
         event,
       ),
       event,
@@ -350,12 +372,37 @@ const ATTEMPT_STARTS = new Set([
   'workflow_resumed',
 ]);
 
-/** The count a revert, a restore or a denial row carries holds until the next attempt starts. */
+/**
+ * The count a brief start, a revert, a restore or a denial row carries holds until the next attempt
+ * starts. A brief start without a count, as on a log written before it, knows none.
+ */
 function reduceBriefKept(view: RunView, event: RunViewEvent): RunView {
   if (isBriefKeptRow(event) && event.briefKept !== undefined)
     return event.briefKept === view.briefKept ? view : { ...view, briefKept: event.briefKept };
   if (!ATTEMPT_STARTS.has(event.type) || view.briefKept === null) return view;
   return { ...view, briefKept: null };
+}
+
+const ATTEMPT_ENDS = new Set([
+  'implementer_generate_done',
+  'implementer_generate_failed',
+  'task_started',
+  'task_retry',
+  'workflow_started',
+  'workflow_resumed',
+  'turn_interrupted',
+  'recovery_prompted',
+]);
+
+/**
+ * An attempt is held from the moment it takes the workspace, and its BUILD call start counts again,
+ * until the call is done or failed, or another brief, a stop or a halt ends it. Taking the
+ * workspace changes nothing on disk, so the brief start's count holds.
+ */
+function reduceAttempt(view: RunView, event: RunViewEvent): RunView {
+  if (isAttemptStarted(event)) return { ...view, attempt: { kept: event.keptAtStart ?? null } };
+  if (!ATTEMPT_ENDS.has(event.type) || view.attempt === null) return view;
+  return { ...view, attempt: null };
 }
 
 function reduceMessageReader(view: RunView, event: RunViewEvent): RunView {

@@ -1,4 +1,4 @@
-import { acquire } from './attempt.js';
+import { acquire, keptAtBriefStart } from './attempt.js';
 import { dispose } from './dispose.js';
 import { open } from './open.js';
 import { createWorkspaceSandboxEnvs } from './sandbox-env.js';
@@ -31,6 +31,8 @@ export function createRunIsolation(opts: RunIsolationOptions): RunIsolation {
   return {
     open: (input) => open(state, input),
     acquire: (input) => acquire(state, input),
+    keptAtBriefStart: (brief) => keptAtBriefStart(state, brief),
+    putBacksSettled: () => state.pendingCleanup,
     dispose: () => dispose(state),
   };
 }

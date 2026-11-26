@@ -4,7 +4,7 @@ import type {
   RetainedWorkspace,
   WorkspaceOwner,
 } from '../../../core/schemas/retained-workspace.js';
-import type { Task } from '../../../core/schemas/task.js';
+import type { Task, TaskId } from '../../../core/schemas/task.js';
 import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
 import type { GitClient } from '../../../lib/git/client.js';
 import type { ChangeDetectionKind } from '../../change-detection.js';
@@ -13,8 +13,15 @@ import type { createWorkspaceSandboxEnvs } from './sandbox-env.js';
 
 export type IsolationRole = 'planner' | 'implementer';
 
-/** The brief an attempt builds, with the snapshot of the brief's start. */
-export type AttemptBrief = { task: Task; taskStartSnapshot: ChangedFilesSnapshot };
+/**
+ * The brief an attempt builds, with the snapshot of the brief's start and the task starts of the
+ * briefs that a rewrite or a split of its lineage replaced, whose writes may still be on disk.
+ */
+export type AttemptBrief = {
+  task: Task;
+  taskStartSnapshot: ChangedFilesSnapshot;
+  replacedStarts?: readonly ChangedFilesSnapshot[] | undefined;
+};
 
 export type AttemptRevertResult = {
   restoredFiles: string[];
@@ -45,13 +52,20 @@ export type IsolatedWorkspace = {
 
 /** One attempt's hold on the run workspace. */
 export type AttemptWorkspace = IsolatedWorkspace & {
+  /**
+   * The brief's files that a put-back of the attempt leaves, counted at the attempt's start: what
+   * its earlier attempts and the attempts its lineage replaced left. Undefined when the run code
+   * cannot be compared with a start.
+   */
+  keptAtStart?: number | undefined;
   changedFiles: () => Promise<string[]>;
   /** Puts the whole attempt back to its start and publishes its revert row; fails loudly. */
   revert: () => Promise<AttemptRevertResult>;
   /**
    * Puts the given files back to the attempt's start and publishes no row, as the caller names
    * them. `savedTo` is the folder, relative to the project, that holds the bytes a checkout
-   * replaced; `briefKept` counts the files a put-back of the brief still acts on afterwards.
+   * replaced; `briefKept` counts the brief's files that stay afterwards when nothing more is put
+   * back.
    * Fails loudly.
    */
   discard: (files: readonly string[]) => Promise<{
@@ -84,6 +98,16 @@ export type RunIsolation = {
      */
     brief: AttemptBrief;
   }) => Promise<AttemptWorkspace>;
+  /**
+   * The brief's files that stay when nothing is put back, counted as the brief starts, before its
+   * attempt is acquired; undefined when they cannot be counted.
+   */
+  keptAtBriefStart: (brief: AttemptBrief) => Promise<number | undefined>;
+  /**
+   * Resolves once the put-backs that a stop queued have settled. It never rejects: a put-back that
+   * failed was warned about and left its files where they are.
+   */
+  putBacksSettled: () => Promise<void>;
   dispose: () => Promise<void>;
 };
 
@@ -93,8 +117,10 @@ export type RunIsolationOptions = {
   strategy: IsolationStrategy;
   onFallback: (reason: string) => void;
   warningPublisher?: (message: string) => void;
-  /** `briefKept` counts the files a put-back of the brief still acts on. */
+  /** `briefKept` counts the brief's files that stay when nothing more is put back. */
   infoPublisher?: (row: { message: string; briefKept?: number | undefined }) => void;
+  /** An attempt took the workspace; `keptAtStart` is its `AttemptWorkspace.keptAtStart`. */
+  attemptPublisher?: (attempt: { taskId: TaskId; keptAtStart?: number | undefined }) => void;
 };
 
 /**

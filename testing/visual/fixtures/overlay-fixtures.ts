@@ -2272,7 +2272,7 @@ function seedStopSheetPlan(): void {
   });
 }
 
-function seedStopSheetFirstBrief(): void {
+function seedStopSheetFirstBrief(briefKept?: number): void {
   seedStopSheetPlan();
   addEvent({
     type: 'task_started',
@@ -2284,7 +2284,51 @@ function seedStopSheetFirstBrief(): void {
     total: 3,
     file: 'src/features/workflow/stop/options.ts',
     action: 'create',
+    ...(briefKept !== undefined && { briefKept }),
   });
+}
+
+const STOP_SHEET_FIRST_FILE = 'src/features/workflow/stop/options.ts';
+
+/** An attempt of the first brief takes the workspace and its BUILD call starts, on what earlier attempts left. */
+function startStopSheetFirstCall(ts: number, keptAtStart: number): void {
+  addEvent({
+    type: 'task_attempt_started',
+    ts: ts - 1,
+    phase: 'implementing',
+    taskId: taskId('T001'),
+    keptAtStart,
+  });
+  addEvent({
+    type: 'implementer_generate_running',
+    ts,
+    phase: 'implementing',
+    taskId: taskId('T001'),
+    file: STOP_SHEET_FIRST_FILE,
+    keptAtStart,
+  });
+}
+
+function seedStopSheetFirstCall(): void {
+  seedStopSheetFirstBrief();
+  startStopSheetFirstCall(STOP_SHEET_TS + 20, 0);
+}
+
+// The retry runs on the file the first call wrote, which a stop that takes the retry back leaves.
+function seedStopSheetRetry(): void {
+  seedStopSheetFirstCall();
+  addEvent({
+    type: 'implementer_generate_done',
+    ts: STOP_SHEET_TS + 2_020,
+    phase: 'implementing',
+    taskId: taskId('T001'),
+    file: STOP_SHEET_FIRST_FILE,
+    files: [STOP_SHEET_FIRST_FILE],
+    linesAdded: 12,
+    linesRemoved: 0,
+    duration: 2_000,
+  });
+  startStopSheetFirstCall(STOP_SHEET_TS + 4_000, 1);
 }
 
 function seedStopSheet(): void {
@@ -2970,6 +3014,46 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
   [
     scenarioId('workflow-stop-menu-pause'),
     () => ({ ...createStopSheetFixture(), afterMount: (write) => write('\x1b[B') }),
+  ],
+  // The first brief started and wrote nothing yet, so no row and no title line keeps a change.
+  [
+    scenarioId('workflow-stop-sheet-brief-start'),
+    () =>
+      createOverlayFixture({
+        overlay: 'stop-sheet',
+        underlyingScreen: 'workflow',
+        seed: () => seedStopSheetFirstBrief(0),
+      }),
+  ],
+  // End run takes the running call's files back, so its row keeps nothing of the first brief.
+  [
+    scenarioId('workflow-stop-sheet-end-run-first-brief'),
+    () => ({
+      ...createOverlayFixture({
+        overlay: 'stop-sheet',
+        underlyingScreen: 'workflow',
+        seed: seedStopSheetFirstCall,
+      }),
+      afterMount: async (write) => {
+        await write.press('\x1b[B');
+        await write.press('\x1b[B');
+      },
+    }),
+  ],
+  // End run takes back only the retry, so its row keeps the file the first call wrote.
+  [
+    scenarioId('workflow-stop-sheet-end-run-retry'),
+    () => ({
+      ...createOverlayFixture({
+        overlay: 'stop-sheet',
+        underlyingScreen: 'workflow',
+        seed: seedStopSheetRetry,
+      }),
+      afterMount: async (write) => {
+        await write.press('\x1b[B');
+        await write.press('\x1b[B');
+      },
+    }),
   ],
   [
     scenarioId('workflow-stop-sheet-fix-inserted'),

@@ -151,6 +151,7 @@ function implementerCall(
     changeDetection: workspace.changeDetection,
     phase: shared.state.phase,
     lineageAttempt: lineageAttemptsOf(shared.state, task) + 1,
+    keptAtStart: workspace.keptAtStart,
     approveWrite: (file) =>
       approveWrite({ wctx, task, state: shared.state, approvals: shared.approvals, file, signal }),
   };

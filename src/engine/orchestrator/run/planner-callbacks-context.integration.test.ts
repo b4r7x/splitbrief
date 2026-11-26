@@ -8,7 +8,13 @@ it('passes the run steering port unchanged to the planner callbacks context', ()
     projectDir: '/unused-project',
     sessionId: 'planner-context',
     steering: createSteeringPort(),
-    isolation: { open: vi.fn(), acquire: vi.fn(), dispose: vi.fn() },
+    isolation: {
+      open: vi.fn(),
+      acquire: vi.fn(),
+      keptAtBriefStart: vi.fn(),
+      putBacksSettled: vi.fn(),
+      dispose: vi.fn(),
+    },
   });
 
   expect(plannerCallbacksContextOf(wctx).steering).toBe(wctx.steering);

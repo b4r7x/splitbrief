@@ -106,6 +106,47 @@ describe('StopSheet', () => {
     ui.unmount();
   });
 
+  it.each<[string, StopRow, string]>([
+    [
+      'Back to sessions',
+      { id: 'leave', label: 'Back to sessions', consequence: 'return home; keep the run' },
+      '⏎ confirm · esc back · tab close',
+    ],
+    [
+      'Back after stop',
+      {
+        id: 'leave',
+        label: 'Back after stop',
+        consequence: 'return to sessions once cleanup and saving finish',
+      },
+      '⏎ confirm · esc back · tab close',
+    ],
+    [
+      'Retry stop',
+      {
+        id: 'retry-stop',
+        label: 'Retry stop',
+        consequence: 'retry cleanup and saving; do not start new work',
+      },
+      '⏎ confirm · esc stop · tab close',
+    ],
+    [
+      'Stop now at a halt',
+      { id: 'stop-now', label: 'Stop now', consequence: 'park the run; keep it open' },
+      '⏎ confirm · esc stop · tab close',
+    ],
+  ])('names no select key while %s is the one row', async (_row, row, legend) => {
+    const ui = renderSheet([row], null);
+    await tick();
+    const lines = (ui.lastFrame() ?? '')
+      .split('\n')
+      .map((line) => line.replace(/[│|]/g, '').trim());
+    ui.unmount();
+
+    expect(lines).toContain(legend);
+    expect(lines.join('\n')).not.toContain('↑↓');
+  });
+
   it('drops whole legend keys instead of wrapping them on a narrow terminal', async () => {
     terminalSizeStore.__testReset({ cols: 48, rows: 24, isSmall: true });
     const ui = renderSheet();
@@ -119,7 +160,7 @@ describe('StopSheet', () => {
 
   it('keeps the title on one row and the legend clear of consequences at 22 columns', async () => {
     terminalSizeStore.__testReset({ cols: 22, rows: 45, isSmall: true });
-    const ui = renderSheet(stopSheetRows({ ...RUNNING_BRIEF, hasChanges: true }));
+    const ui = renderSheet(stopSheetRows({ ...RUNNING_BRIEF, endRunKeeps: true }));
     await tick();
     const lines = (ui.lastFrame() ?? '')
       .split('\n')
@@ -196,7 +237,7 @@ describe('StopSheet', () => {
   });
 
   it('paints no blank row above the legend and keeps one height, whichever row is selected', async () => {
-    const rows = stopSheetRows({ ...RUNNING_BRIEF, hasChanges: true });
+    const rows = stopSheetRows({ ...RUNNING_BRIEF, endRunKeeps: true });
     for (const cols of [80, 60]) {
       terminalSizeStore.__testReset({ cols, rows: 24, isSmall: true });
       const ui = renderSheet(rows);

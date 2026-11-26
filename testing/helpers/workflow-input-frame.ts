@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { onTestFinished } from 'vitest';
-import { routeRunRef, routerStore } from '../../src/stores/navigation/router.js';
+import { routeClosedAtRest, routeRunRef, routerStore } from '../../src/stores/navigation/router.js';
 import { controlsStore } from '../../src/stores/ui/controls.js';
 import { terminalSizeStore } from '../../src/stores/ui/terminal-size.js';
 import { inputHeightStore } from '../../src/stores/ui/input-height.js';
@@ -20,7 +20,6 @@ import {
   type ConversationFrame,
 } from '../../src/features/workflow/layout/frame.js';
 import { useStores } from '../../src/stores/use-many.js';
-import { routeClosedAtRest } from '../../src/features/workflow/at-rest.js';
 import { conversationViewportWindow } from '../../src/features/workflow/conversation-rows/viewport.js';
 import { buildConversationRowActions } from '../../src/features/workflow/conversation-rows/row-actions/build.js';
 import type { ConversationRowBlock } from '../../src/features/workflow/conversation-rows/types.js';

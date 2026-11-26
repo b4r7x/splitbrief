@@ -1,6 +1,8 @@
 import type { GlyphName } from '../../../lib/glyphs.js';
 import {
+  haltedChanges,
   stoppedBeforeBuild,
+  type HaltedChanges,
   type ReviewView,
   type ScopeView,
   type SummaryView,
@@ -84,7 +86,7 @@ function outcomeSegments(view: SummaryView): OutcomeSpan[][] {
       [{ text: ENDED_LEAD, tone: stateTone('attention') }],
       stageWord(view),
       secondaryFact(earlierWork ? 'no current briefs' : 'no briefs compiled'),
-      secondaryFact(haltedDisposition(view)),
+      secondaryFact(HALTED_CHANGES_WORDS[haltedChanges(view)]),
     ];
   }
   const stoppedId = view.files.stoppedAt?.taskId ?? null;
@@ -106,7 +108,7 @@ function outcomeSegments(view: SummaryView): OutcomeSpan[][] {
             ),
           ],
         ]),
-    secondaryFact(haltedDisposition(view)),
+    secondaryFact(HALTED_CHANGES_WORDS[haltedChanges(view)]),
   ];
 }
 
@@ -185,16 +187,13 @@ function stageWord(view: SummaryView): OutcomeSpan[] {
   return [{ text: formatStageLabel(stage), ...(seat === null ? {} : { seat }), tone: 'textDim' }];
 }
 
-function haltedDisposition(view: SummaryView): string {
-  if (view.files.changed === null)
-    return stoppedBeforeBuild(view) && view.briefs.earlierRows.length === 0
-      ? 'nothing built'
-      : 'files not recorded';
-  if (view.files.patch !== null) return 'changes saved in run.patch';
-  if (view.files.partial.size > 0) return 'partial changes kept';
-  if (view.files.changed.length > 0) return 'changes kept';
-  return 'nothing built';
-}
+const HALTED_CHANGES_WORDS: Record<HaltedChanges, string> = {
+  'not-recorded': 'files not recorded',
+  none: 'nothing built',
+  patch: 'changes saved in run.patch',
+  partial: 'partial changes kept',
+  kept: 'changes kept',
+};
 
 function filesFact(view: SummaryView): string {
   if (view.briefs.total === 0) return 'nothing built';

@@ -111,6 +111,7 @@ export function publishImplementerGenerateRunning(
     taskId: opts.taskId,
     ...(opts.file !== undefined && { file: opts.file }),
     ...(opts.lineageAttempt !== undefined && { lineageAttempt: opts.lineageAttempt }),
+    ...(opts.keptAtStart !== undefined && { keptAtStart: opts.keptAtStart }),
   });
 }
 

@@ -7,7 +7,6 @@ import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionDir } from '../../../src/core/paths.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { resolveTheme } from '../../../src/core/theme/resolve.js';
-import { STOP_SHEET_PARKED_LEGEND } from '../../../src/features/workflow/stop/options.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
 import { glyph } from '../../../src/lib/glyphs.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
@@ -456,7 +455,7 @@ describe('e2e: a stop that settles under text typed in the composer', {
         expect(parked).toContain('Resume');
         expect(parked).toContain('End run');
         expect(parked).toContain('Back to sessions');
-        expect(parked).toContain(STOP_SHEET_PARKED_LEGEND);
+        expect(parked).toContain('↑↓ select · ⏎ confirm · esc back · tab close');
         const rows = parked.split('\n').map((row) => row.trimEnd());
         const first = rows.find((row) => row.includes(TWO_LINE_DRAFT[0])) ?? '';
         const second = rows.find((row) => row.includes(TWO_LINE_DRAFT[1])) ?? '';

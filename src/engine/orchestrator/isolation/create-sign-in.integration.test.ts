@@ -30,6 +30,7 @@ import { ensureRunWorkspace } from '../run/workspace.js';
 import * as acquisition from './acquisition.js';
 import { createRunIsolation } from './create.js';
 import * as entrySnapshot from './entry-snapshot.js';
+import { readWorkspaceRecordFile } from './retention.js';
 import type { AttemptWorkspace, RunIsolation } from './types.js';
 import { removeRunWorkspace } from './worktree/remove.js';
 
@@ -151,15 +152,21 @@ async function endRun(dir: string, handle: RunIsolation): Promise<void> {
 }
 
 const PARTIAL = 'partial.ts';
+const REPLACED = 'replaced.ts';
 
 /**
  * The BUILD seat of T001 went down: the run kept its attempt, with one partial file when `partial`,
- * and the halt that it saved offers Skip.
+ * and the halt that it saved offers Skip. With `replaced`, a consult rewrote T001 after an attempt
+ * that wrote one more file, and the lineage keeps that attempt's start.
  */
 async function seatDownHalt(
   dir: string,
   config: Config,
-  { partial = true, nextBrief }: { partial?: boolean; nextBrief?: Task } = {},
+  {
+    partial = true,
+    nextBrief,
+    replaced = false,
+  }: { partial?: boolean; nextBrief?: Task; replaced?: boolean } = {},
 ) {
   const ref = { projectDir: dir, sessionId: SESSION_ID };
   const task = makeTask({ id: 'T001', status: 'in_progress' });
@@ -172,6 +179,13 @@ async function seatDownHalt(
     true,
   );
   const opened = await handle.open({ config });
+  const replacedStart = replaced
+    ? {
+        ...(await entrySnapshot.captureWorkspaceSnapshot(opened.projectDir, ref)),
+        restoreFiles: [REPLACED],
+      }
+    : undefined;
+  if (replaced) writeFileSync(join(opened.projectDir, REPLACED), 'export const replaced = 1;\n');
   const attempt = await handle.acquire({
     role: 'implementer',
     config,
@@ -184,6 +198,17 @@ async function seatDownHalt(
     ...started,
     changedFilesBaseline: { head: null, fingerprints: {}, activeTaskSnapshot: attempt.snapshot },
     pendingRecovery: makeRecoveryIssue({ reason: 'runner-usage-limit', phase: 'implementing' }),
+    ...(replacedStart !== undefined && {
+      lineages: {
+        [task.id]: {
+          attempts: 1,
+          dispatchedRevision: {},
+          consultRecords: [],
+          replacedParents: [],
+          replacedStarts: [{ snapshot: replacedStart, doneAtStart: [] }],
+        },
+      },
+    }),
   };
   saveState(ref, state);
   return { state, attempt, workspace: opened.projectDir };
@@ -385,6 +410,31 @@ describe('run isolation sign-in state of a staged copy', () => {
       expect(existsSync(temp)).toBe(false);
     },
   );
+
+  it('a Skip of a rewritten brief whose seat went down ends its keep once it took back the replaced attempt too', async () => {
+    const dir = project();
+    const config = seats('command-code');
+    const nextBrief = makeTask({ id: 'T002' });
+    const { state, workspace } = await seatDownHalt(dir, config, { replaced: true, nextBrief });
+    expect(existsSync(join(workspace, REPLACED))).toBe(true);
+
+    const skipped = await applyRecoveryAction({
+      projectDir: dir,
+      sessionId: SESSION_ID,
+      state,
+      action: 'skip-current-task',
+      bus: makeBusRecorder().bus,
+    });
+
+    expect(skipped).toMatchObject({ ok: true, status: 'skipped-current-task' });
+    expect([PARTIAL, REPLACED].map((file) => existsSync(join(workspace, file)))).toEqual([
+      false,
+      false,
+    ]);
+    expect(
+      (await readWorkspaceRecordFile({ projectDir: dir, sessionId: SESSION_ID }))?.retained,
+    ).toBe(false);
+  });
 
   it('a Skip whose put-back failed keeps the stopped attempt, so the next brief puts its file back', async () => {
     const dir = project();

@@ -14,6 +14,7 @@ import { publishError } from '../publish/notice.js';
 import { getRunnerDisplayName } from '../../../core/config/accessors/runner-config.js';
 import { seatAxisWords } from '../../../core/runners/effort-channel.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
+import { attemptBrief } from '../kept-work.js';
 import { toErrorMessage } from '../../../utils/format/errors.js';
 import { anchorAction } from '../../spec/plan/tasks.js';
 import { buildRoutingEventFields } from '../context-routing/event-fields.js';
@@ -101,6 +102,11 @@ export async function runPreTaskHooksAndPublish(opts: {
     }
   }
 
+  const startSnapshot = activeTaskSnapshot ?? taskStartSnapshot;
+  const briefKept =
+    startSnapshot === undefined
+      ? undefined
+      : await wctx.isolation.keptAtBriefStart(attemptBrief(state, task, startSnapshot));
   publishTaskStart(
     { bus: wctx.bus, phase: state.phase },
     {
@@ -109,6 +115,7 @@ export async function runPreTaskHooksAndPublish(opts: {
       index,
       total: totalTasks,
       lineageAttempt: lineageAttemptsOf(state, task) + 1,
+      ...(briefKept !== undefined && { briefKept }),
       file: task.suggestedFiles[0],
       files: [...task.suggestedFiles],
       action: task.action,

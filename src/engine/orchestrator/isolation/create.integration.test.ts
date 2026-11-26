@@ -2342,6 +2342,51 @@ describe('the attempt revert row', () => {
     }
   });
 
+  it('counts at the attempt start the brief files that earlier attempts left in the checkout', {
+    timeout: 60_000,
+  }, async () => {
+    const dir = createTempDir('isolation-kept-at-start-checkout');
+    try {
+      createTestGitRepo(dir, BASE);
+      const run = revertRun(dir, 'none', [], []);
+      const brief = await startBrief(run, dir);
+      const first = await acquireFor(run, brief);
+      await writeInScope(dir, first, brief, 'attempt 0\n');
+      const retry = await acquireFor(run, brief);
+
+      expect(first.keptAtStart).toBe(0);
+      expect(retry.keptAtStart).toBe(1);
+      await run.dispose();
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
+
+  it('counts at the start of a resumed attempt only the brief files its put-back leaves', {
+    timeout: 60_000,
+  }, async () => {
+    const dir = createTempDir('isolation-kept-at-start-resumed');
+    try {
+      createTestGitRepo(dir, BASE);
+      const first = revertRun(dir, 'worktree', [], []);
+      const brief = await startBrief(first, dir);
+      const stopped = await acquireFor(first, brief);
+      await writeInScope(dir, stopped, brief, 'attempt 0\n');
+      await stopped.retain?.();
+      await first.dispose();
+
+      const continued = revertRun(dir, 'worktree', [], []);
+      const resumed = await acquireFor(continued, brief, true);
+
+      expect(resumed.keptAtStart).toBe(0);
+      resumed.cleanup();
+      await continued.dispose();
+      expect(readFileSync(join(resumed.projectDir, 'src', 'a.ts'), 'utf8')).toBe('one\n');
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
+
   it('publishes the row when the whole attempt is put back on request', {
     timeout: 60_000,
   }, async () => {

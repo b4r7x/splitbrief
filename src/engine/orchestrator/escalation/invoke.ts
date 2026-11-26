@@ -70,6 +70,7 @@ export async function invokeRetryAttempt(
               sandboxEnv: workspace.sandboxEnv,
               fileIgnoreProjectDir: ctx.projectDir,
               changeDetection: workspace.changeDetection,
+              keptAtStart: workspace.keptAtStart,
               createdByThisTask: recordedApiCreatedPaths(ctx, task, workspace.projectDir),
               deliversAnswer: opts.deliversAnswer,
               ...(continuation !== undefined && { continuation }),

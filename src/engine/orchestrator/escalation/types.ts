@@ -149,6 +149,7 @@ export type RetryInvokeArgs = {
   fileIgnoreProjectDir?: string | undefined;
   /** Baseline the acquired workspace declares; sniffed from the directory when absent. */
   changeDetection?: ChangeDetectionKind | undefined;
+  keptAtStart?: ImplementerOptions['keptAtStart'];
   createdByThisTask?: readonly string[] | undefined;
   /**
    * The attempt delivers the user's answer or correction to the kept work: it may find that work

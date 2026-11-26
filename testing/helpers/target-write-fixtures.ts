@@ -174,6 +174,8 @@ export async function runTargetWriteRetry(opts: {
         revert: () => Promise.reject(new Error('a target-write retry reverts nothing')),
         discard: () => Promise.reject(new Error('a target-write retry denies nothing')),
       }),
+      keptAtBriefStart: async () => undefined,
+      putBacksSettled: async () => {},
       dispose: async () => {},
     },
   });

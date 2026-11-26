@@ -1,4 +1,3 @@
-import { routeClosedAtRest } from '../../../../src/features/workflow/at-rest.js';
 import { eventsStore } from '../../../../src/stores/workflow/events/state.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -60,7 +59,11 @@ import { feedbackStore } from '../../../../src/stores/ui/feedback.js';
 import { composerDraftStore } from '../../../../src/stores/ui/composer-draft.js';
 import { composerLiveStore } from '../../../../src/stores/ui/composer-live.js';
 import { reportDraftNotSaved, saveSessionDraft } from '../../../../src/stores/ui/session-drafts.js';
-import { routeRunRef, routerStore } from '../../../../src/stores/navigation/router.js';
+import {
+  routeClosedAtRest,
+  routeRunRef,
+  routerStore,
+} from '../../../../src/stores/navigation/router.js';
 import { createDraftDocument } from '../../../../src/core/composer/document.js';
 import { listRowLead } from '../../../../src/components/list-row/lead.js';
 import { reviewKeysStore } from '../../../../src/stores/ui/review-keys.js';

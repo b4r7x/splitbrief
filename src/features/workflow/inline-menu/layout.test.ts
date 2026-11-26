@@ -38,7 +38,7 @@ describe('inlineMenuLayout', () => {
     currentTaskId: 'T002',
     nextTaskId: 'T003',
     boundaryPauseRequested: false,
-    hasChanges: true,
+    endRunKeeps: true,
   });
 
   it('states every consequence, so the sheet is as tall as its rows whichever is selected', () => {

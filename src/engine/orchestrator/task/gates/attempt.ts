@@ -10,6 +10,7 @@ import { isResumableWorkspaceStop } from '../../isolation/thrown-call.js';
 import { clearPendingCheckoutApproval, pendingCheckoutApproval } from '../../isolation/attempt.js';
 import type { ChangedFilesSnapshot } from '../../../../core/schemas/workflow/changed-files.js';
 import type { AttemptWorkspace } from '../../isolation/types.js';
+import { attemptBrief } from '../../kept-work.js';
 import type { WorkflowContext } from '../../types.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { publishError } from '../../publish/notice.js';
@@ -175,7 +176,7 @@ export async function gatePendingCheckoutApproval(opts: {
     role: 'implementer',
     config: wctx.config,
     resume: true,
-    brief: { task, taskStartSnapshot },
+    brief: attemptBrief(state, task, taskStartSnapshot),
   });
   const stopped = await gateTaskAttempt({
     wctx,

@@ -1,5 +1,11 @@
 import { plainUserMessage } from '../../../core/types/user-input.js';
-import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
+import {
+  BACK_HINT,
+  fitKeyLegend,
+  formatKeyHints,
+  legendSegments,
+} from '../../../components/key-legend.js';
+import { SOFT_SEP } from '../../../core/separators.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { assertNever } from '../../../utils/type-guards.js';
@@ -8,14 +14,9 @@ import { cancelBoundaryPause, requestBoundaryPause } from '../run-requests/bound
 import { requestStopNow, requestResume } from '../run-requests/stop-resume.js';
 import { requestLeaveSession } from '../run-requests/departure.js';
 import { requestEndRun } from '../run-requests/end-run.js';
-import {
-  STOP_SHEET_LEGEND,
-  STOP_SHEET_PARKED_LEGEND,
-  STOP_SHEET_TITLE,
-  type StopRow,
-  type StopRowId,
-} from './options.js';
+import { STOP_SHEET_TITLE, type StopRow, type StopRowId } from './options.js';
 import { fitInlineMenuFrame, inlineMenuChrome, inlineMenuLayout } from '../inline-menu/layout.js';
+import { inlineMenuKeys, inlineMenuLegend } from '../inline-menu/keys.js';
 import { InlineMenuPanel } from '../inline-menu/panel.js';
 import { useInlineMenuKeys } from '../inline-menu/use-keys.js';
 
@@ -56,6 +57,7 @@ export function stopSheetFrame(rows: readonly StopRow[], cols: number, maxHeight
     innerWidth: layout.innerWidth,
     ...chrome,
     ...fitInlineMenuFrame(layout, boxHeight, chrome.listRows),
+    keys: inlineMenuKeys({ focused: true, rowCount: rows.length, listRows: chrome.listRows }),
   };
 }
 
@@ -68,10 +70,16 @@ export function StopSheet({
   footer: string | null;
   frame: ReturnType<typeof stopSheetFrame>;
 }) {
-  const title = rows.some((row) => row.id === 'leave') ? 'Session options' : STOP_SHEET_TITLE;
-  const legend = rows.some((row) => row.id === 'leave')
-    ? STOP_SHEET_PARKED_LEGEND
-    : STOP_SHEET_LEGEND;
+  const leave = rows.some((row) => row.id === 'leave');
+  const title = leave ? 'Session options' : STOP_SHEET_TITLE;
+  // The rows' keys come from the table the handler reads; Escape belongs to the app's stop ladder.
+  const legend = [
+    ...inlineMenuLegend(frame.keys).map(({ text }) => text),
+    formatKeyHints([
+      leave ? BACK_HINT : { key: 'esc', verb: 'stop' },
+      { key: 'tab', verb: 'close' },
+    ]),
+  ].join(SOFT_SEP);
   const selectedIndex = useInlineMenuKeys<StopRow>({
     items: rows,
     // The run keeps going behind the sheet and the middle row comes and goes with the running
@@ -79,6 +87,7 @@ export function StopSheet({
     keyOf: (row) => row.id,
     focused: true,
     listRows: frame.listRows,
+    keys: () => frame.keys,
     onSelect: (row) => {
       overlayStore.close();
       performStop(row.id);

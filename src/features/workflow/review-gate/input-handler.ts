@@ -91,7 +91,7 @@ export function createReviewInputHandler(
           } else if (seat !== null) {
             const stop = stopStore.get();
             const runActive = lifecycleStore.get().status === 'running' || stop.phase === 'parked';
-            feedbackStore.setInfo(
+            feedbackStore.setQueueReceipt(
               queueCopy({
                 seat,
                 taskId,

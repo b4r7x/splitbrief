@@ -8435,6 +8435,21 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         viewports: WIDE_VIEWPORTS,
       },
       {
+        id: 'workflow-stop-sheet-brief-start',
+        title: 'Workflow · Stop options after the first brief starts, before it writes',
+        marker: 'stop execution; keep the run open',
+      },
+      {
+        id: 'workflow-stop-sheet-end-run-first-brief',
+        title: 'Workflow · End run while the first brief runs',
+        marker: 'stop execution; close this run',
+      },
+      {
+        id: 'workflow-stop-sheet-end-run-retry',
+        title: 'Workflow · End run during a retry of the first brief',
+        marker: 'close this run; keep changes',
+      },
+      {
         id: 'workflow-stop-sheet-fix-inserted',
         title: 'Workflow · pause after an inserted review fix',
         marker: 'finish T006',

@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
+import { taskId } from '../../core/schemas/task.js';
+import type { RunRecord } from '../../core/sessions/run/record.js';
 import { feedbackStore } from './feedback.js';
 import { publishFeedbackReset } from '../channels/feedback.js';
+import { routerStore } from '../navigation/router.js';
 
 describe('feedbackStore', () => {
   beforeEach(() => {
@@ -120,6 +124,61 @@ describe('feedbackStore', () => {
 
     feedbackStore.clearLiveRunNotice();
     expect(feedbackStore.get()).toEqual({ message: 'Copied', severity: 'info' });
+  });
+
+  describe('the receipt of a queued message', () => {
+    const RECEIPT = 'Queued for BUILD on T001';
+    const showRun = (status: RunRecord['status']) =>
+      routerStore.init({
+        screen: 'workflow',
+        run: makeRunRecord({ status }),
+        execution: { kind: 'at-rest' },
+      });
+
+    afterEach(() => {
+      routerStore.reset();
+    });
+
+    it('stays while the run rests open after a park, which clears the notices of the live run', () => {
+      showRun({ kind: 'running' });
+      feedbackStore.setQueueReceipt(RECEIPT);
+
+      feedbackStore.clearLiveRunNotice();
+      showRun({
+        kind: 'open',
+        stop: { kind: 'stopped', on: { kind: 'paused', at: 'mid-step' } },
+        resumeAt: { kind: 'brief', taskId: taskId('T001'), attempt: 0 },
+      });
+
+      expect(feedbackStore.get()).toEqual({ message: RECEIPT, severity: 'info' });
+    });
+
+    it('goes once the run on screen closes, as its message reads Not delivered', () => {
+      showRun({ kind: 'running' });
+      feedbackStore.setQueueReceipt(RECEIPT);
+
+      showRun({ kind: 'closed', as: 'ended' });
+
+      expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
+    });
+
+    it('keeps a newer message when the run closes', () => {
+      feedbackStore.setQueueReceipt(RECEIPT);
+      feedbackStore.setInfo('Copied');
+
+      showRun({ kind: 'closed', as: 'ended' });
+
+      expect(feedbackStore.get()).toEqual({ message: 'Copied', severity: 'info' });
+    });
+
+    it('is not shown over a run that is already closed', () => {
+      showRun({ kind: 'closed', as: 'ended' });
+      feedbackStore.setInfo('Copied');
+
+      feedbackStore.setQueueReceipt(RECEIPT);
+
+      expect(feedbackStore.get()).toEqual({ message: 'Copied', severity: 'info' });
+    });
   });
 
   it('publishFeedbackReset clears feedback immediately', () => {

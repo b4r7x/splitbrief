@@ -148,8 +148,10 @@ setInterval(() => {}, 1000);
           await expect.poll(() => loadState(ref)?.closed?.as, STEERING_WAIT).toBe('ended');
           await expect.poll(screen, STEERING_WAIT).toContain('Run closed · ');
           expect(byline()).toBe('');
-          expect(screen()).toContain('Queued');
-          expect(screen()).toContain(MESSAGE);
+          await expect
+            .poll(screen, STEERING_WAIT)
+            .toMatch(new RegExp(`Not delivered\\n +${MESSAGE}`));
+          expect(screen()).not.toContain('Queued for BUILD');
           expect(loadState(ref)?.messageQueue).toEqual(queued);
           expect(
             readSteeringLog(target.projectDir, sessionId).filter(

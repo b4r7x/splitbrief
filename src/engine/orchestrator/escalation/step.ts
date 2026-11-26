@@ -12,6 +12,7 @@ import { raiseApiApplyRecovery } from '../evidence/persistence.js';
 import { isRecord } from '../../../utils/type-guards.js';
 import { isResumableWorkspaceStop } from '../isolation/thrown-call.js';
 import type { AttemptWorkspace } from '../isolation/types.js';
+import { attemptBrief } from '../kept-work.js';
 import { commitWorkflowState } from '../state-ops/commit.js';
 import { stateOpsError } from '../state-ops/errors.js';
 
@@ -68,7 +69,7 @@ export async function runRetryStep(opts: RetryStepOpts): Promise<RetryStepResult
   const workspace = await ctx.isolation.acquire({
     role: isolationRole ?? 'implementer',
     config: ctx.config,
-    brief: { task, taskStartSnapshot: ctx.taskStartSnapshot },
+    brief: attemptBrief(state, task, ctx.taskStartSnapshot),
   });
   const outcome = await runRetryStepAttempt({ ...opts, state, task }, workspace);
   return { ...outcome, attemptSnapshot: workspace.snapshot };

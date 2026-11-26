@@ -158,6 +158,15 @@ export function isOpenRunAtRest(route: RouteData): boolean {
   );
 }
 
+/** Whether the workflow screen shows a closed run at rest: its Closed block, and no queue. */
+export function routeClosedAtRest(route: RouteData): boolean {
+  return (
+    route.screen === 'workflow' &&
+    route.execution.kind === 'at-rest' &&
+    route.run.status.kind === 'closed'
+  );
+}
+
 /** An open run at rest whose Apply did not finish: its screen can continue it, not end it. */
 export function isApplyUnfinishedAtRest(route: RouteData): boolean {
   return (

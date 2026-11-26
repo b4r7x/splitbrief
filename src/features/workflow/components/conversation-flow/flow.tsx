@@ -21,8 +21,12 @@ import { queuedBriefs } from '../../conversation-rows/queued-briefs.js';
 import { rowLeadingCells } from '../../conversation-rows/row-format/markers.js';
 import { ConversationRowView } from './row-view.js';
 import { ConversationTranscriptRows } from './hover-rows.js';
-import { routeRunRef, routerStore } from '../../../../stores/navigation/router.js';
-import { routeBriefMark, routeClosedAtRest } from '../../at-rest.js';
+import {
+  routeClosedAtRest,
+  routeRunRef,
+  routerStore,
+} from '../../../../stores/navigation/router.js';
+import { routeBriefMark } from '../../at-rest.js';
 
 interface ConversationFlowProps {
   height: number;

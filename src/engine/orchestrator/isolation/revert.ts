@@ -6,7 +6,7 @@ import { toErrorMessage } from '../../../utils/format/errors.js';
 import { countNoun } from '../../../utils/pluralize.js';
 import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
 import { restoreError } from '../approval/file-snapshots/restore.js';
-import { briefKeptFiles } from '../kept-work.js';
+import { keptAtAttemptStart } from '../kept-work.js';
 import { keptCheckoutPathsMessage } from './checkout-entries.js';
 import { restoreWorkspaceFiles } from './entry-snapshot.js';
 import { attemptCleanupError } from './errors.js';
@@ -46,8 +46,9 @@ export async function restoreAttempt(
 }
 
 /**
- * Puts the attempt back and publishes its revert row. The row counts the files a put-back of the
- * brief still acts on, which an earlier attempt of the brief left.
+ * Puts the attempt back and publishes its revert row. The row counts the brief's files that stay
+ * when nothing more is put back, which its earlier attempts and the attempts its lineage replaced
+ * left.
  */
 export async function revertAttempt(
   state: RunIsolationState,
@@ -61,8 +62,8 @@ export async function revertAttempt(
   const reverted = `${brief.task.id} attempt reverted: ${countNoun(restoredFiles.length, 'file')}`;
   const message =
     savedTo === undefined ? reverted : `${reverted}. ${replacedFilesSavedIn(savedTo)}.`;
-  const kept = await briefKeptFiles(dir, brief.taskStartSnapshot);
-  state.opts.infoPublisher?.({ message, briefKept: kept?.length });
+  const kept = await keptAtAttemptStart(dir, brief, undefined);
+  state.opts.infoPublisher?.({ message, briefKept: kept?.kept });
   return result;
 }
 

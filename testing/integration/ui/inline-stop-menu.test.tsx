@@ -15,11 +15,7 @@ import { createRuntimeCommands } from '../../../src/core/runtime/commands/regist
 import { executeRuntimeCommand } from '../../../src/core/runtime/commands/dispatch.js';
 import { clearAllHandlers } from '../../../src/features/workflow/run-requests/registry.js';
 import { cancelEscapeAction } from '../../../src/lib/terminal/escape-debounce.js';
-import {
-  STOP_SHEET_LEGEND,
-  STOP_SHEET_PARKED_LEGEND,
-  STOP_SHEET_TITLE,
-} from '../../../src/features/workflow/stop/options.js';
+import { STOP_SHEET_TITLE } from '../../../src/features/workflow/stop/options.js';
 import type { RunWorkflowOptions } from '../../../src/engine/orchestrator/run/init/options.js';
 import { saveState } from '#testing/helpers/state-ops.js';
 import { createInitialState, transition } from '../../../src/core/state/machine.js';
@@ -157,7 +153,7 @@ describe('inline stop menu in the routed workflow', () => {
     await vi.waitFor(() => expect(frame()).toContain('Stop options'));
     expect(frame()).toContain('Inspecting the authentication module.');
     expect(frame()).toContain('End run');
-    expect(frame()).toContain(STOP_SHEET_LEGEND);
+    expect(frame()).toContain('↑↓ select · ⏎ confirm · esc stop · tab close');
     expect(frame().split('\n').length).toBeLessThanOrEqual(viewport.rows);
     expect(stopStore.get().intent).toBe('none');
     addEvent({
@@ -231,7 +227,7 @@ describe('inline stop menu in the routed workflow', () => {
     expect(parked).toContain('Resume');
     expect(parked).toContain('End run');
     expect(parked).toContain('Back to sessions');
-    expect(parked).toContain(STOP_SHEET_PARKED_LEGEND);
+    expect(parked).toContain('↑↓ select · ⏎ confirm · esc back · tab close');
     expect(parked).toContain('First draft line');
     expect(parked).toContain('Second draft line');
     expect(parked.split('\n').length).toBeLessThanOrEqual(viewport.rows);

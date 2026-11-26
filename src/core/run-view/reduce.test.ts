@@ -493,4 +493,92 @@ describe('reduceRunView brief kept', () => {
       expect(reduceRunView(view, brief(type, 3_000)).briefKept).toBeNull();
     },
   );
+
+  it('holds the count a brief start carries until its first BUILD call starts', () => {
+    const started = (briefKept: number) =>
+      event('task_started', 1_000, {
+        phase: 'implementing',
+        taskId: 'T002',
+        title: 'second',
+        index: 1,
+        total: 2,
+        briefKept,
+      });
+    expect(fold([started(0)]).briefKept).toBe(0);
+    expect(fold([reverted(0), started(2)]).briefKept).toBe(2);
+    expect(fold([started(2), brief('implementer_generate_running', 2_000)]).briefKept).toBeNull();
+  });
+});
+
+describe('reduceRunView held attempt', () => {
+  const running = (ts: number, fields: Record<string, unknown> = {}) =>
+    event('implementer_generate_running', ts, {
+      phase: 'implementing',
+      taskId: 'T001',
+      ...fields,
+    });
+
+  it('holds what the brief kept at the attempt start while its BUILD call runs', () => {
+    expect(EMPTY_RUN_VIEW.attempt).toBeNull();
+    expect(fold([running(1_000, { keptAtStart: 0 })]).attempt).toEqual({ kept: 0 });
+    expect(fold([running(1_000, { keptAtStart: 2 })]).attempt).toEqual({ kept: 2 });
+  });
+
+  it('knows no count from a call start that carries none', () => {
+    expect(fold([running(1_000)]).attempt).toEqual({ kept: null });
+  });
+
+  it('keeps the count of a call row and of a revert row apart', () => {
+    const view = fold([running(1_000, { keptAtStart: 1 })]);
+    expect(view.briefKept).toBeNull();
+    expect(
+      reduceRunView(
+        view,
+        event('info', 2_000, { phase: 'implementing', message: 'reverted', briefKept: 0 }),
+      ),
+    ).toMatchObject({ attempt: { kept: 1 }, briefKept: 0 });
+  });
+
+  it.each([
+    'implementer_generate_done',
+    'implementer_generate_failed',
+    'task_started',
+    'task_retry',
+    'workflow_started',
+    'workflow_resumed',
+    'turn_interrupted',
+    'recovery_prompted',
+  ])('ends the attempt on %s', (type) => {
+    const view = fold([running(1_000, { keptAtStart: 1 })]);
+    expect(
+      reduceRunView(view, event(type, 2_000, { phase: 'implementing', taskId: 'T001' })).attempt,
+    ).toBeNull();
+  });
+
+  it('holds from the attempt start what a put-back of the attempt leaves, and keeps the brief start count', () => {
+    const started = event('task_started', 1_000, {
+      phase: 'implementing',
+      taskId: 'T001',
+      title: 'first',
+      index: 0,
+      total: 1,
+      briefKept: 1,
+    });
+    const acquired = (fields: Record<string, unknown>) =>
+      event('task_attempt_started', 2_000, { phase: 'implementing', taskId: 'T001', ...fields });
+
+    expect(fold([started, acquired({ keptAtStart: 0 })])).toMatchObject({
+      attempt: { kept: 0 },
+      briefKept: 1,
+    });
+    expect(fold([started, acquired({})]).attempt).toEqual({ kept: null });
+    expect(
+      fold([started, acquired({ keptAtStart: 0 }), running(3_000, { keptAtStart: 0 })]).attempt,
+    ).toEqual({ kept: 0 });
+  });
+
+  it('changes nothing on an event that neither starts nor ends an attempt', () => {
+    const view = fold([running(1_000, { keptAtStart: 1 })]);
+    expect(reduceRunView(view, event('task_validating', 2_000, { taskId: 'T001' }))).toBe(view);
+  });
 });
