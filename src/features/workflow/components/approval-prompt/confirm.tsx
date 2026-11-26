@@ -4,7 +4,12 @@ import { Box, useInput } from 'ink';
 import { useState } from 'react';
 import { ListRows } from '../../../../components/list-row/rows.js';
 import { planListRows } from '../../../../components/list-row/plan.js';
-import { resolveScrollKey, stepForScrollAction } from '../../../../core/keybindings/scroll.js';
+import {
+  resolveScrollKey,
+  type ScrollLineKeyMode,
+  scrollReach,
+  stepForScrollAction,
+} from '../../../../core/keybindings/scroll.js';
 import { APPROVAL_HORIZONTAL_CHROME } from '../../prompt-rows/measure.js';
 import { RuleHeader } from '../../../../components/rule-header.js';
 import { OverlayPanel } from '../../../../components/overlays/panel.js';
@@ -36,13 +41,19 @@ import {
   type ConfirmKeyResult,
 } from '../../prompt-rows/confirm-keys.js';
 import type { TieredApprovalRequest } from '../../../../core/approval/types.js';
-import { fitKeyLegend, legendSegments } from '../../../../components/key-legend.js';
+import {
+  fitKeyLegend,
+  formatKeyHints,
+  legendSegments,
+  scrollHint,
+} from '../../../../components/key-legend.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
 import { ELLIPSIS } from '../../../../utils/display-text/truncate.js';
 import { countNoun } from '../../../../utils/pluralize.js';
 import { useKeyState } from '../../../../hooks/use-key-state.js';
 
 export const PROMPT_ZONE_Z = 50;
+const LINE_KEYS: ScrollLineKeyMode = 'none';
 
 interface ConfirmApprovalPromptProps {
   request: TieredApprovalRequest;
@@ -84,6 +95,7 @@ export function ConfirmApprovalPrompt({
   const options = getConfirmOptions(request.actionClass);
   const [scrollOffset, setScrollOffset] = useState<number | null>(null);
   const scroll = fit.scroll;
+  const last = scroll ? Math.max(0, scroll.lines.length - scroll.height) : 0;
   const page =
     scroll && scrollOffset !== null
       ? scroll.lines.slice(
@@ -91,13 +103,19 @@ export function ConfirmApprovalPrompt({
           Math.min(scrollOffset, scroll.lines.length - scroll.height) + scroll.height,
         )
       : null;
+  // The facts take the page keys only while the options hold the keyboard.
+  const pageKeys =
+    scroll && isActive && keys.step === 'choose'
+      ? scrollHint(LINE_KEYS, scrollReach(scrollOffset ?? scroll.start, last))
+      : undefined;
+  const pageLegend = pageKeys === undefined ? '' : formatKeyHints([pageKeys]);
   const inlineFacts = fit.subject.length === 0;
   const shownFacts = (inlineFacts ? null : page) ?? fit.subject;
   const tone = irreversible ? t.error : t.warning;
   const title = approvalTitle(request.actionClass);
   const mark = page
-    ? 'pgup/pgdn scroll'
-    : `${ELLIPSIS} ${countNoun(fit.hidden, 'more line')}${scroll && fit.markRow ? SOFT_SEP + 'pgup/pgdn scroll' : ''}`;
+    ? pageLegend
+    : `${ELLIPSIS} ${countNoun(fit.hidden, 'more line')}${pageLegend && fit.markRow ? SOFT_SEP + pageLegend : ''}`;
   // One row holds the action and the selected option together, so the panel never asks blind.
   const rowAction = inlineFacts
     ? ((keys.step === 'choose' ? page?.[0] : undefined) ?? textOfFirstFact(request))
@@ -122,16 +140,13 @@ export function ConfirmApprovalPrompt({
           onComposerFocus();
           return;
         }
-        const action = resolveScrollKey({ input, key, lineKeys: 'none' });
+        const action = resolveScrollKey({ input, key, lineKeys: LINE_KEYS });
         if (scroll && action) {
-          setScrollOffset((previous) =>
-            stepForScrollAction({
-              action,
-              position: previous ?? scroll.start,
-              page: scroll.height,
-              last: Math.max(0, scroll.lines.length - scroll.height),
-            }),
-          );
+          setScrollOffset((previous) => {
+            const position = previous ?? scroll.start;
+            const next = stepForScrollAction({ action, position, page: scroll.height, last });
+            return next === position ? previous : next;
+          });
           return;
         }
       }

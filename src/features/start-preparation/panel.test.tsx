@@ -387,10 +387,13 @@ describe('StartPreparationPanel', () => {
 
     await flushEffects();
     const frame = ui.lastFrame() ?? '';
-    const hint = frame.split('\n').find((row) => row.includes('esc close')) ?? '';
-    expect(hint).toContain('esc close');
-    expect(hint).not.toContain('s settings');
-    expect(hint).toContain('scroll');
+    const legend = (text: string) =>
+      stripAnsiStyles(text)
+        .split('\n')
+        .find((row) => row.includes('esc close'))
+        ?.replace(/[│|]/gu, '')
+        .trim();
+    expect(legend(frame)).toBe('↓ scroll · esc close');
     expect(
       stripAnsiStyles(frame)
         .split('\n')
@@ -402,7 +405,7 @@ describe('StartPreparationPanel', () => {
     const scrolled = ui.lastFrame() ?? '';
     expect(scrolled).not.toBe(frame);
     // Scrolling never costs the keys: the hint row is chrome, not part of the document.
-    expect(scrolled.split('\n').find((row) => row.includes('esc close'))).toBe(hint);
+    expect(legend(scrolled)).toBe('↑↓ scroll · esc close');
 
     ui.stdin.write('r');
     await flushEffects();

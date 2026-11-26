@@ -64,7 +64,7 @@ describe('workflow scroll shortcut', () => {
   it('advertises a modifier-qualified scroll key, never a bare arrow', () => {
     const scroll = getShortcutsForScreen('workflow').find((s) => s.id === 'scroll');
     expect(scroll).toBeDefined();
-    expect(scroll?.key).toBe('shift+↑/↓, pgup/pgdn, home/end');
+    expect(scroll?.key).toBe('shift+↑↓, pgup/pgdn, home/end');
     expect(scroll?.description).toBe('Scroll the transcript. /scroll top|bottom');
   });
 
@@ -114,7 +114,7 @@ describe('workflow scroll shortcut', () => {
         'esc',
         'ctrl+d',
         'ctrl+e',
-        'shift+↑/↓, pgup/pgdn, home/end',
+        'shift+↑↓, pgup/pgdn, home/end',
         'ctrl+o',
       ]),
     );

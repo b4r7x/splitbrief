@@ -9,7 +9,7 @@ import { conversationScrollStore } from '../../../stores/workflow/conversation-s
 import { useStores } from '../../../stores/use-many.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import { clamp } from '../../../utils/math.js';
-import { resolveScrollKey } from '../../../core/keybindings/scroll.js';
+import { resolveScrollKey, WORKFLOW_LINE_KEYS } from '../../../core/keybindings/scroll.js';
 import { readConversationRowActions } from '../conversation-rows/row-actions/read.js';
 import { toggleFoldedRows } from '../conversation-rows/toggle-folded-rows.js';
 import {
@@ -98,7 +98,7 @@ function getConversationScrollAction(
 ): WorkflowKeyAction {
   if (
     frame.viewportHeight === 0 ||
-    resolveScrollKey({ input, key, lineKeys: 'shifted' }) === null
+    resolveScrollKey({ input, key, lineKeys: WORKFLOW_LINE_KEYS }) === null
   ) {
     return { type: 'none' };
   }
@@ -131,6 +131,7 @@ export function useWorkflowKeys({
   );
 
   const canReadNotice = !completion.open && (!isOpen || overlayActive === 'stop-sheet');
+  const takesKeys = isActive && !isOpen && !completion.open;
   useInput(
     (input, key) => {
       if (
@@ -186,6 +187,7 @@ export function useWorkflowKeys({
         );
       }
     },
-    { isActive: isActive && !isOpen && !completion.open },
+    { isActive: takesKeys },
   );
+  return takesKeys;
 }

@@ -18,13 +18,8 @@ import { planListRows, type ListLine } from '../../../components/list-row/plan.j
 import { recoveryMenuActionLabel, recoveryMenuRows } from '../recovery/menu-label.js';
 import { computeListDisplayWindow } from '../../../components/pickers/scroll-window.js';
 import { fitKeyLegend } from '../../../components/key-legend.js';
-import {
-  inlineMenuKeys,
-  inlineMenuLegend,
-  inlineMenuPageKeys,
-  PAGE_DOWN,
-  PAGE_PAIR,
-} from '../inline-menu/keys.js';
+import { PAGE_DOWN, PAGE_PAIR } from '../../../core/keybindings/scroll.js';
+import { inlineMenuKeys, inlineMenuLegend, inlineMenuPageKeys } from '../inline-menu/keys.js';
 import { ELLIPSIS } from '../../../utils/display-text/truncate.js';
 import { wrapHard } from '../../../utils/display-text/wrap.js';
 import { SOFT_SEP } from '../../../core/separators.js';

@@ -236,7 +236,7 @@ export function WorkflowScreen({
   const occupiedMenuRows = stop?.frame.height ?? resultFrame?.height ?? 0;
   const contentHeight =
     layout.contentHeight + (panelBelow ? layout.promptBoxRows - occupiedMenuRows : 0);
-  useWorkflowKeys({
+  const workflowKeysActive = useWorkflowKeys({
     isActive: !model.promptPending && !(panels.recovery.focused && contentHeight === 0),
     feedbackDetails: notice?.details,
   });
@@ -475,6 +475,7 @@ export function WorkflowScreen({
         sidebarWidth={layout.sidebarWidth}
         inputMode={model.inputMode}
         reviewFilePath={model.reviewFilePath}
+        reviewKeysActive={workflowKeysActive}
         contentHeight={contentHeight}
         contentWidth={layout.contentWidth}
         onScrollAbove={setScrollAboveLabel}

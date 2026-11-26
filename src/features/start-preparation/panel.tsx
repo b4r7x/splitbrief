@@ -1,12 +1,14 @@
 import { ThemeText as Text, useTheme } from '../../components/theme.js';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useInput } from 'ink';
+import { CLOSE_HINT, formatKeyHints, scrollHint } from '../../components/key-legend.js';
 import { OverlayPanel, type OverlayCard } from '../../components/overlays/panel.js';
 import { RuleHeader } from '../../components/rule-header.js';
 import { ScrollableDocument } from '../../components/scrollable-document/document.js';
 import type { ScrollableDocumentRow } from '../../components/scrollable-document/window.js';
 import { getScrollViewportContentWidth } from '../../components/scrollbar.js';
 import { SOFT_SEP } from '../../core/separators.js';
+import { type ScrollLineKeyMode, scrollReach } from '../../core/keybindings/scroll.js';
 import {
   OVERLAY_FRAME_ROWS,
   overlayRect,
@@ -24,6 +26,7 @@ const DENSITY: OverlayDensity = 'roomy';
 // panel's own frame.
 const CHROME_ROWS = 4;
 const QUESTION_TITLE = `Tool preparation${SOFT_SEP}Needs you`;
+const LINE_KEYS: ScrollLineKeyMode = 'plain';
 export type StartPreparationPanelProps = Readonly<{
   state: PreparationViewState;
   onBack: () => void;
@@ -41,6 +44,7 @@ export function StartPreparationPanel({
   approvalPrompt,
 }: StartPreparationPanelProps) {
   const t = useTheme();
+  const [offset, setOffset] = useState(0);
   const [{ cols, rows }] = useStores(terminalSizeStore);
   const active = overlayStore.use((snapshot) => snapshot.active);
   const model = panelModel(state);
@@ -72,6 +76,9 @@ export function StartPreparationPanel({
     ? getScrollViewportContentWidth(rect.innerWidth, 'padding')
     : rect.innerWidth;
   const lines = overflows ? panelLines(model, contentWidth) : full;
+  const height = Math.min(capacity, lines.length);
+  const last = lines.length - height;
+  const scroll = scrollHint(LINE_KEYS, scrollReach(offset, last));
   const documentRows: ScrollableDocumentRow[] = lines.map((line) => ({
     key: line.key,
     node:
@@ -92,13 +99,15 @@ export function StartPreparationPanel({
     <OverlayPanel
       title={`Tool preparation${SOFT_SEP}Details`}
       density={DENSITY}
-      hint={overflows ? 'esc close · ↑↓ scroll' : 'esc close'}
+      hint={formatKeyHints([scroll, CLOSE_HINT].filter((hint) => hint !== undefined))}
     >
       <ScrollableDocument
         rows={documentRows}
-        height={Math.min(capacity, lines.length)}
+        height={height}
         isActive={isActive}
-        lineKeys="plain"
+        lineKeys={LINE_KEYS}
+        scrollOffset={offset}
+        onScrollOffsetChange={setOffset}
         width={rect.innerWidth}
         showScrollIndicators={false}
         showScrollbar

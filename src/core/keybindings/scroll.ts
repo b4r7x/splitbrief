@@ -5,6 +5,21 @@ export type ScrollKeyAction = 'line-up' | 'line-down' | 'page-up' | 'page-down' 
 
 export type ScrollLineKeyMode = 'none' | 'shifted' | 'plain';
 
+// The transcript and the review document leave the plain arrows to the composer and the menus.
+export const WORKFLOW_LINE_KEYS: ScrollLineKeyMode = 'shifted';
+
+export const PAGE_UP = 'pgup';
+export const PAGE_DOWN = 'pgdn';
+export const PAGE_PAIR = `${PAGE_UP}/${PAGE_DOWN}`;
+
+// The keys a scroll handler reads in each line-key mode; a surface that leaves the arrows to
+// something else scrolls by the page. Help and every legend spell a key from here.
+export const SCROLL_KEYS: Record<ScrollLineKeyMode, { up: string; down: string; both: string }> = {
+  plain: { up: '↑', down: '↓', both: '↑↓' },
+  shifted: { up: 'shift+↑', down: 'shift+↓', both: 'shift+↑↓' },
+  none: { up: PAGE_UP, down: PAGE_DOWN, both: PAGE_PAIR },
+};
+
 export interface ScrollKeyLike {
   upArrow?: boolean | undefined;
   downArrow?: boolean | undefined;
@@ -97,4 +112,20 @@ function scrollTarget({ action, position, page, last }: ScrollStepInput): number
 
 export function stepForScrollAction(input: ScrollStepInput): number {
   return clamp(scrollTarget(input), 0, input.last);
+}
+
+export interface ScrollReach {
+  up: boolean;
+  down: boolean;
+}
+
+/**
+ * The ways a scroll key still moves a view of `0..last`. A position kept from a taller view stands
+ * at `last`, where the next key puts it.
+ */
+export function scrollReach(position: number, last: number): ScrollReach {
+  const at = clamp(position, 0, last);
+  const moves = (action: ScrollKeyAction) =>
+    stepForScrollAction({ action, position: at, page: 1, last }) !== at;
+  return { up: moves('line-up'), down: moves('line-down') };
 }

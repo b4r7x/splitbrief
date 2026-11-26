@@ -3470,6 +3470,20 @@ const planCardLongGateProjection: WorkflowFixtureProjection = {
   },
 };
 
+// The plan card over a plan.md taller than its pane, so the pane counts what is left and names the
+// keys that move it.
+const reviewLongProjection: WorkflowFixtureProjection = {
+  ...planCardLongGateProjection,
+  scenarioId: scenarioId('workflow-review-long'),
+  sidebarVisible: false,
+};
+
+// The same plan under the stop options, which take the keys that scroll the document.
+const stopSheetPlanLongProjection: WorkflowFixtureProjection = {
+  ...reviewLongProjection,
+  scenarioId: scenarioId('workflow-stop-sheet-plan-long'),
+};
+
 const planCompiledProjection: WorkflowFixtureProjection = {
   scenarioId: scenarioId('workflow-plan-compiled'),
   feature: WORKFLOW_FEATURE,
@@ -10702,6 +10716,8 @@ const projections = [
   continuousTranscriptProjection,
   validationProjection,
   reviewProjection,
+  reviewLongProjection,
+  stopSheetPlanLongProjection,
   reviewSubagentRowProjection,
   approvalConfirmProjection,
   approvalConfirmPackageProjection,

@@ -16,6 +16,7 @@ export function WorkflowBody({
   sidebarWidth,
   inputMode,
   reviewFilePath,
+  reviewKeysActive,
   contentHeight,
   contentWidth,
   onScrollAbove,
@@ -28,6 +29,8 @@ export function WorkflowBody({
   sidebarWidth: number;
   inputMode: UseInputModeResult;
   reviewFilePath: string | null | undefined;
+  /** Whether the keys that scroll the review document act now; the document names them only then. */
+  reviewKeysActive: boolean;
   contentHeight: number;
   contentWidth: number;
   onScrollAbove?: (label: string) => void;
@@ -63,7 +66,12 @@ export function WorkflowBody({
       {showSidebar && <Box width={WORKFLOW_SIDEBAR_GAP} flexShrink={0} />}
       <Box flexDirection="column" flexGrow={1} minWidth={0} overflow="hidden">
         {showReview ? (
-          <ReviewView height={contentHeight} width={contentWidth} frame={frame} />
+          <ReviewView
+            height={contentHeight}
+            width={contentWidth}
+            frame={frame}
+            keysActive={reviewKeysActive}
+          />
         ) : (
           <ConversationFlow
             frame={frame}

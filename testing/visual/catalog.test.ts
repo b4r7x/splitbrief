@@ -188,6 +188,7 @@ function expectConsecutiveToolRows(frame: string, names: readonly string[]): voi
 /** Scenarios whose surface cannot mount at the default matrix and say so in the catalog. */
 const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new Map([
   ['workflow-review-resumed', ['120x40', '80x24', '60x18', '120x60']],
+  ['workflow-review-long', ['120x40', '80x24', '60x18', '60x40']],
   ['workflow-cli-stop-continued', ['120x40', '80x24', '60x18', '120x60']],
   ['workflow-resumed-kept-work', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-resumed-cut-brief', ['120x40', '80x24', '60x18', '160x45']],

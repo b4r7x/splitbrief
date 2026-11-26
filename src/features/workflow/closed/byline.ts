@@ -1,8 +1,14 @@
 import { stateTone, type StateTone } from '../../../core/theme/state-tone.js';
 import type { SummaryView } from './view-model.js';
-import { fitKeyLegend, type LegendSegment } from '../../../components/key-legend.js';
+import {
+  fitKeyLegend,
+  formatKeyHints,
+  type LegendSegment,
+  scrollHint,
+} from '../../../components/key-legend.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { COMMAND_PALETTE_CHORD } from '../../../core/keybindings/registry.js';
+import { type ScrollReach, WORKFLOW_LINE_KEYS } from '../../../core/keybindings/scroll.js';
 import { segmentsForRowText } from '../../../utils/display-text/width.js';
 import { countNoun } from '../../../utils/pluralize.js';
 import { formatDatedClock } from '../../../utils/format/time.js';
@@ -158,7 +164,6 @@ const LEGEND_KEYS = [
   '/sessions',
   '/help',
 ] as const;
-const SCROLL_KEY = 'shift+↑↓ scroll';
 
 /**
  * `canGoHome` is false while something else on the screen owns Escape — a tool check beside the
@@ -168,16 +173,18 @@ const SCROLL_KEY = 'shift+↑↓ scroll';
  */
 export function legendText(
   input: Readonly<{
-    overflow: boolean;
+    /** Where the transcript can still move under the shifted arrows. */
+    scroll: ScrollReach;
     width: number;
     canGoHome?: boolean | undefined;
     canOpenCommands?: boolean | undefined;
   }>,
 ): string {
   const [home, commands, ...rest] = LEGEND_KEYS;
+  const scroll = scrollHint(WORKFLOW_LINE_KEYS, input.scroll);
   const keys = [
     ...(input.canGoHome === false ? [] : [home]),
-    ...(input.overflow ? [SCROLL_KEY] : []),
+    ...(scroll === undefined ? [] : [formatKeyHints([scroll])]),
     ...(input.canOpenCommands === false ? [] : [commands]),
     ...rest,
   ];

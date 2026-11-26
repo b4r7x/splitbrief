@@ -1053,6 +1053,35 @@ it.each([80, 60])(
   },
 );
 
+it.each([
+  { state: 'starts', keys: [home], focus: 'menu', mark: '↓ more · pgdn scroll' },
+  { state: 'ends', keys: [end], focus: 'menu', mark: '↑ more · pgup scroll' },
+  { state: 'waits behind the composer', keys: [], focus: 'composer', mark: '↓ more' },
+] as const)('names only the page keys that move the list when it $state', async (row) => {
+  let now = 1000;
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  store.setQuestions([sixChoices]);
+  const ui = renderQuestion(80, 6);
+  await flushEffects();
+  now += 200;
+  for (const key of row.keys) {
+    ui.stdin.write(key);
+    await flushEffects();
+  }
+  if (row.focus === 'composer') {
+    ui.stdin.write(home);
+    await flushEffects();
+    store.setFocus('composer');
+    await flushEffects();
+  }
+  const marks = markLines(ui.lastFrame() ?? '').map((line) =>
+    line.replace(/^[│┃|]\s*/u, '').replace(/\s*[│┃|]$/u, ''),
+  );
+  expect(marks).toHaveLength(1);
+  expect(marks[0]).toBe(row.mark);
+  ui.unmount();
+});
+
 it.each([1, 2, 3])(
   'keeps the mark beside a question wrapping to two rows in a panel of %i rows',
   async (height) => {

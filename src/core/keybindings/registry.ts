@@ -1,5 +1,6 @@
 import { ALL_SCREENS } from '../navigation/types.js';
 import type { InputMode, Screen } from '../navigation/types.js';
+import { PAGE_PAIR, SCROLL_KEYS, WORKFLOW_LINE_KEYS } from './scroll.js';
 
 interface ShortcutInfo {
   id: string;
@@ -114,7 +115,7 @@ const SHORTCUTS = [
   { id: 'toggle-diff', key: 'ctrl+d', description: 'Show or hide details', screens: ['workflow'] },
   {
     id: 'scroll',
-    key: 'shift+↑/↓, pgup/pgdn, home/end',
+    key: `${SCROLL_KEYS[WORKFLOW_LINE_KEYS].both}, ${PAGE_PAIR}, home/end`,
     description: 'Scroll the transcript. /scroll top|bottom',
     screens: ['workflow'],
   },

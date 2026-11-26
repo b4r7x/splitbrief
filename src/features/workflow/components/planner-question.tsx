@@ -15,8 +15,9 @@ import { MultilineInput } from '../../../components/input/field.js';
 import { borderStyleFor } from '../../../lib/glyphs.js';
 import { ListRow } from '../../../components/list-row/row.js';
 import { planListRows } from '../../../components/list-row/plan.js';
-import { formatKeyHints, SELECT_HINT } from '../../../components/key-legend.js';
+import { formatKeyHints, scrollHint, SELECT_HINT } from '../../../components/key-legend.js';
 import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
+import { scrollReach } from '../../../core/keybindings/scroll.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../lib/terminal/typeahead-grace.js';
 import { clamp } from '../../../utils/math.js';
 
@@ -44,6 +45,7 @@ export function PlannerQuestion({
   const selected = state.drafts[state.index]?.selected ?? 0;
   const focused = state.focus === 'menu';
   const writing = state.focus === 'answer';
+  const takesKeys = (focused || writing) && !disabled;
   const view = fitQuestionView({
     question,
     index: state.index,
@@ -87,7 +89,7 @@ export function PlannerQuestion({
         );
         return;
       }
-      // shift+↑/↓ scrolls the transcript; Ink reports it as an arrow to every active handler.
+      // shift+↑↓ scrolls the transcript; Ink reports it as an arrow to every active handler.
       if (key.shift && (key.upArrow || key.downArrow)) return;
       // The answer field can change focus during this same key dispatch.
       if (!focused || current.focus !== 'menu') return;
@@ -115,7 +117,7 @@ export function PlannerQuestion({
         }
       }
     },
-    { isActive: (focused || writing) && !disabled },
+    { isActive: takesKeys },
   );
 
   if (!question) return null;
@@ -123,6 +125,9 @@ export function PlannerQuestion({
     view,
     state.drafts[state.index]?.text ?? '',
   );
+  const pageKeys = takesKeys
+    ? scrollHint('none', scrollReach(visibleOffset, maxOffset))
+    : undefined;
   const finalQuestion = state.index === (state.questions?.length ?? 0) - 1;
   const next = finalQuestion ? 'send answers' : 'next';
   const reply = { key: 'esc', verb: 'type a reply' };
@@ -263,8 +268,15 @@ export function PlannerQuestion({
       {chrome.extraRows > 0 && (
         <Text color={t.textDim}>
           {maxOffset > 0
-            ? fitKeyLegend([{ text: mark }, { text: 'pgup/pgdn scroll', dropOrder: 1 }], innerWidth)
-                .text
+            ? fitKeyLegend(
+                [
+                  { text: mark },
+                  ...(pageKeys === undefined
+                    ? []
+                    : [{ text: formatKeyHints([pageKeys]), dropOrder: 1 }]),
+                ],
+                innerWidth,
+              ).text
             : ' '}
         </Text>
       )}

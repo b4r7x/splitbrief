@@ -113,7 +113,7 @@ export function useAtRestByline(input: {
     model.atRestRecord === undefined && !model.applying
       ? model.inputHint
       : legendText({
-          overflow: input.scrollAboveLabel !== '' || scrollBelowLabel !== '',
+          scroll: { up: input.scrollAboveLabel !== '', down: scrollBelowLabel !== '' },
           width: getChromeContentWidth(cols),
           canGoHome: !checking && queuedDeparture !== 'quit',
           canOpenCommands: !checking,

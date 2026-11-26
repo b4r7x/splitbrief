@@ -6,10 +6,15 @@ import { OverlayPanel } from '../../components/overlays/panel.js';
 import { computeListDisplayWindow } from '../../components/pickers/scroll-window.js';
 import type { ListLine } from '../../components/list-row/plan.js';
 import { ListRows, planViewportRows } from '../../components/list-row/rows.js';
-import { CLOSE_HINT, formatKeyHints, SCROLL_HINT } from '../../components/key-legend.js';
+import { CLOSE_HINT, formatKeyHints, scrollHint } from '../../components/key-legend.js';
 import { buildCommandItems } from '../../features/palette/sources.js';
 import { getAvailableShortcutKey, getShortcutsForScreen } from '../../core/keybindings/registry.js';
-import { resolveScrollKey, stepForScrollAction } from '../../core/keybindings/scroll.js';
+import {
+  resolveScrollKey,
+  type ScrollLineKeyMode,
+  scrollReach,
+  stepForScrollAction,
+} from '../../core/keybindings/scroll.js';
 import { overlayRect, type OverlayDensity } from '../../core/navigation/overlay-rect.js';
 import type { Screen } from '../../core/navigation/types.js';
 import { plannerSupportsImages } from '../../engine/providers/capabilities.js';
@@ -34,6 +39,7 @@ const PANEL_DENSITY: OverlayDensity = 'roomy';
 // category order but drops the labels (§Target frames).
 const SECTION_HEADER_MIN_ROWS = 13;
 const SHORTCUTS_SECTION = 'Keyboard shortcuts';
+const LINE_KEYS: ScrollLineKeyMode = 'plain';
 
 interface HelpRow {
   key: string;
@@ -135,9 +141,10 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
     ...(section && { section: { by: (line) => section(line.row) } }),
   });
   const pageStep = Math.max(1, listBudget - 2);
+  const scroll = scrollHint(LINE_KEYS, scrollReach(window.scrollOffset, window.lastScrollOffset));
 
   useInput((input, key) => {
-    const action = resolveScrollKey({ input, key, lineKeys: 'plain' });
+    const action = resolveScrollKey({ input, key, lineKeys: LINE_KEYS });
     if (action === null) return;
     setOffset((position) =>
       stepForScrollAction({
@@ -152,7 +159,7 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
   return (
     <OverlayPanel
       title="Help · commands & shortcuts"
-      hint={formatKeyHints([SCROLL_HINT, CLOSE_HINT])}
+      hint={formatKeyHints([scroll, CLOSE_HINT].filter((hint) => hint !== undefined))}
       titleSpacing="tight"
       density={PANEL_DENSITY}
     >

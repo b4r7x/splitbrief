@@ -36,6 +36,7 @@
 - When you reopen a run, Pending includes unstarted briefs after a stop before the next brief or task review. It also includes briefs that need to run again after a partial rejection.
 - An interrupted review shows the time it ran before the interruption, even when you reopen the session later.
 - Help shows complete scroll shortcuts on narrow terminals and scrolls on every arrow press until the end.
+- Help, notice and tool-check details, the review document, confirmation panels, planner questions and the closed-run legend show only the scroll keys that move the view from where it is. When everything fits, no scroll key shows. The review document names no scroll key while the stop options are open. Help spells the transcript scroll keys `shift+↑↓`, as the legends do.
 - Shortcut labels use lowercase key names. Help, command lists, recovery and result menus, and send notices show shortcuts available with the current focus and terminal size.
 - Crew rows keep the same model names across screens. Narrow rows can show the tool names.
 - Recovery shows OpenCode and Kilo Code fallbacks as ready when the tool serves the configured model's provider.

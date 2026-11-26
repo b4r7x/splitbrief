@@ -529,7 +529,7 @@ describe('useWorkflowKeys', () => {
     const ui = render(
       <>
         <Harness />
-        <ReviewView height={bodyHeight} width={79} />
+        <ReviewView height={bodyHeight} width={79} keysActive />
       </>,
     );
     await expect.poll(() => reviewStore.get().renderedLineCount).toBeGreaterThan(bodyHeight);

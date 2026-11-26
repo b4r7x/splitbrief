@@ -8,7 +8,6 @@ import {
   legendSegments,
   formatKeyHints,
   KEY_LEGEND_LEADING,
-  SCROLL_HINT,
   SELECT_HINT,
 } from './key-legend.js';
 import { getTerminalCellWidth } from '../utils/display-text/width.js';
@@ -45,8 +44,8 @@ describe('formatKeyHints', () => {
     );
   });
 
-  it('spells the shared escape and scroll keys in the legend grammar', () => {
-    expect(formatKeyHints([SCROLL_HINT, BACK_HINT])).toBe('↑↓ scroll · esc back');
+  it('spells the shared escape keys in the legend grammar', () => {
+    expect(formatKeyHints([BACK_HINT])).toBe('esc back');
     expect(formatKeyHints([CANCEL_HINT])).toBe('esc cancel');
   });
 });

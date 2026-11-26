@@ -85,6 +85,7 @@ describe('WorkflowBody brief review rendering', () => {
           sidebarWidth={34}
           inputMode={normalInputMode()}
           reviewFilePath={null}
+          reviewKeysActive
           contentHeight={height}
           contentWidth={80}
         />,
@@ -105,6 +106,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={34}
         inputMode={reviewInputMode()}
         reviewFilePath="review.md"
+        reviewKeysActive
         contentHeight={height}
         contentWidth={80}
       />,
@@ -124,6 +126,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={0}
         inputMode={reviewInputMode()}
         reviewFilePath="review.md"
+        reviewKeysActive
         contentHeight={REVIEW_MIN_ROWS - 1}
         contentWidth={80}
       />,
@@ -143,6 +146,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={0}
         inputMode={reviewInputMode()}
         reviewFilePath="review.md"
+        reviewKeysActive
         contentHeight={REVIEW_MIN_ROWS}
         contentWidth={80}
       />,
@@ -180,6 +184,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={sidebarWidth}
         inputMode={normalInputMode()}
         reviewFilePath={null}
+        reviewKeysActive
         contentHeight={contentHeight}
         contentWidth={80}
       />,
@@ -198,6 +203,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={sidebarWidth}
         inputMode={reviewInputMode()}
         reviewFilePath="review.md"
+        reviewKeysActive
         contentHeight={contentHeight}
         contentWidth={80}
       />,
@@ -212,6 +218,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={sidebarWidth}
         inputMode={reviewInputMode()}
         reviewFilePath={briefPath}
+        reviewKeysActive
         contentHeight={contentHeight}
         contentWidth={80}
       />,
@@ -234,6 +241,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={0}
         inputMode={normalInputMode()}
         reviewFilePath={null}
+        reviewKeysActive
         contentHeight={4}
         contentWidth={40}
       />,
@@ -267,6 +275,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={40}
         inputMode={normalInputMode()}
         reviewFilePath={null}
+        reviewKeysActive
         contentHeight={20}
         contentWidth={116}
       />,
@@ -295,6 +304,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={0}
         inputMode={normalInputMode()}
         reviewFilePath={null}
+        reviewKeysActive
         contentHeight={1}
         contentWidth={40}
       />,
@@ -326,6 +336,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={34}
         inputMode={normalInputMode()}
         reviewFilePath={null}
+        reviewKeysActive
         contentHeight={contentHeight}
         contentWidth={80}
       />,
@@ -358,6 +369,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={0}
         inputMode={normalInputMode()}
         reviewFilePath={null}
+        reviewKeysActive
         contentHeight={contentHeight}
         contentWidth={80}
       />,
@@ -380,6 +392,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={0}
         inputMode={questionInputMode('Task interrupted. Enter instructions to continue:')}
         reviewFilePath={null}
+        reviewKeysActive
         contentHeight={4}
         contentWidth={80}
       />,
@@ -401,6 +414,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={0}
         inputMode={normalInputMode()}
         reviewFilePath={null}
+        reviewKeysActive
         contentHeight={REVIEW_MIN_ROWS}
         contentWidth={40}
         onScrollAbove={onScrollAbove}
@@ -416,6 +430,7 @@ describe('WorkflowBody brief review rendering', () => {
         sidebarWidth={0}
         inputMode={reviewInputMode()}
         reviewFilePath="review.md"
+        reviewKeysActive
         contentHeight={REVIEW_MIN_ROWS}
         contentWidth={40}
         onScrollAbove={onScrollAbove}

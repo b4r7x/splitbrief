@@ -1,5 +1,5 @@
 import type { InputMode, OverlayType, Screen } from '../navigation/types.js';
-import { resolveScrollKey } from './scroll.js';
+import { resolveScrollKey, WORKFLOW_LINE_KEYS } from './scroll.js';
 import type { NormalizedKeySignature } from './normalize.js';
 import { resolveTextEditingKeyAction, type TextEditingKeyAction } from './text.js';
 
@@ -43,7 +43,7 @@ export function resolveKeyOwner(context: KeyResolverContext): KeyOwner | null {
     return resolveScrollKey({
       input: context.key.input,
       key: keySignatureAsScrollKey(context.key),
-      lineKeys: 'shifted',
+      lineKeys: WORKFLOW_LINE_KEYS,
     }) === null
       ? null
       : { owner: 'review', action: 'scroll' };
@@ -55,7 +55,7 @@ export function resolveKeyOwner(context: KeyResolverContext): KeyOwner | null {
     const conversationScroll = resolveScrollKey({
       input: context.key.input,
       key: keySignatureAsScrollKey(context.key),
-      lineKeys: 'shifted',
+      lineKeys: WORKFLOW_LINE_KEYS,
     });
     if (conversationScroll !== null) return { owner: 'conversation-scroll', action: 'scroll' };
   }

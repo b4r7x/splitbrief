@@ -3,7 +3,11 @@ import {
   findLatestConversationRowAction,
   type ConversationRowAction,
 } from './conversation-rows/row-actions/build.js';
-import { resolveScrollKey, stepForScrollAction } from '../../core/keybindings/scroll.js';
+import {
+  resolveScrollKey,
+  stepForScrollAction,
+  WORKFLOW_LINE_KEYS,
+} from '../../core/keybindings/scroll.js';
 import type { InputMode, OverlayType } from '../../core/navigation/types.js';
 import { normalizeKeySignature } from '../../core/keybindings/normalize.js';
 import { resolveKeyOwner, type FocusedKeySurface } from '../../core/keybindings/resolver.js';
@@ -75,7 +79,7 @@ export function handleReviewScroll(options: ReviewScrollInput): WorkflowKeyActio
   });
   if (owner?.owner !== 'review') return NONE;
 
-  const scrollKey = resolveScrollKey({ input, key, lineKeys: 'shifted' });
+  const scrollKey = resolveScrollKey({ input, key, lineKeys: WORKFLOW_LINE_KEYS });
   if (scrollKey === null) return NONE;
 
   return {
@@ -113,7 +117,7 @@ export function handleConversationScroll(options: ConversationScrollInput): Work
   });
   if (owner?.owner !== 'conversation-scroll') return NONE;
 
-  const scrollKey = resolveScrollKey({ input, key, lineKeys: 'shifted' });
+  const scrollKey = resolveScrollKey({ input, key, lineKeys: WORKFLOW_LINE_KEYS });
   if (scrollKey === null) return NONE;
 
   const pageStep = Math.max(1, viewportHeight - 1);

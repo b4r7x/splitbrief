@@ -673,6 +673,68 @@ describe('runner trust panel', () => {
     }
   });
 
+  it('leaves the facts as they are on a page key that cannot move them', async () => {
+    const viewport = { cols: 60, rows: 20 };
+    terminalSizeStore.__testReset(viewport);
+    const ui = renderFeature(<ApprovalPrompt />, viewport);
+    const pending = openApprovalPrompt(makeConfirmRequest(TRUST_DISCLOSURE, 'destructive'));
+    try {
+      await waitPastGrace(ui, 'Executable:');
+      const first = stripColor(ui.lastFrame());
+      expect(first).toContain('  … 4 more lines · pgdn scroll');
+      ui.stdin.write('\u001b[5~');
+      await flushEffects();
+      expect(stripColor(ui.lastFrame())).toBe(first);
+      ui.stdin.write(ESC);
+      await expect(pending).resolves.toMatchObject({ decision: 'deny' });
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('names only the page keys that move the trust facts', async () => {
+    const viewport = { cols: 60, rows: 18 };
+    terminalSizeStore.__testReset(viewport);
+    const ui = renderFeature(<ApprovalPrompt />, viewport);
+    const pending = openApprovalPrompt(makeConfirmRequest(TRUST_DISCLOSURE, 'runner_trust'));
+    const mark = () =>
+      stripColor(ui.lastFrame())
+        .split('\n')
+        .find((line) => line.includes(' scroll'))
+        ?.trim();
+    try {
+      await waitPastGrace(ui, 'Executable:');
+      // The label sits above the first fact, so pgup still has a line to show.
+      expect(mark()).toBe('… 5 more lines · pgup/pgdn scroll');
+      ui.stdin.write('\u001b[6~');
+      await flushEffects();
+      expect(stripColor(ui.lastFrame())).toContain('reusable receipt.');
+      expect(mark()).toBe('pgup scroll');
+      ui.stdin.write(ESC);
+      await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('names no page key while the reason field takes the keys', async () => {
+    const viewport = { cols: 60, rows: 18 };
+    terminalSizeStore.__testReset(viewport);
+    const ui = renderFeature(<ApprovalPrompt />, viewport);
+    const pending = openApprovalPrompt(makeConfirmRequest(TRUST_DISCLOSURE, 'package_change'));
+    try {
+      await waitPastGrace(ui, 'Executable:');
+      expect(stripColor(ui.lastFrame())).toContain('pgup/pgdn scroll');
+      ui.stdin.write('r');
+      await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain(glyph('prompt')));
+      expect(stripColor(ui.lastFrame())).not.toMatch(/pgup|pgdn/u);
+      ui.stdin.write(ENTER);
+      await expect(pending).resolves.toMatchObject({ decision: 'confirm' });
+    } finally {
+      ui.unmount();
+    }
+  });
+
   it('drops the border and the label before a disclosure line in 60 x 18, and keeps the title and the options', async () => {
     terminalSizeStore.__testReset({ cols: 60, rows: 18, isSmall: true });
     const ui = renderFeature(<ApprovalPrompt />, { cols: 60, rows: 18 });

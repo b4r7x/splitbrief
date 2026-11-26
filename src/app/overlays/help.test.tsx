@@ -30,6 +30,7 @@ import { WorkflowScreen } from '../screens/workflow.js';
 import { HelpOverlay } from './help.js';
 
 const PAGE_DOWN = '\u001b[6~';
+const DOWN = '\u001b[B';
 const HOME = '\u001b[H';
 const END = '\u001b[F';
 const KEYBOARD_QUERY = '\u001b[?u';
@@ -349,7 +350,7 @@ describe('HelpOverlay', () => {
     ui.stdin.write(END);
     await flushEffects();
     const label = ui.lastFrame().match(/shift\+[^\n]*?(?=\s+Scroll the transcript\.)/u)?.[0];
-    expect(label).toBe('shift+↑/↓, pgup/pgdn');
+    expect(label).toBe('shift+↑↓, pgup/pgdn');
   });
 
   async function readShortcutRows(screen: Screen, keyboardActive = false) {
@@ -511,7 +512,7 @@ describe('HelpOverlay', () => {
     expect(frame).toContain('/scroll');
     expect(frame).toContain('/activity');
     expect(frame).toContain('/sidebar');
-    expect(frame).toContain('shift+↑/↓, pgup/pgdn, home/end');
+    expect(frame).toContain('shift+↑↓, pgup/pgdn, home/end');
     expect(frame).not.toContain('PageUp/PageDown');
     expect(frame).toContain('/scroll top|bottom');
     expect(frame).not.toMatch(/\bctrl\+e\b/u);
@@ -544,7 +545,7 @@ describe('HelpOverlay', () => {
     await tick(20);
 
     const lines = (ui.lastFrame() ?? '').split('\n');
-    const hintIndex = lines.findIndex((line) => line.includes('↑↓ scroll · esc close'));
+    const hintIndex = lines.findIndex((line) => line.includes('esc close'));
     expect(hintIndex).toBeGreaterThanOrEqual(0);
     expect(lines[hintIndex + 1]?.trim()).not.toBe('');
     expect(lines[hintIndex + 2]).toMatch(/[-─]/);
@@ -613,6 +614,32 @@ describe('HelpOverlay', () => {
     expect(ui.lastFrame() ?? '').toContain('/cmd-0');
 
     ui.unmount();
+  });
+
+  it.each([
+    { state: 'the whole list fits', size: [120, 40], keys: [], legend: 'esc close' },
+    { state: 'the list starts', size: [80, 12], keys: [], legend: '↓ scroll · esc close' },
+    { state: 'the list is mid-way', size: [80, 12], keys: [DOWN], legend: '↑↓ scroll · esc close' },
+    { state: 'the list ends', size: [80, 12], keys: [END], legend: '↑ scroll · esc close' },
+  ] as const)('names only the scroll keys that move the list when $state', async (row) => {
+    const [cols, rows] = row.size;
+    terminalSizeStore.__testReset({ cols, rows, isSmall: cols < 120 });
+    const commands = Array.from({ length: 8 }, (_, i) => command(`/cmd-${i}`, ['home']));
+    const ui = renderFeature(<HelpOverlay currentScreen="home" commands={commands} />, {
+      cols,
+      rows,
+    });
+    onTestFinished(ui.unmount);
+    await flushEffects();
+    for (const key of row.keys) {
+      ui.stdin.write(key);
+      await flushEffects();
+    }
+    const legend = ui
+      .lastFrame()
+      .split('\n')
+      .find((line) => line.includes('esc close'));
+    expect(legend?.replace(/[│|]/gu, '').trim()).toBe(row.legend);
   });
 
   it('keeps the overlay hint visible while paging on a short terminal', async () => {

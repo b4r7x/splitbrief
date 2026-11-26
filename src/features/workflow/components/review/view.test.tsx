@@ -67,7 +67,7 @@ describe('ReviewView', () => {
     );
     reviewStore.setReviewFile(file);
 
-    ui = renderFeature(<ReviewView height={8} width={24} />);
+    ui = renderFeature(<ReviewView height={8} width={24} keysActive />);
 
     await vi.waitFor(() => {
       expect(reviewStore.get().renderedLineCount).toBeGreaterThan(1);
@@ -85,10 +85,37 @@ describe('ReviewView', () => {
       Array.from({ length: 30 }, (_, index) => `Line ${index + 1}`).join('\n\n'),
     );
 
-    ui = renderFeature(<ReviewView height={10} width={80} />);
+    ui = renderFeature(<ReviewView height={10} width={80} keysActive />);
 
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui?.lastFrame() ?? '')).toContain('shift+↑↓ scroll · home/end ends');
+      expect(stripAnsiStyles(ui?.lastFrame() ?? '')).toContain('shift+↓ scroll · end bottom');
+    });
+  });
+
+  it.each([
+    { state: 'starts', offset: 0, keys: 'shift+↓ scroll · end bottom' },
+    { state: 'is mid-way', offset: 10, keys: 'shift+↑↓ scroll · home/end ends' },
+    { state: 'ends', offset: 999, keys: 'shift+↑ scroll · home top' },
+  ])('names only the keys that move the document when it $state', async (row) => {
+    openReviewFile(
+      'plan.md',
+      Array.from({ length: 30 }, (_, index) => `Line ${index + 1}`).join('\n\n'),
+    );
+    ui = renderFeature(<ReviewView height={10} width={80} keysActive />);
+    await vi.waitFor(() => expect(reviewStore.get().renderedLineCount).toBeGreaterThan(10));
+    reviewStore.setScrollOffset(row.offset);
+
+    await vi.waitFor(() => {
+      const footer = stripAnsiStyles(ui?.lastFrame() ?? '')
+        .split('\n')
+        .find((line) => line.includes(' more') || line.includes('End of file'));
+      expect(
+        footer
+          ?.replace(/[│|]/gu, '')
+          .trim()
+          .split(/\s{2,}/u)
+          .at(-1),
+      ).toBe(row.keys);
     });
   });
 
@@ -98,13 +125,34 @@ describe('ReviewView', () => {
       Array.from({ length: 30 }, (_, index) => `Line ${index + 1}`).join('\n\n'),
     );
 
-    ui = renderFeature(<ReviewView height={5} width={80} />);
+    ui = renderFeature(<ReviewView height={5} width={80} keysActive />);
 
     await vi.waitFor(() => {
       const lines = stripAnsiStyles(ui?.lastFrame() ?? '').split('\n');
       expect(lines).toHaveLength(5);
       expect(lines[1]).toContain('plan.md');
-      expect(lines[1]).toMatch(/↓ \d+ more · shift\+↑↓ scroll/);
+      expect(lines[1]).toMatch(/↓ \d+ more · shift\+↓ scroll/);
+    });
+  });
+
+  it.each([
+    {
+      pane: 'footer',
+      height: 10,
+      row: (lines: string[]) => lines.find((line) => /more/u.test(line)),
+    },
+    { pane: 'title row', height: 5, row: (lines: string[]) => lines[1] },
+  ])('names no key in its $pane while the keys do not move it', async ({ height, row }) => {
+    openReviewFile(
+      'plan.md',
+      Array.from({ length: 30 }, (_, index) => `Line ${index + 1}`).join('\n\n'),
+    );
+
+    ui = renderFeature(<ReviewView height={height} width={80} keysActive={false} />);
+
+    await vi.waitFor(() => {
+      const shown = row(stripAnsiStyles(ui?.lastFrame() ?? '').split('\n'));
+      expect(shown).toMatch(/↓ \d+ more\s*│\s*$/u);
     });
   });
 
@@ -114,7 +162,7 @@ describe('ReviewView', () => {
       codeBlock(['line-0', 'line-1', 'line-2', 'line-3', 'line-4', 'line-5', 'line-6']),
     );
 
-    ui = renderFeature(<ReviewView height={10} width={40} />);
+    ui = renderFeature(<ReviewView height={10} width={40} keysActive />);
 
     await vi.waitFor(() => {
       expect(reviewStore.get().renderedLineCount).toBe(9);
@@ -134,7 +182,7 @@ describe('ReviewView', () => {
   it('clips a multi-line row at the review offset and folds scroll affordance into one footer', async () => {
     openReviewFile('partial-row.md', codeBlock(['line-0', 'line-1', 'line-2', 'line-3', 'line-4']));
 
-    ui = renderFeature(<ReviewView height={8} width={36} />);
+    ui = renderFeature(<ReviewView height={8} width={36} keysActive />);
 
     await vi.waitFor(() => {
       expect(reviewStore.get().renderedLineCount).toBe(7);
@@ -162,7 +210,7 @@ describe('ReviewView', () => {
       ].join('\n'),
     );
 
-    ui = renderFeature(<ReviewView height={10} width={180} />);
+    ui = renderFeature(<ReviewView height={10} width={180} keysActive />);
 
     await vi.waitFor(() => {
       const frame = ui?.lastFrame() ?? '';
@@ -189,7 +237,7 @@ describe('ReviewView', () => {
     const reviewedText = '# Finalized artifact\n\nThis exact text was approved.';
     reviewStore.setReviewArtifact(reviewedText);
 
-    ui = renderFeature(<ReviewView height={10} width={80} />);
+    ui = renderFeature(<ReviewView height={10} width={80} keysActive />);
 
     await vi.waitFor(() => {
       const frame = stripAnsiStyles(ui?.lastFrame() ?? '');
@@ -219,7 +267,7 @@ describe('ReviewView', () => {
       ].join('\n'),
     );
 
-    ui = renderFeature(<ReviewView height={10} width={80} />);
+    ui = renderFeature(<ReviewView height={10} width={80} keysActive />);
 
     await vi.waitFor(() => {
       const frame = stripAnsiStyles(ui?.lastFrame() ?? '');
@@ -247,7 +295,7 @@ describe('ReviewView', () => {
     );
     reviewStore.setReviewFile(file);
 
-    ui = renderFeature(<ReviewView height={8} width={24} />);
+    ui = renderFeature(<ReviewView height={8} width={24} keysActive />);
 
     await vi.waitFor(() => {
       const frame = stripAnsiStyles(ui?.lastFrame() ?? '');
@@ -279,6 +327,7 @@ describe('ReviewView', () => {
         sidebarWidth={0}
         inputMode={reviewInputMode()}
         reviewFilePath={file}
+        reviewKeysActive
         contentHeight={16}
         contentWidth={80}
       />,

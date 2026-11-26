@@ -77,7 +77,7 @@ it('omits the send-now key from parked run Help on a legacy terminal', async () 
       const readHelp = () => acrossNoticeEdges(screen().replace(/█/gu, ''));
       await expect.poll(readHelp, wait).toContain('Type @ at the start');
       expect(readHelp()).not.toContain('ctrl+enter');
-      expect(readHelp()).toContain('shift+↑/↓, pgup/pgdn Scroll the transcript.');
+      expect(readHelp()).toContain('shift+↑↓, pgup/pgdn Scroll the transcript.');
 
       child.write('\x1b');
       await expect.poll(screen, wait).toContain('Stopped at the plan');

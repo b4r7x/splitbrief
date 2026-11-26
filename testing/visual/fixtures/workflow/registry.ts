@@ -683,7 +683,10 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
       };
     };
   }
-  if (projection.scenarioId === 'workflow-stop-sheet-recovery') {
+  if (
+    projection.scenarioId === 'workflow-stop-sheet-recovery' ||
+    projection.scenarioId === 'workflow-stop-sheet-plan-long'
+  ) {
     return () => ({ ...base(), afterMount: () => overlayStore.open('stop-sheet') });
   }
   if (
@@ -1173,6 +1176,7 @@ const checkpointPredicates = [
       includesAll('Stop options', 'Stop now', 'End run')(context) &&
       excludesAll('Pause after this brief', 'tab to type a correction')(context),
   ],
+  [checkpointId('stop-sheet-plan-long'), includesAll('Stop now', 'End run', 'plan.md')],
   [checkpointId('idle'), includesAll(WORKFLOW_FIXTURE_TEXT.idle)],
   // One planning session: the answered round stays in the transcript, the byline carries the call.
   [checkpointId('planning'), includesAll('Keep the public API?', 'Planning…')],
@@ -1895,6 +1899,7 @@ const checkpointPredicates = [
   [checkpointId('plan-card-no-image-reviewer'), planCardReady],
   [checkpointId('plan-card-shared-command'), planCardReady],
   [checkpointId('plan-card-session-path'), planCardReady],
+  [checkpointId('plan-card-long-plan'), planCardReady],
   // A short terminal shows the marked row only. A tall one shows the gate down to its first
   // long command.
   [

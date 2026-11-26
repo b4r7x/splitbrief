@@ -1,15 +1,19 @@
 import type { Key } from 'ink';
-import { CONFIRM_HINT, type LegendSegment, SELECT_HINT } from '../../../components/key-legend.js';
+import {
+  CONFIRM_HINT,
+  type LegendSegment,
+  scrollHint,
+  SELECT_HINT,
+} from '../../../components/key-legend.js';
 import {
   resolveScrollKey,
   type ScrollKeyAction,
+  type ScrollLineKeyMode,
   stepForScrollAction,
 } from '../../../core/keybindings/scroll.js';
 
 export const BACK_TO_ACTIONS = 'tab back to the actions';
-export const PAGE_DOWN = 'pgdn';
-export const PAGE_UP = 'pgup';
-export const PAGE_PAIR = `${PAGE_UP}/${PAGE_DOWN}`;
+const LINE_KEYS: ScrollLineKeyMode = 'none';
 
 type MenuPager =
   | { kind: 'inline'; start: number; pageSize: number; last: number; wrapAtEnd?: boolean }
@@ -33,14 +37,15 @@ export function inlineMenuPageKeys(pager: MenuPager | undefined, focused: boolea
   };
   const up = target('page-up') !== pager.start;
   const down = target('page-down') !== pager.start;
-  if (!up && !down) return undefined;
+  const hint = scrollHint(LINE_KEYS, { up, down });
+  if (hint === undefined) return undefined;
   return {
     up,
     down,
-    label: up && down ? PAGE_PAIR : up ? PAGE_UP : PAGE_DOWN,
+    label: hint.key,
     read(input: string, key: Key) {
       if (!focused && !key.pageUp && !key.pageDown) return undefined;
-      const action = resolveScrollKey({ input, key, lineKeys: 'none' });
+      const action = resolveScrollKey({ input, key, lineKeys: LINE_KEYS });
       if (action === null) return undefined;
       const next = target(action);
       return next === pager.start ? undefined : next;

@@ -34,6 +34,7 @@ import { WorkflowScreen } from './workflow.js';
 const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);
 const PAGE_DOWN = '\u001b[6~';
+const HOME = '\u001b[H';
 const END = '\u001b[F';
 const CTRL_O = '\u000f';
 
@@ -258,7 +259,15 @@ describe('the workflow screen showing a closed run', () => {
     expect(stripAnsiStyles(short.lastFrame() ?? '')).not.toContain('scroll');
     short.stdin.write(CTRL_O);
     await tick(20);
-    expect(stripAnsiStyles(short.lastFrame() ?? '')).toContain('scroll');
+    const legend = () =>
+      stripAnsiStyles(short.lastFrame() ?? '')
+        .split('\n')
+        .find((row) => row.includes('/sessions · /help'));
+    expect(legend()).toContain(' shift+↑↓ scroll ');
+    short.stdin.write(HOME);
+    await vi.waitFor(() => expect(legend()).toContain(' shift+↓ scroll '));
+    short.stdin.write(END);
+    await vi.waitFor(() => expect(legend()).toContain(' shift+↑ scroll '));
     short.unmount();
   });
 

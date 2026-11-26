@@ -2571,6 +2571,22 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-review-long',
+      title: 'Workflow · plan card over a plan longer than its pane',
+      surface: screenSurface('workflow'),
+      viewports: [...REQUIRED_VIEWPORTS, viewport({ cols: 60, rows: 40 })],
+      checkpoint: {
+        id: 'plan-card-long-plan',
+        title: 'Plan card over a long plan',
+        kind: 'review',
+        marker: 'Approve plan',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'approval-panel', title: 'Plan card panel' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-review-subagent-row',
       title: 'Workflow · review subagent row',
       surface: screenSurface('workflow'),
@@ -8454,6 +8470,18 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
       checkpoint: {
         id: 'stop-sheet-recovery',
         title: 'Stop sheet ready',
+        kind: 'ready',
+        marker: 'Stop options',
+      },
+      elements: [{ id: 'overlay-panel', title: 'Stop options panel' }],
+    }),
+    defineScenario({
+      id: 'workflow-stop-sheet-plan-long',
+      title: 'Workflow · stop options over a plan longer than its pane',
+      surface: overlaySurface('stop-sheet', 'workflow'),
+      checkpoint: {
+        id: 'stop-sheet-plan-long',
+        title: 'Stop options over the plan card',
         kind: 'ready',
         marker: 'Stop options',
       },

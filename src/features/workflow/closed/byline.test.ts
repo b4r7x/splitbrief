@@ -7,33 +7,40 @@ import { openRunByline as buildOpenRunByline } from './open-byline.js';
 import { NOW, bylineText, joinedByline, openRunByline } from '#testing/helpers/byline.js';
 
 describe('legendText', () => {
+  const STILL = { up: false, down: false };
+  const BOTH = { up: true, down: true };
+
   it('names the keys the screen answers to', () => {
-    expect(legendText({ overflow: false, width: WIDE })).toBe(
+    expect(legendText({ scroll: STILL, width: WIDE })).toBe(
       'esc home · ctrl+p commands · /sessions · /help',
     );
   });
 
-  it('adds the scroll key next to esc only when the body overflows', () => {
-    expect(legendText({ overflow: true, width: WIDE })).toBe(
-      'esc home · shift+↑↓ scroll · ctrl+p commands · /sessions · /help',
+  it.each([
+    [{ up: true, down: false }, 'shift+↑ scroll'],
+    [{ up: false, down: true }, 'shift+↓ scroll'],
+    [BOTH, 'shift+↑↓ scroll'],
+  ])('adds next to esc only the scroll keys that move the body (%o)', (scroll, key) => {
+    expect(legendText({ scroll, width: WIDE })).toBe(
+      `esc home · ${key} · ctrl+p commands · /sessions · /help`,
     );
   });
 
   it('drops whole keys rather than half-naming one', () => {
-    const fitted = legendText({ overflow: false, width: 30 });
+    const fitted = legendText({ scroll: STILL, width: 30 });
     expect(fitted).toBe('esc home · ctrl+p commands');
     expect(fitted).not.toContain('…');
   });
 
   it('drops ctrl+p commands while the app shortcuts are off', () => {
-    expect(legendText({ overflow: false, width: WIDE, canOpenCommands: false })).toBe(
+    expect(legendText({ scroll: STILL, width: WIDE, canOpenCommands: false })).toBe(
       'esc home · /sessions · /help',
     );
     expect(
-      legendText({ overflow: false, width: WIDE, canGoHome: false, canOpenCommands: false }),
+      legendText({ scroll: STILL, width: WIDE, canGoHome: false, canOpenCommands: false }),
     ).toBe('/sessions · /help');
     expect(
-      legendText({ overflow: true, width: WIDE, canGoHome: false, canOpenCommands: false }),
+      legendText({ scroll: BOTH, width: WIDE, canGoHome: false, canOpenCommands: false }),
     ).toBe('shift+↑↓ scroll · /sessions · /help');
   });
 });

@@ -27,7 +27,7 @@ import { wholeFrames } from '../helpers/whole-frames.js';
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 160, rows: 40 };
 const TRUST_POLICY_REFUSAL = 'outside the current trust policy';
-const AT_REST_LEGEND = 'esc home · shift+↑↓ scroll · ctrl+p commands · /sessions · /help';
+const AT_REST_LEGEND = 'esc home · shift+↑ scroll · ctrl+p commands · /sessions · /help';
 let fixture: StopContinueFixture;
 let environment: Readonly<Record<string, string>>;
 let offlinePath: string;
@@ -315,7 +315,7 @@ if (args[0] === 'auth' && args[1] === 'list') {
       await vi.waitFor(() => expect(screen()).toContain('Checking tools'), { timeout: 15_000 });
       await vi.waitFor(
         () => {
-          expect(legendRow(), screen()).toContain('shift+↑↓ scroll · /sessions · /help');
+          expect(legendRow(), screen()).toContain('shift+↑ scroll · /sessions · /help');
           expect(legendRow()).not.toContain('esc home');
         },
         { timeout: 10_000 },

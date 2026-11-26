@@ -180,7 +180,7 @@ export function stopByline(input: StopBylineInput): StopByline | null {
   if (input.phase === 'parked') {
     const hint =
       input.record == null
-        ? `${CONTINUE_KEY_HINT}${SOFT_SEP}${legendText({ width: Infinity, overflow: false })}`
+        ? `${CONTINUE_KEY_HINT}${SOFT_SEP}${legendText({ width: Infinity, scroll: { up: false, down: false } })}`
         : '';
     if (input.parked?.kind === 'boundary') {
       const next: StepRef | null =

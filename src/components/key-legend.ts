@@ -1,3 +1,8 @@
+import {
+  SCROLL_KEYS,
+  type ScrollLineKeyMode,
+  type ScrollReach,
+} from '../core/keybindings/scroll.js';
 import { getTerminalCellWidth } from '../utils/display-text/width.js';
 import { SOFT_SEP } from '../core/separators.js';
 import { ELLIPSIS } from '../utils/display-text/truncate.js';
@@ -112,6 +117,16 @@ export function formatKeyHints(hints: ReadonlyArray<KeyHint>): string {
   return hints.map((hint) => `${hint.key} ${hint.verb}`).join(SOFT_SEP);
 }
 
+/** The scroll keys that move the view from where it stands; none while all of it is in view. */
+export function scrollHint(lineKeys: ScrollLineKeyMode, reach: ScrollReach): KeyHint | undefined {
+  if (!reach.up && !reach.down) return undefined;
+  const keys = SCROLL_KEYS[lineKeys];
+  return {
+    key: reach.up && reach.down ? keys.both : reach.up ? keys.up : keys.down,
+    verb: 'scroll',
+  };
+}
+
 // Escape does not dismiss a gate, it answers it: every panel resolves an escape as a denial. The
 // legend says `deny` so it matches both the `Deny` option beside it and what the engine records.
 export const DENY_HINT: KeyHint = { key: 'esc', verb: 'deny' };
@@ -123,7 +138,6 @@ export const CONFIRM_HINT: KeyHint = { key: '⏎', verb: 'confirm' };
 // carry none. Only one gate panel is ever on screen, so this legend is the single place either of
 // them teaches the keys.
 export const SELECT_HINT: KeyHint = { key: '↑↓', verb: 'select' };
-export const SCROLL_HINT: KeyHint = { key: '↑↓', verb: 'scroll' };
 export const CLOSE_HINT: KeyHint = { key: 'esc', verb: 'close' };
 export const BACK_HINT: KeyHint = { key: 'esc', verb: 'back' };
 export const CANCEL_HINT: KeyHint = { key: 'esc', verb: 'cancel' };
