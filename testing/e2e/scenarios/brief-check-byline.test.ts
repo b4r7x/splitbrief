@@ -63,12 +63,15 @@ it('names the brief check it runs and offers no running BUILD call while it runs
   const started = join(target.tmpDir, 'check-started');
   const release = join(target.tmpDir, 'check-release');
   const script = join(target.tmpDir, 'slow-check.mjs');
+  // The check runs in the project folder. A path from there keeps the command, and so the
+  // byline, the same width under every temp root.
+  const command = 'node ../slow-check.mjs';
   try {
     writeFileSync(script, slowCheck(started, release));
     const config = loadConfig(target.projectDir).config;
     writeConfig(target.projectDir, {
       ...config,
-      validation: { ...config.validation, testCommand: `node ${script}` },
+      validation: { ...config.validation, testCommand: command },
       workflow: { ...config.workflow, review: 'task' },
     });
     const bin = join(target.tmpDir, 'bin');
@@ -141,7 +144,7 @@ it('names the brief check it runs and offers no running BUILD call while it runs
               (entry) => entry.kind === 'event' && entry.type === type,
             );
 
-          await expect.poll(byline, STEERING_WAIT).toContain('Check T001-K1 · node ');
+          await expect.poll(byline, STEERING_WAIT).toContain(`Check T001-K1 · ${command}`);
           expect(screen()).toContain('Message BUILD on T001 · read after its checks…');
           expect(screen()).not.toContain('read when its call ends');
           expect(screen()).not.toContain('Implementing…');
@@ -150,7 +153,7 @@ it('names the brief check it runs and offers no running BUILD call while it runs
             {
               phase: 'validating-task',
               taskId: 'T001',
-              data: { check: { id: 'T001-K1', command: expect.stringContaining(script) } },
+              data: { check: { id: 'T001-K1', command: expect.stringContaining(command) } },
             },
           ]);
           expect(events('checks_run')).toEqual([]);
