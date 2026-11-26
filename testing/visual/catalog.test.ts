@@ -1511,7 +1511,9 @@ describe('visual catalog', () => {
           expect(columns).not.toContain(-1);
           expect(new Set(columns).size).toBe(1);
         } else {
-          expect(presetRows.every((row) => !row.includes(' · needs '))).toBe(true);
+          for (const row of presetRows) {
+            expect(row).toMatch(/\bUnavailable\s*[│|]\s*$/u);
+          }
         }
       } finally {
         await handle.unmount();

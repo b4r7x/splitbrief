@@ -78,7 +78,8 @@ it('chooses a crew after a later refresh fails and checks readiness on Continue'
                 cliDetectionFor('unauthenticated', 'codex'),
               ],
             });
-            await shows('Unavailable · needs OpenAI Codex CLI');
+            const signedOutPreset = 'Unavailable · OpenAI Codex CLI · Needs sign-in';
+            await shows(signedOutPreset);
             const panelTop = () =>
               frame()
                 .split('\n')
@@ -89,7 +90,7 @@ it('chooses a crew after a later refresh fails and checks readiness on Continue'
             const selectedPreset = frame()
               .split('\n')
               .find((row) => row.includes(`${glyph('liveBar')} Claude crew, Codex review`));
-            expect(selectedPreset).toContain('Unavailable · needs OpenAI Codex CLI');
+            expect(selectedPreset).toContain(signedOutPreset);
             expect(panelTop()).toBe(beforeFocus);
             ui.stdin.write('\u001b[F');
             await focused('Continue');
