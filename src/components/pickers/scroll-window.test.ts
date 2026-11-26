@@ -387,6 +387,41 @@ describe('decorations', () => {
   });
 });
 
+describe('scroll offset', () => {
+  it('is the row of the first shown slot, so a window with nothing below ends on the last row', () => {
+    const misses: string[] = [];
+    for (const sections of [2, 3, 4, 5]) {
+      for (const per of [1, 2, 3, 4]) {
+        const list = Array.from({ length: sections * per }, (_, index) => ({
+          scope: `s${Math.floor(index / per)}`,
+        }));
+        for (const gapBetweenSections of [false, true]) {
+          for (const afterRows of [false, true]) {
+            for (let rowBudget = 3; rowBudget <= 25; rowBudget++) {
+              const window = computeListDisplayWindow({
+                items: list,
+                selectedIndex: list.length - 1,
+                rowBudget,
+                section: { by: (item) => item.scope, gapBetweenSections },
+                decorations: { after: (_item, index) => afterRows && index % 2 === 0 },
+              });
+              if (
+                !window.showScrollDown &&
+                window.scrollOffset + window.contentRows !== window.totalSlots
+              ) {
+                misses.push(
+                  `${sections}x${per} gaps=${gapBetweenSections} after=${afterRows} rowBudget=${rowBudget}`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(misses).toEqual([]);
+  });
+});
+
 function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {

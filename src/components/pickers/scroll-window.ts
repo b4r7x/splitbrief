@@ -208,22 +208,31 @@ function computeContentWindow<T>({
     const wider = windowAt(rowBudget - 1);
     if (!wider.showScrollUp || !wider.showScrollDown) window = wider;
   }
-  const content = trimEdgeDecorations(window.content);
+  const { lead, content } = trimEdgeDecorations(window.content);
   const contentRows = content.reduce((rows, slot) => rows + heightOf(slot), 0);
-  return { ...window, content, contentRows, totalRows, requiredRows, lastScrollOffset: 0 };
+  return {
+    ...window,
+    scrollOffset: window.scrollOffset + lead,
+    content,
+    contentRows,
+    totalRows,
+    requiredRows,
+    lastScrollOffset: 0,
+  };
 }
 
 // A window edge never shows a slot whose row is somewhere else: an `after` or a gap with no row
-// above it, a `before`, a gap or a section header with no row under it.
+// above it, a `before`, a gap or a section header with no row under it. Each dropped lead slot is
+// one row, so `lead` is also the rows the window starts below its first slot.
 const ORPHAN_LEAD = new Set<ListDisplaySlot<unknown>['kind']>(['after', 'gap']);
 const ORPHAN_TAIL = new Set<ListDisplaySlot<unknown>['kind']>(['before', 'gap', 'header']);
 
-function trimEdgeDecorations<T>(content: ListDisplaySlot<T>[]): ListDisplaySlot<T>[] {
+function trimEdgeDecorations<T>(content: ListDisplaySlot<T>[]) {
   let start = 0;
   let end = content.length;
   while (start < end && ORPHAN_LEAD.has(content[start]?.kind ?? 'item')) start += 1;
   while (end > start && ORPHAN_TAIL.has(content[end - 1]?.kind ?? 'item')) end -= 1;
-  return content.slice(start, end);
+  return { lead: start, content: content.slice(start, end) };
 }
 
 export function isItemIndexVisible<T>(opts: {

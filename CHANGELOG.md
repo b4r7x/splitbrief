@@ -195,6 +195,7 @@
 - Older review findings keep the reason SPLITBRIEF could not verify a failure at the run base.
 - Short closed summaries keep the Session row when the header already names the tools. Compact crew lines use consistent tool names.
 - The run screen gives old draft removal a short notice and keeps the details in the transcript. Long file notices keep more of the message.
+- List scrollbars in Help, Settings, Skills and other lists start below the "↑ more" mark and reach the last row at the end of the list.
 
 ### Removed
 

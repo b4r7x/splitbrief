@@ -257,7 +257,12 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
     >
       {content}
       {overflows && (
-        <Box flexDirection="column" flexShrink={0} marginLeft={1}>
+        <Box
+          flexDirection="column"
+          flexShrink={0}
+          marginLeft={1}
+          marginTop={Number(visibleSlots[0]?.kind === 'indicator')}
+        >
           {Array.from({ length: contentRows }, (_, rowIndex) => {
             const onThumb = scrollbarCell(rowIndex, thumb);
             return (

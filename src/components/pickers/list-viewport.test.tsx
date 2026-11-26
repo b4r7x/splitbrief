@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Text } from 'ink';
+import type { ReactElement } from 'react';
+import { Box, Text } from 'ink';
 import { renderFeature, tick } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { glyph } from '../../lib/glyphs.js';
 import { ListViewport } from './list-viewport.js';
+import { computeListDisplayWindow } from './scroll-window.js';
 
 const SCROLL_THUMB = glyph('scrollThumb');
 const SCROLL_TRACK = glyph('scrollTrack');
@@ -449,5 +451,214 @@ describe('ListViewport scrollbar', () => {
     expect(lastContentWidth).toEqual(1);
 
     ui.unmount();
+  });
+});
+
+const TRACK_WIDTH = 30;
+
+// One cell per row below any headroom: `m` a mark row, `t` a list row on the track, `T` a list row
+// on the thumb, `.` a list row with no bar, `M` a mark row with a bar.
+function barPicture(frame: string): string {
+  const lines = frame.split('\n');
+  return lines
+    .slice(lines.findIndex((line) => line.trim() !== ''))
+    .map((line) => {
+      const cells = Array.from(line);
+      const bar = cells[TRACK_WIDTH - 1];
+      const onBar = bar === SCROLL_THUMB || bar === SCROLL_TRACK;
+      const text = cells
+        .slice(0, TRACK_WIDTH - 2)
+        .join('')
+        .trim();
+      if (/^[↑↓]/u.test(text)) return onBar ? 'M' : 'm';
+      return bar === SCROLL_THUMB ? 'T' : onBar ? 't' : '.';
+    })
+    .join('');
+}
+
+const flatItems = Array.from({ length: 20 }, (_, i) => `item-${String(i).padStart(2, '0')}`);
+const tallItems = ['tall-0', 'tall-1', 'tall-2', 'tall-3', 'tall-4'];
+const sectionItems = (sections: number, per: number) =>
+  Array.from({ length: sections * per }, (_, i) => ({
+    id: `s${Math.floor(i / per)}-${i % per}`,
+    section: `s${Math.floor(i / per)}`,
+  }));
+
+function flatList(selectedIndex: number) {
+  return (
+    <ListViewport
+      items={flatItems}
+      selectedIndex={selectedIndex}
+      width={TRACK_WIDTH}
+      rowBudget={6}
+      getKey={(item) => item}
+      renderItem={(item) => <Text>{item}</Text>}
+    />
+  );
+}
+
+function offsetList(scrollOffset: number) {
+  return (
+    <ListViewport
+      items={flatItems}
+      selectedIndex={-1}
+      window={computeListDisplayWindow({
+        items: flatItems,
+        selectedIndex: -1,
+        scrollOffset,
+        rowBudget: 6,
+      })}
+      width={TRACK_WIDTH}
+      rowBudget={6}
+      getKey={(item) => item}
+      renderItem={(item) => <Text>{item}</Text>}
+    />
+  );
+}
+
+function sectionedList(options: {
+  sections: number;
+  per: number;
+  rowBudget: number;
+  at: 'first' | 'last';
+  gaps: boolean;
+  afterRows: boolean;
+}) {
+  const items = sectionItems(options.sections, options.per);
+  return (
+    <ListViewport
+      items={items}
+      selectedIndex={options.at === 'first' ? 0 : items.length - 1}
+      width={TRACK_WIDTH}
+      rowBudget={options.rowBudget}
+      getKey={(item) => item.id}
+      section={{ by: (item) => item.section, gapBetweenSections: options.gaps }}
+      decorations={
+        options.afterRows
+          ? {
+              hasAfter: (_item, index) => index % 2 === 0,
+              renderAfter: (item) => <Text>{`${item.id} note`}</Text>,
+            }
+          : undefined
+      }
+      renderItem={(item) => <Text>{item.id}</Text>}
+    />
+  );
+}
+
+const FIRST = /^T[tT]*m$/u;
+const MIDDLE = /^mt+T+t+m$/u;
+const LAST = /^m[tT]*T$/u;
+
+describe('ListViewport scrollbar track', () => {
+  beforeEach(() => {
+    resetAllStores();
+  });
+
+  afterEach(() => {
+    resetAllStores();
+  });
+
+  it.each<{ name: string; list: ReactElement; picture: RegExp }>([
+    { name: 'bottom mark, first offset (selection)', list: flatList(0), picture: FIRST },
+    { name: 'top and bottom mark, middle offset (selection)', list: flatList(10), picture: MIDDLE },
+    { name: 'top mark, last offset (selection)', list: flatList(19), picture: LAST },
+    { name: 'bottom mark, first offset (scroll offset)', list: offsetList(0), picture: FIRST },
+    {
+      name: 'top and bottom mark, middle offset (scroll offset)',
+      list: offsetList(8),
+      picture: MIDDLE,
+    },
+    { name: 'top mark, last offset (scroll offset)', list: offsetList(99), picture: LAST },
+    {
+      name: 'both marks on one row, middle offset',
+      list: (
+        <ListViewport
+          items={tallItems}
+          selectedIndex={2}
+          width={TRACK_WIDTH}
+          rowBudget={4}
+          itemHeight={() => 3}
+          getKey={(item) => item}
+          renderItem={(item) => (
+            <Box flexDirection="column">
+              <Text>{`${item} a`}</Text>
+              <Text>{`${item} b`}</Text>
+              <Text>{`${item} c`}</Text>
+            </Box>
+          )}
+        />
+      ),
+      picture: /^mt+T+t+$/u,
+    },
+    {
+      name: 'no mark: the list fits, so no track',
+      list: (
+        <ListViewport
+          items={flatItems.slice(0, 4)}
+          selectedIndex={3}
+          width={TRACK_WIDTH}
+          rowBudget={6}
+          getKey={(item) => item}
+          renderItem={(item) => <Text>{item}</Text>}
+        />
+      ),
+      picture: /^\.{4}$/u,
+    },
+    {
+      name: 'sections with gaps, first offset',
+      list: sectionedList({
+        sections: 3,
+        per: 2,
+        rowBudget: 9,
+        at: 'first',
+        gaps: true,
+        afterRows: false,
+      }),
+      picture: FIRST,
+    },
+    {
+      name: 'sections with gaps, last offset',
+      list: sectionedList({
+        sections: 3,
+        per: 2,
+        rowBudget: 9,
+        at: 'last',
+        gaps: true,
+        afterRows: false,
+      }),
+      picture: LAST,
+    },
+    {
+      name: 'sections with after rows, last offset',
+      list: sectionedList({
+        sections: 2,
+        per: 2,
+        rowBudget: 7,
+        at: 'last',
+        gaps: false,
+        afterRows: true,
+      }),
+      picture: LAST,
+    },
+    {
+      name: 'sections with gaps and after rows, last offset',
+      list: sectionedList({
+        sections: 4,
+        per: 1,
+        rowBudget: 12,
+        at: 'last',
+        gaps: true,
+        afterRows: true,
+      }),
+      picture: LAST,
+    },
+  ])('$name: the track spans exactly the list rows', ({ list, picture }) => {
+    const ui = renderFeature(list);
+    try {
+      expect(barPicture(ui.lastFrame() ?? '')).toMatch(picture);
+    } finally {
+      ui.unmount();
+    }
   });
 });

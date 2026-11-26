@@ -967,6 +967,41 @@ describe('SettingsOverlay', () => {
     }
   });
 
+  it('ends the scrollbar on the last list row at the end of the list, at every height', async () => {
+    const misses: string[] = [];
+    let endsWithBar = 0;
+    for (let rows = 24; rows <= 46; rows += 1) {
+      const ui = renderAt(80, rows);
+      try {
+        await flushEffects();
+        ui.stdin.write('\u001b[F');
+        await flushEffects();
+        const lines = stripAnsiStyles(ui.lastFrame()).split('\n');
+        const barCells = lines.map((line) => {
+          const cells = Array.from(line.trimEnd());
+          const cell = cells.at(-2) === ' ' ? cells.at(-3) : undefined;
+          return cell === glyph('scrollTrack') || cell === glyph('scrollThumb') ? cell : '';
+        });
+        const marks = lines.flatMap((line, index) =>
+          /[↑↓] (?:\d+ )?more/u.test(line) ? [index] : [],
+        );
+        const atEnd = !lines.some((line) => /↓ (?:\d+ )?more/u.test(line));
+        const lastBarRow = barCells.findLastIndex((cell) => cell !== '');
+        if (marks.some((index) => barCells[index] !== ''))
+          misses.push(`${rows} rows: bar on a mark`);
+        if (atEnd && lastBarRow >= 0) {
+          endsWithBar += 1;
+          if (barCells[lastBarRow] !== glyph('scrollThumb'))
+            misses.push(`${rows} rows: thumb above the last row`);
+        }
+      } finally {
+        ui.unmount();
+      }
+    }
+    expect(misses).toEqual([]);
+    expect(endsWithBar).toBeGreaterThan(0);
+  });
+
   it('keeps the filter visible beside a full list at 60×18', async () => {
     const ui = renderAt(60, 18);
     try {
