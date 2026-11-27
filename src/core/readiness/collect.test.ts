@@ -573,7 +573,7 @@ describe('collectReadiness git posture', () => {
     expect(failure?.details?.join('\n')).toContain(diagnostic);
     const problem = panelModel({ kind: 'blocked', report });
     if (problem === null) throw new Error('Expected a preparation problem');
-    expect(preparationHint(problem, 100, 'composer')).not.toMatch(/alt\+[cw]/u);
+    expect(preparationHint(problem, 100, 'composer', false)).not.toMatch(/alt\+[cw]/u);
   });
 
   it('warns when the repository is on a detached HEAD', async () => {

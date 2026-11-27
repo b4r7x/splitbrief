@@ -26,6 +26,9 @@ import { deriveHomeHintLine, layoutHomeNotice } from './home-hint.js';
 import { placeholderForMode, promptColorForMode } from './prompt-mode.js';
 import { HomeHintRow } from './home-hint-row.js';
 import type { NoticeMessage } from '../notice.js';
+import { legendSegments } from '../key-legend.js';
+import { preparationHintSegments, type PreparationProblem } from '../preparation-problem.js';
+import { useFeedbackDetailsKey } from '../../hooks/use-feedback-details-key.js';
 import { useProjectFiles } from './use-project-files.js';
 import { usePasteDrafts } from './use-paste-drafts.js';
 import {
@@ -78,6 +81,8 @@ interface ComposerProps {
   homeNotice?: string | undefined;
   /** A notice that stands until its state changes; feedback shows over it while it lasts. */
   homeStandingNotice?: NoticeMessage | undefined;
+  /** A start that could not prepare: its notice stands over the others, its keys take the line. */
+  homePreparation?: PreparationProblem | undefined;
   boxHints?: ComposerBoxHints | undefined;
   onEmptySubmit?: (() => void) | undefined;
   /** A question mode whose empty answer means nothing refuses it here and keeps the focus. */
@@ -138,6 +143,7 @@ function ComposerInput({
   homeStatus,
   homeNotice,
   homeStandingNotice,
+  homePreparation,
   boxHints,
   onEmptySubmit,
   emptyAnswerNotice,
@@ -156,7 +162,7 @@ function ComposerInput({
   const shortcutContext = { screen: currentScreen, inputMode: mode, keyboardActive };
   const [{ cols, rows }] = useStores(terminalSizeStore);
   const [{ projectDir, config }] = useStores(configStore);
-  const [{ message: feedbackMessage, severity: feedbackSeverity }] = useStores(feedbackStore);
+  const [feedback] = useStores(feedbackStore);
   const [caretSeed, setCaretSeed] = useState<{ epoch: number; index: number } | null>(null);
   const caretRef = useRef(0);
   const [visibleRows, setVisibleRows] = useState(1);
@@ -352,25 +358,28 @@ function ComposerInput({
     !showCommandSuggestions &&
     !showReferenceSuggestions;
   // Feedback shows over a standing notice while it lasts; then the standing notice comes back.
-  const noticeMessage =
-    feedbackMessage === null
-      ? homeStandingNotice
-      : { message: feedbackMessage, severity: feedbackSeverity };
-  const notice =
-    homeActive && noticeMessage !== undefined
-      ? layoutHomeNotice(noticeMessage, width ?? cols)
-      : null;
+  const notice = homeActive
+    ? layoutHomeNotice(feedback, homeStandingNotice, homePreparation ?? null, width ?? cols)
+    : null;
+  useFeedbackDetailsKey(notice?.details, homeActive);
   // An affordance never rides a status, so the drop invitation stands down while one shows.
   const homeHintLine = deriveHomeHintLine({
     active: homeActive,
     homeHint,
     status: homeStatus,
-    notice: homeNotice,
+    notice: homePreparation
+      ? preparationHintSegments(homePreparation, 'composer', {
+          noticeCut: feedback.message === null && (notice?.layout.omittedRows ?? 0) > 0,
+        })
+      : homeNotice === undefined
+        ? undefined
+        : legendSegments(homeNotice),
     noticeShown: notice !== null,
+    details: notice?.details ? `${notice.details.key}+d details` : undefined,
     width: width ?? cols,
     dropEnabled: homeStatus === undefined && !disabled && supportsImages && commandsOnly !== true,
   });
-  const hintRows = Math.max(1, (notice?.height ?? 0) + (homeHintLine === null ? 0 : 1));
+  const hintRows = Math.max(1, (notice?.layout.height ?? 0) + (homeHintLine === null ? 0 : 1));
   // Home plans its body around this height, so it counts the home row and its message rows.
   const dockRows = (reserveHomeHint ? hintRows : 0) + visibleRows + 2;
 
@@ -417,7 +426,9 @@ function ComposerInput({
 
   return (
     <Box flexDirection="column" width="100%" flexShrink={0} overflow="visible">
-      {reserveHomeHint && <HomeHintRow height={hintRows} notice={notice} hintLine={homeHintLine} />}
+      {reserveHomeHint && (
+        <HomeHintRow height={hintRows} notice={notice?.layout ?? null} hintLine={homeHintLine} />
+      )}
       <Box flexDirection="column" width="100%" overflow="visible">
         <Box
           borderStyle={borderStyleFor('round')}

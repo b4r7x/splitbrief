@@ -5,6 +5,8 @@ import { formatNeedsSignInSaveFeedback } from '../../features/runners/picker/lab
 import { configStore } from '../../stores/project/config.js';
 import { formatConfigSaveSuccess } from '../../stores/project/save-feedback.js';
 import { getTerminalCellWidth } from '../../utils/display-text/width.js';
+import { legendSegments } from '../key-legend.js';
+import type { NoticeMessage } from '../notice.js';
 import {
   deriveHomeHintLine,
   formatSubmissionFailure,
@@ -44,6 +46,7 @@ const LINE = {
   status: undefined,
   notice: undefined,
   noticeShown: false,
+  details: undefined,
   width: 80,
   dropEnabled: true,
 } as const;
@@ -67,21 +70,43 @@ describe('deriveHomeHintLine', () => {
     expect(deriveHomeHintLine({ ...LINE, noticeShown: true, status: 'Checking PLAN…' })).toBe(
       'Checking PLAN…',
     );
-    expect(deriveHomeHintLine({ ...LINE, noticeShown: true, notice: 'Checking your tools…' })).toBe(
-      'Checking your tools…',
+    expect(
+      deriveHomeHintLine({
+        ...LINE,
+        noticeShown: true,
+        notice: legendSegments('Checking your tools…'),
+      }),
+    ).toBe('Checking your tools…');
+  });
+
+  it('names the key that opens a cut notice on the line above it', () => {
+    const details = { ...LINE, noticeShown: true, details: 'ctrl+d details' };
+    expect(deriveHomeHintLine(details)).toBe('ctrl+d details');
+    expect(deriveHomeHintLine({ ...details, status: 'Checking PLAN…' })).toBe(
+      'Checking PLAN… · ctrl+d details',
     );
+    expect(
+      deriveHomeHintLine({ ...details, width: 'Checking PLAN…'.length, status: 'Checking PLAN…' }),
+    ).toBe('ctrl+d details');
   });
 
   it('puts a running check on the line in place of the hint', () => {
-    expect(deriveHomeHintLine({ ...LINE, notice: 'Checking your tools…' })).toBe(
+    expect(deriveHomeHintLine({ ...LINE, notice: legendSegments('Checking your tools…') })).toBe(
       'Checking your tools… · drop an image',
     );
   });
 });
 
+/** The notice of a message with no standing notice or preparation problem behind it. */
+function layoutAlone({ message, severity }: NoticeMessage, width: number) {
+  const notice = layoutHomeNotice({ message, severity }, undefined, null, width);
+  if (notice === null) throw new Error('Expected a notice');
+  return notice.layout;
+}
+
 describe('layoutHomeNotice', () => {
   it('keeps the known message readable when it must shrink', () => {
-    const notice = layoutHomeNotice(
+    const notice = layoutAlone(
       {
         message: noVisionFeedbackMessage(`cursor · ${'a-very-long-model-identity'.repeat(8)}`),
         severity: 'warning',
@@ -109,7 +134,7 @@ describe('layoutHomeNotice', () => {
         formatNeedsSignInSaveFeedback({ tool: 'opencode', provider: 'anthropic' }),
       ].join(SOFT_SEP);
 
-      const notice = layoutHomeNotice({ message, severity: 'warning' }, width);
+      const notice = layoutAlone({ message, severity: 'warning' }, width);
 
       expect(notice.form).toBe(form);
       expect(notice.rows).toHaveLength(rows);
@@ -124,7 +149,7 @@ describe('layoutHomeNotice', () => {
   );
 
   it('keeps a shortened file on its own row before the remaining words', () => {
-    const notice = layoutHomeNotice(
+    const notice = layoutAlone(
       {
         message:
           'Could not release the run lock: permission denied · .splitbrief/sessions/2026-10-23-create-src-kebab-js-commonjs-exporting-kebab-text-/lockfile.json · other SPLITBRIEF processes can see the run as running for a few more seconds',
@@ -138,12 +163,12 @@ describe('layoutHomeNotice', () => {
       'the run lock:',
       'permission denied ·',
       '…/lockfile.json ·',
-      'other SPLITBRIEF …',
+      '… 4 more lines',
     ]);
   });
 
   it('frames a short message on one row, as wide as its words', () => {
-    expect(layoutHomeNotice({ message: 'Attached: notes.md', severity: 'info' }, 56)).toEqual({
+    expect(layoutAlone({ message: 'Attached: notes.md', severity: 'info' }, 56)).toEqual({
       severity: 'info',
       form: 'framed',
       rows: [{ text: 'Attached: notes.md' }],

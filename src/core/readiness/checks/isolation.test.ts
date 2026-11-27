@@ -38,7 +38,7 @@ describe('buildIsolationChecks', () => {
       },
     });
     if (problem === null) throw new Error('Expected a preparation problem');
-    return preparationHint(problem, 100, 'composer');
+    return preparationHint(problem, 100, 'composer', false);
   }
 
   it.each([

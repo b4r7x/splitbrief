@@ -14,11 +14,7 @@ import { refreshPickerDetection } from '../../features/runners/refresh-detection
 import { observePreparationCleanup } from '../../features/start-preparation/observe-cleanup.js';
 import { useStartPreparation } from '../../features/start-preparation/use-controller.js';
 import { usePreparationKeys } from '../../features/start-preparation/use-preparation-keys.js';
-import {
-  panelModel,
-  preparationNotice,
-  preparationHint,
-} from '../../components/preparation-problem.js';
+import { panelModel } from '../../components/preparation-problem.js';
 import { useClosePromptOnLeave } from '../../features/start-preparation/use-close-prompt-on-leave.js';
 import { approvalPromptStore, closeApprovalPrompt } from '../../stores/prompts/approval.js';
 import { routerStore } from '../../stores/navigation/router.js';
@@ -231,16 +227,8 @@ export function SetupScreen({ prepare, deps }: SetupScreenProps) {
     <CrewStep
       noConfig={noConfig}
       note={rememberedStepLabel}
-      status={
-        problem
-          ? preparationHint(
-              problem,
-              overlayRect({ cols, rows, density: CREW_PANEL_DENSITY }).innerWidth,
-              'setup',
-            )
-          : preparationStatus
-      }
-      notice={problem ? preparationNotice(problem) : undefined}
+      status={preparationStatus}
+      preparation={problem}
       inert={checkingStage !== null || problem !== null}
       onContinue={(current) => void crewSave.finalize(current)}
       onExit={() => {

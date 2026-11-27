@@ -27,6 +27,7 @@ import { MARK_SLOT_CELLS } from '../../../components/row-leading.js';
 import { layoutNotice, Notice, type NoticeLayout } from '../../../components/notice.js';
 import { hintStateSeverity, resolveInputHint } from '../input-hints.js';
 import { questionPromptStore } from '../../../stores/prompts/question.js';
+import type { FeedbackDetails } from '../../../hooks/use-feedback-details-key.js';
 import { useStopByline } from '../stop/use-byline.js';
 
 // The keys a run answers to while it is working. `esc` opens the stop sheet rather than stopping,
@@ -46,11 +47,6 @@ function summarizeDisplayLine(text: string): string {
 // A notice takes the rows it needs up to this many, frame included, two less than on home, so a
 // halt panel above keeps every action at 60x18: one text row keeps its frame, more drop it.
 const NOTICE_MAX_ROWS = 3;
-
-export interface FeedbackDetails {
-  key: 'ctrl' | 'alt';
-  message: string;
-}
 
 export function workflowNoticeBudget(
   cols: number,

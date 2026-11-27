@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import XtermHeadless from '@xterm/headless';
 import { describe, expect, it, vi } from 'vitest';
 import { attachmentFailureText } from '../../../src/core/attachments/failure.js';
+import { configPath, readConfigDocument } from '../../../src/core/config/load/document.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { saveState } from '#testing/helpers/state-ops.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -199,6 +200,39 @@ describe('e2e: a refused attachment on Home', { timeout: 120_000 }, () => {
       );
     },
   );
+});
+
+describe('e2e: a config edit that does not load on Home', { timeout: 120_000 }, () => {
+  it('marks the rows the error hides at 60x18 and opens it whole on ctrl+d', async (context) => {
+    await onHome(
+      { cols: 60, rows: 18 },
+      async ({ rows, write, dir }) => {
+        const projectDir = join(dir, 'project');
+        const { document } = readConfigDocument(projectDir);
+        document.setIn(['implementer'], { model: 'sonnet' });
+        writeFileSync(configPath(projectDir), document.toString());
+        await vi.waitFor(
+          () => {
+            const lines = rows().map((row) => row.trim());
+            expect(lines.join('\n')).toContain('Configuration errors');
+            expect(lines.some((row) => /^▌ +… \d+ more lines +▐$/u.test(row))).toBe(true);
+            expect(lines).toContain('ctrl+d details');
+          },
+          { timeout: 15_000 },
+        );
+        write('\x04');
+        await vi.waitFor(() => {
+          const text = rows()
+            .map((row) => row.replace(/[│▐▌█┃]/gu, ' ').trim())
+            .join(' ')
+            .replace(/\s+/gu, ' ');
+          expect(text).toContain('Notice details');
+          expect(text).toContain('Remove the implementer block to use the default.');
+        });
+      },
+      (reason) => context.skip(reason),
+    );
+  });
 });
 
 function seedEightSessions(projectDir: string): void {

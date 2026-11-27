@@ -148,7 +148,7 @@ describe('StartPreparationPanel', () => {
         state.kind === 'failed' ? state.error.message : checks[0].summary,
       );
       for (const width of [50, 100]) {
-        const hint = preparationHint(problem, width, 'composer');
+        const hint = preparationHint(problem, width, 'composer', false);
         expect(hint.match(/alt\+c use your checkout/gu) ?? []).toHaveLength(offer ? 1 : 0);
         expect(hint.match(/alt\+w keep the worktree/gu) ?? []).toHaveLength(offer ? 1 : 0);
       }
@@ -163,6 +163,20 @@ describe('StartPreparationPanel', () => {
       } finally {
         ui.unmount();
       }
+    },
+  );
+
+  it.each([
+    [52, 'setup', 'alt+c checkout · alt+w worktree · ctrl+d details'],
+    [56, 'composer', 'alt+c checkout · alt+w worktree · ctrl+d details'],
+    [72, 'setup', 'alt+c use your checkout · alt+w keep the worktree · ctrl+d details'],
+  ] as const)(
+    'keeps the key that opens a cut isolation notice at %i cells in %s',
+    (width, input, legend) => {
+      const problem = panelModel({ kind: 'blocked', report: report([isolationBlocker]) });
+      if (problem === null) throw new Error('Expected a preparation problem');
+      expect(preparationHint(problem, width, input, true)).toBe(legend);
+      expect(preparationHint(problem, width, input, false)).not.toContain('ctrl+d details');
     },
   );
 

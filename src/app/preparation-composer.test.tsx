@@ -631,8 +631,7 @@ describe('the isolation choice beside a request', () => {
     const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
     const ui = await blockedHome(prepare);
     try {
-      expect(ui.lastFrame()).toContain('alt+c use your checkout');
-      expect(ui.lastFrame()).toContain('alt+w keep the worktree');
+      expect(ui.lastFrame()).toContain('alt+c checkout · alt+w worktree · ctrl+d details');
       ui.stdin.write(TYPED_AFTER_SUBMIT);
       await vi.waitFor(() => expect(composerLiveStore.get().text).toBe(DRAFT + TYPED_AFTER_SUBMIT));
       ui.stdin.write(key);
@@ -651,6 +650,56 @@ describe('the isolation choice beside a request', () => {
       expect(readFileSync(configPath(projectDir), 'utf8')).toContain(
         '# Keep the operator comment.',
       );
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it.each([
+    [{ cols: 60, rows: 18 }, 'alt+c checkout · alt+w worktree · ctrl+d details'],
+    [{ cols: 80, rows: 24 }, 'alt+c use your checkout · alt+w keep the worktree · ⏎ try again'],
+  ] as const)(
+    'marks the rows a blocked Home notice hides and names the key that shows them at %o',
+    async (viewport, legend) => {
+      workspace();
+      terminalSizeStore.__testReset({ ...viewport, isSmall: false });
+      const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
+      const ui = await blockedHome(prepare);
+      try {
+        const rows = frameRows(ui).map((row) => row.trim());
+        const cut = viewport.cols === 60;
+        expect(rows).toContain(legend);
+        expect(rows.some((row) => /^▌ +… \d+ more lines? +▐$/u.test(row))).toBe(cut);
+        expect(rows.join('\n')).toContain(
+          cut ? 'Set `workflow.isolation: none`' : 'to keep the worktree.',
+        );
+        ui.stdin.write('\x04');
+        await vi.waitFor(() => expect(overlayStore.get().active).toBe('preparation-details'));
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+
+  it('opens a cut message over the blocked Home notice on alt+d and keeps ctrl+d for the check', async () => {
+    workspace();
+    terminalSizeStore.__testReset({ cols: 60, rows: 18, isSmall: false });
+    const prepare = vi.fn(async (input: PrepareExecutionInput) => scan(input.effectiveConfig));
+    const ui = await blockedHome(prepare);
+    const message = `Could not read the run record: ${'the file ends before its last event · '.repeat(6)}move the record aside to start over`;
+    try {
+      feedbackStore.setError(message);
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('Could not read the run record'));
+      expect(ui.lastFrame()).toContain('alt+d details');
+      expect(ui.lastFrame()).not.toContain('ctrl+d details');
+      ui.stdin.write('\u001bd');
+      await vi.waitFor(() =>
+        expect(overlayStore.get()).toMatchObject({ active: 'feedback-details', focus: message }),
+      );
+      overlayStore.close();
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('alt+d details'));
+      ui.stdin.write('\x04');
+      await vi.waitFor(() => expect(overlayStore.get().active).toBe('preparation-details'));
     } finally {
       ui.unmount();
     }

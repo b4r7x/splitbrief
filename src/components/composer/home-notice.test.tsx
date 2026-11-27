@@ -7,6 +7,7 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { paint } from '../../core/theme/paint.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
 import { inputHeightStore } from '../../stores/ui/input-height.js';
+import { overlayStore } from '../../stores/ui/overlay.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { defaultTheme } from '../theme.js';
 import { Composer } from './view.js';
@@ -184,10 +185,15 @@ describe('Home notice above the composer', () => {
     );
     expect(rows[first]?.indexOf('▌')).toBe(1);
     expect(rows[first + 5]).toBe(`╭${'─'.repeat(54)}╮`);
+    expect(rows.join('\n')).not.toContain('details');
     expect(inputHeightStore.get().rows).toBe(8);
+
+    ui.stdin.write('\x04');
+    await flushEffects();
+    expect(overlayStore.get().active).toBe('none');
   });
 
-  it('cuts a message past the five-row budget at a word with an ellipsis', async () => {
+  it('marks the rows a message past the five-row budget hides and opens it whole on ctrl+d', async () => {
     const ui = renderHome(60, 18, 56);
     await flushEffects();
     feedbackStore.setError(RECORD_NOT_READ);
@@ -195,20 +201,18 @@ describe('Home notice above the composer', () => {
 
     const rows = plainRows(ui.lastFrame());
     const first = rows.findIndex((row) => row.trimStart().startsWith('▌'));
-    expect(rows.slice(first, first + 6)).toEqual([
-      ...barred(
-        [
-          'Could not read the run record: the file ends',
-          'before its last event · the run stays as it was ·',
-          'SPLITBRIEF reads the record again the next time',
-          'the run opens · move the record aside to start',
-          'over, or keep it and open the run later from the …',
-        ],
-        '✗ ',
-        56,
-      ),
-      `╭${'─'.repeat(54)}╮`,
-    ]);
+    expect(rows.slice(0, first).map((row) => row.trim())).toEqual(['ctrl+d details']);
+    expect(rows.slice(first, first + 5).every((row) => row.trimStart().startsWith('▌'))).toBe(true);
+    expect(rows[first + 4]).toMatch(/^ *▌ {3}… \d+ more lines +▐$/u);
+    expect(rows[first + 5]).toBe(`╭${'─'.repeat(54)}╮`);
+    expect(inputHeightStore.get().rows).toBe(9);
+
+    ui.stdin.write('\x04');
+    await flushEffects();
+    expect(overlayStore.get()).toMatchObject({
+      active: 'feedback-details',
+      focus: RECORD_NOT_READ,
+    });
   });
 
   it('frames a report in the border ink with no glyph and its words in the dim ink', async () => {

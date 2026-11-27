@@ -105,14 +105,16 @@ export function preparationHint(
   model: PreparationProblem,
   width: number,
   input: 'composer' | 'setup',
+  noticeCut: boolean,
 ): string {
-  return fitKeyLegend(preparationHintSegments(model, input), width).text;
+  return fitKeyLegend(preparationHintSegments(model, input, { noticeCut }), width).text;
 }
 
+/** A cut notice keeps the key that opens it, so every caller says whether its notice is cut. */
 export function preparationHintSegments(
   model: PreparationProblem,
   input: 'composer' | 'setup',
-  { noticeCut = false, canRepair = true }: { noticeCut?: boolean; canRepair?: boolean } = {},
+  { noticeCut, canRepair = true }: { noticeCut: boolean; canRepair?: boolean },
 ): LegendSegment[] {
   return [
     ...(model.isolationRepair && canRepair

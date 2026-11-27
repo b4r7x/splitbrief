@@ -1877,8 +1877,7 @@ describe('SetupScreen', () => {
         await vi.waitFor(() =>
           expect(ui.lastFrame()).toContain('The project links workspace packages'),
         );
-        expect(ui.lastFrame()).toContain('alt+c use your checkout');
-        expect(ui.lastFrame()).toContain('alt+w keep the worktree');
+        expect(ui.lastFrame()).toContain('alt+c checkout · alt+w worktree · ctrl+d details');
         expect(savedChoice()).toBeUndefined();
         ui.stdin.write(key);
         await vi.waitFor(() => expect(savedChoice()).toBe(choice));
@@ -1893,6 +1892,46 @@ describe('SetupScreen', () => {
         }
         expect(prepare.mock.calls[1]?.[0].effectiveConfig.workflow.isolation).toBe(choice);
         expect(routerStore.get().screen).toBe('setup');
+      } finally {
+        ui.unmount();
+      }
+    });
+  });
+
+  it.each([
+    [{ cols: 60, rows: 18 }, 'alt+c checkout · alt+w worktree · ctrl+d details'],
+    [{ cols: 80, rows: 24 }, 'alt+c use your checkout · alt+w keep the worktree · ctrl+d details'],
+  ] as const)('keeps the key that opens a cut isolation notice at %o', async (viewport, legend) => {
+    await withTempDir('setup-isolation-cut', async (projectDir) => {
+      writeFileSync(join(projectDir, 'package.json'), '{"workspaces":["packages/*"]}');
+      configStore.load(projectDir);
+      freshDiscovery(beginDiscovery(), 1);
+      routerStore.init({ screen: 'setup', onComplete: 'workflow', feature: 'Cut notice' });
+      const checks = buildIsolationChecks(projectDir, undefined);
+      const counts = countReadinessChecks(checks);
+      const blocked: ReadinessReport = {
+        ...prioritizedReport(),
+        projectDir,
+        status: aggregateReadinessStatus(counts),
+        counts,
+        sections: [{ id: 'repo', title: 'Repository', checks }],
+      };
+      const prepare = vi.fn(
+        async (): Promise<PreparationOutcome> => ({ kind: 'blocked', report: blocked }),
+      );
+      terminalSizeStore.__testReset({ ...viewport, isSmall: false });
+      const ui = renderFeature(<SetupScreen prepare={prepare} />, viewport);
+      try {
+        await flushEffects();
+        await continueSetup(ui);
+        await vi.waitFor(() =>
+          expect(ui.lastFrame()).toContain('The project links workspace packages'),
+        );
+        const rows = contentRows(ui);
+        expect(rows.some((row) => /… +\S/u.test(row))).toBe(true);
+        expect(rows.map((row) => row.replace(/[│|]\s*$/u, '').trim())).toContain(legend);
+        ui.stdin.write('\x04');
+        await vi.waitFor(() => expect(overlayStore.get().active).toBe('preparation-details'));
       } finally {
         ui.unmount();
       }

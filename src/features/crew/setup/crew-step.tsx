@@ -1,11 +1,15 @@
 import { Box } from 'ink';
 import {
-  type NoticeMessage,
   layoutPanelNotice,
   PANEL_NOTICE_ROWS,
   PanelNotice,
   panelNoticeRows,
 } from '../../../components/notice.js';
+import {
+  preparationHint,
+  preparationNotice,
+  type PreparationProblem,
+} from '../../../components/preparation-problem.js';
 import { OverlayPanel } from '../../../components/overlays/panel.js';
 import { ListViewport } from '../../../components/pickers/list-viewport.js';
 import { ThemeText as Text, useTheme } from '../../../components/theme.js';
@@ -42,7 +46,8 @@ const NOTE_BLOCK_ROWS = 2;
 
 interface CrewStepProps {
   noConfig: boolean;
-  notice?: NoticeMessage | undefined;
+  /** A start that could not prepare: its notice stands under the list, its keys take the hint. */
+  preparation?: PreparationProblem | null | undefined;
   note?: string | undefined;
   /** The preparation status while one runs; without one the panel names the focused row's keys. */
   status?: string | undefined;
@@ -56,7 +61,7 @@ export function CrewStep({
   noConfig,
   note,
   status,
-  notice: standingNotice,
+  preparation,
   inert = false,
   onContinue,
   onExit,
@@ -88,6 +93,7 @@ export function CrewStep({
     signInRows;
   // The notice takes only the rows the seats and Continue leave, past the blank row above it:
   // a message never pushes a seat off the panel.
+  const standingNotice = preparation ? preparationNotice(preparation) : undefined;
   const notice = layoutPanelNotice(
     feedback.message === null && standingNotice ? standingNotice : feedback,
     {
@@ -139,7 +145,14 @@ export function CrewStep({
     focusedItem?.kind === 'continue' && !canContinue
       ? 'change unavailable seats'
       : crewKeysHint(focusedItem);
-  const hint = status ?? `↑↓ select${SOFT_SEP}${keys}${SOFT_SEP}esc quit`;
+  const hint = preparation
+    ? preparationHint(
+        preparation,
+        innerWidth,
+        'setup',
+        feedback.message === null && (notice?.omittedRows ?? 0) > 0,
+      )
+    : (status ?? `↑↓ select${SOFT_SEP}${keys}${SOFT_SEP}esc quit`);
 
   return (
     <OverlayPanel title="Set up your crew" density={CREW_PANEL_DENSITY} hint={hint}>

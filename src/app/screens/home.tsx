@@ -45,11 +45,7 @@ import { checkingStatusText, prepareStart } from '../prepare-start.js';
 import { PreparationGate } from '../preparation-gate.js';
 import { useStartPreparation } from '../../features/start-preparation/use-controller.js';
 import { usePreparationKeys } from '../../features/start-preparation/use-preparation-keys.js';
-import {
-  panelModel,
-  preparationNotice,
-  preparationHint,
-} from '../../components/preparation-problem.js';
+import { panelModel } from '../../components/preparation-problem.js';
 import { useClosePromptOnLeave } from '../../features/start-preparation/use-close-prompt-on-leave.js';
 import { observePreparationCleanup } from '../../features/start-preparation/observe-cleanup.js';
 import { approvalPromptStore, closeApprovalPrompt } from '../../stores/prompts/approval.js';
@@ -308,14 +304,9 @@ export function HomeScreen({
                 keepPlaceholderWhileFocused
                 homeHint={homeHint}
                 homeStatus={preparationStatus}
-                homeNotice={
-                  problem && !sessionsActive
-                    ? preparationHint(problem, layout.width, 'composer')
-                    : homeNotice
-                }
-                homeStandingNotice={
-                  problem && !sessionsActive ? preparationNotice(problem) : standingNotice
-                }
+                homeNotice={homeNotice}
+                homeStandingNotice={standingNotice}
+                homePreparation={problem && !sessionsActive ? problem : undefined}
                 readClipboardImage={readClipboardImage}
                 listProjectFiles={listProjectFiles}
               />

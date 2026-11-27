@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -201,10 +208,12 @@ async function withTerminal(
       });
       try {
         await read({ child, screen, output: () => output, exited: exited.promise });
-        child.write('/quit');
-        await expect.poll(screen).toContain('/quit');
-        child.write(PTY_SUBMIT_INPUT);
-        await expect.poll(() => didExit, { timeout: 10_000 }).toBe(true);
+        if (!didExit) {
+          child.write('/quit');
+          await expect.poll(screen).toContain('/quit');
+          child.write(PTY_SUBMIT_INPUT);
+          await expect.poll(() => didExit, { timeout: 10_000 }).toBe(true);
+        }
         expect(await exited.promise).toMatchObject({ exitCode: 0 });
       } finally {
         try {
@@ -290,6 +299,86 @@ it.for([
 
 const REPAIR_OFFER = /alt\+c (?:use your )?checkout · alt\+w (?:keep the )?worktree/u;
 const CHECKOUT_KEY = '\x1bc';
+
+it('a workspace user on a 60-column Home opens the cut repair note with ctrl+d', {
+  timeout: 90_000,
+}, async (context) => {
+  const result = await withTerminal(
+    ['start', FEATURE],
+    async ({ child, screen, output, exited }) => {
+      await Promise.race([
+        expect.poll(screen, { timeout: 30_000 }).toMatch(REPAIR_OFFER),
+        exited.then(({ exitCode }) => {
+          throw new Error(
+            `Terminal exited with ${exitCode} before showing the choice.\n${output()}`,
+          );
+        }),
+      ]);
+      expect(screen()).toContain('The project links workspace packages');
+      expect(screen()).toMatch(/… \d+ more lines/u);
+      expect(screen()).toContain('alt+c checkout · alt+w worktree · ctrl+d details');
+      child.write('\x04');
+      await expect.poll(screen).toContain('Tool preparation · Details');
+      await expect.poll(screen).toContain('workflow.isolation: worktree');
+      child.write('\x1b');
+      await expect.poll(screen).not.toContain('Tool preparation · Details');
+      expect(screen()).toContain('ctrl+d details');
+      expect(configuredChoice()).toBeUndefined();
+    },
+    { cols: 60, rows: 18 },
+  );
+  if (result) context.skip(result.reason);
+});
+
+it('a workspace user in a 60-column first-run Setup opens the cut repair note with ctrl+d', {
+  timeout: 90_000,
+}, async (context) => {
+  unlinkSync(configPath(fixture.projectDir));
+  const home = join(fixture.tmpDir, 'home');
+  mkdirSync(join(home, '.claude'));
+  writeFileSync(join(home, '.claude', '.credentials.json'), '{"fixture":true}\n');
+  const claude = CLI_TOOL_CATALOG['claude-code'];
+  writeFakeCli(
+    join(fixture.tmpDir, 'bin'),
+    claude.command,
+    `case "$1" in
+  --version) echo "claude ${claude.compatibility.testedVersion}" ;;
+  auth) echo '{"loggedIn":true}' ;;
+  *) echo 'Claude Code fixture' ;;
+esac
+`,
+  );
+  const result = await withTerminal(
+    ['start', FEATURE],
+    async ({ child, screen, output, exited }) => {
+      await Promise.race([
+        expect.poll(screen, { timeout: 30_000 }).toContain('Set up your crew'),
+        exited.then(({ exitCode }) => {
+          throw new Error(`Terminal exited with ${exitCode} before Setup.\n${output()}`);
+        }),
+      ]);
+      child.write('\x1b[F');
+      await expect.poll(screen).toContain('▌ Continue');
+      child.write('\r');
+      await expect.poll(screen, { timeout: 30_000 }).toMatch(REPAIR_OFFER);
+      expect(screen()).toContain('The project links workspace packages');
+      expect(screen()).toContain('alt+c checkout · alt+w worktree · ctrl+d details');
+      child.write('\x04');
+      await expect.poll(screen).toContain('Tool preparation · Details');
+      await expect.poll(screen).toContain('workflow.isolation: worktree');
+      child.write('\x1b');
+      await expect.poll(screen).not.toContain('Tool preparation · Details');
+      expect(screen()).toContain('ctrl+d details');
+      expect(configuredChoice()).toBeUndefined();
+      child.write('\x1b');
+      await expect.poll(screen).toContain('esc quit');
+      child.write('\x1b');
+      await exited;
+    },
+    { cols: 60, rows: 18 },
+  );
+  if (result) context.skip(result.reason);
+});
 
 it.for([
   'preserves another operator’s isolation choice',

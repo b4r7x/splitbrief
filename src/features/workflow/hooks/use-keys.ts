@@ -20,7 +20,10 @@ import {
 } from '../keyboard.js';
 import { readWorkflowFrame, type ReviewFrame, type ConversationFrame } from '../layout/frame.js';
 import type { InputMode, OverlayType } from '../../../core/navigation/types.js';
-import type { FeedbackDetails } from '../components/feedback-row.js';
+import {
+  type FeedbackDetails,
+  useFeedbackDetailsKey,
+} from '../../../hooks/use-feedback-details-key.js';
 
 function applyAction(action: WorkflowKeyAction, viewport: ReviewFrame | ConversationFrame) {
   switch (action.type) {
@@ -132,19 +135,7 @@ export function useWorkflowKeys({
 
   const canReadNotice = !completion.open && (!isOpen || overlayActive === 'stop-sheet');
   const takesKeys = isActive && !isOpen && !completion.open;
-  useInput(
-    (input, key) => {
-      if (
-        feedbackDetails &&
-        input === 'd' &&
-        key.ctrl === (feedbackDetails.key === 'ctrl') &&
-        key.meta === (feedbackDetails.key === 'alt')
-      ) {
-        overlayStore.open('feedback-details', feedbackDetails.message);
-      }
-    },
-    { isActive: canReadNotice && feedbackDetails != null },
-  );
+  useFeedbackDetailsKey(feedbackDetails, canReadNotice);
   useInput(
     (input, key) => {
       if ((preparationDetails || feedbackDetails) && key.ctrl && input === 'd') return;
