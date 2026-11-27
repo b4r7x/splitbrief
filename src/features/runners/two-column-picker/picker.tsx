@@ -136,7 +136,12 @@ export function TwoColumnPicker<L extends FilterableItem, R extends { id: string
     hasRefresh: !!onRefresh,
     maxVisible,
     width: totalBoxWidth,
-    columnHint: !singlePane ? '←→ column' : nav.activeColumn === 'right' ? '← tools' : '',
+    columnHint:
+      nav.columnMove === 'left'
+        ? '← tools'
+        : nav.columnMove === 'right' && !singlePane
+          ? '→ models'
+          : '',
     enterHint:
       singlePane && nav.activeColumn === 'left'
         ? nav.hasSelectableRight

@@ -755,7 +755,7 @@ describe('runner row grammar', () => {
       const squeezed = renderModelRowAlone({
         row: modelRow(grok, 'Stale'),
         isCursor: false,
-        maxWidth: 27,
+        maxWidth: 28,
         currentModel: 'cursor-grok-4.6-low',
         auth: AUTH,
       }).props;

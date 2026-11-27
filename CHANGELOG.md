@@ -41,6 +41,7 @@
 - On a short recovery panel, the halt reason stays whole above the planner's questions, and the `…` mark for the hidden rows sits where the shown rows stop, not in the middle of the questions.
 - Recovery paging hints show the directions available on the current page. Short panels keep the paging hint visible and point toward the rest of the actions.
 - The seat picker keeps tool names whole when it can switch to one pane. The command palette shows the `/copy` targets once.
+- In two panes, the seat picker names only the arrow key that moves to the other column: `→ models` in the tool list and `← tools` in the model list. A model name beside its description is cut between words, not inside a word.
 - When you reopen a run, Pending includes unstarted briefs after a stop before the next brief or task review. It also includes briefs that need to run again after a partial rejection.
 - An interrupted review shows the time it ran before the interruption, even when you reopen the session later.
 - Help shows complete scroll shortcuts on narrow terminals and scrolls on every arrow press until the end.

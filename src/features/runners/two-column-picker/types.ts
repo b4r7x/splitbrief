@@ -115,6 +115,8 @@ export interface TwoColumnNavState<L, R> {
   isOnCustomItem: boolean;
   currentRightIsCustom: boolean;
   escape: EscapeAction;
+  /** The column ← or → moves the focus to; none when neither arrow acts. */
+  columnMove: 'left' | 'right' | undefined;
   wheelLeft: (direction: 1 | -1) => void;
   wheelRight: (direction: 1 | -1) => void;
   clickLeft: (index: number) => void;

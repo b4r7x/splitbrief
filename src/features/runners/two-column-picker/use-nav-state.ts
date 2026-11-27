@@ -3,7 +3,7 @@ import { useInput } from 'ink';
 import { filterByFields, type FilterableItem } from '../../../components/pickers/filtering.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { clampIndex } from '../../../utils/indexing.js';
-import { escapeAction, handleKeyboardInput } from './keyboard.js';
+import { columnMove, escapeAction, handleKeyboardInput } from './keyboard.js';
 import type { LeftColumnProps, RightColumnProps, TwoColumnNavState } from './types.js';
 import { useColumnState } from './use-column-state.js';
 import { useRightActions } from './use-right-actions.js';
@@ -232,6 +232,14 @@ export function useTwoColumnState<L extends FilterableItem, R extends { id: stri
       rightActive,
       leftFilter: leftCol.filter,
       rightFilter: rightCol.filter,
+    }),
+    columnMove: columnMove({
+      leftActive: activeColumn === 'left',
+      rightActive,
+      leftCurrentItem: leftCol.currentItem,
+      isDisabled,
+      isTerminal: terminalPane !== undefined,
+      hasSelectableRight,
     }),
     isOnCustomItem: rightActive && isOnVirtual,
     currentRightIsCustom,

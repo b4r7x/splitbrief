@@ -12,6 +12,12 @@ import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 
 /** Cells the label keeps whatever the metadata asks for: the metadata has a ceiling of its own. */
 export const LIST_ROW_LABEL_FLOOR = 8;
+/** The marker column a row opens with. */
+export const LIST_ROW_LEAD = 2;
+/** The blank cells between a row's name and what it draws beside it. */
+export const LIST_ROW_GAP = 2;
+/** A check mark and the blank before it; a row that can be checked keeps them blank. */
+const CHECK_CELLS = 2;
 /** What a shed label must not leave standing before its ellipsis: `Kimi K3 ·…`, `output ·…`. */
 const HANGING_SEPARATOR = /[\s·:/(-]+$/u;
 const HAS_WORD = /[\p{L}\p{N}]/u;
@@ -92,14 +98,36 @@ function fitWholeWords(
   );
 }
 
+function markCells(mark: string): number {
+  return mark ? getTerminalCellWidth(mark) + 1 : 0;
+}
+
+function checkCells(checked: boolean | undefined): number {
+  return checked === undefined ? 0 : CHECK_CELLS;
+}
+
+/**
+ * The cells a row spends beside its name once anything shows there: the lead, the gap, the
+ * trailing mark with the blank before it, and the check. A row whose cells are all blank draws
+ * no gap, so its name has the gap's cells too.
+ */
+export function listRowChrome(row: Pick<ListRowModel, 'trailing' | 'checked'>): number {
+  return (
+    LIST_ROW_LEAD +
+    LIST_ROW_GAP +
+    markCells(stripTerminalControls(row.trailing ?? '')) +
+    checkCells(row.checked)
+  );
+}
+
 /** Fit the right-aligned value and its marks before laying out the name column. */
 export function fitRowValue(row: ListRowModel, room: number): ListRowModel {
   const name = stripTerminalControls(row.name);
   const prefix = stripTerminalControls(row.treeLead ?? '');
   const metadata = stripTerminalControls(row.metadata ?? '');
   const mark = stripTerminalControls(row.trailing ?? '');
-  const markWidth = mark ? getTerminalCellWidth(mark) + 1 : 0;
-  const checkWidth = row.checked === undefined ? 0 : 2;
+  const markWidth = markCells(mark);
+  const checkWidth = checkCells(row.checked);
   const blankMark = mark.trim() ? 0 : markWidth;
   const blankCheck = row.checked === false ? checkWidth : 0;
   const available = room - getTerminalCellWidth(prefix) - markWidth - checkWidth;
@@ -109,13 +137,14 @@ export function fitRowValue(row: ListRowModel, room: number): ListRowModel {
       label: name,
       metadata: metadata || undefined,
       room: available,
-      gap: 2,
+      gap: LIST_ROW_GAP,
       spares: [...new Set([0, blankMark, blankMark + blankCheck])],
       keep: row.keepWhole,
     });
   const spent = whole?.spent ?? 0;
   const nameFloor = Math.min(LIST_ROW_LABEL_FLOOR, getTerminalCellWidth(name));
-  const valueWidth = Math.max(available - nameFloor, prefix ? Math.min(5, available - 1) : 0) - 2;
+  const valueWidth =
+    Math.max(available - nameFloor, prefix ? Math.min(5, available - 1) : 0) - LIST_ROW_GAP;
   const value = whole ? whole.metadata : truncateTerminalDisplayText(metadata, valueWidth);
   const right: TextSpan[] = [];
   if (value) right.push({ text: value, tone: row.metadataTone ?? 'textDim' });
@@ -128,7 +157,7 @@ export function fitRowValue(row: ListRowModel, room: number): ListRowModel {
   if (row.checked !== undefined && !(blankCheck && spent >= blankMark + blankCheck)) {
     right.push({ text: row.checked ? ' ' + glyph('check') : '  ', tone: 'success' });
   }
-  const nameWidth = available + spent - (value ? getTerminalCellWidth(value) + 2 : 0);
+  const nameWidth = available + spent - (value ? getTerminalCellWidth(value) + LIST_ROW_GAP : 0);
   const label = whole
     ? whole.label
     : row.nameTruncate === 'path'

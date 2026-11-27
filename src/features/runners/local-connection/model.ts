@@ -7,6 +7,7 @@ import {
   type ApiProviderDescriptor,
 } from '../../../core/providers/api-catalog.js';
 import { normalizeProviderEndpoint } from '../../../core/providers/endpoint-policy.js';
+import { formatModelName } from '../../../core/providers/model-display.js';
 import {
   OLLAMA_LOCAL_API_KEY_REFERENCE,
   isOllamaLocalCredentialReference,
@@ -92,25 +93,35 @@ function listedState(model: DetectedModel): LocalConnectionModelRow['state'] {
  * server happened to list.
  */
 export function localConnectionModelRows(input: {
+  provider: ApiProviderId;
   seatModel: string | undefined;
   catalog: readonly DetectedModel[] | undefined;
   /** A check that could not produce a catalog leaves the selection unproven, not absent. */
   probed: boolean;
 }): LocalConnectionModelRow[] {
-  const { seatModel, catalog } = input;
+  const { provider, seatModel, catalog } = input;
   if (catalog === undefined) {
     if (seatModel === undefined) return [];
-    return [{ id: seatModel, label: seatModel, state: input.probed ? 'unknown' : 'unchecked' }];
+    return [
+      {
+        id: seatModel,
+        label: formatModelName(seatModel, provider),
+        state: input.probed ? 'unknown' : 'unchecked',
+      },
+    ];
   }
   const listed = catalog.map(
     (model): LocalConnectionModelRow => ({
       id: model.id,
-      label: model.displayName ?? model.id,
+      label: model.displayName ?? formatModelName(model.id, provider),
       state: listedState(model),
     }),
   );
   if (seatModel === undefined || listed.some((row) => row.id === seatModel)) return listed;
-  return [{ id: seatModel, label: seatModel, state: 'not in this catalog' }, ...listed];
+  return [
+    { id: seatModel, label: formatModelName(seatModel, provider), state: 'not in this catalog' },
+    ...listed,
+  ];
 }
 
 export type ProbeState =

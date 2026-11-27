@@ -390,7 +390,7 @@ describe('TwoColumnPicker expandable right rows', () => {
   });
 
   it('maintains fixed slot order for hint keys across default, expanded, and terminal-pane states', async () => {
-    const KEYS = ['←→', '↑↓', '⏎', 'esc'] as const;
+    const KEYS = ['← tools', '↑↓', '⏎', 'esc'] as const;
     const [k0, k1, k2, k3] = KEYS;
 
     const uiDefault = mount(

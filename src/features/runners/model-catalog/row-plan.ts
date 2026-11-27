@@ -1,4 +1,8 @@
-import { LIST_ROW_LABEL_FLOOR } from '../../../components/list-row/fit.js';
+import {
+  LIST_ROW_GAP,
+  LIST_ROW_LABEL_FLOOR,
+  listRowChrome,
+} from '../../../components/list-row/fit.js';
 import { isAutomaticModel } from '../../../core/providers/automatic-model.js';
 import { formatModelName } from '../../../core/providers/model-display.js';
 import { SOFT_SEP } from '../../../core/separators.js';
@@ -11,10 +15,8 @@ import type { RightRow } from './types.js';
 
 type ModelRow = Extract<RightRow, { kind: 'model' }>;
 
-/** What a model row spends beside its two columns: lead, metadata gap, disclosure, check. */
-const MODEL_ROW_CHROME = 7;
-/** The same row with no metadata at all: the gap goes with it. */
-const BARE_MODEL_ROW_CHROME = MODEL_ROW_CHROME - 1;
+/** What a model row spends beside its two columns: every row draws a one-cell mark and a check. */
+const MODEL_ROW_CHROME = listRowChrome({ trailing: ' ', checked: false });
 /**
  * The room every name has at the picker's narrowest draw — a 21-cell row at 60 columns, less its
  * chrome. A cell that would squeeze a name below it yields the room instead.
@@ -125,9 +127,10 @@ function metadataAt(cells: RowCells, rung: Rung): string {
   return [rung.chip ? cells.chip : '', withId].filter(Boolean).join(' ');
 }
 
+/** A row with no metadata at all is planned with its marks blank: the gap goes with them. */
 function labelRoom(width: number, metadata: string): number {
   return metadata === ''
-    ? width - BARE_MODEL_ROW_CHROME
+    ? width - MODEL_ROW_CHROME + LIST_ROW_GAP
     : width - MODEL_ROW_CHROME - getTerminalCellWidth(metadata);
 }
 
@@ -139,7 +142,7 @@ function labelRoom(width: number, metadata: string): number {
  */
 function holds(cells: RowCells, rung: Rung, width: number, twinFloor = 0): boolean {
   const metadata = metadataAt(cells, rung);
-  const ceiling = width - BARE_MODEL_ROW_CHROME - LIST_ROW_LABEL_FLOOR - 1;
+  const ceiling = width - MODEL_ROW_CHROME - LIST_ROW_LABEL_FLOOR;
   if (getTerminalCellWidth(metadata) > ceiling) return false;
   const room = labelRoom(width, metadata);
   const nameWidth = getTerminalCellWidth(cells.name);

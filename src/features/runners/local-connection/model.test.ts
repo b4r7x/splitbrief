@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { realPickerOption } from '#testing/helpers/runner-picker.js';
+import { formatModelName } from '../../../core/providers/model-display.js';
 import { localConnectionModelRows, localConnectionProvider } from './model.js';
 
 describe('localConnectionProvider', () => {
@@ -16,6 +17,7 @@ describe('localConnectionProvider', () => {
 describe('localConnectionModelRows', () => {
   it('keeps a configured model the catalog does not carry instead of taking the first one', () => {
     const rows = localConnectionModelRows({
+      provider: 'ollama',
       seatModel: 'qwen2.5-coder:7b',
       catalog: [{ id: 'gemma3:27b' }, { id: 'deepseek-coder-v2:16b' }],
       probed: true,
@@ -31,6 +33,7 @@ describe('localConnectionModelRows', () => {
 
   it('separates the exact id from the label and states what the server said about loading', () => {
     const rows = localConnectionModelRows({
+      provider: 'ollama',
       seatModel: undefined,
       catalog: [
         {
@@ -54,13 +57,39 @@ describe('localConnectionModelRows', () => {
     expect(rows[2]?.state).toBe('listed');
   });
 
+  it('names every model as the seat lists and Settings do, before and after a check', () => {
+    const seatModel = 'qwen2.5-coder:7b';
+    const unchecked = localConnectionModelRows({
+      provider: 'ollama',
+      seatModel,
+      catalog: undefined,
+      probed: false,
+    });
+    const missing = localConnectionModelRows({
+      provider: 'ollama',
+      seatModel,
+      catalog: [{ id: 'gemma3:27b' }, { id: 'qwen/qwen3-coder-30b', displayName: 'Qwen3 Coder' }],
+      probed: true,
+    });
+
+    expect(unchecked.map((row) => row.label)).toEqual(['Qwen2.5 Coder 7B']);
+    expect(missing.map((row) => row.label)).toEqual([
+      formatModelName(seatModel, 'ollama'),
+      formatModelName('gemma3:27b', 'ollama'),
+      'Qwen3 Coder',
+    ]);
+    expect(missing.map((row) => row.id)).toEqual([seatModel, 'gemma3:27b', 'qwen/qwen3-coder-30b']);
+  });
+
   it('calls an unproven selection unknown after a failed check and not-checked before one', () => {
     const before = localConnectionModelRows({
+      provider: 'ollama',
       seatModel: 'qwen2.5-coder:7b',
       catalog: undefined,
       probed: false,
     });
     const after = localConnectionModelRows({
+      provider: 'ollama',
       seatModel: 'qwen2.5-coder:7b',
       catalog: undefined,
       probed: true,

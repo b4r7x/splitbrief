@@ -143,7 +143,7 @@ describe('TwoColumnPicker', () => {
             ).toBe(label);
           }
           const hint = lines.find((line) => line.includes(cols < 80 ? '⏎ models' : '⏎ confirm'));
-          if (cols >= 80) expect(hint).toContain('←→ column');
+          if (cols >= 80) expect(hint).toContain('→ models');
           expect(hint).toContain('↑↓ select');
           expect(hint).toContain('esc cancel');
           expect(lines.length).toBeLessThanOrEqual(rows);
@@ -333,6 +333,58 @@ describe('TwoColumnPicker', () => {
     expect(hint).toContain('↑↓ select');
     expect(hint).toContain('esc cancel');
     ui.unmount();
+  });
+
+  it('names in two panes only the arrow that moves the focus from the column it is in', async () => {
+    terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
+    const twoPanes = (models: Model[]) => (
+      <TwoColumnPicker<Tool, Model>
+        title="Picker"
+        leftProps={{
+          minRowWidth: 28,
+          items: TOOLS,
+          getKey: (t) => t.id,
+          rowModel: (t) => ({ name: t.displayName }),
+        }}
+        rightProps={{
+          items: models,
+          getKey: (m) => m.id,
+          rowModel: (m) => ({ name: m.displayName }),
+        }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />
+    );
+    const arrows = (frame: string) =>
+      (frame.split('\n').find((line) => line.includes('↑↓ select')) ?? '').match(/[←→]+ \S+/gu);
+    const ui = renderFeature(twoPanes(MODELS_BY_TOOL.alpha ?? []), { cols: 120, rows: 40 });
+    try {
+      await flushEffects();
+      expect(arrows(ui.lastFrame())).toEqual(['→ models']);
+
+      ui.stdin.write('\u001B[C');
+      await vi.waitFor(() => expect(arrows(ui.lastFrame())).toEqual(['← tools']));
+
+      ui.stdin.write('\u001B[D');
+      await vi.waitFor(() => expect(arrows(ui.lastFrame())).toEqual(['→ models']));
+
+      // A query that leaves no tool on the cursor leaves → nothing to move to.
+      ui.stdin.write('zzz');
+      await vi.waitFor(() => expect(ui.lastFrame()).toContain('No items match'));
+      expect(arrows(ui.lastFrame())).toBeNull();
+    } finally {
+      ui.unmount();
+    }
+
+    const empty = renderFeature(twoPanes([]), { cols: 120, rows: 40 });
+    try {
+      await flushEffects();
+      empty.stdin.write('\u001B[C');
+      await flushEffects();
+      expect(arrows(empty.lastFrame())).toBeNull();
+    } finally {
+      empty.unmount();
+    }
   });
 
   it('arrow nav emits onLeftChange; Enter on a disabled left is a no-op', async () => {
@@ -1747,9 +1799,9 @@ describe('TwoColumnPicker', () => {
     expect(linesWith).toHaveLength(linesWithout.length);
 
     const closeIdxWith = linesWith.findIndex((line) => line.includes('╰'));
-    const hintIdxWith = linesWith.findIndex((line) => line.includes('←→ column'));
+    const hintIdxWith = linesWith.findIndex((line) => line.includes('↑↓ select'));
     const closeIdxWithout = linesWithout.findIndex((line) => line.includes('╰'));
-    const hintIdxWithout = linesWithout.findIndex((line) => line.includes('←→ column'));
+    const hintIdxWithout = linesWithout.findIndex((line) => line.includes('↑↓ select'));
 
     expect(hintIdxWith - closeIdxWith).toBe(4);
     expect(hintIdxWithout - closeIdxWithout).toBe(4);

@@ -63,6 +63,25 @@ export function escapeAction(state: {
   return state.rightActive && state.singlePane ? 'back' : 'cancel';
 }
 
+/** The column an arrow moves the focus to: the key handler acts on this decision and the key line names it. */
+export function columnMove(state: {
+  leftActive: boolean;
+  rightActive: boolean;
+  leftCurrentItem: unknown;
+  isDisabled: boolean;
+  isTerminal: boolean;
+  hasSelectableRight: boolean;
+}): 'left' | 'right' | undefined {
+  if (state.rightActive) return 'left';
+  return state.leftActive &&
+    state.leftCurrentItem !== undefined &&
+    !state.isDisabled &&
+    !state.isTerminal &&
+    state.hasSelectableRight
+    ? 'right'
+    : undefined;
+}
+
 export function handleKeyboardInput<L extends FilterableItem, R extends { id: string }>(
   input: string,
   key: {
@@ -118,20 +137,12 @@ export function handleKeyboardInput<L extends FilterableItem, R extends { id: st
   }
 
   if (key.leftArrow) {
-    if (ctx.rightActive) ctx.backToTools();
+    if (columnMove(ctx) === 'left') ctx.backToTools();
     return;
   }
 
   if (key.rightArrow) {
-    if (
-      ctx.leftActive &&
-      ctx.leftCurrentItem &&
-      !ctx.isDisabled &&
-      !ctx.isTerminal &&
-      ctx.hasSelectableRight
-    ) {
-      ctx.setActiveColumn('right');
-    }
+    if (columnMove(ctx) === 'right') ctx.setActiveColumn('right');
     return;
   }
 

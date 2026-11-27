@@ -43,6 +43,7 @@ export function useLocalConnectionForm({
   const catalog =
     probe.kind === 'done' && probe.outcome.kind === 'success' ? probe.outcome.models : undefined;
   const modelRows = localConnectionModelRows({
+    provider,
     seatModel: seat.model,
     catalog,
     probed: probe.kind === 'done' || probe.kind === 'failed',

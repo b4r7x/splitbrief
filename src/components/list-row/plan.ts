@@ -5,7 +5,7 @@ import {
 import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 import { stripTerminalControls } from '../../utils/display-text/sanitize.js';
 import { wrapPathAware } from '../../utils/display-text/wrap.js';
-import { fitRowValue } from './fit.js';
+import { fitRowValue, LIST_ROW_GAP, LIST_ROW_LEAD } from './fit.js';
 import { fitKeyLegend } from '../key-legend.js';
 import type { TextTone } from '../../core/theme/tone-color.js';
 import type { TextSpan } from '../text-spans.js';
@@ -62,7 +62,7 @@ export function planListRows(
     names.set(group, Math.max(names.get(group) ?? 0, getTerminalCellWidth(row.name)));
     keyWidth = Math.max(keyWidth, getTerminalCellWidth(row.key ?? ''));
   }
-  const lead = (frame.marker === false ? 0 : 2) + (keyWidth ? keyWidth + 2 : 0);
+  const lead = (frame.marker === false ? 0 : LIST_ROW_LEAD) + (keyWidth ? keyWidth + 2 : 0);
   return rows.flatMap((row, index) => {
     const groupWidth = names.get(row.group ?? '') ?? 0;
     const keyCell = keyWidth ? padTerminalDisplayTextEnd(row.key ?? '', keyWidth + 2) : '';
@@ -104,7 +104,7 @@ function planRow(
   const { width, keyCell, lead, nameColumnLimit } = frame;
   const room = Math.max(1, width - lead);
   const name = stripTerminalControls(row.name, { preserveLineBreaks: row.wrapName }).trimEnd();
-  const trailingGap = suffixText.trim() ? '  ' : '';
+  const trailingGap = suffixText.trim() ? ' '.repeat(LIST_ROW_GAP) : '';
   const trailing = truncateTerminalDisplayText(
     suffixText,
     Math.max(0, room - 1 - trailingGap.length),

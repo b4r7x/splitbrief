@@ -19,7 +19,6 @@ import { parseCodexNativeModelCatalog } from '../../../engine/runners/cli-tools/
 import { nativeCliCatalogToDetectedModels } from '../../../engine/runners/cli-tools/probe/native-catalog/entries.js';
 import type { NativeCliModelCatalog } from '../../../engine/runners/cli-tools/probe/native-catalog/entries.js';
 import { ELLIPSIS } from '../../../utils/display-text/truncate.js';
-import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { buildRightModels } from './catalog.js';
 import { assemblePickerDescriptors, buildPickerOptions } from './options.js';
@@ -27,14 +26,17 @@ import { buildRightRows } from './rows.js';
 import type { RightRow } from './types.js';
 import { planModelRows } from './row-plan.js';
 import { formatModelName } from '../../../core/providers/model-display.js';
+import type { ModelCacheAccessor } from '../../../engine/providers/model/runtime-snapshot.js';
+import { planListRows } from '../../../components/list-row/plan.js';
+import { modelRowModel } from '../tool-row.js';
 
 const FIXTURES = join(import.meta.dirname, '../../../../testing/fixtures');
 
 /** The Models column's row width at 120, 80 and 60 terminal columns: the widths the gallery draws. */
 const ROW_WIDTHS = [47, 31, 21] as const;
 
-/** The chrome a row spends beside its label and cells: lead, disclosure and check. */
-const BARE_CHROME = 6;
+/** The routes a row's chevron and Enter verb are read against: none signed in. */
+const AUTH = { tool: undefined, providerAuth: undefined, catalog: undefined };
 
 const CAPTURES: Readonly<
   Record<string, readonly [string, (stdout: string) => NativeCliModelCatalog | null]>
@@ -57,6 +59,11 @@ function capturedRows(toolId: CliToolId): RightRow[] {
   const cache = makeModelCacheAccessor({
     providerModels: { [toolId]: nativeCliCatalogToDetectedModels(catalog) },
   });
+  return pickerRows(toolId, cache);
+}
+
+/** The rows the picker builds for a tool from what the cache holds, or from its own table. */
+function pickerRows(toolId: CliToolId, cache?: ModelCacheAccessor): RightRow[] {
   const item = buildPickerOptions(
     'planner',
     [{ kind: 'cli', descriptor: CLI_TOOL_CATALOG[toolId] }],
@@ -64,7 +71,12 @@ function capturedRows(toolId: CliToolId): RightRow[] {
     undefined,
   ).find((option) => option.id === toolId);
   if (item === undefined) throw new Error(`no planner option for ${toolId}`);
-  const models = buildRightModels({ role: 'planner', customModels: [], currentItem: item, cache });
+  const models = buildRightModels({
+    role: 'planner',
+    customModels: [],
+    currentItem: item,
+    ...(cache === undefined ? {} : { cache }),
+  });
   return buildRightRows({
     models,
     expandedModelId: null,
@@ -264,20 +276,28 @@ describe('planModelRows on the captured listings', () => {
     },
   );
 
-  it('fits every label into the room its own cells leave', () => {
-    for (const toolId of ['opencode', 'kilo-code', 'cursor', 'codex'] as const) {
-      const rows = capturedRows(toolId);
-      for (const width of ROW_WIDTHS) {
-        for (const planned of planModelRows({ rows, width, providerId: undefined }).rows.values()) {
-          if (planned.path) continue;
-          const cells =
-            planned.metadata === undefined ? 0 : getTerminalCellWidth(planned.metadata) + 1;
-          expect(getTerminalCellWidth(planned.label)).toBeLessThanOrEqual(
-            width - BARE_CHROME - cells,
-          );
+  it('draws every label beside its metadata as planned, checked or not, at every width', () => {
+    const tools = ['claude-code', ...Object.keys(CAPTURES)] as readonly CliToolId[];
+    const recut: string[] = [];
+    for (const toolId of tools) {
+      const rows = toolId in CAPTURES ? capturedRows(toolId) : pickerRows(toolId);
+      for (let width = 21; width <= 60; width++) {
+        const plan = planModelRows({ rows, width, providerId: toolId });
+        for (const row of rows) {
+          const planned = row.kind === 'model' ? plan.rows.get(row.model.id) : undefined;
+          if (row.kind !== 'model' || planned?.metadata === undefined || planned.path) continue;
+          for (const currentModel of [undefined, row.model.id]) {
+            const model = modelRowModel({ row, isCursor: false, currentModel, auth: AUTH, plan });
+            const [line] = planListRows([model], { width });
+            const value = line?.trailingParts?.[0]?.text ?? '';
+            if (line?.name !== planned.label || value !== planned.metadata) {
+              recut.push(`${toolId} ${width} ${row.model.id}: ${line?.name}  ${value}`);
+            }
+          }
         }
       }
     }
+    expect(recut).toEqual([]);
   });
 
   it('spells a nameless custom id through its provider catalogue label', () => {

@@ -122,7 +122,7 @@ describe('TwoColumnPicker Enter on a disabled left row', () => {
       expect(leftChanges.at(-1)).toBe('alpha');
     });
     await flushEffects();
-    expect(ui.lastFrame()).toContain('←→ column · ↑↓ select · ⏎ confirm · esc cancel');
+    expect(ui.lastFrame()).toContain('→ models · ↑↓ select · ⏎ confirm · esc cancel');
 
     ui.stdin.write(ARROW_DOWN); // -> beta (disabled)
     await vi.waitFor(() => {
@@ -131,7 +131,7 @@ describe('TwoColumnPicker Enter on a disabled left row', () => {
     await flushEffects();
     const frame = ui.lastFrame() ?? '';
     expect(frame).toContain('↑↓ select · esc cancel');
-    expect(frame).not.toContain('←→ column');
+    expect(frame).not.toContain('→ models');
     expect(frame).not.toContain('⏎ confirm');
     ui.unmount();
   });
