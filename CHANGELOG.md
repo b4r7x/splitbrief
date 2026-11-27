@@ -51,6 +51,7 @@
 - Recovery shows OpenCode and Kilo Code fallbacks as ready when the tool serves the configured model's provider.
 - `doctor` and `start` accept automatic OpenCode and Kilo Code seats when the tool is signed in or serves its selected model's provider. When the tool lacks both sign-in and a selected model, both commands ask you to choose a model. For a seat without sign-in that uses a model ID such as `llama3`, both commands ask for an ID that includes the provider.
 - Setup asks you to choose a model for an automatic OpenCode or Kilo Code seat when the tool has no selected model and no sign-in.
+- In a narrow terminal, the reason under the selected ready-made crew in Setup stays on one row and no longer cuts off a word. A long reason keeps what each tool needs and shortens the tool names, for example "Claude Code CLI, +1 more · Needs sign-in".
 - Long run notices mark how much text remains and show the shortcut to read it.
 - Apply as is wraps findings and checks under their text, with page keys when they exceed the confirmation.
 - After you choose to go home while Apply writes, the composer no longer offers ⏎ for home, as another ⏎ changes nothing.

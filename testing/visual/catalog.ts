@@ -7427,7 +7427,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         { id: 'ready', title: 'Signed-out tools named', kind: 'ready', marker: 'Sign in to' },
         {
           id: 'focused-preset',
-          title: 'The focused crew names both tools it needs',
+          title: 'The focused crew names what its tools need',
           kind: 'ready',
           marker: 'change the seats listed above',
         },

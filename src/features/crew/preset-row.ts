@@ -1,27 +1,61 @@
+import { listRowLead } from '../../components/list-row/lead.js';
 import { planListRows, type ListRowModel } from '../../components/list-row/plan.js';
 import type { CrewPreset } from '../../core/crew/presets.js';
 import { formatPickerStatusLabel } from '../../core/readiness/cli-remediation.js';
 import { CLI_TOOL_CATALOG } from '../../core/runners/cli-tool/catalog.js';
 import { SOFT_SEP } from '../../core/separators.js';
+import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 
 const UNAVAILABLE = 'Unavailable';
+
+type ReasonGroup = Readonly<{
+  state: CrewPreset['notReady'][number]['state'];
+  names: readonly string[];
+}>;
+
+/**
+ * The tools of each state, then the state; an unavailable state reads `needs <tools>`. Past the
+ * first `shown` tools in reading order, each state counts the tools it leaves out as `+N more`.
+ */
+function reasonText(groups: readonly ReasonGroup[], shown = Number.POSITIVE_INFINITY): string {
+  let left = shown;
+  return groups
+    .map(({ state, names }) => {
+      const listed = names.slice(0, Math.max(0, left));
+      left -= names.length;
+      const more = names.length - listed.length;
+      const list = [...listed, ...(more > 0 ? [`+${more} more`] : [])].join(', ');
+      return state === 'unavailable'
+        ? `needs ${list}`
+        : list + SOFT_SEP + formatPickerStatusLabel({ state });
+    })
+    .join(SOFT_SEP);
+}
+
+/** One row: the whole reason, else the most tools that fit (at least one), else the states alone. */
+function fitReason(groups: readonly ReasonGroup[], room: number): string {
+  const total = groups.reduce((sum, { names }) => sum + names.length, 0);
+  for (let shown = total; shown > 0; shown--) {
+    const text = reasonText(groups, shown);
+    if (getTerminalCellWidth(text) <= room) return text;
+  }
+  return groups.map(({ state }) => formatPickerStatusLabel({ state })).join(SOFT_SEP);
+}
 
 export function planPresetRows(
   presets: readonly CrewPreset[],
   width: number,
   options: { focusedId: string | undefined; compact?: boolean },
 ) {
-  const reasons = presets.map(
-    ({ notReady }) =>
-      [...Map.groupBy(notReady, ({ state }) => state)]
-        .map(([state, blocked]) => {
-          const names = blocked.map(({ tool }) => CLI_TOOL_CATALOG[tool].displayName).join(', ');
-          return state === 'unavailable'
-            ? `needs ${names}`
-            : names + SOFT_SEP + formatPickerStatusLabel({ state });
-        })
-        .join(SOFT_SEP) || undefined,
-  );
+  const reasons = presets.map(({ notReady }) => {
+    const groups = [...Map.groupBy(notReady, ({ state }) => state)].map(
+      ([state, blocked]): ReasonGroup => ({
+        state,
+        names: blocked.map(({ tool }) => CLI_TOOL_CATALOG[tool].displayName),
+      }),
+    );
+    return groups.length === 0 ? undefined : groups;
+  });
   const plan = (inline: boolean) =>
     planListRows(
       presets.map((preset, index): ListRowModel => {
@@ -36,7 +70,7 @@ export function planPresetRows(
                 ? undefined
                 : preset.description
               : inline
-                ? UNAVAILABLE + SOFT_SEP + reason
+                ? UNAVAILABLE + SOFT_SEP + reasonText(reason)
                 : UNAVAILABLE,
         };
       }),
@@ -53,7 +87,8 @@ export function planPresetRows(
   const reason = reasons[focused];
   if (reason === undefined) return { lines, spareRows: 1 };
 
-  const detail = planListRows([{ name: reason, nameParts: [{ text: reason, tone: 'textDim' }] }], {
+  const text = fitReason(reason, width - getTerminalCellWidth(listRowLead('default')));
+  const detail = planListRows([{ name: text, nameParts: [{ text, tone: 'textDim' }] }], {
     width,
   });
   return {

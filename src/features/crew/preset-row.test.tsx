@@ -7,8 +7,16 @@ import { listRowLead } from '../../components/list-row/lead.js';
 import { defaultTheme, ThemeProvider } from '../../components/theme.js';
 import { paint } from '../../core/theme/paint.js';
 import type { CrewPreset } from '../../core/crew/presets.js';
+import { NON_READY_CLI_READINESS_STATES } from '../../core/discovery/detection/tool.js';
+import { overlayRect } from '../../core/navigation/overlay-rect.js';
+import { formatPickerStatusLabel } from '../../core/readiness/cli-remediation.js';
+import { CLI_TOOL_CATALOG } from '../../core/runners/cli-tool/catalog.js';
+import { SOFT_SEP } from '../../core/separators.js';
+import { getScrollViewportContentWidth } from '../../components/scrollbar.js';
+import { ELLIPSIS } from '../../utils/display-text/truncate.js';
 import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 import { planPresetRows } from './preset-row.js';
+import { CREW_PANEL_DENSITY } from './setup/crew-step.js';
 
 const DESCRIPTION = 'Claude Code plans and builds; Codex reviews the diff from another lab.';
 
@@ -48,13 +56,155 @@ async function lineFor(width: number, cols: number, isCursor = true): Promise<st
   return stripAnsiStyles(await frameFor(width, cols, isCursor)).split('\n')[0] ?? '';
 }
 
-async function themedFrameFor(isCursor: boolean): Promise<string> {
+const NOT_READY_STATES = [...NON_READY_CLI_READINESS_STATES, 'model-required'] as const;
+type NotReady = CrewPreset['notReady'][number];
+
+/** The three ready-made crews, each with the tools of its seats in seat order. */
+const CREWS = [
+  {
+    id: 'claude-crew-codex-review',
+    label: 'Claude crew, Codex review',
+    tools: ['claude-code', 'codex'],
+  },
+  {
+    id: 'codex-crew-claude-review',
+    label: 'Codex crew, Claude review',
+    tools: ['codex', 'claude-code'],
+  },
+  {
+    id: 'claude-plan-opencode-build',
+    label: 'Claude plan, OpenCode build',
+    tools: ['claude-code', 'opencode'],
+  },
+] as const;
+
+/**
+ * Each crew's two tools in every pair of readiness states (OpenCode takes Codex's state, so the
+ * OpenCode crew meets every pair too), ready crews beside unready ones, and one tool that two
+ * seats find in two states.
+ */
+function crewStates(): (readonly CrewPreset[])[] {
+  const states = ['ready', ...NOT_READY_STATES] as const;
+  const crews = (stateOf: (tool: NotReady['tool']) => (typeof states)[number]) =>
+    CREWS.map(
+      ({ tools, ...crew }): CrewPreset => ({
+        ...PRESET,
+        ...crew,
+        notReady: tools.flatMap((tool) => {
+          const state = stateOf(tool);
+          return state === 'ready' ? [] : [{ tool, state }];
+        }),
+      }),
+    );
+  const all = states.flatMap((claude) =>
+    states.map((other) => crews((tool) => (tool === 'claude-code' ? claude : other))),
+  );
+  const mixed = NOT_READY_STATES.flatMap((state) => [
+    crews((tool) => (tool === 'opencode' ? state : 'ready')),
+    crews((tool) => (tool === 'codex' ? state : 'ready')),
+  ]);
+  const [first, ...rest] = crews(() => 'unauthenticated');
+  if (first === undefined) throw new Error('Expected a ready-made crew');
+  return [
+    ...all,
+    ...mixed,
+    [
+      {
+        ...first,
+        notReady: [
+          { tool: 'claude-code', state: 'model-required' },
+          { tool: 'claude-code', state: 'unauthenticated' },
+          { tool: 'codex', state: 'untrusted' },
+        ],
+      },
+      ...rest,
+    ],
+  ];
+}
+
+/** The widths Setup plans its crews at, from a 60-column terminal to a 120-column one. */
+function setupListWidths(): number[] {
+  const widths = new Set<number>();
+  for (let cols = 60; cols <= 120; cols++) {
+    const { innerWidth } = overlayRect({ cols, rows: 40, density: CREW_PANEL_DENSITY });
+    widths.add(innerWidth);
+    widths.add(getScrollViewportContentWidth(innerWidth, 'padding'));
+  }
+  return [...widths];
+}
+
+const UNAVAILABLE = 'Unavailable';
+
+const reasonGroups = (notReady: readonly NotReady[]) =>
+  [...Map.groupBy(notReady, ({ state }) => state)].map(([state, blocked]) => ({
+    state,
+    label: formatPickerStatusLabel({ state }),
+    names: blocked.map(({ tool }) => CLI_TOOL_CATALOG[tool].displayName),
+  }));
+
+/**
+ * The reason with only the first `shown` tool names in reading order: each state lists its names,
+ * then counts the ones it leaves out as `+N more`, then the state; an unavailable state as `needs`.
+ */
+function reasonWith(notReady: readonly NotReady[], shown: number): string {
+  let left = shown;
+  return reasonGroups(notReady)
+    .map(({ state, label, names }) => {
+      const listed = names.slice(0, Math.max(0, left));
+      left -= names.length;
+      const hidden = names.length - listed.length;
+      const list = [...listed, ...(hidden > 0 ? [`+${hidden} more`] : [])].join(', ');
+      return state === 'unavailable' ? `needs ${list}` : list + SOFT_SEP + label;
+    })
+    .join(SOFT_SEP);
+}
+
+/**
+ * The reason in `room` cells: whole when it fits; else the most tool names in reading order that
+ * fit, at least one; else the states alone.
+ */
+function expectedReason(notReady: readonly NotReady[], room: number): string {
+  for (let shown = notReady.length; shown > 0; shown--) {
+    const row = reasonWith(notReady, shown);
+    if (getTerminalCellWidth(row) <= room) return row;
+  }
+  return reasonGroups(notReady)
+    .map(({ label }) => label)
+    .join(SOFT_SEP);
+}
+
+/** What is wrong with `row` as the one-row reason of `notReady` in `room` cells. */
+function reasonProblem(row: string, notReady: readonly NotReady[], room: number) {
+  if (getTerminalCellWidth(row) > room) return 'too wide';
+  if (row.includes(ELLIPSIS)) return 'cut';
+  for (const { state, label } of reasonGroups(notReady)) {
+    const word = state === 'unavailable' && row.includes('needs ') ? 'needs ' : label;
+    if (!row.split(SOFT_SEP).some((part) => part.startsWith(word))) return `no "${label}"`;
+  }
+  const expected = expectedReason(notReady, room);
+  return row === expected ? undefined : `not "${expected}"`;
+}
+
+const SIGNED_OUT: CrewPreset = {
+  ...PRESET,
+  notReady: [
+    { tool: 'claude-code', state: 'unauthenticated' },
+    { tool: 'codex', state: 'unauthenticated' },
+  ],
+};
+
+async function themedFrameFor(
+  isCursor: boolean,
+  { preset, width }: { preset: CrewPreset; width: number } = { preset: PRESET, width: 102 },
+): Promise<string> {
   const ui = renderFeature(
     <ThemeProvider theme={{ ...defaultTheme, accent: 'red' }}>
       <ListEntry
-        lines={planPresetRows([PRESET], 102, { focusedId: undefined }).lines}
+        lines={
+          planPresetRows([preset], width, { focusedId: isCursor ? preset.id : undefined }).lines
+        }
         selected={isCursor}
-        width={102}
+        width={width}
       />
     </ThemeProvider>,
     { cols: 120, rows: 24 },
@@ -119,6 +269,103 @@ describe('crew preset row', () => {
     expect(reason?.trim()).toMatch(/^needs Claude Code CLI, OpenAI Codex CLI$/iu);
     expect(label).not.toMatch(/need|…/u);
   });
+
+  it('keeps the reason of a focused signed-out crew on one row on Setup 60x18', async () => {
+    // Setup at 60x18 plans its crews 50 cells wide, and 49 beside the list scrollbar.
+    for (const width of [50, 49]) {
+      const [label, ...reason] = stripAnsiStyles(await frameFor(width, 60, true, SIGNED_OUT))
+        .split('\n')
+        .map((row) => row.trimEnd());
+
+      expect(label).toBe(`${listRowLead('active')}${PRESET.label}  Unavailable`);
+      expect(reason).toEqual(['  Claude Code CLI, +1 more · Needs sign-in']);
+    }
+  });
+
+  it('paints the reason row dim under the highlight', async () => {
+    const originalLevel = chalk.level;
+    chalk.level = 1;
+    try {
+      const [, ...reason] = (await themedFrameFor(true, { preset: SIGNED_OUT, width: 50 })).split(
+        '\n',
+      );
+
+      // The accent is red here, so a red run with text in it is a row painted as the label.
+      const accentText = (row: string) =>
+        row.split('\u001B[').some((run) => run.startsWith('31m') && run.slice(3).trim() !== '');
+      expect(reason).toHaveLength(1);
+      expect(reason.filter(accentText)).toEqual([]);
+    } finally {
+      chalk.level = originalLevel;
+    }
+  });
+
+  it.each(setupListWidths())(
+    'keeps the focused crew reason on one row of whole words at %i cells for every readiness and focus',
+    (width) => {
+      const room = width - getTerminalCellWidth(listRowLead('default'));
+      const problems: string[] = [];
+      for (const presets of crewStates()) {
+        for (const compact of [false, true]) {
+          const plan = (focusedId: string | undefined) =>
+            planPresetRows(presets, width, { focusedId, compact });
+          const crews = plan(undefined).lines;
+          const state = `${compact ? 'compact, ' : ''}${presets
+            .map(
+              ({ label, notReady }) =>
+                `${label}: ${notReady.map(({ tool, state }) => `${tool} ${state}`).join(', ') || 'ready'}`,
+            )
+            .join('; ')}`;
+          // A crew row that shows only its state puts a focused crew's reason on one row under it.
+          const stacked = crews.some(
+            (line) =>
+              presets[line.row]?.notReady.length !== 0 && line.description.trim() === UNAVAILABLE,
+          );
+          // Every crew keeps its reason beside its label while each whole reason fits there.
+          const column = Math.max(...presets.map(({ label }) => getTerminalCellWidth(label))) + 2;
+          const inline = presets.every(
+            ({ notReady }) =>
+              notReady.length === 0 ||
+              getTerminalCellWidth(
+                UNAVAILABLE + SOFT_SEP + reasonWith(notReady, notReady.length),
+              ) <=
+                room - column,
+          );
+          if (stacked === inline) problems.push(`${stacked ? 'stacked' : 'inline'} at ${state}`);
+          const height = crews.length + (stacked ? 1 : 0);
+          for (const focus of [undefined, ...presets]) {
+            const { lines, spareRows } = plan(focus?.id);
+            if (lines.length + spareRows !== height) {
+              problems.push(
+                `${lines.length + spareRows} rows, not ${height}, with ${focus?.label ?? 'no crew'} focused at ${state}`,
+              );
+            }
+            if (focus === undefined || focus.notReady.length === 0) continue;
+            const index = presets.indexOf(focus);
+            const own = lines.filter((line) => line.row === index);
+            const crew = crews.filter((line) => line.row === index);
+            const reasons = stacked
+              ? own.slice(crew.length).map((line) => line.name.trim())
+              : crew.map((line) => line.description.trim().replace(UNAVAILABLE + SOFT_SEP, ''));
+            const at = `${focus.label} focused at ${state}\n${own.map((line) => line.name + line.description).join('\n')}`;
+            if (reasons.length !== 1) problems.push(`${reasons.length} reason rows: ${at}`);
+            if (own.some((line) => line.cells > width)) problems.push(`too wide: ${at}`);
+            const problem = reasonProblem(
+              reasons[0] ?? '',
+              focus.notReady,
+              stacked ? room : Number.POSITIVE_INFINITY,
+            );
+            if (problem !== undefined) problems.push(`${problem}: ${at}`);
+          }
+        }
+      }
+
+      expect({ count: problems.length, first: problems.slice(0, 4) }).toEqual({
+        count: 0,
+        first: [],
+      });
+    },
+  );
 
   it('names the tools an unavailable crew needs in place of its description', async () => {
     const frame = await frameFor(102, 120, true, {
