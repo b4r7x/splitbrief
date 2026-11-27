@@ -31,6 +31,8 @@ import { buildRetryExhaustedRecoveryIssue } from '../../../engine/orchestrator/r
 import type { RecoveryAction } from '../../../core/schemas/enums.js';
 import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
 import { recoveryPromptSummaryRows } from '../recovery/prompt-text.js';
+import { promptBodyRows } from '../prompt-rows/body.js';
+import { getRecoveryPromptRows } from '../prompt-rows/recovery.js';
 import { recoveryMenuRow } from '../recovery/menu-label.js';
 import { getRecoveryPromptActions, recoveryActionKey } from '../recovery/actions.js';
 
@@ -820,7 +822,7 @@ it.each([8, 9, 10])(
         expect(rows).toHaveLength(height);
         const text = panelText(rows);
         expect(text).toContain('Needs you · T001 failed');
-        if (height === 8) {
+        if (height === 8 || (height === 9 && action === 'skip-current-task')) {
           expect(text).toContain('Question: greet.ts needs a locale table');
           expect(text).toContain('pgdn');
           ui.stdin.write('\u001b[6~');
@@ -1623,6 +1625,108 @@ it.each([
       }
       for (const question of EIGHT_QUESTIONS) expect(read).toContain(compact(question));
       expect(read).toContain(compact(CORRECTION_GOES_AGAIN));
+    } finally {
+      ui.unmount();
+    }
+  },
+);
+
+const PLANNER_QUESTIONS = [
+  'Which store keeps the greeting?',
+  'Should the CLI print a trailing newline?',
+  'Which locale is the default?',
+  'Does an empty name get an error or a default greeting?',
+  'Should the greeting end with a full stop?',
+  'Which exit code does a refused name give?',
+  'Does the module export a default or a named function?',
+  'Should the help text show an example?',
+];
+const QUESTIONS_HEADLINE = 'Needs you · Planner still asks questions after 2 rounds';
+const SUMMARY_MARK = /(?:^| {2})…(?: |$)/u;
+
+/** The panel rows above its first action row, with the border, the divider and the indent gone. */
+function summaryRowsOf(rows: readonly string[], issue: RecoveryIssue): string[] {
+  const actions = getRecoveryPromptActions(issue);
+  const first = rows.findIndex((row) =>
+    actions.some((action) => actionShown([row], issue, action)),
+  );
+  return rows
+    .slice(0, first)
+    .map((row) =>
+      row
+        .replace(/^[│|] */, '')
+        .replace(/ *[│|]$/, '')
+        .trim(),
+    )
+    .filter((row) => row !== '' && !/^[┌╭─]/u.test(row));
+}
+
+it.each([
+  [60, 18],
+  [60, 14],
+  [80, 14],
+])(
+  'keeps the whole headline of a planner questions halt and marks the cut on its last summary row at %ix%i',
+  async (terminalCols, terminalRows) => {
+    const issue = questionsHalt(PLANNER_QUESTIONS, true);
+    const box = clampWorkflowPromptRows({
+      rows: terminalRows,
+      inputRows: 3,
+      feedbackRows: 0,
+      promptRows: getRecoveryPromptRows(issue, terminalCols),
+    });
+    const ui = mountBox(issue, box, () => {}, terminalCols);
+    await flushEffects();
+    try {
+      const frame = frameRows(ui);
+      const summary = summaryRowsOf(frame, issue);
+      expect
+        .soft(compact(summary.join('')).startsWith(compact(QUESTIONS_HEADLINE)), frame.join('\n'))
+        .toBe(true);
+      const marked = summary.flatMap((row, index) => (SUMMARY_MARK.test(row) ? [index] : []));
+      expect.soft(marked, frame.join('\n')).toEqual([summary.length - 1]);
+    } finally {
+      ui.unmount();
+    }
+  },
+);
+
+it('puts the cut mark two spaces after a question row that wraps on a space', async () => {
+  const issue = questionsHalt(PLANNER_QUESTIONS, true);
+  const ui = mountBox(issue, 12, () => {}, 60);
+  await flushEffects();
+  try {
+    const frame = frameRows(ui);
+    expect(summaryRowsOf(frame, issue).at(-1), frame.join('\n')).toBe(
+      'Does the module export a default or a named  … pgdn',
+    );
+  } finally {
+    ui.unmount();
+  }
+});
+
+it.each([40, 60].flatMap((cols) => [6, 7, 8, 9, 10, 11, 12, 13, 14].map((box) => [cols, box])))(
+  'pages through every summary row of a planner questions halt at %i columns in a box of %i rows',
+  async (cols, box) => {
+    const issue = questionsHalt(PLANNER_QUESTIONS, true);
+    const innerWidth = getChromeContentWidth(cols) - 4;
+    const expected = promptBodyRows(recoveryPromptSummaryRows(issue, innerWidth), innerWidth)
+      .map((row) => (row.kind === 'headline' ? row.row.text : 'text' in row ? row.text.trim() : ''))
+      .filter((row) => row !== '');
+    const ui = mountBox(issue, box, () => {}, cols);
+    await flushEffects();
+    try {
+      const seen = summaryRowsOf(frameRows(ui), issue);
+      for (let page = 0; page < expected.length; page++) {
+        ui.stdin.write('\u001b[6~');
+        await flushEffects();
+        seen.push(...summaryRowsOf(frameRows(ui), issue));
+      }
+      for (const row of expected)
+        expect(
+          seen.some((line) => line.includes(row)),
+          `${row}\n${seen.join('\n')}`,
+        ).toBe(true);
     } finally {
       ui.unmount();
     }

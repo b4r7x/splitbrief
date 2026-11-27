@@ -16,12 +16,12 @@ import { flushEffects } from '#testing/helpers/ink.js';
 /**
  * The rule: a panel or a notice never hides words without saying so. A row is whole: it wraps and
  * never ends on `…`. The border gives way before an action hides. A fact or an action that the
- * panel has no row for is counted by a mark on screen (`… N more lines`, `↓ more`), and the screen
- * names the key that shows it.
+ * panel has no row for is marked on screen (`… N more lines`, `… pgdn` on a row with little room,
+ * `↓ more`), and the screen names the key that shows it.
  */
 
 const FRAMED_HORIZONTAL_CHROME = 4;
-const FOLD_MARK = /… (?:\d+ more lines?|saved folder)/u;
+const FOLD_MARK = /… (?:\d+ more lines?|saved folder|pgup\/pgdn|pgup|pgdn)/u;
 const SCROLL_MARK = /[↑↓] more/u;
 const LIST_MARK_ROW = /^[↑↓] more(?: · [↑↓] more)?$/u;
 const PANEL_LEGEND = /↑↓ select|⏎ |tab back to the actions|typing goes to the composer|pgup\/pgdn/u;

@@ -114,7 +114,8 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
     questionEnd++;
   }
   const questionCount = questionStart < 0 ? 0 : questionEnd - questionStart;
-  const asked = issue.details.some(isAskedDetail);
+  // A plan-questions halt asks its questions, and they already lead its facts.
+  const asked = issue.reason !== 'plan-questions-exhausted' && issue.details.some(isAskedDetail);
   const legendRows = boxRows >= 4 ? RECOVERY_PROMPT_LEGEND_ROWS : 0;
   const priorityRows = headlineCount + (asked || question ? Math.max(1, questionCount) : 0);
   const fullHeight = fullActions.length + fullSummary.length + legendRows;
@@ -396,8 +397,10 @@ function actionCutMark(tails: ActionTail[], text: string): ActionCut | undefined
   };
 }
 
-function summaryMarkRoom(row: PromptBodyLine, width: number): number {
-  return row.kind === 'blank' || row.kind === 'facts-grid-pair'
+/** The cells the cut mark has on the last row of a page, where the cut is. */
+function cutMarkRoom(page: readonly PromptBodyLine[], width: number): number {
+  const row = page.at(-1);
+  return row === undefined || row.kind === 'blank' || row.kind === 'facts-grid-pair'
     ? 0
     : width - getTerminalCellWidth(rowText(row).trimEnd() + FACT_INDENT);
 }
@@ -467,16 +470,6 @@ function fitSummary({
     ).filter((row) => row.kind !== 'blank');
     const endOfHeadline = rows.findLastIndex(isHeadline) + 1;
     if (height === 0 || questionPreview) return rows;
-    if (issue.reason === 'plan-questions-exhausted' && height < questionCount + endOfHeadline) {
-      const facts = rows.slice(endOfHeadline);
-      const firstHeadline = Number(height > 1);
-      return [
-        ...rows.slice(0, firstHeadline),
-        ...facts.filter((row) => !isAskedDetail(rowText(row).trimStart())),
-        ...facts.filter((row) => isAskedDetail(rowText(row).trimStart())),
-        ...rows.slice(firstHeadline, endOfHeadline),
-      ];
-    }
     if (question && height <= endOfHeadline) {
       const firstHeadline = Number(height > 1);
       return [
@@ -554,9 +547,10 @@ function fitSummary({
 
   const maxShortMark = shortMark(pagingEnabled ? PAGE_PAIR : '');
   const maxShortCells = getTerminalCellWidth(maxShortMark);
-  const actionHoldsShort = actionCutMark(actionTails, maxShortMark) !== undefined;
+  const shortActionCut = actionCutMark(actionTails, maxShortMark);
+  const actionHoldsShort = shortActionCut !== undefined && !shortActionCut.dropBadge;
   const needsMarkRow = (pageRows: PromptBodyLine[]) =>
-    !actionHoldsShort && pageRows.every((row) => summaryMarkRoom(row, width) < maxShortCells);
+    !actionHoldsShort && cutMarkRoom(pageRows, width) < maxShortCells;
   const pageSize =
     !ownMark && height > 1 && rows.some((_, index) => needsMarkRow(rows.slice(index, index + room)))
       ? room - 1
@@ -637,25 +631,50 @@ function fitSummary({
     }
   }
 
+  const markRow = (text: string): PromptBodyLine => ({
+    kind: 'facts-line',
+    text: FACT_INDENT + text,
+  });
+  if (visible.length < room) {
+    const text = fitKeyLegend([{ text: mark, short }], width - FACT_INDENT.length).text;
+    return { ...fit, pageKeys, rows: [...visible, markRow(text)] };
+  }
+
   const variants = [mark, compactMark, titled, short];
+  const above = visible.slice(0, -1);
+  const cutRow = visible.at(-1);
+  const markedRows =
+    cutRow?.kind === 'facts-line'
+      ? [...above, { ...cutRow, text: cutRow.text.trimEnd() }]
+      : visible;
+  const cutRoom = cutMarkRoom(visible, width);
   for (const text of variants) {
-    const fits = (row: PromptBodyLine) => summaryMarkRoom(row, width) >= getTerminalCellWidth(text);
-    const headline = visible.findIndex((row) => isHeadline(row) && fits(row));
-    const row = headline < 0 ? visible.findLastIndex(fits) : headline;
-    if (row >= 0) return { ...fit, pageKeys, rows: visible, inlineMark: { row, text } };
+    if (cutRoom >= getTerminalCellWidth(text))
+      return { ...fit, pageKeys, rows: markedRows, inlineMark: { row: above.length, text } };
     if (!focused && text === mark) {
       const actionCut = actionCutMark(actionTails, text);
       if (actionCut !== undefined) return { ...fit, pageKeys, rows: visible, actionCut };
     }
   }
-  for (const text of variants) {
-    const actionCut = actionCutMark(actionTails, text);
-    if (actionCut !== undefined) return { ...fit, pageKeys, rows: visible, actionCut };
-  }
+  const actionCuts = variants.flatMap((text) => actionCutMark(actionTails, text) ?? []);
+  const besideBadge = actionCuts.find((cut) => !cut.dropBadge);
+  if (besideBadge !== undefined) return { ...fit, pageKeys, rows: visible, actionCut: besideBadge };
 
-  return {
-    ...fit,
-    pageKeys,
-    rows: [...visible.slice(0, -1), { kind: 'facts-line', text: FACT_INDENT + short }],
-  };
+  const kept =
+    cutRow?.kind === 'facts-line'
+      ? (
+          wrapHard(cutRow.text, width - getTerminalCellWidth(FACT_INDENT + short)).split('\n')[0] ??
+          ''
+        ).trimEnd()
+      : '';
+  if (kept.trim() !== '')
+    return {
+      ...fit,
+      pageKeys,
+      rows: [...above, { kind: 'facts-line', text: kept }],
+      inlineMark: { row: above.length, text: short },
+    };
+  const [actionCut] = actionCuts;
+  if (actionCut !== undefined) return { ...fit, pageKeys, rows: visible, actionCut };
+  return { ...fit, pageKeys, rows: [...above, markRow(short)] };
 }

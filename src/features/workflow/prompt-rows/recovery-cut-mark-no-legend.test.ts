@@ -6,6 +6,8 @@ import { RecoveryMenuPanel } from '../components/recovery-menu.js';
 import { makeKey } from '#testing/helpers/factories/key.js';
 import { planListRows } from '../../../components/list-row/plan.js';
 import { buildDependencyBlockedRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/brief-blocked.js';
+import { buildPlanSessionHaltRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/planner.js';
+import { PLAN_CORRECTION_GOES_AGAIN } from '../../../core/recovery/causes.js';
 import { clampWorkflowPromptRows } from '../layout/rect.js';
 import { recoveryPromptSummaryRows } from '../recovery/prompt-text.js';
 import { type PromptBodyLine, promptBodyRows } from './body.js';
@@ -19,6 +21,16 @@ import { correctionActionFor } from '../recovery/actions.js';
 import { fitRecoveryMenu, getRecoveryPromptRows } from './recovery.js';
 import { navigateIndex } from '../../../utils/indexing.js';
 
+const PLANNER_QUESTIONS = [
+  'Which store keeps the greeting?',
+  'Should the CLI print a trailing newline?',
+  'Which locale is the default?',
+  'Does an empty name get an error or a default greeting?',
+  'Should the greeting end with a full stop?',
+  'Which exit code does a refused name give?',
+  'Does the module export a default or a named function?',
+  'Should the help text show an example?',
+];
 const QUESTION = `${'greet.ts needs a locale table, but the brief names no locale source. '.repeat(4)}Which file holds the locales?`;
 
 it.each([
@@ -97,6 +109,7 @@ const PAGE_KEYS = [
   ['pgdn', makeKey({ pageDown: true })],
 ] as const;
 const LIST_MARK = /[↑↓]+(?= more|$| {2,}(?:…|pgup|pgdn))/gu;
+const SUMMARY_MARK = /(?:^| {2})…(?: |$)/u;
 const MARK_END =
   /(?:…|[↑↓]+(?: more(?: · tab)?)?|(?:pgup\/pgdn|pgup|pgdn)(?: (?:question|details))?)$/u;
 const ZERO = { I1: 0, I2: 0, I3: 0, I4: 0, I5: 0, I6: 0, I7: 0, I8: 0 };
@@ -154,7 +167,11 @@ function painted(fit: Fit, width: number, height: number, { selected, focused }:
     .join('');
   const legend = fit.legend === undefined ? '' : (rows[end - 1] ?? '');
   const opensDetails = fit.inline ? summaryRows[0] === 'pgdn' : summaryRows.length === 0;
-  return { body, items, listMarks, text, content, legend, opensDetails };
+  const lastSummaryRow = summaryRows.findLastIndex((row) => row !== '');
+  const markOffCut = summaryRows.some(
+    (row, index) => index !== lastSummaryRow && SUMMARY_MARK.test(row),
+  );
+  return { body, items, listMarks, text, content, legend, opensDetails, markOffCut };
 }
 
 it('sweeps recovery panel marks, selection and row use on every reachable page', () => {
@@ -185,11 +202,20 @@ it('sweeps recovery panel marks, selection and row use on every reachable page',
     ],
     createdAt: '2026-10-11T00:00:00.000Z',
   });
+  const planQuestions = buildPlanSessionHaltRecoveryIssue({
+    id: 'rec-plan-questions',
+    reason: 'plan-questions-exhausted',
+    phase: 'planning',
+    message: 'The planner asked a third round of questions; a session takes 2.',
+    details: [...PLANNER_QUESTIONS, PLAN_CORRECTION_GOES_AGAIN],
+    createdAt: '2026-10-11T00:00:00.000Z',
+  });
   const halts = [
-    ['long', question(QUESTION)],
-    ['short', question('Which file holds the locales?')],
-    ['dependency', { ...dependency, availableActions: question(QUESTION).availableActions }],
-    ['two actions', dependency],
+    ['long', question(QUESTION), 4],
+    ['short', question('Which file holds the locales?'), 4],
+    ['dependency', { ...dependency, availableActions: question(QUESTION).availableActions }, 4],
+    ['two actions', dependency, 2],
+    ['plan questions', planQuestions, 3],
   ] as const;
   const widths = [40, 60, 80, 100, 120, 160];
   const heights = Array.from({ length: 13 }, (_, index) => index + 6);
@@ -197,9 +223,9 @@ it('sweeps recovery panel marks, selection and row use on every reachable page',
   const examples = new Map<string, string>();
   let states = 0;
 
-  for (const [name, issue] of halts) {
+  for (const [name, issue, actionCount] of halts) {
     const actions = recoveryMenuRows(issue, briefs, false);
-    expect(actions).toHaveLength(name === 'two actions' ? 2 : 4);
+    expect(actions).toHaveLength(actionCount);
     const initial = Math.max(
       0,
       actions.findIndex((action) => action.badge !== undefined),
@@ -213,9 +239,21 @@ it('sweeps recovery panel marks, selection and row use on every reachable page',
       const summaryWords = compact(fullSummary.map(summaryText).join(''));
       const correctionAvailable = correctionActionFor(issue, false) !== undefined;
       const firstQuestion = fullSummary
+        .filter((row) => row.kind === 'facts-line')
         .map(summaryText)
-        .find((line) => line.trimStart().startsWith('Question:'));
-      const headline = summaryText(fullSummary[0] ?? { kind: 'blank' });
+        .find(
+          (line) =>
+            issue.reason === 'plan-questions-exhausted' || line.trimStart().startsWith('Question:'),
+        );
+      const headlines = fullSummary
+        .slice(
+          0,
+          Math.max(
+            1,
+            fullSummary.findIndex((row) => row.kind !== 'headline'),
+          ),
+        )
+        .map((row) => summaryText(row).trim());
       for (const rows of heights) {
         for (const draft of [false, true]) {
           const boxRows = clampWorkflowPromptRows({
@@ -342,10 +380,11 @@ it('sweeps recovery panel marks, selection and row use on every reachable page',
                 frame.body.some((row) => /… (?:\d+ more lines?|saved folder)/u.test(row)));
             check(
               'I1',
-              !summaryCut ||
+              (!summaryCut ||
                 (summaryMarked &&
                   pageActs &&
-                  pageTargets.every(({ next, named }) => !acts(next) || named)),
+                  pageTargets.every(({ next, named }) => !acts(next) || named))) &&
+                (fit.actionWindow.length === 0 || !frame.markOffCut),
             );
 
             const menuArrows = focused && fit.keys.select.live && actions.length > 1;
@@ -386,8 +425,18 @@ it('sweeps recovery panel marks, selection and row use on every reachable page',
               effectiveOffset !== 0 ||
                 firstQuestion === undefined ||
                 bodyRows - fullPicked.length < 2 ||
-                (frame.body.some((row) => row.includes(headline)) &&
-                  frame.body.some((row) => row.includes(firstQuestion.trim()))),
+                (headlines
+                  .slice(0, fit.summary.height > headlines.length ? headlines.length : 1)
+                  .every((line, index) => frame.body[index]?.includes(line)) &&
+                  frame.body.some((row) => {
+                    if (row.includes(firstQuestion.trim())) return true;
+                    const shown = row.trim().replace(/ {2}….*$/u, '');
+                    return (
+                      SUMMARY_MARK.test(row) &&
+                      shown.includes(' ') &&
+                      firstQuestion.trim().startsWith(shown)
+                    );
+                  })),
             );
             check(
               'I7',

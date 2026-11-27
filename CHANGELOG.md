@@ -36,6 +36,7 @@
 - Short menus keep the selected action and its full description together. Stop and result menus keep scroll marks in view. The stop menu shows the full pause action at 60 columns.
 - Recovery panels wrap long headlines and keep the question visible while you scroll through actions. Page Up and Page Down reveal the rest of the summary, including while you type a correction. A one-row panel shows the key to read its summary.
 - Short recovery panels use the space above the composer for more of the question.
+- On a short recovery panel, the halt reason stays whole above the planner's questions, and the `…` mark for the hidden rows sits where the shown rows stop, not in the middle of the questions.
 - Recovery paging hints show the directions available on the current page. Short panels keep the paging hint visible and point toward the rest of the actions.
 - The seat picker keeps tool names whole when it can switch to one pane. The command palette shows the `/copy` targets once.
 - When you reopen a run, Pending includes unstarted briefs after a stop before the next brief or task review. It also includes briefs that need to run again after a partial rejection.

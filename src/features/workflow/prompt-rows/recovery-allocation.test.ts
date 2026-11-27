@@ -99,6 +99,9 @@ it.each(cases)(
       compact(lines.map((line) => line.name + line.description).join(''));
     expect.soft(words(picked.map((slot) => slot.item))).toBe(words(fullPicked));
     expect.soft(picked.every((slot) => slot.clippedRows === undefined)).toBe(true);
+    expect
+      .soft(picked.map((slot) => slot.item.trailing))
+      .toEqual(fullPicked.map((line) => line.trailing));
 
     const summary = fit.summary.rows.map(text);
     const firstQuestion = fullSummary.find((row) => text(row).trimStart().startsWith('Question:'));
@@ -111,7 +114,16 @@ it.each(cases)(
       );
     if (bodyRows >= 2) {
       expect.soft(summary).toContain('Needs you · T001 needs your answer');
-      expect.soft(summary).toContain(text(firstQuestion));
+      const cutRow = (summary.at(-1) ?? '').trim();
+      expect
+        .soft(
+          summary.includes(text(firstQuestion)) ||
+            (fit.summary.inlineMark?.row === summary.length - 1 &&
+              cutRow.includes(' ') &&
+              text(firstQuestion).trim().startsWith(cutRow)),
+          summary.join('\n'),
+        )
+        .toBe(true);
     }
     if (1 + questionRows + fullPicked.length <= bodyRows) {
       expect.soft(compact(summary.join(''))).toContain(compact(`Question: ${question}`));
@@ -128,7 +140,14 @@ it.each(cases)(
     }
     if (summaryCut) {
       expect
-        .soft([...summary, fit.summary.inlineMark?.text, fit.legend].join(' '))
+        .soft(
+          [
+            ...summary,
+            fit.summary.inlineMark?.text,
+            ...fit.actionWindow.map((slot) => (slot.kind === 'item' ? slot.cutMark : '')),
+            fit.legend,
+          ].join(' '),
+        )
         .toContain('pgdn');
       const next = fit.keys.page?.read('', makeKey({ pageDown: true }));
       expect(next).toBeGreaterThan(0);
