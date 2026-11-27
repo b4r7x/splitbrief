@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { IBuffer } from '@xterm/headless';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -15,7 +16,7 @@ export function withHelpTerminal(
     requirement: PtyRequirement;
     prepareProject?: (projectDir: string) => void;
   },
-  observe: (child: PtyProcess, screen: () => string) => Promise<void>,
+  observe: (child: PtyProcess, screen: () => string, buffer: () => IBuffer) => Promise<void>,
 ) {
   const { name, viewport, requirement, prepareProject } = options;
   return withTempDir(name, async (dir) => {

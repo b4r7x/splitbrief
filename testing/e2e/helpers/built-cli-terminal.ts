@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import XtermHeadless from '@xterm/headless';
+import XtermHeadless, { type IBuffer } from '@xterm/headless';
 import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capability.js';
 import type { PtyRequirement } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -19,7 +19,7 @@ export function withBuiltCliTerminal(
     argv: readonly string[];
     env: Readonly<Record<string, string>>;
   },
-  observe: (child: PtyProcess, screen: () => string) => Promise<void>,
+  observe: (child: PtyProcess, screen: () => string, buffer: () => IBuffer) => Promise<void>,
 ) {
   return runWithPtyChild(
     {
@@ -54,7 +54,7 @@ export function withBuiltCliTerminal(
         exited.resolve(event);
       });
       try {
-        await observe(child, screen);
+        await observe(child, screen, () => terminal.buffer.active);
       } finally {
         try {
           await terminatePtyProcessGroup(child, exited.promise);
