@@ -6,7 +6,7 @@ import {
 import type { EngineEvent } from '../../../../src/engine/events/types.js';
 import { buildRetryExhaustedRecoveryIssue } from '../../../../src/engine/orchestrator/recovery/builders/retry.js';
 import { makeTask } from '../../../helpers/factories/task.js';
-import { makeImplState } from '../../../helpers/factories/workflow-state.js';
+import { makeHaltedState, makeImplState } from '../../../helpers/factories/workflow-state.js';
 import { scenarioId } from '../../contracts/identifiers.js';
 import type { WorkflowFixtureProjection } from './projections.js';
 
@@ -39,12 +39,13 @@ export const retainedWorkspaceProjection: WorkflowFixtureProjection = {
   feature: FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  resumeState: makeImplState([BRIEF], {
-    feature: FEATURE,
-    startedAt: new Date(retainedWorkspaceEpoch).toISOString(),
-    phase: haltIssue.phase,
-    pendingRecovery: haltIssue,
-  }),
+  resumeState: makeHaltedState(
+    makeImplState([BRIEF], {
+      feature: FEATURE,
+      startedAt: new Date(retainedWorkspaceEpoch).toISOString(),
+    }),
+    haltIssue,
+  ),
   events: [
     {
       type: 'workflow_started',

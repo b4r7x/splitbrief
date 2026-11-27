@@ -361,7 +361,7 @@ else throw new Error('Unexpected claude invocation: ' + command);`,
     });
   });
 
-  it('recommends a fallback whose model list serves its route without a sign-in warning', async () => {
+  it('recommends a fallback whose model list serves its route as ready, without a sign-in warning', async () => {
     const { target } = await codexSeatFixture(false, PRIMARY_MODEL);
     const { config } = loadConfig(target.projectDir);
     const fallback = { tool: 'opencode', model: 'ollama/llama3' };
@@ -385,7 +385,63 @@ else if (args.slice(0, 3).join(' ') === 'api GET /api/model') {
     const recommendation = halted.stderr
       .split('\n')
       .find((line) => line.startsWith('Recommended tool'));
-    expect(recommendation).toBe('Recommended tool · OpenCode CLI · Llama3 · via ollama');
+    expect
+      .soft(recommendation)
+      .toBe('Recommended tool · OpenCode CLI · Llama3 · via ollama · Ready');
+
+    const { screen } = await openHaltedRun(target, {
+      heading: 'Change BUILD tool',
+      cliOutput: halted,
+    });
+    try {
+      const frame = stripAnsiStyles(screen.lastFrame());
+      expect(
+        frame.split('\n').map((line) => line.replace(/^\s*[|│]|[|│]\s*$/gu, '').trim()),
+        frame,
+      ).toContain('OpenCode CLI · Llama3 · via ollama · Ready');
+    } finally {
+      screen.unmount();
+      await settleOpenedRuns();
+    }
+  });
+
+  it('names a fallback that is not installed as a blocked switch on the recovery panel', async () => {
+    const { target } = await codexSeatFixture(false, PRIMARY_MODEL);
+    const { config } = loadConfig(target.projectDir);
+    const fallback = { tool: 'opencode' };
+    writeConfig(target.projectDir, { ...config, implementer: { ...config.implementer, fallback } });
+
+    const halted = await cli(target, ['start', 'smoke', '--on-seat-down', 'halt'], {
+      json: true,
+      timeoutMs: 90_000,
+    });
+    expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
+    const prompted = halted.stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .find((record) => record.type === 'event' && record.data.type === 'recovery_prompted');
+    expect(prompted?.data.issue.details).toContain(
+      'fallback: OpenCode CLI · automatic switch unavailable (not installed)',
+    );
+
+    const { screen, state } = await openHaltedRun(target, {
+      heading: 'Change BUILD tool',
+      cliOutput: halted,
+    });
+    try {
+      expect(state.pendingRecovery?.details).toContain(
+        'fallback: OpenCode CLI · automatic switch unavailable (unavailable)',
+      );
+      const frame = stripAnsiStyles(screen.lastFrame());
+      expect(
+        frame.split('\n').map((line) => line.replace(/^\s*[|│]|[|│]\s*$/gu, '').trim()),
+        frame,
+      ).toContain('fallback: OpenCode CLI · automatic switch blocked (Unavailable)');
+    } finally {
+      screen.unmount();
+      await settleOpenedRuns();
+    }
   });
 });
 

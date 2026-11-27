@@ -187,7 +187,10 @@ function withPublicRecovery(record: HeadlessJsonRecord): HeadlessJsonRecord {
       issue: {
         ...issue,
         details: issue.details.map((detail) =>
-          formatFallbackRecoveryDetail(detail, publicFallbackBlock),
+          formatFallbackRecoveryDetail(
+            detail,
+            (block) => `automatic switch unavailable (${publicFallbackBlock(block)})`,
+          ),
         ),
         ...(switchSeat !== undefined && { switchSeat: publicSwitchSeat(switchSeat) }),
       },

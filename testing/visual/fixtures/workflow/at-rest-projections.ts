@@ -29,6 +29,7 @@ import {
 import { unevenRailHistory } from '#testing/helpers/events/rail-stage-click.js';
 import { makeTask } from '../../../helpers/factories/task.js';
 import { makeTaskComplete, makeTaskStart } from '../../../helpers/events/task.js';
+import { makeHaltedState } from '../../../helpers/factories/workflow-state.js';
 import { makeMessage } from '../../../helpers/queue.js';
 import type { Summary } from '../../../../src/core/schemas/summary.js';
 
@@ -686,52 +687,71 @@ const AT_REST_HALTED = record({
     },
     resumeAt: { kind: 'brief', taskId: BRIEFS.wire.id, attempt: 2 },
   },
-  state: savedState({
-    phase: 'implementing',
-    currentTaskIndex: 1,
-    briefs: [
-      { id: BRIEFS.validator.id, status: 'done' },
-      { id: BRIEFS.wire.id, status: 'in_progress' },
-      { id: BRIEFS.routeTests.id, status: 'pending' },
-    ],
-    pendingRecovery: SEAT_DOWN_HALT,
-  }),
+  state: makeHaltedState(
+    savedState({
+      phase: 'implementing',
+      currentTaskIndex: 1,
+      briefs: [
+        { id: BRIEFS.validator.id, status: 'done' },
+        { id: BRIEFS.wire.id, status: 'in_progress' },
+        { id: BRIEFS.routeTests.id, status: 'pending' },
+      ],
+    }),
+    SEAT_DOWN_HALT,
+  ),
 });
 
-const HALTED_BUILD_SEAT = { tool: BASE_IMPLEMENTER.provider, model: BASE_IMPLEMENTER.model };
-const HALTED_BUILD_LOG: readonly EngineEvent[] = [
-  makeTaskStart({
-    taskId: BRIEFS.validator.id,
-    title: BRIEFS.validator.title,
-    file: BRIEFS.validator.file,
-    ts: VISUAL_FIXTURE_EPOCH - 170_000,
-    backendKind: BASE_IMPLEMENTER.kind,
-    ...HALTED_BUILD_SEAT,
-  }),
-  makeTaskComplete({
-    taskId: BRIEFS.validator.id,
-    title: BRIEFS.validator.title,
-    ts: VISUAL_FIXTURE_EPOCH - 110_000,
-    duration: 60_000,
-    ...HALTED_BUILD_SEAT,
-  }),
-  makeTaskStart({
-    taskId: BRIEFS.wire.id,
-    title: BRIEFS.wire.title,
-    file: BRIEFS.wire.file,
-    index: 1,
-    lineageAttempt: 2,
-    ts: VISUAL_FIXTURE_EPOCH - 50_000,
-    backendKind: BASE_IMPLEMENTER.kind,
-    ...HALTED_BUILD_SEAT,
-  }),
+/** The log of a BUILD halt on the wire brief: the validator built, then the wire brief's start and the halt. */
+function haltedBuildLog(
+  seat: Readonly<{ tool: string; model: string; backendKind: 'api' | 'cli' }>,
+  wireAttempt: number,
+  halt: RecoveryIssue,
+): readonly EngineEvent[] {
+  const { backendKind, ...builtBy } = seat;
+  return [
+    makeTaskStart({
+      taskId: BRIEFS.validator.id,
+      title: BRIEFS.validator.title,
+      file: BRIEFS.validator.file,
+      ts: VISUAL_FIXTURE_EPOCH - 170_000,
+      backendKind,
+      ...builtBy,
+    }),
+    makeTaskComplete({
+      taskId: BRIEFS.validator.id,
+      title: BRIEFS.validator.title,
+      ts: VISUAL_FIXTURE_EPOCH - 110_000,
+      duration: 60_000,
+      ...builtBy,
+    }),
+    makeTaskStart({
+      taskId: BRIEFS.wire.id,
+      title: BRIEFS.wire.title,
+      file: BRIEFS.wire.file,
+      index: 1,
+      lineageAttempt: wireAttempt,
+      ts: VISUAL_FIXTURE_EPOCH - 50_000,
+      backendKind,
+      ...builtBy,
+    }),
+    {
+      type: 'error',
+      phase: 'implementing',
+      ts: VISUAL_FIXTURE_EPOCH,
+      message: halt.message,
+    },
+  ];
+}
+
+const HALTED_BUILD_LOG = haltedBuildLog(
   {
-    type: 'error',
-    phase: 'implementing',
-    ts: VISUAL_FIXTURE_EPOCH,
-    message: SEAT_DOWN_HALT.message,
+    tool: BASE_IMPLEMENTER.provider,
+    model: BASE_IMPLEMENTER.model,
+    backendKind: BASE_IMPLEMENTER.kind,
   },
-];
+  2,
+  SEAT_DOWN_HALT,
+);
 
 /** A BUILD seat on the one tool with an input limit, declaring a fallback that has none. */
 const LIMITED_IMPLEMENTER = {
@@ -761,6 +781,16 @@ const PROMPT_TOO_LARGE_HALT = buildRunnerInputTooLargeRecoveryIssue({
   createdAt: STARTED_AT_ISO,
 });
 
+const PROMPT_TOO_LARGE_LOG = haltedBuildLog(
+  {
+    tool: LIMITED_IMPLEMENTER.tool,
+    model: LIMITED_IMPLEMENTER.model,
+    backendKind: LIMITED_IMPLEMENTER.kind,
+  },
+  1,
+  PROMPT_TOO_LARGE_HALT,
+);
+
 const AT_REST_PROMPT_TOO_LARGE = record({
   sessionId: 'visual-at-rest-prompt-too-large',
   status: {
@@ -768,18 +798,20 @@ const AT_REST_PROMPT_TOO_LARGE = record({
     stop: { kind: 'waiting-for-you', on: { kind: 'halt', issue: PROMPT_TOO_LARGE_HALT } },
     resumeAt: { kind: 'brief', taskId: BRIEFS.wire.id, attempt: 1 },
   },
-  state: savedState({
-    phase: 'implementing',
-    currentTaskIndex: 1,
-    briefs: [
-      { id: BRIEFS.validator.id, status: 'done' },
-      { id: BRIEFS.wire.id, status: 'in_progress' },
-      { id: BRIEFS.routeTests.id, status: 'pending' },
-    ],
-    implementerTool: LIMITED_IMPLEMENTER.tool,
-    implementerModel: LIMITED_IMPLEMENTER.model,
-    pendingRecovery: PROMPT_TOO_LARGE_HALT,
-  }),
+  state: makeHaltedState(
+    savedState({
+      phase: 'implementing',
+      currentTaskIndex: 1,
+      briefs: [
+        { id: BRIEFS.validator.id, status: 'done' },
+        { id: BRIEFS.wire.id, status: 'in_progress' },
+        { id: BRIEFS.routeTests.id, status: 'pending' },
+      ],
+      implementerTool: LIMITED_IMPLEMENTER.tool,
+      implementerModel: LIMITED_IMPLEMENTER.model,
+    }),
+    PROMPT_TOO_LARGE_HALT,
+  ),
 });
 
 /**
@@ -869,16 +901,18 @@ const AT_REST_HALTED_CHOSEN = record({
     },
     resumeAt: { kind: 'brief', taskId: BRIEFS.wire.id, attempt: 2 },
   },
-  state: savedState({
-    phase: 'implementing',
-    currentTaskIndex: 1,
-    briefs: [
-      { id: BRIEFS.validator.id, status: 'done' },
-      { id: BRIEFS.wire.id, status: 'in_progress' },
-      { id: BRIEFS.routeTests.id, status: 'pending' },
-    ],
-    pendingRecovery: SEAT_DOWN_HALT_CHOSEN,
-  }),
+  state: makeHaltedState(
+    savedState({
+      phase: 'implementing',
+      currentTaskIndex: 1,
+      briefs: [
+        { id: BRIEFS.validator.id, status: 'done' },
+        { id: BRIEFS.wire.id, status: 'in_progress' },
+        { id: BRIEFS.routeTests.id, status: 'pending' },
+      ],
+    }),
+    SEAT_DOWN_HALT_CHOSEN,
+  ),
 });
 
 /** The log carries the rows the halt wrote: the error that states the evidence and the recovery card. */
@@ -917,16 +951,18 @@ const AT_REST_LEFT_ISOLATION = record({
     },
     resumeAt: { kind: 'brief', taskId: BRIEFS.wire.id, attempt: 0 },
   },
-  state: savedState({
-    phase: 'implementing',
-    currentTaskIndex: 1,
-    briefs: [
-      { id: BRIEFS.validator.id, status: 'done' },
-      { id: BRIEFS.wire.id, status: 'in_progress' },
-      { id: BRIEFS.routeTests.id, status: 'pending' },
-    ],
-    pendingRecovery: LEFT_ISOLATION_HALT,
-  }),
+  state: makeHaltedState(
+    savedState({
+      phase: 'implementing',
+      currentTaskIndex: 1,
+      briefs: [
+        { id: BRIEFS.validator.id, status: 'done' },
+        { id: BRIEFS.wire.id, status: 'in_progress' },
+        { id: BRIEFS.routeTests.id, status: 'pending' },
+      ],
+    }),
+    LEFT_ISOLATION_HALT,
+  ),
 });
 
 const AT_REST_WAITING_GATE = record({
@@ -3606,12 +3642,12 @@ export const atRestProjections: readonly WorkflowFixtureProjection[] = [
   }),
   atRestProjection({
     id: 'workflow-at-rest-halted-chosen',
-    route: { record: AT_REST_HALTED_CHOSEN },
+    route: { record: AT_REST_HALTED_CHOSEN, log: HALTED_BUILD_LOG },
   }),
   {
     ...atRestProjection({
       id: 'workflow-at-rest-prompt-too-large',
-      route: { record: AT_REST_PROMPT_TOO_LARGE },
+      route: { record: AT_REST_PROMPT_TOO_LARGE, log: PROMPT_TOO_LARGE_LOG },
     }),
     config: { implementer: LIMITED_IMPLEMENTER },
   },

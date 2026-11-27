@@ -8,7 +8,6 @@ import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../src/core/paths.js';
 import { readRunEvents } from '../../src/engine/events/replay.js';
 import { queueRowBlock } from '../../src/features/workflow/conversation-rows/event-rows/queue.js';
-import { formatSwapCandidateLabel } from '../../src/core/recovery/swap-candidate-label.js';
 import { formatFallbackRecoveryDetail } from '../../src/core/recovery/fallback-detail.js';
 import { getWorkflowSidebarWidth } from '../../src/features/workflow/layout/rect.js';
 import { getWorkflowPromptRows } from '../../src/features/workflow/prompt-rows/workflow.js';
@@ -31,6 +30,11 @@ import { flushEffects, tick } from '#testing/helpers/ink.js';
 import { reviewStore } from '../../src/stores/workflow/review.js';
 import { streamingOutputStore } from '../../src/stores/workflow/streaming-output.js';
 import { selectRunningBrief, selectTaskListView } from '../../src/core/run-view/briefs.js';
+import { EMPTY_RUN_VIEW } from '../../src/core/run-view/reduce.js';
+import { settleRunView } from '../../src/core/run-view/settle.js';
+import { hasDispatchedBrief } from '../../src/core/state/lineage.js';
+import type { WorkflowState } from '../../src/core/schemas/workflow/state.js';
+import { queuedBriefs } from '../../src/features/workflow/conversation-rows/queued-briefs.js';
 import { SOFT_SEP } from '../../src/core/separators.js';
 import { glyph } from '../../src/lib/glyphs.js';
 import { stripTerminalControls } from '../../src/utils/display-text/sanitize.js';
@@ -435,6 +439,73 @@ it('starts the failed brief before its completion in the retry fixture', async (
   expect(frame).toMatch(/T902[\s\S]*?failed/u);
 });
 
+describe('a halted brief in the saved state', () => {
+  function savedHalt(projection: WorkflowFixtureProjection) {
+    const hydration = projection.atRest?.record.hydration;
+    const state =
+      projection.resumeState ?? (hydration?.kind === 'loaded' ? hydration.state : undefined);
+    const issue = state?.pendingRecovery;
+    const brief = state?.tasks.find((task) => task.id === issue?.taskId);
+    return state === undefined || issue === undefined || brief === undefined
+      ? undefined
+      : { state, issue, brief };
+  }
+
+  function pendingBriefs(state: WorkflowState): string[] {
+    const view = settleRunView(EMPTY_RUN_VIEW, state, false);
+    return queuedBriefs({
+      tasks: view.briefs,
+      phase: view.phase,
+      sidebarShowsTasks: false,
+      closed: false,
+    }).map((task) => task.id);
+  }
+
+  // The briefs whose start the fixture's log holds: its events, or the log of its at-rest run.
+  function loggedStarts(projection: WorkflowFixtureProjection): string[] {
+    const log = projection.atRest?.log ?? projection.events;
+    if (typeof log !== 'string') {
+      return log.flatMap((event) => (event.type === 'task_started' ? [event.taskId] : []));
+    }
+    return readFileSync(resolve(process.cwd(), log), 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line))
+      .flatMap((entry) => (entry.type === 'task_started' ? [entry.data.taskId] : []));
+  }
+
+  // The task loop raises a dependency halt on a brief before BUILD starts it.
+  const haltedAfterStart = [...workflowFixtureProjections.values()].flatMap((projection) => {
+    const halt = savedHalt(projection);
+    return halt === undefined || halt.issue.reason === 'dependency-blocked'
+      ? []
+      : [{ id: projection.scenarioId, projection, ...halt }];
+  });
+
+  it.each(haltedAfterStart)(
+    'keeps the brief that $id halted on started and out of Pending',
+    ({ projection, state, brief }) => {
+      expect(pendingBriefs(state)).not.toContain(brief.id);
+      expect(brief.status).toBe('in_progress');
+      expect(hasDispatchedBrief(state, brief)).toBe(true);
+      expect(loggedStarts(projection)).toContain(brief.id);
+    },
+  );
+
+  it.each([
+    ['workflow-recovery-plan-output-limit', 'T901'],
+    ['workflow-recovery-plan-correction-again', 'T901'],
+    ['workflow-recovery-steer-refused', 'T902'],
+  ])('keeps the brief that %s never started under Pending', (id, briefId) => {
+    const state = workflowFixtureProjections.get(scenarioId(id))?.resumeState;
+    const brief = state?.tasks.find((task) => task.id === briefId);
+    if (state === undefined || brief === undefined) throw new Error(`Missing halt of ${id}`);
+    expect(hasDispatchedBrief(state, brief)).toBe(false);
+    expect(state.dispatchedTaskId).toBeUndefined();
+    expect(pendingBriefs(state)).toContain(briefId);
+  });
+});
+
 // A notice row opens on its frame or bar edge and, for an error or a warning, on its glyph.
 function startsWithText(frame: string, text: string): boolean {
   return frame.split('\n').some((line) => {
@@ -629,16 +700,18 @@ describe('workflow visual fixtures', () => {
   });
 
   it.each([
-    ['workflow-recovery-no-fallback', 'no fallback set'],
+    ['workflow-recovery-no-fallback', 'no fallback set', 'OpenAI Codex CLI · Ready'],
     [
       'workflow-recovery-fallback-used',
       'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via deepseek · automatic switch already used in this run',
+      'OpenCode CLI · DeepSeek V4.1 Flash · via deepseek · Ready',
     ],
     [
       'workflow-recovery-fallback-not-installed',
-      'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · max · automatic switch unavailable (Unchecked)',
+      'fallback: OpenCode CLI · DeepSeek V4.1 Flash · via opencode-go · max · automatic switch blocked (Unavailable)',
+      'OpenAI Codex CLI · Ready',
     ],
-  ])('renders the fallback detail and BUILD action for %s', async (id, detail) => {
+  ])('renders the fallback detail and BUILD action for %s', async (id, detail, tool) => {
     const scenario = findVisualScenario(id);
     const checkpoint = scenario?.checkpoints[0];
     const projection = workflowFixtureProjections.get(scenarioId(id));
@@ -674,12 +747,10 @@ describe('workflow visual fixtures', () => {
         expect(frame).toContain('Change BUILD tool');
         if (renderViewport.rows >= 24) {
           expect(frame).toContain(detail);
-          const candidate = issue?.switchSeat?.candidates[0];
-          if (candidate === undefined) throw new Error('Expected a replacement tool');
           const lines = stripAnsiStyles(ui.lastFrame() ?? '')
             .split('\n')
             .map((line) => line.replaceAll('│', '').trim());
-          expect(lines).toContain(formatSwapCandidateLabel(candidate));
+          expect(lines).toContain(tool);
           expect(frame).not.toContain('pgup/pgdn details');
         }
       } finally {

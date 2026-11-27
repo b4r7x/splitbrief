@@ -3,10 +3,7 @@ import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { CliReadinessStateSchema } from '../../../src/core/discovery/detection/tool.js';
 import { getShortcutKey } from '../../../src/core/keybindings/registry.js';
 import { KNOWN_MODELS } from '../../../src/core/providers/known-models.js';
-import {
-  formatPickerStatusLabel,
-  type PickerStatusState,
-} from '../../../src/core/readiness/cli-remediation.js';
+import type { PickerStatusState } from '../../../src/core/readiness/cli-remediation.js';
 import { terminalOutputStore } from '../../../src/stores/ui/terminal-output.js';
 import type { ScenarioDefinition } from '../contracts/catalog.js';
 import { listVisualScenarios } from '../catalog.js';
@@ -42,14 +39,11 @@ function rewrittenModelNames(line: string, lineAbove: string): string[] {
   });
 }
 
-const PICKER_STATES: readonly PickerStatusState[] = [
+const RAW_STATE_WORDS: readonly PickerStatusState[] = [
   ...CliReadinessStateSchema.options,
   'checking',
   'unchecked',
 ];
-const RAW_STATE_WORDS = PICKER_STATES.filter(
-  (state) => formatPickerStatusLabel({ state }) !== undefined,
-);
 const OTHER_STATE_WORDS = [
   'not checked yet',
   'Not checked yet',

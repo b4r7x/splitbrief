@@ -212,13 +212,13 @@ The panel title reads `Seat down · <cause>`. The details carry the tool's own w
 |---|---|
 | No fallback | `no fallback set` |
 | Fallback offered | `fallback: <identity>` |
-| Tool cannot run | `fallback: <identity> · automatic switch unavailable (<reason>)` |
+| Tool cannot run | `fallback: <identity> · automatic switch blocked (<reason>)` |
 | Seat already switched automatically in this run | `fallback: <identity> · automatic switch already used in this run` |
 | Seat already runs the fallback identity | `fallback: <identity> · the seat runs it now` |
 | Config of record does not load | `fallback: not read · config.yaml does not load` |
 
-The recovery panel uses picker labels such as `Unavailable`, `Unchecked`, and `Needs sign-in` for the reason. JSON keeps its machine values, including `not installed` and `needs sign-in`.
-The halt lists the tools the seat can use from the last readiness pass and PATH. The panel and headless text show each tool's identity and add picker labels such as `Unchecked`, `Needs sign-in`, or `Unverified` where applicable. A fallback can qualify while showing `Unverified`. An old result shows when the check ran. Headless text and JSON also identify the tool named in the recommended switch command. JSON keeps the candidate readiness values `ready`, `not-ready`, and `unchecked`. The replacement must pass admission before the seat moves.
+The recovery panel uses picker labels such as `Unavailable`, `Unchecked`, and `Needs sign-in` for the reason. JSON keeps the words `automatic switch unavailable` and its machine values, including `not installed` and `needs sign-in`.
+The halt lists the tools the seat can use from the last readiness pass and PATH. The panel and headless text show each tool's identity and its readiness: `Ready`, or a picker label such as `Unchecked`, `Needs sign-in`, or `Unverified`. A fallback can qualify while showing `Unverified`. An old result shows when the check ran. Headless text and JSON also identify the tool named in the recommended switch command. JSON keeps the candidate readiness values `ready`, `not-ready`, and `unchecked`. The replacement must pass admission before the seat moves.
 
 For an automatic switch, the halt checks the declared fallback on its default sign-in channel. When the fallback route has no credential and no saved model list serves it, the halt reads that tool's model list. This can confirm a provider set up in the tool's own config, such as `opencode.json`. A route marked `Needs sign-in` blocks the automatic switch. See [Missing credentials in the runner picker](./API-KEYS.md#missing-credentials-in-the-runner-picker).
 The identity test is `isSeatIdentity`. The same tool with no model, or the same resolved model, counts as the current seat.

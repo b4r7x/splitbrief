@@ -10,10 +10,12 @@ import { runnerDefectRow } from '../../../../src/engine/orchestrator/recovery/bu
 import { createEventBus } from '../../../../src/engine/events/bus.js';
 import { publishRecoveryPrompted } from '../../../../src/engine/orchestrator/publish/recovery.js';
 import { publishError } from '../../../../src/engine/orchestrator/publish/notice.js';
-import { makeImplState } from '../../../helpers/factories/workflow-state.js';
+import { makeHaltedState, makeImplState } from '../../../helpers/factories/workflow-state.js';
+import { publishHaltedBriefStart } from '../../../helpers/events/task.js';
 import { makeTask } from '../../../helpers/factories/task.js';
 import { VISUAL_WORKFLOW_SESSION_ID } from '../screen-fixtures.js';
 import type { RecoveryIssue } from '../../../../src/core/schemas/recovery/schemas.js';
+import type { WorkflowState } from '../../../../src/core/schemas/workflow/state.js';
 import { reviewChangeFile } from '../../../../src/core/paths.js';
 
 function publishedEvents(ts: number, publish: (bus: EventBus) => void): EngineEvent[] {
@@ -142,10 +144,12 @@ export const reviewPromptTooLargeProjection: WorkflowFixtureProjection = {
   },
 };
 
+const BUILD_PROMPT_TASK = makeTask({ id: 'T001', title: 'Add multiply', status: 'in_progress' });
+
 export const buildPromptTooLargeRecoveryIssue: RecoveryIssue =
   buildRunnerInputTooLargeRecoveryIssue({
     id: 'rec_visual_build_prompt_too_large',
-    task: makeTask({ id: 'T001', title: 'Add multiply' }),
+    task: BUILD_PROMPT_TASK,
     phase: 'implementing',
     runner: CODEX_SEAT,
     toolMessage: CODEX_INPUT_TOO_LARGE,
@@ -162,6 +166,16 @@ export const buildPromptTooLargeRecoveryIssue: RecoveryIssue =
     createdAt: new Date(epoch).toISOString(),
   });
 
+function buildPromptTooLargeState(): WorkflowState {
+  return makeHaltedState(
+    makeImplState([BUILD_PROMPT_TASK], {
+      feature: 'Add a multiply function',
+      startedAt: new Date(epoch).toISOString(),
+    }),
+    buildPromptTooLargeRecoveryIssue,
+  );
+}
+
 export const buildPromptTooLargeProjection: WorkflowFixtureProjection = {
   scenarioId: scenarioId('workflow-recovery-build-prompt-too-large'),
   feature: 'Add a multiply function',
@@ -169,7 +183,8 @@ export const buildPromptTooLargeProjection: WorkflowFixtureProjection = {
   sidebarVisible: false,
   config: { implementer: CODEX_SEAT },
   get events(): EngineEvent[] {
-    return publishedEvents(epoch + 100, (bus) =>
+    return publishedEvents(epoch + 100, (bus) => {
+      publishHaltedBriefStart(bus, buildPromptTooLargeState(), CODEX_SEAT);
       publishError({
         bus,
         phase: buildPromptTooLargeRecoveryIssue.phase,
@@ -178,15 +193,10 @@ export const buildPromptTooLargeProjection: WorkflowFixtureProjection = {
           'OpenAI Codex CLI',
           CODEX_INPUT_TOO_LARGE,
         ),
-      }),
-    );
+      });
+    });
   },
   get resumeState() {
-    return makeImplState([makeTask({ id: 'T001', title: 'Add multiply' })], {
-      feature: 'Add a multiply function',
-      startedAt: new Date(epoch).toISOString(),
-      phase: 'implementing',
-      pendingRecovery: buildPromptTooLargeRecoveryIssue,
-    });
+    return buildPromptTooLargeState();
   },
 };

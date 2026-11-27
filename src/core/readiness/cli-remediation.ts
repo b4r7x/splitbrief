@@ -52,6 +52,9 @@ const STATUS_LABELS = {
   unchecked: 'Unchecked',
 } as const satisfies Readonly<Record<ReadinessLabelState, string | undefined>>;
 
+/** The word a tool row outside the picker gives a ready tool, where the picker gives none. */
+export const READY_LABEL = 'Ready';
+
 export function formatPickerStatusLabel<State extends ReadinessLabelState, Status extends object>({
   state,
 }: Status & { state: State }): (typeof STATUS_LABELS)[State] {

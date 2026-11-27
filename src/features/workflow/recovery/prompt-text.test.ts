@@ -323,6 +323,28 @@ describe('recovery prompt', () => {
     expect(visible).not.toContain('Usage limit');
   });
 
+  it.each([
+    ['not installed', 'Unavailable'],
+    ['unavailable', 'Unavailable'],
+    ['unchecked', 'Unchecked'],
+    ['needs sign-in', 'Needs sign-in'],
+    ['route-sign-in', 'Needs sign-in'],
+    ['unauthenticated', 'Needs sign-in'],
+    ['model-required', 'Choose a model'],
+  ])('reads the saved fallback blocker %s of a parked run as a blocked switch', (saved, label) => {
+    const issue: RecoveryIssue = {
+      ...usageLimitIssue([{ tool: 'claude-code' }]),
+      details: [
+        'OpenCode CLI reported: payment required',
+        `fallback: OpenCode CLI · automatic switch unavailable (${saved})`,
+      ],
+    };
+
+    expect(formatRecoveryPrompt(issue).split('\n')).toContain(
+      `fallback: OpenCode CLI · automatic switch blocked (${label})`,
+    );
+  });
+
   it('keeps the install advice of a halt with six checks that miss a program', async () => {
     const issue = buildRequiredChecksUnrunnableRecoveryIssue({
       phase: 'final-review',

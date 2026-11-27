@@ -273,7 +273,7 @@ async function recoveryWord(row: Row) {
   }
   const identity = formatSeatCandidateIdentity(candidate);
   const label = formatSwapCandidateLabel(candidate);
-  const word = label === identity ? 'Ready' : label.slice(identity.length + SOFT_SEP.length);
+  const word = label.slice(identity.length + SOFT_SEP.length);
   const issue = makeRecoveryIssue({ recommendedAction: 'switch-seat', switchSeat: offer });
   const recommendation = recommendedSwapCandidate(issue)?.tool;
   const record = boundHeadlessJsonRecord({

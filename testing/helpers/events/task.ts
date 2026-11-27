@@ -1,7 +1,42 @@
-import type { EngineEvent } from '../../../src/engine/events/types.js';
+import type { EngineEvent, EventBus } from '../../../src/engine/events/types.js';
 import { taskId } from '../../../src/core/schemas/task.js';
+import type { WorkflowState } from '../../../src/core/schemas/workflow/state.js';
+import {
+  getRunnerDisplayName,
+  type RunnerConfig,
+} from '../../../src/core/config/accessors/runner-config.js';
+import { seatAxisWords } from '../../../src/core/runners/effort-channel.js';
+import { publishTaskStart } from '../../../src/engine/orchestrator/publish/task.js';
 
 type EventOfType<T extends EngineEvent['type']> = Extract<EngineEvent, { type: T }>;
+
+/** The `task_started` BUILD publishes right before it dispatches the brief that a saved halt names. */
+export function publishHaltedBriefStart(
+  bus: EventBus,
+  state: WorkflowState,
+  implementer: RunnerConfig,
+): void {
+  const index = state.tasks.findIndex((task) => task.id === state.pendingRecovery?.taskId);
+  const task = state.tasks[index];
+  if (task === undefined) throw new Error('The saved halt names no brief');
+  publishTaskStart(
+    { bus, phase: 'implementing' },
+    {
+      taskId: task.id,
+      title: task.title,
+      index,
+      total: state.tasks.length,
+      lineageAttempt: 1,
+      file: task.suggestedFiles[0],
+      files: [...task.suggestedFiles],
+      action: task.action,
+      tool: getRunnerDisplayName(implementer),
+      axes: seatAxisWords(implementer),
+      backendKind: implementer.kind,
+      ...(implementer.model !== undefined && { model: implementer.model }),
+    },
+  );
+}
 
 export function makeTaskStart(
   overrides?: Partial<EventOfType<'task_started'>>,

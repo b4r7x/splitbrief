@@ -60,13 +60,17 @@ import { EMPTY_RUN_VIEW, reduceRunView } from '../../../../src/core/run-view/red
 import { createInitialState } from '../../../../src/core/state/machine.js';
 import { makeRunRecord } from '../../../helpers/factories/run-record.js';
 import { makeSummary } from '../../../helpers/factories/summary.js';
+import { cliDetectionFor } from '../../../helpers/factories/detection.js';
 import { CURSOR_MODEL_REFUSAL } from '../../../helpers/cursor-refusal.js';
 import { SessionLogEventEntrySchema } from '../../../../src/core/schemas/session-log.js';
 import { engineEventFromLogEntry } from '../../../../src/engine/events/replay.js';
 import { makeImplementerGenerate } from '../../../helpers/events/implementer.js';
 import { makeRunnerActivity } from '../../../helpers/events/workflow-activity.js';
 import { MAX_EVENTS } from '../../../../src/stores/workflow/events/merge.js';
-import { makeReviewFixInsertedEvents } from '../../../helpers/events/task.js';
+import {
+  makeReviewFixInsertedEvents,
+  publishHaltedBriefStart,
+} from '../../../helpers/events/task.js';
 import {
   AGY_QUOTA_FILE,
   AGY_QUOTA_MODEL,
@@ -92,7 +96,11 @@ import {
 } from '../../../../src/engine/orchestrator/recovery/builders/apply.js';
 import { taskFromSpec } from '../../../../src/engine/spec/plan/tasks.js';
 import { planConfirmations } from '../../../../src/engine/orchestrator/approval/confirm.js';
-import { makeImplState, makeWorkflowState } from '../../../helpers/factories/workflow-state.js';
+import {
+  makeHaltedState,
+  makeImplState,
+  makeWorkflowState,
+} from '../../../helpers/factories/workflow-state.js';
 import { transition } from '../../../../src/core/state/machine.js';
 import { isStopped } from '../../../../src/core/state/selectors.js';
 import { deriveRunStatus } from '../../../../src/core/sessions/run/status.js';
@@ -140,6 +148,7 @@ import { parseUsageLimitReset } from '../../../../src/engine/runners/seat-failur
 import {
   getRunnerCatalogDisplayName,
   getRunnerDisplayName,
+  type RunnerConfig,
 } from '../../../../src/core/config/accessors/runner-config.js';
 import { timedOutMessage } from '../../../../src/lib/process/errors.js';
 import { executableChangedMessage } from '../../../../src/engine/runners/cli-executable/identity.js';
@@ -4088,12 +4097,15 @@ const RESUMED_RUN_STARTED_AT = new Date(FIXED_TS).toISOString();
 
 /** The run the engine saves at a halt: the brief still in flight, at the phase the halt was raised in. */
 function haltedResumeState(issue: RecoveryIssue, task: Task = HALTED_TASK): WorkflowState {
-  return makeImplState([task], {
-    feature: WORKFLOW_FEATURE,
-    startedAt: RESUMED_RUN_STARTED_AT,
-    phase: issue.phase,
-    pendingRecovery: issue,
-  });
+  return makeHaltedState(
+    makeImplState([task], { feature: WORKFLOW_FEATURE, startedAt: RESUMED_RUN_STARTED_AT }),
+    issue,
+  );
+}
+
+/** The start of the brief a saved halt names, logged before the rows of the halt. */
+function haltedBriefStart(state: WorkflowState, implementer: RunnerConfig): EngineEvent[] {
+  return publishedEvents(FIXED_TS + 50, (bus) => publishHaltedBriefStart(bus, state, implementer));
 }
 
 const USAGE_LIMIT_RECOVERY_FIXTURE = {
@@ -4108,18 +4120,24 @@ const usageLimitRecoveryProjection: WorkflowFixtureProjection = {
   scenarioId: WORKFLOW_RECOVERY_USAGE_LIMIT_ID,
   get events() {
     const issue = usageLimitRecoveryIssue();
-    return publishedEvents(FIXED_TS + 100, (bus) =>
-      publishError({
-        bus,
-        phase: issue.phase,
-        message: runnerHaltRow(
-          issue,
-          getRunnerCatalogDisplayName(visualConfig().implementer),
-          OLLAMA_LIMIT_WORDS,
-        ),
-        resetAt: issue.resetAt,
-      }),
-    );
+    return [
+      ...haltedBriefStart(
+        haltedResumeState(issue),
+        USAGE_LIMIT_RECOVERY_FIXTURE.config.implementer,
+      ),
+      ...publishedEvents(FIXED_TS + 100, (bus) =>
+        publishError({
+          bus,
+          phase: issue.phase,
+          message: runnerHaltRow(
+            issue,
+            getRunnerCatalogDisplayName(visualConfig().implementer),
+            OLLAMA_LIMIT_WORDS,
+          ),
+          resetAt: issue.resetAt,
+        }),
+      ),
+    ];
   },
   get resumeState() {
     return haltedResumeState(usageLimitRecoveryIssue());
@@ -4154,17 +4172,20 @@ const buildRetrySignedOutProjection: WorkflowFixtureProjection = {
   config: { implementer: SIGNED_OUT_BUILD },
   get events() {
     const issue = buildRetrySignedOutIssue();
-    return publishedEvents(FIXED_TS + 100, (bus) =>
-      publishError({
-        bus,
-        phase: issue.phase,
-        message: runnerHaltRow(
-          issue,
-          getRunnerCatalogDisplayName(SIGNED_OUT_BUILD),
-          BUILD_SIGN_OUT_WORDS,
-        ),
-      }),
-    );
+    return [
+      ...haltedBriefStart(haltedResumeState(issue), SIGNED_OUT_BUILD),
+      ...publishedEvents(FIXED_TS + 100, (bus) =>
+        publishError({
+          bus,
+          phase: issue.phase,
+          message: runnerHaltRow(
+            issue,
+            getRunnerCatalogDisplayName(SIGNED_OUT_BUILD),
+            BUILD_SIGN_OUT_WORDS,
+          ),
+        }),
+      ),
+    ];
   },
   get resumeState() {
     return haltedResumeState(buildRetrySignedOutIssue());
@@ -4185,7 +4206,7 @@ const buildRetryApprovalDeniedProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(buildRetryApprovalDenied), BASE_IMPLEMENTER),
   resumeState: haltedResumeState(buildRetryApprovalDenied),
 };
 
@@ -4222,17 +4243,20 @@ const balanceSpentRecoveryProjection: WorkflowFixtureProjection = {
   config: { implementer: OPENCODE_BALANCE_SEAT },
   get events() {
     const issue = balanceSpentRecoveryIssue();
-    return publishedEvents(FIXED_TS + 100, (bus) =>
-      publishError({
-        bus,
-        phase: issue.phase,
-        message: runnerHaltRow(
-          issue,
-          getRunnerCatalogDisplayName(OPENCODE_BALANCE_SEAT),
-          BALANCE_WORDS,
-        ),
-      }),
-    );
+    return [
+      ...haltedBriefStart(haltedResumeState(issue), OPENCODE_BALANCE_SEAT),
+      ...publishedEvents(FIXED_TS + 100, (bus) =>
+        publishError({
+          bus,
+          phase: issue.phase,
+          message: runnerHaltRow(
+            issue,
+            getRunnerCatalogDisplayName(OPENCODE_BALANCE_SEAT),
+            BALANCE_WORDS,
+          ),
+        }),
+      ),
+    ];
   },
   get resumeState() {
     return haltedResumeState(balanceSpentRecoveryIssue());
@@ -4275,17 +4299,20 @@ const cursorRefusalRecoveryProjection: WorkflowFixtureProjection = {
   config: { implementer: CURSOR_REFUSAL_SEAT },
   get events() {
     const issue = cursorRefusalRecoveryIssue();
-    return publishedEvents(FIXED_TS + 100, (bus) =>
-      publishError({
-        bus,
-        phase: issue.phase,
-        message: runnerHaltRow(
-          issue,
-          getRunnerCatalogDisplayName(CURSOR_REFUSAL_SEAT),
-          CURSOR_MODEL_REFUSAL,
-        ),
-      }),
-    );
+    return [
+      ...haltedBriefStart(haltedResumeState(issue), CURSOR_REFUSAL_SEAT),
+      ...publishedEvents(FIXED_TS + 100, (bus) =>
+        publishError({
+          bus,
+          phase: issue.phase,
+          message: runnerHaltRow(
+            issue,
+            getRunnerCatalogDisplayName(CURSOR_REFUSAL_SEAT),
+            CURSOR_MODEL_REFUSAL,
+          ),
+        }),
+      ),
+    ];
   },
   get resumeState() {
     return haltedResumeState(cursorRefusalRecoveryIssue());
@@ -4335,17 +4362,20 @@ function modelRefusalProjection(
     config: { implementer: OPENCODE_ROUTE_SEAT },
     get events() {
       const issue = modelRefusalRecoveryIssue(routeAuth);
-      return publishedEvents(FIXED_TS + 100, (bus) =>
-        publishError({
-          bus,
-          phase: issue.phase,
-          message: runnerDefectRow(
-            issue,
-            getRunnerCatalogDisplayName(OPENCODE_ROUTE_SEAT),
-            NO_ROUTE_WORDS,
-          ),
-        }),
-      );
+      return [
+        ...haltedBriefStart(haltedResumeState(issue), OPENCODE_ROUTE_SEAT),
+        ...publishedEvents(FIXED_TS + 100, (bus) =>
+          publishError({
+            bus,
+            phase: issue.phase,
+            message: runnerDefectRow(
+              issue,
+              getRunnerCatalogDisplayName(OPENCODE_ROUTE_SEAT),
+              NO_ROUTE_WORDS,
+            ),
+          }),
+        ),
+      ];
     },
     get resumeState() {
       return haltedResumeState(modelRefusalRecoveryIssue(routeAuth));
@@ -4453,28 +4483,28 @@ const retryExhaustedRecoveryIssue = buildRetryExhaustedRecoveryIssue({
   createdAt: new Date(FIXED_TS).toISOString(),
 });
 
+const unansweredQuestionRecoveryIssue = buildRetryExhaustedRecoveryIssue({
+  id: 'rec_visual_unanswered_question',
+  task: HALTED_TASK,
+  phase: 'escalating',
+  question:
+    'Projection has no stop field. Should activity.ts read the stop from the run record instead, or should Projection gain a stop field?',
+  validationSummary: FIXTURE_TYPECHECK_ERROR,
+  attempts: 3,
+  allowRetryOverride: true,
+  selectedImplementerProfile: 'default',
+  createdAt: new Date(FIXED_TS).toISOString(),
+});
+
 /** The planner asked the user which field to read, gave no default, and nobody answered. */
 const unansweredQuestionRecoveryProjection: WorkflowFixtureProjection = {
   scenarioId: scenarioId('workflow-recovery-unanswered-question'),
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(unansweredQuestionRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
-  resumeState: haltedResumeState(
-    buildRetryExhaustedRecoveryIssue({
-      id: 'rec_visual_unanswered_question',
-      task: HALTED_TASK,
-      phase: 'escalating',
-      question:
-        'Projection has no stop field. Should activity.ts read the stop from the run record instead, or should Projection gain a stop field?',
-      validationSummary: FIXTURE_TYPECHECK_ERROR,
-      attempts: 3,
-      allowRetryOverride: true,
-      selectedImplementerProfile: 'default',
-      createdAt: new Date(FIXED_TS).toISOString(),
-    }),
-  ),
+  resumeState: haltedResumeState(unansweredQuestionRecoveryIssue),
 };
 
 /** A question long enough to wrap past the summary a short panel keeps. */
@@ -4483,29 +4513,42 @@ const LONG_QUESTION =
 
 const LONG_PLANNER_REASON = `The type test needs a decision on what alpha exports. ${'word '.repeat(70)}alpha-reason-end`;
 
+const longQuestionRecoveryIssue = buildRetryExhaustedRecoveryIssue({
+  id: 'rec_visual_long_question',
+  task: HALTED_TASK,
+  phase: 'escalating',
+  question: LONG_QUESTION,
+  validationSummary: FIXTURE_TYPECHECK_ERROR,
+  attempts: 3,
+  allowRetryOverride: true,
+  selectedImplementerProfile: 'default',
+  createdAt: new Date(FIXED_TS).toISOString(),
+});
+
 const longQuestionRecoveryProjection: WorkflowFixtureProjection = {
   scenarioId: scenarioId('workflow-recovery-long-question'),
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(longQuestionRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
-  resumeState: haltedResumeState(
-    buildRetryExhaustedRecoveryIssue({
-      id: 'rec_visual_long_question',
-      task: HALTED_TASK,
-      phase: 'escalating',
-      question: LONG_QUESTION,
-      validationSummary: FIXTURE_TYPECHECK_ERROR,
-      attempts: 3,
-      allowRetryOverride: true,
-      selectedImplementerProfile: 'default',
-      createdAt: new Date(FIXED_TS).toISOString(),
-    }),
-  ),
+  resumeState: haltedResumeState(longQuestionRecoveryIssue),
 };
 
 const OPEN_QUOTE_ERROR = `cannot find module ./foo and the build stopped ${'with more words here '.repeat(4).trimEnd()}`;
+
+const maskedQuestionRecoveryIssue = buildRetryExhaustedRecoveryIssue({
+  id: 'rec_visual_masked_question',
+  task: HALTED_TASK,
+  phase: 'escalating',
+  question:
+    'Deploy needs Authorization: Bearer abcDEF123456789012345 on every call. Should activity.ts read it from the environment, or wait for the owner?',
+  validationSummary: FIXTURE_TYPECHECK_ERROR,
+  attempts: 3,
+  allowRetryOverride: true,
+  selectedImplementerProfile: 'default',
+  createdAt: new Date(FIXED_TS).toISOString(),
+});
 
 /** A question that quotes a header whose value must stay masked when the question wraps. */
 const maskedQuestionRecoveryProjection: WorkflowFixtureProjection = {
@@ -4513,23 +4556,23 @@ const maskedQuestionRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(maskedQuestionRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
-  resumeState: haltedResumeState(
-    buildRetryExhaustedRecoveryIssue({
-      id: 'rec_visual_masked_question',
-      task: HALTED_TASK,
-      phase: 'escalating',
-      question:
-        'Deploy needs Authorization: Bearer abcDEF123456789012345 on every call. Should activity.ts read it from the environment, or wait for the owner?',
-      validationSummary: FIXTURE_TYPECHECK_ERROR,
-      attempts: 3,
-      allowRetryOverride: true,
-      selectedImplementerProfile: 'default',
-      createdAt: new Date(FIXED_TS).toISOString(),
-    }),
-  ),
+  resumeState: haltedResumeState(maskedQuestionRecoveryIssue),
 };
+
+const openQuoteQuestionRecoveryIssue = buildRetryExhaustedRecoveryIssue({
+  id: 'rec_visual_open_quote',
+  task: HALTED_TASK,
+  phase: 'escalating',
+  question:
+    'The docs say password: "x for the build. Should activity.ts read it from the environment?',
+  validationSummary: OPEN_QUOTE_ERROR,
+  attempts: 3,
+  allowRetryOverride: true,
+  selectedImplementerProfile: 'default',
+  createdAt: new Date(FIXED_TS).toISOString(),
+});
 
 /** A question with an open quote above a long error. */
 const openQuoteQuestionRecoveryProjection: WorkflowFixtureProjection = {
@@ -4537,23 +4580,22 @@ const openQuoteQuestionRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(openQuoteQuestionRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
-  resumeState: haltedResumeState(
-    buildRetryExhaustedRecoveryIssue({
-      id: 'rec_visual_open_quote',
-      task: HALTED_TASK,
-      phase: 'escalating',
-      question:
-        'The docs say password: "x for the build. Should activity.ts read it from the environment?',
-      validationSummary: OPEN_QUOTE_ERROR,
-      attempts: 3,
-      allowRetryOverride: true,
-      selectedImplementerProfile: 'default',
-      createdAt: new Date(FIXED_TS).toISOString(),
-    }),
-  ),
+  resumeState: haltedResumeState(openQuoteQuestionRecoveryIssue),
 };
+
+const openQuoteTitleRecoveryIssue = buildRetryExhaustedRecoveryIssue({
+  id: 'rec_visual_open_quote_title',
+  task: { ...HALTED_TASK, title: 'Rotate password: "x and the token store' },
+  phase: 'escalating',
+  question: 'Should activity.ts read the new value from the environment?',
+  validationSummary: OPEN_QUOTE_ERROR,
+  attempts: 3,
+  allowRetryOverride: true,
+  selectedImplementerProfile: 'default',
+  createdAt: new Date(FIXED_TS).toISOString(),
+});
 
 /** A task title with an open quote above the question. */
 const openQuoteTitleRecoveryProjection: WorkflowFixtureProjection = {
@@ -4561,22 +4603,24 @@ const openQuoteTitleRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(openQuoteTitleRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
-  resumeState: haltedResumeState(
-    buildRetryExhaustedRecoveryIssue({
-      id: 'rec_visual_open_quote_title',
-      task: { ...HALTED_TASK, title: 'Rotate password: "x and the token store' },
-      phase: 'escalating',
-      question: 'Should activity.ts read the new value from the environment?',
-      validationSummary: OPEN_QUOTE_ERROR,
-      attempts: 3,
-      allowRetryOverride: true,
-      selectedImplementerProfile: 'default',
-      createdAt: new Date(FIXED_TS).toISOString(),
-    }),
-  ),
+  resumeState: haltedResumeState(openQuoteTitleRecoveryIssue),
 };
+
+const cannotRecoveryIssue = buildRetryExhaustedRecoveryIssue({
+  id: 'rec_visual_cannot',
+  task: HALTED_TASK,
+  phase: 'escalating',
+  cannot:
+    'Projection is generated from the run record schema, and the brief may not change that schema, so no edit of activity.ts can add the stop field.',
+  cannotNext: 'skip-brief',
+  validationSummary: FIXTURE_TYPECHECK_ERROR,
+  attempts: 3,
+  allowRetryOverride: true,
+  selectedImplementerProfile: 'default',
+  createdAt: new Date(FIXED_TS).toISOString(),
+});
 
 /** The planner answered that the brief cannot be done, and why. */
 const cannotRecoveryProjection: WorkflowFixtureProjection = {
@@ -4584,23 +4628,9 @@ const cannotRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(cannotRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
-  resumeState: haltedResumeState(
-    buildRetryExhaustedRecoveryIssue({
-      id: 'rec_visual_cannot',
-      task: HALTED_TASK,
-      phase: 'escalating',
-      cannot:
-        'Projection is generated from the run record schema, and the brief may not change that schema, so no edit of activity.ts can add the stop field.',
-      cannotNext: 'skip-brief',
-      validationSummary: FIXTURE_TYPECHECK_ERROR,
-      attempts: 3,
-      allowRetryOverride: true,
-      selectedImplementerProfile: 'default',
-      createdAt: new Date(FIXED_TS).toISOString(),
-    }),
-  ),
+  resumeState: haltedResumeState(cannotRecoveryIssue),
 };
 
 const retryExhaustedRecoveryProjection: WorkflowFixtureProjection = {
@@ -4608,7 +4638,7 @@ const retryExhaustedRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(retryExhaustedRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
   resumeState: haltedResumeState(retryExhaustedRecoveryIssue),
 };
@@ -4622,7 +4652,7 @@ const movedProjectSkipProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(retryExhaustedRecoveryIssue), BASE_IMPLEMENTER),
   config: { workflow: { isolation: 'none' } },
   resumeState: {
     ...haltedResumeState(retryExhaustedRecoveryIssue),
@@ -4649,18 +4679,19 @@ const steerRefusedRecoveryProjection: WorkflowFixtureProjection = {
   inputMode: 'question',
   sidebarVisible: false,
   events: [],
-  resumeState: makeImplState([SKIPPED_DEPENDENCY, DEPENDENT_TASK], {
-    feature: WORKFLOW_FEATURE,
-    startedAt: RESUMED_RUN_STARTED_AT,
-    phase: 'implementing',
-    currentTaskIndex: 1,
-    pendingRecovery: buildDependencyBlockedRecoveryIssue({
+  resumeState: makeHaltedState(
+    makeImplState([SKIPPED_DEPENDENCY, DEPENDENT_TASK], {
+      feature: WORKFLOW_FEATURE,
+      startedAt: RESUMED_RUN_STARTED_AT,
+      currentTaskIndex: 1,
+    }),
+    buildDependencyBlockedRecoveryIssue({
       id: 'rec_visual_dependency_blocked_open',
       task: DEPENDENT_TASK,
       blockedByTasks: [SKIPPED_DEPENDENCY],
       createdAt: new Date(FIXED_TS).toISOString(),
     }),
-  }),
+  ),
 };
 
 const commandImageRefusedProjection: WorkflowFixtureProjection = {
@@ -4719,14 +4750,12 @@ const manyFilesRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(
+    haltedResumeState(manyFilesRecoveryIssue, MANY_FILES_TASK),
+    AGY_BUILD_SEAT,
+  ),
   config: AGY_CREW,
-  resumeState: makeImplState([MANY_FILES_TASK], {
-    feature: WORKFLOW_FEATURE,
-    startedAt: RESUMED_RUN_STARTED_AT,
-    phase: manyFilesRecoveryIssue.phase,
-    pendingRecovery: manyFilesRecoveryIssue,
-  }),
+  resumeState: haltedResumeState(manyFilesRecoveryIssue, MANY_FILES_TASK),
 };
 
 const reviewFailedRecoveryIssue = buildReviewFailedRecoveryIssue({
@@ -5307,7 +5336,7 @@ const leftIsolationRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(leftIsolationRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
   resumeState: haltedResumeState(leftIsolationRecoveryIssue),
 };
@@ -5338,7 +5367,7 @@ const checkoutChangedRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(checkoutChangedRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
   // A halt that names only a branch is stale on a run with no workspace, so the run keeps its
   // worktree, as the real run that raised it did.
@@ -5367,7 +5396,7 @@ const repeatedTimeoutRecoveryProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(repeatedTimeoutRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
   resumeState: haltedResumeState(repeatedTimeoutRecoveryIssue),
 };
@@ -5375,23 +5404,23 @@ const repeatedTimeoutRecoveryProjection: WorkflowFixtureProjection = {
 const agyName = getRunnerCatalogDisplayName(AGY_BUILD_SEAT);
 
 /** agy changed during the run, an update still in progress, and its new check found no tool. */
+const runnerCheckFailedRecoveryIssue = buildRunnerCheckFailedRecoveryIssue({
+  id: 'rec_visual_runner_check_failed',
+  task: HALTED_TASK,
+  runner: AGY_BUILD_SEAT,
+  toolMessage: `${agyName} is not installed. Install ${agyName}, then run \`splitbrief doctor\` again.`,
+  attempts: 1,
+  createdAt: new Date(FIXED_TS).toISOString(),
+});
+
 const runnerCheckFailedRecoveryProjection: WorkflowFixtureProjection = {
   scenarioId: scenarioId('workflow-recovery-runner-check-failed'),
   feature: WORKFLOW_FEATURE,
   inputMode: 'question',
   sidebarVisible: false,
-  events: [],
+  events: haltedBriefStart(haltedResumeState(runnerCheckFailedRecoveryIssue), AGY_BUILD_SEAT),
   config: AGY_CREW,
-  resumeState: haltedResumeState(
-    buildRunnerCheckFailedRecoveryIssue({
-      id: 'rec_visual_runner_check_failed',
-      task: HALTED_TASK,
-      runner: AGY_BUILD_SEAT,
-      toolMessage: `${agyName} is not installed. Install ${agyName}, then run \`splitbrief doctor\` again.`,
-      attempts: 1,
-      createdAt: new Date(FIXED_TS).toISOString(),
-    }),
-  ),
+  resumeState: haltedResumeState(runnerCheckFailedRecoveryIssue),
 };
 
 /** agy passed its new check, then changed again before the call started. */
@@ -6279,7 +6308,11 @@ const hintSeatRecoveryProjection: WorkflowFixtureProjection = {
   inputMode: 'question',
   sidebarVisible: false,
   get events() {
-    return haltErrorEvents(planConsultHaltIssue());
+    const issue = planConsultHaltIssue();
+    return [
+      ...haltedBriefStart(haltedResumeState(issue), BASE_IMPLEMENTER),
+      ...haltErrorEvents(issue),
+    ];
   },
   config: CODEX_PLAN_CREW,
   get resumeState() {
@@ -6323,13 +6356,16 @@ const planInputTooLargeRecoveryProjection: WorkflowFixtureProjection = {
   sidebarVisible: false,
   get events() {
     const issue = planInputTooLargeRecoveryIssue();
-    return publishedEvents(FIXED_TS + 100, (bus) =>
-      publishError({
-        bus,
-        phase: issue.phase,
-        message: plannerHaltRow(issue, planInputTooLargeDiagnosis()),
-      }),
-    );
+    return [
+      ...haltedBriefStart(haltedResumeState(issue), BASE_IMPLEMENTER),
+      ...publishedEvents(FIXED_TS + 100, (bus) =>
+        publishError({
+          bus,
+          phase: issue.phase,
+          message: plannerHaltRow(issue, planInputTooLargeDiagnosis()),
+        }),
+      ),
+    ];
   },
   get resumeState() {
     return haltedResumeState(planInputTooLargeRecoveryIssue());
@@ -6447,7 +6483,11 @@ function fallbackRecoveryProjection(
     scenarioId: input.scenarioId,
     config: { implementer: input.config.implementer },
     get events() {
-      return haltErrorEvents(issue());
+      const halt = issue();
+      return [
+        ...haltedBriefStart(haltedResumeState(halt), input.config.implementer),
+        ...haltErrorEvents(halt),
+      ];
     },
     get resumeState() {
       return { ...haltedResumeState(issue()), seatSwitches: input.seatSwitches };
@@ -6495,7 +6535,11 @@ const fallbackNotInstalledRecoveryProjection = fallbackRecoveryProjection({
     seat: 'build',
     currentTool: '',
     fallback: SEAT_FALLBACK,
-    fallbackBlockedReason: fallbackBlockedReason(SEAT_FALLBACK, undefined, undefined),
+    fallbackBlockedReason: fallbackBlockedReason(
+      SEAT_FALLBACK,
+      cliDetectionFor('unavailable', SEAT_FALLBACK.tool),
+      undefined,
+    ),
     detectedTools: [{ tool: 'codex', ready: true }],
   },
 });
