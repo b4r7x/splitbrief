@@ -455,6 +455,12 @@ From `EngineEventSchema`. Every event carries `ts: number` (epoch ms); workflow-
 // with the brief's starts; `implementer_generate_running` carries the same count when the call
 // starts. It is absent when the files cannot be counted. Older logs have no such event.
 
+{ type: 'consult_started'; taskId: TaskId; briefKept?: number }
+// Row-less. The ladder publishes it before each consult of the brief asks the planner. `briefKept`
+// counts the brief's files that stay when nothing is put back, as `task_started` counts them: the
+// BUILD call before the consult can have written. It is absent when the files cannot be counted.
+// Older logs have no such event.
+
 { type: 'task_completed'; taskId: TaskId; title: string;
   method: TaskCompletionMethod; retries: number; duration: number;
   tool?: string; model?: string; implementerProfile?: string }

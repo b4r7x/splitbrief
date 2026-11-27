@@ -272,6 +272,7 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     method: 'local',
     retryCount: 0,
   },
+  consult_started: { phase: 'escalating', taskId: 'T001', briefKept: 1 },
   consult_answered: {
     phase: 'escalating',
     taskId: 'T001',

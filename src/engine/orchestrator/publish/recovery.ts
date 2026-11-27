@@ -9,6 +9,19 @@ import type { ConsultRecord } from '../../../core/schemas/workflow/consult-recor
 import type { EngineEventOf } from '../../events/types.js';
 import type { BusContext } from './notice.js';
 
+export function publishConsultStarted(
+  ctx: BusContext,
+  opts: { taskId: TaskId; briefKept: number | undefined },
+): void {
+  ctx.bus.publish({
+    type: 'consult_started',
+    ts: Date.now(),
+    phase: ctx.phase,
+    taskId: opts.taskId,
+    ...(opts.briefKept !== undefined && { briefKept: opts.briefKept }),
+  });
+}
+
 export function publishConsultAnswered(
   ctx: BusContext,
   opts: {

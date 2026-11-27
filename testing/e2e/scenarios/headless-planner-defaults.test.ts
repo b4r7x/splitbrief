@@ -44,7 +44,7 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
     {
       consult: (tmpDir) => `(prompt) => {
   if (prompt.includes('Final Implementation Review')) return undefined;
-  const { appendFileSync, existsSync } = process.getBuiltinModule('node:fs');
+  const { appendFileSync, existsSync } = fs;
   const path = ${JSON.stringify(join(tmpDir, 'plan-inputs.ndjson'))};
   const firstCall = !existsSync(path);
   appendFileSync(path, JSON.stringify(prompt) + '\\n');

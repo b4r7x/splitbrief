@@ -39,9 +39,9 @@ type Mode = 'checkout' | 'worktree';
 /**
  * Where the user acts: at the brief's `task_started` before the attempt is acquired, after the
  * acquire and before the first BUILD call starts (both window a), inside the first BUILD call
- * (window b), or at rest after a Stop now.
+ * (window b), inside a consult call, before the retry acquire, or at rest after a Stop now.
  */
-type Point = 'start' | 'acquired' | 'call' | 'rest';
+type Point = 'start' | 'acquired' | 'call' | 'consult' | 'rest';
 type Action = 'stop-now' | 'end-run';
 type Files = Readonly<Record<string, string>>;
 
@@ -66,6 +66,8 @@ interface Row {
   readonly targetStart: number;
   /** The BUILD call (1-based, over every pass) of window b. */
   readonly targetCall: number;
+  /** The consult call (1-based) the user acts in. */
+  readonly targetConsult?: number;
 }
 
 interface Shown {
@@ -267,6 +269,54 @@ const noteRows: Row[] = [
   })),
 ];
 
+const consultRows: Row[] = (['checkout', 'worktree'] as const).flatMap((mode) => [
+  {
+    id: `window: the consult after a first call that wrote nothing · ${mode} · consult`,
+    kind: 'fresh brief, its first call wrote nothing',
+    mode,
+    point: 'consult' as const,
+    writes: {},
+    targetStart: 1,
+    targetCall: 1,
+    targetConsult: 1,
+  },
+  {
+    id: `control: the consult after a first call that wrote · ${mode} · consult`,
+    kind: 'fresh brief, its first call wrote and failed its check',
+    mode,
+    point: 'consult' as const,
+    writes: { 1: FIRST_CALL },
+    failingChecks: 1,
+    targetStart: 1,
+    targetCall: 1,
+    targetConsult: 1,
+  },
+  {
+    id: `window: the second consult after two calls that wrote nothing · ${mode} · consult`,
+    kind: 'fresh brief, its first call and the retry the consult guided wrote nothing',
+    mode,
+    point: 'consult' as const,
+    writes: {},
+    failingChecks: 1,
+    consults: [GUIDANCE],
+    targetStart: 1,
+    targetCall: 2,
+    targetConsult: 2,
+  },
+  {
+    id: `control: the second consult after a retry that wrote · ${mode} · consult`,
+    kind: 'fresh brief, its first call wrote nothing and the retry the consult guided wrote',
+    mode,
+    point: 'consult' as const,
+    writes: { 2: FIRST_CALL },
+    failingChecks: 1,
+    consults: [GUIDANCE],
+    targetStart: 1,
+    targetCall: 2,
+    targetConsult: 2,
+  },
+]);
+
 const dirs: string[] = [];
 afterEach(async () => {
   await settleTrackedWorkflows();
@@ -343,20 +393,10 @@ async function runCell(
     }
     return { stdout: '', stderr: '', code: 0 };
   });
-  const consults = [...(row.consults ?? [])];
-  const planner = makePlanner({
-    typedCall: typedCallPlanAndConsult(
-      () => planFromTasks([BRIEF]),
-      () => {
-        const answer = consults.shift();
-        if (answer === undefined || answer === 'fail') throw new Error('Planner call failed');
-        return answer;
-      },
-    ),
-  });
   const written = [...new Set(Object.values(row.writes).flatMap((files) => Object.keys(files)))];
   let starts = 0;
   let calls = 0;
+  let consultCalls = 0;
   let armed = false;
   let shown: Shown | undefined;
   let controller = new AbortController();
@@ -364,6 +404,22 @@ async function runCell(
     action === 'end-run'
       ? controller.abort(WORKFLOW_USER_CANCELLED_ABORT_REASON)
       : controller.abort();
+  const consults = [...(row.consults ?? [])];
+  const planner = makePlanner({
+    typedCall: typedCallPlanAndConsult(
+      () => planFromTasks([BRIEF]),
+      () => {
+        if (row.point === 'consult' && ++consultCalls === row.targetConsult) {
+          shown = readShown();
+          act();
+          throw abortError(controller.signal);
+        }
+        const answer = consults.shift();
+        if (answer === undefined || answer === 'fail') throw new Error('Planner call failed');
+        return answer;
+      },
+    ),
+  });
   const bus = createEventBus();
   const build = createImplementerBase({
     extractsCode: false,
@@ -523,5 +579,5 @@ function describeRow(row: Row): void {
 }
 
 describe('the kept-changes promise of the Stop options against what stays after the action', () => {
-  for (const row of [...matrixRows, ...noteRows]) describeRow(row);
+  for (const row of [...matrixRows, ...noteRows, ...consultRows]) describeRow(row);
 });

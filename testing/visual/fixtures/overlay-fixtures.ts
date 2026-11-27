@@ -2331,6 +2331,31 @@ function seedStopSheetRetry(): void {
   startStopSheetFirstCall(STOP_SHEET_TS + 4_000, 1);
 }
 
+// The first call wrote nothing and failed, and the consult it earned runs.
+function seedStopSheetConsult(): void {
+  seedStopSheetFirstCall();
+  addEvent({
+    type: 'implementer_generate_failed',
+    ts: STOP_SHEET_TS + 2_020,
+    phase: 'implementing',
+    taskId: taskId('T001'),
+    error: 'Ollama exited without changing any files',
+  });
+  addEvent({
+    type: 'task_escalating',
+    ts: STOP_SHEET_TS + 2_100,
+    phase: 'escalating',
+    taskId: taskId('T001'),
+  });
+  addEvent({
+    type: 'consult_started',
+    ts: STOP_SHEET_TS + 2_110,
+    phase: 'escalating',
+    taskId: taskId('T001'),
+    briefKept: 0,
+  });
+}
+
 function seedStopSheet(): void {
   seedStopSheetFirstBrief();
   addEvent({
@@ -3054,6 +3079,16 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
         await write.press('\x1b[B');
       },
     }),
+  ],
+  // Nothing the brief wrote stays, so no row and no title line keeps a change.
+  [
+    scenarioId('workflow-stop-sheet-consult-after-an-empty-call'),
+    () =>
+      createOverlayFixture({
+        overlay: 'stop-sheet',
+        underlyingScreen: 'workflow',
+        seed: seedStopSheetConsult,
+      }),
   ],
   [
     scenarioId('workflow-stop-sheet-fix-inserted'),

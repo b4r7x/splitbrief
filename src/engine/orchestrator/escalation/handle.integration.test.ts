@@ -1262,6 +1262,7 @@ describe('handleRetryAndEscalation step order', () => {
     expect(run.log).toEqual([
       'task_escalating',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 
@@ -1300,16 +1301,19 @@ describe('handleRetryAndEscalation step order', () => {
     expect(run.log).toEqual([
       'task_escalating',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 
       'implementer call',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 
       'implementer call',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 
@@ -1344,6 +1348,7 @@ describe('handleRetryAndEscalation step order', () => {
     expect(run.log).toEqual([
       'task_escalating',
       'consult asked after 1 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 
@@ -1368,6 +1373,7 @@ describe('handleRetryAndEscalation step order', () => {
     expect(run.log).toEqual([
       'task_escalating',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 
@@ -1402,6 +1408,7 @@ describe('handleRetryAndEscalation step order', () => {
     expect(run.log).toEqual([
       'task_escalating',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 
@@ -1423,6 +1430,7 @@ describe('handleRetryAndEscalation step order', () => {
     expect(run.log).toEqual([
       'task_escalating',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
     ]);
@@ -1473,11 +1481,13 @@ describe('handleRetryAndEscalation step order', () => {
     expect(run.log).toEqual([
       'task_escalating',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 
       'implementer call',
       'consult asked after 0 unfinished calls',
+      'consult_started',
       'planner call',
       'consult_answered',
 

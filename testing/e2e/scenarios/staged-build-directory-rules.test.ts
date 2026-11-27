@@ -120,7 +120,7 @@ console.log('Added the greeting, marker, and cache helper.');
       builtCli: true,
       consult: (tmpDir) => `(prompt) => {
         if (prompt.includes('# Final Implementation Review')) {
-          process.getBuiltinModule('node:fs').writeFileSync(${JSON.stringify(join(tmpDir, 'review-prompt.txt'))}, prompt);
+          fs.writeFileSync(${JSON.stringify(join(tmpDir, 'review-prompt.txt'))}, prompt);
         }
       }`,
     },

@@ -8450,6 +8450,11 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         marker: 'close this run; keep changes',
       },
       {
+        id: 'workflow-stop-sheet-consult-after-an-empty-call',
+        title: 'Workflow · Stop options during the consult after a first call that wrote nothing',
+        marker: 'stop execution; keep the run open',
+      },
+      {
         id: 'workflow-stop-sheet-fix-inserted',
         title: 'Workflow · pause after an inserted review fix',
         marker: 'finish T006',

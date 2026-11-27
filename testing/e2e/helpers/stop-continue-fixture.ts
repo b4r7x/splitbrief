@@ -113,13 +113,14 @@ const REVIEW_REPLY = JSON.stringify(
 
 /**
  * Every planner call of a run reaches this one script: the typed plan, the final review and,
- * when a test passes `consult`, the consults. `consult` is the source of a function that takes
- * the prompt and returns the reply, or undefined for a call it does not answer. Only
- * `buildFinalReviewPrompt` titles its prompt "Final Implementation Review", so the title is
+ * when a test passes `consult`, the consults. `consult` is the source of a function, with `fs` in
+ * scope, that takes the prompt and returns the reply, or undefined for a call it does not answer.
+ * Only `buildFinalReviewPrompt` titles its prompt "Final Implementation Review", so the title is
  * what the script branches on.
  */
 function plannerScript(consult = '() => undefined'): string {
-  return `const chunks = [];
+  return `import fs from 'node:fs';
+const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
 const prompt = Buffer.concat(chunks).toString('utf-8');
 

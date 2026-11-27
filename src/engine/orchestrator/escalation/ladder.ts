@@ -5,6 +5,8 @@ import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed
 import { applyConsultAnswer } from '../consult/apply.js';
 import { requestConsult } from '../consult/request.js';
 import type { ConsultApplyOutcome } from '../consult/types.js';
+import { attemptBrief } from '../kept-work.js';
+import { publishConsultStarted } from '../publish/recovery.js';
 import { haltAttempts } from '../recovery/builders/details.js';
 import { buildRetryExhaustedRecoveryIssue } from '../recovery/builders/retry.js';
 import { raisePendingRecovery } from '../state-ops/halts.js';
@@ -39,6 +41,16 @@ async function consult(
     ...(ladder.blocked !== undefined && { report: ladder.blocked }),
     unfinishedCalls: ladder.unfinishedCalls,
   });
+  // The ended BUILD call can have written: the stop options read the brief files that stay now.
+  publishConsultStarted(
+    { bus: ctx.bus, phase: ladder.state.phase },
+    {
+      taskId: ladder.task.id,
+      briefKept: await ctx.isolation.keptAtBriefStart(
+        attemptBrief(ladder.state, ladder.task, ctx.taskStartSnapshot),
+      ),
+    },
+  );
   const asked = await requestConsult(
     {
       projectDir: ctx.projectDir,

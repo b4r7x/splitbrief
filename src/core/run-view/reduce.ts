@@ -68,9 +68,9 @@ export interface RunView {
   /** The error that stopped the run, until the run takes its step again. */
   readonly failure: string | null;
   /**
-   * The running brief's files that stay when nothing is put back, as its start, or its last revert,
-   * restore or denied write, counted them, until its next BUILD call starts, a retry or a resume;
-   * null while no such row was read.
+   * The running brief's files that stay when nothing is put back, as its start, its consult, or its
+   * last revert, restore or denied write, counted them, until its next BUILD call starts, a retry or
+   * a resume; null while no such row was read.
    */
   readonly briefKept: number | null;
   /**
@@ -155,6 +155,7 @@ function isRunFailed<T extends EventTypeCarrier>(event: T): event is T & RunFail
 function isBriefKeptRow<T extends EventTypeCarrier>(event: T): event is T & BriefKeptEvent {
   return (
     event.type === 'task_started' ||
+    event.type === 'consult_started' ||
     event.type === 'info' ||
     event.type === 'warning' ||
     event.type === 'error'
@@ -373,8 +374,8 @@ const ATTEMPT_STARTS = new Set([
 ]);
 
 /**
- * The count a brief start, a revert, a restore or a denial row carries holds until the next attempt
- * starts. A brief start without a count, as on a log written before it, knows none.
+ * The count a brief start, a consult start, a revert, a restore or a denial row carries holds until
+ * the next attempt starts. A brief start without a count, as on a log written before it, knows none.
  */
 function reduceBriefKept(view: RunView, event: RunViewEvent): RunView {
   if (isBriefKeptRow(event) && event.briefKept !== undefined)

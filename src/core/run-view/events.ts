@@ -66,11 +66,11 @@ export type AttemptStartedEvent = {
   keptAtStart?: number | undefined;
 };
 /**
- * The row of a brief start, an attempt revert, a brief restore or a denied write, with the brief
- * files it left.
+ * The row of a brief start, an attempt revert, a brief restore or a denied write, or the start of
+ * the brief's consult, with the brief files it left.
  */
 export type BriefKeptEvent = {
-  type: 'task_started' | 'info' | 'warning' | 'error';
+  type: 'task_started' | 'consult_started' | 'info' | 'warning' | 'error';
   briefKept?: number | undefined;
 };
 export type RunRejectedEvent = { type: 'run_rejected'; restored: readonly string[] };

@@ -100,6 +100,15 @@ export const TaskEventSchemas = [
     ...phaseEvent('task_settled').shape,
     ...BriefExecutionSchema.partial({ taskTitle: true }).shape,
   }),
+  phaseEvent('consult_started').extend({
+    taskId: TaskIdSchema,
+    /**
+     * The brief's files that stay when nothing is put back, counted as its consult starts: what its
+     * attempts and the attempts a rewrite or a split of its lineage replaced left. Absent when they
+     * could not be counted.
+     */
+    briefKept: z.number().int().nonnegative().optional(),
+  }),
   phaseEvent('consult_answered').extend({
     taskId: TaskIdSchema,
     /**

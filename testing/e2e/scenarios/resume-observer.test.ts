@@ -189,7 +189,7 @@ it.each([
     const fixture = createStopContinueFixture(() => '', {
       isolation: 'none',
       consult: (dir) => `(prompt) => {
-      process.getBuiltinModule('node:fs').writeFileSync(${JSON.stringify(join(dir, 'plan-prompt'))}, prompt);
+      fs.writeFileSync(${JSON.stringify(join(dir, 'plan-prompt'))}, prompt);
       return ${JSON.stringify(
         JSON.stringify({
           result: {

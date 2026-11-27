@@ -66,7 +66,8 @@ it('gives the run view the brief files that an attempt and its BUILD call start 
   expectTypeOf<EngineEventOf<'implementer_generate_running'>>().toExtend<AttemptStartedEvent>();
 });
 
-it('gives the run view the brief files a revert, a restore or a denial row left', () => {
+it('gives the run view the brief files a revert, a restore, a denial row or a consult start left', () => {
+  expectTypeOf<EngineEventOf<'consult_started'>>().toExtend<BriefKeptEvent>();
   expectTypeOf<EngineEventOf<'info'>>().toExtend<BriefKeptEvent>();
   expectTypeOf<EngineEventOf<'warning'>>().toExtend<BriefKeptEvent>();
   expectTypeOf<EngineEventOf<'error'>>().toExtend<BriefKeptEvent>();

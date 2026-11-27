@@ -508,6 +508,25 @@ describe('reduceRunView brief kept', () => {
     expect(fold([reverted(0), started(2)]).briefKept).toBe(2);
     expect(fold([started(2), brief('implementer_generate_running', 2_000)]).briefKept).toBeNull();
   });
+
+  it('holds the count a consult start carries after the BUILD call ended, until the next call starts', () => {
+    const consulting = (fields: Record<string, unknown>) =>
+      event('consult_started', 3_000, { phase: 'escalating', taskId: 'T002', ...fields });
+    const called = [
+      brief('task_started', 1_000),
+      reverted(1),
+      brief('implementer_generate_running', 2_000),
+    ];
+
+    expect(fold([...called, consulting({ briefKept: 0 })]).briefKept).toBe(0);
+    expect(fold([...called, consulting({ briefKept: 2 })]).briefKept).toBe(2);
+    expect(fold([...called, consulting({})]).briefKept).toBeNull();
+    expect(fold([brief('task_started', 1_000), reverted(1), consulting({})]).briefKept).toBe(1);
+    expect(
+      fold([...called, consulting({ briefKept: 0 }), brief('implementer_generate_running', 4_000)])
+        .briefKept,
+    ).toBeNull();
+  });
 });
 
 describe('reduceRunView held attempt', () => {

@@ -51,7 +51,7 @@ export interface EndRunCase {
   /** The brief's check, a script that `node` runs. */
   readonly check?: ((started: string) => string) | undefined;
   /** The planner's consult, the source of a function from the prompt to the reply. */
-  readonly consult?: string | undefined;
+  readonly consult?: ((started: string) => string) | undefined;
   /** The files the result reports. */
   readonly files: readonly string[];
 }
@@ -79,11 +79,12 @@ export async function endRunAfterAWrite(
   run: EndRunCase = WRITE_AND_HOLD,
 ): Promise<EndedRunAfterAWrite> {
   const { consult } = run;
+  const startedIn = (tmpDir: string) => join(tmpDir, 'build-started');
   const target = createStopContinueFixture(() => '', {
     isolation: 'none',
-    ...(consult !== undefined && { consult: () => consult }),
+    ...(consult !== undefined && { consult: (tmpDir) => consult(startedIn(tmpDir)) }),
   });
-  const started = join(target.tmpDir, 'build-started');
+  const started = startedIn(target.tmpDir);
   const calls = join(target.tmpDir, 'codex-calls');
   let restorePath: (() => void) | undefined;
   let captured: string | undefined;

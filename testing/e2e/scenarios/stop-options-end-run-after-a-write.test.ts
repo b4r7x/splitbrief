@@ -34,7 +34,8 @@ if (call === 1) {
 ${writeFile(GREET_FILE, GREET_SOURCE)}
 ${hold(started)}`,
   check: () => "console.error('greet is wrong');\nprocess.exit(1);\n",
-  consult: `(prompt) => /^# Consult on a failing task$/m.test(prompt) ? ${JSON.stringify(JSON.stringify(guidanceConsult()))} : undefined`,
+  consult: () =>
+    `(prompt) => /^# Consult on a failing task$/m.test(prompt) ? ${JSON.stringify(JSON.stringify(guidanceConsult()))} : undefined`,
   files: [MARKER_FILE, GREET_FILE],
 };
 
@@ -50,7 +51,21 @@ const REWRITE_ANSWER = {
 /** The first call writes the marker and finishes, its check fails, and the consult rewrites the brief; the rewritten brief's first call writes the greeting and holds. */
 const REWRITTEN: EndRunCase = {
   ...RETRY,
-  consult: `(prompt) => /^# Consult on a failing task$/m.test(prompt) ? ${JSON.stringify(JSON.stringify(REWRITE_ANSWER))} : undefined`,
+  consult: () =>
+    `(prompt) => /^# Consult on a failing task$/m.test(prompt) ? ${JSON.stringify(JSON.stringify(REWRITE_ANSWER))} : undefined`,
+};
+
+/** The first call writes nothing and finishes, and the consult it earns holds. */
+const CONSULTING: EndRunCase = {
+  implementer: () => `${CODEX_DONE}
+process.exit(0);`,
+  consult: (started) => `(prompt) => {
+  if (!/^# Consult on a failing task$/m.test(prompt)) return undefined;
+  fs.writeFileSync(${JSON.stringify(started)}, '');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 180_000);
+  return undefined;
+}`,
+  files: [MARKER_FILE, GREET_FILE],
 };
 
 /** The first call writes the marker and holds; the call after Resume writes the greeting and holds. */
@@ -183,5 +198,26 @@ describe('the End run row of the Stop options while the running brief has writte
 
     expect(inProject).toEqual({ [MARKER_FILE]: true, [GREET_FILE]: true });
     expect(endRunRow(screen)).toContain('close this run; keep changes');
+  });
+});
+
+describe('the Stop options during the consult after a first call that wrote nothing', () => {
+  it('promise no kept changes, and End run leaves no file in the project', async () => {
+    let screen = '';
+    const { inProject } = await endRunAfterAWrite(
+      useTrustHome('end-run-row-consult-home'),
+      async (terminal) => {
+        screen = await endFromStopOptions(terminal);
+      },
+      CONSULTING,
+    );
+    const stopNowRow = screen.split('\n').find((line) => line.includes('Stop now')) ?? '';
+
+    expect(inProject).toEqual({ [MARKER_FILE]: false, [GREET_FILE]: false });
+    expect({
+      stopNow: stopNowRow.includes('stop execution; keep the run open'),
+      title: screen.includes('Changes stay.'),
+      endRun: endRunRow(screen).includes('keep changes'),
+    }).toEqual({ stopNow: true, title: false, endRun: false });
   });
 });

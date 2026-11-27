@@ -88,7 +88,8 @@ export function consultFailureHaltFixture(
   // The check fails while the brief's file is in the workspace, so a run that skipped it passes.
   writeFileSync(
     failingCheckPath,
-    `if (process.getBuiltinModule('node:fs').existsSync(${JSON.stringify(ALPHA_FILE)})) {
+    `import { existsSync } from 'node:fs';
+if (existsSync(${JSON.stringify(ALPHA_FILE)})) {
   console.error('alpha is wrong');
   process.exit(1);
 }

@@ -80,7 +80,7 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
     {
       isolation: 'none',
       consult: (tmpDir) => `(prompt) => {
-        process.getBuiltinModule('fs').writeFileSync(
+        fs.writeFileSync(
           prompt.includes('Final Implementation Review')
             ? ${JSON.stringify(join(tmpDir, 'review-prompt.txt'))}
             : ${JSON.stringify(join(tmpDir, 'plan-prompt.txt'))},

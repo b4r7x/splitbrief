@@ -33,7 +33,7 @@ it('halts BUILD once when the configured command exits before reading the brief'
     isolation: 'none',
     consult: (tmpDir) => `(prompt) => {
       if (/^# Consult on a failing task$/m.test(prompt)) {
-        process.getBuiltinModule('node:fs').writeFileSync(${JSON.stringify(consultMarker(tmpDir))}, '');
+        fs.writeFileSync(${JSON.stringify(consultMarker(tmpDir))}, '');
         return ${JSON.stringify(JSON.stringify(cannotConsult('The command does not read stdin.')))};
       }
       const plan = ${JSON.stringify(PLAN_ANSWER)};

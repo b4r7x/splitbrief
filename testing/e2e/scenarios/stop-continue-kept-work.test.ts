@@ -452,7 +452,7 @@ const IDLE_CALL: ImplementerCall = { report: IDLE_REPORT };
 function reviewPromptScript(tmpDir: string): string {
   return `(prompt) => {
   if (prompt.includes('Final Implementation Review')) {
-    process.getBuiltinModule('node:fs').writeFileSync(${JSON.stringify(join(tmpDir, 'review-prompt'))}, prompt);
+    fs.writeFileSync(${JSON.stringify(join(tmpDir, 'review-prompt'))}, prompt);
   }
   return undefined;
 }`;
