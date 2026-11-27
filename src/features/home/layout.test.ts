@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { deriveHomeLayoutState, getHomeLayout, RESTING_DOCK_ROWS } from './layout.js';
+import { makeConfig } from '#testing/helpers/factories/config.js';
+import { MARK_SLOT_CELLS } from '../../components/row-leading.js';
+import { resolveImplementerProfiles } from '../../core/config/accessors/implementer-profiles.js';
+import { formatCollapsedSeatRows } from '../../core/crew/seat-line/collapse.js';
+import { collapsedReviewSeat } from '../../core/crew/seats.js';
+import { readCrewDisplayNames } from '../../hooks/use-crew-display-names.js';
+import { wrapHard } from '../../utils/display-text/wrap.js';
+import { minimumHomeSeatRows } from './components/seat-block.js';
+import {
+  deriveHomeLayoutState,
+  getHomeLayout,
+  homeWidth,
+  NO_CONFIG_NOTICE,
+  RESTING_DOCK_ROWS,
+} from './layout.js';
+import { getLogoHeight } from './logo.js';
 
 const AT_REST = { dockRows: RESTING_DOCK_ROWS, noConfig: false } as const;
 
@@ -367,5 +382,154 @@ describe('deriveHomeLayoutState', () => {
     expect(
       deriveHomeLayoutState({ ...SCREEN, cols: 60, rows: 18, ...sessions(8) }).seatLineRows,
     ).toBe(1);
+  });
+
+  it('gives the collapsed seat line the session heading rows when no session list shows', () => {
+    // A two-row notice and a two-line draft, then a six-line draft, over a project with no runs.
+    expect(deriveHomeLayoutState({ ...SCREEN, cols: 60, rows: 18, dockRows: 8 }).seatLineRows).toBe(
+      3,
+    );
+    expect(deriveHomeLayoutState({ ...SCREEN, cols: 60, rows: 18, dockRows: 9 }).seatLineRows).toBe(
+      2,
+    );
+    // The same draft over eight runs: the list's heading and its row take those rows.
+    expect(
+      deriveHomeLayoutState({ ...SCREEN, cols: 60, rows: 18, dockRows: 9, ...sessions(8) })
+        .seatLineRows,
+    ).toBe(1);
+  });
+});
+
+describe('the collapsed crew line on Home', () => {
+  const CREWS = {
+    default: makeConfig(),
+    'three routes': makeConfig({
+      planner: { kind: 'cli', tool: 'codex', model: 'gpt-5.2-codex' },
+      implementer: { kind: 'cli', tool: 'opencode', model: 'anthropic/claude-haiku-4-5' },
+      reviewer: { kind: 'cli', tool: 'cursor', model: 'gpt-5' },
+    }),
+    'short names': makeConfig({
+      planner: { kind: 'cli', tool: 'claude-code', model: 'opus' },
+      implementer: { kind: 'shell', command: './build.sh', model: 'haiku' },
+      reviewer: { kind: 'shell', command: './review.sh', model: 'sonnet' },
+    }),
+  };
+
+  // A focused list needs a run to focus.
+  const SESSION_STATES = [
+    [0, false],
+    [1, false],
+    [1, true],
+    [3, false],
+    [3, true],
+    [8, false],
+    [8, true],
+  ] as const;
+
+  // The cols, the runs and the rows the No config notice and its gap take.
+  type Screen = { cols: number; runs: number; noticeRows: number };
+  type HomeLayoutState = ReturnType<typeof deriveHomeLayoutState>;
+
+  // The rows Home draws above its dock, counted from its render tree: the heading, the crew block,
+  // the No config notice and the session list, each item after the first under a one-row gap. The
+  // list's bottom margin is not counted: it is one of the body's two blank rows of slack.
+  function drawnRows(screen: Screen, state: HomeLayoutState, crewRows: number): number {
+    const { layout } = state;
+    const heading =
+      layout.heading === null
+        ? 0
+        : layout.heading === 'wordmark'
+          ? 1
+          : getLogoHeight(layout.heading) + 1;
+    const notice = screen.noticeRows;
+    if (!state.hasRoomForSessions || screen.runs === 0) return heading + crewRows + notice;
+    const shown = Math.min(screen.runs, layout.recentSessionLimit);
+    const listHeading = screen.cols >= 120 ? 2 : 1;
+    const list = state.sessionsActive
+      ? 4 + shown
+      : shown + (layout.showHiddenCount && screen.runs > shown ? 1 : 0);
+    return heading + crewRows + notice + 1 + listHeading + list;
+  }
+
+  it('shows every crew by its model names wherever the blank rows under it hold them', () => {
+    const crews = Object.entries(CREWS).map(([name, config]) => {
+      const displayNames = readCrewDisplayNames(config);
+      const seats = {
+        planner: config.planner,
+        build: resolveImplementerProfiles(config).defaultProfile.config,
+        reviewer: collapsedReviewSeat(config),
+      };
+      return { name, config, displayNames, seats };
+    });
+    const failures: string[] = [];
+    for (let cols = 40; cols <= 120; cols++) {
+      const width = homeWidth(cols);
+      const budget = width - MARK_SLOT_CELLS;
+      const configNoticeRows = 1 + wrapHard(NO_CONFIG_NOTICE, budget).split('\n').length;
+      const lines = crews.map(({ name, config, displayNames, seats }) => {
+        const lineRows = [1, 2, 3].map(
+          (rows) => formatCollapsedSeatRows({ ...seats, budget, rows, displayNames }).length,
+        );
+        const namesNeed =
+          [1, 2, 3].find(
+            (rows) =>
+              formatCollapsedSeatRows({ ...seats, budget, rows, displayNames, line: 'model' })
+                .length > 0,
+          ) ?? Number.POSITIVE_INFINITY;
+        return { name, config, lineRows, namesNeed };
+      });
+      // Below 24 rows the crew block collapses to the seat line.
+      for (let rows = 12; rows < 24; rows++) {
+        const minimums = lines.map((crew) => minimumHomeSeatRows(crew.config, width, rows));
+        for (let dockRows = RESTING_DOCK_ROWS; dockRows <= 12; dockRows++) {
+          const bodyRows = (state: HomeLayoutState) =>
+            rows - state.layout.inputBottomMargin - dockRows;
+          for (const noConfig of [false, true]) {
+            const screen = { cols, noticeRows: noConfig ? configNoticeRows : 0 };
+            const slack = Math.max(0, 2 - (dockRows - RESTING_DOCK_ROWS) - screen.noticeRows);
+            for (const [runs, sessionsFocused] of SESSION_STATES) {
+              // The layout reads a crew only through its fewest rows.
+              const states = new Map<number, HomeLayoutState>();
+              lines.forEach((crew, index) => {
+                const minimumSeatRows = minimums[index] ?? 1;
+                const state =
+                  states.get(minimumSeatRows) ??
+                  deriveHomeLayoutState({
+                    cols,
+                    rows,
+                    dockRows,
+                    noConfig,
+                    sessionCount: runs,
+                    listedSessions: runs,
+                    minimumSeatRows,
+                    sessionsFocused,
+                    toolCheck: null,
+                  });
+                states.set(minimumSeatRows, state);
+                const crewLine = (seatRows: number) => crew.lineRows[seatRows - 1] ?? 0;
+                const seatRows = crewLine(state.seatLineRows);
+                const drawn = drawnRows({ ...screen, runs }, state, seatRows + 1);
+                const blank = Math.max(0, bodyRows(state) - drawn - slack);
+                const where = `${crew.name} ${cols}x${rows} dock ${dockRows}${noConfig ? ' no config' : ''} ${runs} runs${sessionsFocused ? ' focused' : ''}`;
+                if (state.seatLineRows < crew.namesNeed && crew.namesNeed <= seatRows + blank) {
+                  failures.push(`${where}: tool words over ${blank} blank rows`);
+                }
+                const floorDrawn = drawnRows(
+                  { ...screen, runs },
+                  state,
+                  crewLine(minimumSeatRows) + 1,
+                );
+                if (floorDrawn <= bodyRows(state) && drawn > bodyRows(state)) {
+                  failures.push(
+                    `${where}: the crew line pushes ${drawn - bodyRows(state)} rows out`,
+                  );
+                }
+              });
+            }
+          }
+        }
+      }
+    }
+    expect(failures.length === 0 ? [] : [failures.length, ...failures.slice(0, 20)]).toEqual([]);
   });
 });

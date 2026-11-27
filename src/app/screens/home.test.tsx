@@ -12,6 +12,7 @@ import {
   restoreClipboardExecFixture,
 } from '#testing/helpers/clipboard-exec-fixture.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
+import { LONG_COMPOSER_DRAFT } from '#testing/visual/fixtures/common.js';
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
@@ -811,6 +812,34 @@ describe('HomeScreen', () => {
     expect(frame).toContain('PLAN Claude Code CLI · BUILD Qwen2.5 Coder 7B');
     expect(lineContaining(frame, 'REVIEW').trim()).toBe('REVIEW = PLAN');
     ui.unmount();
+  });
+
+  it.each([
+    [
+      'a three-row notice',
+      () =>
+        feedbackStore.setError(
+          'Draft not saved: permission denied · .splitbrief/sessions/run/draft.json · quit again leaves without it',
+        ),
+    ],
+    ['a six-line draft', () => composerDraftStore.request(LONG_COMPOSER_DRAFT)],
+  ])('keeps the model names of a project with no runs at 60x18 under %s', async (_dock, grow) => {
+    terminalSizeStore.__testReset({ cols: 60, rows: 18, isSmall: true });
+    await configStore.save(makeConfig());
+    const ui = renderHome();
+    try {
+      await flushEffects();
+      grow();
+      await flushEffects();
+
+      const lines = stripAnsiStyles(ui.lastFrame() ?? '').split('\n');
+      expect(lines).toHaveLength(18);
+      expect(lines.map((line) => line.trim())).toEqual(
+        expect.arrayContaining(['PLAN Claude Code CLI · BUILD Qwen2.5 Coder 7B', 'REVIEW = PLAN']),
+      );
+    } finally {
+      ui.unmount();
+    }
   });
 
   it('caps recent sessions and reports a hidden count when capacity is tight', async () => {

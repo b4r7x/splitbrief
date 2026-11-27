@@ -292,6 +292,32 @@ describe('e2e: the Home heading on a small terminal', { timeout: 120_000 }, () =
     );
   });
 
+  it('keeps the model names of a project with no runs over a long draft at 60x18', async (context) => {
+    await onHome(
+      { cols: 60, rows: 18 },
+      async ({ rows, write, dir }) => {
+        writeConfig(join(dir, 'project'), makeConfig({ workflow: { isolation: 'none' } }));
+        const names = 'PLAN Claude Code CLI · BUILD Qwen2.5 Coder 7B';
+        await vi.waitFor(() => expect(rows().map((row) => row.trim())).toContain(names), {
+          timeout: 15_000,
+        });
+        for (let start = 0; start < LONG_COMPOSER_DRAFT.length; start += 32) {
+          const chunk = LONG_COMPOSER_DRAFT.slice(start, start + 32);
+          write(chunk);
+          const tail = chunk.replaceAll(' ', '');
+          await vi.waitFor(() => expect(rows().join('').replace(/[│ ]/gu, '')).toContain(tail));
+        }
+        await vi.waitFor(() => {
+          const lines = rows().map((row) => row.trim());
+          expect(lines.join(' ')).toContain('label printer.');
+          expect(lines.find((line) => line.startsWith('PLAN '))).toBe(names);
+          expect(lines).toContain('REVIEW = PLAN');
+        });
+      },
+      (reason) => context.skip(reason),
+    );
+  });
+
   it('heads a 40-column Home with the one-row wordmark and names every seat', async (context) => {
     const viewport = { cols: 40, rows: 18 };
     await onHome(

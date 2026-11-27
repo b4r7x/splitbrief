@@ -24,6 +24,8 @@ interface HomeLayout {
   showHiddenCount: boolean;
   /** Rows the session list may spend; unspent rows are the body's slack. */
   sessionCapacity: number;
+  /** Rows under the crew block's own rows: a session list spends them on its heading first. */
+  rowsUnderCrew: number;
 }
 
 interface SessionLimitInput {
@@ -42,6 +44,7 @@ interface SessionLimit {
   recentSessionLimit: number;
   showHiddenCount: boolean;
   sessionCapacity: number;
+  rowsUnderCrew: number;
   crewFits: boolean;
 }
 
@@ -73,13 +76,15 @@ function getContentAwareSessionLimit(input: SessionLimitInput): SessionLimit {
   const configBlock = homeConfigBlockRows(rows) + input.minimumSeatRows - 1;
   const crewFits = crewRows >= configBlock;
   const sessionsChrome = 1 + 1 + (cols >= 120 ? 1 : 0);
-  const baseCapacity = Math.max(0, crewRows - configBlock - sessionsChrome);
+  const rowsUnderCrew = Math.max(0, crewRows - configBlock);
+  const baseCapacity = Math.max(0, rowsUnderCrew - sessionsChrome);
   if (sessionsFocused) {
     const capacity = Math.max(0, baseCapacity - FOCUSED_FILTER_BLOCK_ROWS);
     return {
       recentSessionLimit: capacity,
       showHiddenCount: false,
       sessionCapacity: capacity,
+      rowsUnderCrew,
       crewFits,
     };
   }
@@ -88,6 +93,7 @@ function getContentAwareSessionLimit(input: SessionLimitInput): SessionLimit {
       recentSessionLimit: baseCapacity,
       showHiddenCount: false,
       sessionCapacity: baseCapacity,
+      rowsUnderCrew,
       crewFits,
     };
   }
@@ -96,6 +102,7 @@ function getContentAwareSessionLimit(input: SessionLimitInput): SessionLimit {
       recentSessionLimit: baseCapacity,
       showHiddenCount: false,
       sessionCapacity: baseCapacity,
+      rowsUnderCrew,
       crewFits,
     };
   }
@@ -103,6 +110,7 @@ function getContentAwareSessionLimit(input: SessionLimitInput): SessionLimit {
     recentSessionLimit: baseCapacity - 1,
     showHiddenCount: true,
     sessionCapacity: baseCapacity,
+    rowsUnderCrew,
     crewFits,
   };
 }
@@ -167,7 +175,7 @@ export function getHomeLayout({
     : getLogoWidth('wordmark') <= width && withWordmark.crewFits
       ? 'wordmark'
       : null;
-  const { recentSessionLimit, showHiddenCount, sessionCapacity } =
+  const { recentSessionLimit, showHiddenCount, sessionCapacity, rowsUnderCrew } =
     heading === logoTier
       ? withLogo
       : heading === 'wordmark'
@@ -181,6 +189,7 @@ export function getHomeLayout({
     recentSessionLimit,
     showHiddenCount,
     sessionCapacity,
+    rowsUnderCrew,
   };
 }
 
@@ -214,7 +223,7 @@ interface HomeLayoutState {
   discoveryPanelFits: boolean;
   /** The running tool check shows on the hint line, not in its box. */
   hintNotice: boolean;
-  /** The rows the collapsed crew may wrap onto: its own row and the session rows nothing fills. */
+  /** The rows the collapsed crew may wrap onto: its own rows and the rows no session list fills. */
   seatLineRows: number;
 }
 
@@ -236,16 +245,19 @@ export function deriveHomeLayoutState({
   const canFocus = focusedLayout.recentSessionLimit > 0 && listedSessions > 0;
   const sessionsActive = sessionsFocused && canFocus;
   const layout = sessionsActive ? focusedLayout : preliminaryLayout;
+  // The list draws nothing, not even its heading, without a run to show.
+  const listShown = hasRoomForSessions && listedSessions > 0;
   // The box needs real slack below the rendered session rows, or it would be
   // clipped to a partial slice; without slack the hint line carries the notice.
-  const renderedSessionRows = hasRoomForSessions ? shownSessionRows(layout, listedSessions) : 0;
+  const renderedSessionRows = listShown ? shownSessionRows(layout, listedSessions) : 0;
   const discoveryPanelFits =
     rows >= DISCOVERY_PANEL_MIN_ROWS &&
     layout.sessionCapacity - renderedSessionRows >= DISCOVERY_PANEL_SLACK_ROWS;
   const hintNotice = toolCheck === 'warm' || (toolCheck === 'cold' && !discoveryPanelFits);
   const seatLineRows = Math.min(
     1 + CREW_EXTRA_ROWS,
-    minimumSeatRows + Math.max(0, layout.sessionCapacity - renderedSessionRows),
+    minimumSeatRows +
+      (listShown ? layout.sessionCapacity - renderedSessionRows : layout.rowsUnderCrew),
   );
   return {
     layout,
