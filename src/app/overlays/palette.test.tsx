@@ -224,7 +224,7 @@ function paletteResultRows(frame: string): string[] {
     if (text === '') return false;
     if (/^[+-]+$/.test(text)) return false;
     if (text.startsWith(`${glyph('prompt')} `)) return false;
-    if (text.startsWith('↑↓ select')) return false;
+    if (/^(?:↑↓ select|⏎ run or fill in|esc close)/u.test(text)) return false;
     if (text === 'No matching commands') return false;
     if (/^[↑↓] (?:\d+ )?more$/.test(text)) return false;
     if (GROUP_HEADERS.includes(text)) return false;
@@ -379,6 +379,26 @@ describe('CommandPaletteOverlay', () => {
     // No half of the surrogate pair left behind.
     expect(frame).not.toContain('\ud83d');
     expect(frame).not.toContain('\ude00');
+    instance.unmount();
+  });
+
+  it.each([
+    ['one command', 'resume', '⏎ run or fill in · esc close'],
+    ['no command', 'xyzzyxyzzy', 'esc close'],
+  ])('names no ↑↓ key when the filter leaves %s', async (_name, query, legend) => {
+    const instance = renderCommandPalette();
+    await tick(1);
+    await tick(1);
+
+    await write(instance, query);
+    await tick(1);
+    await tick(1);
+
+    const lines = stripAnsiStyles(instance.lastFrame() ?? '')
+      .split('\n')
+      .map(innerText);
+    expect(lines).toContain(legend);
+    expect(lines.join('\n')).not.toContain('↑↓');
     instance.unmount();
   });
 
@@ -1176,7 +1196,7 @@ describe('CommandPaletteOverlay', () => {
     expect(paletteResultRows(frame)).toHaveLength(1);
     expect.soft(panelHeight(frame)).toBe(40);
     const lines = stripAnsiStyles(frame).split('\n');
-    const hint = lines.findIndex((line) => line.includes('↑↓ select'));
+    const hint = lines.findIndex((line) => line.includes('esc close'));
     expect(hint).toBe(37);
   });
 });

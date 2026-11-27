@@ -23,7 +23,7 @@ interface FilterableListProps<T> {
   onConfirm?: (item: T) => void;
   onActivate?: (item: T) => void;
   title: string;
-  hint: string;
+  hint: (rowCount: number) => string;
   notice?: string | null;
   placeholder?: ReactNode;
   density: OverlayDensity;
@@ -78,7 +78,7 @@ export function FilterableList<T>({
     ? (i: number) => (filtered[i] === undefined ? '' : section.by(filtered[i]))
     : undefined;
   return (
-    <OverlayPanel title={title} hint={hint} density={density}>
+    <OverlayPanel title={title} hint={hint(filtered.length)} density={density}>
       <Box marginBottom={1}>
         <FilterInput
           filter={filter}

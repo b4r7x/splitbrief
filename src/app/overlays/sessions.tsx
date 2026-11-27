@@ -8,7 +8,7 @@ import { FilterableList } from '../../components/pickers/filterable-list.js';
 import { useSharedClock } from '../../hooks/use-shared-clock.js';
 import { sessionRowModel } from '../../components/session-row.js';
 import { SOFT_SEP } from '../../core/separators.js';
-import { CLOSE_HINT, formatKeyHints, SELECT_HINT } from '../../components/key-legend.js';
+import { CLOSE_HINT, formatKeyHints, selectHint } from '../../components/key-legend.js';
 import {
   handleSessionSelect,
   sessionSelectStore,
@@ -17,12 +17,13 @@ import {
 import { filterSession } from '../../core/sessions/search.js';
 import { sessionSelectDeps } from '../prepare-resume.js';
 
-const SESSION_PICKER_HINT = formatKeyHints([
-  SELECT_HINT,
-  { key: 'type', verb: 'filter' },
-  { key: '⏎', verb: 'open' },
-  CLOSE_HINT,
-]);
+const sessionPickerHint = (rowCount: number) =>
+  formatKeyHints([
+    selectHint(rowCount),
+    { key: 'type', verb: 'filter' },
+    { key: '⏎', verb: 'open' },
+    CLOSE_HINT,
+  ]);
 
 export function SessionsPicker({ deps = sessionSelectDeps }: { deps?: SessionSelectDeps } = {}) {
   const t = useTheme();
@@ -44,7 +45,7 @@ export function SessionsPicker({ deps = sessionSelectDeps }: { deps?: SessionSel
       getKey={(session) => session.id}
       onConfirm={(session) => handleSessionSelect(session, projectDir, deps)}
       title={`Sessions${SOFT_SEP}${sessions.length}`}
-      hint={SESSION_PICKER_HINT}
+      hint={sessionPickerHint}
       notice={selectionError}
       density="roomy"
       placeholder={

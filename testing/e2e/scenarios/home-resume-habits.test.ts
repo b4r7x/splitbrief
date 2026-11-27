@@ -67,6 +67,76 @@ describe.each([0, 1])('Home with %i saved runs', (saved) => {
   );
 });
 
+it.each([
+  ['palette', '⏎ run or fill in · esc close'],
+  ['composer', 'tab fill · ⏎ run · esc close'],
+] as const)('names no ↑↓ key above the one /resume row in the %s', async (surface, legend) => {
+  const home = await mountHome();
+  try {
+    await home.waitForText('Describe your feature');
+    if (surface === 'palette') {
+      await submit(home, '/palette');
+      await home.waitForText('Type a command');
+      home.child.write('resume');
+    } else {
+      home.child.write('/resume');
+    }
+    await home.waitForText('▌ /resume');
+    await home.waitForText(legend);
+    expect(home.screen()).not.toContain('↑↓');
+  } finally {
+    await home.unmount();
+  }
+});
+
+it('keeps every slash command whole at the edges of the list on narrow Home', async () => {
+  const home = await mountShowDiffEditor({
+    editor: 'cursor',
+    exitCode: 0,
+    fullscreen: true,
+    viewport: { cols: 60, rows: 18 },
+  });
+  const listRows = () => {
+    const lines = home.screen().split('\n');
+    const top = lines.findIndex((line) => /╭─+╮/u.test(line));
+    const divider = lines.findIndex((line, index) => index > top && /│ ─+ │/u.test(line));
+    return lines.slice(top + 1, divider);
+  };
+  const expectWhole = () => {
+    const rows = listRows();
+    for (const [index, row] of rows.entries()) {
+      if (row.includes('Crew, fallback, validation,')) {
+        expect(rows[index + 1] ?? '', rows.join('\n')).toContain('workflow');
+      } else if (row.includes('workflow')) {
+        expect(rows[index - 1] ?? '', rows.join('\n')).toContain('Crew, fallback');
+      }
+    }
+  };
+  try {
+    await home.waitForText('Describe your feature');
+    home.child.write('/');
+    await home.waitForText('▌ /help');
+    expectWhole();
+    expect(listRows().at(-1)).toMatch(/\/sessions .*↓5 │/u);
+    for (const name of [
+      'palette',
+      'skills',
+      'sessions',
+      'settings',
+      'quit',
+      'crew',
+      'refresh',
+      'resume',
+    ]) {
+      home.child.write('\u001b[B');
+      await home.waitForText(`▌ /${name} `);
+      expectWhole();
+    }
+  } finally {
+    await home.unmount();
+  }
+});
+
 it('opens Sessions from Home and routes crew, home and quit through their usual commands', async () => {
   const home = await mountHome();
   try {

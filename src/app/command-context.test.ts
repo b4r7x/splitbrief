@@ -660,7 +660,7 @@ describe('useRuntimeCommands', () => {
     await vi.waitFor(() => {
       const frame = stripAnsiStyles(ui.lastFrame());
       expect(frame).toContain('> /di');
-      expect(frame).toContain('↑↓ select');
+      expect(frame).toContain('tab fill');
     });
     await flushEffects();
 
@@ -990,7 +990,7 @@ describe('useRuntimeCommands', () => {
       });
       const frame = stripAnsiStyles(ui.lastFrame());
       expect(frame).toContain(`> ${line}`);
-      expect(frame).not.toContain('↑↓ select');
+      expect(frame).not.toContain('tab fill');
     },
   );
 
@@ -1038,7 +1038,7 @@ describe('useRuntimeCommands', () => {
     const frame = stripAnsiStyles(ui.lastFrame());
     expect(frame).toContain('Usage: /steer <correction>');
     expect(frame).toContain('> /steer');
-    expect(frame).not.toContain('↑↓ select');
+    expect(frame).not.toContain('tab fill');
     expect(resolve).not.toHaveBeenCalled();
     await expect(Promise.race([card, Promise.resolve('pending')])).resolves.toBe('pending');
   });
@@ -1052,7 +1052,7 @@ describe('useRuntimeCommands', () => {
     await flushEffects();
     ui.stdin.write('/he');
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
     });
     composerDraftStore.requestCommand('/run ');
     await vi.waitFor(() => {
@@ -1077,12 +1077,12 @@ describe('useRuntimeCommands', () => {
     const frame = stripAnsiStyles(ui.lastFrame());
     expect(frame).toContain('Usage: /run reject confirm');
     expect(frame).toContain('> /he');
-    expect(frame).not.toContain('↑↓ select');
+    expect(frame).not.toContain('tab fill');
 
     ui.stdin.write('l');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/hel');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
     });
   });
 
@@ -1092,7 +1092,7 @@ describe('useRuntimeCommands', () => {
     ui.stdin.write('x');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/zzzzx');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
     });
   });
 
@@ -1109,12 +1109,12 @@ describe('useRuntimeCommands', () => {
     await vi.waitFor(() => {
       expect(stripAnsiStyles(ui.lastFrame())).toContain('> /zzzz');
     });
-    expect(stripAnsiStyles(ui.lastFrame())).not.toContain('↑↓ select');
+    expect(stripAnsiStyles(ui.lastFrame())).not.toContain('tab fill');
 
     ui.stdin.write('x');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/zzzzx');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
     });
   });
 
@@ -1128,7 +1128,7 @@ describe('useRuntimeCommands', () => {
     await flushEffects();
     ui.stdin.write('/setings');
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
     });
 
     ui.stdin.write('\r');
@@ -1140,12 +1140,12 @@ describe('useRuntimeCommands', () => {
     const frame = stripAnsiStyles(ui.lastFrame());
     expect(frame).toContain(reason);
     expect(frame).toContain('> /setings');
-    expect(frame).not.toContain('↑↓ select');
+    expect(frame).not.toContain('tab fill');
 
     ui.stdin.write('x');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/setingsx');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
     });
   });
 
@@ -1155,7 +1155,7 @@ describe('useRuntimeCommands', () => {
     composerDraftStore.requestCommand('/run ');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/run ');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
     });
   });
 

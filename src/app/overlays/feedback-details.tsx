@@ -32,7 +32,7 @@ export function FeedbackDetailsOverlay() {
     <OverlayPanel
       title="Notice details"
       density={density}
-      hint={formatKeyHints([scroll, CLOSE_HINT].filter((hint) => hint !== undefined))}
+      hint={formatKeyHints([scroll, CLOSE_HINT])}
     >
       <ScrollableDocument
         rows={lines.map((line, index) => ({

@@ -2310,7 +2310,7 @@ describe('Composer draft requests', () => {
       await flushEffects();
       ui.stdin.write('/he');
       await vi.waitFor(() => {
-        expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+        expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
       });
       composerDraftStore.requestCommand(`${command} `);
       await vi.waitFor(() => {
@@ -2331,7 +2331,7 @@ describe('Composer draft requests', () => {
       await flushEffects();
       const frame = stripAnsiStyles(ui.lastFrame() ?? '');
       expect(frame).toContain(`${glyph('prompt')} /he`);
-      expect(frame).not.toContain('↑↓ select');
+      expect(frame).not.toContain('tab fill');
     },
   );
 
@@ -2347,7 +2347,7 @@ describe('Composer draft requests', () => {
     await flushEffects();
     ui.stdin.write('/he');
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
     });
     composerDraftStore.requestCommand('/copy ');
     await vi.waitFor(() => {
@@ -2362,12 +2362,12 @@ describe('Composer draft requests', () => {
     await flushEffects();
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
     expect(frame).toContain(`${glyph('prompt')} /he`);
-    expect(frame).not.toContain('↑↓ select');
+    expect(frame).not.toContain('tab fill');
 
     ui.stdin.write('l');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/hel');
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
     });
   });
 
@@ -2383,7 +2383,7 @@ describe('Composer draft requests', () => {
     await flushEffects();
     ui.stdin.write('/he');
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
     });
     composerDraftStore.requestCommand('/copy ');
     await vi.waitFor(() => {
@@ -2400,7 +2400,7 @@ describe('Composer draft requests', () => {
     ui.stdin.write('\b');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/he');
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
     });
   });
 
@@ -2416,7 +2416,7 @@ describe('Composer draft requests', () => {
     await flushEffects();
     ui.stdin.write('/he');
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
     });
     composerDraftStore.requestCommand('/copy ');
     await vi.waitFor(() => {
@@ -2430,12 +2430,12 @@ describe('Composer draft requests', () => {
     });
     await flushEffects();
     expect(composerLiveStore.get().text).toBe('/he');
-    expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('↑↓ select');
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('tab fill');
 
     ui.stdin.write('l');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/hel');
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
     });
   });
 
@@ -2459,7 +2459,7 @@ describe('Composer draft requests', () => {
     await flushEffects();
     ui.stdin.write('/he');
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
     });
     composerDraftStore.requestCommand('/copy ');
     await vi.waitFor(() => {
@@ -2477,12 +2477,12 @@ describe('Composer draft requests', () => {
     });
     await flushEffects();
     expect(composerLiveStore.get().text).toBe('/he');
-    expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('↑↓ select');
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('tab fill');
 
     ui.stdin.write('l');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/hel');
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select');
+      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('tab fill');
     });
   });
 

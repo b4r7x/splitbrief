@@ -217,7 +217,8 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'home-skills-completion',
       title: 'Home · /skills completion menu',
       surface: screenSurface('home'),
-      viewports: WIDE_VIEWPORTS,
+      // At 60x14 the first skill is taller than the list, so the menu shows its cut.
+      viewports: [...WIDE_VIEWPORTS, viewport({ cols: 60, rows: 14 })],
       checkpoint: {
         id: 'ready',
         title: 'Skills completion open',

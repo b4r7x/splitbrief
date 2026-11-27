@@ -1,7 +1,5 @@
-import { Box } from 'ink';
 import { planListRows, type ListRowModel } from '../../list-row/plan.js';
 import { ListRow } from '../../list-row/row.js';
-import { computeCompletionOverlayRows } from './layout.js';
 import { CompletionPanel } from './panel.js';
 
 export function CompletionList({
@@ -26,24 +24,19 @@ export function CompletionList({
     lines = planListRows(rows, { width: Math.max(1, room - gutter) });
   }
   if (lines.length === 0) return null;
-  const height = computeCompletionOverlayRows({ itemCount: lines.length, maxVisible });
-  const panel = (
+  return (
     <CompletionPanel
       width={width}
+      above={above}
       items={lines}
       selectedIndex={selectedIndex}
       entryIndex={(line) => line.row}
       maxVisible={maxVisible}
       footer={footer}
       itemKey={(line) => `${line.row}:${line.part}`}
-      renderRow={({ item }) => <ListRow line={item} selected={item.row === selectedIndex} />}
+      renderRow={({ item, clipped }) => (
+        <ListRow line={item} selected={item.row === selectedIndex} clipped={clipped} />
+      )}
     />
-  );
-  return above ? (
-    <Box position="absolute" width="100%" marginTop={-height}>
-      {panel}
-    </Box>
-  ) : (
-    panel
   );
 }

@@ -99,7 +99,7 @@ export function StartPreparationPanel({
     <OverlayPanel
       title={`Tool preparation${SOFT_SEP}Details`}
       density={DENSITY}
-      hint={formatKeyHints([scroll, CLOSE_HINT].filter((hint) => hint !== undefined))}
+      hint={formatKeyHints([scroll, CLOSE_HINT])}
     >
       <ScrollableDocument
         rows={documentRows}

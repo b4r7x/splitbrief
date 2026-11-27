@@ -38,7 +38,7 @@ describe('FilterableList row activation', () => {
         onConfirm={(item) => confirmed.push(item)}
         onActivate={(item) => activated.push(item)}
         title="Options"
-        hint="esc close"
+        hint={() => 'esc close'}
         density="wide"
         rowModel={(item) => ({ name: item })}
       />,
@@ -72,7 +72,7 @@ describe('FilterableList row activation', () => {
         getKey={(item) => item}
         onConfirm={(item) => confirmed.push(item)}
         title="Options"
-        hint="esc close"
+        hint={() => 'esc close'}
         density="wide"
         rowModel={(item) => ({ name: item })}
       />,
@@ -97,7 +97,7 @@ describe('FilterableList row activation', () => {
         getKey={(item) => item}
         onConfirm={(item) => confirmed.push(item)}
         title="Options"
-        hint="esc close"
+        hint={() => 'esc close'}
         density="wide"
         rowModel={(item) => ({ name: item })}
       />,
@@ -131,7 +131,7 @@ it.each([
       filterFn={(item, query) => item.includes(query)}
       getKey={(item) => item}
       title="Options"
-      hint="esc close"
+      hint={() => 'esc close'}
       density="wide"
       rowModel={(item) => ({
         name: item,

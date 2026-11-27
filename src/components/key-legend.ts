@@ -112,9 +112,10 @@ export interface KeyHint {
 
 // One legend grammar everywhere: `<key> <lowercase verb>` tokens joined by the soft separator.
 // A legend carries every live key the panel does not already spell out as an option row, and
-// nothing else — so a key never appears twice and none is ever left undisclosed.
-export function formatKeyHints(hints: ReadonlyArray<KeyHint>): string {
-  return hints.map((hint) => `${hint.key} ${hint.verb}`).join(SOFT_SEP);
+// nothing else — so a key never appears twice and none is ever left undisclosed. A key that is
+// not live is passed as `undefined` and leaves no token.
+export function formatKeyHints(hints: ReadonlyArray<KeyHint | undefined>): string {
+  return hints.flatMap((hint) => (hint ? [`${hint.key} ${hint.verb}`] : [])).join(SOFT_SEP);
 }
 
 /** The scroll keys that move the view from where it stands; none while all of it is in view. */
@@ -138,6 +139,12 @@ export const CONFIRM_HINT: KeyHint = { key: '⏎', verb: 'confirm' };
 // carry none. Only one gate panel is ever on screen, so this legend is the single place either of
 // them teaches the keys.
 export const SELECT_HINT: KeyHint = { key: '↑↓', verb: 'select' };
+
+/** `↑↓` moves the selection only while the list has another row to move to. */
+export function selectHint(rowCount: number): KeyHint | undefined {
+  return rowCount > 1 ? SELECT_HINT : undefined;
+}
+
 export const CLOSE_HINT: KeyHint = { key: 'esc', verb: 'close' };
 export const BACK_HINT: KeyHint = { key: 'esc', verb: 'back' };
 export const CANCEL_HINT: KeyHint = { key: 'esc', verb: 'cancel' };

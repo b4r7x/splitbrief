@@ -204,7 +204,7 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-continuing-slow-long', ['60x18', '68x20', '80x24', '120x40']],
   ['home-cold-failed', ['120x40', '80x24', '60x18', '160x45']],
   ['home-recent-check-failed', ['120x40', '80x24', '60x18', '160x45']],
-  ['home-skills-completion', ['120x40', '80x24', '60x18', '160x45']],
+  ['home-skills-completion', ['120x40', '80x24', '60x18', '160x45', '60x14']],
   ['overlay-skills', ['120x40', '80x24', '60x18', '160x45']],
   ['overlay-skills-list', ['120x40', '80x24', '60x18', '160x45']],
   ['overlay-settings-crew-full', ['120x40', '80x24', '60x18', '160x45']],

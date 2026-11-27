@@ -33,7 +33,7 @@ it.each([
           filterFn={() => true}
           onConfirm={() => {}}
           title="Options"
-          hint="esc close"
+          hint={() => 'esc close'}
           density="roomy"
           rowModel={(item) => ({ name: item, nameParts: [{ text: item, color: theme.planner }] })}
         />

@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import { defaultTheme } from '../../../theme.js';
-import { Box } from 'ink';
+import { Box, Text } from 'ink';
 import { render } from 'ink-testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RuntimeCommandDef } from '../../../../core/runtime/commands/types.js';
@@ -164,7 +164,7 @@ describe('CommandCompletionMenu', () => {
     const commandRows = commandLines(lines);
     expect(commandRows.length).toBeLessThanOrEqual(2);
     expect(commandRows.join('\n')).not.toContain('/hidden-command');
-    expect(commandRows.some((line) => line.includes('/run'))).toBe(true);
+    expect(commandRows[0]).toContain('/test');
 
     const testRow = rowContaining(commandRows, '/test');
     expect(testRow).toContain(glyph('liveBar'));
@@ -283,13 +283,108 @@ describe('CommandCompletionMenu', () => {
       const frame = stripAnsiStyles(ui.lastFrame() ?? '');
       expect(frame).toContain('alpha');
       expect(frame).not.toContain('beta');
-      expect(frame).toMatch(/↓2\s/);
+      expect(frame).toMatch(/…\s+↓2\s/u);
       ui.rerender(
         <CommandCompletionMenu width={46} filtered={rows} selectedIndex={2} maxVisible={2} />,
       );
-      expect(stripAnsiStyles(ui.lastFrame() ?? '')).toMatch(/↑[12]\s/);
+      const scrolled = stripAnsiStyles(ui.lastFrame() ?? '');
+      expect(scrolled).not.toContain('beta');
+      expect(scrolled).toMatch(/gamma.*↑2\s/u);
     } finally {
       ui.unmount();
+    }
+  });
+
+  it('never ends the slash list inside a wrapped command at 60 columns', () => {
+    terminalSizeStore.__testReset({ cols: 60, rows: 18 });
+    const rows: CommandCompletionRow[] = [
+      { name: '/skills', description: 'Skills for every seat' },
+      { name: '/sessions', description: 'Browse past sessions' },
+      { name: '/settings', description: 'Crew, fallback, validation, workflow' },
+      { name: '/stop', description: 'Open stop and session options' },
+      { name: '/steer', description: 'Send a correction now; a running call stops first' },
+      { name: '/scroll', description: 'Scroll conversation: top | bottom | page-up | page-down' },
+      { name: '/sidebar', description: 'Show or hide workflow sidebar' },
+    ];
+    const ui = render(
+      <CommandCompletionMenu width={58} filtered={rows} selectedIndex={0} maxVisible={5} />,
+    );
+    try {
+      const lines = panelLines(ui.lastFrame() ?? '');
+      expect(lines.join('\n')).not.toContain('a running');
+      expect(rowContaining(lines, '/stop')).toMatch(/↓3\s/u);
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('opens upward flush on the composer when the window holds fewer rows than the cap', () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 24 });
+    const rows: CommandCompletionRow[] = [
+      { name: '/a', description: 'one' },
+      { name: '/b', description: 'two' },
+      { name: '/c', description: 'three' },
+      { name: '/d', description: 'one two three four five six seven eight nine ten eleven' },
+    ];
+    const ui = render(
+      <Box flexDirection="column" width={46}>
+        {Array.from({ length: 12 }, (_, index) => (
+          <Text key={index}>{`filler ${index}`}</Text>
+        ))}
+        <Box flexDirection="column">
+          <Text>ANCHOR</Text>
+          <CommandCompletionMenu
+            above
+            width={46}
+            filtered={rows}
+            selectedIndex={0}
+            maxVisible={4}
+          />
+        </Box>
+      </Box>,
+    );
+    try {
+      const lines = stripAnsiStyles(ui.lastFrame() ?? '').split('\n');
+      const anchor = lines.findIndex((line) => line.startsWith('ANCHOR'));
+      expect(lines.slice(anchor - 3, anchor + 1).map((line) => line.trimEnd())).toEqual([
+        expect.stringMatching(/^[|│] -+ [|│]$|^[|│] ─+ [|│]$/u),
+        expect.stringContaining('tab fill'),
+        expect.stringMatching(/^[+╰]/u),
+        'ANCHOR',
+      ]);
+      expect(lines.join('\n')).not.toContain('/d');
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it.each([
+    ['one command', [{ name: '/brief', description: 'Copy the brief' }], null],
+    ['a fuzzy match', [], FUZZY_COMMAND],
+    ['no match', [], null],
+  ] as const)('names no ↑↓ key above %s', (_name, filtered, fuzzyMatch) => {
+    for (const [cols, legend] of [
+      [80, 'tab fill · ⏎ run · esc close'],
+      [40, '⏎ · esc'],
+    ] as const) {
+      terminalSizeStore.__testReset({ cols, rows: 24 });
+      const ui = render(
+        <Box width={cols}>
+          <CommandCompletionMenu
+            filtered={[...filtered]}
+            selectedIndex={0}
+            fuzzyMatch={fuzzyMatch}
+            maxVisible={3}
+          />
+        </Box>,
+      );
+      try {
+        const frame = stripAnsiStyles(ui.lastFrame() ?? '');
+        expect(frame).toContain(legend);
+        expect(frame).not.toContain('↑↓');
+      } finally {
+        ui.unmount();
+      }
     }
   });
 

@@ -159,7 +159,7 @@ export function HelpOverlay({ currentScreen, commands }: HelpOverlayProps) {
   return (
     <OverlayPanel
       title="Help · commands & shortcuts"
-      hint={formatKeyHints([scroll, CLOSE_HINT].filter((hint) => hint !== undefined))}
+      hint={formatKeyHints([scroll, CLOSE_HINT])}
       titleSpacing="tight"
       density={PANEL_DENSITY}
     >

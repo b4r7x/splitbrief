@@ -7,7 +7,7 @@ import { PanelRow } from '../../overlays/row.js';
 import { borderStyleFor, glyph } from '../../../lib/glyphs.js';
 import { getScrollbarThumb, scrollbarCell } from '../../scrollbar.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
-import { keepInViewOffset } from '../../pickers/scroll-offset.js';
+import { keepInViewWindow } from '../../pickers/scroll-offset.js';
 
 export function CompletionPanel<T>({
   items,
@@ -16,6 +16,7 @@ export function CompletionPanel<T>({
   footer,
   isOpen,
   width,
+  above,
   entryIndex,
   itemKey,
   renderRow,
@@ -27,9 +28,17 @@ export function CompletionPanel<T>({
   footer: string;
   isOpen?: boolean | undefined;
   width?: number | undefined;
+  /** Opens upward from where it stands, by its own height. */
+  above?: boolean | undefined;
   entryIndex: (item: T, index: number) => number;
   itemKey: (item: T) => string;
-  renderRow: (opts: { item: T; globalIndex: number; isSelected: boolean }) => ReactNode;
+  renderRow: (opts: {
+    item: T;
+    globalIndex: number;
+    isSelected: boolean;
+    /** The last line in view of an entry the window cuts. */
+    clipped: boolean;
+  }) => ReactNode;
   renderEmpty?: (() => ReactNode) | undefined;
 }) {
   const t = useTheme();
@@ -38,28 +47,32 @@ export function CompletionPanel<T>({
   const offsetRef = useRef(0);
   if (!(isOpen ?? items.length > 0)) return null;
 
+  // The window holds whole entries, so the counts name every entry it hides. Only an entry taller
+  // than the rows is cut, and its last line in view says so.
   const entries = items.map(entryIndex);
-  const scrollOffset = keepInViewOffset({
+  const starts = entries.flatMap((entry, line) =>
+    line === 0 || entry !== entries[line - 1] ? [line] : [],
+  );
+  const { first, end } = keepInViewWindow({
     previous: offsetRef.current,
-    index: entries.indexOf(selectedIndex),
-    windowSize: maxVisible,
-    totalItems: items.length,
+    index: starts.findIndex((start) => entries[start] === selectedIndex),
+    heights: starts.map((start, entry) => (starts[entry + 1] ?? items.length) - start),
+    rowBudget: maxVisible,
   });
-  offsetRef.current = scrollOffset;
-  const visibleSlice = items.slice(scrollOffset, scrollOffset + maxVisible);
-  const showScrollUp = scrollOffset > 0;
-  const showScrollDown = scrollOffset + visibleSlice.length < items.length;
-  const overflow = showScrollUp || showScrollDown;
-  const lastEntry = entries.at(-1) ?? -1;
-  const aboveCount = entries[scrollOffset] ?? 0;
-  const belowCount = lastEntry - (entries[scrollOffset + visibleSlice.length - 1] ?? lastEntry);
-  const upLabel = aboveCount > 0 ? `↑${aboveCount}` : '';
-  const downLabel = belowCount > 0 ? `↓${belowCount}` : '';
+  offsetRef.current = first;
+  const scrollOffset = starts[first] ?? 0;
+  const entriesEnd = starts[end] ?? items.length;
+  const visibleSlice = items.slice(scrollOffset, Math.min(entriesEnd, scrollOffset + maxVisible));
+  const clippedLine =
+    scrollOffset + visibleSlice.length < entriesEnd ? visibleSlice.length - 1 : -1;
+  const overflow = visibleSlice.length < items.length;
+  const upLabel = first > 0 ? `↑${first}` : '';
+  const downLabel = end < starts.length ? `↓${starts.length - end}` : '';
   // A single constant-width gutter for every visible row: the count column is sized from the whole
   // list (not the labels the current window happens to show) so neither the description nor the bar
   // moves as the window scrolls, and it is padded on both sides so the counter never touches the
   // description or the bar. Arrows and digits are one cell wide, so string length is cell width.
-  const countWidth = String(lastEntry + 1).length + 1;
+  const countWidth = String(starts.length).length + 1;
   const thumb = getScrollbarThumb({
     offset: scrollOffset,
     lineCount: items.length,
@@ -78,7 +91,7 @@ export function CompletionPanel<T>({
     rows.push(
       <PanelRow active={isSelected} key={itemKey(item)} width="100%" height={1} overflow="hidden">
         <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
-          {renderRow({ item, globalIndex, isSelected })}
+          {renderRow({ item, globalIndex, isSelected, clipped: i === clippedLine })}
         </Box>
         {overflow ? (
           <Box flexShrink={0}>
@@ -109,9 +122,10 @@ export function CompletionPanel<T>({
     </Box>,
   );
 
-  return (
+  const height = rows.length + 2;
+  const panel = (
     <Box flexDirection="column" width={width ?? '100%'}>
-      <OcclusionBackplate rows={rows.length + 2} width={Math.max(0, panelWidth)} />
+      <OcclusionBackplate rows={height} width={Math.max(0, panelWidth)} />
       <PanelSurface
         flexDirection="column"
         width="100%"
@@ -122,6 +136,13 @@ export function CompletionPanel<T>({
         {rows}
       </PanelSurface>
     </Box>
+  );
+  return above ? (
+    <Box position="absolute" width="100%" marginTop={-height}>
+      {panel}
+    </Box>
+  ) : (
+    panel
   );
 }
 

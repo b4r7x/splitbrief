@@ -129,8 +129,25 @@ describe('SessionsPicker', () => {
     instance.unmount();
   });
 
+  it('names no ↑↓ key while the list holds one session', async () => {
+    terminalSizeStore.__testReset({ cols: 100, rows: 24, isSmall: true });
+    writeSessionSummary(tmp, makeSession({ id: 'sess-one', feature: 'only run' }));
+
+    const instance = render(<SessionsPicker />);
+    await tick(1);
+
+    const frame = stripAnsiStyles(instance.lastFrame() ?? '');
+    expect(frame).toContain('only run');
+    expect(frame).toContain('type filter · ⏎ open · esc close');
+    expect(frame).not.toContain('↑↓');
+
+    instance.unmount();
+  });
+
   it('sheds whole legend keys instead of cutting one at 40 columns', async () => {
     terminalSizeStore.__testReset({ cols: 40, rows: 24, isSmall: true });
+    writeSessionSummary(tmp, makeSession({ id: 'sess-a', feature: 'first run' }));
+    writeSessionSummary(tmp, makeSession({ id: 'sess-b', feature: 'second run' }));
 
     const instance = render(<SessionsPicker />);
     await tick(1);
@@ -446,7 +463,7 @@ describe('SessionsPicker', () => {
 
       const frame = instance.lastFrame() ?? '';
       expect(stripAnsiStyles(frame)).toContain('Sessions · 1');
-      expect(stripAnsiStyles(frame)).toContain('↑↓ select · type filter');
+      expect(stripAnsiStyles(frame)).toContain('type filter · ⏎ open');
       if (compact) {
         expect(frame.split('\n').length).toBeLessThanOrEqual(rows);
         expect(frame).not.toContain('No matching sessions');

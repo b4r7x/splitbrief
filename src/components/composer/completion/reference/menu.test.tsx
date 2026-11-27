@@ -41,6 +41,27 @@ describe('ReferenceCompletionMenu', () => {
     ui.unmount();
   });
 
+  it('names no ↑↓ key above one path', () => {
+    for (const [cols, legend] of [
+      [70, 'tab/⏎ fill · esc close'],
+      [40, '⏎ · esc'],
+    ] as const) {
+      terminalSizeStore.__testReset({ cols, rows: 24 });
+      const ui = render(
+        <Box width={cols}>
+          <ReferenceCompletionMenu filtered={['docs/extra.md']} selectedIndex={0} maxVisible={3} />
+        </Box>,
+      );
+      try {
+        const frame = ui.lastFrame() ?? '';
+        expect(frame).toContain(legend);
+        expect(frame).not.toContain('↑↓');
+      } finally {
+        ui.unmount();
+      }
+    }
+  });
+
   it('drops footer tokens to the abbreviated form below the narrow width gate', () => {
     terminalSizeStore.__testReset({ cols: 40 });
     const ui = render(

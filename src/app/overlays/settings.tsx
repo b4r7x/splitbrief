@@ -37,7 +37,7 @@ import {
   CLOSE_HINT,
   CONFIRM_HINT,
   formatKeyHints,
-  SELECT_HINT,
+  selectHint,
 } from '../../components/key-legend.js';
 
 const DESCRIPTION_MIN_TERMINAL_ROWS = 19;
@@ -137,9 +137,9 @@ export function SettingsOverlay() {
   const actionHint = actionable ? hintFor(selectedItem) : '';
   const hintText = editingId
     ? formatKeyHints([CONFIRM_HINT, CANCEL_HINT])
-    : actionHint
-      ? `↑↓ select${SOFT_SEP}${actionHint}${SOFT_SEP}esc close`
-      : formatKeyHints([SELECT_HINT, CLOSE_HINT]);
+    : [formatKeyHints([selectHint(filtered.length)]), actionHint, formatKeyHints([CLOSE_HINT])]
+        .filter((part) => part !== '')
+        .join(SOFT_SEP);
 
   const verdictLine =
     verdict === undefined ? null : <CrewVerdictLine verdict={verdict} width={rect.innerWidth} />;

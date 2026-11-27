@@ -197,6 +197,110 @@ describe('CompletionPanel', () => {
     ui.unmount();
   });
 
+  describe('a window over entries that wrap', () => {
+    interface Line {
+      entry: number;
+      text: string;
+    }
+    const line = (entry: number, text: string): Line => ({ entry, text });
+
+    function renderLines(lines: Line[], selectedIndex: number, maxVisible: number) {
+      const panel = (index: number) => (
+        <Box width={40}>
+          <CompletionPanel
+            items={lines}
+            selectedIndex={index}
+            maxVisible={maxVisible}
+            footer="select · esc close"
+            entryIndex={(item) => item.entry}
+            itemKey={(item) => item.text}
+            renderRow={({ item, clipped }) => <Text>{`${item.text}${clipped ? '…' : ''}`}</Text>}
+          />
+        </Box>
+      );
+      const ui = render(panel(selectedIndex));
+      const rows = () =>
+        panelLines(ui.lastFrame() ?? '').filter((row) =>
+          lines.some((item) => row.includes(item.text)),
+        );
+      return { ui, rows, select: (index: number) => ui.rerender(panel(index)) };
+    }
+
+    it('ends the window before an entry whose last line does not fit, and counts it below', () => {
+      const lines = [
+        line(0, 'alpha'),
+        line(1, 'bravo'),
+        line(2, 'charlie'),
+        line(3, 'delta-1'),
+        line(3, 'delta-2'),
+        line(4, 'echo'),
+        line(5, 'foxtrot'),
+      ];
+      const { ui, rows } = renderLines(lines, 0, 4);
+      try {
+        expect(rows().map((row) => lines.find((item) => row.includes(item.text))?.text)).toEqual([
+          'alpha',
+          'bravo',
+          'charlie',
+        ]);
+        expect(rows().at(-1)).toMatch(/charlie\s+↓3\s/u);
+      } finally {
+        ui.unmount();
+      }
+    });
+
+    it('shows every line of the selected entry when the cursor walks onto a wrapped one', () => {
+      const lines = [
+        line(0, 'alpha'),
+        line(1, 'bravo'),
+        line(2, 'charlie'),
+        line(3, 'delta-1'),
+        line(3, 'delta-2'),
+        line(4, 'echo'),
+      ];
+      const { ui, rows, select } = renderLines(lines, 0, 4);
+      try {
+        select(3);
+        expect(rows().join('\n')).toContain('delta-2');
+        expect(rows()[0]).toMatch(/bravo\s+↑1\s/u);
+        expect(rows().at(-1)).toMatch(/delta-2\s+↓1\s/u);
+      } finally {
+        ui.unmount();
+      }
+    });
+
+    it('starts the window on an entry edge, and counts the entry it leaves out above', () => {
+      const lines = [
+        line(0, 'alpha'),
+        line(1, 'bravo-1'),
+        line(1, 'bravo-2'),
+        line(2, 'charlie'),
+        line(3, 'delta'),
+        line(4, 'echo'),
+      ];
+      const { ui, rows, select } = renderLines(lines, 0, 3);
+      try {
+        select(3);
+        expect(rows().join('\n')).not.toContain('bravo');
+        expect(rows()[0]).toMatch(/charlie\s+↑2\s/u);
+      } finally {
+        ui.unmount();
+      }
+    });
+
+    it('marks the cut of a selected entry taller than the whole window', () => {
+      const lines = [line(0, 'alpha-1'), line(0, 'alpha-2'), line(0, 'alpha-3'), line(1, 'bravo')];
+      const { ui, rows } = renderLines(lines, 0, 2);
+      try {
+        expect(rows()).toHaveLength(2);
+        expect(rows()[0]).not.toContain('…');
+        expect(rows()[1]).toMatch(/alpha-2…\s+↓1\s/u);
+      } finally {
+        ui.unmount();
+      }
+    });
+  });
+
   it('ellipsises a clipped row and keeps a pad between it, the counter and the bar', () => {
     terminalSizeStore.__testReset({ cols: 40 });
     const overflowing = Array.from({ length: 12 }, (_, index) => `${index}-${'x'.repeat(58)}`);

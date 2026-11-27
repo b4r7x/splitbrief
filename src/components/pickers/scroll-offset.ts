@@ -33,20 +33,35 @@ export function computeScrollOffset(opts: {
   return Math.max(0, Math.min(Math.floor(opts.index) - half, totalItems - windowSize));
 }
 
-// A cursor-following window: the offset holds while the index is inside it and moves by the least
-// that brings the index back in, so the cursor walks to the edge before the list slides.
-export function keepInViewOffset(opts: {
+// A cursor-following window over whole entries of any height: the first entry holds while the
+// index entry fits under it and moves by the least that brings it back in, so the cursor walks to
+// the edge before the list slides. At the end of the list the window takes back the entries that
+// fit above. An entry taller than the rows is the whole window. `end` is exclusive.
+export function keepInViewWindow(opts: {
   previous: number;
   index: number;
-  windowSize: number;
-  totalItems: number;
-}): number {
-  const totalItems = normalizeCount(opts.totalItems);
-  const windowSize = normalizeCount(opts.windowSize);
-  if (windowSize === 0 || totalItems <= windowSize) return 0;
-  const index = clamp(Math.floor(opts.index), 0, totalItems - 1);
-  const offset = clamp(normalizeCount(opts.previous), index - windowSize + 1, index);
-  return clamp(offset, 0, totalItems - windowSize);
+  heights: readonly number[];
+  rowBudget: number;
+}): { first: number; end: number } {
+  const { heights } = opts;
+  const height = (entry: number) => heights[entry] ?? 0;
+  const index = clamp(Math.floor(opts.index), 0, heights.length - 1);
+  let first = clamp(normalizeCount(opts.previous), 0, index);
+  let rows = heights.slice(first, index + 1).reduce((sum, entry) => sum + entry, 0);
+  while (first < index && rows > opts.rowBudget) {
+    rows -= height(first);
+    first += 1;
+  }
+  let end = index + 1;
+  while (end < heights.length && rows + height(end) <= opts.rowBudget) {
+    rows += height(end);
+    end += 1;
+  }
+  while (end === heights.length && first > 0 && rows + height(first - 1) <= opts.rowBudget) {
+    first -= 1;
+    rows += height(first);
+  }
+  return { first, end };
 }
 
 export function windowSlice<T>(opts: { items: T[]; selectedIndex: number; windowSize: number }) {

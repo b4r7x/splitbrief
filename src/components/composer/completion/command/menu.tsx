@@ -1,5 +1,5 @@
 import { SOFT_SEP } from '../../../../core/separators.js';
-import { CLOSE_HINT, formatKeyHints, SELECT_HINT } from '../../../key-legend.js';
+import { CLOSE_HINT, formatKeyHints, selectHint } from '../../../key-legend.js';
 import { terminalSizeStore } from '../../../../stores/ui/terminal-size.js';
 import { CompletionList } from '../list.js';
 
@@ -29,11 +29,12 @@ export function CommandCompletionMenu({
   above,
 }: CommandCompletionMenuProps) {
   const cols = terminalSizeStore.use((s) => s.cols);
+  const select = selectHint(filtered.length);
   const footer =
     cols < NARROW_FOOTER_COLS
-      ? ['↑↓', '⏎', 'esc'].join(SOFT_SEP)
+      ? [select?.key, '⏎', 'esc'].filter((key) => key !== undefined).join(SOFT_SEP)
       : formatKeyHints([
-          SELECT_HINT,
+          select,
           { key: 'tab', verb: 'fill' },
           { key: '⏎', verb: 'run' },
           CLOSE_HINT,

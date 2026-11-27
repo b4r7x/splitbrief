@@ -165,7 +165,7 @@ describe('e2e: /diff after a brief that changed files', {
 
             child.write('/di');
             await expect.poll(screen, PAINT).toContain('› /di');
-            await expect.poll(screen, PAINT).toContain('↑↓ select');
+            await expect.poll(screen, PAINT).toContain('tab fill');
             expect(
               screen()
                 .split('\n')

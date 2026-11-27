@@ -96,7 +96,7 @@ export function SkillsPicker() {
       onConfirm={handleConfirm}
       onActivate={(skill) => toggle(skill.id)}
       title={`Skills for every seat${SOFT_SEP}${visibleSelected} selected`}
-      hint={hintText}
+      hint={() => hintText}
       density={OVERLAY_DENSITY}
       customKeys={(
         input,

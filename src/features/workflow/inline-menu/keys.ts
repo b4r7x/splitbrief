@@ -4,6 +4,7 @@ import {
   type LegendSegment,
   scrollHint,
   SELECT_HINT,
+  selectHint,
 } from '../../../components/key-legend.js';
 import {
   resolveScrollKey,
@@ -72,7 +73,7 @@ export function inlineMenuKeys({
 }) {
   const confirm = focused && rowCount > 0 && listRows > 0;
   return {
-    select: { live: confirm && rowCount > 1, hint: SELECT_HINT },
+    select: { live: confirm && selectHint(rowCount) !== undefined, hint: SELECT_HINT },
     confirm: { live: confirm, hint: CONFIRM_HINT },
     tab: {
       owner: focused ? 'menu' : composerAvailable ? 'composer' : undefined,

@@ -445,6 +445,20 @@ describe('SettingsOverlay', () => {
     ui.unmount();
   });
 
+  it('names no ↑↓ key while a filter leaves one row', async () => {
+    const ui = renderAt(120, 40);
+    await flushEffects();
+    ui.stdin.write('context');
+    await tick(20);
+    const lines = frameLines(ui);
+
+    expect(lineWith(lines, 'Context length')).toBeDefined();
+    expect(panelText(lineWith(lines, 'esc close') ?? '').trim()).toBe('⏎ edit · esc close');
+    expect(lines.join('\n')).not.toContain('↑↓');
+
+    ui.unmount();
+  });
+
   it('keeps one seat under a seat filter', async () => {
     seed({ planner: PLANNER_WITH_EFFORT });
     const ui = renderAt(120, 40);

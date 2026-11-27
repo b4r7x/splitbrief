@@ -760,6 +760,24 @@ describe('HomeScreen', () => {
     ui.unmount();
   });
 
+  it('names ↑↓ in the slash list only while it holds more than one command', async () => {
+    terminalSizeStore.__testReset({ cols: 120, rows: 34, isSmall: false });
+
+    const ui = renderHome();
+    await flushEffects();
+    ui.stdin.write('/');
+    await flushEffects();
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select · tab fill');
+
+    ui.stdin.write('resume');
+    await flushEffects();
+    const frame = stripAnsiStyles(ui.lastFrame() ?? '');
+    expect(frame).toContain('/resume');
+    expect(frame).toContain('tab fill · ⏎ run · esc close');
+    expect(frame).not.toContain('↑↓');
+    ui.unmount();
+  });
+
   it('gives every seat its own bounded row above the composer', async () => {
     terminalSizeStore.__testReset({ cols: 100, rows: 30, isSmall: false });
     const longModel = 'provider-family-long';
