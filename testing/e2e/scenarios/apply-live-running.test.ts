@@ -194,6 +194,8 @@ it('says Apply is writing while a live Re-run Apply writes, and Esc goes home on
   expect(applying).not.toContain('esc stop options');
   expect(held).toContain('Applying to your checkout');
   expect(held).toContain('Returns home when Apply finishes');
+  expect(held).toContain('/ for a command…');
+  expect(held).not.toContain('⏎ for home');
   for (const screen of [applying, held]) {
     expect(screen).not.toContain('Stop now');
     expect(screen).not.toContain('End run');

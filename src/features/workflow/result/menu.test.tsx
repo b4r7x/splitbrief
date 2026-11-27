@@ -301,6 +301,23 @@ describe('ResultMenu', () => {
     ui.unmount();
   });
 
+  it('starts the second row of a wrapped finding under its text, not under the dash', async () => {
+    terminalSizeStore.__testReset({ cols: 60, rows: 40 });
+    const { ui } = renderMenu({
+      override: true,
+      findings: ['Edge case missing\nsrc/form.ts re-validates on every keystroke'],
+    });
+    await flushEffects();
+    ui.stdin.write('\r');
+    await tick(30);
+    const rows = stripAnsiStyles(ui.lastFrame() ?? '').split('\n');
+    const first = rows.findIndex((row) => row.includes('- Edge case missing'));
+
+    expect(first).toBeGreaterThan(-1);
+    expect(rows[first + 1]?.indexOf('every keystroke')).toBe(rows[first]?.indexOf('Edge case'));
+    ui.unmount();
+  });
+
   it.each([
     {
       findings: ['missing null check'],

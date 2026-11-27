@@ -209,6 +209,27 @@ describe('resultMenuOpenPage', () => {
     expect(openLines({ findings: ['a\nb'] }, 5)).toEqual(['- a — b']);
   });
 
+  it('hangs the wrapped rows of a red check and a finding under their text', () => {
+    const { details } = resultMenuLayout(
+      {
+        override: true,
+        redChecks: [
+          { id: 'V1', command: 'npm test', lastLine: 'Error: 2 specs failed in the signup form' },
+        ],
+        findings: ['Edge case missing\nsrc/form.ts re-validates on every keystroke'],
+        confirming: true,
+        files: 4,
+      },
+      60,
+    );
+    expect(details.map(({ text }) => text)).toEqual([
+      '- V1 failed · npm test · Error: 2 specs failed in the',
+      '  signup form',
+      '- Edge case missing — src/form.ts re-validates on',
+      '  every keystroke',
+    ]);
+  });
+
   it('gives no line when there is no room', () => {
     expect(openLines({ findings: ['missing null check'] }, 0)).toEqual([]);
     expect(openLines({ redChecks: [V1], findings: ['missing null check'] }, 0)).toEqual([]);

@@ -2594,9 +2594,10 @@ describe('WorkflowScreen showing a run at rest', () => {
     await tick(30);
 
     expect(routerStore.get().screen).toBe('workflow');
-    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain(
-      'Applying to your checkout · Returns home when Apply finishes · 0:00',
-    );
+    const queued = stripAnsiStyles(ui.lastFrame() ?? '');
+    expect(queued).toContain('Applying to your checkout · Returns home when Apply finishes · 0:00');
+    expect(queued).toContain('/ for a command…');
+    expect(queued).not.toContain('⏎ for home');
     ui.unmount();
   });
 

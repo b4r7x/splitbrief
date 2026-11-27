@@ -511,14 +511,16 @@ describe('atRestComposer', () => {
     });
   });
 
-  it('promises no home once Ctrl+C queued a quit behind Apply', () => {
-    expect(atRestComposer(applyingRecord(), { queued: 'quit' }).placeholder).toBe(
-      '/ for a command…',
-    );
-    expect(atRestComposer(applyingRecord(), { queued: 'home' }).placeholder).toBe(
-      '/ for a command · ⏎ for home when Apply finishes…',
-    );
-  });
+  it.each(['home', 'quit'] as const)(
+    'drops the ⏎ home hint once a %s is queued behind Apply, as another ⏎ changes nothing',
+    (queued) => {
+      expect(atRestComposer(applyingRecord(), { queued })).toEqual({
+        continuable: false,
+        commandsOnly: true,
+        placeholder: '/ for a command…',
+      });
+    },
+  );
 
   it('takes a correction from a run that can be picked up', () => {
     const composer = atRestComposer(

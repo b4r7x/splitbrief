@@ -326,6 +326,8 @@ describe('useWorkflowScreen continuing a run stopped at Apply', () => {
     model.onEmptySubmit?.();
     expect(departureStore.get()?.kind).toBe('home');
     expect(routerStore.get().screen).toBe('workflow');
+    await tick();
+    expect(requireModel(capture).inputHint).toBe('/ for a command…');
 
     apply.resolve();
     await activeApply();

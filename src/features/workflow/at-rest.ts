@@ -221,11 +221,14 @@ export function atRestComposer(
   };
 }
 
-/** The composer behind this process's Apply, live or at rest: commands only, Enter queues home. */
+/**
+ * The composer behind this process's Apply, live or at rest: commands only. Enter queues home, so
+ * the hint names it only until a home or a quit is queued; another Enter then changes nothing.
+ */
 export function applyComposer(queued: DepartureKind | null): AtRestComposer {
   return {
     continuable: false,
     commandsOnly: true,
-    placeholder: queued === 'quit' ? AT_REST_PLACEHOLDER.quitting : AT_REST_PLACEHOLDER.applying,
+    placeholder: queued === null ? AT_REST_PLACEHOLDER.applying : AT_REST_PLACEHOLDER.noWords,
   };
 }

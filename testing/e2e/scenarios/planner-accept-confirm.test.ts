@@ -276,6 +276,11 @@ it('shows the planner note once in the transcript and all open findings in the A
       .replace(/\s+/gu, ' ')
       .trim();
     expect(shown).toBe(FINDINGS.map((finding) => `- ${finding}`).join(' '));
+    const wrapped = confirm.findIndex((row) => row.includes('- Open finding 1 needs a fix'));
+    const textColumn = confirm[wrapped]?.indexOf('Open finding 1');
+    expect(confirm[wrapped + 1]?.replace('│', ' ').search(/\S/u), confirm.join('\n')).toBe(
+      textColumn,
+    );
     expect(confirm.slice(title).join('\n')).not.toContain(NOTE);
     expect(confirm.join('\n')).not.toContain('more open finding');
     expect(confirm.join('\n')).toContain('Ready to apply as is · pick Apply as is or Back');

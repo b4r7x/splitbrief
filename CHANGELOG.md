@@ -52,7 +52,8 @@
 - `doctor` and `start` accept automatic OpenCode and Kilo Code seats when the tool is signed in or serves its selected model's provider. When the tool lacks both sign-in and a selected model, both commands ask you to choose a model. For a seat without sign-in that uses a model ID such as `llama3`, both commands ask for an ID that includes the provider.
 - Setup asks you to choose a model for an automatic OpenCode or Kilo Code seat when the tool has no selected model and no sign-in.
 - Long run notices mark how much text remains and show the shortcut to read it.
-- Apply as is wraps findings and checks, with page keys when they exceed the confirmation.
+- Apply as is wraps findings and checks under their text, with page keys when they exceed the confirmation.
+- After you choose to go home while Apply writes, the composer no longer offers ⏎ for home, as another ⏎ changes nothing.
 - Shortcuts and run actions stay readable in narrow terminals. The queued count leaves room for the full Enter action.
 - First start applies effort flags to detected PLAN and REVIEW tools. When you edit the saved config, reload keeps the command's overrides and compatible settings the command leaves unset. A command can set only a model, effort or Prompt budget for a seat. Then a tool that you pick for that seat in the crew picker, or any change that you make to that seat in the file, stays, and the setting applies to it.
 - The crew picker saves another tool for a seat while the command sets a model or effort for that seat. The config file gets the tool and model you picked.

@@ -94,9 +94,13 @@ function resultMenuOpenRows(open: OpenList, width: number) {
     ...redChecks,
     ...open.findings.map((finding) => finding.replace(/\r?\n/u, ' — ')),
   ].flatMap((line, entry) =>
-    wrapPathAware(`- ${oneLineDisplayText(line)}`, width)
+    wrapPathAware(oneLineDisplayText(line), width - 2)
       .split('\n')
-      .map((text) => ({ text, entry, redCheck: entry < redChecks.length })),
+      .map((text, row) => ({
+        text: `${row === 0 ? '- ' : '  '}${text}`,
+        entry,
+        redCheck: entry < redChecks.length,
+      })),
   );
 }
 

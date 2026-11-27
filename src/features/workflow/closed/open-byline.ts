@@ -35,7 +35,6 @@ export const AT_REST_PLACEHOLDER = {
   noWords: '/ for a command…',
   inputRequired: 'Type your answer…',
   applying: `/ for a command${SOFT_SEP}⏎ for home when Apply finishes…`,
-  quitting: '/ for a command…',
   ready: `/ for a command${SOFT_SEP}tab for the result menu…`,
 } as const;
 
