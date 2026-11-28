@@ -174,7 +174,7 @@ function painted(fit: Fit, width: number, height: number, { selected, focused }:
   return { body, items, listMarks, text, content, legend, opensDetails, markOffCut };
 }
 
-it('sweeps recovery panel marks, selection and row use on every reachable page', () => {
+it('sweeps recovery panel marks, selection and row use on every reachable page', async () => {
   const task = makeTask({ id: 'T001', title: 'Read a stored stop' });
   const brief = { id: task.id, title: task.title, status: 'pending' as const };
   const briefs = {
@@ -315,6 +315,9 @@ it('sweeps recovery panel marks, selection and row use on every reachable page',
             if (frame === undefined) {
               frame = painted(fit, width, boxRows, position);
               frames.set(frameKey, frame);
+              // React drops a finished renderToString root from its schedule only in a
+              // microtask; without this yield every render walks all the earlier roots.
+              await Promise.resolve();
             }
             const bodyRows = boxRows - (fit.framed ? 2 : 0) - Number(fit.legend !== undefined);
             const effectiveOffset = fit.pageOffset;
