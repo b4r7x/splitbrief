@@ -1611,6 +1611,25 @@ function createNoConfigLongDraftFixture(): FixtureLifecycle {
   };
 }
 
+function createColdDetectingLongDraftFixture(): FixtureLifecycle {
+  const home = createHomeFixture({ cold: true, detecting: true });
+  return {
+    setup: async (context) => {
+      await home.setup(context);
+      composerDraftStore.request(
+        [
+          'Show the last three pallets on the scanner screen.',
+          'Put the weight of each pallet beside its scan time.',
+          'Keep the receiving flow as it is.',
+          'Do not change the label printer.',
+          'Read docs/specs/receiving/scanner-screen.md first.',
+        ].join('\n'),
+      );
+    },
+    teardown: home.teardown,
+  };
+}
+
 function createOutsideDraftImageFixture(): FixtureLifecycle {
   const home = createHomeFixture();
   return {
@@ -1956,6 +1975,7 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('home-config-edit-refused'), createConfigEditRefusedFixture],
   [scenarioId('home-save-long-draft'), createSaveLongDraftFixture],
   [scenarioId('home-no-config-long-draft'), createNoConfigLongDraftFixture],
+  [scenarioId('home-cold-detecting-long-draft'), createColdDetectingLongDraftFixture],
   [scenarioId('workflow-continuing'), createWorkflowContinuingFixture],
   [
     scenarioId('workflow-continuing-slow'),

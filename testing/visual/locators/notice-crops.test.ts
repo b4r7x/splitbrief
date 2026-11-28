@@ -34,6 +34,33 @@ it('fills the save notice and keeps discovery above it', async () => {
   }
 });
 
+it('boxes the running check over a five-line draft of a project with no runs', async () => {
+  const scenario = findVisualScenario('home-cold-detecting-long-draft');
+  if (scenario === undefined) throw new Error('Missing long draft scenario');
+  const size = viewport({ cols: 80, rows: 24 });
+  const handle = await mountGalleryScenario({
+    scenario,
+    checkpoint: requireCheckpoint(scenario),
+    viewport: size,
+  });
+  try {
+    const grid = await createFrameGrid(scenario, size, await handle.waitForCheckpoint());
+    const rows = grid.cells.map((row) =>
+      row
+        .map((cell) => cell.grapheme)
+        .join('')
+        .trim(),
+    );
+    const sign = rows.findIndex((row) => row.includes('Checking your tools'));
+    expect(rows.filter((row) => row.includes('Checking your tools'))).toHaveLength(1);
+    expect(rows[sign]).toMatch(/^│ \S Checking your tools… │$/u);
+    expect(rows[sign - 1]).toMatch(/^╭─+╮$/u);
+    expect(rows[sign + 1]).toMatch(/^╰─+╯$/u);
+  } finally {
+    await handle.unmount();
+  }
+});
+
 it('captures the centered preparation notice, its key legend and the composer', async () => {
   const scenario = findVisualScenario('home-preparation-failed');
   if (!scenario) throw new Error('Missing preparation scenario');

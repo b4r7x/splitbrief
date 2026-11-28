@@ -247,18 +247,17 @@ export function deriveHomeLayoutState({
   const layout = sessionsActive ? focusedLayout : preliminaryLayout;
   // The list draws nothing, not even its heading, without a run to show.
   const listShown = hasRoomForSessions && listedSessions > 0;
-  // The box needs real slack below the rendered session rows, or it would be
-  // clipped to a partial slice; without slack the hint line carries the notice.
-  const renderedSessionRows = listShown ? shownSessionRows(layout, listedSessions) : 0;
+  // The rows under the crew that nothing fills: under a shown list, the rows its session rows
+  // leave; with no list, every row under the crew.
+  const freeRows = listShown
+    ? layout.sessionCapacity - shownSessionRows(layout, listedSessions)
+    : layout.rowsUnderCrew;
+  // The box needs real slack, or it would be clipped to a partial slice; without slack the hint
+  // line carries the notice.
   const discoveryPanelFits =
-    rows >= DISCOVERY_PANEL_MIN_ROWS &&
-    layout.sessionCapacity - renderedSessionRows >= DISCOVERY_PANEL_SLACK_ROWS;
+    rows >= DISCOVERY_PANEL_MIN_ROWS && freeRows >= DISCOVERY_PANEL_SLACK_ROWS;
   const hintNotice = toolCheck === 'warm' || (toolCheck === 'cold' && !discoveryPanelFits);
-  const seatLineRows = Math.min(
-    1 + CREW_EXTRA_ROWS,
-    minimumSeatRows +
-      (listShown ? layout.sessionCapacity - renderedSessionRows : layout.rowsUnderCrew),
-  );
+  const seatLineRows = Math.min(1 + CREW_EXTRA_ROWS, minimumSeatRows + freeRows);
   return {
     layout,
     hasRoomForSessions,

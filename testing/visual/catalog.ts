@@ -764,6 +764,24 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         { id: 'composer', title: 'Feature composer' },
       ],
     }),
+    // A five-line draft while the first tool check runs: with no runs, the rows under the crew
+    // still hold the check's box.
+    defineScenario({
+      id: 'home-cold-detecting-long-draft',
+      title: 'Home · first tool check running over a five-line draft',
+      surface: screenSurface('home'),
+      viewports: [viewport({ cols: 80, rows: 24 })],
+      checkpoint: {
+        id: 'ready',
+        title: 'Tool check box above the five-line draft',
+        kind: 'ready',
+        marker: 'scanner-screen.md first.',
+      },
+      elements: [
+        { id: 'header', title: 'Home header' },
+        { id: 'composer', title: 'Five-line draft' },
+      ],
+    }),
     ...(
       [
         ['home-recent-check-failed', 'Tool check failed', 'Tool check failed'],

@@ -198,6 +198,7 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-rail-click-first-build', ['120x24']],
   ['home-empty', ['120x40', '80x24', '60x18', '41x18', '40x18']],
   ['home-cold-detecting', ['80x40', '120x40']],
+  ['home-cold-detecting-long-draft', ['80x24']],
   ['home-preparing-slow-long', ['60x18', '68x20', '80x24']],
   ['home-starting-slow-long', ['60x18', '68x20', '80x24', '120x40']],
   ['setup-starting-slow-long', ['60x18', '68x20', '80x24', '120x40']],

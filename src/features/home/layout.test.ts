@@ -363,6 +363,20 @@ describe('deriveHomeLayoutState', () => {
     expect(focused.discoveryPanelFits).toBe(false);
   });
 
+  it('fits the box by the rows under the crew when no session list shows', () => {
+    // A five-line draft leaves five rows under the crew of a project with no runs.
+    const fiveLines = { ...SCREEN, cols: 80, rows: 24, dockRows: 8, toolCheck: 'cold' } as const;
+    expect(deriveHomeLayoutState(fiveLines)).toMatchObject({
+      discoveryPanelFits: true,
+      hintNotice: false,
+    });
+    // A message over the draft leaves three: the hint line carries the check.
+    expect(deriveHomeLayoutState({ ...fiveLines, dockRows: 10 })).toMatchObject({
+      discoveryPanelFits: false,
+      hintNotice: true,
+    });
+  });
+
   it('puts a warm check, or a running check whose box does not fit, on the hint line', () => {
     const fits = { ...SCREEN, cols: 80, rows: 24 };
     expect(deriveHomeLayoutState({ ...fits, toolCheck: 'warm' }).hintNotice).toBe(true);
@@ -400,6 +414,42 @@ describe('deriveHomeLayoutState', () => {
   });
 });
 
+// A focused list needs a run to focus.
+const SESSION_STATES = [
+  [0, false],
+  [1, false],
+  [1, true],
+  [3, false],
+  [3, true],
+  [8, false],
+  [8, true],
+] as const;
+
+// The cols, the runs and the rows the No config notice and its gap take.
+type Screen = { cols: number; runs: number; noticeRows: number };
+type HomeLayoutState = ReturnType<typeof deriveHomeLayoutState>;
+
+// The rows Home draws above its dock, counted from its render tree: the heading, the crew block,
+// the No config notice and the session list, each item after the first under a one-row gap. The
+// list's bottom margin is not counted: it is one of the body's two blank rows of slack.
+function drawnRows(screen: Screen, state: HomeLayoutState, crewRows: number): number {
+  const { layout } = state;
+  const heading =
+    layout.heading === null
+      ? 0
+      : layout.heading === 'wordmark'
+        ? 1
+        : getLogoHeight(layout.heading) + 1;
+  const notice = screen.noticeRows;
+  if (!state.hasRoomForSessions || screen.runs === 0) return heading + crewRows + notice;
+  const shown = Math.min(screen.runs, layout.recentSessionLimit);
+  const listHeading = screen.cols >= 120 ? 2 : 1;
+  const list = state.sessionsActive
+    ? 4 + shown
+    : shown + (layout.showHiddenCount && screen.runs > shown ? 1 : 0);
+  return heading + crewRows + notice + 1 + listHeading + list;
+}
+
 describe('the collapsed crew line on Home', () => {
   const CREWS = {
     default: makeConfig(),
@@ -414,42 +464,6 @@ describe('the collapsed crew line on Home', () => {
       reviewer: { kind: 'shell', command: './review.sh', model: 'sonnet' },
     }),
   };
-
-  // A focused list needs a run to focus.
-  const SESSION_STATES = [
-    [0, false],
-    [1, false],
-    [1, true],
-    [3, false],
-    [3, true],
-    [8, false],
-    [8, true],
-  ] as const;
-
-  // The cols, the runs and the rows the No config notice and its gap take.
-  type Screen = { cols: number; runs: number; noticeRows: number };
-  type HomeLayoutState = ReturnType<typeof deriveHomeLayoutState>;
-
-  // The rows Home draws above its dock, counted from its render tree: the heading, the crew block,
-  // the No config notice and the session list, each item after the first under a one-row gap. The
-  // list's bottom margin is not counted: it is one of the body's two blank rows of slack.
-  function drawnRows(screen: Screen, state: HomeLayoutState, crewRows: number): number {
-    const { layout } = state;
-    const heading =
-      layout.heading === null
-        ? 0
-        : layout.heading === 'wordmark'
-          ? 1
-          : getLogoHeight(layout.heading) + 1;
-    const notice = screen.noticeRows;
-    if (!state.hasRoomForSessions || screen.runs === 0) return heading + crewRows + notice;
-    const shown = Math.min(screen.runs, layout.recentSessionLimit);
-    const listHeading = screen.cols >= 120 ? 2 : 1;
-    const list = state.sessionsActive
-      ? 4 + shown
-      : shown + (layout.showHiddenCount && screen.runs > shown ? 1 : 0);
-    return heading + crewRows + notice + 1 + listHeading + list;
-  }
 
   it('shows every crew by its model names wherever the blank rows under it hold them', () => {
     const crews = Object.entries(CREWS).map(([name, config]) => {
@@ -525,6 +539,55 @@ describe('the collapsed crew line on Home', () => {
                   );
                 }
               });
+            }
+          }
+        }
+      }
+    }
+    expect(failures.length === 0 ? [] : [failures.length, ...failures.slice(0, 20)]).toEqual([]);
+  });
+});
+
+describe('the tool check box on Home', () => {
+  // The box is its three rows and one breathing row, on a terminal of 24 rows or more.
+  const BOX_ROWS = 4;
+  const BOX_MIN_ROWS = 24;
+  // From 24 rows the crew block is its three seat rows and its status row.
+  const CREW_ROWS = 4;
+  // The tallest dock: a five-row message, the hint line, six draft rows and the box's two borders.
+  const MAX_DOCK_ROWS = 14;
+
+  it('shows the box wherever its rows fit under the drawn rows, and the check on the hint line elsewhere', () => {
+    const failures: string[] = [];
+    // From 120 cols the body is 108 wide and the list heading two rows, and past 44 rows no
+    // heading or margin changes: the wider and taller screens repeat these layouts.
+    for (let cols = 40; cols <= 120; cols++) {
+      const budget = homeWidth(cols) - MARK_SLOT_CELLS;
+      const configNoticeRows = 1 + wrapHard(NO_CONFIG_NOTICE, budget).split('\n').length;
+      for (let rows = BOX_MIN_ROWS - 1; rows <= 44; rows++) {
+        for (let dockRows = RESTING_DOCK_ROWS; dockRows <= MAX_DOCK_ROWS; dockRows++) {
+          for (const noConfig of [false, true]) {
+            const noticeRows = noConfig ? configNoticeRows : 0;
+            const slack = Math.max(0, 2 - (dockRows - RESTING_DOCK_ROWS) - noticeRows);
+            for (const [runs, sessionsFocused] of SESSION_STATES) {
+              const state = deriveHomeLayoutState({
+                cols,
+                rows,
+                dockRows,
+                noConfig,
+                sessionCount: runs,
+                listedSessions: runs,
+                sessionsFocused,
+                toolCheck: 'cold',
+              });
+              const drawn = drawnRows({ cols, runs, noticeRows }, state, CREW_ROWS);
+              const blank = rows - state.layout.inputBottomMargin - dockRows - drawn - slack;
+              const fits = rows >= BOX_MIN_ROWS && blank >= BOX_ROWS;
+              if (state.discoveryPanelFits !== fits || state.hintNotice === fits) {
+                const where = `${cols}x${rows} dock ${dockRows}${noConfig ? ' no config' : ''} ${runs} runs${sessionsFocused ? ' focused' : ''}`;
+                const shown = state.discoveryPanelFits ? 'shown' : 'hidden';
+                failures.push(`${where}: box ${shown} over ${blank} blank rows`);
+              }
             }
           }
         }
