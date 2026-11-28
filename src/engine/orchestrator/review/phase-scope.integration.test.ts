@@ -45,6 +45,7 @@ import { createSnapshot } from '../../snapshots/create.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { withAttemptRestoreScope } from '../task/restore-scope.js';
 import { runFinalReviewPhase } from './phase.js';
+import { briefKeptOutsideARun, uncountedIsolation } from '#testing/helpers/brief-kept.js';
 
 const cleanups: Array<() => void> = [];
 const file = 'src/mixed.ts';
@@ -269,6 +270,7 @@ describe('final review task completion provenance', () => {
       ref: p.ref,
       dir: p.projectDir,
       taskStartSnapshot,
+      kept: briefKeptOutsideARun(taskStartSnapshot),
       run: () => writeFile(join(p.projectDir, created), 'export const created = true;\n'),
     });
     // The retry before the consult starts after the file landed and changes nothing.
@@ -301,6 +303,7 @@ describe('final review task completion provenance', () => {
         state,
         changedFiles: [],
         taskStartSnapshot,
+        isolation: uncountedIsolation,
         runCommand: makeCommandRunner({ stdout: 'clean', stderr: '', code: 0 }),
       },
       task,

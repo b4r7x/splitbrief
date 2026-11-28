@@ -24,6 +24,7 @@ import { reserveWorkspaceSeed } from '../../../src/engine/orchestrator/isolation
 import { ensureRunWorkspace } from '../../../src/engine/orchestrator/run/workspace.js';
 import { showRunDiff } from '../../../src/features/workflow/result/show-diff.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -357,6 +358,7 @@ it.each(pathCases.flatMap((path) => actions.map((action) => ({ ...path, action }
           ref,
           dir: workspaceDir,
           taskStartSnapshot: start,
+          kept: briefKeptOutsideARun(start),
           run: build,
         });
         await restoreWorkspaceFiles({ ref, dir: workspaceDir, snapshot: start, files: undefined });

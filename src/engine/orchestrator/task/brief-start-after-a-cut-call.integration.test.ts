@@ -21,6 +21,7 @@ import { createContinuationHolder } from '../continuation/holder.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { withAttemptRestoreScope } from './restore-scope.js';
 import { runPreTaskHooksAndPublish } from './start.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 afterEach(() => {
   resetAllStores();
@@ -55,6 +56,7 @@ describe('a brief resumed in the worktree after a stop cut its first BUILD call'
       ref,
       dir: cut.projectDir,
       taskStartSnapshot,
+      kept: briefKeptOutsideARun(taskStartSnapshot),
       attemptSnapshot: cut.snapshot,
       run: async () => writeFileSync(join(cut.projectDir, 'src/a.ts'), 'written\n'),
     });

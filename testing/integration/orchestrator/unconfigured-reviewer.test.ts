@@ -192,6 +192,8 @@ describe('run with no reviewer configured', () => {
         timing: 'ends',
       },
       'task_attempt_started',
+      // The BUILD call, the formatter and the check each publish the brief's kept count.
+      'task_writes_recorded',
       {
         type: 'queue_reader',
         phase: 'validating-task',
@@ -200,8 +202,10 @@ describe('run with no reviewer configured', () => {
         timing: 'checks',
       },
       'task_validating',
+      'task_writes_recorded',
       // The brief's own check runs at its gate.
       'task_validating',
+      'task_writes_recorded',
       'checks_run',
       { type: 'queue_reader', phase: 'implementing', seat: 'build', timing: 'ends' },
       'task_completed',

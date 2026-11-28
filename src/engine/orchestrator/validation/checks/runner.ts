@@ -87,10 +87,12 @@ export function createCheckRunner(opts: RunChecksOptions): (check: Check) => {
   };
 }
 
+/** `scope` wraps the run of each check, as a brief's restore scope does. */
 export async function runChecks(
   checkIds: readonly string[],
   opts: RunChecksOptions,
   onStart?: (check: Check, command: string) => void,
+  scope: (run: () => Promise<CheckRunResult>) => Promise<CheckRunResult> = (run) => run(),
 ): Promise<CheckRunResult[]> {
   const prepare = createCheckRunner(opts);
   const registry = checkRegistry(opts);
@@ -105,7 +107,7 @@ export async function runChecks(
     } else {
       const prepared = prepare(check);
       onStart?.(check, prepared.command);
-      results.push(await prepared.run());
+      results.push(await scope(prepared.run));
     }
   }
   return results;

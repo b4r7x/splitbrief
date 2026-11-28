@@ -26,6 +26,7 @@ import { markHooksConfigTrusted } from '../../../../core/hooks/trust.js';
 import type { HooksConfig } from '../../../../core/schemas/hooks.js';
 import { createHookSink } from '../../../hooks/sink.js';
 import * as hookProcess from '../../../../lib/process/spawn/progress.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const FILES = {
   'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }),
@@ -113,6 +114,7 @@ describe('brief gate', () => {
           task,
           changedFiles: ['source.txt'],
           taskStartSnapshot,
+          kept: briefKeptOutsideARun(taskStartSnapshot),
           attemptSnapshot,
           runCommand: async () => {
             if (stage === 'check')
@@ -193,6 +195,7 @@ describe('brief gate', () => {
       task,
       changedFiles: ['attempt.txt'],
       taskStartSnapshot: snapshot,
+      kept: briefKeptOutsideARun(snapshot),
       attemptSnapshot: snapshot,
       runCommand: async () => {
         throw processError.exitCode({ command: 'node', code: 1, stderr: 'check failed' });

@@ -78,6 +78,7 @@ import { withAttemptRestoreScope } from './restore-scope.js';
 import { runImplementation } from './run-implementation.js';
 import type { StreamingSink } from './streaming-feed.js';
 import { attachedMessage, expectImagePathLine } from '#testing/helpers/user-message.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const directories: string[] = [];
 
@@ -1672,6 +1673,7 @@ describe.each(['implementation', 'retry-invoker'] as const)(
             ref,
             dir: projectDir,
             taskStartSnapshot: snapshot,
+            kept: briefKeptOutsideARun(snapshot),
             attemptSnapshot: workspace.snapshot,
             run: () =>
               invoker({

@@ -12,6 +12,7 @@ import {
   restoreWorkspaceFiles,
 } from './entry-snapshot.js';
 import { withAttemptRestoreScope } from '../task/restore-scope.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const git = vi.hoisted(() => ({
   raw: vi.fn(),
@@ -212,6 +213,7 @@ it.each(['notes.txt', 'notes/draft.txt'])(
         ref,
         dir,
         taskStartSnapshot,
+        kept: briefKeptOutsideARun(taskStartSnapshot),
         attemptSnapshot,
         run: async () => {
           writeFileSync(join(dir, '.gitignore'), '');

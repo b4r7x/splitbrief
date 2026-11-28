@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeNoValidationConfig } from '#testing/helpers/factories/config.js';
 import { makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
@@ -11,8 +11,11 @@ import { makeCallbacks, makePlanner, TEST_SINKS } from '#testing/helpers/orchest
 import { readStopMenuInput, resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { runTrackedWorkflow, settleTrackedWorkflows } from '#testing/helpers/tracked-workflow.js';
+import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { planFromTasks, typedCallPlanAndConsult } from '#testing/helpers/typed-planner.js';
+import { markHooksConfigTrusted } from '../../../core/hooks/trust.js';
 import type { ConsultAnswer } from '../../../core/schemas/consult.js';
+import type { HooksConfig } from '../../../core/schemas/hooks.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
 import { sessionDir } from '../../../core/paths.js';
@@ -21,6 +24,7 @@ import type { SessionRef } from '../../../core/types/session-ref.js';
 import { stopMenuFooter, stopMenuRows } from '../../../features/workflow/stop/options.js';
 import { addTuiEvent } from '../../../features/workflow/tui-sink.js';
 import { processError } from '../../../lib/process/errors.js';
+import * as hookProcess from '../../../lib/process/spawn/progress.js';
 import * as commandRunner from '../../../lib/process/spawn/run-command.js';
 import { atRestExecution, routerStore } from '../../../stores/navigation/router.js';
 import { hydrateFromState } from '../../../stores/workflow/actions/hydrate.js';
@@ -39,9 +43,10 @@ type Mode = 'checkout' | 'worktree';
 /**
  * Where the user acts: at the brief's `task_started` before the attempt is acquired, after the
  * acquire and before the first BUILD call starts (both window a), inside the first BUILD call
- * (window b), inside a consult call, before the retry acquire, or at rest after a Stop now.
+ * (window b), inside the brief checks after a BUILD call, inside the pre-escalation hook, inside a
+ * consult call, before the retry acquire, or at rest after a Stop now.
  */
-type Point = 'start' | 'acquired' | 'call' | 'consult' | 'rest';
+type Point = 'start' | 'acquired' | 'call' | 'checks' | 'hook' | 'consult' | 'rest';
 type Action = 'stop-now' | 'end-run';
 type Files = Readonly<Record<string, string>>;
 
@@ -64,16 +69,23 @@ interface Row {
   readonly heldRecord?: boolean;
   /** The `task_started` (1-based, over every pass) that opens the window. */
   readonly targetStart: number;
-  /** The BUILD call (1-based, over every pass) of window b. */
+  /** The BUILD call (1-based, over every pass) of window b, or the call whose checks the user cuts. */
   readonly targetCall: number;
   /** The consult call (1-based) the user acts in. */
   readonly targetConsult?: number;
+  /**
+   * The call that may write nothing, so the checks run after it: the first call, as a review fix
+   * brief's may, or the retry, as a retry that delivers the user's answer may.
+   */
+  readonly allowsNoChange?: 'first call' | 'retry';
 }
 
 interface Shown {
   readonly stopNow: string | undefined;
   readonly endRun: string | undefined;
   readonly title: string | null;
+  /** The running brief's files that stay, as the run view counted them; null while it knows none. */
+  readonly briefKept: number | null;
 }
 
 const SEED: Files = {
@@ -317,12 +329,82 @@ const consultRows: Row[] = (['checkout', 'worktree'] as const).flatMap((mode) =>
   },
 ]);
 
+const afterCallRows: Row[] = (['checkout', 'worktree'] as const).flatMap((mode) => [
+  {
+    id: `window: the pre-escalation hook after a first call that wrote nothing · ${mode} · hook`,
+    kind: 'fresh brief, its first call wrote nothing',
+    mode,
+    point: 'hook' as const,
+    writes: {},
+    targetStart: 1,
+    targetCall: 1,
+  },
+  {
+    id: `control: the pre-escalation hook after a first call that wrote · ${mode} · hook`,
+    kind: 'fresh brief, its first call wrote and failed its check',
+    mode,
+    point: 'hook' as const,
+    writes: { 1: FIRST_CALL },
+    failingChecks: 1,
+    targetStart: 1,
+    targetCall: 1,
+  },
+  {
+    id: `control: the checks after a first call that wrote · ${mode} · checks`,
+    kind: 'fresh brief, its first call wrote',
+    mode,
+    point: 'checks' as const,
+    writes: { 1: FIRST_CALL },
+    targetStart: 1,
+    targetCall: 1,
+  },
+  {
+    id: `control: the checks after a retry call that wrote · ${mode} · checks`,
+    kind: 'fresh brief, its first call wrote nothing and the retry the consult guided wrote',
+    mode,
+    point: 'checks' as const,
+    writes: { 2: FIRST_CALL },
+    consults: [GUIDANCE],
+    targetStart: 1,
+    targetCall: 2,
+  },
+  {
+    id: `window: the checks after a first call that wrote nothing · ${mode} · checks`,
+    kind: 'fresh brief whose first call may write nothing, its first call wrote nothing',
+    mode,
+    point: 'checks' as const,
+    writes: {},
+    allowsNoChange: 'first call',
+    targetStart: 1,
+    targetCall: 1,
+  },
+  {
+    id: `window: the checks after a retry that wrote nothing · ${mode} · checks`,
+    kind: 'fresh brief, its first call wrote nothing and the retry, which may write nothing, too',
+    mode,
+    point: 'checks' as const,
+    writes: {},
+    consults: [GUIDANCE],
+    allowsNoChange: 'retry',
+    targetStart: 1,
+    targetCall: 2,
+  },
+]);
+
+const HOOK = { command: 'node', args: ['-e', ''], timeout_ms: 30_000, on_failure: 'warn' } as const;
+
 const dirs: string[] = [];
+// A hook's trust receipt lives under the home directory.
+let trustHome: ReturnType<typeof useTrustHome>;
+beforeEach(() => {
+  trustHome = useTrustHome('kept-promise-home-');
+});
 afterEach(async () => {
   await settleTrackedWorkflows();
   vi.restoreAllMocks();
   resetAllStores();
   for (const dir of dirs.splice(0)) cleanupTempDir(dir);
+  trustHome.restore();
 });
 
 function readShown(): Shown {
@@ -332,6 +414,7 @@ function readShown(): Shown {
     stopNow: rows.find((row) => row.id === 'stop-now')?.consequence,
     endRun: rows.find((row) => row.id === 'end-run')?.consequence,
     title: stopMenuFooter(input),
+    briefKept: input.view.briefKept,
   };
 }
 
@@ -382,22 +465,44 @@ async function runCell(
     files: SEED,
   });
   dirs.push(ref.projectDir);
+  const hooks: HooksConfig | undefined =
+    row.point === 'hook' ? { pre_escalation: [{ ...HOOK, args: [...HOOK.args] }] } : undefined;
+  if (hooks !== undefined) markHooksConfigTrusted(ref.projectDir, hooks, 'loaded');
   const config = makeNoValidationConfig({
     workflow: { approve: 'none', isolation: row.mode === 'checkout' ? 'none' : 'worktree' },
+    ...(hooks !== undefined && { hooks }),
   });
   let failingChecks = row.failingChecks ?? 0;
   vi.spyOn(commandRunner, 'runCommand').mockImplementation(async (command) => {
+    // The user acts while the brief checks after the target call run, and the stop cuts them.
+    if (command === 'tsc' && row.point === 'checks' && calls === row.targetCall && !acted) {
+      acted = true;
+      shown = readShown();
+      act();
+      throw abortError(controller.signal);
+    }
     if (command === 'tsc' && failingChecks > 0) {
       failingChecks -= 1;
       throw processError.exitCode({ command: 'tsc', code: 2, stderr: 'not finished', output: '' });
     }
     return { stdout: '', stderr: '', code: 0 };
   });
+  // The user acts while the pre-escalation hook runs.
+  const spawnHook = hookProcess.spawnWithTimeout;
+  vi.spyOn(hookProcess, 'spawnWithTimeout').mockImplementation((opts) => {
+    if (hooks !== undefined && opts.command === HOOK.command && !acted) {
+      acted = true;
+      shown = readShown();
+      act();
+    }
+    return spawnHook(opts);
+  });
   const written = [...new Set(Object.values(row.writes).flatMap((files) => Object.keys(files)))];
   let starts = 0;
   let calls = 0;
   let consultCalls = 0;
   let armed = false;
+  let acted = false;
   let shown: Shown | undefined;
   let controller = new AbortController();
   const act = () =>
@@ -452,11 +557,13 @@ async function runCell(
     ...build,
     implement: (opts) => {
       sendCall();
-      return build.implement(opts);
+      return build.implement(
+        row.allowsNoChange === 'first call' ? { ...opts, allowNoChange: true } : opts,
+      );
     },
     retry: (opts) => {
       sendCall();
-      return build.retry(opts);
+      return build.retry(row.allowsNoChange === 'retry' ? { ...opts, allowNoChange: true } : opts);
     },
   };
   const pass = async (savedState: WorkflowState | undefined) => {
@@ -531,6 +638,15 @@ const KEEP_OPEN = 'stop execution; keep the run open';
 const END_KEEPS = 'stop execution; close this run; keep changes';
 const END_KEEPS_NOTHING = 'stop execution; close this run';
 
+/** Once a BUILD call ended, the run view counts the brief's files that stay, as the disk does. */
+function expectCountAfterCall(row: Row, shown: Shown, stayed: readonly string[]): void {
+  if (row.point !== 'checks' && row.point !== 'hook') return;
+  expect.soft({ briefKept: shown.briefKept, stayed }).toEqual({
+    briefKept: stayed.length,
+    stayed,
+  });
+}
+
 function describeRow(row: Row): void {
   describe(row.id, () => {
     if (row.point !== 'rest')
@@ -549,6 +665,7 @@ function describeRow(row: Row): void {
           title: stayed.length > 0 ? 'Changes stay.' : null,
           stayed,
         });
+        expectCountAfterCall(row, shown, stayed);
       });
 
     it('End run: the End run row promises kept changes exactly when files stay', {
@@ -558,6 +675,7 @@ function describeRow(row: Row): void {
       Object.assign(task.meta, { shown, stayed });
 
       expect(closedAs).toBe('ended');
+      expectCountAfterCall(row, shown, stayed);
       if (row.point !== 'rest') {
         expect({ endRun: shown.endRun, stayed }).toEqual({
           endRun: stayed.length > 0 ? END_KEEPS : END_KEEPS_NOTHING,
@@ -579,5 +697,6 @@ function describeRow(row: Row): void {
 }
 
 describe('the kept-changes promise of the Stop options against what stays after the action', () => {
-  for (const row of [...matrixRows, ...noteRows, ...consultRows]) describeRow(row);
+  for (const row of [...matrixRows, ...noteRows, ...consultRows, ...afterCallRows])
+    describeRow(row);
 });

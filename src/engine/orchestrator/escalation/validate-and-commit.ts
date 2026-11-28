@@ -4,6 +4,7 @@ import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/change
 import type { TaskCompletionMethod } from '../../../core/schemas/enums.js';
 import { validateCommitAndAdvance } from '../task/commit.js';
 import { runBriefGate } from '../task/gates/brief.js';
+import { briefKeptCount } from '../task/restore-scope.js';
 import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
 import { failedRetry } from './types.js';
 import type { EscalationContext, RetryStepOpts, RetryStepResult } from './types.js';
@@ -38,6 +39,7 @@ export async function validateAndCommit(opts: ValidateAndCommitOptions) {
     state,
     changedFiles: preApprovedChangedFiles,
     taskStartSnapshot: ctx.taskStartSnapshot,
+    kept: briefKeptCount(ctx, state, task, ctx.taskStartSnapshot),
     attemptSnapshot: opts.attemptSnapshot,
   });
   state = gated.state;

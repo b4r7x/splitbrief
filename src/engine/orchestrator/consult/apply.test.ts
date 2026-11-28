@@ -11,6 +11,7 @@ import {
 import { PlanSchema } from '../../../core/schemas/plan.js';
 import { createValidator } from '../validation/run.js';
 import { applyConsultAnswer } from './apply.js';
+import { uncountedIsolation } from '#testing/helpers/brief-kept.js';
 
 it('the default and both quoted criterion descriptions reach the question', async () => {
   const task = makeTask({ criteria: ['C1'] });
@@ -31,6 +32,7 @@ it('the default and both quoted criterion descriptions reach the question', asyn
         workspaceDir: '/project',
         sessionId: 'consult',
         taskStartSnapshot: snapshot,
+        isolation: uncountedIsolation,
         bus,
         config: makeConfig(),
         validator: createValidator(),

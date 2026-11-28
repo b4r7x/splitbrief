@@ -12,6 +12,7 @@ import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { EventBus } from '../../events/types.js';
 import type { Planner } from '../../planners/types.js';
 import type { SeatProtocolError } from '../../runners/typed-output.js';
+import type { RunIsolation } from '../isolation/types.js';
 import type { OrchestratorCallbacks, WorkflowSinks } from '../types.js';
 import type { BaseGate } from '../validation/base-gate.js';
 import type { Validator, ValidationCommandRunner } from '../validation/types.js';
@@ -31,6 +32,8 @@ export type ConsultApplyContext = Readonly<{
   changedFiles?: readonly string[] | undefined;
   /** Where the brief's first attempt started. */
   taskStartSnapshot: ChangedFilesSnapshot;
+  /** Counts the brief's files that stay when a `verify` gate recorded its writes. */
+  isolation: Pick<RunIsolation, 'keptAtBriefStart'>;
   runCommand?: ValidationCommandRunner | undefined;
   /** A `verify` red splits by the project gate at the run base. */
   baseGate?: BaseGate | undefined;

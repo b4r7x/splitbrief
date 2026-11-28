@@ -17,7 +17,7 @@ import {
   runWithCorrectionPasses,
 } from '../queue/build-corrections.js';
 import { settleMidCallDeliveries } from '../queue/mid-call.js';
-import { withAttemptRestoreScope } from './restore-scope.js';
+import { briefKeptCount, withAttemptRestoreScope } from './restore-scope.js';
 
 /** Records a steer as a correction of the brief, once for each message. */
 export function recordCorrection(
@@ -78,6 +78,7 @@ async function runAttempt(
     ref: wctx,
     dir: workspace.projectDir,
     taskStartSnapshot: input.taskStartSnapshot,
+    kept: briefKeptCount(wctx, shared.state, task, input.taskStartSnapshot),
     attemptSnapshot: workspace.snapshot,
     run: () =>
       runSeatCall(

@@ -31,6 +31,7 @@ import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import type { AttemptWorkspace, RunIsolation } from '../isolation/types.js';
 import { withAttemptRestoreScope } from './restore-scope.js';
 import { runPreTaskHooksAndPublish } from './start.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const capture = vi.hoisted(() => ({
   snapshotFails: false,
@@ -284,6 +285,7 @@ describe('the brief files a brief start says its next attempt keeps', () => {
       ref,
       dir: attempt.projectDir,
       taskStartSnapshot,
+      kept: briefKeptOutsideARun(taskStartSnapshot),
       attemptSnapshot: attempt.snapshot,
       run: async () => writeFileSync(join(attempt.projectDir, file), 'written\n'),
     });

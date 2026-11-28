@@ -47,6 +47,7 @@ import { createRunIsolation } from './create.js';
 import { captureWorkspaceSnapshot } from './entry-snapshot.js';
 import { removeRunWorkspace } from './worktree/remove.js';
 import { readWorkspaceRecord } from './retention.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const itUnix = process.platform === 'win32' ? it.skip : it;
 
@@ -1936,6 +1937,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
         ref: { projectDir: dir, sessionId: SESSION_ID },
         dir,
         taskStartSnapshot: attempt.snapshot,
+        kept: briefKeptOutsideARun(attempt.snapshot),
         run: async () => writeFileSync(join(dir, 'src', 'a.ts'), 'export const a = 2;\n'),
       });
 
@@ -1975,6 +1977,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
         ref,
         dir,
         taskStartSnapshot: brief.taskStartSnapshot,
+        kept: briefKeptOutsideARun(brief.taskStartSnapshot),
         attemptSnapshot: attempt.snapshot,
         run: async () => {
           writeFileSync(join(dir, 'shared.txt'), 'first run\n');
@@ -1991,6 +1994,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
             ref: otherRef,
             dir,
             taskStartSnapshot: otherBrief.taskStartSnapshot,
+            kept: briefKeptOutsideARun(otherBrief.taskStartSnapshot),
             attemptSnapshot: otherAttempt.snapshot,
             run: async () => {
               writeFileSync(join(dir, 'shared.txt'), 'second run\n');
@@ -2029,6 +2033,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
         ref,
         dir,
         taskStartSnapshot: brief.taskStartSnapshot,
+        kept: briefKeptOutsideARun(brief.taskStartSnapshot),
         attemptSnapshot: attempt.snapshot,
         run: async () => {
           writeFileSync(join(dir, 'own.txt'), 'from the tool\n');
@@ -2062,6 +2067,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
         ref: { projectDir: dir, sessionId: SESSION_ID },
         dir,
         taskStartSnapshot: attempt.snapshot,
+        kept: briefKeptOutsideARun(attempt.snapshot),
         run: async () => {
           writeFileSync(join(dir, 'src', 'a.ts'), 'two\n');
           writeFileSync(join(dir, 'src', 'b.ts'), 'new\n');
@@ -2188,6 +2194,7 @@ describe('the attempt revert row', () => {
       ref: { projectDir: dir, sessionId: SESSION_ID },
       dir: attempt.projectDir,
       taskStartSnapshot: brief.taskStartSnapshot,
+      kept: briefKeptOutsideARun(brief.taskStartSnapshot),
       attemptSnapshot: attempt.snapshot,
       run: async () => writeFileSync(join(attempt.projectDir, 'src', 'a.ts'), content),
     });
@@ -2240,6 +2247,7 @@ describe('the attempt revert row', () => {
         ref: { projectDir: dir, sessionId: SESSION_ID },
         dir,
         taskStartSnapshot: brief.taskStartSnapshot,
+        kept: briefKeptOutsideARun(brief.taskStartSnapshot),
         attemptSnapshot: attempt.snapshot,
         run: async () => {
           writeFileSync(join(dir, 'src', 'a.ts'), 'two\n');
@@ -2424,6 +2432,7 @@ describe('the attempt revert row', () => {
           ref: { projectDir: dir, sessionId: SESSION_ID },
           dir: attempt.projectDir,
           taskStartSnapshot: brief.taskStartSnapshot,
+          kept: briefKeptOutsideARun(brief.taskStartSnapshot),
           attemptSnapshot: attempt.snapshot,
           run: async () => {
             writeFileSync(join(attempt.projectDir, 'src', 'a.ts'), 'two\n');

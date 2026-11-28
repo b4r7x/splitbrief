@@ -37,6 +37,7 @@ import type { ValidationCommandRunner, Validator } from '../validation/types.js'
 import { applyConsultAnswer } from './apply.js';
 import type { ConsultApplyContext } from './types.js';
 import { restoreInterruptedTaskFiles } from '../task/rollback.js';
+import { uncountedIsolation } from '#testing/helpers/brief-kept.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -133,6 +134,7 @@ async function harness(opts: {
       state,
       changedFiles: opts.changedFiles ?? [],
       taskStartSnapshot: opts.taskStartSnapshot ?? (await getChangedFilesSnapshot(opts.projectDir)),
+      isolation: uncountedIsolation,
       ...(opts.runCommand !== undefined && { runCommand: opts.runCommand }),
       onStateChange: (next) => states.push(next),
     },

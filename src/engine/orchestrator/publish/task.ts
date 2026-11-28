@@ -96,6 +96,19 @@ export function publishTasksInserted(
   });
 }
 
+export function publishTaskWritesRecorded(
+  ctx: BusContext,
+  opts: { taskId: TaskId; briefKept: number | undefined },
+): void {
+  ctx.bus.publish({
+    type: 'task_writes_recorded',
+    ts: Date.now(),
+    phase: ctx.phase,
+    taskId: opts.taskId,
+    ...(opts.briefKept !== undefined && { briefKept: opts.briefKept }),
+  });
+}
+
 export function publishTaskValidating(
   ctx: BusContext,
   taskId: TaskId,

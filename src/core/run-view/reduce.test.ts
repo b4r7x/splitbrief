@@ -527,6 +527,28 @@ describe('reduceRunView brief kept', () => {
         .briefKept,
     ).toBeNull();
   });
+
+  it.each(['implementer_generate_done', 'implementer_generate_failed'])(
+    'holds the count of a step that recorded the writes after %s, until the next call starts',
+    (end) => {
+      const ended = (fields: Record<string, unknown>) =>
+        event('task_writes_recorded', 3_000, { phase: 'implementing', taskId: 'T002', ...fields });
+      const called = [
+        brief('task_started', 1_000),
+        reverted(1),
+        brief('implementer_generate_running', 2_000),
+        brief(end, 2_500),
+      ];
+
+      expect(fold([...called, ended({ briefKept: 0 })]).briefKept).toBe(0);
+      expect(fold([...called, ended({ briefKept: 2 })]).briefKept).toBe(2);
+      expect(fold([...called, ended({})]).briefKept).toBeNull();
+      expect(
+        fold([...called, ended({ briefKept: 0 }), brief('implementer_generate_running', 4_000)])
+          .briefKept,
+      ).toBeNull();
+    },
+  );
 });
 
 describe('reduceRunView held attempt', () => {

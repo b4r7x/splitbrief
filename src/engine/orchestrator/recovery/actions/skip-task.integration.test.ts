@@ -29,6 +29,7 @@ import { captureWorkspaceSnapshot } from '../../isolation/entry-snapshot.js';
 import { ensureRunWorkspace } from '../../run/workspace.js';
 import { withAttemptRestoreScope } from '../../task/restore-scope.js';
 import { applyRecoveryAction } from './apply.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const SESSION_ID = '2026-11-16-skip-moved-project';
 const PARTIAL = 'partial.ts';
@@ -69,6 +70,7 @@ async function seatDownHalt(strategy: IsolationStrategy) {
     ref,
     dir: opened.projectDir,
     taskStartSnapshot: taskStart,
+    kept: briefKeptOutsideARun(taskStart),
     attemptSnapshot: attempt.snapshot,
     run: async () =>
       writeFileSync(join(opened.projectDir, PARTIAL), 'export const partial = true;\n'),
@@ -164,6 +166,7 @@ it('removes a skipped staged-copy brief’s new file beside an ignored checkout 
       ref,
       dir: workspaceDir,
       taskStartSnapshot,
+      kept: briefKeptOutsideARun(taskStartSnapshot),
       run: async () => {
         mkdirSync(join(workspaceDir, 'cache'), { recursive: true });
         writeFileSync(feature, 'export const partial = true;\n');
@@ -230,6 +233,7 @@ async function skipAfterBuild(input: {
       ref,
       dir: workspaceDir,
       taskStartSnapshot,
+      kept: briefKeptOutsideARun(taskStartSnapshot),
       run: async () => input.build(workspaceDir),
     });
     const dispatched = loadState(ref);

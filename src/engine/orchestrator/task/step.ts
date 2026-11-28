@@ -16,6 +16,7 @@ import { runPreTaskHooksAndPublish } from './start.js';
 import { runImplementationStep } from './implementation-result.js';
 import { runBriefGate } from './gates/brief.js';
 import { recordRoutedBrief } from './record-settlement.js';
+import { briefKeptCount } from './restore-scope.js';
 
 type RunSingleTaskOptions = {
   wctx: WorkflowContext;
@@ -186,6 +187,7 @@ export async function runSingleTask(opts: RunSingleTaskOptions): Promise<Workflo
       task,
       changedFiles: taskChangedFiles,
       taskStartSnapshot,
+      kept: briefKeptCount(wctx, state, task, taskStartSnapshot),
       attemptSnapshot: implState.workspace.snapshot,
       setTrackedState,
     });

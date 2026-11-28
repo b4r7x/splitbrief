@@ -11,6 +11,7 @@ import { getChangedFilesSnapshot } from './approval/file-snapshots/capture.js';
 import { captureWorkspaceSnapshot } from './isolation/entry-snapshot.js';
 import { changedDeclaredFiles, keptBriefFiles } from './kept-work.js';
 import { withAttemptRestoreScope } from './task/restore-scope.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 afterEach(cleanupTaskProjects);
 
@@ -32,6 +33,7 @@ describe('keptBriefFiles', () => {
       ref,
       dir: projectDir,
       taskStartSnapshot: taskStart,
+      kept: briefKeptOutsideARun(taskStart),
       run: async () => {
         writeFileSync(join(projectDir, 'src/helper.ts'), 'export const helper = 1;\n');
         writeFileSync(join(projectDir, 'src/main.ts'), 'export const main = 1;\n');

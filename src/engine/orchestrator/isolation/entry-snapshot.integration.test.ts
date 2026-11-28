@@ -31,6 +31,7 @@ import {
 
 import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
 import { withAttemptRestoreScope } from '../task/restore-scope.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const SESSION = 's1';
 const BINARY = Buffer.from([0, 1, 2, 255, 0, 7]);
@@ -134,6 +135,7 @@ describe('a revert in the checkout itself', () => {
         ref,
         dir,
         taskStartSnapshot: snapshot,
+        kept: briefKeptOutsideARun(snapshot),
         run: async () => {
           writeFileSync(join(dir, '.gitignore'), '');
           throw new Error('Attempt failed');

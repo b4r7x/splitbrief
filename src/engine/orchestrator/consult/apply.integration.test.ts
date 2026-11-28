@@ -52,6 +52,7 @@ import {
   expectResumedMessage,
   recordHeadQueueBatch,
 } from '#testing/helpers/user-message.js';
+import { uncountedIsolation } from '#testing/helpers/brief-kept.js';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -102,6 +103,7 @@ function contextFor(
       workspaceDir: projectDir,
       sessionId,
       taskStartSnapshot: EMPTY_SNAPSHOT,
+      isolation: uncountedIsolation,
       bus,
       config: makeConfig({}),
       validator: createValidator(),

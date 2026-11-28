@@ -22,8 +22,11 @@ import { makeConfig, makeNoValidationConfig } from '#testing/helpers/factories/c
 import { makeCommandRunner } from '#testing/helpers/validation-fixtures.js';
 import { saveState } from '#testing/helpers/state-ops.js';
 import { processError } from '../../../lib/process/errors.js';
+import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
 import type { EngineEventOf } from '../../events/types.js';
+import type { AttemptBrief } from '../isolation/types.js';
 import { runTaskChecks } from './checks.js';
+import { briefKeptCount } from './restore-scope.js';
 
 const dirs: string[] = [];
 
@@ -85,6 +88,7 @@ describe('runTaskChecks', () => {
       wctx,
       state,
       task,
+      taskStartSnapshot: null,
       checkIds: (task.checks ?? []).map((check) => check.id),
     });
 
@@ -111,6 +115,7 @@ describe('runTaskChecks', () => {
       wctx: makeWctx({ projectDir, sessionId, bus }),
       state: makeImplState([task]),
       task,
+      taskStartSnapshot: null,
       checkIds: ['K1', 'K2', 'K3'],
     });
 
@@ -171,6 +176,7 @@ describe('runTaskChecks', () => {
       wctx: makeWctx({ projectDir, sessionId, bus }),
       state: { ...makeImplState([task]), phase: 'validating-task' },
       task,
+      taskStartSnapshot: null,
       checkIds: ['K1', 'K3', 'K404'],
     });
 
@@ -203,6 +209,7 @@ describe('runTaskChecks', () => {
       wctx,
       state,
       task,
+      taskStartSnapshot: null,
       checkIds: (task.checks ?? []).map((check) => check.id),
     });
 
@@ -263,6 +270,7 @@ describe('runTaskChecks', () => {
       wctx: makeWctx({ projectDir, sessionId, bus }),
       state,
       task,
+      taskStartSnapshot: null,
       checkIds: ['K1', 'K2'],
       runCommand,
     });
@@ -323,6 +331,7 @@ describe('runTaskChecks', () => {
       }),
       state,
       task,
+      taskStartSnapshot: null,
       checkIds: [check.id],
     });
 
@@ -387,6 +396,7 @@ describe('runTaskChecks', () => {
             wctx,
             state,
             task,
+            taskStartSnapshot: null,
             checkIds: ['V1'],
             runCommand: runner,
           });
@@ -413,12 +423,15 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
 
   /**
    * Runs the fix task's K1 and the V1 it answers; `red` answers `npm test` in each place. `keys` are
-   * the failure keys the finding carries for V1; null is an older fix task saved without them.
+   * the failure keys the finding carries for V1; null is an older fix task saved without them. With
+   * `taskStartSnapshot` the checks run in the brief's restore scope, and the brief's kept count is
+   * the number of files the scope recorded.
    */
   async function fixChecks(
     run: ApplyRun,
     red: (at: 'workspace' | 'base') => string | null,
     keys: string[] | null = [OWN_KEY],
+    taskStartSnapshot?: ChangedFilesSnapshot,
   ) {
     const task = makeTask({
       id: 'T002',
@@ -460,10 +473,19 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
       });
     };
     const { bus, events } = makeBusRecorder();
+    const recordedCount = {
+      keptAtBriefStart: async (brief: AttemptBrief) => brief.taskStartSnapshot.restoreFiles?.length,
+    };
     const result = await runTaskChecks({
       wctx: makeWctx({ ...ref, workspaceDir: run.ws, bus, config: makeConfig() }),
       state,
       task,
+      ...(taskStartSnapshot === undefined
+        ? { taskStartSnapshot: null }
+        : {
+            taskStartSnapshot,
+            kept: briefKeptCount({ bus, isolation: recordedCount }, state, task, taskStartSnapshot),
+          }),
       checkIds: ['K1', 'V1'],
       runCommand,
     });
@@ -490,6 +512,31 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
         ['V1', 'fail'],
       ]);
       expect(result.settled.has('V1')).toBe(true);
+    });
+  });
+
+  it('records the file the fix check rewrote and publishes the brief kept count once the fix check ends', async () => {
+    await withApplyRun(FILES, { sessionId: 'sess-fix-check-writes' }, async (run) => {
+      const start = await getChangedFilesSnapshot(run.ws);
+      const { events } = await fixChecks(
+        run,
+        () => {
+          writeFileSync(join(run.ws, 'src/a.ts'), 'export const a = "1";\n');
+          return OWN_RED;
+        },
+        [OWN_KEY],
+        start,
+      );
+      const order = events.flatMap((event) =>
+        event.type === 'task_writes_recorded'
+          ? [`kept ${event.briefKept}`]
+          : event.type === 'full_suite' && event.status === 'done'
+            ? [`done ${event.id}`]
+            : [],
+      );
+
+      expect(start.restoreFiles).toEqual(['src/a.ts']);
+      expect(order).toEqual(['kept 0', 'done V1', 'kept 1']);
     });
   });
 
@@ -623,6 +670,7 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
           wctx: makeWctx({ ...ref, workspaceDir: run.ws, bus, config: makeConfig() }),
           state,
           task,
+          taskStartSnapshot: null,
           checkIds: ['K2'],
           runCommand: makeCommandRunner(
             processError.exitCode({ command: 'tsc --noEmit', code: 2, stderr: '', output }),
@@ -700,6 +748,7 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
         wctx: makeWctx({ ...ref, workspaceDir: run.ws, bus, config: makeConfig() }),
         state,
         task,
+        taskStartSnapshot: null,
         checkIds: ['K2'],
         runCommand: makeCommandRunner(
           processError.exitCode({
@@ -762,6 +811,7 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
         wctx: makeWctx({ ...ref, bus, config: makeConfig() }),
         state,
         task,
+        taskStartSnapshot: null,
         checkIds: ['K2'],
         runCommand,
       });
@@ -837,6 +887,7 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
           }),
           state,
           task,
+          taskStartSnapshot: null,
           checkIds: ['K2'],
           runCommand: makeCommandRunner(),
         });
@@ -896,6 +947,7 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
         }),
         state: makeImplState([task], { workspace: run.workspace }),
         task,
+        taskStartSnapshot: null,
         checkIds: ['V1'],
       });
 
@@ -934,6 +986,7 @@ describe('runTaskChecks for a fix task that answers a reviewer check', { timeout
         }),
         state: makeImplState([task], { workspace: run.workspace }),
         task,
+        taskStartSnapshot: null,
         checkIds: ['V1'],
         runCommand: runner,
       });

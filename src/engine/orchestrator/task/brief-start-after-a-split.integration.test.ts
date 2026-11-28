@@ -19,6 +19,7 @@ import { EngineEventSchema } from '../../events/schema.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { withAttemptRestoreScope } from './restore-scope.js';
 import { runPreTaskHooksAndPublish } from './start.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 afterEach(() => {
   resetAllStores();
@@ -68,6 +69,7 @@ describe('the first child of a split, between its start and its first BUILD call
       ref,
       dir: failed.projectDir,
       taskStartSnapshot,
+      kept: briefKeptOutsideARun(taskStartSnapshot),
       attemptSnapshot: failed.snapshot,
       run: async () => writeFileSync(join(failed.projectDir, 'src/a.ts'), 'written\n'),
     });

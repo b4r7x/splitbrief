@@ -6,6 +6,7 @@ import { error } from '../../../utils/error.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import { validateCommitAndAdvance } from '../task/commit.js';
 import { runBriefGate } from '../task/gates/brief.js';
+import { briefKeptCount } from '../task/restore-scope.js';
 import { criteriaCheckIds } from './answer-contract.js';
 import type {
   RewriteAction,
@@ -107,6 +108,7 @@ async function applyVerify(
     state: ctx.state,
     changedFiles,
     taskStartSnapshot: attempt,
+    kept: briefKeptCount(ctx, ctx.state, task, ctx.taskStartSnapshot),
     checkIds: action.checkIds,
     runCommand: ctx.runCommand,
     setTrackedState: ctx.onStateChange,

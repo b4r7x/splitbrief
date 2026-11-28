@@ -13,6 +13,7 @@ import { loadState } from '../../../core/state/persistence.js';
 import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
 import { commitWorkflowState } from '../state-ops/commit.js';
 import { withAttemptRestoreScope } from './restore-scope.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 it('keeps an equal-length dispatch and records the attempt writes at the same mtime', async () => {
   const ref = setupProject();
@@ -49,6 +50,7 @@ it('keeps an equal-length dispatch and records the attempt writes at the same mt
       ref,
       dir,
       taskStartSnapshot,
+      kept: briefKeptOutsideARun(taskStartSnapshot),
       run: async () => {
         const before = statSync(path, { bigint: true });
         expect(loadState(ref)?.stateRevision).toBe(16);

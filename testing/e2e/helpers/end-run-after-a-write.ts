@@ -45,13 +45,17 @@ export interface EndedRunAfterAWrite {
 export interface EndRunCase {
   /**
    * The fake Codex after it read its prompt, with `fs` and `call`, its 1-based call count. It
-   * writes `started` when the run may end, unless the check does.
+   * writes `started` when the run may end, unless the check, the consult or the hook does.
    */
   readonly implementer: (started: string) => string;
   /** The brief's check, a script that `node` runs. */
   readonly check?: ((started: string) => string) | undefined;
   /** The planner's consult, the source of a function from the prompt to the reply. */
   readonly consult?: ((started: string) => string) | undefined;
+  /** The run's `pre_escalation` hook, a script that `node` runs. */
+  readonly escalationHook?: ((started: string) => string) | undefined;
+  /** The brief the run ends on; T001 when absent. */
+  readonly taskId?: string | undefined;
   /** The files the result reports. */
   readonly files: readonly string[];
 }
@@ -78,7 +82,7 @@ export async function endRunAfterAWrite(
   endRun: (terminal: EndRunTerminal) => Promise<void>,
   run: EndRunCase = WRITE_AND_HOLD,
 ): Promise<EndedRunAfterAWrite> {
-  const { consult } = run;
+  const { consult, taskId = 'T001' } = run;
   const startedIn = (tmpDir: string) => join(tmpDir, 'build-started');
   const target = createStopContinueFixture(() => '', {
     isolation: 'none',
@@ -118,11 +122,20 @@ ${run.implementer(started)}
     const config = loadConfig(target.projectDir).config;
     const check = join(target.tmpDir, 'check.mjs');
     if (run.check !== undefined) writeFileSync(check, run.check(started));
+    const hook = join(target.tmpDir, 'escalation-hook.mjs');
+    if (run.escalationHook !== undefined) writeFileSync(hook, run.escalationHook(started));
     writeConfig(target.projectDir, {
       ...config,
       implementer: { kind: 'cli', tool: 'codex', model: 'gpt-5-codex', contextLength: 200_000 },
       ...(run.check !== undefined && {
         validation: { ...config.validation, testCommand: `node ${check}` },
+      }),
+      ...(run.escalationHook !== undefined && {
+        hooks: {
+          pre_escalation: [
+            { command: 'node', args: [hook], timeout_ms: 120_000, on_failure: 'warn' },
+          ],
+        },
       }),
     });
     const env: Readonly<Record<string, string>> = {
@@ -155,6 +168,7 @@ ${run.implementer(started)}
           'start',
           'smoke',
           '--allow-repo-runners',
+          ...(run.escalationHook === undefined ? [] : ['--allow-hooks']),
           '--project',
           target.projectDir,
         ],
@@ -188,7 +202,7 @@ ${run.implementer(started)}
           const sessionId = readdirSync(sessionsRoot(target.projectDir))[0];
           if (sessionId === undefined) throw new Error('BUILD started without a run session');
           const ref = { projectDir: target.projectDir, sessionId };
-          await expect.poll(screen, STEERING_WAIT).toContain('Message BUILD on T001');
+          await expect.poll(screen, STEERING_WAIT).toContain(`Message BUILD on ${taskId}`);
           await endRun({
             write: (data) => child.write(data),
             screen,
@@ -196,7 +210,7 @@ ${run.implementer(started)}
           });
           await expect.poll(() => loadState(ref)?.closed?.as, STEERING_WAIT).toBe('ended');
           await expect.poll(screen, STEERING_WAIT).toContain('Session options');
-          await expect.poll(screen, STEERING_WAIT).toContain('stopped at T001');
+          await expect.poll(screen, STEERING_WAIT).toContain(`stopped at ${taskId}`);
           await expect.poll(screen, STEERING_WAIT).toContain('tab close');
           captured = screen();
           child.write('\t');

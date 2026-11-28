@@ -242,6 +242,7 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
     action: 'modify',
   },
   task_attempt_started: { phase: 'implementing', taskId: 'T001', keptAtStart: 1 },
+  task_writes_recorded: { phase: 'implementing', taskId: 'T001', briefKept: 1 },
   task_completed: {
     phase: 'implementing',
     taskId: 'T001',

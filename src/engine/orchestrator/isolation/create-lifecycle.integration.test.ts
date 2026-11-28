@@ -30,6 +30,7 @@ import * as sandboxEnvs from './sandbox-env.js';
 import * as ensure from './worktree/ensure.js';
 import * as nodeModules from './worktree/node-modules.js';
 import * as worktreeRemoval from './worktree/remove.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const SESSION_ID = '2026-11-15-isolation-lifecycle-test';
 const config = createDefaultConfig();
@@ -548,6 +549,7 @@ describe('run isolation lifecycle', () => {
       ref: { projectDir: dir, sessionId: SESSION_ID },
       dir,
       taskStartSnapshot: first.snapshot,
+      kept: briefKeptOutsideARun(first.snapshot),
       run: async () => {
         writeFileSync(join(dir, 'src.txt'), 'attempt\n');
         writeFileSync(join(dir, 'attempt.txt'), 'attempt\n');
@@ -604,6 +606,7 @@ describe('run isolation lifecycle', () => {
       ref,
       dir,
       taskStartSnapshot: first.snapshot,
+      kept: briefKeptOutsideARun(first.snapshot),
       run: async () => {
         writeFileSync(join(dir, 'src.txt'), 'first\n');
         writeFileSync(join(dir, 'first.txt'), 'first\n');
@@ -616,6 +619,7 @@ describe('run isolation lifecycle', () => {
       ref,
       dir,
       taskStartSnapshot: second.snapshot,
+      kept: briefKeptOutsideARun(second.snapshot),
       run: async () => {
         writeFileSync(join(dir, 'src.txt'), 'second\n');
         writeFileSync(join(dir, 'kept.txt'), 'kept\n');

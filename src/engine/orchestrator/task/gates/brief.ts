@@ -15,7 +15,11 @@ import type { ValidationCommandRunner } from '../../validation/types.js';
 import { runPreValidationGate } from './pre-validation.js';
 import { runTaskChecks } from '../checks.js';
 import { nowIso } from '../../../../utils/format/time.js';
-import { withAttemptRestoreScope } from '../restore-scope.js';
+import {
+  briefRestoreTarget,
+  type BriefRestoreTarget,
+  withAttemptRestoreScope,
+} from '../restore-scope.js';
 
 type BriefGateContext = Pick<
   WorkflowContext,
@@ -32,25 +36,27 @@ type BriefGateContext = Pick<
 export const CORRECTION_AFTER_CHECKS =
   'The operator sent a correction while the checks ran. It is in your steer: apply it, then hand back.';
 
-export async function runBriefGate(opts: {
-  wctx: BriefGateContext;
-  state: WorkflowState;
-  task: Task;
-  changedFiles: readonly string[];
-  /** A pre_validation denial restores the task's recorded writes to this baseline. */
-  taskStartSnapshot: ChangedFilesSnapshot | null;
-  attemptSnapshot?: ChangedFilesSnapshot | undefined;
-  /** Checks the caller selected: each must pass, whatever its status. */
-  checkIds?: readonly string[] | undefined;
-  runCommand?: ValidationCommandRunner | undefined;
-  setTrackedState?: ((state: WorkflowState) => void) | undefined;
-}) {
+/** A pre_validation denial restores the task's recorded writes to `taskStartSnapshot`. */
+export async function runBriefGate(
+  opts: {
+    wctx: BriefGateContext;
+    state: WorkflowState;
+    task: Task;
+    changedFiles: readonly string[];
+    attemptSnapshot?: ChangedFilesSnapshot | undefined;
+    /** Checks the caller selected: each must pass, whatever its status. */
+    checkIds?: readonly string[] | undefined;
+    runCommand?: ValidationCommandRunner | undefined;
+    setTrackedState?: ((state: WorkflowState) => void) | undefined;
+  } & BriefRestoreTarget,
+) {
   const { wctx, task, changedFiles } = opts;
+  const target = briefRestoreTarget(opts);
   const runScoped = <T>(run: () => Promise<T>): Promise<T> =>
     withAttemptRestoreScope({
       ref: wctx,
       dir: wctx.workspaceDir,
-      taskStartSnapshot: opts.taskStartSnapshot,
+      ...target,
       attemptSnapshot: opts.attemptSnapshot,
       run,
     });
@@ -109,7 +115,7 @@ export async function runBriefGate(opts: {
       wctx,
       state,
       task,
-      taskStartSnapshot: opts.taskStartSnapshot,
+      ...target,
       attemptSnapshot: opts.attemptSnapshot,
       setTrackedState: track,
     });
@@ -127,7 +133,7 @@ export async function runBriefGate(opts: {
       state,
       task,
       checkIds,
-      taskStartSnapshot: opts.taskStartSnapshot,
+      ...target,
       attemptSnapshot: opts.attemptSnapshot,
       runCommand: opts.runCommand,
       // Only a consult `verify` selects checks; it confirms reds, so every stored red this gate

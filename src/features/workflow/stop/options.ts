@@ -37,9 +37,9 @@ export interface StopSheetInput {
   readonly endRunKeeps?: boolean | undefined;
   readonly boundaryPauseRequested: boolean;
   /**
-   * The running brief's files that stay when nothing is put back, as its start, its consult or its
-   * last revert, restore or denied write counted them; at 0 it has no partial changes to keep. Null
-   * or absent while no such row was read.
+   * The running brief's files that stay when nothing is put back, as its start, the end of its last
+   * step that recorded its writes, its consult or its last revert, restore or denied write counted
+   * them; at 0 it has no partial changes to keep. Null or absent while no such row was read.
    */
   readonly briefKept?: number | null | undefined;
   /** The run pass has REVIEW None, so no brief ends in a review. */
@@ -202,10 +202,11 @@ export function stopMenuRows(input: StopMenuInput): StopRow[] {
  * A closed run keeps what its record says, as its Closed block does. Otherwise a finished brief left
  * changes behind. A stop that cut a brief kept the files the byline names, and no others. Without a
  * stop to say so, a brief that failed may have written, and so may the running brief, unless its
- * start, its consult, a revert, a restore or a denial left none of its writes changed. A stop the
- * run cannot resume, End run, takes the attempt the running brief holds back to the attempt's
- * start: of the brief it leaves what the engine counted when the attempt took the workspace. Before
- * the brief's attempt takes the workspace, and after its BUILD call ends, it takes nothing back.
+ * start, the end of its last step that recorded its writes, its consult, a revert, a restore or a
+ * denial left none of its writes changed. A stop the run cannot resume, End run, takes the attempt
+ * the running brief holds back to the attempt's start: of the brief it leaves what the engine
+ * counted when the attempt took the workspace. Before the brief's attempt takes the workspace, and
+ * after its BUILD call ends, it takes nothing back.
  */
 function runHasChanges(
   { stop, route, view: { briefs, phase, stopKept, briefKept, attempt } }: StopMenuInput,

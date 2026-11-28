@@ -6,21 +6,26 @@ import type { HookPayload } from '../../../hooks/types.js';
 import { runPreHooks } from '../../../hooks/run-pre.js';
 import { publishWarning } from '../../publish/notice.js';
 import { rebaseOnPersistedWorkflowState } from '../../state-ops/head.js';
-import { withAttemptRestoreScope } from '../restore-scope.js';
+import {
+  briefRestoreTarget,
+  type BriefRestoreTarget,
+  withAttemptRestoreScope,
+} from '../restore-scope.js';
 import { skipBrief } from '../skip-brief.js';
 
-export async function runPreValidationGate(opts: {
-  wctx: Pick<
-    WorkflowContext,
-    'projectDir' | 'workspaceDir' | 'sessionId' | 'bus' | 'config' | 'signal'
-  >;
-  task: Task;
-  state: WorkflowState;
-  /** Null when no attempt ran: there is nothing to roll back. */
-  taskStartSnapshot: ChangedFilesSnapshot | null;
-  attemptSnapshot?: ChangedFilesSnapshot | undefined;
-  setTrackedState: (s: WorkflowState) => void;
-}): Promise<{ proceed: boolean; state: WorkflowState }> {
+/** `taskStartSnapshot` is null when no attempt ran: there is nothing to roll back. */
+export async function runPreValidationGate(
+  opts: {
+    wctx: Pick<
+      WorkflowContext,
+      'projectDir' | 'workspaceDir' | 'sessionId' | 'bus' | 'config' | 'signal'
+    >;
+    task: Task;
+    state: WorkflowState;
+    attemptSnapshot?: ChangedFilesSnapshot | undefined;
+    setTrackedState: (s: WorkflowState) => void;
+  } & BriefRestoreTarget,
+): Promise<{ proceed: boolean; state: WorkflowState }> {
   const { wctx, task, taskStartSnapshot, setTrackedState } = opts;
   const { projectDir, workspaceDir, sessionId } = wctx;
   let state = opts.state;
@@ -38,7 +43,7 @@ export async function runPreValidationGate(opts: {
   const preVal = await withAttemptRestoreScope({
     ref: wctx,
     dir: workspaceDir,
-    taskStartSnapshot,
+    ...briefRestoreTarget(opts),
     attemptSnapshot: opts.attemptSnapshot,
     run: () =>
       runPreHooks(wctx.config.hooks, 'pre_validation', preValidationPayload, {

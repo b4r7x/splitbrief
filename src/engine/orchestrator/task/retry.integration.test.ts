@@ -60,6 +60,7 @@ import { runSingleTask } from './step.js';
 import { retryAndRecord } from './retry.js';
 import { handleTaskPlannerCallFailure } from './planner-failure.js';
 import { isolateCliPathPerTest } from '#testing/helpers/cli-path-fixture.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 isolateCliPathPerTest();
 
@@ -939,6 +940,7 @@ describe('retry attempt outcomes', () => {
           ref,
           dir: workspace.projectDir,
           taskStartSnapshot,
+          kept: briefKeptOutsideARun(taskStartSnapshot),
           run: async () =>
             writeFileSync(join(workspace.projectDir, 'earlier.ts'), 'earlier attempt bytes'),
         });

@@ -53,6 +53,7 @@ import { foreignWorkspaceNotice } from '../isolation/kept-notice.js';
 import { readWorkspaceRecord, stagedWorkspaceRoot } from '../isolation/retention.js';
 import { closeRunIfOpen, filesStillOnDiskSuffix, rejectCheckoutRun } from './close.js';
 import { removeClosedRunWorkspaces } from '../isolation/closed-runs.js';
+import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
 
 const removal = vi.hoisted(() => ({ patchExisted: [] as boolean[] }));
 vi.mock('../isolation/worktree/remove.js', async (importOriginal) => {
@@ -93,6 +94,7 @@ async function checkoutRunInBrief(options: { unversionedBaseline?: boolean } = {
     ref,
     dir: projectDir,
     taskStartSnapshot: taskStart,
+    kept: briefKeptOutsideARun(taskStart),
     run: async () => {
       writeFileSync(join(projectDir, 'lib/lerp.mjs'), 'export const lerp = 1;\n');
       mkdirSync(join(projectDir, 'test'), { recursive: true });

@@ -24,7 +24,11 @@ import { checkRegistry, planApprovesNpmScripts } from '../validation/checks/runn
 import type { CheckRunResult, RunChecksOptions } from '../validation/checks/types.js';
 import type { ValidationCommandRunner } from '../validation/types.js';
 import { recordCheckRuns } from '../evidence/record-checks.js';
-import { withAttemptRestoreScope } from './restore-scope.js';
+import {
+  briefRestoreTarget,
+  type BriefRestoreTarget,
+  withAttemptRestoreScope,
+} from './restore-scope.js';
 
 export type TaskChecksResult = Readonly<{
   state: WorkflowState;
@@ -97,28 +101,24 @@ function taskCheckOptions(opts: {
  * A fix check runs once. `settled` names each red whose own failures are gone, or left to an
  * unfinished sibling fix task, or whose every failure the same command of the project gate also
  * shows red at the run base; failures the brief does not own never gate it. A red of a command no
- * gate command runs there gates the brief whole.
+ * gate command runs there gates the brief whole. Each check command runs in its own restore scope,
+ * so the brief's kept count holds the writes of a check before the next check runs.
  */
-export async function runTaskChecks(opts: {
-  wctx: TaskChecksContext;
-  state: WorkflowState;
-  task: Task;
-  checkIds: readonly string[];
-  taskStartSnapshot?: ChangedFilesSnapshot | null | undefined;
-  attemptSnapshot?: ChangedFilesSnapshot | undefined;
-  runCommand?: ValidationCommandRunner | undefined;
-  /** A consult `verify`: a red stored before this time runs again. */
-  rerunRedBefore?: string | undefined;
-  setTrackedState?: ((state: WorkflowState) => void) | undefined;
-}): Promise<TaskChecksResult> {
+export async function runTaskChecks(
+  opts: {
+    wctx: TaskChecksContext;
+    state: WorkflowState;
+    task: Task;
+    checkIds: readonly string[];
+    attemptSnapshot?: ChangedFilesSnapshot | undefined;
+    runCommand?: ValidationCommandRunner | undefined;
+    /** A consult `verify`: a red stored before this time runs again. */
+    rerunRedBefore?: string | undefined;
+    setTrackedState?: ((state: WorkflowState) => void) | undefined;
+  } & BriefRestoreTarget,
+): Promise<TaskChecksResult> {
   if (opts.checkIds.length === 0) return { state: opts.state, runs: [], settled: new Set() };
-  const checked = await withAttemptRestoreScope({
-    ref: opts.wctx,
-    dir: opts.wctx.workspaceDir,
-    taskStartSnapshot: opts.taskStartSnapshot ?? null,
-    attemptSnapshot: opts.attemptSnapshot,
-    run: () => runTaskCheckCommands(opts),
-  });
+  const checked = await runTaskCheckCommands(opts);
   const state = await recordTaskCheckRuns({
     ...opts,
     ...checked,
@@ -131,6 +131,15 @@ async function runTaskCheckCommands(
   opts: Parameters<typeof runTaskChecks>[0],
 ): Promise<TaskChecksResult> {
   const { task, state } = opts;
+  const target = briefRestoreTarget(opts);
+  const scoped = <T>(run: () => Promise<T>): Promise<T> =>
+    withAttemptRestoreScope({
+      ref: opts.wctx,
+      dir: opts.wctx.workspaceDir,
+      ...target,
+      attemptSnapshot: opts.attemptSnapshot,
+      run,
+    });
   const settled = new Set<string>();
   const carried = fixCheckKeys(task, state.tasks);
   const checkOptions = taskCheckOptions({ ...opts, carried });
@@ -146,6 +155,7 @@ async function runTaskCheckCommands(
         task.id,
         planCheckRow(check.id, command, check),
       ),
+    scoped,
   );
   const registry = checkRegistry(checkOptions);
   for (const [index, run] of runs.entries()) {
@@ -211,12 +221,14 @@ async function runTaskCheckCommands(
   for (const id of new Set(opts.checkIds)) {
     const command = reviewCommands.get(id);
     if (command === undefined) continue;
-    const { run, fresh } = await runReviewCheck({
-      check: { id, command },
-      moment: 'brief',
-      carried: carried.get(id),
-      checkOptions,
-    });
+    const { run, fresh } = await scoped(() =>
+      runReviewCheck({
+        check: { id, command },
+        moment: 'brief',
+        carried: carried.get(id),
+        checkOptions,
+      }),
+    );
     if (run.status === 'fail' && fresh.length === 0) settled.add(id);
     runs.push(run);
   }

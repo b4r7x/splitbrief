@@ -88,6 +88,7 @@ async function consult(
       ...(ctx.signal !== undefined && { signal: ctx.signal }),
       changedFiles,
       taskStartSnapshot: ctx.taskStartSnapshot,
+      isolation: ctx.isolation,
       baseGate: ctx.baseGate,
       onStateChange: (next) => {
         ladder.state = next;

@@ -7,7 +7,7 @@ import { briefContinuation, changedDeclaredFiles } from '../kept-work.js';
 import { recordSteerCorrection } from '../queue/build-corrections.js';
 import { approveWrite, type PreWriteApprovals } from '../task/gates/write.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
-import { withAttemptRestoreScope } from '../task/restore-scope.js';
+import { briefKeptCount, withAttemptRestoreScope } from '../task/restore-scope.js';
 import type { RetryInvokeResult, RetryStepOpts } from './types.js';
 
 /**
@@ -54,6 +54,7 @@ export async function invokeRetryAttempt(
           ref: ctx,
           dir: workspace.projectDir,
           taskStartSnapshot: ctx.taskStartSnapshot,
+          kept: briefKeptCount(ctx, state, task, ctx.taskStartSnapshot),
           attemptSnapshot: workspace.snapshot,
           run: () =>
             invokeRetry({

@@ -1267,6 +1267,9 @@ describe('handleRetryAndEscalation step order', () => {
       'consult_answered',
 
       'implementer call',
+      'task_writes_recorded',
+      // The formatter of the brief gate.
+      'task_writes_recorded',
       'task_completed',
     ]);
     expect(run.result).toEqual({
@@ -1306,12 +1309,14 @@ describe('handleRetryAndEscalation step order', () => {
       'consult_answered',
 
       'implementer call',
+      'task_writes_recorded',
       'consult asked after 0 unfinished calls',
       'consult_started',
       'planner call',
       'consult_answered',
 
       'implementer call',
+      'task_writes_recorded',
       'consult asked after 0 unfinished calls',
       'consult_started',
       'planner call',
@@ -1353,6 +1358,7 @@ describe('handleRetryAndEscalation step order', () => {
       'consult_answered',
 
       'implementer call',
+      'task_writes_recorded',
       'error',
       'recovery_prompted runner-timeout-repeated',
     ]);
@@ -1378,6 +1384,7 @@ describe('handleRetryAndEscalation step order', () => {
       'consult_answered',
 
       'implementer call',
+      'task_writes_recorded',
       'error',
       'recovery_prompted runner-unauthenticated',
     ]);
@@ -1413,6 +1420,7 @@ describe('handleRetryAndEscalation step order', () => {
       'consult_answered',
 
       'implementer call',
+      'task_writes_recorded',
     ]);
     expect(run.result).toEqual({ completed: false, method: 'failed', attempts: 1 });
     expect(run.lineage).toEqual({ returned: 2, saved: 2 });
@@ -1450,6 +1458,7 @@ describe('handleRetryAndEscalation step order', () => {
 
     expect(run.log).toEqual([
       'implementer call',
+      'task_writes_recorded',
       'error',
       'recovery_prompted runner-timeout-repeated',
     ]);
@@ -1486,6 +1495,7 @@ describe('handleRetryAndEscalation step order', () => {
       'consult_answered',
 
       'implementer call',
+      'task_writes_recorded',
       'consult asked after 0 unfinished calls',
       'consult_started',
       'planner call',

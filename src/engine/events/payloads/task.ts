@@ -65,6 +65,15 @@ export const TaskEventSchemas = [
      */
     keptAtStart: z.number().int().nonnegative().optional(),
   }),
+  phaseEvent('task_writes_recorded').extend({
+    taskId: TaskIdSchema,
+    /**
+     * The brief's files that stay when nothing is put back, counted once a step of the brief (a
+     * BUILD call, the formatter, the `pre_validation` hook, a check) ended and its writes were
+     * recorded. Absent when they could not be counted.
+     */
+    briefKept: z.number().int().nonnegative().optional(),
+  }),
   phaseEvent('task_completed').extend({
     taskId: TaskIdSchema,
     title: z.string(),

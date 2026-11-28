@@ -24,6 +24,7 @@ export const TRANSCRIPT_ROWLESS_EVENT_TYPES = [
   'mode_advice',
   'tasks_planned',
   'task_attempt_started',
+  'task_writes_recorded',
   'task_completed',
   'task_escalating',
   'consult_started',
