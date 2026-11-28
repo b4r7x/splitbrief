@@ -1,5 +1,15 @@
 import { getChromeContentWidth } from '../../src/features/workflow/layout/chrome-rows.js';
+import {
+  approvalTitle,
+  formatApprovalActionDescription,
+  getApprovalConfirmLabel,
+  IRREVERSIBLE_NOTE,
+  isIrreversibleActionClass,
+} from '../../src/features/workflow/prompt-rows/approval.js';
 import { promptBodyRows } from '../../src/features/workflow/prompt-rows/body.js';
+import { getApprovalPromptRows } from '../../src/features/workflow/prompt-rows/confirm-panel.js';
+import { approvalPromptStore } from '../../src/stores/prompts/approval.js';
+import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../src/lib/terminal/typeahead-grace.js';
 import { getRecoveryPromptRows } from '../../src/features/workflow/prompt-rows/recovery.js';
 import { recoveryMenuRows } from '../../src/features/workflow/recovery/menu-label.js';
 import { recoveryPromptSummaryRows } from '../../src/features/workflow/recovery/prompt-text.js';
@@ -410,6 +420,105 @@ export function checkSelectedActions(
   });
 }
 
+const APPROVAL_BORDER_ROW = /^\s*[┏┗┌└]/u;
+const APPROVAL_MARK = /… (?:\d+ more lines?|pg(?:up|dn)\b)/u;
+
+/** The rows of the confirm panel: the bottom of the body, as tall as the panel asks. */
+function approvalRows(lines: readonly string[], cols: number): string[] {
+  const state = approvalPromptStore.get();
+  const header = lines.findIndex(isDivider);
+  const footer = lines.findLastIndex(isDivider);
+  if (state.status !== 'pending' || header < 0 || footer <= header) return [];
+  const height = Math.min(getApprovalPromptRows(state, cols), footer - header - 1);
+  return lines
+    .slice(footer - height, footer)
+    .filter((line) => !APPROVAL_BORDER_ROW.test(line))
+    .map((line) =>
+      line
+        .replace(/^\s*[┃│] ?/u, '')
+        .replace(/ ?[┃│]\s*$/u, '')
+        .trim(),
+    );
+}
+
+/**
+ * The confirm panel keeps its warning on screen, and a fact it has no room for is counted by a
+ * mark that names the page key, in every focus and step.
+ */
+function approvalProblems(rows: readonly string[]): string[] {
+  const state = approvalPromptStore.get();
+  if (state.status !== 'pending' || state.request.tier !== 'confirm') return [];
+  const { actionClass, actionDescription } = state.request;
+  const shown = solid(rows.join(''));
+  const problems: string[] = [];
+  const warning = approvalTitle(actionClass);
+  if (!shown.includes(solid(warning))) problems.push(`the warning "${warning}" is not on screen`);
+  const facts = [
+    getApprovalConfirmLabel(actionClass),
+    ...formatApprovalActionDescription(actionDescription).split('\n'),
+    ...(isIrreversibleActionClass(actionClass) ? [IRREVERSIBLE_NOTE] : []),
+  ].filter((fact) => fact.trim() !== '' && !shown.includes(solid(fact)));
+  if (facts.length === 0) return problems;
+  const mark = rows.find((row) => APPROVAL_MARK.test(row));
+  if (mark === undefined) {
+    problems.push(`facts hidden with no mark: ${facts.map((fact) => `"${fact}"`).join(', ')}`);
+  } else if (!PAGER_KEY.test(mark)) {
+    problems.push(`mark "${mark}" names no key`);
+  }
+  return problems;
+}
+
+/**
+ * The page keys that the confirm panel's mark names change the panel, and the warning stays on
+ * screen after each of them.
+ */
+export async function checkApprovalKeys(
+  scenario: ScenarioDefinition,
+  checkpoint: CheckpointDefinition,
+  viewport: Viewport,
+): Promise<readonly string[]> {
+  const handle = await mountGalleryScenario({ scenario, checkpoint, viewport });
+  try {
+    await handle.waitForCheckpoint();
+    const rows = () =>
+      approvalRows(
+        stripTerminalControls(handle.lastFrame() ?? '', { preserveLineBreaks: true }).split('\n'),
+        viewport.cols,
+      );
+    const state = approvalPromptStore.get();
+    if (state.status !== 'pending' || overlayStore.get().active !== 'none') return [];
+    const warning = solid(approvalTitle(state.request.actionClass));
+    const problems: string[] = [];
+    let before = rows();
+    const mark = before.find((row) => APPROVAL_MARK.test(row)) ?? '';
+    const keys: NamedKey[] = /pgup\/pgdn/u.test(mark)
+      ? ['pgdn', 'pgup']
+      : (['pgdn', 'pgup'] as const).filter((key) => new RegExp(`\\b${key}\\b`, 'u').test(mark));
+    // The panel drops the keys of its first moments, so the keys come after them.
+    const fixedNow = Date.now;
+    Date.now = () => fixedNow() + PROMPT_TYPEAHEAD_GRACE_MS;
+    try {
+      for (const key of keys) {
+        handle.stdin.write(KEYS[key]);
+        await flushEffects();
+        const after = rows();
+        if (after.join('\n') === before.join('\n')) {
+          problems.push(`the mark "${mark}" names ${key}, but ${key} left the panel unchanged`);
+        }
+        if (!solid(after.join('')).includes(warning)) {
+          problems.push(`after ${key} the warning is not on screen:\n${after.join('\n')}`);
+        }
+        before = after;
+      }
+    } finally {
+      Date.now = fixedNow;
+    }
+    return problems.map((problem) => `${viewport.cols}x${viewport.rows} ${problem}`);
+  } finally {
+    await handle.unmount();
+  }
+}
+
 /**
  * Mounts one frame and reads the rule off its text and the stores it rendered from. A panel under
  * an overlay or the completion menu is not on screen, so only its notice rows are read.
@@ -418,7 +527,7 @@ export async function checkFrame(
   scenario: ScenarioDefinition,
   checkpoint: CheckpointDefinition,
   viewport: Viewport,
-  surfaces: { readonly panel: boolean },
+  panel: 'recovery' | 'confirm' | 'none',
 ): Promise<readonly string[]> {
   const handle = await mountGalleryScenario({ scenario, checkpoint, viewport });
   try {
@@ -435,14 +544,22 @@ export async function checkFrame(
     if (stopFloor && !/Stop now.*….*\n.*↓ more/u.test(frame)) {
       problems.push('the clipped Stop now action loses its ellipsis or the scroll mark');
     }
-    if (surfaces.panel && controlsStore.get().inputMode !== 'question') {
+    const onScreen = overlayStore.get().active === 'none' && !completionStore.get().open;
+    // One row with no room for Confirm and the whole warning word shows no option row.
+    const confirmFloor =
+      scenario.id === 'workflow-approval-confirm-no-room' && viewport.rows === 10;
+    if (panel === 'recovery' && controlsStore.get().inputMode !== 'question') {
       problems.push(`the panel's halt shows input mode ${controlsStore.get().inputMode}`);
-    } else if (
-      surfaces.panel &&
-      overlayStore.get().active === 'none' &&
-      !completionStore.get().open
-    ) {
+    } else if (panel === 'recovery' && onScreen) {
       problems.push(...panelProblems(lines, viewport.cols));
+    } else if (panel === 'confirm' && onScreen && confirmFloor) {
+      const painted = lines
+        .slice(lines.findIndex(isDivider) + 1, lines.findLastIndex(isDivider))
+        .filter((line) => line.trim() !== '');
+      if (painted.length > 0)
+        problems.push(`the panel with no room paints: ${painted.join(' / ')}`);
+    } else if (panel === 'confirm' && onScreen) {
+      problems.push(...approvalProblems(approvalRows(lines, viewport.cols)));
     }
     return problems.map((problem) => `${viewport.cols}x${viewport.rows} ${problem}`);
   } finally {

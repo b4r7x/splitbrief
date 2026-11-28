@@ -16,7 +16,12 @@ import type { CheckpointDefinition, ScenarioDefinition } from './contracts/catal
 import { formatViewport, type Viewport, viewport } from './contracts/geometry.js';
 import { fixtureHalt } from './fixtures/workflow/projections.js';
 import { workflowFixtureProjectionFor } from './fixtures/workflow/registry.js';
-import { checkFrame, checkLegendKeys, checkSelectedActions } from './panel-cut-rule.js';
+import {
+  checkApprovalKeys,
+  checkFrame,
+  checkLegendKeys,
+  checkSelectedActions,
+} from './panel-cut-rule.js';
 
 afterAll(() => {
   Date.now = realClock.now;
@@ -53,8 +58,16 @@ function opensRecoveryPanel({ scenario, checkpoint }: FrameCase): boolean {
   );
 }
 
+function opensConfirmPanel({ scenario, checkpoint }: FrameCase): boolean {
+  const projection = workflowFixtureProjectionFor(scenario.id, checkpoint.id);
+  return (projection?.approval ?? projection?.approvalAfterMount) !== undefined;
+}
+
 const PANEL_CASES = WORKFLOW_CASES.filter(opensRecoveryPanel);
-const NOTICE_CASES = WORKFLOW_CASES.filter((frameCase) => !opensRecoveryPanel(frameCase));
+const APPROVAL_CASES = WORKFLOW_CASES.filter(opensConfirmPanel);
+const NOTICE_CASES = WORKFLOW_CASES.filter(
+  (frameCase) => !opensRecoveryPanel(frameCase) && !opensConfirmPanel(frameCase),
+);
 const REQUIRED_SIZES = [
   viewport({ cols: 60, rows: 18 }),
   viewport({ cols: 80, rows: 24 }),
@@ -79,7 +92,7 @@ function sizesOf(scenario: ScenarioDefinition): Viewport[] {
   return [...scenario.viewports, ...REQUIRED_SIZES.filter((size) => !declared(size))];
 }
 
-function checkCases(cases: readonly FrameCase[], panel: boolean) {
+function checkCases(cases: readonly FrameCase[], panel: Parameters<typeof checkFrame>[3]) {
   describe.each(cases)('$id', ({ scenario, checkpoint }) => {
     const viewports = sizesOf(scenario);
     const sized = { ...scenario, viewports };
@@ -87,18 +100,22 @@ function checkCases(cases: readonly FrameCase[], panel: boolean) {
     it.each(viewports.map((size) => ({ size, label: formatViewport(size) })))(
       '$label',
       async ({ size }) => {
-        expect(await checkFrame(sized, checkpoint, size, { panel })).toEqual([]);
+        expect(await checkFrame(sized, checkpoint, size, panel)).toEqual([]);
       },
     );
   });
 }
 
 describe('a recovery panel never hides a word without a mark and a key', () => {
-  checkCases(PANEL_CASES, true);
+  checkCases(PANEL_CASES, 'recovery');
 });
 
 describe('a notice or a menu under the transcript never cuts its words without a key', () => {
-  checkCases(NOTICE_CASES, false);
+  checkCases(NOTICE_CASES, 'none');
+});
+
+describe('a confirm panel keeps its warning and never hides a fact without a mark and a key', () => {
+  checkCases(APPROVAL_CASES, 'confirm');
 });
 
 function checkPanelCases(check: typeof checkLegendKeys, cases = PANEL_CASES) {
@@ -126,4 +143,8 @@ describe('an inline menu legend names only keys that change the panel', () => {
 
 describe('a recovery panel shows the selected action whole', () => {
   checkPanelCases(checkSelectedActions);
+});
+
+describe('the page keys a confirm panel names page its facts under the warning', () => {
+  checkPanelCases(checkApprovalKeys, APPROVAL_CASES);
 });

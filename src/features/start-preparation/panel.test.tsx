@@ -555,15 +555,16 @@ describe('StartPreparationPanel', () => {
         const inner = rowsOf.map((row) => row.replace(/^\s*[|│]|[|│]\s*$/g, '').trim());
         const legend = inner.findIndex((row) => row.startsWith('↑↓ select'));
         if (legend >= 2) expect(inner.slice(legend - 2, legend)).not.toEqual(['', '']);
-        // A row it counted too few wraps past the bottom and is lost with no mark: the mark's
-        // hidden rows hold every line the box drops.
+        // A row it counted too few wraps past the bottom and is lost with no mark: every line the
+        // box drops has a mark that names its page key, and a count that holds them all where the
+        // mark has room for one.
         const shown = inner.join('').replace(/\s+/g, '');
         const missing = [TRUST_LABEL, ...disclosure.split('\n'), TRUST_RECEIPT].filter(
           (line) => line.trim() !== '' && !shown.includes(line.replace(/\s+/g, '')),
         );
-        const hidden = Number(carded.match(/… (\d+) more lines?/)?.[1] ?? 0);
-        expect(missing.length).toBeLessThanOrEqual(hidden);
-        expect(missing.length > 0).toBe(hidden > 0);
+        const mark = carded.match(/… (?:(\d+) more lines? · )?(?:pgup\/pgdn|pgup|pgdn)\b/u);
+        expect(missing.length > 0).toBe(mark !== null);
+        if (mark?.[1] !== undefined) expect(missing.length).toBeLessThanOrEqual(Number(mark[1]));
         return;
       }
       // The rows inside the border, rejoined without white space, because a long fact wraps onto a

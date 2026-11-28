@@ -24,8 +24,15 @@ import {
   PROMPT_COMMAND_LEGEND,
   approvalTitle,
   confirmNudge,
+  getConfirmOptions,
 } from '../../prompt-rows/approval.js';
-import { getApprovalPromptRows } from '../../prompt-rows/confirm-panel.js';
+import {
+  fitConfirmPanel,
+  getApprovalPromptRows,
+  ownConfirmFrame,
+  textOfFirstFact,
+} from '../../prompt-rows/confirm-panel.js';
+import { getChromeContentWidth } from '../../layout/chrome-rows.js';
 import { composerLiveStore } from '../../../../stores/ui/composer-live.js';
 import { createDraftDocument } from '../../../../core/composer/document.js';
 import { terminalSizeStore } from '../../../../stores/ui/terminal-size.js';
@@ -591,21 +598,23 @@ describe('short-viewport clamp on the confirm panel', () => {
     ui.unmount();
   });
 
-  it('keeps the reason input in view and drops the reason legend when the region holds no legend', async () => {
+  it('keeps the reason input in view under the warning and drops the reason legend when the region holds no legend', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
     const pending = openApprovalPrompt(makeConfirmRequest('package.json', 'package_change'));
-    const ui = render(<ApprovalPrompt clampedBoxRows={4} />);
+    const ui = render(<ApprovalPrompt clampedBoxRows={3} />);
     await tick(PAST_GRACE);
     expect(stripColor(ui.lastFrame())).not.toContain(CHOOSE_HINTS);
 
+    // The first r selects the reason row out of view, the second opens it.
+    ui.stdin.write('r');
+    await tick(20);
     ui.stdin.write('r');
     await tick(20);
     const lines = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toContain('package.json');
-    expect(lines[1]).toBe(`  ${CONFIRM_QUESTION}`);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain(approvalTitle('package_change'));
+    expect(lines[1]).toContain('package.json');
     expect(lines[2]?.startsWith(`  ${glyph('prompt')} `)).toBe(true);
-    expect(lines[3]).toBe(`  ${CONFIRM_REASON_OPTIONAL}`);
     expect(lines.join('\n')).not.toContain(CONFIRM_REASON_HINTS);
 
     ui.stdin.write('pin');
@@ -681,7 +690,7 @@ describe('runner trust panel', () => {
     try {
       await waitPastGrace(ui, 'Executable:');
       const first = stripColor(ui.lastFrame());
-      expect(first).toContain('  … 4 more lines · pgdn scroll');
+      expect(first).toContain('  … 5 more lines · pgdn scroll');
       ui.stdin.write('\u001b[5~');
       await flushEffects();
       expect(stripColor(ui.lastFrame())).toBe(first);
@@ -717,7 +726,7 @@ describe('runner trust panel', () => {
     }
   });
 
-  it('names no page key while the reason field takes the keys', async () => {
+  it('names the page keys while the reason field takes the letters, and pages the facts on them', async () => {
     const viewport = { cols: 60, rows: 18 };
     terminalSizeStore.__testReset(viewport);
     const ui = renderFeature(<ApprovalPrompt />, viewport);
@@ -727,9 +736,15 @@ describe('runner trust panel', () => {
       expect(stripColor(ui.lastFrame())).toContain('pgup/pgdn scroll');
       ui.stdin.write('r');
       await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain(glyph('prompt')));
-      expect(stripColor(ui.lastFrame())).not.toMatch(/pgup|pgdn/u);
+      const asked = stripColor(ui.lastFrame());
+      expect(asked).toContain('pgup/pgdn scroll');
+      ui.stdin.write('\u001b[6~');
+      await flushEffects();
+      expect(stripColor(ui.lastFrame())).toContain('reusable receipt.');
+      ui.stdin.write('pin');
+      await flushEffects();
       ui.stdin.write(ENTER);
-      await expect(pending).resolves.toMatchObject({ decision: 'confirm' });
+      await expect(pending).resolves.toMatchObject({ decision: 'confirm', reason: 'pin' });
     } finally {
       ui.unmount();
     }
@@ -839,13 +854,21 @@ describe('a confirm prompt in a short terminal', () => {
   const longPath =
     'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.tsx';
 
-  it.each([1, 2, 3, 4, 5])('names the action in %i rows', async (height) => {
+  // One row gives the warning its place before the end of the action.
+  it.each([
+    { height: 1, action: 'write pack' },
+    { height: 2, action: 'write package.json' },
+    { height: 3, action: 'write package.json' },
+    { height: 4, action: 'write package.json' },
+    { height: 5, action: 'write package.json' },
+  ])('names the action under its warning in $height rows', async ({ height, action }) => {
     terminalSizeStore.__testReset({ cols: 80, rows: 12, isSmall: true });
     void openApprovalPrompt(makeConfirmRequest('write package.json', 'package_change'));
     const ui = render(<ApprovalPrompt clampedBoxRows={height} />);
     await flushEffects();
     const frame = stripColor(ui.lastFrame());
-    expect(frame).toContain('write package.json');
+    expect(frame).toContain(approvalTitle('package_change'));
+    expect(frame).toContain(action);
     expect(frame).toContain('Confirm');
     ui.unmount();
   });
@@ -857,7 +880,8 @@ describe('a confirm prompt in a short terminal', () => {
     await flushEffects();
 
     const frame = stripColor(ui.lastFrame());
-    expect(frame).toContain('write src/features/workflow/components/approval-promp…');
+    // Two rows put the path beside the first option, so its row ends sooner.
+    expect(frame).toContain('write src/features/workflow/co');
     const rows = frame
       .replace(/\n$/, '')
       .split('\n')
@@ -867,7 +891,7 @@ describe('a confirm prompt in a short terminal', () => {
     ui.unmount();
   });
 
-  it('keeps the path beside the reason input in a panel of one row', async () => {
+  it('keeps the warning and the path beside the reason input in a panel of one row', async () => {
     terminalSizeStore.__testReset({ cols: 60, rows: 12, isSmall: true });
     const pending = openApprovalPrompt(makeConfirmRequest(longPath, 'write_out_of_scope'));
     const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols: 60, rows: 12 });
@@ -880,12 +904,262 @@ describe('a confirm prompt in a short terminal', () => {
 
     const rows = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
     const reasonRow = rows.find((row) => row.includes(glyph('prompt')));
-    expect(reasonRow).toContain('· write src/features');
+    // One row at 60 columns keeps the longest title that leaves a page beside every option.
+    expect(reasonRow).toContain('· Write outside… write src/features');
 
     ui.stdin.write(ESC);
     await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
     ui.unmount();
   });
+
+  it.each([
+    { cols: 60, warning: 'Destructive…' },
+    { cols: 80, warning: 'Destructive action:' },
+  ])(
+    'keeps the warning on the reason row of one row at $cols columns while a long reason is typed',
+    async ({ cols, warning }) => {
+      terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
+      const pending = openApprovalPrompt(makeConfirmRequest('.splitbrief/state.json'));
+      const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols, rows: 12 });
+      try {
+        await tick(PAST_GRACE);
+        ui.stdin.write('r');
+        await tick(20);
+        ui.stdin.write('r');
+        await tick(20);
+        for (const word of 'the state file is stale and must be rewritten after the migration ran'.split(
+          ' ',
+        )) {
+          ui.stdin.write(`${word} `);
+          await flushEffects();
+        }
+        const reasonRow = stripColor(ui.lastFrame())
+          .split('\n')
+          .find((row) => row.includes(glyph('liveBar')));
+        expect(reasonRow).toContain(`· ${warning}`);
+        // The mark of the cut facts and its key stay at the end of the row.
+        expect(reasonRow?.trimEnd().endsWith('  … pgdn')).toBe(true);
+        ui.stdin.write(ESC);
+        await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+});
+
+describe('a write approval in a short terminal keeps its warning on screen', () => {
+  const PAGE_DOWN = '\u001b[6~';
+  const PAGE_UP = '\u001b[5~';
+  const PAGE_KEY_MARK = /…[^\n]*\bpg(?:up|dn)\b/u;
+  const longPath =
+    'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.key';
+  // One row at 80 columns holds the option, the warning and the mark before a cut head.
+  const actions = [
+    {
+      actionClass: 'destructive',
+      actionDescription: '.splitbrief/state.json',
+      head: '.splitbrief/st',
+      oneRowHead: '.splitbrief/st',
+    },
+    {
+      actionClass: 'sensitive_change',
+      actionDescription: longPath,
+      head: 'write src/features',
+      oneRowHead: 'write src',
+    },
+  ] as const;
+  const sizes = [
+    { cols: 60, heights: [2, 3, 4, 5, 6] },
+    { cols: 80, heights: [1, 2, 3, 4, 5, 6] },
+  ];
+  const cases = actions.flatMap((action) =>
+    sizes.flatMap(({ cols, heights }) => heights.map((height) => ({ ...action, cols, height }))),
+  );
+
+  it.each(cases)(
+    '$actionClass at $cols columns in $height rows shows the warning and a mark with its page key, and pages under the warning',
+    async ({ cols, height, actionClass, actionDescription, head, oneRowHead }) => {
+      terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
+      const pending = openApprovalPrompt(makeConfirmRequest(actionDescription, actionClass));
+      const ui = renderFeature(<ApprovalPrompt clampedBoxRows={height} />, { cols, rows: 12 });
+      try {
+        await tick(PAST_GRACE);
+        const warning = approvalTitle(actionClass);
+        const first = stripColor(ui.lastFrame());
+        expect(first).toContain(warning);
+        expect(first).toContain(height === 1 ? oneRowHead : head);
+        expect(first).toMatch(PAGE_KEY_MARK);
+        ui.stdin.write(PAGE_DOWN);
+        await flushEffects();
+        let paged = stripColor(ui.lastFrame());
+        if (paged === first) {
+          ui.stdin.write(PAGE_UP);
+          await flushEffects();
+          paged = stripColor(ui.lastFrame());
+        }
+        expect(paged).not.toBe(first);
+        expect(paged).toContain(warning);
+        ui.stdin.write(ESC);
+        await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+});
+
+describe('a confirm panel in two rows', () => {
+  const PAGE_DOWN = '\u001b[6~';
+  const cases = [
+    { actionClass: 'destructive', actionDescription: '.splitbrief/state.json' },
+    {
+      actionClass: 'sensitive_change',
+      actionDescription:
+        'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.key',
+    },
+    { actionClass: 'package_change', actionDescription: 'write package.json' },
+  ] as const;
+
+  it.each(cases.flatMap((action) => [60, 80].map((cols) => ({ ...action, cols }))))(
+    '$actionClass at $cols columns shows each page of the facts whole beside the widest option',
+    async ({ actionClass, actionDescription, cols }) => {
+      terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
+      const pending = openApprovalPrompt(makeConfirmRequest(actionDescription, actionClass));
+      const ui = renderFeature(<ApprovalPrompt clampedBoxRows={2} />, { cols, rows: 12 });
+      const fit = fitConfirmPanel({
+        actionClass,
+        actionDescription,
+        frame: ownConfirmFrame(getChromeContentWidth(cols)),
+        boxRows: 2,
+      });
+      const row = () =>
+        stripColor(ui.lastFrame())
+          .split('\n')
+          .find((line) => line.includes('Confirm with a reason')) ?? '';
+      try {
+        await tick(PAST_GRACE);
+        ui.stdin.write(DOWN);
+        await flushEffects();
+        for (const page of fit.scroll?.lines.slice(1) ?? []) {
+          ui.stdin.write(PAGE_DOWN);
+          await flushEffects();
+          expect(row()).toContain(`Confirm with a reason · ${page}`);
+        }
+        ui.stdin.write(ESC);
+        await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+});
+
+describe('a confirm panel with a row for the title and each option only', () => {
+  const PAGE_DOWN = '\u001b[6~';
+  const cases = [
+    { actionClass: 'package_change', actionDescription: 'write package.json', height: 4 },
+    { actionClass: 'destructive', actionDescription: '.splitbrief/state.json', height: 4 },
+    {
+      actionClass: 'runner_trust',
+      actionDescription: ['Executable: "/usr/bin/node"', 'Arguments: "review.mjs"'].join('\n'),
+      height: 3,
+    },
+  ] as const;
+
+  it.each(cases.flatMap((action) => [80, 120].map((cols) => ({ ...action, cols }))))(
+    '$actionClass at $cols columns in $height rows paints the warning and every option, with the facts paging beside Confirm only',
+    async ({ actionClass, actionDescription, height, cols }) => {
+      terminalSizeStore.__testReset({ cols, rows: 12, isSmall: cols < 120 });
+      const pending = openApprovalPrompt(makeConfirmRequest(actionDescription, actionClass));
+      const ui = renderFeature(<ApprovalPrompt clampedBoxRows={height} />, { cols, rows: 12 });
+      const fit = fitConfirmPanel({
+        actionClass,
+        actionDescription,
+        frame: ownConfirmFrame(getChromeContentWidth(cols)),
+        boxRows: height,
+      });
+      const rows = () => stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
+      const [, ...others] = getConfirmOptions(actionClass);
+      try {
+        await tick(PAST_GRACE);
+        expect(rows()).toHaveLength(height);
+        expect(rows()[0]).toContain(approvalTitle(actionClass));
+        expect(rows()[0]).toMatch(/\bpgdn\b/u);
+        expect(rows()[1]).toContain(
+          `Confirm · ${textOfFirstFact({ actionClass, actionDescription })}`,
+        );
+        expect(
+          rows()
+            .slice(2)
+            .map((row) => row.trim()),
+        ).toEqual(others.map((option) => `${option.key}  ${option.name}`));
+        for (const page of fit.scroll?.lines.slice(1) ?? []) {
+          ui.stdin.write(PAGE_DOWN);
+          await flushEffects();
+          expect(rows()[1]?.trimEnd().endsWith(`Confirm · ${page}`)).toBe(true);
+        }
+        ui.stdin.write('x');
+        await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+});
+
+describe('a confirm panel in one row', () => {
+  const PAGE_DOWN = '\u001b[6~';
+  const PAGE_KEY = /\bpg(?:up|dn)\b/u;
+  const actionDescription = 'write src/app.ts';
+  const cases = (
+    [
+      'destructive',
+      'sensitive_change',
+      'package_change',
+      'write_out_of_scope',
+      'runner_trust',
+    ] as const
+  ).flatMap((actionClass) => [60, 80].map((cols) => ({ actionClass, cols })));
+
+  it.each(cases)(
+    '$actionClass at $cols columns keeps its warning word and shows each page of the facts whole beside the title',
+    async ({ actionClass, cols }) => {
+      terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
+      const pending = openApprovalPrompt(makeConfirmRequest(actionDescription, actionClass));
+      const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols, rows: 12 });
+      const fit = fitConfirmPanel({
+        actionClass,
+        actionDescription,
+        frame: ownConfirmFrame(getChromeContentWidth(cols)),
+        boxRows: 1,
+      });
+      const row = () =>
+        stripColor(ui.lastFrame())
+          .split('\n')
+          .find((line) => line.includes('Confirm')) ?? '';
+      try {
+        await tick(PAST_GRACE);
+        expect(row()).toContain(approvalTitle(actionClass).split(' ')[0]);
+        expect(row()).toContain(fit.rowTitles[0]);
+        expect(row()).toMatch(PAGE_KEY);
+        const listMarks = new Set<number>();
+        for (const page of fit.scroll?.lines.slice(1) ?? []) {
+          ui.stdin.write(PAGE_DOWN);
+          await flushEffects();
+          expect(row()).toContain(`${fit.rowTitles[0]}${page}`);
+          expect(row()).toMatch(PAGE_KEY);
+          listMarks.add(row().indexOf('↓ more'));
+        }
+        // The list's own mark stays in place while the pages turn.
+        expect(listMarks.size).toBeLessThanOrEqual(1);
+        ui.stdin.write(ESC);
+        await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
 });
 
 // The input bridge gives each Enter of a short read its own key, so the keys of one read act as

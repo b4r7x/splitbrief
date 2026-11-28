@@ -1,15 +1,9 @@
 import { PanelSurface } from '../../../../components/overlays/surface.js';
 import { ThemeText as Text, useTheme } from '../../../../components/theme.js';
 import { Box, useInput } from 'ink';
-import { useState } from 'react';
 import { ListRows } from '../../../../components/list-row/rows.js';
 import { planListRows } from '../../../../components/list-row/plan.js';
-import {
-  resolveScrollKey,
-  type ScrollLineKeyMode,
-  scrollReach,
-  stepForScrollAction,
-} from '../../../../core/keybindings/scroll.js';
+import { inlineMenuPageKeys } from '../../inline-menu/keys.js';
 import { APPROVAL_HORIZONTAL_CHROME } from '../../prompt-rows/measure.js';
 import { RuleHeader } from '../../../../components/rule-header.js';
 import { OverlayPanel } from '../../../../components/overlays/panel.js';
@@ -30,6 +24,7 @@ import {
   isIrreversibleActionClass,
 } from '../../prompt-rows/approval.js';
 import {
+  confirmMark,
   fitConfirmPanel,
   textOfFirstFact,
   type ConfirmFrame,
@@ -41,19 +36,13 @@ import {
   type ConfirmKeyResult,
 } from '../../prompt-rows/confirm-keys.js';
 import type { TieredApprovalRequest } from '../../../../core/approval/types.js';
-import {
-  fitKeyLegend,
-  formatKeyHints,
-  legendSegments,
-  scrollHint,
-} from '../../../../components/key-legend.js';
+import { fitKeyLegend, legendSegments } from '../../../../components/key-legend.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
-import { ELLIPSIS } from '../../../../utils/display-text/truncate.js';
-import { countNoun } from '../../../../utils/pluralize.js';
+import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
+import { FACT_INDENT } from '../../recovery/prompt-text.js';
 import { useKeyState } from '../../../../hooks/use-key-state.js';
 
 export const PROMPT_ZONE_Z = 50;
-const LINE_KEYS: ScrollLineKeyMode = 'none';
 
 interface ConfirmApprovalPromptProps {
   request: TieredApprovalRequest;
@@ -61,6 +50,11 @@ interface ConfirmApprovalPromptProps {
   promptRows: number;
   clampedBoxRows?: number | undefined;
   isActive: boolean;
+  /**
+   * False while an overlay or the command list covers the panel: no page key turns its facts, and
+   * no mark names one.
+   */
+  pagesActive: boolean;
   /** False while the composer keeps the keys: the rows keep their letters and hide the cursor. */
   focused: boolean;
   /** True in a phase where the composer's plain words queue for a seat (`isQueuePhase`). */
@@ -75,6 +69,7 @@ export function ConfirmApprovalPrompt({
   promptRows,
   clampedBoxRows,
   isActive,
+  pagesActive,
   focused,
   composerLegend,
   onComposerFocus,
@@ -93,39 +88,74 @@ export function ConfirmApprovalPrompt({
   });
   const irreversible = isIrreversibleActionClass(request.actionClass);
   const options = getConfirmOptions(request.actionClass);
-  const [scrollOffset, setScrollOffset] = useState<number | null>(null);
+  const [scrollOffset, setScrollOffset, latestScrollOffset] = useKeyState<number | null>(null);
   const scroll = fit.scroll;
   const last = scroll ? Math.max(0, scroll.lines.length - scroll.height) : 0;
+  const positionAt = (offset: number | null) =>
+    scroll ? Math.min(offset ?? scroll.start, last) : 0;
+  // The page keys turn the facts in both steps, and also while the composer keeps the keys, where
+  // nothing else reads them; the mark names them, the reader takes them and the rows show the page
+  // they turn to, all from this one object.
+  const pageKeysAt = (offset: number | null) =>
+    inlineMenuPageKeys(
+      pagesActive && scroll
+        ? { kind: 'inline', start: positionAt(offset), pageSize: scroll.height, last }
+        : undefined,
+      isActive,
+    );
+  const pageKeys = pageKeysAt(scrollOffset);
+  const position = positionAt(scrollOffset);
   const page =
-    scroll && scrollOffset !== null
-      ? scroll.lines.slice(
-          Math.min(scrollOffset, scroll.lines.length - scroll.height),
-          Math.min(scrollOffset, scroll.lines.length - scroll.height) + scroll.height,
-        )
-      : null;
-  // The facts take the page keys only while the options hold the keyboard.
-  const pageKeys =
-    scroll && isActive && keys.step === 'choose'
-      ? scrollHint(LINE_KEYS, scrollReach(scrollOffset ?? scroll.start, last))
-      : undefined;
-  const pageLegend = pageKeys === undefined ? '' : formatKeyHints([pageKeys]);
+    scroll && scrollOffset !== null ? scroll.lines.slice(position, position + scroll.height) : null;
   const inlineFacts = fit.subject.length === 0;
   const shownFacts = (inlineFacts ? null : page) ?? fit.subject;
-  const tone = irreversible ? t.error : t.warning;
+  const titleTone = irreversible ? 'error' : 'warning';
+  const tone = t[titleTone];
   const title = approvalTitle(request.actionClass);
-  const mark = page
-    ? pageLegend
-    : `${ELLIPSIS} ${countNoun(fit.hidden, 'more line')}${pageLegend && fit.markRow ? SOFT_SEP + pageLegend : ''}`;
-  // One row holds the action and the selected option together, so the panel never asks blind.
-  const rowAction = inlineFacts
-    ? ((keys.step === 'choose' ? page?.[0] : undefined) ?? textOfFirstFact(request))
-    : undefined;
+  // A mark exists only with the key it names.
+  const mark = fit.mark &&
+    pageKeys && {
+      ...fit.mark,
+      text: confirmMark({
+        hidden: fit.hidden,
+        paged: page !== null,
+        key: pageKeys.label,
+        width: fit.mark.width,
+      }),
+    };
+  const optionMark = mark?.slot === 'option' ? `${FACT_INDENT}${mark.text}` : '';
+  // The list keeps one width while pages turn, so its own mark stays in place.
+  const listWidth =
+    frame.width -
+    (page && mark?.slot === 'option'
+      ? getTerminalCellWidth(FACT_INDENT) + mark.width
+      : getTerminalCellWidth(optionMark));
+  // One row holds the action and the selected option together, so the panel never asks blind, and
+  // a title with no row of its own rides on it in its tone. With every option row in view, only the
+  // opening one holds them.
+  const rowAction = inlineFacts ? (page?.[0] ?? textOfFirstFact(request)) : undefined;
   const lines = planListRows(
     rowAction === undefined
       ? options
-      : options.map((option) => ({ ...option, name: option.name + SOFT_SEP + rowAction })),
-    { width: frame.width },
+      : options.map((option, index) => {
+          if (index > 0 && fit.options > 1) return option;
+          const rowTitle = fit.rowTitles[index] ?? '';
+          return {
+            ...option,
+            name: option.name + SOFT_SEP + rowTitle + rowAction,
+            nameParts: [
+              { text: option.name + SOFT_SEP, tone: 'text' },
+              { text: rowTitle, tone: titleTone },
+              { text: rowAction, tone: 'text' },
+            ],
+          };
+        }),
+    { width: listWidth },
   );
+  // The reason row takes the opening option's place and its title, and the typed reason gives way
+  // before a page of the facts.
+  const reasonTitle = fit.rowTitles[0] ?? '';
+  const pageCells = Math.max(0, ...(scroll?.lines ?? []).map((line) => getTerminalCellWidth(line)));
 
   const apply = (result: ConfirmKeyResult): void => {
     if (result.kind === 'answer') closeApprovalPrompt(result.answer);
@@ -135,20 +165,18 @@ export function ConfirmApprovalPrompt({
   useInput(
     (input, key) => {
       if (Date.now() < graceUntil) return;
-      if (keys.step === 'choose') {
-        if (key.tab && onComposerFocus) {
-          onComposerFocus();
-          return;
-        }
-        const action = resolveScrollKey({ input, key, lineKeys: LINE_KEYS });
-        if (scroll && action) {
-          setScrollOffset((previous) => {
-            const position = previous ?? scroll.start;
-            const next = stepForScrollAction({ action, position, page: scroll.height, last });
-            return next === position ? previous : next;
-          });
-          return;
-        }
+      const offset = pageKeysAt(latestScrollOffset())?.read(input, key);
+      if (offset !== undefined) setScrollOffset(offset);
+    },
+    { isActive: pageKeys !== undefined },
+  );
+
+  useInput(
+    (input, key) => {
+      if (Date.now() < graceUntil) return;
+      if (keys.step === 'choose' && key.tab && onComposerFocus) {
+        onComposerFocus();
+        return;
       }
       apply(
         confirmKeyStep(latestKeys(), input, key, {
@@ -175,12 +203,12 @@ export function ConfirmApprovalPrompt({
       flexShrink={0}
     >
       {fit.title &&
-        (fit.hidden > 0 && !fit.markRow ? (
+        (mark?.slot === 'title' ? (
           withMark(
             <Text wrap="truncate" color={tone}>
               {title}
             </Text>,
-            mark,
+            mark.text,
             'title',
             t,
           )
@@ -196,7 +224,7 @@ export function ConfirmApprovalPrompt({
           {shownFacts.join('\n')}
         </Text>
       )}
-      {fit.hidden > 0 && fit.markRow && <Text color={t.textDim}>{mark}</Text>}
+      {mark?.slot === 'row' && <Text color={t.textDim}>{mark.text}</Text>}
       {/* Every gate wears the same heavy rule, so weight alone cannot tell an irreversible one apart —
           and it has to be told apart, because `y` is the primary key on one panel and a refused key on
           the other. The banded warning is the silhouette no other gate has, and it is shape, not hue, so
@@ -207,25 +235,28 @@ export function ConfirmApprovalPrompt({
       {fit.gaps.options && <Text> </Text>}
       {keys.step === 'choose' ? (
         <>
-          <Box flexDirection="column" flexShrink={0}>
-            <ListRows
-              lines={lines}
-              focused={focused && isActive}
-              selectedIndex={keys.selectedIndex}
-              getKey={(i) => options[i]?.key ?? ''}
-              rowBudget={fit.options}
-              width={frame.width}
-              rowZonePrefix="confirm-option"
-              rowZoneZ={PROMPT_ZONE_Z}
-              onActivate={
-                isActive
-                  ? (index) => {
-                      const option = options[index];
-                      if (option) apply(confirmRowStep(latestKeys(), option.key));
-                    }
-                  : undefined
-              }
-            />
+          <Box flexDirection="row" flexShrink={0}>
+            <Box flexDirection="column" flexShrink={0} width={listWidth}>
+              <ListRows
+                lines={lines}
+                focused={focused && isActive}
+                selectedIndex={keys.selectedIndex}
+                getKey={(i) => options[i]?.key ?? ''}
+                rowBudget={fit.options}
+                width={listWidth}
+                rowZonePrefix="confirm-option"
+                rowZoneZ={PROMPT_ZONE_Z}
+                onActivate={
+                  isActive
+                    ? (index) => {
+                        const option = options[index];
+                        if (option) apply(confirmRowStep(latestKeys(), option.key));
+                      }
+                    : undefined
+                }
+              />
+            </Box>
+            {optionMark && <Text color={t.textDim}>{optionMark}</Text>}
           </Box>
           <Box flexGrow={1} minHeight={fit.gaps.legend ? 1 : 0} />
           {fit.legend &&
@@ -244,16 +275,46 @@ export function ConfirmApprovalPrompt({
         </>
       ) : (
         <>
-          {fit.options >= 2 && <Text color={t.text}>{CONFIRM_QUESTION}</Text>}
+          {fit.question && <Text color={t.text}>{CONFIRM_QUESTION}</Text>}
           <Box height={1} overflow="hidden">
-            <Text color={t.text}>{`${glyph('prompt')} `}</Text>
+            {/* The typed reason gives way first, never the warning, a page, the mark or the cursor. */}
+            <Box flexShrink={0}>
+              <Text color={t.text}>{`${glyph('prompt')} `}</Text>
+            </Box>
             <Text color={t.text} wrap="truncate-end">
               {keys.reason}
             </Text>
-            <Text color={t.text}>{glyph('liveBar')}</Text>
-            {rowAction !== undefined && <Text color={t.textDim}>{`${SOFT_SEP}${rowAction}`}</Text>}
+            <Box flexShrink={0}>
+              <Text color={t.text}>{glyph('liveBar')}</Text>
+            </Box>
+            {rowAction !== undefined && reasonTitle && (
+              <Box flexShrink={0}>
+                <Text color={t.textDim}>
+                  {SOFT_SEP}
+                  <Text color={tone}>{reasonTitle}</Text>
+                </Text>
+              </Box>
+            )}
+            {rowAction !== undefined && (
+              <Box
+                flexGrow={1}
+                flexShrink={0}
+                flexBasis={(reasonTitle ? 0 : getTerminalCellWidth(SOFT_SEP)) + pageCells}
+                overflow="hidden"
+              >
+                <Text color={t.textDim} wrap="truncate-end">
+                  {reasonTitle ? '' : SOFT_SEP}
+                  {rowAction}
+                </Text>
+              </Box>
+            )}
+            {optionMark && (
+              <Box flexShrink={0}>
+                <Text color={t.textDim}>{optionMark}</Text>
+              </Box>
+            )}
           </Box>
-          {fit.options >= 3 && <Text color={t.textDim}>{CONFIRM_REASON_OPTIONAL}</Text>}
+          {fit.question && <Text color={t.textDim}>{CONFIRM_REASON_OPTIONAL}</Text>}
           <Box flexGrow={1} minHeight={fit.gaps.legend ? 1 : 0} />
           {fit.legend && <Text color={t.textDim}>{CONFIRM_REASON_HINTS}</Text>}
         </>

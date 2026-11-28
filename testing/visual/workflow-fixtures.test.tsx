@@ -921,9 +921,11 @@ describe('workflow visual fixtures', () => {
   );
 
   it.each([
-    [60, 10, 'write src/features/workflow/components/approval-promp…'],
-    [60, 12, 'write src/features/workflow/components/approval-promp…'],
-    [80, 12, 'write src/features/workflow/components/approval-prompt/confirm-panel-long…'],
+    // Two rows keep the warning on one and put the path beside the first option on the other, and
+    // four rows keep every option, so the path rides beside the first one there too.
+    [60, 10, 'Confirm · write src/features/workflow/co…'],
+    [60, 12, 'Confirm · write src/features/workflow/components…'],
+    [80, 12, 'Confirm · write src/features/workflow/components/approval-prompt/con…'],
   ])('marks the cut path of the confirm gate at %ix%i', async (cols, rows, subject) => {
     const scenario = findVisualScenario('workflow-approval-confirm-long-path');
     const checkpoint = scenario?.checkpoints[0];

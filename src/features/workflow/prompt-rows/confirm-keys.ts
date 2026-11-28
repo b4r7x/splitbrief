@@ -65,8 +65,21 @@ export function confirmKeyStep(
 ): ConfirmKeyResult {
   if (key.escape) return DENY;
 
+  const options = getConfirmOptions(panel.actionClass);
+  // A key that confirms, or opens the reason step, acts only for a row in view.
+  const inView = (itemIndex: number) =>
+    isItemIndexVisible({
+      items: [...options],
+      selectedIndex: state.selectedIndex,
+      itemIndex,
+      rowBudget: panel.optionRows,
+    });
+
   if (state.step === 'reason') {
-    if (key.return) return confirmWith(state.reason.trim() || CONFIRM_REASON_UNSTATED);
+    if (key.return) {
+      if (!inView(state.selectedIndex)) return { kind: 'state', state };
+      return confirmWith(state.reason.trim() || CONFIRM_REASON_UNSTATED);
+    }
     if (key.backspace || key.delete) {
       return { kind: 'state', state: { ...state, reason: state.reason.slice(0, -1) } };
     }
@@ -76,7 +89,6 @@ export function confirmKeyStep(
     return { kind: 'state', state };
   }
 
-  const options = getConfirmOptions(panel.actionClass);
   if (key.upArrow || key.downArrow) {
     const direction = key.upArrow ? 'up' : 'down';
     const selectedIndex = navigateIndex(direction, state.selectedIndex, options.length);
@@ -87,7 +99,9 @@ export function confirmKeyStep(
       return { kind: 'state', state: { ...state, nudged: true, unread: false } };
     }
     const option = options[state.selectedIndex];
-    if (option !== undefined && panel.optionRows > 0) return confirmRowStep(state, option.key);
+    if (option !== undefined && inView(state.selectedIndex)) {
+      return confirmRowStep(state, option.key);
+    }
     return { kind: 'state', state };
   }
   // A word or a paste names no row, and its first letter must not act for it.
@@ -95,21 +109,15 @@ export function confirmKeyStep(
 
   const letter = input.toLowerCase();
   const letterRow = options.findIndex((option) => option.key === letter);
-  const inView = isItemIndexVisible({
-    items: [...options],
-    selectedIndex: state.selectedIndex,
-    itemIndex: letter === 'r' ? letterRow : 0,
-    rowBudget: panel.optionRows,
-  });
   if (letter === 'r' && letterRow >= 0) {
-    if (inView) return confirmRowStep(state, 'r');
+    if (inView(letterRow)) return confirmRowStep(state, 'r');
     return { kind: 'state', state: { ...state, selectedIndex: letterRow } };
   }
   if (letter === 'x' || letter === 'n') return DENY;
   if (letter !== 'y') return { kind: 'state', state };
   // A control-plane write costs the highlighted row, so `y` moves the highlight back to
   // Confirm and reports the miss instead of silently doing nothing.
-  if (isIrreversibleActionClass(panel.actionClass) || !inView) {
+  if (isIrreversibleActionClass(panel.actionClass) || !inView(0)) {
     return { kind: 'state', state: { ...state, selectedIndex: 0, nudged: true, unread: false } };
   }
   return confirmWith(CONFIRM_REASON_UNSTATED);

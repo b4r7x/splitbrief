@@ -579,7 +579,7 @@ describe('WorkflowScreen key ownership', () => {
             formatApprovalActionDescription(request.actionDescription).split('\n')[0] ?? '',
           );
           expect(panel.panelRows()).toContain(actionRow);
-          panel.click(actionRow);
+          // At 12 rows the action rides on the Confirm row, so only a row of its own is clicked.
           for (const row of panel.panelRows()) {
             if (!optionRows.includes(row)) panel.click(row);
           }

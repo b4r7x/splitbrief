@@ -239,6 +239,13 @@ describe('confirmKeyStep in the reason step', () => {
     expect(confirmKeyStep(reason(from), input, makeKey(overrides), DESTRUCTIVE)).toEqual(expected);
   });
 
+  it('gives back the same state when ⏎ finds no option row on the panel', () => {
+    const from = reason('kept');
+    expect(
+      confirmKeyStep(from, '\r', makeKey({ return: true }), { ...DESTRUCTIVE, optionRows: 0 }),
+    ).toEqual({ kind: 'state', state: from });
+  });
+
   it.each([
     { name: '↑', input: '', key: { upArrow: true } },
     { name: '↓', input: '', key: { downArrow: true } },

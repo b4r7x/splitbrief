@@ -324,14 +324,42 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
     return () => ({
       ...base(),
       afterMount: async (write) => {
+        const approval = projection.approvalAfterMount;
+        if (approval === undefined) {
+          throw new Error('The over-draft gate needs its after-mount approval');
+        }
         await write.press(TYPED_WORDS);
         void openApprovalPrompt({
           tier: 'confirm',
-          actionClass: 'destructive',
-          actionDescription: '.splitbrief/state.json',
+          actionClass: approval.actionClass ?? 'destructive',
+          actionDescription: approval.actionDescription,
           taskId: WORKFLOW_FIXTURE_TASK_ID,
           phase: 'implementing',
         });
+      },
+    });
+  }
+  // Tab gives the gate over the words its keys, and ⏎ on Confirm with a reason opens the reason step.
+  if (projection.scenarioId === 'workflow-approval-confirm-reason') {
+    return () => ({
+      ...base(),
+      afterMount: async (write) => {
+        const approval = projection.approvalAfterMount;
+        if (approval === undefined) {
+          throw new Error('The reason-step gate needs its after-mount approval');
+        }
+        await write.press(TYPED_WORDS);
+        void openApprovalPrompt({
+          tier: 'confirm',
+          actionClass: approval.actionClass ?? 'destructive',
+          actionDescription: approval.actionDescription,
+          taskId: WORKFLOW_FIXTURE_TASK_ID,
+          phase: 'implementing',
+        });
+        await flushEffects();
+        await write.press('\t');
+        await write.press('\u001b[B');
+        await write.press('\r');
       },
     });
   }
@@ -1777,10 +1805,14 @@ const checkpointPredicates = [
   // The document loads from disk after the panel paints, so each gate waits on the first row of
   // its own document too — otherwise the frame captures a gate over an empty box.
   [checkpointId('selection-copy'), includesAll('End run', 'Edit plan.json')],
-  [checkpointId('approval-confirm'), includesAll('Confirm with a reason')],
+  [checkpointId('approval-confirm'), includesAll('Confirm')],
+  // A short panel cuts its legend, so the gate is read by its warning beside the words it opened over.
+  [checkpointId('approval-confirm-over-draft'), includesAll(TYPED_WORDS, 'Destructive action:')],
   [
-    checkpointId('approval-confirm-over-draft'),
-    includesAll(TYPED_WORDS, 'tab back to the actions'),
+    checkpointId('approval-confirm-reason'),
+    (context) =>
+      includesAll(TYPED_WORDS)(context) &&
+      context.output.includes(`${glyph('prompt')} ${glyph('liveBar')}`),
   ],
   [
     checkpointId('approval-confirm-draft-deleted'),
@@ -1817,8 +1849,9 @@ const checkpointPredicates = [
         '⏎ trusts this runner · esc deny',
       )(context) && composerLiveStore.get().text === TYPED_WORDS,
   ],
-  [checkpointId('approval-confirm-secret'), includesAll('Confirm with a reason')],
+  [checkpointId('approval-confirm-secret'), includesAll('Confirm')],
   [checkpointId('approval-confirm-short'), includesAll('Confirm')],
+  [checkpointId('approval-confirm-no-room'), includesAll('Waiting for your answer')],
   [checkpointId('approval-confirm-long-path'), includesAll('src/features/workflow')],
   [checkpointId('plan-card-short'), includesAll('Approve plan')],
   [checkpointId('question-short'), includesAll('Reviewer/planner seat')],

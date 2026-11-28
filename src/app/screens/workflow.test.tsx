@@ -4757,7 +4757,7 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     };
 
     it('moves back to Confirm on y with Confirm out of view at 80 x 9', async () => {
-      const { ui, answered, frame } = await openConfirm(9, 'write package.json');
+      const { ui, answered, frame } = await openConfirm(9, 'Change a package manifest:');
       await pressKeys(ui, [down, down]);
       expect(frame()).toMatch(/\| x\s+Deny/);
       expect(frame()).not.toContain('Confirm');
@@ -4774,7 +4774,7 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     });
 
     it('moves to the reason row on r with that row out of view at 80 x 9', async () => {
-      const { ui, answered, frame } = await openConfirm(9, 'write package.json');
+      const { ui, answered, frame } = await openConfirm(9, 'Change a package manifest:');
       await pressKeys(ui, [down, down, 'r']);
       expect(frame()).toMatch(/\| r\s+Confirm with a reason/);
 
@@ -4788,7 +4788,7 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     });
 
     it('names the action in the reason step at 80 x 9', async () => {
-      const { ui, frame } = await openConfirm(9, 'write package.json');
+      const { ui, frame } = await openConfirm(9, 'Change a package manifest:');
       await pressKeys(ui, [down, '\r']);
       expect(frame()).toContain('write package.json');
       ui.unmount();

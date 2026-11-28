@@ -6,6 +6,7 @@ import { approvalBoxTextWidth } from '../../prompt-rows/measure.js';
 import { useRef, useState } from 'react';
 import { approvalPromptStore } from '../../../../stores/prompts/approval.js';
 import { overlayStore, selectHasOverlay } from '../../../../stores/ui/overlay.js';
+import { completionStore } from '../../../../stores/ui/completion.js';
 import { terminalSizeStore } from '../../../../stores/ui/terminal-size.js';
 import {
   confirmCardFits,
@@ -64,6 +65,8 @@ export function ApprovalPrompt({
   const cols = terminalSizeStore.use((s) => s.cols);
   const rows = terminalSizeStore.use((s) => s.rows);
   const hasOverlay = overlayStore.use(selectHasOverlay);
+  // The command list covers a panel that left the keys in the composer, so its pages wait under it.
+  const completing = completionStore.use((completion) => completion.open);
 
   const isActive = state.status === 'pending' && !hasOverlay && focused;
   const promptIdentity = state.status === 'pending' ? state.resolve : null;
@@ -113,6 +116,7 @@ export function ApprovalPrompt({
       promptRows={getConfirmPanelRows(state.request, frame)}
       clampedBoxRows={clampedBoxRows}
       isActive={isActive}
+      pagesActive={!hasOverlay && (focused || !completing)}
       focused={focused}
       composerLegend={composerLegend}
       onComposerFocus={onComposerFocus}

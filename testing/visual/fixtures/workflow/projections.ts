@@ -3193,7 +3193,14 @@ const approvalConfirmOverDraftProjection: WorkflowFixtureProjection = {
   feature: WORKFLOW_FEATURE,
   inputMode: 'normal',
   sidebarVisible: false,
+  approvalAfterMount: { actionClass: 'destructive', actionDescription: '.splitbrief/state.json' },
   events: approvalConfirmProjection.events,
+};
+
+// The same gate after Tab gives it the keys and Confirm with a reason opens its reason step.
+const approvalConfirmReasonProjection: WorkflowFixtureProjection = {
+  ...approvalConfirmOverDraftProjection,
+  scenarioId: scenarioId('workflow-approval-confirm-reason'),
 };
 
 const approvalConfirmPackageProjection: WorkflowFixtureProjection = {
@@ -10767,10 +10774,12 @@ const projections = [
   approvalConfirmPackageProjection,
   approvalDraftDeletedProjection,
   approvalConfirmOverDraftProjection,
+  approvalConfirmReasonProjection,
   approvalWordsStayProjection,
   approvalWordNudgeProjection,
   approvalConfirmSecretProjection,
   { ...approvalConfirmProjection, scenarioId: scenarioId('workflow-approval-confirm-short') },
+  { ...approvalConfirmProjection, scenarioId: scenarioId('workflow-approval-confirm-no-room') },
   approvalConfirmLongPathProjection,
   planCardProjection,
   { ...planCardProjection, scenarioId: scenarioId('workflow-plan-card-short') },

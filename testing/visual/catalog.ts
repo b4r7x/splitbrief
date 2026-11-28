@@ -35,6 +35,19 @@ export const WIDE_VIEWPORTS: readonly Viewport[] = Object.freeze([
   viewport({ cols: 160, rows: 45 }),
 ]);
 
+// The confirm gate in one, two, three and five rows: five hold the title, a fact and the options,
+// and no legend. At 40 columns its label takes two rows.
+const APPROVAL_SHORT_VIEWPORTS: readonly Viewport[] = Object.freeze([
+  viewport({ cols: 80, rows: 13 }),
+  viewport({ cols: 80, rows: 12 }),
+  viewport({ cols: 80, rows: 11 }),
+  viewport({ cols: 80, rows: 10 }),
+  viewport({ cols: 80, rows: 9 }),
+  viewport({ cols: 80, rows: 8 }),
+  viewport({ cols: 60, rows: 10 }),
+  viewport({ cols: 40, rows: 20 }),
+]);
+
 /**
  * The run screen is the run's home live and at rest, so the gallery has to cover both: the stages
  * a moving run passes through, and every way a run can sit still on that same screen.
@@ -541,6 +554,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         ...WIDE_VIEWPORTS,
         viewport({ cols: 42, rows: 30 }),
         viewport({ cols: 39, rows: 40 }),
+        viewport({ cols: 40, rows: 20 }),
       ],
     }),
     // The same panel when the trusted executable changed, as after an upgrade: it asks again.
@@ -2618,7 +2632,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'approval-confirm',
         title: 'Confirm gate',
         kind: 'review',
-        marker: 'Confirm with a reason',
+        marker: 'Destructive action:',
       },
       elements: [
         { id: 'header', title: 'Workflow header' },
@@ -2642,11 +2656,28 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'workflow-approval-confirm-over-draft',
       title: 'Workflow · confirm gate that opens over a typed correction',
       surface: screenSurface('workflow'),
+      viewports: [...REQUIRED_VIEWPORTS, ...APPROVAL_SHORT_VIEWPORTS],
       checkpoint: {
         id: 'approval-confirm-over-draft',
         title: 'Confirm gate with the keys left in the composer',
         kind: 'review',
-        marker: 'Confirm with a reason',
+        marker: 'Destructive action:',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
+      id: 'workflow-approval-confirm-reason',
+      title: 'Workflow · confirm gate in its reason step',
+      surface: screenSurface('workflow'),
+      viewports: [...REQUIRED_VIEWPORTS, ...APPROVAL_SHORT_VIEWPORTS],
+      checkpoint: {
+        id: 'approval-confirm-reason',
+        title: 'Confirm gate that asks for a reason',
+        kind: 'review',
+        marker: 'Destructive action:',
       },
       elements: [
         { id: 'header', title: 'Workflow header' },
@@ -2714,12 +2745,27 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         viewport({ cols: 80, rows: 9 }),
         viewport({ cols: 80, rows: 8 }),
         viewport({ cols: 60, rows: 10 }),
+        viewport({ cols: 40, rows: 20 }),
       ],
       checkpoint: {
         id: 'approval-confirm-short',
         title: 'Confirm gate with the marked row in view',
         kind: 'review',
-        marker: '.splitbrief/state.json',
+        marker: 'Destructive action:',
+      },
+      elements: [{ id: 'header', title: 'Workflow header' }],
+    }),
+    defineScenario({
+      id: 'workflow-approval-confirm-no-room',
+      title: 'Workflow · destructive confirm gate with no room for its Confirm row',
+      surface: screenSurface('workflow'),
+      // One panel row cannot hold Confirm beside the whole warning word and its page keys.
+      viewports: [viewport({ cols: 44, rows: 10 }), viewport({ cols: 48, rows: 10 })],
+      checkpoint: {
+        id: 'approval-confirm-no-room',
+        title: 'Confirm gate that shows no option row',
+        kind: 'review',
+        marker: 'Waiting for your answer',
       },
       elements: [{ id: 'header', title: 'Workflow header' }],
     }),
@@ -2757,7 +2803,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         id: 'approval-confirm-secret',
         title: 'Secret file confirm gate',
         kind: 'review',
-        marker: 'Confirm with a reason',
+        marker: 'Change a CI or secret file:',
       },
       elements: [
         { id: 'header', title: 'Workflow header' },
