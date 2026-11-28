@@ -57,7 +57,7 @@ function profilesConfig(windows: { largeWindow: number; smallWindow: number }): 
   };
 }
 
-describe('runTaskLoop', { timeout: 90_000 }, () => {
+describe('runTaskLoop', () => {
   it('routes a task to the selected profile and publishes profile/tool/model metadata', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makeTask({ id: 'T001' });

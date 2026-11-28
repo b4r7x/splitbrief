@@ -30,7 +30,7 @@ afterEach(() => {
   dirs = [];
 });
 
-describe('runTaskLoop', { timeout: 120_000 }, () => {
+describe('runTaskLoop', () => {
   it('boundary pause stops before next brief', async () => {
     const { projectDir, sessionId } = setupGitSessionProject({
       prefix: 'task-loop-pause-test',

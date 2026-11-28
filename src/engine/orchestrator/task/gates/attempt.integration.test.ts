@@ -254,7 +254,6 @@ function read(dir: string, file: string): string {
 describe('gateAttemptChanges', () => {
   it.each(TRANSPORTS)(
     '$name: protected file edited, approval denied, bytes restored before validation, earlier accepted changes kept',
-    { timeout: 60_000 },
     async (transport) => {
       const seen: Array<{ secret: string; earlier: string }> = [];
       const check = (projectDir: string) => {
@@ -290,7 +289,7 @@ describe('gateAttemptChanges', () => {
     },
   );
 
-  it('direct writer gates the observed changes after the call', { timeout: 60_000 }, async () => {
+  it('direct writer gates the observed changes after the call', async () => {
     let runDir = '';
     const implement = vi.fn<Implementer['implement']>(async ({ projectDir }) => {
       mkdirSync(join(projectDir, 'src'), { recursive: true });
@@ -332,7 +331,6 @@ describe('gateAttemptChanges', () => {
     ['api', 'cancel'],
   ] as const)(
     '%s retry asks while the protected path still has its old bytes: %s',
-    { timeout: 60_000 },
     async (name, answer) => {
       const later = '.env.test';
       const transport = TRANSPORTS.find((entry) => entry.name === name);
@@ -418,9 +416,7 @@ describe('gateAttemptChanges', () => {
     },
   );
 
-  it('api: every file a bundle confirmed before the write is not asked again', {
-    timeout: 60_000,
-  }, async () => {
+  it('api: every file a bundle confirmed before the write is not asked again', async () => {
     const SECOND = '.env.test';
     vi.stubGlobal(
       'fetch',

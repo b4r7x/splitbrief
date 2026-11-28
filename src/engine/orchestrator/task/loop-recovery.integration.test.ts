@@ -89,7 +89,7 @@ const IMPLEMENTER_WORDS = [
   { name: 'agent', runner: { kind: 'agent', command: './agent.sh', model: 'auto' }, word: 'Agent' },
 ] as const;
 
-describe('runTaskLoop', { timeout: 90_000 }, () => {
+describe('runTaskLoop', () => {
   it('task with failed dependency creates dependency-blocked recovery instead of auto-skipping', async () => {
     const { projectDir, sessionId } = setupProject();
     const dependency = makeTask({ id: 'T001', status: 'failed' });

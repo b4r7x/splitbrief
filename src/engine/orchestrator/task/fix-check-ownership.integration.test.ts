@@ -263,115 +263,106 @@ const ROWS: Row[] = [
   },
 ];
 
-describe.each(['reviewer', 'plan', 'test'] as const)(
-  'a %s fix check',
-  { timeout: 60_000 },
-  (kind) => {
-    const { id, check, command, key } = KINDS[kind];
+describe.each(['reviewer', 'plan', 'test'] as const)('a %s fix check', (kind) => {
+  const { id, check, command, key } = KINDS[kind];
 
-    async function runRow(run: ApplyRun, row: Row) {
-      const red =
-        row.rerun === null
-          ? null
-          : row.rerun.length === 0
-            ? 'Segmentation fault'
-            : output(kind, row.rerun);
-      return gate(run, {
-        task: fixTask('T023', id, command, { own: row.own.map(key), red: row.red.map(key) }),
-        others:
-          row.sibling === undefined
-            ? []
-            : [
-                sibling(id, command, {
-                  status: row.sibling.status,
-                  own: row.sibling.own.map(key),
-                  ...(row.sibling.cycle !== undefined && { cycle: row.sibling.cycle }),
-                }),
-              ],
-        checks: check === null ? [] : [check],
-        red,
-      });
-    }
-
-    it.each(ROWS)('$name', async (row) => {
-      await withApplyRun(FILES, { sessionId: `own-${kind}` }, async (run) => {
-        const { result } = await runRow(run, row);
-
-        expect(result.acceptance.accepted).toBe(row.accepted);
-        expect(result.state.tasks[0]?.checkResults).toEqual([
-          { id, status: row.accepted ? 'pass' : 'fail' },
-        ]);
-      });
-    });
-
-    it.each(ROWS.filter((row) => row.verdict !== undefined))(
-      'verdict of row $name',
-      async (row) => {
-        await withApplyRun(FILES, { sessionId: `own-${kind}-verdict` }, async (run) => {
-          const { result, rows } = await runRow(run, row);
-
-          if (typeof row.verdict === 'string') {
-            expect(result.error.split('\n')[0]).toBe(
-              `check ${id} did not pass (fail): ${row.verdict}`,
-            );
-          } else {
-            expect(rows.at(-1)).toMatchObject({ id, passed: true, ...row.verdict });
-            expect(rows.at(-1)).not.toHaveProperty('proven');
-          }
-        });
-      },
-    );
-
-    it('10 a check the finding names without own failures, on a finding with failures for another check, does not gate', async () => {
-      await withApplyRun(FILES, { sessionId: `own-${kind}-10` }, async (run) => {
-        const ok: Check = { id: 'chk-ok', kind: 'cmd', value: 'node --version' };
-        const task = makeTask({
-          id: 'T023',
-          fix: {
-            cycle: 1,
-            findings: [
-              {
-                id: 'P1',
-                text: 'Required check chk-ok did not pass.',
-                acceptance: null,
-                checkIds: ['chk-ok', id],
-                commands: { 'chk-ok': 'node --version', [id]: command },
-                failureKeys: { 'chk-ok': ['src/ok.ts(1,1): error TS1: broken'] },
-                redKeys: { 'chk-ok': ['src/ok.ts(1,1): error TS1: broken'] },
-              },
+  async function runRow(run: ApplyRun, row: Row) {
+    const red =
+      row.rerun === null
+        ? null
+        : row.rerun.length === 0
+          ? 'Segmentation fault'
+          : output(kind, row.rerun);
+    return gate(run, {
+      task: fixTask('T023', id, command, { own: row.own.map(key), red: row.red.map(key) }),
+      others:
+        row.sibling === undefined
+          ? []
+          : [
+              sibling(id, command, {
+                status: row.sibling.status,
+                own: row.sibling.own.map(key),
+                ...(row.sibling.cycle !== undefined && { cycle: row.sibling.cycle }),
+              }),
             ],
-          },
-        });
-        const { result, rows } = await gate(run, {
-          task,
-          checks: [ok, ...(check === null ? [] : [check])],
-          red: output(kind, ['other']),
-        });
+      checks: check === null ? [] : [check],
+      red,
+    });
+  }
 
-        expect(result.acceptance.accepted).toBe(true);
-        expect(rows.find((row) => row.id === id)).toMatchObject({
-          passed: true,
-          own: 0,
-          others: 1,
-        });
+  it.each(ROWS)('$name', async (row) => {
+    await withApplyRun(FILES, { sessionId: `own-${kind}` }, async (run) => {
+      const { result } = await runRow(run, row);
+
+      expect(result.acceptance.accepted).toBe(row.accepted);
+      expect(result.state.tasks[0]?.checkResults).toEqual([
+        { id, status: row.accepted ? 'pass' : 'fail' },
+      ]);
+    });
+  });
+
+  it.each(ROWS.filter((row) => row.verdict !== undefined))('verdict of row $name', async (row) => {
+    await withApplyRun(FILES, { sessionId: `own-${kind}-verdict` }, async (run) => {
+      const { result, rows } = await runRow(run, row);
+
+      if (typeof row.verdict === 'string') {
+        expect(result.error.split('\n')[0]).toBe(`check ${id} did not pass (fail): ${row.verdict}`);
+      } else {
+        expect(rows.at(-1)).toMatchObject({ id, passed: true, ...row.verdict });
+        expect(rows.at(-1)).not.toHaveProperty('proven');
+      }
+    });
+  });
+
+  it('10 a check the finding names without own failures, on a finding with failures for another check, does not gate', async () => {
+    await withApplyRun(FILES, { sessionId: `own-${kind}-10` }, async (run) => {
+      const ok: Check = { id: 'chk-ok', kind: 'cmd', value: 'node --version' };
+      const task = makeTask({
+        id: 'T023',
+        fix: {
+          cycle: 1,
+          findings: [
+            {
+              id: 'P1',
+              text: 'Required check chk-ok did not pass.',
+              acceptance: null,
+              checkIds: ['chk-ok', id],
+              commands: { 'chk-ok': 'node --version', [id]: command },
+              failureKeys: { 'chk-ok': ['src/ok.ts(1,1): error TS1: broken'] },
+              redKeys: { 'chk-ok': ['src/ok.ts(1,1): error TS1: broken'] },
+            },
+          ],
+        },
+      });
+      const { result, rows } = await gate(run, {
+        task,
+        checks: [ok, ...(check === null ? [] : [check])],
+        red: output(kind, ['other']),
+      });
+
+      expect(result.acceptance.accepted).toBe(true);
+      expect(rows.find((row) => row.id === id)).toMatchObject({
+        passed: true,
+        own: 0,
+        others: 1,
       });
     });
+  });
 
-    it('11 a finding saved without failures must pass its command (unchanged)', async () => {
-      await withApplyRun(FILES, { sessionId: `own-${kind}-11` }, async (run) => {
-        const { result } = await gate(run, {
-          task: fixTask('T023', id, command, { own: null }),
-          checks: check === null ? [] : [check],
-          red: output(kind, ['other']),
-        });
-
-        expect(result.acceptance.accepted).toBe(false);
+  it('11 a finding saved without failures must pass its command (unchanged)', async () => {
+    await withApplyRun(FILES, { sessionId: `own-${kind}-11` }, async (run) => {
+      const { result } = await gate(run, {
+        task: fixTask('T023', id, command, { own: null }),
+        checks: check === null ? [] : [check],
+        red: output(kind, ['other']),
       });
-    });
-  },
-);
 
-describe('13 a fix check that does not run must pass (unchanged)', { timeout: 60_000 }, () => {
+      expect(result.acceptance.accepted).toBe(false);
+    });
+  });
+});
+
+describe('13 a fix check that does not run must pass (unchanged)', () => {
   it('a refused reviewer check', async () => {
     await withApplyRun(FILES, { sessionId: 'own-13-refused' }, async (run) => {
       const { result, commands } = await gate(run, {
@@ -436,7 +427,7 @@ describe('13 a fix check that does not run must pass (unchanged)', { timeout: 60
   });
 });
 
-describe('the texts of a fix check that leaves failures to others', { timeout: 60_000 }, () => {
+describe('the texts of a fix check that leaves failures to others', () => {
   const k = KINDS.reviewer.key;
 
   it('names the remaining own failure, the sibling a shared one is left to, and the others as not its job', async () => {
@@ -493,7 +484,7 @@ describe('the texts of a fix check that leaves failures to others', { timeout: 6
   });
 });
 
-describe('the triage, split and rewrite shapes (rows 15-18)', { timeout: 60_000 }, () => {
+describe('the triage, split and rewrite shapes (rows 15-18)', () => {
   const k = (name: string) => `src/a.test.ts::${name}`;
 
   it('15 a pending input the review gives to two fix tasks leaves its remaining failure to the pending one', async () => {
@@ -652,7 +643,7 @@ describe('the triage, split and rewrite shapes (rows 15-18)', { timeout: 60_000 
   );
 });
 
-describe('a fix check runs only the own test files of a test red (C)', { timeout: 60_000 }, () => {
+describe('a fix check runs only the own test files of a test red (C)', () => {
   const k = (name: string) => `src/a.test.ts::${name}`;
   const testRed = ' FAIL  src/a.test.ts > other\nAssertionError: expected 1 to be 2';
   /** A TypeScript project with no pinned `validation.test_command`: its stack can select files. */
@@ -763,7 +754,7 @@ describe('a fix check runs only the own test files of a test red (C)', { timeout
   });
 });
 
-describe('a failure a sibling carries under another check id', { timeout: 60_000 }, () => {
+describe('a failure a sibling carries under another check id', () => {
   const UNIT: Check = { id: 'chk-unit', kind: 'cmd', value: 'npm test' };
   const k = (name: string) => `src/a.test.ts::${name}`;
   const KEYS = [k('pause'), k('swap')];

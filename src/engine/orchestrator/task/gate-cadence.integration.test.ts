@@ -118,7 +118,7 @@ function briefChecksRun(events: readonly EngineEvent[]) {
   );
 }
 
-describe('runTaskLoop brief checks', { timeout: 120_000 }, () => {
+describe('runTaskLoop brief checks', () => {
   it("runs each brief's own checks after it at workflow.review 'end', and nothing between batches", async () => {
     const { result, commands, events } = await runTwoBriefs('end');
 

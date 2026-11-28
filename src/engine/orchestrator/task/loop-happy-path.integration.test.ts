@@ -34,7 +34,7 @@ function setupProject(): { projectDir: string; sessionId: string } {
   return { projectDir, sessionId };
 }
 
-describe('runTaskLoop', { timeout: 90_000 }, () => {
+describe('runTaskLoop', () => {
   it('happy path completes a task after implementation and validation pass', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makeTask({ id: 'T001' });

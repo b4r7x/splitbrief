@@ -161,9 +161,7 @@ async function runCell(mode: Mode, action: Action) {
 describe.each(['checkout', 'worktree'] as const)(
   'the Stop options after a BUILD call that wrote nothing and a check that rewrote a file · %s',
   (mode) => {
-    it('Stop now and the title promise the file the check rewrote, which stays', {
-      timeout: 60_000,
-    }, async () => {
+    it('Stop now and the title promise the file the check rewrote, which stays', async () => {
       const { shown, stays, closedAs } = await runCell(mode, 'stop-now');
 
       expect(closedAs).toBeUndefined();
@@ -175,9 +173,7 @@ describe.each(['checkout', 'worktree'] as const)(
       });
     });
 
-    it('End run promises the file the check rewrote, which stays', {
-      timeout: 60_000,
-    }, async () => {
+    it('End run promises the file the check rewrote, which stays', async () => {
       const { shown, stays, closedAs } = await runCell(mode, 'end-run');
 
       expect(closedAs).toBe('ended');

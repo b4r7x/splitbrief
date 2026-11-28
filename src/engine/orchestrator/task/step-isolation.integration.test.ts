@@ -70,9 +70,7 @@ function checkoutFiles(projectDir: string): Record<string, string> {
 }
 
 describe('runSingleTask — worktree isolation', () => {
-  it('keeps the checkout byte-identical across a failing task and a passing task', {
-    timeout: 90_000,
-  }, async () => {
+  it('keeps the checkout byte-identical across a failing task and a passing task', async () => {
     const { projectDir, sessionId } = setupProject({ 'src/main.ts': 'export const main = 0;\n' });
     const failing = makeTask({
       id: 'T001',
@@ -184,9 +182,7 @@ describe('runSingleTask — worktree isolation', () => {
     await isolation.dispose();
   });
 
-  it("keeps a stopped attempt's partial in the run workspace when its call throws on the stop", {
-    timeout: 60_000,
-  }, async () => {
+  it("keeps a stopped attempt's partial in the run workspace when its call throws on the stop", async () => {
     const { projectDir, sessionId } = setupProject({ 'src/main.ts': 'export const main = 0;\n' });
     const task = makeTask({
       id: 'T001',
@@ -388,9 +384,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
   };
   const restoreRow = expect.objectContaining({ message: expect.stringMatching(/^Restored /) });
 
-  it('keeps the files of a failed first call for the consult and the next attempt', {
-    timeout: 120_000,
-  }, async () => {
+  it('keeps the files of a failed first call for the consult and the next attempt', async () => {
     const seen: string[] = [];
     const { state, rows, prompts } = await runUntilHalt({
       implement: (dir) => {
@@ -414,9 +408,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     expect(state.pendingRecovery?.reason).toBe('planner-call-failed');
   });
 
-  it('keeps the files of a failed retry for the consult and the next attempt, and keeps every attempt at the halt', {
-    timeout: 120_000,
-  }, async () => {
+  it('keeps the files of a failed retry for the consult and the next attempt, and keeps every attempt at the halt', async () => {
     const seen: string[] = [];
     let retries = 0;
     const { state, rows, warnings, prompts, workspaceDir } = await runUntilHalt({
@@ -449,9 +441,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     expect(read(workspaceDir, 'src/extra.ts')).toBe('export const extra = 1;\n');
   });
 
-  it('counts no file once the halt restore took back a file outside the declared files', {
-    timeout: 120_000,
-  }, async () => {
+  it('counts no file once the halt restore took back a file outside the declared files', async () => {
     let retries = 0;
     const { state, warnings, workspaceDir } = await runUntilHalt({
       implement: (dir) => {
@@ -478,9 +468,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     expect(read(workspaceDir, 'src/extra.ts')).toBe('export const extra = 0;\n');
   });
 
-  it('keeps the files of a call whose runner reported a defect, as that halt asks no consult', {
-    timeout: 120_000,
-  }, async () => {
+  it('keeps the files of a call whose runner reported a defect, as that halt asks no consult', async () => {
     const { state, prompts, workspaceDir } = await runUntilHalt({
       implement: (dir) => {
         write(dir, 'src/main.ts', 'export const main = 1;\n');
@@ -494,9 +482,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     expect(read(workspaceDir, 'src/main.ts')).toBe('export const main = 1;\n');
   });
 
-  it('puts back the files of a call that changed the repository, as that halt needs you', {
-    timeout: 120_000,
-  }, async () => {
+  it('puts back the files of a call that changed the repository, as that halt needs you', async () => {
     const { state, prompts, workspaceDir } = await runUntilHalt({
       implement: (dir) => {
         write(dir, 'src/main.ts', 'export const main = 1;\n');
@@ -510,9 +496,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     expect(read(workspaceDir, 'src/main.ts')).toBe('export const main = 0;\n');
   });
 
-  it('keeps the files of a failed first call when the consult call fails and the ladder halts', {
-    timeout: 120_000,
-  }, async () => {
+  it('keeps the files of a failed first call when the consult call fails and the ladder halts', async () => {
     const { state, warnings, workspaceDir } = await runUntilHalt({
       implement: (dir) => {
         write(dir, 'src/main.ts', 'export const main = 1;\n');
@@ -526,9 +510,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     expect(read(workspaceDir, 'src/main.ts')).toBe('export const main = 1;\n');
   });
 
-  it('keeps the files of a first attempt whose check failed when the consult stops on a usage limit', {
-    timeout: 120_000,
-  }, async () => {
+  it('keeps the files of a first attempt whose check failed when the consult stops on a usage limit', async () => {
     const { state, warnings, prompts, workspaceDir } = await runUntilHalt({
       implement: (dir) => {
         write(dir, 'src/main.ts', 'export const main = 1;\n');
@@ -549,9 +531,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     expect(read(workspaceDir, 'src/extra.ts')).toBe('export const extra = 0;\n');
   });
 
-  it('still restores the files when the consult answers cannot and the brief halts as retry-exhausted', {
-    timeout: 120_000,
-  }, async () => {
+  it('still restores the files when the consult answers cannot and the brief halts as retry-exhausted', async () => {
     const { state, warnings, prompts, workspaceDir } = await runUntilHalt({
       implement: (dir) => {
         write(dir, 'src/main.ts', 'export const main = 1;\n');
@@ -571,9 +551,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     expect(read(workspaceDir, 'src/main.ts')).toBe('export const main = 0;\n');
   });
 
-  it("puts the brief's files back on Skip after the consult stopped on a usage limit", {
-    timeout: 120_000,
-  }, async () => {
+  it("puts the brief's files back on Skip after the consult stopped on a usage limit", async () => {
     const { state, workspaceDir, projectDir, sessionId, recorder } = await runUntilHalt({
       implement: (dir) => {
         write(dir, 'src/main.ts', 'export const main = 1;\n');
@@ -609,9 +587,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     ).toEqual(['Restored 1 change of the failing brief to its start: src/main.ts']);
   });
 
-  it('keeps the files of a first call that threw for the consult and the next attempt', {
-    timeout: 120_000,
-  }, async () => {
+  it('keeps the files of a first call that threw for the consult and the next attempt', async () => {
     const seen: string[] = [];
     const { prompts } = await runUntilHalt({
       implement: (dir) => {
@@ -633,9 +609,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     }
   });
 
-  it('keeps the files of a retry that threw until the halt restores the brief', {
-    timeout: 120_000,
-  }, async () => {
+  it('keeps the files of a retry that threw until the halt restores the brief', async () => {
     const { rows, warnings, workspaceDir } = await runUntilHalt({
       implement: (dir) => {
         write(dir, 'src/main.ts', 'export const main = 1;\n');
@@ -664,9 +638,6 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     ['a failed check', true],
   ])(
     'keeps the files of a retry whose edit bundle stopped part way, after %s',
-    {
-      timeout: 120_000,
-    },
     async (_route, firstCallSucceeds) => {
       const landed = 'export const extra = 1;\n';
       // The bundle wrote src/extra.ts and stopped at src/main.ts.

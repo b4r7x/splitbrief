@@ -61,7 +61,7 @@ function untilAborted(signal: AbortSignal | undefined): Promise<never> {
   });
 }
 
-describe('runBaseGate', { timeout: 60_000 }, () => {
+describe('runBaseGate', () => {
   it('runs each gate command at the run base, one at a time, and stores each result', async () => {
     await withApplyRun(FILES, { sessionId: 'sess-base-gate-order' }, async (run) => {
       const state = gateState(run, ['npm test', 'npm run lint']);

@@ -232,7 +232,6 @@ describe('a shell or agent seat built from config', () => {
         cleanupTempDir(recordDir);
       }
     },
-    60_000,
   );
 
   it.each(CONFIG_SEATS)(
@@ -345,7 +344,7 @@ describe('an admitted custom command', () => {
 
     expect(received.argv).toEqual([]);
     expectWholePrompt(received, LARGE_PROMPT);
-  }, 60_000);
+  });
 
   it('gives an implementer command the whole prompt on stdin past 1 MiB', async () => {
     const projectDir = implementerFixtures.projectDirectory('admitted-implementer-stdin');
@@ -370,5 +369,5 @@ describe('an admitted custom command', () => {
 
     expect(received.argv).toEqual([]);
     expectWholePrompt(received, LARGE_PROMPT);
-  }, 60_000);
+  });
 });

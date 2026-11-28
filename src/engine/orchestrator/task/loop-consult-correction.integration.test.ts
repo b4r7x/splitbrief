@@ -36,7 +36,7 @@ afterEach(() => {
   dirs = [];
 });
 
-describe('a guided retry that carries a queued correction', { timeout: 90_000 }, () => {
+describe('a guided retry that carries a queued correction', () => {
   it('does not tell the implementer its attempt was discarded when the attempt files stay', async () => {
     const ref = setupGitSessionProject({
       prefix: 'loop-consult-correction',
@@ -310,7 +310,7 @@ describe('a guided retry that carries a queued correction', { timeout: 90_000 },
   });
 });
 
-describe('split child acceptance', { timeout: 60_000 }, () => {
+describe('split child acceptance', () => {
   it.each(['guided retry', 'consult verify', 'first pass'] as const)(
     'a split child accepted after %s absorbs its booked paths',
     async (acceptance) => {

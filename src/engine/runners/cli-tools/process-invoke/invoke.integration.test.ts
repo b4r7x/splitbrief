@@ -1620,7 +1620,7 @@ process.exit(1);
       text: 'final answer',
     });
     expect(result.error).toBeNull();
-  }, 60_000);
+  });
 
   itUnix('completes with the whole answer when its result line is larger than 1 MB', async () => {
     const answer = 'a'.repeat(1_200_000);
@@ -1668,26 +1668,22 @@ process.exit(1);
     expect(result.text === answer).toBe(true);
   });
 
-  itUnix(
-    'keeps a call running past the raw output bound and parses its final answer',
-    async () => {
-      const events: RunnerCallEvent[] = [];
-      const noiseFrames = Math.ceil(RUNNER_CALL_RETAINED_OUTPUT_MAX_BYTES / 1_000_000) + 2;
-      const script = [
-        "const frame='NOISE:'+'x'.repeat(999_993)+'\\n'",
-        `for(let i=0;i<${noiseFrames};i++)process.stdout.write(frame)`,
-        "process.stdout.write('RESULT:'+Buffer.from('final answer').toString('base64')+'\\n')",
-      ].join(';');
+  itUnix('keeps a call running past the raw output bound and parses its final answer', async () => {
+    const events: RunnerCallEvent[] = [];
+    const noiseFrames = Math.ceil(RUNNER_CALL_RETAINED_OUTPUT_MAX_BYTES / 1_000_000) + 2;
+    const script = [
+      "const frame='NOISE:'+'x'.repeat(999_993)+'\\n'",
+      `for(let i=0;i<${noiseFrames};i++)process.stdout.write(frame)`,
+      "process.stdout.write('RESULT:'+Buffer.from('final answer').toString('base64')+'\\n')",
+    ].join(';');
 
-      const result = await run(adapter(), invocation({ script, timeoutMs: 60_000 }), '', (event) =>
-        events.push(event),
-      );
+    const result = await run(adapter(), invocation({ script, timeoutMs: 60_000 }), '', (event) =>
+      events.push(event),
+    );
 
-      expect(result).toMatchObject({ status: 'completed', text: 'final answer', error: null });
-      expect(events.some((event) => event.type === 'call_error')).toBe(false);
-    },
-    60_000,
-  );
+    expect(result).toMatchObject({ status: 'completed', text: 'final answer', error: null });
+    expect(events.some((event) => event.type === 'call_error')).toBe(false);
+  });
 
   it('distinguishes timeout, user abort, and callback failure', async () => {
     const timeout = await run(

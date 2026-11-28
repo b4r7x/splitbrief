@@ -353,9 +353,7 @@ describe('runTaskChecks', () => {
     ]);
   });
 
-  it('never settles a red fix check that names no failure, and runs nothing at the run base', {
-    timeout: 60_000,
-  }, async () => {
+  it('never settles a red fix check that names no failure, and runs nothing at the run base', async () => {
     await withApplyRun(
       { 'src/a.ts': 'export const a = 1;\n' },
       { sessionId: 'sess-task-checks-not-verified' },
@@ -411,7 +409,7 @@ describe('runTaskChecks', () => {
   });
 });
 
-describe('runTaskChecks for a fix task that answers a reviewer check', { timeout: 60_000 }, () => {
+describe('runTaskChecks for a fix task that answers a reviewer check', () => {
   const FILES = {
     'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }),
     'src/a.ts': 'export const a = 1;\n',

@@ -27,7 +27,7 @@ afterEach(() => {
   cleanupTaskProjects();
 });
 
-describe('a correction during first-attempt checks', { timeout: 60_000 }, () => {
+describe('a correction during first-attempt checks', () => {
   it('completes without another BUILD call when the correction is cleared after recorded checks', async () => {
     const ref = setupTaskProject();
     const task = makeTask({

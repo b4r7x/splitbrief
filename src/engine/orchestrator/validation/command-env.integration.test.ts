@@ -31,9 +31,7 @@ describe('the environment of a check SPLITBRIEF runs', () => {
     cleanupTempDir(projectDir);
   });
 
-  it('runs the project test with the real HOME and without the host secrets', {
-    timeout: 60_000,
-  }, async () => {
+  it('runs the project test with the real HOME and without the host secrets', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'sk-check-env-canary');
     vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'aws-check-env-canary');
     vi.stubEnv('GITHUB_TOKEN', 'ghp-check-env-canary');

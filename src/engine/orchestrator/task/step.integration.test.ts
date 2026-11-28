@@ -41,10 +41,7 @@ afterEach(() => {
 
 const BRIEF_CHECKS: Check[] = [{ id: 'K1', kind: 'cmd', value: 'tsc --noEmit' }];
 
-// Every case here drives a real git fixture repo and real snapshot/drift git
-// subprocesses, so the body is a second of work in isolation and several under
-// a loaded suite. The window is explicit rather than left to the default.
-describe('runSingleTask — completion, abort and approval evidence', { timeout: 60_000 }, () => {
+describe('runSingleTask — completion, abort and approval evidence', () => {
   it('emits task-start and task-complete, advances to done, and records token usage', async () => {
     const task = makeTask({ id: 'T001' });
     const state = implementingState([task]);
@@ -386,7 +383,7 @@ describe('runSingleTask — completion, abort and approval evidence', { timeout:
   });
 });
 
-describe('runSingleTask — checks log per validation attempt', { timeout: 60_000 }, () => {
+describe('runSingleTask — checks log per validation attempt', () => {
   it('logs every attempt’s validation against the candidate it ran on', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makeTask({
@@ -459,9 +456,7 @@ describe('runSingleTask — checks log per validation attempt', { timeout: 60_00
   });
 });
 
-describe('runSingleTask — a brief keeps its corrections on every attempt', {
-  timeout: 60_000,
-}, () => {
+describe('runSingleTask — a brief keeps its corrections on every attempt', () => {
   isolateCliPathPerTest();
 
   const correction = 'keep the exported name';

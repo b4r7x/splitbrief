@@ -160,7 +160,6 @@ describe('runChecks', () => {
     { kind: 'test', value: 'src/a.test.ts' },
   ] as const)(
     'reports a $kind check whose npm script calls a missing program as not runnable, naming that program',
-    { timeout: 60_000 },
     async ({ kind, value }) => {
       writeFileSync(
         join(projectDir, 'package.json'),
@@ -694,9 +693,7 @@ describe('reviewer checks in the run registry', () => {
     expect(checkRegistry({ plan: makePlan([]) }).has('V1')).toBe(false);
   });
 
-  it('refuses a reviewer check whose package script the run changed, and never runs it', {
-    timeout: 60_000,
-  }, async () => {
+  it('refuses a reviewer check whose package script the run changed, and never runs it', async () => {
     await withApplyRun(
       { 'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }) },
       { sessionId: 'sess-run-checks-base' },
@@ -761,9 +758,6 @@ describe('reviewer checks in the run registry', () => {
     },
   ])(
     'refuses a reviewer check whose $name the run changed, and never runs it',
-    {
-      timeout: 60_000,
-    },
     async ({ files, file, changed, command, output }) => {
       await withApplyRun(
         files,
@@ -790,9 +784,7 @@ describe('reviewer checks in the run registry', () => {
     },
   );
 
-  it('runs a plan or task cmd check whose package script the run changed', {
-    timeout: 60_000,
-  }, async () => {
+  it('runs a plan or task cmd check whose package script the run changed', async () => {
     await withApplyRun(
       { 'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }) },
       { sessionId: 'sess-run-checks-plan-script' },

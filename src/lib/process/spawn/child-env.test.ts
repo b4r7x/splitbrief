@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { absolutePathEntries, createCommandEnv, createSanitizedChildEnv } from './child-env.js';
 
 describe('createSanitizedChildEnv', () => {
-  it('copies runtime values and explicit credentials without ambient secrets or controls', {
-    timeout: 60_000,
-  }, () => {
+  it('copies runtime values and explicit credentials without ambient secrets or controls', () => {
     const env = createSanitizedChildEnv(
       {
         LANG: 'C.UTF-8',

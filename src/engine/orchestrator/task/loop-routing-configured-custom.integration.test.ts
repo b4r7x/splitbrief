@@ -236,7 +236,7 @@ async function configuredGates(
   );
 }
 
-describe('runTaskLoop configured custom routing', { timeout: 90_000 }, () => {
+describe('runTaskLoop configured custom routing', () => {
   it.each([
     {
       name: 'output default to direct selected profile',

@@ -61,7 +61,7 @@ const MAVEN = {
   'pom.xml': '<project></project>\n',
 };
 
-describe('changedDefinitionRefusal', { timeout: 60_000 }, () => {
+describe('changedDefinitionRefusal', () => {
   it('admits a package script when package.json is the one the run started from', async () => {
     await withApplyRun(
       { 'package.json': PACKAGE },

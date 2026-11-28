@@ -15,7 +15,7 @@ function isProcessAlive(pid: number): boolean {
 }
 
 describe('spawnWithStdin', () => {
-  it('captures stdout from a simple command', { timeout: 60_000 }, async () => {
+  it('captures stdout from a simple command', async () => {
     const lines: string[] = [];
     const result = await spawnWithStdin({
       command: 'echo',
@@ -30,7 +30,7 @@ describe('spawnWithStdin', () => {
     expect(lines.some((l) => l.includes('hello world'))).toBe(true);
   });
 
-  it('passes a stdout line above 1 MiB to onLine whole', { timeout: 60_000 }, async () => {
+  it('passes a stdout line above 1 MiB to onLine whole', async () => {
     const lineBytes = 1024 * 1024 + 100;
     const lineLengths: number[] = [];
     const result = await spawnWithStdin({
@@ -45,7 +45,7 @@ describe('spawnWithStdin', () => {
     expect(lineLengths).toEqual([lineBytes, 'after'.length]);
   });
 
-  it('writes stdin to process', { timeout: 60_000 }, async () => {
+  it('writes stdin to process', async () => {
     const lines: string[] = [];
     const result = await spawnWithStdin({
       command: 'node',
@@ -60,7 +60,7 @@ describe('spawnWithStdin', () => {
     expect(lines.some((l) => l.includes('piped input'))).toBe(true);
   });
 
-  it('captures stderr', { timeout: 60_000 }, async () => {
+  it('captures stderr', async () => {
     const stderrChunks: string[] = [];
     const result = await spawnWithStdin({
       command: 'node',
@@ -75,9 +75,7 @@ describe('spawnWithStdin', () => {
     expect(stderrChunks.join('')).toContain('err msg');
   });
 
-  it('retains bounded partial stdout and stderr on a clean exit', {
-    timeout: 60_000,
-  }, async () => {
+  it('retains bounded partial stdout and stderr on a clean exit', async () => {
     const lines: string[] = [];
     const stderrChunks: string[] = [];
     const lineBytes = DEFAULT_PROCESS_OUTPUT_MAX_BYTES;
@@ -115,7 +113,7 @@ describe('spawnWithStdin', () => {
     });
   });
 
-  it('caps retained text on byte overflow while exiting cleanly', { timeout: 60_000 }, async () => {
+  it('caps retained text on byte overflow while exiting cleanly', async () => {
     const lines: string[] = [];
     const lineBytes = DEFAULT_PROCESS_OUTPUT_MAX_BYTES * 8;
     const result = await spawnWithStdin({
@@ -136,9 +134,7 @@ describe('spawnWithStdin', () => {
     });
   });
 
-  it('bounds retention without tearing the child down', {
-    timeout: 60_000,
-  }, async () => {
+  it('bounds retention without tearing the child down', async () => {
     const stderrChunks: string[] = [];
     const result = await spawnWithStdin({
       command: 'node',
@@ -168,7 +164,7 @@ describe('spawnWithStdin', () => {
     );
   });
 
-  it('rejects with notFoundMessage for missing command', { timeout: 60_000 }, async () => {
+  it('rejects with notFoundMessage for missing command', async () => {
     await expect(
       spawnWithStdin({
         command: 'nonexistent-cmd-xyz-99999',
@@ -180,7 +176,7 @@ describe('spawnWithStdin', () => {
     ).rejects.toThrow('Command not found!');
   });
 
-  it('rejects on non-zero exit with no stdout', { timeout: 60_000 }, async () => {
+  it('rejects on non-zero exit with no stdout', async () => {
     await expect(
       spawnWithStdin({
         command: 'node',
@@ -192,7 +188,7 @@ describe('spawnWithStdin', () => {
     ).rejects.toThrow('exited with code 1');
   });
 
-  it('rejects on non-zero exit even when stdout has content', { timeout: 60_000 }, async () => {
+  it('rejects on non-zero exit even when stdout has content', async () => {
     await expect(
       spawnWithStdin({
         command: 'node',
@@ -207,7 +203,7 @@ describe('spawnWithStdin', () => {
     });
   });
 
-  it('rejects with AbortError when aborted after stdout', { timeout: 60_000 }, async () => {
+  it('rejects with AbortError when aborted after stdout', async () => {
     const controller = new AbortController();
     const lines: string[] = [];
     let resolveLine: () => void = () => {};
@@ -233,9 +229,7 @@ describe('spawnWithStdin', () => {
     expect(lines).toContain('before abort');
   });
 
-  it('reaps descendants before rejecting when the final-line callback throws', {
-    timeout: 60_000,
-  }, async () => {
+  it('reaps descendants before rejecting when the final-line callback throws', async () => {
     let descendantPid = 0;
     const callbackError = new Error('final-line callback failed');
     const childProgram = [
@@ -276,9 +270,7 @@ describe('spawnWithStdin', () => {
     }
   });
 
-  it('kills the whole process group on abort so grandchildren are not orphaned', {
-    timeout: 60_000,
-  }, async () => {
+  it('kills the whole process group on abort so grandchildren are not orphaned', async () => {
     const controller = new AbortController();
     let resolveGrandchild: (pid: number) => void = () => {};
     const grandchildPid = new Promise<number>((resolve) => {
@@ -369,9 +361,7 @@ async function measureNodeStartupMs(): Promise<number> {
 }
 
 describe('idle watchdog', () => {
-  it('idle kill surfaces command-idle-timeout and leaves no process behind', {
-    timeout: 60_000,
-  }, async () => {
+  it('idle kill surfaces command-idle-timeout and leaves no process behind', async () => {
     const controller = new AbortController();
     let childPid = 0;
     let resolveReady: () => void = () => {};
@@ -416,7 +406,7 @@ describe('idle watchdog', () => {
     expect(isProcessAlive(childPid)).toBe(false);
   });
 
-  it('output chunks reset the idle timers', { timeout: 60_000 }, async () => {
+  it('output chunks reset the idle timers', async () => {
     const controller = new AbortController();
     let childPid = 0;
     let resolveStarted: () => void = () => {};
@@ -484,9 +474,7 @@ describe('idle watchdog', () => {
     expect(isProcessAlive(childPid)).toBe(false);
   });
 
-  it('onWarn fires once per silence episode and onClear fires on the next output', {
-    timeout: 60_000,
-  }, async () => {
+  it('onWarn fires once per silence episode and onClear fires on the next output', async () => {
     const controller = new AbortController();
     let resolveWarn: () => void = () => {};
     const onWarn = vi.fn(() => resolveWarn());
@@ -552,7 +540,7 @@ describe('idle watchdog', () => {
     expect(isProcessAlive(childPid)).toBe(false);
   });
 
-  it('onWarn never reports less silence than the warn threshold', { timeout: 60_000 }, async () => {
+  it('onWarn never reports less silence than the warn threshold', async () => {
     const controller = new AbortController();
     const { promise: warned, resolve: resolveWarn } = Promise.withResolvers<number>();
     // Timers run on the monotonic clock; a wall clock that runs behind it reads less silence.
@@ -582,9 +570,7 @@ describe('idle watchdog', () => {
     }
   });
 
-  it('output after the idle kill fires does not emit onClear or re-arm timers', {
-    timeout: 60_000,
-  }, async () => {
+  it('output after the idle kill fires does not emit onClear or re-arm timers', async () => {
     const controller = new AbortController();
     const onWarn = vi.fn();
     const onClear = vi.fn();

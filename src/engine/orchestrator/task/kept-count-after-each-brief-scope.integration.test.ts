@@ -256,7 +256,6 @@ describe.each(['checkout', 'worktree'] as const)(
   (mode) => {
     it.each(ROWS.map((row) => [row.scope, row] as const))(
       'equals the stored files that stay after %s',
-      { timeout: 60_000 },
       async (_scope, row) => {
         const counted = await runCell(row, mode);
 

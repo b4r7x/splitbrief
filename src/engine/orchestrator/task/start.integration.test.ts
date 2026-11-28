@@ -342,7 +342,7 @@ describe('the brief files a brief start says its next attempt keeps', () => {
       briefFingerprint: hashTaskBrief([task]),
     });
 
-  it('says a fresh brief keeps nothing yet', { timeout: 60_000 }, async () => {
+  it('says a fresh brief keeps nothing yet', async () => {
     const ref = setupTaskProject(BASE);
     const isolation = makeCheckoutIsolation(ref);
 
@@ -352,9 +352,7 @@ describe('the brief files a brief start says its next attempt keeps', () => {
     await isolation.dispose();
   });
 
-  it('counts the files from before the stop on a brief resumed in the checkout', {
-    timeout: 60_000,
-  }, async () => {
+  it('counts the files from before the stop on a brief resumed in the checkout', async () => {
     const ref = setupTaskProject(BASE);
     const stopped = makeCheckoutIsolation(ref);
     const taskStart = await firstStart(stopped, ref);
@@ -375,9 +373,7 @@ describe('the brief files a brief start says its next attempt keeps', () => {
     await continued.dispose();
   });
 
-  it('counts on a brief resumed in the checkout the files of its attempt that waits on approval too', {
-    timeout: 60_000,
-  }, async () => {
+  it('counts on a brief resumed in the checkout the files of its attempt that waits on approval too', async () => {
     const ref = setupTaskProject(BASE);
     const stopped = makeCheckoutIsolation(ref);
     const taskStart = await firstStart(stopped, ref);
@@ -397,9 +393,7 @@ describe('the brief files a brief start says its next attempt keeps', () => {
     await continued.dispose();
   });
 
-  it('counts on a brief resumed in the worktree the files of its kept attempt too, and at the attempt start only the files its put-back leaves', {
-    timeout: 60_000,
-  }, async () => {
+  it('counts on a brief resumed in the worktree the files of its kept attempt too, and at the attempt start only the files its put-back leaves', async () => {
     const ref = setupTaskProject(BASE);
     const stopped = makeWorktreeIsolation(ref);
     const taskStart = await firstStart(stopped, ref);
@@ -421,7 +415,7 @@ describe('the brief files a brief start says its next attempt keeps', () => {
     await continued.dispose();
   });
 
-  it('counts on a Try again the files the failed attempt left', { timeout: 60_000 }, async () => {
+  it('counts on a Try again the files the failed attempt left', async () => {
     const ref = setupTaskProject(BASE);
     const isolation = makeCheckoutIsolation(ref);
     const taskStart = await firstStart(isolation, ref);

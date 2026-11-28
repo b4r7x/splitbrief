@@ -64,9 +64,7 @@ function stubbornProcessGroupProgram(): string {
 }
 
 describe('spawnPipe child environment', () => {
-  it('applies an explicit child environment and never an ambient one', {
-    timeout: 60_000,
-  }, async () => {
+  it('applies an explicit child environment and never an ambient one', async () => {
     const original = process.env.SPLITBRIEF_SCOPED_ENV_TEST;
     delete process.env.SPLITBRIEF_SCOPED_ENV_TEST;
     const readChildValue = async (env?: NodeJS.ProcessEnv): Promise<string> => {
@@ -105,9 +103,7 @@ function processExists(pid: number): boolean {
 }
 
 describe('runCommand', () => {
-  it('fails closed on Windows before launching a process without a tree-reaping path', {
-    timeout: 60_000,
-  }, async () => {
+  it('fails closed on Windows before launching a process without a tree-reaping path', async () => {
     const originalPlatform = process.platform;
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     let spawned = false;
@@ -133,9 +129,7 @@ describe('runCommand', () => {
     }
   });
 
-  it('hands the command the real HOME and none of the host secrets', {
-    timeout: 60_000,
-  }, async () => {
+  it('hands the command the real HOME and none of the host secrets', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'sk-command-env-canary');
     vi.stubEnv('SSH_AUTH_SOCK', '/tmp/command-env-canary.sock');
     try {
@@ -149,15 +143,13 @@ describe('runCommand', () => {
     }
   });
 
-  it('resolves with stdout, stderr, and exit code', { timeout: 60_000 }, async () => {
+  it('resolves with stdout, stderr, and exit code', async () => {
     const result = await runCommand('echo', ['hello']);
     expect(result.stdout.trim()).toBe('hello');
     expect(result.code).toBe(0);
   });
 
-  it('rejects with error for nonexistent command (ENOENT) without leaking timer', {
-    timeout: 60_000,
-  }, async () => {
+  it('rejects with error for nonexistent command (ENOENT) without leaking timer', async () => {
     const start = Date.now();
     await expect(
       runCommand('nonexistent-command-that-does-not-exist-xyz', [], { timeout: 60_000 }),
@@ -165,15 +157,13 @@ describe('runCommand', () => {
     expect(Date.now() - start).toBeLessThan(3000);
   });
 
-  it('captures stderr output', { timeout: 60_000 }, async () => {
+  it('captures stderr output', async () => {
     const result = await runCommand('node', ['-e', 'console.error("oops")']);
     expect(result.stderr).toContain('oops');
     expect(result.code).toBe(0);
   });
 
-  it('retains bounded stdout and stderr snapshots for large command output', {
-    timeout: 60_000,
-  }, async () => {
+  it('retains bounded stdout and stderr snapshots for large command output', async () => {
     const stdoutBytes = DEFAULT_PROCESS_OUTPUT_MAX_BYTES + 100;
     const stderrBytes = DEFAULT_PROCESS_STDERR_MAX_BYTES + 100;
     const result = await runCommand('node', [
@@ -204,15 +194,13 @@ describe('runCommand', () => {
     });
   });
 
-  it('rejects with a process-output error on nonzero exit', { timeout: 60_000 }, async () => {
+  it('rejects with a process-output error on nonzero exit', async () => {
     await expect(runCommand('node', ['-e', 'process.exit(42)'])).rejects.toMatchObject({
       kind: 'process-output',
     });
   });
 
-  it('keeps the exit code and the output of a program that exits 127', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps the exit code and the output of a program that exits 127', async () => {
     await expect(
       runCommand(process.execPath, [
         '-e',
@@ -239,17 +227,13 @@ describe('runCommand', () => {
     });
   });
 
-  it('rejects with a timeout-kinded error when the command exceeds the timeout', {
-    timeout: 60_000,
-  }, async () => {
+  it('rejects with a timeout-kinded error when the command exceeds the timeout', async () => {
     await expect(
       runCommand('node', ['-e', 'setTimeout(() => {}, 10_000)'], { timeout: 100 }),
     ).rejects.toMatchObject({ kind: 'command-timeout' });
   });
 
-  it('returns from timeout only after a stubborn descendant group is absent', {
-    timeout: 60_000,
-  }, async () => {
+  it('returns from timeout only after a stubborn descendant group is absent', async () => {
     let leaderPid = 0;
     let descendantPid = 0;
     try {
@@ -270,7 +254,7 @@ describe('runCommand', () => {
     expect(processExists(descendantPid)).toBe(false);
   });
 
-  it('uses the provided label in the timeout message', { timeout: 60_000 }, async () => {
+  it('uses the provided label in the timeout message', async () => {
     await expect(
       runCommand('node', ['-e', 'setTimeout(() => {}, 10_000)'], {
         timeout: 100,
@@ -279,7 +263,7 @@ describe('runCommand', () => {
     ).rejects.toThrow('typecheck validation timed out');
   });
 
-  it('uses bounded stderr and stdout in process-output errors', { timeout: 60_000 }, async () => {
+  it('uses bounded stderr and stdout in process-output errors', async () => {
     try {
       await runCommand('node', [
         '-e',
@@ -305,9 +289,7 @@ describe('runCommand', () => {
     }
   });
 
-  it('records a command group in the runner-pid ledger until the group ends', {
-    timeout: 60_000,
-  }, async () => {
+  it('records a command group in the runner-pid ledger until the group ends', async () => {
     const recorded: number[] = [];
     const released: number[] = [];
     let groupEnded: () => void = () => undefined;
@@ -335,9 +317,7 @@ describe('runCommand', () => {
     expect(released).toEqual(recorded);
   });
 
-  it('fatal byte budget aborts and reaps the producer group with bounded partial output', {
-    timeout: 60_000,
-  }, async () => {
+  it('fatal byte budget aborts and reaps the producer group with bounded partial output', async () => {
     let leaderPid = 0;
     let descendantPid = 0;
     const childProgram = [
@@ -380,9 +360,6 @@ describe('runCommand', () => {
 
   it.each(['abort', 'fatal callback'] as const)(
     'propagates a process-group cleanup limitation from %s termination',
-    {
-      timeout: 60_000,
-    },
     async (trigger) => {
       const controller = new AbortController();
       const recorded: number[] = [];
@@ -444,9 +421,7 @@ describe('runCommand', () => {
     },
   );
 
-  it('fatal line, event, diagnostic, and parser signals retain distinct outcomes', {
-    timeout: 60_000,
-  }, async () => {
+  it('fatal line, event, diagnostic, and parser signals retain distinct outcomes', async () => {
     const cases: Array<{
       label: string;
       channel: 'stdout' | 'stderr';
@@ -486,9 +461,7 @@ describe('runCommand', () => {
     }
   });
 
-  it('callback fatality uses the once-only callback outcome and preserves prior diagnostics', {
-    timeout: 60_000,
-  }, async () => {
+  it('callback fatality uses the once-only callback outcome and preserves prior diagnostics', async () => {
     let producerPid = 0;
     const outcome = await rejectedFatalOutcome(
       spawnPipe({

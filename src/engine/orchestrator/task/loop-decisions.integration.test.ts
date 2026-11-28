@@ -256,7 +256,7 @@ async function runLoop(opts: {
   });
 }
 
-describe('runTaskLoop with reported decisions', { timeout: 90_000 }, () => {
+describe('runTaskLoop with reported decisions', () => {
   it('records the decisions of a done report in the plan ledger with the task id, with no planner call', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makeTask({ id: 'T001', suggestedFiles: ['src/a.ts'] });

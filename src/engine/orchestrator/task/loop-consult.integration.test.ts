@@ -203,7 +203,7 @@ function splitIntoTwo(): ConsultAnswer {
   };
 }
 
-describe('runTaskLoop with a consult', { timeout: 90_000 }, () => {
+describe('runTaskLoop with a consult', () => {
   it.each(['skip', 'retry'] as const)(
     'preserves every older path with contaminated evidence after %s',
     async (action) => {

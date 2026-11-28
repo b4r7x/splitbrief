@@ -674,7 +674,7 @@ describe('brief gate', () => {
     });
   });
 
-  describe('a fix task that answers a reviewer check', { timeout: 60_000 }, () => {
+  describe('a fix task that answers a reviewer check', () => {
     const NEW_RED = 'src/a.ts(1,14): error TS2322: Type number is not assignable to type string.';
     const NEW_KEY = NEW_RED;
     const OLD_RED =

@@ -168,5 +168,5 @@ describe('invokeCommandRunner', () => {
 
     expect(result).toMatchObject({ status: 'completed', error: null });
     expect(result.text.trimEnd().endsWith('final answer')).toBe(true);
-  }, 60_000);
+  });
 });

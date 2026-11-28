@@ -51,9 +51,7 @@ function failBriefChecks(): void {
 }
 
 describe('runSingleTask — recovery', () => {
-  it("keeps the brief's files when the ladder halts on a signed-out seat", {
-    timeout: 90_000,
-  }, async () => {
+  it("keeps the brief's files when the ladder halts on a signed-out seat", async () => {
     const { projectDir, sessionId } = setupProject({ 'src/main.ts': 'export const main = 0;\n' });
     const task = makeTask({
       id: 'T001',
@@ -120,9 +118,7 @@ describe('runSingleTask — recovery', () => {
     expect(events.findIndex((event) => event.type === 'recovery_prompted')).toBeGreaterThan(-1);
   });
 
-  it("does not leak a skipped task's exhausted changes into the next task's validation", {
-    timeout: 90_000,
-  }, async () => {
+  it("does not leak a skipped task's exhausted changes into the next task's validation", async () => {
     const { projectDir, sessionId } = setupProject({
       'src/one.ts': 'export const one = 0;\n',
       'src/two.ts': 'export const two = 0;\n',
@@ -266,9 +262,7 @@ const CODEX_BURNED_REFRESH =
   'Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.';
 
 describe('runSingleTask — the retry-exhausted halt keeps the check output', () => {
-  it('quotes the failing check when the ladder names no last error', {
-    timeout: 90_000,
-  }, async () => {
+  it('quotes the failing check when the ladder names no last error', async () => {
     const { projectDir, sessionId } = setupProject({ 'src/main.ts': 'export const main = 0;\n' });
     const task = makeTask({
       id: 'T001',
@@ -318,9 +312,7 @@ describe('runSingleTask — the retry-exhausted halt keeps the check output', ()
 });
 
 describe('runSingleTask — a layout-only lint failure', () => {
-  it('formats every file the brief wrote across its attempts, so only the type error costs a consult', {
-    timeout: 90_000,
-  }, async () => {
+  it('formats every file the brief wrote across its attempts, so only the type error costs a consult', async () => {
     const { projectDir, sessionId } = setupProject({
       'biome.json': '{}\n',
       'src/a.ts': 'export const a = 0;\n',
@@ -827,9 +819,7 @@ describe('runSingleTask — a fix brief answers only its own failures', () => {
     return { state, implementer };
   }
 
-  it('completes on the first attempt when the failure left is one a pending sibling also carries', {
-    timeout: 90_000,
-  }, async () => {
+  it('completes on the first attempt when the failure left is one a pending sibling also carries', async () => {
     const { state, implementer } = await build({
       status: 'pending',
       output: [shared, other].join('\n'),
@@ -839,9 +829,7 @@ describe('runSingleTask — a fix brief answers only its own failures', () => {
     expect(implementer.retry).not.toHaveBeenCalled();
   });
 
-  it('completes on the first attempt when the pending sibling carries that failure under a reviewer check of the same command', {
-    timeout: 90_000,
-  }, async () => {
+  it('completes on the first attempt when the pending sibling carries that failure under a reviewer check of the same command', async () => {
     const { state, implementer } = await build({
       status: 'pending',
       output: [shared, other].join('\n'),
@@ -852,9 +840,7 @@ describe('runSingleTask — a fix brief answers only its own failures', () => {
     expect(implementer.retry).not.toHaveBeenCalled();
   });
 
-  it('completes a resumed brief whose remaining failure the sibling carries under another check id', {
-    timeout: 90_000,
-  }, async () => {
+  it('completes a resumed brief whose remaining failure the sibling carries under another check id', async () => {
     const { state } = await build({
       status: 'in_progress',
       output: [shared, other].join('\n'),
@@ -864,7 +850,7 @@ describe('runSingleTask — a fix brief answers only its own failures', () => {
     expect(state.tasks[0]?.status).toBe('done');
   });
 
-  it('completes a resumed brief the same way', { timeout: 90_000 }, async () => {
+  it('completes a resumed brief the same way', async () => {
     const { state } = await build({ status: 'in_progress', output: other });
 
     expect(state.tasks[0]?.status).toBe('done');

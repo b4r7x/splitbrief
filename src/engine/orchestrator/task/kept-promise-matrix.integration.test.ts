@@ -650,9 +650,9 @@ function expectCountAfterCall(row: Row, shown: Shown, stayed: readonly string[])
 function describeRow(row: Row): void {
   describe(row.id, () => {
     if (row.point !== 'rest')
-      it('Stop now: the Stop now row and the title promise kept changes exactly when files stay', {
-        timeout: 60_000,
-      }, async ({ task }) => {
+      it('Stop now: the Stop now row and the title promise kept changes exactly when files stay', async ({
+        task,
+      }) => {
         const { shown, stayed, closedAs } = await runCell(row, 'stop-now');
         Object.assign(task.meta, { shown, stayed });
 
@@ -668,9 +668,9 @@ function describeRow(row: Row): void {
         expectCountAfterCall(row, shown, stayed);
       });
 
-    it('End run: the End run row promises kept changes exactly when files stay', {
-      timeout: 60_000,
-    }, async ({ task }) => {
+    it('End run: the End run row promises kept changes exactly when files stay', async ({
+      task,
+    }) => {
       const { shown, stayed, closedAs } = await runCell(row, 'end-run');
       Object.assign(task.meta, { shown, stayed });
 
