@@ -10,6 +10,7 @@ import { sessionDir } from '../../src/core/paths.js';
 import { createSnapshot } from '../../src/engine/snapshots/create.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../src/lib/terminal/typeahead-grace.js';
 import { shellQuoteArg } from '../../src/utils/shell-quote.js';
+import { wholeFrames } from '../e2e/helpers/whole-frames.js';
 import type { PtyExitEvent } from '../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../integration/cli/pty/run.js';
@@ -64,28 +65,16 @@ export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...options.viewport,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const { terminal, screen, frames, feed, flush } = showDiffTerminal(options.viewport);
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
         let rawIo = '';
-        const screen = () =>
-          Array.from(
-            { length: options.viewport.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
-        const frames: string[] = [];
         const dataListener = child.onData((data) => {
           rawIo += data;
-          terminal.write(data, () => frames.push(screen()));
+          feed(data);
         });
         const exitListener = child.onExit((event) => {
+          flush();
           didExit = true;
           exited.resolve(event);
         });
@@ -160,6 +149,30 @@ export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
     cleanupTempDir(dir);
     throw error;
   }
+}
+
+/**
+ * The xterm screen the harness reads. It takes the pty output one whole frame at a time, so
+ * `screen` never shows a frame the app has not finished writing. `frames` keeps the screen after
+ * each whole frame.
+ */
+export function showDiffTerminal(viewport: ShowDiffEditorOptions['viewport']) {
+  const terminal = new XtermHeadless.Terminal({
+    ...viewport,
+    allowProposedApi: true,
+    logLevel: 'off',
+  });
+  const screen = () =>
+    Array.from(
+      { length: viewport.rows },
+      (_, row) =>
+        terminal.buffer.active
+          .getLine(terminal.buffer.active.viewportY + row)
+          ?.translateToString(true) ?? '',
+    ).join('\n');
+  const frames: string[] = [];
+  const { feed, flush } = wholeFrames((data) => terminal.write(data, () => frames.push(screen())));
+  return { terminal, screen, frames, feed, flush };
 }
 
 async function createFixture(dir: string, options: ShowDiffEditorOptions) {
