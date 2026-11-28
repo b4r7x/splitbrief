@@ -44,9 +44,7 @@ function sendCompletion(response: ServerResponse, text: string) {
 
 // The process goes away during T001's API BUILD call. On `continue`, the run resets T001 and
 // probes its BUILD seat (a model-list request) before it starts T001 again: the probe is held there.
-it('a message queued while a resume after the process went away gets ready to run the brief again says in the row and the composer that its call starts', {
-  timeout: 240_000,
-}, async () => {
+it('a message queued while a resume after the process went away gets ready to run the brief again says in the row and the composer that its call starts', async () => {
   const target = createStopContinueFixture(() => '', { isolation: 'none' });
   const { tmpDir, projectDir, stateHome } = target;
   const home = useTrustHome('e2e-killed-resume-queued-words');

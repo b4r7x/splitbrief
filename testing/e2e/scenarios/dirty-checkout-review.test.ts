@@ -280,7 +280,7 @@ function section(prompt: string | undefined, heading: string): string {
   return prompt.slice(from + heading.length + 4).split(/^## /m)[0] ?? '';
 }
 
-describe('e2e: a run started on a dirty checkout', { timeout: 300_000 }, () => {
+describe('e2e: a run started on a dirty checkout', () => {
   it('reviews only the run changes, refuses a fix of the user files and keeps them at Apply', async () => {
     const { target, run, sessionId, events, calls } = await startRun({
       dirty: true,

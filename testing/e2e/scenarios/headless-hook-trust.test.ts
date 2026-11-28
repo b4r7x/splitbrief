@@ -107,9 +107,7 @@ function jsonEvents(stdout: string): Array<{ type: string; taskId?: string }> {
     );
 }
 
-describe('e2e: a headless start with workflow hooks this machine has not trusted', {
-  timeout: 180_000,
-}, () => {
+describe('e2e: a headless start with workflow hooks this machine has not trusted', () => {
   it('with --allow-hooks trusts the hooks, runs them and completes the brief', async () => {
     const { target, hookMark } = hookedProject();
 
@@ -361,9 +359,7 @@ function runSide(
   };
 }
 
-describe('e2e: a headless Apply with workflow hooks this machine has not trusted', {
-  timeout: 240_000,
-}, () => {
+describe('e2e: a headless Apply with workflow hooks this machine has not trusted', () => {
   it('refuses before Apply writes, so the same command with --allow-hooks carries the run into its checks and review', async () => {
     const { target, sessionId, hookMark } = await readyRunWithNewHook();
     const apply = ['continue', sessionId, '--action', 'apply', '--json'];

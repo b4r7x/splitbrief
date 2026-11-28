@@ -70,7 +70,7 @@ process.exit(1);`,
   );
 }
 
-describe('e2e: End run after a Seat down halt in a checkout run', { timeout: 240_000 }, () => {
+describe('e2e: End run after a Seat down halt in a checkout run', () => {
   it("books the halted brief's files up to the halt, not the user's later edits", async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

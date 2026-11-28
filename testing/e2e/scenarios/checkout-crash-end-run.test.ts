@@ -26,9 +26,7 @@ afterEach(async () => {
   fixture = undefined;
 });
 
-describe('e2e: End run after a checkout run process died inside a brief', {
-  timeout: 240_000,
-}, () => {
+describe('e2e: End run after a checkout run process died inside a brief', () => {
   it('preserves and names files whose writer cannot be established after the crash', async () => {
     fixture = createStopContinueFixture(undefined, { isolation: 'none' });
     const target = fixture;

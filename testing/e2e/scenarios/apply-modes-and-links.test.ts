@@ -159,7 +159,7 @@ describe('e2e: Apply of a mode change and symlinks', () => {
     }
     expect(entries['secret.txt']).toBe(before['secret.txt']);
     expect(readState(target, sessionId).closed?.as).toBe('applied');
-  }, 180_000);
+  });
 
   it('restores the checkout after an Apply that failed once it wrote the links', async () => {
     const { target, sessionId, before } = await readyRun('apply-modes-and-links-restore');
@@ -211,7 +211,7 @@ syncBuiltinESMExports();
     expect(deriveRunStatus({ reviewNone: false, state: ready, liveness: 'not-alive' }).kind).toBe(
       'ready-to-apply',
     );
-  }, 180_000);
+  });
 
   it('reports a link and a mode that both sides changed differently, writing nothing', async () => {
     const { target, sessionId, before } = await readyRun('apply-modes-and-links-conflict');
@@ -230,5 +230,5 @@ syncBuiltinESMExports();
     expect(recovery?.details).toContain('link · both sides changed this symlink differently');
     expect(recovery?.details).toContain('script.sh · file mode differs between the sides');
     expect(checkoutEntries(target.projectDir)).toEqual(checkout);
-  }, 180_000);
+  });
 });

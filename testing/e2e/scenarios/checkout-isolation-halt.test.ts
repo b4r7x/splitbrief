@@ -133,5 +133,5 @@ describe('e2e: a checkout whose git state changes during an in-place implementer
     });
     expect(existsSync(join(sessionDir(fixture.projectDir, sessionId), 'run.patch'))).toBe(false);
     expect(readFileSync(fixture.greetPath, 'utf-8')).toBe(GREET_SOURCE);
-  }, 150_000);
+  });
 });

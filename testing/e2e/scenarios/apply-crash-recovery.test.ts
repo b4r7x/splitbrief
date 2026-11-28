@@ -232,7 +232,7 @@ async function crashMidApply(
   return { sessionId, backupId, workspacePath: workspace.path };
 }
 
-describe('Apply killed mid-write', { timeout: 240_000 }, () => {
+describe('Apply killed mid-write', () => {
   it('restores the checkout to its pre-Apply bytes and leaves the run ready to apply again', async () => {
     fixture = createStopContinueFixture(() => IMPLEMENTER_SCRIPT, { isolation: 'worktree' });
     const target = fixture;

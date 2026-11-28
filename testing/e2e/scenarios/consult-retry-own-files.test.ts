@@ -480,7 +480,7 @@ async function haltOnFirstConsult() {
   return { target, callsPath, sessionId, haltState };
 }
 
-describe('e2e: Try again on a brief that wrote its own files', { timeout: 360_000 }, () => {
+describe('e2e: Try again on a brief that wrote its own files', () => {
   it('runs the consult again on the files the brief kept, and keeps it creating them', async () => {
     const { target, callsPath, sessionId, haltState } = await haltOnFirstConsult();
     const consultsAtHalt = haltState.lineages?.T001?.consultRecords.length ?? 0;
@@ -525,7 +525,7 @@ describe('e2e: Try again on a brief that wrote its own files', { timeout: 360_00
   });
 });
 
-describe('e2e: a consult rewrite of a brief that created its files', { timeout: 360_000 }, () => {
+describe('e2e: a consult rewrite of a brief that created its files', () => {
   it('keeps the rewritten brief creating its file, also in the closed Briefs row', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;
@@ -633,7 +633,7 @@ describe('e2e: a consult rewrite of a brief that created its files', { timeout: 
   });
 });
 
-describe('e2e: a consult split of a brief that created its files', { timeout: 360_000 }, () => {
+describe('e2e: a consult split of a brief that created its files', () => {
   it('keeps both children creating the files their parent created, also in the closed Briefs rows', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;
@@ -671,9 +671,7 @@ describe('e2e: a consult split of a brief that created its files', { timeout: 36
   });
 });
 
-describe('e2e: a consult split of a brief whose seat answers with whole files', {
-  timeout: 360_000,
-}, () => {
+describe('e2e: a consult split of a brief whose seat answers with whole files', () => {
   it('shows the second child the code the first child wrote, so both changes land', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

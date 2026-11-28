@@ -64,9 +64,7 @@ console.log('Implemented');
 `;
 }
 
-describe('e2e: /diff after a brief that changed files', {
-  timeout: 180_000,
-}, () => {
+describe('e2e: /diff after a brief that changed files', () => {
   let trustHome: ReturnType<typeof useTrustHome>;
 
   beforeEach(() => {

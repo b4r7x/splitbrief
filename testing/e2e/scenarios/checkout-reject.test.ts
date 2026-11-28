@@ -689,9 +689,7 @@ else {
   // rejects followed. The first left the run open still claiming T002's partial changes, with no
   // record of the reject and a feedback line cut at the pane width. The second closed it claiming a
   // run.patch, saying the changes were "already there", with the user's file in the Files list.
-  it('records a partial reject, drops what it put back from the stop, and closes the second time without false claims', {
-    timeout: 180_000,
-  }, async () => {
+  it('records a partial reject, drops what it put back from the stop, and closes the second time without false claims', async () => {
     fixture = createStopContinueFixture(stoppableSecondBriefImplementer, { isolation: 'none' });
     planTwoBriefs(fixture);
     const target = fixture;
@@ -793,9 +791,7 @@ else {
 
   // A partial reject put back T001's marker but left it passed, so Continue never built it again
   // and the closed run listed the marker that was no longer on disk.
-  it('builds again a passed brief whose files a partial reject put back, and lists only files on disk', {
-    timeout: 240_000,
-  }, async () => {
+  it('builds again a passed brief whose files a partial reject put back, and lists only files on disk', async () => {
     // The user's edit moved T001's input, so its new attempt asks the planner first.
     fixture = createStopContinueFixture(briefLoggingImplementer, {
       isolation: 'none',
@@ -855,9 +851,7 @@ else {
 
   // A partial reject on a halted run moved the run back to T001 but kept the halt on T002, so
   // Retry and Skip were refused and Continue started no work.
-  it('clears the halt when a partial reject reopens an earlier brief, and continuing builds that brief', {
-    timeout: 240_000,
-  }, async () => {
+  it('clears the halt when a partial reject reopens an earlier brief, and continuing builds that brief', async () => {
     fixture = createStopContinueFixture(haltingLoggingImplementer, {
       isolation: 'none',
       consult: () =>

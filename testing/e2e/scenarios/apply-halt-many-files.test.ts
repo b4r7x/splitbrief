@@ -138,4 +138,4 @@ it('paints the halt of an Apply cut off with 1499 files left and answers ↓ at 
 
   expect.soft((result.panelAt ?? Number.POSITIVE_INFINITY) - halted.ts).toBeLessThan(2000);
   expect((result.movedAt ?? Number.POSITIVE_INFINITY) - result.pressedAt).toBeLessThan(1000);
-}, 180_000);
+});

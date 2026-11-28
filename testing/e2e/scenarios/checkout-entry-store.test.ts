@@ -84,5 +84,5 @@ describe('e2e: a checkout revert over a stored entry that does not match its has
     });
     if (original === null) throw new Error('The run baseline lost its copy of init.txt.');
     expect(readFileSync(original, 'utf8')).toBe(USER_EDIT);
-  }, 150_000);
+  });
 });

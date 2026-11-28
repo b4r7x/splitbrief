@@ -111,7 +111,7 @@ afterEach(async () => {
   resetAllStores();
 });
 
-describe('headless End run', { timeout: 240_000 }, () => {
+describe('headless End run', () => {
   it('records the call a killed process left open, so the ended run reopens with it interrupted once', async () => {
     fixture = createStopContinueFixture();
     const target = fixture;

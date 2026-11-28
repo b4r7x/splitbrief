@@ -77,9 +77,7 @@ process.exit(1);`,
   );
 }
 
-describe('e2e: End run after a checkout brief halted on a signed-out seat and kept its files', {
-  timeout: 240_000,
-}, () => {
+describe('e2e: End run after a checkout brief halted on a signed-out seat and kept its files', () => {
   it('says the files it wrote are still on disk', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

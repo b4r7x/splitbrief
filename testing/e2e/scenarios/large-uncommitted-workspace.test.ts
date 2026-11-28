@@ -22,7 +22,7 @@ afterEach(async () => {
   fixture = undefined;
 });
 
-describe('a worktree run over a large uncommitted file', { timeout: 240_000 }, () => {
+describe('a worktree run over a large uncommitted file', () => {
   it('reaches BUILD, stops, and continues to a passing review', async () => {
     fixture = createStopContinueFixture(undefined, { isolation: 'worktree' });
     const target = fixture;

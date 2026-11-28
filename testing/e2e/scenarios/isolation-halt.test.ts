@@ -59,5 +59,5 @@ describe('e2e: a checkout whose git state changes during an implementer call', (
 
     expect(applied.exitCode, applied.stderr).toBe(0);
     expect(readFileSync(fixture.greetPath, 'utf-8')).toBe(GREET_SOURCE);
-  }, 150_000);
+  });
 });

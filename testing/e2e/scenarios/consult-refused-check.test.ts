@@ -129,7 +129,7 @@ console.log('Implemented T001');
   });
 }
 
-describe('e2e: consult rewrite with a refused check', { timeout: 240_000 }, () => {
+describe('e2e: consult rewrite with a refused check', () => {
   it('sends a rewrite with a refused check back to PLAN and finishes the run on the repaired brief', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

@@ -47,9 +47,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync('package.json', '{ "name": "greet", "dependencies": { "left-pad": "1.3.0" } }\\n');
 `;
 
-it('shows no Confirm row whose warning word is cut on a 44 x 10 terminal, confirms nothing there on pgdn, y or ⏎, and shows the panel once the terminal grows', {
-  timeout: 240_000,
-}, async () => {
+it('shows no Confirm row whose warning word is cut on a 44 x 10 terminal, confirms nothing there on pgdn, y or ⏎, and shows the panel once the terminal grows', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER);
   const trustHome = useTrustHome('e2e-approval-confirm-narrow-warning-word');
   try {

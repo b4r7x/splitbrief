@@ -31,7 +31,6 @@ const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 140;
 const ROWS = 40;
 const PATIENCE = { timeout: 60_000 };
-const SCENARIO_TIMEOUT = { timeout: 200_000 };
 const IGNORED_HEAD = '--implementer-api-base is ignored';
 const FLAGS = ['--implementer-api-base', 'http://127.0.0.1:9/v1', '--implementer-model', 'm'];
 const PLANNER_FLAG = ['--planner-api-key-env', 'PLANNER_KEY'];
@@ -274,220 +273,212 @@ child.on('exit', code => process.exit(code ?? 1));
     }
   });
 
-  it(
-    'names the ignored flag as a warning that stays at the start of the run',
-    SCENARIO_TIMEOUT,
-    async () => {
-      fixture = createStopContinueFixture(() => '', { builtCli: true });
-      const target = fixture;
-      const hold = join(target.tmpDir, 'hold');
-      const plannerPath = join(target.tmpDir, 'holding-planner.mjs');
-      writeFileSync(hold, '');
-      writeFileSync(plannerPath, holdingPlannerScript(hold));
-      const config = loadConfig(target.projectDir).config;
-      if (config.planner.kind !== 'shell')
-        throw new Error('The fixture must declare a shell planner.');
-      writeConfig(target.projectDir, {
-        ...config,
-        planner: { ...config.planner, args: [plannerPath] },
+  it('names the ignored flag as a warning that stays at the start of the run', async () => {
+    fixture = createStopContinueFixture(() => '', { builtCli: true });
+    const target = fixture;
+    const hold = join(target.tmpDir, 'hold');
+    const plannerPath = join(target.tmpDir, 'holding-planner.mjs');
+    writeFileSync(hold, '');
+    writeFileSync(plannerPath, holdingPlannerScript(hold));
+    const config = loadConfig(target.projectDir).config;
+    if (config.planner.kind !== 'shell')
+      throw new Error('The fixture must declare a shell planner.');
+    writeConfig(target.projectDir, {
+      ...config,
+      planner: { ...config.planner, args: [plannerPath] },
+    });
+    const trustHome = useTrustHome('ignored-flag-warning');
+    const environment: Readonly<Record<string, string>> = {
+      ...safeChildEnvironment(trustHome.home),
+      XDG_STATE_HOME: target.stateHome,
+    };
+    try {
+      await trustDeclaredRunners({
+        projectDir: target.projectDir,
+        config: loadConfig(target.projectDir).config,
+        pathEnv: environment.PATH ?? '',
       });
-      const trustHome = useTrustHome('ignored-flag-warning');
+      const result = await runWithPtyChild(
+        {
+          requirement: 'required',
+          argv: [
+            '--import',
+            offlineFetch(target.tmpDir),
+            'dist/cli.js',
+            'start',
+            'Add a greeting helper',
+            ...PLANNER_FLAG,
+            '--allow-repo-runners',
+            '--project',
+            target.projectDir,
+          ],
+          spawnOptions: {
+            name: 'xterm-256color',
+            cols: COLS,
+            rows: ROWS,
+            cwd: REPO_ROOT,
+            env: environment,
+          },
+        },
+        async (child) => {
+          const exited = Promise.withResolvers<PtyExitEvent>();
+          let didExit = false;
+          const terminal = new XtermHeadless.Terminal({
+            cols: COLS,
+            rows: ROWS,
+            allowProposedApi: true,
+            convertEol: true,
+            scrollback: 0,
+            logLevel: 'off',
+          });
+          const screen = () =>
+            Array.from(
+              { length: ROWS },
+              (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
+            ).join('\n');
+          const exitListener = child.onExit((event) => {
+            didExit = true;
+            exited.resolve(event);
+          });
+          const dataListener = child.onData((data) => terminal.write(data));
+          try {
+            await expect.poll(screen, PATIENCE).toContain(FLAG_FIX);
+            expect(linesWith(screen(), PLANNER_NOTICE)).toHaveLength(1);
+            await expect.poll(screen, PATIENCE).toMatch(SEVEN_SECONDS_IN);
+            expect(linesWith(screen(), PLANNER_NOTICE)).toHaveLength(1);
+            expect(linesWith(screen(), FLAG_FIX)).toHaveLength(1);
+          } finally {
+            unlinkSync(hold);
+            try {
+              if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
+              await reapOrphanRunners(target.projectDir);
+            } finally {
+              dataListener.dispose();
+              exitListener.dispose();
+              terminal.dispose();
+            }
+          }
+        },
+      );
+      expect(result).toBeUndefined();
+    } finally {
+      trustHome.restore();
+    }
+
+    const plain = createStopContinueFixture(() => FINISHING_IMPLEMENTER, {
+      isolation: 'none',
+      builtCli: true,
+    });
+    try {
+      const run = await cli(plain, ['start', 'smoke', ...PLANNER_FLAG]);
+
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(linesWith(run.stderr, 'is ignored')).toEqual([PLANNER_NOTICE]);
+      expect(linesWith(run.stderr, FLAG_FIX)).toEqual([FLAG_FIX]);
+    } finally {
+      cleanupTempDir(plain.tmpDir);
+    }
+  });
+
+  it('tells a flag a continue does not use on stderr under --plain and below the resume line on the screen', async () => {
+    fixture = stoppedRunFixture();
+    const plainTarget = fixture;
+    await startAndSignal(plainTarget, 'SIGINT', plainTarget.isolationTreesDir);
+    unlinkSync(join(plainTarget.tmpDir, 'hold'));
+
+    const continued = await cli(plainTarget, ['continue', ...PLANNER_FLAG], {
+      timeoutMs: 120_000,
+    });
+
+    expect(continued.exitCode, continued.stderr).toBe(0);
+    expect(linesWith(continued.stderr, 'is ignored')).toEqual([PLANNER_NOTICE]);
+    expect(linesWith(continued.stderr, FLAG_FIX)).toEqual([FLAG_FIX]);
+    expect(linesWith(continued.stderr, 'Working tree has')).toEqual([]);
+
+    const target = stoppedRunFixture();
+    const trustHome = useTrustHome('ignored-flag-continue');
+    try {
+      await startAndSignal(target, 'SIGINT', target.isolationTreesDir);
       const environment: Readonly<Record<string, string>> = {
         ...safeChildEnvironment(trustHome.home),
         XDG_STATE_HOME: target.stateHome,
       };
-      try {
-        await trustDeclaredRunners({
-          projectDir: target.projectDir,
-          config: loadConfig(target.projectDir).config,
-          pathEnv: environment.PATH ?? '',
-        });
-        const result = await runWithPtyChild(
-          {
-            requirement: 'required',
-            argv: [
-              '--import',
-              offlineFetch(target.tmpDir),
-              'dist/cli.js',
-              'start',
-              'Add a greeting helper',
-              ...PLANNER_FLAG,
-              '--allow-repo-runners',
-              '--project',
-              target.projectDir,
-            ],
-            spawnOptions: {
-              name: 'xterm-256color',
-              cols: COLS,
-              rows: ROWS,
-              cwd: REPO_ROOT,
-              env: environment,
-            },
-          },
-          async (child) => {
-            const exited = Promise.withResolvers<PtyExitEvent>();
-            let didExit = false;
-            const terminal = new XtermHeadless.Terminal({
-              cols: COLS,
-              rows: ROWS,
-              allowProposedApi: true,
-              convertEol: true,
-              scrollback: 0,
-              logLevel: 'off',
-            });
-            const screen = () =>
-              Array.from(
-                { length: ROWS },
-                (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-              ).join('\n');
-            const exitListener = child.onExit((event) => {
-              didExit = true;
-              exited.resolve(event);
-            });
-            const dataListener = child.onData((data) => terminal.write(data));
-            try {
-              await expect.poll(screen, PATIENCE).toContain(FLAG_FIX);
-              expect(linesWith(screen(), PLANNER_NOTICE)).toHaveLength(1);
-              await expect.poll(screen, PATIENCE).toMatch(SEVEN_SECONDS_IN);
-              expect(linesWith(screen(), PLANNER_NOTICE)).toHaveLength(1);
-              expect(linesWith(screen(), FLAG_FIX)).toHaveLength(1);
-            } finally {
-              unlinkSync(hold);
-              try {
-                if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
-                await reapOrphanRunners(target.projectDir);
-              } finally {
-                dataListener.dispose();
-                exitListener.dispose();
-                terminal.dispose();
-              }
-            }
-          },
-        );
-        expect(result).toBeUndefined();
-      } finally {
-        trustHome.restore();
-      }
-
-      const plain = createStopContinueFixture(() => FINISHING_IMPLEMENTER, {
-        isolation: 'none',
-        builtCli: true,
+      await trustDeclaredRunners({
+        projectDir: target.projectDir,
+        config: loadConfig(target.projectDir).config,
+        pathEnv: environment.PATH ?? '',
       });
-      try {
-        const run = await cli(plain, ['start', 'smoke', ...PLANNER_FLAG]);
-
-        expect(run.exitCode, run.stderr).toBe(0);
-        expect(linesWith(run.stderr, 'is ignored')).toEqual([PLANNER_NOTICE]);
-        expect(linesWith(run.stderr, FLAG_FIX)).toEqual([FLAG_FIX]);
-      } finally {
-        cleanupTempDir(plain.tmpDir);
-      }
-    },
-  );
-
-  it(
-    'tells a flag a continue does not use on stderr under --plain and below the resume line on the screen',
-    SCENARIO_TIMEOUT,
-    async () => {
-      fixture = stoppedRunFixture();
-      const plainTarget = fixture;
-      await startAndSignal(plainTarget, 'SIGINT', plainTarget.isolationTreesDir);
-      unlinkSync(join(plainTarget.tmpDir, 'hold'));
-
-      const continued = await cli(plainTarget, ['continue', ...PLANNER_FLAG], {
-        timeoutMs: 120_000,
-      });
-
-      expect(continued.exitCode, continued.stderr).toBe(0);
-      expect(linesWith(continued.stderr, 'is ignored')).toEqual([PLANNER_NOTICE]);
-      expect(linesWith(continued.stderr, FLAG_FIX)).toEqual([FLAG_FIX]);
-      expect(linesWith(continued.stderr, 'Working tree has')).toEqual([]);
-
-      const target = stoppedRunFixture();
-      const trustHome = useTrustHome('ignored-flag-continue');
-      try {
-        await startAndSignal(target, 'SIGINT', target.isolationTreesDir);
-        const environment: Readonly<Record<string, string>> = {
-          ...safeChildEnvironment(trustHome.home),
-          XDG_STATE_HOME: target.stateHome,
-        };
-        await trustDeclaredRunners({
-          projectDir: target.projectDir,
-          config: loadConfig(target.projectDir).config,
-          pathEnv: environment.PATH ?? '',
-        });
-        const result = await runWithPtyChild(
-          {
-            requirement: 'required',
-            argv: [
-              '--import',
-              offlineFetch(target.tmpDir),
-              'dist/cli.js',
-              'continue',
-              ...PLANNER_FLAG,
-              '--allow-repo-runners',
-              '--project',
-              target.projectDir,
-            ],
-            spawnOptions: {
-              name: 'xterm-256color',
-              cols: COLS,
-              rows: ROWS,
-              cwd: REPO_ROOT,
-              env: environment,
-            },
+      const result = await runWithPtyChild(
+        {
+          requirement: 'required',
+          argv: [
+            '--import',
+            offlineFetch(target.tmpDir),
+            'dist/cli.js',
+            'continue',
+            ...PLANNER_FLAG,
+            '--allow-repo-runners',
+            '--project',
+            target.projectDir,
+          ],
+          spawnOptions: {
+            name: 'xterm-256color',
+            cols: COLS,
+            rows: ROWS,
+            cwd: REPO_ROOT,
+            env: environment,
           },
-          async (child) => {
-            const exited = Promise.withResolvers<PtyExitEvent>();
-            let didExit = false;
-            const terminal = new XtermHeadless.Terminal({
-              cols: COLS,
-              rows: ROWS,
-              allowProposedApi: true,
-              convertEol: true,
-              scrollback: 0,
-              logLevel: 'off',
-            });
-            const rows = () =>
-              Array.from(
-                { length: ROWS },
-                (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-              );
-            const screen = () => rows().join('\n');
-            const exitListener = child.onExit((event) => {
-              didExit = true;
-              exited.resolve(event);
-            });
-            const dataListener = child.onData((data) => terminal.write(data));
+        },
+        async (child) => {
+          const exited = Promise.withResolvers<PtyExitEvent>();
+          let didExit = false;
+          const terminal = new XtermHeadless.Terminal({
+            cols: COLS,
+            rows: ROWS,
+            allowProposedApi: true,
+            convertEol: true,
+            scrollback: 0,
+            logLevel: 'off',
+          });
+          const rows = () =>
+            Array.from(
+              { length: ROWS },
+              (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
+            );
+          const screen = () => rows().join('\n');
+          const exitListener = child.onExit((event) => {
+            didExit = true;
+            exited.resolve(event);
+          });
+          const dataListener = child.onData((data) => terminal.write(data));
+          try {
+            await expect.poll(screen, PATIENCE).toContain(FLAG_FIX);
+            const shown = rows();
+            const resumed = shown.findIndex((line) => line.includes('Run continued'));
+            const notice = shown.findIndex((line) => line.includes(PLANNER_NOTICE));
+            expect(resumed, screen()).toBeGreaterThanOrEqual(0);
+            expect(notice, screen()).toBeGreaterThan(resumed);
+            expect(linesWith(screen(), PLANNER_NOTICE)).toHaveLength(1);
+            expect(linesWith(screen(), FLAG_FIX)).toHaveLength(1);
+          } finally {
+            unlinkSync(join(target.tmpDir, 'hold'));
             try {
-              await expect.poll(screen, PATIENCE).toContain(FLAG_FIX);
-              const shown = rows();
-              const resumed = shown.findIndex((line) => line.includes('Run continued'));
-              const notice = shown.findIndex((line) => line.includes(PLANNER_NOTICE));
-              expect(resumed, screen()).toBeGreaterThanOrEqual(0);
-              expect(notice, screen()).toBeGreaterThan(resumed);
-              expect(linesWith(screen(), PLANNER_NOTICE)).toHaveLength(1);
-              expect(linesWith(screen(), FLAG_FIX)).toHaveLength(1);
+              if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
+              await reapOrphanRunners(target.projectDir);
             } finally {
-              unlinkSync(join(target.tmpDir, 'hold'));
-              try {
-                if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
-                await reapOrphanRunners(target.projectDir);
-              } finally {
-                dataListener.dispose();
-                exitListener.dispose();
-                terminal.dispose();
-              }
+              dataListener.dispose();
+              exitListener.dispose();
+              terminal.dispose();
             }
-          },
-        );
-        expect(result).toBeUndefined();
-      } finally {
-        trustHome.restore();
-        cleanupTempDir(target.tmpDir);
-      }
-    },
-  );
+          }
+        },
+      );
+      expect(result).toBeUndefined();
+    } finally {
+      trustHome.restore();
+      cleanupTempDir(target.tmpDir);
+    }
+  });
 
   it('tells a seat setting that spec and review do not apply on stderr once, with its fix', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none', builtCli: true });

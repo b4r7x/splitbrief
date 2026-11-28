@@ -26,9 +26,7 @@ afterEach(async () => {
   fixture = undefined;
 });
 
-it('records how long a killed run ran when it is ended at rest days later', {
-  timeout: 240_000,
-}, async () => {
+it('records how long a killed run ran when it is ended at rest days later', async () => {
   fixture = createStopContinueFixture();
   const target = fixture;
   const killed = await startAndSignal(target, 'SIGKILL', target.isolationTreesDir);

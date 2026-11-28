@@ -24,7 +24,6 @@ import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const PATIENCE = { timeout: 60_000 };
-const SCENARIO_TIMEOUT = { timeout: 200_000 };
 const DRAFT = 'also fix the typo';
 const GATE_TITLE = 'Change a package manifest:';
 const NUDGE = '⏎ confirms this write · esc deny';
@@ -267,58 +266,54 @@ async function typeLetters({ screen, write }: Tui, typed: string, letters: strin
   }
 }
 
-it(
-  'keeps the confirm option columns across focus changes and aligns the filtered palette row',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await gateOverDraft(async (run, { screen, write }) => {
-      await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
-      for (const _ of DRAFT) write('\x7f');
-      await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
+it('keeps the confirm option columns across focus changes and aligns the filtered palette row', async () => {
+  await gateOverDraft(async (run, { screen, write }) => {
+    await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
+    for (const _ of DRAFT) write('\x7f');
+    await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
 
-      write('/palette ');
-      await expect.poll(screen, PATIENCE).toContain('⏎ runs the command');
-      write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain('Type a command…');
-      write('activity');
-      await expect.poll(screen, PATIENCE).toContain('› activity');
-      await expect.poll(screen, PATIENCE).toContain('▌ /activity');
-      const palette = screen()
-        .split('\n')
-        .find((row) => row.includes('/activity') && row.includes('ctrl+o'));
-      write('\x1b');
-      await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
+    write('/palette ');
+    await expect.poll(screen, PATIENCE).toContain('⏎ runs the command');
+    write(PTY_SUBMIT_INPUT);
+    await expect.poll(screen, PATIENCE).toContain('Type a command…');
+    write('activity');
+    await expect.poll(screen, PATIENCE).toContain('› activity');
+    await expect.poll(screen, PATIENCE).toContain('▌ /activity');
+    const palette = screen()
+      .split('\n')
+      .find((row) => row.includes('/activity') && row.includes('ctrl+o'));
+    write('\x1b');
+    await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
 
-      const labels = ['Confirm with a reason', 'Deny', 'Confirm'];
-      const optionColumns = () =>
-        labels.map((label) => {
-          const row = screen()
-            .split('\n')
-            .find((line) => line.match(/\b(Confirm with a reason|Confirm|Deny)\b/u)?.[1] === label);
-          expect(row, label).toBeDefined();
-          return row?.lastIndexOf(label);
-        });
-      const composerColumns = optionColumns();
-      const composerFrame = screen();
-      write('\t');
-      await expect.poll(screen, PATIENCE).toContain('↑↓ select · ⏎ confirm');
-      const gateColumns = optionColumns();
-      expect(gateColumns).toEqual(composerColumns);
-      expect(new Set(gateColumns).size).toBe(1);
-      expect.soft(palette).toContain('/activity  Expand or collapse the last folded rows');
-      expect.soft(composerFrame).toContain('r  Confirm with a reason');
-      expect.soft(composerFrame).toContain('x  Deny');
-      expect(screen()).toContain('▌ y  Confirm');
-      write('\t');
-      await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
-      expect(optionColumns()).toEqual(gateColumns);
-      expect(screen()).toContain('r  Confirm with a reason');
-      expect(approvalEvents(run)).toEqual(['approval_prompted']);
-    });
-  },
-);
+    const labels = ['Confirm with a reason', 'Deny', 'Confirm'];
+    const optionColumns = () =>
+      labels.map((label) => {
+        const row = screen()
+          .split('\n')
+          .find((line) => line.match(/\b(Confirm with a reason|Confirm|Deny)\b/u)?.[1] === label);
+        expect(row, label).toBeDefined();
+        return row?.lastIndexOf(label);
+      });
+    const composerColumns = optionColumns();
+    const composerFrame = screen();
+    write('\t');
+    await expect.poll(screen, PATIENCE).toContain('↑↓ select · ⏎ confirm');
+    const gateColumns = optionColumns();
+    expect(gateColumns).toEqual(composerColumns);
+    expect(new Set(gateColumns).size).toBe(1);
+    expect.soft(palette).toContain('/activity  Expand or collapse the last folded rows');
+    expect.soft(composerFrame).toContain('r  Confirm with a reason');
+    expect.soft(composerFrame).toContain('x  Deny');
+    expect(screen()).toContain('▌ y  Confirm');
+    write('\t');
+    await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
+    expect(optionColumns()).toEqual(gateColumns);
+    expect(screen()).toContain('r  Confirm with a reason');
+    expect(approvalEvents(run)).toEqual(['approval_prompted']);
+  });
+});
 
-it('queues the draft for BUILD on ⏎ and the gate keeps waiting', SCENARIO_TIMEOUT, async () => {
+it('queues the draft for BUILD on ⏎ and the gate keeps waiting', async () => {
   await gateOverDraft(async (run, { screen, write }) => {
     write(PTY_SUBMIT_INPUT);
     await expect.poll(screen, PATIENCE).toContain('Queued for BUILD');
@@ -327,31 +322,27 @@ it('queues the draft for BUILD on ⏎ and the gate keeps waiting', SCENARIO_TIME
   });
 });
 
-it(
-  'keeps every late letter in the draft and queues the whole sentence',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await gateOverDraft(async (run, tui) => {
-      await typeLetters(tui, DRAFT, ' in the second helper');
-      tui.write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(
-        () => expect(queuedTexts(run)).toEqual([`${DRAFT} in the second helper`]),
-        PATIENCE,
-      );
-      expect(approvalEvents(run)).not.toContain('approval_rejected');
-      expect(existsSync(join(readFileSync(run.workspace, 'utf8'), 'package.json'))).toBe(true);
-    });
-  },
-);
+it('keeps every late letter in the draft and queues the whole sentence', async () => {
+  await gateOverDraft(async (run, tui) => {
+    await typeLetters(tui, DRAFT, ' in the second helper');
+    tui.write(PTY_SUBMIT_INPUT);
+    await vi.waitFor(
+      () => expect(queuedTexts(run)).toEqual([`${DRAFT} in the second helper`]),
+      PATIENCE,
+    );
+    expect(approvalEvents(run)).not.toContain('approval_rejected');
+    expect(existsSync(join(readFileSync(run.workspace, 'utf8'), 'package.json'))).toBe(true);
+  });
+});
 
-it('opens no reason field for an r in the draft', SCENARIO_TIMEOUT, async () => {
+it('opens no reason field for an r in the draft', async () => {
   await gateOverDraft(async (_run, tui) => {
     await typeLetters(tui, DRAFT, ' or drop it');
     expect(tui.screen()).not.toContain(CONFIRM_QUESTION);
   });
 });
 
-it('gives the gate the keys on Tab, and y confirms', SCENARIO_TIMEOUT, async () => {
+it('gives the gate the keys on Tab, and y confirms', async () => {
   await gateOverDraft(async (run, { screen, write }) => {
     await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
     write('\t');
@@ -362,34 +353,30 @@ it('gives the gate the keys on Tab, and y confirms', SCENARIO_TIMEOUT, async () 
 });
 
 // A word is no row letter: the ⏎ of the same read asks for a row in place of taking Confirm.
-it(
-  'answers no and ⏎ of one read with the nudge and confirms nothing',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await gateOverDraft(
-      async (run, { screen, write }) => {
-        await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
-        write('\t');
-        await expect.poll(screen, PATIENCE).toContain('▌ y  Confirm');
-        write('no\r');
-        await waitForStdinRead(run.target.projectDir, 'no\r');
-        const outcome = () => {
-          if (screen().includes(NUDGE)) return 'nudged';
-          return approvalEvents(run).includes('approval_granted') ? 'confirmed' : 'open';
-        };
-        await expect.poll(outcome, PATIENCE).not.toBe('open');
-        expect(outcome()).toBe('nudged');
-        expect(screen()).toContain('▌ y  Confirm');
-        expect(approvalEvents(run)).toEqual(['approval_prompted']);
-      },
-      VIEWPORT,
-      { SPLITBRIEF_DEBUG_KEYS: '1' },
-    );
-  },
-);
+it('answers no and ⏎ of one read with the nudge and confirms nothing', async () => {
+  await gateOverDraft(
+    async (run, { screen, write }) => {
+      await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
+      write('\t');
+      await expect.poll(screen, PATIENCE).toContain('▌ y  Confirm');
+      write('no\r');
+      await waitForStdinRead(run.target.projectDir, 'no\r');
+      const outcome = () => {
+        if (screen().includes(NUDGE)) return 'nudged';
+        return approvalEvents(run).includes('approval_granted') ? 'confirmed' : 'open';
+      };
+      await expect.poll(outcome, PATIENCE).not.toBe('open');
+      expect(outcome()).toBe('nudged');
+      expect(screen()).toContain('▌ y  Confirm');
+      expect(approvalEvents(run)).toEqual(['approval_prompted']);
+    },
+    VIEWPORT,
+    { SPLITBRIEF_DEBUG_KEYS: '1' },
+  );
+});
 
 // The arrows chose Deny, and a word before ⏎ names no other row.
-it('denies on no and ⏎ of one read once ↓ ↓ chose Deny', SCENARIO_TIMEOUT, async () => {
+it('denies on no and ⏎ of one read once ↓ ↓ chose Deny', async () => {
   await gateOverDraft(
     async (run, { screen, write }) => {
       await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
@@ -416,22 +403,18 @@ it('denies on no and ⏎ of one read once ↓ ↓ chose Deny', SCENARIO_TIMEOUT,
   );
 });
 
-it(
-  'names tab and ⏎ once the draft is deleted, and ⏎ gives the prompt the keys',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await gateOverDraft(async (_run, { screen, write }) => {
-      await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
-      for (const _ of DRAFT) write('\x7f');
-      await expect.poll(() => screen().includes(`› ${DRAFT}`), PATIENCE).toBe(false);
-      await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
-      write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain('▌ y  Confirm');
-    });
-  },
-);
+it('names tab and ⏎ once the draft is deleted, and ⏎ gives the prompt the keys', async () => {
+  await gateOverDraft(async (_run, { screen, write }) => {
+    await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
+    for (const _ of DRAFT) write('\x7f');
+    await expect.poll(() => screen().includes(`› ${DRAFT}`), PATIENCE).toBe(false);
+    await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
+    write(PTY_SUBMIT_INPUT);
+    await expect.poll(screen, PATIENCE).toContain('▌ y  Confirm');
+  });
+});
 
-it('keeps tab back to the actions at 60 columns', SCENARIO_TIMEOUT, async () => {
+it('keeps tab back to the actions at 60 columns', async () => {
   await gateOverDraft(
     async (_run, { screen }) => {
       await expect
@@ -442,28 +425,24 @@ it('keeps tab back to the actions at 60 columns', SCENARIO_TIMEOUT, async () => 
   );
 });
 
-it(
-  'names the command for a slash draft over the prompt, and ⏎ runs it',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await gateOverDraft(async (run, { screen, write }) => {
-      await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
-      for (const _ of DRAFT) write('\x7f');
-      await expect.poll(() => screen().includes(`› ${DRAFT}`), PATIENCE).toBe(false);
+it('names the command for a slash draft over the prompt, and ⏎ runs it', async () => {
+  await gateOverDraft(async (run, { screen, write }) => {
+    await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
+    for (const _ of DRAFT) write('\x7f');
+    await expect.poll(() => screen().includes(`› ${DRAFT}`), PATIENCE).toBe(false);
 
-      write('/help');
-      await expect.poll(screen, PATIENCE).toContain('› /help');
-      write(' ');
-      await expect.poll(screen, PATIENCE).toContain('⏎ runs the command · tab back to the actions');
+    write('/help');
+    await expect.poll(screen, PATIENCE).toContain('› /help');
+    write(' ');
+    await expect.poll(screen, PATIENCE).toContain('⏎ runs the command · tab back to the actions');
 
-      write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain('Help · commands & shortcuts');
-      write('\x1b');
-      await expect.poll(screen, PATIENCE).toContain(GATE_TITLE);
-      await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
+    write(PTY_SUBMIT_INPUT);
+    await expect.poll(screen, PATIENCE).toContain('Help · commands & shortcuts');
+    write('\x1b');
+    await expect.poll(screen, PATIENCE).toContain(GATE_TITLE);
+    await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
 
-      expect(screen()).toContain('Deny');
-      expect(approvalEvents(run)).toEqual(['approval_prompted']);
-    });
-  },
-);
+    expect(screen()).toContain('Deny');
+    expect(approvalEvents(run)).toEqual(['approval_prompted']);
+  });
+});

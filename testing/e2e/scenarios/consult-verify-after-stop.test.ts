@@ -165,7 +165,7 @@ async function startAndStop(target: StopContinueFixture): Promise<void> {
   await run;
 }
 
-describe('e2e: consult verify after a stop', { timeout: 300_000 }, () => {
+describe('e2e: consult verify after a stop', () => {
   it('records both files a brief made before the stop when a consult verify completes it', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

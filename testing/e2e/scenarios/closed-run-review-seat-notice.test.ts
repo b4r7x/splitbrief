@@ -89,9 +89,7 @@ emit({ type: 'turn.completed', usage: { input_tokens: 100, output_tokens: 40 } }
 type FrameMark = Readonly<{ notice: boolean; legend: boolean; closed: boolean }>;
 
 // The final review passes on the seat it started on, so no review or fix brief follows the save.
-it('a run closed by a passing final review shows no REVIEW seat change notice', {
-  timeout: 240_000,
-}, async () => {
+it('a run closed by a passing final review shows no REVIEW seat change notice', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER_SCRIPT, { isolation: 'none' });
   const trustHome = createTrustHome('closed-run-review-seat-notice');
   const root = target.tmpDir;

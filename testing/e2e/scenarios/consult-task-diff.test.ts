@@ -132,7 +132,7 @@ function consultPrompts(callsPath: string): string[] {
     .map((call) => call.prompt ?? '');
 }
 
-describe('e2e: the consult after a failed attempt', { timeout: 360_000 }, () => {
+describe('e2e: the consult after a failed attempt', () => {
   it("shows the first attempt's files and one line per failed attempt", async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

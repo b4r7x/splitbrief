@@ -230,9 +230,7 @@ async function withTrustGateOverWords(
   if (result) context.skip(result.reason);
 }
 
-it('x on a trust gate over typed words denies it and leaves the words in the composer', {
-  timeout: 240_000,
-}, async (context) => {
+it('x on a trust gate over typed words denies it and leaves the words in the composer', async (context) => {
   await withTrustGateOverWords(context, async (child, screen) => {
     child.write('x');
     await vi.waitFor(() => expect(screen()).toContain('⏎ try again'), { timeout: 20_000 });
@@ -250,9 +248,7 @@ it('x on a trust gate over typed words denies it and leaves the words in the com
   });
 });
 
-it('⏎ on a trust gate over typed words continues the run and keeps the words in the composer', {
-  timeout: 240_000,
-}, async (context) => {
+it('⏎ on a trust gate over typed words continues the run and keeps the words in the composer', async (context) => {
   await withTrustGateOverWords(context, async (child, screen) => {
     child.write('\r');
     await vi.waitFor(

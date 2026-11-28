@@ -100,5 +100,5 @@ describe('e2e: a checkout-mode run stopped by SIGINT and continued in place', ()
       .filter((line) => line.startsWith('worktree '));
     expect(worktrees).toHaveLength(1);
     expect(worktrees[0]?.slice('worktree '.length)).toBe(realpathSync(target.projectDir));
-  }, 240_000);
+  });
 });

@@ -234,7 +234,7 @@ async function startEscalatingRun(isolation: IsolationStrategy = 'worktree') {
   };
 }
 
-describe('e2e: brief escalation', { timeout: 240_000 }, () => {
+describe('e2e: brief escalation', () => {
   it.each([1, 2])(
     'skips a checkout brief after %i halt(s) and preserves later user edits',
     async (halts) => {

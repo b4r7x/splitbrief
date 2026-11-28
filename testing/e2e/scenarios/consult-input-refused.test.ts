@@ -229,7 +229,7 @@ async function runWithPlanner(seat: PlanSeat) {
   };
 }
 
-describe('e2e: the planner tool refuses a consult as too long', { timeout: 240_000 }, () => {
+describe('e2e: the planner tool refuses a consult as too long', () => {
   it('sends a consult after a 3 MB change under the limit, names the generated file, and the run becomes ready to apply', async () => {
     const { run, state, calls } = await runWithPlanner(claudeSeat('oversized'));
 
@@ -285,7 +285,7 @@ describe('e2e: the planner tool refuses a consult as too long', { timeout: 240_0
   });
 });
 
-describe('e2e: the planner thread expired before a consult', { timeout: 240_000 }, () => {
+describe('e2e: the planner thread expired before a consult', () => {
   it('asks again on a fresh thread, and the PLAN activity shows no warning and no error of the first call', async () => {
     const { run, state, calls, ref } = await runWithPlanner(codexSeat);
 

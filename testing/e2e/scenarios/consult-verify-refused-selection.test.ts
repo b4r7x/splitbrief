@@ -172,7 +172,7 @@ function readCalls(callsPath: string): string[] {
     .map((line) => (JSON.parse(line) as { kind: string }).kind);
 }
 
-describe('e2e: a consult verify selection that misses a due check', { timeout: 240_000 }, () => {
+describe('e2e: a consult verify selection that misses a due check', () => {
   it('asks the planner again for the selection and shows one verify row, the one that ran', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

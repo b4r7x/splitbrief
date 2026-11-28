@@ -132,9 +132,7 @@ function readLines<T>(path: string): T[] {
     .map((line) => JSON.parse(line) as T);
 }
 
-describe('e2e: a PLAN seat moved with /crew before a killed run continues', {
-  timeout: 240_000,
-}, () => {
+describe('e2e: a PLAN seat moved with /crew before a killed run continues', () => {
   it('consults the new PLAN tool on a fresh session and shows no expired-session warning', async () => {
     fixture = createStopContinueFixture((projectDir) => implementerScript(dirname(projectDir)));
     const target = fixture;

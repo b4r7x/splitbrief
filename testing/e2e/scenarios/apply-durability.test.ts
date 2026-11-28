@@ -107,4 +107,4 @@ syncBuiltinESMExports();
   expect(applied.closed?.as).toBe('applied');
   expect(applied.applied?.backupId).toBe(partial.applying?.backupId);
   expect(existsSync(workspace.path)).toBe(false);
-}, 180_000);
+});

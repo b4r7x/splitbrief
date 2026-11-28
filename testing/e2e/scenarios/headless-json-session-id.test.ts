@@ -47,9 +47,7 @@ function readInvocation(
   return { sessionId: first.sessionId, records, last };
 }
 
-it('a script gets its saved run from the first line and its outcome from the last', {
-  timeout: 240_000,
-}, async () => {
+it('a script gets its saved run from the first line and its outcome from the last', async () => {
   const checkout = createStopContinueFixture(
     () => `import { mkdirSync, writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;
@@ -275,4 +273,4 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
       cleanupTempDir(target.tmpDir);
     }
   }
-}, 240_000);
+});

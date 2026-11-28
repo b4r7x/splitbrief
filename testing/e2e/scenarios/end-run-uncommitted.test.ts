@@ -95,5 +95,5 @@ describe('e2e: headless End run on a run worktree with uncommitted changes', () 
       workspace.path,
     );
     expect(checkoutEntries(target.projectDir)).toEqual(checkoutAtStart);
-  }, 180_000);
+  });
 });

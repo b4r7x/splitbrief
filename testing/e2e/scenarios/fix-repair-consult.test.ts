@@ -180,7 +180,7 @@ console.log('Implemented ' + taskId);
 `;
 }
 
-describe('e2e: fix task repair consult', { timeout: 240_000 }, () => {
+describe('e2e: fix task repair consult', () => {
   it('consults the planner for a failing fix task and delivers its guidance to the next attempt', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

@@ -325,7 +325,7 @@ function claudeSeats(callsPath: string): string[] {
     .map((line) => ClaudeCallSchema.parse(JSON.parse(line)).seat);
 }
 
-describe('e2e: first run of a new user', { timeout: 240_000 }, () => {
+describe('e2e: first run of a new user', () => {
   it('runs init, doctor, start and Apply on the default crew without a config edit', async () => {
     const target = await firstRunFixture('e2e-first-run');
     mkdirSync(join(target.home, '.claude'), { recursive: true });

@@ -203,9 +203,7 @@ function prepareRedRun(
   return { offlinePath, restorePath };
 }
 
-it('e2e: the halt after a fix cycle that left a red check names the check as its red check line does', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: the halt after a fix cycle that left a red check names the check as its red check line does', async () => {
   const target = createStopContinueFixture(() => '');
   const { restorePath } = prepareRedRun(
     target,
@@ -242,9 +240,7 @@ it('e2e: the halt after a fix cycle that left a red check names the check as its
   }
 });
 
-it('e2e: Accept as is at a final review that a red check blocks records the red check, and Apply as is names it before it writes the changes', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: Accept as is at a final review that a red check blocks records the red check, and Apply as is names it before it writes the changes', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('accept-as-is-red-check');
   const { offlinePath, restorePath } = prepareRedRun(target, PLANNER_SCRIPT, IMPLEMENTER_SCRIPT);

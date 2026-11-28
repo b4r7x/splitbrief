@@ -45,9 +45,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync('package.json', '{ "name": "greet", "dependencies": { "left-pad": "1.3.0" } }\\n');
 `;
 
-it('confirms no write approval on y or ⏎ while an 80 x 7 terminal shows no row of it, and shows the panel once the terminal grows', {
-  timeout: 240_000,
-}, async () => {
+it('confirms no write approval on y or ⏎ while an 80 x 7 terminal shows no row of it, and shows the panel once the terminal grows', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER);
   const trustHome = useTrustHome('e2e-approval-confirm-no-row-in-view');
   try {

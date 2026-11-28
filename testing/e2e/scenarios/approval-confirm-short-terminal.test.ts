@@ -41,9 +41,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync('package.json', '{ "name": "greet", "dependencies": { "left-pad": "1.3.0" } }\\n');
 `;
 
-it('keeps the warning of a write approval on a 60 x 10 terminal and names the page key of its hidden facts', {
-  timeout: 240_000,
-}, async () => {
+it('keeps the warning of a write approval on a 60 x 10 terminal and names the page key of its hidden facts', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER);
   const trustHome = useTrustHome('e2e-approval-confirm-short-terminal');
   try {

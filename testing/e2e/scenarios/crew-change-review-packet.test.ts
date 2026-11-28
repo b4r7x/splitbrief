@@ -92,9 +92,7 @@ if (call === 1) {
   );
 }
 
-it('lists a BUILD seat changed between stop and continue in the review packet with both identities', {
-  timeout: 240_000,
-}, async () => {
+it('lists a BUILD seat changed between stop and continue in the review packet with both identities', async () => {
   fixture = createStopContinueFixture(() => '');
   const target = fixture;
   trustHome = useTrustHome('e2e-crew-change-home');

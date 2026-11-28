@@ -43,9 +43,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync('package.json', '{ "name": "greet", "dependencies": { "left-pad": "1.3.0" } }\\n');
 `;
 
-it('confirms no write on ⏎ in the reason step while an 80 x 7 terminal shows no row of the panel, and esc still denies it', {
-  timeout: 240_000,
-}, async () => {
+it('confirms no write on ⏎ in the reason step while an 80 x 7 terminal shows no row of the panel, and esc still denies it', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER);
   const trustHome = useTrustHome('e2e-approval-confirm-reason-after-shrink');
   try {

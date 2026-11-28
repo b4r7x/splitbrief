@@ -145,7 +145,7 @@ function indexOfType(events: readonly EngineEvent[], type: EngineEvent['type']):
   return events.findIndex((event) => event.type === type);
 }
 
-describe('stop a CLI implementer call → continue', { timeout: 240_000 }, () => {
+describe('stop a CLI implementer call → continue', () => {
   it('records the stop as an interrupted turn, never an error, and writes the kept notice to the debug log only', async () => {
     const target = await codexFixture();
     vi.stubEnv('SPLITBRIEF_DEBUG', '1');

@@ -110,7 +110,7 @@ describe('e2e: the crew strip at a narrow width', () => {
       opened.screen.unmount();
       await settleOpenedRuns();
     }
-  }, 150_000);
+  });
 
   it('names every seat of the crew the run saved at 80 and 60 columns', async () => {
     const created = createStopContinueFixture(escapingImplementerScript);
@@ -181,7 +181,7 @@ describe('e2e: the crew strip at a narrow width', () => {
       opened.screen.unmount();
       await settleOpenedRuns();
     }
-  }, 150_000);
+  });
 
   it('keeps the model names beside the one-stage rail at 100 columns when the tool line is longer', async () => {
     const created = createStopContinueFixture(escapingImplementerScript);
@@ -261,7 +261,7 @@ describe('e2e: the crew strip at a narrow width', () => {
       opened.screen.unmount();
       await settleOpenedRuns();
     }
-  }, 150_000);
+  });
 
   it('keeps the transcript at its end when the Apply stage of a ready run is clicked at 80 columns', async () => {
     const created = createStopContinueFixture(finishingImplementerScript, {
@@ -321,5 +321,5 @@ describe('e2e: the crew strip at a narrow width', () => {
       disposeMouse();
       screen.unmount();
     }
-  }, 150_000);
+  });
 });

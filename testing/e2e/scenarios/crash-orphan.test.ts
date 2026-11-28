@@ -79,7 +79,7 @@ async function expectGone(pid: number, who: string): Promise<void> {
   );
 }
 
-describe('a crashed CLI leaves no tool running', { timeout: 240_000 }, () => {
+describe('a crashed CLI leaves no tool running', () => {
   it('ends a tool that ignores SIGTERM when the CLI is SIGKILLed, and the workspace stops changing', async () => {
     const { target } = await crashMidBuild();
     const marker = findMarker(target.isolationTreesDir);

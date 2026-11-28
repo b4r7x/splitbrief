@@ -40,9 +40,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync('package.json', '{ "name": "greet", "dependencies": { "left-pad": "1.3.0" } }\\n');
 `;
 
-it('shows the Deny row beside the whole warning word and the Confirm row on a 34 x 15 terminal whose panel holds them', {
-  timeout: 240_000,
-}, async () => {
+it('shows the Deny row beside the whole warning word and the Confirm row on a 34 x 15 terminal whose panel holds them', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER);
   const trustHome = useTrustHome('e2e-approval-confirm-narrow-deny-row');
   try {

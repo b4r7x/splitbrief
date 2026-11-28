@@ -40,9 +40,7 @@ mkdirSync('.github/workflows', { recursive: true });
 writeFileSync('.github/workflows/release.yml', 'on: push\\n');
 `;
 
-it('shows the whole warning word, the Confirm row and the Deny row for a CI file write on a 25 x 22 terminal whose panel holds them', {
-  timeout: 240_000,
-}, async () => {
+it('shows the whole warning word, the Confirm row and the Deny row for a CI file write on a 25 x 22 terminal whose panel holds them', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER);
   const trustHome = useTrustHome('e2e-approval-confirm-narrow-first-fact-row');
   try {

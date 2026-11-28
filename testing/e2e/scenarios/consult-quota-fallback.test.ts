@@ -193,7 +193,6 @@ function readCalls(calls: string): unknown[] {
 // agy keeps its sign-in in the macOS login keychain; its session channel exists only on macOS.
 describe.runIf(process.platform === 'darwin')(
   'e2e: a consult that stops on the PLAN tool quota',
-  { timeout: 240_000 },
   () => {
     it('continues on the declared PLAN fallback with a consult on the files the attempt left', async () => {
       fixture = createStopContinueFixture(

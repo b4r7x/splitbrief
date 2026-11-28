@@ -18,7 +18,6 @@ import { createStopContinueFixture, readState } from '../helpers/stop-continue-f
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const PATIENCE = { timeout: 60_000 };
-const SCENARIO_TIMEOUT = { timeout: 200_000 };
 const END = '/end';
 const REFUSAL = 'No run to end in this phase';
 const WITH_WORDS_REFUSAL = '/end takes no argument. Usage: /end';
@@ -219,7 +218,7 @@ async function endsTheRun(
   }
 }
 
-it('ends the run when /end runs over the plan card', SCENARIO_TIMEOUT, async () => {
+it('ends the run when /end runs over the plan card', async () => {
   await endsTheRun(
     'plan-card',
     ENDED_AT_CARD,
@@ -247,7 +246,7 @@ it('ends the run when /end runs over the plan card', SCENARIO_TIMEOUT, async () 
   );
 });
 
-it('ends the run when /end runs while a brief check runs', SCENARIO_TIMEOUT, async () => {
+it('ends the run when /end runs while a brief check runs', async () => {
   await endsTheRun('brief-check', ENDED_IN_CHECK, async (run, { screen, write }) => {
     await expect.poll(() => existsSync(run.checking), PATIENCE).toBe(true);
     await expect.poll(screen, PATIENCE).toContain('Check T001-K1');
@@ -256,40 +255,35 @@ it('ends the run when /end runs while a brief check runs', SCENARIO_TIMEOUT, asy
   });
 });
 
-it(
-  'refuses /end with words over the plan card, and the run stays open',
-  SCENARIO_TIMEOUT,
-  async () => {
-    const run = setup('plan-card');
-    try {
-      await inTui(run, trustHome.home, async ({ screen, write }) => {
-        await expect.poll(screen, PATIENCE).toContain('Describe your feature');
-        write('add a total helper');
-        await expect.poll(screen, PATIENCE).toContain('› add a total helper');
-        write(PTY_SUBMIT_INPUT);
-        await expect.poll(() => existsSync(run.planning), PATIENCE).toBe(true);
-        write('/end now');
-        await expect.poll(screen, PATIENCE).toContain('› /end now');
-        unlinkSync(run.hold);
-        await expect.poll(screen, PATIENCE).toContain(PLAN_CARD);
+it('refuses /end with words over the plan card, and the run stays open', async () => {
+  const run = setup('plan-card');
+  try {
+    await inTui(run, trustHome.home, async ({ screen, write }) => {
+      await expect.poll(screen, PATIENCE).toContain('Describe your feature');
+      write('add a total helper');
+      await expect.poll(screen, PATIENCE).toContain('› add a total helper');
+      write(PTY_SUBMIT_INPUT);
+      await expect.poll(() => existsSync(run.planning), PATIENCE).toBe(true);
+      write('/end now');
+      await expect.poll(screen, PATIENCE).toContain('› /end now');
+      unlinkSync(run.hold);
+      await expect.poll(screen, PATIENCE).toContain(PLAN_CARD);
 
-        write(PTY_SUBMIT_INPUT);
-        await expect.poll(screen, PATIENCE).toContain(WITH_WORDS_REFUSAL);
-        await expect.poll(screen, PATIENCE).toContain('› /end now');
-        await expect.poll(screen, PATIENCE).toContain(PLAN_CARD);
-        const sessionId = readActive(run.target.projectDir);
-        if (sessionId === null) throw new Error('The run has no active session.');
-        expect(readState(run.target, sessionId).closed).toBeUndefined();
-      });
-    } finally {
-      cleanupTempDir(run.target.tmpDir);
-    }
-  },
-);
+      write(PTY_SUBMIT_INPUT);
+      await expect.poll(screen, PATIENCE).toContain(WITH_WORDS_REFUSAL);
+      await expect.poll(screen, PATIENCE).toContain('› /end now');
+      await expect.poll(screen, PATIENCE).toContain(PLAN_CARD);
+      const sessionId = readActive(run.target.projectDir);
+      if (sessionId === null) throw new Error('The run has no active session.');
+      expect(readState(run.target, sessionId).closed).toBeUndefined();
+    });
+  } finally {
+    cleanupTempDir(run.target.tmpDir);
+  }
+});
 
 it.each(['plan-card', 'brief-check'] as const)(
   'refuses /resume with the true reason at %s, and the run waits on',
-  SCENARIO_TIMEOUT,
   async (at) => {
     const run = setup(at);
     try {

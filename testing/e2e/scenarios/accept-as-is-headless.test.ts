@@ -99,9 +99,7 @@ function jsonRecords(stdout: string) {
     .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)));
 }
 
-it('e2e: the halt names --action accept-as-is, which accepts a final review that a red check blocks, --action apply refuses the accepted run, and --action apply-as-is names the red check before it writes the changes', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: the halt names --action accept-as-is, which accepts a final review that a red check blocks, --action apply refuses the accepted run, and --action apply-as-is names the red check before it writes the changes', async () => {
   const target = createStopContinueFixture(() => '');
   commitRedOnBase(target.projectDir);
   const restorePath = activateSafeCliShimPath(target.tmpDir);

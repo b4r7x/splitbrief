@@ -146,7 +146,7 @@ async function prepareFixture(projectDir: string) {
   return outcome.execution;
 }
 
-it('opens the CLI writer’s diff live and after reopening', { timeout: 180_000 }, async () => {
+it('opens the CLI writer’s diff live and after reopening', async () => {
   const target = await fixture();
   const projectDir = await canonicalizeProjectDir({ project: target.projectDir });
   const execution = await prepareFixture(projectDir);

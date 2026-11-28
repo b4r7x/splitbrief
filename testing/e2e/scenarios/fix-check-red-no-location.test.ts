@@ -174,9 +174,7 @@ writeFileSync(join(out, 'frame.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d,
 `;
 }
 
-describe('e2e: a fix brief check that fails with output naming no file:line', {
-  timeout: 300_000,
-}, () => {
+describe('e2e: a fix brief check that fails with output naming no file:line', () => {
   it('shows the failed render row of the fix brief before the consult row', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

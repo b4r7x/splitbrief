@@ -163,7 +163,7 @@ function readCalls(callsPath: string): string[] {
     });
 }
 
-describe('e2e: consult verify on a shared criterion', { timeout: 240_000 }, () => {
+describe('e2e: consult verify on a shared criterion', () => {
   it("completes a brief as consulted when the verify names another task's check of its criterion", async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;
