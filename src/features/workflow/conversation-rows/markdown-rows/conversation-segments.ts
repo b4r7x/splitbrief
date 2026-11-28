@@ -19,11 +19,11 @@ import {
 
 export function workflowMarkdownConversationSegments(
   segment: MarkdownLayoutSegment,
-  options: { projectDir: string | undefined; previousLineText?: string | undefined },
+  options: { projectDir: string | undefined },
 ): ConversationRowSegment[] {
-  return workflowMarkdownParts(segment, {
-    previousLineText: options.previousLineText,
-  }).map((part) => workflowMarkdownPartToConversationSegment(part, options.projectDir));
+  return workflowMarkdownParts(segment).map((part) =>
+    workflowMarkdownPartToConversationSegment(part, options.projectDir),
+  );
 }
 
 function workflowMarkdownPartToConversationSegment(
@@ -63,10 +63,10 @@ export function workflowStatusTone(status: WorkflowStatusMarker): StateTone {
 }
 
 function filePathConversationSegment(
-  part: { text: string; suppressHref?: boolean },
+  part: { text: string },
   projectDir: string | undefined,
 ): ConversationRowSegment {
-  if (projectDir === undefined || part.suppressHref === true) {
+  if (projectDir === undefined) {
     return { text: part.text, tone: 'textDim' };
   }
   return {

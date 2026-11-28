@@ -180,8 +180,8 @@ function withLeadingGap(
 
 // A metadata line wraps between words and hangs under its value the way a list item hangs under
 // its text: a long title never splits mid-word back at the key column, and a YAML key or `- `
-// marker never parts from its value. The hang is plain whitespace, so a hard-wrapped path fragment
-// still opens its line's content and mints no link of its own.
+// marker never parts from its value. The hang is plain whitespace; a hard-wrapped path fragment
+// carries its whole word, so it mints no link of its own.
 function metadataLines(sourceLines: readonly string[], width: number): MarkdownLayoutLine[] {
   const lines = sourceLines.length > 0 ? sourceLines : [''];
   return lines.flatMap((line) => {

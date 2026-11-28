@@ -1,4 +1,3 @@
-import { firstContentSegmentIndex } from '../../components/markdown-style.js';
 import type { MarkdownLayoutLine, MarkdownLayoutRow } from '../../../../utils/markdown/types.js';
 import type { ConversationRow } from '../types.js';
 import type {
@@ -63,7 +62,7 @@ function markdownLayoutWindowRows(input: {
       rows.push({
         key: `${input.keyPrefix}-${layoutRow.key}-${currentIndex}`,
         kind: 'message',
-        segments: markdownLineSegments(line, layoutRow.lines[localIndex - 1], input.projectDir),
+        segments: markdownLineSegments(line, input.projectDir),
         ...(layoutRow.blockKind === 'code' && hasVisibleText(line)
           ? { codeBg: true as const }
           : {}),
@@ -80,17 +79,8 @@ function hasVisibleText(line: MarkdownLayoutLine): boolean {
   return line.segments.some((segment) => segment.text.trim().length > 0);
 }
 
-function markdownLineSegments(
-  line: MarkdownLayoutLine,
-  previousLine: MarkdownLayoutLine | undefined,
-  projectDir: string | undefined,
-) {
-  const previousLineText = previousLine?.segments.map((segment) => segment.text).join('');
-  const contentIndex = firstContentSegmentIndex(line.segments);
-  return line.segments.flatMap((segment, segmentIndex) =>
-    workflowMarkdownConversationSegments(segment, {
-      projectDir,
-      previousLineText: segmentIndex === contentIndex ? previousLineText : undefined,
-    }),
+function markdownLineSegments(line: MarkdownLayoutLine, projectDir: string | undefined) {
+  return line.segments.flatMap((segment) =>
+    workflowMarkdownConversationSegments(segment, { projectDir }),
   );
 }

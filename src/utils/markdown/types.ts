@@ -133,6 +133,15 @@ export interface MarkdownLayoutSegment {
   href?: string; // 'link' segments only
   scope?: MarkdownHighlightScope; // 'code' segments only (highlighted fences)
   depth?: MarkdownHeadingDepth; // 'heading' segments only
+  cut?: MarkdownWordPiece; // a piece of a word the wrap broke across lines
+}
+
+// The whole word a piece belongs to, and where the piece starts in it, so a reader of one line
+// can still read the word as it would read it on one line. Every piece of a word shares one word
+// object, so a reader can read the word once for all its pieces.
+export interface MarkdownWordPiece {
+  word: { readonly text: string };
+  start: number;
 }
 
 export interface MarkdownLayoutLine {

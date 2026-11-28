@@ -1,6 +1,6 @@
 import { TaskIdSchema } from '../../../../core/schemas/task.js';
 import { stripTerminalControls } from '../../../../utils/display-text/sanitize.js';
-import type { MarkdownLayoutSegment } from '../../../../utils/markdown/types.js';
+import type { MarkdownLayoutSegment, MarkdownWordPiece } from '../../../../utils/markdown/types.js';
 import { assertNever } from '../../../../utils/type-guards.js';
 
 export type WorkflowMarkdownMarkerKind = 'taskId' | 'filePath' | 'status' | 'risk';
@@ -19,7 +19,7 @@ export type WorkflowStatusMarker = (typeof WORKFLOW_STATUS_MARKERS)[number];
 export type WorkflowMarkdownPart =
   | { kind: 'base'; segment: MarkdownLayoutSegment }
   | { kind: 'status'; text: WorkflowStatusMarker }
-  | { kind: Exclude<WorkflowMarkdownMarkerKind, 'status'>; text: string; suppressHref?: boolean };
+  | { kind: Exclude<WorkflowMarkdownMarkerKind, 'status'>; text: string };
 
 type WorkflowMarkerMatch = Exclude<WorkflowMarkdownPart, { kind: 'base' }>;
 
@@ -29,45 +29,71 @@ const FILE_PATH_PATTERN =
 
 const RISK_MARKERS: readonly string[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
-export function workflowMarkdownParts(
-  segment: MarkdownLayoutSegment,
-  options: { previousLineText: string | undefined },
-): WorkflowMarkdownPart[] {
+export function workflowMarkdownParts(segment: MarkdownLayoutSegment): WorkflowMarkdownPart[] {
   const cleanSegment = cloneSegmentWithText(segment, stripTerminalControls(segment.text));
   if (!isWorkflowScannableSegment(cleanSegment)) return [{ kind: 'base', segment: cleanSegment }];
 
-  const suppressLeadingFilePathHref =
-    options.previousLineText !== undefined && /[A-Za-z0-9_./-]$/.test(options.previousLineText);
+  // A piece of a word that the wrap cut is read inside its whole word, as one line would read it.
+  // A marker that reaches past the piece stays plain text: no line shows all of it.
+  const word = segment.cut?.word.text ?? cleanSegment.text;
+  const start = segment.cut?.start ?? 0;
+  const end = start + cleanSegment.text.length;
+  const markers =
+    segment.cut === undefined ? workflowMarkers(word) : cutWordMarkers(segment.cut.word);
   const parts: WorkflowMarkdownPart[] = [];
-  let buffer = '';
-  let index = 0;
+  let index = start;
 
-  while (index < cleanSegment.text.length) {
-    const marker = matchWorkflowMarkerAt(cleanSegment.text, index);
-    if (!marker) {
-      buffer += cleanSegment.text[index] ?? '';
-      index += 1;
-      continue;
+  for (const { at, marker } of markers) {
+    if (at < start || at + marker.text.length > end) continue;
+    if (at > index) {
+      parts.push({
+        kind: 'base',
+        segment: cloneSegmentWithText(cleanSegment, word.slice(index, at)),
+      });
     }
-
-    if (buffer.length > 0) {
-      parts.push({ kind: 'base', segment: cloneSegmentWithText(cleanSegment, buffer) });
-      buffer = '';
-    }
-
-    parts.push(
-      marker.kind === 'filePath' && index === 0 && suppressLeadingFilePathHref
-        ? { ...marker, suppressHref: true }
-        : marker,
-    );
-    index += marker.text.length;
+    parts.push(marker);
+    index = at + marker.text.length;
   }
 
-  if (buffer.length > 0) {
-    parts.push({ kind: 'base', segment: cloneSegmentWithText(cleanSegment, buffer) });
+  if (index < end) {
+    parts.push({
+      kind: 'base',
+      segment: cloneSegmentWithText(cleanSegment, word.slice(index, end)),
+    });
   }
 
   return parts;
+}
+
+interface WorkflowMarkerAt {
+  at: number;
+  marker: WorkflowMarkerMatch;
+}
+
+function workflowMarkers(text: string): WorkflowMarkerAt[] {
+  const markers: WorkflowMarkerAt[] = [];
+  let index = 0;
+  while (index < text.length) {
+    const marker = matchWorkflowMarkerAt(text, index);
+    if (marker === undefined) {
+      index += 1;
+      continue;
+    }
+    markers.push({ at: index, marker });
+    index += marker.text.length;
+  }
+  return markers;
+}
+
+// Every piece of a cut word shares its word object, so the word is read once for all its pieces.
+const cutWords = new WeakMap<MarkdownWordPiece['word'], WorkflowMarkerAt[]>();
+
+function cutWordMarkers(word: MarkdownWordPiece['word']): WorkflowMarkerAt[] {
+  const read = cutWords.get(word);
+  if (read !== undefined) return read;
+  const markers = workflowMarkers(word.text);
+  cutWords.set(word, markers);
+  return markers;
 }
 
 function cloneSegmentWithText(segment: MarkdownLayoutSegment, text: string): MarkdownLayoutSegment {
@@ -101,6 +127,10 @@ function isWorkflowScannableSegment(segment: MarkdownLayoutSegment): boolean {
 }
 
 function matchWorkflowMarkerAt(text: string, index: number): WorkflowMarkerMatch | undefined {
+  // Every marker starts on a word boundary. Checked first, a long word costs one pattern match
+  // per boundary instead of one per cell.
+  if (isWordChar(text[index - 1])) return undefined;
+
   const task = matchPatternAt(text, index, TASK_ID_PATTERN);
   if (task && hasWordBoundary(text, index, task.length) && TaskIdSchema.safeParse(task).success) {
     return { kind: 'taskId', text: task };

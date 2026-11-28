@@ -19,7 +19,12 @@ export function appendSegment(
 ): void {
   if (segment.text.length === 0) return;
   const last = target[target.length - 1];
-  if (last?.kind === segment.kind && last.href === segment.href && last.scope === segment.scope) {
+  if (
+    last?.kind === segment.kind &&
+    last.href === segment.href &&
+    last.scope === segment.scope &&
+    last.cut === segment.cut
+  ) {
     target[target.length - 1] = { ...last, text: `${last.text}${segment.text}` };
     return;
   }
@@ -68,6 +73,60 @@ export function measureSegments(segments: readonly MarkdownLayoutSegment[]): num
   return segments.reduce((sum, segment) => sum + getTerminalCellWidth(segment.text), 0);
 }
 
+// The text of each line a word lands on, the first on the current line. Every piece of a word
+// that lands on more than one line carries the whole word and its own start in it; a piece of a
+// piece that is cut again keeps the first word.
+export function wordPieces(
+  segment: MarkdownLayoutSegment,
+  lineTexts: readonly string[],
+): MarkdownLayoutSegment[] {
+  if (lineTexts.filter((text) => text.length > 0).length < 2) {
+    return lineTexts.map((text) => ({ ...segment, text }));
+  }
+  const word = segment.cut?.word ?? { text: lineTexts.join('') };
+  let start = segment.cut?.start ?? 0;
+  return lineTexts.map((text) => {
+    const piece = { ...segment, text, cut: { word, start } };
+    start += text.length;
+    return piece;
+  });
+}
+
+// A cut is a line break between two non-space cells of one segment text, so each whitespace run
+// is placed whole before any of it lands.
+export function appendWrappedText(input: {
+  segment: MarkdownLayoutSegment;
+  text: string;
+  maxWidth: number;
+  lineWidth: () => number;
+  continuationWidth: number;
+  newLine: () => void;
+  append: (piece: MarkdownLayoutSegment) => void;
+}): void {
+  for (const run of input.text.split(/(\s+)/)) {
+    if (run.length === 0) continue;
+    const lineTexts: string[][] = [[]];
+    wrapTerminalGraphemes({
+      graphemes: splitTerminalGraphemes(run),
+      maxWidth: input.maxWidth,
+      initialWidth: input.lineWidth(),
+      flush: () => {
+        lineTexts.push([]);
+        return input.continuationWidth;
+      },
+      append: (grapheme) => lineTexts.at(-1)?.push(grapheme),
+    });
+    const texts = lineTexts.map((graphemes) => graphemes.join(''));
+    const pieces = /\S/.test(run)
+      ? wordPieces(input.segment, texts)
+      : texts.map((text) => ({ ...input.segment, text }));
+    for (const [index, piece] of pieces.entries()) {
+      if (index > 0) input.newLine();
+      if (piece.text.length > 0) input.append(piece);
+    }
+  }
+}
+
 export function wrapSegments(input: {
   segments: readonly MarkdownLayoutSegment[];
   firstPrefix: readonly MarkdownLayoutSegment[];
@@ -86,6 +145,7 @@ export function wrapSegments(input: {
   const prefixBudget = Math.max(0, wrapWidth - maxContentGraphemeWidth);
   const fittedFirstPrefix = fitPrefixSegments(firstPrefix, prefixBudget);
   const fittedContinuationPrefix = fitPrefixSegments(continuationPrefix, prefixBudget);
+  const continuationLength = measureSegments(fittedContinuationPrefix);
   const lines: MarkdownLayoutLine[] = [];
   let current = cloneSegments(fittedFirstPrefix);
   let currentLength = measureSegments(current);
@@ -103,18 +163,16 @@ export function wrapSegments(input: {
     currentLength += getTerminalCellWidth(text);
   };
 
-  const appendHard = (segment: MarkdownLayoutSegment, text: string) => {
-    wrapTerminalGraphemes({
-      graphemes: splitTerminalGraphemes(text),
+  const appendHard = (segment: MarkdownLayoutSegment, text: string) =>
+    appendWrappedText({
+      segment,
+      text,
       maxWidth: wrapWidth,
-      initialWidth: currentLength,
-      flush: () => {
-        startContinuation();
-        return currentLength;
-      },
-      append: (grapheme) => appendPart(segment, grapheme),
+      lineWidth: () => currentLength,
+      continuationWidth: continuationLength,
+      newLine: startContinuation,
+      append: (piece) => appendPart(piece, piece.text),
     });
-  };
 
   const appendFitted = (segment: MarkdownLayoutSegment, text: string) => {
     const textWidth = getTerminalCellWidth(text);

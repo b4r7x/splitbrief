@@ -9,7 +9,13 @@ import type {
   MarkdownTableAlignment,
   MarkdownLayoutLine,
 } from '../types.js';
-import { appendSegment, measureSegments, trimTrailingSpace } from './segments.js';
+import {
+  appendSegment,
+  appendWrappedText,
+  measureSegments,
+  trimTrailingSpace,
+  wordPieces,
+} from './segments.js';
 
 // Where a token too wide for its column may break before the layout resorts to cutting
 // graphemes. The break lands after the punctuation, so the reader keeps the boundary that
@@ -33,27 +39,46 @@ export function wrapCellSegments(
     lineWidth += getTerminalCellWidth(text);
   };
 
-  const appendRun = (segment: MarkdownLayoutSegment, run: string) => {
-    const runWidth = getTerminalCellWidth(run);
-    if (lineWidth > 0 && lineWidth + runWidth > maxWidth) {
-      lines.push([]);
-      lineWidth = 0;
+  const appendWidePart = (segment: MarkdownLayoutSegment, part: string) => {
+    const lineTexts: string[][] = [[]];
+    let width = lineWidth;
+    const breakLine = () => {
+      lineTexts.push([]);
+      width = 0;
+    };
+    const add = (text: string) => {
+      lineTexts.at(-1)?.push(text);
+      width += getTerminalCellWidth(text);
+    };
+    for (const run of part.match(CELL_BREAK_RUN) ?? [part]) {
+      const runWidth = getTerminalCellWidth(run);
+      if (width > 0 && width + runWidth > maxWidth) breakLine();
+      if (runWidth <= maxWidth) {
+        add(run);
+        continue;
+      }
+      wrapTerminalGraphemes({
+        graphemes: splitTerminalGraphemes(run),
+        maxWidth,
+        initialWidth: width,
+        flush: () => {
+          breakLine();
+          return 0;
+        },
+        append: add,
+      });
     }
-    if (runWidth <= maxWidth) {
-      appendPart(segment, run);
-      return;
-    }
-    wrapTerminalGraphemes({
-      graphemes: splitTerminalGraphemes(run),
-      maxWidth,
-      initialWidth: lineWidth,
-      flush: () => {
+    const pieces = wordPieces(
+      segment,
+      lineTexts.map((texts) => texts.join('')),
+    );
+    for (const [index, piece] of pieces.entries()) {
+      if (index > 0) {
         lines.push([]);
         lineWidth = 0;
-        return 0;
-      },
-      append: (grapheme) => appendPart(segment, grapheme),
-    });
+      }
+      if (piece.text.length > 0) appendPart(piece, piece.text);
+    }
   };
 
   for (const segment of segments) {
@@ -73,9 +98,7 @@ export function wrapCellSegments(
       }
 
       if (partWidth > maxWidth) {
-        for (const run of part.match(CELL_BREAK_RUN) ?? [part]) {
-          appendRun(segment, run);
-        }
+        appendWidePart(segment, part);
         continue;
       }
 
@@ -98,20 +121,21 @@ function hardWrapSegments(
   let lineWidth = 0;
 
   for (const segment of segments) {
-    wrapTerminalGraphemes({
-      graphemes: splitTerminalGraphemes(segment.text),
+    appendWrappedText({
+      segment,
+      text: segment.text,
       maxWidth,
-      initialWidth: lineWidth,
-      flush: () => {
+      lineWidth: () => lineWidth,
+      continuationWidth: 0,
+      newLine: () => {
         lines.push([]);
         lineWidth = 0;
-        return 0;
       },
-      append: (grapheme) => {
+      append: (piece) => {
         const line = lines[lines.length - 1];
         if (line === undefined) return;
-        appendSegment(line, { ...segment, text: grapheme });
-        lineWidth += getTerminalCellWidth(grapheme);
+        appendSegment(line, piece);
+        lineWidth += getTerminalCellWidth(piece.text);
       },
     });
   }

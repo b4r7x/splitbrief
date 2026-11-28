@@ -16,7 +16,6 @@ import type {
 import { resolveMarkdownLinkTarget } from '../../../utils/path/links.js';
 import {
   type MarkdownSegmentDecorator,
-  firstContentSegmentIndex,
   markdownSegmentStyle,
   mergeSegmentStyle,
   type MarkdownSegmentStyle,
@@ -63,7 +62,6 @@ function renderMarkdownLayoutRow(input: {
       {row.lines.map((line, index) =>
         renderMarkdownLayoutLine({
           line,
-          previousLine: row.lines[index - 1],
           key: `${row.key}-${index}`,
           theme,
           decorateSegment,
@@ -77,16 +75,13 @@ function renderMarkdownLayoutRow(input: {
 
 function renderMarkdownLayoutLine(input: {
   line: MarkdownLayoutLine;
-  previousLine: MarkdownLayoutLine | undefined;
   key: string;
   theme: Theme;
   decorateSegment: MarkdownSegmentDecorator | undefined;
   projectDir: string | undefined;
   codeWidth: number | undefined;
 }): ReactNode {
-  const { line, previousLine, key, theme, decorateSegment, projectDir, codeWidth } = input;
-  const previousLineText = previousLine?.segments.map((segment) => segment.text).join('');
-  const contentIndex = firstContentSegmentIndex(line.segments);
+  const { line, key, theme, decorateSegment, projectDir, codeWidth } = input;
   const content =
     line.segments.length === 0
       ? ' '
@@ -97,7 +92,6 @@ function renderMarkdownLayoutLine(input: {
             theme,
             decorateSegment,
             projectDir,
-            previousLineText: index === contentIndex ? previousLineText : undefined,
           }),
         );
 
@@ -125,13 +119,10 @@ function renderSegment(input: {
   theme: Theme;
   decorateSegment: MarkdownSegmentDecorator | undefined;
   projectDir: string | undefined;
-  previousLineText: string | undefined;
 }): ReactNode {
-  const { segment, key, theme, decorateSegment, projectDir, previousLineText } = input;
+  const { segment, key, theme, decorateSegment, projectDir } = input;
   const baseStyle = markdownSegmentStyle(segment, theme);
-  const parts = decorateSegment?.({ segment, theme, projectDir, previousLineText }) ?? [
-    { text: segment.text },
-  ];
+  const parts = decorateSegment?.({ segment, theme, projectDir }) ?? [{ text: segment.text }];
 
   return parts.map((part, index) =>
     renderTextSegment({

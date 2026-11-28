@@ -28,20 +28,7 @@ export type MarkdownSegmentDecorator = (input: {
   segment: MarkdownLayoutSegment;
   theme: Theme;
   projectDir: string | undefined;
-  // Set only for a line's first content segment (leading blockquote/list markers and
-  // whitespace-only indents skipped) when the line continues a wrapped logical row, so
-  // decorators can tell wrap-start matches apart from hard-wrapped word fragments.
-  previousLineText?: string | undefined;
 }) => readonly MarkdownRenderSegment[];
-
-export function firstContentSegmentIndex(segments: readonly MarkdownLayoutSegment[]): number {
-  return segments.findIndex(
-    (segment) =>
-      segment.kind !== 'blockquoteMarker' &&
-      segment.kind !== 'listMarker' &&
-      !(segment.kind === 'text' && segment.text.trim() === ''),
-  );
-}
 
 export function mergeSegmentStyle(
   baseStyle: MarkdownSegmentStyle,

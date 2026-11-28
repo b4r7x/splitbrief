@@ -13,11 +13,10 @@ export const workflowMarkdownRenderSegments: MarkdownSegmentDecorator = ({
   segment,
   theme,
   projectDir,
-  previousLineText,
 }) =>
-  workflowMarkdownParts(segment, {
-    previousLineText,
-  }).map((part) => workflowMarkdownPartToRenderSegment(part, theme, projectDir));
+  workflowMarkdownParts(segment).map((part) =>
+    workflowMarkdownPartToRenderSegment(part, theme, projectDir),
+  );
 
 function workflowMarkdownPartToRenderSegment(
   part: WorkflowMarkdownPart,
@@ -44,11 +43,11 @@ function workflowMarkdownPartToRenderSegment(
 }
 
 function filePathRenderSegment(
-  part: { text: string; suppressHref?: boolean },
+  part: { text: string },
   theme: Theme,
   projectDir: string | undefined,
 ): MarkdownRenderSegment {
-  if (projectDir === undefined || part.suppressHref === true) {
+  if (projectDir === undefined) {
     return { text: part.text, style: { color: theme.textDim } };
   }
   return {
