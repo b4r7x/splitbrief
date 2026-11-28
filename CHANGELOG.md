@@ -215,6 +215,7 @@
 - List scrollbars in Help, Settings, Skills and other lists start below the "↑ more" mark and reach the last row at the end of the list.
 - The run screen no longer says "Waiting for the consult answer" while BUILD works on a brief after a consult. When you continue a brief that a stop interrupted, the screen shows that BUILD works on it again, also when the stop came during its checks.
 - On the plan card and in the transcript, every file path that fits on one line is a link, also when it starts a wrapped line. A path that wraps across lines is plain text, also in a table cell or an indented code line. Before, a part of it could link to a file that does not exist.
+- After you press Esc while Apply writes to your checkout, the key legend no longer offers `esc home`. The screen goes home when Apply finishes, and another Esc changes nothing.
 
 ### Removed
 

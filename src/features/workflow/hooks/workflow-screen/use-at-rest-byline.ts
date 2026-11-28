@@ -100,8 +100,8 @@ export function useAtRestByline(input: {
               changedFileCount(model.atRestRecord.summary) === 0,
           });
   // A check running for this run owns Escape and says so on the byline, so the legend above the
-  // composer does not offer it for going home at the same time. Neither does a quit queued behind
-  // Apply, which Escape no longer changes.
+  // composer does not offer it for going home at the same time. Neither does a home or a quit
+  // queued behind Apply, which Escape no longer changes.
   const checking = preparationStore.use((state) => state.kind === 'checking');
   const parked = stopStore.use((state) => state.phase === 'parked');
   const continueInLegend =
@@ -115,7 +115,7 @@ export function useAtRestByline(input: {
       : legendText({
           scroll: { up: input.scrollAboveLabel !== '', down: scrollBelowLabel !== '' },
           width: getChromeContentWidth(cols),
-          canGoHome: !checking && queuedDeparture !== 'quit',
+          canGoHome: !checking && queuedDeparture === null,
           canOpenCommands: !checking,
         });
   return {

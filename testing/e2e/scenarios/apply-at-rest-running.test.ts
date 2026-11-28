@@ -237,7 +237,7 @@ it('keeps the run screen while Apply writes and quits on Ctrl+C only after Apply
   expectApplied(target, ready.ref.sessionId);
 });
 
-it('keeps the run screen on Esc while Apply writes, then goes home and lists the run as applied', async () => {
+it('keeps the run screen on Esc while Apply writes, stops offering esc home, then goes home and lists the run as applied', async () => {
   const { applying, held, target, ready, exitedEarly } = await applyWhileHeld(
     ['\x1b', '\x1b'],
     ['Returns home when Apply finishes'],
@@ -253,7 +253,9 @@ it('keeps the run screen on Esc while Apply writes, then goes home and lists the
   );
   expectApplyingScreen(applying);
   expectApplyingScreen(held);
+  expect(applying).toContain('esc home');
   expect(held).toContain('Returns home when Apply finishes');
+  expect(held).not.toContain('esc home');
   expect(exitedEarly).toBe(false);
   expectApplied(target, ready.ref.sessionId);
 });

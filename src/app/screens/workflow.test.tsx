@@ -2696,7 +2696,7 @@ describe('WorkflowScreen showing a run at rest', () => {
     ui.unmount();
   });
 
-  it('queues home behind Apply on a typed /home and says so', async () => {
+  it('queues home behind Apply on a typed /home, says so and no longer offers esc home', async () => {
     const ready = readyRun();
     routerStore.init({
       screen: 'workflow',
@@ -2716,18 +2716,18 @@ describe('WorkflowScreen showing a run at rest', () => {
 
     const ui = renderFeature(<ScreenWithCommands />);
     await flushEffects();
-    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain(
-      '/ for a command · ⏎ for home when Apply finishes…',
-    );
+    const before = stripAnsiStyles(ui.lastFrame() ?? '');
+    expect(before).toContain('/ for a command · ⏎ for home when Apply finishes…');
+    expect(before).toContain('esc home');
     ui.stdin.write('/home');
     await tick(20);
     ui.stdin.write('\r');
     await tick(30);
 
     expect(routerStore.get().screen).toBe('workflow');
-    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain(
-      'Applying to your checkout · Returns home when Apply finishes · 0:00',
-    );
+    const queued = stripAnsiStyles(ui.lastFrame() ?? '');
+    expect(queued).toContain('Applying to your checkout · Returns home when Apply finishes · 0:00');
+    expect(queued).not.toContain('esc home');
     ui.unmount();
   });
 
