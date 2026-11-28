@@ -12,6 +12,7 @@ import {
   type FeedbackLine,
   type FeedbackMessageInput,
 } from './composer/feedback-fit.js';
+import { TextFrame, TextFrameSide } from './text-frame.js';
 import { ThemeText as Text, useTheme } from './theme.js';
 
 /** A message that stands in the notice slot, with how it reads. */
@@ -139,42 +140,30 @@ export function Notice({ layout }: { layout: NoticeLayout }) {
         : text,
   }));
 
-  // The frame is drawn as text, as the bars are: text cells take the ground of the surface under
-  // them, where Ink border cells keep the terminal colour.
-  const framed = layout.form === 'framed';
-  const [start, end] = framed
-    ? [glyph('noticeFrameSide'), glyph('noticeFrameSide')]
-    : [glyph('noticeBarStart'), glyph('noticeBarEnd')];
-  const rule = glyph('noticeFrameRule').repeat(layout.width - 2);
+  const lines = rows.map((row) => (
+    <Text key={row.key} wrap="truncate-end">
+      <Text color={tone}>{row.lead}</Text>
+      <Text color={ink}>
+        {row.text}
+        {' '.repeat(Math.max(0, textCells - row.cells))}
+      </Text>
+    </Text>
+  ));
   return (
     <Box width="100%" height={layout.height} flexShrink={0} justifyContent="center">
-      <Box
-        flexDirection="column"
-        width={layout.width}
-        flexShrink={0}
-        backgroundColor={framed ? undefined : t.overlayBg}
-      >
-        {framed && (
-          <Text color={tone}>
-            {`${glyph('noticeFrameTopStart')}${rule}${glyph('noticeFrameTopEnd')}`}
-          </Text>
-        )}
-        {rows.map((row) => (
-          <Text key={row.key} wrap="truncate-end">
-            <Text color={tone}>{`${start} ${row.lead}`}</Text>
-            <Text color={ink}>
-              {row.text}
-              {' '.repeat(Math.max(0, textCells - row.cells))}
-            </Text>
-            <Text color={tone}>{` ${end}`}</Text>
-          </Text>
-        ))}
-        {framed && (
-          <Text color={tone}>
-            {`${glyph('noticeFrameBottomStart')}${rule}${glyph('noticeFrameBottomEnd')}`}
-          </Text>
-        )}
-      </Box>
+      {layout.form === 'framed' ? (
+        <TextFrame width={layout.width} maxRows={rows.length} color={tone}>
+          {lines}
+        </TextFrame>
+      ) : (
+        <Box width={layout.width} flexShrink={0} backgroundColor={t.overlayBg}>
+          <TextFrameSide edge={`${glyph('noticeBarStart')} `} maxRows={rows.length} color={tone} />
+          <Box flexDirection="column" flexGrow={1}>
+            {lines}
+          </Box>
+          <TextFrameSide edge={` ${glyph('noticeBarEnd')}`} maxRows={rows.length} color={tone} />
+        </Box>
+      )}
     </Box>
   );
 }

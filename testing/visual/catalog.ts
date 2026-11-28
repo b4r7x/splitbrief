@@ -8293,6 +8293,11 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         marker: 'Model id for Kilo Code',
       },
       {
+        id: 'overlay-picker-custom-command',
+        title: 'Overlay · planner picker · custom command entry, a typed command on three rows',
+        marker: 'prompts/plan.md',
+      },
+      {
         id: 'overlay-picker-save-refused',
         title: 'Overlay · planner picker · a save the config refused',
         marker: 'Failed to save config',

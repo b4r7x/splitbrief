@@ -2044,6 +2044,19 @@ const createCustomModelKiloFixture: FixtureFactory = () =>
     },
     focus: 'tool:kilo-code',
   });
+// A typed command longer than two input rows: the entry grows to its three rows, and the helper
+// and the example give their rows to it.
+const createCustomCommandFixture: FixtureFactory = () => ({
+  ...createOverlayFixture({
+    overlay: 'planner-picker',
+    seed: () => pickerViewStore.open({ kind: 'custom-command', intendedKind: 'shell' }),
+  }),
+  afterMount: async (write) => {
+    await write.press(
+      'my-planner --format stream-json --model gpt-6-astra --max-turns 40 --allowed-tools read,write,bash --log-file .splitbrief/logs/planner.log --system-prompt-file prompts/plan.md',
+    );
+  },
+});
 const createImplementerPickerFixture: FixtureFactory = () =>
   createOverlayFixture({
     overlay: 'implementer-picker',
@@ -2894,6 +2907,7 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('overlay-picker-custom-model'), createCustomModelFixture],
   [scenarioId('overlay-picker-custom-model-claude'), createCustomModelClaudeFixture],
   [scenarioId('overlay-picker-custom-model-kilo'), createCustomModelKiloFixture],
+  [scenarioId('overlay-picker-custom-command'), createCustomCommandFixture],
   [scenarioId('overlay-picker-save-refused'), createSaveRefusedFixture],
   [scenarioId('overlay-picker-local-connection'), createLocalConnectionFixture],
   [scenarioId('overlay-implementer-picker'), createImplementerPickerFixture],

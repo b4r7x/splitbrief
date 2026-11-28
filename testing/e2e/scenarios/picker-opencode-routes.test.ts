@@ -273,8 +273,8 @@ async function openBuildPicker(screen: Screen): Promise<void> {
   screen.write('\x1b[C');
 }
 
-/** Saves `CUSTOM_MODEL` on the BUILD seat through the picker's custom-model form. */
-async function addCustomModel(screen: Screen): Promise<void> {
+/** Opens the BUILD seat's custom-model form from Settings. */
+async function openCustomModelForm(screen: Screen): Promise<void> {
   // Settings shows the whole save message.
   screen.write('/crew');
   await screen.shows('▌ /crew  Who fills each seat');
@@ -285,6 +285,11 @@ async function addCustomModel(screen: Screen): Promise<void> {
   await moveCursorTo(screen.text, screen.write, '\x1b[A', /▌ \+ Add custom model…/);
   screen.write('\r');
   await screen.shows('Model id for OpenCode CLI');
+}
+
+/** Saves `CUSTOM_MODEL` on the BUILD seat through the picker's custom-model form. */
+async function addCustomModel(screen: Screen): Promise<void> {
+  await openCustomModelForm(screen);
   screen.write(CUSTOM_MODEL);
   await screen.shows(`› ${CUSTOM_MODEL}`);
   screen.write('\r');
@@ -683,6 +688,46 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
           expect(message.length).toBeGreaterThan(1);
           expect(message.map(indent)).toEqual(message.map(() => indent(message[0] ?? '')));
           expect(message.some((row) => row.includes('.splitbrief/config.yaml'))).toBe(true);
+        },
+        (reason) => context.skip(reason),
+        viewport,
+      );
+    },
+  );
+
+  it.for([VIEWPORT, { cols: 80, rows: 24 }])(
+    'draws the custom model input frame on the panel ground at $cols columns',
+    async (viewport, context) => {
+      await withOpencodeHome(
+        'picker-custom-model-frame-ground',
+        {
+          signedIn: { id: 'deepseek', name: 'DeepSeek' },
+          served: { id: 'deepseek-flash', providerID: 'deepseek' },
+          buildModel: 'deepseek/deepseek-flash',
+        },
+        async (screen) => {
+          await openCustomModelForm(screen);
+
+          const ground = screen.background('Model id for OpenCode CLI');
+          expect(ground).toBeDefined();
+          // Each corner phrase holds the outer panel's border beside the corner, so it matches
+          // only the input frame; the offset picks the frame cell.
+          const frame = {
+            'top left': screen.background('│  ╭─', 3),
+            'top rule': screen.background('│  ╭─', 4),
+            'top right': screen.background('─╮  │', 1),
+            side: screen.background('│ › ', 0),
+            'bottom left': screen.background('│  ╰─', 3),
+            'bottom right': screen.background('─╯  │', 1),
+          };
+          expect(frame).toEqual({
+            'top left': ground,
+            'top rule': ground,
+            'top right': ground,
+            side: ground,
+            'bottom left': ground,
+            'bottom right': ground,
+          });
         },
         (reason) => context.skip(reason),
         viewport,

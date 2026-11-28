@@ -4,11 +4,12 @@ import type { ReactElement, ReactNode } from 'react';
 import { Box } from 'ink';
 import { MultilineInput } from '../../components/input/field.js';
 import { OverlayPanel } from '../../components/overlays/panel.js';
+import { TextFrame } from '../../components/text-frame.js';
 import { CREW_SEAT_LABELS } from '../../core/crew/identity.js';
 import { SOFT_SEP } from '../../core/separators.js';
 import { BACK_HINT, formatKeyHints } from '../../components/key-legend.js';
 import { PICKER_ROLE_SEAT_IDS, type SeatPickerRole } from '../../core/runners/seat-roles.js';
-import { borderStyleFor, glyph } from '../../lib/glyphs.js';
+import { glyph } from '../../lib/glyphs.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
 import { sanitizeTerminalDisplayText } from '../../utils/display-text/sanitize.js';
 import { overlayAllowsPickerKeys } from '../../core/navigation/types.js';
@@ -16,7 +17,7 @@ import { overlayRect } from '../../core/navigation/overlay-rect.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { useStores } from '../../stores/use-many.js';
 
-// The input box's border and padding (2 + 2) and the prompt with its space (2).
+// The input frame's sides and padding (2 + 2) and the prompt with its space (2).
 const INPUT_CHROME_COLUMNS = 6;
 
 interface TextInputOverlayProps {
@@ -59,10 +60,8 @@ export function TextInputOverlay({
   const [visibleRows, setVisibleRows] = useState(rows);
   const focus = overlayStore.use((s) => overlayAllowsPickerKeys(s.active));
   const [{ cols, rows: termRows }] = useStores(terminalSizeStore);
-  const columns = Math.max(
-    1,
-    overlayRect({ cols, rows: termRows, density: 'roomy' }).innerWidth - INPUT_CHROME_COLUMNS,
-  );
+  const { innerWidth } = overlayRect({ cols, rows: termRows, density: 'roomy' });
+  const columns = Math.max(1, innerWidth - INPUT_CHROME_COLUMNS);
 
   useEffect(() => {
     overlayStore.setExclusive(true);
@@ -113,29 +112,31 @@ export function TextInputOverlay({
           {label}
         </Text>
       </Box>
-      <Box borderStyle={borderStyleFor('round')} borderColor={t.border} paddingX={1}>
-        <Text color={t.accent}>{`${glyph('prompt')} `}</Text>
-        <Box flexGrow={1}>
-          <MultilineInput
-            value={value}
-            textStyle={{ color: t.text }}
-            onChange={handleChange}
-            onSubmit={handleSubmit}
-            rows={rows}
-            maxRows={maxRows}
-            mask={mask}
-            columns={columns}
-            placeholder={placeholder}
-            keepPlaceholderWhileFocused
-            focus={focus}
-            onVisibleRowsChange={setVisibleRows}
-            keyBindings={{
-              submit: (key) => key.return,
-              newline: () => false,
-            }}
-          />
+      <TextFrame width={innerWidth} maxRows={maxRows} color={t.border}>
+        <Box>
+          <Text color={t.accent}>{`${glyph('prompt')} `}</Text>
+          <Box flexGrow={1}>
+            <MultilineInput
+              value={value}
+              textStyle={{ color: t.text }}
+              onChange={handleChange}
+              onSubmit={handleSubmit}
+              rows={rows}
+              maxRows={maxRows}
+              mask={mask}
+              columns={columns}
+              placeholder={placeholder}
+              keepPlaceholderWhileFocused
+              focus={focus}
+              onVisibleRowsChange={setVisibleRows}
+              keyBindings={{
+                submit: (key) => key.return,
+                newline: () => false,
+              }}
+            />
+          </Box>
         </Box>
-      </Box>
+      </TextFrame>
       {showHelper ? (
         <Box height={1} overflow="hidden">
           <Text color={t.textDim} wrap="truncate-end">

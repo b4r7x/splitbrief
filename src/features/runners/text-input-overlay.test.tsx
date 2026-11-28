@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
@@ -14,6 +14,15 @@ function panelHeight(frame: string): number {
   const top = lines.findIndex((line) => line.includes('╭'));
   const bottom = lines.findLastIndex((line) => line.includes('╰'));
   return bottom - top + 1;
+}
+
+/** The rows inside the input frame and the panel rows under it, the panel's own sides included. */
+function inputFrameRows(frame: string): { inside: string[]; under: string[] } {
+  const lines = frame.split('\n');
+  const top = lines.findIndex((line, index) => index > 0 && line.includes('╭'));
+  const bottom = lines.findIndex((line, index) => index > top && line.includes('╰'));
+  const panelBottom = lines.findLastIndex((line) => line.includes('╰'));
+  return { inside: lines.slice(top + 1, bottom), under: lines.slice(bottom + 1, panelBottom) };
 }
 
 function panelWidth(frame: string): number {
@@ -117,6 +126,36 @@ describe('TextInputOverlay', () => {
     expect(grownFrame).not.toContain('prompt on stdin');
     expect(grownFrame).not.toContain('e.g. my-planner --json');
     expect(panelHeight(grownFrame)).toBe(initialHeight);
+    ui.unmount();
+  });
+
+  it('draws both input frame sides on each input row and none under the frame, one row at rest and three once typing wraps', async () => {
+    terminalSizeStore.__testReset({ cols: 100, rows: 30, isSmall: false });
+    const ui = renderFeature(
+      <TextInputOverlay
+        title="Custom command"
+        role="planner"
+        label="Command to run"
+        placeholder="cmd"
+        rows={1}
+        maxRows={3}
+        onSubmit={() => {}}
+      />,
+    );
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain('cmd'));
+    // Each row holds the panel's two sides; an input row also holds the input frame's two.
+    const sides = (frame: string) => {
+      const count = (row: string) => row.split(glyph('noticeFrameSide')).length - 1;
+      const { inside, under } = inputFrameRows(frame);
+      return { inside: inside.map(count), under: under.map(count).filter((n) => n !== 2) };
+    };
+    expect(sides(ui.lastFrame())).toEqual({ inside: [4], under: [] });
+
+    await flushEffects();
+    ui.stdin.write(`${'a'.repeat(40)} ${'b'.repeat(40)} ${'c'.repeat(40)}`);
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain('c'.repeat(40)));
+
+    expect(sides(ui.lastFrame())).toEqual({ inside: [4, 4, 4], under: [] });
     ui.unmount();
   });
 
