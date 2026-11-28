@@ -168,7 +168,7 @@ function setupBuild() {
 }
 
 describe('buildCorrectionInput', () => {
-  it('review F2: preserves a quoted BUILD correction when its screenshot disappears', async () => {
+  it('preserves a quoted BUILD correction when its screenshot disappears', async () => {
     const build = setupBuild();
     const image = writeImage(build.ref.projectDir, 'layout');
     const queued = enqueueUserMessage({
@@ -443,7 +443,7 @@ describe('recordBriefCorrection', () => {
 });
 
 describe('absorbBuildCorrections', () => {
-  it('review F1: counts only readable paths delivered to a text-only BUILD seat', async () => {
+  it('counts only readable paths delivered to a text-only BUILD seat', async () => {
     const build = setupBuild();
     const config = makeConfig({ implementer: { kind: 'shell', command: 'cat', model: 'fixture' } });
     const available = writeImage(build.ref.projectDir, 'available');
@@ -1093,7 +1093,7 @@ describe('runWithCorrectionPasses', () => {
   });
 });
 
-it('rr-r14 F1: a resumed BUILD reports the paths first delivered after restart', async () => {
+it('a resumed BUILD reports the paths first delivered after restart', async () => {
   const build = setupBuild();
   const config = makeConfig({ implementer: { kind: 'shell', command: 'cat', model: 'fixture' } });
   const opts = { ...build.ref, config, taskId: build.task.id };

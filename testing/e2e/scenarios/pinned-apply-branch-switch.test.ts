@@ -15,7 +15,7 @@ import {
   readState,
 } from '../helpers/stop-continue-fixture.js';
 
-it('review F1: Apply reports a conflict when the new checkout branch drops a file edited by the pinned run', async () => {
+it('Apply reports a conflict when the new checkout branch drops a file edited by the pinned run', async () => {
   const target = createStopContinueFixture(
     () => `import { writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;

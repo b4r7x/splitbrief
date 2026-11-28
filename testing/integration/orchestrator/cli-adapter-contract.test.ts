@@ -1023,7 +1023,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
   );
 });
 
-describe('T-017 stable CLI outcome taxonomy', () => {
+describe('stable CLI outcome taxonomy', () => {
   it('covers every declared runner outcome state', () => {
     const covered = new Set<string>([
       'success',

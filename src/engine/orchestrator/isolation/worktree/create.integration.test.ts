@@ -118,7 +118,7 @@ describe('createWorktree', () => {
     }
   });
 
-  it('populates submodules in the new worktree instead of leaving empty dirs (F-405)', async () => {
+  it('populates submodules in the new worktree instead of leaving empty dirs', async () => {
     const superRepo = await mkdtemp(join(tmpdir(), 'worktree-super-'));
     const subRepo = await mkdtemp(join(tmpdir(), 'worktree-sub-'));
     const prevAllowProtocol = process.env.GIT_ALLOW_PROTOCOL;

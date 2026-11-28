@@ -19,7 +19,7 @@ import {
   PLAN_ANSWER,
 } from '../helpers/stop-continue-fixture.js';
 
-it('review F1: continue keeps a queued instruction through the next clarification', async () => {
+it('continue keeps a queued instruction through the next clarification', async () => {
   const words = 'Write the greeting in Polish.';
   const expectedPlan = 'Write a Polish greeting.';
   const followUp = {

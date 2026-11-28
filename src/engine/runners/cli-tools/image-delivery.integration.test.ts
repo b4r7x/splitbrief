@@ -249,7 +249,7 @@ it.each(seats.flatMap((seat) => (['shell', 'agent'] as const).map((kind) => ({ s
 );
 
 it.each(['BUILD', 'REVIEW'] as const)(
-  'rr-r14b F1: Codex %s can open both prepared images when the second source disappears at its read',
+  'Codex %s can open both prepared images when the second source disappears at its read',
   async (seat) => {
     const { projectDir, shimDir, images } = fixture();
     const second = images[1];

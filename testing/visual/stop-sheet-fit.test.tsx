@@ -31,7 +31,7 @@ function sheetRows(frame: string): string[] {
   return lines.slice(footer + 1, composer);
 }
 
-it('review rr-vr2 F1: the 40x12 stop sheet never cuts the selected action or hides actions without a mark', async () => {
+it('the 40x12 stop sheet never cuts the selected action or hides actions without a mark', async () => {
   const scenario = findVisualScenario('workflow-stop-sheet-short');
   const checkpoint = scenario?.checkpoints[0];
   if (scenario === undefined || checkpoint === undefined) throw new Error('No short stop sheet');

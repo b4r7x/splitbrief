@@ -557,7 +557,7 @@ async function runTuiToggledSkill(
   );
 }
 
-it('review F1: a skill toggled on and off while a PLAN question waits keeps the selected snapshot', async () => {
+it('a skill toggled on and off while a PLAN question waits keeps the selected snapshot', async () => {
   await withReplay(
     async (target, home, offline) => {
       await runTuiToggledSkill(target, home, offline);
@@ -657,7 +657,7 @@ it.each(['routed BUILD', 'replacement CLI→API', 'replacement API→CLI'] as co
   },
 );
 
-it('audit G-L5a: reattaching the first selected skill keeps the original PLAN instructions', async () => {
+it('reattaching the first selected skill keeps the original PLAN instructions', async () => {
   await withReplay(
     async (target, home, offline) => {
       await runTuiToggledSkill(target, home, offline, true);

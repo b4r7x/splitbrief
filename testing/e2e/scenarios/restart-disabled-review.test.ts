@@ -82,7 +82,7 @@ else if (args[0] === '--help') {
   }
 }
 
-it('review F1: keeps the REVIEW halt when the operator disables the prepared reviewer', async () => {
+it('keeps the REVIEW halt when the operator disables the prepared reviewer', async () => {
   await replay(async (target) => {
     const initial = loadConfig(target.projectDir).config;
     writeConfig(target.projectDir, {
@@ -110,7 +110,7 @@ it('review F1: keeps the REVIEW halt when the operator disables the prepared rev
   });
 });
 
-it('review F2: keeps the BUILD halt when the operator removes the prepared profile table', async () => {
+it('keeps the BUILD halt when the operator removes the prepared profile table', async () => {
   await replay(async (target) => {
     const initial = loadConfig(target.projectDir).config;
     const halted = { ...primary, fallback, contextLength: 200_000 };

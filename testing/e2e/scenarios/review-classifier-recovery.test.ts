@@ -45,45 +45,56 @@ afterEach(() => {
 
 it.each([
   [
-    'F1',
+    'a 503 with a negative Retry-After',
     'plan',
     corpus.samples['rr-c1c-negative-503'].message,
     { type: 'seat_retry', delayMs: 2000 },
   ],
   [
-    'F2',
+    'a manifest error with a Retry-After suffix',
     'plan',
     corpus.samples['rr-c1d-invalid-suffix'].message,
     { type: 'recovery_prompted', issue: { reason: 'planner-call-failed' } },
   ],
   [
-    'F3',
+    'a 429 with a daily quota reset',
     'plan',
     'HTTP 429 Too Many Requests\nChecking workspace.\nDaily quota resets at 5pm (UTC).',
     clockWait,
   ],
   [
-    'F4',
+    'a 429 with a cache retry hint',
     'build',
     'HTTP 429 Too Many Requests\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.',
     accountHalt,
   ],
   [
-    'F5',
+    'a session limit with a Retry-After line',
     'plan',
     "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 10 minutes",
     clockWait,
   ],
   [
-    'F6',
+    'a 429 reset with a sync retry hint',
     'plan',
     'API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes.',
     clockWait,
   ],
-  ['PD1', 'plan', corpus.samples['acceptance-b24'].message, accountHalt],
-  ['PD2', 'plan', "You've hit your session limit · resets 5pm (UTC)", clockWait, 'stream-json'],
+  [
+    'a quota refusal with a cache Retry-After',
+    'plan',
+    corpus.samples['acceptance-b24'].message,
+    accountHalt,
+  ],
+  [
+    'a stream-json session limit',
+    'plan',
+    "You've hit your session limit · resets 5pm (UTC)",
+    clockWait,
+    'stream-json',
+  ],
 ] as const)(
-  'review %s: start publishes the correct %s recovery decision',
+  'after %s, start publishes the correct %s recovery decision',
   async (_id, seat, diagnostic, expected, outputFormat?: 'stream-json') => {
     const fixture = fixtureFor(seat, diagnostic, outputFormat);
     const clock = join(fixture.tmpDir, 'clock.mjs');
@@ -141,7 +152,7 @@ it.each([
   },
 );
 
-it('review F7: JSON retains the remedy and the halt panel shows the diagnostic on one line', async () => {
+it('JSON retains the remedy and the halt panel shows the diagnostic on one line', async () => {
   const remedy = 'Ask the organization owner to renew access.';
   const scopes = Array.from({ length: 20 }, (_, i) => 'projects/team-' + i + '/read').join(', ');
   const fixture = fixtureFor(
@@ -178,18 +189,30 @@ it('review F7: JSON retains the remedy and the halt panel shows the diagnostic o
 });
 
 it.each([
-  ['f1-G1', corpus.samples['rr-c1d-json-array'].message, 'planner-call-failed'],
-  ['f1-M5', corpus.samples['rr-c1d-quoted-conflict'].message, 'wait'],
-  ['f1-M1', corpus.samples['rr-c1b-false-429'].message, 'planner-call-failed'],
   [
-    'f1-M2',
+    'a JSON header array with a manifest error',
+    corpus.samples['rr-c1d-json-array'].message,
+    'planner-call-failed',
+  ],
+  [
+    'a quota body with two Retry-After values',
+    corpus.samples['rr-c1d-quoted-conflict'].message,
+    'wait',
+  ],
+  [
+    'a batch number that contains 429',
+    corpus.samples['rr-c1b-false-429'].message,
+    'planner-call-failed',
+  ],
+  [
+    'a sign-in error after a long log',
     'Checking the workspace index.\n'.repeat(170) +
       'Tool diagnostic: Error: not logged in. Details: ' +
       'workspace '.repeat(160),
     'runner-unauthenticated',
   ],
 ] as const)(
-  'audit %s: start selects the recovery for the actual command failure',
+  'start selects the recovery for the actual command failure in %s',
   async (_id, stderr, reason) => {
     const fixture = fixtureFor('plan', stderr);
     const controller = new AbortController();
@@ -235,7 +258,7 @@ it.each([
   },
 );
 
-it('audit f1-M4: a signed-out planner has the same explanation in its saved call and halt', async () => {
+it('a signed-out planner has the same explanation in its saved call and halt', async () => {
   const fixture = fixtureFor('plan', 'Error: not logged in');
   try {
     const { config } = loadConfig(fixture.projectDir);

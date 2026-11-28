@@ -100,8 +100,8 @@ function liveBus(events: EngineEvent[]): EventBus {
   return bus;
 }
 
-describe('review fxpr-explore: who reads a message typed while a worktree run continues a stopped brief', () => {
-  it('review F1: names BUILD on T001, read when its call starts, while the continue checks its PLAN tool', {
+describe('who reads a message typed while a worktree run continues a stopped brief', () => {
+  it('names BUILD on T001, read when its call starts, while the continue checks its PLAN tool', {
     timeout: 120_000,
   }, async () => {
     const projectDir = createTempDir('queue-reader-stopped-workspace');

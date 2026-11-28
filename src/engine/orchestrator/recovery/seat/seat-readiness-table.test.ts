@@ -250,7 +250,7 @@ const ROWS: readonly Row[] = [
 const HALTED = { kind: 'cli', tool: 'cursor' } as const;
 
 async function recoveryWord(row: Row) {
-  const projectDir = createTempDir('rdy-explore');
+  const projectDir = createTempDir('seat-readiness-table');
   dirs.push(projectDir);
   mkdirSync(getSplitbriefPath(projectDir), { recursive: true });
   await rememberDetectedTools(

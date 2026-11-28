@@ -5,7 +5,7 @@ import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
 import { withHelpTerminal } from '../helpers/help-terminal.js';
 
-it('review F1: restart recalls a prompt restored while Home was open', async () => {
+it('restart recalls a prompt restored while Home was open', async () => {
   await withTempDir('restore-history-target', async (dir) => {
     const target = join(dir, 'saved-history');
     const older = 'Restore the printer settings';

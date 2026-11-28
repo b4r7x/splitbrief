@@ -1307,7 +1307,7 @@ describe('a consult on a brief that created its files', () => {
     expect(dispatched.currentCode).toBe(FRESH);
   });
 
-  it('review F3: a rewrite modifies the existing anchor that BUILD made visible', async () => {
+  it('a rewrite modifies the existing anchor that BUILD made visible', async () => {
     const ref = setupRepo(dirs);
     const anchor = 'generated.txt';
     writeFileSync(join(ref.projectDir, '.gitignore'), anchor + '\n');

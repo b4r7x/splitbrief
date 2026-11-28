@@ -10,7 +10,7 @@ import {
 } from '../helpers/consult-failure-halt.js';
 import { cli, readState } from '../helpers/stop-continue-fixture.js';
 
-it('review F2: Skip removes the retry file after the retry opens an ignored directory', async () => {
+it('Skip removes the retry file after the retry opens an ignored directory', async () => {
   const { fixture, restorePath } = consultFailureHaltFixture(dependentPlan, {
     isolation: 'staged-copy',
     retryBeforeHalt: true,

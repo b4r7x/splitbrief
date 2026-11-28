@@ -15,7 +15,7 @@ import {
 } from '../helpers/stop-continue-fixture.js';
 
 it.each(['workspace', 'checkout'] as const)(
-  'review F1: Apply honors a reviewed deletion with an ignored replacement in the %s',
+  'Apply honors a reviewed deletion with an ignored replacement in the %s',
   async (side) => {
     const plan = JSON.stringify({
       result: {

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { buildPlannerCallFailedRecoveryIssue } from './planner.js';
 
-it('review F3: a planner output limit keeps the signed-out replacement manual', () => {
+it('a planner output limit keeps the signed-out replacement manual', () => {
   const issue = buildPlannerCallFailedRecoveryIssue({
     diagnosis: {
       failure: 'output-token-limit',

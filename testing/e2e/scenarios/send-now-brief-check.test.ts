@@ -271,7 +271,7 @@ it('continues the run with the words when ctrl+⏎ sends them while a brief chec
   });
 });
 
-it('review F1: the BUILD transcript counts only the delivered screenshot path', {
+it('the BUILD transcript counts only the delivered screenshot path', {
   timeout: 200_000,
 }, async () => {
   await duringBriefCheck(async (run, { screen, write }) => {
@@ -325,7 +325,7 @@ it('continues the run with the words when /steer sends them while a brief check 
   });
 });
 
-it('review F2: BUILD receives the complete saved prompt attached as text', {
+it('BUILD receives the complete saved prompt attached as text', {
   timeout: 200_000,
 }, async () => {
   await duringBriefCheck(async (run, { screen, write }) => {

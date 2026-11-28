@@ -19,13 +19,13 @@ const base = makeConfig({ planner: runner, implementer: runner });
 const primary = { kind: 'cli', tool: 'claude-code' } as const;
 const cases = [
   {
-    name: 'review F1: removing explicit REVIEW during preparation preserves the halt',
+    name: 'removing explicit REVIEW during preparation preserves the halt',
     seat: 'review',
     before: { ...base, reviewer: runner },
     after: base,
   },
   {
-    name: 'review F2: removing the table profile named default before preparation preserves the halt',
+    name: 'removing the table profile named default before preparation preserves the halt',
     seat: 'build',
     before: {
       ...base,

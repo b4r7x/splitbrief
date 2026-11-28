@@ -7,7 +7,7 @@ import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture
 
 const refusal = 'Not logged in · Please run /login';
 
-it('review F1: a stdout sign-in refusal from a configured BUILD command keeps the exit code in the run log', async () => {
+it('a stdout sign-in refusal from a configured BUILD command keeps the exit code in the run log', async () => {
   const fixture = createStopContinueFixture(
     () => `
       for await (const chunk of process.stdin) void chunk;

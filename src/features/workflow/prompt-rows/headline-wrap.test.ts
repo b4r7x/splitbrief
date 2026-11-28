@@ -4,7 +4,7 @@ import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import { recoveryPromptSummaryRows } from '../recovery/prompt-text.js';
 import { promptBodyRows } from './body.js';
 
-it('review F2: a wrapped recovery headline row does not start with the break space', () => {
+it('a wrapped recovery headline row does not start with the break space', () => {
   const width = getChromeContentWidth(60) - 4;
   const issue = makeRecoveryIssue({
     reason: 'planner-call-failed',
@@ -54,7 +54,7 @@ it('keeps the segment tones aligned across multiple trimmed headline rows', () =
   ]);
 });
 
-it('audit f3-G1: a narrow recovery headline keeps the reason beside diagnostic facts', () => {
+it('a narrow recovery headline keeps the reason beside diagnostic facts', () => {
   const width = getChromeContentWidth(60) - 4;
   const issue = makeRecoveryIssue({
     reason: 'planner-call-failed',

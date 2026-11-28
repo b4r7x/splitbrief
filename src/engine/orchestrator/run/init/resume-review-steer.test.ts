@@ -16,7 +16,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) cleanupTempDir(dir);
 });
 
-it('review F1: an empty Resume restores the instruction for the interrupted REVIEW step', async () => {
+it('an empty Resume restores the instruction for the interrupted REVIEW step', async () => {
   const ref = setupProjectDir();
   const step = { kind: 'review', cycle: 0 } as const;
   const instruction = plainUserMessage('Check the exported greeting signature.');

@@ -212,7 +212,7 @@ beforeEach(async () => {
 });
 
 describe('runApply', { timeout: 60_000 }, () => {
-  it('review F3: applies remaining changes when both sides replaced the same folder', async () => {
+  it('applies remaining changes when both sides replaced the same folder', async () => {
     await withApplyRun({ 'src/old.ts': 'old\n' }, { sessionId: SESSION_ID }, async (run) => {
       for (const root of [run.ws, run.dir]) {
         rmSync(join(root, 'src'), { recursive: true });

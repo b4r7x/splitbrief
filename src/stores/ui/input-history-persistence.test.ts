@@ -719,7 +719,7 @@ describe('installHistoryPersistence', () => {
   );
 });
 
-it('audit rev-cb2-F4: Up recalls a complete draft from a truncated history envelope', async () => {
+it('Up recalls a complete draft from a truncated history envelope', async () => {
   const draft = createDraftDocument('ship the docs');
   const content = JSON.stringify({ entries: [draft], version: 1 }).slice(0, -1);
   seedHistoryFile(content);

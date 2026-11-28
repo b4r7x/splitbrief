@@ -5,7 +5,7 @@ import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { pruneClipboardImages, registerClipboardProject } from './clipboard-retention.js';
 
-it('review F2: retention reclaims a private call image after its writer exits mid-call', async () => {
+it('retention reclaims a private call image after its writer exits mid-call', async () => {
   const home = useTrustHome('private-call-image-owner');
   try {
     await withTempDir('private-call-image-project', async (dir) => {

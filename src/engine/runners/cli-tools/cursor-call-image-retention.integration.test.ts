@@ -17,7 +17,7 @@ import { publishRunnerCallEvent } from '../../orchestrator/publish/runner.js';
 import { createRecoveryBus } from '../../orchestrator/recovery/bus.js';
 import { createCliPlanner } from '../../planners/cli.js';
 
-it('review F3: retention reclaims the copy that Cursor read during REVIEW', async () => {
+it('retention reclaims the copy that Cursor read during REVIEW', async () => {
   const home = useTrustHome('cursor-copy-retention');
   try {
     await withTempDir('cursor-image-review', async (dir) => {

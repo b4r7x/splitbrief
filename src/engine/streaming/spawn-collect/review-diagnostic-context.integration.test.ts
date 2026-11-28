@@ -22,7 +22,7 @@ async function classification(stderr: string) {
   );
 }
 
-it('review F2: a multiline Retry-After object cannot supply the exit status', async () => {
+it('a multiline Retry-After object cannot supply the exit status', async () => {
   const stderr = JSON.stringify(
     {
       'Retry-After': { upstream: 'HTTP 429' },
@@ -34,7 +34,7 @@ it('review F2: a multiline Retry-After object cannot supply the exit status', as
   expect(await classification(stderr)).toEqual({ class: 'other' });
 });
 
-it('review F3: a late compact JSON sign-in error reaches recovery', async () => {
+it('a late compact JSON sign-in error reaches recovery', async () => {
   const stderr =
     'Checking the workspace index.\n'.repeat(170) +
     JSON.stringify({
@@ -45,7 +45,7 @@ it('review F3: a late compact JSON sign-in error reaches recovery', async () => 
   expect(await classification(stderr)).toEqual({ class: 'account', cause: 'auth' });
 });
 
-it('review F6: one signed-out call publishes one terminal diagnostic', async () => {
+it('one signed-out call publishes one terminal diagnostic', async () => {
   const events: RunnerCallEvent[] = [];
   const script = [
     'console.log(JSON.stringify({type:"result", is_error:true, result:"Request failed"}))',
@@ -66,7 +66,7 @@ it('review F6: one signed-out call publishes one terminal diagnostic', async () 
   ).toEqual([expect.stringContaining('not logged in')]);
 });
 
-it('review F7: a final sign-out outranks an earlier capacity warning after progress', async () => {
+it('a final sign-out outranks an earlier capacity warning after progress', async () => {
   const stderr =
     'HTTP 429 Too Many Requests\n' +
     'Checking the workspace index.\n'.repeat(170) +

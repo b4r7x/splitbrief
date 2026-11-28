@@ -29,7 +29,7 @@ afterEach(() => {
 
 /** Reopens a saved question with the CLI state reader and the workflow screen. */
 async function openSavedConsultHalt() {
-  const projectDir = createTempDir('halt-review-rr-green8');
+  const projectDir = createTempDir('saved-halt-small-window');
   onTestFinished(() => cleanupTempDir(projectDir));
   const ref = { projectDir, sessionId: 'saved-halt' };
   const task = makeTask({ id: 'T001', title: 'Read a stored stop' });
@@ -58,7 +58,7 @@ async function openSavedConsultHalt() {
   return opened;
 }
 
-it('review F1: Skip brief chosen after paging the saved question at 60x9 shows the whole action', async () => {
+it('Skip brief chosen after paging the saved question at 60x9 shows the whole action', async () => {
   const { screen } = await openSavedConsultHalt();
   terminalSizeStore.__testReset({ cols: 60, rows: 9, isSmall: true });
   await flushEffects();
@@ -76,7 +76,7 @@ it('review F1: Skip brief chosen after paging the saved question at 60x9 shows t
   expect(frame()).toMatch(/ends\s+with nothing built/u);
 });
 
-it('review F2: Decide for me at 40x12 points to the hidden actions above and below', async () => {
+it('Decide for me at 40x12 points to the hidden actions above and below', async () => {
   const { screen } = await openSavedConsultHalt();
   terminalSizeStore.__testReset({ cols: 40, rows: 12, isSmall: true });
   await flushEffects();

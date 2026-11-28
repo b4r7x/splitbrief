@@ -7,7 +7,7 @@ import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { createSnapshot } from '../../snapshots/create.js';
 import { captureReviewedCandidate } from './states.js';
 
-it('review F1: a checkout branch switch preserves the edit to a file tracked by the pinned commit', async () => {
+it('a checkout branch switch preserves the edit to a file tracked by the pinned commit', async () => {
   await withTempDir('pinned-index', async (root) => {
     const projectDir = join(root, 'checkout');
     const path = join(root, 'workspace');

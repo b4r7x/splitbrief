@@ -12,7 +12,7 @@ import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { eventsStore } from '../../../stores/workflow/events/state.js';
 import { handleWorkflowMousePress } from '../hooks/use-mouse-pointer.js';
 
-it('review F2: the pointer fixture exposes only stages painted on the narrow ready rail', async () => {
+it('the pointer fixture exposes only stages painted on the narrow ready rail', async () => {
   const ui = await mountFrame('workflow-ready-to-apply', 60, 18);
   const [rail] = ui.lines();
   expect(rail).toContain('Apply');

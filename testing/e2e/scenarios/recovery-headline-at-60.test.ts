@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 it.each(['plan-output-limit', 'plan-seat', 'hint-seat', 'review-seat'])(
-  'review F2: the 60-column %s headline shows the full limit',
+  'the 60-column %s headline shows the full limit',
   async (halt) => {
     vi.setSystemTime(new Date(2026, 6, 13, 12));
     const state = workflowFixtureProjections.get(

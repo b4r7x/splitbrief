@@ -13,7 +13,7 @@ afterEach(() => configStore.__testReset());
 const codex = { kind: 'cli', tool: 'codex' } as const;
 const claude = { kind: 'cli', tool: 'claude-code' } as const;
 
-it('review F1: confirming the Auto row that a reviewer tool flag shows keeps REVIEW None in the file', async () => {
+it('confirming the Auto row that a reviewer tool flag shows keeps REVIEW None in the file', async () => {
   await withTempDir('review-none-flag-confirm', async (dir) => {
     writeConfig(dir, { ...makeConfig({ planner: codex, implementer: codex }), reviewer: 'none' });
     const before = readFileSync(configPath(dir), 'utf8');
@@ -28,7 +28,7 @@ it('review F1: confirming the Auto row that a reviewer tool flag shows keeps REV
   });
 });
 
-it('review F2: a REVIEW fallback saved again after the None refusal is not named as a command-line tool', async () => {
+it('a REVIEW fallback saved again after the None refusal is not named as a command-line tool', async () => {
   await withTempDir('review-none-flag-confirm', async (dir) => {
     writeConfig(dir, { ...makeConfig({ planner: codex, implementer: codex }), reviewer: 'none' });
     configStore.load(dir, { reviewer: { tool: 'claude-code' } });

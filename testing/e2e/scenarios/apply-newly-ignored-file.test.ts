@@ -12,7 +12,7 @@ import {
   MARKER_SOURCE,
 } from '../helpers/stop-continue-fixture.js';
 
-it('review F1: Apply keeps local notes that BUILD rewrote and added to .gitignore', async () => {
+it('Apply keeps local notes that BUILD rewrote and added to .gitignore', async () => {
   const target = createStopContinueFixture(
     () => `
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';

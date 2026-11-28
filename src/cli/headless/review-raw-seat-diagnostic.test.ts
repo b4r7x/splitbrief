@@ -3,7 +3,7 @@ import { createInitialState } from '../../core/state/machine.js';
 import { buildSeatDownIssue } from '../../engine/orchestrator/recovery/builders/seat-down.js';
 import { emitRecoveryAndFailIfPending } from './outcome.js';
 
-it('review F7: JSON keeps the actionable end of a sign-in diagnostic', () => {
+it('JSON keeps the actionable end of a sign-in diagnostic', () => {
   const scopes = Array.from({ length: 20 }, (_, i) => 'projects/team-' + i + '/read').join(', ');
   const remedy = 'Ask the organization owner to renew access.';
   const words = 'HTTP 401 Unauthorized. Requested scopes: ' + scopes + '. ' + remedy;

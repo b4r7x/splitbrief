@@ -37,7 +37,7 @@ it.each([
   { size: '60x9', boxRows: 2 },
   { size: '60x10', boxRows: 3 },
 ])(
-  'review F1: Try again at $size names the page key of the cut question without a legend row',
+  'Try again at $size names the page key of the cut question without a legend row',
   ({ boxRows }) => {
     const task = makeTask({ id: 'T001', title: 'Read a stored stop' });
     const issue = buildRetryExhaustedRecoveryIssue({

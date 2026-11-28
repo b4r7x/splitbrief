@@ -17,7 +17,7 @@ import {
   PLAN_ANSWER,
 } from '../helpers/stop-continue-fixture.js';
 
-it('review F1: continue keeps a v3 queued instruction through a clarification', async () => {
+it('continue keeps a v3 queued instruction through a clarification', async () => {
   const words = 'Write the greeting in Polish.';
   const expected = 'Write a Polish greeting.';
   const question = { id: 'audience', text: 'For whom?', choices: null, default: 'A visitor' };

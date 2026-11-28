@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { addWorkflowOptions } from './workflow.js';
 
 it.each(['planner', 'implementer', 'reviewer'])(
-  'review F2: --%s-args help names only a CLI argument',
+  '--%s-args help names only a CLI argument',
   (seat) => {
     const help = addWorkflowOptions(new Command()).helpInformation().replace(/\s+/g, ' ');
 

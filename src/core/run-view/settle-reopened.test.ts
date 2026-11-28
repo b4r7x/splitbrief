@@ -8,7 +8,7 @@ import { selectRunningBrief } from './briefs.js';
 import { EMPTY_RUN_VIEW, reduceRunView } from './reduce.js';
 import { settleRunView } from './settle.js';
 
-it('review rev-vs F1: a brief a reject reopened stays pending at rest', () => {
+it('a brief a reject reopened stays pending at rest', () => {
   const first = taskId('T001');
   const second = taskId('T002');
   const dispatched = [first, second].reduce<WorkflowState>(

@@ -31,13 +31,13 @@ function reloadEditedReviewer(
   });
 }
 
-it('review F1: a Prompt budget the user writes on the saved REVIEW runner applies on reload', async () => {
+it('a Prompt budget the user writes on the saved REVIEW runner applies on reload', async () => {
   await reloadEditedReviewer(
     { contextLength: 8192 },
     { ...codex, model: 'm', contextLength: 8192 },
   );
 });
 
-it('review F1: an effort the user writes on the saved REVIEW runner applies on reload', async () => {
+it('an effort the user writes on the saved REVIEW runner applies on reload', async () => {
   await reloadEditedReviewer({ effort: 'high' }, { ...codex, model: 'm', effort: 'high' });
 });

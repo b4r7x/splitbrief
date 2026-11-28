@@ -158,12 +158,12 @@ describe('continue reviewer flags', () => {
     };
   }
 
-  it('review F1: retries the halted model when continue explicitly selects it', async () => {
+  it('retries the halted model when continue explicitly selects it', async () => {
     const { prepared } = await resumeReview({ reviewer: { model: halted.model } }, false);
     expect(prepared).toMatchObject(halted);
   });
 
-  it('review F2: saves the reviewer that halted as the reverse fallback after a comment', async () => {
+  it('saves the reviewer that halted as the reverse fallback after a comment', async () => {
     const { saved } = await resumeReview({}, true, true);
     expect(saved).toMatchObject({ ...fallback, fallback: halted });
     for (const [inherited, comment] of [
@@ -179,7 +179,7 @@ describe('continue reviewer flags', () => {
     }
   });
 
-  it('review F4: reviewer settings keep the model inherited from the continue planner flag', async () => {
+  it('reviewer settings keep the model inherited from the continue planner flag', async () => {
     const model = 'gpt-6.2-astra';
     const { prepared } = await resumeReview(
       { planner: { model }, reviewer: { args: ['--color=never'] } },
@@ -196,7 +196,7 @@ describe('continue reviewer flags', () => {
     expect(explicit.prepared).toMatchObject(halted);
   });
 
-  it('review F5: an ignored effort flag keeps the automatic reviewer fallback', async () => {
+  it('an ignored effort flag keeps the automatic reviewer fallback', async () => {
     const config = makeConfig({
       reviewer: { kind: 'shell', command: 'review', fallback },
     });
@@ -237,7 +237,7 @@ describe('continue reviewer flags', () => {
     expect(applicable.prepared).toMatchObject({ ...halted, effort: 'high' });
   });
 
-  it('review rr-h8m F1: a continue flag that repeats the halted runner records no seat switch', async () => {
+  it('a continue flag that repeats the halted runner records no seat switch', async () => {
     const config = makeConfig({
       planner: { kind: 'cli', ...filePlanner, fallback },
       reviewer: { kind: 'cli', ...halted, fallback },

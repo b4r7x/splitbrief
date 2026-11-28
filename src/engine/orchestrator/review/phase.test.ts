@@ -1256,7 +1256,7 @@ describe('final review queue delivery', () => {
   });
 });
 
-it('rr-r14 F2: REVIEW delivers the verdict request when an image disappears before encoding', async () => {
+it('REVIEW delivers the verdict request when an image disappears before encoding', async () => {
   const opts = setupReview('cli');
   const path = join(opts.projectDir, 'reference.png');
   writeFileSync(path, 'image');

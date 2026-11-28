@@ -76,7 +76,7 @@ function normalInputMode(): UseInputModeResult {
 }
 
 describe('who reads a message typed as a fresh run starts', { timeout: 60_000 }, () => {
-  it('review F1: the screen shows PLAN running before the run says who reads a message', async () => {
+  it('the screen shows PLAN running before the run says who reads a message', async () => {
     const projectDir = createTempDir('queue-reader-run-start');
     dirs.push(projectDir);
     createTestGitRepo(projectDir);

@@ -35,7 +35,7 @@ vi.mock('../../../src/core/sessions/lock/file.js', async (importOriginal) => {
 let stderrSpy: ReturnType<typeof vi.spyOn>;
 let dirs: string[] = [];
 
-describe('runHeadless — liveness record (F-261)', () => {
+describe('runHeadless — liveness record', () => {
   let stdoutSpy: ReturnType<typeof vi.spyOn>;
   let planner: Planner;
 

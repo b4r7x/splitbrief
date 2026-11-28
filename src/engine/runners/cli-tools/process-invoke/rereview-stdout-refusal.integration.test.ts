@@ -4,7 +4,7 @@ import { readExecutableIdentity } from '../../cli-executable/identity.js';
 import { claudeCodePlannerAdapter } from '../claude-code/adapter.js';
 import { invokeProcessCli } from './invoke.js';
 
-it('rr F10: a native CLI can report a sign-out on stdout before its protocol starts', async () => {
+it('a native CLI can report a sign-out on stdout before its protocol starts', async () => {
   const executable = await readExecutableIdentity(process.execPath);
   if (!executable) throw new Error('Missing Node executable');
   const result = await invokeProcessCli(claudeCodePlannerAdapter, {

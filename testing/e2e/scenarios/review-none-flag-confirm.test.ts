@@ -110,7 +110,7 @@ function startOnReviewNone(drive: Drive) {
   });
 }
 
-it('review F1: confirming the Auto row the reviewer tool flag shows keeps REVIEW None in the file', async () => {
+it('confirming the Auto row the reviewer tool flag shows keeps REVIEW None in the file', async () => {
   const result = await startOnReviewNone(async ({ shows, press }) => {
     await shows(/REVIEW\s+Claude Code CLI/);
     await press('/crew review');
@@ -127,7 +127,7 @@ it('review F1: confirming the Auto row the reviewer tool flag shows keeps REVIEW
   expect(result.unchanged).toBe(true);
 });
 
-it('review F2: a REVIEW fallback saved again after the None refusal is not named as a command-line tool', async () => {
+it('a REVIEW fallback saved again after the None refusal is not named as a command-line tool', async () => {
   let notice = '';
   await startOnReviewNone(async ({ frame, shows, press, write }) => {
     await press('/settings');

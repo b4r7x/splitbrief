@@ -6,7 +6,7 @@ import { clearReviewerSeat } from '../../core/config/accessors/active-runner.js'
 import { loadConfig } from '../../core/config/load/io.js';
 import { configStore } from './config.js';
 
-it('review F1: = PLAN saves while the invocation supplies its own reviewer command and format', async () => {
+it('= PLAN saves while the invocation supplies its own reviewer command and format', async () => {
   await withTempDir('picker-reviewer-invocation', async (projectDir) => {
     writeConfig(projectDir, makeConfig({ reviewer: { kind: 'shell', command: './review.sh' } }));
     try {
@@ -24,7 +24,7 @@ it('review F1: = PLAN saves while the invocation supplies its own reviewer comma
   });
 });
 
-it('review F1: the reviewer tool and model flags still apply when the edited config reloads', async () => {
+it('the reviewer tool and model flags still apply when the edited config reloads', async () => {
   await withTempDir('picker-reviewer-reload', async (projectDir) => {
     writeConfig(projectDir, makeConfig({ reviewer: { kind: 'cli', tool: 'claude-code' } }));
     const reviewer = { tool: 'codex', model: 'gpt-5-codex' };

@@ -6,7 +6,7 @@ import { writeActive } from '#testing/helpers/active-pointer.js';
 import { saveState } from '#testing/helpers/state-ops.js';
 import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
-it('review F8: resume --json includes the tool error from an older seat halt', async () => {
+it('resume --json includes the tool error from an older seat halt', async () => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   try {
     const ref = { projectDir: fixture.projectDir, sessionId: '2026-11-21-saved-halt' };

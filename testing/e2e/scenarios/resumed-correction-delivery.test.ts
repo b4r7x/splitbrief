@@ -59,7 +59,7 @@ async function haltedRun(
   };
 }
 
-it('rr-r14 F1: continue reports one readable path on first delivery of a saved correction', async () => {
+it('continue reports one readable path on first delivery of a saved correction', async () => {
   const imagePrefix = '[image:visible] = ';
   const target = createStopContinueFixture(
     (projectDir) => {
@@ -109,7 +109,7 @@ process.stdin.on('end', () => {
   }
 });
 
-it('rr-r14 F2: REVIEW continues if the carried screenshot disappears at the transport read', async () => {
+it('REVIEW continues if the carried screenshot disappears at the transport read', async () => {
   const target = createStopContinueFixture(
     () => `import { mkdirSync, writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;
@@ -198,7 +198,7 @@ syncBuiltinESMExports();
   }
 });
 
-it('rr-r14b F1: continue gives Codex REVIEW the prepared bytes when the source disappears at its image read', async () => {
+it('continue gives Codex REVIEW the prepared bytes when the source disappears at its image read', async () => {
   const target = createStopContinueFixture(
     () => `import { mkdirSync, writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;

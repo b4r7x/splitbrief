@@ -7,7 +7,7 @@ import { implementerSeatAttempt } from '../orchestrator/escalation/seat/call.js'
 import { seatResetWaitDeadline } from '../orchestrator/escalation/seat/wait.js';
 import { createImplementer } from '../runners/factory.js';
 
-it('review F4: BUILD carries a rejected cache reset through its quota result', async () => {
+it('BUILD carries a rejected cache reset through its quota result', async () => {
   const stderr =
     'HTTP 429 Too Many Requests\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.';
   const config = makeConfig({

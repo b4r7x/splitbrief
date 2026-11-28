@@ -41,7 +41,7 @@ async function withHistory(
   });
 }
 
-it('review F1: a save keeps a prompt synced after startup', async () => {
+it('a save keeps a prompt synced after startup', async () => {
   await withHistory((target, link) => {
     save(target + '.new', 'Synced prompt', 'Earlier prompt');
     renameSync(target + '.new', target);
@@ -55,7 +55,7 @@ it('review F1: a save keeps a prompt synced after startup', async () => {
   });
 });
 
-it('review F2: quit retries a pending submission after its target returns', async () => {
+it('quit retries a pending submission after its target returns', async () => {
   await withHistory((target, link, stop) => {
     renameSync(target, target + '.away');
     submit('Local prompt');
@@ -66,7 +66,7 @@ it('review F2: quit retries a pending submission after its target returns', asyn
   });
 });
 
-it('review F3: a sync update during a save survives publication', async () => {
+it('a sync update during a save survives publication', async () => {
   await withHistory((target, link) => {
     save(target + '.new', 'Synced prompt', 'Earlier prompt');
     // The sync tool publishes its own file after the writer reads the previous version.
@@ -98,7 +98,7 @@ it('stops after the retry if sync edits the target in place during both attempts
   });
 });
 
-it('review F1: recovery keeps a recent synced prompt when startup history was full', async () => {
+it('recovery keeps a recent synced prompt when startup history was full', async () => {
   const initial = Array.from({ length: MAX_INPUT_HISTORY }, (_, i) => 'Previous prompt ' + i);
   await withHistory((target, link) => {
     renameSync(target, target + '.away');

@@ -24,34 +24,35 @@ afterAll(() => {
 
 const DOWN = '\u001b[B';
 
-const text = (frame: string | undefined): string =>
-  stripTerminalControls(frame ?? '', { preserveLineBreaks: true });
-
-const solid = (value: string): string => value.replace(/[\s│▌]+/gu, '');
-
-it('review F2 (pre-existing part): a one-row action window shows the whole consequence of Skip brief', async () => {
-  const scenario = findVisualScenario('workflow-recovery-long-question-draft');
-  const checkpoint = scenario?.checkpoints[0];
-  if (scenario === undefined || checkpoint === undefined) throw new Error('No draft halt');
+it('each ↓ in /help at 60x18 scrolls the list until its end', async () => {
+  const scenario = findVisualScenario('overlay-help');
+  const checkpoint = scenario?.checkpoints.find(({ id }) => id === 'ready');
+  if (scenario === undefined || checkpoint === undefined) throw new Error('No help overlay');
   const handle = await mountGalleryScenario({
     scenario,
     checkpoint,
     viewport: viewport({ cols: 60, rows: 18 }),
   });
   try {
+    const frame = () =>
+      stripTerminalControls(handle.lastFrame() ?? '', { preserveLineBreaks: true });
     await handle.waitForCheckpoint();
-    handle.stdin.write('\t');
-    await flushEffects();
-    handle.stdin.write(DOWN);
-    await flushEffects();
-    handle.stdin.write(DOWN);
-    await flushEffects();
-    const frame = text(handle.lastFrame());
-    const row = frame.split('\n').find((line) => line.includes('Skip brief')) ?? '';
-    expect(row, frame).not.toBe('');
-    expect(solid(frame), `the action row reads "${row.trim()}"`).toContain(
-      solid('undoes brief file changes and ends with nothing built'),
-    );
+    let before = frame();
+    const moved: boolean[] = [];
+    for (let press = 0; press < 60; press++) {
+      handle.stdin.write(DOWN);
+      await flushEffects();
+      const after = frame();
+      moved.push(after !== before);
+      before = after;
+    }
+    const first = moved.indexOf(true);
+    const last = moved.lastIndexOf(true);
+    const dead = moved
+      .map((changed, index) => (index > first && index < last && !changed ? index + 1 : 0))
+      .filter((press) => press > 0);
+    expect(first, 'no ↓ press scrolled /help').toBeGreaterThanOrEqual(0);
+    expect(dead, `↓ presses that left /help unchanged mid-list: ${dead.join(', ')}`).toEqual([]);
   } finally {
     await handle.unmount();
   }

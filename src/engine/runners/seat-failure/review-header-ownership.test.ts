@@ -6,7 +6,7 @@ import { throwMappedError } from '../../streaming/stream-errors.js';
 
 const now = new Date('2026-11-21T10:00:00Z');
 
-it('review F1: a cache header before the quota sentence supplies no deadline', () => {
+it('a cache header before the quota sentence supplies no deadline', () => {
   const err = processError.exitCode({
     command: 'planner',
     code: 1,
@@ -15,7 +15,7 @@ it('review F1: a cache header before the quota sentence supplies no deadline', (
   expect(seatResetWaitDeadline(seatFailureFromError(err), now)).toBeUndefined();
 });
 
-it('review F2: a 429 response keeps its header after a sentence of provider advice', () => {
+it('a 429 response keeps its header after a sentence of provider advice', () => {
   const response = Object.assign(new Error('Too Many Requests. Reduce the request rate'), {
     status: 429,
     headers: new Headers({ 'Retry-After': '60' }),
@@ -34,7 +34,7 @@ it('review F2: a 429 response keeps its header after a sentence of provider advi
 it.each([
   'Cache refresh failed, Retry-After: 3600.',
   'Cache refresh failed (try again in 3600 seconds).',
-])('review F1: the quota deadline excludes the cache instruction %s', (instruction) => {
+])('the quota deadline excludes the cache instruction %s', (instruction) => {
   const err = processError.exitCode({
     command: 'planner',
     code: 1,

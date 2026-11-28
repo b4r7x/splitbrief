@@ -792,7 +792,7 @@ globalThis.fetch = async (input, init) => {
   });
 });
 
-it('A1 refuses a format alone when REVIEW inherits a shell planner', async () => {
+it('refuses a format alone when REVIEW inherits a shell planner', async () => {
   const { target } = freshProject();
   const saved = stringifyYaml(
     toYaml(makeConfig({ planner: { kind: 'shell', command: process.execPath } })),
@@ -815,7 +815,7 @@ it('A1 refuses a format alone when REVIEW inherits a shell planner', async () =>
   expect(readFileSync(ignore, 'utf8')).toBe('build/\n');
 });
 
-it('A6 refuses a first-start format with no reviewer choice', async () => {
+it('refuses a first-start format with no reviewer choice', async () => {
   const { target, bin, calls, home } = freshProject();
   readyCodex(bin, calls, home);
   readyClaude(bin, calls, home);
@@ -842,7 +842,7 @@ it('A6 refuses a first-start format with no reviewer choice', async () => {
   });
 });
 
-it('A9 exits Setup when the detected reviewer cannot use the format', async () => {
+it('exits Setup when the detected reviewer cannot use the format', async () => {
   const { target, bin, calls, home } = freshProject();
   readyCodex(bin, calls, home);
   readyClaude(bin, calls, home);

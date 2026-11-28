@@ -7,7 +7,7 @@ import { createDraftDocument } from '../../core/composer/document.js';
 import { installHistoryPersistence } from './input-history-persistence.js';
 import { inputHistoryStore } from './input-history.js';
 
-it('review F1: a save keeps prompts from a restored history target', async () => {
+it('a save keeps prompts from a restored history target', async () => {
   await withTempDir('restored-history', async (home) => {
     const directory = join(home, '.splitbrief');
     const target = join(home, 'saved-history');

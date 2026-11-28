@@ -2439,7 +2439,7 @@ describe('workflow visual fixtures', () => {
   });
 });
 
-it('audit f1-M3: the sign-in capture includes the attributed error shown above the halt panel', () => {
+it('the sign-in capture includes the attributed error shown above the halt panel', () => {
   const projection = workflowFixtureProjections.get(scenarioId('workflow-recovery-sign-in-short'));
   const error = projection?.events.find((event) => event.type === 'error');
   expect(error?.message).toContain('Custom Shell reported: HTTP 401 Unauthorized. Sign in again.');

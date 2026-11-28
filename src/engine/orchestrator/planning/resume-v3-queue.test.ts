@@ -20,7 +20,7 @@ import { plainUserMessage } from '../../../core/types/user-input.js';
 import { buildResumeContext } from '../transcript/rebuild.js';
 import { runPlanningSession } from './session.js';
 
-it('review F1: both fresh calls retain a delivered v3 queue entry identified by its timestamp', async () => {
+it('both fresh calls retain a delivered v3 queue entry identified by its timestamp', async () => {
   const ref = setupProject([]);
   try {
     const words = 'Write the greeting in Polish.';

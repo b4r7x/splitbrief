@@ -4141,7 +4141,7 @@ describe('the order of the turns of one planning session', () => {
   });
 });
 
-it('review F1: a second fresh turn after restart keeps the previously drained queue', async () => {
+it('a second fresh turn after restart keeps the previously drained queue', async () => {
   const ref = setupProject(dirs);
   const initial = transition(createInitialState('greet people'), { type: 'START' });
   saveState(ref, initial);

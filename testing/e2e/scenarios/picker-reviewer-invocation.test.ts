@@ -27,7 +27,7 @@ it.each([
     }),
   },
   {
-    crew: 'A35 inherited REVIEW with a Claude Code planner',
+    crew: 'an inherited REVIEW with a Claude Code planner',
     config: makeConfig({
       planner: { kind: 'cli', tool: 'claude-code' },
       implementer: { kind: 'cli', tool: 'claude-code' },

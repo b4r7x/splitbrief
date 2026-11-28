@@ -6,7 +6,7 @@ import { clearReviewerSeat } from '../../core/config/accessors/active-runner.js'
 import { loadConfig } from '../../core/config/load/io.js';
 import { configStore } from './config.js';
 
-it('review F2: a picked REVIEW CLI tool saves while a reviewer model flag gives REVIEW its own runner', async () => {
+it('a picked REVIEW CLI tool saves while a reviewer model flag gives REVIEW its own runner', async () => {
   await withTempDir('reviewer-pick-other-cli', async (projectDir) => {
     writeConfig(
       projectDir,

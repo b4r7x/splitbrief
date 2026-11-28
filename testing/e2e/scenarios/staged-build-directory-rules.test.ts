@@ -22,27 +22,27 @@ import {
 
 it.each([
   {
-    name: 'F1: BUILD lists a file allowed inside a workspace-only directory',
+    name: 'BUILD lists a file allowed inside a workspace-only directory',
     symlink: false,
     rules: 'cache/*\n!cache/local/\ncache/local/*\n!cache/local/keep.ts\n',
   },
   {
-    name: 'F2: BUILD lists the file allowed by a directory exception at a checkout symlink',
+    name: 'BUILD lists the file allowed by a directory exception at a checkout symlink',
     symlink: true,
     rules: 'cache/local\n!cache/local/\n*.log\n',
   },
   {
-    name: 'F3: BUILD excludes an ignored file beneath a replaced checkout symlink',
+    name: 'BUILD excludes an ignored file beneath a replaced checkout symlink',
     symlink: true,
     rules: 'cache/*\n!cache/local\n*.log\n',
   },
   {
-    name: 'F3 unreadable: BUILD skips an excluded directory beneath a replaced checkout symlink',
+    name: 'BUILD skips an unreadable excluded directory beneath a replaced checkout symlink',
     symlink: true,
     rules: 'cache/*\n!cache/local\n*.log\n',
     restricted: true,
   },
-])('review $name', async ({ symlink, rules, restricted }) => {
+])('$name', async ({ symlink, rules, restricted }) => {
   const target = createStopContinueFixture(
     (checkout) => `
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';

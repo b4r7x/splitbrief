@@ -7,7 +7,7 @@ import { loadConfig } from '../../../src/core/config/load/io.js';
 import { configPath } from '../../../src/core/config/load/document.js';
 import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
-it('review F1: first start accepts a format on the reviewer with a prompt budget', async () => {
+it('first start accepts a format on the reviewer with a prompt budget', async () => {
   const target = createStopContinueFixture(() => '', { builtCli: true });
   const restorePath = activateSafeCliShimPath(target.tmpDir);
   try {

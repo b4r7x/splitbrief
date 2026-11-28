@@ -23,7 +23,7 @@ it.each([
   ['--reviewer-output-format', 'text'],
   ['--reviewer-effort', 'high'],
 ])(
-  'review F2: the REVIEW picker keeps the saved command when it refuses = PLAN with %s',
+  'the REVIEW picker keeps the saved command when it refuses = PLAN with %s',
   async (flag, value) => {
     await withTempDir('saved-reviewer-picker', async (projectDir) => {
       createTestGitRepo(projectDir);

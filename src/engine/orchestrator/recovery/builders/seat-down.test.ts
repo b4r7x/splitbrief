@@ -540,7 +540,7 @@ describe('a seat whose plan does not include the model', () => {
   );
 });
 
-it('audit f3-G3: a signed-out replacement stays selectable without becoming the recommended action', () => {
+it('a signed-out replacement stays selectable without becoming the recommended action', () => {
   const issue = buildSeatDownIssue({
     seat: 'build',
     runner: { kind: 'cli', tool: 'codex' },

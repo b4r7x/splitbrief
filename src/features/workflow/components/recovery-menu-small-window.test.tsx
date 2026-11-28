@@ -60,7 +60,7 @@ function mount(cols: number, boxRows: number) {
 
 const compact = (text: string) => text.replace(/\s+/gu, '');
 
-it('review F1: Skip brief chosen after paging the question at 60x9 shows the whole action', async () => {
+it('Skip brief chosen after paging the question at 60x9 shows the whole action', async () => {
   const { actions, press, frame } = mount(60, 2);
   const skip = actions[2];
   expect(skip?.name).toBe('Skip brief');
@@ -73,7 +73,7 @@ it('review F1: Skip brief chosen after paging the question at 60x9 shows the who
   expect(compact(frame())).toContain(compact(skip?.description ?? ''));
 });
 
-it('review F2: Decide for me at 40 columns points to the hidden actions above and below', async () => {
+it('Decide for me at 40 columns points to the hidden actions above and below', async () => {
   const { actions, press, frame } = mount(40, 3);
   await press(DOWN);
   expect(frame()).toContain('Decide for me');

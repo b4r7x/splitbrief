@@ -2074,13 +2074,13 @@ describe('CLI implementer JSONL parsing', () => {
   });
 });
 
-it('audit f1-M2: a sign-in refusal inside a late long stderr line reaches recovery', async () => {
+it('a sign-in refusal inside a late long stderr line reaches recovery', async () => {
   const line = 'Tool diagnostic: ' + SIGN_IN_REFUSAL + '. Details: ' + 'workspace '.repeat(160);
   const failure = await thrownBy(collectProgram(stderrProgram(STDERR_PROGRESS + line + '\n', 1)));
   expect(thrownSeatFailure(failure).classification).toEqual({ class: 'account', cause: 'auth' });
 });
 
-it('audit f1-M4: a short stderr sign-out also explains the final failed call record', async () => {
+it('a short stderr sign-out also explains the final failed call record', async () => {
   const events: RunnerCallEvent[] = [];
   const failure = await thrownBy(
     collectProgram(

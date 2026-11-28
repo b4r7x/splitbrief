@@ -35,7 +35,7 @@ function signedOutPlanner(diagnostic: string) {
 
 afterEach(() => vi.unstubAllEnvs());
 
-it('re-review F1: a plain start prints how to continue after a long sign-in diagnostic', async () => {
+it('a plain start prints how to continue after a long sign-in diagnostic', async () => {
   const scopes = Array.from({ length: 165 }, (_, i) => `projects/team-${i}/read`).join(', ');
   const fixture = signedOutPlanner(
     `HTTP 401 Unauthorized. Requested scopes: ${scopes}. Ask the organization owner to renew access.`,
@@ -57,7 +57,7 @@ it('re-review F1: a plain start prints how to continue after a long sign-in diag
   }
 });
 
-it('re-review F2: the 80-column halt panel shows the provider diagnostic after start', async () => {
+it('the 80-column halt panel shows the provider diagnostic after start', async () => {
   const diagnostic = corpus.samples['rev-c10-f7-long-scopes'].message;
   const fixture = signedOutPlanner(diagnostic);
   const colorLevel = chalk.level;
@@ -106,44 +106,41 @@ it('re-review F2: the 80-column halt panel shows the provider diagnostic after s
 
 it.each([
   [
-    'f1-G2',
+    'a 165-line sign-in failure',
     'HTTP 401 Unauthorized.\n' +
       Array.from(
         { length: 165 },
         (_, i) => 'Provider requested read permission for workspace ' + i,
       ).join('\n'),
   ],
-  ['f1-G3', 'HTTP 401 Unauthorized. Sign in again.'],
-] as const)(
-  'audit %s: the transcript quotes the sign-in failure cleanly',
-  async (id, diagnostic) => {
-    const fixture = signedOutPlanner(diagnostic);
+  ['a one-line sign-in failure', 'HTTP 401 Unauthorized. Sign in again.'],
+] as const)('the transcript quotes %s cleanly', async (id, diagnostic) => {
+  const fixture = signedOutPlanner(diagnostic);
+  try {
+    const result = await cli(fixture, ['start', 'Add a greeting'], {
+      json: true,
+      timeoutMs: 60_000,
+    });
+    const { ref, screen } = await openHaltedRun(fixture, {
+      heading: 'Seat down',
+      cliOutput: result,
+    });
     try {
-      const result = await cli(fixture, ['start', 'Add a greeting'], {
-        json: true,
-        timeoutMs: 60_000,
-      });
-      const { ref, screen } = await openHaltedRun(fixture, {
-        heading: 'Seat down',
-        cliOutput: result,
-      });
-      try {
-        const { events } = await readRunEvents(ref);
-        const row = events.find(
-          (event) => event.type === 'error' && event.message.includes('Custom Shell reported:'),
-        );
-        if (row?.type !== 'error') throw new Error('Missing the attributed transcript error');
-        if (id === 'f1-G2') {
-          expect(row.message.length).toBeLessThan(diagnostic.length);
-        } else {
-          expect(row.message).toContain('Sign in again.)');
-        }
-      } finally {
-        screen.unmount();
-        await settleOpenedRuns();
+      const { events } = await readRunEvents(ref);
+      const row = events.find(
+        (event) => event.type === 'error' && event.message.includes('Custom Shell reported:'),
+      );
+      if (row?.type !== 'error') throw new Error('Missing the attributed transcript error');
+      if (id === 'a 165-line sign-in failure') {
+        expect(row.message.length).toBeLessThan(diagnostic.length);
+      } else {
+        expect(row.message).toContain('Sign in again.)');
       }
     } finally {
-      cleanupTempDir(fixture.tmpDir);
+      screen.unmount();
+      await settleOpenedRuns();
     }
-  },
-);
+  } finally {
+    cleanupTempDir(fixture.tmpDir);
+  }
+});

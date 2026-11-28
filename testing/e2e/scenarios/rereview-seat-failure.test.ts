@@ -18,7 +18,7 @@ import { cannotConsult } from '#testing/helpers/typed-planner.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
 import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
-it('rr F1: headless BUILD reports the stdout sign-out after a startup banner', async () => {
+it('headless BUILD reports the stdout sign-out after a startup banner', async () => {
   const refusal = 'Not logged in · Please run /login';
   const fixture = createStopContinueFixture(
     () => `
@@ -54,22 +54,22 @@ const invalidHeader = {
 };
 const cases = [
   [
-    'F1: a startup banner preserves the stdout quota deadline',
+    'a startup banner preserves the stdout quota deadline',
     'console.error("Loading workspace configuration."); console.log("HTTP 429 Too Many Requests (Retry-After: 429)")',
     'wait',
   ],
   [
-    'F2: pretty-printed quota response',
+    'pretty-printed quota response',
     'console.error(' + JSON.stringify(JSON.stringify(quota, null, 2)) + ')',
     'wait',
   ],
   [
-    'F3: invalid header contains a cache error',
+    'invalid header contains a cache error',
     'console.error(' + JSON.stringify(JSON.stringify(invalidHeader)) + ')',
     'runner-usage-limit',
   ],
   [
-    'F4: the quota delay survives a long log and a manifest failure',
+    'the quota delay survives a long log and a manifest failure',
     `
     const fs = require('node:fs');
     fs.writeSync(2, 'HTTP 429 Too Many Requests (Retry-After: 429)\\n');
@@ -80,17 +80,17 @@ const cases = [
     'wait',
   ],
   [
-    'F5: a terminal HTTP 401 follows a 429',
+    'a terminal HTTP 401 follows a 429',
     'console.error("HTTP 429 Too Many Requests\\nHTTP 401")',
     'runner-unauthenticated',
   ],
   [
-    'F7: a terminal warning reports sign-out',
+    'a terminal warning reports sign-out',
     'console.error("Warning: not logged in. Please run /login.")',
     'runner-unauthenticated',
   ],
   [
-    'F8: an earlier quota delay survives a JSON manifest error',
+    'an earlier quota delay survives a JSON manifest error',
     `
     console.error('HTTP 429 Too Many Requests\\nRetry-After: 429');
     console.error(JSON.stringify({level: 'error', message: 'Missing manifest.'}));
@@ -99,7 +99,7 @@ const cases = [
   ],
 ] as const;
 
-it.each(cases)('rr %s', async (_name, script, expected) => {
+it.each(cases)('PLAN recovery: %s', async (_name, script, expected) => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   const { config } = loadConfig(fixture.projectDir);
   writeConfig(fixture.projectDir, {
@@ -159,7 +159,7 @@ function publicRecovery(stdout: string) {
   throw new Error('Missing public recovery event');
 }
 
-it('rr F6: a failed result on exit zero saves the sign-in refusal', async () => {
+it('a failed result on exit zero saves the sign-in refusal', async () => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   onTestFinished(() => cleanupTempDir(fixture.tmpDir));
   const { config } = loadConfig(fixture.projectDir);
@@ -194,16 +194,16 @@ it('rr F6: a failed result on exit zero saves the sign-in refusal', async () => 
 
 it.each([
   [
-    'F9: a native planner records session expiry after a quota warning',
+    'a native planner records session expiry after a quota warning',
     2,
     'HTTP 429 Too Many Requests\nYour session ended. Please sign in.\n',
   ],
   [
-    'F10: a native planner reports a sign-out on stdout before the protocol starts',
+    'a native planner reports a sign-out on stdout before the protocol starts',
     1,
     'Not logged in · Please run /login\n',
   ],
-] as const)('rr %s', async (_name, fd, words) => {
+] as const)('%s', async (_name, fd, words) => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   onTestFinished(() => cleanupTempDir(fixture.tmpDir));
   const bin = join(fixture.tmpDir, 'bin');

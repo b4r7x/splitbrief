@@ -42,7 +42,7 @@ async function openDraftHalt() {
   return { handle, first: text(await handle.waitForCheckpoint()) };
 }
 
-it('review F1: the composer legend names ↑↓ select only when ↓ moves the action row', async () => {
+it('the composer legend names ↑↓ select only when ↓ moves the action row', async () => {
   const { handle, first } = await openDraftHalt();
   try {
     const legend = first.split('\n').find((row) => row.includes('tab back to the actions')) ?? '';
@@ -60,7 +60,7 @@ it('review F1: the composer legend names ↑↓ select only when ↓ moves the a
   }
 });
 
-it('review F2: a one-row action window shows the whole consequence of Decide for me', async () => {
+it('a one-row action window shows the whole consequence of Decide for me', async () => {
   const { handle } = await openDraftHalt();
   try {
     handle.stdin.write('\t');

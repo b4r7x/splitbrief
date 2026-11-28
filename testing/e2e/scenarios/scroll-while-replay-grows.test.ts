@@ -3,7 +3,7 @@ import { mountShowDiffEditor } from '#testing/helpers/show-diff-editor.js';
 import { appendEngineEvent } from '#testing/helpers/session-log.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 
-it('review F3: a wheel burst advances two rows when the reopened transcript grows', async () => {
+it('a wheel burst advances two rows when the reopened transcript grows', async () => {
   const fixture = await mountShowDiffEditor({
     editor: 'cursor',
     exitCode: 0,

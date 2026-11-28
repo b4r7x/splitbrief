@@ -9,8 +9,8 @@ const opencodeNoCredential = deriveCliReadiness({
 });
 const servesOllama = { tool: 'opencode' as const, models: [{ id: 'ollama/llama3' }] };
 
-describe('rr-rdy', () => {
-  it('review F1: doctor blocks a providerless OpenCode seat that start refuses', () => {
+describe('doctor seat readiness', () => {
+  it('doctor blocks a providerless OpenCode seat that start refuses', () => {
     const seat = { slot: { role: 'implementer', profile: 'default' } as const, model: 'llama3' };
     const readiness = cliSeatReadiness(opencodeNoCredential, seat.model, servesOllama);
 

@@ -34,7 +34,7 @@ afterEach(() => {
   live.detectAvailableCliTools.mockReset();
 });
 
-describe('review F2', () => {
+describe('swap candidate label', () => {
   it('labels an offered OpenCode fallback the way the picker reads the same tool', async () => {
     const detection = cliDetectionFor('unauthenticated', 'opencode', {
       providerAuth: { kind: 'empty' },
@@ -45,7 +45,7 @@ describe('review F2', () => {
       providerAuth: { kind: 'empty' },
       catalog: { kind: 'success', value: models },
     });
-    const projectDir = createTempDir('review-f2-swap-label');
+    const projectDir = createTempDir('opencode-fallback-swap-label');
     dirs.push(projectDir);
     const fallback = { tool: 'opencode', model: 'ollama/llama3' };
     const runner = { kind: 'cli', tool: 'codex', fallback } as const;

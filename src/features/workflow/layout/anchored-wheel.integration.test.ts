@@ -6,7 +6,7 @@ import { eventsStore } from '../../../stores/workflow/events/state.js';
 import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
 import { handleWorkflowMouseWheel } from '../hooks/use-mouse-scroll.js';
 
-it('review F3: two wheel steps advance two painted rows after new output arrives', async () => {
+it('two wheel steps advance two painted rows after new output arrives', async () => {
   const ui = await mountFrame('workflow-implementation', 80, 24);
   const append = (start: number, count: number) =>
     addEvent({

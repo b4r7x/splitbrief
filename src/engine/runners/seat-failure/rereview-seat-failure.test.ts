@@ -11,12 +11,12 @@ function exit(stderr: string, output = '') {
   return processError.exitCode({ command: 'runner', code: 1, stderr, output });
 }
 
-it('rr F1: a startup banner preserves the final stdout sign-in refusal', () => {
+it('a startup banner preserves the final stdout sign-in refusal', () => {
   const error = exit('Loading workspace configuration.', 'Not logged in · Please run /login');
   expect(thrownSeatFailure(error).classification).toEqual({ class: 'account', cause: 'auth' });
 });
 
-it('rr F1: a startup banner preserves the reset on the final stdout refusal', () => {
+it('a startup banner preserves the reset on the final stdout refusal', () => {
   const error = exit(
     'Loading workspace configuration.',
     'HTTP 429 Too Many Requests (Retry-After: 429)',
@@ -26,7 +26,7 @@ it('rr F1: a startup banner preserves the reset on the final stdout refusal', ()
   );
 });
 
-it('rr F2: one quota response keeps its numeric header when formatted across lines', () => {
+it('one quota response keeps its numeric header when formatted across lines', () => {
   const response = { message: 'Quota exceeded', headers: { 'Retry-After': 429 } };
   const deadline = (message: string) =>
     seatResetWaitDeadline(seatFailureFromError(exit(message)), now);
@@ -34,7 +34,7 @@ it('rr F2: one quota response keeps its numeric header when formatted across lin
   expect(deadline(JSON.stringify(response, null, 2))).toEqual(new Date('2026-11-21T10:07:09Z'));
 });
 
-it('rr F3: an invalid header object cannot set a wait through its error text', () => {
+it('an invalid header object cannot set a wait through its error text', () => {
   const message = JSON.stringify({
     message: 'Quota exceeded',
     'Retry-After': { error: 'Cache refresh failed. Try again in 60 seconds.' },
@@ -42,17 +42,17 @@ it('rr F3: an invalid header object cannot set a wait through its error text', (
   expect(seatResetWaitDeadline(seatFailureFromError(exit(message)), now)).toBeUndefined();
 });
 
-it('rr F5: a final HTTP 401 outranks an earlier 429 on stderr', () => {
+it('a final HTTP 401 outranks an earlier 429 on stderr', () => {
   const error = exit('HTTP 429 Too Many Requests\nHTTP 401');
   expect(thrownSeatFailure(error).classification).toEqual({ class: 'account', cause: 'auth' });
 });
 
-it('rr F7: a terminal sign-in warning is the reason for the failed exit', () => {
+it('a terminal sign-in warning is the reason for the failed exit', () => {
   const error = exit('Warning: not logged in. Please run /login.');
   expect(thrownSeatFailure(error).classification).toEqual({ class: 'account', cause: 'auth' });
 });
 
-it('rr F8: an earlier quota delay survives a JSON manifest error', () => {
+it('an earlier quota delay survives a JSON manifest error', () => {
   const stderr = [
     'HTTP 429 Too Many Requests',
     'Retry-After: 429',
@@ -63,7 +63,7 @@ it('rr F8: an earlier quota delay survives a JSON manifest error', () => {
   );
 });
 
-it('rr F9: a native call saves the final session expiry after a quota warning', () => {
+it('a native call saves the final session expiry after a quota warning', () => {
   const refusal = 'Your session ended. Please sign in.';
   expect(haltFailure(refusal)?.code).toBe('unauthenticated');
   expect(haltFailure('HTTP 429 Too Many Requests\n' + refusal)?.code).toBe('unauthenticated');

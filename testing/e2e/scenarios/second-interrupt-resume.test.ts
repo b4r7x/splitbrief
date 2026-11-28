@@ -7,7 +7,7 @@ import {
 } from '../helpers/review-verdict-steer-workflow.js';
 import { STEERING_WAIT as WAIT } from '../helpers/steer-e2e-workflow.js';
 
-it('review F1: Ctrl+C and Resume keep the earlier REVIEW instruction', async () => {
+it('Ctrl+C and Resume keep the earlier REVIEW instruction', async () => {
   const instruction = 'Check the exported greeting signature.';
   const verdict = JSON.stringify(
     passingVerdict({ kind: 'final', taskIds: ['T001'], criterionIds: ['C1'] }),

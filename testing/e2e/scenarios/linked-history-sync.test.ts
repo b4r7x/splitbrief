@@ -104,7 +104,7 @@ async function submit(child: PtyProcess, output: () => string) {
   await expect.poll(output, wait).toMatch(/no commits|make the first commit/iu);
 }
 
-it('review F1: Home saves both the submitted prompt and the synced prompt', async () => {
+it('Home saves both the submitted prompt and the synced prompt', async () => {
   await withHome(async (home, target) => {
     writeFileSync(target, envelope(earlier));
     writeFileSync(target + '.new', envelope(synced, earlier));
@@ -116,7 +116,7 @@ it('review F1: Home saves both the submitted prompt and the synced prompt', asyn
   });
 });
 
-it('review F2: quitting after the target returns saves the last submission', async () => {
+it('quitting after the target returns saves the last submission', async () => {
   await withHome(async (home, target) => {
     writeFileSync(target, envelope(earlier));
     await quitFromHome(home, '', async (child, output) => {
@@ -132,7 +132,7 @@ it('review F2: quitting after the target returns saves the last submission', asy
   });
 });
 
-it('review F3: a sync update while Home saves a restored target remains on disk', async () => {
+it('a sync update while Home saves a restored target remains on disk', async () => {
   await withHome(async (home, target) => {
     writeFileSync(target + '.new', envelope(synced, earlier));
     const setup = `
@@ -159,7 +159,7 @@ syncBuiltinESMExports();
   });
 });
 
-it('review F4: quitting preserves an image referenced after the first deletion', async () => {
+it('quitting preserves an image referenced after the first deletion', async () => {
   await withHome(async (home, target) => {
     writeFileSync(target, envelope());
     const clipboard = join(home, '.splitbrief', 'clipboard');

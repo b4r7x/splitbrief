@@ -569,7 +569,7 @@ describe('e2e: a consult rewrite of a brief that created its files', { timeout: 
     ]);
   });
 
-  it('review F3: the rewritten brief modifies an existing file revealed by its first attempt', async () => {
+  it('the rewritten brief modifies an existing file revealed by its first attempt', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none', builtCli: true });
     const target = fixture;
     restorePath = activateSafeCliShimPath(target.tmpDir);

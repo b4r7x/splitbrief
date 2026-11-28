@@ -21,7 +21,7 @@ import {
 it.each([
   { finding: 'F1', cache: 'unreadable workspace directory' },
   { finding: 'F2', cache: 'directory replacing an ignored checkout symlink' },
-])('review $finding: staged BUILD ignores a $cache', async ({ finding }) => {
+])('staged BUILD ignores a $cache', async ({ finding }) => {
   const restricted = finding === 'F1';
   const fixture = createStopContinueFixture(
     (checkout) => `

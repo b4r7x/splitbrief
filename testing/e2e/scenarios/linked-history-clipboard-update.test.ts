@@ -17,7 +17,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 
-it('review F2: quitting keeps a clipboard image referenced by a history update during cleanup', async () => {
+it('quitting keeps a clipboard image referenced by a history update during cleanup', async () => {
   await withTempDir('linked-history-clipboard', async (dir) => {
     const home = realpathSync(dir);
     const project = join(home, 'project');

@@ -17,7 +17,7 @@ import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture
 
 const cases = [
   {
-    name: 'F1: a stdout quota refusal after a manifest error has no JSON delay',
+    name: 'a stdout quota refusal after a manifest error has no JSON delay',
     stdout: '{"message":"Quota exceeded","upstream":{"Retry-After":429}}',
     stderr: 'Failed to open manifest.',
     reason: 'runner-usage-limit',
@@ -34,7 +34,7 @@ const cases = [
     reason: 'wait',
   },
   {
-    name: 'F2: multiline header data cannot cause a quota halt',
+    name: 'multiline header data cannot cause a quota halt',
     stderr: JSON.stringify(
       { 'Retry-After': { upstream: 'HTTP 429' }, message: 'Missing manifest.' },
       null,
@@ -43,7 +43,7 @@ const cases = [
     reason: 'planner-call-failed',
   },
   {
-    name: 'F3: a compact structured stderr refusal requests sign-in',
+    name: 'a compact structured stderr refusal requests sign-in',
     stderr:
       'Checking the workspace index.\n'.repeat(170) +
       JSON.stringify({
@@ -54,7 +54,7 @@ const cases = [
     reason: 'runner-unauthenticated',
   },
   {
-    name: 'F7: a final sign-out takes precedence over an earlier quota warning',
+    name: 'a final sign-out takes precedence over an earlier quota warning',
     stderr:
       'HTTP 429 Too Many Requests\n' +
       'Checking the workspace index.\n'.repeat(170) +
@@ -63,13 +63,13 @@ const cases = [
     reason: 'runner-unauthenticated',
   },
   {
-    name: 'F4: an unrelated cache delay leaves the quota halt available',
+    name: 'an unrelated cache delay leaves the quota halt available',
     stderr: 'Provider quota exceeded.\nCache refresh failed: HTTP 503 {"Retry-After":3600}',
     reason: 'runner-usage-limit',
   },
 ];
 
-it.each(cases)('review $name', async ({ stdout, stderr, reason }) => {
+it.each(cases)('$name', async ({ stdout, stderr, reason }) => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   const stop = new AbortController();
   const { config } = loadConfig(fixture.projectDir);
@@ -124,7 +124,7 @@ it.each(cases)('review $name', async ({ stdout, stderr, reason }) => {
   }
 });
 
-it('review F5: the saved native CLI call treats the missing manifest as an ordinary exit', async () => {
+it('the saved native CLI call treats the missing manifest as an ordinary exit', async () => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   const bin = join(fixture.tmpDir, 'bin');
   mkdirSync(bin);
@@ -166,7 +166,7 @@ it('review F5: the saved native CLI call treats the missing manifest as an ordin
   }
 });
 
-it('review F6: the saved planner call contains one terminal sign-in diagnostic', async () => {
+it('the saved planner call contains one terminal sign-in diagnostic', async () => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   try {
     const { config } = loadConfig(fixture.projectDir);

@@ -229,7 +229,7 @@ it('stops Apply on your file that a staged-copy BUILD turns into a folder it ign
   });
 });
 
-it('review F1: Apply preserves the checkout copy of an untracked file BUILD edits and ignores', async () => {
+it('Apply preserves the checkout copy of an untracked file BUILD edits and ignores', async () => {
   const { patched, applied, notes } = await diffThenApply({
     strategy: 'staged-copy',
     pinned: false,

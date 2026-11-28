@@ -3,7 +3,7 @@ import { createRunnerCallRecorder } from '../recorder/create.js';
 import type { RunnerCallEvent } from '../types.js';
 import { projectRunnerCallActivity } from './project.js';
 
-it('review F1: saves the recovered file target after a suppressed fragment target', () => {
+it('saves the recovered file target after a suppressed fragment target', () => {
   const events: RunnerCallEvent[] = [];
   const recorder = createRunnerCallRecorder({
     context: { callId: 'write-config', role: 'implementer', backendKind: 'shell' },

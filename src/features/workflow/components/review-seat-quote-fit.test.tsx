@@ -7,7 +7,7 @@ import corpus from '../../../../testing/fixtures/seat-failure/classifier-corpus.
 import { buildSeatDownIssue } from '../../../engine/orchestrator/recovery/builders/seat-down.js';
 import { RecoveryMenu } from './recovery-menu.js';
 
-it('re-review F2: a wrapped sign-in diagnostic stays visible in the halt panel', () => {
+it('a wrapped sign-in diagnostic stays visible in the halt panel', () => {
   const issue = buildSeatDownIssue({
     phase: 'planning',
     seat: 'plan',

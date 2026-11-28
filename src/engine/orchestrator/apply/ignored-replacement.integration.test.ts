@@ -9,7 +9,7 @@ import { runApply } from './run.js';
 import { captureReviewedCandidate } from './states.js';
 
 it.each(['workspace', 'checkout'] as const)(
-  'review F1: Apply honors a reviewed deletion with an ignored replacement in the %s',
+  'Apply honors a reviewed deletion with an ignored replacement in the %s',
   async (side) => {
     await withApplyRun(
       {},

@@ -25,36 +25,36 @@ const settings = ['planner', 'implementer', 'reviewer'].map((seat) => `--${seat}
 
 it.each([
   ...settings.map((flag) => ({
-    row: 'A12',
+    row: 'an invalid value',
     args: ['start', 'x', '--json', flag, 'json'],
     flag,
     reason: 'not a valid output format',
   })),
   ...settings.map((flag) => ({
-    row: 'A13',
+    row: 'a missing value',
     args: ['start', 'x', '--json', flag],
     flag,
     reason: 'argument missing',
   })),
   {
-    row: 'A14',
+    row: 'an invalid value before --json',
     args: ['start', 'x', '--reviewer-output-format', 'json', '--json'],
     flag: '--reviewer-output-format',
     reason: 'not a valid output format',
   },
   {
-    row: 'A17',
+    row: 'an invalid value on continue',
     args: ['continue', '--json', '--reviewer-output-format', 'json'],
     flag: '--reviewer-output-format',
     reason: 'not a valid output format',
   },
   {
-    row: 'A17',
+    row: 'a missing value on resume',
     args: ['resume', '--json', '--planner-output-format'],
     flag: '--planner-output-format',
     reason: 'argument missing',
   },
-])('$row emits one JSON error for $args', ({ args, flag, reason }) => {
+])('emits one JSON error for $row of $flag', ({ args, flag, reason }) => {
   const result = cli(args);
   expect(result.status).toBe(1);
   expect(result.stderr).toBe('');
@@ -65,18 +65,18 @@ it.each([
   expect(result.stdout).toContain(reason);
 });
 
-it.each([
-  { row: 'A15', value: '--json' },
-  { row: 'A16', value: 'json' },
-])('$row keeps the existing stderr diagnostic for $value', ({ value }) => {
-  expect(cli(['start', 'x', '--reviewer-output-format', value])).toMatchObject({
-    status: 1,
-    stdout: '',
-    stderr: `error: option '--reviewer-output-format <format>' argument '${value}' is invalid. '${value}' is not a valid output format. Must be one of: stream-json, jsonl, text, opencode.\n`,
-  });
-});
+it.each([{ value: '--json' }, { value: 'json' }])(
+  'keeps the existing stderr diagnostic for $value',
+  ({ value }) => {
+    expect(cli(['start', 'x', '--reviewer-output-format', value])).toMatchObject({
+      status: 1,
+      stdout: '',
+      stderr: `error: option '--reviewer-output-format <format>' argument '${value}' is invalid. '${value}' is not a valid output format. Must be one of: stream-json, jsonl, text, opencode.\n`,
+    });
+  },
+);
 
-it('A18 keeps the exit codes and output for version, help and doctor parse errors', () => {
+it('keeps the exit codes and output for version, help and doctor parse errors', () => {
   expect(cli(['--version'])).toMatchObject({
     status: 0,
     stdout: `${getSplitbriefVersion()}\n`,

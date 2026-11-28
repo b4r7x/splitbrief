@@ -5,7 +5,7 @@ import { seatResetWaitDeadline } from '../../orchestrator/escalation/seat/wait.j
 
 const now = new Date('2026-11-21T10:00:00Z');
 
-it('review F1: the stdout quota delay cannot set the deadline for a manifest failure on stderr', () => {
+it('the stdout quota delay cannot set the deadline for a manifest failure on stderr', () => {
   const error = processError.exitCode({
     command: 'planner',
     code: 1,
@@ -15,7 +15,7 @@ it('review F1: the stdout quota delay cannot set the deadline for a manifest fai
   expect(seatResetWaitDeadline(seatFailureFromError(error), now)).toBeUndefined();
 });
 
-it('review F4: a cache service retry delay cannot set the provider quota deadline', () => {
+it('a cache service retry delay cannot set the provider quota deadline', () => {
   const error = processError.exitCode({
     command: 'planner',
     code: 1,

@@ -66,7 +66,7 @@ async function openHalt(compact = false) {
 }
 
 describe('e2e: a halt panel with one action row', () => {
-  it('review F1: names ↑↓ select under a typed correction only when ↓ moves the action row', async () => {
+  it('names ↑↓ select under a typed correction only when ↓ moves the action row', async () => {
     const screen = await openHalt();
     const frame = stripAnsiStyles(screen.lastFrame());
     const legend = frame.split('\n').find((row) => row.includes('tab back to the actions')) ?? '';
@@ -101,7 +101,7 @@ describe('e2e: a halt panel with one action row', () => {
     expect(stripAnsiStyles(screen.lastFrame())).toContain(row.trim());
   });
 
-  it('review F2: shows the whole consequence of Decide for me in a one-row action window', async () => {
+  it('shows the whole consequence of Decide for me in a one-row action window', async () => {
     const screen = await openHalt();
     screen.stdin.write('\t');
     await flushEffects();

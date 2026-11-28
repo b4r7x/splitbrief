@@ -44,7 +44,7 @@ async function project(): Promise<string> {
 }
 
 describe('fallback of record', () => {
-  it('review F1: an unchanged config admits the saved fallback with a reviewer override', async () => {
+  it('an unchanged config admits the saved fallback with a reviewer override', async () => {
     const projectDir = await project();
     const runner = { kind: 'cli', tool: 'codex', model: 'gpt-5-codex' } as const;
     const fallback = { tool: 'codex', model: 'gpt-6.1-sol' } as const;
@@ -304,7 +304,7 @@ describe('fallback of record', () => {
     expect(context?.fallback).toBeUndefined();
   });
 
-  it('review F2: a saved explicit reviewer stays removed when its older offer has no source', async () => {
+  it('a saved explicit reviewer stays removed when its older offer has no source', async () => {
     const projectDir = await project();
     const ref = { projectDir, sessionId: 'old-review' };
     const fallback = { tool: 'codex', model: 'gpt-6.1-sol' } as const;

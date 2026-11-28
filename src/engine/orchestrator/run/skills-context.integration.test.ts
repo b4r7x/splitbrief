@@ -108,7 +108,7 @@ describe('buildSkillsContext', () => {
     expect(selection.current.skillsContext).toContain('AUTH-BODY');
     expect(persisted).toEqual(['auth-skill']);
   });
-  it('review F1: a skill toggled on and off before a PLAN answer keeps the selected snapshot', async () => {
+  it('a skill toggled on and off before a PLAN answer keeps the selected snapshot', async () => {
     const root = join(projectDir, 'AGENTS.md');
     writeFileSync(root, 'ROOT-ORIGINAL\n');
     skillsStore.setAvailable(await discoverSkills(projectDir));
@@ -937,7 +937,7 @@ it('uses the selected snapshot for different bytes that decode to the same text'
   expect(transported).not.toContain(ROOT_HANDOFF);
 });
 
-it('audit G-L5a: detaching and reattaching a selected skill keeps the PLAN snapshot', async () => {
+it('detaching and reattaching a selected skill keeps the PLAN snapshot', async () => {
   const root = join(projectDir, 'AGENTS.md');
   writeFileSync(root, 'ROOT-ORIGINAL\n');
   skillsStore.setAvailable(await discoverSkills(projectDir));

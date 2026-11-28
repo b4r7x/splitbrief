@@ -1545,7 +1545,7 @@ process.stdout.write(JSON.stringify(answer));`,
     );
 }
 
-it('review F1: a message queued in a failed task review names BUILD on the next brief after a move to REVIEW None over its panel', {
+it('a message queued in a failed task review names BUILD on the next brief after a move to REVIEW None over its panel', {
   timeout: 300_000,
 }, async () => {
   const target = createStopContinueFixture(() => '');

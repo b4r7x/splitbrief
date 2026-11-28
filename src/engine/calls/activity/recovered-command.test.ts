@@ -3,7 +3,7 @@ import { createRunnerCallRecorder } from '../recorder/create.js';
 import type { RunnerCallEvent } from '../types.js';
 import { projectRunnerCallActivity } from './project.js';
 
-it('review F1: saves the recovered command after a targetless update', () => {
+it('saves the recovered command after a targetless update', () => {
   const events: RunnerCallEvent[] = [];
   const recorder = createRunnerCallRecorder({
     context: { callId: 'find-command', role: 'implementer', backendKind: 'shell' },

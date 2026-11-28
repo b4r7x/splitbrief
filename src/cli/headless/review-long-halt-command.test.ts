@@ -4,7 +4,7 @@ import { buildSeatDownIssue } from '../../engine/orchestrator/recovery/builders/
 import { toErrorMessage } from '../../utils/format/errors.js';
 import { emitRecoveryAndFailIfPending, recordWriterFor } from './outcome.js';
 
-it('re-review F1: a long sign-in diagnostic leaves the continue command on stderr', () => {
+it('a long sign-in diagnostic leaves the continue command on stderr', () => {
   const scopes = Array.from({ length: 165 }, (_, i) => `projects/team-${i}/read`).join(', ');
   const issue = buildSeatDownIssue({
     seat: 'plan',

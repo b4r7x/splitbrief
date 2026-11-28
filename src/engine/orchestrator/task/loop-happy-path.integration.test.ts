@@ -80,7 +80,7 @@ describe('runTaskLoop', { timeout: 90_000 }, () => {
     expect(taskComplete).toMatchObject({ type: 'task_completed', taskId: 'T001', method: 'local' });
   });
 
-  it('persists per-task breakdowns and re-seeds them on re-entry (F-454)', async () => {
+  it('persists per-task breakdowns and re-seeds them on re-entry', async () => {
     const { projectDir, sessionId } = setupProject();
     const first = makeTask({ id: 'T001', suggestedFiles: ['src/first.ts'] });
     const second = makeTask({ id: 'T002', suggestedFiles: ['src/second.ts'] });

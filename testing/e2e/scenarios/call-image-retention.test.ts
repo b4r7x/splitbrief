@@ -153,14 +153,14 @@ async function sweepAfterExit() {
   expect(existsSync(control), 'retention must reclaim an unreferenced control image').toBe(false);
 }
 
-it('review F1: a clean headless exit reclaims the Codex call copy', async () => {
+it('a clean headless exit reclaims the Codex call copy', async () => {
   const result = await runWithImage('codex');
   expect(result.exitCode, result.stderr + result.stdout).toBe(0);
   const path = openedPath();
   expect(existsSync(path), path).toBe(false);
 });
 
-it('review F2: retention reclaims the private Command Code copy after the owner dies', async () => {
+it('retention reclaims the private Command Code copy after the owner dies', async () => {
   const controller = new AbortController();
   const run = runWithImage('command-code', controller.signal);
   try {
@@ -175,7 +175,7 @@ it('review F2: retention reclaims the private Command Code copy after the owner 
   expect(existsSync(path), path).toBe(false);
 });
 
-it('review F3: a saved Cursor read event lets retention reclaim the finished call copy', async () => {
+it('a saved Cursor read event lets retention reclaim the finished call copy', async () => {
   const result = await runWithImage('cursor');
   expect(result.exitCode, result.stderr + result.stdout).toBe(0);
   await sweepAfterExit();

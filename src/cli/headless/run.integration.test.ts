@@ -2402,7 +2402,7 @@ describe('runHeadless — the seat-down policy and the record', () => {
     expect(stdoutChunks.join('')).not.toContain('consult');
   });
 
-  it('review F2: a recoverable pass reaches its automatic switch before joining halt hooks', async () => {
+  it('a recoverable pass reaches its automatic switch before joining halt hooks', async () => {
     const sinks = await import('../../engine/orchestrator/run/init/sinks.js');
     const drain = sinks.drainRunFailureHooks;
     const joinedBeforeSwitch: string[] = [];

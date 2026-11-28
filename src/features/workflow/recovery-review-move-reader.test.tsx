@@ -22,7 +22,7 @@ import { createRecoveryDriver } from './recovery/driver.js';
 
 afterEach(resetAllStores);
 
-it('review F1: the queued count follows a move of REVIEW to None while the halt panel waits', async () => {
+it('the queued count follows a move of REVIEW to None while the halt panel waits', async () => {
   const projectDir = createTempDir('rr-fxpr-b-f1');
   onTestFinished(() => cleanupTempDir(projectDir));
   terminalSizeStore.__testReset({ cols: 120, rows: 24, isSmall: false });

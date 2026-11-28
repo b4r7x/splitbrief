@@ -15,7 +15,7 @@ import { requireCheckpoint } from '../../visual/locators/scenario-locators.js';
 
 const solid = (value: string): string => value.replace(/[\s│▌█░]+/gu, '');
 
-it('review rr-vr2 F1: the stop sheet at 40x12 names the actions and words it hides', async () => {
+it('the stop sheet at 40x12 names the actions and words it hides', async () => {
   const scenario = findVisualScenario('workflow-stop-sheet-short');
   if (scenario === undefined) throw new Error('Missing short stop sheet scenario.');
   const handle = await mountGalleryScenario({

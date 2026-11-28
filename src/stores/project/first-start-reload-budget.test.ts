@@ -7,7 +7,7 @@ import { configStore } from './config.js';
 
 afterEach(() => configStore.__testReset());
 
-it('review F1: a hand edit to the BUILD budget survives invocation args', async () => {
+it('a hand edit to the BUILD budget survives invocation args', async () => {
   await withTempDir('first-start-reload-budget', async (dir) => {
     configStore.load(dir, { implementer: { args: ['--verbose'] } });
     configStore.setInitialCrew(createDefaultConfig());

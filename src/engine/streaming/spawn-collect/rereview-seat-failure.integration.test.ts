@@ -4,7 +4,7 @@ import { createRunnerCallId } from '../../calls/id.js';
 import { thrownSeatFailure } from '../../implementers/pipeline/call-result.js';
 import { spawnAndCollect } from './collect.js';
 
-it('rr F4: the quota delay survives clipped stderr and a manifest error', async () => {
+it('the quota delay survives clipped stderr and a manifest error', async () => {
   const script = `
     const fs = require('node:fs');
     fs.writeSync(2, 'HTTP 429 Too Many Requests (Retry-After: 429)\\n');
@@ -28,7 +28,7 @@ it('rr F4: the quota delay survives clipped stderr and a manifest error', async 
   expect(classification.class).toBe('rate-limited');
 });
 
-it('rr F6: a failed result and a sign-out on exit zero save one sign-in error', async () => {
+it('a failed result and a sign-out on exit zero save one sign-in error', async () => {
   const messages: string[] = [];
   await spawnAndCollect({
     command: process.execPath,

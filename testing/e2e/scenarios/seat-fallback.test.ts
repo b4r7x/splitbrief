@@ -169,7 +169,7 @@ function plannerBlock(rawYaml: string): string {
 describe('e2e: declared seat fallback', () => {
   it.each([
     {
-      name: 'review F1: continue accepts the same reviewer override with an unchanged config',
+      name: 'continue accepts the same reviewer override with an unchanged config',
       mode: 'same-override',
     },
     {
@@ -257,7 +257,7 @@ ${BUILD_REPLY}
     }
   });
 
-  it('review F2: an automatic seat switch can start while its halt hook waits for recovery', async () => {
+  it('an automatic seat switch can start while its halt hook waits for recovery', async () => {
     const { target, callsPath } = codexFixture(
       (fixture) => `
 if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
@@ -381,12 +381,12 @@ ${BUILD_REPLY}`,
 
   it.each([
     {
-      name: 'review F2: continue keeps an older review halt when its saved seat was removed',
+      name: 'continue keeps an older review halt when its saved seat was removed',
       seat: 'review',
       removed: true,
     },
     {
-      name: 'review F2: continue keeps an older build halt when its saved seat was removed',
+      name: 'continue keeps an older build halt when its saved seat was removed',
       seat: 'build',
       removed: true,
     },
@@ -1066,13 +1066,13 @@ ${PLAN_OR_REVIEW_REPLY}`,
     expect(calls).toEqual([{ model: continueModel }]);
   });
 
-  it('review F1: retries the halted model when continue explicitly selects it', async () => {
+  it('retries the halted model when continue explicitly selects it', async () => {
     const { target, ref, callsPath, callsAtHalt } = await haltReview('config');
     await cli(target, ['continue', ref.sessionId, '--reviewer-model', PRIMARY_MODEL]);
     expect(recordedCalls(callsPath)[callsAtHalt.length]).toEqual({ model: PRIMARY_MODEL });
   });
 
-  it('review F2: saves the reviewer that halted as the reverse fallback after a comment', async () => {
+  it('saves the reviewer that halted as the reverse fallback after a comment', async () => {
     const halted = await haltReview('start flag');
     writeFileSync(halted.file, `${halted.yamlAtStart}\n# Keep the current crew\n`);
     await continueReview(halted);
@@ -1082,7 +1082,7 @@ ${PLAN_OR_REVIEW_REPLY}`,
     });
   });
 
-  it('review F3: an explicit reviewer switch keeps the continue effort flag', async () => {
+  it('an explicit reviewer switch keeps the continue effort flag', async () => {
     const halted = await haltReview('config');
     await continueReview(halted, [
       '--action',
@@ -1093,7 +1093,7 @@ ${PLAN_OR_REVIEW_REPLY}`,
     expect(readSeatIdentities(halted.ref)?.ids?.review.axes).toContain('high');
   });
 
-  it('review F4: reviewer settings keep the model inherited from the continue planner flag', async () => {
+  it('reviewer settings keep the model inherited from the continue planner flag', async () => {
     const halted = await haltReview('start flag');
     const { calls } = await continueReview(halted, [
       '--planner-model',
@@ -1103,7 +1103,7 @@ ${PLAN_OR_REVIEW_REPLY}`,
     expect(calls).toEqual([{ model: continueModel }]);
   });
 
-  it('review F5: an ignored effort flag keeps the automatic reviewer fallback', async () => {
+  it('an ignored effort flag keeps the automatic reviewer fallback', async () => {
     const { target } = codexFixture(
       () => `if (model === ${JSON.stringify(PRIMARY_MODEL)}) {
   console.log(JSON.stringify({ type: 'error', message: 'Insufficient Balance' }));
@@ -1129,7 +1129,7 @@ ${PLAN_OR_REVIEW_REPLY}`,
     expect(loadState(ref)?.seatSwitches?.[0]).toMatchObject({ toSeat: fallback, auto: true });
   });
 
-  it('review rr-h8m F1: a continue flag that repeats the halted runner records no seat switch', async () => {
+  it('a continue flag that repeats the halted runner records no seat switch', async () => {
     const halted = await haltReview('config');
     const { calls, switches } = await continueReview(halted, ['--reviewer-model', PRIMARY_MODEL]);
     expect(calls[0]).toEqual({ model: PRIMARY_MODEL });

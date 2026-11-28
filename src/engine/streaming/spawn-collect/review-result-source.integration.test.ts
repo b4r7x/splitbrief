@@ -25,7 +25,7 @@ async function failedCall(stdin: string, script: string) {
   );
 }
 
-it('review F3: echoing a prompt example does not put the shell seat into a quota wait', async () => {
+it('echoing a prompt example does not put the shell seat into a quota wait', async () => {
   const input = 'Explain this error record:\n' + JSON.stringify(limit) + '\n';
   const failure = await failedCall(
     input,
@@ -34,7 +34,7 @@ it('review F3: echoing a prompt example does not put the shell seat into a quota
   expect(failure.classification.class).toBe('other');
 });
 
-it('review F4: a tool input inside the result envelope cannot override its parsed refusal', async () => {
+it('a tool input inside the result envelope cannot override its parsed refusal', async () => {
   const record = {
     ...limit,
     permission_denials: [

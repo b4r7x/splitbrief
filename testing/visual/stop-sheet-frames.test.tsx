@@ -80,7 +80,7 @@ it.each([
   },
 );
 
-it('review rr2-vr2 F1: moving the stop selection at 60x12 never paints a frame without the run header', async () => {
+it('moving the stop selection at 60x12 never paints a frame without the run header', async () => {
   const scenario = findVisualScenario('workflow-stop-sheet-short');
   const checkpoint = scenario?.checkpoints[0];
   if (scenario === undefined || checkpoint === undefined) throw new Error('No short stop sheet');

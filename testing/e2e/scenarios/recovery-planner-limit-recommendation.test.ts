@@ -6,7 +6,7 @@ import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { buildPlannerCallFailedRecoveryIssue } from '../../../src/engine/orchestrator/recovery/builders/planner.js';
 import { cli, createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
-it('review F3: resume after a planner output limit keeps the signed-out tool out of its command', async () => {
+it('resume after a planner output limit keeps the signed-out tool out of its command', async () => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   try {
     vi.stubEnv('XDG_STATE_HOME', fixture.stateHome);

@@ -26,7 +26,7 @@ function parked(issue: RecoveryIssue, state?: WorkflowState) {
   return { fixture, ref };
 }
 
-it('audit f3-G3: resume keeps an unavailable tool out of the recommended command', async () => {
+it('resume keeps an unavailable tool out of the recommended command', async () => {
   const { fixture, ref } = parked(
     buildSeatDownIssue({
       seat: 'build',
@@ -59,7 +59,7 @@ it('audit f3-G3: resume keeps an unavailable tool out of the recommended command
   }
 });
 
-it('audit f3-G1: the narrow halt panel shows the reason the consult stopped', async () => {
+it('the narrow halt panel shows the reason the consult stopped', async () => {
   const projection = workflowFixtureProjections.get(
     scenarioId('workflow-recovery-plan-input-too-large'),
   );

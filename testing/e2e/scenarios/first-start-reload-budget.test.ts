@@ -24,7 +24,7 @@ vi.mock('../../../src/cli/bootstrap/discovery.js', async (original) => ({
   loadDiscovery: async () => {},
 }));
 
-it('review F1: Settings shows a hand-edited BUILD budget with invocation args', async () => {
+it('Settings shows a hand-edited BUILD budget with invocation args', async () => {
   await withTempDir('setup-hand-edited-budget', async (dir) => {
     const projectDir = realpathSync(dir);
     createTestGitRepo(projectDir);

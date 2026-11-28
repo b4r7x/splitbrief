@@ -30,7 +30,7 @@ function completedRunnerCall(text: string) {
   return makeRunnerCallResult({ status: 'completed', text });
 }
 
-describe('runPlanningPhase — attachments capability gate (F-123 seam)', () => {
+describe('runPlanningPhase — attachments capability gate', () => {
   let dirs: string[] = [];
   afterEach(() => {
     for (const d of dirs) cleanupTempDir(d);

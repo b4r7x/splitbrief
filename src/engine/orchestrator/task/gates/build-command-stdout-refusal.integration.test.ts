@@ -19,7 +19,7 @@ isolateCliPathPerTest();
 
 afterEach(cleanupTaskProjects);
 
-it('review F1: a stdout sign-in refusal from a configured BUILD command keeps the exit code in the BUILD record', async () => {
+it('a stdout sign-in refusal from a configured BUILD command keeps the exit code in the BUILD record', async () => {
   const refusal = 'Not logged in · Please run /login';
   const { projectDir, sessionId } = setupTaskProject();
   const { bus, events } = makeBusRecorder();

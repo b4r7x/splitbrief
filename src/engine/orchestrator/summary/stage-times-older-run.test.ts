@@ -15,7 +15,7 @@ const OLDER_RUN: RunMark[] = [
   { type: 'workflow_complete', ts: 10_000, phase: 'complete' },
 ];
 
-it('review F1: counts BUILD from the first implementing mark, where the run view enters BUILD', () => {
+it('counts BUILD from the first implementing mark, where the run view enters BUILD', () => {
   const beforeBriefList = OLDER_RUN.filter((mark) => mark.ts < 7_000);
   const view = beforeBriefList.reduce(reduceRunView, EMPTY_RUN_VIEW);
   expect(view.phase).toBe('implementing');

@@ -3,7 +3,7 @@ import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { createInitialState } from '../../core/state/machine.js';
 import { emitRecoveryAndFailIfPending } from './outcome.js';
 
-it('review F8: JSON preserves the reported error from a saved seat halt without providerMessage', () => {
+it('JSON preserves the reported error from a saved seat halt without providerMessage', () => {
   const raw = 'Invalid API key · Please run /login';
   const state = {
     ...createInitialState('resume'),

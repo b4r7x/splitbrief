@@ -9,7 +9,7 @@ import { flushEffects } from '#testing/helpers/ink.js';
 const plain = (frame: string): string[] =>
   stripTerminalControls(frame, { preserveLineBreaks: true }).split('\n');
 
-it('review rr2-vr2 F1: ↓ in the 60x12 stop sheet keeps the run header on every painted frame', async () => {
+it('↓ in the 60x12 stop sheet keeps the run header on every painted frame', async () => {
   const scenario = findVisualScenario('workflow-stop-sheet-short');
   if (scenario === undefined) throw new Error('Missing short stop sheet scenario.');
   const handle = await mountGalleryScenario({

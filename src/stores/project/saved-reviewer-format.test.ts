@@ -7,7 +7,7 @@ import { clearReviewerSeat } from '../../core/config/accessors/active-runner.js'
 import { configPath } from '../../core/config/load/document.js';
 import { configStore } from './config.js';
 
-it('review F2: refusing reviewer inheritance preserves the saved reviewer', async () => {
+it('refusing reviewer inheritance preserves the saved reviewer', async () => {
   await withTempDir('saved-reviewer-format', async (projectDir) => {
     const before = writeConfig(
       projectDir,

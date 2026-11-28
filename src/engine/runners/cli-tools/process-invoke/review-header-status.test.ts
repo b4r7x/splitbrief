@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { haltFailure } from './failures.js';
 
-it('review F5: a built-in CLI cannot halt for a status inside a retry header', () => {
+it('a built-in CLI cannot halt for a status inside a retry header', () => {
   const stderr = '{"Retry-After":{"status":429},"message":"Missing manifest."}';
   expect(haltFailure(stderr)).toBeNull();
 });

@@ -60,7 +60,7 @@ function withLegacyFolder() {
   return target;
 }
 
-it('review F1: final review attributes a deleted child to the task that replaced its folder', async () => {
+it('final review attributes a deleted child to the task that replaced its folder', async () => {
   fixture = withLegacyFolder();
   const ref = await start(fixture);
   const packet = ReviewPacketSchema.parse(
@@ -69,7 +69,7 @@ it('review F1: final review attributes a deleted child to the task that replaced
   expect(packet.changes.provenance?.promotedFiles).toContain('legacy/old.ts');
 });
 
-it('review F2: Undo Apply names both children of a circular symlink', async () => {
+it('Undo Apply names both children of a circular symlink', async () => {
   fixture = project();
   const ref = await start(fixture);
   const applied = await cli(fixture, ['continue', ref.sessionId, '--action', 'apply']);
@@ -101,7 +101,7 @@ it('review F2: Undo Apply names both children of a circular symlink', async () =
   expect(readlinkSync(src)).toBe('src');
 });
 
-it('review F3: Apply writes the remaining files when the checkout holds the same replacement', async () => {
+it('Apply writes the remaining files when the checkout holds the same replacement', async () => {
   fixture = withLegacyFolder();
   const ref = await start(fixture);
   const legacy = join(ref.projectDir, 'legacy');

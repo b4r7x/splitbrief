@@ -946,7 +946,7 @@ describe('continueCommand', () => {
     }
   });
 
-  it('review F3: an explicit reviewer switch keeps the continue effort flag', async () => {
+  it('an explicit reviewer switch keeps the continue effort flag', async () => {
     const projectDir = makeTmpProject();
     const ref = { projectDir, sessionId: 'continue-effort' };
     makeSessionDir(projectDir, ref.sessionId);

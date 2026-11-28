@@ -31,7 +31,7 @@ vi.mock('node:fs', async (original) => {
   };
 });
 
-it('review F4: cleanup preserves an image added to history between deletions', async () => {
+it('cleanup preserves an image added to history between deletions', async () => {
   await withTempDir('linked-history-batch', async (dir) => {
     const home = realpathSync(dir);
     const project = join(home, 'project');

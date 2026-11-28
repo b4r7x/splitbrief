@@ -70,7 +70,7 @@ async function decision(planner: Config['planner']) {
   }
 }
 
-it('rereview F1: PLAN offers quota recovery when a cache delay follows the quota refusal', async () => {
+it('PLAN offers quota recovery when a cache delay follows the quota refusal', async () => {
   const planner = shell('Provider quota exceeded. Cache refresh failed; try again in 3 minutes.');
   expect(await decision(planner)).toMatchObject({
     type: 'recovery_prompted',
@@ -78,7 +78,7 @@ it('rereview F1: PLAN offers quota recovery when a cache delay follows the quota
   });
 });
 
-it('rereview F2: PLAN waits for a provider delay stated in the sentence after the limit', async () => {
+it('PLAN waits for a provider delay stated in the sentence after the limit', async () => {
   const first = await decision(shell('Rate limit exceeded. You can try again in 60 seconds.'));
   expect(first.type).toBe('seat_wait_started');
 });

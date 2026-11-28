@@ -12,7 +12,7 @@ import {
 } from '../../../src/core/sessions/log/writer.js';
 import { withHelpTerminal } from '../helpers/help-terminal.js';
 
-it('review rev-vs F1: the CLI lists a brief a reject reopened under Pending', async () => {
+it('the CLI lists a brief a reject reopened under Pending', async () => {
   await withHelpTerminal(
     {
       name: 'rejected-brief-pending',

@@ -17,13 +17,13 @@ const runner = { kind: 'cli', ...candidate } as const;
 const base = makeConfig({ planner: runner, implementer: runner });
 const cases = [
   {
-    name: 'review F1: disabling REVIEW during preparation preserves the halt',
+    name: 'disabling REVIEW during preparation preserves the halt',
     seat: 'review',
     before: { ...base, reviewer: runner },
     after: { ...base, reviewer: 'none' },
   },
   {
-    name: 'review F2: removing the named BUILD profile table during preparation preserves the halt',
+    name: 'removing the named BUILD profile table during preparation preserves the halt',
     seat: 'build',
     before: { ...base, implementerProfiles: { default: 'large', profiles: { large: runner } } },
     after: base,

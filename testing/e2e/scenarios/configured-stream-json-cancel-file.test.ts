@@ -12,7 +12,7 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
-it('review F1: stopping BUILD saves the recovered file target after a suppressed fragment target', async () => {
+it('stopping BUILD saves the recovered file target after a suppressed fragment target', async () => {
   const filePath = 'tsconfig.json';
   const fragments = [
     '{"file_path":"tsconfig.json","content":{"compilerOptions":',

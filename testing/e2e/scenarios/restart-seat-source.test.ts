@@ -83,7 +83,7 @@ else if (args[0] === '--help') {
   }
 }
 
-it('review F1: removing the prepared reviewer keeps the halt when PLAN has the same runner', async () => {
+it('removing the prepared reviewer keeps the halt when PLAN has the same runner', async () => {
   await replay(async (target) => {
     const initial = loadConfig(target.projectDir).config;
     writeConfig(target.projectDir, {
@@ -115,7 +115,7 @@ it('review F1: removing the prepared reviewer keeps the halt when PLAN has the s
   });
 });
 
-it('review F2: removing the table profile named default before continue keeps BUILD halted', async () => {
+it('removing the table profile named default before continue keeps BUILD halted', async () => {
   await replay(async (target) => {
     const initial = loadConfig(target.projectDir).config;
     const halted = { ...primary, fallback, contextLength: 200_000 };

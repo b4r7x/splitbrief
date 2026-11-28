@@ -66,7 +66,7 @@ async function selectSkipBrief(screen: ReturnType<typeof renderFeature>) {
   expect(stripAnsiStyles(screen.lastFrame())).toMatch(/▌ s {2}Skip brief|\| s {2}Skip brief/u);
 }
 
-it('review F2: Skip brief at 60x12 keeps the saved question on the panel and Page Down reads on', async () => {
+it('Skip brief at 60x12 keeps the saved question on the panel and Page Down reads on', async () => {
   const { screen } = await openSavedConsultHalt();
   terminalSizeStore.__testReset({ cols: 60, rows: 12, isSmall: true });
   await flushEffects();

@@ -4,7 +4,7 @@ import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import { recoveryPromptSummaryRows } from '../recovery/prompt-text.js';
 import { promptBodyRows } from './body.js';
 
-it('review F2: a planning output limit fits the headline rows beside its diagnostic', () => {
+it('a planning output limit fits the headline rows beside its diagnostic', () => {
   const width = getChromeContentWidth(60) - 4;
   const issue = makeRecoveryIssue({
     reason: 'planner-call-failed',

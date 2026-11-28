@@ -8,7 +8,7 @@ import { fitRecoveryMenu } from './recovery.js';
 
 const QUESTION = `${'greet.ts needs a locale table, but the brief names no locale source. '.repeat(4)}Which file holds the locales?`;
 
-it('review F1: Skip brief at 60x18 leaves the whole question and the headline above it', () => {
+it('Skip brief at 60x18 leaves the whole question and the headline above it', () => {
   const task = makeTask({ id: 'T001', title: 'Read a stored stop' });
   const issue = buildRetryExhaustedRecoveryIssue({
     id: 'rec-question',

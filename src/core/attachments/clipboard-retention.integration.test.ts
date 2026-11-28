@@ -924,7 +924,7 @@ describe('clipboard image retention at TUI shutdown', () => {
     expectReclaimed(discarded);
   });
 
-  it('review F2: cleanup keeps an image added to linked history during the scan', async () => {
+  it('cleanup keeps an image added to linked history during the scan', async () => {
     const { kept } = await fixtures();
     const target = join(home.home, 'saved-history');
     const note = join(projectDir, 'shopping-list.txt');

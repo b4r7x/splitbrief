@@ -35,7 +35,7 @@ function project() {
 
 describe('resolveRunReviewScope with Apply-merged paths', () => {
   it.each(['during the task', 'after the task'] as const)(
-    'review F1: shows the deletion when a file replaces a folder %s',
+    'shows the deletion when a file replaces a folder %s',
     async (when) => {
       const p = project();
       const since = await getChangedFilesSnapshot(p.projectDir);

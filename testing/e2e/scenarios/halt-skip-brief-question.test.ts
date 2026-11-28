@@ -66,7 +66,7 @@ async function selectSkipBrief(screen: ReturnType<typeof renderFeature>) {
   expect(stripAnsiStyles(screen.lastFrame())).toMatch(/▌ s {2}Skip brief|\| s {2}Skip brief/u);
 }
 
-it('review F1: Skip brief at 60x18 shows the whole saved question under its headline', async () => {
+it('Skip brief at 60x18 shows the whole saved question under its headline', async () => {
   const { screen } = await openSavedConsultHalt();
   terminalSizeStore.__testReset({ cols: 60, rows: 18, isSmall: true });
   await flushEffects();

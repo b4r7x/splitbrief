@@ -5,7 +5,7 @@ import { mountFrame } from '#testing/helpers/workflow-frame-parity.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { eventsStore } from '../../../src/stores/workflow/events/state.js';
 
-it('review F1: open Help shows the shortcut when the first transcript diff arrives', async () => {
+it('open Help shows the shortcut when the first transcript diff arrives', async () => {
   const ui = await mountFrame('workflow-implementation', 160, 45);
   eventsStore.__testReset({ events: [makeImplementerGenerate({ ts: 100 })] });
   await flushEffects();

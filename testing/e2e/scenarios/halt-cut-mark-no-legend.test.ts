@@ -58,7 +58,7 @@ async function openSavedConsultHalt() {
   return opened;
 }
 
-it('review F1: Try again at 60x10 names the page key while the saved question is cut', async () => {
+it('Try again at 60x10 names the page key while the saved question is cut', async () => {
   const { screen } = await openSavedConsultHalt();
   terminalSizeStore.__testReset({ cols: 60, rows: 10, isSmall: true });
   await flushEffects();

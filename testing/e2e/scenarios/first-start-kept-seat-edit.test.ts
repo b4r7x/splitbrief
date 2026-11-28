@@ -74,7 +74,7 @@ async function startWithTools(
   });
 }
 
-it('review F1: applies the effort a hand edit writes on the saved REVIEW runner', async () => {
+it('applies the effort a hand edit writes on the saved REVIEW runner', async () => {
   await startWithTools(
     ['--reviewer-model', 'gpt-5.5'],
     ['claude-code', 'codex'],

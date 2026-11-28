@@ -12,7 +12,7 @@ import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
-it('review F1: stopping BUILD saves the find command after a targetless update', async () => {
+it('stopping BUILD saves the find command after a targetless update', async () => {
   const command = 'find src -type f -exec wc -l {} +';
   const original = streamJsonCancelFrames(true);
   const fragments = ['{"command":"find src -type f -exec wc -l ', '{}', ' +"}'];

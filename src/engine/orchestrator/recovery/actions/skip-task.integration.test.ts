@@ -348,7 +348,7 @@ describe('a recovery Skip after the project folder moved', () => {
   });
 });
 
-it('review F2: Skip removes a new file beside an existing file in a newly visible directory', async () => {
+it('Skip removes a new file beside an existing file in a newly visible directory', async () => {
   const workspaceDir = await skipAfterBuild({
     strategy: 'staged-copy',
     name: 'skip-newly-visible-directory',

@@ -82,7 +82,7 @@ async function decision(planner: Config['planner'], feature = 'Add a greeting', 
   }
 }
 
-it('review F1: PLAN offers quota recovery when a cache header precedes the refusal', async () => {
+it('PLAN offers quota recovery when a cache header precedes the refusal', async () => {
   const planner = shell(
     "require('node:fs').readFileSync(0); console.error('Cache refresh failed (Retry-After: 3600). Provider quota exceeded.')",
     'text',
@@ -93,7 +93,7 @@ it('review F1: PLAN offers quota recovery when a cache header precedes the refus
   });
 });
 
-it('review F2: PLAN waits for the Retry-After header on a provider response with advice', async () => {
+it('PLAN waits for the Retry-After header on a provider response with advice', async () => {
   const planner = {
     kind: 'api',
     provider: 'lm-studio',
@@ -120,7 +120,7 @@ it('review F2: PLAN waits for the Retry-After header on a provider response with
   expect(first.type === 'recovery_prompted' ? first.reason : first.type).toBe('seat_wait_started');
 });
 
-it('review F3: PLAN ignores a stream-json result copied from the prompt', async () => {
+it('PLAN ignores a stream-json result copied from the prompt', async () => {
   const line = JSON.stringify(result);
   const planner = shell(
     `const lines = require('node:fs').readFileSync(0, 'utf8').split('\\n');
@@ -138,7 +138,7 @@ it('review F3: PLAN ignores a stream-json result copied from the prompt', async 
   });
 });
 
-it('review F4: PLAN uses the parsed reset when a tool input mentions a 401', async () => {
+it('PLAN uses the parsed reset when a tool input mentions a 401', async () => {
   const record = {
     ...result,
     permission_denials: [
