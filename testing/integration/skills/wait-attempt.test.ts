@@ -74,7 +74,7 @@ async function waitUntilGone(pid: number): Promise<boolean> {
   return false;
 }
 
-describe('wait-attempt.sh', { timeout: 60_000 }, () => {
+describe('wait-attempt.sh', () => {
   it('reports exit 0 and appends the line to events.log', async () => {
     spawnAttempt('T001', attemptScript('T001', 'sleep 1; printf "all good\\n"'));
 
@@ -103,12 +103,12 @@ describe('wait-attempt.sh', { timeout: 60_000 }, () => {
     const grandchild = await readPidFile(childPidFile);
 
     const { stdout, code } = await runWaiter([run, 'T003', '1', '--deadline', '2']);
-    await exited;
 
+    expect(await waitUntilGone(grandchild)).toBe(true);
+    await exited;
     expect(stdout).toBe('T003 attempt 1: timeout\n');
     expect(code).toBe(0);
     expect(readFileSync(attemptPath('T003', 'done'), 'utf8')).toBe('exit=timeout\n');
-    expect(await waitUntilGone(grandchild)).toBe(true);
   });
 
   it('returns at once when a .done already exists', async () => {

@@ -28,6 +28,7 @@
 
 ### Fixed
 
+- The skills' `wait-attempt.sh --deadline` now stops the implementer and its child processes on Linux systems where `/bin/sh` is dash.
 - In recovery, a replacement tool that is ready now reads "Ready" in the panel and in headless text, also next to the time of an old check. A declared fallback that cannot take over reads "automatic switch blocked" with its reason, such as "(Unavailable)" or "(Needs sign-in)".
 - On Home, a message cut to fit above the input names the key that shows all of it and says how many lines it hides, as on the run screen. In Setup, the cut notice of a start that cannot go on keeps `ctrl+d details`, the key that shows all of it.
 - The command palette, the slash and `@` lists, Settings and Sessions show `↑↓ select` only when the list holds more than one row. The slash and `@` lists show whole entries: a long description is no longer cut at the edge of the list, and the `↑` and `↓` counts include every entry out of view.

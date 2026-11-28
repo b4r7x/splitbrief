@@ -23,9 +23,9 @@ kill_group() {
   self=$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')
   # Killing -$pgid when the attempt shares this shell's group would kill the caller.
   if [ -n "$pgid" ] && [ "$pgid" != "$self" ]; then target="-$pgid"; else target=$1; fi
-  kill -TERM -- "$target" 2>/dev/null
+  kill -TERM "$target" 2>/dev/null
   sleep 2
-  kill -KILL -- "$target" 2>/dev/null
+  kill -KILL "$target" 2>/dev/null
 }
 
 reconcile() {
