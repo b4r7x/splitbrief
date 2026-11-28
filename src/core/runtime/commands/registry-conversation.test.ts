@@ -270,38 +270,40 @@ describe('/palette command', () => {
 });
 
 describe('/sidebar command', () => {
-  it('toggles the workflow sidebar through the command context', () => {
+  it('toggles the workflow sidebar and leaves the line above the composer to its hints', async () => {
     let visible = false;
-    let feedback: string | undefined;
+    const setFeedbackMessage = vi.fn();
+    const onError = vi.fn();
     const commands = createRuntimeCommands(
       makeCtx({
         toggleSidebar: () => {
           visible = !visible;
           return { status: 'toggled', visible };
         },
-        setFeedbackMessage: (message) => {
-          feedback = message;
-        },
+        setFeedbackMessage,
       }),
     );
 
-    runCommandInTest({ commands: commands, raw: '/sidebar', screen: 'workflow', onError: noop });
+    await runCommandInTest({ commands: commands, raw: '/sidebar', screen: 'workflow', onError });
     expect(visible).toBe(true);
-    expect(feedback).toBe('Sidebar shown');
+    expect(setFeedbackMessage).not.toHaveBeenCalled();
 
-    runCommandInTest({ commands: commands, raw: '/sidebar', screen: 'workflow', onError: noop });
+    await runCommandInTest({ commands: commands, raw: '/sidebar', screen: 'workflow', onError });
     expect(visible).toBe(false);
-    expect(feedback).toBe('Sidebar hidden');
+    expect(setFeedbackMessage).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
   });
 
-  it('surfaces unavailable sidebar feedback from non-UI contexts', async () => {
+  it('says why nothing changed on a terminal too small for the sidebar', async () => {
     let error: string | undefined;
+    const setFeedbackMessage = vi.fn();
     const commands = createRuntimeCommands(
       makeCtx({
         toggleSidebar: () => ({
           status: 'unavailable',
-          message: 'Sidebar is not available here.',
+          message: 'Sidebar is hidden on small terminals.',
         }),
+        setFeedbackMessage,
       }),
     );
 
@@ -314,7 +316,8 @@ describe('/sidebar command', () => {
       },
     });
 
-    expect(error).toBe('Sidebar is not available here.');
+    expect(error).toBe('Sidebar is hidden on small terminals.');
+    expect(setFeedbackMessage).not.toHaveBeenCalled();
   });
 
   it('labels sidebar for palette and help surfaces without claiming a shortcut', () => {

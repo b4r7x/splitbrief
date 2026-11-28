@@ -25,6 +25,7 @@
 - On a small terminal Home shows a one-row `splitbrief` heading where the logo does not fit, and the Recent sessions list uses it when that shows more sessions.
 - `start`, `spec`, `resume`, and `continue` show shorter lists of runner options in help.
 - Set API call Timeout and Compaction format in your project configuration.
+- `/sidebar` no longer shows a "Sidebar shown" or "Sidebar hidden" message, and `/tasks` no longer shows "Brief list shown". The key hints above the input stay in place.
 
 ### Fixed
 

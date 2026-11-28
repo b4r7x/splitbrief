@@ -89,7 +89,6 @@ export function viewCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[] {
       handler: () => {
         const result = ctx.toggleSidebar();
         if (result.status === 'unavailable') return result.message;
-        ctx.setFeedbackMessage(result.visible ? 'Sidebar shown' : 'Sidebar hidden');
         return undefined;
       },
     },
@@ -111,7 +110,6 @@ export function viewCommands(ctx: RuntimeCommandContext): RuntimeCommandDef[] {
         // `/tasks` names a destination, not a switch: a second call must leave the list on screen.
         // The only sidebar primitive is a toggle, so a toggle that hid it is undone.
         if (!result.visible) ctx.toggleSidebar();
-        ctx.setFeedbackMessage('Brief list shown');
       },
     },
   ];

@@ -10,22 +10,29 @@ function tasksCommand(ctx: ReturnType<typeof makeCtx>) {
 }
 
 describe('viewCommands /tasks', () => {
-  it('opens the sidebar above the breakpoint and prints the list below it', () => {
+  it('opens the sidebar above the breakpoint with no notice, also on a second call', () => {
     let visible = false;
-    const wideMessages: string[] = [];
-    const wide = makeCtx({
+    const messages: string[] = [];
+    const ctx = makeCtx({
       toggleSidebar: () => {
         visible = !visible;
         return { status: 'toggled', visible };
       },
-      setFeedbackMessage: (msg) => wideMessages.push(msg),
+      setFeedbackMessage: (msg) => messages.push(msg),
     });
 
-    tasksCommand(wide).handler('workflow');
+    tasksCommand(ctx).handler('workflow');
 
     expect(visible).toBe(true);
-    expect(wideMessages).toEqual(['Brief list shown']);
+    expect(messages).toEqual([]);
 
+    tasksCommand(ctx).handler('workflow');
+
+    expect(visible).toBe(true);
+    expect(messages).toEqual([]);
+  });
+
+  it('prints the brief list below the breakpoint', () => {
     const narrowMessages: string[] = [];
     const narrowErrors: string[] = [];
     const narrow = makeCtx({

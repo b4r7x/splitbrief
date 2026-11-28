@@ -1153,6 +1153,24 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         { id: 'completion', title: 'Queue argument menu' },
       ],
     }),
+    // /sidebar hides the sidebar and shows it again, then /tasks runs; the row above the composer
+    // keeps the key legend.
+    defineScenario({
+      id: 'workflow-sidebar-command',
+      title: 'Workflow · sidebar shown again with /sidebar, then /tasks',
+      surface: screenSurface('workflow'),
+      viewports: [viewport({ cols: 160, rows: 45 })],
+      checkpoint: {
+        id: 'sidebar-command',
+        title: 'Key legend above the composer after /sidebar and /tasks',
+        kind: 'implementation',
+        marker: 'Inspecting deterministic fixture contract',
+      },
+      elements: [
+        { id: 'sidebar', title: 'Workflow sidebar' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
     defineScenario({
       id: 'workflow-implementation-delivered',
       title: 'Workflow · a message delivered to the running brief',

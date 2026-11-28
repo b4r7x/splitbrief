@@ -20,6 +20,7 @@ import {
   railConnectorString,
 } from '../../../../src/features/workflow/layout/chrome-rows.js';
 import { handleWorkflowMousePress } from '../../../../src/features/workflow/hooks/use-mouse-pointer.js';
+import { getWorkflowSidebarWidth } from '../../../../src/features/workflow/layout/rect.js';
 import { pointerEvent } from '#testing/helpers/mouse-zones.js';
 import {
   readWorkflowFrame,
@@ -57,6 +58,7 @@ import { lifecycleStore } from '../../../../src/stores/workflow/lifecycle/state.
 import { glyph, type GlyphName } from '../../../../src/lib/glyphs.js';
 import { feedbackStore } from '../../../../src/stores/ui/feedback.js';
 import { composerDraftStore } from '../../../../src/stores/ui/composer-draft.js';
+import { terminalSizeStore } from '../../../../src/stores/ui/terminal-size.js';
 import { composerLiveStore } from '../../../../src/stores/ui/composer-live.js';
 import { reportDraftNotSaved, saveSessionDraft } from '../../../../src/stores/ui/session-drafts.js';
 import {
@@ -209,6 +211,26 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
   }
   if (projection.scenarioId === 'workflow-queue-argument') {
     return () => ({ ...base(), afterMount: () => composerDraftStore.request('/queue ') });
+  }
+  // Hidden and shown again with /sidebar, then /tasks on the open sidebar: the capture is the frame
+  // /tasks paints. With no room for the sidebar, one /sidebar paints why nothing changed, and the
+  // composer keeps the command.
+  if (projection.scenarioId === 'workflow-sidebar-command') {
+    return () => ({
+      ...base(),
+      afterMount: async (write) => {
+        const { cols } = terminalSizeStore.get();
+        const commands =
+          getWorkflowSidebarWidth({ cols, sidebarVisible: true }) > 0
+            ? ['sidebar', 'sidebar', 'tasks']
+            : ['sidebar'];
+        for (const command of commands) {
+          await write.press('/');
+          await write.press(command);
+          await write.press('\r');
+        }
+      },
+    });
   }
   if (projection.scenarioId === 'workflow-plan-card-typed-command') {
     return () => ({ ...base(), afterMount: () => composerDraftStore.request('e') });
@@ -1420,6 +1442,17 @@ const checkpointPredicates = [
     includesAll('Queued', 'Keep the parser changes small.', '1 queued for BUILD on T003'),
   ],
   [checkpointId('queue-argument'), includesAll('/queue', '1 queued for BUILD on T003')],
+  // A terminal with no room for the sidebar answers /sidebar with why nothing changed.
+  [
+    checkpointId('sidebar-command'),
+    (context) =>
+      includesAll(WORKFLOW_FIXTURE_TEXT.implementation, 'briefs passed')(context) &&
+      context.output.includes(
+        getWorkflowSidebarWidth({ cols: context.viewport.cols, sidebarVisible: true }) > 0
+          ? 'Briefs '
+          : 'Sidebar is hidden on small terminals.',
+      ),
+  ],
   [checkpointId('implementation-delivered'), includesAll('Delivered', 'to BUILD on T003')],
   [
     checkpointId('implementation-steerable'),

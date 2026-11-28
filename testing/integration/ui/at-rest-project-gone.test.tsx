@@ -355,15 +355,15 @@ describe('a run at rest whose project folder moves away', () => {
     const { messages, off } = recordFooter();
 
     await runCommand('/sidebar');
-    await vi.waitFor(() => expect(answers(messages)).toEqual(['Sidebar hidden']));
-    expect(controlsStore.get().sidebarVisible).toBe(false);
+    await vi.waitFor(() => expect(controlsStore.get().sidebarVisible).toBe(false));
+    expect(answers(messages)).toEqual([]);
     expect(existsSync(projectDir)).toBe(false);
     ui?.stdin.write('\r');
 
-    await vi.waitFor(() => expect(answers(messages)).toHaveLength(2));
+    await vi.waitFor(() => expect(answers(messages)).toHaveLength(1));
     await flushEffects();
     off();
-    expect(answers(messages)).toEqual(['Sidebar hidden', projectGoneMessage(projectDir)]);
+    expect(answers(messages)).toEqual([projectGoneMessage(projectDir)]);
     expect(frame()).not.toContain('No saved state to continue.');
     expect(existsSync(projectDir)).toBe(false);
   });
