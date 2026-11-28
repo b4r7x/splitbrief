@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
+import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
@@ -355,22 +357,33 @@ describe('TwoColumnPicker', () => {
         onCancel={() => {}}
       />
     );
-    const arrows = (frame: string) =>
-      (frame.split('\n').find((line) => line.includes('↑↓ select')) ?? '').match(/[←→]+ \S+/gu);
-    const ui = renderFeature(twoPanes(MODELS_BY_TOOL.alpha ?? []), { cols: 120, rows: 40 });
+    const arrows = (frame = '') =>
+      (
+        stripAnsiStyles(frame)
+          .split('\n')
+          .find((line) => line.includes('↑↓ select')) ?? ''
+      ).match(/[←→]+ \S+/gu);
+    // The input bridge holds each key until the app has rendered the key before it.
+    const ui = renderThroughFilteredStdin(twoPanes(MODELS_BY_TOOL.alpha ?? []), {
+      cols: 120,
+      rows: 40,
+    });
     try {
-      await flushEffects();
+      await ui.settled();
       expect(arrows(ui.lastFrame())).toEqual(['→ models']);
 
-      ui.stdin.write('\u001B[C');
-      await vi.waitFor(() => expect(arrows(ui.lastFrame())).toEqual(['← tools']));
+      ui.pressBytes('\u001B[C');
+      await ui.settled();
+      expect(arrows(ui.lastFrame())).toEqual(['← tools']);
 
-      ui.stdin.write('\u001B[D');
-      await vi.waitFor(() => expect(arrows(ui.lastFrame())).toEqual(['→ models']));
+      ui.pressBytes('\u001B[D');
+      await ui.settled();
+      expect(arrows(ui.lastFrame())).toEqual(['→ models']);
 
       // A query that leaves no tool on the cursor leaves → nothing to move to.
-      ui.stdin.write('zzz');
-      await vi.waitFor(() => expect(ui.lastFrame()).toContain('No items match'));
+      ui.pressBytes('zzz');
+      await ui.settled();
+      expect(ui.lastFrame()).toContain('No items match');
       expect(arrows(ui.lastFrame())).toBeNull();
     } finally {
       ui.unmount();
