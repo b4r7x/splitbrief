@@ -29,9 +29,7 @@ afterEach(() => {
 });
 
 describe('a brief resumed in the worktree after a stop cut its first BUILD call', () => {
-  it('promises on Stop now and in the title the file that a second Stop now keeps', {
-    timeout: 60_000,
-  }, async () => {
+  it('promises on Stop now and in the title the file that a second Stop now keeps', async () => {
     const task = makeTask({
       id: 'T001',
       action: 'modify',

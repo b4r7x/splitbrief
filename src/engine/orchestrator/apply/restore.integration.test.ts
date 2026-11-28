@@ -103,7 +103,7 @@ async function partialApply(run: ApplyRun): Promise<string> {
 
 const FILES = { 'a.txt': BASE_A, 'gone.txt': 'old\n', 'z.txt': 'base z\n' };
 
-describe('restoreApplyBackup', { timeout: 60_000 }, () => {
+describe('restoreApplyBackup', () => {
   it('brings back the exact pre-Apply bytes, never the run-start base, and leaves unwritten files alone', async () => {
     await withApplyRun(FILES, { sessionId: SESSION_ID }, async (run) => {
       const backupId = await partialApply(run);
@@ -170,7 +170,7 @@ describe('restoreApplyBackup', { timeout: 60_000 }, () => {
   });
 });
 
-describe('undoApply', { timeout: 60_000 }, () => {
+describe('undoApply', () => {
   it('puts the checkout back from the Apply backup and records the undo on the run', async () => {
     await withApplyRun(FILES, { sessionId: SESSION_ID }, async (run) => {
       writeFileSync(join(run.ws, 'a.txt'), USER_A);
@@ -336,7 +336,7 @@ describe('undoApply', { timeout: 60_000 }, () => {
   });
 });
 
-describe('restoreApplyBackup — entries it must not touch', { timeout: 60_000 }, () => {
+describe('restoreApplyBackup — entries it must not touch', () => {
   it('a mode-only change after the partial write is a conflict', async () => {
     await withApplyRun(FILES, { sessionId: SESSION_ID }, async (run) => {
       const backupId = await partialApply(run);
@@ -394,7 +394,7 @@ describe('restoreApplyBackup — entries it must not touch', { timeout: 60_000 }
   });
 });
 
-describe('reconcileApplyBackup', { timeout: 60_000 }, () => {
+describe('reconcileApplyBackup', () => {
   it('sorts each backup entry into written, pending or changed and writes nothing', async () => {
     await withApplyRun(FILES, { sessionId: SESSION_ID }, async (run) => {
       const backupId = await partialApply(run);

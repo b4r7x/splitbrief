@@ -53,7 +53,7 @@ async function merge(run: Run) {
 const read = (root: string, file: string): string => readFileSync(join(root, file), 'utf8');
 const mode = (root: string, file: string): number => statSync(join(root, file)).mode & 0o777;
 
-describe('git-merge-three-states', { timeout: 60_000 }, () => {
+describe('git-merge-three-states', () => {
   it('merges disjoint edits into the workspace and lists the file for promotion', async () => {
     await withRun({ 'a.txt': FIVE }, async (run) => {
       writeFileSync(join(run.ws, 'a.txt'), lines('ONE', 'two', 'three', 'four', 'five'));
@@ -208,7 +208,7 @@ describe('git-merge-three-states', { timeout: 60_000 }, () => {
   });
 });
 
-describe('entry-kind-matrix', { timeout: 60_000 }, () => {
+describe('entry-kind-matrix', () => {
   it('conflicts a directory destination before applying other checkout changes', async () => {
     await withRun({ 'a.txt': 'before\n' }, async (run) => {
       mkdirSync(join(run.ws, 'z'));
@@ -712,7 +712,7 @@ describe('entry-kind-matrix', { timeout: 60_000 }, () => {
   });
 });
 
-describe('dirty-base-assessed-bytes', { timeout: 60_000 }, () => {
+describe('dirty-base-assessed-bytes', () => {
   const HEAD_TEXT = lines('head', 'two', 'three', 'four', 'five');
   const DIRTY = lines('dirty', 'two', 'three', 'four', 'five');
 
@@ -851,7 +851,7 @@ describe('dirty-base-assessed-bytes', { timeout: 60_000 }, () => {
   );
 });
 
-describe('captureApplyStates', { timeout: 60_000 }, () => {
+describe('captureApplyStates', () => {
   it('captures the checkout fingerprints once for the promotion guard', async () => {
     await withRun({ 'a.txt': FIVE }, async (run) => {
       mkdirSync(join(run.dir, 'dir'));

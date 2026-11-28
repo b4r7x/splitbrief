@@ -16,7 +16,7 @@ describe('SPLITBRIEF CLI identity', () => {
 
     expect(result.stdout.trim()).toBe(getSplitbriefVersion());
     expect(result.status).toBe(0);
-  }, 60_000);
+  });
 
   it('uses the canonical executable and display identity in help', () => {
     const result = spawnSync(process.execPath, ['--import', 'tsx', CLI_ENTRY, '--help'], {
@@ -28,5 +28,5 @@ describe('SPLITBRIEF CLI identity', () => {
     expect(result.stdout).toContain('Usage: splitbrief');
     expect(result.stdout).toContain('SPLITBRIEF');
     expect(result.status).toBe(0);
-  }, 60_000);
+  });
 });

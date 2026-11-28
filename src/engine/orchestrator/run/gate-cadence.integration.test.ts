@@ -206,7 +206,7 @@ function reviewerChecksSection(prompt: string | undefined): string {
   return prompt?.split('## Reviewer checks\n')[1]?.split('\n## ')[0] ?? '';
 }
 
-describe("reviewer checks with workflow.review 'end'", { timeout: 120_000 }, () => {
+describe("reviewer checks with workflow.review 'end'", () => {
   it('runs no check in the run workspace before the final review, then lets the reviewer append a fix task for a red one brief owns', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [
@@ -260,7 +260,7 @@ describe("reviewer checks with workflow.review 'end'", { timeout: 120_000 }, () 
   });
 });
 
-describe('reviewer checks with REVIEW None', { timeout: 120_000 }, () => {
+describe('reviewer checks with REVIEW None', () => {
   it('None runs the brief checks, not the due criteria', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const config = makeConfig({
@@ -306,7 +306,7 @@ describe('reviewer checks with REVIEW None', { timeout: 120_000 }, () => {
   });
 });
 
-describe("reviewer checks with workflow.review 'task'", { timeout: 120_000 }, () => {
+describe("reviewer checks with workflow.review 'task'", () => {
   const TS_PROJECT = {
     'package.json': JSON.stringify({
       name: 'gate-cadence',

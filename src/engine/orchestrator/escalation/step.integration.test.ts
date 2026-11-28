@@ -827,9 +827,7 @@ describe('runRetryStep', () => {
     });
   });
 
-  it('retries in the run worktree the failed attempt used, keeping only its promoted work', {
-    timeout: 60_000,
-  }, async () => {
+  it('retries in the run worktree the failed attempt used, keeping only its promoted work', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makeTask({ id: 'T004', suggestedFiles: ['src/shared.ts'] });
     const state = makeImplState([task]);
@@ -906,9 +904,7 @@ describe('runRetryStep', () => {
     }
   });
 
-  it('completes a retry that rewrites the file the run worktree was already dirty in', {
-    timeout: 60_000,
-  }, async () => {
+  it('completes a retry that rewrites the file the run worktree was already dirty in', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makeTask({ id: 'T005', suggestedFiles: ['src/dirty.ts'] });
     const state = makeImplState([task]);

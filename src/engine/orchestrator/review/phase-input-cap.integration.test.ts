@@ -234,9 +234,7 @@ async function halt(
 }
 
 describe('final review input cap', () => {
-  it('hands a Claude Code reviewer a 200,000-character change as a file, not in the prompt', {
-    timeout: 60_000,
-  }, async () => {
+  it('hands a Claude Code reviewer a 200,000-character change as a file, not in the prompt', async () => {
     const ref = project();
     const task = makeTask({ id: 'T001', suggestedFiles: ['src/big.ts'], action: 'modify' });
     await completeTask(ref, task, { 'src/big.ts': lines('v', 5_000) });
@@ -697,9 +695,7 @@ describe('final review input cap', () => {
     expect(issue?.recommendedAction).toBe('switch-seat');
   });
 
-  it("offers Codex when a reviewer's refusal names no limit: Codex reads the change from its file too", {
-    timeout: 60_000,
-  }, async () => {
+  it("offers Codex when a reviewer's refusal names no limit: Codex reads the change from its file too", async () => {
     const ref = project();
     await rememberDetectedTools(
       ref.projectDir,
@@ -781,9 +777,6 @@ describe('a review seat that takes the prompt on stdin', () => {
     ['antigravity', {}],
   ] as const)(
     '%s reviews a run whose change is over 300 KB from the change file',
-    {
-      timeout: 60_000,
-    },
     async (tool, extra) => {
       const ref = project();
       const task = makeTask({ id: 'T001', suggestedFiles: ['src/big.ts'], action: 'modify' });
@@ -823,9 +816,7 @@ describe('a review seat that takes the prompt on stdin', () => {
 });
 
 describe('an OpenCode reviewer whose provider refuses the credential', () => {
-  it('halts the review seat as signed out and takes the declared fallback', {
-    timeout: 60_000,
-  }, async () => {
+  it('halts the review seat as signed out and takes the declared fallback', async () => {
     const ref = project();
     const task = makeTask({ id: 'T001', suggestedFiles: ['src/big.ts'], action: 'modify' });
     await completeTask(ref, task, { 'src/big.ts': 'export const start = 1;\n' });

@@ -2957,7 +2957,7 @@ describe('review record', () => {
       ['T002', 'done'],
       ['T003', 'done'],
     ]);
-  }, 90_000);
+  });
 
   it('passes over a brief the user skipped after the brief it runs', async () => {
     const { projectDir, sessionId, runStartHead } = setupProject();
@@ -3001,7 +3001,7 @@ describe('review record', () => {
     const starts = events.flatMap((event) => (event.type === 'task_started' ? [event.taskId] : []));
     expect(starts).toEqual(['T001']);
     expect(result.state.tasks.map((task) => task.status)).toEqual(['done', 'skipped']);
-  }, 90_000);
+  });
 });
 
 describe('a review that a stop cuts after the reviewer answered', () => {

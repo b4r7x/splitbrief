@@ -54,7 +54,7 @@ function cliSeat(
   } as CliImplementerConfig;
 }
 
-describe('a BUILD tool that takes the prompt on stdin', { timeout: 90_000 }, () => {
+describe('a BUILD tool that takes the prompt on stdin', () => {
   const shimDirs: string[] = [];
   let restorePath: (() => void) | undefined;
   afterEach(() => {

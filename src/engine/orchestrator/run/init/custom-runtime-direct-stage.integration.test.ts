@@ -219,9 +219,7 @@ function restoreEnvironment(name: string, value: string | undefined): void {
 }
 
 describe('configured direct stage canaries', () => {
-  it('keeps a direct main configured stage free of the Codex session bridge', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps a direct main configured stage free of the Codex session bridge', async () => {
     await withTempDir('t028-direct-main-stage-project', async (projectDir) => {
       await withTempDir('t028-direct-main-stage-home', async (hostHome) => {
         createTestGitRepo(projectDir);
@@ -270,9 +268,7 @@ describe('configured direct stage canaries', () => {
     });
   });
 
-  it('keeps a direct retry configured stage free of the Codex session bridge', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps a direct retry configured stage free of the Codex session bridge', async () => {
     await withTempDir('t028-direct-retry-stage-project', async (projectDir) => {
       await withTempDir('t028-direct-retry-stage-home', async (hostHome) => {
         createTestGitRepo(projectDir);

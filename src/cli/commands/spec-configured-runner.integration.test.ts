@@ -197,9 +197,7 @@ describe('spec command', () => {
     }
   });
 
-  it('runs a real configured child after one interactive confirmation and reuses its receipt', {
-    timeout: 60_000,
-  }, async () => {
+  it('runs a real configured child after one interactive confirmation and reuses its receipt', async () => {
     const home = createTempDir('spec-command-configured-receipt-home');
     const markerEnv = `R7_STANDALONE_MARKER_${process.pid}`;
     const markerPath = join(home, 'configured-child-calls');
@@ -287,9 +285,7 @@ describe('spec command', () => {
     }
   });
 
-  it('denies a real configured child before it writes canonical standalone artifacts', {
-    timeout: 60_000,
-  }, async () => {
+  it('denies a real configured child before it writes canonical standalone artifacts', async () => {
     const home = createTempDir('spec-command-configured-deny-home');
     const markerEnv = `R7_STANDALONE_MARKER_${process.pid}`;
     const markerPath = join(home, 'configured-child-calls');
@@ -339,9 +335,7 @@ describe('spec command', () => {
     }
   });
 
-  it('requires a receipt or explicit grant for a non-TTY configured child', {
-    timeout: 60_000,
-  }, async () => {
+  it('requires a receipt or explicit grant for a non-TTY configured child', async () => {
     const home = createTempDir('spec-command-configured-headless-home');
     const markerEnv = `R7_STANDALONE_MARKER_${process.pid}`;
     const markerPath = join(home, 'configured-child-calls');

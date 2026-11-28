@@ -267,7 +267,7 @@ describe('runReviewCheck at the brief gate', () => {
   });
 });
 
-describe('runReviewChecks', { timeout: 60_000 }, () => {
+describe('runReviewChecks', () => {
   it('with End-of-run checks off publishes one off row and runs no gate command', async () => {
     await withApplyRun(FILES, { sessionId: 'sess-checks-off' }, async (run) => {
       const { outcome, events, commands } = await reviewChecks(run, {

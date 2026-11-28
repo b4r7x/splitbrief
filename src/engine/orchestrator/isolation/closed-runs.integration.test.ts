@@ -45,7 +45,6 @@ describe('removeClosedRunWorkspaces', () => {
     },
   ] as const)(
     'removes a closed worktree run ($closedReason) with its record still set',
-    { timeout: 60_000 },
     async ({ close }) => {
       const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
       saveState(ref, close(state));
@@ -70,9 +69,7 @@ describe('removeClosedRunWorkspaces', () => {
     },
   );
 
-  it('removes a closed staged-copy run with its record still set', {
-    timeout: 60_000,
-  }, async () => {
+  it('removes a closed staged-copy run with its record still set', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('staged-copy');
     saveState(ref, transition(state, { type: 'CLOSE_RUN' }));
 
@@ -85,9 +82,7 @@ describe('removeClosedRunWorkspaces', () => {
     expect(await readWorkspaceRecord(ref)).toBeNull();
   });
 
-  it('an open run and a ready-to-apply run with records keep their workspaces', {
-    timeout: 60_000,
-  }, async () => {
+  it('an open run and a ready-to-apply run with records keep their workspaces', async () => {
     const openRun = await openWorkspaceRun('worktree');
     expect(await readWorkspaceRecord(openRun.ref)).not.toBeNull();
     expect(existsSync(openRun.workspaceDir)).toBe(true);
@@ -114,9 +109,7 @@ describe('removeClosedRunWorkspaces', () => {
   });
 
   // A kept record warns again at each start; a gone path this checkout does not own clears it.
-  it('a closed run whose state.workspace.path does not match its confined path clears its record silently for a missing foreign workspace', {
-    timeout: 60_000,
-  }, async () => {
+  it('a closed run whose state.workspace.path does not match its confined path clears its record silently for a missing foreign workspace', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     const closedState: WorkflowState = {
       ...transition(state, { type: 'CLOSE_RUN' }),

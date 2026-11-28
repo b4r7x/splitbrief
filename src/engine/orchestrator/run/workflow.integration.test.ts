@@ -2864,7 +2864,7 @@ describe('runWorkflow — smoke', () => {
       { type: 'runner_call_started', runnerName: 'test-planner' },
       { type: 'runner_call_completed', runnerName: 'test-planner' },
     ]);
-  }, 40_000);
+  });
 
   it('publishes the final review runner_call events naming the configured reviewer', async () => {
     const projectDir = setupProject();
@@ -2913,7 +2913,7 @@ describe('runWorkflow — smoke', () => {
       { type: 'runner_call_completed', runnerName: 'test-reviewer' },
     ]);
     expect(planner.review).not.toHaveBeenCalled();
-  }, 40_000);
+  });
 
   it('builds the run isolation handle once per run and disposes it once, including on the abort path', async () => {
     const projectDir = setupProject();

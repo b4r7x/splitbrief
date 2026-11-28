@@ -27,9 +27,7 @@ afterEach(() => {
 });
 
 describe('the first child of a split, between its start and its first BUILD call', () => {
-  it('still promises the changes the attempt of the split brief left on disk', {
-    timeout: 60_000,
-  }, async () => {
+  it('still promises the changes the attempt of the split brief left on disk', async () => {
     const task = makeTask({
       id: 'T001',
       action: 'modify',

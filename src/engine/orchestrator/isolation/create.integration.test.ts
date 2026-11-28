@@ -122,9 +122,7 @@ afterEach(() => {
 });
 
 describe('createRunIsolation', () => {
-  it('hands two acquisitions in one run the same working directory, with an attempt snapshot for each call', {
-    timeout: 60_000,
-  }, async () => {
+  it('hands two acquisitions in one run the same working directory, with an attempt snapshot for each call', async () => {
     const dir = createTempDir('isolation-two-acq');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -155,9 +153,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('falls back to the copying strategy for a repository without commits, reporting once', {
-    timeout: 60_000,
-  }, async () => {
+  it('falls back to the copying strategy for a repository without commits, reporting once', async () => {
     const dir = createTempDir('isolation-nocommit');
     try {
       execFileSync('git', ['init'], { cwd: dir, stdio: 'pipe' });
@@ -186,9 +182,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('reports an empty changed set on the first acquisition over a seeded worktree', {
-    timeout: 60_000,
-  }, async () => {
+  it('reports an empty changed set on the first acquisition over a seeded worktree', async () => {
     const dir = createTempDir('isolation-seeded');
     try {
       createTestGitRepo(dir, { 'a.txt': 'base\n', 'gone.txt': 'delete me\n' });
@@ -211,9 +205,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('carries baseline file hashes on a staged-copy workspace but not on a worktree workspace', {
-    timeout: 60_000,
-  }, async () => {
+  it('carries baseline file hashes on a staged-copy workspace but not on a worktree workspace', async () => {
     const dir = createTempDir('isolation-hashes');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -240,7 +232,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('seeds modified binary bytes without falling back', { timeout: 60_000 }, async () => {
+  it('seeds modified binary bytes without falling back', async () => {
     const dir = createTempDir('isolation-binary');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n', 'blob.bin': 'text\n' });
@@ -265,7 +257,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('falls back when a source directory is a symlink', { timeout: 60_000 }, async () => {
+  it('falls back when a source directory is a symlink', async () => {
     const dir = createTempDir('isolation-symlink');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -289,9 +281,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('keeps the worktree over a source symlink that stays inside the project, in a continued run too', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps the worktree over a source symlink that stays inside the project, in a continued run too', async () => {
     const dir = createTempDir('isolation-project-link');
     try {
       createTestGitRepo(dir, {
@@ -335,9 +325,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('clears bridged credential files from the worktree sandbox on dispose', {
-    timeout: 60_000,
-  }, async () => {
+  it('clears bridged credential files from the worktree sandbox on dispose', async () => {
     const dir = createTempDir('isolation-credentials');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -371,9 +359,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('dispose removes only this run’s checkout sandbox npm cache', {
-    timeout: 60_000,
-  }, async () => {
+  it('dispose removes only this run’s checkout sandbox npm cache', async () => {
     const dir = createTempDir('isolation-npm-cache');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -415,7 +401,6 @@ describe('createRunIsolation', () => {
 
   itUnix(
     'keeps the implementer bridge alive across a planner acquisition in one worktree',
-    { timeout: 60_000 },
     async () => {
       const dir = createTempDir('isolation-two-role-credentials');
       const hostHome = useHostHome();
@@ -465,7 +450,6 @@ describe('createRunIsolation', () => {
 
   itUnix(
     'keeps the implementer bridge alive across an api planner acquisition in one worktree',
-    { timeout: 60_000 },
     async () => {
       const dir = createTempDir('isolation-api-planner-credentials');
       const hostHome = useHostHome();
@@ -500,59 +484,53 @@ describe('createRunIsolation', () => {
     },
   );
 
-  itUnix(
-    'builds each implementer profile the environment its own runner selects',
-    { timeout: 60_000 },
-    async () => {
-      // Copilot bridges its files on Linux; on macOS its token is a keychain item.
-      const hostPlatform = process.platform;
-      Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
-      onTestFinished(() => {
-        Object.defineProperty(process, 'platform', { value: hostPlatform, configurable: true });
+  itUnix('builds each implementer profile the environment its own runner selects', async () => {
+    // Copilot bridges its files on Linux; on macOS its token is a keychain item.
+    const hostPlatform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    onTestFinished(() => {
+      Object.defineProperty(process, 'platform', { value: hostPlatform, configurable: true });
+    });
+    const dir = createTempDir('isolation-two-profiles');
+    const hostHome = useHostHome();
+    try {
+      createTestGitRepo(dir, { 'README.md': '# test\n' });
+      const handle = createRunIsolation({
+        projectDir: dir,
+        sessionId: SESSION_ID,
+        strategy: 'worktree',
+        onFallback: () => {},
       });
-      const dir = createTempDir('isolation-two-profiles');
-      const hostHome = useHostHome();
-      try {
-        createTestGitRepo(dir, { 'README.md': '# test\n' });
-        const handle = createRunIsolation({
-          projectDir: dir,
-          sessionId: SESSION_ID,
-          strategy: 'worktree',
-          onFallback: () => {},
-        });
 
-        const codexProfile = await handle.acquire({
-          role: 'implementer',
-          config: withRunners(config.planner, {
-            kind: 'cli',
-            tool: 'codex',
-          }),
-          brief: makeAttemptBrief(),
-        });
-        const copilotProfile = await handle.acquire({
-          role: 'implementer',
-          config: withRunners(config.planner, {
-            kind: 'cli',
-            tool: 'copilot',
-          }),
-          brief: makeAttemptBrief(),
-        });
+      const codexProfile = await handle.acquire({
+        role: 'implementer',
+        config: withRunners(config.planner, {
+          kind: 'cli',
+          tool: 'codex',
+        }),
+        brief: makeAttemptBrief(),
+      });
+      const copilotProfile = await handle.acquire({
+        role: 'implementer',
+        config: withRunners(config.planner, {
+          kind: 'cli',
+          tool: 'copilot',
+        }),
+        brief: makeAttemptBrief(),
+      });
 
-        expect(copilotProfile.sandboxEnv).not.toBe(codexProfile.sandboxEnv);
-        expect(sandboxCredentialValues(codexProfile.sandboxEnv)).toContain(CODEX_TOKEN);
-        expect(sandboxCredentialValues(codexProfile.sandboxEnv)).not.toContain(COPILOT_TOKEN);
-        expect(sandboxCredentialValues(copilotProfile.sandboxEnv)).toContain(COPILOT_TOKEN);
-        expect(JSON.stringify(copilotProfile.sandboxEnv)).not.toContain(COPILOT_TOKEN);
-      } finally {
-        cleanupTempDir(hostHome);
-        cleanupTempDir(dir);
-      }
-    },
-  );
+      expect(copilotProfile.sandboxEnv).not.toBe(codexProfile.sandboxEnv);
+      expect(sandboxCredentialValues(codexProfile.sandboxEnv)).toContain(CODEX_TOKEN);
+      expect(sandboxCredentialValues(codexProfile.sandboxEnv)).not.toContain(COPILOT_TOKEN);
+      expect(sandboxCredentialValues(copilotProfile.sandboxEnv)).toContain(COPILOT_TOKEN);
+      expect(JSON.stringify(copilotProfile.sandboxEnv)).not.toContain(COPILOT_TOKEN);
+    } finally {
+      cleanupTempDir(hostHome);
+      cleanupTempDir(dir);
+    }
+  });
 
-  it('leaves the repository excludes exactly as it found them once the run disposes', {
-    timeout: 60_000,
-  }, async () => {
+  it('leaves the repository excludes exactly as it found them once the run disposes', async () => {
     const dir = createTempDir('isolation-exclude-restore');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n', '.gitignore': 'node_modules/\n' });
@@ -578,9 +556,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('keeps the worktree and branch after all work is promoted', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps the worktree and branch after all work is promoted', async () => {
     const dir = createTempDir('isolation-retain-accepted');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -609,9 +585,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('keeps the workspace when the checkout log changes during the run', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps the workspace when the checkout log changes during the run', async () => {
     const dir = createTempDir('isolation-live-log');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -643,9 +617,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('dispose after full promotion emits no uncommitted-files warning', {
-    timeout: 60_000,
-  }, async () => {
+  it('dispose after full promotion emits no uncommitted-files warning', async () => {
     const dir = createTempDir('isolation-promoted-no-warn');
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
@@ -677,9 +649,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('dispose leaves a workspace with a live session without removal warnings', {
-    timeout: 60_000,
-  }, async () => {
+  it('dispose leaves a workspace with a live session without removal warnings', async () => {
     const dir = createTempDir('isolation-publisher-wiring');
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
@@ -711,9 +681,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('retains the worktree when the run rewrites a seeded file without promoting it', {
-    timeout: 60_000,
-  }, async () => {
+  it('retains the worktree when the run rewrites a seeded file without promoting it', async () => {
     const dir = createTempDir('isolation-seeded-rewrite');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -757,52 +725,44 @@ describe('createRunIsolation', () => {
       apply: (worktree: string) =>
         symlinkSync(dirname(worktree), join(worktree, 'escaping'), 'dir'),
     },
-  ])(
-    'retains the worktree whose worker $change, with no failed scan',
-    {
-      timeout: 60_000,
-    },
-    async ({ apply }) => {
-      const dir = createTempDir('isolation-link-unpromoted');
+  ])('retains the worktree whose worker $change, with no failed scan', async ({ apply }) => {
+    const dir = createTempDir('isolation-link-unpromoted');
+    try {
+      createTestGitRepo(dir, { 'skills/a/SKILL.md': '# a\n', 'skills/b/SKILL.md': '# b\n' });
+      mkdirSync(join(dir, '.claude', 'skills'), { recursive: true });
+      symlinkSync('../../skills/a', join(dir, '.claude', 'skills', 'current'), 'dir');
+      const handle = createRunIsolation({
+        projectDir: dir,
+        sessionId: SESSION_ID,
+        strategy: 'worktree',
+        onFallback: () => {},
+      });
+
+      const ws = await acquireDirect(handle);
+      apply(ws.projectDir);
+      const logDir = createTempDir('isolation-link-unpromoted-log');
+      enableDebugLog(logDir);
+      const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       try {
-        createTestGitRepo(dir, { 'skills/a/SKILL.md': '# a\n', 'skills/b/SKILL.md': '# b\n' });
-        mkdirSync(join(dir, '.claude', 'skills'), { recursive: true });
-        symlinkSync('../../skills/a', join(dir, '.claude', 'skills', 'current'), 'dir');
-        const handle = createRunIsolation({
-          projectDir: dir,
-          sessionId: SESSION_ID,
-          strategy: 'worktree',
-          onFallback: () => {},
-        });
-
-        const ws = await acquireDirect(handle);
-        apply(ws.projectDir);
-        const logDir = createTempDir('isolation-link-unpromoted-log');
-        enableDebugLog(logDir);
-        const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-        try {
-          await handle.dispose();
-          expect(stderrSpy.mock.calls.map((call) => String(call[0]))).toEqual([]);
-          expect(loggedDiagnostics(logDir)).toEqual([]);
-        } finally {
-          stderrSpy.mockRestore();
-          resetLoggerForTests();
-          removeTempDir(logDir);
-        }
-
-        expect(
-          (await readWorkspaceRecord({ projectDir: dir, sessionId: SESSION_ID }))?.retained,
-        ).toBe(false);
-        expect(readlinkSync(join(dir, '.claude', 'skills', 'current'))).toBe('../../skills/a');
+        await handle.dispose();
+        expect(stderrSpy.mock.calls.map((call) => String(call[0]))).toEqual([]);
+        expect(loggedDiagnostics(logDir)).toEqual([]);
       } finally {
-        cleanupTempDir(dir);
+        stderrSpy.mockRestore();
+        resetLoggerForTests();
+        removeTempDir(logDir);
       }
-    },
-  );
 
-  it('retains the worktree and branch when unpromoted work remains, reporting it', {
-    timeout: 60_000,
-  }, async () => {
+      expect(
+        (await readWorkspaceRecord({ projectDir: dir, sessionId: SESSION_ID }))?.retained,
+      ).toBe(false);
+      expect(readlinkSync(join(dir, '.claude', 'skills', 'current'))).toBe('../../skills/a');
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
+
+  it('retains the worktree and branch when unpromoted work remains, reporting it', async () => {
     const dir = createTempDir('isolation-retain-unpromoted');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -835,9 +795,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('discards a gate-denied task from the worktree, keeping the run workspace', {
-    timeout: 60_000,
-  }, async () => {
+  it('discards a gate-denied task from the worktree, keeping the run workspace', async () => {
     const dir = createTempDir('isolation-gate-denied');
     try {
       createTestGitRepo(dir, { 'package.json': '{}\n' });
@@ -890,9 +848,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('puts a seeded project symlink back on the attempt cleanup', {
-    timeout: 60_000,
-  }, async () => {
+  it('puts a seeded project symlink back on the attempt cleanup', async () => {
     const dir = createTempDir('isolation-link-conflict-fresh');
     try {
       createTestGitRepo(dir, { 'skills/a/SKILL.md': '# a\n', 'skills/b/SKILL.md': '# b\n' });
@@ -932,9 +888,7 @@ describe('createRunIsolation', () => {
     expect(readFileSync(join(root, 'src', 'app.ts'), 'utf8')).toBe('export const app = true;\n');
   }
 
-  it('keeps worker symlinks of a discarded attempt out of the checkout and out of the next attempt', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps worker symlinks of a discarded attempt out of the checkout and out of the next attempt', async () => {
     const dir = createTempDir('isolation-worker-links');
     try {
       createTestGitRepo(dir, {
@@ -984,9 +938,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('captures kept run work as attempt input and leaves a checkout edit outside it', {
-    timeout: 60_000,
-  }, async () => {
+  it('captures kept run work as attempt input and leaves a checkout edit outside it', async () => {
     const dir = createTempDir('isolation-kept-edit');
     try {
       createTestGitRepo(dir, { 'docs/guide.md': 'v1\n' });
@@ -1028,76 +980,62 @@ describe('createRunIsolation', () => {
     }
   });
 
-  itUnix(
-    'captures a prior replacement of a project symlink as attempt input',
-    {
-      timeout: 60_000,
-    },
-    async () => {
-      const dir = createTempDir('isolation-kept-link');
-      try {
-        createTestGitRepo(dir, { 'real.md': 'real\n' });
-        symlinkSync('real.md', join(dir, 'alias.md'));
-        execFileSync('git', ['add', 'alias.md'], { cwd: dir, stdio: 'pipe' });
-        execFileSync('git', ['commit', '-m', 'alias'], { cwd: dir, stdio: 'pipe' });
-        const handle = createRunIsolation({
-          projectDir: dir,
-          sessionId: SESSION_ID,
-          strategy: 'worktree',
-          onFallback: () => {},
-        });
+  itUnix('captures a prior replacement of a project symlink as attempt input', async () => {
+    const dir = createTempDir('isolation-kept-link');
+    try {
+      createTestGitRepo(dir, { 'real.md': 'real\n' });
+      symlinkSync('real.md', join(dir, 'alias.md'));
+      execFileSync('git', ['add', 'alias.md'], { cwd: dir, stdio: 'pipe' });
+      execFileSync('git', ['commit', '-m', 'alias'], { cwd: dir, stdio: 'pipe' });
+      const handle = createRunIsolation({
+        projectDir: dir,
+        sessionId: SESSION_ID,
+        strategy: 'worktree',
+        onFallback: () => {},
+      });
 
-        const first = await acquireDirect(handle);
-        rmSync(join(first.projectDir, 'alias.md'));
-        writeFileSync(join(first.projectDir, 'alias.md'), 'worker\n');
-        const second = await acquireDirect(handle);
-        expect(await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot)).toEqual([]);
-        writeFileSync(join(second.projectDir, 'alias.md'), 'attempt\n');
+      const first = await acquireDirect(handle);
+      rmSync(join(first.projectDir, 'alias.md'));
+      writeFileSync(join(first.projectDir, 'alias.md'), 'worker\n');
+      const second = await acquireDirect(handle);
+      expect(await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot)).toEqual([]);
+      writeFileSync(join(second.projectDir, 'alias.md'), 'attempt\n');
 
-        second.cleanup();
-        const third = await acquireDirect(handle);
-        expect(readFileSync(join(third.projectDir, 'alias.md'), 'utf8')).toBe('worker\n');
-        await handle.dispose();
-      } finally {
-        cleanupTempDir(dir);
-      }
-    },
-  );
+      second.cleanup();
+      const third = await acquireDirect(handle);
+      expect(readFileSync(join(third.projectDir, 'alias.md'), 'utf8')).toBe('worker\n');
+      await handle.dispose();
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
 
-  itUnix(
-    'captures a prior replacement of an absolute symlink as attempt input',
-    {
-      timeout: 60_000,
-    },
-    async () => {
-      const dir = createTempDir('isolation-kept-abs-link');
-      try {
-        createTestGitRepo(dir, { 'README.md': '# test\n' });
-        symlinkSync('/etc/hosts', join(dir, 'alias.md'));
-        execFileSync('git', ['add', 'alias.md'], { cwd: dir, stdio: 'pipe' });
-        execFileSync('git', ['commit', '-m', 'alias'], { cwd: dir, stdio: 'pipe' });
-        const handle = createRunIsolation({
-          projectDir: dir,
-          sessionId: SESSION_ID,
-          strategy: 'worktree',
-          onFallback: () => {},
-        });
+  itUnix('captures a prior replacement of an absolute symlink as attempt input', async () => {
+    const dir = createTempDir('isolation-kept-abs-link');
+    try {
+      createTestGitRepo(dir, { 'README.md': '# test\n' });
+      symlinkSync('/etc/hosts', join(dir, 'alias.md'));
+      execFileSync('git', ['add', 'alias.md'], { cwd: dir, stdio: 'pipe' });
+      execFileSync('git', ['commit', '-m', 'alias'], { cwd: dir, stdio: 'pipe' });
+      const handle = createRunIsolation({
+        projectDir: dir,
+        sessionId: SESSION_ID,
+        strategy: 'worktree',
+        onFallback: () => {},
+      });
 
-        const first = await acquireDirect(handle);
-        rmSync(join(first.projectDir, 'alias.md'));
-        writeFileSync(join(first.projectDir, 'alias.md'), 'worker\n');
-        const second = await acquireDirect(handle);
-        expect(await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot)).toEqual([]);
-        await handle.dispose();
-      } finally {
-        cleanupTempDir(dir);
-      }
-    },
-  );
+      const first = await acquireDirect(handle);
+      rmSync(join(first.projectDir, 'alias.md'));
+      writeFileSync(join(first.projectDir, 'alias.md'), 'worker\n');
+      const second = await acquireDirect(handle);
+      expect(await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot)).toEqual([]);
+      await handle.dispose();
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
 
-  it('discards one task cleanup without touching the work an earlier task promoted', {
-    timeout: 60_000,
-  }, async () => {
+  it('discards one task cleanup without touching the work an earlier task promoted', async () => {
     const dir = createTempDir('isolation-cleanup-scope');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -1151,74 +1089,62 @@ describe('createRunIsolation', () => {
         writeFileSync(join(dir, 'node_modules', 'installed.txt'), 'dependency\n');
       },
     },
-  ])(
-    'removes the worktree it created when the run falls back over $label',
-    {
-      timeout: 60_000,
-    },
-    async ({ prepare }) => {
-      const dir = createTempDir('isolation-fallback-cleanup');
-      try {
-        prepare(dir);
-        const handle = createRunIsolation({
-          projectDir: dir,
-          sessionId: SESSION_ID,
-          strategy: 'worktree',
-          onFallback: () => {},
-        });
+  ])('removes the worktree it created when the run falls back over $label', async ({ prepare }) => {
+    const dir = createTempDir('isolation-fallback-cleanup');
+    try {
+      prepare(dir);
+      const handle = createRunIsolation({
+        projectDir: dir,
+        sessionId: SESSION_ID,
+        strategy: 'worktree',
+        onFallback: () => {},
+      });
 
-        const ws = await acquireDirect(handle);
-        expect(ws.projectDir).not.toBe(dir);
-        expect(existsSync(isolationWorktree(dir))).toBe(true);
+      const ws = await acquireDirect(handle);
+      expect(ws.projectDir).not.toBe(dir);
+      expect(existsSync(isolationWorktree(dir))).toBe(true);
 
-        await handle.dispose();
+      await handle.dispose();
 
-        expect(
-          (await readWorkspaceRecord({ projectDir: dir, sessionId: SESSION_ID }))?.retained,
-        ).toBe(false);
-        const usesWorktree = ws.projectDir === isolationWorktree(dir);
-        expect(existsSync(isolationWorktree(dir))).toBe(usesWorktree);
-        const worktrees = await createGitClient(dir).raw(['worktree', 'list', '--porcelain']);
-        expect(worktrees.split('\n').filter((line) => line.startsWith('worktree '))).toHaveLength(
-          usesWorktree ? 2 : 1,
-        );
-      } finally {
-        cleanupTempDir(dir);
-      }
-    },
-  );
+      expect(
+        (await readWorkspaceRecord({ projectDir: dir, sessionId: SESSION_ID }))?.retained,
+      ).toBe(false);
+      const usesWorktree = ws.projectDir === isolationWorktree(dir);
+      expect(existsSync(isolationWorktree(dir))).toBe(usesWorktree);
+      const worktrees = await createGitClient(dir).raw(['worktree', 'list', '--porcelain']);
+      expect(worktrees.split('\n').filter((line) => line.startsWith('worktree '))).toHaveLength(
+        usesWorktree ? 2 : 1,
+      );
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
 
-  itUnix(
-    'runs a project .bin executable by bare name from a worktree workspace',
-    { timeout: 60_000 },
-    async () => {
-      const dir = createTempDir('isolation-bin-run');
-      try {
-        createTestGitRepo(dir, { 'README.md': '# test\n', '.gitignore': 'node_modules\n' });
-        mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
-        const sentinel = join(dir, 'node_modules', '.bin', 'sentinel');
-        writeFileSync(sentinel, '#!/usr/bin/env node\nprocess.stdout.write("sentinel-ran");\n');
-        chmodSync(sentinel, 0o755);
+  itUnix('runs a project .bin executable by bare name from a worktree workspace', async () => {
+    const dir = createTempDir('isolation-bin-run');
+    try {
+      createTestGitRepo(dir, { 'README.md': '# test\n', '.gitignore': 'node_modules\n' });
+      mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
+      const sentinel = join(dir, 'node_modules', '.bin', 'sentinel');
+      writeFileSync(sentinel, '#!/usr/bin/env node\nprocess.stdout.write("sentinel-ran");\n');
+      chmodSync(sentinel, 0o755);
 
-        const handle = createRunIsolation({
-          projectDir: dir,
-          sessionId: SESSION_ID,
-          strategy: 'worktree',
-          onFallback: () => {},
-        });
-        const ws = await acquireDirect(handle);
+      const handle = createRunIsolation({
+        projectDir: dir,
+        sessionId: SESSION_ID,
+        strategy: 'worktree',
+        onFallback: () => {},
+      });
+      const ws = await acquireDirect(handle);
 
-        const output = execFileSync('sentinel', [], { cwd: ws.projectDir, env: ws.sandboxEnv });
-        expect(output.toString('utf8')).toBe('sentinel-ran');
-      } finally {
-        cleanupTempDir(dir);
-      }
-    },
-  );
+      const output = execFileSync('sentinel', [], { cwd: ws.projectDir, env: ws.sandboxEnv });
+      expect(output.toString('utf8')).toBe('sentinel-ran');
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
 
-  it('keeps the workspace env byte-identical when the project has no node_modules', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps the workspace env byte-identical when the project has no node_modules', async () => {
     const dir = createTempDir('isolation-no-deps');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -1242,9 +1168,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('widens the workspace PATH to the real project .bin through the dependency link', {
-    timeout: 60_000,
-  }, async () => {
+  it('widens the workspace PATH to the real project .bin through the dependency link', async () => {
     const dir = createTempDir('isolation-bin-path');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n', '.gitignore': 'node_modules\n' });
@@ -1277,9 +1201,7 @@ describe('createRunIsolation', () => {
     }
   });
 
-  it('falls back instead of letting the dependency link pollute change detection', {
-    timeout: 60_000,
-  }, async () => {
+  it('falls back instead of letting the dependency link pollute change detection', async () => {
     const dir = createTempDir('isolation-unignored-deps');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -1324,7 +1246,7 @@ describe('one workspace per run', () => {
     });
   }
 
-  it('acquire twice in one run returns the same workspace', { timeout: 60_000 }, async () => {
+  it('acquire twice in one run returns the same workspace', async () => {
     const dir = createTempDir('isolation-run-same');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -1347,7 +1269,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it('a checkout edit does not reach the workspace', { timeout: 60_000 }, async () => {
+  it('a checkout edit does not reach the workspace', async () => {
     const dir = createTempDir('isolation-run-checkout-edit');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n', 'src.txt': 'v1\n' });
@@ -1367,7 +1289,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it("a retry keeps earlier tasks' changes", { timeout: 60_000 }, async () => {
+  it("a retry keeps earlier tasks' changes", async () => {
     const dir = createTempDir('isolation-run-keeps-earlier');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n', 'src.txt': 'v1\n' });
@@ -1387,7 +1309,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it('rollback reverts only the current attempt', { timeout: 60_000 }, async () => {
+  it('rollback reverts only the current attempt', async () => {
     const dir = createTempDir('isolation-run-rollback');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n', 'src.txt': 'v1\n' });
@@ -1412,7 +1334,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it("dispose keeps an open run's worktree", { timeout: 60_000 }, async () => {
+  it("dispose keeps an open run's worktree", async () => {
     const dir = createTempDir('isolation-run-dispose-keeps');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -1435,7 +1357,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it('staged copy is created once per run', { timeout: 60_000 }, async () => {
+  it('staged copy is created once per run', async () => {
     const dir = createTempDir('isolation-run-staged-once');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n', 'src.txt': 'v1\n' });
@@ -1473,9 +1395,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it('gives the first implementer acquisition of a staged copy the env built at open', {
-    timeout: 60_000,
-  }, async () => {
+  it('gives the first implementer acquisition of a staged copy the env built at open', async () => {
     const dir = createTempDir('isolation-staged-open-env');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -1499,9 +1419,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it('a repository without commits falls back to one staged copy', {
-    timeout: 60_000,
-  }, async () => {
+  it('a repository without commits falls back to one staged copy', async () => {
     const dir = createTempDir('isolation-run-no-commit');
     try {
       execFileSync('git', ['init', '-q'], { cwd: dir });
@@ -1524,7 +1442,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it('no-git project falls back to one staged copy', { timeout: 60_000 }, async () => {
+  it('no-git project falls back to one staged copy', async () => {
     const dir = createTempDir('isolation-run-no-git');
     try {
       writeFileSync(join(dir, 'src.txt'), 'v1\n');
@@ -1546,9 +1464,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it('removeRunWorkspace removes a kept worktree and its branch, or a staged copy root', {
-    timeout: 60_000,
-  }, async () => {
+  it('removeRunWorkspace removes a kept worktree and its branch, or a staged copy root', async () => {
     const dir = createTempDir('isolation-run-remove');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -1583,9 +1499,7 @@ describe('one workspace per run', () => {
     }
   });
 
-  it('base equals the workspace start after a checkout edit between snapshot and seed', {
-    timeout: 60_000,
-  }, async () => {
+  it('base equals the workspace start after a checkout edit between snapshot and seed', async () => {
     const dir = createTempDir('isolation-run-base');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n', 'src.txt': 'v1\n' });
@@ -1642,7 +1556,6 @@ describe('run workspace attempts', () => {
 
   it.each(['worktree', 'staged-copy'] as const)(
     'reuses %s work across processes and ignores legacy owner changes',
-    { timeout: 60_000 },
     async (strategy) => {
       const dir = createTempDir('run-workspace-owner');
       try {
@@ -1694,9 +1607,7 @@ describe('run workspace attempts', () => {
     },
   );
 
-  it('removes the env root of a resumed attempt when the isolation is disposed', {
-    timeout: 60_000,
-  }, async () => {
+  it('removes the env root of a resumed attempt when the isolation is disposed', async () => {
     const dir = createTempDir('run-workspace-resume-env');
     try {
       createTestGitRepo(dir, { 'src.txt': 'base\n' });
@@ -1727,7 +1638,6 @@ describe('run workspace attempts', () => {
 
   it.each(['worktree', 'staged-copy'] as const)(
     'reverts only the retained cut in %s when a new attempt starts',
-    { timeout: 60_000 },
     async (strategy) => {
       const dir = createTempDir('run-workspace-cut');
       try {
@@ -1759,9 +1669,7 @@ describe('run workspace attempts', () => {
     },
   );
 
-  it('keeps a worktree with more than 8 MiB of uncommitted bytes across a stop and a restart', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps a worktree with more than 8 MiB of uncommitted bytes across a stop and a restart', async () => {
     const dir = createTempDir('run-workspace-large-dirty');
     try {
       createTestGitRepo(dir, { 'src.txt': 'base\n' });
@@ -1794,7 +1702,6 @@ describe('run workspace attempts', () => {
 
   it.each(['worktree', 'staged-copy'] as const)(
     'limits %s discard to the supplied changed files',
-    { timeout: 60_000 },
     async (strategy) => {
       const dir = createTempDir('run-workspace-selected-cleanup');
       try {
@@ -1826,9 +1733,7 @@ describe('run workspace attempts', () => {
     },
   );
 
-  it('reconciles a delta base through baseline blobs and preserves retained and ignored files', {
-    timeout: 60_000,
-  }, async () => {
+  it('reconciles a delta base through baseline blobs and preserves retained and ignored files', async () => {
     const dir = createTempDir('run-workspace-delta-base');
     try {
       createTestGitRepo(dir, {
@@ -1893,9 +1798,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
   const worktreeList = (dir: string): string =>
     execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: dir, encoding: 'utf8' });
 
-  it('hands every attempt the checkout itself and creates no worktree', {
-    timeout: 60_000,
-  }, async () => {
+  it('hands every attempt the checkout itself and creates no worktree', async () => {
     const dir = createTempDir('isolation-none');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -1923,9 +1826,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
     }
   });
 
-  it('puts a failed attempt back in the checkout and saves the bytes it replaced', {
-    timeout: 60_000,
-  }, async () => {
+  it('puts a failed attempt back in the checkout and saves the bytes it replaced', async () => {
     const dir = createTempDir('isolation-none-revert');
     try {
       createTestGitRepo(dir, { 'src/a.ts': 'export const a = 1;\n' });
@@ -2053,9 +1954,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
     }
   });
 
-  it('works in a project with no git at all, and puts an attempt back without git', {
-    timeout: 60_000,
-  }, async () => {
+  it('works in a project with no git at all, and puts an attempt back without git', async () => {
     const dir = createTempDir('isolation-none-nogit');
     try {
       mkdirSync(join(dir, 'src'));
@@ -2086,9 +1985,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
     }
   });
 
-  it('keeps a recorded worktree run on its worktree after the config moves to none', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps a recorded worktree run on its worktree after the config moves to none', async () => {
     const dir = createTempDir('isolation-none-recorded');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -2111,9 +2008,7 @@ describe('the checkout mode (workflow.isolation: none)', () => {
     }
   });
 
-  it('keeps a recorded checkout run in the checkout after the config moves to worktree', {
-    timeout: 60_000,
-  }, async () => {
+  it('keeps a recorded checkout run in the checkout after the config moves to worktree', async () => {
     const dir = createTempDir('isolation-none-recorded-checkout');
     try {
       createTestGitRepo(dir, { 'README.md': '# test\n' });
@@ -2206,9 +2101,7 @@ describe('the attempt revert row', () => {
     'src/b.ts': 'one\n',
   };
 
-  it('says no file of the brief is left once the first attempt in the worktree is put back', {
-    timeout: 60_000,
-  }, async () => {
+  it('says no file of the brief is left once the first attempt in the worktree is put back', async () => {
     const dir = createTempDir('isolation-revert-row-worktree');
     try {
       createTestGitRepo(dir, BASE);
@@ -2232,9 +2125,7 @@ describe('the attempt revert row', () => {
     }
   });
 
-  it('names the saved folder and says no file of the brief is left when the checkout is put back', {
-    timeout: 60_000,
-  }, async () => {
+  it('names the saved folder and says no file of the brief is left when the checkout is put back', async () => {
     const dir = createTempDir('isolation-revert-row-checkout');
     try {
       createTestGitRepo(dir, BASE);
@@ -2274,7 +2165,7 @@ describe('the attempt revert row', () => {
     }
   });
 
-  it('publishes nothing when the cleanup puts back no file', { timeout: 60_000 }, async () => {
+  it('publishes nothing when the cleanup puts back no file', async () => {
     const dir = createTempDir('isolation-revert-row-none');
     try {
       createTestGitRepo(dir, BASE);
@@ -2295,9 +2186,7 @@ describe('the attempt revert row', () => {
     }
   });
 
-  it('counts the brief file an earlier attempt left when a failed retry is put back', {
-    timeout: 60_000,
-  }, async () => {
+  it('counts the brief file an earlier attempt left when a failed retry is put back', async () => {
     const dir = createTempDir('isolation-revert-row-retry');
     try {
       createTestGitRepo(dir, BASE);
@@ -2321,9 +2210,7 @@ describe('the attempt revert row', () => {
     }
   });
 
-  it('counts the brief file an earlier attempt left when a resumed attempt is put back', {
-    timeout: 60_000,
-  }, async () => {
+  it('counts the brief file an earlier attempt left when a resumed attempt is put back', async () => {
     const dir = createTempDir('isolation-revert-row-resumed');
     try {
       createTestGitRepo(dir, BASE);
@@ -2350,9 +2237,7 @@ describe('the attempt revert row', () => {
     }
   });
 
-  it('counts at the attempt start the brief files that earlier attempts left in the checkout', {
-    timeout: 60_000,
-  }, async () => {
+  it('counts at the attempt start the brief files that earlier attempts left in the checkout', async () => {
     const dir = createTempDir('isolation-kept-at-start-checkout');
     try {
       createTestGitRepo(dir, BASE);
@@ -2370,9 +2255,7 @@ describe('the attempt revert row', () => {
     }
   });
 
-  it('counts at the start of a resumed attempt only the brief files its put-back leaves', {
-    timeout: 60_000,
-  }, async () => {
+  it('counts at the start of a resumed attempt only the brief files its put-back leaves', async () => {
     const dir = createTempDir('isolation-kept-at-start-resumed');
     try {
       createTestGitRepo(dir, BASE);
@@ -2395,9 +2278,7 @@ describe('the attempt revert row', () => {
     }
   });
 
-  it('publishes the row when the whole attempt is put back on request', {
-    timeout: 60_000,
-  }, async () => {
+  it('publishes the row when the whole attempt is put back on request', async () => {
     const dir = createTempDir('isolation-revert-row-request');
     try {
       createTestGitRepo(dir, BASE);
@@ -2418,9 +2299,7 @@ describe('the attempt revert row', () => {
   });
 
   describe.each(['worktree', 'none'] as const)('a partial approval denial (%s)', (strategy) => {
-    it('publishes no revert row, and its denial names what it discarded', {
-      timeout: 60_000,
-    }, async () => {
+    it('publishes no revert row, and its denial names what it discarded', async () => {
       const dir = createTempDir(`isolation-revert-row-denial-${strategy}`);
       try {
         createTestGitRepo(dir, BASE);

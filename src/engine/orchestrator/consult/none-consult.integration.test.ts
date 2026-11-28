@@ -40,7 +40,7 @@ function writeLoop(projectDir: string, marker: string): void {
   writeFileSync(join(projectDir, TARGET_FILE), `export const loop = "${marker}";\n`, 'utf-8');
 }
 
-describe('the consult with REVIEW None', { timeout: 90_000 }, () => {
+describe('the consult with REVIEW None', () => {
   it('None consults the planner', async () => {
     const config = makeConfig({
       reviewer: 'none',

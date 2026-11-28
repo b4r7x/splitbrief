@@ -162,7 +162,7 @@ function setupProject(): { projectDir: string; sessionId: string } {
   return { projectDir, sessionId };
 }
 
-describe('runTasksAndReview', { timeout: 90_000 }, () => {
+describe('runTasksAndReview', () => {
   it('does not run final review when the task loop stops before completion', async () => {
     const { projectDir, sessionId } = setupProject();
     const task = makePassingTask('T001');
@@ -492,7 +492,7 @@ describe('runTasksAndReview', { timeout: 90_000 }, () => {
     const taskStarts = events.filter((event) => event.type === 'task_started');
     expect(taskStarts.map((event) => event.taskId)).toEqual(['T002']);
     expect(result.summary.totalTasks).toBe(2);
-  }, 90_000);
+  });
 
   it('resumes a persisted failed-final-review state and completes when the review passes', async () => {
     const { projectDir, sessionId } = setupProject();

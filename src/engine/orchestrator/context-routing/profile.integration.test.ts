@@ -269,7 +269,7 @@ describe('routingBlockMessage', () => {
   });
 });
 
-describe('runTaskLoop prompt budget', { timeout: 90_000 }, () => {
+describe('runTaskLoop prompt budget', () => {
   let dirs: string[] = [];
 
   afterEach(() => {

@@ -208,7 +208,7 @@ function runOptions(opts: {
   };
 }
 
-describe("runTasksAndReview workflow.review 'task'", { timeout: 120_000 }, () => {
+describe("runTasksAndReview workflow.review 'task'", () => {
   it('announces two anchored fixes before their cycle and execution, including pending plan work', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = Array.from({ length: 5 }, (_, index) =>
@@ -884,7 +884,7 @@ describe("runTasksAndReview workflow.review 'task'", { timeout: 120_000 }, () =>
   });
 });
 
-describe('a seat saved during T001 with per-task review', { timeout: 120_000 }, () => {
+describe('a seat saved during T001 with per-task review', () => {
   const correction = plainUserMessage('Check the alpha export before proceeding.');
   const reviewStep = { kind: 'review', cycle: 2 } as const;
 
@@ -1032,7 +1032,7 @@ describe('a seat saved during T001 with per-task review', { timeout: 120_000 }, 
   );
 });
 
-describe('cold Continue from a saved boundary', { timeout: 120_000 }, () => {
+describe('cold Continue from a saved boundary', () => {
   const steer = plainUserMessage('Check the alpha export before proceeding.');
   const nextBrief = { kind: 'brief', taskId: taskId('T002'), attempt: 0 } as const;
 
@@ -1172,7 +1172,7 @@ describe('cold Continue from a saved boundary', { timeout: 120_000 }, () => {
   });
 });
 
-describe('a park uses the next entry REVIEW setting', { timeout: 120_000 }, () => {
+describe('a park uses the next entry REVIEW setting', () => {
   const seats = [
     { name: 'retained reviewer', before: 'inherit', after: 'inherit' },
     { name: 'replaced reviewer', before: 'inherit', after: 'replacement' },
@@ -1312,9 +1312,7 @@ describe('a park uses the next entry REVIEW setting', { timeout: 120_000 }, () =
   );
 });
 
-describe('a task review left pending, on a continue after a move to REVIEW None', {
-  timeout: 120_000,
-}, () => {
+describe('a task review left pending, on a continue after a move to REVIEW None', () => {
   const noneConfig = () =>
     makeNoValidationConfig({ reviewer: 'none', workflow: { review: 'task' } });
   const pendingReview = { pendingScheduledReview: { afterTaskId: taskId('T001') } };

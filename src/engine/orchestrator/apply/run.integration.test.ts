@@ -211,7 +211,7 @@ beforeEach(async () => {
   refusedOpen.pattern = undefined;
 });
 
-describe('runApply', { timeout: 60_000 }, () => {
+describe('runApply', () => {
   it('applies remaining changes when both sides replaced the same folder', async () => {
     await withApplyRun({ 'src/old.ts': 'old\n' }, { sessionId: SESSION_ID }, async (run) => {
       for (const root of [run.ws, run.dir]) {
@@ -1342,7 +1342,7 @@ describe('runApply', { timeout: 60_000 }, () => {
   });
 });
 
-describe('runApply integration review', { timeout: 60_000 }, () => {
+describe('runApply integration review', () => {
   it('user commits merge cleanly; a merge that changes the reviewed candidate reruns checks and the integration review', async () => {
     await withApplyRun(
       { 'a.txt': FIVE, 'b.txt': 'base b\n' },
@@ -1790,7 +1790,7 @@ describe('runApply integration review', { timeout: 60_000 }, () => {
   });
 });
 
-describe('runApply with REVIEW None', { timeout: 60_000 }, () => {
+describe('runApply with REVIEW None', () => {
   const noneConfig = makeNoValidationConfig({ reviewer: 'none', workflow: {} });
 
   async function readyAt(run: ApplyRun, reviewStatus: 'passed' | 'none'): Promise<WorkflowState> {
@@ -2018,7 +2018,7 @@ describe('runApply with REVIEW None', { timeout: 60_000 }, () => {
   });
 });
 
-describe('runApply after a conflict halt', { timeout: 60_000 }, () => {
+describe('runApply after a conflict halt', () => {
   const RUN_LOGO = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]);
   const CHECKOUT_LOGO = Buffer.from([0x00, 0x01, 0x02, 0x03, 0xfe, 0xff]);
 
@@ -2342,7 +2342,7 @@ describe('runApply after a conflict halt', { timeout: 60_000 }, () => {
   });
 });
 
-describe('the order of the steps of one Apply', { timeout: 60_000 }, () => {
+describe('the order of the steps of one Apply', () => {
   /** The parts of a state that Apply changes, with no time and no backup id. */
   function describeState(state: WorkflowState): string {
     return [

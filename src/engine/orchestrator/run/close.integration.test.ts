@@ -153,7 +153,6 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     { strategy: 'staged-copy', as: 'discarded', closedAs: 'discarded' },
   ] as const)(
     '$strategy: $closedAs writes run.patch and leaves the checkout untouched',
-    { timeout: 60_000 },
     async ({ strategy, as, closedAs }) => {
       const { ref, state, workspaceDir } = await openWorkspaceRun(strategy);
       const before = checkoutFiles(ref.projectDir);
@@ -193,9 +192,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     },
   );
 
-  it('worktree: a seat commit in the run worktree moves no branch, and run.patch still holds the change', {
-    timeout: 60_000,
-  }, async () => {
+  it('worktree: a seat commit in the run worktree moves no branch, and run.patch still holds the change', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     const git = (cwd: string, ...args: string[]): string =>
       execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -221,9 +218,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(branches()).toBe(userBranches);
   });
 
-  it('closes a run whose worktree an older version put on a splitbrief/<slug> branch, and deletes that branch', {
-    timeout: 60_000,
-  }, async () => {
+  it('closes a run whose worktree an older version put on a splitbrief/<slug> branch, and deletes that branch', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     const git = (cwd: string, ...args: string[]): string =>
       execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -246,7 +241,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(git(ref.projectDir, 'branch', '--list', 'splitbrief/*')).toBe('');
   });
 
-  it('writes the patch before it removes the workspace', { timeout: 60_000 }, async () => {
+  it('writes the patch before it removes the workspace', async () => {
     const { ref, state } = await openWorkspaceRun('worktree');
 
     await closeRunIfOpen({ ...ref, bus: makeBusRecorder().bus }, state);
@@ -254,7 +249,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(removal.patchExisted).toEqual([true]);
   });
 
-  it('End run discards a ready result and saves its patch', { timeout: 60_000 }, async () => {
+  it('End run discards a ready result and saves its patch', async () => {
     const { ref, state } = await openWorkspaceRun('worktree');
     const ready: WorkflowState = { ...state, phase: 'complete', reviewStatus: 'passed' };
     saveState(ref, ready);
@@ -266,9 +261,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(existsSync(join(sessionDir(ref.projectDir, ref.sessionId), 'run.patch'))).toBe(true);
   });
 
-  it('End run discards an empty ready result without a patch or apply warning', {
-    timeout: 60_000,
-  }, async () => {
+  it('End run discards an empty ready result without a patch or apply warning', async () => {
     const { ref, state, workspaceDir, base } = await openWorkspaceRun('staged-copy');
     await reconcileWorkspaceToBase({
       ...ref,
@@ -296,9 +289,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(existsSync(workspaceDir)).toBe(false);
   });
 
-  it('End run from a recovery halt writes run.patch and removes the workspace', {
-    timeout: 60_000,
-  }, async () => {
+  it('End run from a recovery halt writes run.patch and removes the workspace', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     const halted: WorkflowState = {
       ...state,
@@ -334,9 +325,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(events.map((event) => event.type)).toContain('workspace_closed');
   });
 
-  it('End run on the plan card of a run that kept its workspace writes run.patch and removes it', {
-    timeout: 60_000,
-  }, async () => {
+  it('End run on the plan card of a run that kept its workspace writes run.patch and removes it', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     const atCard: WorkflowState = { ...state, phase: 'reviewing-plan', tasks: [] };
     saveState(ref, atCard);
@@ -360,9 +349,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(existsSync(workspaceDir)).toBe(false);
   });
 
-  it('a failed patch write keeps the run open and the workspace in place', {
-    timeout: 60_000,
-  }, async () => {
+  it('a failed patch write keeps the run open and the workspace in place', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     mkdirSync(join(sessionDir(ref.projectDir, ref.sessionId), 'run.patch'));
 
@@ -373,9 +360,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(removal.patchExisted).toEqual([]);
   });
 
-  it('a close that fails inside a brief books nothing, so a Continue restarts that brief clean', {
-    timeout: 60_000,
-  }, async () => {
+  it('a close that fails inside a brief books nothing, so a Continue restarts that brief clean', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     const brief = makeTask({ id: 'T001', title: 'First', suggestedFiles: ['src/partial.ts'] });
     const taskStart = await captureWorkspaceSnapshot(workspaceDir, ref);
@@ -397,9 +382,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
 
   // In a real run, End run during the BUILD call of T003: run.patch held the files T003 had
   // written, and the closed block's Files list left them out.
-  it('End run inside a brief books what that brief left, so the record lists the patch files', {
-    timeout: 60_000,
-  }, async () => {
+  it('End run inside a brief books what that brief left, so the record lists the patch files', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     const first = makeTask({ id: 'T001', title: 'First', suggestedFiles: ['src/keep.ts'] });
     const second = makeTask({ id: 'T002', title: 'Second', suggestedFiles: ['src/partial.ts'] });
@@ -441,9 +424,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(summary.stoppedAt).toEqual({ taskId: 'T002', partialFiles: ['src/partial.ts'] });
   });
 
-  it('End run inside a brief of a worktree run books no node_modules link', {
-    timeout: 60_000,
-  }, async () => {
+  it('End run inside a brief of a worktree run books no node_modules link', async () => {
     const projectDir = realpathSync(createTempDir('close-run-node-modules-'));
     dirs.push(projectDir);
     createTestGitRepo(projectDir, {
@@ -504,9 +485,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(summary.stoppedAt).toEqual({ taskId: 'T002', partialFiles: ['src/partial.ts'] });
   });
 
-  it('closes a run whose workspace is already gone and says no patch was written', {
-    timeout: 60_000,
-  }, async () => {
+  it('closes a run whose workspace is already gone and says no patch was written', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('staged-copy');
     rmSync(dirname(workspaceDir), { recursive: true, force: true });
     const { bus, events } = makeBusRecorder();
@@ -518,9 +497,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(events.some((event) => event.type === 'warning')).toBe(true);
   });
 
-  it('writes the run patch from the moved staged copy, then removes the copy', {
-    timeout: 60_000,
-  }, async () => {
+  it('writes the run patch from the moved staged copy, then removes the copy', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('staged-copy');
     const movedProjectDir = createTempDir('close-run-moved-staged-copy-');
     dirs.push(movedProjectDir);
@@ -545,9 +522,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
     expect(events.filter((e) => e.type === 'warning')).toEqual([]);
   });
 
-  it('ends a moved worktree run without reading the moved worktree', {
-    timeout: 60_000,
-  }, async () => {
+  it('ends a moved worktree run without reading the moved worktree', async () => {
     const { ref, state, workspaceDir } = await openWorkspaceRun('worktree');
     const movedProjectDir = createTempDir('close-run-moved-worktree-');
     dirs.push(movedProjectDir);
@@ -605,7 +580,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
       }
     }
 
-    it('closes as removed, and the next start prints nothing', { timeout: 60_000 }, async () => {
+    it('closes as removed, and the next start prints nothing', async () => {
       const run = await openWorkspaceRun('worktree');
       rmSync(run.workspaceDir, { recursive: true, force: true });
       git(run.ref.projectDir, 'worktree', 'prune');
@@ -615,9 +590,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
       expect(await startCleanupOutput(run.ref.projectDir)).toEqual({ stderr: '', diagnostics: [] });
     });
 
-    it('closes two runs of one repository after the first close pruned the entry of the second', {
-      timeout: 60_000,
-    }, async () => {
+    it('closes two runs of one repository after the first close pruned the entry of the second', async () => {
       const first = await openWorkspaceRun('worktree');
       const second = await startWorkspaceRun({
         strategy: 'worktree',
@@ -639,9 +612,7 @@ describe('closeRunIfOpen on a workspace run before Apply', () => {
       });
     });
 
-    it('deletes the splitbrief/<slug> branch an older version put the run on', {
-      timeout: 60_000,
-    }, async () => {
+    it('deletes the splitbrief/<slug> branch an older version put the run on', async () => {
       const run = await openWorkspaceRun('worktree');
       const branch = `splitbrief/${SESSION_ID}`;
       git(run.workspaceDir, 'branch', branch, 'HEAD');

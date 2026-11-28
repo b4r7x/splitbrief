@@ -40,9 +40,7 @@ afterEach(() => {
 });
 
 describe('captureTaskReviewChanges', () => {
-  it('review diff is one diff for the shared file, attributed to both tasks', {
-    timeout: 60_000,
-  }, async () => {
+  it('review diff is one diff for the shared file, attributed to both tasks', async () => {
     const { projectDir, sessionId } = setupTaskProject();
     const first = makeTask({ id: 'T001', action: 'create', suggestedFiles: [SHARED] });
     const second = makeTask({ id: 'T002', action: 'modify', suggestedFiles: [SHARED] });
@@ -105,9 +103,7 @@ describe('captureTaskReviewChanges', () => {
     await isolation.dispose();
   });
 
-  it('records what every attempt of a retried task left, not only the last attempt', {
-    timeout: 60_000,
-  }, async () => {
+  it('records what every attempt of a retried task left, not only the last attempt', async () => {
     const { projectDir, sessionId } = setupTaskProject();
     const task = makeTask({
       id: 'T001',

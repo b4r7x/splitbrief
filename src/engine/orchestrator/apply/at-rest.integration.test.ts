@@ -79,7 +79,7 @@ beforeEach(() => {
   vi.mocked(lockfile.markExited).mockReset().mockImplementation(actualLockfile.markExited);
 });
 
-describe('runApplyAtRest', { timeout: 60_000 }, () => {
+describe('runApplyAtRest', () => {
   it('holds the run while its Apply writes: running, awaited by shutdown, refused a second time', async () => {
     await withApplyRun(
       { 'a.txt': 'one\n' },

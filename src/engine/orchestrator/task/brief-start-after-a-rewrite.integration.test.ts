@@ -27,9 +27,7 @@ afterEach(() => {
 });
 
 describe('a brief that a consult rewrote, between its start and its first BUILD call', () => {
-  it('still promises the changes its replaced attempt left on disk', {
-    timeout: 60_000,
-  }, async () => {
+  it('still promises the changes its replaced attempt left on disk', async () => {
     const task = makeTask({
       id: 'T001',
       action: 'modify',

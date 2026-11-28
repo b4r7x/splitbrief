@@ -98,7 +98,7 @@ describe('SPLITBRIEF identity', () => {
     for (const command of REQUIRED_COMMANDS) {
       expect(result.stdout).toMatch(new RegExp(`^  ${command}(?: |$)`, 'm'));
     }
-  }, 60_000);
+  });
 
   it('carries no superseded positioning on the help and manifest surfaces', () => {
     const description = readManifest()['description'];
@@ -120,7 +120,7 @@ describe('SPLITBRIEF identity', () => {
         );
       }
     }
-  }, 60_000);
+  });
 
   it('ignores prior-brand state directories', () => {
     const workingRoot = createTempDir('splitbrief-identity');

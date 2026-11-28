@@ -570,7 +570,7 @@ describe('pre-final-review checkpoint', () => {
   });
 });
 
-describe('runTasksAndReview boundary pause', { timeout: 120_000 }, () => {
+describe('runTasksAndReview boundary pause', () => {
   it('parks between briefs, records the brief it stopped before, and continues into it', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [
@@ -928,7 +928,7 @@ describe('runTasksAndReview boundary pause', { timeout: 120_000 }, () => {
   });
 });
 
-describe('runTasksAndReview', { timeout: 120_000 }, () => {
+describe('runTasksAndReview', () => {
   it.each([false, true])(
     'ends an all-skipped run without review, last skip already saved: %s',
     async (alreadySkipped) => {
@@ -2154,7 +2154,7 @@ function noChangeImplementer(): Implementer {
   });
 }
 
-describe('runTasksAndReview review fix with nothing to change', { timeout: 120_000 }, () => {
+describe('runTasksAndReview review fix with nothing to change', () => {
   it('still escalates a brief that is not reopened when it changes nothing', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [
@@ -2210,7 +2210,7 @@ function promptRecordingImplementer(prompts: string[]): Implementer {
   });
 }
 
-describe('runTasksAndReview review fix instruction', { timeout: 120_000 }, () => {
+describe('runTasksAndReview review fix instruction', () => {
   it('leaves the review instruction out of a retry after a validation failure', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [
@@ -2237,7 +2237,7 @@ describe('runTasksAndReview review fix instruction', { timeout: 120_000 }, () =>
   });
 });
 
-describe('runTasksAndReview review halt', { timeout: 120_000 }, () => {
+describe('runTasksAndReview review halt', () => {
   it('hands the final review the run\u2019s skills context', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [makeTask({ id: 'T001', suggestedFiles: ['src/alpha.ts'], status: 'done' })];
@@ -2459,7 +2459,7 @@ function ledgerFor(tasks: Task[], changed: Record<string, string[]>): EvidenceLe
   };
 }
 
-describe('runTasksAndReview integration review', { timeout: 120_000 }, () => {
+describe('runTasksAndReview integration review', () => {
   it.each<[string, Config, string[], string[]]>([
     [
       'every failure pre-existing',
@@ -3078,7 +3078,7 @@ describe('runTasksAndReview integration review', { timeout: 120_000 }, () => {
   });
 });
 
-describe('runTasksAndReview required-checks halt retry', { timeout: 120_000 }, () => {
+describe('runTasksAndReview required-checks halt retry', () => {
   it('a render command saved after the halt reaches the retried pre-review, whose render check runs before the review', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [makeTask({ id: 'T001', suggestedFiles: ['src/alpha.ts'], status: 'done' })];
@@ -3151,7 +3151,7 @@ describe('runTasksAndReview required-checks halt retry', { timeout: 120_000 }, (
   });
 });
 
-describe('runTasksAndReview with REVIEW None', { timeout: 120_000 }, () => {
+describe('runTasksAndReview with REVIEW None', () => {
   function noneConfig(validation: { render?: string } = {}): Config {
     return makeNoValidationConfig({ reviewer: 'none', workflow: {}, validation });
   }
@@ -3476,9 +3476,7 @@ describe('task execution review steering', () => {
   );
 });
 
-describe('runTasksAndReview resume after a stopped stuck-review planner round', {
-  timeout: 120_000,
-}, () => {
+describe('runTasksAndReview resume after a stopped stuck-review planner round', () => {
   it('runs the rewritten fix brief of the planner round a stop cut, then reviews again', async () => {
     const { projectDir, sessionId, head } = setupProject();
     const tasks = [makeTask({ id: 'T001', suggestedFiles: ['src/alpha.ts'], status: 'done' })];
@@ -3548,7 +3546,7 @@ describe('runTasksAndReview resume after a stopped stuck-review planner round', 
   });
 });
 
-describe('buildAndReview step order', { timeout: 120_000 }, () => {
+describe('buildAndReview step order', () => {
   const briefs = (state: WorkflowState) =>
     state.tasks.map((task) => `${task.id}:${task.status}`).join(',');
 

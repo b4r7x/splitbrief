@@ -110,7 +110,7 @@ describe('retry ladder', () => {
     expect(events.filter((e) => e.type === 'task_escalating')).toHaveLength(1);
     expect(events.filter((e) => e.type === 'consult_answered').length).toBeGreaterThanOrEqual(1);
     expect(events.filter((e) => e.type === 'escalate')).toEqual([]);
-  }, 60_000);
+  });
 });
 
 describe('timeouts', () => {

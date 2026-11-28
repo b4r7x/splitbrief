@@ -72,7 +72,7 @@ function commitTreeOnlyEntries(dir: string): void {
   git(dir, 'commit -q -m tree-only');
 }
 
-describe('withRunBaseTree', { timeout: 60_000 }, () => {
+describe('withRunBaseTree', () => {
   it('materialises the run base outside the project and the workspace, adds no ref, then removes it', async () => {
     await withApplyRun(
       FILES,

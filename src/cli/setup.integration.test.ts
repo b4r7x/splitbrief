@@ -348,7 +348,7 @@ describe('setupWorkflow', () => {
         })),
       expected: kept,
     },
-  ])('$label', { timeout: 60_000 }, async ({ arrange, expected }) => {
+  ])('$label', async ({ arrange, expected }) => {
     const dirs: string[] = [];
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     vi.stubEnv('SPLITBRIEF_DEBUG', '1');
@@ -500,7 +500,7 @@ describe('setupWorkflow', () => {
         'a session folder copied into another project keeps the staged copy of its first project',
       arrange: (dirs: string[]) => copiedSessionRun(dirs, 'staged-copy'),
     },
-  ])('$label', { timeout: 60_000 }, async ({ arrange }) => {
+  ])('$label', async ({ arrange }) => {
     const dirs: string[] = [];
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
