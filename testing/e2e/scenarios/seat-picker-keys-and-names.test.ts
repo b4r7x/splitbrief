@@ -6,6 +6,7 @@ import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js'
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
+import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -31,6 +32,7 @@ async function inPlanPicker(
     const projectDir = join(dir, 'project');
     const binDir = join(dir, 'bin');
     mkdirSync(home);
+    seedSignInFile(home, 'claude-code');
     mkdirSync(binDir);
     mkdirSync(join(projectDir, '.git', 'objects'), { recursive: true });
     mkdirSync(join(projectDir, '.git', 'refs', 'heads'), { recursive: true });
