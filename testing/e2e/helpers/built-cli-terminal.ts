@@ -1,11 +1,11 @@
 import { join } from 'node:path';
-import XtermHeadless, { type IBuffer } from '@xterm/headless';
+import type { IBuffer } from '@xterm/headless';
 import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capability.js';
 import type { PtyRequirement } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from './pty-screen.js';
 import { forwardTerminalReplies } from './terminal-replies.js';
-import { wholeFrames } from './whole-frames.js';
 
 export function withBuiltCliTerminal(
   {
@@ -33,36 +33,19 @@ export function withBuiltCliTerminal(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
-      const screen = () => {
-        const buffer = terminal.buffer.active;
-        return Array.from(
-          { length: viewport.rows },
-          (_, row) => buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? '',
-        ).join('\n');
-      };
+      const display = ptyScreen(child, viewport);
       const exited = Promise.withResolvers<PtyExitEvent>();
-      const frames = wholeFrames((data) => terminal.write(data));
-      const replies = forwardTerminalReplies(terminal, child);
-      const data = child.onData(frames.feed);
-      const exit = child.onExit((event) => {
-        frames.flush();
-        exited.resolve(event);
-      });
+      const replies = forwardTerminalReplies(display.terminal, child);
+      const exit = child.onExit(exited.resolve);
       try {
-        await observe(child, screen, () => terminal.buffer.active);
+        await observe(child, display.screen, () => display.terminal.buffer.active);
       } finally {
         try {
           await terminatePtyProcessGroup(child, exited.promise);
         } finally {
-          data.dispose();
           exit.dispose();
           replies.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },

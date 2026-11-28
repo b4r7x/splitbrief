@@ -1,16 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
 import { writeConfig } from './config-io.js';
 import { saveState } from './state-ops.js';
 import { sessionDir } from '../../src/core/paths.js';
 import { createSnapshot } from '../../src/engine/snapshots/create.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../src/lib/terminal/typeahead-grace.js';
 import { shellQuoteArg } from '../../src/utils/shell-quote.js';
-import { wholeFrames } from '../e2e/helpers/whole-frames.js';
+import { ptyScreen } from '../e2e/helpers/pty-screen.js';
 import type { PtyExitEvent } from '../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../integration/cli/pty/run.js';
@@ -29,8 +27,13 @@ interface ShowDiffEditorOptions {
   readonly viewport: { readonly cols: number; readonly rows: number };
 }
 
+const WAIT = { timeout: 30_000 };
+/** The OSC the preload writes after the redraw, with the count of resize listeners it reached. */
+const REDRAW_MARK = 5379;
+
 export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
   const pager = options.editor === 'less' || options.editor === 'more';
+  const gui = options.editor === 'cursor' || options.editor === 'open';
   const dir = createTempDir('show-diff-editor');
   try {
     const fixture = await createFixture(dir, options);
@@ -65,29 +68,34 @@ export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
         },
       },
       async (child) => {
-        const { terminal, screen, frames, feed, flush } = showDiffTerminal(options.viewport);
+        const display = ptyScreen(child, options.viewport);
+        const { terminal, screen } = display;
+        const frames: string[] = [];
+        display.onFrame((frame) => frames.push(frame));
+        let redrawListeners: number | undefined;
+        let repainted = false;
+        terminal.parser.registerOscHandler(REDRAW_MARK, (listeners) => {
+          redrawListeners = Number(listeners);
+          return true;
+        });
+        terminal.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
+          if (redrawListeners !== undefined && params[0] === 2026) repainted = true;
+          return false;
+        });
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
         let rawIo = '';
         const dataListener = child.onData((data) => {
           rawIo += data;
-          feed(data);
         });
         const exitListener = child.onExit((event) => {
-          flush();
           didExit = true;
           exited.resolve(event);
         });
-        const waitFor = async (predicate: () => boolean, label: string) => {
-          const startedAt = performance.now();
-          while (!predicate()) {
-            if (didExit || performance.now() - startedAt >= 30_000) {
-              throw new Error(`Show diff did not reach ${label}\n${screen()}`);
-            }
-            await delay(20);
-          }
-        };
-        const waitForText = (text: string) => waitFor(() => screen().includes(text), text);
+        const waitForText = (text: string) =>
+          display.until(() => {
+            if (!screen().includes(text)) throw new Error(`Show diff did not reach ${text}`);
+          }, WAIT);
         const release = () => writeFileSync(fixture.releasePath, 'close');
         // A pager quits on a key it reads from the terminal, like `less`.
         const quit = () => (pager ? child.write('q') : release());
@@ -100,11 +108,15 @@ export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
           screen,
           waitForText,
           waitForRedraw: async () => {
-            await waitFor(() => existsSync(fixture.redrawPath), 'the editor redraw');
-            if (Number(readFileSync(fixture.redrawPath, 'utf8')) === 0) {
+            await display.until(() => {
+              if (redrawListeners === undefined) throw new Error('The editor redraw did not run');
+              // A GUI editor leaves the TUI on screen, and the TUI repaints for the resize after
+              // the mark. A terminal editor holds the TUI's output, so nothing follows the mark.
+              if (gui && !repainted) throw new Error('The TUI did not repaint after the redraw');
+            }, WAIT);
+            if (redrawListeners === 0) {
               throw new Error('The editor redraw had no terminal listeners');
             }
-            await delay(100);
           },
           rawIo: () => rawIo,
           didExit: () => didExit,
@@ -134,7 +146,7 @@ export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
               } finally {
                 dataListener.dispose();
                 exitListener.dispose();
-                terminal.dispose();
+                display.dispose();
                 cleanupTempDir(dir);
               }
             })();
@@ -151,30 +163,6 @@ export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
   }
 }
 
-/**
- * The xterm screen the harness reads. It takes the pty output one whole frame at a time, so
- * `screen` never shows a frame the app has not finished writing. `frames` keeps the screen after
- * each whole frame.
- */
-export function showDiffTerminal(viewport: ShowDiffEditorOptions['viewport']) {
-  const terminal = new XtermHeadless.Terminal({
-    ...viewport,
-    allowProposedApi: true,
-    logLevel: 'off',
-  });
-  const screen = () =>
-    Array.from(
-      { length: viewport.rows },
-      (_, row) =>
-        terminal.buffer.active
-          .getLine(terminal.buffer.active.viewportY + row)
-          ?.translateToString(true) ?? '',
-    ).join('\n');
-  const frames: string[] = [];
-  const { feed, flush } = wholeFrames((data) => terminal.write(data, () => frames.push(screen())));
-  return { terminal, screen, frames, feed, flush };
-}
-
 async function createFixture(dir: string, options: ShowDiffEditorOptions) {
   const projectDir = join(dir, 'project');
   const workspace = join(dir, 'workspace');
@@ -182,7 +170,6 @@ async function createFixture(dir: string, options: ShowDiffEditorOptions) {
   const binDir = join(dir, 'bin');
   const startedPath = join(dir, 'editor-started');
   const releasePath = join(dir, 'editor-release');
-  const redrawPath = join(dir, 'editor-redraw');
   const guiStartedPath = join(dir, 'gui-editor-started');
   const sessionId = '2026-10-13-show-diff';
   for (const path of [projectDir, workspace, home, binDir]) mkdirSync(path);
@@ -263,15 +250,14 @@ setTimeout(() => process.exit(4), 30000).unref();
   const offlinePath = join(dir, 'offline.mjs');
   writeFileSync(
     offlinePath,
-    `import { existsSync, renameSync, writeFileSync } from 'node:fs';
+    `import { existsSync } from 'node:fs';
 globalThis.fetch = async () => { throw new Error('Offline Show diff test'); };
 const redraw = setInterval(() => {
   if (!existsSync(${JSON.stringify(startedPath)})) return;
   clearInterval(redraw);
   const listeners = process.stdout.listenerCount('resize');
   process.stdout.emit('resize');
-  writeFileSync(${JSON.stringify(`${redrawPath}.tmp`)}, String(listeners));
-  renameSync(${JSON.stringify(`${redrawPath}.tmp`)}, ${JSON.stringify(redrawPath)});
+  process.stdout.write('\\x1b]${REDRAW_MARK};' + listeners + '\\x07');
 }, 20);
 redraw.unref();
 `,
@@ -282,7 +268,6 @@ redraw.unref();
     binDir,
     startedPath,
     releasePath,
-    redrawPath,
     sessionId,
     statePath,
     before,
