@@ -58,7 +58,7 @@ it('a plain start prints how to continue after a long sign-in diagnostic', async
 });
 
 it('the 80-column halt panel shows the provider diagnostic after start', async () => {
-  const diagnostic = corpus.samples['rev-c10-f7-long-scopes'].message;
+  const diagnostic = corpus.samples['long-scopes'].message;
   const fixture = signedOutPlanner(diagnostic);
   const colorLevel = chalk.level;
   try {

@@ -24,7 +24,7 @@ function exitWith(stderr: string) {
 }
 
 it('a 503 with a negative delay does not use the cache clock for its retry', async () => {
-  const failure = seatFailureFromError(exitWith(corpus.samples['rr-c1c-negative-503'].message));
+  const failure = seatFailureFromError(exitWith(corpus.samples['negative-503'].message));
   const retry = vi.fn();
   let called = false;
   const result = withSeatRetry(
@@ -41,7 +41,7 @@ it('a 503 with a negative delay does not use the cache clock for its retry', asy
 });
 
 it('a record count and malformed delay do not make a missing manifest a quota refusal', () => {
-  const stderr = corpus.samples['rr-c1d-invalid-suffix'].message;
+  const stderr = corpus.samples['invalid-suffix'].message;
   expect(thrownSeatFailure(exitWith(stderr)).classification.class).toBe('other');
 });
 
@@ -64,19 +64,19 @@ it.each([
 });
 
 it('a JSON header value cannot supply an HTTP status', () => {
-  for (const id of ['rr-c1d-json-array', 'rr-c1d-json-object'] as const) {
+  for (const id of ['json-array', 'json-object'] as const) {
     const failure = thrownSeatFailure(exitWith(corpus.samples[id].message));
     expect.soft(failure.classification.class, id).toBe('other');
   }
 });
 
 it('a rejected batch numbered 1429 is an ordinary command failure', () => {
-  const failure = thrownSeatFailure(exitWith(corpus.samples['rr-c1b-false-429'].message));
+  const failure = thrownSeatFailure(exitWith(corpus.samples['false-429'].message));
   expect(failure.classification.class).toBe('other');
 });
 
 it('a numeric upstream Retry-After supplies the quota retry deadline', () => {
-  const failure = seatFailureFromError(exitWith(corpus.samples['rr-c1d-quoted-conflict'].message));
+  const failure = seatFailureFromError(exitWith(corpus.samples['quoted-conflict'].message));
   expect(seatResetWaitDeadline(failure)?.toISOString()).toBe('2026-11-21T10:07:09.000Z');
 });
 

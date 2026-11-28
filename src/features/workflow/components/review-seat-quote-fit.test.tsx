@@ -13,7 +13,7 @@ it('a wrapped sign-in diagnostic stays visible in the halt panel', () => {
     seat: 'plan',
     runner: { kind: 'shell', command: 'provider' },
     classification: { class: 'account', cause: 'auth' },
-    words: corpus.samples['rev-c10-f7-long-scopes'].message,
+    words: corpus.samples['long-scopes'].message,
     createdAt: '2026-11-21T10:00:00Z',
   });
   const screen = renderFeature(

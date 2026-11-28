@@ -1,6 +1,6 @@
 {
   "samples": {
-    "f1-cache-retry": {
+    "cache-retry": {
       "message": "HTTP 429 Too Many Requests. Your limit resets at 5pm. Cache refresh failed; try again in 3 minutes.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:03:00.000Z",
@@ -24,7 +24,7 @@
         "plannerReset": "2026-11-21T10:03:00.000Z"
       }
     },
-    "f1-background-retry": {
+    "background-retry": {
       "message": "HTTP 429 Too Many Requests. Your limit resets at 5pm. Background sync failed. Try again in 3 minutes.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:03:00.000Z",
@@ -48,7 +48,7 @@
         "plannerReset": "2026-11-21T10:03:00.000Z"
       }
     },
-    "f1-f7-clock-and-header": {
+    "clock-and-header": {
       "message": "Usage limit reached; quota resets 3pm.\nRetry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -72,7 +72,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "f1-f7-daily-clock-and-header": {
+    "daily-clock-and-header": {
       "message": "Rate limit. Daily quota resets 3pm. Retry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -96,7 +96,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "f6-warning": {
+    "manifest-warning-retry-after": {
       "message": "Missing manifest. Retry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -120,7 +120,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "f6-missing-manifest": {
+    "missing-manifest": {
       "message": "Error: manifest missing\nChecking workspace.\nRetry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -144,7 +144,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "f6-service-unavailable": {
+    "service-unavailable": {
       "message": "503 Service Unavailable (Retry-After: 429)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -168,7 +168,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "d3-minutes": {
+    "retry-after-minutes": {
       "message": "HTTP 429 Too Many Requests\nRetry-After: 10 minutes",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:00:10.000Z",
@@ -192,7 +192,7 @@
         "plannerReset": "2026-11-21T10:00:10.000Z"
       }
     },
-    "f8-configuration-file": {
+    "configuration-file": {
       "message": "Model configuration file config.json does not exist",
       "baseline": {
         "thrown": "other",
@@ -216,7 +216,7 @@
         "plannerReset": null
       }
     },
-    "f8-package-file": {
+    "package-file": {
       "message": "Error: package.json does not exist",
       "baseline": {
         "thrown": "other",
@@ -240,7 +240,7 @@
         "plannerReset": null
       }
     },
-    "f8-model-file-path": {
+    "model-file-path": {
       "message": "Error: config/model.json does not exist",
       "baseline": {
         "thrown": "other",
@@ -288,7 +288,7 @@
         "plannerReset": null
       }
     },
-    "f2-unrelated-reset": {
+    "unrelated-reset": {
       "message": "Request rejected (429)\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:03:00.000Z",
@@ -312,7 +312,7 @@
         "plannerReset": "2026-11-21T10:03:00.000Z"
       }
     },
-    "f3-allowance-clock": {
+    "allowance-clock": {
       "message": "HTTP 429 Too Many Requests. Your daily allowance resets at 5pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -336,7 +336,7 @@
         "plannerReset": "2026-11-21T17:00:00.000Z"
       }
     },
-    "f4-json-header": {
+    "json-header": {
       "message": "{\"status\":429,\"message\":\"Retry-After: 120\"}",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -360,7 +360,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "f5-wrapped-login": {
+    "wrapped-login": {
       "message": "Please run\n/login",
       "baseline": {
         "thrown": "other",
@@ -384,7 +384,7 @@
         "plannerReset": null
       }
     },
-    "f8-gemini-model": {
+    "gemini-model": {
       "message": "models/gemini-pro is not found for API version v1beta",
       "baseline": {
         "thrown": "other",
@@ -408,7 +408,7 @@
         "plannerReset": null
       }
     },
-    "f9-curl-401": {
+    "curl-401": {
       "message": "curl: (22) The requested URL returned error: 401",
       "baseline": {
         "thrown": "other",
@@ -432,7 +432,7 @@
         "plannerReset": null
       }
     },
-    "f10-content-type-header": {
+    "content-type-header": {
       "message": "HTTP/1.1 429 Too Many Requests\nContent-Type: application/json\nRetry-After: 120",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -456,7 +456,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "f11-quota-window": {
+    "quota-window": {
       "message": "HTTP 429 Too Many Requests. Your quota window resets at 5pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -480,7 +480,7 @@
         "plannerReset": "2026-11-21T17:00:00.000Z"
       }
     },
-    "f12-json-prose-header": {
+    "json-prose-header": {
       "message": "{\"status\":429,\"message\":\"Too many requests. Retry-After: 120\"}",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -504,7 +504,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "f13-wrapped-balance": {
+    "wrapped-balance": {
       "message": "Insufficient\nbalance",
       "baseline": {
         "thrown": "other",
@@ -528,7 +528,7 @@
         "plannerReset": null
       }
     },
-    "f14-deployment-not-found": {
+    "deployment-not-found": {
       "message": "DeploymentNotFound: The API deployment for this resource does not exist.",
       "baseline": {
         "thrown": "other",
@@ -552,7 +552,7 @@
         "plannerReset": null
       }
     },
-    "rr-c7b-date-header": {
+    "date-header": {
       "message": "HTTP/1.1 429 Too Many Requests\nDate: Sat, 21 Nov 2026 10:00:00 GMT\nContent-Type: application/json\nRetry-After: 120",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -576,7 +576,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "rr-c7b-wrapped-window": {
+    "wrapped-window": {
       "message": "HTTP 429 Too Many Requests.\nYour quota window resets at 5pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -600,7 +600,7 @@
         "plannerReset": "2026-11-21T17:00:00.000Z"
       }
     },
-    "rr-c7b-detail-json": {
+    "detail-json": {
       "message": "{\"status\":429,\"detail\":\"Too many requests. Retry-After: 120\"}",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -624,7 +624,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "rr-c7b-wrapped-rejection": {
+    "wrapped-rejection": {
       "message": "Request rejected\n(429)",
       "baseline": {
         "thrown": "other",
@@ -648,7 +648,7 @@
         "plannerReset": null
       }
     },
-    "rr-c7b-wrapped-network": {
+    "wrapped-network": {
       "message": "socket hang\nup",
       "baseline": {
         "thrown": "other",
@@ -672,7 +672,7 @@
         "plannerReset": null
       }
     },
-    "rr-c7b-wrapped-zone": {
+    "wrapped-zone": {
       "message": "HTTP 429 Too Many Requests. Your limit resets at 5pm\n(Europe/Warsaw)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T16:00:00.000Z",
@@ -696,7 +696,7 @@
         "plannerReset": "2026-11-21T16:00:00.000Z"
       }
     },
-    "rr-c7b-unwrapped-zone": {
+    "unwrapped-zone": {
       "message": "HTTP 429 Too Many Requests. Your limit resets at 5pm (Europe/Warsaw)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T16:00:00.000Z",
@@ -720,7 +720,7 @@
         "plannerReset": "2026-11-21T16:00:00.000Z"
       }
     },
-    "rr-c7b-error-code": {
+    "error-code": {
       "message": "Error code: 401 - Incorrect API key provided.",
       "baseline": {
         "thrown": "other",
@@ -744,7 +744,7 @@
         "plannerReset": null
       }
     },
-    "rr-c7b-json-deployment": {
+    "json-deployment": {
       "message": "{\"error\":{\"code\":\"DeploymentNotFound\",\"message\":\"The API deployment for this resource does not exist.\"}}",
       "baseline": {
         "thrown": "other",
@@ -768,7 +768,7 @@
         "plannerReset": null
       }
     },
-    "rr-c7b-rate-limit-quote": {
+    "rate-limit-quote": {
       "message": "HTTP 429 Too Many Requests. Your rate limit resets at 5pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -792,7 +792,7 @@
         "plannerReset": "2026-11-21T17:00:00.000Z"
       }
     },
-    "rr-c7b-model-file": {
+    "model-file": {
       "message": "Model file config.json does not exist",
       "baseline": {
         "thrown": "other",
@@ -816,7 +816,7 @@
         "plannerReset": null
       }
     },
-    "assessment-wrapped-quota": {
+    "wrapped-quota": {
       "message": "Error: quota\nexceeded",
       "baseline": {
         "thrown": "other",
@@ -840,7 +840,7 @@
         "plannerReset": null
       }
     },
-    "assessment-flattened-headers": {
+    "flattened-headers": {
       "message": "HTTP 429 Retry-After: 120 Content-Type: application/json",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -864,7 +864,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "rev-c1-long-auth": {
+    "long-auth": {
       "message": "request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context  Error: not logged in  response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context",
       "baseline": {
         "thrown": "account:auth",
@@ -888,7 +888,7 @@
         "plannerReset": null
       }
     },
-    "rev-c1-long-reset": {
+    "long-reset": {
       "message": "request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context request context  usage limit  response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context response context\nYour limit resets at 3pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -912,7 +912,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rev-c1-blank-line-reset": {
+    "blank-line-reset": {
       "message": "Error: You've hit your usage limit.\n\nYour limit resets at 3pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -936,7 +936,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rev-c1-structured-stderr": {
+    "structured-stderr": {
       "message": "Checking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nChecking workspace.\nError: not logged in",
       "baseline": {
         "thrown": "account:auth",
@@ -960,7 +960,7 @@
         "plannerReset": null
       }
     },
-    "rev-c1-progress": {
+    "carriage-return-progress": {
       "message": "progress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\rprogress\r",
       "baseline": {
         "thrown": "other",
@@ -984,7 +984,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1-reset-priority": {
+    "reset-priority": {
       "message": "Workspace cache resets at 3pm. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx HTTP 429. Retry-After: Fri, 04 Dec 2099 15:00:00 GMT.",
       "baseline": {
         "thrown": "rate-limited@2099-12-04T15:00:00.000Z",
@@ -1008,7 +1008,7 @@
         "plannerReset": "2099-12-04T15:00:00.000Z"
       }
     },
-    "rr-c1-corroborated-reset": {
+    "corroborated-reset": {
       "message": "Rate limit for foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/ quota.\nYour limit resets at 3pm.\nUsage limit.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -1032,7 +1032,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rr-c1-masked-billing": {
+    "masked-billing": {
       "message": "Payment required. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx unauthenticated_request zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\nUsage limit. Your limit resets at 3pm.",
       "baseline": {
         "thrown": "account:billing",
@@ -1056,7 +1056,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1-api-rejection-cache": {
+    "api-rejection-cache": {
       "message": "API Error: Request rejected (429)\nChecking workspace.\nFile cache resets at 3pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -1080,7 +1080,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rr-c1-same-block-reset": {
+    "same-block-reset": {
       "message": "HTTP 429 for upstream. Local cache resets at 3pm. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nRetry-After: Fri, 04 Dec 2099 15:00:00 GMT.",
       "baseline": {
         "thrown": "rate-limited@2099-12-04T15:00:00.000Z",
@@ -1104,7 +1104,7 @@
         "plannerReset": "2099-12-04T15:00:00.000Z"
       }
     },
-    "rr-c1-embedded-auth": {
+    "embedded-auth": {
       "message": "path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/ flag_is_unauthenticated. Missing manifest.",
       "baseline": {
         "thrown": "other",
@@ -1128,7 +1128,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1-embedded-429": {
+    "embedded-429": {
       "message": "path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/path/ 1429\nRetry-After: 120",
       "baseline": {
         "thrown": "other",
@@ -1152,7 +1152,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1-hyperlink-target": {
+    "hyperlink-target": {
       "message": "Usage limit. Error: not \u001b]8;;https://host.invalid/unauthenticated\u0007logged in",
       "baseline": {
         "thrown": "account:auth",
@@ -1176,7 +1176,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-weak-cut": {
+    "weak-cut": {
       "message": "Error: missing file. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxRate limit check.  worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker",
       "baseline": {
         "thrown": "other",
@@ -1200,7 +1200,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-weak-control": {
+    "weak-control": {
       "message": "Error: missing file. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx Rate limit check.  worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker",
       "baseline": {
         "thrown": "other",
@@ -1224,7 +1224,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-corroborator-first": {
+    "corroborator-first": {
       "message": "Rate limit. Retry-After: unknown.  worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker quota",
       "baseline": {
         "thrown": "account:quota",
@@ -1248,7 +1248,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-embedded-503": {
+    "embedded-503": {
       "message": "Checking file list: filefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefile. /503 report files checked. file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file ; manifest missing.",
       "baseline": {
         "thrown": "other",
@@ -1272,7 +1272,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-429-with-invalid-header": {
+    "429-with-invalid-header": {
       "message": "429\nRetry-After: unknown",
       "baseline": {
         "thrown": "account:quota",
@@ -1296,7 +1296,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-header-after-cache": {
+    "header-after-cache": {
       "message": "Usage limit. Cache resets at 3pm.\nRetry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -1320,7 +1320,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rr-c1b-control-in-auth": {
+    "control-in-auth": {
       "message": "Usage limit. Error: not \u001b]8;;https://example.invalid\u0007logged in",
       "baseline": {
         "thrown": "account:quota",
@@ -1344,7 +1344,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1c-alternative-delay": {
+    "alternative-delay": {
       "message": "Rate limit. Daily quota resets 3pm. Retry-After: 60",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:01:00.000Z",
@@ -1368,7 +1368,7 @@
         "plannerReset": "2026-11-21T10:01:00.000Z"
       }
     },
-    "rr-c1c-negative-503": {
+    "negative-503": {
       "message": "HTTP 503 Service unavailable. Retry-After: -429. Cache resets at 3pm",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -1392,7 +1392,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rr-c1c-long-quote": {
+    "long-quote": {
       "message": "Rate limit. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx Daily limit reached for deployment.",
       "baseline": {
         "thrown": "account:quota",
@@ -1416,7 +1416,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1c-unknown-unit": {
+    "unknown-unit": {
       "message": "Usage limit. Retry-After: 10 bogus",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:00:10.000Z",
@@ -1440,7 +1440,7 @@
         "plannerReset": "2026-11-21T10:00:10.000Z"
       }
     },
-    "rr-c1c-id": {
+    "request-id-401": {
       "message": "Missing manifest. Exit details, request 401.",
       "baseline": {
         "thrown": "other",
@@ -1464,7 +1464,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1c-compact-unit": {
+    "compact-unit": {
       "message": "Usage limit. Retry-After: 429ms. Cache resets at 3pm",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -1488,7 +1488,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rr-c1d-adjacent-503": {
+    "adjacent-503": {
       "message": "upstream response: Retry-After: unknown, HTTP 503 Service Unavailable",
       "baseline": {
         "thrown": "transient",
@@ -1512,7 +1512,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1d-adjacent-429": {
+    "adjacent-429": {
       "message": "Retry-After: unknown, HTTP 429 Too Many Requests",
       "baseline": {
         "thrown": "account:quota",
@@ -1536,7 +1536,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1d-valid-adjacent-429": {
+    "valid-adjacent-429": {
       "message": "Retry-After: 90, HTTP 429 Too Many Requests",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:01:30.000Z",
@@ -1560,7 +1560,7 @@
         "plannerReset": "2026-11-21T10:01:30.000Z"
       }
     },
-    "rr-c1d-json-object": {
+    "json-object": {
       "message": "{\"Retry-After\":{\"reason\":\"unavailable\",\"code\":429},\"message\":\"Missing manifest.\"}\nCache resets at 3pm (UTC).",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -1584,7 +1584,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rr-c1d-json-array": {
+    "json-array": {
       "message": "{\"headers\":{\"Retry-After\":[\"unknown\",\"429\"]},\"message\":\"Missing manifest.\"}\nCache resets at 3pm (UTC).",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -1608,7 +1608,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rr-c1d-quoted-conflict": {
+    "quoted-conflict": {
       "message": "{\"message\":\"Quota exceeded\",\"proxy\":{\"Retry-After\":\"10 minutes\"},\"upstream\":{\"Retry-After\":429}}",
       "baseline": {
         "thrown": "account:quota",
@@ -1632,7 +1632,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1d-invalid-quote": {
+    "invalid-quote": {
       "message": "Quota exceeded. \"Retry-After\":\"10 minutes\"; Retry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -1656,7 +1656,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rr-c1d-epoch-quote": {
+    "epoch-quote": {
       "message": "Rate limit reached|1795262799. Retry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T12:06:39.000Z",
@@ -1680,7 +1680,7 @@
         "plannerReset": "2026-11-21T12:06:39.000Z"
       }
     },
-    "rr-c1d-invalid-suffix": {
+    "invalid-suffix": {
       "message": "Missing manifest. Retry-After: 10 minutes (429 records)\nCache resets at 3pm (UTC).",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:00:10.000Z",
@@ -1704,7 +1704,7 @@
         "plannerReset": "2026-11-21T10:00:10.000Z"
       }
     },
-    "rr-c1d-actual-negative": {
+    "actual-negative": {
       "message": "HTTP 429 Too Many Requests\nRetry-After: -429",
       "baseline": {
         "thrown": "account:quota",
@@ -1728,7 +1728,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1d-file-with-count": {
+    "file-with-count": {
       "message": "Error: package.json does not exist. Checked 429 entries.",
       "baseline": {
         "thrown": "other",
@@ -1752,7 +1752,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1d-invalid-quoted": {
+    "invalid-quoted": {
       "message": "{\"quota\":\"daily\",\"message\":\"Rate limit\",\"statusCode\":429,\"Retry-After\":\"10 minutes\"}",
       "baseline": {
         "thrown": "account:quota",
@@ -1776,7 +1776,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1d-separated-refusal": {
+    "separated-refusal": {
       "message": "Rate limit. Resources checked: source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts Daily limit reached for deployment.",
       "baseline": {
         "thrown": "account:quota",
@@ -1968,7 +1968,7 @@
         "plannerReset": "2026-11-21T12:06:30.000Z"
       }
     },
-    "f7-groq-http-date": {
+    "groq-http-date": {
       "message": "Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM). Please try again in 7.66s. (Retry-After: Wed, 25 Nov 2026 08:00:00 GMT)",
       "baseline": {
         "thrown": "rate-limited@2026-11-25T08:00:00.000Z",
@@ -14112,7 +14112,7 @@
         "plannerReset": null
       }
     },
-    "c1-assess-probe-probe-8-41": {
+    "rejected-429-file-cache-clock": {
       "message": "Request rejected (429)\nChecking workspace.\nFile cache resets at 3pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -14136,7 +14136,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "c1-assess-probe-probe-10-40": {
+    "missing-file-negative-delay-cache-clock": {
       "message": "Error: package.json does not exist\nRetry-After: -429\nFile cache resets at 3pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -14160,7 +14160,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "c1-assess-probe-probe-12-34": {
+    "json-quota-minutes-header": {
       "message": "{\"error\":\"quota exceeded\",\"Retry-After\":\"10 minutes\"}",
       "baseline": {
         "thrown": "account:quota",
@@ -14184,7 +14184,7 @@
         "plannerReset": null
       }
     },
-    "c1-assess-probe-probe-13-35": {
+    "manifest-json-header-array": {
       "message": "Error: manifest missing {\"Retry-After\":[\"unknown\",\"429\"]}\nFile cache resets at 3pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -14208,7 +14208,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "c1-assess-probe-probe-15-17": {
+    "sign-out-after-progress": {
       "message": "progress\nError: not logged in",
       "baseline": {
         "thrown": "account:auth",
@@ -14232,7 +14232,7 @@
         "plannerReset": null
       }
     },
-    "c1-assess-probe-probe-16-21": {
+    "usage-limit-reached-blank-line-reset": {
       "message": "Error: usage limit reached\n\nYour limit resets at 3pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -14256,7 +14256,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "c1-assess-probe-probe-21-46": {
+    "table-cell-reset": {
       "message": "| reset",
       "baseline": {
         "thrown": "other",
@@ -14280,7 +14280,7 @@
         "plannerReset": null
       }
     },
-    "c1-assess-probe-probe-23-18": {
+    "exit-words-missing-package-file": {
       "message": "probe.sh exited with code 1: Error: package.json does not exist",
       "baseline": {
         "thrown": "other",
@@ -14304,7 +14304,7 @@
         "plannerReset": null
       }
     },
-    "c1-assess-probe-probe-23-85": {
+    "missing-entry-401-in-manifest": {
       "message": "Error: missing entry 401 in manifest",
       "baseline": {
         "thrown": "other",
@@ -14328,7 +14328,7 @@
         "plannerReset": null
       }
     },
-    "c1-assess-probe-probe-23-168": {
+    "provider-model-does-not-exist": {
       "message": "Provider error: models/gemini-pro does not exist",
       "baseline": {
         "thrown": "other",
@@ -14352,7 +14352,7 @@
         "plannerReset": null
       }
     },
-    "c1-assess-probe-probe-23-220": {
+    "http2-401": {
       "message": "HTTP/2 401",
       "baseline": {
         "thrown": "other",
@@ -14376,7 +14376,7 @@
         "plannerReset": null
       }
     },
-    "c7-assess-probe-probe2-13-18": {
+    "wrapped-rate-limit": {
       "message": "Error: rate limit\nexceeded",
       "baseline": {
         "thrown": "account:quota",
@@ -14400,7 +14400,7 @@
         "plannerReset": null
       }
     },
-    "c7-assess-probe-probe2-13-100": {
+    "wrapped-sign-out": {
       "message": "Error: not logged\nin",
       "baseline": {
         "thrown": "other",
@@ -14424,7 +14424,7 @@
         "plannerReset": null
       }
     },
-    "c7-assess-probe-probe3-5-78": {
+    "429-retry-after-minutes": {
       "message": "HTTP 429 Retry-After: 10 minutes",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:00:10.000Z",
@@ -14448,7 +14448,7 @@
         "plannerReset": "2026-11-21T10:00:10.000Z"
       }
     },
-    "c7-assess-probe-probe3-5-114": {
+    "429-retry-after-fractional-minutes": {
       "message": "HTTP 429 Retry-After: 10.5 minutes",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:00:10.500Z",
@@ -14472,7 +14472,7 @@
         "plannerReset": "2026-11-21T10:00:10.500Z"
       }
     },
-    "c7-assess-probe-probe3-5-152": {
+    "429-retry-after-trailing-period": {
       "message": "HTTP 429 Retry-After: 120.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -14496,7 +14496,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "c7-assess-probe-probe3-5-182": {
+    "429-retry-after-file-cache-clock": {
       "message": "HTTP 429. Retry-After: 120. File cache resets at 3pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -14736,7 +14736,7 @@
         "plannerReset": null
       }
     },
-    "f6-build-error-warning": {
+    "build-error-warning": {
       "message": "Error: Missing manifest. Retry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -14760,7 +14760,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rr-c1b-weak-identifier-cut": {
+    "weak-identifier-cut": {
       "message": "Checking file list: readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme; filefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefi. Rate limit setting is enabled. file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file; manifest missing.",
       "baseline": {
         "thrown": "other",
@@ -14784,7 +14784,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-weak-identifier-shifted": {
+    "weak-identifier-shifted": {
       "message": "___________Checking file list: readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme; filefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefi. Rate limit setting is enabled. file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file; manifest missing.",
       "baseline": {
         "thrown": "other",
@@ -14808,7 +14808,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-file-list-503": {
+    "file-list-503": {
       "message": "Checking file list: readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme; filefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefi. /503 report files checked. file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file; manifest missing.",
       "baseline": {
         "thrown": "other",
@@ -14832,7 +14832,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-unrelated-short": {
+    "unrelated-short": {
       "message": "Usage limit. Cache resets at 3pm. Retry-After: Fri, 04 Dec 2099 15:00:00 GMT",
       "baseline": {
         "thrown": "rate-limited@2099-12-04T15:00:00.000Z",
@@ -14856,7 +14856,7 @@
         "plannerReset": "2099-12-04T15:00:00.000Z"
       }
     },
-    "rr-c1b-header-before": {
+    "header-before": {
       "message": "Cache resets at 3pm. Usage limit. Retry-After: Fri, 04 Dec 2099 15:00:00 GMT",
       "baseline": {
         "thrown": "rate-limited@2099-12-04T15:00:00.000Z",
@@ -14880,7 +14880,7 @@
         "plannerReset": "2099-12-04T15:00:00.000Z"
       }
     },
-    "rr-c1b-strong-before": {
+    "strong-before": {
       "message": "Usage limit. Cache resets at 3pm.\nRetry-After: Fri, 04 Dec 2099 15:00:00 GMT",
       "baseline": {
         "thrown": "rate-limited@2099-12-04T15:00:00.000Z",
@@ -14904,7 +14904,7 @@
         "plannerReset": "2099-12-04T15:00:00.000Z"
       }
     },
-    "rr-c1b-numeric-filename": {
+    "numeric-filename": {
       "message": "Error: missing file while parsing Retry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -14928,7 +14928,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rr-c1b-header-with-status": {
+    "header-with-status": {
       "message": "Usage limit. Cache resets at 3pm.\nHTTP 429 Retry-After: Fri, 04 Dec 2099 15:00:00 GMT",
       "baseline": {
         "thrown": "rate-limited@2099-12-04T15:00:00.000Z",
@@ -14952,7 +14952,7 @@
         "plannerReset": "2099-12-04T15:00:00.000Z"
       }
     },
-    "rr-c1b-false-429": {
+    "false-429": {
       "message": "Request rejected: batch 1429. Missing file.",
       "baseline": {
         "thrown": "account:quota",
@@ -14976,7 +14976,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1b-next-cache-reset": {
+    "next-cache-reset": {
       "message": "503 Service unavailable.\ncache resets at 3pm.",
       "baseline": {
         "thrown": "transient",
@@ -15000,7 +15000,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1c-negative-delay": {
+    "negative-delay": {
       "message": "Retry-After: -429",
       "baseline": {
         "thrown": "account:quota",
@@ -15024,7 +15024,7 @@
         "plannerReset": null
       }
     },
-    "rr-c1c-signed-with-clock": {
+    "signed-with-clock": {
       "message": "Retry-After: -429 resets at 3pm",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -15048,7 +15048,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "rr-c1c-missing-after-entry": {
+    "missing-after-entry": {
       "message": "Error: manifest missing after checking entry 401.",
       "baseline": {
         "thrown": "other",
@@ -15072,7 +15072,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-5-boom": {
+    "one-word-failure": {
       "message": "boom",
       "baseline": {
         "thrown": "other",
@@ -15096,7 +15096,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-1-503-wrapped": {
+    "503-wrapped": {
       "message": "503 Service Unavailable\n(Retry-After: 429)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -15120,7 +15120,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rev-c7f-1-503-wrapped-value": {
+    "503-wrapped-value": {
       "message": "503 Service Unavailable (Retry-After:\n429)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -15144,7 +15144,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rev-c7f-1-http-503-raw": {
+    "http-503-raw": {
       "message": "HTTP 503 Service Unavailable (Retry-After: 429)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -15168,7 +15168,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rev-c7f-1-http-503-wrapped": {
+    "http-503-wrapped": {
       "message": "HTTP 503 Service Unavailable\n(Retry-After: 429)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -15192,7 +15192,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rev-c7f-1-http-503-wrapped-value": {
+    "http-503-wrapped-value": {
       "message": "HTTP 503 Service Unavailable (Retry-After:\n429)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -15216,7 +15216,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "rev-c7f-2-quota-on-503-raw": {
+    "quota-on-503-raw": {
       "message": "HTTP 503 Service Unavailable (Retry-After: 120). Your daily quota resets at 5pm.",
       "baseline": {
         "thrown": "transient",
@@ -15240,7 +15240,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-2-quota-on-503-wrapped": {
+    "quota-on-503-wrapped": {
       "message": "HTTP 503 Service Unavailable\n(Retry-After: 120).\nYour daily quota resets at 5pm.",
       "baseline": {
         "thrown": "transient",
@@ -15264,7 +15264,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-2-quota-on-503-wrapped-value": {
+    "quota-on-503-wrapped-value": {
       "message": "HTTP 503 Service Unavailable (Retry-After:\n120). Your daily quota resets at 5pm.",
       "baseline": {
         "thrown": "transient",
@@ -15288,7 +15288,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-2-503-control-raw": {
+    "503-control-raw": {
       "message": "HTTP 503 Service Unavailable (Retry-After: 120).",
       "baseline": {
         "thrown": "transient",
@@ -15312,7 +15312,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-2-503-control-wrapped": {
+    "503-control-wrapped": {
       "message": "HTTP 503 Service Unavailable\n(Retry-After: 120).",
       "baseline": {
         "thrown": "transient",
@@ -15336,7 +15336,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-2-503-control-wrapped-value": {
+    "503-control-wrapped-value": {
       "message": "HTTP 503 Service Unavailable (Retry-After:\n120).",
       "baseline": {
         "thrown": "transient",
@@ -15360,7 +15360,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-2-cache-quota-control-raw": {
+    "cache-quota-control-raw": {
       "message": "HTTP 429 Too Many Requests (Retry-After: 120). The local counter cache.quota resets at 5pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -15384,7 +15384,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "rev-c7f-2-cache-quota-control-wrapped": {
+    "cache-quota-control-wrapped": {
       "message": "HTTP 429 Too Many Requests\n(Retry-After: 120).\nThe local counter cache.quota resets at 5pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -15408,7 +15408,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "rev-c7f-2-cache-quota-control-wrapped-value": {
+    "cache-quota-control-wrapped-value": {
       "message": "HTTP 429 Too Many Requests (Retry-After:\n120). The local counter cache.quota resets at 5pm.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -15432,7 +15432,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "rev-c7f-3-file-with-count-wrapped": {
+    "file-with-count-wrapped": {
       "message": "Error: package.json does not exist.\nChecked 429 entries.",
       "baseline": {
         "thrown": "other",
@@ -15456,7 +15456,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-4-model-config-raw": {
+    "model-config-raw": {
       "message": "Provider error: model_not_found. Check the model name in config.json.",
       "baseline": {
         "thrown": "other",
@@ -15480,7 +15480,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-4-model-config-wrapped": {
+    "model-config-wrapped": {
       "message": "Provider error: model_not_found.\nCheck the model name in config.json.",
       "baseline": {
         "thrown": "other",
@@ -15504,7 +15504,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-4-model-settings-control-raw": {
+    "model-settings-control-raw": {
       "message": "Provider error: model_not_found. Check the model name in settings.",
       "baseline": {
         "thrown": "other",
@@ -15528,7 +15528,7 @@
         "plannerReset": null
       }
     },
-    "rev-c7f-4-model-settings-control-wrapped": {
+    "model-settings-control-wrapped": {
       "message": "Provider error: model_not_found.\nCheck the model name in settings.",
       "baseline": {
         "thrown": "other",
@@ -15552,7 +15552,7 @@
         "plannerReset": null
       }
     },
-    "d3-minutes-flattened": {
+    "retry-after-minutes-flattened": {
       "message": "HTTP 429 Too Many Requests Retry-After: 10 minutes",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:00:10.000Z",
@@ -15576,7 +15576,7 @@
         "plannerReset": "2026-11-21T10:00:10.000Z"
       }
     },
-    "f1-f7-clock-and-header-flattened": {
+    "clock-and-header-flattened": {
       "message": "Usage limit reached; quota resets 3pm. Retry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -22056,7 +22056,7 @@
         "plannerReset": null
       }
     },
-    "rev-c10-f1-valid-503-clock": {
+    "valid-503-clock": {
       "message": "HTTP 503 Service unavailable. Retry-After: 30. Cache resets at 3pm",
       "baseline": {
         "thrown": "transient",
@@ -22080,7 +22080,7 @@
         "plannerReset": null
       }
     },
-    "rev-c10-f3-quota-after-progress": {
+    "quota-after-progress": {
       "message": "HTTP 429 Too Many Requests\nChecking workspace.\nDaily quota resets at 5pm (UTC).",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -22104,7 +22104,7 @@
         "plannerReset": "2026-11-21T17:00:00.000Z"
       }
     },
-    "rev-c10-f3-cache-clock-after-progress": {
+    "cache-clock-after-progress": {
       "message": "HTTP 429 Too Many Requests\nChecking workspace.\nCache resets at 5pm (UTC).",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -22128,7 +22128,7 @@
         "plannerReset": "2026-11-21T17:00:00.000Z"
       }
     },
-    "rev-c10-f4-cache-retry-after-progress": {
+    "cache-retry-after-progress": {
       "message": "HTTP 429 Too Many Requests\nChecking workspace.\nCache refresh failed. Try again in 3 minutes.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:03:00.000Z",
@@ -22152,7 +22152,7 @@
         "plannerReset": "2026-11-21T10:03:00.000Z"
       }
     },
-    "rev-c10-f5-session-clock-invalid-header": {
+    "session-clock-invalid-header": {
       "message": "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 10 minutes",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:00:10.000Z",
@@ -22176,7 +22176,7 @@
         "plannerReset": "2026-11-21T10:00:10.000Z"
       }
     },
-    "rev-c10-f5-session-clock-valid-header": {
+    "session-clock-valid-header": {
       "message": "You've hit your session limit · resets 5pm (UTC)\nRetry-After: 60",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:01:00.000Z",
@@ -22200,7 +22200,7 @@
         "plannerReset": "2026-11-21T10:01:00.000Z"
       }
     },
-    "rev-c10-f6-rejected-clock-background": {
+    "rejected-clock-background": {
       "message": "API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:03:00.000Z",
@@ -22224,7 +22224,7 @@
         "plannerReset": "2026-11-21T10:03:00.000Z"
       }
     },
-    "rev-c10-f6-503-clock-retry": {
+    "503-clock-retry": {
       "message": "HTTP 503 Service Unavailable. Your limit resets at 5pm (UTC). Try again in 3 minutes.",
       "baseline": {
         "thrown": "transient",
@@ -22248,7 +22248,7 @@
         "plannerReset": null
       }
     },
-    "rev-c10-f7-long-scopes": {
+    "long-scopes": {
       "message": "HTTP 401 Unauthorized. Requested scopes: projects/team-0/read, projects/team-1/read, projects/team-2/read, projects/team-3/read, projects/team-4/read, projects/team-5/read, projects/team-6/read, projects/team-7/read, projects/team-8/read, projects/team-9/read, projects/team-10/read, projects/team-11/read, projects/team-12/read, projects/team-13/read, projects/team-14/read, projects/team-15/read, projects/team-16/read, projects/team-17/read, projects/team-18/read, projects/team-19/read. Ask the organization owner to renew access.",
       "baseline": {
         "thrown": "account:auth",
@@ -22272,7 +22272,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a1": {
+    "acceptance-json-header-array": {
       "message": "{\"headers\":{\"Retry-After\":[\"unknown\",\"429\"]},\"message\":\"Missing manifest.\"}\nCache resets at 3pm (UTC).",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -22296,7 +22296,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "acceptance-a1b": {
+    "acceptance-json-header-manifest-error": {
       "message": "{\"Retry-After\":429,\"message\":\"Missing manifest.\"}",
       "baseline": {
         "thrown": "account:quota",
@@ -22320,7 +22320,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a2": {
+    "acceptance-json-header-object": {
       "message": "{\"Retry-After\":{\"reason\":\"unavailable\",\"code\":429},\"message\":\"Missing manifest.\"}\nCache resets at 3pm (UTC).",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -22344,7 +22344,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "acceptance-a3": {
+    "acceptance-batch-1429": {
       "message": "Request rejected: batch 1429. Missing file.",
       "baseline": {
         "thrown": "account:quota",
@@ -22368,7 +22368,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a6": {
+    "acceptance-proxy-and-upstream-headers": {
       "message": "{\"message\":\"Quota exceeded\",\"proxy\":{\"Retry-After\":\"10 minutes\"},\"upstream\":{\"Retry-After\":429}}",
       "baseline": {
         "thrown": "account:quota",
@@ -22392,7 +22392,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a7": {
+    "acceptance-stdout-quota-after-manifest-error": {
       "message": "Failed to open manifest.",
       "output": "{\"message\":\"Quota exceeded\",\"upstream\":{\"Retry-After\":429}}",
       "baseline": {
@@ -22417,7 +22417,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a8": {
+    "acceptance-pretty-header-object-status-text": {
       "message": "{\n  \"Retry-After\": {\n    \"upstream\": \"HTTP 429\"\n  },\n  \"message\": \"Missing manifest.\"\n}",
       "baseline": {
         "thrown": "account:quota",
@@ -22441,7 +22441,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a10": {
+    "acceptance-quota-then-cache-503-delay": {
       "message": "Provider quota exceeded.\nCache refresh failed: HTTP 503 {\"Retry-After\":3600}",
       "baseline": {
         "thrown": "account:quota",
@@ -22465,7 +22465,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a11": {
+    "acceptance-header-object-status": {
       "message": "{\"Retry-After\":{\"status\":429},\"message\":\"Missing manifest.\"}",
       "baseline": {
         "thrown": "account:quota",
@@ -22489,7 +22489,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a14": {
+    "acceptance-banner-then-stdout-sign-out": {
       "message": "Loading workspace configuration.",
       "output": "Not logged in · Please run /login",
       "baseline": {
@@ -22514,7 +22514,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a15": {
+    "acceptance-banner-then-stdout-429": {
       "message": "Loading workspace configuration.",
       "output": "HTTP 429 Too Many Requests (Retry-After: 429)",
       "baseline": {
@@ -22539,7 +22539,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "acceptance-a16": {
+    "acceptance-json-quota-header": {
       "message": "{\"message\":\"Quota exceeded\",\"headers\":{\"Retry-After\":429}}",
       "baseline": {
         "thrown": "account:quota",
@@ -22563,7 +22563,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a17": {
+    "acceptance-pretty-json-quota-header": {
       "message": "{\n  \"message\": \"Quota exceeded\",\n  \"headers\": {\n    \"Retry-After\": 429\n  }\n}",
       "baseline": {
         "thrown": "account:quota",
@@ -22587,7 +22587,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a18": {
+    "acceptance-header-object-cache-error": {
       "message": "{\"message\":\"Quota exceeded\",\"Retry-After\":{\"error\":\"Cache refresh failed. Try again in 60 seconds.\"}}",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:01:00.000Z",
@@ -22611,7 +22611,7 @@
         "plannerReset": "2026-11-21T10:01:00.000Z"
       }
     },
-    "acceptance-a20": {
+    "acceptance-401-after-429": {
       "message": "HTTP 429 Too Many Requests\nHTTP 401",
       "baseline": {
         "thrown": "account:auth",
@@ -22635,7 +22635,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a22": {
+    "acceptance-sign-out-warning": {
       "message": "Warning: not logged in. Please run /login.",
       "baseline": {
         "thrown": "account:auth",
@@ -22659,7 +22659,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-a23": {
+    "acceptance-429-delay-then-json-error": {
       "message": "HTTP 429 Too Many Requests\nRetry-After: 429\n{\"level\":\"error\",\"message\":\"Missing manifest.\"}",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -22683,7 +22683,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "acceptance-b1": {
+    "acceptance-session-limit-then-command-error": {
       "message": "You've hit your session limit · resets 5pm (UTC)\nError: planner command failed",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -22707,7 +22707,7 @@
         "plannerReset": "2026-11-21T17:00:00.000Z"
       }
     },
-    "acceptance-b2": {
+    "acceptance-429-delay-then-exit-line": {
       "message": "HTTP 429 Too Many Requests\nRetry-After: 120\nError: claude exited with code 1",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -22731,7 +22731,7 @@
         "plannerReset": "2026-11-21T10:02:00.000Z"
       }
     },
-    "acceptance-b14": {
+    "acceptance-echoed-usage-limit": {
       "message": "",
       "output": "You've hit your usage limit · resets 3pm",
       "stdoutTailIsStdinEcho": true,
@@ -22757,7 +22757,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-b15": {
+    "acceptance-stdout-usage-limit-reset": {
       "message": "",
       "output": "Error: You've hit your usage limit. Your limit resets at 3pm.",
       "baseline": {
@@ -22782,7 +22782,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "acceptance-b16": {
+    "acceptance-stdout-two-day-delay": {
       "message": "",
       "output": "Error: HTTP 429 Too Many Requests. Retry-After: 172800",
       "baseline": {
@@ -22807,7 +22807,7 @@
         "plannerReset": "2026-11-23T10:00:00.000Z"
       }
     },
-    "acceptance-b20": {
+    "acceptance-two-429-delays": {
       "message": "HTTP 429 Retry-After: 60\nHTTP 429 Retry-After: 429",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:01:00.000Z",
@@ -22831,7 +22831,7 @@
         "plannerReset": "2026-11-21T10:01:00.000Z"
       }
     },
-    "acceptance-b21": {
+    "acceptance-stdout-quota-delay": {
       "message": "",
       "output": "Provider quota exceeded.\nRetry-After: 429\n",
       "baseline": {
@@ -22856,7 +22856,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-b22": {
+    "acceptance-progress-429-after-manifest-error": {
       "message": "Failed to open manifest.\nProgress: HTTP 429 (Retry-After: 429)",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -22880,7 +22880,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "acceptance-b23": {
+    "acceptance-429-delay-then-manifest-error": {
       "message": "HTTP 429 Too Many Requests\nRetry-After: 429\nFailed to open manifest.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -22904,7 +22904,7 @@
         "plannerReset": "2026-11-21T10:07:09.000Z"
       }
     },
-    "acceptance-b24": {
+    "acceptance-quota-with-cache-delay": {
       "message": "Provider quota exceeded. Cache refresh failed (Retry-After: 3600).",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T11:00:00.000Z",
@@ -22928,7 +22928,7 @@
         "plannerReset": "2026-11-21T11:00:00.000Z"
       }
     },
-    "acceptance-c1": {
+    "acceptance-429-then-json-delay": {
       "message": "HTTP 429 Too Many Requests\n{\"Retry-After\":429}",
       "baseline": {
         "thrown": "account:quota",
@@ -22952,7 +22952,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c2": {
+    "acceptance-json-string-delay": {
       "message": "{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Rate limited\"},\"headers\":{\"retry-after\":\"30\"}}",
       "baseline": {
         "thrown": "account:quota",
@@ -22976,7 +22976,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c3": {
+    "acceptance-pretty-status-and-header": {
       "message": "{\n  \"status\": 429,\n  \"message\": \"Quota exceeded\",\n  \"headers\": {\n    \"Retry-After\": 120\n  }\n}",
       "baseline": {
         "thrown": "account:quota",
@@ -23000,7 +23000,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c4": {
+    "acceptance-quota-then-cache-json-delay": {
       "message": "{\"message\":\"Quota exceeded\"}\n{\"service\":\"cache\",\"Retry-After\":3600}",
       "baseline": {
         "thrown": "account:quota",
@@ -23024,7 +23024,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c4b": {
+    "acceptance-cache-json-delay": {
       "message": "{\"service\":\"cache\",\"Retry-After\":429}",
       "baseline": {
         "thrown": "account:quota",
@@ -23048,7 +23048,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c4c": {
+    "acceptance-quota-prose-then-cache-json-delay": {
       "message": "Provider quota exceeded.\n{\"service\":\"cache\",\"Retry-After\":429}",
       "baseline": {
         "thrown": "account:quota",
@@ -23072,7 +23072,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c5": {
+    "acceptance-nested-json-delay": {
       "message": "{\"error\":{\"message\":\"Quota exceeded\",\"Retry-After\":90}}",
       "baseline": {
         "thrown": "account:quota",
@@ -23096,7 +23096,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c6": {
+    "acceptance-json-status-and-delay": {
       "message": "{\"Retry-After\":429,\"status\":429,\"message\":\"Request rejected.\"}",
       "baseline": {
         "thrown": "account:quota",
@@ -23120,7 +23120,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c7": {
+    "acceptance-delay-of-401-seconds": {
       "message": "Upstream busy. Retry-After: 401",
       "baseline": {
         "thrown": "other",
@@ -23144,7 +23144,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c8": {
+    "acceptance-http2-401": {
       "message": "HTTP/2 401 Unauthorized",
       "baseline": {
         "thrown": "account:auth",
@@ -23168,7 +23168,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c9": {
+    "acceptance-sign-out-then-manifest-error": {
       "message": "Error: not logged in\nFailed to open manifest.",
       "baseline": {
         "thrown": "account:auth",
@@ -23192,7 +23192,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c10a": {
+    "acceptance-quota-then-sign-out": {
       "message": "Quota exceeded.\nError: not logged in",
       "baseline": {
         "thrown": "account:auth",
@@ -23216,7 +23216,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c10b": {
+    "acceptance-sign-out-then-quota": {
       "message": "Error: not logged in\nQuota exceeded.",
       "baseline": {
         "thrown": "account:auth",
@@ -23240,7 +23240,7 @@
         "plannerReset": null
       }
     },
-    "acceptance-c11": {
+    "acceptance-individual-quota-reset": {
       "message": "error: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h6m30s.",
       "baseline": {
         "thrown": "rate-limited@2026-11-21T12:06:30.000Z",
@@ -23264,7 +23264,7 @@
         "plannerReset": "2026-11-21T12:06:30.000Z"
       }
     },
-    "acceptance-c12": {
+    "acceptance-503-delay": {
       "message": "HTTP 503 Service Unavailable\nRetry-After: 30",
       "baseline": {
         "thrown": "transient",
@@ -23291,7 +23291,7 @@
   },
   "intended": {
     "PD1": {
-      "acceptance-b24": {
+      "acceptance-quota-with-cache-delay": {
         "thrown": "account:quota",
         "stderr": "account:quota",
         "stdoutTail": "account:quota",
@@ -23303,7 +23303,7 @@
         "wait": null,
         "plannerReset": null
       },
-      "f2-unrelated-reset": {
+      "unrelated-reset": {
         "thrown": "transient",
         "stderr": "transient",
         "stdoutTail": "transient",
@@ -23314,7 +23314,7 @@
         "firstRetryDelay": 2000,
         "wait": null
       },
-      "rev-c10-f4-cache-retry-after-progress": {
+      "cache-retry-after-progress": {
         "thrown": "account:quota",
         "stderr": "account:quota",
         "stdoutTail": "account:quota",
@@ -23325,7 +23325,7 @@
       }
     },
     "F1": {
-      "f1-cache-retry": {
+      "cache-retry": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
         "stdoutTail": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -23337,7 +23337,7 @@
         "wait": "2026-11-21T17:00:00.000Z",
         "plannerReset": "2026-11-21T17:00:00.000Z"
       },
-      "f1-background-retry": {
+      "background-retry": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
         "stdoutTail": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -23349,7 +23349,7 @@
         "wait": "2026-11-21T17:00:00.000Z",
         "plannerReset": "2026-11-21T17:00:00.000Z"
       },
-      "f1-f7-clock-and-header": {
+      "clock-and-header": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T15:00:00.000Z",
         "stdoutTail": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -23361,7 +23361,7 @@
         "wait": "2026-11-21T15:00:00.000Z",
         "plannerReset": "2026-11-21T15:00:00.000Z"
       },
-      "f1-f7-daily-clock-and-header": {
+      "daily-clock-and-header": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T15:00:00.000Z",
         "resultError": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -23372,7 +23372,7 @@
         "wait": "2026-11-21T15:00:00.000Z",
         "plannerReset": "2026-11-21T15:00:00.000Z"
       },
-      "rr-c1c-alternative-delay": {
+      "alternative-delay": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T15:00:00.000Z",
         "resultError": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -23383,7 +23383,7 @@
         "wait": "2026-11-21T15:00:00.000Z",
         "plannerReset": "2026-11-21T15:00:00.000Z"
       },
-      "f1-f7-clock-and-header-flattened": {
+      "clock-and-header-flattened": {
         "thrown": "rate-limited@2026-11-21T15:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T15:00:00.000Z",
         "stdoutTail": "rate-limited@2026-11-21T15:00:00.000Z",
@@ -23397,10 +23397,10 @@
       }
     },
     "F6": {
-      "f1-f7-daily-clock-and-header": {
+      "daily-clock-and-header": {
         "stdoutTail": "other"
       },
-      "f6-warning": {
+      "manifest-warning-retry-after": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -23413,7 +23413,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: Missing manifest. Retry-After: 429",
         "plannerReset": null
       },
-      "f6-missing-manifest": {
+      "missing-manifest": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -23426,7 +23426,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: Error: manifest missing Checking workspace. Retry-After: 429",
         "plannerReset": null
       },
-      "f6-service-unavailable": {
+      "service-unavailable": {
         "thrown": "transient",
         "stderr": "transient",
         "stdoutTail": "transient",
@@ -23442,7 +23442,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: 503 Service Unavailable (Retry-After: 429)",
         "plannerReset": null
       },
-      "rr-c1c-negative-503": {
+      "negative-503": {
         "thrown": "transient",
         "stderr": "transient",
         "stdoutTail": "transient",
@@ -23458,7 +23458,7 @@
         "exitRetryDelay": 2000,
         "firstRetryDelay": 2000
       },
-      "c1-assess-probe-probe-10-40": {
+      "missing-file-negative-delay-cache-clock": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -23470,7 +23470,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: Error: package.json does not exist Retry-After: -429 File cache resets at 3pm.",
         "plannerReset": null
       },
-      "f6-build-error-warning": {
+      "build-error-warning": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -23483,7 +23483,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: Error: Missing manifest. Retry-After: 429",
         "plannerReset": null
       },
-      "rr-c1b-numeric-filename": {
+      "numeric-filename": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -23496,7 +23496,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: Error: missing file while parsing Retry-After: 429",
         "plannerReset": null
       },
-      "rr-c1c-negative-delay": {
+      "negative-delay": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -23506,7 +23506,7 @@
         "hint": "Retry-After: -429",
         "plannerMessage": "PLAN failed: bash exited with code 1: Retry-After: -429"
       },
-      "rr-c1c-signed-with-clock": {
+      "signed-with-clock": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -23519,7 +23519,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: Retry-After: -429 resets at 3pm",
         "plannerReset": null
       },
-      "rev-c7f-1-503-wrapped": {
+      "503-wrapped": {
         "thrown": "transient",
         "stderr": "transient",
         "stdoutTail": "transient",
@@ -23535,7 +23535,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: 503 Service Unavailable (Retry-After: 429)",
         "plannerReset": null
       },
-      "rev-c7f-1-503-wrapped-value": {
+      "503-wrapped-value": {
         "thrown": "transient",
         "stderr": "transient",
         "stdoutTail": "transient",
@@ -23551,7 +23551,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: 503 Service Unavailable (Retry-After: 429)",
         "plannerReset": null
       },
-      "rev-c7f-1-http-503-raw": {
+      "http-503-raw": {
         "thrown": "transient",
         "stderr": "transient",
         "stdoutTail": "transient",
@@ -23567,7 +23567,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 503 Service Unavailable (Retry-After: 429)",
         "plannerReset": null
       },
-      "rev-c7f-1-http-503-wrapped": {
+      "http-503-wrapped": {
         "thrown": "transient",
         "stderr": "transient",
         "stdoutTail": "transient",
@@ -23583,7 +23583,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: HTTP 503 Service Unavailable (Retry-After: 429)",
         "plannerReset": null
       },
-      "rev-c7f-1-http-503-wrapped-value": {
+      "http-503-wrapped-value": {
         "thrown": "transient",
         "stderr": "transient",
         "stdoutTail": "transient",
@@ -23601,7 +23601,7 @@
       }
     },
     "D3": {
-      "d3-minutes": {
+      "retry-after-minutes": {
         "thrown": "account:quota",
         "stderr": "account:quota",
         "stdoutTail": "account:quota",
@@ -23613,7 +23613,7 @@
         "wait": null,
         "plannerReset": null
       },
-      "rr-c1d-invalid-suffix": {
+      "invalid-suffix": {
         "status429": "account:quota",
         "exitWait": null,
         "reset": null,
@@ -23627,7 +23627,7 @@
         "stderrLimit": null,
         "plannerMessage": "PLAN failed: bash exited with code 1: Missing manifest. Retry-After: 10 minutes (429 records) Cache resets at 3pm (UTC)."
       },
-      "c7-assess-probe-probe3-5-78": {
+      "429-retry-after-minutes": {
         "thrown": "account:quota",
         "stderr": "account:quota",
         "stdoutTail": "account:quota",
@@ -23639,7 +23639,7 @@
         "wait": null,
         "plannerReset": null
       },
-      "c7-assess-probe-probe3-5-114": {
+      "429-retry-after-fractional-minutes": {
         "thrown": "account:quota",
         "stderr": "account:quota",
         "stdoutTail": "account:quota",
@@ -23651,7 +23651,7 @@
         "wait": null,
         "plannerReset": null
       },
-      "d3-minutes-flattened": {
+      "retry-after-minutes-flattened": {
         "thrown": "account:quota",
         "stderr": "account:quota",
         "stdoutTail": "account:quota",
@@ -23663,19 +23663,19 @@
         "wait": null,
         "plannerReset": null
       },
-      "rr-c1c-negative-503": {
+      "negative-503": {
         "status429": "account:quota",
         "reset": null
       },
-      "c1-assess-probe-probe-10-40": {
+      "missing-file-negative-delay-cache-clock": {
         "status429": "account:quota",
         "reset": null
       },
-      "rr-c1c-signed-with-clock": {
+      "signed-with-clock": {
         "status429": "account:quota",
         "reset": null
       },
-      "rev-c10-f5-session-clock-invalid-header": {
+      "session-clock-invalid-header": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
         "resultError": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -23688,50 +23688,50 @@
       }
     },
     "F7": {
-      "f1-f7-clock-and-header": {
+      "clock-and-header": {
         "quote": "Usage limit reached",
         "plannerMessage": "PLAN failed: bash exited with code 1: Usage limit reached. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
       },
-      "f1-f7-daily-clock-and-header": {
+      "daily-clock-and-header": {
         "quote": "Rate limit.",
         "plannerMessage": "PLAN failed: bash exited with code 1: Rate limit. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
       },
-      "rr-c1c-alternative-delay": {
+      "alternative-delay": {
         "quote": "Rate limit.",
         "plannerMessage": "PLAN failed: bash exited with code 1: Rate limit. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
       },
-      "f7-groq-http-date": {
+      "groq-http-date": {
         "quote": "Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM).",
         "plannerMessage": "PLAN failed: bash exited with code 1: Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM). Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
       },
-      "f1-f7-clock-and-header-flattened": {
+      "clock-and-header-flattened": {
         "quote": "Usage limit reached",
         "plannerMessage": "PLAN failed: bash exited with code 1: Usage limit reached. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
       }
     },
     "F8": {
-      "f8-configuration-file": {
+      "configuration-file": {
         "hint": "Model configuration file config.json does not exist"
       },
-      "f8-package-file": {
+      "package-file": {
         "hint": "Error: package.json does not exist"
       },
-      "f8-model-file-path": {
+      "model-file-path": {
         "hint": "Error: config/model.json does not exist"
       },
-      "rr-c7b-model-file": {
+      "model-file": {
         "hint": "Model file config.json does not exist"
       },
-      "rr-c1d-file-with-count": {
+      "file-with-count": {
         "hint": "Error: package.json does not exist. Checked 429 entries."
       },
-      "c1-assess-probe-probe-10-40": {
+      "missing-file-negative-delay-cache-clock": {
         "hint": "Error: package.json does not exist\nRetry-After: -429\nFile cache resets at 3pm."
       },
-      "c1-assess-probe-probe-23-18": {
+      "exit-words-missing-package-file": {
         "hint": "probe.sh exited with code 1: Error: package.json does not exist"
       },
-      "rev-c7f-3-file-with-count-wrapped": {
+      "file-with-count-wrapped": {
         "hint": "Error: package.json does not exist.\nChecked 429 entries."
       }
     },
@@ -23739,186 +23739,186 @@
       "manifest-entry-number-401": {
         "hint": "Missing manifest entry 401"
       },
-      "c1-assess-probe-probe-23-85": {
+      "missing-entry-401-in-manifest": {
         "hint": "Error: missing entry 401 in manifest"
       },
-      "rr-c1c-missing-after-entry": {
+      "missing-after-entry": {
         "hint": "Error: manifest missing after checking entry 401."
       }
     },
     "F2": {
-      "f2-unrelated-reset": {
+      "unrelated-reset": {
         "exit": "transient",
         "exitRetryDelay": 2000,
         "exitWait": null,
         "plannerMessage": "PLAN failed: bash exited with code 1: Request rejected (429) Checking workspace. Cache refresh failed. Try again in 3 minutes.",
         "plannerReset": null
       },
-      "rr-c1-api-rejection-cache": {
+      "api-rejection-cache": {
         "exit": "transient",
         "exitRetryDelay": 2000,
         "exitWait": null,
         "plannerMessage": "PLAN failed: bash exited with code 1: API Error: Request rejected (429) Checking workspace. File cache resets at 3pm.",
         "plannerReset": null
       },
-      "c1-assess-probe-probe-8-41": {
+      "rejected-429-file-cache-clock": {
         "exit": "transient",
         "exitRetryDelay": 2000,
         "exitWait": null,
         "plannerMessage": "PLAN failed: bash exited with code 1: Request rejected (429) Checking workspace. File cache resets at 3pm.",
         "plannerReset": null
       },
-      "rev-c10-f3-cache-clock-after-progress": {
+      "cache-clock-after-progress": {
         "exit": "account:quota",
         "exitWait": null,
         "plannerReset": null
       },
-      "rev-c10-f4-cache-retry-after-progress": {
+      "cache-retry-after-progress": {
         "exit": "account:quota",
         "exitWait": null,
         "plannerReset": null
       }
     },
     "raw-hint": {
-      "f1-cache-retry": {
+      "cache-retry": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your limit resets at 5pm. Cache refresh failed; try again in 3 minutes."
       },
-      "f1-background-retry": {
+      "background-retry": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your limit resets at 5pm. Background sync failed. Try again in 3 minutes."
       },
-      "f1-f7-clock-and-header": {
+      "clock-and-header": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Usage limit reached; quota resets 3pm. Retry-After: 429"
       },
-      "f1-f7-daily-clock-and-header": {
+      "daily-clock-and-header": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. Daily quota resets 3pm. Retry-After: 429"
       },
-      "d3-minutes": {
+      "retry-after-minutes": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Retry-After: 10 minutes"
       },
-      "f2-unrelated-reset": {
+      "unrelated-reset": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Request rejected (429) Checking workspace. Cache refresh failed. Try again in 3 minutes."
       },
-      "f3-allowance-clock": {
+      "allowance-clock": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your daily allowance resets at 5pm."
       },
-      "f4-json-header": {
+      "json-header": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"status\":429,\"message\":\"Retry-After: 120\"}"
       },
-      "f8-gemini-model": {
+      "gemini-model": {
         "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  models/gemini-pro is not found for API version v1beta"
       },
-      "f9-curl-401": {
+      "curl-401": {
         "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  curl: (22) The requested URL returned error: 401"
       },
-      "f10-content-type-header": {
+      "content-type-header": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP/1.1 429 Too Many Requests Content-Type: application/json Retry-After: 120"
       },
-      "f11-quota-window": {
+      "quota-window": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your quota window resets at 5pm."
       },
-      "f12-json-prose-header": {
+      "json-prose-header": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"status\":429,\"message\":\"Too many requests. Retry-After: 120\"}"
       },
-      "f14-deployment-not-found": {
+      "deployment-not-found": {
         "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  DeploymentNotFound: The API deployment for this resource does not exist."
       },
-      "rr-c7b-date-header": {
+      "date-header": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP/1.1 429 Too Many Requests Date: Sat, 21 Nov 2026 10:00:00 GMT Content-Type: application/json Retry-After: 120"
       },
-      "rr-c7b-wrapped-window": {
+      "wrapped-window": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your quota window resets at 5pm."
       },
-      "rr-c7b-detail-json": {
+      "detail-json": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"status\":429,\"detail\":\"Too many requests. Retry-After: 120\"}"
       },
-      "rr-c7b-wrapped-rejection": {
+      "wrapped-rejection": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Request rejected (429)"
       },
-      "rr-c7b-wrapped-zone": {
+      "wrapped-zone": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your limit resets at 5pm (Europe/Warsaw)"
       },
-      "rr-c7b-unwrapped-zone": {
+      "unwrapped-zone": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your limit resets at 5pm (Europe/Warsaw)"
       },
-      "rr-c7b-error-code": {
+      "error-code": {
         "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  Error code: 401 - Incorrect API key provided."
       },
-      "rr-c7b-json-deployment": {
+      "json-deployment": {
         "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  {\"error\":{\"code\":\"DeploymentNotFound\",\"message\":\"The API deployment for this resource does not exist.\"}}"
       },
-      "rr-c7b-rate-limit-quote": {
+      "rate-limit-quote": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests. Your rate limit resets at 5pm."
       },
-      "assessment-flattened-headers": {
+      "flattened-headers": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Retry-After: 120 Content-Type: application/json"
       },
-      "rr-c1-reset-priority": {
+      "reset-priority": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Workspace cache resets at 3pm. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx HTTP 429. Retry-After: Fri, 04 Dec 2099 15:00:00 GMT."
       },
-      "rr-c1-corroborated-reset": {
+      "corroborated-reset": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit for foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/foo/ quota. Your limit resets at 3pm. Usage limit."
       },
-      "rr-c1-api-rejection-cache": {
+      "api-rejection-cache": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  API Error: Request rejected (429) Checking workspace. File cache resets at 3pm."
       },
-      "rr-c1-same-block-reset": {
+      "same-block-reset": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 for upstream. Local cache resets at 3pm. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx Retry-After: Fri, 04 Dec 2099 15:00:00 GMT."
       },
-      "rr-c1b-weak-cut": {
+      "weak-cut": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: missing file. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxRate limit check. worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker"
       },
-      "rr-c1b-weak-control": {
+      "weak-control": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: missing file. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx Rate limit check. worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker"
       },
-      "rr-c1b-corroborator-first": {
+      "corroborator-first": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. Retry-After: unknown. worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker worker quota"
       },
-      "rr-c1b-429-with-invalid-header": {
+      "429-with-invalid-header": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  429 Retry-After: unknown"
       },
-      "rr-c1b-header-after-cache": {
+      "header-after-cache": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Usage limit. Cache resets at 3pm. Retry-After: 429"
       },
-      "rr-c1c-alternative-delay": {
+      "alternative-delay": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. Daily quota resets 3pm. Retry-After: 60"
       },
-      "rr-c1c-long-quote": {
+      "long-quote": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx Daily limit reached for deployment."
       },
-      "rr-c1c-id": {
+      "request-id-401": {
         "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  Missing manifest. Exit details, request 401."
       },
-      "rr-c1d-adjacent-429": {
+      "adjacent-429": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Retry-After: unknown, HTTP 429 Too Many Requests"
       },
-      "rr-c1d-valid-adjacent-429": {
+      "valid-adjacent-429": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Retry-After: 90, HTTP 429 Too Many Requests"
       },
-      "rr-c1d-json-object": {
+      "json-object": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"Retry-After\":{\"reason\":\"unavailable\",\"code\":429},\"message\":\"Missing manifest.\"} Cache resets at 3pm (UTC)."
       },
-      "rr-c1d-json-array": {
+      "json-array": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"headers\":{\"Retry-After\":[\"unknown\",\"429\"]},\"message\":\"Missing manifest.\"} Cache resets at 3pm (UTC)."
       },
-      "rr-c1d-quoted-conflict": {
+      "quoted-conflict": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"message\":\"Quota exceeded\",\"proxy\":{\"Retry-After\":\"10 minutes\"},\"upstream\":{\"Retry-After\":429}}"
       },
-      "rr-c1d-invalid-quote": {
+      "invalid-quote": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Quota exceeded. \"Retry-After\":\"10 minutes\"; Retry-After: 429"
       },
-      "rr-c1d-epoch-quote": {
+      "epoch-quote": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit reached|1795262799. Retry-After: 429"
       },
-      "rr-c1d-invalid-suffix": {
+      "invalid-suffix": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Missing manifest. Retry-After: 10 minutes (429 records) Cache resets at 3pm (UTC)."
       },
-      "rr-c1d-actual-negative": {
+      "actual-negative": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Retry-After: -429"
       },
-      "rr-c1d-invalid-quoted": {
+      "invalid-quoted": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  {\"quota\":\"daily\",\"message\":\"Rate limit\",\"statusCode\":429,\"Retry-After\":\"10 minutes\"}"
       },
-      "rr-c1d-separated-refusal": {
+      "separated-refusal": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit. Resources checked: source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts, source.ts Daily limit reached for deployment."
       },
       "anthropic-rate-limit-body": {
@@ -23927,7 +23927,7 @@
       "groq-rate-limit": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM). Please try again in 7.66s."
       },
-      "f7-groq-http-date": {
+      "groq-http-date": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_x` on tokens per minute (TPM). Please try again in 7.66s. (Retry-After: Wed, 25 Nov 2026 08:00:00 GMT)"
       },
       "halt-context-length-exceeded": {
@@ -24188,31 +24188,31 @@
       "usage-limit-282-5": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error code: 429 - insufficient_quota"
       },
-      "c1-assess-probe-probe-8-41": {
+      "rejected-429-file-cache-clock": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Request rejected (429) Checking workspace. File cache resets at 3pm."
       },
-      "c1-assess-probe-probe-13-35": {
+      "manifest-json-header-array": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: manifest missing {\"Retry-After\":[\"unknown\",\"429\"]} File cache resets at 3pm."
       },
-      "c1-assess-probe-probe-23-168": {
+      "provider-model-does-not-exist": {
         "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: models/gemini-pro does not exist"
       },
-      "c1-assess-probe-probe-23-220": {
+      "http2-401": {
         "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  HTTP/2 401"
       },
-      "c7-assess-probe-probe2-13-18": {
+      "wrapped-rate-limit": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Error: rate limit exceeded"
       },
-      "c7-assess-probe-probe3-5-78": {
+      "429-retry-after-minutes": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Retry-After: 10 minutes"
       },
-      "c7-assess-probe-probe3-5-114": {
+      "429-retry-after-fractional-minutes": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Retry-After: 10.5 minutes"
       },
-      "c7-assess-probe-probe3-5-152": {
+      "429-retry-after-trailing-period": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Retry-After: 120."
       },
-      "c7-assess-probe-probe3-5-182": {
+      "429-retry-after-file-cache-clock": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429. Retry-After: 120. File cache resets at 3pm."
       },
       "live-diagnostic-4": {
@@ -24227,40 +24227,40 @@
       "live-opencode-auth": {
         "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  {\"type\":\"error\",\"timestamp\":1793026723782,\"sessionID\":\"ses_e874774d2ffevgU3Y2BwenTUn5\",\"error\":{\"type\":\"provider.auth\",\"message\":\"Upstream request failed: Invalid credential\",\"status\":401,\"response\":{\"body\":\"{\\\"error\\\":{\\\"type\\\":\\\"server_error\\\",\\\"message\\\":\\\"Upstream request failed: Invalid credential\\\"}}\"}}}"
       },
-      "rr-c1b-weak-identifier-cut": {
+      "weak-identifier-cut": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Checking file list: readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme; filefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefi. Rate limit setting is enabled. file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file; manifest missing."
       },
-      "rr-c1b-weak-identifier-shifted": {
+      "weak-identifier-shifted": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  ___________Checking file list: readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme,readme; filefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefilefi. Rate limit setting is enabled. file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file file; manifest missing."
       },
-      "rr-c1b-header-with-status": {
+      "header-with-status": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Usage limit. Cache resets at 3pm. HTTP 429 Retry-After: Fri, 04 Dec 2099 15:00:00 GMT"
       },
-      "rev-c7f-2-cache-quota-control-raw": {
+      "cache-quota-control-raw": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests (Retry-After: 120). The local counter cache.quota resets at 5pm."
       },
-      "rev-c7f-2-cache-quota-control-wrapped": {
+      "cache-quota-control-wrapped": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests (Retry-After: 120). The local counter cache.quota resets at 5pm."
       },
-      "rev-c7f-2-cache-quota-control-wrapped-value": {
+      "cache-quota-control-wrapped-value": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests (Retry-After: 120). The local counter cache.quota resets at 5pm."
       },
-      "rev-c7f-4-model-config-raw": {
+      "model-config-raw": {
         "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: model_not_found. Check the model name in config.json."
       },
-      "rev-c7f-4-model-config-wrapped": {
+      "model-config-wrapped": {
         "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: model_not_found. Check the model name in config.json."
       },
-      "rev-c7f-4-model-settings-control-raw": {
+      "model-settings-control-raw": {
         "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: model_not_found. Check the model name in settings."
       },
-      "rev-c7f-4-model-settings-control-wrapped": {
+      "model-settings-control-wrapped": {
         "hint": "Model not available\n  -> Check the model name of this seat, or pick another model.\n  Provider error: model_not_found. Check the model name in settings."
       },
-      "d3-minutes-flattened": {
+      "retry-after-minutes-flattened": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Retry-After: 10 minutes"
       },
-      "f1-f7-clock-and-header-flattened": {
+      "clock-and-header-flattened": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  Usage limit reached; quota resets 3pm. Retry-After: 429"
       },
       "http-status-code-hash-401": {
@@ -24314,24 +24314,24 @@
       "classifier-runtime-180": {
         "hint": "Runner session signed out or expired\n  -> The provider reports this session/key as signed out or expired — check the credential for this runner\n  UnknownError: Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again."
       },
-      "rev-c10-f3-cache-clock-after-progress": {
+      "cache-clock-after-progress": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Checking workspace. Cache resets at 5pm (UTC)."
       },
-      "rev-c10-f4-cache-retry-after-progress": {
+      "cache-retry-after-progress": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Checking workspace. Cache refresh failed. Try again in 3 minutes."
       },
-      "rev-c10-f3-quota-after-progress": {
+      "quota-after-progress": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  HTTP 429 Too Many Requests Checking workspace. Daily quota resets at 5pm (UTC)."
       },
-      "rev-c10-f6-rejected-clock-background": {
+      "rejected-clock-background": {
         "hint": "Rate limited by provider\n  -> Wait for the limit to reset, switch the seat to another tool, or end the run.\n  API Error: Request rejected (429). Your limit resets at 5pm (UTC). Background sync failed. Try again in 3 minutes."
       },
-      "rev-c10-f7-long-scopes": {
+      "long-scopes": {
         "hint": "Invalid API key\n  -> Check your PROVIDER_API_KEY environment variable.\n  HTTP 401 Unauthorized. Requested scopes: projects/team-0/read, projects/team-1/read, projects/team-2/read, projects/team-3/read, projects/team-4/read, projects/team-5/read, projects/team-6/read, projects/team-7/read, projects/team-8/read, projects/team-9/read, projects/team-10/read, projects/team-11/read, projects/team-12/read, projects/team-13/read, projects/team-14/read, projects/team-15/read, projects/team-16/read, projects/team-17/read, projects/team-18/read, projects/team-19/read. Ask the organization owner to renew access."
       }
     },
     "provider-refusal-clock": {
-      "rev-c10-f6-rejected-clock-background": {
+      "rejected-clock-background": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
         "stdoutTail": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -24345,7 +24345,7 @@
       }
     },
     "retry-after-value": {
-      "rr-c1d-json-object": {
+      "json-object": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24358,7 +24358,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: {\"Retry-After\":{\"reason\":\"unavailable\",\"code\":429},\"message\":\"Missing manifest.\"} Cache resets at 3pm (UTC).",
         "plannerReset": null
       },
-      "rr-c1d-json-array": {
+      "json-array": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24371,7 +24371,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: {\"headers\":{\"Retry-After\":[\"unknown\",\"429\"]},\"message\":\"Missing manifest.\"} Cache resets at 3pm (UTC).",
         "plannerReset": null
       },
-      "c1-assess-probe-probe-13-35": {
+      "manifest-json-header-array": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24386,7 +24386,7 @@
       }
     },
     "rejected-request-status": {
-      "rr-c1b-false-429": {
+      "false-429": {
         "thrown": "other",
         "stderr": "other",
         "resultError": "other",
@@ -24396,7 +24396,7 @@
       }
     },
     "retry-after-record": {
-      "rr-c1d-quoted-conflict": {
+      "quoted-conflict": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
         "stderr": "rate-limited@2026-11-21T10:07:09.000Z",
         "resultError": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -24409,7 +24409,7 @@
       }
     },
     "acceptance-table": {
-      "acceptance-a1": {
+      "acceptance-json-header-array": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24422,7 +24422,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: {\"headers\":{\"Retry-After\":[\"unknown\",\"429\"]},\"message\":\"Missing manifest.\"} Cache resets at 3pm (UTC).",
         "plannerReset": null
       },
-      "acceptance-a1b": {
+      "acceptance-json-header-manifest-error": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24432,7 +24432,7 @@
         "hint": "{\"Retry-After\":429,\"message\":\"Missing manifest.\"}",
         "plannerMessage": "PLAN failed: bash exited with code 1: {\"Retry-After\":429,\"message\":\"Missing manifest.\"}"
       },
-      "acceptance-a2": {
+      "acceptance-json-header-object": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24445,7 +24445,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: {\"Retry-After\":{\"reason\":\"unavailable\",\"code\":429},\"message\":\"Missing manifest.\"} Cache resets at 3pm (UTC).",
         "plannerReset": null
       },
-      "acceptance-a3": {
+      "acceptance-batch-1429": {
         "thrown": "other",
         "stderr": "other",
         "resultError": "other",
@@ -24453,7 +24453,7 @@
         "stderrLimit": null,
         "plannerMessage": "PLAN failed: bash exited with code 1: Request rejected: batch 1429. Missing file."
       },
-      "acceptance-a6": {
+      "acceptance-proxy-and-upstream-headers": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
         "stderr": "rate-limited@2026-11-21T10:07:09.000Z",
         "resultError": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -24464,7 +24464,7 @@
         "hint": "{\"message\":\"Quota exceeded\",\"proxy\":{\"Retry-After\":\"10 minutes\"},\"upstream\":{\"Retry-After\":429}}",
         "plannerReset": "2026-11-21T10:07:09.000Z"
       },
-      "acceptance-a8": {
+      "acceptance-pretty-header-object-status-text": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24474,7 +24474,7 @@
         "hint": "{\n  \"Retry-After\": {\n    \"upstream\": \"HTTP 429\"\n  },\n  \"message\": \"Missing manifest.\"\n}",
         "plannerMessage": "PLAN failed: bash exited with code 1: {   \"Retry-After\": {     \"upstream\": \"HTTP 429\"   },   \"message\": \"Missing manifest.\" }"
       },
-      "acceptance-a11": {
+      "acceptance-header-object-status": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24484,7 +24484,7 @@
         "hint": "{\"Retry-After\":{\"status\":429},\"message\":\"Missing manifest.\"}",
         "plannerMessage": "PLAN failed: bash exited with code 1: {\"Retry-After\":{\"status\":429},\"message\":\"Missing manifest.\"}"
       },
-      "acceptance-a16": {
+      "acceptance-json-quota-header": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
         "stderr": "rate-limited@2026-11-21T10:07:09.000Z",
         "resultError": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -24495,7 +24495,7 @@
         "hint": "{\"message\":\"Quota exceeded\",\"headers\":{\"Retry-After\":429}}",
         "plannerReset": "2026-11-21T10:07:09.000Z"
       },
-      "acceptance-a17": {
+      "acceptance-pretty-json-quota-header": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
         "stderr": "rate-limited@2026-11-21T10:07:09.000Z",
         "resultError": "rate-limited@2026-11-21T10:07:09.000Z",
@@ -24506,7 +24506,7 @@
         "hint": "{\n  \"message\": \"Quota exceeded\",\n  \"headers\": {\n    \"Retry-After\": 429\n  }\n}",
         "plannerReset": "2026-11-21T10:07:09.000Z"
       },
-      "acceptance-a18": {
+      "acceptance-header-object-cache-error": {
         "thrown": "account:quota",
         "stderr": "account:quota",
         "stdoutTail": "account:quota",
@@ -24517,7 +24517,7 @@
         "wait": null,
         "plannerReset": null
       },
-      "acceptance-c2": {
+      "acceptance-json-string-delay": {
         "thrown": "rate-limited@2026-11-21T10:00:30.000Z",
         "stderr": "rate-limited@2026-11-21T10:00:30.000Z",
         "resultError": "rate-limited@2026-11-21T10:00:30.000Z",
@@ -24527,7 +24527,7 @@
         "wait": "2026-11-21T10:00:30.000Z",
         "plannerReset": "2026-11-21T10:00:30.000Z"
       },
-      "acceptance-c3": {
+      "acceptance-pretty-status-and-header": {
         "thrown": "rate-limited@2026-11-21T10:02:00.000Z",
         "stderr": "rate-limited@2026-11-21T10:02:00.000Z",
         "resultError": "rate-limited@2026-11-21T10:02:00.000Z",
@@ -24537,7 +24537,7 @@
         "wait": "2026-11-21T10:02:00.000Z",
         "plannerReset": "2026-11-21T10:02:00.000Z"
       },
-      "acceptance-c4b": {
+      "acceptance-cache-json-delay": {
         "thrown": "other",
         "stderr": "other",
         "stdoutTail": "other",
@@ -24547,10 +24547,10 @@
         "hint": "{\"service\":\"cache\",\"Retry-After\":429}",
         "plannerMessage": "PLAN failed: bash exited with code 1: {\"service\":\"cache\",\"Retry-After\":429}"
       },
-      "acceptance-c4c": {
+      "acceptance-quota-prose-then-cache-json-delay": {
         "hint": "Provider quota exceeded.\n{\"service\":\"cache\",\"Retry-After\":429}"
       },
-      "acceptance-c5": {
+      "acceptance-nested-json-delay": {
         "thrown": "rate-limited@2026-11-21T10:01:30.000Z",
         "stderr": "rate-limited@2026-11-21T10:01:30.000Z",
         "resultError": "rate-limited@2026-11-21T10:01:30.000Z",
@@ -24560,7 +24560,7 @@
         "wait": "2026-11-21T10:01:30.000Z",
         "plannerReset": "2026-11-21T10:01:30.000Z"
       },
-      "acceptance-c6": {
+      "acceptance-json-status-and-delay": {
         "thrown": "rate-limited@2026-11-21T10:07:09.000Z",
         "stderr": "rate-limited@2026-11-21T10:07:09.000Z",
         "resultError": "rate-limited@2026-11-21T10:07:09.000Z",

@@ -110,7 +110,7 @@ type Row = {
 const rows: Row[] = [
   {
     id: 'A1',
-    stderr: corpus.samples['rr-c1d-json-array'].message,
+    stderr: corpus.samples['json-array'].message,
     unit: ['other'],
     halt: null,
     hint: 'raw',
@@ -121,7 +121,7 @@ const rows: Row[] = [
     unit: ['other'],
     halt: null,
   },
-  { id: 'A2', stderr: corpus.samples['rr-c1d-json-object'].message, unit: ['other'], halt: null },
+  { id: 'A2', stderr: corpus.samples['json-object'].message, unit: ['other'], halt: null },
   {
     id: 'A3',
     stderr: 'Request rejected: batch 1429. Missing file.',
@@ -142,7 +142,7 @@ const rows: Row[] = [
   },
   {
     id: 'A6',
-    stderr: corpus.samples['rr-c1d-quoted-conflict'].message,
+    stderr: corpus.samples['quoted-conflict'].message,
     unit: ['rate-limited', 429],
   },
   { id: 'A7', stderr: manifest, stdout: stdoutQuota, unit: ['quota'] },

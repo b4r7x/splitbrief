@@ -131,23 +131,23 @@ it.each(Object.entries(samples))('%s', async (id, sample) => {
 });
 
 it.each([
-  ['f1-cache-retry', { plannerReset: '2026-11-21T17:00:00.000Z' }],
-  ['f1-background-retry', { plannerReset: '2026-11-21T17:00:00.000Z' }],
-  ['f1-f7-clock-and-header', { plannerReset: '2026-11-21T15:00:00.000Z' }],
+  ['cache-retry', { plannerReset: '2026-11-21T17:00:00.000Z' }],
+  ['background-retry', { plannerReset: '2026-11-21T17:00:00.000Z' }],
+  ['clock-and-header', { plannerReset: '2026-11-21T15:00:00.000Z' }],
   [
-    'f2-unrelated-reset',
+    'unrelated-reset',
     { exit: 'transient', exitWait: null, exitRetryDelay: 2_000, plannerReset: null },
   ],
-  ['f6-warning', { stderrLimit: null, thrown: 'other' }],
-  ['f6-missing-manifest', { exit: 'other', exitWait: null }],
-  ['f6-service-unavailable', { exit: 'transient', exitRetryDelay: 429_000, exitWait: null }],
-  ['d3-minutes', { reset: null, exit: 'account:quota', plannerReset: null }],
+  ['manifest-warning-retry-after', { stderrLimit: null, thrown: 'other' }],
+  ['missing-manifest', { exit: 'other', exitWait: null }],
+  ['service-unavailable', { exit: 'transient', exitRetryDelay: 429_000, exitWait: null }],
+  ['retry-after-minutes', { reset: null, exit: 'account:quota', plannerReset: null }],
 ] as const)('corrects %s', async (id, expected) => {
   expect(await observe(corpus.samples[id])).toMatchObject(expected);
 });
 
 it('keeps the Groq explanation and quotes only the selected reset', async () => {
-  const { plannerReset, plannerMessage } = await observe(corpus.samples['f7-groq-http-date']);
+  const { plannerReset, plannerMessage } = await observe(corpus.samples['groq-http-date']);
   expect(plannerReset).toBe('2026-11-25T08:00:00.000Z');
   expect(plannerMessage).toContain('llama-3.3-70b-versatile');
   expect(plannerMessage).toContain('tokens per minute (TPM).');
@@ -155,16 +155,16 @@ it('keeps the Groq explanation and quotes only the selected reset', async () => 
 });
 
 it('keeps the provider limit wording without the competing header', async () => {
-  const { plannerMessage } = await observe(corpus.samples['f1-f7-clock-and-header']);
+  const { plannerMessage } = await observe(corpus.samples['clock-and-header']);
   expect(plannerMessage).toContain('Usage limit reached');
   expect(plannerMessage).not.toMatch(/retry-after|quota resets 3pm/i);
 });
 
 it.each([
-  'rr-c7b-model-file',
-  'f8-configuration-file',
-  'f8-package-file',
-  'f8-model-file-path',
+  'model-file',
+  'configuration-file',
+  'package-file',
+  'model-file-path',
   'manifest-entry-number-401',
 ] as const)('shows %s verbatim', async (id) => {
   const { message } = corpus.samples[id];

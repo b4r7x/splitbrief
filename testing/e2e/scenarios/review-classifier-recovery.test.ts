@@ -47,13 +47,13 @@ it.each([
   [
     'a 503 with a negative Retry-After',
     'plan',
-    corpus.samples['rr-c1c-negative-503'].message,
+    corpus.samples['negative-503'].message,
     { type: 'seat_retry', delayMs: 2000 },
   ],
   [
     'a manifest error with a Retry-After suffix',
     'plan',
-    corpus.samples['rr-c1d-invalid-suffix'].message,
+    corpus.samples['invalid-suffix'].message,
     { type: 'recovery_prompted', issue: { reason: 'planner-call-failed' } },
   ],
   [
@@ -83,7 +83,7 @@ it.each([
   [
     'a quota refusal with a cache Retry-After',
     'plan',
-    corpus.samples['acceptance-b24'].message,
+    corpus.samples['acceptance-quota-with-cache-delay'].message,
     accountHalt,
   ],
   [
@@ -191,19 +191,11 @@ it('JSON retains the remedy and the halt panel shows the diagnostic on one line'
 it.each([
   [
     'a JSON header array with a manifest error',
-    corpus.samples['rr-c1d-json-array'].message,
+    corpus.samples['json-array'].message,
     'planner-call-failed',
   ],
-  [
-    'a quota body with two Retry-After values',
-    corpus.samples['rr-c1d-quoted-conflict'].message,
-    'wait',
-  ],
-  [
-    'a batch number that contains 429',
-    corpus.samples['rr-c1b-false-429'].message,
-    'planner-call-failed',
-  ],
+  ['a quota body with two Retry-After values', corpus.samples['quoted-conflict'].message, 'wait'],
+  ['a batch number that contains 429', corpus.samples['false-429'].message, 'planner-call-failed'],
   [
     'a sign-in error after a long log',
     'Checking the workspace index.\n'.repeat(170) +
