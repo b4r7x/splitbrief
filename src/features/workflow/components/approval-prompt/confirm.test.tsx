@@ -224,8 +224,7 @@ describe('ApprovalPrompt confirm tier', () => {
 
     // Up from the first row wraps to the last; ⏎ then takes Deny.
     ui.stdin.write(UP);
-    await tick(20);
-    expect(stripColor(ui.lastFrame())).toContain(`${bar}x  Deny`);
+    await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain(`${bar}x  Deny`));
 
     await flushEffects();
     ui.stdin.write(ENTER);
@@ -239,14 +238,16 @@ describe('ApprovalPrompt confirm tier', () => {
     await waitPastGrace(ui, '.git/config');
 
     ui.stdin.write(DOWN);
-    await tick(20);
-    expect(stripColor(ui.lastFrame())).toContain(`${bar}r  Confirm with a reason`);
+    await vi.waitFor(() =>
+      expect(stripColor(ui.lastFrame())).toContain(`${bar}r  Confirm with a reason`),
+    );
 
+    await flushEffects();
     ui.stdin.write(ENTER);
-    await tick(20);
-    expect(stripColor(ui.lastFrame())).toContain(CONFIRM_QUESTION);
+    await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain(CONFIRM_QUESTION));
     expect(approvalPromptStore.get().status).toBe('pending');
 
+    await flushEffects();
     ui.stdin.write(ESC);
     await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
     ui.unmount();
@@ -270,24 +271,29 @@ describe('ApprovalPrompt confirm tier', () => {
     await waitPastGrace(ui, '.git/config');
 
     ui.stdin.write(DOWN);
-    await tick(20);
-    expect(stripColor(ui.lastFrame())).toContain(`${bar}r  Confirm with a reason`);
+    await vi.waitFor(() =>
+      expect(stripColor(ui.lastFrame())).toContain(`${bar}r  Confirm with a reason`),
+    );
 
+    await flushEffects();
     ui.stdin.write('y');
-    await tick(20);
+    await vi.waitFor(() =>
+      expect(stripColor(ui.lastFrame())).toContain(confirmNudge('destructive')),
+    );
     expect(approvalPromptStore.get().status).toBe('pending');
-    const nudged = stripColor(ui.lastFrame());
-    expect(nudged).toContain(confirmNudge('destructive'));
-    expect(nudged).toContain(`${bar}   Confirm`);
+    expect(stripColor(ui.lastFrame())).toContain(`${bar}   Confirm`);
 
     // Any arrow clears the nudge and moves the highlight.
+    await flushEffects();
     ui.stdin.write(DOWN);
-    await tick(20);
-    const cleared = stripColor(ui.lastFrame());
-    expect(cleared).not.toContain(confirmNudge('destructive'));
-    expect(cleared).toContain(CHOOSE_HINTS);
-    expect(cleared).toContain(`${bar}r  Confirm with a reason`);
+    await vi.waitFor(() => {
+      const cleared = stripColor(ui.lastFrame());
+      expect(cleared).not.toContain(confirmNudge('destructive'));
+      expect(cleared).toContain(CHOOSE_HINTS);
+      expect(cleared).toContain(`${bar}r  Confirm with a reason`);
+    });
 
+    await flushEffects();
     ui.stdin.write(ESC);
     await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
     ui.unmount();
@@ -316,9 +322,11 @@ describe('ApprovalPrompt confirm tier', () => {
     await waitPastGrace(ui, '.git/config');
 
     ui.stdin.write('r');
-    await tick(20);
-    expect(stripColor(ui.lastFrame())).toContain('Why are you making this change?');
+    await vi.waitFor(() =>
+      expect(stripColor(ui.lastFrame())).toContain('Why are you making this change?'),
+    );
 
+    await flushEffects();
     ui.stdin.write('migrating the remote');
     await tick(20);
     ui.stdin.write(ENTER);
@@ -424,14 +432,16 @@ describe('ApprovalPrompt confirm tier', () => {
       expect(chooseStep).not.toContain('…');
 
       ui.stdin.write('r');
-      await tick(30);
-      expect(frameRows(ui.lastFrame())).toBe(budget);
+      await vi.waitFor(() => {
+        expect(frameRows(ui.lastFrame())).toBe(budget);
 
-      const reasonStep = stripColor(ui.lastFrame());
-      expect(reasonStep).toContain(CONFIRM_QUESTION);
-      expect(reasonStep).toContain(CONFIRM_REASON_OPTIONAL);
-      expect(reasonStep).toContain(CONFIRM_REASON_HINTS);
+        const reasonStep = stripColor(ui.lastFrame());
+        expect(reasonStep).toContain(CONFIRM_QUESTION);
+        expect(reasonStep).toContain(CONFIRM_REASON_OPTIONAL);
+        expect(reasonStep).toContain(CONFIRM_REASON_HINTS);
+      });
 
+      await flushEffects();
       ui.stdin.write(ESC);
       await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
       ui.unmount();
@@ -444,13 +454,14 @@ describe('ApprovalPrompt confirm tier', () => {
     await waitPastGrace(ui, 'delete temp files');
 
     ui.stdin.write(DOWN);
-    await tick(20);
-    expect(stripColor(ui.lastFrame())).toContain(`${bar}r  Confirm with a reason`);
+    await vi.waitFor(() =>
+      expect(stripColor(ui.lastFrame())).toContain(`${bar}r  Confirm with a reason`),
+    );
+    await flushEffects();
     ui.stdin.write('r');
     await tick(20);
     ui.stdin.write('half a reason');
-    await tick(20);
-    expect(stripColor(ui.lastFrame())).toContain('half a reason');
+    await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain('half a reason'));
 
     const second = openApprovalPrompt(makeConfirmRequest('reset repository'));
     await expect(first).resolves.toEqual({ decision: 'deny', reason: 'superseded' });
@@ -483,14 +494,14 @@ describe('ApprovalPrompt confirm tier', () => {
     expect(chooseStep).not.toContain('…');
 
     ui.stdin.write('y');
-    await tick(20);
     const nudge = fitKeyLegend(legendSegments(confirmNudge('destructive')), width).text;
     expect(nudge).toBe('⏎ confirms this write');
+    await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain(nudge));
     const nudged = stripColor(ui.lastFrame());
-    expect(nudged).toContain(nudge);
     expect(nudged).not.toContain('esc deny');
     expect(frameRows(ui.lastFrame())).toBe(getApprovalPromptRows(approvalPromptStore.get(), 34));
 
+    await flushEffects();
     ui.stdin.write(ESC);
     await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
     ui.unmount();
@@ -609,14 +620,16 @@ describe('short-viewport clamp on the confirm panel', () => {
     ui.stdin.write('r');
     await tick(20);
     ui.stdin.write('r');
-    await tick(20);
-    const lines = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toContain(approvalTitle('package_change'));
-    expect(lines[1]).toContain('package.json');
-    expect(lines[2]?.startsWith(`  ${glyph('prompt')} `)).toBe(true);
-    expect(lines.join('\n')).not.toContain(CONFIRM_REASON_HINTS);
+    await vi.waitFor(() => {
+      const lines = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
+      expect(lines).toHaveLength(3);
+      expect(lines[0]).toContain(approvalTitle('package_change'));
+      expect(lines[1]).toContain('package.json');
+      expect(lines[2]?.startsWith(`  ${glyph('prompt')} `)).toBe(true);
+      expect(lines.join('\n')).not.toContain(CONFIRM_REASON_HINTS);
+    });
 
+    await flushEffects();
     ui.stdin.write('pin');
     ui.stdin.write(ENTER);
     await expect(pending).resolves.toMatchObject({ decision: 'confirm', reason: 'pin' });
@@ -653,7 +666,7 @@ describe('runner trust panel', () => {
       await waitPastGrace(ui, 'Executable:');
       const first = stripColor(ui.lastFrame());
       ui.stdin.write('\u001b[6~');
-      await flushEffects();
+      await vi.waitFor(() => expect(stripColor(ui.lastFrame())).not.toBe(first));
       const last = stripColor(ui.lastFrame());
       const pages = first + '\n' + last;
       for (const fact of [
@@ -672,9 +685,10 @@ describe('runner trust panel', () => {
       }
       expect.soft(last).toContain('reusable receipt.');
       expect(approvalPromptStore.get().status).toBe('pending');
-      ui.stdin.write('\u001b[5~');
       await flushEffects();
-      expect(stripColor(ui.lastFrame())).toContain('Executable:');
+      ui.stdin.write('\u001b[5~');
+      await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain('Executable:'));
+      await flushEffects();
       ui.stdin.write(ESC);
       await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
     } finally {
@@ -716,9 +730,11 @@ describe('runner trust panel', () => {
       // The label sits above the first fact, so pgup still has a line to show.
       expect(mark()).toBe('… 5 more lines · pgup/pgdn scroll');
       ui.stdin.write('\u001b[6~');
+      await vi.waitFor(() => {
+        expect(stripColor(ui.lastFrame())).toContain('reusable receipt.');
+        expect(mark()).toBe('pgup scroll');
+      });
       await flushEffects();
-      expect(stripColor(ui.lastFrame())).toContain('reusable receipt.');
-      expect(mark()).toBe('pgup scroll');
       ui.stdin.write(ESC);
       await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
     } finally {
@@ -738,9 +754,10 @@ describe('runner trust panel', () => {
       await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain(glyph('prompt')));
       const asked = stripColor(ui.lastFrame());
       expect(asked).toContain('pgup/pgdn scroll');
-      ui.stdin.write('\u001b[6~');
       await flushEffects();
-      expect(stripColor(ui.lastFrame())).toContain('reusable receipt.');
+      ui.stdin.write('\u001b[6~');
+      await vi.waitFor(() => expect(stripColor(ui.lastFrame())).toContain('reusable receipt.'));
+      await flushEffects();
       ui.stdin.write('pin');
       await flushEffects();
       ui.stdin.write(ENTER);
@@ -900,13 +917,14 @@ describe('a confirm prompt in a short terminal', () => {
     ui.stdin.write('r');
     await tick(20);
     ui.stdin.write('r');
-    await tick(20);
+    await vi.waitFor(() => {
+      const rows = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
+      const reasonRow = rows.find((row) => row.includes(glyph('prompt')));
+      // One row at 60 columns keeps the longest title that leaves a page beside every option.
+      expect(reasonRow).toContain('· Write outside… write src/features');
+    });
 
-    const rows = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
-    const reasonRow = rows.find((row) => row.includes(glyph('prompt')));
-    // One row at 60 columns keeps the longest title that leaves a page beside every option.
-    expect(reasonRow).toContain('· Write outside… write src/features');
-
+    await flushEffects();
     ui.stdin.write(ESC);
     await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
     ui.unmount();
@@ -933,12 +951,17 @@ describe('a confirm prompt in a short terminal', () => {
           ui.stdin.write(`${word} `);
           await flushEffects();
         }
-        const reasonRow = stripColor(ui.lastFrame())
-          .split('\n')
-          .find((row) => row.includes(glyph('liveBar')));
-        expect(reasonRow).toContain(`· ${warning}`);
-        // The mark of the cut facts and its key stay at the end of the row.
-        expect(reasonRow?.trimEnd().endsWith('  … pgdn')).toBe(true);
+        await vi.waitFor(() => {
+          const reasonRow = stripColor(ui.lastFrame())
+            .split('\n')
+            .find((row) => row.includes(glyph('liveBar')));
+          // From the word "stale" on, the row shows the same cut reason.
+          expect(reasonRow).toContain('the state file is s');
+          expect(reasonRow).toContain(`· ${warning}`);
+          // The mark of the cut facts and its key stay at the end of the row.
+          expect(reasonRow?.trimEnd().endsWith('  … pgdn')).toBe(true);
+        });
+        await flushEffects();
         ui.stdin.write(ESC);
         await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
       } finally {
@@ -990,16 +1013,10 @@ describe('a write approval in a short terminal keeps its warning on screen', () 
         expect(first).toContain(warning);
         expect(first).toContain(height === 1 ? oneRowHead : head);
         expect(first).toMatch(PAGE_KEY_MARK);
-        ui.stdin.write(PAGE_DOWN);
+        ui.stdin.write(/\bpgdn\b/u.test(first) ? PAGE_DOWN : PAGE_UP);
+        await vi.waitFor(() => expect(stripColor(ui.lastFrame())).not.toBe(first));
+        expect(stripColor(ui.lastFrame())).toContain(warning);
         await flushEffects();
-        let paged = stripColor(ui.lastFrame());
-        if (paged === first) {
-          ui.stdin.write(PAGE_UP);
-          await flushEffects();
-          paged = stripColor(ui.lastFrame());
-        }
-        expect(paged).not.toBe(first);
-        expect(paged).toContain(warning);
         ui.stdin.write(ESC);
         await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
       } finally {
@@ -1043,8 +1060,8 @@ describe('a confirm panel in two rows', () => {
         await flushEffects();
         for (const page of fit.scroll?.lines.slice(1) ?? []) {
           ui.stdin.write(PAGE_DOWN);
+          await vi.waitFor(() => expect(row()).toContain(`Confirm with a reason · ${page}`));
           await flushEffects();
-          expect(row()).toContain(`Confirm with a reason · ${page}`);
         }
         ui.stdin.write(ESC);
         await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
@@ -1096,8 +1113,10 @@ describe('a confirm panel with a row for the title and each option only', () => 
         ).toEqual(others.map((option) => `${option.key}  ${option.name}`));
         for (const page of fit.scroll?.lines.slice(1) ?? []) {
           ui.stdin.write(PAGE_DOWN);
+          await vi.waitFor(() =>
+            expect(rows()[1]?.trimEnd().endsWith(`Confirm · ${page}`)).toBe(true),
+          );
           await flushEffects();
-          expect(rows()[1]?.trimEnd().endsWith(`Confirm · ${page}`)).toBe(true);
         }
         ui.stdin.write('x');
         await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
@@ -1146,10 +1165,10 @@ describe('a confirm panel in one row', () => {
         const listMarks = new Set<number>();
         for (const page of fit.scroll?.lines.slice(1) ?? []) {
           ui.stdin.write(PAGE_DOWN);
-          await flushEffects();
-          expect(row()).toContain(`${fit.rowTitles[0]}${page}`);
+          await vi.waitFor(() => expect(row()).toContain(`${fit.rowTitles[0]}${page}`));
           expect(row()).toMatch(PAGE_KEY);
           listMarks.add(row().indexOf('↓ more'));
+          await flushEffects();
         }
         // The list's own mark stays in place while the pages turn.
         expect(listMarks.size).toBeLessThanOrEqual(1);
