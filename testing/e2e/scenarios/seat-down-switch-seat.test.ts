@@ -273,7 +273,7 @@ function recordedCalls(callsPath: string): unknown[] {
     .map((line) => JSON.parse(line));
 }
 
-describe('e2e: explicit seat-down switch', { timeout: 240_000 }, () => {
+describe('e2e: explicit seat-down switch', () => {
   it('explicit switch without a fallback exits 2', async () => {
     const { target, codexCalls } = await codexSeatFixture(false, PRIMARY_MODEL);
     const result = await cli(target, ['start', 'smoke', '--on-seat-down', 'switch'], {
@@ -445,7 +445,7 @@ else if (args.slice(0, 3).join(' ') === 'api GET /api/model') {
   });
 });
 
-describe('e2e: seat down without a fallback, switched by hand', { timeout: 240_000 }, () => {
+describe('e2e: seat down without a fallback, switched by hand', () => {
   it('records the whole BUILD Cursor refusal in --json and session.jsonl', async () => {
     const target = createStopContinueFixture(undefined, { isolation: 'none' });
     fixture = target;
@@ -716,16 +716,52 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
     expect(unavailable.exitCode).toBe(1);
     expect(loadState(ref)?.pendingRecovery).toEqual(pending);
 
+    const hung = join(target.tmpDir, 'opencode-version-hung');
     writeFakeNodeCli(
       join(target.tmpDir, 'bin'),
       'opencode',
-      "if (process.argv[2] === '--version') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);",
+      `if (process.argv[2] === '--version') {
+  require('node:fs').writeFileSync(${JSON.stringify(hung)}, '');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+}`,
     );
+    // The CLI's pending probe deadlines fire once the version check blocks for good.
+    const probeDeadline = join(target.tmpDir, 'probe-deadline.mjs');
+    writeFileSync(
+      probeDeadline,
+      `import { existsSync } from 'node:fs';
+const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
+const pending = new Map();
+globalThis.setTimeout = (fire, ms, ...args) => {
+  const timer = realSetTimeout(fire, ms, ...args);
+  if (ms === ${CLI_PROBE_TIMEOUT_MS}) pending.set(timer, () => fire(...args));
+  return timer;
+};
+globalThis.clearTimeout = (timer) => {
+  pending.delete(timer);
+  realClearTimeout(timer);
+};
+const poll = setInterval(() => {
+  if (!existsSync(${JSON.stringify(hung)})) return;
+  clearInterval(poll);
+  Object.assign(globalThis, { setTimeout: realSetTimeout, clearTimeout: realClearTimeout });
+  for (const [timer, fire] of pending) {
+    realClearTimeout(timer);
+    fire();
+  }
+}, 5);
+poll.unref();
+`,
+    );
+    const offline = process.env.NODE_OPTIONS;
+    vi.stubEnv('NODE_OPTIONS', `${offline} --import=${probeDeadline}`);
     const timedOut = await cli(
       target,
       ['continue', sessionId, '--action', 'switch-seat:opencode'],
-      { ...options, timeoutMs: 2 * CLI_PROBE_TIMEOUT_MS + options.timeoutMs },
+      options,
     );
+    vi.stubEnv('NODE_OPTIONS', offline);
+    expect(existsSync(hung)).toBe(true);
     expect(timedOut.exitCode).toBe(1);
     expect(timedOut.stderr).toContain('OpenCode CLI version check timed out.');
     expect(loadState(ref)?.pendingRecovery).toEqual(pending);
@@ -812,7 +848,7 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100,
   });
 });
 
-describe('e2e: seat down after the brief wrote its files', { timeout: 240_000 }, () => {
+describe('e2e: seat down after the brief wrote its files', () => {
   it('passes the brief on the kept work when the switched seat changes nothing', async () => {
     const { target, halted, sessionId, claudeCalls, options } = await codexHaltFixture(true);
     const ref = { projectDir: target.projectDir, sessionId };
@@ -898,7 +934,7 @@ function buildPickerReplay(screen: RenderFeatureResult) {
   return { frame, shows, press, open, confirmSonnet };
 }
 
-describe('e2e: seat down switched from the recovery menu', { timeout: 150_000 }, () => {
+describe('e2e: seat down switched from the recovery menu', () => {
   it('shows OpenCode without a sign-in warning when its saved list serves ollama', async () => {
     const { target } = await codexHaltFixture();
     vi.stubGlobal('fetch', async () => {
@@ -1068,7 +1104,7 @@ function claudeOnBuild(current: Config): Config {
   };
 }
 
-describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 }, () => {
+describe('e2e: a seat saved while the Seat down halt waits', () => {
   /**
    * The CLI halt opened on the screen, with `save` written while the halt waits: on the open
    * screen, or to the config file before the run is opened again.
@@ -1340,7 +1376,7 @@ describe('e2e: a seat saved while the Seat down halt waits', { timeout: 150_000 
   });
 });
 
-describe('e2e: a setting saved while the brief runs', { timeout: 150_000 }, () => {
+describe('e2e: a setting saved while the brief runs', () => {
   it('keeps an automatic BUILD seat running when an unrelated setting is saved', async () => {
     const { target, halted } = await codexHaltFixture(false, 'auto');
     expect(halted.exitCode, `${halted.stdout}\n${halted.stderr}`).toBe(1);
@@ -1405,7 +1441,7 @@ describe('e2e: a setting saved while the brief runs', { timeout: 150_000 }, () =
   });
 });
 
-describe('e2e: a BUILD seat saved while the start check runs', { timeout: 150_000 }, () => {
+describe('e2e: a BUILD seat saved while the start check runs', () => {
   // The seat waits through the plan card and the first brief, which read `Finishing the run` and
   // `Pause requested; no next brief will start` while the run went on.
   it('builds from the first brief boundary on the seat saved during the check', async () => {
@@ -1506,9 +1542,7 @@ describe('e2e: a BUILD seat saved while the start check runs', { timeout: 150_00
   });
 });
 
-it('keeps the BUILD seat timeout in config.yaml when switch-seat moves the seat, and the run goes on', {
-  timeout: 240_000,
-}, async () => {
+it('keeps the BUILD seat timeout in config.yaml when switch-seat moves the seat, and the run goes on', async () => {
   const { target, codexCalls, claudeCalls } = await codexSeatFixture(false, PRIMARY_MODEL);
   const config = loadConfig(target.projectDir).config;
   writeConfig(target.projectDir, {
@@ -1546,9 +1580,7 @@ it('keeps the BUILD seat timeout in config.yaml when switch-seat moves the seat,
   ]);
 });
 
-it('keeps the BUILD seat idle limit in config.yaml when its fallback moves it to another model of its tool', {
-  timeout: 240_000,
-}, async () => {
+it('keeps the BUILD seat idle limit in config.yaml when its fallback moves it to another model of its tool', async () => {
   const { target, codexCalls, claudeCalls } = await codexSeatFixture(false, 'gpt-5.1-codex');
   const config = loadConfig(target.projectDir).config;
   const implementer = config.implementer;
@@ -1586,9 +1618,7 @@ it('keeps the BUILD seat idle limit in config.yaml when its fallback moves it to
   });
 });
 
-it('keeps the custom models of the BUILD seat saved under the halt when Change BUILD tool moves the seat to it', {
-  timeout: 150_000,
-}, async () => {
+it('keeps the custom models of the BUILD seat saved under the halt when Change BUILD tool moves the seat to it', async () => {
   const { target, sessionId, claudeCalls } = await codexHaltFixture();
   vi.stubGlobal('fetch', async () => {
     throw new Error('Network disabled in seat switch E2E');
@@ -1646,9 +1676,7 @@ it('keeps the custom models of the BUILD seat saved under the halt when Change B
   }
 });
 
-it('moves only the halted BUILD profile to the custom model typed in the halt picker', {
-  timeout: 150_000,
-}, async () => {
+it('moves only the halted BUILD profile to the custom model typed in the halt picker', async () => {
   const { target, claudeCalls } = await codexSeatFixture(false, PRIMARY_MODEL);
   const big = {
     kind: 'cli',
@@ -1718,9 +1746,7 @@ it('moves only the halted BUILD profile to the custom model typed in the halt pi
   }
 });
 
-it('runs the brief on the halted BUILD profile when switch-seat moves it to a model as large as the default', {
-  timeout: 240_000,
-}, async () => {
+it('runs the brief on the halted BUILD profile when switch-seat moves it to a model as large as the default', async () => {
   const { target, claudeCalls } = await codexSeatFixture(false, PRIMARY_MODEL);
   const big = {
     kind: 'cli',
