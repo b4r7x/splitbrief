@@ -246,7 +246,7 @@ async function runCliWorkflow(endChecks: boolean) {
   return { marker, projectDir, sessionId, events, summary, codexRunLogPath, opencodeRunLogPath };
 }
 
-describe('CLI planner to CLI implementer workflow', { timeout: 90_000 }, () => {
+describe('CLI planner to CLI implementer workflow', () => {
   it('runs a Codex-style planner subprocess and a separate OpenCode-style implementer subprocess', async () => {
     const { marker, projectDir, sessionId, events, summary, codexRunLogPath, opencodeRunLogPath } =
       await runCliWorkflow(true);
@@ -371,7 +371,7 @@ describe('CLI planner to CLI implementer workflow', { timeout: 90_000 }, () => {
         'utf-8',
       ),
     ).toContain('### Verdict\n\npass');
-  }, 90_000);
+  });
 
   it('runs plan checks and no reviewer checks when End-of-run checks are off, and says so once', async () => {
     const { projectDir, sessionId, events, summary } = await runCliWorkflow(false);
@@ -391,5 +391,5 @@ describe('CLI planner to CLI implementer workflow', { timeout: 90_000 }, () => {
     expect(readFileSync(join(sessionDir(projectDir, sessionId), REVIEW_FILE), 'utf-8')).toContain(
       '### Verdict\n\npass',
     );
-  }, 90_000);
+  });
 });

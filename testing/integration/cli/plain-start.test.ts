@@ -59,7 +59,7 @@ function isNdjsonRecord(line: string): boolean {
 
 setupStartCommandIntegration();
 
-describe('splitbrief start --plain', { timeout: 90_000 }, () => {
+describe('splitbrief start --plain', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     mocks.runWorkflow.mockClear();

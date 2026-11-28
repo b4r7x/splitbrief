@@ -72,7 +72,7 @@ function scriptedSeat(answer: (prompt: string, call: number) => unknown) {
   return { typedCall, prompts };
 }
 
-describe('review fix cycle', { timeout: 90_000 }, () => {
+describe('review fix cycle', () => {
   it("the reviewer's own answer appends the fix task, the implementer runs it, and the next review passes; the planner only plans", async () => {
     const projectDir = createTempDir('orch-int-review-triage');
     dirs.push(projectDir);

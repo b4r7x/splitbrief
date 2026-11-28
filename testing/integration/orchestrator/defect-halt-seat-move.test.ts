@@ -66,7 +66,7 @@ const task: Task = makeTask({
   typeDefs: 'export const seat: number',
 });
 
-describe('a BUILD call that left its isolation directory', { timeout: 90_000 }, () => {
+describe('a BUILD call that left its isolation directory', () => {
   it('continues on the files the call left when the operator moves BUILD to another tool', async () => {
     const projectDir = createTempDir('defect-halt-seat-move');
     dirs.push(projectDir);

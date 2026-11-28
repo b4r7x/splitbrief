@@ -39,7 +39,7 @@ function setupProject(expectedMarker = 'from-custom-endpoint'): string {
   return projectDir;
 }
 
-describe('full workflow custom-endpoint API implementer', { timeout: 90_000 }, () => {
+describe('full workflow custom-endpoint API implementer', () => {
   it('runs a custom-endpoint API implementer profile through the workflow without real network', async () => {
     const projectDir = setupProject('from-custom-endpoint');
     const sessionId = 'sess-full-loop-custom-endpoint-api';
@@ -153,5 +153,5 @@ describe('full workflow custom-endpoint API implementer', { timeout: 90_000 }, (
     expect(readFileSync(join(sessionDir(projectDir, sessionId), REVIEW_FILE), 'utf-8')).toContain(
       '### Verdict\n\npass',
     );
-  }, 90_000);
+  });
 });

@@ -194,9 +194,7 @@ function haltedRun(tmp: string): string {
   return sessionId;
 }
 
-describe('headless runs with workflow hooks this machine has not trusted', {
-  timeout: 90_000,
-}, () => {
+describe('headless runs with workflow hooks this machine has not trusted', () => {
   it.each([
     ['resume', undefined, 'SIGTERM', 143],
     ['continue', undefined, 'SIGINT', 130],

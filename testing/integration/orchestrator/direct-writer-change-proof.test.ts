@@ -324,7 +324,7 @@ afterEach(async () => {
   else process.env.XDG_STATE_HOME = ORIGINAL_XDG_STATE_HOME;
 });
 
-describe('direct-writer workflow change proof', { timeout: 90_000 }, () => {
+describe('direct-writer workflow change proof', () => {
   it.each([
     ['no-op', 'no-op'],
     ['outside-project', 'outside-write'],

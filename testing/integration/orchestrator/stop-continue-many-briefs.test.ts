@@ -68,7 +68,7 @@ function plainCapture(): { out: Writable; text: () => string } {
   return { out, text: () => text };
 }
 
-describe('a thirteen-brief run stopped between briefs and continued', { timeout: 180_000 }, () => {
+describe('a thirteen-brief run stopped between briefs and continued', () => {
   it('builds every brief exactly once and every record agrees on thirteen', async () => {
     const projectDir = createTempDir('orch-int-stop-continue-13');
     dirs.push(projectDir);

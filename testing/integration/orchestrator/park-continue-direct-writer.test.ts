@@ -24,7 +24,7 @@ afterEach(() => {
   while (dirs.length > 0) cleanupTempDir(dirs.pop() as string);
 });
 
-describe('a brief parked inside a direct writer', { timeout: 90_000 }, () => {
+describe('a brief parked inside a direct writer', () => {
   it('continues the cut attempt with a [Continuation] note that carries what it said', async () => {
     const projectDir = createTempDir('orch-int-park-direct');
     dirs.push(projectDir);

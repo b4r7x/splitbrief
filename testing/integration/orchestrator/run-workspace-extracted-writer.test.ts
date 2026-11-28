@@ -41,7 +41,7 @@ function checkoutStatus(projectDir: string): string {
   });
 }
 
-describe('an extracted-code writer in the run workspace', { timeout: 90_000 }, () => {
+describe('an extracted-code writer in the run workspace', () => {
   it('api first attempt, retry and stop/continue share one workspace and leave the checkout byte-identical', async () => {
     const projectDir = createTempDir('orch-int-run-workspace-api');
     dirs.push(projectDir);

@@ -146,7 +146,7 @@ function preparedExecution(input: {
   };
 }
 
-describe('a red that was there before the run', { timeout: 90_000 }, () => {
+describe('a red that was there before the run', () => {
   it('runs only the run base before the first brief, finds the reviewer check red there too and routes it to no brief', async () => {
     const projectDir = setupProject();
     const sessionId = 'sess-pre-existing-red';
@@ -277,10 +277,10 @@ describe('a red that was there before the run', { timeout: 90_000 }, () => {
 
     const after = spawnSync('node', ['validate.mjs'], { cwd: projectDir, encoding: 'utf-8' });
     expect(after.status).not.toBe(0);
-  }, 90_000);
+  });
 });
 
-describe('a brief check that runs the red suite of the project gate', { timeout: 90_000 }, () => {
+describe('a brief check that runs the red suite of the project gate', () => {
   const OLD_RED = 'src/loop.ts::loop > carries retry marker';
   const NEW_RED_KEY = 'src/other.ts::other > stays whole';
   const targetFile = 'src/other.ts';
@@ -403,7 +403,7 @@ describe('a brief check that runs the red suite of the project gate', { timeout:
         preExistingKeys: [OLD_RED],
       },
     ]);
-  }, 90_000);
+  });
 
   it('fails the brief and consults on its new failure only when the suite also breaks a new test', async () => {
     const projectDir = setupProjectWithNewRed();
@@ -422,7 +422,7 @@ describe('a brief check that runs the red suite of the project gate', { timeout:
     expect(briefRows).toMatchObject([
       { passed: false, newFailures: 1, preExisting: 1, newKeys: [NEW_RED_KEY] },
     ]);
-  }, 90_000);
+  });
 
   it('passes the final review over a brief check whose every failure is red at the run base', async () => {
     const projectDir = setupProject();
@@ -451,7 +451,7 @@ describe('a brief check that runs the red suite of the project gate', { timeout:
     expect(review.flatMap((event) => (event.type === 'checks_run' ? event.results : []))).toEqual([
       { id: 'T001-K1', status: 'pass' },
     ]);
-  }, 90_000);
+  });
 
   it('completes the brief on a consult verify whose re-run leaves only the failures red at the run base', async () => {
     const markerDir = createTempDir('orch-int-flaky-marker');
@@ -476,7 +476,7 @@ describe('a brief check that runs the red suite of the project gate', { timeout:
     expect(events.filter((event) => event.type === 'task_completed')).toMatchObject([
       { taskId: 'T001', method: 'consulted' },
     ]);
-  }, 90_000);
+  });
 
   it('names the pre-existing failures apart in the retry prompt after a consult', async () => {
     const projectDir = setupProjectWithNewRed();
@@ -495,5 +495,5 @@ describe('a brief check that runs the red suite of the project gate', { timeout:
     expect(prompts[0]).toContain(
       `Pre-existing failures (also red at the run base):\n- ${OLD_RED}\n`,
     );
-  }, 90_000);
+  });
 });

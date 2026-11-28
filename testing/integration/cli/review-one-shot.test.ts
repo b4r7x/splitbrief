@@ -826,7 +826,7 @@ describe('CLI integration: splitbrief review', () => {
     expect(review.stdout).toContain('pass_with_notes');
   });
 
-  it('reviews through a configured-custom reviewer seat', { timeout: 60_000 }, async () => {
+  it('reviews through a configured-custom reviewer seat', async () => {
     writeConfig(tmp, configuredAgentReviewer());
     writeFileSync(join(tmp, 'init.txt'), `init\n${CHANGED_LINE}\n`, 'utf-8');
 

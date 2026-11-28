@@ -28,9 +28,7 @@ afterEach(() => {
   while (dirs.length) cleanupTempDir(dirs.pop() as string);
 });
 
-describe('abort during implementer phase terminates the task loop cleanly', {
-  timeout: 90_000,
-}, () => {
+describe('abort during implementer phase terminates the task loop cleanly', () => {
   it('aborting mid-implement leaves the task un-advanced and emits no task-complete afterwards', async () => {
     const projectDir = createTempDir('orch-int-abort');
     dirs.push(projectDir);

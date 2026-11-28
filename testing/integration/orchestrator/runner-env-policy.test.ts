@@ -55,7 +55,7 @@ function capturedNames(capture: string): string[] {
   return [...new Set(readFileSync(capture, 'utf8').split('\n').filter(Boolean))];
 }
 
-describe('runner environment policy', { timeout: 90_000 }, () => {
+describe('runner environment policy', () => {
   it('keeps host credentials and the parent session out of the planner and the shell implementer', async () => {
     const projectDir = createTempDir('orch-int-env-policy');
     const captureDir = createTempDir('orch-int-env-policy-capture');

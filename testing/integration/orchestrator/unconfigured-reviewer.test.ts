@@ -271,5 +271,5 @@ describe('run with no reviewer configured', () => {
 
     expect(summary.reviewerTool).toBeUndefined();
     expect(summary.reviewerModel).toBeUndefined();
-  }, 90_000);
+  });
 });

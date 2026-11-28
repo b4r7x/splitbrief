@@ -134,7 +134,7 @@ const PHASES = [
   'complete',
 ];
 
-describe('the phase an escalated brief publishes', { timeout: 90_000 }, () => {
+describe('the phase an escalated brief publishes', () => {
   it('prints one plain phase line per transition', async () => {
     const events = await runConsultedBrief();
     const output = new PassThrough();

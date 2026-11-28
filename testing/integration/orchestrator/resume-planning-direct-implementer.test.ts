@@ -48,9 +48,7 @@ function savedPlanningContinuationState(feature: string): WorkflowState {
   return { ...state, awaitingContinue: true };
 }
 
-describe('resume planning continuation with a direct-writing implementer', {
-  timeout: 90_000,
-}, () => {
+describe('resume planning continuation with a direct-writing implementer', () => {
   it('re-enters planning, runs the direct implementer in a staged project, and completes the workflow', async () => {
     const projectDir = setupProject();
     const sessionId = 'sess-resume-planning-direct';

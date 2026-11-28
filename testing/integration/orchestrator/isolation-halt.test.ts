@@ -146,7 +146,7 @@ function installEscapingOpencodeShim(command: string): void {
 
 const shimSeats: CliSeat[] = [];
 
-describe('isolation halt through the orchestrator', { timeout: 90_000 }, () => {
+describe('isolation halt through the orchestrator', () => {
   it('stops a CLI implementer at a tool call into the checkout, halts the brief, and a retry finishes it', async () => {
     const projectDir = setupProject();
     const sessionId = 'sess-isolation-tripwire';

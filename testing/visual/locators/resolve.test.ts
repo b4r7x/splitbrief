@@ -29,7 +29,7 @@ function requireScenario(id: string): ScenarioDefinition {
   return scenario;
 }
 
-describe('semantic visual locators', { timeout: 90_000 }, () => {
+describe('semantic visual locators', () => {
   afterEach(teardownVisualFixture);
 
   it('registers a locator for every catalog element and nothing else', () => {

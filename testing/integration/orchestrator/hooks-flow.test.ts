@@ -124,7 +124,7 @@ function preparedExecution(
   };
 }
 
-describe('hooks integration flow', { timeout: 90_000 }, () => {
+describe('hooks integration flow', () => {
   it('pre_task hook deny causes task_skipped and no task_completed', async () => {
     const projectDir = createTempDir('orch-int-hooks-pre-task');
     dirs.push(projectDir);
@@ -178,5 +178,5 @@ describe('hooks integration flow', { timeout: 90_000 }, () => {
       },
       { interval: 20 },
     );
-  }, 90_000);
+  });
 });

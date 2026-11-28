@@ -75,7 +75,7 @@ function normalInputMode(): UseInputModeResult {
   };
 }
 
-describe('who reads a message typed as a fresh run starts', { timeout: 60_000 }, () => {
+describe('who reads a message typed as a fresh run starts', () => {
   it('the screen shows PLAN running before the run says who reads a message', async () => {
     const projectDir = createTempDir('queue-reader-run-start');
     dirs.push(projectDir);

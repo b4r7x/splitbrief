@@ -30,7 +30,7 @@ function writeInvalidConfig(projectDir: string): void {
   writeConfigYaml(projectDir, { version: 3, implementer: { kind: 'bogus', model: '' } });
 }
 
-describe('CLI exit codes', { timeout: 90_000 }, () => {
+describe('CLI exit codes', () => {
   it('start with invalid config exits 1', async () => {
     writeInvalidConfig(tmp);
 

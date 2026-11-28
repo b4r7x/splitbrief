@@ -2136,7 +2136,6 @@ describe('workflow visual fixtures', () => {
       await renderProjection(projection);
       expect(fetch).not.toHaveBeenCalled();
     },
-    60_000,
   );
 
   it('initializes the requested viewport and resets prompt, review, event, and stream state', async () => {
@@ -2247,7 +2246,7 @@ describe('workflow visual fixtures', () => {
     expect(
       startsWithText(lock.frame, `${glyph('statusFailed')} Could not release the run lock`),
     ).toBe(true);
-  }, 60_000);
+  });
 
   it.each([
     [80, 24],
@@ -2386,7 +2385,7 @@ describe('workflow visual fixtures', () => {
 
     const queued = await captureGalleryFrame('workflow-implementation-queued');
     expect(queued.frame.split('1 queued for BUILD on T003')).toHaveLength(2);
-  }, 60_000);
+  });
 
   it('shows the short None row in the completed wide-crew checkpoint', async () => {
     const scenario = findVisualScenario('workflow-crew-wide-review-none');

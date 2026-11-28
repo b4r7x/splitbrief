@@ -91,7 +91,7 @@ function prependFakeClaudeToPath(opts: { marker: string; requiredPromptText: str
   return { binDir, executablePath, runLogPath };
 }
 
-describe('full workflow Claude Code CLI implementer', { timeout: 90_000 }, () => {
+describe('full workflow Claude Code CLI implementer', () => {
   it('records claude-code result usage in the summary', async () => {
     const marker = 'from-claude-code-cli';
     const projectDir = setupProject(marker);
@@ -224,5 +224,5 @@ describe('full workflow Claude Code CLI implementer', { timeout: 90_000 }, () =>
         'workflow_complete',
       ]),
     );
-  }, 90_000);
+  });
 });

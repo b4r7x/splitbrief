@@ -56,7 +56,7 @@ afterEach(() => {
   (process.stdin as { isTTY?: boolean | undefined }).isTTY = prevIsTTY;
 });
 
-describe('CLI integration: init without a TTY', { timeout: 90_000 }, () => {
+describe('CLI integration: init without a TTY', () => {
   it('defers the config write: init without a TTY fails fast and writes nothing', async () => {
     const { exitCode, stderr } = await runCommand(['init']);
 

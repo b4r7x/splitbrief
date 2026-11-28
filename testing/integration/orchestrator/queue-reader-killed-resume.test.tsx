@@ -120,9 +120,7 @@ function liveBus(events: EngineEvent[]): EventBus {
 }
 
 describe('who reads a message typed on a resume after the process went away', () => {
-  it('names BUILD on T001, read when its call starts, in the row and the composer while the resume of an in-flight brief probes its BUILD tool', {
-    timeout: 120_000,
-  }, async () => {
+  it('names BUILD on T001, read when its call starts, in the row and the composer while the resume of an in-flight brief probes its BUILD tool', async () => {
     const projectDir = createTempDir('queue-reader-killed');
     dirs.push(projectDir);
     createTestGitRepo(projectDir);

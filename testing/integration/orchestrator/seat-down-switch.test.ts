@@ -349,7 +349,7 @@ async function continueRun(input: {
   return { summary, events };
 }
 
-describe('a spent implementer switches to its declared fallback', { timeout: 90_000 }, () => {
+describe('a spent implementer switches to its declared fallback', () => {
   it('switches on the auto intent and completes on the fallback', async () => {
     const run = await runToFirstSeatDown('success');
 
@@ -499,7 +499,7 @@ describe('a spent implementer switches to its declared fallback', { timeout: 90_
 
 const LIMIT_LINE = "Error: You've hit your usage limit. Your limit resets at 3pm.";
 
-describe('a seat that prints its halt only on stdout', { timeout: 90_000 }, () => {
+describe('a seat that prints its halt only on stdout', () => {
   it.each([
     { kind: 'agent', name: 'Agent' },
     { kind: 'shell', name: 'Custom Shell' },

@@ -199,7 +199,7 @@ function setup(): {
   return { ref: { projectDir, sessionId: 'sess-planner-context' }, ...logs };
 }
 
-describe('planner context rebuild from the transcript', { timeout: 90_000 }, () => {
+describe('planner context rebuild from the transcript', () => {
   it('re-issues the call on a lost codex thread on a fresh thread with the transcript, and never halts', async () => {
     const { ref, codexLog } = setup();
     seedPlanningRun(ref, 'codex-thread-gone');

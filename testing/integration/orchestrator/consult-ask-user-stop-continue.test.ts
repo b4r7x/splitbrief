@@ -46,7 +46,7 @@ const askUser: ConsultAnswer = {
   },
 };
 
-describe('a run stopped while a consult question waits', { timeout: 120_000 }, () => {
+describe('a run stopped while a consult question waits', () => {
   it('continues at its brief and asks the question again instead of re-entering planning', async () => {
     const projectDir = createTempDir('orch-int-consult-ask-stop');
     dirs.push(projectDir);

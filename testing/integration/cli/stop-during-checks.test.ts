@@ -5,7 +5,7 @@ import { withTempDir } from '#testing/helpers/temp-dir.js';
 // Each command checks its tools before any run starts. A signal there must stop the checks, end
 // their tool processes and remove their folders, one of them a copy of the sign-in file, before
 // SPLITBRIEF exits with the signal's code.
-describe('a termination signal while the tools are checked', { timeout: 120_000 }, () => {
+describe('a termination signal while the tools are checked', () => {
   it.each([
     {
       name: 'start --plain',
@@ -75,7 +75,7 @@ describe('a termination signal while the tools are checked', { timeout: 120_000 
   });
 });
 
-describe('SIGINT during a paid call', { timeout: 120_000 }, () => {
+describe('SIGINT during a paid call', () => {
   it.each([
     { command: 'doctor --probe-seat', args: ['doctor', '--probe-seat', 'plan'], worker: 'pipes' },
     { command: 'doctor --probe-seat', args: ['doctor', '--probe-seat', 'plan'], worker: 'drain' },

@@ -275,7 +275,7 @@ const reasonOf = (prompt: string | undefined) => prompt?.match(/^## Reason\n(\S+
 const failingOutputOf = (prompt: string | undefined) =>
   prompt?.match(/^## Failing Output\n[\s\S]*?(?=^## |(?![\s\S]))/m)?.[0];
 
-describe('a consult that stops on a usage limit', { timeout: 90_000 }, () => {
+describe('a consult that stops on a usage limit', () => {
   it('runs the consult on the fallback seat before any BUILD call, on the files the first attempt left', async () => {
     const calls: string[] = [];
     const consultPrompts: string[] = [];

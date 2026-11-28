@@ -217,7 +217,7 @@ async function runCodexLoop(opts: {
   };
 }
 
-describe('full workflow Codex CLI implementer', { timeout: 90_000 }, () => {
+describe('full workflow Codex CLI implementer', () => {
   it('settles a Codex CLI brief whose result carries counters without publishing call usage', async () => {
     const requiredPromptText = 'Codex CLI backed module';
     const { summary, events, runLog, projectDir, workspaceDir } = await runCodexLoop({
@@ -272,7 +272,7 @@ describe('full workflow Codex CLI implementer', { timeout: 90_000 }, () => {
       ]),
     );
     expect(events.map((event) => event.type)).not.toContain('runner_call_usage');
-  }, 90_000);
+  });
 
   it('completes a Codex CLI brief without reported usage', async () => {
     const sessionId = 'sess-full-loop-codex-cli-no-usage';
@@ -303,5 +303,5 @@ describe('full workflow Codex CLI implementer', { timeout: 90_000 }, () => {
         tool: 'codex',
       }),
     ]);
-  }, 90_000);
+  });
 });

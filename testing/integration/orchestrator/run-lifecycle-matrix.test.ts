@@ -165,7 +165,7 @@ function runPatch(ref: Ref): string {
   return readFileSync(join(sessionDir(ref.projectDir, ref.sessionId), 'run.patch'), 'utf8');
 }
 
-describe('run lifecycle matrix', { timeout: 120_000 }, () => {
+describe('run lifecycle matrix', () => {
   it('pass review → ready to apply; Apply → closed applied, the checkout gets the run', async () => {
     const ref = await runUntil(false);
     expect(seen(ref)).toEqual(READY);

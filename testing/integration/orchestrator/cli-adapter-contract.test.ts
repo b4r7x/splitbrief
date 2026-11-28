@@ -721,7 +721,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     expect(readCapturedPrompt(fixture)).toContain(PROMPT_HEAD);
     expect(readCapturedPrompt(fixture)).toContain(PROMPT_TAIL);
     expect(readFileSync(join(fixture.captureDir, 'argv.lines'), 'utf8')).not.toContain(PROMPT_HEAD);
-  }, 60_000);
+  });
 
   it('spawns the tool in the seat directory, so a relative write lands there', async () => {
     const fixture = createFixture(toolId);
@@ -731,7 +731,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     expect(readFileSync(join(fixture.projectDir, 'src/contract.ts'), 'utf8')).toBe(
       `${realpathSync(fixture.projectDir)}\n`,
     );
-  }, 60_000);
+  });
 
   it('reports no-staged-change for no-op, outside-project and provider-state-only runs', async () => {
     const fixture = createFixture(toolId);
@@ -753,7 +753,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     expect(providerOnly.success).toBe(false);
     expect(providerOnly.error).toContain('without changing any files');
     expect(existsSync(join(fixture.projectDir, '.splitbrief/provider-state.json'))).toBe(true);
-  }, 60_000);
+  });
 
   it('fails a non-zero exit and a violated terminal protocol', async () => {
     const fixture = createFixture(toolId);
@@ -771,7 +771,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
       const partial = await runImplement(fixture);
       expect(partial.success).toBe(false);
     }
-  }, 60_000);
+  });
 
   it('classifies a missing executable, an incompatible version, an auth failure and an untrusted gate', async () => {
     const fixture = createFixture(toolId);
@@ -845,7 +845,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     // Readiness projects the adapter-declared fact: no generic version or
     // exit-code fallback is allowed to authenticate a probe-bearing adapter.
     expect(authFailure.auth).toBe(AUTH_FAILURE_FACTS_BY_PROBE_CONTRACT[toolId]);
-  }, 60_000);
+  });
 
   it('refuses conflicting configured args without spawning the tool', async () => {
     const fixture = createFixture(toolId);
@@ -861,7 +861,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     });
     expect(conflict.success).toBe(false);
     expect(existsSync(conflictMarker)).toBe(false);
-  }, 60_000);
+  });
 
   it('times out a run that outlives its configured budget', async () => {
     const fixture = createFixture(toolId);
@@ -877,7 +877,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
       onOutput: () => {},
     });
     expect(result).toMatchObject({ success: false, outcome: 'timeout' });
-  }, 60_000);
+  });
 
   it('stages the declared file inside a conflicted repository', async () => {
     const fixture = createFixture(toolId);
@@ -887,7 +887,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
     const conflictRepo = await runImplement(fixture);
     expect(conflictRepo.success).toBe(true);
     expect(readFileSync(targetPath, 'utf8')).toBe('generated\n');
-  }, 60_000);
+  });
 
   it('classifies signal exit and consumer callback failures', async () => {
     holdTestDeadlines();
@@ -960,7 +960,7 @@ describe.each(ADMITTED_IMPLEMENTER_IDS)('%s admitted implementer staged contract
         else process.env[name] = value;
       }
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === 'win32')(
     'aborts and reaps descendant processes',

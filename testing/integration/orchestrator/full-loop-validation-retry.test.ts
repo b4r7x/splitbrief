@@ -51,7 +51,7 @@ function setupProject(expectedMarker = 'from-retry'): string {
   return projectDir;
 }
 
-describe('full workflow validation retry loop', { timeout: 90_000 }, () => {
+describe('full workflow validation retry loop', () => {
   it('consults the planner after real validation fails, keeps the guided fix in the run workspace, and writes final review artifacts', async () => {
     const projectDir = setupProject();
     const sessionId = 'sess-full-loop-validation-retry';
@@ -209,7 +209,7 @@ describe('full workflow validation retry loop', { timeout: 90_000 }, () => {
       JSON.parse(readFileSync(join(sessionDir(projectDir, sessionId), REVIEW_JSON_FILE), 'utf-8')),
     ).toMatchObject({ outcome: 'pass', cycle: 0 });
     expect(existsSync(reviewPacketJsonPath({ projectDir, sessionId }))).toBe(true);
-  }, 90_000);
+  });
 
   it('consults the planner on the first failed check and shows it the first attempt', async () => {
     const projectDir = setupProject();
@@ -341,7 +341,7 @@ describe('full workflow validation retry loop', { timeout: 90_000 }, () => {
     expect(readFileSync(join(sessionDir(projectDir, sessionId), REVIEW_FILE), 'utf-8')).toContain(
       '### Verdict\n\npass',
     );
-  }, 90_000);
+  });
 
   it('shows the failed consult-guided attempt to the next consult', async () => {
     const projectDir = setupProject();
@@ -452,5 +452,5 @@ describe('full workflow validation retry loop', { timeout: 90_000 }, () => {
     expect(
       readFileSync(join(runWorkspaceDir({ projectDir, sessionId }), targetFile), 'utf-8'),
     ).toBe('export const loop = "from-retry";\n');
-  }, 90_000);
+  });
 });

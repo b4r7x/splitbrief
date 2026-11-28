@@ -568,7 +568,7 @@ function liveBus(events: EngineEvent[]): EventBus {
   return bus;
 }
 
-describe('who reads a message typed now', { timeout: 120_000 }, () => {
+describe('who reads a message typed now', () => {
   it.each(ROWS)(
     'names $reader, $timing, in the row and the composer when $state',
     async ({ setup, hold, reader, timing }) => {

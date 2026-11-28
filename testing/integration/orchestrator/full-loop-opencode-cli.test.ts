@@ -106,7 +106,7 @@ function prependFakeOpencodeToPath(opts: { marker: string; requiredPromptText: s
   return { binDir, executablePath, runLogPath };
 }
 
-describe('full workflow OpenCode CLI implementer', { timeout: 90_000 }, () => {
+describe('full workflow OpenCode CLI implementer', () => {
   it('runs an OpenCode CLI implementer profile through the workflow with a fake executable', async () => {
     const marker = 'from-opencode-cli';
     const projectDir = setupProject(marker);
@@ -285,5 +285,5 @@ describe('full workflow OpenCode CLI implementer', { timeout: 90_000 }, () => {
     expect(readFileSync(join(sessionDir(projectDir, sessionId), REVIEW_FILE), 'utf-8')).toContain(
       '### Verdict\n\npass',
     );
-  }, 90_000);
+  });
 });

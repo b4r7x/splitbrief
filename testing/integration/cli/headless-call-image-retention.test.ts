@@ -45,4 +45,4 @@ it('reclaims a previous owner’s unused call copy after headless End run', asyn
     home.restore();
     cleanupTempDir(fixture.tmpDir);
   }
-}, 120_000);
+});

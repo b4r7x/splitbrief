@@ -60,7 +60,7 @@ afterEach(() => {
   delete (process.stdin as { isTTY?: boolean }).isTTY;
 });
 
-describe('CLI integration: start happy path', { timeout: 90_000 }, () => {
+describe('CLI integration: start happy path', () => {
   it('creates a session directory and active marker when starting a new workflow', async () => {
     const { exitCode, stderr, stdout } = await runCommand([
       'start',
@@ -77,5 +77,5 @@ describe('CLI integration: start happy path', { timeout: 90_000 }, () => {
     if (!sessionId) throw new Error('session id missing');
     expect(sessionId).toMatch(/add-endpoint/);
     expect(readActive(tmp)).toBe(sessionId);
-  }, 90_000);
+  });
 });

@@ -56,7 +56,7 @@ function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' });
 }
 
-describe('user commits during a run', { timeout: 120_000 }, () => {
+describe('user commits during a run', () => {
   it('cause no halt: the run builds every brief in its workspace and the commits stay in the checkout', async () => {
     const projectDir = createTempDir('orch-int-user-commit');
     dirs.push(projectDir);

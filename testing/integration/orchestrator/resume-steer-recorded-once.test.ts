@@ -63,7 +63,7 @@ function savedStateWithPendingQuestion(feature: string): WorkflowState {
   };
 }
 
-describe('a steer that resumes a run is recorded exactly once', { timeout: 90_000 }, () => {
+describe('a steer that resumes a run is recorded exactly once', () => {
   it('answers a pending planner question through the call loop and publishes one user message', async () => {
     const projectDir = setupProject();
     const sessionId = 'sess-steer-once';
