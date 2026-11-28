@@ -42,6 +42,7 @@ import { nodeCliScript } from '#testing/helpers/prompt-cli-script.js';
 import { stubSignInHome } from '#testing/helpers/sign-in-home.js';
 import { makeFifo } from '#testing/helpers/stderr-handshake.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { writeTimersAtMarkerPreload } from '#testing/helpers/timers-at-marker.js';
 import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import type { Config } from '../../../src/core/schemas/config.js';
@@ -726,33 +727,10 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
 }`,
     );
     // The CLI's pending probe deadlines fire once the version check blocks for good.
-    const probeDeadline = join(target.tmpDir, 'probe-deadline.mjs');
-    writeFileSync(
-      probeDeadline,
-      `import { existsSync } from 'node:fs';
-const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
-const pending = new Map();
-globalThis.setTimeout = (fire, ms, ...args) => {
-  const timer = realSetTimeout(fire, ms, ...args);
-  if (ms === ${CLI_PROBE_TIMEOUT_MS}) pending.set(timer, () => fire(...args));
-  return timer;
-};
-globalThis.clearTimeout = (timer) => {
-  pending.delete(timer);
-  realClearTimeout(timer);
-};
-const poll = setInterval(() => {
-  if (!existsSync(${JSON.stringify(hung)})) return;
-  clearInterval(poll);
-  Object.assign(globalThis, { setTimeout: realSetTimeout, clearTimeout: realClearTimeout });
-  for (const [timer, fire] of pending) {
-    realClearTimeout(timer);
-    fire();
-  }
-}, 5);
-poll.unref();
-`,
-    );
+    const probeDeadline = writeTimersAtMarkerPreload(target.tmpDir, {
+      delayMs: CLI_PROBE_TIMEOUT_MS,
+      marker: hung,
+    });
     const offline = process.env.NODE_OPTIONS;
     vi.stubEnv('NODE_OPTIONS', `${offline} --import=${probeDeadline}`);
     const timedOut = await cli(
