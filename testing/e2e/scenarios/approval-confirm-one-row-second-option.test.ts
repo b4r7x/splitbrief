@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -16,6 +15,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
   createStopContinueFixture,
@@ -86,19 +86,8 @@ it('shows the page that pgdn turns to whole beside Confirm with a reason in the 
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         // The panel fills the rows between the rule under the header and the rule above the input.
         const panel = () => {
           const lines = screen().split('\n');
@@ -109,23 +98,26 @@ it('shows the page that pgdn turns to whole beside Confirm with a reason in the 
           outcome = event;
           exit.resolve(event);
         });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
-        });
         try {
           await expect.poll(approvalEvents, STEERING_WAIT).toContain('approval_prompted');
-          await expect.poll(panel, STEERING_WAIT).toContain(WARNING);
+          await display.until(() => expect(panel()).toContain(WARNING), STEERING_WAIT);
           // One row holds the selected option, the warning and the facts.
           expect(panel().split('\n')).toHaveLength(1);
 
           // The panel drops the keys of its first moments, which began before it was on screen.
           await delay(PROMPT_TYPEAHEAD_GRACE_MS);
           child.write(ARROW_DOWN);
-          await expect.poll(panel, STEERING_WAIT).toContain('Confirm with a reason');
-          const selected = panel();
+          const selected = await display.until(() => {
+            const shown = panel();
+            expect(shown).toContain('Confirm with a reason');
+            return shown;
+          }, STEERING_WAIT);
           child.write(PAGE_DOWN);
-          await expect.poll(panel, STEERING_WAIT).not.toBe(selected);
-          const paged = panel();
+          const paged = await display.until(() => {
+            const shown = panel();
+            expect(shown).not.toBe(selected);
+            return shown;
+          }, STEERING_WAIT);
           expect(paged).toContain('Confirm with a reason');
           expect(paged).toMatch(PAGE_KEY);
           expect(paged, `the page is cut in:\n${paged}`).not.toMatch(CUT_BEFORE_THE_LIST_MARK);
@@ -140,9 +132,8 @@ it('shows the page that pgdn turns to whole beside Confirm with a reason in the 
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

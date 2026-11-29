@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -16,6 +15,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
   createStopContinueFixture,
@@ -88,31 +88,17 @@ it('confirms no write approval on y or ⏎ while an 80 x 7 terminal shows no row
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: SHORT_ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: terminal.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: SHORT_ROWS });
+        const { terminal, screen } = display;
         // The terminal's word that it brackets a paste makes each typed key its own key.
         const replies = forwardTerminalReplies(terminal, child);
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
-        });
         try {
           await expect.poll(approvalEvents, STEERING_WAIT).toContain('approval_prompted');
-          await expect.poll(screen, STEERING_WAIT).toContain(WAITING);
+          await display.until(() => expect(screen()).toContain(WAITING), STEERING_WAIT);
           expect(screen()).not.toContain('Confirm');
           expect(screen()).not.toMatch(COMPOSER_CURSOR);
 
@@ -122,7 +108,7 @@ it('confirms no write approval on y or ⏎ while an 80 x 7 terminal shows no row
           child.write('\r');
           // Tab hands the keys to the composer; once its cursor shows, the keys before it were read.
           child.write(TAB);
-          await expect.poll(screen, STEERING_WAIT).toMatch(COMPOSER_CURSOR);
+          await display.until(() => expect(screen()).toMatch(COMPOSER_CURSOR), STEERING_WAIT);
           expect(approvalEvents()).toEqual(['approval_prompted']);
 
           terminal.resize(COLS, TALL_ROWS);
@@ -130,7 +116,7 @@ it('confirms no write approval on y or ⏎ while an 80 x 7 terminal shows no row
             throw new Error('Expected a resizable PTY');
           }
           child.resize(COLS, TALL_ROWS);
-          await expect.poll(screen, STEERING_WAIT).toContain(WARNING);
+          await display.until(() => expect(screen()).toContain(WARNING), STEERING_WAIT);
           expect(screen()).toMatch(/x\s+Deny/u);
           expect(screen()).toContain(WAITING);
           expect(approvalEvents()).toEqual(['approval_prompted']);
@@ -145,9 +131,8 @@ it('confirms no write approval on y or ⏎ while an 80 x 7 terminal shows no row
             await reapOrphanRunners(target.projectDir);
           } finally {
             replies.dispose();
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

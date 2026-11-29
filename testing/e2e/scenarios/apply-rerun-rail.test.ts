@@ -1,8 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
@@ -12,6 +11,7 @@ import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { seedApplyingRun } from '../helpers/applying-run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   type StopContinueFixture,
@@ -72,34 +72,21 @@ it('keeps the passed stages on the rail through an Apply halt and Re-run Apply',
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
       // Every rail the header paints while the run is live, read after each write lands.
       const rails: string[] = [];
-      const data = child.onData((chunk) =>
-        terminal.write(chunk, () => {
-          const rail = screen().split('\n')[0] ?? '';
-          if (rail.includes('Plan')) rails.push(rail);
-        }),
-      );
+      display.onFrame((shown) => {
+        const rail = shown.split('\n')[0] ?? '';
+        if (rail.includes('Plan')) rails.push(rail);
+      });
       const exit = child.onExit((event) => exited.resolve(event));
       const waitForText = (text: string) =>
-        vi.waitFor(() => expect(screen()).toContain(text), { timeout: 30_000 });
+        display.until(() => expect(screen()).toContain(text), { timeout: 30_000 });
       try {
         // The PTY can deliver the frame in parts: read the panel only once its legend row is painted.
-        const panel = await vi.waitFor(
+        const panel = await display.until(
           () => {
             const shown = screen();
             expect(shown).toContain('Needs you · Apply stopped part way');
@@ -115,9 +102,8 @@ it('keeps the passed stages on the rail through an Apply halt and Re-run Apply',
         return { panel, rails, closed: screen() };
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
-        data.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );

@@ -10,7 +10,6 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, expect, it, vi } from 'vitest';
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { sessionDir } from '../../../src/core/paths.js';
@@ -27,6 +26,7 @@ import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { RUN_CREW } from '#testing/helpers/factories/workflow-state.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
 import { seedReadyRun } from '../helpers/applying-run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   readState,
@@ -78,6 +78,7 @@ syncBuiltinESMExports();
 
 interface Cli {
   screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   write: (keys: string) => void;
   waitForText: (text: string) => Promise<void>;
   exited: Promise<PtyExitEvent>;
@@ -104,24 +105,12 @@ async function openRunFromSessions<T>(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
-      const data = child.onData((chunk) => terminal.write(chunk));
       const exit = child.onExit((event) => exited.resolve(event));
       const waitForText = async (text: string) => {
-        await vi.waitFor(() => expect(screen()).toContain(text), { timeout: 30_000 });
+        await display.until(() => expect(screen()).toContain(text), { timeout: 30_000 });
       };
       try {
         await waitForText('Describe your feature');
@@ -135,6 +124,7 @@ async function openRunFromSessions<T>(
         return {
           value: await drive({
             screen,
+            until: display.until,
             write: (keys) => child.write(keys),
             waitForText,
             exited: exited.promise,
@@ -142,9 +132,8 @@ async function openRunFromSessions<T>(
         };
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
-        data.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -160,7 +149,7 @@ async function openRunFromSessions<T>(
 async function applyWhileHeld(
   keys: readonly string[],
   shown: readonly string[],
-  settle: (screen: () => string, exited: Promise<PtyExitEvent>) => Promise<void>,
+  settle: (cli: Pick<Cli, 'screen' | 'until' | 'exited'>) => Promise<void>,
 ) {
   const target = createStopContinueFixture(() => '', { isolation: 'staged-copy' });
   fixture = target;
@@ -172,7 +161,7 @@ async function applyWhileHeld(
   const result = await openRunFromSessions(
     target,
     ['--import', preload],
-    async ({ screen, write, waitForText, exited }) => {
+    async ({ screen, until, write, waitForText, exited }) => {
       let exitedEarly = false;
       void exited.then(() => {
         exitedEarly = existsSync(holdPath);
@@ -194,7 +183,7 @@ async function applyWhileHeld(
         const held = screen();
         const heldStatus = readState(target, ready.ref.sessionId);
         rmSync(holdPath);
-        await settle(screen, exited);
+        await settle({ screen, until, exited });
         return { applying, held, heldStatus, exitedEarly };
       } finally {
         rmSync(holdPath, { force: true });
@@ -224,7 +213,7 @@ it('keeps the run screen while Apply writes and quits on Ctrl+C only after Apply
   const { applying, held, heldStatus, target, ready, exitedEarly } = await applyWhileHeld(
     ['\x03', '\x03'],
     ['Quits when Apply finishes'],
-    async (_screen, exited) => {
+    async ({ exited }) => {
       const exit = await Promise.race([exited, delay(30_000, null)]);
       expect(exit).toMatchObject({ exitCode: 0 });
     },
@@ -241,8 +230,8 @@ it('keeps the run screen on Esc while Apply writes, stops offering esc home, the
   const { applying, held, target, ready, exitedEarly } = await applyWhileHeld(
     ['\x1b', '\x1b'],
     ['Returns home when Apply finishes'],
-    async (screen) => {
-      await vi.waitFor(
+    async ({ screen, until }) => {
+      await until(
         () => {
           expect(screen()).toContain('Describe your feature');
           expect(screen()).toContain('applied');
@@ -264,8 +253,8 @@ it('keeps the run screen on a typed /home while Apply writes, then goes home onc
   const { applying, held, target, ready, exitedEarly } = await applyWhileHeld(
     ['/home', '\r'],
     ['Returns home when Apply finishes'],
-    async (screen) => {
-      await vi.waitFor(
+    async ({ screen, until }) => {
+      await until(
         () => {
           expect(screen()).toContain('Describe your feature');
           expect(screen()).toContain('applied');
@@ -313,7 +302,7 @@ it('names the whole reason first when the sessions list refuses a pick while App
   const refused = await openRunFromSessions(
     target,
     ['--import', preload],
-    async ({ screen, write, waitForText }) => {
+    async ({ screen, until, write, waitForText }) => {
       try {
         await waitForText('Ready to apply');
         await delay(PROMPT_TYPEAHEAD_GRACE_MS);
@@ -340,11 +329,14 @@ it('names the whole reason first when the sessions list refuses a pick while App
         await waitForText('▌ ◌ Add generated JSON');
         await delay(PROMPT_TYPEAHEAD_GRACE_MS);
         write('\r');
-        await vi.waitFor(
-          () => expect(acrossNoticeEdges(screen())).toContain('Cannot open "Add generated JSON'),
+        return await until(
+          () => {
+            const shown = screen();
+            expect(acrossNoticeEdges(shown)).toContain('Cannot open "Add generated JSON');
+            return shown;
+          },
           { timeout: 30_000 },
         );
-        return screen();
       } finally {
         rmSync(holdPath, { force: true });
       }

@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -21,6 +20,7 @@ import type { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from './pty-screen.js';
 import { STEERING_WAIT } from './steer-e2e-workflow.js';
 import { createStopContinueFixture, MARKER_FILE, MARKER_SOURCE } from './stop-continue-fixture.js';
 
@@ -31,6 +31,7 @@ const ROWS = 40;
 export interface EndRunTerminal {
   write: (data: string) => void;
   screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   projectDir: string;
 }
 
@@ -177,44 +178,40 @@ ${run.implementer(started)}
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
-        });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
         });
         try {
           await expect.poll(() => existsSync(started), STEERING_WAIT).toBe(true);
           const sessionId = readdirSync(sessionsRoot(target.projectDir))[0];
           if (sessionId === undefined) throw new Error('BUILD started without a run session');
           const ref = { projectDir: target.projectDir, sessionId };
-          await expect.poll(screen, STEERING_WAIT).toContain(`Message BUILD on ${taskId}`);
+          await display.until(
+            () => expect(screen()).toContain(`Message BUILD on ${taskId}`),
+            STEERING_WAIT,
+          );
           await endRun({
             write: (data) => child.write(data),
             screen,
+            until: display.until,
             projectDir: target.projectDir,
           });
           await expect.poll(() => loadState(ref)?.closed?.as, STEERING_WAIT).toBe('ended');
-          await expect.poll(screen, STEERING_WAIT).toContain('Session options');
-          await expect.poll(screen, STEERING_WAIT).toContain(`stopped at ${taskId}`);
-          await expect.poll(screen, STEERING_WAIT).toContain('tab close');
-          captured = screen();
+          await display.until(() => expect(screen()).toContain('Session options'), STEERING_WAIT);
+          await display.until(
+            () => expect(screen()).toContain(`stopped at ${taskId}`),
+            STEERING_WAIT,
+          );
+          captured = await display.until(() => {
+            const shown = screen();
+            expect(shown).toContain('tab close');
+            return shown;
+          }, STEERING_WAIT);
           child.write('\t');
-          await expect.poll(screen, STEERING_WAIT).toContain('/ for a command…');
+          await display.until(() => expect(screen()).toContain('/ for a command…'), STEERING_WAIT);
           child.write('\x11');
           await expect.poll(() => outcome, STEERING_WAIT).toBeDefined();
           inProject = Object.fromEntries(
@@ -225,9 +222,8 @@ ${run.implementer(started)}
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -243,8 +239,8 @@ ${run.implementer(started)}
 }
 
 /** Ends the run with the `/end` command. */
-export async function endWithCommand({ write, screen }: EndRunTerminal): Promise<void> {
+export async function endWithCommand({ write, screen, until }: EndRunTerminal): Promise<void> {
   write('/end');
-  await expect.poll(screen, STEERING_WAIT).toContain('/end');
+  await until(() => expect(screen()).toContain('/end'), STEERING_WAIT);
   write('\r');
 }

@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
@@ -14,6 +13,7 @@ import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { seedApplyingRun } from '../helpers/applying-run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   readState,
@@ -64,6 +64,7 @@ syncBuiltinESMExports();
 
 interface HeldCli {
   screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   write: (keys: string) => void;
   waitForText: (text: string) => Promise<void>;
 }
@@ -113,24 +114,12 @@ async function rerunApplyWhileHeld<T>(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
-      const data = child.onData((chunk) => terminal.write(chunk));
       const exit = child.onExit((event) => exited.resolve(event));
       const waitForText = async (text: string) => {
-        await vi.waitFor(() => expect(screen()).toContain(text), { timeout: 30_000 });
+        await display.until(() => expect(screen()).toContain(text), { timeout: 30_000 });
       };
       try {
         await waitForText('Needs you · Apply stopped part way');
@@ -141,16 +130,16 @@ async function rerunApplyWhileHeld<T>(
         });
         await waitForText('Applying to your checkout');
         return {
-          value: await drive({ screen, write: (keys) => child.write(keys), waitForText }, () =>
-            rmSync(holdPath),
+          value: await drive(
+            { screen, until: display.until, write: (keys) => child.write(keys), waitForText },
+            () => rmSync(holdPath),
           ),
         };
       } finally {
         rmSync(holdPath, { force: true });
         await terminatePtyProcessGroup(child, exited.promise);
-        data.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -170,7 +159,7 @@ it('says Apply is writing while a live Re-run Apply writes, and Esc goes home on
     target,
     ref,
     home.home,
-    async ({ screen, write, waitForText }, release) => {
+    async ({ screen, until, write, waitForText }, release) => {
       const applying = screen();
       write('\x1b');
       await delay(PROMPT_TYPEAHEAD_GRACE_MS);
@@ -179,7 +168,7 @@ it('says Apply is writing while a live Re-run Apply writes, and Esc goes home on
       const held = screen();
       const heldState = readState(target, ref.sessionId);
       release();
-      await vi.waitFor(
+      await until(
         () => {
           expect(screen()).toContain('Describe your feature');
           expect(screen()).toContain('applied');

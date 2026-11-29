@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -14,6 +13,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
   createStopContinueFixture,
@@ -83,39 +83,24 @@ it('shows the whole warning word, the Confirm row and the Deny row for a CI file
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...NARROW,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: terminal.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, NARROW);
+        const { terminal, screen } = display;
         // The terminal's word that it brackets a paste makes each typed key its own key.
         const replies = forwardTerminalReplies(terminal, child);
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
-        });
         try {
           await expect.poll(approvalEvents, STEERING_WAIT).toContain('approval_prompted');
-          await expect
-            .poll(
-              () =>
-                screen()
-                  .split('\n')
-                  .some((line) => DENY_ROW.test(line)),
-              { ...STEERING_WAIT, message: 'the Deny row is in view' },
-            )
-            .toBe(true);
-          const lines = screen().split('\n');
+          const lines = await display.until(() => {
+            const shown = screen().split('\n');
+            expect(
+              shown.some((line) => DENY_ROW.test(line)),
+              'the Deny row is in view',
+            ).toBe(true);
+            return shown;
+          }, STEERING_WAIT);
           expect(
             lines.some((line) => CONFIRM_ROW.test(line)),
             'the Confirm row is in view',
@@ -136,9 +121,8 @@ it('shows the whole warning word, the Confirm row and the Deny row for a CI file
             await reapOrphanRunners(target.projectDir);
           } finally {
             replies.dispose();
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
