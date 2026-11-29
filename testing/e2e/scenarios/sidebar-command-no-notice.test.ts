@@ -44,7 +44,7 @@ function rowAboveComposer(screen: string): string | undefined {
   return top > 0 ? lines[top - 1] : undefined;
 }
 
-describe('e2e: /sidebar and /tasks on the run screen', { timeout: 240_000 }, () => {
+describe('e2e: /sidebar and /tasks on the run screen', () => {
   it('hides and shows the sidebar with /sidebar and /tasks and keeps the key hints above the composer', async () => {
     trustHome = useTrustHome('sidebar-command');
     fixture = createStopContinueFixture(undefined, { isolation: 'none' });
