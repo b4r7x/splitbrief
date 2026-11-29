@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLayoutEffect, useState } from 'react';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import {
+  renderThroughFilteredStdin,
+  type FilteredStdinHarness,
+} from '#testing/helpers/filtered-stdin-harness.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
-import { flushEffects, renderFeature, type RenderFeatureResult } from '#testing/helpers/ink.js';
-import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
+import { deliverSteps, type InputStep } from '#testing/helpers/input-steps.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
+import { wireAppMouse } from '../../../app/mouse.js';
 import { _resetMouseZones } from '../../../lib/terminal/mouse-zones.js';
 import { TwoColumnPicker } from './picker.js';
 
@@ -30,6 +35,7 @@ const ESC = '\u001B';
 const ARROW_DOWN = `${ESC}[B`;
 const ARROW_LEFT = `${ESC}[D`;
 const ENTER = '\r';
+const CLICK_BETA: InputStep = { click: 'runner-left:beta' };
 
 interface PickerOptions {
   onConfirm?: ((left: Tool, right: Model | null) => void) | undefined;
@@ -68,8 +74,22 @@ function picker(options: PickerOptions) {
   );
 }
 
-function renderPicker(options: PickerOptions) {
-  return renderFeature(picker(options), VIEWPORT);
+/** The picker under the input bridge, with the clicks routed as the app routes them. */
+function mountPicker(options: PickerOptions) {
+  const ui = renderThroughFilteredStdin(picker(options), VIEWPORT);
+  const disposeMouse = wireAppMouse(ui.filtered);
+  return {
+    ...ui,
+    unmount: () => {
+      disposeMouse();
+      ui.unmount();
+    },
+  };
+}
+
+/** Each step waits for its turn: the bridge gives the next one after the app has rendered it. */
+function press(ui: FilteredStdinHarness, steps: InputStep[]) {
+  return deliverSteps(ui, VIEWPORT, steps, 'steady');
 }
 
 describe('TwoColumnPicker Enter on a disabled left row', () => {
@@ -82,7 +102,7 @@ describe('TwoColumnPicker Enter on a disabled left row', () => {
   it('neither confirms nor advances to the model column', async () => {
     const confirms: string[] = [];
     const leftChanges: string[] = [];
-    const ui = renderPicker({
+    const ui = mountPicker({
       onConfirm: (left) => {
         confirms.push(left.id);
       },
@@ -93,27 +113,22 @@ describe('TwoColumnPicker Enter on a disabled left row', () => {
     await vi.waitFor(() => {
       expect(leftChanges.at(-1)).toBe('alpha');
     });
-    await flushEffects();
+    await ui.settled();
 
-    ui.stdin.write(ARROW_DOWN); // -> beta (disabled)
-    await vi.waitFor(() => {
-      expect(leftChanges.at(-1)).toBe('beta');
-    });
-    await flushEffects();
-    ui.stdin.write(ENTER);
-    await flushEffects();
+    await press(ui, [ARROW_DOWN]); // -> beta (disabled)
+    expect(leftChanges.at(-1)).toBe('beta');
+    await press(ui, [ENTER]);
 
     expect(confirms).toEqual([]);
     // The cursor stayed in the tool column: another Enter still confirms nothing.
-    ui.stdin.write(ENTER);
-    await flushEffects();
+    await press(ui, [ENTER]);
     expect(confirms).toEqual([]);
     ui.unmount();
   });
 
   it('offers only the keys that act on a disabled row', async () => {
     const leftChanges: string[] = [];
-    const ui = renderPicker({
+    const ui = mountPicker({
       onLeftChange: (item) => {
         leftChanges.push(item.id);
       },
@@ -121,14 +136,11 @@ describe('TwoColumnPicker Enter on a disabled left row', () => {
     await vi.waitFor(() => {
       expect(leftChanges.at(-1)).toBe('alpha');
     });
-    await flushEffects();
+    await ui.settled();
     expect(ui.lastFrame()).toContain('→ models · ↑↓ select · ⏎ models · esc cancel');
 
-    ui.stdin.write(ARROW_DOWN); // -> beta (disabled)
-    await vi.waitFor(() => {
-      expect(leftChanges.at(-1)).toBe('beta');
-    });
-    await flushEffects();
+    await press(ui, [ARROW_DOWN]); // -> beta (disabled)
+    expect(leftChanges.at(-1)).toBe('beta');
     const frame = ui.lastFrame() ?? '';
     expect(frame).toContain('↑↓ select · esc cancel');
     expect(frame).not.toContain('→ models');
@@ -144,7 +156,7 @@ describe('TwoColumnPicker model column on a tool with no model list', () => {
     _resetMouseZones();
   });
 
-  const frameOf = (ui: RenderFeatureResult) => stripAnsiStyles(ui.lastFrame());
+  const frameOf = (ui: FilteredStdinHarness) => stripAnsiStyles(ui.lastFrame() ?? '');
 
   function record() {
     const log = { confirms: [] as string[], cancels: 0, leftChanges: [] as string[] };
@@ -160,24 +172,10 @@ describe('TwoColumnPicker model column on a tool with no model list', () => {
 
   async function open(options: PickerOptions, landsOn: string) {
     const { log, handlers } = record();
-    const ui = renderPicker({ ...handlers, ...options });
+    const ui = mountPicker({ ...handlers, ...options });
     await vi.waitFor(() => expect(log.leftChanges.at(-1)).toBe(landsOn));
-    await flushEffects();
+    await ui.settled();
     return { ui, log, handlers };
-  }
-
-  async function press(ui: RenderFeatureResult, keys: string[]) {
-    for (const key of keys) {
-      ui.stdin.write(key);
-      await flushEffects();
-    }
-  }
-
-  async function clickTool(id: string) {
-    const click = collectClickableZones(VIEWPORT).get(`runner-left:${id}`);
-    if (click === undefined) throw new Error(`no click zone runner-left:${id}`);
-    click();
-    await flushEffects();
   }
 
   /** The frames that ← and ↓ onto Beta give from the model column, then one frame per key after. */
@@ -198,8 +196,7 @@ describe('TwoColumnPicker model column on a tool with no model list', () => {
     const [onBeta] = await keyboardFrames([]);
     const { ui, log } = await open({ initialColumn: 'right' }, 'alpha');
 
-    await clickTool('beta');
-    await press(ui, [ENTER]);
+    await press(ui, [CLICK_BETA, ENTER]);
 
     expect(onBeta).toContain('> Beta');
     expect(log.confirms).toEqual([]);
@@ -211,8 +208,7 @@ describe('TwoColumnPicker model column on a tool with no model list', () => {
     const [, onGamma] = await keyboardFrames([ARROW_DOWN]);
     const { ui, log } = await open({ initialColumn: 'right' }, 'alpha');
 
-    await clickTool('beta');
-    await press(ui, [ARROW_DOWN]);
+    await press(ui, [CLICK_BETA, ARROW_DOWN]);
 
     expect(onGamma).toContain('> Gamma');
     expect(log.leftChanges.at(-1)).toBe('gamma');
@@ -224,8 +220,7 @@ describe('TwoColumnPicker model column on a tool with no model list', () => {
     const [, typed, cleared] = await keyboardFrames(['b', ESC]);
     const { ui, log } = await open({ initialColumn: 'right' }, 'alpha');
 
-    await clickTool('beta');
-    await press(ui, ['b']);
+    await press(ui, [CLICK_BETA, 'b']);
     expect(frameOf(ui)).toBe(typed);
     // The first Esc clears the query the letter put in the tool column; the second cancels.
     await press(ui, [ESC]);
@@ -238,7 +233,10 @@ describe('TwoColumnPicker model column on a tool with no model list', () => {
   });
 
   it('confirms nothing on ⏎ after the parent disables the tool under the model column', async () => {
-    const { ui, log, handlers } = await open({ initialColumn: 'right' }, 'alpha');
+    const { log, handlers } = record();
+    const ui = renderFeature(picker({ ...handlers, initialColumn: 'right' }), VIEWPORT);
+    await vi.waitFor(() => expect(log.leftChanges.at(-1)).toBe('alpha'));
+    await flushEffects();
 
     ui.rerender(
       picker({
@@ -248,7 +246,8 @@ describe('TwoColumnPicker model column on a tool with no model list', () => {
       }),
     );
     await flushEffects();
-    await press(ui, [ENTER]);
+    ui.stdin.write(ENTER);
+    await flushEffects();
 
     expect(log.confirms).toEqual([]);
     ui.unmount();
@@ -315,7 +314,7 @@ describe('TwoColumnPicker model column when the parent reorders the tools', () =
     );
   }
 
-  it('keeps the keys on the model column of the highlighted tool, so ↓ and ⏎ act on it', async () => {
+  it('keeps Alpha highlighted and the model cursor on m-1 in every frame of the reorder', async () => {
     const log: string[] = [];
     const ui = renderFeature(reorderPicker(BEFORE, log), VIEWPORT);
     await vi.waitFor(() => expect(log).toEqual(['left alpha']));
@@ -330,19 +329,11 @@ describe('TwoColumnPicker model column when the parent reorders the tools', () =
     expect(
       reordered.filter((frame) => !frame.includes('*Alpha') || !frame.includes('>m-1')),
     ).toEqual([]);
-    ui.stdin.write(ARROW_DOWN);
-    await vi.waitFor(() => expect(stripAnsiStyles(ui.lastFrame())).toContain('>m-2'));
-    expect(stripAnsiStyles(ui.lastFrame())).toContain('*Alpha');
-    await flushEffects();
-    ui.stdin.write(ENTER);
-    await vi.waitFor(() => expect(log.at(-1)).toBe('confirm alpha:m-2'));
-
-    expect(log).toEqual(['left alpha', 'confirm alpha:m-2']);
     ui.unmount();
   });
 
   /** The parent holds the tools in state, so a reorder and a key can land in one render. */
-  function mountReorderParent(log: string[]) {
+  function reorderParent(log: string[]) {
     let reorder: ((tools: Tool[]) => void) | undefined;
     const commits: { order: string; logAtRender: string[]; log: string[] }[] = [];
     function Parent() {
@@ -354,9 +345,8 @@ describe('TwoColumnPicker model column when the parent reorders the tools', () =
       });
       return reorderPicker(tools, log);
     }
-    const ui = renderFeature(<Parent />, VIEWPORT);
     return {
-      ui,
+      parent: <Parent />,
       commits,
       reorder: (tools: Tool[]) => {
         if (reorder === undefined) throw new Error('the parent has not rendered');
@@ -365,10 +355,29 @@ describe('TwoColumnPicker model column when the parent reorders the tools', () =
     };
   }
 
+  it('keeps the keys on the model column of the highlighted tool, so ↓ and ⏎ act on it', async () => {
+    const log: string[] = [];
+    const { parent, reorder } = reorderParent(log);
+    const ui = renderThroughFilteredStdin(parent, VIEWPORT);
+    await vi.waitFor(() => expect(log).toEqual(['left alpha']));
+    await ui.settled();
+
+    reorder(AFTER);
+    await ui.settled();
+    await press(ui, [ARROW_DOWN]);
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('>m-2');
+    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('*Alpha');
+    await press(ui, [ENTER]);
+
+    expect(log).toEqual(['left alpha', 'confirm alpha:m-2']);
+    ui.unmount();
+  });
+
   for (const order of ['reorder first', '⏎ first'] as const) {
     it(`confirms the highlighted tool on ⏎ that lands in the render of the reorder (${order})`, async () => {
       const log: string[] = [];
-      const { ui, commits, reorder } = mountReorderParent(log);
+      const { parent, commits, reorder } = reorderParent(log);
+      const ui = renderFeature(parent, VIEWPORT);
       await vi.waitFor(() => expect(log).toEqual(['left alpha']));
       await flushEffects();
       const framesBefore = ui.frames.length;

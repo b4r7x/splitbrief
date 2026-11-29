@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
+import { useInput } from 'ink';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import {
+  renderThroughFilteredStdin,
+  type FilteredStdinHarness,
+} from '#testing/helpers/filtered-stdin-harness.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
+import { deliverSteps, type InputStep } from '#testing/helpers/input-steps.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
+import { wireAppMouse } from '../../../app/mouse.js';
 import { _resetMouseZones, hitTopmostZone } from '../../../lib/terminal/mouse-zones.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { glyph } from '../../../lib/glyphs.js';
@@ -41,6 +47,13 @@ const MODELS_BY_TOOL: Record<string, Model[]> = {
   ],
   gamma: [{ id: 'g-1', displayName: 'gamma-1' }],
 };
+
+const VIEWPORT = { cols: 100, rows: 24 };
+
+/** Each step waits for its turn: the bridge gives the next one after the app has rendered it. */
+function press(ui: FilteredStdinHarness, steps: InputStep[]) {
+  return deliverSteps(ui, VIEWPORT, steps, 'steady');
+}
 
 const picker = (preview: Parameters<typeof TwoColumnPicker<Tool, Model>>[0]['preview']) => (
   <TwoColumnPicker<Tool, Model>
@@ -389,11 +402,11 @@ describe('TwoColumnPicker', () => {
       ui.unmount();
     }
 
-    const empty = renderFeature(twoPanes([]), { cols: 120, rows: 40 });
+    const empty = renderThroughFilteredStdin(twoPanes([]), { cols: 120, rows: 40 });
     try {
-      await flushEffects();
-      empty.stdin.write('\u001B[C');
-      await flushEffects();
+      await empty.settled();
+      empty.pressBytes('\u001B[C');
+      await empty.settled();
       expect(arrows(empty.lastFrame())).toBeNull();
     } finally {
       empty.unmount();
@@ -466,7 +479,7 @@ describe('TwoColumnPicker', () => {
   it('arrow nav emits onLeftChange; Enter on a disabled left is a no-op', async () => {
     const leftChanges: string[] = [];
     const confirms: string[] = [];
-    const ui = renderFeature(
+    const ui = renderThroughFilteredStdin(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -493,21 +506,15 @@ describe('TwoColumnPicker', () => {
     await vi.waitFor(() => {
       expect(leftChanges.at(-1)).toBe('alpha');
     });
-    await flushEffects();
+    await ui.settled();
 
-    ui.stdin.write('\u001B[B'); // down -> 'beta' (disabled)
-    await vi.waitFor(() => {
-      expect(leftChanges.at(-1)).toBe('beta');
-    });
-    await flushEffects();
+    await press(ui, ['\u001B[B']); // down -> 'beta' (disabled)
+    expect(leftChanges.at(-1)).toBe('beta');
 
-    ui.stdin.write('\r'); // Enter on disabled - no-op
-    await flushEffects();
-    ui.stdin.write('\u001B[B'); // down -> 'gamma'; reaching it proves the Enter above was processed
-    await vi.waitFor(() => {
-      expect(leftChanges.at(-1)).toBe('gamma');
-      expect(ui.lastFrame()).toContain('Gamma');
-    });
+    await press(ui, ['\r']); // Enter on disabled - no-op
+    await press(ui, ['\u001B[B']); // down -> 'gamma'; reaching it proves the Enter above was processed
+    expect(leftChanges.at(-1)).toBe('gamma');
+    expect(ui.lastFrame()).toContain('Gamma');
     expect(confirms).toEqual([]);
     ui.unmount();
   });
@@ -538,13 +545,11 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
     expect(ui.lastFrame()).toContain('alpha-1');
 
-    await flushEffects();
-    ui.stdin.write('g');
-    await flushEffects();
+    await press(ui, ['g']);
 
     expect(ui.lastFrame()).toContain('gamma-1');
     expect(ui.lastFrame()).not.toContain('alpha-1');
@@ -586,15 +591,13 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
     expect(leftChanges).toEqual(['alpha']);
     expect(ui.lastFrame()).toContain('>Alpha');
     expect(ui.lastFrame()).toContain('alpha-1');
 
-    await flushEffects();
-    ui.stdin.write('\u0012'); // ctrl+r - refresh re-sorts the tools under the cursor
-    await flushEffects();
+    await press(ui, ['\u0012']); // ctrl+r - refresh re-sorts the tools under the cursor
 
     const lines = (ui.lastFrame() ?? '').split('\n');
     const gammaLine = lines.findIndex((line) => line.includes('Gamma'));
@@ -605,11 +608,8 @@ describe('TwoColumnPicker', () => {
     expect(ui.lastFrame()).not.toContain('gamma-1');
     expect(leftChanges).toEqual(['alpha']);
 
-    await flushEffects();
-    ui.stdin.write('\r'); // Enter left -> focus right
-    await flushEffects();
-    ui.stdin.write('\r'); // Enter right -> confirm
-    await tick(20);
+    await press(ui, ['\r']); // Enter left -> focus right
+    await press(ui, ['\r']); // Enter right -> confirm
 
     expect(confirms).toEqual([{ l: 'alpha', r: 'a-1' }]);
     ui.unmount();
@@ -648,15 +648,13 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
     expect(leftChanges).toEqual(['gamma']);
     expect(ui.lastFrame()).toContain('>Gamma');
     expect(ui.lastFrame()).toContain('gamma-1');
 
-    await flushEffects();
-    ui.stdin.write('\u0012');
-    await flushEffects();
+    await press(ui, ['\u0012']);
 
     const frame = ui.lastFrame() ?? '';
     expect(leftChanges).toEqual(['gamma', 'beta']);
@@ -700,17 +698,15 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
     const before = (ui.lastFrame() ?? '').split('\n');
     const beforeFirst = before.findIndex((line) => line.includes('alpha-1'));
     const beforeSecond = before.findIndex((line) => line.includes('>alpha-2'));
     expect(beforeFirst).toBeGreaterThanOrEqual(0);
     expect(beforeFirst).toBeLessThan(beforeSecond);
 
-    await flushEffects();
-    ui.stdin.write('\u0012');
-    await flushEffects();
+    await press(ui, ['\u0012']);
 
     const after = (ui.lastFrame() ?? '').split('\n');
     const afterFirst = after.findIndex((line) => line.includes('>alpha-2'));
@@ -718,9 +714,7 @@ describe('TwoColumnPicker', () => {
     expect(afterFirst).toBeGreaterThanOrEqual(0);
     expect(afterFirst).toBeLessThan(afterSecond);
 
-    await flushEffects();
-    ui.stdin.write('\r');
-    await tick(20);
+    await press(ui, ['\r']);
 
     expect(confirms).toEqual([{ l: 'alpha', r: 'a-2' }]);
     ui.unmount();
@@ -762,16 +756,13 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
 
-    ui.stdin.write('\u001B[A');
-    await flushEffects();
+    await press(ui, ['\u001B[A']);
     expect(ui.lastFrame()).toContain('⏎ add custom');
 
-    await flushEffects();
-    ui.stdin.write('\u0012');
-    await flushEffects();
+    await press(ui, ['\u0012']);
 
     const lines = (ui.lastFrame() ?? '').split('\n');
     const alpha2 = lines.findIndex((line) => line.includes('alpha-2'));
@@ -782,9 +773,7 @@ describe('TwoColumnPicker', () => {
     expect(ui.lastFrame()).not.toContain('>alpha-1');
     expect(ui.lastFrame()).not.toContain('>alpha-2');
 
-    await flushEffects();
-    ui.stdin.write('\r');
-    await flushEffects();
+    await press(ui, ['\r']);
     expect(customOpens).toEqual(['alpha']);
     expect(confirms).toEqual([]);
     ui.unmount();
@@ -819,15 +808,12 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
     expect(ui.lastFrame()).toContain('alpha-1');
 
-    await flushEffects();
-    ui.stdin.write('\r'); // Enter left -> focus right
-    await flushEffects();
-    ui.stdin.write('\r'); // Enter right -> confirm
-    await tick(20);
+    await press(ui, ['\r']); // Enter left -> focus right
+    await press(ui, ['\r']); // Enter right -> confirm
 
     expect(confirms).toEqual([{ l: 'alpha', r: 'a-1' }]);
     ui.unmount();
@@ -864,32 +850,16 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
 
     // Down to gamma (beta is disabled but still navigable), back up to alpha:
     // each move resets the right cursor through resolveInitialIndex.
-    await flushEffects();
-    ui.stdin.write('\u001B[B');
-    await flushEffects();
-    ui.stdin.write('\u001B[B');
-    await flushEffects();
-    ui.stdin.write('\r');
-    await flushEffects();
-    ui.stdin.write('\r');
-    await tick(20);
+    await press(ui, ['\u001B[B', '\u001B[B', '\r', '\r']);
 
     expect(confirms).toEqual([{ l: 'gamma', r: 'g-1' }]);
 
-    await flushEffects();
-    ui.stdin.write('\u001B[D');
-    await flushEffects();
-    ui.stdin.write('\u001B[B');
-    await flushEffects();
-    ui.stdin.write('\r');
-    await flushEffects();
-    ui.stdin.write('\r');
-    await tick(20);
+    await press(ui, ['\u001B[D', '\u001B[B', '\r', '\r']);
 
     expect(confirms.at(-1)).toEqual({ l: 'alpha', r: 'a-2' });
     ui.unmount();
@@ -939,16 +909,10 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
 
-    ui.stdin.write('\u001B[B');
-    await flushEffects();
-    await flushEffects();
-    ui.stdin.write('\u001B[C');
-    await flushEffects();
-    ui.stdin.write('\r');
-    await tick(20);
+    await press(ui, ['\u001B[B', '\u001B[C', '\r']);
 
     expect(confirms).toEqual([{ l: 'kilo', r: 'saved' }]);
     ui.unmount();
@@ -993,23 +957,16 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    const press = async (keys: string[]) => {
-      for (const key of keys) {
-        await flushEffects();
-        ui.stdin.write(key);
-        await flushEffects();
-      }
-      await tick(20);
-    };
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
     const DOWN = '\u001B[B';
     const UP = '\u001B[A';
     const RIGHT = '\u001B[C';
     const LEFT = '\u001B[D';
 
     // From the row without a custom row, then from a tool with one.
-    await press([DOWN, RIGHT, '\r']);
-    await press([LEFT, DOWN, UP, RIGHT, '\r']);
+    await press(ui, [DOWN, RIGHT, '\r']);
+    await press(ui, [LEFT, DOWN, UP, RIGHT, '\r']);
 
     expect(confirms).toEqual(['alpha:a-1', 'alpha:a-1']);
     expect(customOpened).toEqual([]);
@@ -1050,19 +1007,10 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
 
-    for (const keystroke of keys) {
-      await flushEffects();
-      ui.stdin.write(keystroke);
-      await flushEffects();
-    }
-    await flushEffects();
-    ui.stdin.write('\r');
-    await flushEffects();
-    ui.stdin.write('\r');
-    await tick(20);
+    await press(ui, [...keys, '\r', '\r']);
 
     expect(confirms).toEqual([{ l: 'alpha', r: 'a-2' }]);
     ui.unmount();
@@ -1105,7 +1053,7 @@ describe('TwoColumnPicker', () => {
 
   it('clicking a right model row confirms the left+right pair (alternate trigger)', async () => {
     const confirms: Array<{ l: string; r: string | null }> = [];
-    const ui = renderFeature(
+    const ui = renderThroughFilteredStdin(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -1126,12 +1074,13 @@ describe('TwoColumnPicker', () => {
         onCancel={() => {}}
       />,
     );
-    await tick(20);
+    const disposeMouse = wireAppMouse(ui.filtered);
+    await ui.settled();
 
-    collectClickableZones({ cols: 140, rows: 40 }).get('runner-right:alpha:a-2')?.();
-    await tick(20);
+    await press(ui, [{ click: 'runner-right:alpha:a-2' }]);
 
     expect(confirms).toEqual([{ l: 'alpha', r: 'a-2' }]);
+    disposeMouse();
     ui.unmount();
   });
 
@@ -1141,7 +1090,9 @@ describe('TwoColumnPicker', () => {
       displayName: `Model ${index}`,
     }));
     const confirms: string[] = [];
-    const ui = renderFeature(
+    // The picker lives in a seat picker overlay, which routes the wheel to its rows.
+    overlayStore.open('planner-picker');
+    const ui = renderThroughFilteredStdin(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         initialColumn="right"
@@ -1162,7 +1113,8 @@ describe('TwoColumnPicker', () => {
         onCancel={() => {}}
       />,
     );
-    await flushEffects();
+    const disposeMouse = wireAppMouse(ui.filtered);
+    await ui.settled();
 
     let wheelZone: ReturnType<typeof hitTopmostZone>;
     for (let y = 1; y <= 40 && !wheelZone; y += 1) {
@@ -1172,19 +1124,17 @@ describe('TwoColumnPicker', () => {
       }
     }
     expect(wheelZone?.onWheel).toBeDefined();
-    for (let index = 0; index < 6; index += 1) wheelZone?.onWheel?.('down');
-
-    await flushEffects();
-    ui.stdin.write('\r');
-    await vi.waitFor(() => expect(confirms).toEqual(['model-6']));
+    const wheel: InputStep = { wheel: 'runner-right:alpha:model-0' };
+    await deliverSteps(ui, VIEWPORT, [wheel, wheel, wheel, wheel, wheel, wheel, '\r'], 'burst');
 
     expect(confirms).toEqual(['model-6']);
+    disposeMouse();
     ui.unmount();
   });
 
   it('Escape fires onCancel; empty left blocks right-arrow focus switch', async () => {
     let cancelled = 0;
-    const ui = renderFeature(
+    const ui = renderThroughFilteredStdin(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -1204,12 +1154,10 @@ describe('TwoColumnPicker', () => {
         }}
       />,
     );
-    await flushEffects();
+    await ui.settled();
 
-    ui.stdin.write('\u001B[C'); // right with no left item
-    await flushEffects();
-    ui.stdin.write('\u001B'); // Escape
-    await tick(20);
+    await press(ui, ['\u001B[C']); // right with no left item
+    await press(ui, ['\u001B']); // Escape
 
     expect(cancelled).toBe(1);
     ui.unmount();
@@ -1218,37 +1166,45 @@ describe('TwoColumnPicker', () => {
   it('ignores keys while a foreign overlay is open, then handles them once it closes', async () => {
     overlayStore.open('help');
     let cancelled = 0;
-    const ui = renderFeature(
-      <TwoColumnPicker<Tool, Model>
-        title="Picker"
-        leftProps={{
-          minRowWidth: 28,
-          items: TOOLS,
-          getKey: (t) => t.id,
-          rowModel: (t) => ({ name: t.displayName }),
-        }}
-        rightProps={{
-          items: [],
-          getKey: (m) => m.id,
-          rowModel: (m) => ({ name: m.displayName }),
-        }}
-        onConfirm={() => {}}
-        onCancel={() => {
-          cancelled++;
-        }}
-      />,
+    // Stands in for the help overlay: its keys stay live while it is open, and q closes it.
+    function HelpKeys() {
+      useInput((input) => {
+        if (input === 'q') overlayStore.close();
+      });
+      return null;
+    }
+    const ui = renderThroughFilteredStdin(
+      <>
+        <TwoColumnPicker<Tool, Model>
+          title="Picker"
+          leftProps={{
+            minRowWidth: 28,
+            items: TOOLS,
+            getKey: (t) => t.id,
+            rowModel: (t) => ({ name: t.displayName }),
+          }}
+          rightProps={{
+            items: [],
+            getKey: (m) => m.id,
+            rowModel: (m) => ({ name: m.displayName }),
+          }}
+          onConfirm={() => {}}
+          onCancel={() => {
+            cancelled++;
+          }}
+        />
+        <HelpKeys />
+      </>,
     );
-    await flushEffects();
+    await ui.settled();
 
-    ui.stdin.write('\u001B'); // Escape - ignored while the overlay is on top
-    await tick(20);
+    await press(ui, ['\u001B']); // Escape - ignored while the overlay is on top
     expect(cancelled).toBe(0);
 
-    overlayStore.close();
-    await flushEffects();
+    await press(ui, ['q']);
+    expect(overlayStore.get().active).toBe('none');
 
-    ui.stdin.write('\u001B'); // Escape now reaches the picker and fires onCancel
-    await tick(20);
+    await press(ui, ['\u001B']); // Escape now reaches the picker and fires onCancel
     expect(cancelled).toBe(1);
     ui.unmount();
   });
@@ -1327,8 +1283,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderFeature(<Consumer />);
-    await flushEffects();
+    const ui = renderThroughFilteredStdin(<Consumer />);
+    await ui.settled();
 
     const liveBar = glyph('liveBar', 'unicode');
 
@@ -1345,8 +1301,7 @@ describe('TwoColumnPicker', () => {
     });
 
     // Press right arrow into the models column
-    ui.stdin.write('\u001B[C');
-    await flushEffects();
+    await press(ui, ['\u001B[C']);
 
     frame = ui.lastFrame() ?? '';
     // Previously-cursored left row still shows the liveBar glyph (dim variant: state 'context')
@@ -1362,8 +1317,7 @@ describe('TwoColumnPicker', () => {
     expect(frame).toContain(`${liveBar} alpha-1`);
 
     // Press left arrow to return to the tools column
-    ui.stdin.write('\u001B[D');
-    await flushEffects();
+    await press(ui, ['\u001B[D']);
 
     frame = ui.lastFrame() ?? '';
     // Left row returns to active-bar state and right row drops its cursor
@@ -1549,7 +1503,7 @@ describe('TwoColumnPicker', () => {
     async (overlay) => {
       overlayStore.open(overlay);
       let cancelled = 0;
-      const ui = renderFeature(
+      const ui = renderThroughFilteredStdin(
         <TwoColumnPicker<Tool, Model>
           title="Picker"
           leftProps={{
@@ -1569,10 +1523,9 @@ describe('TwoColumnPicker', () => {
           }}
         />,
       );
-      await flushEffects();
+      await ui.settled();
 
-      ui.stdin.write('\u001B'); // Escape - active because the picker's own overlay is topmost
-      await tick(20);
+      await press(ui, ['\u001B']); // Escape - active because the picker's own overlay is topmost
       expect(cancelled).toBe(1);
       ui.unmount();
     },
@@ -1581,7 +1534,7 @@ describe('TwoColumnPicker', () => {
   it('does not confirm a hidden tool on Enter when no list rows are visible', async () => {
     terminalSizeStore.__testReset({ cols: 80, rows: 4, isSmall: false });
     const confirms: string[] = [];
-    const ui = renderFeature(
+    const ui = renderThroughFilteredStdin(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -1601,10 +1554,9 @@ describe('TwoColumnPicker', () => {
         onCancel={() => {}}
       />,
     );
-    await flushEffects();
+    await ui.settled();
 
-    ui.stdin.write('\r');
-    await tick(20);
+    await press(ui, ['\r']);
 
     expect(confirms).toEqual([]);
     ui.unmount();
@@ -1694,7 +1646,7 @@ describe('TwoColumnPicker', () => {
   });
 
   it('keeps the custom launcher naming its own verb while a row is expanded', async () => {
-    const ui = renderFeature(
+    const ui = renderThroughFilteredStdin(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         initialColumn="right"
@@ -1716,10 +1668,9 @@ describe('TwoColumnPicker', () => {
         onCancel={() => {}}
       />,
     );
-    await flushEffects();
+    await ui.settled();
 
-    ui.stdin.write('\u001B[A'); // onto the pinned launcher
-    await flushEffects();
+    await press(ui, ['\u001B[A']); // onto the pinned launcher
     const hint = (ui.lastFrame() ?? '').split('\n').find((line) => line.includes('esc collapse'));
 
     expect(hint).toContain('⏎ add custom');
@@ -1837,7 +1788,7 @@ describe('TwoColumnPicker', () => {
       { id: 'without-prev', displayName: 'Tool Without Preview' },
     ];
 
-    const ui = renderFeature(
+    const ui = renderThroughFilteredStdin(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -1859,14 +1810,13 @@ describe('TwoColumnPicker', () => {
       />,
       { cols: 120, rows: 40 },
     );
-    await flushEffects();
+    await ui.settled();
 
     const frameWith = ui.lastFrame() ?? '';
     expect(frameWith).toContain('Active preview text content');
     const linesWith = frameWith.split('\n');
 
-    ui.stdin.write('\u001B[B');
-    await flushEffects();
+    await press(ui, ['\u001B[B']);
 
     const frameWithout = ui.lastFrame() ?? '';
     expect(frameWithout).not.toContain('Active preview text content');
@@ -1896,7 +1846,7 @@ describe('TwoColumnPicker', () => {
     ];
     const confirms: Array<{ l: string; r: string | null }> = [];
 
-    const ui = renderFeature(
+    const ui = renderThroughFilteredStdin(
       <TwoColumnPicker<Tool, Model & { section: string }>
         title="Picker"
         initialColumn="right"
@@ -1919,7 +1869,7 @@ describe('TwoColumnPicker', () => {
       />,
       { cols: 120, rows: 40 },
     );
-    await flushEffects();
+    await ui.settled();
 
     const rule = `${glyph('divider')}${glyph('divider')}`;
     const frame = ui.lastFrame() ?? '';
@@ -1927,20 +1877,19 @@ describe('TwoColumnPicker', () => {
     expect(frame).toContain(`${rule} SECOND SECTION`);
 
     // Navigating down from Model 2 to Model 3 skips the spacer and header
-    ui.stdin.write('\u001B[B'); // down to m-2
-    await flushEffects();
-    ui.stdin.write('\u001B[B'); // down to m-3 (skips spacer + header)
-    await flushEffects();
-    ui.stdin.write('\r'); // confirm
-    await tick(20);
+    await press(ui, [
+      '\u001B[B', // down to m-2
+      '\u001B[B', // down to m-3 (skips spacer + header)
+      '\r', // confirm
+    ]);
 
     expect(confirms).toEqual([{ l: 'alpha', r: 'm-3' }]);
 
     // Navigating up from Model 3 to Model 2 skips header and spacer
-    ui.stdin.write('\u001B[A'); // up to m-2 (skips header + spacer)
-    await flushEffects();
-    ui.stdin.write('\r');
-    await tick(20);
+    await press(ui, [
+      '\u001B[A', // up to m-2 (skips header + spacer)
+      '\r',
+    ]);
 
     expect(confirms.at(-1)).toEqual({ l: 'alpha', r: 'm-2' });
 
