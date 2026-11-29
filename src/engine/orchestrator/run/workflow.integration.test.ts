@@ -164,6 +164,14 @@ vi.mock('../../../lib/fs/secure.js', async (importOriginal) => {
 vi.mock('../../../lib/fs/atomic-write/write-sync.js', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../../../lib/fs/atomic-write/write-sync.js')>();
+  // Every frame of the stack: V8 keeps only the first `Error.stackTraceLimit` frames by default.
+  const wholeStack = (): string => {
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = Infinity;
+    const stack = new Error().stack ?? '';
+    Error.stackTraceLimit = limit;
+    return stack;
+  };
   return {
     ...actual,
     confinedAtomicWriteFileSync: (
@@ -178,7 +186,7 @@ vi.mock('../../../lib/fs/atomic-write/write-sync.js', async (importOriginal) => 
       if (
         next !== undefined &&
         args[0].endsWith('/state.json') &&
-        new Error().stack?.includes(` ${next.from} (`)
+        wholeStack().includes(` ${next.from} (`)
       ) {
         stateWrite.next = undefined;
         if (next.thenEvery) stateWrite[next.fails === 'enospc' ? 'full' : 'unconfirmed'] = true;
