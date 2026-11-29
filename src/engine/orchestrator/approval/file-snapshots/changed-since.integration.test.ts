@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { execSync } from 'node:child_process';
+import { ChildProcess, execSync } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ChangedFilesSnapshot } from '../../../../core/schemas/workflow/changed-files.js';
@@ -30,7 +31,6 @@ vi.mock('../../../../lib/git/repository.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/git/repository.js')>();
   return {
     ...actual,
-    hasCommits: async (dir: string) => git.hasCommits ?? actual.hasCommits(dir),
     readHeadSha: async (dir: string) =>
       git.hasCommits === null ? actual.readHeadSha(dir) : git.hasCommits ? 'stub-head' : null,
   };
@@ -68,6 +68,36 @@ describe('getChangedFilesSinceSnapshot', () => {
       const changed = await getChangedFilesSinceSnapshot(dir, snapshot);
 
       expect(changed).toEqual(['committed.ts', 'edited.ts']);
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
+
+  it('starts no git diff when HEAD has not moved since the snapshot', async () => {
+    const dir = createTempDir('snapshot-head-unmoved');
+    createTestGitRepo(dir, { 'src/a.ts': 'export const a = 1;\n' });
+    try {
+      const snapshot = await getChangedFilesSnapshot(dir);
+      writeFileSync(join(dir, 'src', 'a.ts'), 'export const a = 2;\n');
+
+      const spawned: ChildProcess[] = [];
+      const onSpawn = (message: unknown) => {
+        if (typeof message === 'object' && message !== null && 'process' in message) {
+          if (message.process instanceof ChildProcess) spawned.push(message.process);
+        }
+      };
+      subscribe('child_process', onSpawn);
+      let changed: string[];
+      try {
+        changed = await getChangedFilesSinceSnapshot(dir, snapshot);
+      } finally {
+        unsubscribe('child_process', onSpawn);
+      }
+      const gitCommands = spawned.map((child) => child.spawnargs.slice(1));
+
+      expect(changed).toEqual(['src/a.ts']);
+      expect(gitCommands).toContainEqual(['rev-parse', '--verify', 'HEAD']);
+      expect(gitCommands.filter((args) => args.includes('diff'))).toEqual([]);
     } finally {
       cleanupTempDir(dir);
     }

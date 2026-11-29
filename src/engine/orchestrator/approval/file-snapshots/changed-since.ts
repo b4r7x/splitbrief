@@ -4,7 +4,7 @@ import type { ChangedFilesSnapshot } from '../../../../core/schemas/workflow/cha
 import { pathConfinementError } from '../../../../lib/fs/confinement.js';
 import { getCommittedFilesSince } from '../../../../lib/git/diff.js';
 import { getCurrentChangedFiles, listIgnoredPaths } from '../../../../lib/git/files.js';
-import { hasCommits } from '../../../../lib/git/repository.js';
+import { readHeadSha } from '../../../../lib/git/repository.js';
 import { isProcessOutputSink } from '../../../../lib/process/stdio-sinks.js';
 import { uniqueInOrder } from '../../../../utils/collections.js';
 import { sha256Hex } from '../../../../utils/sha256.js';
@@ -192,9 +192,11 @@ export async function getChangedFilesSinceSnapshot(
   );
   const modifiedDirtyFiles = modifiedDirtyResults.filter((f): f is string => f !== null);
 
-  const committedFiles = (await hasCommits(projectDir))
-    ? uniqueProjectFiles(await getCommittedFilesSince(projectDir, snapshot.head))
-    : [];
+  const head = await readHeadSha(projectDir);
+  const committedFiles =
+    head === null || head === snapshot.head
+      ? []
+      : uniqueProjectFiles(await getCommittedFilesSince(projectDir, snapshot.head));
   const changed = uniqueInOrder([
     ...newChanges,
     ...modifiedDirtyFiles,
