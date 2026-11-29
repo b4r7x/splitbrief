@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -26,6 +25,7 @@ import { eventRows, rowText } from '#testing/helpers/event-rows.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import { cli, createStopContinueFixture, readState } from '../helpers/stop-continue-fixture.js';
 
@@ -293,46 +293,36 @@ Date.now = () => now() + (existsSync(path) ? Number(readFileSync(path, 'utf8')) 
       spawnOptions: { name: 'xterm-256color', cols, rows, cwd: root, env: target.env },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        cols,
-        rows,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, { cols, rows });
+      const { screen } = display;
       const outcome = Promise.withResolvers<PtyExitEvent>();
       let exited = false;
       const exit = child.onExit((event) => {
         exited = true;
         outcome.resolve(event);
       });
-      const data = child.onData((bytes) => terminal.write(bytes));
-      const screen = () =>
-        Array.from(
-          { length: rows },
-          (_, i) => terminal.buffer.active.getLine(i)?.translateToString(true) ?? '',
-        ).join('\n');
       try {
-        await expect.poll(screen, STEERING_WAIT).toContain('Question 1 of 1');
+        await display.until(() => expect(screen()).toContain('Question 1 of 1'), STEERING_WAIT);
         if (answer === 'stop') {
           process.kill(-child.pid, 'SIGINT');
           expect((await outcome.promise).exitCode, screen()).toBe(130);
           return undefined;
         }
         if (continueFrom !== undefined) {
-          await expect.poll(screen, STEERING_WAIT).toContain(PERMISSION);
+          await display.until(() => expect(screen()).toContain(PERMISSION), STEERING_WAIT);
         }
         writeFileSync(advanceClock, '1');
         if (answer === 'refusal' || answer.startsWith('follow-up')) {
           child.write('\t');
-          await expect.poll(screen, STEERING_WAIT).toContain('↑/tab menu');
+          await display.until(() => expect(screen()).toContain('↑/tab menu'), STEERING_WAIT);
           child.write(reply);
-          await expect.poll(screen, STEERING_WAIT).toContain(`› ${reply}`);
+          await display.until(() => expect(screen()).toContain(`› ${reply}`), STEERING_WAIT);
           child.write('\r');
         } else {
           child.write('\r');
         }
         if (answer === 'follow-up choice' || answer === 'follow-up composer') {
-          const pending = await vi.waitFor(() => {
+          const pending = await display.until(() => {
             const panel = screen().match(/Question 1 of 1[\s\S]*?⏎ send answers/u)?.[0] ?? '';
             expect(panel).toContain(FOLLOW_UP);
             expect(panel).toContain(`▌ ${PERMISSION}`);
@@ -341,9 +331,12 @@ Date.now = () => now() + (existsSync(path) ? Number(readFileSync(path, 'utf8')) 
           writeFileSync(advanceClock, '2');
           if (answer === 'follow-up composer') {
             child.write('\x1b');
-            await expect.poll(screen, STEERING_WAIT).not.toContain('Question 1 of 1');
+            await display.until(
+              () => expect(screen()).not.toContain('Question 1 of 1'),
+              STEERING_WAIT,
+            );
             child.write(PERMISSION);
-            await expect.poll(screen, STEERING_WAIT).toContain(`› ${PERMISSION}`);
+            await display.until(() => expect(screen()).toContain(`› ${PERMISSION}`), STEERING_WAIT);
           }
           child.write('\r');
           await expect
@@ -359,9 +352,8 @@ Date.now = () => now() + (existsSync(path) ? Number(readFileSync(path, 'utf8')) 
           .toBe(answer === 'refusal' ? 'retry-exhausted' : 'complete');
       } finally {
         if (!exited) await terminatePtyProcessGroup(child, outcome.promise);
-        data.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
       return undefined;
     },

@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPLITBRIEF_DIR } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -11,6 +10,7 @@ import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 140;
@@ -63,7 +63,10 @@ function checkoutStatus(): string {
 }
 
 async function runInit(
-  drive: (screen: () => string, write: (keys: string) => void) => Promise<void>,
+  drive: (
+    display: Pick<ReturnType<typeof ptyScreen>, 'screen' | 'until'>,
+    write: (keys: string) => void,
+  ) => Promise<void>,
 ) {
   const result = await runWithPtyChild(
     {
@@ -90,29 +93,17 @@ async function runInit(
     async (child) => {
       const exited = Promise.withResolvers<PtyExitEvent>();
       let didExit = false;
-      const terminal = new XtermHeadless.Terminal({
-        cols: COLS,
-        rows: ROWS,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: ROWS },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
+      const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+      const { screen } = display;
       const exitListener = child.onExit((event) => {
         didExit = true;
         exited.resolve(event);
       });
-      const dataListener = child.onData((data) => terminal.write(data));
       try {
-        await vi.waitFor(() => expect(screen()).toContain('PLAN      Claude Code CLI'), {
+        await display.until(() => expect(screen()).toContain('PLAN      Claude Code CLI'), {
           timeout: 30_000,
         });
-        await drive(screen, (keys) => child.write(keys));
+        await drive(display, (keys) => child.write(keys));
         child.write('\u001b');
         await vi.waitFor(() => expect(didExit, screen()).toBe(true), { timeout: 10_000 });
         expect(await exited.promise).toMatchObject({ exitCode: 0 });
@@ -120,9 +111,8 @@ async function runInit(
         try {
           if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
         } finally {
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
@@ -142,13 +132,13 @@ describe('e2e: init leaves the checkout untouched until the first save', () => {
   });
 
   it('adds the ignore rule with the first seat save, says so once, and changes only .gitignore', async () => {
-    await runInit(async (screen, write) => {
+    await runInit(async ({ screen, until }, write) => {
       write('\r');
-      await vi.waitFor(() => expect(screen()).toContain('PLAN · tool, model, effort'), {
+      await until(() => expect(screen()).toContain('PLAN · tool, model, effort'), {
         timeout: 10_000,
       });
       write('\r');
-      await vi.waitFor(() => expect(screen()).toContain(IGNORE_NOTICE), { timeout: 10_000 });
+      await until(() => expect(screen()).toContain(IGNORE_NOTICE), { timeout: 10_000 });
       expect(screen()).toContain('Saved PLAN · Claude Code CLI');
       expect(screen().split(IGNORE_NOTICE)).toHaveLength(2);
     });

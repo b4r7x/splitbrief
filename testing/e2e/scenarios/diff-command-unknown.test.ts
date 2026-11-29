@@ -1,6 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -13,6 +12,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
@@ -133,37 +133,26 @@ describe('e2e: /diff after a brief that changed files', () => {
         async (child) => {
           const exit = Promise.withResolvers<PtyExitEvent>();
           let outcome: PtyExitEvent | undefined;
-          const terminal = new XtermHeadless.Terminal({
-            ...VIEWPORT,
-            allowProposedApi: true,
-            convertEol: true,
-            scrollback: 0,
-            logLevel: 'off',
-          });
-          const screen = () =>
-            Array.from(
-              { length: VIEWPORT.rows },
-              (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-            ).join('\n');
-          const dataListener = child.onData((data) => terminal.write(data));
+          const display = ptyScreen(child, VIEWPORT);
+          const { screen } = display;
           const exitListener = child.onExit((event) => {
             outcome = event;
             exit.resolve(event);
           });
           try {
-            await expect.poll(screen, RUN).toContain('Describe your feature');
+            await display.until(() => expect(screen()).toContain('Describe your feature'), RUN);
             child.write('add a total helper');
-            await expect.poll(screen, PAINT).toContain('› add a total helper');
+            await display.until(() => expect(screen()).toContain('› add a total helper'), PAINT);
             child.write(PTY_SUBMIT_INPUT);
             await vi.waitFor(
               () => expect(readFileSync(reviewCalls, 'utf8')).toContain('final-review'),
               RUN,
             );
-            await expect.poll(screen, PAINT).toContain(TOTAL_FILE);
+            await display.until(() => expect(screen()).toContain(TOTAL_FILE), PAINT);
 
             child.write('/di');
-            await expect.poll(screen, PAINT).toContain('› /di');
-            await expect.poll(screen, PAINT).toContain('no matching commands');
+            await display.until(() => expect(screen()).toContain('› /di'), PAINT);
+            await display.until(() => expect(screen()).toContain('no matching commands'), PAINT);
             expect(
               screen()
                 .split('\n')
@@ -171,17 +160,20 @@ describe('e2e: /diff after a brief that changed files', () => {
             ).toEqual([]);
 
             child.write('ff');
-            await expect.poll(screen, PAINT).toContain('› /diff');
+            await display.until(() => expect(screen()).toContain('› /diff'), PAINT);
             child.write(PTY_SUBMIT_INPUT);
-            await expect
-              .poll(screen, PAINT)
-              .toContain('Unknown command: /diff. Type /help for available commands.');
+            await display.until(
+              () =>
+                expect(screen()).toContain(
+                  'Unknown command: /diff. Type /help for available commands.',
+                ),
+              PAINT,
+            );
           } finally {
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         },
       );

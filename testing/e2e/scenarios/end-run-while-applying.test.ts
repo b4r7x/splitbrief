@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { sessionDir } from '../../../src/core/paths.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
@@ -11,6 +10,7 @@ import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { seedApplyingRun } from '../helpers/applying-run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -106,24 +106,19 @@ describe('End run during Apply recovery', () => {
           },
         },
         async (child) => {
-          const terminal = new XtermHeadless.Terminal({
-            ...viewport,
-            allowProposedApi: true,
-            logLevel: 'off',
-          });
+          const display = ptyScreen(child, viewport);
+          const { screen } = display;
           const exited = Promise.withResolvers<PtyExitEvent>();
-          const screen = () =>
-            Array.from(
-              { length: viewport.rows },
-              (_, row) =>
-                terminal.buffer.active
-                  .getLine(terminal.buffer.active.viewportY + row)
-                  ?.translateToString(true) ?? '',
-            ).join('\n');
-          const data = child.onData((chunk) => terminal.write(chunk));
           const exit = child.onExit((event) => exited.resolve(event));
           const waitForText = (text: string) =>
-            vi.waitFor(() => expect(screen()).toContain(text), { timeout: 30_000 });
+            display.until(
+              () => {
+                const shown = screen();
+                expect(shown).toContain(text);
+                return shown;
+              },
+              { timeout: 30_000 },
+            );
           try {
             await waitForText('Describe your feature');
             child.write('/sessions');
@@ -133,20 +128,18 @@ describe('End run during Apply recovery', () => {
             await waitForText('Sessions · 1');
             await delay(PROMPT_TYPEAHEAD_GRACE_MS);
             child.write('\r');
-            await vi.waitFor(() => expect(screen()).not.toContain('Sessions · 1'), {
+            await display.until(() => expect(screen()).not.toContain('Sessions · 1'), {
               timeout: 30_000,
             });
             child.write('/stop');
             await waitForText('/stop');
             await delay(PROMPT_TYPEAHEAD_GRACE_MS);
             child.write('\r');
-            await waitForText('Session options');
-            return screen();
+            return await waitForText('Session options');
           } finally {
             await terminatePtyProcessGroup(child, exited.promise);
-            data.dispose();
             exit.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         },
       );

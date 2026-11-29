@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -22,6 +21,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
@@ -109,41 +109,33 @@ setInterval(() => {}, 1000);
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
-        });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
         });
         try {
           await expect.poll(() => existsSync(started), STEERING_WAIT).toBe(true);
           const sessionId = readdirSync(sessionsRoot(target.projectDir))[0];
           if (sessionId === undefined) throw new Error('BUILD started without a run session');
           const ref = { projectDir: target.projectDir, sessionId };
-          await expect.poll(screen, STEERING_WAIT).toContain('Message BUILD on T001');
+          await display.until(
+            () => expect(screen()).toContain('Message BUILD on T001'),
+            STEERING_WAIT,
+          );
           child.write('/end');
-          await expect.poll(screen, STEERING_WAIT).toContain('/end');
+          await display.until(() => expect(screen()).toContain('/end'), STEERING_WAIT);
           child.write('\r');
           await expect.poll(() => loadState(ref)?.closed?.as, STEERING_WAIT).toBe('ended');
-          await expect.poll(screen, STEERING_WAIT).toContain('Session options');
-          await expect.poll(screen, STEERING_WAIT).toContain('stopped at T001');
-          await expect.poll(screen, STEERING_WAIT).toContain('tab close');
+          await display.until(() => expect(screen()).toContain('Session options'), STEERING_WAIT);
+          await display.until(() => expect(screen()).toContain('stopped at T001'), STEERING_WAIT);
+          const shown = await display.until(() => {
+            expect(screen()).toContain('tab close');
+            return screen();
+          }, STEERING_WAIT);
           captured = {
-            screen: screen(),
+            screen: shown,
             changedProjectFiles: execFileSync(
               'git',
               ['status', '--porcelain', '--untracked-files=all'],
@@ -153,7 +145,7 @@ setInterval(() => {}, 1000);
               .filter((line) => line !== '' && !line.slice(3).startsWith('.splitbrief/')),
           };
           child.write('\t');
-          await expect.poll(screen, STEERING_WAIT).toContain('/ for a command…');
+          await display.until(() => expect(screen()).toContain('/ for a command…'), STEERING_WAIT);
           child.write('\x11');
           await expect.poll(() => outcome, STEERING_WAIT).toBeDefined();
         } finally {
@@ -161,9 +153,8 @@ setInterval(() => {}, 1000);
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

@@ -1,7 +1,6 @@
 import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -16,6 +15,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 import {
   GREET_FILE,
@@ -239,26 +239,15 @@ async function startFromSetup(target: Target): Promise<void> {
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        cols,
-        rows,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-      });
+      const display = ptyScreen(child, { cols, rows });
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
       let didExit = false;
-      const data = child.onData((chunk) => terminal.write(chunk));
-      const replies = forwardTerminalReplies(terminal, child);
+      const replies = forwardTerminalReplies(display.terminal, child);
       const exit = child.onExit((event) => {
         didExit = true;
         exited.resolve(event);
       });
-      const screen = () =>
-        Array.from(
-          { length: rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
       const waitForText = (text: string) =>
         vi.waitFor(
           () => expect(screen(), JSON.stringify(target.endpoint.requests)).toContain(text),
@@ -283,9 +272,8 @@ async function startFromSetup(target: Target): Promise<void> {
           if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
         } finally {
           exit.dispose();
-          data.dispose();
           replies.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },

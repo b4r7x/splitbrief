@@ -1,6 +1,5 @@
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configPath } from '../../../src/core/config/load/document.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -16,6 +15,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -177,38 +177,26 @@ child.on('exit', code => process.exit(code ?? 1));
         let didExit = false;
         const counted: string[] = [];
         let noticeShown = false;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           didExit = true;
           exited.resolve(event);
         });
-        const dataListener = child.onData((data) => {
-          terminal.write(data, () => {
-            const text = screen();
-            counted.push(...linesWith(text, 'all shown when you quit'));
-            if (text.includes(IGNORED_HEAD)) noticeShown = true;
-          });
+        display.onFrame((shown) => {
+          counted.push(...linesWith(shown, 'all shown when you quit'));
+          if (shown.includes(IGNORED_HEAD)) noticeShown = true;
         });
         try {
-          await vi.waitFor(() => expect(screen()).toContain('Set up your crew'), {
+          await display.until(() => expect(screen()).toContain('Set up your crew'), {
             timeout: 20_000,
           });
           expect(noticeShown, 'a frame showed the ignored-flag notice').toBe(false);
           expect.soft(counted).toEqual([]);
           child.write('\x03');
-          await vi.waitFor(() => expect(screen()).toContain('Press ctrl+c again to quit'));
+          await display.until(() => expect(screen()).toContain('Press ctrl+c again to quit'), {
+            timeout: 1_000,
+          });
           child.write('\x03');
           await vi.waitFor(() => expect(didExit).toBe(true), { timeout: 5000 });
           expect(await exited.promise).toMatchObject({ exitCode: 0 });
@@ -218,9 +206,8 @@ child.on('exit', code => process.exit(code ?? 1));
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -323,28 +310,16 @@ child.on('exit', code => process.exit(code ?? 1));
         async (child) => {
           const exited = Promise.withResolvers<PtyExitEvent>();
           let didExit = false;
-          const terminal = new XtermHeadless.Terminal({
-            cols: COLS,
-            rows: ROWS,
-            allowProposedApi: true,
-            convertEol: true,
-            scrollback: 0,
-            logLevel: 'off',
-          });
-          const screen = () =>
-            Array.from(
-              { length: ROWS },
-              (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-            ).join('\n');
+          const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+          const { screen } = display;
           const exitListener = child.onExit((event) => {
             didExit = true;
             exited.resolve(event);
           });
-          const dataListener = child.onData((data) => terminal.write(data));
           try {
-            await expect.poll(screen, PATIENCE).toContain(FLAG_FIX);
+            await display.until(() => expect(screen()).toContain(FLAG_FIX), PATIENCE);
             expect(linesWith(screen(), PLANNER_NOTICE)).toHaveLength(1);
-            await expect.poll(screen, PATIENCE).toMatch(SEVEN_SECONDS_IN);
+            await display.until(() => expect(screen()).toMatch(SEVEN_SECONDS_IN), PATIENCE);
             expect(linesWith(screen(), PLANNER_NOTICE)).toHaveLength(1);
             expect(linesWith(screen(), FLAG_FIX)).toHaveLength(1);
           } finally {
@@ -353,9 +328,8 @@ child.on('exit', code => process.exit(code ?? 1));
               if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
               await reapOrphanRunners(target.projectDir);
             } finally {
-              dataListener.dispose();
               exitListener.dispose();
-              terminal.dispose();
+              display.dispose();
             }
           }
         },
@@ -432,28 +406,18 @@ child.on('exit', code => process.exit(code ?? 1));
         async (child) => {
           const exited = Promise.withResolvers<PtyExitEvent>();
           let didExit = false;
-          const terminal = new XtermHeadless.Terminal({
-            cols: COLS,
-            rows: ROWS,
-            allowProposedApi: true,
-            convertEol: true,
-            scrollback: 0,
-            logLevel: 'off',
-          });
-          const rows = () =>
-            Array.from(
-              { length: ROWS },
-              (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-            );
-          const screen = () => rows().join('\n');
+          const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+          const { screen } = display;
+          const rows = () => screen().split('\n');
           const exitListener = child.onExit((event) => {
             didExit = true;
             exited.resolve(event);
           });
-          const dataListener = child.onData((data) => terminal.write(data));
           try {
-            await expect.poll(screen, PATIENCE).toContain(FLAG_FIX);
-            const shown = rows();
+            const shown = await display.until(() => {
+              expect(screen()).toContain(FLAG_FIX);
+              return rows();
+            }, PATIENCE);
             const resumed = shown.findIndex((line) => line.includes('Run continued'));
             const notice = shown.findIndex((line) => line.includes(PLANNER_NOTICE));
             expect(resumed, screen()).toBeGreaterThanOrEqual(0);
@@ -466,9 +430,8 @@ child.on('exit', code => process.exit(code ?? 1));
               if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
               await reapOrphanRunners(target.projectDir);
             } finally {
-              dataListener.dispose();
               exitListener.dispose();
-              terminal.dispose();
+              display.dispose();
             }
           }
         },

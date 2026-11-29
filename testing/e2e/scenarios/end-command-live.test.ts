@@ -1,6 +1,5 @@
 import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -14,6 +13,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture, readState } from '../helpers/stop-continue-fixture.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
@@ -50,7 +50,8 @@ const plan = makePlanProposal({
   tasks: [brief],
 });
 
-type Tui = Readonly<{ screen: () => string; write: (keys: string) => void }>;
+type Tui = Pick<ReturnType<typeof ptyScreen>, 'screen' | 'until'> &
+  Readonly<{ write: (keys: string) => void }>;
 type Wait = 'plan-card' | 'brief-check';
 
 // The planner call holds while the hold file exists, so the composer is live while the planner runs.
@@ -148,31 +149,22 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
+      const display = ptyScreen(child, VIEWPORT);
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
       });
       try {
-        await drive({ screen, write: (keys) => child.write(keys) });
+        await drive({
+          screen: display.screen,
+          until: display.until,
+          write: (keys) => child.write(keys),
+        });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -198,10 +190,10 @@ async function endsTheRun(
   const run = setup(at);
   try {
     await inTui(run, trustHome.home, async (tui) => {
-      const { screen, write } = tui;
-      await expect.poll(screen, PATIENCE).toContain('Describe your feature');
+      const { screen, until, write } = tui;
+      await until(() => expect(screen()).toContain('Describe your feature'), PATIENCE);
       write('add a total helper');
-      await expect.poll(screen, PATIENCE).toContain('› add a total helper');
+      await until(() => expect(screen()).toContain('› add a total helper'), PATIENCE);
       write(PTY_SUBMIT_INPUT);
       await reach(run, tui);
       const sessionId = readActive(run.target.projectDir);
@@ -209,7 +201,8 @@ async function endsTheRun(
 
       write(PTY_SUBMIT_INPUT);
       await expect.poll(() => readState(run.target, sessionId).closed?.as, PATIENCE).toBe('ended');
-      for (const text of closedScreen) await expect.poll(screen, PATIENCE).toContain(text);
+      for (const text of closedScreen)
+        await until(() => expect(screen()).toContain(text), PATIENCE);
       expect(screen()).not.toContain(REFUSAL);
       await readClosed?.(tui);
     });
@@ -222,21 +215,23 @@ it('ends the run when /end runs over the plan card', async () => {
   await endsTheRun(
     'plan-card',
     ENDED_AT_CARD,
-    async (run, { screen, write }) => {
+    async (run, { screen, until, write }) => {
       await expect.poll(() => existsSync(run.planning), PATIENCE).toBe(true);
       write(END);
-      await expect.poll(screen, PATIENCE).toContain(`› ${END}`);
+      await until(() => expect(screen()).toContain(`› ${END}`), PATIENCE);
       unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain(PLAN_WAITING);
+      await until(() => expect(screen()).toContain(PLAN_WAITING), PATIENCE);
       expect(screen()).toContain('/end  Close the run, saving unapplied changes');
       expect(screen()).not.toContain(PLAN_CARD);
     },
-    async ({ screen, write }) => {
+    async ({ screen, until, write }) => {
       write('/scroll top');
-      await expect.poll(screen, PATIENCE).toContain('› /scroll top');
+      await until(() => expect(screen()).toContain('› /scroll top'), PATIENCE);
       write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain('Scrolled conversation to top');
-      const frame = screen();
+      const frame = await until(() => {
+        expect(screen()).toContain('Scrolled conversation to top');
+        return screen();
+      }, PATIENCE);
       expect(frame).toMatch(
         /● Plan ready {2}1 brief · 1 criterion\s*\n\s*├ Goal {5}Add a total helper with its test\.\s*\n\s*└ Files {4}plan\.md · tasks\.md/u,
       );
@@ -247,32 +242,32 @@ it('ends the run when /end runs over the plan card', async () => {
 });
 
 it('ends the run when /end runs while a brief check runs', async () => {
-  await endsTheRun('brief-check', ENDED_IN_CHECK, async (run, { screen, write }) => {
+  await endsTheRun('brief-check', ENDED_IN_CHECK, async (run, { screen, until, write }) => {
     await expect.poll(() => existsSync(run.checking), PATIENCE).toBe(true);
-    await expect.poll(screen, PATIENCE).toContain('Check T001-K1');
+    await until(() => expect(screen()).toContain('Check T001-K1'), PATIENCE);
     write(END);
-    await expect.poll(screen, PATIENCE).toContain(`› ${END}`);
+    await until(() => expect(screen()).toContain(`› ${END}`), PATIENCE);
   });
 });
 
 it('refuses /end with words over the plan card, and the run stays open', async () => {
   const run = setup('plan-card');
   try {
-    await inTui(run, trustHome.home, async ({ screen, write }) => {
-      await expect.poll(screen, PATIENCE).toContain('Describe your feature');
+    await inTui(run, trustHome.home, async ({ screen, until, write }) => {
+      await until(() => expect(screen()).toContain('Describe your feature'), PATIENCE);
       write('add a total helper');
-      await expect.poll(screen, PATIENCE).toContain('› add a total helper');
+      await until(() => expect(screen()).toContain('› add a total helper'), PATIENCE);
       write(PTY_SUBMIT_INPUT);
       await expect.poll(() => existsSync(run.planning), PATIENCE).toBe(true);
       write('/end now');
-      await expect.poll(screen, PATIENCE).toContain('› /end now');
+      await until(() => expect(screen()).toContain('› /end now'), PATIENCE);
       unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain(PLAN_CARD);
+      await until(() => expect(screen()).toContain(PLAN_CARD), PATIENCE);
 
       write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain(WITH_WORDS_REFUSAL);
-      await expect.poll(screen, PATIENCE).toContain('› /end now');
-      await expect.poll(screen, PATIENCE).toContain(PLAN_CARD);
+      await until(() => expect(screen()).toContain(WITH_WORDS_REFUSAL), PATIENCE);
+      await until(() => expect(screen()).toContain('› /end now'), PATIENCE);
+      await until(() => expect(screen()).toContain(PLAN_CARD), PATIENCE);
       const sessionId = readActive(run.target.projectDir);
       if (sessionId === null) throw new Error('The run has no active session.');
       expect(readState(run.target, sessionId).closed).toBeUndefined();
@@ -287,31 +282,31 @@ it.each(['plan-card', 'brief-check'] as const)(
   async (at) => {
     const run = setup(at);
     try {
-      await inTui(run, trustHome.home, async ({ screen, write }) => {
-        await expect.poll(screen, PATIENCE).toContain('Describe your feature');
+      await inTui(run, trustHome.home, async ({ screen, until, write }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), PATIENCE);
         write('add a total helper');
-        await expect.poll(screen, PATIENCE).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), PATIENCE);
         write(PTY_SUBMIT_INPUT);
         if (at === 'plan-card') {
           await expect.poll(() => existsSync(run.planning), PATIENCE).toBe(true);
           write(RESUME);
-          await expect.poll(screen, PATIENCE).toContain(`› ${RESUME}`);
+          await until(() => expect(screen()).toContain(`› ${RESUME}`), PATIENCE);
           unlinkSync(run.hold);
-          await expect.poll(screen, PATIENCE).toContain(PLAN_WAITING);
+          await until(() => expect(screen()).toContain(PLAN_WAITING), PATIENCE);
           expect(screen()).not.toContain(PLAN_CARD);
         } else {
           await expect.poll(() => existsSync(run.checking), PATIENCE).toBe(true);
-          await expect.poll(screen, PATIENCE).toContain('Check T001-K1');
+          await until(() => expect(screen()).toContain('Check T001-K1'), PATIENCE);
           write(RESUME);
-          await expect.poll(screen, PATIENCE).toContain(`› ${RESUME}`);
+          await until(() => expect(screen()).toContain(`› ${RESUME}`), PATIENCE);
         }
 
         write(PTY_SUBMIT_INPUT);
-        await expect.poll(screen, PATIENCE).toContain(RESUME_REFUSAL);
+        await until(() => expect(screen()).toContain(RESUME_REFUSAL), PATIENCE);
         expect(screen()).not.toContain(NO_RESUME_REFUSAL);
-        await expect.poll(screen, PATIENCE).toContain(`› ${RESUME}`);
+        await until(() => expect(screen()).toContain(`› ${RESUME}`), PATIENCE);
         const waiting = at === 'plan-card' ? PLAN_CARD : 'Check T001-K1';
-        await expect.poll(screen, PATIENCE).toContain(waiting);
+        await until(() => expect(screen()).toContain(waiting), PATIENCE);
         const sessionId = readActive(run.target.projectDir);
         if (sessionId === null) throw new Error('The run has no active session.');
         expect(readState(run.target, sessionId).closed).toBeUndefined();

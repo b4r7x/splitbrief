@@ -1,6 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
@@ -13,6 +12,7 @@ import { createInitialState } from '../../../src/core/state/machine.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 
 const viewport = { cols: 120, rows: 40 };
@@ -56,7 +56,7 @@ async function fromHome(
   dir: string,
   projectDir: string,
   drive: (
-    screen: () => string,
+    display: Pick<ReturnType<typeof ptyScreen>, 'screen' | 'until'>,
     write: (keys: string) => void,
     exited: Promise<PtyExitEvent>,
     openParked: () => Promise<void>,
@@ -74,41 +74,30 @@ async function fromHome(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const output = child.onData((data) => terminal.write(data));
-      const replies = forwardTerminalReplies(terminal, child);
+      const replies = forwardTerminalReplies(display.terminal, child);
       const exit = child.onExit((event) => {
         outcome = event;
         exited.resolve(event);
       });
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
       try {
-        await expect.poll(screen, paint).toContain('Describe your feature');
-        await expect.poll(screen, paint).toContain(feature);
+        await display.until(() => expect(screen()).toContain('Describe your feature'), paint);
+        await display.until(() => expect(screen()).toContain(feature), paint);
         const openParked = async () => {
           child.write('\x12');
-          await expect.poll(screen, paint).toMatch(/▌.*Keep the parked run/);
+          await display.until(() => expect(screen()).toMatch(/▌.*Keep the parked run/), paint);
           child.write('\r');
-          await expect.poll(screen, paint).toContain('Stopped at the plan');
+          await display.until(() => expect(screen()).toContain('Stopped at the plan'), paint);
         };
-        await drive(screen, (keys) => child.write(keys), exited.promise, openParked);
+        await drive(display, (keys) => child.write(keys), exited.promise, openParked);
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exited.promise);
-        output.dispose();
         replies.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -150,10 +139,10 @@ it.each(['mixed keys', 'covered draft', 'completed paste', 'delayed paste', 'par
       });
       writeSessionDraft(ref, createDraftDocument(draft));
 
-      await fromHome(dir, projectDir, async (screen, write, exited, openParked) => {
+      await fromHome(dir, projectDir, async ({ screen, until }, write, exited, openParked) => {
         if (state === 'mixed keys') {
           write(draft + ctrlC + ctrlC);
-          await expect.poll(screen, { timeout: 1500 }).toContain(hint);
+          await until(() => expect(screen()).toContain(hint), { timeout: 1500 });
           expect(screen()).not.toContain(draft);
           write(ctrlC);
           await expect(exited).resolves.toMatchObject({ exitCode: 0 });
@@ -161,43 +150,44 @@ it.each(['mixed keys', 'covered draft', 'completed paste', 'delayed paste', 'par
         }
         if (state === 'covered draft') {
           write(draft);
-          await expect.poll(screen, paint).toContain(draft);
+          await until(() => expect(screen()).toContain(draft), paint);
           write('\x10');
-          await expect.poll(screen, paint).toContain('Type a command');
+          await until(() => expect(screen()).toContain('Type a command'), paint);
           write(ctrlC + '\x1b[27u');
-          await expect.poll(screen, paint).not.toContain('Type a command');
+          await until(() => expect(screen()).not.toContain('Type a command'), paint);
           expect(screen()).toContain(draft);
           return;
         }
         if (state === 'completed paste' || delayedPaste) {
           write(ctrlC);
-          await expect.poll(screen, { timeout: 1500 }).toContain(hint);
+          await until(() => expect(screen()).toContain(hint), { timeout: 1500 });
           write(`\x1b[200~${draft}\x1b[201~`);
           if (delayedPaste) {
-            await expect.poll(screen, paint).toContain('Pasting…');
+            await until(() => expect(screen()).toContain('Pasting…'), paint);
             write(ctrlC);
-            await expect.poll(screen, { timeout: 1500 }).toContain(hint);
+            await until(() => expect(screen()).toContain(hint), { timeout: 1500 });
             writeFileSync(clipboardReply, '');
           }
-          await expect.poll(screen, { timeout: 1500 }).toContain(draft);
+          await until(() => expect(screen()).toContain(draft), { timeout: 1500 });
           expect(screen()).not.toContain(hint);
           write(ctrlC);
-          await expect.poll(screen, { timeout: 1500 }).not.toContain(draft);
+          await until(() => expect(screen()).not.toContain(draft), { timeout: 1500 });
           expect(screen()).toContain('Describe your feature');
           return;
         }
 
         await openParked();
-        await expect.poll(screen, paint).toContain(draft);
+        await until(() => expect(screen()).toContain(draft), paint);
         write(ctrlC);
-        await expect
-          .poll(() => screen().includes(hint) || !screen().includes(draft), paint)
-          .toBe(true);
+        await until(
+          () => expect(screen().includes(hint) || !screen().includes(draft)).toBe(true),
+          paint,
+        );
         expect(screen()).not.toContain(hint);
         expect(screen()).not.toContain(draft);
         expect(readSessionDraft(ref)).toBeNull();
         write(ctrlC);
-        await expect.poll(screen, { timeout: 1500 }).toContain(hint);
+        await until(() => expect(screen()).toContain(hint), { timeout: 1500 });
         write(ctrlC);
         await expect
           .poll(async () => Promise.race([exited, Promise.resolve(null)]), paint)
@@ -205,7 +195,7 @@ it.each(['mixed keys', 'covered draft', 'completed paste', 'delayed paste', 'par
       });
 
       if (state === 'parked draft')
-        await fromHome(dir, projectDir, async (screen, _write, _exited, openParked) => {
+        await fromHome(dir, projectDir, async ({ screen }, _write, _exited, openParked) => {
           await openParked();
           expect(screen()).not.toContain(draft);
           expect(screen()).not.toContain(hint);
