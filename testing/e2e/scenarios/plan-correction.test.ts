@@ -1,6 +1,5 @@
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -15,6 +14,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture, readState } from '../helpers/stop-continue-fixture.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
@@ -64,7 +64,11 @@ const renamedPlan: PlanProposal = {
   summary: 'Add a sum helper with its test.',
 };
 
-type Tui = Readonly<{ screen: () => string; write: (keys: string) => void }>;
+type Tui = Readonly<{
+  screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
+  write: (keys: string) => void;
+}>;
 
 // The first plan call answers with the first plan. A later plan call holds while the hold file
 // exists, fails while the fail file exists, and answers with the revised plan when it does not.
@@ -171,31 +175,19 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
       });
       try {
-        await drive({ screen, write: (keys) => child.write(keys) });
+        await drive({ screen, until: display.until, write: (keys) => child.write(keys) });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -216,11 +208,11 @@ async function scenario(revised: PlanProposal, drive: (run: Run, tui: Tui) => Pr
   const run = setup(revised);
   try {
     await inTui(run, trustHome.home, async (tui) => {
-      await expect.poll(tui.screen, PATIENCE).toContain('Describe your feature');
+      await tui.until(() => expect(tui.screen()).toContain('Describe your feature'), PATIENCE);
       tui.write('add a total helper');
-      await expect.poll(tui.screen, PATIENCE).toContain('› add a total helper');
+      await tui.until(() => expect(tui.screen()).toContain('› add a total helper'), PATIENCE);
       tui.write(PTY_SUBMIT_INPUT);
-      await expect.poll(tui.screen, PATIENCE).toContain(APPROVE_ACTIVE);
+      await tui.until(() => expect(tui.screen()).toContain(APPROVE_ACTIVE), PATIENCE);
       await drive(run, tui);
     });
   } finally {
@@ -229,25 +221,25 @@ async function scenario(revised: PlanProposal, drive: (run: Run, tui: Tui) => Pr
 }
 
 // The user picks Request changes on the plan card, types the correction and sends it.
-async function requestChanges({ screen, write }: Tui, correction: string) {
+async function requestChanges({ screen, until, write }: Tui, correction: string) {
   write(DOWN);
-  await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
+  await until(() => expect(screen()).toContain(REQUEST_ACTIVE), PATIENCE);
   write(PTY_SUBMIT_INPUT);
-  await expect.poll(screen, PATIENCE).toContain('⏎ send');
+  await until(() => expect(screen()).toContain('⏎ send'), PATIENCE);
   write(correction);
-  await expect.poll(screen, PATIENCE).toContain(`› ${correction}`);
+  await until(() => expect(screen()).toContain(`› ${correction}`), PATIENCE);
   write(PTY_SUBMIT_INPUT);
 }
 
 it('shows the plan card again with all 7 gate commands when a correction asks for 7', async () => {
   await scenario(sevenGatePlan, async (run, tui) => {
-    const { screen } = tui;
+    const { screen, until } = tui;
     await requestChanges(tui, SEVEN_GATE_CORRECTION);
 
     const gate = SEVEN_GATE_COMMANDS.map((command, index) => `V${index + 1}: ${command}`).join(
       ' • ',
     );
-    await vi.waitFor(() => {
+    await until(() => {
       const frame = screen();
       const content = words(frame);
       expect(frame).not.toContain('Seat down');
@@ -264,13 +256,13 @@ it('shows the plan card again with all 7 gate commands when a correction asks fo
 
 it('says on the Seat down panel that the plan correction goes again, and Try again sends it again', async () => {
   await scenario(renamedPlan, async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     writeFileSync(run.fail, '');
     await requestChanges(tui, RENAME_CORRECTION);
 
-    await expect.poll(screen, PATIENCE).toContain('Seat down');
-    await expect.poll(screen, PATIENCE).toContain('Try again');
-    await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+    await until(() => expect(screen()).toContain('Seat down'), PATIENCE);
+    await until(() => expect(screen()).toContain('Try again'), PATIENCE);
+    await until(() => expect(screen()).toContain('⏎ confirm'), PATIENCE);
     expect.soft(words(screen())).toContain(CORRECTION_GOES_AGAIN);
     expect.soft(words(screen())).not.toContain('Words that you type here');
     expect(savedRun(run).rewindPending?.comment).toBe(RENAME_CORRECTION);
@@ -283,8 +275,8 @@ it('says on the Seat down panel that the plan correction goes again, and Try aga
       `The user asked for changes to the plan:\n\n${RENAME_CORRECTION}`,
     );
 
-    await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain('Add a sum helper with its test.'), PATIENCE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
     expect(screen()).not.toContain('Seat down');
     expect(savedRun(run).rewindPending).toBeUndefined();
     expect(savedRun(run).phase).toBe('reviewing-plan');
@@ -293,11 +285,11 @@ it('says on the Seat down panel that the plan correction goes again, and Try aga
 
 it('recalls the plan correction with ↑ while the planner revises the plan', async () => {
   await scenario(renamedPlan, async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     writeFileSync(run.hold, '');
     await requestChanges(tui, RENAME_CORRECTION);
     await vi.waitFor(() => expect(plannerCalls(run)).toBe(2), PATIENCE);
-    await expect.poll(screen, PATIENCE).not.toContain('⏎ send');
+    await until(() => expect(screen()).not.toContain('⏎ send'), PATIENCE);
 
     write(UP);
     const composerRow = () =>
@@ -305,34 +297,34 @@ it('recalls the plan correction with ↑ while the planner revises the plan', as
         .split('\n')
         .filter((line) => line.includes('› '))
         .at(-1) ?? '';
-    await expect
-      .poll(
-        () =>
-          [RENAME_CORRECTION, 'add a total helper'].some((line) => composerRow().includes(line)),
-        PATIENCE,
-      )
-      .toBe(true);
-    expect(composerRow()).toContain(RENAME_CORRECTION);
+    const recalled = await until(() => {
+      const row = composerRow();
+      expect([RENAME_CORRECTION, 'add a total helper'].some((line) => row.includes(line))).toBe(
+        true,
+      );
+      return row;
+    }, PATIENCE);
+    expect(recalled).toContain(RENAME_CORRECTION);
 
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
+    await until(() => expect(screen()).toContain('Add a sum helper with its test.'), PATIENCE);
   });
 });
 
 it('sends the correction typed right after Enter on the empty change request', async () => {
-  await scenario(renamedPlan, async (run, { screen, write }) => {
+  await scenario(renamedPlan, async (run, { screen, until, write }) => {
     write(DOWN);
-    await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
+    await until(() => expect(screen()).toContain(REQUEST_ACTIVE), PATIENCE);
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toContain('⏎ send');
+    await until(() => expect(screen()).toContain('⏎ send'), PATIENCE);
     write(PTY_SUBMIT_INPUT);
     write('no');
-    await expect.poll(screen, PATIENCE).toContain('› no');
+    await until(() => expect(screen()).toContain('› no'), PATIENCE);
     write(PTY_SUBMIT_INPUT);
 
     await vi.waitFor(() => expect(plannerCalls(run)).toBe(2), PATIENCE);
     expect(planPrompt(run, 2)).toContain('The user asked for changes to the plan:\n\nno');
-    await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
+    await until(() => expect(screen()).toContain('Add a sum helper with its test.'), PATIENCE);
   });
 });
 
@@ -342,34 +334,34 @@ const BACKSPACE = '\x7f';
 const ENTER = '\r';
 
 // The plan card holds; the second planner call is the revision of the typed change request.
-async function expectRevisedFor(run: Run, screen: () => string, correction: string) {
+async function expectRevisedFor(run: Run, { screen, until }: Tui, correction: string) {
   await vi.waitFor(() => expect(plannerCalls(run)).toBeGreaterThanOrEqual(2), PATIENCE);
   const asked = planPrompt(run, 2).split('The user asked for changes to the plan:\n\n')[1];
   expect(asked?.split('\n')[0]).toBe(correction);
-  await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
-  await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+  await until(() => expect(screen()).toContain('Add a sum helper with its test.'), PATIENCE);
+  await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
   expect(plannerCalls(run)).toBe(2);
   expect(savedRun(run).phase).toBe('reviewing-plan');
   expect(savedRun(run).tasks.map((task) => task.status)).toEqual(['pending']);
 }
 
 it('takes a change request that one write types and corrects on the plan card, and starts no build', async () => {
-  await scenario(renamedPlan, async (run, { screen, write }) => {
-    write(`use sumx${BACKSPACE}${ENTER}`);
-    await expectRevisedFor(run, screen, 'use sum');
+  await scenario(renamedPlan, async (run, tui) => {
+    tui.write(`use sumx${BACKSPACE}${ENTER}`);
+    await expectRevisedFor(run, tui, 'use sum');
   });
 });
 
 it('sends an open change request without the letter that the same write deleted', async () => {
   await scenario(renamedPlan, async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     write(DOWN);
-    await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
+    await until(() => expect(screen()).toContain(REQUEST_ACTIVE), PATIENCE);
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toContain('⏎ send');
+    await until(() => expect(screen()).toContain('⏎ send'), PATIENCE);
     write('use sumx');
-    await expect.poll(screen, PATIENCE).toContain('› use sumx');
+    await until(() => expect(screen()).toContain('› use sumx'), PATIENCE);
     write(`${BACKSPACE}${ENTER}`);
-    await expectRevisedFor(run, screen, 'use sum');
+    await expectRevisedFor(run, tui, 'use sum');
   });
 });

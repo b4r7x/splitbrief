@@ -1,5 +1,4 @@
 import { resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -13,6 +12,7 @@ import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
   createStopContinueFixture,
@@ -91,25 +91,11 @@ it('keeps the question next to the empty answer of a one-row planner question pa
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
-        });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
         });
         try {
           await expect
@@ -140,9 +126,8 @@ it('keeps the question next to the empty answer of a one-row planner question pa
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

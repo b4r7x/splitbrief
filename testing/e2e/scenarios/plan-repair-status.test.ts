@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -15,6 +14,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   GREET_FILE,
@@ -137,26 +137,14 @@ console.log(answered ? ${JSON.stringify(JSON.stringify(PLAN_ANSWER))} : repairin
         spawnOptions: { name: 'xterm-256color', ...VIEWPORT, cwd: REPO_ROOT, env },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
         const exitListener = child.onExit((event) => {
           didExit = true;
           exited.resolve(event);
         });
-        const dataListener = child.onData((data) => terminal.write(data));
         try {
           const cliExited = exited.promise.then(({ exitCode }) => {
             throw new Error(`The CLI exited with ${exitCode}.\n${screen()}`);
@@ -169,12 +157,12 @@ console.log(answered ? ${JSON.stringify(JSON.stringify(PLAN_ANSWER))} : repairin
             vi.waitFor(() => expect(existsSync(started), screen()).toBe(true), WAIT),
             cliExited,
           ]);
-          await vi.waitFor(() => expect(screen()).toContain(REPAIR), WAIT);
+          await display.until(() => expect(screen()).toContain(REPAIR), WAIT);
           expect(screen()).not.toContain(PLAN_CARD);
           expect(screen()).not.toContain(PASSES);
           writeFileSync(release, '');
           if (succeeds) {
-            await vi.waitFor(() => expect(screen()).toContain(QUESTION), WAIT);
+            await display.until(() => expect(screen()).toContain(QUESTION), WAIT);
             expect(screen()).not.toContain(REPAIR);
             const paintedAt = Date.now();
             await vi.waitFor(
@@ -183,7 +171,7 @@ console.log(answered ? ${JSON.stringify(JSON.stringify(PLAN_ANSWER))} : repairin
             );
             child.write(PTY_SUBMIT_INPUT);
           }
-          await vi.waitFor(() => expect(screen()).toContain(succeeds ? PLAN_CARD : HALT), WAIT);
+          await display.until(() => expect(screen()).toContain(succeeds ? PLAN_CARD : HALT), WAIT);
           expect(screen()).not.toContain(REPAIR);
           if (!succeeds) expect(screen()).not.toContain(PASSES);
 
@@ -229,9 +217,8 @@ console.log(answered ? ${JSON.stringify(JSON.stringify(PLAN_ANSWER))} : repairin
             if (existsSync(started)) writeFileSync(release, '');
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

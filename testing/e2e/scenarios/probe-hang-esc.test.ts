@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
@@ -14,6 +13,7 @@ import { withTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 120, rows: 40 };
@@ -109,28 +109,16 @@ if (args[0] === 'auth' && args[1] === 'list') {
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen: text } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const text = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
-        const dataListener = child.onData((data) => terminal.write(data));
         const exitListener = child.onExit((event) => {
           didExit = true;
           exited.resolve(event);
         });
         const shows = (expected: string | RegExp, timeout = 10_000) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(text()).toContain(expected)
@@ -140,9 +128,12 @@ if (args[0] === 'auth' && args[1] === 'list') {
         try {
           await shows('Describe your feature', 30_000);
           await expect.poll(() => existsSync(authLog), { timeout: 30_000 }).toBe(true);
-          await vi.waitFor(() => expect(text()).not.toMatch(/(Checking|Refreshing) your tools/u), {
-            timeout: 30_000,
-          });
+          await display.until(
+            () => expect(text()).not.toMatch(/(Checking|Refreshing) your tools/u),
+            {
+              timeout: 30_000,
+            },
+          );
           await delay(PROMPT_TYPEAHEAD_GRACE_MS);
           writeFileSync(armed, '');
           child.write('hang the sign-in check');
@@ -155,7 +146,7 @@ if (args[0] === 'auth' && args[1] === 'list') {
           expect(processGone(pid)).toBe(false);
 
           child.write(ESC);
-          await vi.waitFor(() => expect(text()).not.toContain('OpenCode CLI sign-in'), {
+          await display.until(() => expect(text()).not.toContain('OpenCode CLI sign-in'), {
             timeout: 5_000,
           });
           await expect.poll(() => processGone(pid), { timeout: 5_000 }).toBe(true);
@@ -163,9 +154,8 @@ if (args[0] === 'auth' && args[1] === 'list') {
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

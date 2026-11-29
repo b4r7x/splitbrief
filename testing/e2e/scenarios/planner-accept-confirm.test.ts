@@ -1,6 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -15,6 +14,7 @@ import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { transcriptText } from '../helpers/transcript-text.js';
 
@@ -185,58 +185,68 @@ it('shows the planner note once in the transcript and all open findings in the A
       },
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
-        let screenRows = VIEWPORT.rows;
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: screenRows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
-        const dataListener = child.onData((data) => terminal.write(data));
+        const display = ptyScreen(child, VIEWPORT);
+        const { terminal, screen } = display;
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
         try {
-          await expect.poll(screen, { timeout: 120_000 }).toContain('Ready to apply as is');
+          await display.until(() => expect(screen()).toContain('Ready to apply as is'), {
+            timeout: 120_000,
+          });
           // The mark shows only while the menu holds the keyboard.
-          await expect.poll(screen).toContain('▌ Apply as is');
+          await display.until(() => expect(screen()).toContain('▌ Apply as is'), {
+            timeout: 1_000,
+          });
           child.write('\r');
-          await expect.poll(screen).toContain('Apply with 8 open findings?');
-          confirm = screen().split('\n');
+          confirm = await display.until(
+            () => {
+              expect(screen()).toContain('Apply with 8 open findings?');
+              return screen().split('\n');
+            },
+            { timeout: 1_000 },
+          );
 
           if (!('resize' in child) || typeof child.resize !== 'function') {
             throw new Error('PTY does not support resize');
           }
-          screenRows = 10;
-          terminal.resize(VIEWPORT.cols, screenRows);
-          child.resize(VIEWPORT.cols, screenRows);
-          await expect.poll(screen).toMatch(/\+\d+ detail lines · pgdn details/);
+          terminal.resize(VIEWPORT.cols, 10);
+          child.resize(VIEWPORT.cols, 10);
+          await display.until(() => expect(screen()).toMatch(/\+\d+ detail lines · pgdn details/), {
+            timeout: 1_000,
+          });
           expect(screen()).not.toContain('pgup actions');
           child.write('\x1b[6~');
-          await expect.poll(screen).toContain('pgup actions');
+          await display.until(() => expect(screen()).toContain('pgup actions'), { timeout: 1_000 });
           expect(screen()).toContain('tab to type a command…');
-          await expect.poll(screen).toContain('re-validates on every keystroke');
+          await display.until(() => expect(screen()).toContain('re-validates on every keystroke'), {
+            timeout: 1_000,
+          });
           child.write('\x1b[5~');
-          await expect.poll(screen).toMatch(/\+\d+ detail lines · pgdn details/);
-          await expect.poll(screen).toContain('▌ Apply as is');
+          await display.until(() => expect(screen()).toMatch(/\+\d+ detail lines · pgdn details/), {
+            timeout: 1_000,
+          });
+          await display.until(() => expect(screen()).toContain('▌ Apply as is'), {
+            timeout: 1_000,
+          });
 
-          screenRows = VIEWPORT.rows;
-          terminal.resize(VIEWPORT.cols, screenRows);
-          child.resize(VIEWPORT.cols, screenRows);
-          await expect.poll(screen).toContain('Apply with 8 open findings?');
+          terminal.resize(VIEWPORT.cols, VIEWPORT.rows);
+          child.resize(VIEWPORT.cols, VIEWPORT.rows);
+          await display.until(() => expect(screen()).toContain('Apply with 8 open findings?'), {
+            timeout: 1_000,
+          });
           child.write('\x1b[B');
-          await expect.poll(screen).toContain('▌ Back');
+          await display.until(() => expect(screen()).toContain('▌ Back'), { timeout: 1_000 });
           child.write('\r');
-          await expect.poll(screen).toContain('Ready to apply as is · 8 open findings');
-          const menu = screen();
+          const menu = await display.until(
+            () => {
+              expect(screen()).toContain('Ready to apply as is · 8 open findings');
+              return screen();
+            },
+            { timeout: 1_000 },
+          );
           expect(menu).toMatch(/Show diff {2,}open the run’s changes as a patch/);
           expect(menu).toMatch(/Discard {2,}close the run; save its changes in run\.patch/);
           expect(menu).not.toContain('Apply with 8 open findings?');
@@ -248,9 +258,8 @@ it('shows the planner note once in the transcript and all open findings in the A
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, type TestContext, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -13,6 +12,7 @@ import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capabil
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   PLAN_ANSWER,
@@ -75,6 +75,7 @@ afterEach(() => cleanupTempDir(fixture.tmpDir));
 interface PlanEditorPty {
   readonly child: PtyProcess;
   readonly screen: () => string;
+  readonly until: ReturnType<typeof ptyScreen>['until'];
   readonly didExit: () => boolean;
   readonly exited: Promise<PtyExitEvent>;
 }
@@ -108,42 +109,35 @@ async function atPlanEditor(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
       let didExit = false;
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
       const exitListener = child.onExit((event) => {
         didExit = true;
         exited.resolve(event);
       });
       try {
-        await vi.waitFor(() => expect(screen()).toContain('Approve plan and start the build'), {
+        await display.until(() => expect(screen()).toContain('Approve plan and start the build'), {
           timeout: 30_000,
         });
         child.write('e');
-        await vi.waitFor(() => expect(screen()).toContain('› e'));
+        await display.until(() => expect(screen()).toContain('› e'), { timeout: 1_000 });
         child.write(PTY_SUBMIT_INPUT);
-        await vi.waitFor(() => expect(screen()).toContain('"summary"'), { timeout: 10_000 });
-        await steps({ child, screen, didExit: () => didExit, exited: exited.promise });
+        await display.until(() => expect(screen()).toContain('"summary"'), { timeout: 10_000 });
+        await steps({
+          child,
+          screen,
+          until: display.until,
+          didExit: () => didExit,
+          exited: exited.promise,
+        });
       } finally {
         try {
           if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
         } finally {
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
@@ -152,18 +146,20 @@ async function atPlanEditor(
 }
 
 it('deletes the character before the caret on Backspace in the plan.json editor', async (context) => {
-  await atPlanEditor(context, VIEWPORT, async ({ child, screen, didExit, exited }) => {
+  await atPlanEditor(context, VIEWPORT, async ({ child, screen, until, didExit, exited }) => {
     const firstEditorLine = () => screen().match(/^│ (\S*\{)\s*│$/m)?.[1];
     child.write('AB');
-    await vi.waitFor(() => expect(firstEditorLine()).toBe('AB{'));
+    await until(() => expect(firstEditorLine()).toBe('AB{'), { timeout: 1_000 });
     child.write('\x1b[D');
     child.write('\x7f');
-    await vi.waitFor(() => expect(firstEditorLine(), screen()).toBe('B{'));
+    await until(() => expect(firstEditorLine(), screen()).toBe('B{'), { timeout: 1_000 });
 
     child.write('\x1b');
-    await vi.waitFor(() => expect(screen()).toContain('Approve plan and start the build'));
+    await until(() => expect(screen()).toContain('Approve plan and start the build'), {
+      timeout: 1_000,
+    });
     child.write('\x03');
-    await vi.waitFor(() => expect(screen()).toContain('Press ctrl+c again to quit'));
+    await until(() => expect(screen()).toContain('Press ctrl+c again to quit'), { timeout: 1_000 });
     child.write('\x03');
     await vi.waitFor(() => expect(didExit()).toBe(true), { timeout: 5_000 });
     expect(await exited).toMatchObject({ exitCode: 0 });
@@ -171,11 +167,13 @@ it('deletes the character before the caret on Backspace in the plan.json editor'
 });
 
 it('lists /activity without a Ctrl+O hint in plan review Help', async (context) => {
-  await atPlanEditor(context, { cols: 160, rows: 60 }, async ({ child, screen }) => {
+  await atPlanEditor(context, { cols: 160, rows: 60 }, async ({ child, screen, until }) => {
     child.write('\x1b');
-    await vi.waitFor(() => expect(screen()).toContain('Approve plan and start the build'));
+    await until(() => expect(screen()).toContain('Approve plan and start the build'), {
+      timeout: 1_000,
+    });
     child.write('\x1f');
-    await vi.waitFor(
+    await until(
       () => {
         expect(screen()).toContain('Help · commands & shortcuts');
         expect(screen()).toContain('/activity');
@@ -190,22 +188,22 @@ it('lists /activity without a Ctrl+O hint in plan review Help', async (context) 
 });
 
 it('names no scroll key under the plan while the stop options are open', async (context) => {
-  await atPlanEditor(context, { cols: 80, rows: 24 }, async ({ child, screen }) => {
+  await atPlanEditor(context, { cols: 80, rows: 24 }, async ({ child, screen, until }) => {
     const footer = () =>
       screen()
         .split('\n')
         .find((row) => /↓ \d+ more/u.test(row)) ?? '';
     child.write('\x1b');
-    await vi.waitFor(() => expect(footer(), screen()).toContain('shift+↓ scroll'));
+    await until(() => expect(footer(), screen()).toContain('shift+↓ scroll'), { timeout: 1_000 });
 
     child.write('\x1b');
-    await vi.waitFor(() => expect(screen()).toContain('Stop options'));
-    await vi.waitFor(() => expect(footer(), screen()).toMatch(/↓ \d+ more\s*│$/u));
+    await until(() => expect(screen()).toContain('Stop options'), { timeout: 1_000 });
+    await until(() => expect(footer(), screen()).toMatch(/↓ \d+ more\s*│$/u), { timeout: 1_000 });
   });
 });
 
 it('scrolls the plan.json editor one row on the first wheel-up step after Backspace takes the last line away', async (context) => {
-  await atPlanEditor(context, { cols: 80, rows: 24 }, async ({ child, screen }) => {
+  await atPlanEditor(context, { cols: 80, rows: 24 }, async ({ child, screen, until }) => {
     const bufferRows = () => {
       const rows = screen().split('\n');
       const top = rows.findIndex((row) => /^│ ─+ │$/u.test(row));
@@ -216,18 +214,29 @@ it('scrolls the plan.json editor one row on the first wheel-up step after Backsp
     };
     child.write('\x1b[1;5F');
     // plan.json ends with a line break, so the caret is on the empty last line.
-    await vi.waitFor(() => expect(bufferRows().slice(-2), screen()).toEqual(['}', '']));
-    const atEnd = bufferRows();
+    const atEnd = await until(
+      () => {
+        const rows = bufferRows();
+        expect(rows.slice(-2), screen()).toEqual(['}', '']);
+        return rows;
+      },
+      { timeout: 1_000 },
+    );
 
     child.write('\x7f');
-    await vi.waitFor(() => expect(bufferRows().slice(1), screen()).toEqual(atEnd.slice(0, -1)));
-    const afterDelete = bufferRows();
+    const afterDelete = await until(
+      () => {
+        const rows = bufferRows();
+        expect(rows.slice(1), screen()).toEqual(atEnd.slice(0, -1));
+        return rows;
+      },
+      { timeout: 1_000 },
+    );
 
     child.write('\u001b[<64;40;12M');
-    await vi.waitFor(
-      () => expect(bufferRows().slice(1), screen()).toEqual(afterDelete.slice(0, -1)),
-      { timeout: 5_000 },
-    );
+    await until(() => expect(bufferRows().slice(1), screen()).toEqual(afterDelete.slice(0, -1)), {
+      timeout: 5_000,
+    });
   });
 });
 

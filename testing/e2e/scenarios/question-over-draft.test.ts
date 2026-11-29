@@ -1,6 +1,5 @@
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -15,6 +14,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { readForegroundAtText } from '../helpers/terminal-cells.js';
 
@@ -55,6 +55,7 @@ const QUESTIONS = {
 
 type Tui = Readonly<{
   screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   write: (keys: string) => void;
   foregroundAt: (phrase: string) => ReturnType<typeof readForegroundAtText>;
 }>;
@@ -154,19 +155,8 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
+      const display = ptyScreen(child, VIEWPORT);
+      const { terminal, screen } = display;
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
@@ -174,15 +164,15 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
       try {
         await drive({
           screen,
+          until: display.until,
           write: (keys) => child.write(keys),
           foregroundAt: (phrase) => readForegroundAtText(terminal.buffer.active, phrase),
         });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -203,9 +193,9 @@ async function scenario(drive: (run: Run, tui: Tui) => Promise<void>) {
   const run = setup();
   try {
     await inTui(run, trustHome.home, async (tui) => {
-      await expect.poll(tui.screen, PATIENCE).toContain('Describe your feature');
+      await tui.until(() => expect(tui.screen()).toContain('Describe your feature'), PATIENCE);
       tui.write('add a total helper');
-      await expect.poll(tui.screen, PATIENCE).toContain('› add a total helper');
+      await tui.until(() => expect(tui.screen()).toContain('› add a total helper'), PATIENCE);
       tui.write(PTY_SUBMIT_INPUT);
       await vi.waitFor(() => expect(planCalls(run)).toBe(1), PATIENCE);
       await drive(run, tui);
@@ -225,16 +215,16 @@ async function pastGrace() {
 }
 
 it('leaves the keys in the composer when a planner question opens over a draft', async () => {
-  await scenario(async (run, { screen, write }) => {
+  await scenario(async (run, { screen, until, write }) => {
     write(DRAFT);
-    await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT}`);
+    await until(() => expect(screen()).toContain(`› ${DRAFT}`), PATIENCE);
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
-    await expect.poll(screen, PATIENCE).toMatch(/Questions paused|send answers/);
+    await until(() => expect(screen()).toContain(QUESTION_PANEL), PATIENCE);
+    await until(() => expect(screen()).toMatch(/Questions paused|send answers/), PATIENCE);
     expect(screen()).toContain('Questions paused · tab to return · esc type a reply');
 
     write(' in the second helper');
-    await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT} in the second helper`);
+    await until(() => expect(screen()).toContain(`› ${DRAFT} in the second helper`), PATIENCE);
     write(PTY_SUBMIT_INPUT);
     await vi.waitFor(() => expect(planCalls(run)).toBe(2), PATIENCE);
     const prompt = planPrompt(run, 2);
@@ -244,9 +234,9 @@ it('leaves the keys in the composer when a planner question opens over a draft',
 });
 
 it('gives a planner question the keys when it opens over an empty composer', async () => {
-  await scenario(async (run, { screen, write }) => {
+  await scenario(async (run, { screen, until, write }) => {
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
+    await until(() => expect(screen()).toContain(`▌ ${DEFAULT_ANSWER}`), PATIENCE);
     await pastGrace();
 
     write(PTY_SUBMIT_INPUT);
@@ -256,7 +246,7 @@ it('gives a planner question the keys when it opens over an empty composer', asy
 });
 
 // ⏎ runs the /steer line that the composer holds over the waiting question.
-async function steerAnswersQuestion(run: Run, { screen, write }: Tui) {
+async function steerAnswersQuestion(run: Run, { screen, until, write }: Tui) {
   writeFileSync(run.planHold, '');
   write(PTY_SUBMIT_INPUT);
   await vi.waitFor(
@@ -269,24 +259,26 @@ async function steerAnswersQuestion(run: Run, { screen, write }: Tui) {
   expect(prompt).not.toContain('/steer');
   expect(prompt).not.toMatch(new RegExp(`^${DEFAULT_ANSWER}$`, 'm'));
 
-  await expect.poll(screen, PATIENCE).toContain('Answered · 1 question');
-  const answered = screen();
+  const answered = await until(() => {
+    expect(screen()).toContain('Answered · 1 question');
+    return screen();
+  }, PATIENCE);
   expect(answered).toContain('Answered · 1 question');
   expect(answered).toContain(DRAFT);
   unlinkSync(run.planHold);
 
-  await expect.poll(screen, PATIENCE).toContain(PLAN_CARD);
+  await until(() => expect(screen()).toContain(PLAN_CARD), PATIENCE);
   expect(screen()).not.toContain(STOPPED);
 }
 
 it('sends the words of /steer as the answer when the question opens over the typed line', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     write(`/steer ${DRAFT}`);
-    await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
+    await until(() => expect(screen()).toContain(`› /steer ${DRAFT}`), PATIENCE);
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
-    await expect.poll(screen, PATIENCE).toContain('Questions paused');
+    await until(() => expect(screen()).toContain(QUESTION_PANEL), PATIENCE);
+    await until(() => expect(screen()).toContain('Questions paused'), PATIENCE);
 
     await steerAnswersQuestion(run, tui);
   });
@@ -294,39 +286,42 @@ it('sends the words of /steer as the answer when the question opens over the typ
 
 it('sends the words of /steer as the answer when the line is typed over the open question', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
+    await until(() => expect(screen()).toContain(`▌ ${DEFAULT_ANSWER}`), PATIENCE);
     await pastGrace();
     write(`/steer ${DRAFT}`);
-    await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
-    await expect.poll(screen, PATIENCE).toContain('Questions paused');
+    await until(() => expect(screen()).toContain(`› /steer ${DRAFT}`), PATIENCE);
+    await until(() => expect(screen()).toContain('Questions paused'), PATIENCE);
 
     await steerAnswersQuestion(run, tui);
   });
 });
 
 it('keeps a command that SPLITBRIEF refuses in the answer field, over a composer draft', async () => {
-  await scenario(async (run, { screen, write, foregroundAt }) => {
+  await scenario(async (run, { screen, until, write, foregroundAt }) => {
     write(DRAFT);
-    await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT}`);
+    await until(() => expect(screen()).toContain(`› ${DRAFT}`), PATIENCE);
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
-    await expect.poll(screen, PATIENCE).toContain('Questions paused');
+    await until(() => expect(screen()).toContain(QUESTION_PANEL), PATIENCE);
+    await until(() => expect(screen()).toContain('Questions paused'), PATIENCE);
     await pastGrace();
     write('\t');
-    await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
+    await until(() => expect(screen()).toContain(`▌ ${DEFAULT_ANSWER}`), PATIENCE);
     write('\t');
-    await expect.poll(screen, PATIENCE).toContain('↑/tab menu');
+    await until(() => expect(screen()).toContain('↑/tab menu'), PATIENCE);
     write(MISTYPED);
-    await expect.poll(screen, PATIENCE).toContain(`› ${MISTYPED}`);
+    await until(() => expect(screen()).toContain(`› ${MISTYPED}`), PATIENCE);
 
     const theme = resolveTheme({ variant: 'dark', level: 3, terminalBackground: undefined });
     expect(foregroundAt(MISTYPED)).toEqual({ mode: 'rgb', color: theme.text });
 
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toContain('Unknown command: /ster. Did you mean /steer?');
-    await expect.poll(screen, { timeout: 15_000 }).toContain(`› ${MISTYPED}`);
+    await until(
+      () => expect(screen()).toContain('Unknown command: /ster. Did you mean /steer?'),
+      PATIENCE,
+    );
+    await until(() => expect(screen()).toContain(`› ${MISTYPED}`), { timeout: 15_000 });
     expect(screen()).toContain('↑/tab menu');
     expect(screen()).toContain(`› ${DRAFT}`);
     expect(planCalls(run)).toBe(1);

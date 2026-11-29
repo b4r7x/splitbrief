@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -15,6 +14,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { readForegroundAtText, type TerminalForeground } from '../helpers/terminal-cells.js';
 
@@ -51,6 +51,7 @@ const REVIEW_REPLY = JSON.stringify(
 type HeldCall = 'plan' | 'build';
 type Tui = Readonly<{
   screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   write: (keys: string) => void;
   foregroundAt: (phrase: string, offset?: number) => TerminalForeground;
 }>;
@@ -155,19 +156,8 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
+      const display = ptyScreen(child, VIEWPORT);
+      const { terminal, screen } = display;
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
@@ -175,6 +165,7 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
       try {
         await drive({
           screen,
+          until: display.until,
           write: (keys) => child.write(keys),
           foregroundAt: (phrase, offset) =>
             readForegroundAtText(terminal.buffer.active, phrase, offset),
@@ -182,9 +173,8 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -207,18 +197,18 @@ it.each<[string, HeldCall]>([
   const run = setup(held);
   const heldCall = held === 'build' ? 'implement' : 'plan';
   try {
-    await inTui(run, trustHome.home, async ({ screen, write }) => {
-      await expect.poll(screen, RUN).toContain('Describe your feature');
+    await inTui(run, trustHome.home, async ({ screen, until, write }) => {
+      await until(() => expect(screen()).toContain('Describe your feature'), RUN);
       write('add a total helper');
-      await expect.poll(screen, PAINT).toContain('› add a total helper');
+      await until(() => expect(screen()).toContain('› add a total helper'), PAINT);
       write(PTY_SUBMIT_INPUT);
       await vi.waitFor(() => expect(callsMade(run)).toContain(heldCall), RUN);
 
       write('/resume');
-      await expect.poll(screen, PAINT).toContain('› /resume');
+      await until(() => expect(screen()).toContain('› /resume'), PAINT);
       write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PAINT).toContain(REFUSAL);
-      await expect.poll(screen, PAINT).toContain('› /resume');
+      await until(() => expect(screen()).toContain(REFUSAL), PAINT);
+      await until(() => expect(screen()).toContain('› /resume'), PAINT);
       expect(callsMade(run)).not.toContain(`${heldCall}-sigterm`);
 
       unlinkSync(run.hold);
@@ -234,21 +224,21 @@ it.each<[string, HeldCall]>([
 it('refuses /resume with words by its usage, and the run goes on', async () => {
   const run = setup('build');
   try {
-    await inTui(run, trustHome.home, async ({ screen, write, foregroundAt }) => {
-      await expect.poll(screen, RUN).toContain('Describe your feature');
+    await inTui(run, trustHome.home, async ({ screen, until, write, foregroundAt }) => {
+      await until(() => expect(screen()).toContain('Describe your feature'), RUN);
       write('add a total helper');
-      await expect.poll(screen, PAINT).toContain('› add a total helper');
+      await until(() => expect(screen()).toContain('› add a total helper'), PAINT);
       write(PTY_SUBMIT_INPUT);
       await vi.waitFor(() => expect(callsMade(run)).toContain('implement'), RUN);
 
       write('/resume use zod');
-      await expect.poll(screen, PAINT).toContain('› /resume use zod');
+      await until(() => expect(screen()).toContain('› /resume use zod'), PAINT);
       write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PAINT).toContain(WITH_WORDS_REFUSAL);
+      await until(() => expect(screen()).toContain(WITH_WORDS_REFUSAL), PAINT);
       const firstLetter = foregroundAt(WITH_WORDS_REFUSAL, 0);
       expect(firstLetter).toEqual(foregroundAt(WITH_WORDS_REFUSAL, '/resume '.length));
       expect(firstLetter).toEqual({ mode: 'rgb', color: SCREEN_THEME.text });
-      await expect.poll(screen, PAINT).toContain('› /resume use zod');
+      await until(() => expect(screen()).toContain('› /resume use zod'), PAINT);
       expect(callsMade(run)).not.toContain('implement-sigterm');
 
       unlinkSync(run.hold);

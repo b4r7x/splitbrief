@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -14,6 +13,7 @@ import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   GREET_FILE,
@@ -105,25 +105,12 @@ console.log(${JSON.stringify(JSON.stringify(verdict))});
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: 120,
-          rows: 40,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: 40 },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: 120, rows: 40 });
+        const { screen } = display;
         let answeringAgainFrame: string | undefined;
-        const dataListener = child.onData((data) =>
-          terminal.write(data, () => {
-            if (screen().includes('answering again')) answeringAgainFrame = screen();
-          }),
-        );
+        display.onFrame((shown) => {
+          if (shown.includes('answering again')) answeringAgainFrame = shown;
+        });
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
@@ -142,20 +129,24 @@ console.log(${JSON.stringify(JSON.stringify(verdict))});
               timeout: 60_000,
             })
             .toBe('plan\nrepair\n');
-          await expect.poll(sample, { timeout: 10_000 }).toContain('Planning…');
+          await display.until(() => expect(sample()).toContain('Planning…'), { timeout: 10_000 });
           expect(frame).not.toContain('did not match its contract');
           expect(frame).not.toContain('Wrong or missing value in result');
           expect(frame).not.toContain('Asking the seat again.');
           expect(frame).not.toContain('reviewing changes');
           writeFileSync(releaseRepair, '');
           await expect.poll(() => existsSync(started), { timeout: 60_000 }).toBe(true);
-          await expect
-            .poll(sample, { timeout: 10_000 })
-            .toMatch(/Custom Shell · auto · (reviewing changes|answering again)/);
+          await display.until(
+            () =>
+              expect(sample()).toMatch(/Custom Shell · auto · (reviewing changes|answering again)/),
+            { timeout: 10_000 },
+          );
           expect(frame).toContain('Review · Custom Shell · auto · reviewing changes');
           expect(frame).not.toContain('answering again');
           writeFileSync(release, '');
-          await expect.poll(screen, { timeout: 45_000 }).toContain('Complete  1/1 briefs passed');
+          await display.until(() => expect(screen()).toContain('Complete  1/1 briefs passed'), {
+            timeout: 45_000,
+          });
           child.write('\x11');
           await expect.poll(() => outcome, { timeout: 10_000 }).toBeDefined();
           expect(outcome?.exitCode, screen()).toBe(0);
@@ -165,9 +156,8 @@ console.log(${JSON.stringify(JSON.stringify(verdict))});
           writeFileSync(release, '');
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

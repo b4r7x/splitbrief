@@ -1,6 +1,5 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
@@ -14,6 +13,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 
@@ -128,21 +128,10 @@ it('links each whole path of a wrapped end-of-run check on the plan card and no 
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
         let output = '';
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, VIEWPORT);
+        const { terminal, screen } = display;
         const dataListener = child.onData((data) => {
           output += data;
-          terminal.write(data);
         });
         const replyListener = forwardTerminalReplies(terminal, child);
         const exitListener = child.onExit((event) => {
@@ -150,15 +139,17 @@ it('links each whole path of a wrapped end-of-run check on the plan card and no 
           exit.resolve(event);
         });
         try {
-          await expect.poll(screen, PATIENCE).toContain('Describe your feature');
+          await display.until(() => expect(screen()).toContain('Describe your feature'), PATIENCE);
           child.write('add a greeting');
-          await expect.poll(screen, PATIENCE).toContain('› add a greeting');
+          await display.until(() => expect(screen()).toContain('› add a greeting'), PATIENCE);
           const submitted = output.length;
           child.write(PTY_SUBMIT_INPUT);
-          await expect.poll(screen, PATIENCE).toContain(APPROVE_ROW);
-          await expect.poll(screen, PATIENCE).toContain('across-two-lines.test.ts');
+          await display.until(() => expect(screen()).toContain(APPROVE_ROW), PATIENCE);
+          const card = await display.until(() => {
+            expect(screen()).toContain('across-two-lines.test.ts');
+            return screen();
+          }, PATIENCE);
 
-          const card = screen();
           const links = new Map(
             Array.from(output.slice(submitted).matchAll(OSC8_LINK), (match) => [
               stripTerminalControls(match[2] ?? ''),
@@ -180,7 +171,7 @@ it('links each whole path of a wrapped end-of-run check on the plan card and no 
           dataListener.dispose();
           replyListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
