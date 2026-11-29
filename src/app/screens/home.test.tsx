@@ -770,10 +770,10 @@ describe('HomeScreen', () => {
     await flushEffects();
     expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('↑↓ select · tab fill');
 
-    ui.stdin.write('resume');
+    ui.stdin.write('help');
     await flushEffects();
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
-    expect(frame).toContain('/resume');
+    expect(frame).toContain('▌ /help');
     expect(frame).toContain('tab fill · ⏎ run · esc close');
     expect(frame).not.toContain('↑↓');
     ui.unmount();
@@ -1940,6 +1940,31 @@ describe('HomeScreen recent-sessions focus (Ctrl+R navigation)', () => {
     ui.unmount();
   });
 
+  it('names only the keys that act on the rows the filter leaves', async () => {
+    seedSessions(3);
+    const ui = renderHome();
+    const legend = () =>
+      (ui.lastFrame() ?? '')
+        .split('\n')
+        .find((line) => line.includes('esc back'))
+        ?.trim();
+    await flushEffects();
+    ui.stdin.write(CTRL_R);
+    await flushEffects();
+    expect(legend()).toBe(RECENT_SESSIONS_HINT);
+
+    ui.stdin.write('session-1');
+    await flushEffects();
+    expect(ui.lastFrame() ?? '').toContain('focus feature 1');
+    expect(legend()).toBe('⏎ open · y copy · esc back');
+
+    ui.stdin.write('zzzq');
+    await flushEffects();
+    expect(ui.lastFrame() ?? '').toContain('No matching sessions');
+    expect(legend()).toBe('esc back');
+    ui.unmount();
+  });
+
   it('preserves the composer draft and selected session across viable resize changes', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
     seedSessions(3);
@@ -2017,8 +2042,8 @@ describe('HomeScreen recent-sessions focus (Ctrl+R navigation)', () => {
     ui.unmount();
   });
 
-  it('Ctrl+R is a no-op at 80x16 where the bordered filter cannot fit', async () => {
-    terminalSizeStore.__testReset({ cols: 80, rows: 16, isSmall: true });
+  it('Ctrl+R is a no-op at 80x15 where the bordered filter cannot fit', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 15, isSmall: true });
     seedSessions(30);
     const ui = renderHome();
     await flushEffects();
@@ -2029,6 +2054,7 @@ describe('HomeScreen recent-sessions focus (Ctrl+R navigation)', () => {
     const frame = ui.lastFrame() ?? '';
     expect(frame).not.toContain(FOCUS_BAR);
     expect(frame).not.toContain('Type to filter…');
+    expect(frame).not.toContain('esc back');
     ui.unmount();
   });
 

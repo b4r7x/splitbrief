@@ -359,34 +359,47 @@ describe('CommandCompletionMenu', () => {
   });
 
   it.each([
-    ['one command', [{ name: '/brief', description: 'Copy the brief' }], null],
-    ['a fuzzy match', [], FUZZY_COMMAND],
-    ['no match', [], null],
-  ] as const)('names no ↑↓ key above %s', (_name, filtered, fuzzyMatch) => {
-    for (const [cols, legend] of [
-      [80, 'tab fill · ⏎ run · esc close'],
-      [40, '⏎ · esc'],
-    ] as const) {
-      terminalSizeStore.__testReset({ cols, rows: 24 });
-      const ui = render(
-        <Box width={cols}>
-          <CommandCompletionMenu
-            filtered={[...filtered]}
-            selectedIndex={0}
-            fuzzyMatch={fuzzyMatch}
-            maxVisible={3}
-          />
-        </Box>,
-      );
-      try {
-        const frame = stripAnsiStyles(ui.lastFrame() ?? '');
-        expect(frame).toContain(legend);
-        expect(frame).not.toContain('↑↓');
-      } finally {
-        ui.unmount();
+    [
+      'one command',
+      [{ name: '/brief', description: 'Copy the brief' }],
+      null,
+      'tab fill · ⏎ run · esc close',
+    ],
+    ['a fuzzy match', [], FUZZY_COMMAND, 'tab fill · ⏎ run · esc close'],
+    ['no match', [], null, '⏎ run · esc close'],
+  ] as const)(
+    'names no ↑↓ key, and tab only with a row to fill, above %s',
+    (_name, filtered, fuzzyMatch, wide) => {
+      for (const [cols, legend] of [
+        [80, wide],
+        [40, '⏎ · esc'],
+      ] as const) {
+        terminalSizeStore.__testReset({ cols, rows: 24 });
+        const ui = render(
+          <Box width={cols}>
+            <CommandCompletionMenu
+              filtered={[...filtered]}
+              selectedIndex={0}
+              fuzzyMatch={fuzzyMatch}
+              maxVisible={3}
+            />
+          </Box>,
+        );
+        try {
+          const frame = stripAnsiStyles(ui.lastFrame() ?? '');
+          const row = frame
+            .split('\n')
+            .find((line) => line.includes('esc'))
+            ?.replace(/[│|]/gu, '')
+            .trim();
+          expect(row).toBe(legend);
+          expect(frame).not.toContain('↑↓');
+        } finally {
+          ui.unmount();
+        }
       }
-    }
-  });
+    },
+  );
 
   it('sizes the name column from the whole filtered list as selection scrolls', () => {
     const menu = (index: number) => (

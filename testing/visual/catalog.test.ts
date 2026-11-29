@@ -287,6 +287,7 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-recovery-apply-partial-words', ['120x40', '80x24', '60x18', '60x30']],
   ['workflow-recovery-review-contract', ['120x40', '80x24', '60x18', '60x30']],
   ['home-recent-sessions', ['120x40', '80x24', '60x18']],
+  ['home-recent-focus-short', ['80x16']],
   ['workflow-implementation', ['120x40', '80x24', '60x18', '160x45', '220x45']],
   ['workflow-implementation-silent', ['120x40', '80x24', '60x18', '160x45', '220x45']],
   ['workflow-review-check-running', ['120x40', '80x24', '60x18', '160x45']],

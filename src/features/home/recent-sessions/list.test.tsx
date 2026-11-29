@@ -14,7 +14,7 @@ import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import type { Session } from '../../../core/schemas/session.js';
 import { _resetMouseZones } from '../../../lib/terminal/mouse-zones.js';
-import { RECENT_SESSIONS_HINT, RecentSessionsList } from './list.js';
+import { RecentSessionsList } from './list.js';
 
 const originalPlatform = process.platform;
 
@@ -73,6 +73,7 @@ describe('RecentSessionsList', () => {
       hasOverlay?: boolean | undefined;
       maxVisible?: number | undefined;
       onSelect?: ((session: Session) => void) | undefined;
+      onRowCount?: ((rows: number | null) => void) | undefined;
       width?: number | undefined;
     } = {},
   ) => (
@@ -82,6 +83,7 @@ describe('RecentSessionsList', () => {
         hasOverlay={options.hasOverlay ?? false}
         onSelect={options.onSelect ?? onSelect}
         onClose={onClose}
+        onRowCount={options.onRowCount ?? (() => {})}
         maxVisible={options.maxVisible}
         width={options.width ?? 60}
       />
@@ -108,8 +110,26 @@ describe('RecentSessionsList', () => {
     ui.unmount();
   });
 
-  it('names the select grammar and keys in the recent sessions hint', () => {
-    expect(RECENT_SESSIONS_HINT).toBe('↑↓ select · ⏎ open · y copy · esc back');
+  it('reports the rows its filter leaves, and none once it closes', async () => {
+    let rows: number | null | undefined;
+    const ui = renderList(makeSessions(['alpha', 'bravo', 'charlie']), {
+      onRowCount: (count) => {
+        rows = count;
+      },
+    });
+    await flushEffects();
+    expect(rows).toBe(3);
+
+    ui.stdin.write('char');
+    await flushEffects();
+    expect(rows).toBe(1);
+
+    ui.stdin.write('z');
+    await flushEffects();
+    expect(rows).toBe(0);
+
+    ui.unmount();
+    expect(rows).toBeNull();
   });
 
   it('keeps each focused row on a single line inside a body-width container (no wrap)', async () => {
@@ -125,6 +145,7 @@ describe('RecentSessionsList', () => {
           hasOverlay={false}
           onSelect={onSelect}
           onClose={onClose}
+          onRowCount={() => {}}
           width={72}
         />
       </Box>,

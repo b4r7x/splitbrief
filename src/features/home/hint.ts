@@ -7,7 +7,12 @@ import {
 } from '../../core/discovery/copy.js';
 import { SOFT_SEP } from '../../core/separators.js';
 import { COMMAND_PALETTE_CHORD } from '../../core/keybindings/registry.js';
-import { RECENT_SESSIONS_HINT } from './recent-sessions/list.js';
+import {
+  BACK_HINT,
+  formatKeyHints,
+  rowActionHint,
+  selectHint,
+} from '../../components/key-legend.js';
 import type { HomeToolCheck } from './tool-check.js';
 
 const HOME_ACTIONS = `/help${SOFT_SEP}/crew${SOFT_SEP}/settings${SOFT_SEP}/skills`;
@@ -18,6 +23,8 @@ interface HomeComposerHintInput {
   interactionBlocked: boolean;
   canFocus: boolean;
   sessionsActive: boolean;
+  /** The rows the focused recent sessions list shows after its filter. */
+  recentRows: number;
   /** The tool check shows on the hint line, not in its box. */
   hintNotice: boolean;
   toolCheck: HomeToolCheck;
@@ -36,6 +43,7 @@ export function deriveHomeComposerHint({
   interactionBlocked,
   canFocus,
   sessionsActive,
+  recentRows,
   hintNotice,
   toolCheck,
   refreshFrame,
@@ -51,7 +59,13 @@ export function deriveHomeComposerHint({
         ? { message: `${TOOLS_NOT_CHECKED_TITLE}${retry}`, severity: 'warning' }
         : undefined;
   if (sessionsActive) {
-    return { homeHint: RECENT_SESSIONS_HINT, homeNotice: undefined, standingNotice };
+    const homeHint = formatKeyHints([
+      selectHint(recentRows),
+      rowActionHint(recentRows > 0, { key: '⏎', verb: 'open' }),
+      rowActionHint(recentRows > 0, { key: 'y', verb: 'copy' }),
+      BACK_HINT,
+    ]);
+    return { homeHint, homeNotice: undefined, standingNotice };
   }
   const homeHint = canFocus ? HOME_HINT : DEFAULT_HOME_HINT;
   const running =

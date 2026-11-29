@@ -350,7 +350,7 @@ it('spans the workflow composer with one matching slash command in a reopened ru
     { cols: 120, rows: 40 },
     async ({ rows, write }) => {
       write('\x12');
-      await vi.waitFor(() => expect(rows().join('\n')).toContain('↑↓ select · ⏎ open'));
+      await vi.waitFor(() => expect(rows().join('\n')).toContain('⏎ open · y copy'));
       write('\r');
       await vi.waitFor(() => expect(rows().join('\n')).toContain('/ for a command'), {
         timeout: 10_000,

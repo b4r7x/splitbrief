@@ -419,7 +419,7 @@ describe('e2e: a typed home draft while a run is opened from the recent sessions
             }
 
             child.write('\x12');
-            await shows('↑↓ select · ⏎ open');
+            await shows('⏎ open · y copy');
             await delay(PROMPT_TYPEAHEAD_GRACE_MS);
             child.write('\r');
             await shows('Needs you');

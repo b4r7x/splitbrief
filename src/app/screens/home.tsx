@@ -131,6 +131,7 @@ export function HomeScreen({
     },
   });
   const [sessionsFocused, setSessionsFocused] = useState(false);
+  const [recentRows, setRecentRows] = useState<number | null>(null);
   const currentAttempt = preparationStore.use((state) => state);
   const command =
     currentAttempt.kind === 'idle' ? undefined : commandStartRecovery.get(currentAttempt.attempt);
@@ -144,7 +145,7 @@ export function HomeScreen({
   const showPreparationPanel = approvalPending;
   const {
     layout,
-    hasRoomForSessions,
+    listShown,
     canFocus,
     sessionsActive,
     discoveryPanelFits,
@@ -209,6 +210,9 @@ export function HomeScreen({
     interactionBlocked,
     canFocus,
     sessionsActive,
+    // The frame that mounts the list draws before the list reports. The list opens unfiltered, so
+    // every loaded session is a row until then.
+    recentRows: recentRows ?? sessions.length,
     hintNotice,
     toolCheck,
     refreshFrame,
@@ -259,7 +263,7 @@ export function HomeScreen({
                   </Box>
                 )}
 
-                {hasRoomForSessions && (
+                {listShown && (
                   <RecentSessions
                     limit={layout.recentSessionLimit}
                     showHiddenCount={layout.showHiddenCount}
@@ -273,6 +277,7 @@ export function HomeScreen({
                       )
                     }
                     onClose={() => setSessionsFocused(false)}
+                    onRowCount={setRecentRows}
                     hasOverlay={interactionBlocked}
                     width={layout.width}
                   />

@@ -9,6 +9,7 @@ const AT_REST = {
   interactionBlocked: false,
   canFocus: false,
   sessionsActive: false,
+  recentRows: 3,
   hintNotice: false,
   toolCheck: null,
   refreshFrame: '⠋',
@@ -72,6 +73,18 @@ describe('deriveHomeComposerHint', () => {
       });
     },
   );
+
+  it.each([
+    [3, RECENT_SESSIONS_HINT],
+    [2, RECENT_SESSIONS_HINT],
+    [1, '⏎ open · y copy · esc back'],
+    [0, 'esc back'],
+  ] as const)('names only the keys that act on %i recent session rows', (recentRows, homeHint) => {
+    expect(
+      deriveHomeComposerHint({ ...AT_REST, canFocus: true, sessionsActive: true, recentRows })
+        .homeHint,
+    ).toBe(homeHint);
+  });
 
   it('keeps a tool check that shows in its box off the hint line', () => {
     expect(deriveHomeComposerHint({ ...AT_REST, toolCheck: 'cold' })).toEqual({

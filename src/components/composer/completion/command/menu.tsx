@@ -1,5 +1,5 @@
 import { SOFT_SEP } from '../../../../core/separators.js';
-import { CLOSE_HINT, formatKeyHints, selectHint } from '../../../key-legend.js';
+import { CLOSE_HINT, formatKeyHints, rowActionHint, selectHint } from '../../../key-legend.js';
 import { terminalSizeStore } from '../../../../stores/ui/terminal-size.js';
 import { CompletionList } from '../list.js';
 
@@ -35,7 +35,7 @@ export function CommandCompletionMenu({
       ? [select?.key, '⏎', 'esc'].filter((key) => key !== undefined).join(SOFT_SEP)
       : formatKeyHints([
           select,
-          { key: 'tab', verb: 'fill' },
+          rowActionHint(filtered.length > 0 || Boolean(fuzzyMatch), { key: 'tab', verb: 'fill' }),
           { key: '⏎', verb: 'run' },
           CLOSE_HINT,
         ]);

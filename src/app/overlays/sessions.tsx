@@ -8,7 +8,12 @@ import { FilterableList } from '../../components/pickers/filterable-list.js';
 import { useSharedClock } from '../../hooks/use-shared-clock.js';
 import { sessionRowModel } from '../../components/session-row.js';
 import { SOFT_SEP } from '../../core/separators.js';
-import { CLOSE_HINT, formatKeyHints, selectHint } from '../../components/key-legend.js';
+import {
+  CLOSE_HINT,
+  formatKeyHints,
+  rowActionHint,
+  selectHint,
+} from '../../components/key-legend.js';
 import {
   handleSessionSelect,
   sessionSelectStore,
@@ -21,7 +26,7 @@ const sessionPickerHint = (rowCount: number) =>
   formatKeyHints([
     selectHint(rowCount),
     { key: 'type', verb: 'filter' },
-    { key: '⏎', verb: 'open' },
+    rowActionHint(rowCount > 0, { key: '⏎', verb: 'open' }),
     CLOSE_HINT,
   ]);
 

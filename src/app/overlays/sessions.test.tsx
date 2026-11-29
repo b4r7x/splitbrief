@@ -144,6 +144,34 @@ describe('SessionsPicker', () => {
     instance.unmount();
   });
 
+  it('names ⏎ open only while the filter leaves a session row', async () => {
+    terminalSizeStore.__testReset({ cols: 100, rows: 24, isSmall: true });
+    writeSessionSummary(tmp, makeSession({ id: 'sess-a', feature: 'first run' }));
+    writeSessionSummary(tmp, makeSession({ id: 'sess-b', feature: 'second run' }));
+
+    const instance = render(<SessionsPicker />);
+    const legend = () =>
+      stripAnsiStyles(instance.lastFrame() ?? '')
+        .split('\n')
+        .find((line) => line.includes('esc close'))
+        ?.replace(/[│|]/gu, '')
+        .trim();
+    await flushEffects();
+    expect(legend()).toBe('↑↓ select · type filter · ⏎ open · esc close');
+
+    instance.stdin.write('first');
+    await flushEffects();
+    expect(stripAnsiStyles(instance.lastFrame() ?? '')).not.toContain('second run');
+    expect(legend()).toBe('type filter · ⏎ open · esc close');
+
+    instance.stdin.write('zzzq');
+    await flushEffects();
+    expect(stripAnsiStyles(instance.lastFrame() ?? '')).toContain('No matching sessions');
+    expect(legend()).toBe('type filter · esc close');
+
+    instance.unmount();
+  });
+
   it('sheds whole legend keys instead of cutting one at 40 columns', async () => {
     terminalSizeStore.__testReset({ cols: 40, rows: 24, isSmall: true });
     writeSessionSummary(tmp, makeSession({ id: 'sess-a', feature: 'first run' }));
@@ -463,7 +491,7 @@ describe('SessionsPicker', () => {
 
       const frame = instance.lastFrame() ?? '';
       expect(stripAnsiStyles(frame)).toContain('Sessions · 1');
-      expect(stripAnsiStyles(frame)).toContain('type filter · ⏎ open');
+      expect(stripAnsiStyles(frame)).toContain('type filter · esc close');
       if (compact) {
         expect(frame.split('\n').length).toBeLessThanOrEqual(rows);
         expect(frame).not.toContain('No matching sessions');

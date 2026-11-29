@@ -443,6 +443,7 @@ describe('run rejection after a source CLI run', () => {
         hasOverlay: false,
         onSelect: () => {},
         onClose: () => {},
+        onRowCount: () => {},
       }),
     );
     const row = stripAnsiStyles(ui.lastFrame() ?? '');

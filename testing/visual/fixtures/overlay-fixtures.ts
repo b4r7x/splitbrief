@@ -3367,6 +3367,10 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
   ],
   [scenarioId('overlay-sessions'), createSessionsFixture],
   [scenarioId('overlay-sessions-refused-applying'), createSessionsRefusedApplyingFixture],
+  [
+    scenarioId('overlay-sessions-no-match'),
+    () => ({ ...createSessionsFixture(), afterMount: (write) => write.press('zzzq') }),
+  ],
   [scenarioId('overlay-editor'), createEditorFixture],
   [scenarioId('overlay-editor-not-saved'), createEditorNotSavedFixture],
   [scenarioId('overlay-editor-missing-context-file'), createEditorMissingContextFileFixture],

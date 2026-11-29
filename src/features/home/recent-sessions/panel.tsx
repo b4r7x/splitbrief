@@ -15,6 +15,7 @@ interface RecentSessionsProps {
   focused?: boolean | undefined;
   onSelect?: ((session: Session) => void) | undefined;
   onClose?: (() => void) | undefined;
+  onRowCount?: ((rows: number | null) => void) | undefined;
   hasOverlay?: boolean | undefined;
   width: number;
 }
@@ -25,6 +26,7 @@ export function RecentSessions({
   focused,
   onSelect,
   onClose,
+  onRowCount,
   hasOverlay,
   width,
 }: RecentSessionsProps) {
@@ -42,13 +44,14 @@ export function RecentSessions({
   const visibleSessions = sessions.slice(0, limit ?? sessions.length);
   const hiddenCount = totalCount - visibleSessions.length;
 
-  if (focused && onSelect && onClose) {
+  if (focused && onSelect && onClose && onRowCount) {
     return (
       <RecentSessionsList
         sessions={sessions}
         hasOverlay={hasOverlay ?? false}
         onSelect={onSelect}
         onClose={onClose}
+        onRowCount={onRowCount}
         maxVisible={limit}
         // The shell insets by MARK_SLOT_CELLS on both sides, so the list gets what is left.
         width={Math.max(1, width - 2 * MARK_SLOT_CELLS)}

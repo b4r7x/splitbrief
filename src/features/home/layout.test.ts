@@ -7,6 +7,7 @@ import { collapsedReviewSeat } from '../../core/crew/seats.js';
 import { readCrewDisplayNames } from '../../hooks/use-crew-display-names.js';
 import { wrapHard } from '../../utils/display-text/wrap.js';
 import { minimumHomeSeatRows } from './components/seat-block.js';
+import { deriveHomeComposerHint } from './hint.js';
 import {
   deriveHomeLayoutState,
   getHomeLayout,
@@ -307,11 +308,11 @@ describe('deriveHomeLayoutState', () => {
       dockRows: 12,
       ...sessions(3),
     });
-    expect(noFocusedRow).toMatchObject({ hasRoomForSessions: true, canFocus: false });
+    expect(noFocusedRow).toMatchObject({ listShown: true, canFocus: false });
     const noRun = deriveHomeLayoutState({ ...SCREEN, cols: 80, rows: 24 });
-    expect(noRun).toMatchObject({ hasRoomForSessions: true, canFocus: false });
+    expect(noRun).toMatchObject({ listShown: false, canFocus: false });
     const focusable = deriveHomeLayoutState({ ...SCREEN, cols: 80, rows: 24, ...sessions(3) });
-    expect(focusable).toMatchObject({ hasRoomForSessions: true, canFocus: true });
+    expect(focusable).toMatchObject({ listShown: true, canFocus: true });
   });
 
   it('uses the focused layout only while the focus holds', () => {
@@ -441,7 +442,7 @@ function drawnRows(screen: Screen, state: HomeLayoutState, crewRows: number): nu
         ? 1
         : getLogoHeight(layout.heading) + 1;
   const notice = screen.noticeRows;
-  if (!state.hasRoomForSessions || screen.runs === 0) return heading + crewRows + notice;
+  if (!state.listShown) return heading + crewRows + notice;
   const shown = Math.min(screen.runs, layout.recentSessionLimit);
   const listHeading = screen.cols >= 120 ? 2 : 1;
   const list = state.sessionsActive
@@ -449,6 +450,70 @@ function drawnRows(screen: Screen, state: HomeLayoutState, crewRows: number): nu
     : shown + (layout.showHiddenCount && screen.runs > shown ? 1 : 0);
   return heading + crewRows + notice + 1 + listHeading + list;
 }
+
+describe('the recent sessions that ctrl+r opens on Home', () => {
+  const LEGEND_FOR_ROWS = [
+    'esc back',
+    '⏎ open · y copy · esc back',
+    '↑↓ select · ⏎ open · y copy · esc back',
+  ] as const;
+
+  function homeHint(state: ReturnType<typeof deriveHomeLayoutState>, recentRows: number): string {
+    const { canFocus, sessionsActive, hintNotice } = state;
+    const input = { canFocus, sessionsActive, hintNotice, recentRows, refreshFrame: '' };
+    return (
+      deriveHomeComposerHint({ ...input, interactionBlocked: false, toolCheck: null }).homeHint ??
+      ''
+    );
+  }
+
+  it('shows a session row and names only the keys that act on it wherever Home offers ctrl+r', () => {
+    const failures: string[] = [];
+    let offered = 0;
+    for (const noConfig of [false, true]) {
+      for (const minimumSeatRows of [1, 2, 3]) {
+        for (let draftRows = 0; draftRows <= 6; draftRows++) {
+          for (const runs of [1, 2, 3, 5]) {
+            for (let cols = 40; cols <= 200; cols += 10) {
+              for (let rows = 10; rows <= 40; rows++) {
+                const screen = {
+                  cols,
+                  rows,
+                  noConfig,
+                  minimumSeatRows,
+                  dockRows: RESTING_DOCK_ROWS + draftRows,
+                  sessionCount: runs,
+                  listedSessions: runs,
+                  toolCheck: null,
+                };
+                const resting = deriveHomeLayoutState({ ...screen, sessionsFocused: false });
+                if (!homeHint(resting, runs).includes('ctrl+r recent')) continue;
+                offered++;
+                const focused = deriveHomeLayoutState({ ...screen, sessionsFocused: true });
+                // Only a list that draws holds rows and takes esc. It opens unfiltered, and the
+                // legend counts every listed run until the list reports.
+                const listRows = focused.listShown ? runs : 0;
+                const shownRows = Math.min(listRows, focused.layout.recentSessionLimit);
+                const legend = homeHint(focused, runs);
+                const problems = [
+                  shownRows > 0 ? '' : 'no session row draws, so nothing takes esc',
+                  legend === LEGEND_FOR_ROWS[Math.min(listRows, 2)] ? '' : `legend "${legend}"`,
+                  homeHint(focused, 0) === 'esc back' ? '' : 'a filter with no row keeps row keys',
+                ].filter(Boolean);
+                if (problems.length > 0) {
+                  const where = `${cols}x${rows} crew ${minimumSeatRows} draft +${draftRows} ${runs} runs${noConfig ? ' no config' : ''}`;
+                  failures.push(`${where}: ${problems.join('; ')}`);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(offered).toBeGreaterThan(0);
+    expect(failures.length === 0 ? [] : [failures.length, ...failures.slice(0, 20)]).toEqual([]);
+  });
+});
 
 describe('the collapsed crew line on Home', () => {
   const CREWS = {

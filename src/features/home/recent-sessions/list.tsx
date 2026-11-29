@@ -2,8 +2,8 @@ import { planListRows } from '../../../components/list-row/plan.js';
 import { useSharedClock } from '../../../hooks/use-shared-clock.js';
 import { ThemeText as Text, useTheme } from '../../../components/theme.js';
 import { Box } from 'ink';
+import { useLayoutEffect } from 'react';
 import type { Session } from '../../../core/schemas/session.js';
-import { BACK_HINT, formatKeyHints, SELECT_HINT } from '../../../components/key-legend.js';
 import { SessionRow, sessionRowModel } from '../../../components/session-row.js';
 import { RecentSessionsShell } from './shell.js';
 import { FilterInput } from '../../../components/filter-input.js';
@@ -16,18 +16,13 @@ import { MARK_SLOT_CELLS } from '../../../components/row-leading.js';
 import { copyToClipboard } from '../../../lib/clipboard/copy.js';
 import { isUnmodifiedYInput } from '../../../lib/terminal/text-entry.js';
 
-export const RECENT_SESSIONS_HINT = formatKeyHints([
-  SELECT_HINT,
-  { key: '⏎', verb: 'open' },
-  { key: 'y', verb: 'copy' },
-  BACK_HINT,
-]);
-
 interface RecentSessionsListProps {
   sessions: Session[];
   hasOverlay: boolean;
   onSelect: (session: Session) => void;
   onClose: () => void;
+  /** The rows the filter leaves, for the key legend outside the list; `null` once it closes. */
+  onRowCount: (rows: number | null) => void;
   maxVisible?: number | undefined;
   width: number;
 }
@@ -37,6 +32,7 @@ export function RecentSessionsList({
   hasOverlay,
   onSelect,
   onClose,
+  onRowCount,
   maxVisible,
   width,
 }: RecentSessionsListProps) {
@@ -62,6 +58,10 @@ export function RecentSessionsList({
     },
   });
   const { filter, filtered, selectedIndex, selectItem } = list;
+  useLayoutEffect(() => {
+    onRowCount(filtered.length);
+    return () => onRowCount(null);
+  }, [filtered.length, onRowCount]);
 
   return (
     <RecentSessionsShell>

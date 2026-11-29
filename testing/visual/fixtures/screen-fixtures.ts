@@ -12,6 +12,7 @@ import type { RouteData } from '../../../src/stores/navigation/router.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { continueRunInPlace } from '../../../src/stores/navigation/session-select.js';
 import { configStore } from '../../../src/stores/project/config.js';
+import { sessionsStore } from '../../../src/stores/project/sessions.js';
 import { resolveEffectiveConfig } from '../../../src/core/config/runtime/effective-config.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { saveState } from '#testing/helpers/state-ops.js';
@@ -1723,15 +1724,23 @@ function createReferenceCompletionFixture(): FixtureLifecycle {
   };
 }
 
+// The filter each checkpoint types into the focused list: one row left, then none.
+const RECENT_SESSIONS_FILTERS: Readonly<Record<string, string>> = {
+  'filter-one-row': 'signup',
+  'filter-no-rows': 'zzzq',
+};
+
 function createRecentSessionsFixture(
   options: HomeFixtureOptions = {},
   focus: 'list' | 'selection-error' | 'composer' = 'list',
 ): FixtureLifecycle {
   const home = createHomeFixture(options);
   const apply = focus === 'selection-error' ? Promise.withResolvers<void>() : undefined;
+  let filter: string | undefined;
   return {
     setup: async (context) => {
       await home.setup(context);
+      filter = RECENT_SESSIONS_FILTERS[context.checkpoint.id];
       const { seedSessions } = await import('./overlay-fixtures.js');
       seedSessions();
       if (apply) void trackActiveApply(apply.promise);
@@ -1747,6 +1756,7 @@ function createRecentSessionsFixture(
       if (focus === 'composer') return;
       await write.press('\u0012');
       if (apply) await write.press('\r');
+      if (filter !== undefined) await write.press(filter);
     },
   };
 }
@@ -1891,6 +1901,13 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
       },
     }),
   ],
+  [
+    scenarioId('home-command-no-match'),
+    () => ({
+      ...createHomeFixture(),
+      afterMount: (write) => write.press('/zzzq'),
+    }),
+  ],
   // Enter on the open command list sends the mistyped /setings, and the refused line comes back.
   [
     scenarioId('home-command-typo-refused'),
@@ -1906,6 +1923,20 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('home-draft-long'), createLongDraftFixture],
   [scenarioId('home-reference-completion'), createReferenceCompletionFixture],
   [scenarioId('home-recent-sessions'), () => createRecentSessionsFixture()],
+  [
+    scenarioId('home-recent-focus-short'),
+    () => {
+      const fixture = createRecentSessionsFixture();
+      return {
+        ...fixture,
+        setup: async (context) => {
+          await fixture.setup(context);
+          const sessions = sessionsStore.get().sessions.slice(0, 2);
+          sessionsStore.__testReset({ sessions, totalCount: sessions.length });
+        },
+      };
+    },
+  ],
   [
     scenarioId('home-recent-check-failed'),
     () => createRecentSessionsFixture({ checkOutcome: 'failed' }),

@@ -2,7 +2,12 @@ import { ThemeText as Text, useTheme } from '../../components/theme.js';
 import { useEffect, useState } from 'react';
 import { Box, useInput, useStdout } from 'ink';
 import { FilterInput } from '../../components/filter-input.js';
-import { CLOSE_HINT, formatKeyHints, selectHint } from '../../components/key-legend.js';
+import {
+  CLOSE_HINT,
+  formatKeyHints,
+  rowActionHint,
+  selectHint,
+} from '../../components/key-legend.js';
 import { overlayListRows } from '../../components/pickers/scroll-offset.js';
 import { OverlayPanel } from '../../components/overlays/panel.js';
 import { ListRows, planViewportRows } from '../../components/list-row/rows.js';
@@ -177,7 +182,7 @@ export function CommandPaletteOverlay({ commands, onRuntimeCommand }: CommandPal
   const t = useTheme();
   const hint = formatKeyHints([
     selectHint(results.length),
-    canActOnIndex(cursor) ? { key: '⏎', verb: 'run or fill in' } : undefined,
+    rowActionHint(canActOnIndex(cursor), { key: '⏎', verb: 'run or fill in' }),
     CLOSE_HINT,
   ]);
 

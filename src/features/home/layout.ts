@@ -217,7 +217,8 @@ interface HomeLayoutStateInput {
 
 interface HomeLayoutState {
   layout: HomeLayout;
-  hasRoomForSessions: boolean;
+  /** The recent sessions list draws, at rest or focused. */
+  listShown: boolean;
   canFocus: boolean;
   sessionsActive: boolean;
   discoveryPanelFits: boolean;
@@ -241,12 +242,12 @@ export function deriveHomeLayoutState({
   const screen = { cols, rows, sessionCount, dockRows, noConfig, minimumSeatRows };
   const preliminaryLayout = getHomeLayout({ ...screen, sessionsFocused: false });
   const focusedLayout = getHomeLayout({ ...screen, sessionsFocused: true });
-  const hasRoomForSessions = preliminaryLayout.recentSessionLimit > 0;
   const canFocus = focusedLayout.recentSessionLimit > 0 && listedSessions > 0;
   const sessionsActive = sessionsFocused && canFocus;
   const layout = sessionsActive ? focusedLayout : preliminaryLayout;
-  // The list draws nothing, not even its heading, without a run to show.
-  const listShown = hasRoomForSessions && listedSessions > 0;
+  // The list draws where the layout in use gives it a row: a focused list can have one that the
+  // resting layout lacks. It draws nothing, not even its heading, without a run to show.
+  const listShown = layout.recentSessionLimit > 0 && listedSessions > 0;
   // The rows under the crew that nothing fills: under a shown list, the rows its session rows
   // leave; with no list, every row under the crew.
   const freeRows = listShown
@@ -260,7 +261,7 @@ export function deriveHomeLayoutState({
   const seatLineRows = Math.min(1 + CREW_EXTRA_ROWS, minimumSeatRows + freeRows);
   return {
     layout,
-    hasRoomForSessions,
+    listShown,
     canFocus,
     sessionsActive,
     discoveryPanelFits,

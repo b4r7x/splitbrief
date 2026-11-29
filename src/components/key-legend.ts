@@ -145,6 +145,11 @@ export function selectHint(rowCount: number): KeyHint | undefined {
   return rowCount > 1 ? SELECT_HINT : undefined;
 }
 
+/** A key that acts on the selected row (`⏎ open`, `tab fill`) is live only while that row is there. */
+export function rowActionHint(hasRow: boolean, hint: KeyHint): KeyHint | undefined {
+  return hasRow ? hint : undefined;
+}
+
 export const CLOSE_HINT: KeyHint = { key: 'esc', verb: 'close' };
 export const BACK_HINT: KeyHint = { key: 'esc', verb: 'back' };
 export const CANCEL_HINT: KeyHint = { key: 'esc', verb: 'cancel' };

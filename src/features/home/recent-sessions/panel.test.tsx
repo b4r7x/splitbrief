@@ -196,6 +196,7 @@ describe('RecentSessions', () => {
           limit={3}
           onSelect={() => {}}
           onClose={() => {}}
+          onRowCount={() => {}}
           hasOverlay={false}
           width={120}
         />
@@ -283,6 +284,7 @@ describe('RecentSessions', () => {
         showHiddenCount={layout.showHiddenCount}
         onSelect={() => {}}
         onClose={() => {}}
+        onRowCount={() => {}}
         hasOverlay={false}
         width={layout.width}
       />,

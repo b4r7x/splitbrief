@@ -289,6 +289,21 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'home-command-no-match',
+      title: 'Home · a slash command that matches nothing',
+      surface: screenSurface('home'),
+      checkpoint: {
+        id: 'ready',
+        title: 'Command list with no matching command',
+        kind: 'ready',
+        marker: 'no matching commands',
+      },
+      elements: [
+        { id: 'composer', title: 'Feature composer' },
+        { id: 'completion', title: 'Command completion' },
+      ],
+    }),
+    defineScenario({
       id: 'home-command-typo-refused',
       title: 'Home · a mistyped command comes back with its reason',
       surface: screenSurface('home'),
@@ -801,11 +816,39 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'home-recent-sessions',
       title: 'Home · session rows show their latest stop time',
       surface: screenSurface('home'),
+      checkpoint: [
+        {
+          id: 'ready',
+          title: 'Recent sessions focused with latest stop times',
+          kind: 'ready',
+          marker: 'y copy',
+        },
+        {
+          id: 'filter-one-row',
+          title: 'Recent sessions filtered to one row',
+          kind: 'ready',
+          marker: '› signup',
+        },
+        {
+          id: 'filter-no-rows',
+          title: 'Recent sessions filtered to no row',
+          kind: 'ready',
+          marker: 'No matching sessions',
+        },
+      ],
+      elements: [{ id: 'composer', title: 'Feature composer' }],
+    }),
+    // At rest this Home has no room to list a run; the focused list takes the wordmark for one.
+    defineScenario({
+      id: 'home-recent-focus-short',
+      title: 'Home · recent sessions focused on a short terminal',
+      surface: screenSurface('home'),
+      viewports: [viewport({ cols: 80, rows: 16 })],
       checkpoint: {
         id: 'ready',
-        title: 'Recent sessions focused with latest stop times',
+        title: 'Recent sessions focused under the wordmark',
         kind: 'ready',
-        marker: 'y copy',
+        marker: 'Apply the image export',
       },
       elements: [{ id: 'composer', title: 'Feature composer' }],
     }),
@@ -8640,6 +8683,11 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         id: 'overlay-sessions-refused-applying',
         title: 'Overlay · a pick refused while Apply writes names the reason first',
         marker: 'Apply is still writing',
+      },
+      {
+        id: 'overlay-sessions-no-match',
+        title: 'Overlay · a filter that matches no session',
+        marker: 'No matching sessions',
       },
     ],
   }),

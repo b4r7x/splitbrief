@@ -639,6 +639,9 @@ function HomeCommandComposerHarness() {
   );
 }
 
+// Every open command menu ends in these keys, with or without a row to fill.
+const MENU_KEYS = '⏎ run · esc close';
+
 describe('useRuntimeCommands', () => {
   beforeEach(() => {
     resetAllStores();
@@ -660,7 +663,7 @@ describe('useRuntimeCommands', () => {
     await vi.waitFor(() => {
       const frame = stripAnsiStyles(ui.lastFrame());
       expect(frame).toContain('> /di');
-      expect(frame).toContain('tab fill');
+      expect(frame).toContain(MENU_KEYS);
     });
     await flushEffects();
 
@@ -990,7 +993,7 @@ describe('useRuntimeCommands', () => {
       });
       const frame = stripAnsiStyles(ui.lastFrame());
       expect(frame).toContain(`> ${line}`);
-      expect(frame).not.toContain('tab fill');
+      expect(frame).not.toContain(MENU_KEYS);
     },
   );
 
@@ -1038,7 +1041,7 @@ describe('useRuntimeCommands', () => {
     const frame = stripAnsiStyles(ui.lastFrame());
     expect(frame).toContain('Usage: /steer <correction>');
     expect(frame).toContain('> /steer');
-    expect(frame).not.toContain('tab fill');
+    expect(frame).not.toContain(MENU_KEYS);
     expect(resolve).not.toHaveBeenCalled();
     await expect(Promise.race([card, Promise.resolve('pending')])).resolves.toBe('pending');
   });
@@ -1052,7 +1055,7 @@ describe('useRuntimeCommands', () => {
     await flushEffects();
     ui.stdin.write('/he');
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain(MENU_KEYS);
     });
     composerDraftStore.requestCommand('/run ');
     await vi.waitFor(() => {
@@ -1077,12 +1080,12 @@ describe('useRuntimeCommands', () => {
     const frame = stripAnsiStyles(ui.lastFrame());
     expect(frame).toContain('Usage: /run reject confirm');
     expect(frame).toContain('> /he');
-    expect(frame).not.toContain('tab fill');
+    expect(frame).not.toContain(MENU_KEYS);
 
     ui.stdin.write('l');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/hel');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain(MENU_KEYS);
     });
   });
 
@@ -1092,7 +1095,7 @@ describe('useRuntimeCommands', () => {
     ui.stdin.write('x');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/zzzzx');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain(MENU_KEYS);
     });
   });
 
@@ -1109,12 +1112,12 @@ describe('useRuntimeCommands', () => {
     await vi.waitFor(() => {
       expect(stripAnsiStyles(ui.lastFrame())).toContain('> /zzzz');
     });
-    expect(stripAnsiStyles(ui.lastFrame())).not.toContain('tab fill');
+    expect(stripAnsiStyles(ui.lastFrame())).not.toContain(MENU_KEYS);
 
     ui.stdin.write('x');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/zzzzx');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain(MENU_KEYS);
     });
   });
 
@@ -1128,7 +1131,7 @@ describe('useRuntimeCommands', () => {
     await flushEffects();
     ui.stdin.write('/setings');
     await vi.waitFor(() => {
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain(MENU_KEYS);
     });
 
     ui.stdin.write('\r');
@@ -1140,12 +1143,12 @@ describe('useRuntimeCommands', () => {
     const frame = stripAnsiStyles(ui.lastFrame());
     expect(frame).toContain(reason);
     expect(frame).toContain('> /setings');
-    expect(frame).not.toContain('tab fill');
+    expect(frame).not.toContain(MENU_KEYS);
 
     ui.stdin.write('x');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/setingsx');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain(MENU_KEYS);
     });
   });
 
@@ -1155,7 +1158,7 @@ describe('useRuntimeCommands', () => {
     composerDraftStore.requestCommand('/run ');
     await vi.waitFor(() => {
       expect(composerLiveStore.get().text).toBe('/run ');
-      expect(stripAnsiStyles(ui.lastFrame())).toContain('tab fill');
+      expect(stripAnsiStyles(ui.lastFrame())).toContain(MENU_KEYS);
     });
   });
 
