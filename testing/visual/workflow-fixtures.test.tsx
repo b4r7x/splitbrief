@@ -54,12 +54,17 @@ import { scenarioId, type ScenarioId } from './contracts/identifiers.js';
 import type { FixtureLifecycle } from './fixtures/common.js';
 import { teardownVisualFixture } from './fixtures/screen-fixtures.js';
 import {
+  CUT_PATHS_TEXT,
   getWorkflowFixturePromptRows,
   workflowFixtureProjections,
   type WorkflowFixtureProjection,
 } from './fixtures/workflow/projections.js';
 import { retentionError } from '../../src/engine/orchestrator/isolation/retention.js';
-import { workflowFixtureRegistry, workflowTranscriptText } from './fixtures/workflow/registry.js';
+import {
+  workflowFixtureRegistry,
+  workflowTranscriptLinks,
+  workflowTranscriptText,
+} from './fixtures/workflow/registry.js';
 import { mountGalleryScenario, type GalleryCaptureHandle } from './gallery/mount.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { AGY_QUOTA_LEAD } from '#testing/helpers/events/agy-quota.js';
@@ -1470,6 +1475,32 @@ describe('workflow visual fixtures', () => {
         expect(history).not.toContain('Report  done');
         expect(history).not.toContain('filesChanged');
       }
+    } finally {
+      await ui.unmount();
+    }
+  });
+
+  it('links no piece of a path that a table cell or an indented code line cuts at 60x18', async () => {
+    const scenario = findVisualScenario('workflow-planning-cut-paths');
+    const checkpoint = scenario?.checkpoints[0];
+    if (!scenario || !checkpoint) throw new Error('Missing cut-paths checkpoint');
+    const ui = await mountGalleryScenario({
+      scenario,
+      checkpoint,
+      viewport: viewport({ cols: 60, rows: 18 }),
+    });
+    try {
+      const frame = stripAnsiStyles(
+        await ui.waitForCheckpoint({
+          predicate: ({ output }) => output.includes(checkpoint.marker),
+        }),
+      );
+      for (const [path, pieces] of CUT_PATHS_TEXT.cut) {
+        expect(frame).not.toContain(path);
+        for (const piece of pieces) expect(frame).toContain(piece);
+      }
+      expect(frame).toContain(CUT_PATHS_TEXT.whole);
+      expect(workflowTranscriptLinks()).toEqual([CUT_PATHS_TEXT.whole]);
     } finally {
       await ui.unmount();
     }

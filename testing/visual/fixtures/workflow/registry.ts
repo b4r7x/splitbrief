@@ -82,6 +82,7 @@ import { openApprovalPrompt } from '../../../../src/stores/prompts/approval.js';
 import { questionPromptStore } from '../../../../src/stores/prompts/question.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../../src/lib/terminal/typeahead-grace.js';
 import {
+  CUT_PATHS_TEXT,
   WORKFLOW_FIXTURE_TASK_ID,
   WORKFLOW_FIXTURE_TEXT,
   crewWideReviewNoneEndProjection,
@@ -1085,15 +1086,25 @@ function readWorkflowTranscriptRows(
   return rows;
 }
 
-export function workflowTranscriptText(): string {
+function frameTranscriptRows(): { width: number; rows: readonly ConversationRow[] } {
   const frame = readWorkflowFrame();
-  if (frame === null) return '';
+  if (frame === null) return { width: 0, rows: [] };
   const { width, height } = frame.contentRect;
   const viewportHeight =
     frame.viewport.kind === 'conversation' ? frame.viewport.viewportHeight : height;
-  return readWorkflowTranscriptRows(width, viewportHeight)
-    .map((row) => transcriptRowText(row, width))
-    .join('\n');
+  return { width, rows: readWorkflowTranscriptRows(width, viewportHeight) };
+}
+
+export function workflowTranscriptText(): string {
+  const { width, rows } = frameTranscriptRows();
+  return rows.map((row) => transcriptRowText(row, width)).join('\n');
+}
+
+/** The text of every link in the transcript, in row order. */
+export function workflowTranscriptLinks(): string[] {
+  return frameTranscriptRows().rows.flatMap((row) =>
+    row.segments.flatMap((segment) => (segment.href === undefined ? [] : [segment.text])),
+  );
 }
 
 function includesTranscript(...markers: readonly string[]): CheckpointPredicate {
@@ -2766,6 +2777,23 @@ const checkpointPredicates = [
   [
     checkpointId('planning-claude-frames'),
     includesAll(WORKFLOW_FIXTURE_TEXT.planningReply, 'retry 2 of 10'),
+  ],
+  // Only a path that a row holds whole links, at every width the frame sweeps mount. At 60x18 the
+  // table cell and the code line each cut their path, and each piece shows on a row of its own.
+  [
+    checkpointId('planning-cut-paths'),
+    (context) => {
+      const paths: string[] = [...CUT_PATHS_TEXT.cut.map(([path]) => path), CUT_PATHS_TEXT.whole];
+      const links = workflowTranscriptLinks();
+      return (
+        includesAll(CUT_PATHS_TEXT.whole)(context) &&
+        links.includes(CUT_PATHS_TEXT.whole) &&
+        links.every((link) => paths.includes(link)) &&
+        (context.viewport.cols !== 60 ||
+          (includesAll(...CUT_PATHS_TEXT.cut.flatMap(([, pieces]) => pieces))(context) &&
+            excludesAll(...CUT_PATHS_TEXT.cut.map(([path]) => path))(context)))
+      );
+    },
   ],
   [
     checkpointId('implementation-silent'),

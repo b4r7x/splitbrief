@@ -94,7 +94,7 @@ export function wordPieces(
 
 // A cut is a line break between two non-space cells of one segment text, so each whitespace run
 // is placed whole before any of it lands.
-export function appendWrappedText(input: {
+function appendWrappedText(input: {
   segment: MarkdownLayoutSegment;
   text: string;
   maxWidth: number;

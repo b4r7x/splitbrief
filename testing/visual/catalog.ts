@@ -6699,6 +6699,23 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         { id: 'activity', title: 'Plan activity block' },
       ],
     }),
+    // A table cell and an indented code line each hold a path that the wrap cuts: no piece links.
+    defineScenario({
+      id: 'workflow-planning-cut-paths',
+      title: 'Workflow · plan narration with a path cut in a table cell and in a code line',
+      surface: screenSurface('workflow'),
+      viewports: [viewport({ cols: 60, rows: 18 })],
+      checkpoint: {
+        id: 'planning-cut-paths',
+        title: 'Cut paths in a table cell and an indented code line',
+        kind: 'planning',
+        marker: 'npx vitest run',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'transcript', title: 'Planning transcript' },
+      ],
+    }),
     defineScenario({
       id: 'workflow-planner-session-expired',
       title:

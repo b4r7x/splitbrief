@@ -159,6 +159,69 @@ describe('layoutMarkdownTable', () => {
     expect(bodyLines.every((line) => getTerminalCellWidth(line) <= 8)).toBe(true);
   });
 
+  it('every grid line fits its width', () => {
+    const cells: MarkdownTableCell[] = [
+      tableCell('ok'),
+      tableCell('src/features/workflow/prompt-rows/confirm-panel.ts'),
+      tableCell('日本語のテキスト'),
+      tableCell('👍🏽👍🏽 👩‍💻 🇵🇱'),
+      tableCell('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
+      tableCell('b c d e f g'),
+      {
+        text: '[docs](https://example.com/docs/guide/getting-started/index.md)',
+        inlines: [
+          {
+            kind: 'link',
+            text: 'docs',
+            href: 'https://example.com/docs/guide/getting-started/index.md',
+          },
+        ],
+      },
+      tableCell('https://example.com/docs/guide/getting-started/index.md'),
+      {
+        text: 'see `src/app/run.ts:12` and **BLOCKED** [界界界界👩‍💻界](https://example.com)',
+        inlines: [
+          { kind: 'text', text: 'see ' },
+          { kind: 'code', text: 'src/app/run.ts:12' },
+          { kind: 'text', text: ' and ' },
+          { kind: 'bold', text: 'BLOCKED' },
+          { kind: 'text', text: ' ' },
+          { kind: 'link', text: '界界界界👩‍💻界', href: 'https://example.com' },
+        ],
+      },
+    ];
+    const alignments: MarkdownTableAlignment[] = [
+      'left',
+      'center',
+      'right',
+      'right',
+      'center',
+      'left',
+    ];
+    const blocks = [1, 2, 3, 4, 5, 6].flatMap((columns) =>
+      [0, 4].map((offset): MarkdownTableBlock => {
+        const row = (start: number) =>
+          [...cells.slice(start), ...cells.slice(0, start)].slice(0, columns);
+        return {
+          kind: 'table',
+          alignments: alignments.slice(0, columns),
+          header: row(offset),
+          rows: [row(offset + 1), row(offset + 2), row(offset + 3).slice(1)],
+        };
+      }),
+    );
+
+    const failures = blocks.flatMap((block, index) =>
+      Array.from({ length: 119 }, (_, step) => step + 2).flatMap((width) =>
+        tableLines(block, width)
+          .filter((line) => getTerminalCellWidth(line) > width)
+          .map((line) => ({ table: index, width, line })),
+      ),
+    );
+
+    expect(failures).toEqual([]);
+  });
+
   it('keeps link segments and hrefs inside body cells', () => {
     const block: MarkdownTableBlock = {
       kind: 'table',

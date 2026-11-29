@@ -4,18 +4,8 @@ import {
   splitTerminalGraphemes,
 } from '../../display-text/width.js';
 import { assertNever } from '../../type-guards.js';
-import type {
-  MarkdownLayoutSegment,
-  MarkdownTableAlignment,
-  MarkdownLayoutLine,
-} from '../types.js';
-import {
-  appendSegment,
-  appendWrappedText,
-  measureSegments,
-  trimTrailingSpace,
-  wordPieces,
-} from './segments.js';
+import type { MarkdownLayoutSegment, MarkdownTableAlignment } from '../types.js';
+import { appendSegment, measureSegments, wordPieces } from './segments.js';
 
 // Where a token too wide for its column may break before the layout resorts to cutting
 // graphemes. The break lands after the punctuation, so the reader keeps the boundary that
@@ -113,36 +103,6 @@ export function wrapCellSegments(
   return lines;
 }
 
-function hardWrapSegments(
-  segments: readonly MarkdownLayoutSegment[],
-  maxWidth: number,
-): MarkdownLayoutSegment[][] {
-  const lines: MarkdownLayoutSegment[][] = [[]];
-  let lineWidth = 0;
-
-  for (const segment of segments) {
-    appendWrappedText({
-      segment,
-      text: segment.text,
-      maxWidth,
-      lineWidth: () => lineWidth,
-      continuationWidth: 0,
-      newLine: () => {
-        lines.push([]);
-        lineWidth = 0;
-      },
-      append: (piece) => {
-        const line = lines[lines.length - 1];
-        if (line === undefined) return;
-        appendSegment(line, piece);
-        lineWidth += getTerminalCellWidth(piece.text);
-      },
-    });
-  }
-
-  return lines;
-}
-
 export function padCellLine(
   segments: readonly MarkdownLayoutSegment[],
   columnWidth: number,
@@ -170,14 +130,4 @@ export function padCellLine(
 
 function paddingSegment(width: number): MarkdownLayoutSegment {
   return { kind: 'tableBorder', text: ' '.repeat(width) };
-}
-
-export function clampLineToWidth(
-  segments: MarkdownLayoutSegment[],
-  width: number,
-): MarkdownLayoutLine[] {
-  if (measureSegments(segments) <= width) return [{ segments }];
-  return hardWrapSegments(segments, width).map((lineSegments) => ({
-    segments: trimTrailingSpace(lineSegments),
-  }));
 }

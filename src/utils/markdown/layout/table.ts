@@ -1,5 +1,5 @@
 import { getTerminalCellWidth } from '../../display-text/width.js';
-import { wrapCellSegments, padCellLine, clampLineToWidth } from './cell-wrap.js';
+import { wrapCellSegments, padCellLine } from './cell-wrap.js';
 import type {
   MarkdownTableBlock,
   MarkdownLayoutGlyphs,
@@ -48,7 +48,6 @@ export function layoutMarkdownTable(input: {
       cells: block.header,
       columnWidths,
       block,
-      width: tableWidthLimit,
       header: true,
       separator,
     }),
@@ -66,7 +65,6 @@ export function layoutMarkdownTable(input: {
           cells,
           columnWidths,
           block,
-          width: tableWidthLimit,
           header: false,
           separator,
         }),
@@ -128,11 +126,10 @@ function layoutTableCells(input: {
   cells: readonly MarkdownTableCell[];
   columnWidths: readonly number[];
   block: MarkdownTableBlock;
-  width: number;
   header: boolean;
   separator: string;
 }): MarkdownLayoutLine[] {
-  const { cells, columnWidths, block, width, header, separator } = input;
+  const { cells, columnWidths, block, header, separator } = input;
   const wrappedCells = columnWidths.map((columnWidth, column) =>
     wrapCellSegments(cellSegments({ cell: cells[column], header }), columnWidth),
   );
@@ -149,7 +146,7 @@ function layoutTableCells(input: {
       const padded = padCellLine(cellLine, columnWidth, block.alignments[column] ?? 'left');
       for (const segment of padded) appendSegment(segments, segment);
     });
-    lines.push(...clampLineToWidth(trimTrailingSpace(segments), width));
+    lines.push({ segments: trimTrailingSpace(segments) });
   }
 
   return lines;

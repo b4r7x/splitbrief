@@ -8329,6 +8329,56 @@ const planningClaudeFramesProjection: WorkflowFixtureProjection = {
   ],
 };
 
+/**
+ * A plan narration whose table cell and indented code line each hold a path that the wrap cuts at
+ * 60x18, with the pieces each cut shows. The other cell holds its path whole.
+ */
+export const CUT_PATHS_TEXT = Object.freeze({
+  cut: [
+    [
+      'src/features/workflow/components/approval-prompt/confirm.ts',
+      ['src/features/workflow/components/', 'approval-prompt/confirm.ts'],
+    ],
+    [
+      'src/features/workflow/conversation-rows/markdown-rows/window.test.ts',
+      ['src/features/workflow/conversation-rows/markdown-r', 'ows/window.test.ts'],
+    ],
+  ] as const,
+  whole: 'src/app/run.ts',
+});
+
+const planningCutPathsProjection: WorkflowFixtureProjection = {
+  scenarioId: scenarioId('workflow-planning-cut-paths'),
+  feature: WORKFLOW_FEATURE,
+  inputMode: 'normal',
+  sidebarVisible: false,
+  events: [
+    { type: 'workflow_started', ts: FIXED_TS, phase: 'planning', feature: WORKFLOW_FEATURE },
+    {
+      type: 'planner_status',
+      ts: FIXED_TS + 100,
+      phase: 'planning',
+      status: 'running',
+      tool: 'claude-code',
+      model: 'claude-sonnet-4',
+      call: 'plan',
+    },
+    ...[
+      'The plan changes one file and runs one test.\n\n| File | Reads |\n|---|---|\n',
+      `| ${CUT_PATHS_TEXT.cut[0][0]} | ${CUT_PATHS_TEXT.whole} |\n\n`,
+      `\`\`\`\nnpx vitest run \\\n    ${CUT_PATHS_TEXT.cut[1][0]}\n\`\`\``,
+    ].map(
+      (text, index): EngineEvent => ({
+        type: 'planner_text',
+        ts: FIXED_TS + 200 + index,
+        phase: 'planning',
+        content: 'markdown',
+        text,
+      }),
+    ),
+  ],
+};
+
 /** A codex planning call's context, as the CLI planner stamps it on every call event. */
 function codexPlanCall(callId: string, attempt: number) {
   return {
@@ -10981,6 +11031,7 @@ const projections = [
   reviewSeatNoImageProjection,
   planActivityProjection,
   planningClaudeFramesProjection,
+  planningCutPathsProjection,
   implementationSilentProjection,
   implementationToolRunningProjection,
   implementationStreamedTargetsProjection,
