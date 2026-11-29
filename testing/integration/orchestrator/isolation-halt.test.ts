@@ -103,11 +103,11 @@ const OPENCODE_STREAM = join(import.meta.dirname, '../../fixtures/opencode/strea
 
 /**
  * An opencode build whose first run announces a shell call writing into the checkout,
- * then keeps running: only the guard ends it before the minute is up. Every later
- * run writes the brief's file where it was started and ends on the captured
- * stream of a completed opencode run.
+ * then keeps running for ten seconds and leaves `outlived` in the shim directory: only
+ * the guard's stop keeps the marker away. Every later run writes the brief's file
+ * where it was started and ends on the captured stream of a completed opencode run.
  */
-function installEscapingOpencodeShim(command: string): void {
+function installEscapingOpencodeShim(command: string): string {
   const shimDir = createTempDir('isolation-halt-shim');
   dirs.push(shimDir);
   const toolUse = JSON.stringify({
@@ -135,13 +135,15 @@ function installEscapingOpencodeShim(command: string): void {
       'fi',
       'touch "$SHIM/ran"',
       `printf '%s\\n' '${toolUse}'`,
-      'sleep 60',
+      'sleep 10',
+      'touch "$SHIM/outlived"',
       '',
     ].join('\n'),
     { mode: 0o755 },
   );
   restorePath = prependPath(shimDir);
   shimSeats.push(admittedCliSeat(trustedShimGate({ dir: shimDir, tool: 'opencode' })));
+  return shimDir;
 }
 
 const shimSeats: CliSeat[] = [];
@@ -153,7 +155,7 @@ describe('isolation halt through the orchestrator', () => {
     ensureSessionDir(projectDir, sessionId);
     const checkoutFile = join(projectDir, 'validate.mjs');
     // The padding takes the command past its 200-character excerpt before the temp path starts.
-    installEscapingOpencodeShim(`printf ${'x'.repeat(200)} > ${checkoutFile}`);
+    const shimDir = installEscapingOpencodeShim(`printf ${'x'.repeat(200)} > ${checkoutFile}`);
     const config: Config = makeNoValidationConfig({
       implementer: opencodeConfig(),
     });
@@ -174,7 +176,6 @@ describe('isolation halt through the orchestrator', () => {
         setTrackedState: vi.fn(),
         setCurrentTask: vi.fn(),
       });
-    const started = Date.now();
 
     const task = {
       ...greetTask(),
@@ -182,7 +183,7 @@ describe('isolation halt through the orchestrator', () => {
     };
     const { state } = await taskLoop(makeImplState([task]));
 
-    expect(Date.now() - started).toBeLessThan(45_000);
+    expect(existsSync(join(shimDir, 'outlived'))).toBe(false);
     const evidence = `OpenCode CLI wrote to ${checkoutFile} (your checkout) with bash: printf ${'x'.repeat(192)}…`;
     expect(state.pendingRecovery).toMatchObject({
       reason: 'implementer-left-isolation',
