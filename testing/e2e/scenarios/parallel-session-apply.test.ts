@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
@@ -19,6 +18,7 @@ import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
@@ -186,24 +186,15 @@ it('starts and applies an isolated run while a checkout run is reviewing', async
         spawnOptions: { name: 'xterm-256color', ...VIEWPORT, cwd: REPO_ROOT, env },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let exit: PtyExitEvent | undefined;
         let output = '';
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
         const dataListener = child.onData((chunk) => {
           output += chunk;
-          terminal.write(chunk);
         });
-        const replyListener = forwardTerminalReplies(terminal, child);
+        const replyListener = forwardTerminalReplies(display.terminal, child);
         const exitListener = child.onExit((event) => {
           exit = event;
           exited.resolve(event);
@@ -230,7 +221,7 @@ it('starts and applies an isolated run while a checkout run is reviewing', async
           expect(readFileSync(join(projectDir, SECOND_FILE), 'utf8')).toBe(SECOND_HEAD);
 
           child.write(PTY_SUBMIT_INPUT);
-          await expect.poll(screen, PATIENCE).toContain('Applied');
+          await display.until(() => expect(screen()).toContain('Applied'), PATIENCE);
           expect(loadState(ref)?.closed?.as).toBe('applied');
           expect(readFileSync(join(projectDir, SECOND_FILE), 'utf8')).toBe(SECOND_EDIT);
           expect(readFileSync(join(projectDir, FIRST_FILE), 'utf8')).toBe(FIRST_EDIT);
@@ -241,7 +232,7 @@ it('starts and applies an isolated run while a checkout run is reviewing', async
           dataListener.dispose();
           replyListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

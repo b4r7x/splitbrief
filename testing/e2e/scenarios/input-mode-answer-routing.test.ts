@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -16,6 +15,7 @@ import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capabil
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
@@ -128,8 +128,8 @@ async function withTerminal(
   child: PtyProcess,
   drive: (screen: () => string, exited: Promise<PtyExitEvent>) => Promise<void>,
 ) {
-  const terminal = new XtermHeadless.Terminal({ ...VIEWPORT, allowProposedApi: true });
-  const replies = forwardTerminalReplies(terminal, child);
+  const display = ptyScreen(child, VIEWPORT);
+  const replies = forwardTerminalReplies(display.terminal, child);
   const exit = Promise.withResolvers<PtyExitEvent>();
   let outcome: PtyExitEvent | undefined;
   let output = '';
@@ -139,7 +139,6 @@ async function withTerminal(
   });
   const onData = child.onData((data) => {
     output = (output + data).slice(-8000);
-    terminal.write(data);
   });
   const screen = () => {
     if (outcome !== undefined) {
@@ -147,10 +146,7 @@ async function withTerminal(
         `CLI exited before the answer was checked: ${JSON.stringify(outcome)}\n${output}`,
       );
     }
-    return Array.from(
-      { length: VIEWPORT.rows },
-      (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-    ).join('\n');
+    return display.screen();
   };
   try {
     await drive(screen, exit.promise);
@@ -163,7 +159,7 @@ async function withTerminal(
       onExit.dispose();
       onData.dispose();
       replies.dispose();
-      terminal.dispose();
+      display.dispose();
     }
   }
 }

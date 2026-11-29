@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -17,6 +16,7 @@ import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   type StopContinueFixture,
@@ -85,7 +85,10 @@ afterEach(() => cleanupTempDir(fixture.tmpDir));
 
 async function runInteractive(
   args: readonly string[],
-  observe: (screen: () => string, firstCard: () => string | undefined) => Promise<string>,
+  observe: (
+    display: Pick<ReturnType<typeof ptyScreen>, 'screen' | 'until'>,
+    firstCard: () => string | undefined,
+  ) => Promise<string>,
 ): Promise<void> {
   const result = await runWithPtyChild(
     {
@@ -104,37 +107,29 @@ async function runInteractive(
       let didExit = false;
       let rawIo = '';
       let firstCard: string | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        cols: COLS,
-        rows: ROWS,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: ROWS },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
+      const display = ptyScreen(child, { cols: COLS, rows: ROWS });
       const exitListener = child.onExit((event) => {
         didExit = true;
         exited.resolve(event);
       });
       const dataListener = child.onData((data) => {
         rawIo += data;
-        terminal.write(data, () => {
-          const frame = screen();
-          if (firstCard === undefined && frame.includes(APPROVE)) firstCard = frame;
-        });
+      });
+      display.onFrame((frame) => {
+        if (firstCard === undefined && frame.includes(APPROVE)) firstCard = frame;
       });
       try {
-        const exitStderr = await observe(screen, () => firstCard);
+        const exitStderr = await observe(display, () => firstCard);
         expect(readFileSync(stderrPath, 'utf8')).toBe('');
         expect(rawIo).toContain(terminalSequences.enterAltBuffer);
         expect(rawIo).toContain(terminalSequences.hideCursor);
         child.write('\x03');
-        await vi.waitFor(() => expect(screen()).toContain('Press ctrl+c again to quit'));
+        await display.until(
+          () => expect(display.screen()).toContain('Press ctrl+c again to quit'),
+          {
+            timeout: 1_000,
+          },
+        );
         child.write('\x03');
         await vi.waitFor(() => expect(didExit, rawIo).toBe(true), { timeout: 5000 });
         expect(await exited.promise).toMatchObject({ exitCode: 0 });
@@ -151,7 +146,7 @@ async function runInteractive(
         } finally {
           dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
@@ -161,8 +156,8 @@ async function runInteractive(
 
 describe('e2e: interactive first-run copy', () => {
   it('keeps stderr empty on interactive startup and process exit', async () => {
-    await runInteractive(['start'], async (screen) => {
-      await vi.waitFor(() => expect(screen()).toContain('Describe your feature'), {
+    await runInteractive(['start'], async (display) => {
+      await display.until(() => expect(display.screen()).toContain('Describe your feature'), {
         timeout: 20_000,
       });
       expect(existsSync(stderrPath)).toBe(true);
@@ -172,7 +167,7 @@ describe('e2e: interactive first-run copy', () => {
   });
 
   it('publishes tasks before the first plan approval card opens', async () => {
-    await runInteractive(['start', 'smoke'], async (_screen, firstCard) => {
+    await runInteractive(['start', 'smoke'], async (_display, firstCard) => {
       await vi.waitFor(() => expect(firstCard()).toBeDefined(), { timeout: 30_000 });
       const card = firstCard();
       if (card === undefined) throw new Error('The plan card never opened');

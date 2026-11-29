@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -12,6 +11,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 
@@ -90,29 +90,19 @@ process.stdout.write(JSON.stringify({ result: ${JSON.stringify(questions)} }));
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let exited = false;
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: viewport.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
-        const replies = forwardTerminalReplies(terminal, child);
-        const data = child.onData((output) => terminal.write(output));
+        const display = ptyScreen(child, viewport);
+        const { screen } = display;
+        const replies = forwardTerminalReplies(display.terminal, child);
         const end = child.onExit((event) => {
           exited = true;
           exit.resolve(event);
         });
         try {
           const [first, second] = captured;
-          await expect.poll(screen, wait).toContain('Describe your feature');
+          await display.until(() => expect(screen()).toContain('Describe your feature'), wait);
           const request = requests.join('');
           child.write(request);
-          await expect.poll(screen, wait).toContain(request);
+          await display.until(() => expect(screen()).toContain(request), wait);
           const requestRows = () => {
             const frame = screen();
             const rows = frame.split('\n');
@@ -125,22 +115,28 @@ process.stdout.write(JSON.stringify({ result: ${JSON.stringify(questions)} }));
           };
           child.write('\x1b[D'.repeat(requests[1].length));
           child.write('\n\n\n');
-          await expect.poll(requestRows, wait).toEqual({ breaks: 3, pasteMarker: null });
+          await display.until(
+            () => expect(requestRows()).toEqual({ breaks: 3, pasteMarker: null }),
+            wait,
+          );
           child.write('\x7f');
-          await expect.poll(requestRows, wait).toEqual({ breaks: 2, pasteMarker: null });
+          await display.until(
+            () => expect(requestRows()).toEqual({ breaks: 2, pasteMarker: null }),
+            wait,
+          );
           expect(existsSync(first)).toBe(false);
           child.write('\r');
 
-          await expect.poll(screen, wait).toContain(question);
+          await display.until(() => expect(screen()).toContain(question), wait);
           expect(readFileSync(first, 'utf8')).toContain(requests.join('\n\n'));
           writeFileSync(advanceClock, '');
           child.write('\t');
-          await expect.poll(screen, wait).toContain('↑/tab menu');
+          await display.until(() => expect(screen()).toContain('↑/tab menu'), wait);
           child.write(answers[0]);
-          await expect.poll(screen, wait).toContain(answers[0]);
+          await display.until(() => expect(screen()).toContain(answers[0]), wait);
           child.write('\x1b\r');
           child.write(answers[1]);
-          await expect.poll(screen, wait).toContain(answers[1]);
+          await display.until(() => expect(screen()).toContain(answers[1]), wait);
           expect(existsSync(second)).toBe(false);
           child.write('\r');
 
@@ -150,9 +146,8 @@ process.stdout.write(JSON.stringify({ result: ${JSON.stringify(questions)} }));
         } finally {
           if (!exited) await terminatePtyProcessGroup(child, exit.promise);
           end.dispose();
-          data.dispose();
           replies.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

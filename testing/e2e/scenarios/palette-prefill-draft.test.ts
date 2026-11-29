@@ -2,8 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
@@ -15,6 +14,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { waitForLastStdinReads } from '../helpers/key-log.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -103,30 +103,20 @@ describe('e2e: a command taken from the palette over a typed home draft', {
             },
           },
           async (child) => {
-            const terminal = new XtermHeadless.Terminal({
-              ...viewport,
-              allowProposedApi: true,
-              logLevel: 'off',
-            });
+            const display = ptyScreen(child, viewport);
             const exited = Promise.withResolvers<PtyExitEvent>();
             let didExit = false;
-            const text = () =>
-              Array.from(
-                { length: viewport.rows },
-                (_, row) =>
-                  terminal.buffer.active
-                    .getLine(terminal.buffer.active.viewportY + row)
-                    ?.translateToString(true) ?? '',
-              ).join('\n');
+            const { screen: text } = display;
             const shows = (expected: string | RegExp, timeout = 10_000) =>
-              vi.waitFor(
-                () =>
-                  typeof expected === 'string'
-                    ? expect(text()).toContain(expected)
-                    : expect(text()).toMatch(expected),
+              display.until(
+                () => {
+                  const frame = text();
+                  if (typeof expected === 'string') expect(frame).toContain(expected);
+                  else expect(frame).toMatch(expected);
+                  return frame;
+                },
                 { timeout },
               );
-            const dataListener = child.onData((data) => terminal.write(data));
             const exitListener = child.onExit((event) => {
               didExit = true;
               exited.resolve(event);
@@ -141,8 +131,7 @@ describe('e2e: a command taken from the palette over a typed home draft', {
                 child.write('\x10');
                 await shows('Type a command…');
                 child.write('crew');
-                await shows(/▌ \/crew/);
-                const lines = text().split('\n');
+                const lines = (await shows(/▌ \/crew/)).split('\n');
                 expect(lines[0]).toMatch(/╭─+╮/u);
                 expect(lines[viewport.rows - 1]).toMatch(/╰─+╯/u);
                 child.write('\r');
@@ -189,9 +178,8 @@ describe('e2e: a command taken from the palette over a typed home draft', {
               try {
                 if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
               } finally {
-                dataListener.dispose();
                 exitListener.dispose();
-                terminal.dispose();
+                display.dispose();
               }
             }
           },
@@ -262,30 +250,18 @@ describe('e2e: a command refused after the palette filled it in over a typed / d
           },
         },
         async (child) => {
-          const terminal = new XtermHeadless.Terminal({
-            ...viewport,
-            allowProposedApi: true,
-            logLevel: 'off',
-          });
+          const display = ptyScreen(child, viewport);
           const exited = Promise.withResolvers<PtyExitEvent>();
           let didExit = false;
-          const text = () =>
-            Array.from(
-              { length: viewport.rows },
-              (_, row) =>
-                terminal.buffer.active
-                  .getLine(terminal.buffer.active.viewportY + row)
-                  ?.translateToString(true) ?? '',
-            ).join('\n');
+          const { screen: text } = display;
           const shows = (expected: string | RegExp, timeout = 10_000) =>
-            vi.waitFor(
+            display.until(
               () =>
                 typeof expected === 'string'
                   ? expect(text()).toContain(expected)
                   : expect(text()).toMatch(expected),
               { timeout },
             );
-          const dataListener = child.onData((data) => terminal.write(data));
           const exitListener = child.onExit((event) => {
             didExit = true;
             exited.resolve(event);
@@ -313,9 +289,8 @@ describe('e2e: a command refused after the palette filled it in over a typed / d
             try {
               if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
             } finally {
-              dataListener.dispose();
               exitListener.dispose();
-              terminal.dispose();
+              display.dispose();
             }
           }
         },
@@ -374,30 +349,18 @@ describe('e2e: a typed home draft while a run is opened from the recent sessions
           },
         },
         async (child) => {
-          const terminal = new XtermHeadless.Terminal({
-            ...viewport,
-            allowProposedApi: true,
-            logLevel: 'off',
-          });
+          const display = ptyScreen(child, viewport);
           const exited = Promise.withResolvers<PtyExitEvent>();
           let didExit = false;
-          const text = () =>
-            Array.from(
-              { length: viewport.rows },
-              (_, row) =>
-                terminal.buffer.active
-                  .getLine(terminal.buffer.active.viewportY + row)
-                  ?.translateToString(true) ?? '',
-            ).join('\n');
+          const { screen: text } = display;
           const shows = (expected: string | RegExp, timeout = 10_000) =>
-            vi.waitFor(
+            display.until(
               () =>
                 typeof expected === 'string'
                   ? expect(text()).toContain(expected)
                   : expect(text()).toMatch(expected),
               { timeout },
             );
-          const dataListener = child.onData((data) => terminal.write(data));
           const exitListener = child.onExit((event) => {
             didExit = true;
             exited.resolve(event);
@@ -433,9 +396,8 @@ describe('e2e: a typed home draft while a run is opened from the recent sessions
             try {
               if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
             } finally {
-              dataListener.dispose();
               exitListener.dispose();
-              terminal.dispose();
+              display.dispose();
             }
           }
         },

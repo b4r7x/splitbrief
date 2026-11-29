@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -17,6 +16,7 @@ import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { UNREAD_WORDS_MESSAGE } from '../../../src/features/workflow/inline-menu/use-keys.js';
 import { waitForLastStdinReads, waitForStdinRead } from '../helpers/key-log.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 import { createStopContinueFixture, readState } from '../helpers/stop-continue-fixture.js';
 
@@ -48,7 +48,9 @@ const REVIEW_REPLY = JSON.stringify(
 );
 
 type HoldAt = 'final-review' | 'seat-down';
-type Tui = Readonly<{ screen: () => string; write: (keys: string) => void }>;
+type Tui = Readonly<
+  Pick<ReturnType<typeof ptyScreen>, 'screen' | 'until'> & { write: (keys: string) => void }
+>;
 
 const holdLoop = (hold: string) =>
   `{ const deadline = Date.now() + 150000; while (existsSync(${JSON.stringify(hold)}) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25)); }`;
@@ -167,33 +169,24 @@ async function inTui(
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
-      const replyListener = forwardTerminalReplies(terminal, child);
+      const display = ptyScreen(child, VIEWPORT);
+      const replyListener = forwardTerminalReplies(display.terminal, child);
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
       });
       try {
-        await drive({ screen, write: (keys) => child.write(keys) });
+        await drive({
+          screen: display.screen,
+          until: display.until,
+          write: (keys) => child.write(keys),
+        });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         replyListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -220,9 +213,9 @@ async function scenario(
       run,
       trustHome.home,
       async (tui) => {
-        await expect.poll(tui.screen, PATIENCE).toContain('Describe your feature');
+        await tui.until(() => expect(tui.screen()).toContain('Describe your feature'), PATIENCE);
         tui.write('add a total helper');
-        await expect.poll(tui.screen, PATIENCE).toContain('› add a total helper');
+        await tui.until(() => expect(tui.screen()).toContain('› add a total helper'), PATIENCE);
         tui.write(PTY_SUBMIT_INPUT);
         await drive(run, tui);
       },
@@ -233,32 +226,32 @@ async function scenario(
   }
 }
 
-async function typeDraftWhileHeld({ screen, write }: Tui) {
+async function typeDraftWhileHeld({ screen, until, write }: Tui) {
   write(DRAFT);
-  await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT}`);
+  await until(() => expect(screen()).toContain(`› ${DRAFT}`), PATIENCE);
 }
 
 it('leaves the keys in the composer when the result menu opens over a draft', async () => {
   await scenario('final-review', async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
     await typeDraftWhileHeld(tui);
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain('Ready to apply');
+    await until(() => expect(screen()).toContain('Ready to apply'), PATIENCE);
 
     // The ⏎ that ends the sentence lands the moment the menu paints.
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toMatch(/Only \/commands here|Applied/);
+    await until(() => expect(screen()).toMatch(/Only \/commands here|Applied/), PATIENCE);
     expect(screen()).not.toContain('Applied');
     expect(checkoutHasTotal(run)).toBe(false);
     expect(screen()).not.toContain('goes home');
     expect(screen()).toContain('tab back to the actions');
 
     write(' in the second helper');
-    await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT} in the second helper`);
+    await until(() => expect(screen()).toContain(`› ${DRAFT} in the second helper`), PATIENCE);
     write(PTY_SUBMIT_INPUT);
     write('\t');
-    await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+    await until(() => expect(screen()).toContain('▌ Apply'), PATIENCE);
     expect(screen()).not.toContain('Applied');
     expect(checkoutHasTotal(run)).toBe(false);
   });
@@ -266,11 +259,11 @@ it('leaves the keys in the composer when the result menu opens over a draft', as
 
 it('leaves the keys in the composer when Seat down opens over a draft', async () => {
   await scenario('seat-down', async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
     await typeDraftWhileHeld(tui);
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain('Try again');
+    await until(() => expect(screen()).toContain('Try again'), PATIENCE);
     writeFileSync(run.hold, '');
 
     let typed = DRAFT;
@@ -278,9 +271,11 @@ it('leaves the keys in the composer when Seat down opens over a draft', async ()
       typed += letter;
       write(letter);
       const echo = `› ${typed.trimEnd()}`;
-      await expect
-        .poll(() => (screen().includes(echo) ? 'echoed' : screen()), PATIENCE)
-        .toMatch(/^echoed$|skipped|Ended/);
+      await until(
+        () =>
+          expect(screen().includes(echo) ? 'echoed' : screen()).toMatch(/^echoed$|skipped|Ended/),
+        PATIENCE,
+      );
       const saved = savedRun(run);
       expect(saved.tasks.map((task) => `${task.id}:${task.status}`)).not.toContain('T001:skipped');
       expect(saved.pendingRecovery?.reason).toBe('runner-usage-limit');
@@ -297,15 +292,15 @@ it('leaves the keys in the composer when Seat down opens over a draft', async ()
 });
 
 it('sends the words of /steer to the retry when ⏎ runs it over Seat down, and stops nothing', async () => {
-  await scenario('seat-down', async (run, { screen, write }) => {
+  await scenario('seat-down', async (run, { screen, until, write }) => {
     await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain('Try again');
-    await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+    await until(() => expect(screen()).toContain('Try again'), PATIENCE);
+    await until(() => expect(screen()).toContain('⏎ confirm'), PATIENCE);
     writeFileSync(run.hold, '');
 
     write(`/steer ${DRAFT}`);
-    await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
+    await until(() => expect(screen()).toContain(`› /steer ${DRAFT}`), PATIENCE);
     write(PTY_SUBMIT_INPUT);
 
     await vi.waitFor(() => expect(implementerCalls(run)).toBe(2), PATIENCE);
@@ -313,31 +308,31 @@ it('sends the words of /steer to the retry when ⏎ runs it over Seat down, and 
       `The user says: ${DRAFT}`,
     );
     expect(savedRun(run).pendingRecovery).toBeUndefined();
-    await expect.poll(screen, PATIENCE).not.toContain('tab back to the actions');
+    await until(() => expect(screen()).not.toContain('tab back to the actions'), PATIENCE);
     expect(screen()).not.toContain('⏎ confirm');
     expect(screen()).not.toContain('Choose an action above');
   });
 });
 
 it('gives the result menu the keys when it opens over an empty composer', async () => {
-  await scenario('final-review', async (run, { screen, write }) => {
+  await scenario('final-review', async (run, { screen, until, write }) => {
     await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain('Ready to apply');
-    await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+    await until(() => expect(screen()).toContain('Ready to apply'), PATIENCE);
+    await until(() => expect(screen()).toContain('▌ Apply'), PATIENCE);
 
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toContain('Applied');
+    await until(() => expect(screen()).toContain('Applied'), PATIENCE);
     expect(checkoutHasTotal(run)).toBe(true);
   });
 });
 
 it('gives the recovery menu the keys when it opens over an empty composer', async () => {
-  await scenario('seat-down', async (run, { screen, write }) => {
+  await scenario('seat-down', async (run, { screen, until, write }) => {
     await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain('Try again');
-    await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+    await until(() => expect(screen()).toContain('Try again'), PATIENCE);
+    await until(() => expect(screen()).toContain('⏎ confirm'), PATIENCE);
     writeFileSync(run.hold, '');
 
     write('r');
@@ -349,11 +344,11 @@ it('gives the recovery menu the keys when it opens over an empty composer', asyn
 it('keeps the Seat down halt open on skip and ⏎ of one read and says how to choose', async () => {
   await scenario(
     'seat-down',
-    async (run, { screen, write }) => {
+    async (run, { screen, until, write }) => {
       await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
       unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Try again');
-      await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+      await until(() => expect(screen()).toContain('Try again'), PATIENCE);
+      await until(() => expect(screen()).toContain('⏎ confirm'), PATIENCE);
       writeFileSync(run.hold, '');
 
       write('skip\r');
@@ -378,11 +373,11 @@ it('keeps the Seat down halt open on skip and ⏎ of one read and says how to ch
 it('keeps a ready run out of the checkout on discard and ⏎ of one read and says how to choose', async () => {
   await scenario(
     'final-review',
-    async (run, { screen, write }) => {
+    async (run, { screen, until, write }) => {
       await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
       unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Ready to apply');
-      await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+      await until(() => expect(screen()).toContain('Ready to apply'), PATIENCE);
+      await until(() => expect(screen()).toContain('▌ Apply'), PATIENCE);
 
       write('discard\r');
       const outcome = () => {
@@ -412,11 +407,11 @@ async function typeKeyPerRead(run: Run, write: (keys: string) => void, keys: rea
 it('keeps the Seat down halt open on n, o and ⏎ typed one key per read and says how to choose', async () => {
   await scenario(
     'seat-down',
-    async (run, { screen, write }) => {
+    async (run, { screen, until, write }) => {
       await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
       unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Try again');
-      await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+      await until(() => expect(screen()).toContain('Try again'), PATIENCE);
+      await until(() => expect(screen()).toContain('⏎ confirm'), PATIENCE);
       writeFileSync(run.hold, '');
 
       await typeKeyPerRead(run, write, ['n', 'o', '\r']);
@@ -438,11 +433,11 @@ it('keeps the Seat down halt open on n, o and ⏎ typed one key per read and say
 it('keeps a ready run out of the checkout on discard and ⏎ typed one key per read and says how to choose', async () => {
   await scenario(
     'final-review',
-    async (run, { screen, write }) => {
+    async (run, { screen, until, write }) => {
       await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
       unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Ready to apply');
-      await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+      await until(() => expect(screen()).toContain('Ready to apply'), PATIENCE);
+      await until(() => expect(screen()).toContain('▌ Apply'), PATIENCE);
 
       await typeKeyPerRead(run, write, [...'discard', '\r']);
       const outcome = () => {
@@ -462,11 +457,11 @@ it('keeps a ready run out of the checkout on discard and ⏎ typed one key per r
 it('applies a ready run on ⏎ after two Tab keys of one read, with no line about typed words', async () => {
   await scenario(
     'final-review',
-    async (run, { screen, write }) => {
+    async (run, { screen, until, write }) => {
       await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
       unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Ready to apply');
-      await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+      await until(() => expect(screen()).toContain('Ready to apply'), PATIENCE);
+      await until(() => expect(screen()).toContain('▌ Apply'), PATIENCE);
 
       write('\t\t');
       await waitForStdinRead(run.target.projectDir, '\t\t');
@@ -477,7 +472,7 @@ it('applies a ready run on ⏎ after two Tab keys of one read, with no line abou
       };
       await expect.poll(outcome, PATIENCE).not.toBe('open');
       expect(outcome()).toBe('applied');
-      await expect.poll(screen, PATIENCE).toContain('Applied');
+      await until(() => expect(screen()).toContain('Applied'), PATIENCE);
       expect(checkoutHasTotal(run)).toBe(true);
     },
     { SPLITBRIEF_DEBUG_KEYS: '1' },

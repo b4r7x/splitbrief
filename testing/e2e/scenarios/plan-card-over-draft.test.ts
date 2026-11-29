@@ -1,6 +1,5 @@
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -16,6 +15,7 @@ import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { waitForStdinRead } from '../helpers/key-log.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture, readState } from '../helpers/stop-continue-fixture.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 
@@ -55,7 +55,9 @@ const REVIEW_REPLY = JSON.stringify(
   passingVerdict({ kind: 'final', taskIds: [brief.id], criterionIds: ['C1'] }),
 );
 
-type Tui = Readonly<{ screen: () => string; write: (keys: string) => void }>;
+type Tui = Readonly<
+  Pick<ReturnType<typeof ptyScreen>, 'screen' | 'until'> & { write: (keys: string) => void }
+>;
 
 // The first planner call holds until the test deletes the hold file. Each call saves its prompt
 // before it is counted, so a counted call always has its prompt on disk.
@@ -175,33 +177,24 @@ async function inTui(
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
-      const replyListener = forwardTerminalReplies(terminal, child, options.pasteWord);
+      const display = ptyScreen(child, VIEWPORT);
+      const replyListener = forwardTerminalReplies(display.terminal, child, options.pasteWord);
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
       });
       try {
-        await drive({ screen, write: (keys) => child.write(keys) });
+        await drive({
+          screen: display.screen,
+          until: display.until,
+          write: (keys) => child.write(keys),
+        });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         replyListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -228,9 +221,9 @@ async function scenario(
       run,
       trustHome.home,
       async (tui) => {
-        await expect.poll(tui.screen, PATIENCE).toContain('Describe your feature');
+        await tui.until(() => expect(tui.screen()).toContain('Describe your feature'), PATIENCE);
         tui.write('add a total helper');
-        await expect.poll(tui.screen, PATIENCE).toContain('› add a total helper');
+        await tui.until(() => expect(tui.screen()).toContain('› add a total helper'), PATIENCE);
         tui.write(PTY_SUBMIT_INPUT);
         await vi.waitFor(() => expect(callsMade(run)).toContain('plan 1'), PATIENCE);
         await drive(run, tui);
@@ -244,14 +237,14 @@ async function scenario(
 
 async function openCardOverDraft(
   run: Run,
-  { screen, write }: Tui,
+  { screen, until, write }: Tui,
   draft: string,
   heading = APPROVE_ROW,
 ) {
   write(draft);
-  await expect.poll(screen, PATIENCE).toContain(`› ${draft}`);
+  await until(() => expect(screen()).toContain(`› ${draft}`), PATIENCE);
   unlinkSync(run.hold);
-  await expect.poll(screen, PATIENCE).toContain(heading);
+  await until(() => expect(screen()).toContain(heading), PATIENCE);
 }
 
 const replanned = (run: Run) =>
@@ -259,7 +252,7 @@ const replanned = (run: Run) =>
 
 it('keeps the plan card from approving when ⏎ ends a draft typed while the planner ran', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     await openCardOverDraft(run, tui, DRAFT);
 
     // The ⏎ that ends the sentence lands the moment the card paints.
@@ -268,7 +261,7 @@ it('keeps the plan card from approving when ⏎ ends a draft typed while the pla
     expect(callsMade(run)).not.toContain('implement');
     expect(planPrompt(run, 2)).toContain(DRAFT);
 
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
     expect(savedRun(run).phase).toBe('reviewing-plan');
     expect(callsMade(run)).not.toContain('implement');
   });
@@ -276,13 +269,13 @@ it('keeps the plan card from approving when ⏎ ends a draft typed while the pla
 
 it('sends the whole sentence to the planner when it ends after the card opened', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     await openCardOverDraft(run, tui, DRAFT);
     expect(screen()).not.toContain(APPROVE_ACTIVE);
     expect(screen()).toContain('tab back to the actions');
 
     write(' in the second helper');
-    await expect.poll(screen, PATIENCE).toContain('in the second helper');
+    await until(() => expect(screen()).toContain('in the second helper'), PATIENCE);
     expect(screen()).toContain(`› ${DRAFT} in the second helper`);
     write(PTY_SUBMIT_INPUT);
     await vi.waitFor(() => expect(replanned(run)).toBe(true), PATIENCE);
@@ -293,12 +286,12 @@ it('sends the whole sentence to the planner when it ends after the card opened',
 
 it('keeps the run open when the sentence ends in a command word after the card opened', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     const draft = 'I think that is the';
     await openCardOverDraft(run, tui, draft);
 
     write(' end');
-    await expect.poll(screen, PATIENCE).toMatch(/›\s+(I think that is the )?end/);
+    await until(() => expect(screen()).toMatch(/›\s+(I think that is the )?end/), PATIENCE);
     expect(screen()).toContain(`› ${draft} end`);
     write(PTY_SUBMIT_INPUT);
     await vi.waitFor(
@@ -312,9 +305,9 @@ it('keeps the run open when the sentence ends in a command word after the card o
 });
 
 it('gives the plan card the keys when it opens over an empty composer', async () => {
-  await scenario(async (run, { screen, write }) => {
+  await scenario(async (run, { screen, until, write }) => {
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
 
     write(PTY_SUBMIT_INPUT);
     await vi.waitFor(() => expect(callsMade(run)).toContain('implement'), PATIENCE);
@@ -326,13 +319,13 @@ it('gives the plan card the keys when it opens over an empty composer', async ()
 // `ok` and its line break are the same bytes as `ok` and ⏎ of one read there.
 it('keeps the plan card waiting on ok and ⏎ of one read on a terminal that gives no word on bracketed paste, and approves on the next ⏎', async () => {
   await scenario(
-    async (run, { screen, write }) => {
+    async (run, { screen, until, write }) => {
       unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+      await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
 
       write('ok\r');
       await waitForStdinRead(run.target.projectDir, 'ok\r');
-      await vi.waitFor(() => {
+      await until(() => {
         const rows = screen().split('\n');
         const first = rows.findIndex((row) => row.includes('› ok'));
         expect(first, screen()).toBeGreaterThanOrEqual(0);
@@ -352,21 +345,21 @@ it('keeps the plan card waiting on ok and ⏎ of one read on a terminal that giv
 // The command typed at the focused card is refused and comes back. The card had the keys before
 // the line came back, so it keeps them.
 it('gives a refused command back at the plan card and leaves the keys on the card', async () => {
-  await scenario(async (run, { screen, write }) => {
+  await scenario(async (run, { screen, until, write }) => {
     const command = '/nosuch';
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
 
     for (const key of command) write(key);
-    await expect.poll(screen, PATIENCE).toContain(`› ${command}`);
+    await until(() => expect(screen()).toContain(`› ${command}`), PATIENCE);
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toContain(`Unknown command: ${command}`);
-    await expect.poll(screen, PATIENCE).toContain(`› ${command}`);
-    await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
+    await until(() => expect(screen()).toContain(`Unknown command: ${command}`), PATIENCE);
+    await until(() => expect(screen()).toContain(`› ${command}`), PATIENCE);
+    await until(() => expect(screen()).toContain(REQUEST_ACTIVE), PATIENCE);
     expect(screen()).not.toContain('tab/⏎ back to the actions');
 
     for (const _ of command) write('\x7f');
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
     expect(callsMade(run)).toEqual(['plan 1']);
   });
 });
@@ -374,20 +367,20 @@ it('gives a refused command back at the plan card and leaves the keys on the car
 // The card opened over a draft, so the keys stay in the composer through the refused command.
 it('approves the plan when ⏎ sends only approve after a refused command over the waiting card', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     const command = '/nosuch';
     await openCardOverDraft(run, tui, command, 'Waiting for your answer · Plan');
     expect(screen()).toContain('no matching commands');
     expect(screen()).not.toContain(APPROVE_ROW);
 
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toContain(`Unknown command: ${command}`);
-    await expect.poll(screen, PATIENCE).toContain(`› ${command}`);
+    await until(() => expect(screen()).toContain(`Unknown command: ${command}`), PATIENCE);
+    await until(() => expect(screen()).toContain(`› ${command}`), PATIENCE);
     for (const _ of command) write('\x7f');
-    await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
+    await until(() => expect(screen()).toContain('tab/⏎ back to the actions'), PATIENCE);
     write('approve');
-    await expect.poll(screen, PATIENCE).toContain('› approve');
-    await expect.poll(screen, PATIENCE).toContain('⏎ confirm · tab back to the actions');
+    await until(() => expect(screen()).toContain('› approve'), PATIENCE);
+    await until(() => expect(screen()).toContain('⏎ confirm · tab back to the actions'), PATIENCE);
     expect(screen()).toContain(APPROVE_ACTIVE);
 
     write(PTY_SUBMIT_INPUT);
@@ -399,17 +392,17 @@ it('approves the plan when ⏎ sends only approve after a refused command over t
 
 it('names tab and ⏎ once the draft is deleted, and ⏎ gives the plan card the keys', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     await openCardOverDraft(run, tui, DRAFT);
-    await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
+    await until(() => expect(screen()).toContain('tab back to the actions'), PATIENCE);
 
     for (const _ of DRAFT) write('\x7f');
-    await expect.poll(() => screen().includes(`› ${DRAFT}`), PATIENCE).toBe(false);
-    await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
+    await until(() => expect(screen().includes(`› ${DRAFT}`)).toBe(false), PATIENCE);
+    await until(() => expect(screen()).toContain('tab/⏎ back to the actions'), PATIENCE);
     expect(screen()).not.toContain(APPROVE_ACTIVE);
 
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
     expect(callsMade(run)).not.toContain('plan 2');
     expect(callsMade(run)).not.toContain('implement');
   });
@@ -417,46 +410,47 @@ it('names tab and ⏎ once the draft is deleted, and ⏎ gives the plan card the
 
 it('names tab and ⏎ over a draft of spaces, and ⏎ gives the plan card the keys', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     // The marker makes the typed spaces observable, then the backspace leaves them alone.
     write('   x');
-    await expect
-      .poll(() => (screen().includes('›    x') ? 'echoed' : screen()), PATIENCE)
-      .toBe('echoed');
+    await until(
+      () => expect(screen().includes('›    x') ? 'echoed' : screen()).toBe('echoed'),
+      PATIENCE,
+    );
     write('\x7f');
-    await expect.poll(() => screen().includes('›    x'), PATIENCE).toBe(false);
+    await until(() => expect(screen().includes('›    x')).toBe(false), PATIENCE);
 
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ROW);
-    await expect.poll(screen, PATIENCE).toContain('tab/⏎ back to the actions');
+    await until(() => expect(screen()).toContain(APPROVE_ROW), PATIENCE);
+    await until(() => expect(screen()).toContain('tab/⏎ back to the actions'), PATIENCE);
     expect(screen()).not.toContain(APPROVE_ACTIVE);
 
     write(PTY_SUBMIT_INPUT);
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
     expect(callsMade(run)).not.toContain('plan 2');
     expect(callsMade(run)).not.toContain('implement');
   });
 });
 
 // An overlay covers the plan card, then closes, and the card is painted again.
-async function throughOverlay({ screen, write }: Tui, open: string, close: string) {
+async function throughOverlay({ screen, until, write }: Tui, open: string, close: string) {
   write(open);
-  await expect.poll(screen, PATIENCE).not.toContain(APPROVE_ROW);
+  await until(() => expect(screen()).not.toContain(APPROVE_ROW), PATIENCE);
   write(close);
-  await expect.poll(screen, PATIENCE).toContain(APPROVE_ROW);
-  await expect.poll(screen, PATIENCE).toContain('Waiting for your answer');
+  await until(() => expect(screen()).toContain(APPROVE_ROW), PATIENCE);
+  await until(() => expect(screen()).toContain('Waiting for your answer'), PATIENCE);
 }
 
 it('keeps the plan card on the row it was moved to when help closes over it', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
 
     write(DOWN);
-    await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
+    await until(() => expect(screen()).toContain(REQUEST_ACTIVE), PATIENCE);
     write(DOWN);
-    await expect.poll(screen, PATIENCE).toContain(EDIT_ACTIVE);
+    await until(() => expect(screen()).toContain(EDIT_ACTIVE), PATIENCE);
 
     await throughOverlay(tui, CTRL_SLASH, ESC);
     expect(screen()).toContain(EDIT_ACTIVE);
@@ -473,7 +467,7 @@ it.each([
   async (_overlay, open, close) => {
     await scenario(async (run, tui) => {
       await openCardOverDraft(run, tui, DRAFT);
-      await expect.poll(tui.screen, PATIENCE).toContain('tab back to the actions');
+      await tui.until(() => expect(tui.screen()).toContain('tab back to the actions'), PATIENCE);
       await throughOverlay(tui, open, close);
 
       tui.write(PTY_SUBMIT_INPUT);
@@ -486,11 +480,11 @@ it.each([
 
 it('keeps a comment typed in the plan card when the palette closes over it', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
     write('rename the helper');
-    await expect.poll(screen, PATIENCE).toContain('› rename the helper');
+    await until(() => expect(screen()).toContain('› rename the helper'), PATIENCE);
     await throughOverlay(tui, CTRL_P, ESC);
 
     write(PTY_SUBMIT_INPUT);
@@ -502,9 +496,9 @@ it('keeps a comment typed in the plan card when the palette closes over it', asy
 
 it('sends the draft as a change request on ctrl+⏎ over the waiting plan card, and stops nothing', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     await openCardOverDraft(run, tui, DRAFT);
-    await expect.poll(screen, PATIENCE).toContain('tab back to the actions');
+    await until(() => expect(screen()).toContain('tab back to the actions'), PATIENCE);
 
     write(CTRL_ENTER);
     await vi.waitFor(
@@ -515,14 +509,14 @@ it('sends the draft as a change request on ctrl+⏎ over the waiting plan card, 
     expect(callsMade(run)).not.toContain('implement');
     expect(planPrompt(run, 2)).toContain(DRAFT);
 
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
     expect(screen()).not.toContain('Stopped at the plan');
   });
 });
 
 it('sends the words of /steer as the change request when ⏎ runs it over the waiting plan card', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     const refusal = 'No run to steer in this phase';
     await openCardOverDraft(run, tui, `/steer ${DRAFT}`);
 
@@ -536,7 +530,7 @@ it('sends the words of /steer as the change request when ⏎ runs it over the wa
     expect(callsMade(run)).not.toContain('implement');
     expect(planPrompt(run, 2)).toContain(DRAFT);
 
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
     expect(screen()).not.toContain(refusal);
     expect(screen()).not.toContain('Stopped at the plan');
     expect(callsMade(run)).not.toContain('implement');
@@ -545,25 +539,26 @@ it('sends the words of /steer as the change request when ⏎ runs it over the wa
 
 it('shows a /steer row that is true over the waiting plan card', async () => {
   await scenario(async (run, tui) => {
-    const { screen, write } = tui;
+    const { screen, until, write } = tui;
     await openCardOverDraft(run, tui, DRAFT);
     for (let i = 0; i < DRAFT.length; i++) write('\x7f');
-    await expect.poll(screen, PATIENCE).not.toContain(DRAFT);
+    await until(() => expect(screen()).not.toContain(DRAFT), PATIENCE);
 
     write('/st');
-    await expect
-      .poll(screen, PATIENCE)
-      .toContain('Send a correction now; a running call stops first');
+    await until(
+      () => expect(screen()).toContain('Send a correction now; a running call stops first'),
+      PATIENCE,
+    );
     expect(screen()).toContain('/steer');
     expect(screen()).not.toContain('Stop now and continue');
   });
 });
 
 it('shows the Plan byline without a Build count while the plan waits for approval', async () => {
-  await scenario(async (run, { screen }) => {
+  await scenario(async (run, { screen, until }) => {
     unlinkSync(run.hold);
-    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
-    await expect.poll(screen, PATIENCE).toMatch(/Waiting for your answer\s*·\s*Plan/);
+    await until(() => expect(screen()).toContain(APPROVE_ACTIVE), PATIENCE);
+    await until(() => expect(screen()).toMatch(/Waiting for your answer\s*·\s*Plan/), PATIENCE);
     expect(screen()).not.toMatch(/Waiting for your answer\s*·\s*Plan\s+\d+\/\d+/);
   });
 });

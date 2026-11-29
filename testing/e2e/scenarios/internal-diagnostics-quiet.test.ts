@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STATE_FILE, SUMMARY_FILE, sessionDir } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -11,6 +10,7 @@ import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -147,34 +147,23 @@ child.on('exit', code => process.exit(code ?? 1));
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
         const shown = new Set<string>();
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           didExit = true;
           exited.resolve(event);
         });
-        const dataListener = child.onData((data) => {
-          terminal.write(data, () => {
-            for (const line of linesWith(screen(), INTERNAL)) shown.add(line.trim());
-          });
+        display.onFrame((frame) => {
+          for (const line of linesWith(frame, INTERNAL)) shown.add(line.trim());
         });
         try {
-          await vi.waitFor(() => expect(screen()).toContain('Describe your feature'), {
+          await display.until(() => expect(screen()).toContain('Describe your feature'), {
             timeout: 20_000,
           });
           child.write('\x03');
-          await vi.waitFor(() => expect(screen()).toContain('Press ctrl+c again to quit'));
+          await display.until(() => expect(screen()).toContain('Press ctrl+c again to quit'), {
+            timeout: 1_000,
+          });
           child.write('\x03');
           await vi.waitFor(() => expect(didExit).toBe(true), { timeout: 5000 });
           expect(await exited.promise).toMatchObject({ exitCode: 0 });
@@ -192,9 +181,8 @@ child.on('exit', code => process.exit(code ?? 1));
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

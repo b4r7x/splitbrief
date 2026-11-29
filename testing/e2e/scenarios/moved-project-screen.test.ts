@@ -1,6 +1,5 @@
 import { renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
@@ -18,6 +17,7 @@ import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { consultFailureHaltFixture, plan, startToHalt } from '../helpers/consult-failure-halt.js';
 import { openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   endImplementerHold,
@@ -135,38 +135,28 @@ describe('e2e: the run screen of a run whose project folder moved', () => {
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const words = () =>
-          Array.from(
-            { length: viewport.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          )
-            .join(' ')
-            .replace(/[\s│]+/g, ' ');
-        const dataListener = child.onData((data) => terminal.write(data));
+        const display = ptyScreen(child, viewport);
+        const words = () => display.screen().replace(/[\s│]+/g, ' ');
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
         try {
-          await expect.poll(words, { timeout: 120_000 }).toContain(MOVED_BYLINE);
+          await display.until(() => expect(words()).toContain(MOVED_BYLINE), {
+            timeout: 120_000,
+          });
           expect(words().split(STARTED_IN)).toHaveLength(2);
           expect(words()).toContain(WHAT_TO_DO);
 
           child.write('\r');
-          await expect.poll(words, { timeout: 30_000 }).toContain('Describe your feature');
+          await display.until(() => expect(words()).toContain('Describe your feature'), {
+            timeout: 30_000,
+          });
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(movedDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
