@@ -118,7 +118,7 @@ describe('e2e: /sidebar and /tasks on the run screen', () => {
         try {
           // The implementer holds its first call, so the run stays on the running screen.
           await expect
-            .poll(async () => rowAboveComposer(await screen()), { timeout: 120_000 })
+            .poll(async () => rowAboveComposer(await screen()), { timeout: 30_000 })
             .toContain(RUNNING_LEGEND);
           await expect.poll(screen, { timeout: 60_000 }).toContain('Implementing');
           expect(await screen()).toContain(SIDEBAR_TITLE);
