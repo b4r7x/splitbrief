@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { messageReader, type MessageReader } from '../../../core/queue/state.js';
 import { EMPTY_RUN_VIEW, reduceRunView } from '../../../core/run-view/reduce.js';
 import { settleRunView } from '../../../core/run-view/settle.js';
@@ -17,15 +18,15 @@ import { matches } from '../../../utils/error.js';
 import { sha256Hex } from '../../../utils/sha256.js';
 import { createEventBus } from '../../events/bus.js';
 import { commitWorkflowState } from '../state-ops/commit.js';
-import type { StateHead } from '../state-ops/head.js';
+import { workflowStatePath, type StateHead } from '../state-ops/head.js';
 import type { RunTracker } from './types.js';
 import { followRunState } from './workflow.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 
-// The property checks commits and their events. Keep the files in memory so the
-// generated writes do not contend for disk with the rest of the suite.
+// The property checks commits and their events. Keep the heads the commits saved in memory,
+// so the generated writes do not contend for disk with the rest of the suite.
 const stateFiles = vi.hoisted(() => new Map<string, StateHead>());
 
 vi.mock('../state-ops/head.js', async (importOriginal) => {
@@ -41,16 +42,13 @@ vi.mock('../state-ops/head.js', async (importOriginal) => {
 
 vi.mock('../../../lib/fs/atomic-write/write-sync.js', () => {
   const confinedAtomicWriteFileSync: typeof import('../../../lib/fs/atomic-write/write-sync.js').confinedAtomicWriteFileSync =
-    (path, bytes) => {
-      const state = WorkflowStateSchema.parse(JSON.parse(Buffer.from(bytes).toString('utf8')));
-      const digest = sha256Hex(bytes);
-      const revision = {
-        rawSha256: digest,
+    (_path, bytes) => ({
+      kind: 'written',
+      revision: {
+        rawSha256: sha256Hex(bytes),
         fileIdentity: { dev: 0n, ino: 0n, size: BigInt(bytes.length), mtimeNs: 0n },
-      };
-      stateFiles.set(path, { state, revision, digest });
-      return { kind: 'written', revision };
-    };
+      },
+    });
   return { confinedAtomicWriteFileSync };
 });
 
@@ -458,16 +456,20 @@ function isRefusal(err: unknown): boolean {
   return matches('state-invalid-action-for-phase')(err) || matches('state-run-closed')(err);
 }
 
-function apply(state: WorkflowState, action: StateAction): WorkflowState | null {
+function advance(state: WorkflowState, action: StateAction): WorkflowState | null {
   try {
-    const next = transition(state, action, { now: NOW });
-    // The generator also tries actions whose result cannot be saved, such as TASK_SENT
-    // after the last brief. Sample only heads the commit boundary accepts.
-    return WorkflowStateSchema.safeParse(next).success ? next : null;
+    return transition(state, action, { now: NOW });
   } catch (err) {
     if (isRefusal(err)) return null;
     throw err;
   }
+}
+
+function apply(state: WorkflowState, action: StateAction): WorkflowState | null {
+  const next = advance(state, action);
+  // The generator also tries actions whose result cannot be saved, such as TASK_SENT
+  // after the last brief. Sample only heads the commit boundary accepts.
+  return next !== null && WorkflowStateSchema.safeParse(next).success ? next : null;
 }
 
 function coverageSequence(
@@ -729,9 +731,15 @@ function run(
       }
       const { action } = step;
       const before = state;
-      const next = apply(state, action);
+      const next = advance(state, action);
       if (next === null) continue;
-      state = save(next);
+      try {
+        state = save(next);
+      } catch (err) {
+        // The commit parses the head: skip an action whose result it refuses, as the generator does.
+        if (err instanceof z.ZodError) continue;
+        throw err;
+      }
       applied?.add(action.type);
       const broken = dispatchBroken(state);
       if (broken !== null) {
@@ -844,6 +852,11 @@ describe('who reads a message typed now', () => {
       const result = commitWorkflowState({ ref, expected: head, next });
       if (result.kind !== 'committed') throw new Error(`Could not commit state: ${result.kind}`);
       head = result.state;
+      stateFiles.set(workflowStatePath(ref), {
+        state: result.state,
+        revision: result.revision,
+        digest: result.revision.rawSha256,
+      });
       return result.state;
     };
     const rng = seeded(SEED);
