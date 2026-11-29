@@ -17,6 +17,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { waitForShortApprovalReasonFrame } from '../helpers/short-approval-reason-frame.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
   createStopContinueFixture,
@@ -26,6 +27,7 @@ import {
   MARKER_SOURCE,
 } from '../helpers/stop-continue-fixture.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
+import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 80;
@@ -108,13 +110,13 @@ it('confirms no write on ⏎ in the reason step while an 80 x 7 terminal shows n
         };
         // The terminal's word that it brackets a paste makes each typed key its own key.
         const replies = forwardTerminalReplies(terminal, child);
+        const frames = wholeFrames((data) => terminal.write(data));
         const exitListener = child.onExit((event) => {
+          frames.flush();
           outcome = event;
           exit.resolve(event);
         });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
-        });
+        const dataListener = child.onData(frames.feed);
         try {
           await expect.poll(approvalEvents, STEERING_WAIT).toContain('approval_prompted');
           await expect.poll(screen, STEERING_WAIT).toContain('Confirm with a reason');
@@ -128,7 +130,7 @@ it('confirms no write on ⏎ in the reason step while an 80 x 7 terminal shows n
           await expect.poll(screen, STEERING_WAIT).toContain('› ok▌');
 
           resize(SHORT_ROWS);
-          await expect.poll(screen, STEERING_WAIT).not.toContain(CONFIRM_QUESTION);
+          await waitForShortApprovalReasonFrame(screen);
           expect(screen()).not.toContain(WARNING);
           expect(screen()).toContain(WAITING);
           child.write('\r');
