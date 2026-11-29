@@ -85,7 +85,7 @@ type Verdict = readonly [
 ];
 type CallError = readonly [code: string, message: string];
 type Row = {
-  id: string;
+  title: string;
   stderr?: string;
   stdout?: string;
   echo?: boolean;
@@ -109,52 +109,65 @@ type Row = {
 
 const rows: Row[] = [
   {
-    id: 'A1',
+    title: 'a Retry-After array in a JSON manifest error is not a limit and shows the raw message',
     stderr: corpus.samples['json-array'].message,
     unit: ['other'],
     halt: null,
     hint: 'raw',
   },
   {
-    id: 'A1b',
+    title: 'a numeric Retry-After in a JSON manifest error is not a limit',
     stderr: '{"Retry-After":429,"message":"Missing manifest."}',
     unit: ['other'],
     halt: null,
   },
-  { id: 'A2', stderr: corpus.samples['json-object'].message, unit: ['other'], halt: null },
   {
-    id: 'A3',
+    title: 'a Retry-After object with a 429 code in a JSON manifest error is not a limit',
+    stderr: corpus.samples['json-object'].message,
+    unit: ['other'],
+    halt: null,
+  },
+  {
+    title: 'a rejected batch numbered 1429 is not a limit and shows the raw message',
     stderr: 'Request rejected: batch 1429. Missing file.',
     unit: ['other'],
     halt: null,
     hint: 'raw',
   },
   {
-    id: 'A4',
+    title:
+      'the shell runner reads a sign-out refusal with long details after long progress as a sign-in failure',
     stderr: progress + 'Tool diagnostic: ' + lateRefusal + '\n',
     shell: { verdict: ['auth'], terminal: ['process-output', refusal] },
   },
   {
-    id: 'A5',
+    title: 'the shell runner prefers a stderr sign-out refusal to a parsed request failure',
     stdout: parsed + '\n',
     stderr: refusal + '\n',
     shell: { verdict: ['auth'], terminal: ['process-output', 'exited with code 1: ' + refusal] },
   },
   {
-    id: 'A6',
+    title:
+      'a JSON quota with an invalid proxy delay and a numeric upstream delay waits the upstream delay',
     stderr: corpus.samples['quoted-conflict'].message,
     unit: ['rate-limited', 429],
   },
-  { id: 'A7', stderr: manifest, stdout: stdoutQuota, unit: ['quota'] },
   {
-    id: 'A8',
+    title: 'a stdout JSON quota after a stderr manifest error is a quota with no reset',
+    stderr: manifest,
+    stdout: stdoutQuota,
+    unit: ['quota'],
+  },
+  {
+    title: 'a pretty JSON manifest error with a 429 text in its Retry-After is not a limit',
     stderr: pretty(headerObject),
     unit: ['other'],
     halt: null,
     shell: { verdict: ['other'], terminal: ['process-output', 'exited with code 1'] },
   },
   {
-    id: 'A9',
+    title:
+      'the shell runner reads a long JSON authentication error after progress as a sign-in failure',
     stderr:
       progress +
       JSON.stringify({
@@ -165,83 +178,135 @@ const rows: Row[] = [
     shell: { verdict: ['auth'], terminal: ['process-output', 'authentication_error'] },
   },
   {
-    id: 'A10',
+    title: 'a cache 503 delay after a provider quota leaves a quota with no reset',
     stderr: 'Provider quota exceeded.\nCache refresh failed: HTTP 503 {"Retry-After":3600}',
     unit: ['quota'],
   },
   {
-    id: 'A11',
+    title:
+      'a 429 status inside a JSON Retry-After object is not a limit and the native CLI reports an ordinary exit',
     stderr: headerStatus,
     unit: ['other'],
     halt: null,
     native: ['non-zero-exit', 'CLI exited with code 1'],
   },
   {
-    id: 'A12',
+    title:
+      'the shell runner prefers a console-written sign-out refusal to a parsed request failure',
     stdout: parsed,
     stderr: refusal,
     shell: { console: true, verdict: ['auth'], terminal: ['process-output', refusal] },
   },
   {
-    id: 'A13',
+    title:
+      'the shell runner reads a sign-out refusal after a 429 status and long progress as a sign-in failure',
     stderr: limited + '\n' + progress + lateRefusal,
     shell: { verdict: ['auth'], terminal: ['process-output', refusal] },
   },
-  { id: 'A14', stderr: banner, stdout: login, unit: ['auth', undefined, 'stdout-tail'] },
-  { id: 'A15', stderr: banner, stdout: plainDelay, unit: ['rate-limited', 429] },
-  { id: 'A16', stderr: JSON.stringify(quota), unit: ['rate-limited', 429] },
-  { id: 'A17', stderr: pretty(quota), unit: ['rate-limited', 429] },
   {
-    id: 'A18',
+    title:
+      'a stdout sign-in prompt after a stderr banner is a sign-in failure from the stdout tail',
+    stderr: banner,
+    stdout: login,
+    unit: ['auth', undefined, 'stdout-tail'],
+  },
+  {
+    title: 'a stdout 429 with a Retry-After after a stderr banner waits the Retry-After delay',
+    stderr: banner,
+    stdout: plainDelay,
+    unit: ['rate-limited', 429],
+  },
+  {
+    title: 'a JSON quota with a Retry-After header waits the Retry-After delay',
+    stderr: JSON.stringify(quota),
+    unit: ['rate-limited', 429],
+  },
+  {
+    title: 'a pretty JSON quota with a Retry-After header waits the Retry-After delay',
+    stderr: pretty(quota),
+    unit: ['rate-limited', 429],
+  },
+  {
+    title: 'a cache error inside a JSON Retry-After object leaves a quota with no reset',
     stderr:
       '{"message":"Quota exceeded","Retry-After":{"error":"Cache refresh failed. Try again in 60 seconds."}}',
     unit: ['quota'],
   },
   {
-    id: 'A19',
+    title:
+      'the shell runner keeps a 429 delay at the start of stderr larger than the capture limit',
     stderr: plainDelay + '\n' + big + manifest + '\n',
     shell: { verdict: ['rate-limited', 429], terminal: ['process-output', plainDelay] },
   },
-  { id: 'A20', stderr: limited + '\nHTTP 401', unit: ['auth'], halt: { code: 'unauthenticated' } },
   {
-    id: 'A21',
+    title: 'an HTTP 401 after a 429 status is a sign-in failure and halts for sign-in',
+    stderr: limited + '\nHTTP 401',
+    unit: ['auth'],
+    halt: { code: 'unauthenticated' },
+  },
+  {
+    title:
+      'the shell runner reports the stderr sign-out refusal when a parsed request failure exits with code 0',
     stdout: parsed,
     stderr: refusal,
     shell: { console: true, status: 'failed', terminal: ['runner_result_error', refusal] },
   },
-  { id: 'A22', stderr: 'Warning: not logged in. Please run /login.', unit: ['auth'] },
-  { id: 'A23', stderr: wrapper + manifestJson, unit: ['rate-limited', 429] },
-  { id: 'A24', stderr: expired, halt: { code: 'unauthenticated' } },
   {
-    id: 'A25',
+    title: 'a not-logged-in warning is a sign-in failure',
+    stderr: 'Warning: not logged in. Please run /login.',
+    unit: ['auth'],
+  },
+  {
+    title: 'a 429 with a Retry-After line before a JSON manifest error waits the Retry-After delay',
+    stderr: wrapper + manifestJson,
+    unit: ['rate-limited', 429],
+  },
+  {
+    title: 'an ended session halts for sign-in',
+    stderr: expired,
+    halt: { code: 'unauthenticated' },
+  },
+  {
+    title:
+      'an ended session after a 429 status halts for sign-in and the native CLI reports it as signed out',
     stderr: limited + '\n' + expired,
     halt: { code: 'unauthenticated', message: expired },
     native: ['unauthenticated', expired],
   },
-  { id: 'A26', stdout: login, native: ['unauthenticated', login] },
   {
-    id: 'B1',
+    title: 'the native CLI reports a stdout sign-in prompt as signed out',
+    stdout: login,
+    native: ['unauthenticated', login],
+  },
+  {
+    title: 'a session limit before a command error waits for the 5pm reset',
     stderr: sessionLimit + '\nError: planner command failed',
     unit: ['rate-limited', 25200],
   },
   {
-    id: 'B2',
+    title: 'a 429 with a Retry-After line before an exit line waits the Retry-After delay',
     stderr: limited + '\nRetry-After: 120\nError: claude exited with code 1',
     unit: ['rate-limited', 120],
   },
   {
-    id: 'B3',
+    title: 'the native CLI reports a stdout usage limit as a usage limit',
     stdout: 'TEXT:hit your usage limit',
     native: ['usage-limit', 'TEXT:hit your usage limit'],
   },
-  { id: 'B4', stdout: plainDelay, native: ['usage-limit', plainDelay], nativeReset: 429 },
   {
-    id: 'B5',
+    title:
+      'the native CLI reports a stdout 429 with a Retry-After as a usage limit with that reset',
+    stdout: plainDelay,
+    native: ['usage-limit', plainDelay],
+    nativeReset: 429,
+  },
+  {
+    title: 'the shell runner reads a parsed request failure with no limit words as another failure',
     stdout: parsed,
     shell: { verdict: ['other'], terminal: ['runner_result_error', 'Request failed'] },
   },
   {
-    id: 'B6',
+    title: 'the shell runner reads a parsed session limit result and waits for the 5pm reset',
     stdout: resultLine(sessionLimit),
     shell: {
       verdict: ['rate-limited', 25200, 'result-error'],
@@ -249,7 +314,7 @@ const rows: Row[] = [
     },
   },
   {
-    id: 'B6b',
+    title: 'the shell runner reads a parsed Codex usage limit and waits for its relative reset',
     stdout: resultLine(codexLimit),
     shell: {
       verdict: ['rate-limited', 511860, 'result-error'],
@@ -257,98 +322,118 @@ const rows: Row[] = [
     },
   },
   {
-    id: 'B7',
+    title:
+      'the shell runner reports a parsed request failure when the hard deadline stops the call',
     stdout: parsed,
     shell: { timeout: true, terminal: ['runner_result_error', 'Request failed'] },
   },
   {
-    id: 'B8',
+    title: 'the shell runner fails a call when a parsed request failure exits with code 0',
     stdout: parsed,
     shell: { status: 'failed', terminal: ['runner_result_error', 'Request failed'] },
   },
-  { id: 'B9', stderr: refusal + '\n', shell: { status: 'completed' } },
   {
-    id: 'B10',
+    title: 'the shell runner completes a call that exits with code 0 after a stderr sign-out line',
+    stderr: refusal + '\n',
+    shell: { status: 'completed' },
+  },
+  {
+    title: 'the shell runner reads a stderr sign-out refusal with exit code 1 as a sign-in failure',
     stderr: refusal + '\n',
     shell: { verdict: ['auth'], terminal: ['process-output', 'exited with code 1: ' + refusal] },
   },
   {
-    id: 'B11',
+    title:
+      'the shell runner reads a sign-out refusal before 300 long progress lines as a sign-in failure',
     stderr: refusal + '\n' + ('Checking the workspace index. '.repeat(32) + '\n').repeat(300),
     shell: { verdict: ['auth'], terminal: ['process-output', 'exited with code 1: ' + refusal] },
   },
   {
-    id: 'B12',
+    title:
+      'the shell runner reads a sign-out refusal after 20000 characters on one line as a sign-in failure',
     stderr: 'x '.repeat(10000) + refusal + '\n',
     shell: { verdict: ['auth'], terminal: ['process-output', refusal] },
   },
   {
-    id: 'B13',
+    title:
+      'the shell runner waits for a reset clock on the line after a usage limit at the end of long progress',
     stderr: progress + 'usage limit reached\nresets at 3pm\n',
     shell: {
       verdict: ['rate-limited', 18000],
       terminal: ['process-output', 'usage limit reached resets at 3pm'],
     },
   },
-  { id: 'B14', stdout: "You've hit your usage limit · resets 3pm", echo: true, unit: ['other'] },
   {
-    id: 'B15',
+    title: 'a usage limit in stdout that echoes the input is not a limit',
+    stdout: "You've hit your usage limit · resets 3pm",
+    echo: true,
+    unit: ['other'],
+  },
+  {
+    title: 'a stdout usage limit with a reset clock waits for the 3pm reset',
     stdout: "Error: You've hit your usage limit. Your limit resets at 3pm.",
     unit: ['rate-limited', 18000],
   },
   {
-    id: 'B16',
+    title: 'a stdout 429 with a two-day Retry-After waits two days',
     stdout: 'Error: ' + limited + '. Retry-After: 172800',
     unit: ['rate-limited', 172800],
   },
   {
-    id: 'B17',
+    title: 'BUILD stops for sign-in recovery on a stdout sign-in prompt',
     stdout: login,
     build: { reason: 'runner-unauthenticated', message: login, outcome: 'unauthenticated' },
   },
-  { id: 'B18', stderr: limited, hint: 'limit' },
-  { id: 'B19', stderr: 'error code 42900', hint: 'raw' },
+  { title: 'a bare 429 status shows the rate-limit hint', stderr: limited, hint: 'limit' },
+  { title: 'error code 42900 shows the raw message', stderr: 'error code 42900', hint: 'raw' },
   {
-    id: 'B20',
+    title: 'two 429 delays wait the first delay',
     stderr: 'HTTP 429 Retry-After: 60\nHTTP 429 Retry-After: 429',
     unit: ['rate-limited', 60],
   },
-  { id: 'B21', stdout: 'Provider quota exceeded.\nRetry-After: 429\n', unit: ['other'] },
   {
-    id: 'B22',
+    title: 'a stdout quota with a Retry-After line is not a limit',
+    stdout: 'Provider quota exceeded.\nRetry-After: 429\n',
+    unit: ['other'],
+  },
+  {
+    title: 'a progress line with a 429 delay after a manifest error waits that delay',
     stderr: manifest + '\nProgress: HTTP 429 (Retry-After: 429)',
     unit: ['rate-limited', 429],
   },
   {
-    id: 'B23',
+    title:
+      'a 429 with a Retry-After line before a manifest error waits that delay and halts as a usage limit',
     stderr: wrapper + manifest,
     unit: ['rate-limited', 429],
     halt: { code: 'usage-limit' },
   },
   {
-    id: 'B24',
+    title:
+      'a cache failure with a parenthesised Retry-After after a provider quota leaves a quota with no reset',
     stderr: 'Provider quota exceeded. Cache refresh failed (Retry-After: 3600).',
     unit: ['quota'],
   },
   {
-    id: 'B24b',
+    title: 'a one-hour quota Retry-After after a cache failure waits that delay',
     stderr: 'Cache refresh failed. Provider quota exceeded (Retry-After: 3600).',
     unit: ['rate-limited', 3600],
   },
   {
-    id: 'B24c',
+    title: 'a 429 Retry-After after a cache Retry-After waits the 429 delay',
     stderr:
       'Provider quota exceeded. Cache refresh failed: Retry-After: 3600. HTTP 429 (Retry-After: 120).',
     unit: ['rate-limited', 120],
   },
   {
-    id: 'B25',
+    title:
+      'BUILD stops for usage-limit recovery and keeps the stdout JSON quota as the provider message',
     stderr: manifest,
     stdout: stdoutQuota,
     build: { reason: 'runner-usage-limit', message: stdoutQuota, outcome: 'usage-limit' },
   },
   {
-    id: 'B26',
+    title: 'BUILD stops for usage-limit recovery at the reset of a JSON quota Retry-After',
     stderr: JSON.stringify(quota),
     build: {
       reason: 'runner-usage-limit',
@@ -356,77 +441,128 @@ const rows: Row[] = [
       outcome: 'usage-limit',
     },
   },
-  { id: 'C1', stderr: limited + '\n{"Retry-After":429}', unit: ['quota'] },
-  { id: 'C2', stderr: stringDelay, unit: ['rate-limited', 30] },
   {
-    id: 'C3',
+    title: 'a bare JSON Retry-After after a 429 status leaves a quota with no reset',
+    stderr: limited + '\n{"Retry-After":429}',
+    unit: ['quota'],
+  },
+  {
+    title: 'a JSON rate-limit error with a string retry-after waits that delay',
+    stderr: stringDelay,
+    unit: ['rate-limited', 30],
+  },
+  {
+    title: 'a pretty JSON 429 quota with a Retry-After waits that delay',
     stderr: pretty({ status: 429, ...quota, headers: { 'Retry-After': 120 } }),
     unit: ['rate-limited', 120],
   },
   {
-    id: 'C4',
+    title: 'a cache JSON delay after a JSON quota leaves a quota with no reset',
     stderr: '{"message":"Quota exceeded"}\n{"service":"cache","Retry-After":3600}',
     unit: ['quota'],
   },
-  { id: 'C4b', stderr: '{"service":"cache","Retry-After":429}', unit: ['other'], halt: null },
   {
-    id: 'C4c',
+    title: 'a cache JSON delay alone is not a limit',
+    stderr: '{"service":"cache","Retry-After":429}',
+    unit: ['other'],
+    halt: null,
+  },
+  {
+    title: 'a cache JSON delay after a prose quota leaves a quota with no reset',
     stderr: 'Provider quota exceeded.\n{"service":"cache","Retry-After":429}',
     unit: ['quota'],
   },
   {
-    id: 'C5',
+    title: 'a nested JSON quota with a Retry-After waits that delay',
     stderr: '{"error":{"message":"Quota exceeded","Retry-After":90}}',
     unit: ['rate-limited', 90],
   },
   {
-    id: 'C6',
+    title: 'a JSON 429 status next to a Retry-After waits that delay',
     stderr: '{"Retry-After":429,"status":429,"message":"Request rejected."}',
     unit: ['rate-limited', 429],
   },
-  { id: 'C7', stderr: 'Upstream busy. Retry-After: 401', unit: ['other'] },
   {
-    id: 'C8',
+    title: 'a Retry-After of 401 seconds is not a sign-in failure',
+    stderr: 'Upstream busy. Retry-After: 401',
+    unit: ['other'],
+  },
+  {
+    title: 'an HTTP/2 401 is a sign-in failure and halts for sign-in',
     stderr: 'HTTP/2 401 Unauthorized',
     unit: ['auth'],
     halt: { code: 'unauthenticated' },
   },
-  { id: 'C9', stderr: refusal + '\n' + manifest, unit: ['auth'] },
-  { id: 'C10a', stderr: 'Quota exceeded.\n' + refusal, unit: ['auth'] },
-  { id: 'C10b', stderr: refusal + '\nQuota exceeded.', unit: ['auth'] },
   {
-    id: 'C11',
+    title: 'a sign-out refusal before a manifest error is a sign-in failure',
+    stderr: refusal + '\n' + manifest,
+    unit: ['auth'],
+  },
+  {
+    title: 'a sign-out refusal after a quota is a sign-in failure',
+    stderr: 'Quota exceeded.\n' + refusal,
+    unit: ['auth'],
+  },
+  {
+    title: 'a sign-out refusal before a quota is a sign-in failure',
+    stderr: refusal + '\nQuota exceeded.',
+    unit: ['auth'],
+  },
+  {
+    title: 'an individual quota error with a relative reset waits until that reset',
     stderr:
       'error: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h6m30s.',
     unit: ['rate-limited', 7590],
   },
   {
-    id: 'C12',
+    title: 'a 503 with a Retry-After retries after that delay',
     stderr: 'HTTP 503 Service Unavailable\nRetry-After: 30',
     unit: ['transient'],
     retryDelay: 30000,
   },
-  { id: 'C13', stderr: progress + pretty(headerObject), shell: { verdict: ['other'] } },
-  { id: 'C14', stderr: progress + pretty(quota), shell: { verdict: ['quota'] } },
   {
-    id: 'C14b',
+    title:
+      'the shell runner reads a pretty JSON manifest error with a 429 text in its Retry-After after progress as another failure',
+    stderr: progress + pretty(headerObject),
+    shell: { verdict: ['other'] },
+  },
+  {
+    title: 'the shell runner reads a pretty JSON quota after progress as a quota with no reset',
+    stderr: progress + pretty(quota),
+    shell: { verdict: ['quota'] },
+  },
+  {
+    title:
+      'the shell runner reads a one-line JSON quota after progress and waits its Retry-After delay',
     stderr: progress + JSON.stringify(quota) + '\n',
     shell: { verdict: ['rate-limited', 429] },
   },
-  { id: 'C14c', stderr: progress + stringDelay + '\n', shell: { verdict: ['quota'] } },
   {
-    id: 'C15',
+    title:
+      'the shell runner reads a JSON rate-limit error with a string retry-after after progress as a quota with no reset',
+    stderr: progress + stringDelay + '\n',
+    shell: { verdict: ['quota'] },
+  },
+  {
+    title:
+      'the shell runner reads a sign-out refusal 4000 characters into a line after progress as a sign-in failure',
     stderr: progress + 'x '.repeat(2000) + refusal + ' ' + 'y '.repeat(1500) + '\n',
     shell: { verdict: ['auth'] },
   },
   {
-    id: 'C16',
+    title:
+      'the shell runner reads a sign-out refusal 10000 characters into a line after progress as a sign-in failure',
     stderr: progress + 'x '.repeat(5000) + refusal + ' ' + 'y '.repeat(5000) + '\n',
     shell: { verdict: ['auth'] },
   },
-  { id: 'C17', stderr: login, native: ['unauthenticated', login] },
   {
-    id: 'C18',
+    title: 'the native CLI reports a stderr sign-in prompt as signed out',
+    stderr: login,
+    native: ['unauthenticated', login],
+  },
+  {
+    title:
+      'the shell runner reads a JSON manifest error with a Retry-After inside a long line after progress as another failure',
     stderr:
       progress +
       'x '.repeat(242) +
@@ -436,11 +572,11 @@ const rows: Row[] = [
     shell: { verdict: ['other'] },
   },
   {
-    id: 'F2 numeric single-sentence response',
+    title: 'an API 429 with a numeric Retry-After and a one-sentence body waits that delay',
     response: { body: 'Too Many Requests', retryAfter: '60', verdict: ['rate-limited', 60] },
   },
   {
-    id: 'F2 numeric multi-sentence response',
+    title: 'an API 429 with a numeric Retry-After and a two-sentence body waits that delay',
     response: {
       body: 'Too Many Requests. Reduce the request rate',
       retryAfter: '60',
@@ -448,7 +584,7 @@ const rows: Row[] = [
     },
   },
   {
-    id: 'F2 HTTP-date single-sentence response',
+    title: 'an API 429 with an HTTP-date Retry-After and a one-sentence body waits until that date',
     response: {
       body: 'Too Many Requests',
       retryAfter: 'Sat, 21 Nov 2026 10:01:00 GMT',
@@ -456,7 +592,7 @@ const rows: Row[] = [
     },
   },
   {
-    id: 'F2 HTTP-date multi-sentence response',
+    title: 'an API 429 with an HTTP-date Retry-After and a two-sentence body waits until that date',
     response: {
       body: 'Too Many Requests. Reduce the request rate',
       retryAfter: 'Sat, 21 Nov 2026 10:01:00 GMT',
@@ -464,12 +600,13 @@ const rows: Row[] = [
     },
   },
   {
-    id: 'F3 echoed JSON result',
+    title: 'the shell runner reads an echoed JSON session limit result as another failure',
     stdinEcho: resultLine(sessionLimit),
     shell: { verdict: ['other'], terminal: ['process-output', 'exited with code 1'] },
   },
   {
-    id: 'F3 genuine JSON result',
+    title:
+      'the shell runner reads a genuine JSON session limit result with no echo and waits for the 5pm reset',
     stdout: resultLine(sessionLimit),
     shell: {
       verdict: ['rate-limited', 25200, 'result-error'],
@@ -477,7 +614,8 @@ const rows: Row[] = [
     },
   },
   {
-    id: 'F3 genuine result before an echoed line',
+    title:
+      'the shell runner reads a genuine session limit result before an echoed limit line and waits for the 5pm reset',
     stdout: resultLine(sessionLimit),
     stdinEcho: echoedLimit,
     shell: {
@@ -486,111 +624,112 @@ const rows: Row[] = [
     },
   },
   {
-    id: 'F1 cache header before quota',
+    title: 'a cache Retry-After before a quota leaves a quota with no reset',
     stderr: 'Cache refresh failed (Retry-After: 3600). Provider quota exceeded.',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'F1 cache header after quota',
+    title: 'a cache failure and its Retry-After after a quota leave a quota with no reset',
     stderr: 'Provider quota exceeded. Cache refresh failed, Retry-After: 3600.',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'F1 cache prose before quota',
+    title: 'cache retry advice before a quota leaves a quota with no reset',
     stderr: 'Cache refresh failed (try again in 3600 seconds). Provider quota exceeded.',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'F1 cache prose after quota',
+    title: 'cache retry advice after a quota leaves a quota with no reset',
     stderr: 'Provider quota exceeded. Cache refresh failed (try again in 3600 seconds).',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'F1 genuine provider header',
+    title: 'a genuine provider header after a cache failure waits its delay',
     stderr: 'Cache refresh failed. Provider quota exceeded (Retry-After: 60).',
     unit: ['rate-limited', 60],
     shell: { verdict: ['rate-limited', 60] },
   },
   {
-    id: 'F1 genuine provider retry advice',
+    title: 'genuine provider retry advice after a quota waits its delay',
     stderr: 'Provider quota exceeded. Please try again in 60 seconds.',
     unit: ['rate-limited', 60],
     shell: { verdict: ['rate-limited', 60] },
   },
   {
-    id: 'PD1 cache delay after the quota in the same sentence',
+    title: 'a cache delay after the quota in the same sentence leaves a quota with no reset',
     stderr: 'Provider quota exceeded. Cache refresh failed; try again in 3 minutes.',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'PD1 sync delay in the sentence after its failure',
+    title: 'a sync delay in the sentence after its failure leaves a quota with no reset',
     stderr: 'Provider quota exceeded. Background sync failed. Try again in 3 minutes.',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'PD2 retry advice in the sentence after the limit',
+    title: 'retry advice in the sentence after the limit waits its delay',
     stderr: 'Rate limit exceeded. You can try again in 60 seconds.',
     unit: ['rate-limited', 60],
     shell: { verdict: ['rate-limited', 60] },
   },
   {
-    id: 'PD2 reset in the sentence after the limit',
+    title: 'a reset in the sentence after the limit waits until that reset',
     stderr: "You've hit your usage limit. Your limit resets in 2h.",
     unit: ['rate-limited', 7200],
     shell: { verdict: ['rate-limited', 7200] },
   },
   {
-    id: 'PD2 header in the sentence after the quota',
+    title: 'a header in the sentence after the quota waits its delay',
     stderr: 'Quota exceeded for this project. The server sent Retry-After: 60.',
     unit: ['rate-limited', 60],
     shell: { verdict: ['rate-limited', 60] },
   },
   {
-    id: 'PD2 Antigravity reset after the upgrade advice',
+    title: 'an Antigravity reset after the upgrade advice waits until that reset',
     stderr:
       'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h6m30s.',
     unit: ['rate-limited', 7590],
     shell: { verdict: ['rate-limited', 7590] },
   },
   {
-    id: 'PD2 numeric delay after vague advice',
+    title: 'a numeric delay after vague advice waits that delay',
     stderr: 'Usage limit reached. Please try again in a few minutes. Try again in 2 hours.',
     unit: ['rate-limited', 7200],
     shell: { verdict: ['rate-limited', 7200] },
   },
   {
-    id: 'PD2 please advice that names an error',
+    title: 'advice to contact support that names an error keeps the later delay',
     stderr:
       'Rate limit exceeded. Please contact support if the error persists. Try again in 60 seconds.',
     unit: ['rate-limited', 60],
     shell: { verdict: ['rate-limited', 60] },
   },
   {
-    id: 'PD2 upgrade advice that names an error',
+    title: 'upgrade advice that names an error keeps the later reset',
     stderr: "You've hit your usage limit. Upgrade your plan to avoid this error. Resets in 2h.",
     unit: ['rate-limited', 7200],
     shell: { verdict: ['rate-limited', 7200] },
   },
   {
-    id: 'PD3 generic request failure between the limit and its retry advice',
+    title: 'a generic request failure between the limit and its retry advice keeps the delay',
     stderr: 'Rate limit exceeded. The request failed. Try again in 60 seconds.',
     unit: ['rate-limited', 60],
     shell: { verdict: ['rate-limited', 60] },
   },
   {
-    id: 'PD3 tool exit line between the 429 status and its Retry-After',
+    title: 'a tool exit line between the 429 status and its Retry-After keeps the delay',
     stderr: limited + '\nError: tool exited with code 1\nRetry-After: 120',
     unit: ['rate-limited', 120],
     shell: { verdict: ['rate-limited', 120] },
   },
   {
-    id: 'PD3 generic lines that name an error between the 429 status and its Retry-After',
+    title:
+      'generic lines that name an error between the 429 status and its Retry-After keep the delay',
     stderr:
       limited +
       '\nError: planner command failed\nError: claude exited with error code 1\nThe request failed with an error.\nRetry-After: 120',
@@ -598,7 +737,8 @@ const rows: Row[] = [
     shell: { verdict: ['rate-limited', 120] },
   },
   {
-    id: 'PD3 error lines with no other subject between the 429 status and its Retry-After',
+    title:
+      'error lines with no other subject between the 429 status and its Retry-After keep the delay',
     stderr:
       limited +
       '\nError: exit status 1\nError: Process completed with exit code 1.\nAn error occurred.\nError: API request failed\nRetry-After: 120',
@@ -606,62 +746,65 @@ const rows: Row[] = [
     shell: { verdict: ['rate-limited', 120] },
   },
   {
-    id: 'PD3 error words after the delay',
+    title: 'error words after the delay keep the delay',
     stderr:
       'Rate limit exceeded. Try again in 60 seconds or contact support if the error persists.',
     unit: ['rate-limited', 60],
     shell: { verdict: ['rate-limited', 60] },
   },
   {
-    id: 'PD3 timeout between the quota and its header',
+    title: 'a timeout between the quota and its header keeps the delay',
     stderr: 'Provider quota exceeded. Request timed out. Retry-After: 30',
     unit: ['rate-limited', 30],
     shell: { verdict: ['rate-limited', 30] },
   },
   {
-    id: 'PD3 timeout line between the quota and its header line',
+    title: 'a timeout line between the quota and its header line keeps the delay',
     stderr: 'Provider quota exceeded.\nRequest timed out.\nRetry-After: 30',
     unit: ['rate-limited', 30],
     shell: { verdict: ['rate-limited', 30] },
   },
   {
-    id: 'PD3 another subject failing between the 429 status and its Retry-After',
+    title:
+      'another subject failing between the 429 status and its Retry-After leaves a quota with no reset',
     stderr: limited + '\nCache refresh failed.\nRetry-After: 120',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'PD3 another subject failing after an error label',
+    title: 'another subject failing after an error label leaves a quota with no reset',
     stderr: limited + '\nError: Cache unavailable\nRetry-After: 120',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'PD3 failure that names its subject after the failure word',
+    title: 'a failure that names its subject after the failure word leaves a quota with no reset',
     stderr: 'Rate limit exceeded. Failed to refresh the cache. Try again in 60 seconds.',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'PD3 missing manifest between the 429 status and its Retry-After',
+    title:
+      'a missing manifest between the 429 status and its Retry-After leaves a quota with no reset',
     stderr: limited + '\nManifest missing.\nRetry-After: 120',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'PD3 request failure of another subject',
+    title: 'a request failure of another subject leaves a quota with no reset',
     stderr: 'Rate limit exceeded. Cache refresh request failed. Try again in 60 seconds.',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'PD3 request failure that names another subject failing',
+    title: 'a request failure that names another subject failing leaves a quota with no reset',
     stderr: 'Rate limit exceeded. Request failed: cache unavailable. Try again in 60 seconds.',
     unit: ['quota'],
     shell: { verdict: ['quota'] },
   },
   {
-    id: 'F4 incidental 401 in parsed result metadata',
+    title:
+      'the shell runner keeps the parsed session limit over an incidental 401 in result metadata',
     stdout: resultWithSearch,
     shell: {
       verdict: ['rate-limited', 25200, 'result-error'],
@@ -669,13 +812,14 @@ const rows: Row[] = [
     },
   },
   {
-    id: 'F4 genuine authentication refusal on stderr',
+    title:
+      'the shell runner prefers a genuine authentication refusal on stderr to the parsed session limit',
     stdout: resultWithSearch,
     stderr: 'HTTP 401 Unauthorized',
     shell: { verdict: ['auth'], terminal: ['process-output', 'HTTP 401 Unauthorized'] },
   },
   {
-    id: 'F4 stdout-only refusal',
+    title: 'the shell runner reads a stdout-only refusal as a sign-in failure from the stdout tail',
     stdout: login,
     stderr: banner,
     shell: { verdict: ['auth', undefined, 'stdout-tail'] },
@@ -901,7 +1045,7 @@ async function checkBuild(row: Row, expected: NonNullable<Row['build']>) {
   }
 }
 
-it.each(rows)('seat failure acceptance $id', async (row) => {
+it.each(rows.map((row) => [row.title, row] as const))('%s', async (_title, row) => {
   const stderr = row.stderr ?? '';
   if (row.unit) {
     const error = processError.exitCode({

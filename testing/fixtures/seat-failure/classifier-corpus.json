@@ -23290,7 +23290,7 @@
     }
   },
   "intended": {
-    "PD1": {
+    "cache-refresh-delay": {
       "acceptance-quota-with-cache-delay": {
         "thrown": "account:quota",
         "stderr": "account:quota",
@@ -23324,7 +23324,7 @@
         "wait": null
       }
     },
-    "F1": {
+    "limit-clock-over-delay": {
       "cache-retry": {
         "thrown": "rate-limited@2026-11-21T17:00:00.000Z",
         "stderr": "rate-limited@2026-11-21T17:00:00.000Z",
@@ -23396,7 +23396,7 @@
         "plannerReset": "2026-11-21T15:00:00.000Z"
       }
     },
-    "F6": {
+    "retry-after-not-a-limit": {
       "daily-clock-and-header": {
         "stdoutTail": "other"
       },
@@ -23600,7 +23600,7 @@
         "plannerReset": null
       }
     },
-    "D3": {
+    "retry-after-unit-or-sign": {
       "retry-after-minutes": {
         "thrown": "account:quota",
         "stderr": "account:quota",
@@ -23687,7 +23687,7 @@
         "plannerReset": "2026-11-21T17:00:00.000Z"
       }
     },
-    "F7": {
+    "quote-without-reset-clause": {
       "clock-and-header": {
         "quote": "Usage limit reached",
         "plannerMessage": "PLAN failed: bash exited with code 1: Usage limit reached. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
@@ -23709,7 +23709,7 @@
         "plannerMessage": "PLAN failed: bash exited with code 1: Usage limit reached. Custom Shell hit its usage limit. Wait for the limit to reset or change the PLAN tool, then continue."
       }
     },
-    "F8": {
+    "missing-file-not-model": {
       "configuration-file": {
         "hint": "Model configuration file config.json does not exist"
       },
@@ -23735,7 +23735,7 @@
         "hint": "Error: package.json does not exist.\nChecked 429 entries."
       }
     },
-    "D5b": {
+    "entry-401-not-auth": {
       "manifest-entry-number-401": {
         "hint": "Missing manifest entry 401"
       },
@@ -23746,7 +23746,7 @@
         "hint": "Error: manifest missing after checking entry 401."
       }
     },
-    "F2": {
+    "exit-cache-line-after-progress": {
       "unrelated-reset": {
         "exit": "transient",
         "exitRetryDelay": 2000,
