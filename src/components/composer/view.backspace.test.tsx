@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushEffects } from '#testing/helpers/ink.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { Composer } from './view.js';
@@ -26,7 +25,7 @@ describe('Composer backspace bytes that share one terminal read', () => {
     ['DEL bytes mixed with text', '\x7f\x7fXY\x7f', 'abcdX'],
   ])('deletes one character per byte for %s', async (_label, chunk, expected) => {
     const onSubmit = vi.fn();
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <Composer
         commands={[]}
         currentScreen="home"
@@ -38,18 +37,18 @@ describe('Composer backspace bytes that share one terminal read', () => {
     );
     unmount = ui.unmount;
     await flushEffects();
-    ui.pressBytes('abcdef');
-    await ui.settled();
-    ui.pressBytes(chunk);
-    await ui.settled();
-    ui.pressBytes('\r');
-    await ui.settled();
+    ui.stdin.write('abcdef');
+    await flushEffects();
+    ui.stdin.write(chunk);
+    await flushEffects();
+    ui.stdin.write('\r');
+    await flushEffects();
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expected);
   });
 
   it('deletes the word before the caret for kitty Alt+Backspace', async () => {
     const onSubmit = vi.fn();
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <Composer
         commands={[]}
         currentScreen="home"
@@ -61,14 +60,14 @@ describe('Composer backspace bytes that share one terminal read', () => {
     );
     unmount = ui.unmount;
     await flushEffects();
-    ui.pressBytes('foo bar');
-    await ui.settled();
-    ui.pressBytes('\x1b[127;3u');
+    ui.stdin.write('foo bar');
     await flushEffects();
-    ui.pressBytes('X');
-    await ui.settled();
-    ui.pressBytes('\r');
-    await ui.settled();
+    ui.stdin.write('\x1b[127;3u');
+    await flushEffects();
+    ui.stdin.write('X');
+    await flushEffects();
+    ui.stdin.write('\r');
+    await flushEffects();
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith('foo X');
   });
 });

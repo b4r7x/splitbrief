@@ -426,7 +426,7 @@ describe('StartPreparationPanel', () => {
     ui.stdin.write('s');
     await flushEffects();
     ui.stdin.write(ESC);
-    await tick();
+    await flushEffects();
     expect(onBack).toHaveBeenCalledOnce();
     ui.unmount();
   });

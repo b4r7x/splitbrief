@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { setupFetchMock } from '#testing/helpers/fetch-mock.js';
 import { writeEmptyDetectionCache } from '#testing/helpers/write-empty-detection-cache.js';
-import { flushEffects } from '#testing/helpers/ink.js';
+import { flushEffects, renderFeature, type RenderFeatureResult } from '#testing/helpers/ink.js';
 import type { ReactElement } from 'react';
 import type { Composer } from '../../../src/components/composer/view.js';
 import type { RuntimeCommandDef } from '../../../src/core/runtime/commands/types.js';
@@ -15,16 +15,13 @@ const UP = '\u001b[A';
 async function loadRuntime() {
   const React = await import('react');
   const { Box } = await import('ink');
-  const { render } = await import('ink-testing-library');
   const { Composer: ComposerComponent } = await import('../../../src/components/composer/view.js');
   const { initStores, teardownStores } = await import('../../../src/cli/bootstrap/init.js');
   const { observeBackgroundDiscovery } = await import('#testing/helpers/discovery-observer.js');
   const { resetAllStores } = await import('#testing/helpers/stores.js');
 
-  const renderComposer = (
-    props: React.ComponentProps<typeof Composer>,
-  ): ReturnType<typeof render> =>
-    render(
+  const renderComposer = (props: React.ComponentProps<typeof Composer>): RenderFeatureResult =>
+    renderFeature(
       React.createElement(
         Box,
         { flexDirection: 'column', height: 12, justifyContent: 'flex-end' },

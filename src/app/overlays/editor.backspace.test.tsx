@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { flushEffects } from '#testing/helpers/ink.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { editorStore } from '../../stores/ui/editor.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
@@ -46,12 +45,12 @@ describe('Editor overlay backspace through the terminal input filter', () => {
       layout: { columns: 80, rows: 24 },
     });
     overlayStore.open('editor');
-    const ui = renderThroughFilteredStdin(<EditorOverlay />, { cols: 80, rows: 24 });
+    const ui = renderFeature(<EditorOverlay />, { cols: 80, rows: 24 });
     unmount = ui.unmount;
     await flushEffects();
     for (const key of keys) {
-      ui.pressBytes(key);
-      await ui.settled();
+      ui.stdin.write(key);
+      await flushEffects();
     }
     expect(editorStore.get()).toMatchObject({ value: expected });
   });

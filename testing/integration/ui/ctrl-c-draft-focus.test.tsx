@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { makeSession } from '#testing/helpers/factories/session.js';
@@ -66,15 +66,15 @@ const composerProps = { commands: [], onRuntimeCommand: () => {}, listProjectFil
 
 function mount(screen: ReactElement) {
   const exit = vi.fn();
-  const ui = renderThroughFilteredStdin(<AppKeys exit={exit}>{screen}</AppKeys>, viewport);
+  const ui = renderFeature(<AppKeys exit={exit}>{screen}</AppKeys>, viewport);
   onTestFinished(ui.unmount);
   return {
     ...ui,
     exit,
     write: async (key: string) => {
-      await ui.settled();
-      ui.pressBytes(key);
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write(key);
+      await flushEffects();
     },
   };
 }
@@ -84,7 +84,7 @@ it.each(['help', 'command-palette', 'recent sessions', 'preparation approval'] a
   async (focus) => {
     routerStore.navigate({ to: 'home' });
     const ui = mount(<HomeScreen {...composerProps} />);
-    await ui.settled();
+    await flushEffects();
     sessionsStore.__testReset({ sessions: [makeSession()], totalCount: 1 });
     await ui.write(words);
     expect(composerLiveStore.get().text).toBe(words);
@@ -133,7 +133,7 @@ it.each([
   writeSessionDraft(ref, draft);
   routerStore.navigate({ to: 'workflow', run: record, execution: { kind: 'at-rest' } });
   const ui = mount(<WorkflowScreen {...composerProps} />);
-  await ui.settled();
+  await flushEffects();
   expect(composerLiveStore.get().text).toBe(words);
 
   if (focus === 'preparation approval') {
@@ -200,7 +200,7 @@ it.each(['recovery', 'question'] as const)(
         questionPanelFocused={focus === 'question'}
       />,
     );
-    await ui.settled();
+    await flushEffects();
     await ui.write('extra');
     expect(composerLiveStore.get().text).toBe(words);
     await ui.write('\x03');
@@ -235,9 +235,9 @@ it.each(['foreign session', 'review comment'] as const)(
         hint=""
       />,
     );
-    await ui.settled();
+    await flushEffects();
     composerDraftStore.request('local words');
-    await ui.settled();
+    await flushEffects();
     expect(composerLiveStore.get().text).toBe('local words');
     await ui.write('\x03');
     expect(ui.exit).not.toHaveBeenCalled();

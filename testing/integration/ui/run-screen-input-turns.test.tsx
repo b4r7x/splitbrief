@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
@@ -77,16 +77,13 @@ function seedTranscript(after: number): void {
 }
 
 async function mountRunScreen() {
-  const ui = renderThroughFilteredStdin(
-    <WorkflowScreen commands={[]} onRuntimeCommand={() => {}} />,
-    VIEWPORT,
-  );
+  const ui = renderFeature(<WorkflowScreen commands={[]} onRuntimeCommand={() => {}} />, VIEWPORT);
   const unwire = wireAppMouse(ui.filtered);
   unmounts.push(() => {
     unwire();
     ui.unmount();
   });
-  await ui.settled();
+  await flushEffects();
   const lines = () => stripAnsiStyles(ui.lastFrame() ?? '').split('\n');
   return { ...ui, lines };
 }
@@ -108,8 +105,8 @@ describe('the run screen takes the scroll inputs of one terminal read', () => {
     seedTranscript(100);
     const ui = await mountRunScreen();
 
-    ui.pressBytes(step.repeat(60));
-    await ui.settled();
+    ui.stdin.write(step.repeat(60));
+    await flushEffects();
 
     expect(conversationScrollStore.get().scrollOffset).toBe(60);
     expect(ui.lines().join('\n')).toContain('60 lines below');
@@ -120,8 +117,8 @@ describe('the run screen takes the scroll inputs of one terminal read', () => {
     const ui = await mountRunScreen();
     const before = ui.turns();
 
-    ui.pressBytes(WHEEL_UP.repeat(30));
-    await ui.settled();
+    ui.stdin.write(WHEEL_UP.repeat(30));
+    await flushEffects();
 
     expect(conversationScrollStore.get().scrollOffset).toBe(30);
     expect(ui.turns() - before).toBe(1);
@@ -141,14 +138,14 @@ describe('a click read with the scroll input before it acts on the row that the 
     const ui = await mountRunScreen();
     const diff = diffRowAt(ui.lines());
 
-    ui.pressBytes(WHEEL_UP + press(diff.x, diff.y + 1));
-    await ui.settled();
+    ui.stdin.write(WHEEL_UP + press(diff.x, diff.y + 1));
+    await flushEffects();
 
     expect(conversationScrollStore.get().scrollOffset).toBe(1);
     expect(opened()).toEqual([]);
 
-    ui.pressBytes(press(diff.x, diff.y + 1));
-    await ui.settled();
+    ui.stdin.write(press(diff.x, diff.y + 1));
+    await flushEffects();
 
     expect(opened()).toHaveLength(1);
   });
@@ -157,22 +154,22 @@ describe('a click read with the scroll input before it acts on the row that the 
     seedTranscript(20);
     const ui = await mountRunScreen();
     expect(ui.lines().join('\n')).not.toContain(DIFF_FILE);
-    ui.pressBytes(PAGE_UP);
-    await ui.settled();
+    ui.stdin.write(PAGE_UP);
+    await flushEffects();
     const diff = diffRowAt(ui.lines());
     const page = conversationScrollStore.get().scrollOffset;
-    ui.pressBytes(PAGE_DOWN);
-    await ui.settled();
+    ui.stdin.write(PAGE_DOWN);
+    await flushEffects();
     expect(conversationScrollStore.get().scrollOffset).toBe(0);
 
-    ui.pressBytes(PAGE_UP + press(diff.x, diff.y));
-    await ui.settled();
+    ui.stdin.write(PAGE_UP + press(diff.x, diff.y));
+    await flushEffects();
 
     expect(conversationScrollStore.get().scrollOffset).toBe(page);
     expect(opened()).toEqual([]);
 
-    ui.pressBytes(press(diff.x, diff.y));
-    await ui.settled();
+    ui.stdin.write(press(diff.x, diff.y));
+    await flushEffects();
 
     expect(opened()).toHaveLength(1);
   });

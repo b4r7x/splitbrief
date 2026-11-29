@@ -486,7 +486,7 @@ L1 faux (`planner.ts`, `implementer.ts`) is the default for new orchestrator tes
 
 **Store tests.** One end-to-end flow per behavioural capability — set, read, expire, invalidate, reset — in one `it`. Do **not** shard one `describe` per getter/setter. The store contract is `use/set/subscribe/fan-out to dependents`, not each method in isolation.
 
-**Component / feature tests.** Use `ink-testing-library`. Render with real stores (reset in `beforeEach`). Drive by setting store state or simulating input. Assert on `lastFrame()` text or observable store state. Never mock `ink`, `FilterableList`, or any internal component.
+**Component / feature tests.** Render with `renderFeature` (`testing/helpers/ink.ts`) and real stores (reset in `beforeEach`). Drive by setting store state or simulating input. Its `stdin.write` gives the bytes to the production input bridge and `InputTurns`, so a key reaches the app as a user's key does: one at a time, after the app rendered the key before it and ran its effects. `await flushEffects()` waits until the app took every key. Only a test that proves a guard against keys that Ink reads in one stdin dispatch passes `{ inputTurns: false }`, and its title says so. Assert on `lastFrame()` text or observable store state. Never mock `ink`, `FilterableList`, or any internal component.
 
 **CLI command tests.** Invoke the real commander handler. Use a real `tmpDir` with scripted `.splitbrief/` contents (config load and version admission are unit-tested in `src/core/config/load/io.test.ts`). Config load/write roundtrip (default shape, optional sections, snake_case conversion) belongs in `src/core/config/load/io-roundtrip.test.ts`, not a CLI integration file. `init` without a TTY fails before any config write — `testing/integration/cli/init-non-tty.test.ts`. Treat stdin / stdout / exit code as the boundary. Assert on exit code and output *shape* (non-empty, contains command name) — never exact user-facing wording.
 
@@ -560,8 +560,9 @@ expect(mockRouterStore.set).toHaveBeenCalledWith('workflow');
 Good:
 ```ts
 sessionsStore.setAll([makeSession({ id: 's1' }), makeSession({ id: 's2' })]);
-const { lastFrame, stdin } = render(<SessionsPicker />);
+const { lastFrame, stdin } = renderFeature(<SessionsPicker />);
 stdin.write('\r');
+await flushEffects();
 expect(routerStore.get().screen).toBe('workflow');
 expect(lastFrame()).toContain('s1');
 ```

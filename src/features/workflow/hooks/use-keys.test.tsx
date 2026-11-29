@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { Text } from 'ink';
-import { render } from 'ink-testing-library';
 import { makeRunnerCallActivity } from '#testing/helpers/events/runner-call.js';
-import { flushEffects, tick } from '#testing/helpers/ink.js';
+import { flushEffects, tick, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import type { EngineEventOf } from '../../../engine/events/types.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
@@ -141,7 +140,7 @@ describe('useWorkflowKeys', () => {
   });
 
   it('Ctrl+G opens no overlay now that the cost drilldown is gone', async () => {
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await tick(1);
     expect(overlayStore.get().active).toBe('none');
@@ -157,7 +156,7 @@ describe('useWorkflowKeys', () => {
 
   it('Ctrl+O toggles the latest expandable activity batch', async () => {
     const key = seedExpandableActivityBatch();
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await tick(1);
 
@@ -181,7 +180,7 @@ describe('useWorkflowKeys', () => {
 
   it('Alt+O does not toggle activity expansion', async () => {
     const key = seedExpandableActivityBatch();
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -197,7 +196,7 @@ describe('useWorkflowKeys', () => {
     const sidebarDefault = controlsStore.get().sidebarVisible;
     reviewStore.setReviewFile('/tmp/spec.md', 1000);
     reviewStore.setScrollOffset(20);
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -224,7 +223,7 @@ describe('useWorkflowKeys', () => {
 
   it('Ctrl+D toggles the latest workflow diff by its unique render-index key', async () => {
     const key = seedDiff();
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await tick(1);
 
@@ -305,7 +304,7 @@ describe('useWorkflowKeys', () => {
       outcome: 'retry-current-task',
     });
     terminalSizeStore.__testReset({ cols: 120, rows: 40 });
-    const ui = render(<TranscriptHarness />);
+    const ui = renderFeature(<TranscriptHarness />);
     await flushEffects();
     expect(ui.lastFrame()).toContain('continued on fallback  ctrl+d');
     expect(ui.lastFrame()).not.toContain(words);
@@ -326,7 +325,7 @@ describe('useWorkflowKeys', () => {
     const words = `Runner failed ${'while applying the brief '.repeat(8)}raw-end`;
     addEvent(makeImplementerGenerate({ status: 'failed', error: words }));
     terminalSizeStore.__testReset({ cols: 120, rows: 40 });
-    const ui = render(<TranscriptHarness />);
+    const ui = renderFeature(<TranscriptHarness />);
     await flushEffects();
     expect(ui.lastFrame()).not.toContain('raw-end');
     ui.stdin.write(CTRL_D);
@@ -339,7 +338,7 @@ describe('useWorkflowKeys', () => {
 
   it('plain a and A do not toggle activity expansion while composing', async () => {
     const key = seedExpandableActivityBatch();
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -354,7 +353,7 @@ describe('useWorkflowKeys', () => {
   });
 
   it('plain g and G leave every overlay closed so they stay composer text', async () => {
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -370,7 +369,7 @@ describe('useWorkflowKeys', () => {
 
   it('leaves overlay key handling to the overlay while it is open', async () => {
     overlayStore.open('help');
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await tick(1);
 
@@ -388,7 +387,7 @@ describe('useWorkflowKeys', () => {
   it('completion and open overlays keep workflow chords and transcript scroll', async () => {
     seedLongConversation();
     completionStore.setOpen(true);
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -426,7 +425,7 @@ describe('useWorkflowKeys', () => {
   it('Shift+↓ scrolls the open review pane even while inputMode is review', async () => {
     reviewStore.setReviewFile('/tmp/spec.md', 1000);
     controlsStore.setInputMode('review');
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await tick(1);
     expect(reviewStore.get().scrollOffset).toBe(0);
@@ -444,7 +443,7 @@ describe('useWorkflowKeys', () => {
     reviewStore.setReviewFile('/tmp/spec.md', 1000);
     reviewStore.setScrollOffset(5);
     controlsStore.setInputMode('review');
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -459,7 +458,7 @@ describe('useWorkflowKeys', () => {
   it('plain arrows do not scroll the open review pane while inputMode is review', async () => {
     reviewStore.setReviewFile('/tmp/spec.md', 1000);
     controlsStore.setInputMode('review');
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -476,7 +475,7 @@ describe('useWorkflowKeys', () => {
   it('Home, PageUp, PageDown, End, and Ctrl+B/F scroll the open review pane', async () => {
     reviewStore.setReviewFile('/tmp/spec.md', 1000);
     controlsStore.setInputMode('review');
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -526,7 +525,7 @@ describe('useWorkflowKeys', () => {
     reviewStore.setReviewFile(resolve('docs/WORKFLOW-CONVERSATION-SCROLL.md'));
     controlsStore.setInputMode('review');
     const bodyHeight = getWorkflowViewportHeight({ rows: 25, inputRows: 3, feedbackRows: 1 });
-    const ui = render(
+    const ui = renderFeature(
       <>
         <Harness />
         <ReviewView height={bodyHeight} width={79} keysActive />
@@ -618,7 +617,7 @@ describe('useWorkflowKeys', () => {
       const visibleConversation = readConversationScrollSnapshot();
       reviewStore.setScrollOffset(7);
 
-      const ui = render(<Harness />);
+      const ui = renderFeature(<Harness />);
       await tick(1);
       await flushEffects();
       ui.stdin.write(SHIFT_DOWN);
@@ -655,7 +654,7 @@ describe('useWorkflowKeys', () => {
     );
     controlsStore.setInputMode('question');
 
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     terminalSizeStore.__testReset({ cols: 120, rows: 40 });
     await flushEffects();
@@ -687,7 +686,7 @@ describe('useWorkflowKeys', () => {
     questionPromptStore.setHint('Question 1/1: Which boundary should own this behavior?');
     controlsStore.setInputMode('question');
 
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
     ui.stdin.write(PAGE_UP);
@@ -727,7 +726,7 @@ describe('useWorkflowKeys', () => {
   it('plain G does not scroll the open review pane so it stays composer text', async () => {
     reviewStore.setReviewFile('/tmp/spec.md', 1000);
     controlsStore.setInputMode('review');
-    const ui = render(<Harness />);
+    const ui = renderFeature(<Harness />);
     await tick(1);
     await flushEffects();
 
@@ -755,7 +754,7 @@ describe('useWorkflowKeys suspended while a prompt is pending', () => {
 
   it('prompt ownership blocks workflow chords and transcript scroll', async () => {
     seedLongConversation();
-    const ui = render(<Harness isActive={false} />);
+    const ui = renderFeature(<Harness isActive={false} />);
     await tick(1);
     await flushEffects();
 
@@ -771,7 +770,7 @@ describe('useWorkflowKeys suspended while a prompt is pending', () => {
 
   it('does not close an open overlay with x while workflow keys are inactive', async () => {
     overlayStore.open('help');
-    const ui = render(<Harness isActive={false} />);
+    const ui = renderFeature(<Harness isActive={false} />);
     await tick(1);
     await flushEffects();
 

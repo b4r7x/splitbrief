@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { render } from 'ink-testing-library';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -72,7 +71,7 @@ describe('SessionsPicker', () => {
     const dir = join(tmp, SPLITBRIEF_DIR, 'sessions', session.id);
     writeFileSync(join(dir, 'summary.json'), JSON.stringify({ ...session, status: 'ended' }));
 
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
     await tick(1);
 
@@ -101,7 +100,7 @@ describe('SessionsPicker', () => {
       }),
     );
 
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
     await tick(1);
 
@@ -119,7 +118,7 @@ describe('SessionsPicker', () => {
     vi.setSystemTime(now);
     writeSessionSummary(tmp, makeSession({ id: 'sess-age', feature: 'ageing', startedAt: now }));
 
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await flushEffects();
     expect(stripAnsiStyles(instance.lastFrame() ?? '')).toContain('just now');
 
@@ -133,7 +132,7 @@ describe('SessionsPicker', () => {
     terminalSizeStore.__testReset({ cols: 100, rows: 24, isSmall: true });
     writeSessionSummary(tmp, makeSession({ id: 'sess-one', feature: 'only run' }));
 
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
 
     const frame = stripAnsiStyles(instance.lastFrame() ?? '');
@@ -149,7 +148,7 @@ describe('SessionsPicker', () => {
     writeSessionSummary(tmp, makeSession({ id: 'sess-a', feature: 'first run' }));
     writeSessionSummary(tmp, makeSession({ id: 'sess-b', feature: 'second run' }));
 
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     const legend = () =>
       stripAnsiStyles(instance.lastFrame() ?? '')
         .split('\n')
@@ -177,7 +176,7 @@ describe('SessionsPicker', () => {
     writeSessionSummary(tmp, makeSession({ id: 'sess-a', feature: 'first run' }));
     writeSessionSummary(tmp, makeSession({ id: 'sess-b', feature: 'second run' }));
 
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
 
     const hintRow = stripAnsiStyles(instance.lastFrame() ?? '')
@@ -203,7 +202,7 @@ describe('SessionsPicker', () => {
       );
     }
 
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
     await tick(1);
 
@@ -217,7 +216,7 @@ describe('SessionsPicker', () => {
   });
 
   it('shows an empty-state hint when there are no sessions on disk', async () => {
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
     await tick(1);
 
@@ -247,7 +246,7 @@ describe('SessionsPicker', () => {
       }),
     );
 
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
     await flushEffects();
 
@@ -260,7 +259,7 @@ describe('SessionsPicker', () => {
 
     instance.unmount();
 
-    const byId = render(<SessionsPicker />);
+    const byId = renderFeature(<SessionsPicker />);
     await tick(1);
     await flushEffects();
 
@@ -297,7 +296,7 @@ describe('SessionsPicker', () => {
     });
 
     overlayStore.open('sessions');
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
     await flushEffects();
 
@@ -329,7 +328,7 @@ describe('SessionsPicker', () => {
     });
 
     overlayStore.open('sessions');
-    const instance = render(<SessionsPicker />);
+    const instance = renderFeature(<SessionsPicker />);
     await tick(1);
     await flushEffects();
 
@@ -432,7 +431,7 @@ describe('SessionsPicker', () => {
     writeSessionSummary(tmp, session);
     overlayStore.open('sessions');
     const hydrateRun = vi.fn(async () => {});
-    const instance = render(
+    const instance = renderFeature(
       <SessionsPicker
         deps={{
           applying: () => false,
@@ -480,7 +479,7 @@ describe('SessionsPicker', () => {
         }),
       );
 
-      const instance = render(<SessionsPicker />);
+      const instance = renderFeature(<SessionsPicker />);
       await tick(1);
       await flushEffects();
 

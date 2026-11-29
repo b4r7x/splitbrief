@@ -5,10 +5,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
 import { PINNED_CLAUDE_CODE_OPTIONS } from '#testing/helpers/factories/model-cache.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
-import {
-  type FilteredStdinHarness,
-  renderThroughFilteredStdin,
-} from '#testing/helpers/filtered-stdin-harness.js';
+import { renderFeature, flushEffects, type RenderFeatureResult } from '#testing/helpers/ink.js';
 import { deliverSteps, type InputStep } from '#testing/helpers/input-steps.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { deriveCrewRows } from '../../core/crew/rows.js';
@@ -76,7 +73,7 @@ function unmountAll() {
 }
 
 // A notice row in its bar form opens on the same bar, so a row that ends on the closing bar is not a cursor.
-const cursorLines = (ui: FilteredStdinHarness) =>
+const cursorLines = (ui: RenderFeatureResult) =>
   stripAnsiStyles(ui.lastFrame() ?? '')
     .split('\n')
     .filter((line) => line.includes(glyph('liveBar')) && !line.includes(glyph('noticeBarEnd')))
@@ -105,7 +102,7 @@ async function run(row: Case, delivery: 'steady' | 'burst') {
   if (plan === undefined) throw new Error('No plan seat row.');
   crewActivate({ target: { kind: 'crew', row: plan }, config: CONFIG });
   const saveConfig = vi.fn<PickerEffectDeps['saveConfig']>(async (config) => saved(config));
-  const ui = renderThroughFilteredStdin(
+  const ui = renderFeature(
     <ToolModelPicker
       slot="seat"
       role="planner"
@@ -119,14 +116,14 @@ async function run(row: Case, delivery: 'steady' | 'burst') {
     ui.unmount();
   });
   await vi.waitFor(() => expect(cursorLines(ui).join('\n')).toContain(ON_EFFORT));
-  await ui.settled();
+  await flushEffects();
   await deliverSteps(ui, VIEWPORT, row.setup ?? [], 'steady');
   expect(cursorLines(ui).join('\n')).toContain(row.start);
 
   await deliverSteps(ui, VIEWPORT, row.steps, delivery);
   // The save is a promise: two more turns let it settle after either delivery.
-  await ui.settled();
-  await ui.settled();
+  await flushEffects();
+  await flushEffects();
 
   const { view, expandedModelId, effortDraft } = pickerViewStore.get();
   const end = {

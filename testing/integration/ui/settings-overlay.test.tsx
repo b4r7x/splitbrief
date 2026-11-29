@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
-import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
+import { DEFAULT_RENDER_VIEWPORT, renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
@@ -76,7 +76,7 @@ describe('settings overlay integration', () => {
     expect(configStore.get().config?.validation.endChecks).toBe(true);
 
     overlayStore.open('settings', 'workflow.review');
-    const ui = renderFeature(<SettingsOverlay />);
+    const ui = renderFeature(<SettingsOverlay />, DEFAULT_RENDER_VIEWPORT, { inputTurns: false });
     await flushEffects();
 
     ui.stdin.write(ARROW_DOWN);
@@ -92,7 +92,7 @@ describe('settings overlay integration', () => {
 
   it('applies rapid boolean toggles sequentially against the latest config', async () => {
     overlayStore.open('settings', 'validation.endChecks');
-    const ui = renderFeature(<SettingsOverlay />);
+    const ui = renderFeature(<SettingsOverlay />, DEFAULT_RENDER_VIEWPORT, { inputTurns: false });
     await flushEffects();
 
     ui.stdin.write(' ');
@@ -284,6 +284,7 @@ describe('settings overlay integration', () => {
     ui.stdin.write('4096');
     await flushEffects();
     ui.stdin.write('\x1b'); // escape
+    await flushEffects();
 
     await vi.waitFor(() => {
       expect(loadConfig(dir).config.implementer).toMatchObject({

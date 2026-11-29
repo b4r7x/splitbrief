@@ -7,7 +7,6 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { addEvent } from '../../stores/workflow/actions/event.js';
 import { useRuntimeCommands } from '../command-context.js';
 import { Box } from 'ink';
-import { render } from 'ink-testing-library';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeSession } from '#testing/helpers/factories/session.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
@@ -32,11 +31,12 @@ import type {
   RuntimeCommandContext,
   RuntimeCommandDef,
 } from '../../core/runtime/commands/types.js';
-import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import {
-  type FilteredStdinHarness,
-  renderThroughFilteredStdin,
-} from '#testing/helpers/filtered-stdin-harness.js';
+  flushEffects,
+  renderFeature,
+  tick,
+  type RenderFeatureResult,
+} from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
 import { stepBytes } from '#testing/helpers/input-steps.js';
@@ -54,7 +54,7 @@ vi.mock('../../lib/git/files.js', async (importOriginal) => ({
   listTrackedAndUntrackedFiles: async () => null,
 }));
 
-async function write(instance: ReturnType<typeof render>, chars: string): Promise<void> {
+async function write(instance: RenderFeatureResult, chars: string): Promise<void> {
   await flushEffects();
   instance.stdin.write(chars);
 }
@@ -119,9 +119,9 @@ function runCommand(commands: RuntimeCommandDef[], raw: string) {
   });
 }
 
-function renderCommandPalette(): ReturnType<typeof render> {
+function renderCommandPalette(): RenderFeatureResult {
   const commands = createTestCommands();
-  return render(
+  return renderFeature(
     <CommandPaletteOverlay
       commands={commands}
       onRuntimeCommand={(raw) => runCommand(commands, raw)}
@@ -482,7 +482,7 @@ describe('CommandPaletteOverlay', () => {
         },
       },
     ];
-    const instance = render(
+    const instance = renderFeature(
       <CommandPaletteOverlay
         commands={commands}
         onRuntimeCommand={(raw) =>
@@ -716,7 +716,7 @@ describe('CommandPaletteOverlay', () => {
       handler: () => {},
     };
 
-    const instance = render(
+    const instance = renderFeature(
       <CommandPaletteOverlay commands={[longCommand]} onRuntimeCommand={() => {}} />,
     );
     await tick(1);
@@ -886,7 +886,7 @@ describe('CommandPaletteOverlay', () => {
     };
 
     terminalSizeStore.__testReset({ cols: 80, rows: 1, isSmall: false });
-    const instance = render(
+    const instance = renderFeature(
       <CommandPaletteOverlay commands={[hiddenCommand]} onRuntimeCommand={() => {}} />,
     );
     await tick(1);
@@ -1023,7 +1023,7 @@ describe('CommandPaletteOverlay', () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
     enterWorkflowScreen();
     addEvent(makeImplementerGenerate({ diff: '+ export const total = 1;' }));
-    const instance = render(<RunScreenPalette />);
+    const instance = renderFeature(<RunScreenPalette />);
     onTestFinished(instance.unmount);
     await vi.waitFor(() => {
       expect(promptLine(instance.lastFrame() ?? '')).not.toBe('');
@@ -1263,26 +1263,23 @@ describe('CommandPaletteOverlay click read together with the Esc that closes it'
     'runs no row of the palette that Esc closed before the click (%s)',
     async ([, oneRead]) => {
       overlayStore.reset();
-      const ui = renderThroughFilteredStdin(
-        <HomeUnderPalette commands={createTestCommands()} />,
-        VIEW,
-      );
+      const ui = renderFeature(<HomeUnderPalette commands={createTestCommands()} />, VIEW);
       const disposeMouse = wireAppMouse(ui.filtered);
       try {
-        await ui.settled();
+        await flushEffects();
         overlayStore.open('command-palette');
-        await ui.settled();
+        await flushEffects();
         const click = stepBytes(VIEW, { click: 'palette:command:/help' });
 
         if (oneRead) {
-          ui.pressBytes(ESC + click);
+          ui.stdin.write(ESC + click);
         } else {
-          ui.pressBytes(ESC);
+          ui.stdin.write(ESC);
           await tick(80);
-          await ui.settled();
-          ui.pressBytes(click);
+          await flushEffects();
+          ui.stdin.write(click);
         }
-        await ui.settled();
+        await flushEffects();
 
         expect(overlayStore.get().active).toBe('none');
         expect(commandPaletteMruStore.get().ids).toEqual([]);
@@ -1298,21 +1295,21 @@ describe('CommandPaletteOverlay over a typed draft', () => {
   const DRAFT = 'keep this draft';
   const CTRL_A = '\u0001';
   const FORWARD_DELETE = '\u001b[3~';
-  let mounted: FilteredStdinHarness | undefined;
+  let mounted: RenderFeatureResult | undefined;
 
   afterEach(() => {
     mounted?.unmount();
     mounted = undefined;
   });
 
-  async function press(ui: FilteredStdinHarness, bytes: string): Promise<void> {
-    ui.pressBytes(bytes);
-    await ui.settled();
+  async function press(ui: RenderFeatureResult, bytes: string): Promise<void> {
+    ui.stdin.write(bytes);
+    await flushEffects();
   }
 
-  async function prefillCrewOverDraft(): Promise<FilteredStdinHarness> {
+  async function prefillCrewOverDraft(): Promise<RenderFeatureResult> {
     overlayStore.reset();
-    const ui = renderThroughFilteredStdin(<HomeUnderPalette commands={createTestCommands()} />, {
+    const ui = renderFeature(<HomeUnderPalette commands={createTestCommands()} />, {
       cols: 120,
       rows: 40,
     });
@@ -1337,7 +1334,7 @@ describe('CommandPaletteOverlay over a typed draft', () => {
     'moves the caret in the command that Enter fills in from the palette (%s)',
     async ([, reads]) => {
       overlayStore.reset();
-      const ui = renderThroughFilteredStdin(<HomeUnderPalette commands={createTestCommands()} />, {
+      const ui = renderFeature(<HomeUnderPalette commands={createTestCommands()} />, {
         cols: 120,
         rows: 40,
       });
@@ -1345,11 +1342,11 @@ describe('CommandPaletteOverlay over a typed draft', () => {
       await flushEffects();
       overlayStore.open('command-palette');
       await flushEffects();
-      ui.pressBytes('/crew');
-      await ui.settled();
+      ui.stdin.write('/crew');
+      await flushEffects();
       for (const read of reads) {
-        ui.pressBytes(read);
-        await ui.settled();
+        ui.stdin.write(read);
+        await flushEffects();
       }
       expect(overlayStore.get().active).toBe('none');
       expect(composerLiveStore.get().text).toBe('/crewx ');
@@ -1411,7 +1408,7 @@ describe('CommandPaletteOverlay over a typed draft', () => {
     expect(composerLiveStore.get().text).toBe(DRAFT);
   });
 
-  async function pickCrewAgain(ui: FilteredStdinHarness): Promise<void> {
+  async function pickCrewAgain(ui: RenderFeatureResult): Promise<void> {
     overlayStore.open('command-palette');
     await flushEffects();
     await press(ui, '/crew');

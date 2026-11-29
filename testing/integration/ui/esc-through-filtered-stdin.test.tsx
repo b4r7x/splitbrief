@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { Box, Text } from 'ink';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
-import { tick } from '#testing/helpers/ink.js';
+import { tick, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
@@ -88,10 +87,10 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
   });
 
   it('opens the stop sheet on the FIRST lone ESC during a live phase', async () => {
-    const harness = renderThroughFilteredStdin(<WorkflowApp />);
+    const harness = renderFeature(<WorkflowApp />);
     await tick(30);
 
-    harness.pressBytes(ESC);
+    harness.stdin.write(ESC);
     await tick(AFTER_PRESS_MS);
 
     expect(overlayStore.get().active).toBe('stop-sheet');
@@ -102,9 +101,9 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
 
   it('opens the menu while preserving a draft', async () => {
     composerLiveStore.setDraft(createDraftDocument('draft'));
-    const harness = renderThroughFilteredStdin(<WorkflowApp />);
+    const harness = renderFeature(<WorkflowApp />);
     await tick(30);
-    harness.pressBytes(ESC);
+    harness.stdin.write(ESC);
     await tick(AFTER_PRESS_MS);
     expect(overlayStore.get().active).toBe('stop-sheet');
     expect(composerLiveStore.get().empty).toBe(false);
@@ -115,10 +114,10 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
   it('a batched double ESC (\\x1b\\x1b in one chunk) stops once without ending the run', async () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
-    const harness = renderThroughFilteredStdin(<WorkflowApp />);
+    const harness = renderFeature(<WorkflowApp />);
     await tick(30);
 
-    harness.pressBytes(ESC + ESC);
+    harness.stdin.write(ESC + ESC);
     await tick(AFTER_PRESS_MS);
 
     expect(overlayStore.get().active).toBe('none');
@@ -132,16 +131,16 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
     const exit = vi.fn();
-    const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+    const harness = renderFeature(<WorkflowApp exit={exit} />);
     await tick(30);
-    harness.pressBytes(ESC);
+    harness.stdin.write(ESC);
     await tick(AFTER_PRESS_MS);
     expect(overlayStore.get().active).toBe('stop-sheet');
-    harness.pressBytes(ESC);
+    harness.stdin.write(ESC);
     await tick(AFTER_PRESS_MS);
     expect(abort).toHaveBeenCalledTimes(1);
     expect(lifecycleStore.get().cancelled).toBe(false);
-    harness.pressBytes(ESC);
+    harness.stdin.write(ESC);
     await tick(AFTER_PRESS_MS);
     expect(routerStore.get().screen).toBe('workflow');
     stopStore.markSettling();
@@ -164,9 +163,9 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
       const abort = vi.fn();
       handlers.createAbortHandlerScope()(abort);
       const exit = vi.fn();
-      const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+      const harness = renderFeature(<WorkflowApp exit={exit} />);
       await tick(30);
-      harness.pressBytes(sequence);
+      harness.stdin.write(sequence);
       await tick(AFTER_PRESS_MS);
       expect(abort).toHaveBeenCalledTimes(1);
       expect(routerStore.get().screen).toBe('workflow');
@@ -185,11 +184,11 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
     const exit = vi.fn();
-    const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+    const harness = renderFeature(<WorkflowApp exit={exit} />);
     await tick(30);
-    harness.pressBytes(ESC + ESC + ESC);
+    harness.stdin.write(ESC + ESC + ESC);
     await tick(AFTER_PRESS_MS);
-    harness.pressBytes(CTRL_C);
+    harness.stdin.write(CTRL_C);
     await tick(30);
     expect(exit).not.toHaveBeenCalled();
     expect(routerStore.get().screen).toBe('workflow');
@@ -206,18 +205,18 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     // \x1b[27u (which Ink decodes to key.escape, passed through the filter intact) or as a
     // bare \x1b. Both encodings must reach the sheet on the first press, so neither
     // path can be swallowed by FilteredStdin.
-    const kitty = renderThroughFilteredStdin(<WorkflowApp />);
+    const kitty = renderFeature(<WorkflowApp />);
     await tick(30);
-    kitty.pressBytes('\x1b[27u');
+    kitty.stdin.write('\x1b[27u');
     await tick(AFTER_PRESS_MS);
     const kittyOverlay = overlayStore.get().active;
     kitty.unmount();
     overlayStore.reset();
     await tick(10);
 
-    const bare = renderThroughFilteredStdin(<WorkflowApp />);
+    const bare = renderFeature(<WorkflowApp />);
     await tick(30);
-    bare.pressBytes('\x1b');
+    bare.stdin.write('\x1b');
     await tick(AFTER_PRESS_MS);
     const bareOverlay = overlayStore.get().active;
     bare.unmount();
@@ -230,11 +229,11 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
     const exit = vi.fn();
-    const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+    const harness = renderFeature(<WorkflowApp exit={exit} />);
     await tick(30);
 
     // Ctrl+C is read synchronously, with no escape-debounce defer and no armed window.
-    harness.pressBytes(CTRL_C);
+    harness.stdin.write(CTRL_C);
     await tick(AFTER_PRESS_MS);
     expect(abort).toHaveBeenCalledTimes(1);
     expect(stopStore.get()).toMatchObject({ intent: 'stop-now', phase: 'requested' });
@@ -247,12 +246,12 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
     const exit = vi.fn();
-    const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+    const harness = renderFeature(<WorkflowApp exit={exit} />);
     await tick(30);
-    harness.pressBytes(CTRL_C);
+    harness.stdin.write(CTRL_C);
     await tick(30);
     expect(feedbackStore.get().message).toBe('Press ctrl+c again to quit');
-    harness.pressBytes(CTRL_C);
+    harness.stdin.write(CTRL_C);
     await tick(30);
     expect(abort).toHaveBeenCalledTimes(1);
     expect(exit).not.toHaveBeenCalled();
@@ -268,13 +267,13 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
   it('home Ctrl+C displays a confirmation and quits on the second press', async () => {
     routerStore.navigate({ to: 'home' });
     const exit = vi.fn();
-    const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+    const harness = renderFeature(<WorkflowApp exit={exit} />);
     await tick(30);
-    harness.pressBytes(CTRL_C);
+    harness.stdin.write(CTRL_C);
     await tick(30);
     expect(exit).not.toHaveBeenCalled();
     expect(feedbackStore.get().message).toBe('Press ctrl+c again to quit');
-    harness.pressBytes(CTRL_C);
+    harness.stdin.write(CTRL_C);
     await tick(30);
     expect(exit).toHaveBeenCalledTimes(1);
     expect(stopStore.get().intent).toBe('none');
@@ -289,9 +288,9 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     routerStore.updateRun({ run: route.run, execution: { kind: 'at-rest' } });
     overlayStore.open('stop-sheet');
     const exit = vi.fn();
-    const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+    const harness = renderFeature(<WorkflowApp exit={exit} />);
     await tick(30);
-    harness.pressBytes(CTRL_C + CTRL_C);
+    harness.stdin.write(CTRL_C + CTRL_C);
     await tick(30);
     expect(exit).toHaveBeenCalledTimes(1);
     harness.unmount();
@@ -304,9 +303,9 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     stopStore.park('mid-brief', null, null);
     routerStore.updateRun({ run: route.run, execution: { kind: 'at-rest' } });
     const exit = vi.fn();
-    const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+    const harness = renderFeature(<WorkflowApp exit={exit} />);
     await tick(30);
-    harness.pressBytes(`fix${CTRL_C}${CTRL_C}`);
+    harness.stdin.write(`fix${CTRL_C}${CTRL_C}`);
     await tick(30);
     expect(exit).toHaveBeenCalledTimes(1);
     harness.unmount();
@@ -316,9 +315,9 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     const abort = vi.fn();
     handlers.createAbortHandlerScope()(abort);
     const exit = vi.fn();
-    const harness = renderThroughFilteredStdin(<WorkflowApp exit={exit} />);
+    const harness = renderFeature(<WorkflowApp exit={exit} />);
     await tick(30);
-    harness.pressBytes(`${CTRL_C}fix`);
+    harness.stdin.write(`${CTRL_C}fix`);
     await tick(AFTER_PRESS_MS);
     expect(abort).toHaveBeenCalledTimes(1);
     expect(stopStore.get()).toMatchObject({ intent: 'stop-now', phase: 'requested' });
@@ -327,17 +326,17 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
   });
 
   it('does not arm for a lone ESC inside a bracketed paste; the pasted text reaches the app', async () => {
-    const harness = renderThroughFilteredStdin(<WorkflowApp />);
+    const harness = renderFeature(<WorkflowApp />);
     const delivered: string[] = [];
     harness.filtered.stdin.on('data', (chunk: Buffer) => delivered.push(chunk.toString('utf8')));
     await tick(30);
 
     // Open the paste, type, then a raw ESC arrives mid-paste, then more text closes it.
-    harness.pressBytes('\x1b[200~abc');
+    harness.stdin.write('\x1b[200~abc');
     await tick(20);
-    harness.pressBytes(ESC);
+    harness.stdin.write(ESC);
     await tick(AFTER_PRESS_MS);
-    harness.pressBytes('def\x1b[201~');
+    harness.stdin.write('def\x1b[201~');
     await tick(AFTER_PRESS_MS);
 
     // The ESC is part of pasted content (isPasteActive guards keys.ts), so no sheet opens.
@@ -353,7 +352,7 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
   });
 
   it('does not deliver a bare carriage return to the app for a CR inside a bracketed paste', async () => {
-    const harness = renderThroughFilteredStdin(<WorkflowApp />);
+    const harness = renderFeature(<WorkflowApp />);
     const delivered: string[] = [];
     harness.filtered.stdin.on('data', (chunk: Buffer) => delivered.push(chunk.toString('utf8')));
     await tick(30);
@@ -361,7 +360,7 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
     // A multi-line paste whose body contains a raw CR. Were the CR forwarded, Ink would parse it
     // as a Return keypress and fire the composer's submit mid-paste; the filter must rewrite it to
     // a newline so the app only ever sees a line break, never a bare carriage return.
-    harness.pressBytes('\x1b[200~first\rsecond\x1b[201~');
+    harness.stdin.write('\x1b[200~first\rsecond\x1b[201~');
     await tick(AFTER_PRESS_MS);
 
     const seen = delivered.join('');
@@ -375,11 +374,11 @@ describe('ESC through the real FilteredStdin pipeline (live workflow)', () => {
 
   it('closes an open overlay on ESC instead of opening the stop sheet', async () => {
     overlayStore.open('settings');
-    const harness = renderThroughFilteredStdin(<WorkflowApp />);
+    const harness = renderFeature(<WorkflowApp />);
     await tick(30);
     expect(overlayStore.get().active).toBe('settings');
 
-    harness.pressBytes(ESC);
+    harness.stdin.write(ESC);
     await tick(AFTER_PRESS_MS);
 
     // ESC closes the overlay; the stop path is gated off while an overlay is open.

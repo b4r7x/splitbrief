@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { render } from 'ink-testing-library';
-import { flushEffects, tick } from '#testing/helpers/ink.js';
+import { flushEffects, tick, renderFeature } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../../lib/terminal/typeahead-grace.js';
 import { ApprovalPrompt } from './prompt.js';
@@ -24,7 +23,7 @@ describe('the reason step of a write approval with no row of it in view', () => 
     }).then((given) => {
       answer = given;
     });
-    const ui = render(<ApprovalPrompt clampedBoxRows={6} />);
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={6} />);
     await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
     ui.stdin.write('r');
     await flushEffects();

@@ -10,8 +10,7 @@ import type { ClarificationQuestion, PlannerReplyAnswer } from '../../../core/sc
 import { attachmentsStore } from '../../../stores/workflow/attachments.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { DEFAULT_RENDER_VIEWPORT, renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { questionOptions, questionPromptStore as store } from '../../../stores/prompts/question.js';
 import { QUESTION_ANSWER_ROWS } from '../prompt-rows/question.js';
@@ -88,7 +87,7 @@ const sixChoices: ClarificationQuestion = {
 describe('Planner question keys through filtered stdin', () => {
   function mountQuestion(onAnswer: (answer: string) => void, disabled = false) {
     vi.spyOn(Date, 'now').mockReturnValue(1000 + PROMPT_TYPEAHEAD_GRACE_MS);
-    return renderThroughFilteredStdin(
+    return renderFeature(
       <PlannerQuestion
         width={80}
         height={12}
@@ -119,21 +118,21 @@ describe('Planner question keys through filtered stdin', () => {
       const onAnswer = vi.fn();
       const ui = mountQuestion(onAnswer);
       try {
-        await ui.settled();
-        ui.pressBytes(`ab${typed}cd`);
-        await ui.settled();
-        ui.pressBytes('\x1b[D\x1b[D');
-        await ui.settled();
+        await flushEffects();
+        ui.stdin.write(`ab${typed}cd`);
+        await flushEffects();
+        ui.stdin.write('\x1b[D\x1b[D');
+        await flushEffects();
         for (const bytes of writes) {
-          ui.pressBytes(bytes);
-          await ui.settled();
+          ui.stdin.write(bytes);
+          await flushEffects();
         }
         expect(onAnswer).not.toHaveBeenCalled();
         const expected = `ab${kept}${breaks}cd`;
         expect(store.get().drafts[0]?.text).toBe(expected);
 
-        ui.pressBytes('\r');
-        await ui.settled();
+        ui.stdin.write('\r');
+        await flushEffects();
         expect(onAnswer).toHaveBeenCalledExactlyOnceWith(expected);
       } finally {
         ui.unmount();
@@ -147,9 +146,9 @@ describe('Planner question keys through filtered stdin', () => {
     const onAnswer = vi.fn();
     const ui = mountQuestion(onAnswer);
     try {
-      await ui.settled();
-      ui.pressBytes('\r');
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write('\r');
+      await flushEffects();
       expect(onAnswer).toHaveBeenCalledExactlyOnceWith('First');
     } finally {
       ui.unmount();
@@ -163,10 +162,10 @@ describe('Planner question keys through filtered stdin', () => {
     const onAnswer = vi.fn();
     const ui = mountQuestion(onAnswer, true);
     try {
-      await ui.settled();
+      await flushEffects();
       for (const input of ['cd', '\n', '\n\n', '\x1b\r', '\r']) {
-        ui.pressBytes(input);
-        await ui.settled();
+        ui.stdin.write(input);
+        await flushEffects();
       }
       expect(store.get().drafts[0]?.text).toBe('ab\\');
       expect(onAnswer).not.toHaveBeenCalled();
@@ -199,6 +198,8 @@ it('guards typeahead and reads rapid navigation synchronously before confirming'
       onDecide={() => {}}
       onPrevious={() => {}}
     />,
+    DEFAULT_RENDER_VIEWPORT,
+    { inputTurns: false },
   );
   await flushEffects();
   ui.stdin.write('\r');

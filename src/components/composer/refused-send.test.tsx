@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
-import { flushEffects } from '#testing/helpers/ink.js';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { createDraftDocument } from '../../core/composer/document.js';
@@ -58,9 +57,9 @@ describe('a send the queue refuses', () => {
     cleanupTempDir(projectDir);
   });
 
-  async function press(ui: ReturnType<typeof renderThroughFilteredStdin>, bytes: string) {
-    ui.pressBytes(bytes);
-    await ui.settled();
+  async function press(ui: ReturnType<typeof renderFeature>, bytes: string) {
+    ui.stdin.write(bytes);
+    await flushEffects();
   }
 
   function renderWorkflowComposer(enqueue: () => Promise<QueueSubmissionResult | null>) {
@@ -68,7 +67,7 @@ describe('a send the queue refuses', () => {
       openExternalEditor: async () => {},
       enqueue,
     });
-    return renderThroughFilteredStdin(
+    return renderFeature(
       <Composer
         currentScreen="workflow"
         mode="normal"

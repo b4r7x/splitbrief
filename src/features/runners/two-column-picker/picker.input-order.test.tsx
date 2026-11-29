@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type ReactElement, useState } from 'react';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import { deliverSteps, type InputStep } from '#testing/helpers/input-steps.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { wireAppMouse } from '../../../app/mouse.js';
@@ -145,7 +145,7 @@ function unmountAll() {
 
 /** The picker under the input bridge, with the clicks and wheel steps routed as the app routes them. */
 function mount(element: ReactElement) {
-  const ui = renderThroughFilteredStdin(element, VIEWPORT);
+  const ui = renderFeature(element, VIEWPORT);
   const disposeMouse = wireAppMouse(ui.filtered);
   mounted.push(() => {
     disposeMouse();
@@ -160,7 +160,7 @@ async function run(
 ): Promise<{ start: Snapshot; end: Snapshot }> {
   const log: string[] = [];
   const ui = mount(<Harness log={log} column={row.column} />);
-  await ui.settled();
+  await flushEffects();
   await deliverSteps(ui, VIEWPORT, row.setup ?? [], 'steady');
   const start = { log: [...log], frame: stripAnsiStyles(ui.lastFrame() ?? '') };
   expect(start.frame).toContain(row.start);
@@ -624,7 +624,7 @@ describe('TwoColumnPicker input order', () => {
     const landsOn = ALPHA_ROWS[((1 + count) % (ALPHA_ROWS.length + 1)) - 1];
     const steps = Array.from({ length: count }, () => DOWN);
     const ui = mount(<Harness log={[]} column={R} />);
-    await ui.settled();
+    await flushEffects();
     expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('>auto');
 
     const before = ui.turns();
@@ -690,11 +690,11 @@ describe('TwoColumnPicker input order', () => {
   it('D02 runs → ↓ space → space ↓ ⏎ ↑ ⏎ ↑ ⏎ of one stdin read in order', async () => {
     const log: string[] = [];
     const ui = mount(<Harness log={log} column={L} />);
-    await ui.settled();
+    await flushEffects();
     // Ink gives the plain text of one read as one input, so a key stands between the two spaces.
     const keys = [RIGHT, DOWN, SPACE, RIGHT, SPACE, DOWN, ENTER, UP, ENTER, UP, ENTER];
-    ui.pressBytes(keys.join(''));
-    await ui.settled();
+    ui.stdin.write(keys.join(''));
+    await flushEffects();
     expect(log).toEqual(DRAFT_LOG);
     expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('>effort high');
   });

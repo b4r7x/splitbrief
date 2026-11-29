@@ -1977,6 +1977,7 @@ describe('SetupScreen', () => {
       await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
       expect(prepare.mock.calls[1]?.[0].effectiveConfig).toEqual(settingsConfig);
       ui.stdin.write(ESC);
+      await flushEffects();
       await vi.waitFor(() => expect(ui.lastFrame() ?? '').toContain(CREW_TITLE));
       expect(routerStore.get().screen).toBe('setup');
       ui.unmount();

@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DEFAULT_RENDER_VIEWPORT, flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { COMMANDS } from '#testing/helpers/composer.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import type { InputMode } from '../../core/navigation/types.js';
 import { composerLiveStore } from '../../stores/ui/composer-live.js';
@@ -92,7 +91,7 @@ function mountComposer({
   const onSubmit = vi.fn<(text: string) => void>();
   const onSendNow = vi.fn<(text: string) => boolean>(() => true);
   const onRuntimeCommand = vi.fn<(text: string) => void>();
-  const ui = renderThroughFilteredStdin(
+  const ui = renderFeature(
     <Box flexDirection="column" height={20} justifyContent="flex-end">
       <Composer
         currentScreen={currentScreen}
@@ -132,14 +131,14 @@ describe('Composer multiline keys through filtered stdin', () => {
     ),
   )('edits $count typed LF in $delivery on $surface one break at a time', async (test) => {
     ui = mountComposer(test);
-    await ui.settled();
-    ui.pressBytes('abcd');
-    await ui.settled();
-    ui.pressBytes(LEFT + LEFT);
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write('abcd');
+    await flushEffects();
+    ui.stdin.write(LEFT + LEFT);
+    await flushEffects();
     for (const bytes of test.writes) {
-      ui.pressBytes(bytes);
-      await ui.settled();
+      ui.stdin.write(bytes);
+      await flushEffects();
     }
 
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
@@ -152,12 +151,12 @@ describe('Composer multiline keys through filtered stdin', () => {
     expect(ui.onSubmit).not.toHaveBeenCalled();
     expect(ui.onSendNow).not.toHaveBeenCalled();
 
-    ui.pressBytes('\x7f');
-    await ui.settled();
+    ui.stdin.write('\x7f');
+    await flushEffects();
     const afterBackspace = `ab${'\n'.repeat(test.count - 1)}cd`;
     expect(composerLiveStore.get().text).toBe(afterBackspace);
-    ui.pressBytes('\r');
-    await ui.settled();
+    ui.stdin.write('\r');
+    await flushEffects();
     expect(ui.onSubmit).toHaveBeenCalledExactlyOnceWith(afterBackspace);
   });
 
@@ -168,18 +167,18 @@ describe('Composer multiline keys through filtered stdin', () => {
     'folds a four-line bracketed paste containing %s and deletes it in one Backspace',
     async (_, text) => {
       ui = mountComposer();
-      await ui.settled();
-      ui.pressBytes('abcd');
-      await ui.settled();
-      ui.pressBytes(LEFT + LEFT);
-      await ui.settled();
-      ui.pressBytes(`\x1b[200~${text}\x1b[201~`);
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write('abcd');
+      await flushEffects();
+      ui.stdin.write(LEFT + LEFT);
+      await flushEffects();
+      ui.stdin.write(`\x1b[200~${text}\x1b[201~`);
+      await flushEffects();
 
       expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('[Pasted #1 +4 lines]');
       expect(composerLiveStore.get().text).toBe(`ab${text}cd`);
-      ui.pressBytes('\x7f');
-      await ui.settled();
+      ui.stdin.write('\x7f');
+      await flushEffects();
       expect(composerLiveStore.get().text).toBe('abcd');
       expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('[Pasted #');
     },
@@ -211,61 +210,61 @@ describe('Composer multiline keys through filtered stdin', () => {
     ),
   )('inserts $encoding at the caret without submitting $surface', async (test) => {
     ui = mountComposer(test);
-    await ui.settled();
-    ui.pressBytes(test.initial);
-    await ui.settled();
-    ui.pressBytes(LEFT + LEFT);
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write(test.initial);
+    await flushEffects();
+    ui.stdin.write(LEFT + LEFT);
+    await flushEffects();
     for (const bytes of test.writes) {
-      ui.pressBytes(bytes);
-      await ui.settled();
+      ui.stdin.write(bytes);
+      await flushEffects();
     }
 
     expect(ui.onSubmit).not.toHaveBeenCalled();
     expect(ui.onSendNow).not.toHaveBeenCalled();
     expect(composerLiveStore.get().text).toBe(test.expected);
-    ui.pressBytes('\r');
-    await ui.settled();
+    ui.stdin.write('\r');
+    await flushEffects();
     expect(ui.onSubmit).toHaveBeenCalledExactlyOnceWith(test.expected);
   });
 
   it('plain CR submits once with a backslash away from the caret', async () => {
     ui = mountComposer();
-    await ui.settled();
-    ui.pressBytes('ab\\cd');
-    await ui.settled();
-    ui.pressBytes('\r');
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write('ab\\cd');
+    await flushEffects();
+    ui.stdin.write('\r');
+    await flushEffects();
     expect(ui.onSubmit).toHaveBeenCalledExactlyOnceWith('ab\\cd');
   });
 
   it('encoded Shift+Enter inserts once', async () => {
     ui = mountComposer();
-    await ui.settled();
-    ui.pressBytes('ab');
-    await ui.settled();
-    ui.pressBytes(SHIFT_ENTER);
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write('ab');
+    await flushEffects();
+    ui.stdin.write(SHIFT_ENTER);
+    await flushEffects();
     expect(composerLiveStore.get().text).toBe('ab\n');
     expect(ui.onSubmit).not.toHaveBeenCalled();
   });
 
   it('CRLF paste stays one break', async () => {
     ui = mountComposer();
-    await ui.settled();
-    ui.pressBytes('\x1b[200~ab\r\ncd\x1b[201~');
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write('\x1b[200~ab\r\ncd\x1b[201~');
+    await flushEffects();
     expect(composerLiveStore.get().text).toBe('ab\ncd');
     expect(ui.onSubmit).not.toHaveBeenCalled();
   });
 
   it('Ctrl+Enter still sends now', async () => {
     ui = mountComposer({ currentScreen: 'workflow', running: true });
-    await ui.settled();
-    ui.pressBytes('ab\\');
-    await ui.settled();
-    ui.pressBytes('\x1b[13;5u');
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write('ab\\');
+    await flushEffects();
+    ui.stdin.write('\x1b[13;5u');
+    await flushEffects();
     expect(ui.onSendNow).toHaveBeenCalledExactlyOnceWith('ab\\');
     expect(ui.onSubmit).not.toHaveBeenCalled();
   });
@@ -279,12 +278,12 @@ describe('Composer multiline keys through filtered stdin', () => {
     'inserts $encoding at the caret without submitting Home with a suggestion open',
     async ({ bytes, before, after }) => {
       ui = mountComposer();
-      await ui.settled();
-      ui.pressBytes(before);
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write(before);
+      await flushEffects();
       expect(completionStore.get().open).toBe(true);
-      ui.pressBytes(bytes);
-      await ui.settled();
+      ui.stdin.write(bytes);
+      await flushEffects();
       expect(ui.onRuntimeCommand).not.toHaveBeenCalled();
       expect(ui.onSubmit).not.toHaveBeenCalled();
       expect(composerLiveStore.get().text).toBe(after);
@@ -294,13 +293,13 @@ describe('Composer multiline keys through filtered stdin', () => {
 
   it('inserts three LF bytes with a reference suggestion open', async () => {
     ui = mountComposer({ files: ['src/parser.ts'] });
-    await ui.settled();
-    ui.pressBytes('@src');
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write('@src');
+    await flushEffects();
     expect(ui.lastFrame()).toContain('src/parser.ts');
     expect(completionStore.get().open).toBe(true);
-    ui.pressBytes('\n\n\n');
-    await ui.settled();
+    ui.stdin.write('\n\n\n');
+    await flushEffects();
     expect(composerLiveStore.get().text).toBe('@src\n\n\n');
     expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('[Pasted #');
     expect(ui.onSubmit).not.toHaveBeenCalled();
@@ -308,34 +307,34 @@ describe('Composer multiline keys through filtered stdin', () => {
 
   it('edits three typed LF inside a populated commands-only draft', async () => {
     ui = mountComposer({ commandsOnly: true });
-    await ui.settled();
-    ui.pressBytes('/seatcd');
-    await ui.settled();
-    ui.pressBytes(LEFT + LEFT);
-    await ui.settled();
-    ui.pressBytes('\n\n\n');
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write('/seatcd');
+    await flushEffects();
+    ui.stdin.write(LEFT + LEFT);
+    await flushEffects();
+    ui.stdin.write('\n\n\n');
+    await flushEffects();
     expect.soft(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('[Pasted #');
     expect(composerLiveStore.get().text).toBe('/seat\n\n\ncd');
-    ui.pressBytes('\x7f');
-    await ui.settled();
+    ui.stdin.write('\x7f');
+    await flushEffects();
     expect(composerLiveStore.get().text).toBe('/seat\n\ncd');
   });
 
   it('ignores a run of other control bytes in a submit-on-Enter composer', async () => {
     ui = mountComposer();
-    await ui.settled();
-    ui.pressBytes('ab');
-    await ui.settled();
-    ui.pressBytes('\x07\x07');
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write('ab');
+    await flushEffects();
+    ui.stdin.write('\x07\x07');
+    await flushEffects();
     expect(composerLiveStore.get().text).toBe('ab');
     expect(ui.onSubmit).not.toHaveBeenCalled();
   });
 
   it('keeps a disabled composer from editing or sending', async () => {
     ui = mountComposer({ currentScreen: 'workflow', running: true, disabled: true });
-    await ui.settled();
+    await flushEffects();
     for (const input of [
       'ab',
       '\n',
@@ -346,8 +345,8 @@ describe('Composer multiline keys through filtered stdin', () => {
       '\r',
       '\x1b[13;5u',
     ]) {
-      ui.pressBytes(input);
-      await ui.settled();
+      ui.stdin.write(input);
+      await flushEffects();
     }
     expect(composerLiveStore.get().text).toBe('');
     expect(ui.onSubmit).not.toHaveBeenCalled();
@@ -444,20 +443,20 @@ describe('Ctrl+K removes only the suffix of the current line', () => {
       const ui = mountComposer({ currentScreen });
       onTestFinished(ui.unmount);
       inputHistoryStore.hydrate(['earlier prompt']);
-      await ui.settled();
+      await flushEffects();
 
-      ui.pressBytes('unsent draft');
-      await ui.settled();
-      ui.pressBytes('\x1b[A');
-      await ui.settled();
+      ui.stdin.write('unsent draft');
+      await flushEffects();
+      ui.stdin.write('\x1b[A');
+      await flushEffects();
       expect(composerLiveStore.get().text).toBe('earlier prompt');
 
-      ui.pressBytes(CTRL_K);
-      await ui.settled();
+      ui.stdin.write(CTRL_K);
+      await flushEffects();
       expect(composerLiveStore.get().text).toBe('earlier prompt');
 
-      ui.pressBytes('\x1b[B');
-      await ui.settled();
+      ui.stdin.write('\x1b[B');
+      await flushEffects();
       expect(composerLiveStore.get().text).toBe('unsent draft');
     },
   );
@@ -471,7 +470,7 @@ describe('Ctrl+K removes only the suffix of the current line', () => {
     });
     questionPromptStore.setQuestions([{ id: 'scope', type: 'input', text: 'Which files?' }]);
     vi.setSystemTime(Date.now() + PROMPT_TYPEAHEAD_GRACE_MS);
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <PlannerQuestion
         width={100}
         height={16}
@@ -483,15 +482,15 @@ describe('Ctrl+K removes only the suffix of the current line', () => {
       />,
     );
     onTestFinished(ui.unmount);
-    await ui.settled();
+    await flushEffects();
 
     for (const bytes of ['keep suffix', '\n', 'next', '\x1b[A']) {
-      ui.pressBytes(bytes);
-      await ui.settled();
+      ui.stdin.write(bytes);
+      await flushEffects();
     }
     expect(questionPromptStore.get().drafts[0]?.text).toBe('keep suffix\nnext');
-    ui.pressBytes(CTRL_K);
-    await ui.settled();
+    ui.stdin.write(CTRL_K);
+    await flushEffects();
 
     expect(questionPromptStore.get().drafts[0]?.text).toBe('keep\nnext');
     expect(questionPromptStore.get().focus).toBe('answer');

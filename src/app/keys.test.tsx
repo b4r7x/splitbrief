@@ -3,9 +3,13 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Box, Text } from 'ink';
 import type { ReactElement } from 'react';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { useAppKeys } from './keys.js';
-import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
+import {
+  flushEffects,
+  renderFeature,
+  tick,
+  type RenderFeatureResult,
+} from '#testing/helpers/ink.js';
 import { resetAllStores, setRunHalt } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -56,6 +60,9 @@ import { useRuntimeCommands } from './command-context.js';
 // Comfortably past the escape-debounce defer (DEFAULT_DELAY_MS in escape-debounce.ts)
 // so the deferred arm flushes without copying that module-private literal here.
 const PAST_DEBOUNCE_MS = 100;
+// Past the hold of a lone ESC in the input bridge (BARE_ESCAPE_PREFIX_FLUSH_MS in escape.ts): a
+// user's ESC reaches the app when that hold ends.
+const PAST_ESC_HOLD_MS = 100;
 
 function localExecution(feature: string): { kind: 'local'; prepared: PreparedExecution } {
   const projectDir = '/tmp/splitbrief-app-keys';
@@ -199,9 +206,16 @@ async function writeCtrlC(ui: { stdin: { write: (d: string) => void } }) {
   ui.stdin.write('\x03');
 }
 
-async function writeEsc(ui: { stdin: { write: (d: string) => void } }) {
+// Each ESC of `chunk` is one key. The app takes the keys before the last one at once, and the last
+// one when the bridge ends its hold.
+async function writeEsc(ui: RenderFeatureResult, chunk = '\x1b') {
   await flushEffects();
-  ui.stdin.write('\x1b');
+  const given = ui.turns();
+  ui.stdin.write(chunk);
+  await tick();
+  vi.advanceTimersByTime(PAST_ESC_HOLD_MS);
+  await flushEffects();
+  expect(ui.turns()).toBe(given + chunk.length);
 }
 
 async function writeKey(ui: { stdin: { write: (d: string) => void } }, chars: string) {
@@ -239,14 +253,14 @@ describe('useAppKeys: Ctrl+C', () => {
   const quitHint = 'Press ctrl+c again to quit';
 
   function mountKeys(element: ReactElement) {
-    const ui = renderThroughFilteredStdin(element);
+    const ui = renderFeature(element);
     onTestFinished(ui.unmount);
     return {
       ...ui,
       write: async (keys: string) => {
-        await ui.settled();
-        ui.pressBytes(keys);
-        await ui.settled();
+        await flushEffects();
+        ui.stdin.write(keys);
+        await flushEffects();
       },
     };
   }
@@ -366,7 +380,7 @@ describe('useAppKeys: Ctrl+C', () => {
     const ui = mountKeys(<DraftKeys exit={exit} />);
     await ui.write('unsent text');
     ui.filtered.stdin.emit('selection-copy', Promise.resolve('native'));
-    await ui.settled();
+    await flushEffects();
     expect(feedbackStore.get().message).toBe('Copied (native)');
     expect(composerLiveStore.get().text).toBe('unsent text');
     expect(exit).not.toHaveBeenCalled();
@@ -662,7 +676,7 @@ describe('useAppKeys: Ctrl+C', () => {
       await ui.write(`\x1b[200~${kind === 'file drop' ? image : text}\x1b[201~`);
       if (kind === 'clipboard image') {
         clipboard.resolve({ ok: true, path: image });
-        await ui.settled();
+        await flushEffects();
       }
       expect(ui.lastFrame()).toContain(visible);
       await ui.write('\x03');
@@ -702,7 +716,7 @@ describe('useAppKeys: Ctrl+C', () => {
       clipboard.resolve(
         keys === '\x16' ? { ok: true, path: image } : { ok: false, reason: 'no-image' },
       );
-      await ui.settled();
+      await flushEffects();
       expect(ui.lastFrame()).toContain(visible);
       expect(feedbackStore.get().message).not.toBe(quitHint);
       await ui.write('\x03');
@@ -1063,7 +1077,7 @@ describe('useAppKeys: ESC stop ladder', () => {
       // Two presses inside the debounce read as the slow sequence: the first cancels the comment,
       // the second opens the sheet. Neither is lost and neither stops the run.
       for (const chunk of chunks) {
-        await writeKey(ui, chunk);
+        await writeEsc(ui, chunk);
         await tick();
       }
       vi.advanceTimersByTime(PAST_DEBOUNCE_MS);
@@ -1413,7 +1427,7 @@ describe('useAppKeys: ESC stop ladder', () => {
     await writeEsc(ui);
     await tick();
     vi.advanceTimersByTime(PAST_DEBOUNCE_MS);
-    await writeKey(ui, '\x1b\x1b');
+    await writeEsc(ui, '\x1b\x1b');
     await tick();
     vi.advanceTimersByTime(PAST_DEBOUNCE_MS);
 
@@ -1489,13 +1503,13 @@ describe('useAppKeys: keystroke binding', () => {
       });
       lifecycleStore.__testReset({ status: 'running' });
     }
-    const ui = renderThroughFilteredStdin(<DraftKeys exit={vi.fn()} screen={screen} />);
+    const ui = renderFeature(<DraftKeys exit={vi.fn()} screen={screen} />);
     onTestFinished(ui.unmount);
 
-    await ui.settled();
+    await flushEffects();
     for (const bytes of ['keep suffix', '\n', 'next', '\x1b[A', '\x0b']) {
-      ui.pressBytes(bytes);
-      await ui.settled();
+      ui.stdin.write(bytes);
+      await flushEffects();
     }
 
     expect.soft(composerLiveStore.get().text).toBe('keep\nnext');

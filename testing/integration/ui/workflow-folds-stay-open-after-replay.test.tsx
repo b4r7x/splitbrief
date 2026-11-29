@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { WorkflowScreen } from '../../../src/app/screens/workflow.js';
@@ -86,7 +86,7 @@ it.each([
     // With no saved state to trigger an automatic refresh, the test controls publication.
     const publish = await readRunHistory(run);
     routerStore.init({ screen: 'workflow', run, execution: { kind: 'at-rest' } });
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={() => {}} />,
       VIEWPORT,
     );
@@ -95,12 +95,12 @@ it.each([
       await expect.poll(ui.lastFrame).toContain('Final review passed');
       expect(ui.lastFrame()).toMatch(test.collapsed);
 
-      ui.pressBytes(test.key);
+      ui.stdin.write(test.key);
       await expect.poll(ui.lastFrame).toContain(test.expanded);
 
       publish();
       // The selection change gives us a frame painted after publication.
-      ui.pressBytes('\x1b[B');
+      ui.stdin.write('\x1b[B');
       await expect.poll(ui.lastFrame).toMatch(/[▌|] Show diff\b/u);
       expect(ui.lastFrame(), 'The fold is still open after the log replay').toContain(
         test.expanded,

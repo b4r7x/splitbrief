@@ -1,4 +1,4 @@
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, onTestFinished } from 'vitest';
@@ -79,7 +79,7 @@ async function submitQuestion(afterCommit: boolean) {
     order.push(`queued ${phase}`);
     return { status: 'accepted', messageId: 'probe-message' };
   });
-  const ui = renderThroughFilteredStdin(
+  const ui = renderFeature(
     <Probe
       onCommit={(input) => {
         if (input.mode !== committed?.mode) order.push(`commit ${input.mode}`);
@@ -92,7 +92,7 @@ async function submitQuestion(afterCommit: boolean) {
   );
   const sendEnter = () => {
     order.push('terminal Enter');
-    ui.pressBytes('\r');
+    ui.stdin.write('\r');
   };
   const off = controlsStore.subscribe(() => {
     const mode = controlsStore.get().inputMode;
@@ -100,9 +100,9 @@ async function submitQuestion(afterCommit: boolean) {
     if (!afterCommit && mode === 'question') sendEnter();
   });
   try {
-    await ui.settled();
-    ui.pressBytes(ANSWER);
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write(ANSWER);
+    await flushEffects();
     expect(composerLiveStore.get().text).toBe(ANSWER);
     if (committed === undefined) throw new Error('The composer did not mount');
     const { onPlannerReply } = buildPromptCallbacks({
@@ -121,11 +121,11 @@ async function submitQuestion(afterCommit: boolean) {
       order.push(`settled ${message?.displayText}`);
     });
     if (afterCommit) {
-      await ui.settled();
+      await flushEffects();
       expect(committed.mode).toBe('question');
       sendEnter();
     }
-    await ui.settled();
+    await flushEffects();
 
     return {
       order: [...order],
@@ -165,7 +165,7 @@ async function mountComposer(text = ANSWER) {
   runViewStore.__testReset({ phase: 'planning' });
   lifecycleStore.__testReset({ status: 'running' });
   let committed: UseInputModeResult | undefined;
-  const ui = renderThroughFilteredStdin(
+  const ui = renderFeature(
     <Probe
       onCommit={(input) => {
         committed = input;
@@ -174,33 +174,33 @@ async function mountComposer(text = ANSWER) {
     />,
   );
   onTestFinished(ui.unmount);
-  await ui.settled();
+  await flushEffects();
   if (committed === undefined) throw new Error('The composer did not mount');
   await press(text);
   expect(composerLiveStore.get().text).toBe(text);
 
   async function press(bytes: string) {
-    ui.pressBytes(bytes);
-    await ui.settled();
+    ui.stdin.write(bytes);
+    await flushEffects();
   }
   return { ui, input: committed, press };
 }
 
 it('submits an ordinary answer after the question commits', async () => {
-  const { ui, input, press } = await mountComposer();
+  const { input, press } = await mountComposer();
   const answers: unknown[] = [];
   void input.setQuestionMode('Which adapter?').then((answer) => answers.push(answer));
-  await ui.settled();
+  await flushEffects();
   await press('\r');
   expect(answers).toEqual([plainAnswer(ANSWER)]);
   expect(composerLiveStore.get().text).toBe('');
 });
 
 it('uses /steer to resume an interrupted question before resolving the answer', async () => {
-  const { ui, input, press } = await mountComposer(`/steer ${ANSWER}`);
+  const { input, press } = await mountComposer(`/steer ${ANSWER}`);
   lifecycleStore.__testReset({ status: 'interrupted' });
   const answer = input.setQuestionMode('Continue with which adapter?');
-  await ui.settled();
+  await flushEffects();
   const whenClosed: string[] = [];
   const off = controlsStore.subscribe(() => {
     if (controlsStore.get().inputMode === 'normal') {
@@ -223,10 +223,10 @@ it.each([
     result: { approved: false, action: 'revise', message: plainUserMessage(ANSWER) },
   },
 ])('routes review input $text after the gate opens', async ({ text, result }) => {
-  const { ui, input, press } = await mountComposer('');
+  const { input, press } = await mountComposer('');
   const approvals: unknown[] = [];
   void input.setReviewMode('Review the plan').then((review) => approvals.push(review));
-  await ui.settled();
+  await flushEffects();
   await press(text);
   await press('\r');
   expect(approvals).toEqual([result]);
@@ -263,9 +263,9 @@ it('settles a superseded question without sending it the new answer', async () =
 });
 
 it('keeps the pending question after a review answer of the wrong type', async () => {
-  const { ui, input, press } = await mountComposer();
+  const { input, press } = await mountComposer();
   const answer = input.setQuestionMode('Which adapter?');
-  await ui.settled();
+  await flushEffects();
   input.resolve({ approved: true });
   expect(controlsStore.get().inputMode).toBe('question');
   expect(questionPromptStore.get().hint).toBe('Which adapter?');
@@ -274,12 +274,12 @@ it('keeps the pending question after a review answer of the wrong type', async (
 });
 
 it('rejects a pending question when the run resets', async () => {
-  const { ui, input } = await mountComposer();
+  const { input } = await mountComposer();
   const reasons: unknown[] = [];
   void input.setQuestionMode('Which adapter?').catch((reason: unknown) => reasons.push(reason));
-  await ui.settled();
+  await flushEffects();
   input.resetMode();
-  await ui.settled();
+  await flushEffects();
   expect(reasons).toEqual([WORKFLOW_USER_CANCELLED_ABORT_REASON]);
   expect(controlsStore.get().inputMode).toBe('normal');
   expect(questionPromptStore.get().hint).toBeNull();
@@ -290,9 +290,9 @@ it('settles a pending question without words when the screen unmounts', async ()
   const { ui, input } = await mountComposer();
   const answers: unknown[] = [];
   void input.setQuestionMode('Which adapter?').then((answer) => answers.push(answer));
-  await ui.settled();
+  await flushEffects();
   ui.unmount();
-  await ui.settled();
+  await flushEffects();
   expect(answers).toEqual([plainAnswer('')]);
   expect(controlsStore.get().inputMode).toBe('normal');
   expect(questionPromptStore.get().hint).toBeNull();

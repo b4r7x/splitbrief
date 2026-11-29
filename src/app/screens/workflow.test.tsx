@@ -30,8 +30,12 @@ import { makeDiffReadCounter } from '#testing/helpers/events/implementer.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import {
+  DEFAULT_RENDER_VIEWPORT,
+  flushEffects,
+  renderFeature,
+  tick,
+} from '#testing/helpers/ink.js';
 import { waitPastGrace } from '#testing/helpers/typeahead-grace.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -494,6 +498,8 @@ describe('WorkflowScreen chrome calibration', () => {
 
     const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
+      DEFAULT_RENDER_VIEWPORT,
+      { inputTurns: false },
     );
     await vi.waitFor(() => {
       expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('Greet people by name.');
@@ -547,7 +553,7 @@ describe('WorkflowScreen chrome calibration', () => {
         return pendingWorkflow();
       });
 
-      const ui = renderThroughFilteredStdin(
+      const ui = renderFeature(
         <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
         { cols: 120, rows: 40 },
         { terminalAnswers: false },
@@ -557,14 +563,14 @@ describe('WorkflowScreen chrome calibration', () => {
         expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('Greet people by name.');
       });
       vi.advanceTimersByTime(PROMPT_TYPEAHEAD_GRACE_MS + 30);
-      await ui.settled();
-      ui.pressBytes(`${typed}\r`);
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write(`${typed}\r`);
+      await flushEffects();
       await tick();
       expect(outcomes).toEqual([]);
       expect(composerLiveStore.get().text).toBe(`${typed}\n`);
 
-      ui.pressBytes('\r');
+      ui.stdin.write('\r');
       await vi.waitFor(() => {
         expect(outcomes).toEqual([answer]);
       });
@@ -2214,7 +2220,17 @@ describe('WorkflowScreen showing a run at rest', () => {
 
   it('takes no halt letter read in the same stdin dispatch as the slash', async () => {
     const onRuntimeCommand = vi.fn();
-    const ui = renderDependencyBlockedHalt(onRuntimeCommand);
+    const ui = renderFeature(
+      <WithPalette>
+        <WorkflowScreen
+          commands={[]}
+          onRuntimeCommand={onRuntimeCommand}
+          deps={openDependencyBlockedHalt(['skip-current-task', 'end-run'])}
+        />
+      </WithPalette>,
+      { cols: 80, rows: 24 },
+      { inputTurns: false },
+    );
     await flushEffects();
     ui.stdin.write('\r');
     await vi.waitFor(() => {
@@ -3300,7 +3316,11 @@ describe('WorkflowScreen showing a run at rest', () => {
   it('does not confirm the result menu on an Enter read in the same stdin dispatch as the slash', async () => {
     readyRun();
     const onRuntimeCommand = vi.fn();
-    const ui = renderFeature(<WorkflowScreen commands={[]} onRuntimeCommand={onRuntimeCommand} />);
+    const ui = renderFeature(
+      <WorkflowScreen commands={[]} onRuntimeCommand={onRuntimeCommand} />,
+      DEFAULT_RENDER_VIEWPORT,
+      { inputTurns: false },
+    );
     await flushEffects();
 
     ui.stdin.write('/');
@@ -4096,16 +4116,16 @@ describe('WorkflowScreen when a menu opens over a draft', () => {
     ]),
   )('submits "$draft" $timing the plan card commits', async ({ draft, timing }) => {
     const { hold, outcomes } = holdPlanCard();
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
       { cols: 120, rows: 40 },
     );
     onTestFinished(ui.unmount);
     const frame = () => stripAnsiStyles(ui.lastFrame() ?? '');
     await vi.waitFor(() => expect(runViewStore.get().phase).toBe('planning'));
-    await ui.settled();
-    ui.pressBytes(draft);
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write(draft);
+    await flushEffects();
     expect(composerLiveStore.get().text).toBe(draft);
 
     const sends: { mode: string; cardPainted: boolean }[] = [];
@@ -4114,7 +4134,7 @@ describe('WorkflowScreen when a menu opens over a draft', () => {
         mode: controlsStore.get().inputMode,
         cardPainted: frame().includes(APPROVE_ROW),
       });
-      ui.pressBytes('\r');
+      ui.stdin.write('\r');
     };
     if (timing === 'before') {
       const off = controlsStore.subscribe(() => {
@@ -4127,10 +4147,10 @@ describe('WorkflowScreen when a menu opens over a draft', () => {
     hold.resolve();
     if (timing === 'after') {
       await vi.waitFor(() => expect(frame()).toContain(APPROVE_ROW));
-      await ui.settled();
+      await flushEffects();
       sendEnter();
     }
-    await ui.settled();
+    await flushEffects();
     expect(sends).toEqual([{ mode: 'review', cardPainted: timing === 'after' }]);
     expect(outcomes).toEqual([draft === 'approve' ? { approved: true } : changeRequest(draft)]);
   });
@@ -4941,6 +4961,8 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     });
     const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
+      DEFAULT_RENDER_VIEWPORT,
+      { inputTurns: false },
     );
     await vi.waitFor(() => {
       expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('Message BUILD on T001');

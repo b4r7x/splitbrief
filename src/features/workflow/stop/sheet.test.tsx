@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { listRowLead } from '../../../components/list-row/lead.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
@@ -383,13 +382,11 @@ describe('StopSheet', () => {
     const abort = vi.fn();
     createAbortHandlerScope()(abort);
     overlayStore.open('stop-sheet');
-    const ui = renderThroughFilteredStdin(
-      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
-    );
+    const ui = renderFeature(<Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />);
     try {
-      await ui.settled();
-      ui.pressBytes('no\r');
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write('no\r');
+      await flushEffects();
 
       expect(overlayStore.get().active).toBe('stop-sheet');
       expect(abort).not.toHaveBeenCalled();
@@ -405,14 +402,12 @@ describe('StopSheet', () => {
     const abort = vi.fn();
     createAbortHandlerScope()(abort);
     overlayStore.open('stop-sheet');
-    const ui = renderThroughFilteredStdin(
-      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
-    );
+    const ui = renderFeature(<Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />);
     try {
-      await ui.settled();
+      await flushEffects();
       for (const read of ['n', 'o', '\r']) {
-        ui.pressBytes(read);
-        await ui.settled();
+        ui.stdin.write(read);
+        await flushEffects();
       }
 
       expect(overlayStore.get().active).toBe('stop-sheet');
@@ -428,15 +423,13 @@ describe('StopSheet', () => {
     const abort = vi.fn();
     createAbortHandlerScope()(abort);
     overlayStore.open('stop-sheet');
-    const ui = renderThroughFilteredStdin(
-      <Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />,
-    );
+    const ui = renderFeature(<Sheet rows={stopSheetRows(RUNNING_BRIEF)} footer={null} />);
     try {
-      await ui.settled();
-      ui.pressBytes(`${PASTE_START}no${PASTE_END}`);
-      await ui.settled();
-      ui.pressBytes('\r');
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write(`${PASTE_START}no${PASTE_END}`);
+      await flushEffects();
+      ui.stdin.write('\r');
+      await flushEffects();
 
       expect(overlayStore.get().active).toBe('stop-sheet');
       expect(abort).not.toHaveBeenCalled();

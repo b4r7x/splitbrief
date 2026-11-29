@@ -5,13 +5,12 @@ import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import type { RunRecord } from '../../../core/sessions/run/record.js';
 import { routerStore } from '../../../stores/navigation/router.js';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { render } from 'ink-testing-library';
 import { Box, Text } from 'ink';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
-import { tick } from '#testing/helpers/ink.js';
+import { tick, renderFeature } from '#testing/helpers/ink.js';
 import { execFileSync } from 'node:child_process';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
@@ -174,7 +173,7 @@ function renderHarness(props: HarnessProps) {
     run: makeRunRecord({ ref: props.prepared.session.ref }),
     execution: { kind: 'local', prepared: props.prepared },
   });
-  return render(<Harness {...props} />);
+  return renderFeature(<Harness {...props} />);
 }
 
 /** The BUILD seat's picker the way the router mounts it: only while its overlay is open. */
@@ -191,7 +190,7 @@ function renderHarnessWithPicker(props: HarnessProps) {
     execution: { kind: 'local', prepared: props.prepared },
   });
   terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
-  return render(
+  return renderFeature(
     <Box flexDirection="column">
       <Harness {...props} />
       <BuildSeatPicker />
@@ -2280,7 +2279,7 @@ describe('useRunLoop', () => {
     overlayStore.open('implementer-picker', toolRowFocus('claude-code'));
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
 
-    const ui = render(<ToolModelPicker slot="seat" role="implementer" />);
+    const ui = renderFeature(<ToolModelPicker slot="seat" role="implementer" />);
     await tick(60);
 
     // The picker's reset runs on unmount, not on the first render, so the draft is still there.

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { useState } from 'react';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import type { RedCheck } from '../../../core/schemas/workflow/review-record.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
@@ -419,16 +418,16 @@ describe('ResultMenu', () => {
   // A word names no row: the ⏎ of the same read takes no action and says how to choose one.
   it('takes no action on discard and ⏎ in one read, and applies on the ⏎ after it', async () => {
     const menu = menuElement();
-    const ui = renderThroughFilteredStdin(menu.element);
+    const ui = renderFeature(menu.element);
     try {
-      await ui.settled();
-      ui.pressBytes('discard\r');
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write('discard\r');
+      await flushEffects();
       expect(menu.onCommand).not.toHaveBeenCalled();
       expect(feedbackStore.get().message).toBe(UNREAD_WORDS_MESSAGE);
 
-      ui.pressBytes('\r');
-      await ui.settled();
+      ui.stdin.write('\r');
+      await flushEffects();
       expect(menu.onCommand).toHaveBeenCalledExactlyOnceWith('/run accept');
     } finally {
       ui.unmount();
@@ -438,20 +437,20 @@ describe('ResultMenu', () => {
   // The rows of this menu have no letter keys, so each typed letter names no row.
   it('takes no action on discard typed one key per read and ⏎, and applies on the ⏎ after it', async () => {
     const menu = menuElement();
-    const ui = renderThroughFilteredStdin(menu.element);
+    const ui = renderFeature(menu.element);
     try {
-      await ui.settled();
+      await flushEffects();
       for (const letter of 'discard') {
-        ui.pressBytes(letter);
-        await ui.settled();
+        ui.stdin.write(letter);
+        await flushEffects();
       }
-      ui.pressBytes('\r');
-      await ui.settled();
+      ui.stdin.write('\r');
+      await flushEffects();
       expect(menu.onCommand).not.toHaveBeenCalled();
       expect(feedbackStore.get().message).toBe(UNREAD_WORDS_MESSAGE);
 
-      ui.pressBytes('\r');
-      await ui.settled();
+      ui.stdin.write('\r');
+      await flushEffects();
       expect(menu.onCommand).toHaveBeenCalledExactlyOnceWith('/run accept');
     } finally {
       ui.unmount();
@@ -460,13 +459,13 @@ describe('ResultMenu', () => {
 
   it('takes no action on a bracketed paste of discard and ⏎, and says how to choose one', async () => {
     const menu = menuElement();
-    const ui = renderThroughFilteredStdin(menu.element);
+    const ui = renderFeature(menu.element);
     try {
-      await ui.settled();
-      ui.pressBytes(`${PASTE_START}discard${PASTE_END}`);
-      await ui.settled();
-      ui.pressBytes('\r');
-      await ui.settled();
+      await flushEffects();
+      ui.stdin.write(`${PASTE_START}discard${PASTE_END}`);
+      await flushEffects();
+      ui.stdin.write('\r');
+      await flushEffects();
       expect(menu.onCommand).not.toHaveBeenCalled();
       expect(feedbackStore.get().message).toBe(UNREAD_WORDS_MESSAGE);
     } finally {

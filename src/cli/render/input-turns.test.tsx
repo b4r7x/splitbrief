@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text, useInput } from 'ink';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
+import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { createStore } from '../../stores/create.js';
 import { completionStore } from '../../stores/ui/completion.js';
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 function mount(element: React.ReactElement) {
-  const ui = renderThroughFilteredStdin(element);
+  const ui = renderFeature(element);
   mounted.push(ui.unmount);
   return ui;
 }
@@ -38,10 +38,10 @@ function Keys({ log }: { log: string[] }) {
 it('gives each key of one read the text that the key before it typed', async () => {
   const log: string[] = [];
   const ui = mount(<Keys log={log} />);
-  await ui.settled();
+  await flushEffects();
 
-  ui.pressBytes('a\x1b[Ab');
-  await ui.settled();
+  ui.stdin.write('a\x1b[Ab');
+  await flushEffects();
 
   expect(log).toEqual(['"a" typed= open=false', '"" typed=a open=false', '"b" typed=a open=false']);
 });
@@ -49,10 +49,10 @@ it('gives each key of one read the text that the key before it typed', async () 
 it('gives the next key of one read the store value that an effect of the key before it wrote', async () => {
   const log: string[] = [];
   const ui = mount(<Keys log={log} />);
-  await ui.settled();
+  await flushEffects();
 
-  ui.pressBytes('/\x1b[Ax');
-  await ui.settled();
+  ui.stdin.write('/\x1b[Ax');
+  await flushEffects();
 
   expect(log).toEqual(['"/" typed= open=false', '"" typed=/ open=true', '"x" typed=/ open=true']);
 });
@@ -74,10 +74,10 @@ function Derived({ log }: { log: string[] }) {
 it('gives the next key of one read the state that each effect of the key before it set', async () => {
   const log: string[] = [];
   const ui = mount(<Derived log={log} />);
-  await ui.settled();
+  await flushEffects();
 
-  ui.pressBytes('a\x1b[A');
-  await ui.settled();
+  ui.stdin.write('a\x1b[A');
+  await flushEffects();
 
   expect(log).toEqual(['"a" derived= second=', '"" derived=A second=AA']);
 });
@@ -96,10 +96,10 @@ function Labelled() {
 it('takes 120 keys of one read whose store write an effect turns into state', async () => {
   offset.reset();
   const ui = mount(<Labelled />);
-  await ui.settled();
+  await flushEffects();
 
-  ui.pressBytes('\x1b[B'.repeat(120));
-  await ui.settled();
+  ui.stdin.write('\x1b[B'.repeat(120));
+  await flushEffects();
 
   expect(offset.get()).toBe(120);
   expect(ui.lastFrame()).toContain('120 lines above');
@@ -114,10 +114,10 @@ function Count() {
 it('takes a held key of 61 repeats one at a time without a chain of nested renders', async () => {
   const errors = vi.spyOn(console, 'error');
   const ui = mount(<Count />);
-  await ui.settled();
+  await flushEffects();
 
-  ui.pressBytes('\x1b[B'.repeat(61));
-  await ui.settled();
+  ui.stdin.write('\x1b[B'.repeat(61));
+  await flushEffects();
 
   expect(ui.lastFrame()).toContain('count 61');
   expect(errors).not.toHaveBeenCalled();

@@ -2,7 +2,12 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Text } from 'ink';
 import { useStaticSelector } from './use-static-selector.js';
-import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
+import {
+  DEFAULT_RENDER_VIEWPORT,
+  flushEffects,
+  renderFeature,
+  tick,
+} from '#testing/helpers/ink.js';
 
 const UP = '\u001b[A';
 const DOWN = '\u001b[B';
@@ -160,7 +165,11 @@ describe('useStaticSelector', () => {
     { name: 'a plain list', keyed: false },
     { name: 'a keyed list', keyed: true },
   ])('takes the row ↓ moved to when ↓⏎ arrive in one read on $name', async ({ keyed }) => {
-    const ui = renderFeature(<Harness items={['alpha', 'beta', 'gamma']} keyed={keyed} />);
+    const ui = renderFeature(
+      <Harness items={['alpha', 'beta', 'gamma']} keyed={keyed} />,
+      DEFAULT_RENDER_VIEWPORT,
+      { inputTurns: false },
+    );
     await flushEffects();
 
     ui.stdin.write(`${DOWN}${ENTER}`);

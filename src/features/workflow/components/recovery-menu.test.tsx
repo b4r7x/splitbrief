@@ -5,11 +5,11 @@ import { resolveTheme } from '../../../core/theme/resolve.js';
 import { stateTone } from '../../../core/theme/state-tone.js';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import {
-  renderThroughFilteredStdin,
-  type FilteredStdinHarnessDependencies,
-} from '#testing/helpers/filtered-stdin-harness.js';
+  renderFeature,
+  flushEffects,
+  type RenderFeatureDependencies,
+} from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -1861,7 +1861,7 @@ describe('a typed word and ⏎ through the input bridge', () => {
 
   async function answersOf(
     reads: ReadonlyArray<string | typeof FOCUS_BACK>,
-    dependencies: FilteredStdinHarnessDependencies = {},
+    dependencies: RenderFeatureDependencies = {},
     boxRows = 14,
   ) {
     const answers: string[] = [];
@@ -1880,13 +1880,13 @@ describe('a typed word and ⏎ through the input bridge', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Menu />, undefined, dependencies);
+    const ui = renderFeature(<Menu />, undefined, dependencies);
     try {
-      await ui.settled();
+      await flushEffects();
       for (const read of reads) {
         if (read === FOCUS_BACK) focus(true);
-        else ui.pressBytes(read);
-        await ui.settled();
+        else ui.stdin.write(read);
+        await flushEffects();
       }
       return { answers, message: feedbackStore.get().message };
     } finally {

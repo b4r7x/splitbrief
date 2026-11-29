@@ -1,13 +1,14 @@
 import chalk from 'chalk';
 import { defaultTheme } from '../../../../components/theme.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from 'ink-testing-library';
-import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
-import { waitPastGrace } from '#testing/helpers/typeahead-grace.js';
 import {
-  renderThroughFilteredStdin,
-  type FilteredStdinHarnessDependencies,
-} from '#testing/helpers/filtered-stdin-harness.js';
+  DEFAULT_RENDER_VIEWPORT,
+  flushEffects,
+  renderFeature,
+  tick,
+  type RenderFeatureDependencies,
+} from '#testing/helpers/ink.js';
+import { waitPastGrace } from '#testing/helpers/typeahead-grace.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { listRowLead } from '../../../../components/list-row/lead.js';
 import { glyph } from '../../../../lib/glyphs.js';
@@ -91,7 +92,7 @@ afterEach(() => {
 
 describe('ApprovalPrompt confirm tier', () => {
   it('labels confirm prompts by action class', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const first = openApprovalPrompt(makeConfirmRequest('.splitbrief/state.json', 'destructive'));
     await tick(PAST_GRACE);
 
@@ -138,7 +139,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('never asks the user to type a confirmation phrase', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('.git/config'));
     await waitPastGrace(ui, '.git/config');
 
@@ -200,7 +201,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('starts on Confirm and confirms an irreversible write on ⏎', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('.git/config', 'destructive'));
     await waitPastGrace(ui, '.git/config');
 
@@ -216,7 +217,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('moves the highlight with ↑↓, wraps it, and takes the highlighted row on ⏎', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('package.json', 'package_change'));
     await waitPastGrace(ui, 'package.json');
 
@@ -233,7 +234,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('takes the r row on ⏎ into the reason step, and that ⏎ does not also submit it', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('.git/config', 'destructive'));
     await waitPastGrace(ui, '.git/config');
 
@@ -254,7 +255,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('reads ↑↓ delivered in the same render as ⏎ through the mirrored index', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />, DEFAULT_RENDER_VIEWPORT, { inputTurns: false });
     const pending = openApprovalPrompt(makeConfirmRequest('package.json', 'package_change'));
     await waitPastGrace(ui, 'package.json');
 
@@ -266,7 +267,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('answers a bare y on an irreversible write with the nudge and moves the highlight to Confirm', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('.git/config', 'destructive'));
     await waitPastGrace(ui, '.git/config');
 
@@ -300,7 +301,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('confirms a reversible write on y', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('package.json', 'package_change'));
     await waitPastGrace(ui, 'package.json');
 
@@ -317,7 +318,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('takes an optional typed reason behind r', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('.git/config', 'destructive'));
     await waitPastGrace(ui, '.git/config');
 
@@ -339,7 +340,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('handles queued pasted reason input with no delay', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />, DEFAULT_RENDER_VIEWPORT, { inputTurns: false });
     const pending = openApprovalPrompt(makeConfirmRequest('.git/config', 'destructive'));
     await waitPastGrace(ui, '.git/config');
 
@@ -356,7 +357,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('leaves the reason step alone for arrows', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('.git/config', 'destructive'));
     await waitPastGrace(ui, '.git/config');
 
@@ -378,7 +379,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('denies on x', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('.git/config', 'destructive'));
     await waitPastGrace(ui, '.git/config');
 
@@ -388,7 +389,7 @@ describe('ApprovalPrompt confirm tier', () => {
   });
 
   it('ignores keystrokes buffered before the prompt appeared', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest('package.json', 'package_change'));
     await flushEffects();
 
@@ -449,7 +450,7 @@ describe('ApprovalPrompt confirm tier', () => {
   );
 
   it('resets confirmation progress when a pending request is superseded', async () => {
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const first = openApprovalPrompt(makeConfirmRequest('delete temp files'));
     await waitPastGrace(ui, 'delete temp files');
 
@@ -577,7 +578,7 @@ describe('short-viewport clamp on the confirm panel', () => {
     const request = makeConfirmRequest('.env.local', 'sensitive_change');
     const pending = openApprovalPrompt(request);
     const budget = getApprovalPromptRows(approvalPromptStore.get(), 60);
-    const ui = render(<ApprovalPrompt clampedBoxRows={budget - 2} />);
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={budget - 2} />);
     await tick(PAST_GRACE);
 
     const lines = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
@@ -593,7 +594,7 @@ describe('short-viewport clamp on the confirm panel', () => {
   it('keeps the file over the label and lets the title count the cut label', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
     const pending = openApprovalPrompt(makeConfirmRequest('.env.local', 'sensitive_change'));
-    const ui = render(<ApprovalPrompt clampedBoxRows={6} />);
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={6} />);
     await tick(PAST_GRACE);
 
     const lines = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
@@ -612,7 +613,7 @@ describe('short-viewport clamp on the confirm panel', () => {
   it('keeps the reason input in view under the warning and drops the reason legend when the region holds no legend', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
     const pending = openApprovalPrompt(makeConfirmRequest('package.json', 'package_change'));
-    const ui = render(<ApprovalPrompt clampedBoxRows={3} />);
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={3} />);
     await tick(PAST_GRACE);
     expect(stripColor(ui.lastFrame())).not.toContain(CHOOSE_HINTS);
 
@@ -827,7 +828,7 @@ describe('runner trust panel', () => {
 
   it('drops the border, then sheds disclosure lines from the bottom, in a clamped panel', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
-    const ui = render(<ApprovalPrompt clampedBoxRows={12} />);
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={12} />);
     const pending = openApprovalPrompt(makeConfirmRequest(TRUST_DISCLOSURE, 'runner_trust'));
     await waitPastGrace(ui, approvalTitle('runner_trust'));
 
@@ -851,7 +852,7 @@ describe('runner trust panel', () => {
 
   it('offers no reason step: no reason row, r does nothing, y confirms', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40, isSmall: false });
-    const ui = render(<ApprovalPrompt />);
+    const ui = renderFeature(<ApprovalPrompt />);
     const pending = openApprovalPrompt(makeConfirmRequest(TRUST_DISCLOSURE, 'runner_trust'));
     await waitPastGrace(ui, approvalTitle('runner_trust'));
 
@@ -881,7 +882,7 @@ describe('a confirm prompt in a short terminal', () => {
   ])('names the action under its warning in $height rows', async ({ height, warning, action }) => {
     terminalSizeStore.__testReset({ cols: 80, rows: 12, isSmall: true });
     void openApprovalPrompt(makeConfirmRequest('write package.json', 'package_change'));
-    const ui = render(<ApprovalPrompt clampedBoxRows={height} />);
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={height} />);
     await flushEffects();
     const frame = stripColor(ui.lastFrame());
     expect(frame).toContain(warning);
@@ -893,7 +894,7 @@ describe('a confirm prompt in a short terminal', () => {
   it.each([2, 4, 6])('names the path in a panel of %i rows at 60 columns', async (height) => {
     terminalSizeStore.__testReset({ cols: 60, rows: 12, isSmall: true });
     void openApprovalPrompt(makeConfirmRequest(longPath, 'write_out_of_scope'));
-    const ui = render(<ApprovalPrompt clampedBoxRows={height} />);
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={height} />);
     await flushEffects();
 
     const frame = stripColor(ui.lastFrame());
@@ -1198,17 +1199,17 @@ describe('text and ⏎ on the confirm panel through the input bridge', () => {
   async function answerOf(
     actionClass: TieredApprovalRequest['actionClass'],
     reads: readonly string[],
-    dependencies: FilteredStdinHarnessDependencies = {},
+    dependencies: RenderFeatureDependencies = {},
   ): Promise<TieredApprovalResponse | 'nudge'> {
-    const ui = renderThroughFilteredStdin(<ApprovalPrompt />, undefined, dependencies);
+    const ui = renderFeature(<ApprovalPrompt />, undefined, dependencies);
     let answer: TieredApprovalResponse | undefined;
     void openApprovalPrompt(makeConfirmRequest('package.json', actionClass)).then((value) => {
       answer = value;
     });
     await waitPastGrace(ui, 'package.json');
     for (const read of reads) {
-      ui.pressBytes(read);
-      await ui.settled();
+      ui.stdin.write(read);
+      await flushEffects();
     }
     try {
       return await vi.waitFor(() => {
@@ -1258,7 +1259,7 @@ describe('text and ⏎ on the confirm panel through the input bridge', () => {
   it.each(['y', 'n'])(
     'answers nothing on %s and ⏎ of one read on a terminal that gave no word, and shows the nudge on the next ⏎',
     async (letter) => {
-      const ui = renderThroughFilteredStdin(<ApprovalPrompt />, undefined, {
+      const ui = renderFeature(<ApprovalPrompt />, undefined, {
         terminalAnswers: false,
       });
       let answer: TieredApprovalResponse | undefined;
@@ -1269,8 +1270,8 @@ describe('text and ⏎ on the confirm panel through the input bridge', () => {
       );
       try {
         await waitPastGrace(ui, 'package.json');
-        ui.pressBytes(`${letter}${ENTER}`);
-        await ui.settled();
+        ui.stdin.write(`${letter}${ENTER}`);
+        await flushEffects();
         await tick();
         expect(answer).toBeUndefined();
         expect(stripColor(ui.lastFrame())).not.toContain(confirmNudge('package_change'));

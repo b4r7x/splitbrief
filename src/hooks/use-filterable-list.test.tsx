@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { Text } from 'ink';
 import { useFilterableList } from './use-filterable-list.js';
-import { renderFeature, tick } from '#testing/helpers/ink.js';
+import { DEFAULT_RENDER_VIEWPORT, renderFeature, tick } from '#testing/helpers/ink.js';
 
 const DOWN = '\u001b[B';
 const UP = '\u001b[A';
@@ -16,6 +16,11 @@ const PAGE_DOWN = '\u001b[6~';
 const KITTY_SUPER_A = '\u001b[97;9u';
 const KITTY_HYPER_A = '\u001b[97;17u';
 const LONE_CONTROL = '\x1f';
+const ONE_DISPATCH = { inputTurns: false } as const;
+// The bridge holds a bare ESC until the next read or the end of its hold, and joins it with that
+// read into Alt and that key. The kitty Escape key is complete, so it shares a dispatch with the
+// key after it.
+const KITTY_ESC = '\u001b[27u';
 
 function Harness({
   items,
@@ -136,7 +141,11 @@ describe('useFilterableList', () => {
   });
 
   it('selects from queued keyboard state before an intermediate render flushes', async () => {
-    const byArrow = renderFeature(<Harness items={['alpha', 'beta', 'gamma']} />);
+    const byArrow = renderFeature(
+      <Harness items={['alpha', 'beta', 'gamma']} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
+    );
     await tick(20);
 
     byArrow.stdin.write(DOWN);
@@ -146,7 +155,11 @@ describe('useFilterableList', () => {
     expect(byArrow.lastFrame()).toContain('current:beta|chosen:beta');
     byArrow.unmount();
 
-    const byFilter = renderFeature(<Harness items={['alpha', 'beta', 'gamma']} />);
+    const byFilter = renderFeature(
+      <Harness items={['alpha', 'beta', 'gamma']} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
+    );
     await tick(20);
 
     byFilter.stdin.write('g');
@@ -279,7 +292,11 @@ describe('useFilterableList', () => {
   });
 
   it('targets item actions from queued keyboard state', async () => {
-    const afterDown = renderFeature(<Harness items={['alpha', 'beta', 'gamma']} />);
+    const afterDown = renderFeature(
+      <Harness items={['alpha', 'beta', 'gamma']} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
+    );
     await tick(20);
 
     afterDown.stdin.write(DOWN);
@@ -288,7 +305,11 @@ describe('useFilterableList', () => {
     expect(afterDown.lastFrame()).toContain('current:beta|chosen:none|acted:beta');
     afterDown.unmount();
 
-    const afterAction = renderFeature(<Harness items={['alpha', 'beta', 'gamma']} />);
+    const afterAction = renderFeature(
+      <Harness items={['alpha', 'beta', 'gamma']} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
+    );
     await tick(20);
 
     afterAction.stdin.write('y');
@@ -302,6 +323,8 @@ describe('useFilterableList', () => {
     const events: string[] = [];
     const ui = renderFeature(
       <Harness items={['alpha', 'beta', 'gamma']} onCommit={(event) => events.push(event)} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
     );
     await tick(20);
 
@@ -319,6 +342,8 @@ describe('useFilterableList', () => {
     const selectedEvents: string[] = [];
     const selected = renderFeature(
       <Harness items={['alpha', 'beta']} onCommit={(event) => selectedEvents.push(event)} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
     );
     await tick(20);
 
@@ -335,6 +360,8 @@ describe('useFilterableList', () => {
         upAtStart="close"
         onCommit={(event) => upEvents.push(event)}
       />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
     );
     await tick(20);
 
@@ -347,11 +374,13 @@ describe('useFilterableList', () => {
     const escapeEvents: string[] = [];
     const closedByEscape = renderFeature(
       <Harness items={['alpha', 'beta']} onCommit={(event) => escapeEvents.push(event)} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
     );
     await tick(20);
 
     closedByEscape.stdin.write('y');
-    closedByEscape.stdin.write(ESC);
+    closedByEscape.stdin.write(KITTY_ESC);
     await tick(20);
     expect(escapeEvents).toEqual(['action:alpha', 'close']);
     closedByEscape.unmount();
@@ -365,6 +394,8 @@ describe('useFilterableList', () => {
         upAtStart="close"
         onCommit={(event) => upEvents.push(event)}
       />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
     );
     await tick(20);
 
@@ -377,11 +408,12 @@ describe('useFilterableList', () => {
     const escapeEvents: string[] = [];
     const closedByEscape = renderFeature(
       <Harness items={['alpha', 'beta']} onCommit={(event) => escapeEvents.push(event)} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
     );
     await tick(20);
 
-    closedByEscape.stdin.write(ESC);
-    await tick();
+    closedByEscape.stdin.write(KITTY_ESC);
     closedByEscape.stdin.write(ENTER);
     await tick(20);
     expect(escapeEvents).toEqual(['close']);
@@ -390,6 +422,8 @@ describe('useFilterableList', () => {
     const selectEvents: string[] = [];
     const selected = renderFeature(
       <Harness items={['alpha', 'beta']} onCommit={(event) => selectEvents.push(event)} />,
+      DEFAULT_RENDER_VIEWPORT,
+      ONE_DISPATCH,
     );
     await tick(20);
 

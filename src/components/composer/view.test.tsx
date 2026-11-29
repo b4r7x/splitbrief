@@ -10,7 +10,6 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { flushEffects, renderFeature, type RenderFeatureResult } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { renderDockedComposer } from '#testing/helpers/composer.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { cleanupTempDir, createTempDir, normalizeMacTmpPath } from '#testing/helpers/temp-dir.js';
 import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
 import type { InputMode } from '../../core/navigation/types.js';
@@ -70,7 +69,7 @@ function unmountedAfterTest<A extends unknown[], T extends { unmount: () => void
 
 const mountFeature = unmountedAfterTest(renderFeature);
 const mountDockedComposer = unmountedAfterTest(renderDockedComposer);
-const mountThroughFilteredStdin = unmountedAfterTest(renderThroughFilteredStdin);
+const mountThroughFilteredStdin = unmountedAfterTest(renderFeature);
 
 describe('Composer send now', () => {
   beforeEach(() => {
@@ -1368,18 +1367,18 @@ describe('Composer image attach gate', () => {
       { cols: 120, rows: 40 },
     );
     await flushEffects();
-    ui.pressBytes('left right');
-    await ui.settled();
+    ui.stdin.write('left right');
+    await flushEffects();
     for (let index = 0; index < 5; index += 1) {
-      ui.pressBytes('\u001b[D');
-      await ui.settled();
+      ui.stdin.write('\u001b[D');
+      await flushEffects();
     }
-    ui.pressBytes('\u001b[200~pasted \u001b[201~');
+    ui.stdin.write('\u001b[200~pasted \u001b[201~');
     await vi.waitFor(() => expect(ui.lastFrame()).toContain('pasted'));
     expect(feedbackStore.get().message).toBeNull();
 
-    ui.pressBytes('\r');
-    await ui.settled();
+    ui.stdin.write('\r');
+    await flushEffects();
     expect(submitted).toEqual(['left pasted right']);
   });
 
@@ -2618,13 +2617,13 @@ describe('Composer commands-only input', () => {
         onRuntimeCommand={() => {}}
       />,
     );
-    await ui.settled();
-    ui.pressBytes(bytes);
-    await ui.settled();
+    await flushEffects();
+    ui.stdin.write(bytes);
+    await flushEffects();
     const firstAttempt = composerLiveStore.get().text;
     feedbackStore.reset();
-    ui.pressBytes('z');
-    await ui.settled();
+    ui.stdin.write('z');
+    await flushEffects();
 
     expect(feedbackStore.get().message).toBe(COMMANDS_ONLY_NOTICE);
     expect(firstAttempt).toBe('');
@@ -2895,18 +2894,18 @@ describe('Composer long draft wrap', () => {
       { cols: 40, rows: 30 },
     );
     await flushEffects();
-    ui.pressBytes(
+    ui.stdin.write(
       '\u001b[200~Run\tmake build first then check every single output file now\u001b[201~',
     );
-    await ui.settled();
+    await flushEffects();
     expect(boxRows(ui.lastFrame() ?? '')).toHaveLength(3);
     return { ui, submitted };
   }
 
   it('ctrl+u on the last row of a pasted draft with a tab deletes only that row', async () => {
     const { ui } = await pasteTabDraft();
-    ui.pressBytes('\x15');
-    await ui.settled();
+    ui.stdin.write('\x15');
+    await flushEffects();
 
     expect(boxRows(ui.lastFrame() ?? '').map((row) => row.trim())).toEqual([
       '│ › Run    make build first then       │',
@@ -2917,8 +2916,8 @@ describe('Composer long draft wrap', () => {
   it('ctrl+a on the last row of a pasted draft with a tab lands on that row and keeps the tab', async () => {
     const { ui, submitted } = await pasteTabDraft();
     for (const key of [CTRL_A, 'X', '\r']) {
-      ui.pressBytes(key);
-      await ui.settled();
+      ui.stdin.write(key);
+      await flushEffects();
     }
 
     expect(submitted).toEqual(['Run\tmake build first then check every single output file Xnow']);
@@ -3117,11 +3116,11 @@ describe('Composer Enter in the same read as an edit', () => {
     const submissions: string[] = [];
     const ui = mountThroughFilteredStdin(composer('normal', submissions));
     await flushEffects();
-    ui.pressBytes('make a total helpe');
-    await ui.settled();
-    ui.pressBytes('r');
-    ui.pressBytes('\r');
-    await ui.settled();
+    ui.stdin.write('make a total helpe');
+    await flushEffects();
+    ui.stdin.write('r');
+    ui.stdin.write('\r');
+    await flushEffects();
     expect(submissions).toEqual(['make a total helper']);
     expect(composerLiveStore.get().text).toBe('');
   });
@@ -3131,10 +3130,10 @@ describe('Composer Enter in the same read as an edit', () => {
     const submissions: string[] = [];
     const ui = mountThroughFilteredStdin(composer('review', submissions));
     await flushEffects();
-    ui.pressBytes('use sumx');
-    await ui.settled();
-    ui.pressBytes('\x7f\r');
-    await ui.settled();
+    ui.stdin.write('use sumx');
+    await flushEffects();
+    ui.stdin.write('\x7f\r');
+    await flushEffects();
     expect(submissions).toEqual(['use sum']);
   });
 
@@ -3142,8 +3141,8 @@ describe('Composer Enter in the same read as an edit', () => {
     const submissions: string[] = [];
     const ui = mountThroughFilteredStdin(composer('review', submissions));
     await flushEffects();
-    ui.pressBytes('nop\x7f\r');
-    await ui.settled();
+    ui.stdin.write('nop\x7f\r');
+    await flushEffects();
     expect(submissions).toEqual(['no']);
     expect(composerLiveStore.get().text).toBe('');
   });
@@ -3152,8 +3151,8 @@ describe('Composer Enter in the same read as an edit', () => {
     const submissions: string[] = [];
     const ui = mountThroughFilteredStdin(composer('normal', submissions));
     await flushEffects();
-    ui.pressBytes('make a total helper\r');
-    await ui.settled();
+    ui.stdin.write('make a total helper\r');
+    await flushEffects();
     expect(submissions).toEqual(['make a total helper']);
     expect(composerLiveStore.get().text).toBe('');
   });
@@ -3164,13 +3163,13 @@ describe('Composer Enter in the same read as an edit', () => {
       terminalAnswers: false,
     });
     await flushEffects();
-    ui.pressBytes('ok\r');
-    await ui.settled();
+    ui.stdin.write('ok\r');
+    await flushEffects();
     expect(submissions).toEqual([]);
     expect(composerLiveStore.get().text).toBe('ok\n');
 
-    ui.pressBytes('\r');
-    await ui.settled();
+    ui.stdin.write('\r');
+    await flushEffects();
     expect(submissions).toEqual(['ok']);
   });
 
@@ -3178,8 +3177,8 @@ describe('Composer Enter in the same read as an edit', () => {
     const submissions: string[] = [];
     const ui = mountThroughFilteredStdin(composer('normal', submissions));
     await flushEffects();
-    ui.pressBytes(`${'x'.repeat(70)}\ry`);
-    await ui.settled();
+    ui.stdin.write(`${'x'.repeat(70)}\ry`);
+    await flushEffects();
     expect(submissions).toEqual([]);
     expect(composerLiveStore.get().text).toBe(`${'x'.repeat(70)}\ny`);
   });
@@ -3200,8 +3199,8 @@ describe('Composer keys read together with the key before them', () => {
 
   async function press(ui: Ui, ...reads: readonly string[]): Promise<void> {
     for (const read of reads) {
-      ui.pressBytes(read);
-      await ui.settled();
+      ui.stdin.write(read);
+      await flushEffects();
     }
   }
 
@@ -3265,7 +3264,7 @@ describe('Composer keys read together with the key before them', () => {
         />,
         { cols: 80, rows: 24 },
       );
-      await ui.settled();
+      await flushEffects();
       for (const text of sent) await press(ui, text, '\r');
       if (typed !== '') await press(ui, typed);
 
@@ -3366,7 +3365,7 @@ describe('Composer keys read together with the key before them', () => {
       />,
       { cols: 80, rows: 24 },
     );
-    await ui.settled();
+    await flushEffects();
     if (row.typed !== '') await press(ui, row.typed);
 
     await press(ui, ...row.reads);
@@ -3397,7 +3396,7 @@ describe('Composer keys read together with the key before them', () => {
         </Box>,
         { cols: 80, rows: 24 },
       );
-      await ui.settled();
+      await flushEffects();
       await press(ui, '@');
       await vi.waitFor(() =>
         expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('src/second.ts'),

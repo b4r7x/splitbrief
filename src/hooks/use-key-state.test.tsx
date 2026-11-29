@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Text, useInput } from 'ink';
 import { useKeyState } from './use-key-state.js';
-import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
+import { DEFAULT_RENDER_VIEWPORT, flushEffects, renderFeature } from '#testing/helpers/ink.js';
 
 const DOWN = '\u001b[B';
 const ENTER = '\r';
@@ -18,7 +18,11 @@ function Harness({ onEnter }: { onEnter: (value: number) => void }) {
 describe('useKeyState', () => {
   it('reads the value that ↓ set when ↓↓⏎ arrive in one stdin read', async () => {
     const entered: number[] = [];
-    const ui = renderFeature(<Harness onEnter={(value) => entered.push(value)} />);
+    const ui = renderFeature(
+      <Harness onEnter={(value) => entered.push(value)} />,
+      DEFAULT_RENDER_VIEWPORT,
+      { inputTurns: false },
+    );
     await flushEffects();
 
     ui.stdin.write(`${DOWN}${DOWN}${ENTER}`);

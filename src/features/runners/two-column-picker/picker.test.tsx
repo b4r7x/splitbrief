@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { useInput } from 'ink';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import {
-  renderThroughFilteredStdin,
-  type FilteredStdinHarness,
-} from '#testing/helpers/filtered-stdin-harness.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
-import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
+import {
+  flushEffects,
+  renderFeature,
+  type RenderFeatureResult,
+  tick,
+} from '#testing/helpers/ink.js';
 import { deliverSteps, type InputStep } from '#testing/helpers/input-steps.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
@@ -51,7 +52,7 @@ const MODELS_BY_TOOL: Record<string, Model[]> = {
 const VIEWPORT = { cols: 100, rows: 24 };
 
 /** Each step waits for its turn: the bridge gives the next one after the app has rendered it. */
-function press(ui: FilteredStdinHarness, steps: InputStep[]) {
+function press(ui: RenderFeatureResult, steps: InputStep[]) {
   return deliverSteps(ui, VIEWPORT, steps, 'steady');
 }
 
@@ -377,36 +378,36 @@ describe('TwoColumnPicker', () => {
           .find((line) => line.includes('↑↓ select')) ?? ''
       ).match(/[←→]+ \S+/gu);
     // The input bridge holds each key until the app has rendered the key before it.
-    const ui = renderThroughFilteredStdin(twoPanes(MODELS_BY_TOOL.alpha ?? []), {
+    const ui = renderFeature(twoPanes(MODELS_BY_TOOL.alpha ?? []), {
       cols: 120,
       rows: 40,
     });
     try {
-      await ui.settled();
+      await flushEffects();
       expect(arrows(ui.lastFrame())).toEqual(['→ models']);
 
-      ui.pressBytes('\u001B[C');
-      await ui.settled();
+      ui.stdin.write('\u001B[C');
+      await flushEffects();
       expect(arrows(ui.lastFrame())).toEqual(['← tools']);
 
-      ui.pressBytes('\u001B[D');
-      await ui.settled();
+      ui.stdin.write('\u001B[D');
+      await flushEffects();
       expect(arrows(ui.lastFrame())).toEqual(['→ models']);
 
       // A query that leaves no tool on the cursor leaves → nothing to move to.
-      ui.pressBytes('zzz');
-      await ui.settled();
+      ui.stdin.write('zzz');
+      await flushEffects();
       expect(ui.lastFrame()).toContain('No items match');
       expect(arrows(ui.lastFrame())).toBeNull();
     } finally {
       ui.unmount();
     }
 
-    const empty = renderThroughFilteredStdin(twoPanes([]), { cols: 120, rows: 40 });
+    const empty = renderFeature(twoPanes([]), { cols: 120, rows: 40 });
     try {
-      await empty.settled();
-      empty.pressBytes('\u001B[C');
-      await empty.settled();
+      await flushEffects();
+      empty.stdin.write('\u001B[C');
+      await flushEffects();
       expect(arrows(empty.lastFrame())).toBeNull();
     } finally {
       empty.unmount();
@@ -444,31 +445,31 @@ describe('TwoColumnPicker', () => {
           .map((part) => part.trim())
           .filter((part) => part.startsWith('⏎'));
 
-      const withModels = renderThroughFilteredStdin(tools(MODELS_BY_TOOL.alpha ?? []), viewport);
+      const withModels = renderFeature(tools(MODELS_BY_TOOL.alpha ?? []), viewport);
       try {
-        await withModels.settled();
+        await flushEffects();
         expect(enterKeys(withModels.lastFrame())).toEqual(['⏎ models']);
-        withModels.pressBytes('\r');
-        await withModels.settled();
+        withModels.stdin.write('\r');
+        await flushEffects();
         expect(withModels.lastFrame()).toContain('← tools');
 
         // A query that leaves no tool on the cursor leaves Enter nothing to act on.
-        withModels.pressBytes('\u001B[D');
-        withModels.pressBytes('zzz');
-        await withModels.settled();
+        withModels.stdin.write('\u001B[D');
+        withModels.stdin.write('zzz');
+        await flushEffects();
         expect(withModels.lastFrame()).toContain('No items match');
         expect(enterKeys(withModels.lastFrame())).toEqual([]);
       } finally {
         withModels.unmount();
       }
 
-      const noModels = renderThroughFilteredStdin(tools([]), viewport);
+      const noModels = renderFeature(tools([]), viewport);
       try {
-        await noModels.settled();
+        await flushEffects();
         const before = noModels.lastFrame();
         expect(enterKeys(before)).toEqual([]);
-        noModels.pressBytes('\r');
-        await noModels.settled();
+        noModels.stdin.write('\r');
+        await flushEffects();
         expect(noModels.lastFrame()).toBe(before);
       } finally {
         noModels.unmount();
@@ -479,7 +480,7 @@ describe('TwoColumnPicker', () => {
   it('arrow nav emits onLeftChange; Enter on a disabled left is a no-op', async () => {
     const leftChanges: string[] = [];
     const confirms: string[] = [];
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -506,7 +507,7 @@ describe('TwoColumnPicker', () => {
     await vi.waitFor(() => {
       expect(leftChanges.at(-1)).toBe('alpha');
     });
-    await ui.settled();
+    await flushEffects();
 
     await press(ui, ['\u001B[B']); // down -> 'beta' (disabled)
     expect(leftChanges.at(-1)).toBe('beta');
@@ -545,8 +546,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
     expect(ui.lastFrame()).toContain('alpha-1');
 
     await press(ui, ['g']);
@@ -591,8 +592,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
     expect(leftChanges).toEqual(['alpha']);
     expect(ui.lastFrame()).toContain('>Alpha');
     expect(ui.lastFrame()).toContain('alpha-1');
@@ -648,8 +649,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
     expect(leftChanges).toEqual(['gamma']);
     expect(ui.lastFrame()).toContain('>Gamma');
     expect(ui.lastFrame()).toContain('gamma-1');
@@ -698,8 +699,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
     const before = (ui.lastFrame() ?? '').split('\n');
     const beforeFirst = before.findIndex((line) => line.includes('alpha-1'));
     const beforeSecond = before.findIndex((line) => line.includes('>alpha-2'));
@@ -756,8 +757,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
 
     await press(ui, ['\u001B[A']);
     expect(ui.lastFrame()).toContain('⏎ add custom');
@@ -808,8 +809,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
     expect(ui.lastFrame()).toContain('alpha-1');
 
     await press(ui, ['\r']); // Enter left -> focus right
@@ -850,8 +851,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
 
     // Down to gamma (beta is disabled but still navigable), back up to alpha:
     // each move resets the right cursor through resolveInitialIndex.
@@ -909,8 +910,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
 
     await press(ui, ['\u001B[B', '\u001B[C', '\r']);
 
@@ -957,8 +958,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
     const DOWN = '\u001B[B';
     const UP = '\u001B[A';
     const RIGHT = '\u001B[C';
@@ -1007,8 +1008,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
 
     await press(ui, [...keys, '\r', '\r']);
 
@@ -1053,7 +1054,7 @@ describe('TwoColumnPicker', () => {
 
   it('clicking a right model row confirms the left+right pair (alternate trigger)', async () => {
     const confirms: Array<{ l: string; r: string | null }> = [];
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -1075,7 +1076,7 @@ describe('TwoColumnPicker', () => {
       />,
     );
     const disposeMouse = wireAppMouse(ui.filtered);
-    await ui.settled();
+    await flushEffects();
 
     await press(ui, [{ click: 'runner-right:alpha:a-2' }]);
 
@@ -1092,7 +1093,7 @@ describe('TwoColumnPicker', () => {
     const confirms: string[] = [];
     // The picker lives in a seat picker overlay, which routes the wheel to its rows.
     overlayStore.open('planner-picker');
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         initialColumn="right"
@@ -1114,7 +1115,7 @@ describe('TwoColumnPicker', () => {
       />,
     );
     const disposeMouse = wireAppMouse(ui.filtered);
-    await ui.settled();
+    await flushEffects();
 
     let wheelZone: ReturnType<typeof hitTopmostZone>;
     for (let y = 1; y <= 40 && !wheelZone; y += 1) {
@@ -1134,7 +1135,7 @@ describe('TwoColumnPicker', () => {
 
   it('Escape fires onCancel; empty left blocks right-arrow focus switch', async () => {
     let cancelled = 0;
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -1154,7 +1155,7 @@ describe('TwoColumnPicker', () => {
         }}
       />,
     );
-    await ui.settled();
+    await flushEffects();
 
     await press(ui, ['\u001B[C']); // right with no left item
     await press(ui, ['\u001B']); // Escape
@@ -1173,7 +1174,7 @@ describe('TwoColumnPicker', () => {
       });
       return null;
     }
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <>
         <TwoColumnPicker<Tool, Model>
           title="Picker"
@@ -1196,7 +1197,7 @@ describe('TwoColumnPicker', () => {
         <HelpKeys />
       </>,
     );
-    await ui.settled();
+    await flushEffects();
 
     await press(ui, ['\u001B']); // Escape - ignored while the overlay is on top
     expect(cancelled).toBe(0);
@@ -1283,8 +1284,8 @@ describe('TwoColumnPicker', () => {
         />
       );
     }
-    const ui = renderThroughFilteredStdin(<Consumer />);
-    await ui.settled();
+    const ui = renderFeature(<Consumer />);
+    await flushEffects();
 
     const liveBar = glyph('liveBar', 'unicode');
 
@@ -1503,7 +1504,7 @@ describe('TwoColumnPicker', () => {
     async (overlay) => {
       overlayStore.open(overlay);
       let cancelled = 0;
-      const ui = renderThroughFilteredStdin(
+      const ui = renderFeature(
         <TwoColumnPicker<Tool, Model>
           title="Picker"
           leftProps={{
@@ -1523,7 +1524,7 @@ describe('TwoColumnPicker', () => {
           }}
         />,
       );
-      await ui.settled();
+      await flushEffects();
 
       await press(ui, ['\u001B']); // Escape - active because the picker's own overlay is topmost
       expect(cancelled).toBe(1);
@@ -1534,7 +1535,7 @@ describe('TwoColumnPicker', () => {
   it('does not confirm a hidden tool on Enter when no list rows are visible', async () => {
     terminalSizeStore.__testReset({ cols: 80, rows: 4, isSmall: false });
     const confirms: string[] = [];
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -1554,7 +1555,7 @@ describe('TwoColumnPicker', () => {
         onCancel={() => {}}
       />,
     );
-    await ui.settled();
+    await flushEffects();
 
     await press(ui, ['\r']);
 
@@ -1646,7 +1647,7 @@ describe('TwoColumnPicker', () => {
   });
 
   it('keeps the custom launcher naming its own verb while a row is expanded', async () => {
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         initialColumn="right"
@@ -1668,7 +1669,7 @@ describe('TwoColumnPicker', () => {
         onCancel={() => {}}
       />,
     );
-    await ui.settled();
+    await flushEffects();
 
     await press(ui, ['\u001B[A']); // onto the pinned launcher
     const hint = (ui.lastFrame() ?? '').split('\n').find((line) => line.includes('esc collapse'));
@@ -1788,7 +1789,7 @@ describe('TwoColumnPicker', () => {
       { id: 'without-prev', displayName: 'Tool Without Preview' },
     ];
 
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <TwoColumnPicker<Tool, Model>
         title="Picker"
         leftProps={{
@@ -1810,7 +1811,7 @@ describe('TwoColumnPicker', () => {
       />,
       { cols: 120, rows: 40 },
     );
-    await ui.settled();
+    await flushEffects();
 
     const frameWith = ui.lastFrame() ?? '';
     expect(frameWith).toContain('Active preview text content');
@@ -1846,7 +1847,7 @@ describe('TwoColumnPicker', () => {
     ];
     const confirms: Array<{ l: string; r: string | null }> = [];
 
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <TwoColumnPicker<Tool, Model & { section: string }>
         title="Picker"
         initialColumn="right"
@@ -1869,7 +1870,7 @@ describe('TwoColumnPicker', () => {
       />,
       { cols: 120, rows: 40 },
     );
-    await ui.settled();
+    await flushEffects();
 
     const rule = `${glyph('divider')}${glyph('divider')}`;
     const frame = ui.lastFrame() ?? '';

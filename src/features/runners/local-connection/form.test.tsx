@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
-import { renderThroughFilteredStdin } from '#testing/helpers/filtered-stdin-harness.js';
 import { ToolModelPicker } from '../../../app/overlays/runners.js';
 import type { DetectedModel } from '../../../core/discovery/detection/model.js';
 import { __testResetProbeActivity, trackProbe } from '../../../engine/probe-activity.js';
@@ -470,12 +469,12 @@ describe('LocalConnectionForm keys read together with the key before them', () =
     for (const unmount of mounted.splice(0)) unmount();
   });
 
-  type Ui = ReturnType<typeof renderThroughFilteredStdin>;
+  type Ui = ReturnType<typeof renderFeature>;
 
   async function press(ui: Ui, ...reads: readonly string[]): Promise<void> {
     for (const read of reads) {
-      ui.pressBytes(read);
-      await ui.settled();
+      ui.stdin.write(read);
+      await flushEffects();
     }
   }
 
@@ -490,7 +489,7 @@ describe('LocalConnectionForm keys read together with the key before them', () =
   function open() {
     const checks: LocalConnectionProbeInput[] = [];
     const saves: LocalConnectionSave[] = [];
-    const ui = renderThroughFilteredStdin(
+    const ui = renderFeature(
       <LocalConnectionForm
         role="planner"
         provider="ollama"
@@ -526,7 +525,7 @@ describe('LocalConnectionForm keys read together with the key before them', () =
     ]),
   )('checks the address that $id leave in $way', async ({ typed, reads, checked }) => {
     const { ui, checks } = open();
-    await ui.settled();
+    await flushEffects();
     await retype(ui, typed);
 
     await press(ui, ...reads);
@@ -539,7 +538,7 @@ describe('LocalConnectionForm keys read together with the key before them', () =
     'checks the token that Backspace ⏎ leave in $way',
     async ({ reads }) => {
       const { ui, checks } = open();
-      await ui.settled();
+      await flushEffects();
       await press(ui, DOWN, 'env:OLLAMA_LOCAL_API_KEYx');
 
       await press(ui, ...reads);
@@ -556,7 +555,7 @@ describe('LocalConnectionForm keys read together with the key before them', () =
     ]),
   )('saves the model that the cursor reaches from $id in $way', async ({ downs, reads, saved }) => {
     const { ui, checks, saves } = open();
-    await ui.settled();
+    await flushEffects();
     await press(ui, ENTER);
     await press(ui, ...Array.from({ length: downs }, () => DOWN));
 
