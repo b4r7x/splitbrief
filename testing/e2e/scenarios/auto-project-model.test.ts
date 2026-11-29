@@ -45,7 +45,6 @@ import {
 const HOST_MODEL = 'opencode-go/host-a';
 const PROJECT_MODEL = 'opencode-go/project-b';
 const AUTO_SEAT = { kind: 'cli', tool: 'opencode', model: 'auto' } as const;
-const CASE_TIMEOUT = 180_000;
 const SIDECAR_URL = 'http://127.0.0.1:9';
 
 afterEach(() => {
@@ -222,7 +221,6 @@ it.each([
       ids: { build: { kind: 'cli', tool: 'opencode', model: 'auto' } },
     });
   },
-  CASE_TIMEOUT,
 );
 
 it('the CLI selects project B while the seat stays automatic (one-shot review)', async () => {
@@ -453,21 +451,19 @@ it.each(['doctor', 'start'] as const)('names the named BUILD settings in %s', as
   });
 });
 
-it(
-  'clears a reported model on the next call live and after reopening',
-  async () => {
-    const { target, bin } = setup('none');
-    const { projectDir } = target;
-    const claude = { kind: 'cli', tool: 'claude-code', model: 'auto' } as const;
-    writeConfig(projectDir, { ...loadConfig(projectDir).config, implementer: claude });
-    seedSignInFile(join(target.tmpDir, 'home'), 'claude-code');
-    const marker = join(target.tmpDir, 'first-claude-build');
-    const reported = 'claude-sonnet-5-5';
-    const version = CLI_TOOL_CATALOG['claude-code'].compatibility.testedVersion;
-    writeFakeNodeCli(
-      bin,
-      'claude',
-      `const { existsSync, mkdirSync, writeFileSync } = require('node:fs');
+it('clears a reported model on the next call live and after reopening', async () => {
+  const { target, bin } = setup('none');
+  const { projectDir } = target;
+  const claude = { kind: 'cli', tool: 'claude-code', model: 'auto' } as const;
+  writeConfig(projectDir, { ...loadConfig(projectDir).config, implementer: claude });
+  seedSignInFile(join(target.tmpDir, 'home'), 'claude-code');
+  const marker = join(target.tmpDir, 'first-claude-build');
+  const reported = 'claude-sonnet-5-5';
+  const version = CLI_TOOL_CATALOG['claude-code'].compatibility.testedVersion;
+  writeFakeNodeCli(
+    bin,
+    'claude',
+    `const { existsSync, mkdirSync, writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args.includes('--version')) return console.log('claude ${version}');
 if (args[0] === 'auth') return console.log(JSON.stringify({ loggedIn: true }));
@@ -488,70 +484,68 @@ process.stdin.once('data', () => {
   process.stdin.destroy();
 });
 `,
-    );
+  );
 
-    let pid: number | undefined;
-    let exited: Awaited<ReturnType<typeof cli>> | undefined;
-    const running = cli(target, ['start', 'Add a greeting helper'], {
-      timeoutMs: 90_000,
-      json: true,
-      onSpawn: (childPid) => {
-        pid = childPid;
-      },
-    }).then((outcome) => {
-      exited = outcome;
-      return outcome;
-    });
-    await vi.waitUntil(
-      async () => {
-        if (exited !== undefined) return true;
-        const sessionId = readActive(projectDir);
-        if (sessionId === null) return false;
-        const { events } = await readRunEvents({ projectDir: realpathSync(projectDir), sessionId });
-        return events.some(
-          (event) =>
-            event.type === 'runner_call_session_id' &&
-            event.role === 'implementer' &&
-            event.resolvedModel === reported,
-        );
-      },
-      { timeout: 75_000 },
-    );
-    if (exited !== undefined) {
-      throw new Error(
-        `CLI exited (${exited.exitCode}) before BUILD reported its model\n${exited.stdout}\n${exited.stderr}`,
+  let pid: number | undefined;
+  let exited: Awaited<ReturnType<typeof cli>> | undefined;
+  const running = cli(target, ['start', 'Add a greeting helper'], {
+    timeoutMs: 90_000,
+    json: true,
+    onSpawn: (childPid) => {
+      pid = childPid;
+    },
+  }).then((outcome) => {
+    exited = outcome;
+    return outcome;
+  });
+  await vi.waitUntil(
+    async () => {
+      if (exited !== undefined) return true;
+      const sessionId = readActive(projectDir);
+      if (sessionId === null) return false;
+      const { events } = await readRunEvents({ projectDir: realpathSync(projectDir), sessionId });
+      return events.some(
+        (event) =>
+          event.type === 'runner_call_session_id' &&
+          event.role === 'implementer' &&
+          event.resolvedModel === reported,
       );
-    }
-    if (pid === undefined) throw new Error('Expected a CLI pid');
-    process.kill(-pid, 'SIGINT');
-    const stopped = await running;
-    expect(stopped.exitCode, stopped.stderr).toBe(130);
-    const ref = sessionRef(projectDir);
-    const model = () => displayedBuildModel(claude);
-    await hydrateRun(readRunRecord(ref, false));
-    expect(model()).toBe(reported);
-
-    const resumed = await cli(target, ['continue'], { timeoutMs: 100_000, json: true });
-    expect(resumed.exitCode, resumed.stderr).toBe(0);
-    const events = resumed.stdout
-      .trim()
-      .split('\n')
-      .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)))
-      .flatMap((record) => (record.type === 'event' ? [record.data] : []));
-    const calls = events.filter(
-      (event) => event.type === 'runner_call_session_id' && event.role === 'implementer',
+    },
+    { timeout: 75_000 },
+  );
+  if (exited !== undefined) {
+    throw new Error(
+      `CLI exited (${exited.exitCode}) before BUILD reported its model\n${exited.stdout}\n${exited.stderr}`,
     );
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).not.toHaveProperty('resolvedModel');
-    for (const event of events) addEvent(event);
-    expect(model()).toBeUndefined();
+  }
+  if (pid === undefined) throw new Error('Expected a CLI pid');
+  process.kill(-pid, 'SIGINT');
+  const stopped = await running;
+  expect(stopped.exitCode, stopped.stderr).toBe(130);
+  const ref = sessionRef(projectDir);
+  const model = () => displayedBuildModel(claude);
+  await hydrateRun(readRunRecord(ref, false));
+  expect(model()).toBe(reported);
 
-    await hydrateRun(readRunRecord(ref, false));
-    expect(model()).toBeUndefined();
-    expect(readSeatIdentities(ref)?.ids?.build).toMatchObject({ model: 'auto' });
-  },
-  CASE_TIMEOUT,
-);
+  const resumed = await cli(target, ['continue'], { timeoutMs: 100_000, json: true });
+  expect(resumed.exitCode, resumed.stderr).toBe(0);
+  const events = resumed.stdout
+    .trim()
+    .split('\n')
+    .map((line) => HeadlessJsonRecordSchema.parse(JSON.parse(line)))
+    .flatMap((record) => (record.type === 'event' ? [record.data] : []));
+  const calls = events.filter(
+    (event) => event.type === 'runner_call_session_id' && event.role === 'implementer',
+  );
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).not.toHaveProperty('resolvedModel');
+  for (const event of events) addEvent(event);
+  expect(model()).toBeUndefined();
+
+  await hydrateRun(readRunRecord(ref, false));
+  expect(model()).toBeUndefined();
+  expect(readSeatIdentities(ref)?.ids?.build).toMatchObject({ model: 'auto' });
+});
 
 it.runIf(process.platform === 'darwin')(
   'shows an Antigravity host model in readiness without sending it',
@@ -632,5 +626,4 @@ console.log(JSON.stringify({ event: 'result', result: {
     await hydrateRun(readRunRecord(ref, false));
     expect(displayedBuildModel(seat)).toBeUndefined();
   },
-  CASE_TIMEOUT,
 );
