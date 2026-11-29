@@ -465,13 +465,6 @@ function advance(state: WorkflowState, action: StateAction): WorkflowState | nul
   }
 }
 
-function apply(state: WorkflowState, action: StateAction): WorkflowState | null {
-  const next = advance(state, action);
-  // The generator also tries actions whose result cannot be saved, such as TASK_SENT
-  // after the last brief. Sample only heads the commit boundary accepts.
-  return next !== null && WorkflowStateSchema.safeParse(next).success ? next : null;
-}
-
 function coverageSequence(
   initial: WorkflowState,
   actions: readonly (StateAction['type'] | StateAction)[],
@@ -480,8 +473,9 @@ function coverageSequence(
   let state = initial;
   const steps = actions.map((entry): Step => {
     const action = typeof entry === 'string' ? BUILDERS[entry](rng, state) : entry;
-    const next = apply(state, action);
-    if (next !== null) state = next;
+    const next = advance(state, action);
+    // The run skips a head the commit refuses: build the next action from the head before it.
+    if (next !== null && WorkflowStateSchema.safeParse(next).success) state = next;
     return { kind: 'act', action };
   });
   return { initial, reviewNone: false, steps };
@@ -596,32 +590,23 @@ function coverageSequences(): Sequence[] {
   ];
 }
 
+/** The start of a generated sequence: `run` draws its STEPS steps from the state it holds. */
 function generate(
   rng: Rng,
   initial = initialState(rng),
   actions: readonly StateAction[] = [],
 ): Sequence {
-  const steps = actions.map((action): Step => ({ kind: 'act', action }));
-  let state = actions.reduce((state, action) => transition(state, action, { now: NOW }), initial);
-  let live = true;
-  for (let i = 0; i < STEPS; i++) {
-    if (live && rng() < 0.06) {
-      steps.push({ kind: 'end-pass' });
-      live = false;
-      continue;
-    }
-    if (!live && rng() < 0.35) {
-      steps.push({ kind: 'start-pass', reviewNone: rng() < 0.3 });
-      live = true;
-      continue;
-    }
-    const action = nextAction(rng, state);
-    const next = apply(state, action);
-    if (next === null) continue;
-    steps.push({ kind: 'act', action });
-    state = next;
-  }
-  return { initial, reviewNone: rng() < 0.3, steps };
+  return {
+    initial,
+    reviewNone: rng() < 0.3,
+    steps: actions.map((action): Step => ({ kind: 'act', action })),
+  };
+}
+
+function drawStep(rng: Rng, state: WorkflowState, live: boolean): Step {
+  if (live && rng() < 0.06) return { kind: 'end-pass' };
+  if (!live && rng() < 0.35) return { kind: 'start-pass', reviewNone: rng() < 0.3 };
+  return { kind: 'act', action: nextAction(rng, state) };
 }
 
 function generateStopped(rng: Rng): Sequence {
@@ -669,13 +654,20 @@ function dispatchBroken(state: WorkflowState): string | null {
   return null;
 }
 
-/** Runs the sequence: the first broken property, and the action types it applied. */
+interface RunOptions {
+  /** Draws STEPS steps after the sequence's own, each from the state the run holds. */
+  readonly rng?: Rng;
+  /** Collects the action types the run applied. */
+  readonly applied?: Set<StateAction['type']>;
+}
+
+/** Runs the sequence: the first broken property, and the steps it took (no refused draw). */
 function run(
   sequence: Sequence,
   ref: SessionRef,
   save: (next: WorkflowState) => WorkflowState,
-  applied?: Set<StateAction['type']>,
-): Failure | null {
+  { rng, applied }: RunOptions = {},
+): { readonly failure: Failure | null; readonly steps: readonly Step[] } {
   let reviewNone = sequence.reviewNone;
   const bus = createEventBus();
   // The run screen lays the saved state over the view when it opens the run.
@@ -709,68 +701,72 @@ function run(
       ? null
       : { property, step, after, detail: `saved state: ${expected} | held: ${text(held)}` };
   };
+  const take = (step: Step, index: number): Failure | 'refused' | null => {
+    if (step.kind === 'end-pass') {
+      stopFollowing?.();
+      stopFollowing = undefined;
+      return null;
+    }
+    if (step.kind === 'start-pass') {
+      stopFollowing?.();
+      reviewNone = step.reviewNone;
+      stopFollowing = follow();
+      state = save(state);
+      return compare('a', index, 'pass start', view.messageReader);
+    }
+    const { action } = step;
+    const before = state;
+    const next = advance(state, action);
+    if (next === null) return 'refused';
+    try {
+      state = save(next);
+    } catch (err) {
+      // Draws also try actions whose result cannot be saved, such as TASK_SENT after the last
+      // brief. The commit parses the head: skip an action whose head it refuses.
+      if (err instanceof z.ZodError) return 'refused';
+      throw err;
+    }
+    applied?.add(action.type);
+    const broken = dispatchBroken(state);
+    if (broken !== null) {
+      return { property: 'b', step: index, after: action.type, detail: broken };
+    }
+    const current = before.tasks[before.currentTaskIndex];
+    if (
+      action.type === 'RECORD_DISPATCH' &&
+      current?.id === action.taskId &&
+      current.status === 'in_progress' &&
+      state.dispatchedTaskId !== action.taskId
+    ) {
+      return {
+        property: 'b',
+        step: index,
+        after: action.type,
+        detail: `the dispatch of the current brief ${action.taskId} is not recorded`,
+      };
+    }
+    return stopFollowing === undefined
+      ? compare('rest', index, action.type, settleRunView(view, state, reviewNone).messageReader)
+      : compare('a', index, action.type, view.messageReader);
+  };
+  const steps = [...sequence.steps];
   try {
     state = save(sequence.initial);
     const start = compare('a', -1, 'run start', view.messageReader);
-    if (start !== null) return start;
+    if (start !== null) return { failure: start, steps };
 
     for (const [index, step] of sequence.steps.entries()) {
-      if (step.kind === 'end-pass') {
-        stopFollowing?.();
-        stopFollowing = undefined;
-        continue;
-      }
-      if (step.kind === 'start-pass') {
-        stopFollowing?.();
-        reviewNone = step.reviewNone;
-        stopFollowing = follow();
-        state = save(state);
-        const started = compare('a', index, 'pass start', view.messageReader);
-        if (started !== null) return started;
-        continue;
-      }
-      const { action } = step;
-      const before = state;
-      const next = advance(state, action);
-      if (next === null) continue;
-      try {
-        state = save(next);
-      } catch (err) {
-        // The commit parses the head: skip an action whose result it refuses, as the generator does.
-        if (err instanceof z.ZodError) continue;
-        throw err;
-      }
-      applied?.add(action.type);
-      const broken = dispatchBroken(state);
-      if (broken !== null) {
-        return { property: 'b', step: index, after: action.type, detail: broken };
-      }
-      const current = before.tasks[before.currentTaskIndex];
-      if (
-        action.type === 'RECORD_DISPATCH' &&
-        current?.id === action.taskId &&
-        current.status === 'in_progress' &&
-        state.dispatchedTaskId !== action.taskId
-      ) {
-        return {
-          property: 'b',
-          step: index,
-          after: action.type,
-          detail: `the dispatch of the current brief ${action.taskId} is not recorded`,
-        };
-      }
-      const failure =
-        stopFollowing === undefined
-          ? compare(
-              'rest',
-              index,
-              action.type,
-              settleRunView(view, state, reviewNone).messageReader,
-            )
-          : compare('a', index, action.type, view.messageReader);
-      if (failure !== null) return failure;
+      const failure = take(step, index);
+      if (failure !== null && failure !== 'refused') return { failure, steps };
     }
-    return null;
+    for (let i = 0; rng !== undefined && i < STEPS; i++) {
+      const step = drawStep(rng, state, stopFollowing !== undefined);
+      const failure = take(step, steps.length);
+      if (failure === 'refused') continue;
+      steps.push(step);
+      if (failure !== null) return { failure, steps };
+    }
+    return { failure: null, steps };
   } finally {
     stopFollowing?.();
   }
@@ -862,18 +858,22 @@ describe('who reads a message typed now', () => {
     const rng = seeded(SEED);
     const applied = new Set<StateAction['type']>();
     const found = new Map<string, string>();
-    const check = (sequence: Sequence, coverage?: Set<StateAction['type']>) => {
-      const failure = run(sequence, ref, save, coverage);
+    const check = (sequence: Sequence, options?: RunOptions) => {
+      const { failure, steps } = run(sequence, ref, save, options);
       if (failure === null) return;
       const key = `${failure.property} ${failure.after}`;
       if (found.has(key)) return;
-      const shrunk = shrink(sequence, failure, (candidate) => run(candidate, ref, save));
+      const shrunk = shrink(
+        { ...sequence, steps },
+        failure,
+        (candidate) => run(candidate, ref, save).failure,
+      );
       found.set(key, counterexample(shrunk.sequence, shrunk.failure));
     };
     try {
-      for (const sequence of coverageSequences()) check(sequence, applied);
+      for (const sequence of coverageSequences()) check(sequence, { applied });
       for (let n = 0; n <= SEQUENCES; n++) {
-        check(n === SEQUENCES ? generateStopped(rng) : generate(rng));
+        check(n === SEQUENCES ? generateStopped(rng) : generate(rng), { rng });
       }
       const missing = ACTION_TYPES.filter((type) => !applied.has(type)).map(
         (type) => `Deterministic sequences did not apply ${type}`,
