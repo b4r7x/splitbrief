@@ -35,6 +35,7 @@
 - The command palette, the slash and `@` lists, Settings and Sessions show `↑↓ select` only when the list holds more than one row. The slash and `@` lists show whole entries: a long description is no longer cut at the edge of the list, and the `↑` and `↓` counts include every entry out of view.
 - A framed notice in Settings or Setup now shows the panel colour behind its frame. Before, the terminal colour showed around the frame.
 - The custom model input of the crew picker now shows the panel colour behind its frame. Before, a dark ring showed between the frame and the panel.
+- In the crew picker, the key hints on the Tools list now say `⏎ models` when Enter moves to the model list, also when both lists show side by side. Before, they said `⏎ confirm`. When Enter does nothing, as on a tool with no model to choose or after a filter that matches no tool, the hints name no Enter key.
 - On a short terminal, Home keeps the model names of your crew when a message or a long draft shows above the input and no recent sessions show. Before, the crew line changed to the tool names while empty rows stayed under it.
 - While the first tool check runs in a project with no runs, Home keeps the "Checking your tools…" box above a long draft or a message wherever the box fits. Before, the box changed to a line above the input and empty rows stayed in its place.
 - After End run closes a running run, the Session options menu stays open until you choose an action or close it. Before, it could flash and close, and the next key went to the composer.

@@ -142,16 +142,15 @@ export function TwoColumnPicker<L extends FilterableItem, R extends { id: string
         : nav.columnMove === 'right' && !singlePane
           ? '→ models'
           : '',
+    // Enter on a tool moves the focus where → does, so the two keys share one decision.
     enterHint:
-      singlePane && nav.activeColumn === 'left'
-        ? nav.hasSelectableRight
+      nav.activeColumn === 'left'
+        ? nav.columnMove === 'right'
           ? '⏎ models'
           : ''
-        : nav.activeColumn === 'right'
-          ? rightProps.enterHint?.(
-              rightCurrent && isRealRightItem(rightCurrent) ? rightCurrent : undefined,
-            )
-          : undefined,
+        : rightProps.enterHint?.(
+            rightCurrent && isRealRightItem(rightCurrent) ? rightCurrent : undefined,
+          ),
   });
 
   const rawPreview =

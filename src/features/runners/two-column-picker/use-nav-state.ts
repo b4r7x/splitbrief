@@ -224,7 +224,6 @@ export function useTwoColumnState<L extends FilterableItem, R extends { id: stri
     hasSelectableRight,
     selectedLeftKey,
     terminalPane,
-    isDisabled,
     escape: escapeAction({
       singlePane: params.singlePane,
       isExpanded: expandedOnScreen,

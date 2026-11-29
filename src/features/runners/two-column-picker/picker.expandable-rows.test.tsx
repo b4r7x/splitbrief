@@ -384,7 +384,7 @@ describe('TwoColumnPicker expandable right rows', () => {
 
     const onTools = mount(picker(false, ROWS, 'left'));
     await flushEffects();
-    expect(keyLine(onTools.lastFrame())).toContain('⏎ confirm');
+    expect(keyLine(onTools.lastFrame())).toContain('⏎ models');
     expect(keyLine(onTools.lastFrame())).not.toContain('⏎ expand');
     onTools.unmount();
   });

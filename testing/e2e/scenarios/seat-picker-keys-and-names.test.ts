@@ -144,6 +144,21 @@ describe('e2e: the seat picker names only the keys that act and cuts model names
     if (skipped) context.skip(skipped);
   });
 
+  it('names ⏎ models in the tool column of two panes, where Enter moves the focus to the models', async (context) => {
+    const skipped = await inPlanPicker({ cols: 140, rows: 45 }, async (screen) => {
+      await screen.shows('esc collapse');
+      screen.write('\x1b[D');
+      await vi.waitFor(() => expect(legend(screen.text())).toContain('→ models'));
+      expect(legend(screen.text())).toContain('⏎ models');
+      expect(legend(screen.text())).not.toContain('⏎ confirm');
+
+      screen.write('\r');
+      await vi.waitFor(() => expect(legend(screen.text())).toContain('← tools'));
+      expect(screen.text()).toContain('PLAN · tool, model, effort');
+    });
+    if (skipped) context.skip(skipped);
+  });
+
   it('cuts a model name only between words, at 60 columns', async (context) => {
     const skipped = await inPlanPicker({ cols: 60, rows: 18 }, async (screen) => {
       await screen.shows('Opus plans, Sonnet builds');

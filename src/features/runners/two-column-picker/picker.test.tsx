@@ -144,7 +144,7 @@ describe('TwoColumnPicker', () => {
                 .join(' '),
             ).toBe(label);
           }
-          const hint = lines.find((line) => line.includes(cols < 80 ? '⏎ models' : '⏎ confirm'));
+          const hint = lines.find((line) => line.includes('⏎ models'));
           if (cols >= 80) expect(hint).toContain('→ models');
           expect(hint).toContain('↑↓ select');
           expect(hint).toContain('esc cancel');
@@ -399,6 +399,69 @@ describe('TwoColumnPicker', () => {
       empty.unmount();
     }
   });
+
+  it.each([
+    { cols: 60, rows: 18 },
+    { cols: 120, rows: 40 },
+  ])(
+    'names ⏎ in the tool column only for what Enter does there, at $cols columns',
+    async (viewport) => {
+      terminalSizeStore.__testReset({ ...viewport, isSmall: viewport.cols < 120 });
+      const tools = (models: Model[]) => (
+        <TwoColumnPicker<Tool, Model>
+          title="Picker"
+          leftProps={{
+            minRowWidth: 28,
+            items: TOOLS,
+            getKey: (t) => t.id,
+            rowModel: (t) => ({ name: t.displayName }),
+          }}
+          rightProps={{
+            items: models,
+            getKey: (m) => m.id,
+            rowModel: (m) => ({ name: m.displayName }),
+          }}
+          onConfirm={() => {}}
+          onCancel={() => {}}
+        />
+      );
+      const enterKeys = (frame = '') =>
+        (stripAnsiStyles(frame).trimEnd().split('\n').at(-1) ?? '')
+          .split('·')
+          .map((part) => part.trim())
+          .filter((part) => part.startsWith('⏎'));
+
+      const withModels = renderThroughFilteredStdin(tools(MODELS_BY_TOOL.alpha ?? []), viewport);
+      try {
+        await withModels.settled();
+        expect(enterKeys(withModels.lastFrame())).toEqual(['⏎ models']);
+        withModels.pressBytes('\r');
+        await withModels.settled();
+        expect(withModels.lastFrame()).toContain('← tools');
+
+        // A query that leaves no tool on the cursor leaves Enter nothing to act on.
+        withModels.pressBytes('\u001B[D');
+        withModels.pressBytes('zzz');
+        await withModels.settled();
+        expect(withModels.lastFrame()).toContain('No items match');
+        expect(enterKeys(withModels.lastFrame())).toEqual([]);
+      } finally {
+        withModels.unmount();
+      }
+
+      const noModels = renderThroughFilteredStdin(tools([]), viewport);
+      try {
+        await noModels.settled();
+        const before = noModels.lastFrame();
+        expect(enterKeys(before)).toEqual([]);
+        noModels.pressBytes('\r');
+        await noModels.settled();
+        expect(noModels.lastFrame()).toBe(before);
+      } finally {
+        noModels.unmount();
+      }
+    },
+  );
 
   it('arrow nav emits onLeftChange; Enter on a disabled left is a no-op', async () => {
     const leftChanges: string[] = [];

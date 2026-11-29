@@ -40,8 +40,6 @@ export function getHint(input: {
   kind: PickerHintKind;
   terminalVerb: string | undefined;
   nav: {
-    activeColumn: 'left' | 'right';
-    isDisabled: boolean;
     isOnCustomItem: boolean;
     currentRightIsCustom: boolean;
     escape: EscapeAction;
@@ -88,10 +86,6 @@ export function getHint(input: {
   }
   if (nav.isOnCustomItem) {
     return hintFor('⏎ add custom', true);
-  }
-  // A disabled tool row takes neither → nor ⏎, so the hint offers only the keys that act on it.
-  if (nav.activeColumn === 'left' && nav.isDisabled) {
-    return hintFor('', false);
   }
   return hintFor(input.enterHint ?? '⏎ confirm', true);
 }

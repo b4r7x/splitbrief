@@ -110,8 +110,6 @@ export interface TwoColumnNavState<L, R> {
   hasSelectableRight: boolean;
   selectedLeftKey: string | null;
   terminalPane: TerminalPane | undefined;
-  /** The highlighted left row is disabled: neither → nor ⏎ acts on it. */
-  isDisabled: boolean;
   isOnCustomItem: boolean;
   currentRightIsCustom: boolean;
   escape: EscapeAction;
