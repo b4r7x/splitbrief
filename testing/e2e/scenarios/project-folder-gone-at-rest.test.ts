@@ -40,9 +40,7 @@ afterEach(async () => {
   trustHome = undefined;
 });
 
-describe('e2e: the run screen at rest when its project folder goes away', {
-  timeout: 240_000,
-}, () => {
+describe('e2e: the run screen at rest when its project folder goes away', () => {
   it('keeps the run visible after the folder moves, accepts only commands, and can continue from the original folder', async () => {
     trustHome = useTrustHome('project-folder-gone');
     fixture = createStopContinueFixture(undefined, { isolation: 'none' });
@@ -144,6 +142,9 @@ describe('e2e: the run screen at rest when its project folder goes away', {
           expect(existsSync(movedDir)).toBe(false);
           child.write('\n');
           await expect.poll(screen).toContain('Only /commands here');
+          // The refused line shows the same notice. When this notice is gone, the next one proves
+          // that the composer read the line, so the Enter after it comes in a read of its own.
+          await expect.poll(screen, { timeout: 30_000 }).not.toContain('Only /commands here');
           child.write(CORRECTION);
           await expect.poll(screen, { timeout: 30_000 }).toContain('Only /commands here');
           expect(await screen()).not.toContain(CORRECTION);
