@@ -139,10 +139,9 @@ it('the saved native CLI call treats the missing manifest as an ordinary exit', 
       if (args.includes('--version')) console.log('claude ${CLI_TOOL_CATALOG['claude-code'].compatibility.testedVersion}');
       else if (args[0] === 'auth') console.log('{"loggedIn":true}');
       else {
-        process.stdin.once('data', () => {
-          console.error('{"Retry-After":{"status":429},"message":"Missing manifest."}');
-          process.exit(1);
-        });
+        require('node:fs').readFileSync(0);
+        console.error('{"Retry-After":{"status":429},"message":"Missing manifest."}');
+        process.exit(1);
       }
     `,
     );

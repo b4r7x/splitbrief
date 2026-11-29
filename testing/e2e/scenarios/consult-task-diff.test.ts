@@ -86,6 +86,7 @@ process.stdout.write(JSON.stringify(answer));
   writeFileSync(
     implementerPath,
     `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+for await (const chunk of process.stdin) void chunk;
 const calls = readFileSync(${JSON.stringify(callsPath)}, 'utf8').split('\\n').filter(Boolean);
 const attempt = calls.filter((line) => line.includes('"kind":"implement"')).length;
 const consulted = calls.some((line) => line.includes('"kind":"consult"'));

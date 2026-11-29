@@ -90,6 +90,7 @@ async function withOpencodeHome(
       runnerPath,
       account.projectRoute
         ? `import { writeFileSync } from 'node:fs';
+for await (const chunk of process.stdin) void chunk;
 writeFileSync(${JSON.stringify(plannerMarker)}, 'started');
 throw new Error('The route check reached the planner');`
         : "throw new Error('No workflow may start in the picker E2E');\n",

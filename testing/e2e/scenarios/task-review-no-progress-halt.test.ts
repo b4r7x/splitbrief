@@ -249,6 +249,7 @@ process.stdout.write(JSON.stringify(${JSON.stringify({ result: plan })}));
       implementerPath,
       `import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+for await (const chunk of process.stdin) void chunk;
 const files = ${JSON.stringify(writes[alpha.title])};
 for (const [file, source] of Object.entries(files)) {
   mkdirSync(dirname(file), { recursive: true });

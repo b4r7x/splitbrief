@@ -15,6 +15,11 @@ it('first start accepts a format on the reviewer with a prompt budget', async ()
     const offline = join(target.tmpDir, 'offline.mjs');
     writeFileSync(offline, "globalThis.fetch = async () => { throw new Error('offline'); };\n");
     vi.stubEnv('NODE_OPTIONS', `--import=${offline}`);
+    const planner = join(target.tmpDir, 'planner.mjs');
+    writeFileSync(
+      planner,
+      'for await (const chunk of process.stdin) void chunk;\nconsole.log(process.version);\n',
+    );
     const run = await cli(
       target,
       [
@@ -22,7 +27,8 @@ it('first start accepts a format on the reviewer with a prompt budget', async ()
         'Example',
         '--planner-command',
         process.execPath,
-        '--planner-args=--version',
+        '--planner-args',
+        planner,
         '--implementer-command',
         process.execPath,
         '--implementer-model',

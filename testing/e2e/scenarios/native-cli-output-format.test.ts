@@ -62,13 +62,14 @@ console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_messag
   writeFakeNodeCli(
     bin,
     'copilot',
-    `const { appendFileSync, existsSync, mkdirSync, writeFileSync } = require('node:fs');
+    `const { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 if (process.argv.includes('--version')) {
   console.log(${JSON.stringify(`copilot ${CLI_TOOL_CATALOG.copilot.compatibility.testedVersion}`)});
   process.exit(0);
 }
 if (process.argv.includes('--help')) process.exit(0);
 if (!process.argv.includes('--allow-all')) process.exit(2);
+readFileSync(0);
 appendFileSync(${JSON.stringify(calls)}, process.cwd() + '\\n');
 if (existsSync(${JSON.stringify(hold)})) {
   setInterval(() => {}, 1000);

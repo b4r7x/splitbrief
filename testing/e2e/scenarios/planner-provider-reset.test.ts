@@ -25,7 +25,10 @@ it('parks PLAN until the provider reset when stderr also reports a background re
       planner: {
         kind: 'shell',
         command: 'node',
-        args: ['-e', `console.error(${JSON.stringify(refusal)}); process.exit(1)`],
+        args: [
+          '-e',
+          `require('node:fs').readFileSync(0); console.error(${JSON.stringify(refusal)}); process.exit(1)`,
+        ],
         outputFormat: 'text',
       },
     });

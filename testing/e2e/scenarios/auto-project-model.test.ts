@@ -463,26 +463,24 @@ it('clears a reported model on the next call live and after reopening', async ()
   writeFakeNodeCli(
     bin,
     'claude',
-    `const { existsSync, mkdirSync, writeFileSync } = require('node:fs');
+    `const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args.includes('--version')) return console.log('claude ${version}');
 if (args[0] === 'auth') return console.log(JSON.stringify({ loggedIn: true }));
 if (args.includes('--help')) return;
 const first = !existsSync(${JSON.stringify(marker)});
 const emit = (entry) => console.log(JSON.stringify(entry));
-process.stdin.once('data', () => {
-  emit({ type: 'system', subtype: 'init', session_id: 'claude-auto', ...(first && { model: '${reported}' }) });
-  mkdirSync('src', { recursive: true });
-  if (first) {
-    writeFileSync(${JSON.stringify(marker)}, '');
-    writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
-    return;
-  }
+readFileSync(0);
+emit({ type: 'system', subtype: 'init', session_id: 'claude-auto', ...(first && { model: '${reported}' }) });
+mkdirSync('src', { recursive: true });
+if (first) {
+  writeFileSync(${JSON.stringify(marker)}, '');
   writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
-  writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
-  emit({ type: 'result', session_id: 'claude-auto', result: 'Implemented the greeting helper.' });
-  process.stdin.destroy();
-});
+  return;
+}
+writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
+writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
+emit({ type: 'result', session_id: 'claude-auto', result: 'Implemented the greeting helper.' });
 `,
   );
 

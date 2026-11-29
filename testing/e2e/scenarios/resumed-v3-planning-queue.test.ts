@@ -23,6 +23,7 @@ it('continue keeps a v3 queued instruction through a clarification', async () =>
   const question = { id: 'audience', text: 'For whom?', choices: null, default: 'A visitor' };
   const target = createStopContinueFixture(
     () => `import fs from 'node:fs';
+      for await (const chunk of process.stdin) void chunk;
       fs.mkdirSync('src', {recursive: true});
       fs.writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
       fs.writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});`,

@@ -219,10 +219,11 @@ it.each([
     const args = process.argv.slice(2);
     if (args.includes('--version')) console.log('claude ${CLI_TOOL_CATALOG['claude-code'].compatibility.testedVersion}');
     else if (args[0] === 'auth') console.log('{"loggedIn":true}');
-    else process.stdin.once('data', () => {
+    else {
+      require('node:fs').readFileSync(0);
       require('node:fs').writeSync(${fd}, ${JSON.stringify(words)});
       process.exit(1);
-    });
+    }
   `,
   );
   const { config } = loadConfig(fixture.projectDir);

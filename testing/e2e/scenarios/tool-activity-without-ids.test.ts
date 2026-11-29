@@ -98,8 +98,9 @@ function fakeCopilotRun(
     shims,
     'copilot',
     `
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 if (process.argv.includes('--version')) { console.log('copilot 1.0.77'); process.exit(0); }
+readFileSync(0);
 mkdirSync('src', { recursive: true });
 writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
