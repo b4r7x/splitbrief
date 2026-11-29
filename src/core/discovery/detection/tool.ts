@@ -42,10 +42,6 @@ export const CliAuthStateSchema = z.enum([
 ]);
 export type CliAuthState = z.infer<typeof CliAuthStateSchema>;
 
-export type CliDiagnostic =
-  | Readonly<{ state: 'ready'; remediation: null }>
-  | Readonly<{ state: Exclude<CliReadinessState, 'ready'>; remediation: string }>;
-
 /** The canonical facts observed for a CLI tool and its host model selection. */
 export type CliToolDetection = Readonly<{
   tool: CliToolId;

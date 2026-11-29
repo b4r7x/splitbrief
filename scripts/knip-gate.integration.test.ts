@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { runInvariantGates } from './check-invariants.js';
-import { getInvariantGates } from './invariants/gates.js';
+import { gates } from './invariants/gates.js';
 
 describe('Knip invariant', () => {
   const workerDir = 'src/engine/providers/models-dev';
@@ -17,7 +17,7 @@ describe('Knip invariant', () => {
   }
 
   function runGate(): { failures: number; output: string } {
-    const [gate] = getInvariantGates('18');
+    const gate = gates.find(({ id }) => id === '18');
     if (gate === undefined) throw new Error('gate 18 is not registered');
     const cwd = `'${root.replaceAll("'", "'\\''")}'`;
     const lines: string[] = [];

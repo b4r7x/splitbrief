@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 import { runInvariantGates } from './check-invariants.js';
-import { getInvariantGates, type Gate } from './invariants/gates.js';
+import { gates as registeredGates, type Gate } from './invariants/gates.js';
+
+function gatesWithId(id: string): readonly Gate[] {
+  return registeredGates.filter((gate) => gate.id === id);
+}
 
 function captureLog(): { lines: string[]; log: (line?: string) => void } {
   const lines: string[] = [];
@@ -17,20 +21,20 @@ describe('check-invariants', () => {
     const manual = readFileSync('docs/INVARIANTS.md', 'utf8');
     const retained = ['1', '12', '12c', '30'];
     const ids = [...retained, '35', '12b'];
-    expect(ids.flatMap((id) => getInvariantGates(id).map((gate) => gate.id))).toEqual(retained);
+    expect(ids.flatMap((id) => gatesWithId(id).map((gate) => gate.id))).toEqual(retained);
     expect(ids.filter((id) => manual.includes(`| ${id} |`))).toEqual(retained);
   });
 
   it.each(['10', '11', '13', '14', '22', '28', '34', '49', '50', '51', '53', '54', '55'])(
     'keeps regression guard %s',
     (id) => {
-      expect(getInvariantGates(id)).toHaveLength(1);
+      expect(gatesWithId(id)).toHaveLength(1);
       expect(readFileSync('docs/INVARIANTS.md', 'utf8')).toContain(`| ${id} |`);
     },
   );
 
   it('registers and documents the unit test launch gate 58', () => {
-    const gates = getInvariantGates('58');
+    const gates = gatesWithId('58');
     expect(gates).toHaveLength(1);
     expect(gates[0]?.command).toBe('tsx scripts/unit-test-launches.ts | wc -l');
     expect(readFileSync('docs/INVARIANTS.md', 'utf8')).toContain('| 58 |');
@@ -162,7 +166,7 @@ describe('check-invariants', () => {
   });
 
   it('runs brand gate 27 through the fail-closed command runner', () => {
-    const brandGates = getInvariantGates('27');
+    const brandGates = gatesWithId('27');
     const commands: string[] = [];
     const execCommand = (command: string): string => {
       commands.push(command);
@@ -179,7 +183,7 @@ describe('check-invariants', () => {
   });
 
   it('keeps the broad-cast allowlist synchronized with the documented type guard boundary', () => {
-    const [gate] = getInvariantGates('17c');
+    const [gate] = gatesWithId('17c');
     if (gate === undefined) throw new Error('gate 17c is not registered');
 
     expect(gate.command).toContain('utils/type-guards');
@@ -194,7 +198,7 @@ describe('check-invariants', () => {
         join(root, 'aliases.ts'),
         "import { MODES as MODES_SPEC } from './modes.js';\nexport { MODES_SPEC as MODES_TABLE };\n",
       );
-      const [gate] = getInvariantGates('17c');
+      const [gate] = gatesWithId('17c');
       if (gate === undefined) throw new Error('gate 17c is not registered');
       const retargeted = { ...gate, command: gate.command.replaceAll('src/', `${root}/`) };
 
@@ -215,12 +219,12 @@ describe('check-invariants', () => {
   it('registers architecture and transport gates 28 through 34', () => {
     const ids = ['28', '29', '30', '31', '32', '33', '34'] as const;
     for (const id of ids) {
-      expect(getInvariantGates(id)).toHaveLength(1);
+      expect(gatesWithId(id)).toHaveLength(1);
     }
   });
 
   it('runs legacy CLI gate 28 through the fail-closed command runner', () => {
-    const legacyGates = getInvariantGates('28');
+    const legacyGates = gatesWithId('28');
     const commands: string[] = [];
     const execCommand = (command: string): string => {
       commands.push(command);
@@ -237,13 +241,13 @@ describe('check-invariants', () => {
 
   it('passes architecture gates 28 through 34 on the maintained tree', () => {
     const architectureGates = [
-      ...getInvariantGates('28'),
-      ...getInvariantGates('29'),
-      ...getInvariantGates('30'),
-      ...getInvariantGates('31'),
-      ...getInvariantGates('32'),
-      ...getInvariantGates('33'),
-      ...getInvariantGates('34'),
+      ...gatesWithId('28'),
+      ...gatesWithId('29'),
+      ...gatesWithId('30'),
+      ...gatesWithId('31'),
+      ...gatesWithId('32'),
+      ...gatesWithId('33'),
+      ...gatesWithId('34'),
     ];
     const { lines, log } = captureLog();
 
@@ -265,7 +269,7 @@ describe('check-invariants', () => {
       writeFileSync(join(root, 'scripts/conformance/provider/unregistered.ts'), '');
       writeFileSync(join(root, 'src/engine/providers/llama-cpp.ts'), '');
       writeFileSync(join(root, file), 'client.chat.completions.create(request);\n');
-      const [gate] = getInvariantGates('32');
+      const [gate] = gatesWithId('32');
       if (gate === undefined) throw new Error('gate 32 is not registered');
       const { lines, log } = captureLog();
 
@@ -303,7 +307,7 @@ describe('check-invariants', () => {
         'const pricing = await fetchJsonWithTimeout(PRICING_URL, 5_000);\n',
       );
       writeFileSync(join(root, 'engine/providers/terms.ts'), 'export const termsURL = TERMS;\n');
-      const [gate] = getInvariantGates('33');
+      const [gate] = gatesWithId('33');
       if (gate === undefined) throw new Error('gate 33 is not registered');
       const { lines, log } = captureLog();
 
@@ -325,7 +329,7 @@ describe('check-invariants', () => {
   });
 
   it('guards the settings surfaces that now host the seat rows in gate 31', () => {
-    const [gate] = getInvariantGates('31');
+    const [gate] = gatesWithId('31');
     if (gate === undefined) throw new Error('gate 31 is not registered');
 
     expect(gate.command).toContain('src/features/settings');
@@ -335,7 +339,7 @@ describe('check-invariants', () => {
   });
 
   it('guards the crew step of the setup page that now sizes the crew panel in gate 46', () => {
-    const [gate] = getInvariantGates('46');
+    const [gate] = gatesWithId('46');
     if (gate === undefined) throw new Error('gate 46 is not registered');
 
     expect(gate.command).toContain('src/features/crew/setup/crew-step.tsx');
@@ -345,7 +349,7 @@ describe('check-invariants', () => {
   });
 
   it('passes the responsive-width gate 46 on the maintained tree', () => {
-    const gates = getInvariantGates('46');
+    const gates = gatesWithId('46');
     expect(gates).toHaveLength(1);
     const { lines, log } = captureLog();
 
@@ -382,7 +386,7 @@ describe('check-invariants', () => {
       );
       writeFileSync(join(root, 'features/home/layout.ts'), 'export const w = isSmall ? 60 : 84;\n');
       writeFileSync(join(root, 'registry.ts'), 'export const locators = [];\n');
-      const [gate] = getInvariantGates('46');
+      const [gate] = gatesWithId('46');
       if (gate === undefined) throw new Error('gate 46 is not registered');
       const { lines, log } = captureLog();
       const retargeted = gate.command
@@ -402,10 +406,10 @@ describe('check-invariants', () => {
 
   it('passes the run-contract gates 49 through 52 on the maintained tree', () => {
     const gates = [
-      ...getInvariantGates('49'),
-      ...getInvariantGates('50'),
-      ...getInvariantGates('51'),
-      ...getInvariantGates('52'),
+      ...gatesWithId('49'),
+      ...gatesWithId('50'),
+      ...gatesWithId('51'),
+      ...gatesWithId('52'),
     ];
     expect(gates).toHaveLength(4);
     const { lines, log } = captureLog();
@@ -436,10 +440,10 @@ describe('check-invariants', () => {
         "import { createEventBus } from '../../engine/events/bus.js';\n",
       );
       const gates = [
-        ...getInvariantGates('49'),
-        ...getInvariantGates('50'),
-        ...getInvariantGates('51'),
-        ...getInvariantGates('52'),
+        ...gatesWithId('49'),
+        ...gatesWithId('50'),
+        ...gatesWithId('51'),
+        ...gatesWithId('52'),
       ].map((gate) => ({
         ...gate,
         command: gate.command
@@ -462,7 +466,7 @@ describe('check-invariants', () => {
   });
 
   it('passes the no-faint-text gate 56 on the maintained tree', () => {
-    const gates = getInvariantGates('56');
+    const gates = gatesWithId('56');
     expect(gates).toHaveLength(1);
     const { lines, log } = captureLog();
 
@@ -489,7 +493,7 @@ describe('check-invariants', () => {
         ].join('\n'),
       );
       writeFileSync(join(root, 'components/row.test.tsx'), 'const ok = <Text dimColor />;\n');
-      const [gate] = getInvariantGates('56');
+      const [gate] = gatesWithId('56');
       if (gate === undefined) throw new Error('gate 56 is not registered');
       const { lines, log } = captureLog();
       const retargeted = { ...gate, command: gate.command.replace(' src ', ` ${root} `) };
@@ -503,7 +507,7 @@ describe('check-invariants', () => {
   });
 
   it('passes the ThemeText gate 57 on the maintained tree', () => {
-    const gates = getInvariantGates('57');
+    const gates = gatesWithId('57');
     expect(gates).toHaveLength(1);
     const { lines, log } = captureLog();
 
@@ -526,7 +530,7 @@ describe('check-invariants', () => {
       writeFileSync(join(root, 'components/theme.tsx'), "import { Text } from 'ink';\n");
       writeFileSync(join(root, 'components/row.test.tsx'), "import { Text } from 'ink';\n");
       writeFileSync(join(root, 'components/types.tsx'), "import { type TextProps } from 'ink';\n");
-      const [gate] = getInvariantGates('57');
+      const [gate] = gatesWithId('57');
       if (gate === undefined) throw new Error('gate 57 is not registered');
       const { lines, log } = captureLog();
       const retargeted = { ...gate, command: gate.command.replace(' src ', ` ${root} `) };
@@ -547,7 +551,7 @@ describe('check-invariants', () => {
         join(root, 'engine/orchestrator/isolation/retention.ts'),
         'export function isResumableWorkspaceStop(): boolean {\n  return true;\n}\n',
       );
-      const [gate] = getInvariantGates('50');
+      const [gate] = gatesWithId('50');
       if (gate === undefined) throw new Error('gate 50 is not registered');
       const { lines, log } = captureLog();
       const target = { ...gate, command: gate.command.replaceAll('src', root) };

@@ -32,9 +32,9 @@ import type { RememberedCliCatalog } from '../../../src/engine/detection/cache/s
 import { getSplitbriefPath } from '../../../src/core/paths.js';
 import type { CliReadinessFacts } from '../../../src/core/schemas/readiness.js';
 import {
-  cliDetectionDiagnostic,
   cliDetectionState,
   cliReadinessFactsFromDetection,
+  cliReadinessRemediation,
 } from '../../../src/core/readiness/cli-remediation.js';
 
 const PROBE_EXECUTABLE = Object.freeze({
@@ -166,6 +166,20 @@ export function makeCliToolDetection(facts: CliReadinessFacts): CliToolDetection
   };
 }
 
+function cliDetectionDiagnostic(detection: CliToolDetection) {
+  const state = cliDetectionState(detection);
+  return state === 'ready'
+    ? { state, remediation: null }
+    : {
+        state,
+        remediation: cliReadinessRemediation(
+          cliReadinessFactsFromDetection(detection),
+          state,
+          'picker',
+        ),
+      };
+}
+
 type DetectionPresentation = CliReadinessFacts & {
   diagnostic: ReturnType<typeof cliDetectionDiagnostic>;
   selectedModel?: string | undefined;
@@ -181,7 +195,7 @@ export function detectionPresentation(
   if (detection === undefined) return undefined;
   return {
     ...cliReadinessFactsFromDetection(detection),
-    diagnostic: cliDetectionDiagnostic(detection, 'picker'),
+    diagnostic: cliDetectionDiagnostic(detection),
     ...(detection.selectedModel === undefined ? {} : { selectedModel: detection.selectedModel }),
   };
 }

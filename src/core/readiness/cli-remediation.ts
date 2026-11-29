@@ -5,7 +5,6 @@ import { cliProviderAuthFacts } from '../discovery/detection/auth.js';
 import { parseDigestBoundExecutableFingerprint } from '../discovery/detection/executable.js';
 import type {
   CliAuthState,
-  CliDiagnostic,
   CliReadinessState,
   CliReadinessStateSchema,
   CliToolDetection,
@@ -257,18 +256,6 @@ export function cliReadinessFactsFromDetection({
     ...(evidence.providerAuth === undefined ? {} : { providerAuth: evidence.providerAuth }),
     probedAt: evidence.context.observedAt,
   };
-}
-
-/** @internal Diagnostic for raw detection fixtures. */
-export function cliDetectionDiagnostic(
-  detection: CliToolDetection,
-  recheck: CliRecheck,
-): CliDiagnostic {
-  const facts = cliReadinessFactsFromDetection(detection);
-  const state = deriveCliReadinessStatus(facts);
-  return state === 'ready'
-    ? { state, remediation: null }
-    : { state, remediation: cliReadinessRemediation(facts, state, recheck) };
 }
 
 export function cliDetectionState(detection: CliToolDetection): CliReadinessState {

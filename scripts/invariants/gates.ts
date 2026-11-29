@@ -371,7 +371,3 @@ export const gates: readonly Gate[] = [
     expected: 0,
   },
 ];
-
-export function getInvariantGates(id: string): readonly Gate[] {
-  return gates.filter((gate) => gate.id === id).map((gate) => ({ ...gate }));
-}
