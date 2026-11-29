@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { DEFAULT_RENDER_VIEWPORT, renderFeature, flushEffects } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
@@ -7,8 +7,10 @@ import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { SettingsOverlay } from '../../../src/app/overlays/settings.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
+import { SETTINGS_DEFS } from '../../../src/core/settings/catalog.js';
 import { writeConfigYaml } from '#testing/helpers/config-io.js';
 import { configStore } from '../../../src/stores/project/config.js';
+import { saveSetting } from '../../../src/stores/project/save-setting.js';
 import { overlayStore } from '../../../src/stores/ui/overlay.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
@@ -269,11 +271,14 @@ describe('settings overlay integration', () => {
     ui.unmount();
   });
 
-  it('Esc cancels an active edit without saving', async () => {
+  it('Esc cancels an active edit without saving', async ({ onTestFinished }) => {
+    const setting = SETTINGS_DEFS.find((def) => def.id === 'implementer.contextLength');
+    assert.isDefined(setting);
     writeConfigYaml(dir, { implementer: SEEDED_IMPLEMENTER });
     configStore.load(dir);
     overlayStore.open('settings', 'implementer.contextLength');
     const ui = renderFeature(<SettingsOverlay />);
+    onTestFinished(ui.unmount);
     await flushEffects();
     expect(ui.lastFrame()).toContain('Context length');
 
@@ -282,16 +287,28 @@ describe('settings overlay integration', () => {
     for (let i = 0; i < String(SEEDED_CONTEXT_LENGTH).length; i++) ui.stdin.write('\x7f');
     await flushEffects();
     ui.stdin.write('4096');
-    await flushEffects();
-    ui.stdin.write('\x1b'); // escape
-    await flushEffects();
-
     await vi.waitFor(() => {
-      expect(loadConfig(dir).config.implementer).toMatchObject({
-        contextLength: SEEDED_CONTEXT_LENGTH,
-      });
+      const frame = stripAnsiStyles(ui.lastFrame());
+      expect(frame).toContain('esc cancel');
+      expect(lineContaining(frame, 'Context length')).toContain('[4096▏]');
     });
-    ui.unmount();
+
+    ui.stdin.write('\x1b');
+    await vi.waitFor(() => {
+      expect(stripAnsiStyles(ui.lastFrame())).toContain('esc close');
+    });
+    // The list can render before a queued save finishes.
+    await saveSetting(setting, () => undefined);
+
+    expect(loadConfig(dir).config.implementer).toMatchObject({
+      contextLength: SEEDED_CONTEXT_LENGTH,
+    });
+    expect(configStore.get().config?.implementer).toMatchObject({
+      contextLength: SEEDED_CONTEXT_LENGTH,
+    });
+    const row = lineContaining(stripAnsiStyles(ui.lastFrame()), 'Context length');
+    expect(row).toContain(String(SEEDED_CONTEXT_LENGTH));
+    expect(overlayStore.get()).toMatchObject({ active: 'settings', exclusive: false });
   });
 
   it('PageDown moves by visible selectable settings without skipping a section', async () => {
