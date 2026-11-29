@@ -7,7 +7,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -25,6 +24,7 @@ import {
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -160,23 +160,12 @@ if (fs.existsSync(release)) {
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
-        const dataListener = child.onData((data) => terminal.write(data));
         try {
           await expect
             .poll(() => existsSync(started), { ...RUN, message: 'BUILD never started' })
@@ -186,15 +175,15 @@ if (fs.existsSync(release)) {
           expect(loadState({ projectDir: target.projectDir, sessionId })?.phase).toBe(
             'implementing',
           );
-          await expect.poll(screen, WAIT).toContain('Message BUILD on T001');
+          await display.until(() => expect(screen()).toContain('Message BUILD on T001'), WAIT);
 
           child.write(`${LINE} `);
-          await expect.poll(screen, PAINT).toContain(LINE);
+          await display.until(() => expect(screen()).toContain(LINE), PAINT);
           child.write(`\u001b[200~"${imagePath}"\u001b[201~`);
-          await expect.poll(screen, PAINT).toContain(`${LINE} [image #1]`);
+          await display.until(() => expect(screen()).toContain(`${LINE} [image #1]`), PAINT);
 
           child.write(PTY_SUBMIT_INPUT);
-          await expect.poll(screen, PAINT).toContain('A command sends no image.');
+          await display.until(() => expect(screen()).toContain('A command sends no image.'), PAINT);
           expect(screen()).toContain(REFUSAL);
           expect(screen()).toContain(`${LINE} [image #1]`);
           expect(existsSync(sigterm)).toBe(false);
@@ -234,9 +223,8 @@ if (fs.existsSync(release)) {
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

@@ -2,8 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
@@ -13,7 +12,7 @@ import { writeConfigYamlText, writeConfig } from '#testing/helpers/config-io.js'
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -111,34 +110,24 @@ process.exit(1);`,
             },
           },
           async (child) => {
-            const terminal = new XtermHeadless.Terminal({
-              ...viewport,
-              allowProposedApi: true,
-              logLevel: 'off',
-            });
+            const display = ptyScreen(child, viewport);
+            const { terminal } = display;
+            const lines = () => display.screen().split('\n');
             const exited = Promise.withResolvers<PtyExitEvent>();
             let didExit = false;
-            const lines = () =>
-              Array.from(
-                { length: viewport.rows },
-                (_, row) =>
-                  terminal.buffer.active
-                    .getLine(terminal.buffer.active.viewportY + row)
-                    ?.translateToString(true) ?? '',
-              );
             const text = () => lines().join('\n');
             const shows = (expected: string | RegExp, timeout = 10_000) =>
-              vi.waitFor(
-                () =>
-                  typeof expected === 'string'
-                    ? expect(text()).toContain(expected)
-                    : expect(text()).toMatch(expected),
+              display.until(
+                () => {
+                  const rows = lines();
+                  const shown = rows.join('\n');
+                  if (typeof expected === 'string') expect(shown).toContain(expected);
+                  else expect(shown).toMatch(expected);
+                  return rows;
+                },
                 { timeout },
               );
-            const frames = wholeFrames((data) => terminal.write(data));
-            const dataListener = child.onData(frames.feed);
             const exitListener = child.onExit((event) => {
-              frames.flush();
               didExit = true;
               exited.resolve(event);
             });
@@ -182,8 +171,7 @@ process.exit(1);`,
               await shows(`› ${CUSTOM_MODEL}`);
               child.write('\r');
 
-              await shows(SIGN_IN_COMMAND);
-              const rows = lines();
+              const rows = await shows(SIGN_IN_COMMAND);
               const first = rows.findIndex((row) => row.includes('Saved BUILD'));
               const last = rows.findIndex((row) => row.includes('before start'));
               const body = rows.slice(first, last + 1).map((row) => row.trim());
@@ -236,9 +224,8 @@ process.exit(1);`,
               try {
                 if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
               } finally {
-                dataListener.dispose();
                 exitListener.dispose();
-                terminal.dispose();
+                display.dispose();
               }
             }
           },

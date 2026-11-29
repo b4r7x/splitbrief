@@ -2,8 +2,7 @@ import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { attachmentFailureText } from '../../../src/core/attachments/failure.js';
 import { configPath, readConfigDocument } from '../../../src/core/config/load/document.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -19,7 +18,7 @@ import { sessionDir } from '../../../src/core/paths.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
 import { saveSummary } from '../../../src/core/sessions/io.js';
 import { LONG_COMPOSER_DRAFT } from '../../visual/fixtures/common.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -28,6 +27,7 @@ import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty
 type Viewport = Readonly<{ cols: number; rows: number }>;
 type Screen = Readonly<{
   rows: () => string[];
+  until: ReturnType<typeof ptyScreen>['until'];
   write: (keys: string) => void;
   dir: string;
 }>;
@@ -91,41 +91,26 @@ async function onHome(
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, viewport);
+        const rows = () => display.screen().split('\n');
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const rows = () =>
-          Array.from(
-            { length: viewport.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          );
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
-          frames.flush();
           didExit = true;
           exited.resolve(event);
         });
         try {
-          await vi.waitFor(() => expect(rows().join('\n')).toContain('Describe your feature'), {
+          await display.until(() => expect(rows().join('\n')).toContain('Describe your feature'), {
             timeout: 30_000,
           });
           await delay(PROMPT_TYPEAHEAD_GRACE_MS);
-          await drive({ rows, write: (keys) => child.write(keys), dir });
+          await drive({ rows, until: display.until, write: (keys) => child.write(keys), dir });
         } finally {
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -162,21 +147,24 @@ describe('e2e: a refused attachment on Home', { timeout: 120_000 }, () => {
     async (viewport, context) => {
       await onHome(
         viewport,
-        async ({ rows, write, dir }) => {
+        async ({ rows, until, write, dir }) => {
           const folder = join(dir, 'folder');
           mkdirSync(folder);
           const draft = `smoke @${folder}`;
           write(draft);
-          await vi.waitFor(() => {
-            const input = rows()
-              .filter((row) => row.trim().startsWith('│'))
-              .map((row) => row.trim().slice(1, -1).trim().replace(/^›\s*/u, ''))
-              .join('');
-            expect(input.replaceAll(' ', '')).toContain(draft.replaceAll(' ', ''));
-          });
+          await until(
+            () => {
+              const input = rows()
+                .filter((row) => row.trim().startsWith('│'))
+                .map((row) => row.trim().slice(1, -1).trim().replace(/^›\s*/u, ''))
+                .join('');
+              expect(input.replaceAll(' ', '')).toContain(draft.replaceAll(' ', ''));
+            },
+            { timeout: 1_000 },
+          );
           write(PTY_SUBMIT_INPUT);
 
-          await vi.waitFor(
+          await until(
             () => {
               const notice = noticeAbove(rows(), 'Cannot send:');
               expect(notice.body[0]?.startsWith('│ ⚠ Cannot send:')).toBe(true);
@@ -206,12 +194,12 @@ describe('e2e: a config edit that does not load on Home', { timeout: 120_000 }, 
   it('marks the rows the error hides at 60x18 and opens it whole on ctrl+d', async (context) => {
     await onHome(
       { cols: 60, rows: 18 },
-      async ({ rows, write, dir }) => {
+      async ({ rows, until, write, dir }) => {
         const projectDir = join(dir, 'project');
         const { document } = readConfigDocument(projectDir);
         document.setIn(['implementer'], { model: 'sonnet' });
         writeFileSync(configPath(projectDir), document.toString());
-        await vi.waitFor(
+        await until(
           () => {
             const lines = rows().map((row) => row.trim());
             expect(lines.join('\n')).toContain('Configuration errors');
@@ -221,14 +209,17 @@ describe('e2e: a config edit that does not load on Home', { timeout: 120_000 }, 
           { timeout: 15_000 },
         );
         write('\x04');
-        await vi.waitFor(() => {
-          const text = rows()
-            .map((row) => row.replace(/[│▐▌█┃]/gu, ' ').trim())
-            .join(' ')
-            .replace(/\s+/gu, ' ');
-          expect(text).toContain('Notice details');
-          expect(text).toContain('Remove the implementer block to use the default.');
-        });
+        await until(
+          () => {
+            const text = rows()
+              .map((row) => row.replace(/[│▐▌█┃]/gu, ' ').trim())
+              .join(' ')
+              .replace(/\s+/gu, ' ');
+            expect(text).toContain('Notice details');
+            expect(text).toContain('Remove the implementer block to use the default.');
+          },
+          { timeout: 1_000 },
+        );
       },
       (reason) => context.skip(reason),
     );
@@ -249,12 +240,18 @@ function seedEightSessions(projectDir: string): void {
 it('shows all eight sessions when /sessions opens at 60x18', async (context) => {
   await onHome(
     { cols: 60, rows: 18 },
-    async ({ rows, write }) => {
+    async ({ rows, until, write }) => {
       write('/sessions');
-      await vi.waitFor(() => expect(rows().join('\n')).toContain('› /sessions'));
+      await until(() => expect(rows().join('\n')).toContain('› /sessions'), { timeout: 1_000 });
       write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(() => expect(rows().join('\n')).toContain('Sessions · 8'));
-      const frame = rows().join('\n');
+      const frame = await until(
+        () => {
+          const shown = rows().join('\n');
+          expect(shown).toContain('Sessions · 8');
+          return shown;
+        },
+        { timeout: 1_000 },
+      );
       expect(frame.match(/Feature \d/gu)).toHaveLength(8);
       expect(frame).not.toContain('↓ more');
     },
@@ -267,25 +264,30 @@ describe('e2e: the Home heading on a small terminal', { timeout: 120_000 }, () =
   it('keeps the wordmark above the crew over a long draft and eight sessions at 60x18', async (context) => {
     await onHome(
       { cols: 60, rows: 18 },
-      async ({ rows, write, dir }) => {
+      async ({ rows, until, write, dir }) => {
         // A first launch without a config opens Setup. Home reloads a config removed after launch.
         unlinkSync(join(dir, 'project', '.splitbrief', 'config.yaml'));
-        await vi.waitFor(() => expect(rows().join('\n')).toContain('No config.'), {
+        await until(() => expect(rows().join('\n')).toContain('No config.'), {
           timeout: 15000,
         });
         for (let start = 0; start < LONG_COMPOSER_DRAFT.length; start += 32) {
           const chunk = LONG_COMPOSER_DRAFT.slice(start, start + 32);
           write(chunk);
           const tail = chunk.replaceAll(' ', '');
-          await vi.waitFor(() => expect(rows().join('').replace(/[│ ]/gu, '')).toContain(tail));
+          await until(() => expect(rows().join('').replace(/[│ ]/gu, '')).toContain(tail), {
+            timeout: 1_000,
+          });
         }
-        await vi.waitFor(() => {
-          const lines = rows().map((row) => row.trim());
-          expect(lines[0]).toBe('splitbrief');
-          expect(lines[1]).toMatch(/^PLAN .*BUILD .*REVIEW /u);
-          expect(lines).toContain('7 more');
-          expect(lines.join(' ')).toContain('label printer.');
-        });
+        await until(
+          () => {
+            const lines = rows().map((row) => row.trim());
+            expect(lines[0]).toBe('splitbrief');
+            expect(lines[1]).toMatch(/^PLAN .*BUILD .*REVIEW /u);
+            expect(lines).toContain('7 more');
+            expect(lines.join(' ')).toContain('label printer.');
+          },
+          { timeout: 1_000 },
+        );
       },
       (reason) => context.skip(reason),
       seedEightSessions,
@@ -295,24 +297,29 @@ describe('e2e: the Home heading on a small terminal', { timeout: 120_000 }, () =
   it('keeps the model names of a project with no runs over a long draft at 60x18', async (context) => {
     await onHome(
       { cols: 60, rows: 18 },
-      async ({ rows, write, dir }) => {
+      async ({ rows, until, write, dir }) => {
         writeConfig(join(dir, 'project'), makeConfig({ workflow: { isolation: 'none' } }));
         const names = 'PLAN Claude Code CLI · BUILD Qwen2.5 Coder 7B';
-        await vi.waitFor(() => expect(rows().map((row) => row.trim())).toContain(names), {
+        await until(() => expect(rows().map((row) => row.trim())).toContain(names), {
           timeout: 15_000,
         });
         for (let start = 0; start < LONG_COMPOSER_DRAFT.length; start += 32) {
           const chunk = LONG_COMPOSER_DRAFT.slice(start, start + 32);
           write(chunk);
           const tail = chunk.replaceAll(' ', '');
-          await vi.waitFor(() => expect(rows().join('').replace(/[│ ]/gu, '')).toContain(tail));
+          await until(() => expect(rows().join('').replace(/[│ ]/gu, '')).toContain(tail), {
+            timeout: 1_000,
+          });
         }
-        await vi.waitFor(() => {
-          const lines = rows().map((row) => row.trim());
-          expect(lines.join(' ')).toContain('label printer.');
-          expect(lines.find((line) => line.startsWith('PLAN '))).toBe(names);
-          expect(lines).toContain('REVIEW = PLAN');
-        });
+        await until(
+          () => {
+            const lines = rows().map((row) => row.trim());
+            expect(lines.join(' ')).toContain('label printer.');
+            expect(lines.find((line) => line.startsWith('PLAN '))).toBe(names);
+            expect(lines).toContain('REVIEW = PLAN');
+          },
+          { timeout: 1_000 },
+        );
       },
       (reason) => context.skip(reason),
     );
@@ -322,8 +329,8 @@ describe('e2e: the Home heading on a small terminal', { timeout: 120_000 }, () =
     const viewport = { cols: 40, rows: 18 };
     await onHome(
       viewport,
-      async ({ rows }) => {
-        await vi.waitFor(
+      async ({ rows, until }) => {
+        await until(
           () => {
             const lines = rows();
             const filled = lines.map((row) => row.trim()).filter((row) => row !== '');
@@ -348,16 +355,22 @@ it('spans the workflow composer with one matching slash command in a reopened ru
   const feature = 'Check the word count';
   await onHome(
     { cols: 120, rows: 40 },
-    async ({ rows, write }) => {
+    async ({ rows, until, write }) => {
       write('\x12');
-      await vi.waitFor(() => expect(rows().join('\n')).toContain('⏎ open · y copy'));
+      await until(() => expect(rows().join('\n')).toContain('⏎ open · y copy'), { timeout: 1_000 });
       write('\r');
-      await vi.waitFor(() => expect(rows().join('\n')).toContain('/ for a command'), {
+      await until(() => expect(rows().join('\n')).toContain('/ for a command'), {
         timeout: 10_000,
       });
       write('/scr');
-      await vi.waitFor(() => expect(rows().join('\n')).toContain('Scroll conversation'));
-      const lines = rows();
+      const lines = await until(
+        () => {
+          const shown = rows();
+          expect(shown.join('\n')).toContain('Scroll conversation');
+          return shown;
+        },
+        { timeout: 1_000 },
+      );
       const option = lines.findIndex((line) => line.includes('Scroll conversation'));
       const input = lines.findIndex((line) => line.includes('› /scr'));
       expect(input).toBeGreaterThan(option);

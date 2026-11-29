@@ -8,7 +8,6 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
@@ -45,7 +44,7 @@ import {
   MARKER_SOURCE,
   PLAN_ANSWER,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const SHARP_PATH = createRequire(import.meta.url).resolve('sharp');
@@ -170,6 +169,7 @@ if (argv.includes('workspace-write')) {
 
 type Tui = {
   screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   write: (keys: string) => void;
   quit: () => Promise<void>;
 };
@@ -188,28 +188,16 @@ async function inTui(
     async (child) => {
       const exited = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
-      const screen = () => {
-        const buffer = terminal.buffer.active;
-        return Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? '',
-        ).join('\n');
-      };
-      const frames = wholeFrames((data) => terminal.write(data));
-      const dataListener = child.onData(frames.feed);
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exitListener = child.onExit((result) => {
-        frames.flush();
         outcome = result;
         exited.resolve(result);
       });
       try {
         await drive({
           screen,
+          until: display.until,
           write: (keys) => child.write(keys),
           quit: async () => {
             child.write('\x11');
@@ -222,20 +210,19 @@ async function inTui(
         try {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exited.promise);
         } finally {
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
   );
 }
 
-async function attach({ screen, write }: Tui, imagePath: string) {
+async function attach({ screen, until, write }: Tui, imagePath: string) {
   write(`${WORDS} `);
-  await expect.poll(screen, WAIT).toContain(WORDS);
+  await until(() => expect(screen()).toContain(WORDS), WAIT);
   write(`\x1b[200~"${imagePath}"\x1b[201~`);
-  await expect.poll(screen, WAIT).toContain(`${WORDS} [image #1]`);
+  await until(() => expect(screen()).toContain(`${WORDS} [image #1]`), WAIT);
   write(PTY_SUBMIT_INPUT);
 }
 
@@ -389,13 +376,13 @@ Date.now = () =>
         }
         if (mode === 'cleared') {
           tui.write('/queue clear');
-          await expect.poll(tui.screen, WAIT).toContain('› /queue clear');
+          await tui.until(() => expect(tui.screen()).toContain('› /queue clear'), WAIT);
           tui.write(PTY_SUBMIT_INPUT);
-          await expect.poll(tui.screen, WAIT).toContain('Cleared 1 queued message');
+          await tui.until(() => expect(tui.screen()).toContain('Cleared 1 queued message'), WAIT);
           expect(loadState(ref())?.messageQueue).toEqual([]);
         }
         writeFileSync(release, '');
-        await expect.poll(tui.screen, WAIT).toContain('Question 1 of 1');
+        await tui.until(() => expect(tui.screen()).toContain('Question 1 of 1'), WAIT);
         if (mode !== 'cold' && mode !== 'fresh-turns') {
           expect(loadState(ref())?.plannerSessionId).toBe(THREAD);
         }
@@ -408,13 +395,13 @@ Date.now = () =>
         writeFileSync(advanceClock, '');
         if (mode === 'answer') {
           tui.write('\x1b');
-          await expect.poll(tui.screen, WAIT).toContain('Type your answer');
+          await tui.until(() => expect(tui.screen()).toContain('Type your answer'), WAIT);
           await attach(tui, imagePath);
         } else {
           tui.write(PTY_SUBMIT_INPUT);
         }
         if (mode === 'fresh-turns') {
-          await expect.poll(tui.screen, WAIT).toContain(FOLLOW_UP);
+          await tui.until(() => expect(tui.screen()).toContain(FOLLOW_UP), WAIT);
           writeFileSync(advanceFollowUpClock, '');
           tui.write(PTY_SUBMIT_INPUT);
           await expect.poll(() => calls().length, WAIT).toBe(3);
@@ -429,25 +416,28 @@ Date.now = () =>
         } else {
           await assertResumedCall();
         }
-        await expect.poll(tui.screen, WAIT).toContain(mode === 'missing' ? MISSING_FACT : FACT);
+        await tui.until(
+          () => expect(tui.screen()).toContain(mode === 'missing' ? MISSING_FACT : FACT),
+          WAIT,
+        );
         await tui.quit();
       });
 
       const saved = ref();
       if (mode === 'continue') {
         await inTui(env, argv(), async (tui) => {
-          await expect.poll(tui.screen, WAIT).toContain('Describe your feature');
+          await tui.until(() => expect(tui.screen()).toContain('Describe your feature'), WAIT);
           tui.write('/sessions');
-          await expect.poll(tui.screen, WAIT).toContain('› /sessions');
+          await tui.until(() => expect(tui.screen()).toContain('› /sessions'), WAIT);
           tui.write(PTY_SUBMIT_INPUT);
-          await expect.poll(tui.screen, WAIT).toContain('Sessions · 1');
+          await tui.until(() => expect(tui.screen()).toContain('Sessions · 1'), WAIT);
           tui.write('\r');
-          await expect.poll(tui.screen, WAIT).toContain('to continue');
+          await tui.until(() => expect(tui.screen()).toContain('to continue'), WAIT);
           expect(tui.screen()).toContain(QUESTION);
           expect(calls()).toHaveLength(1);
           await attach(tui, imagePath);
           await assertResumedCall();
-          await expect.poll(tui.screen, WAIT).toContain(FACT);
+          await tui.until(() => expect(tui.screen()).toContain(FACT), WAIT);
           await tui.quit();
         });
       }

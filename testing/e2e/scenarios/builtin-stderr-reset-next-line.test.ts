@@ -1,6 +1,5 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, expect, it, vi } from 'vitest';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
@@ -28,7 +27,7 @@ import {
   MARKER_SOURCE,
   readState,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const PRIMARY = 'gpt-5-codex';
 const FALLBACK = 'gpt-6.1-sol';
@@ -223,29 +222,20 @@ async function reopenAndContinue(fixture: Fixture, ref: SessionRef) {
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const frames = wholeFrames((data) => terminal.write(data));
-      const data = child.onData(frames.feed);
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
       const exit = child.onExit((event) => {
-        frames.flush();
         exited.resolve(event);
       });
-      const shows = (text: string) => expect.poll(screen, OBSERVE).toContain(text);
+      const shows = (text: string) =>
+        display.until(() => expect(screen()).toContain(text), OBSERVE);
       const byline = `Waiting for ${TOOL} · ${fixture.resetWords}`;
       const showsByline = (expected = byline) =>
-        expect.poll(() => screen().trimEnd().split('\n').at(-1), OBSERVE).toContain(expected);
+        display.until(
+          () => expect(screen().trimEnd().split('\n').at(-1)).toContain(expected),
+          OBSERVE,
+        );
       try {
         await shows('Describe your feature');
         child.write('/sessions');
@@ -282,9 +272,8 @@ async function reopenAndContinue(fixture: Fixture, ref: SessionRef) {
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
         await reapOrphanRunners(ref.projectDir);
-        data.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );

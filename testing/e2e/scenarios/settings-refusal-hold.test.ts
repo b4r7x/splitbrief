@@ -1,8 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { resolveTheme } from '../../../src/core/theme/resolve.js';
@@ -10,6 +9,7 @@ import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -82,24 +82,12 @@ describe('e2e: a refused command that is still on hold in Settings', { timeout: 
           },
         },
         async (child) => {
-          const terminal = new XtermHeadless.Terminal({
-            ...VIEWPORT,
-            allowProposedApi: true,
-            logLevel: 'off',
-          });
+          const display = ptyScreen(child, VIEWPORT);
+          const { terminal, screen: text } = display;
           const exited = Promise.withResolvers<PtyExitEvent>();
           let didExit = false;
-          const text = () =>
-            Array.from(
-              { length: VIEWPORT.rows },
-              (_, row) =>
-                terminal.buffer.active
-                  .getLine(terminal.buffer.active.viewportY + row)
-                  ?.translateToString(true) ?? '',
-            ).join('\n');
           const shows = (expected: string, timeout = 10_000) =>
-            vi.waitFor(() => expect(text()).toContain(expected), { timeout });
-          const dataListener = child.onData((data) => terminal.write(data));
+            display.until(() => expect(text()).toContain(expected), { timeout });
           const exitListener = child.onExit((event) => {
             didExit = true;
             exited.resolve(event);
@@ -122,9 +110,8 @@ describe('e2e: a refused command that is still on hold in Settings', { timeout: 
             try {
               if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
             } finally {
-              dataListener.dispose();
               exitListener.dispose();
-              terminal.dispose();
+              display.dispose();
             }
           }
         },

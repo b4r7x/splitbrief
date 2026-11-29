@@ -1,6 +1,5 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -10,6 +9,7 @@ import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -46,7 +46,11 @@ const REVIEW_REPLY = JSON.stringify(
   passingVerdict({ kind: 'final', taskIds: [brief.id], criterionIds: ['C1'] }),
 );
 
-type Tui = Readonly<{ screen: () => string; write: (keys: string) => void }>;
+type Tui = Readonly<{
+  screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
+  write: (keys: string) => void;
+}>;
 
 function plannerScript(): string {
   return `const chunks = [];
@@ -128,31 +132,19 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
       });
       try {
-        await drive({ screen, write: (keys) => child.write(keys) });
+        await drive({ screen, until: display.until, write: (keys) => child.write(keys) });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -171,21 +163,21 @@ afterEach(() => {
 it('gives a /steer line back to the composer when the run is ready to apply', async () => {
   const run = setup();
   try {
-    await inTui(run, trustHome.home, async ({ screen, write }) => {
-      await expect.poll(screen, RUN).toContain('Describe your feature');
+    await inTui(run, trustHome.home, async ({ screen, until, write }) => {
+      await until(() => expect(screen()).toContain('Describe your feature'), RUN);
       write('add a total helper');
-      await expect.poll(screen, PAINT).toContain('› add a total helper');
+      await until(() => expect(screen()).toContain('› add a total helper'), PAINT);
       write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, RUN).toContain('▌ Apply');
+      await until(() => expect(screen()).toContain('▌ Apply'), RUN);
 
       write('\t');
-      await expect.poll(screen, PAINT).toContain('tab back to the actions');
+      await until(() => expect(screen()).toContain('tab back to the actions'), PAINT);
       write(LINE);
-      await expect.poll(screen, PAINT).toContain(`› ${LINE}`);
+      await until(() => expect(screen()).toContain(`› ${LINE}`), PAINT);
       write(PTY_SUBMIT_INPUT);
 
-      await expect.poll(screen, PAINT).toContain(REFUSAL);
-      await expect.poll(screen, PAINT).toContain(`› ${LINE}`);
+      await until(() => expect(screen()).toContain(REFUSAL), PAINT);
+      await until(() => expect(screen()).toContain(`› ${LINE}`), PAINT);
       expect(screen()).toContain('Ready to apply');
     });
   } finally {

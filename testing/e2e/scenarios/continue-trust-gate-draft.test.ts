@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, type TestContext, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -20,7 +19,7 @@ import {
   findMarker,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 160, rows: 40 };
@@ -121,7 +120,10 @@ function composerText(screen: string): string {
  */
 async function withTrustGateOverWords(
   context: TestContext,
-  body: (child: PtyProcess, screen: () => string) => Promise<void>,
+  body: (
+    child: PtyProcess,
+    display: Pick<ReturnType<typeof ptyScreen>, 'screen' | 'until'>,
+  ) => Promise<void>,
 ): Promise<void> {
   const result = await runWithPtyChild(
     {
@@ -146,25 +148,11 @@ async function withTrustGateOverWords(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
       let didExit = false;
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
-      const frames = wholeFrames((data) => terminal.write(data));
-      const dataListener = child.onData(frames.feed);
       const exitListener = child.onExit((event) => {
-        frames.flush();
         didExit = true;
         exited.resolve(event);
       });
@@ -174,9 +162,9 @@ async function withTrustGateOverWords(
           { timeout: 75_000, interval: 100 },
         );
         child.write('\x1b');
-        await vi.waitFor(() => expect(screen()).toContain('Stop options'), { timeout: 10_000 });
+        await display.until(() => expect(screen()).toContain('Stop options'), { timeout: 10_000 });
         child.write('\x1b');
-        await vi.waitFor(() => expect(screen()).toContain('Back to sessions'), {
+        await display.until(() => expect(screen()).toContain('Back to sessions'), {
           timeout: 15_000,
         });
 
@@ -188,7 +176,7 @@ async function withTrustGateOverWords(
         writeFileSync(authHoldPath, '');
 
         child.write('\t');
-        await vi.waitFor(
+        await display.until(
           () => expect(composerText(screen())).toMatch(/^›\s+Type a correction…$/u),
           {
             timeout: 10_000,
@@ -203,16 +191,16 @@ async function withTrustGateOverWords(
           { timeout: 20_000 },
         );
         child.write(WORDS);
-        await vi.waitFor(() => expect(composerText(screen())).toBe(`› ${WORDS}`), {
+        await display.until(() => expect(composerText(screen())).toBe(`› ${WORDS}`), {
           timeout: 10_000,
         });
 
         writeFileSync(authReleasePath, '');
-        await vi.waitFor(() => expect(screen()).toContain(TRUST_GATE), { timeout: 20_000 });
+        await display.until(() => expect(screen()).toContain(TRUST_GATE), { timeout: 20_000 });
         // The gate drops the keys of its typeahead grace, so the next key is one typed on the gate.
         await delay(PROMPT_TYPEAHEAD_GRACE_MS + 50);
 
-        await body(child, screen);
+        await body(child, display);
 
         child.write('\x11');
         await vi.waitFor(() => expect(didExit).toBe(true), { timeout: 10_000 });
@@ -220,9 +208,8 @@ async function withTrustGateOverWords(
         try {
           if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
         } finally {
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
@@ -231,13 +218,13 @@ async function withTrustGateOverWords(
 }
 
 it('x on a trust gate over typed words denies it and leaves the words in the composer', async (context) => {
-  await withTrustGateOverWords(context, async (child, screen) => {
+  await withTrustGateOverWords(context, async (child, { screen, until }) => {
     child.write('x');
-    await vi.waitFor(() => expect(screen()).toContain('⏎ try again'), { timeout: 20_000 });
+    await until(() => expect(screen()).toContain('⏎ try again'), { timeout: 20_000 });
     child.write('rs');
-    await vi.waitFor(() => expect(composerText(screen())).toBe(`› ${WORDS}rs`));
+    await until(() => expect(composerText(screen())).toBe(`› ${WORDS}rs`), { timeout: 1_000 });
     child.write('\x1b');
-    await vi.waitFor(
+    await until(
       () => {
         expect(screen()).not.toContain('⏎ try again');
         expect(screen()).toContain('/sessions');
@@ -249,9 +236,9 @@ it('x on a trust gate over typed words denies it and leaves the words in the com
 });
 
 it('⏎ on a trust gate over typed words continues the run and keeps the words in the composer', async (context) => {
-  await withTrustGateOverWords(context, async (child, screen) => {
+  await withTrustGateOverWords(context, async (child, { screen, until }) => {
     child.write('\r');
-    await vi.waitFor(
+    await until(
       () => {
         expect(screen()).not.toContain(TRUST_GATE);
         expect(screen()).toContain('Run continued');

@@ -12,7 +12,6 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, describe, expect, it, type TestContext, vi } from 'vitest';
 import { CONFIRM_PHRASE } from '../../../src/core/approval/types.js';
 import { attachmentFailureText } from '../../../src/core/attachments/failure.js';
@@ -42,7 +41,7 @@ import {
   PLAN_ANSWER,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 let fixture: StopContinueFixture;
 let promptsPath: string;
@@ -146,7 +145,11 @@ afterEach(() => {
 
 async function runComposerScenario(
   draft: string | undefined,
-  observe: (visible: () => string, write: (keys: string) => void) => Promise<void>,
+  observe: (
+    visible: () => string,
+    write: (keys: string) => void,
+    until: ReturnType<typeof ptyScreen>['until'],
+  ) => Promise<void>,
 ): Promise<void> {
   const viewport = { cols: 200, rows: 40 };
   const result = await runWithPtyChild(
@@ -170,28 +173,19 @@ async function runComposerScenario(
     async (child) => {
       const exited = Promise.withResolvers<PtyExitEvent>();
       let didExit = false;
-      const terminal = new XtermHeadless.Terminal({ ...viewport, allowProposedApi: true });
-      const screen = () => {
-        const buffer = terminal.buffer.active;
-        return Array.from(
-          { length: viewport.rows },
-          (_, row) => buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? '',
-        ).join('\n');
-      };
-      const frames = wholeFrames((data) => terminal.write(data));
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exitListener = child.onExit((event) => {
-        frames.flush();
         didExit = true;
         exited.resolve(event);
       });
       let lastOutput = '';
       const dataListener = child.onData((data) => {
         lastOutput = (lastOutput + data).slice(-8192);
-        frames.feed(data);
       });
       try {
         await Promise.race([
-          vi.waitFor(() => expect(screen()).toContain('Describe your feature'), {
+          display.until(() => expect(screen()).toContain('Describe your feature'), {
             timeout: 20_000,
           }),
           exited.promise.then(({ exitCode }) => {
@@ -200,15 +194,18 @@ async function runComposerScenario(
         ]);
         if (draft !== undefined) {
           child.write(draft);
-          await vi.waitFor(() => {
-            const visible = screen();
-            expect(visible).toContain('› smoke');
-            expect(visible).toContain('@');
-            expect(visible).toContain(draft.slice(draft.lastIndexOf('/') + 1));
-          });
+          await display.until(
+            () => {
+              const visible = screen();
+              expect(visible).toContain('› smoke');
+              expect(visible).toContain('@');
+              expect(visible).toContain(draft.slice(draft.lastIndexOf('/') + 1));
+            },
+            { timeout: 1_000 },
+          );
           child.write(PTY_SUBMIT_INPUT);
         }
-        await observe(screen, (keys) => child.write(keys));
+        await observe(screen, (keys) => child.write(keys), display.until);
 
         child.write('\x11');
         await vi.waitFor(() => expect(didExit).toBe(true), { timeout: 3_000 });
@@ -219,7 +216,7 @@ async function runComposerScenario(
         } finally {
           dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
@@ -327,24 +324,28 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
         expect(tools.map(cliDetectionState)).toEqual(['ready']);
         await rememberDetectedTools(fixture.projectDir, tools);
 
-        const submit = async (screen: () => string, write: (keys: string) => void) => {
+        const submit = async (
+          screen: () => string,
+          write: (keys: string) => void,
+          until: ReturnType<typeof ptyScreen>['until'],
+        ) => {
           write(PTY_SUBMIT_INPUT);
-          await expect
-            .poll(screen, { timeout: 20_000 })
-            .toContain('Approve plan and start the build');
+          await until(() => expect(screen()).toContain('Approve plan and start the build'), {
+            timeout: 20_000,
+          });
           const { image, bytes } = JSON.parse(readFileSync(promptsPath, 'utf8'));
           expect(bytes).toBe(pngs[1].toString('base64'));
           expect(image).not.toBe(realpathSync(kept));
         };
 
         const discardLaterImage = async () => {
-          await runComposerScenario(undefined, async (screen, write) => {
+          await runComposerScenario(undefined, async (screen, write, until) => {
             writeFileSync(clipboard, pngs[2].toString('base64'));
             write('\x16');
-            await expect.poll(screen, { timeout: 20_000 }).toContain('[image #1]');
+            await until(() => expect(screen()).toContain('[image #1]'), { timeout: 20_000 });
             expect(readFileSync(later)).toEqual(pngs[2]);
             write('\x7f');
-            await expect.poll(screen, { timeout: 20_000 }).not.toContain('[image #1]');
+            await until(() => expect(screen()).not.toContain('[image #1]'), { timeout: 20_000 });
           });
           expect(existsSync(later), 'image discarded after the first pin survived').toBe(false);
           expect(readFileSync(discarded)).toEqual(pngs[0]);
@@ -373,20 +374,20 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
             },
           ],
         });
-        await runComposerScenario(undefined, async (screen, write) => {
+        await runComposerScenario(undefined, async (screen, write, until) => {
           writeFileSync(clipboard, pngs[0]?.toString('base64') ?? '');
           write('\x16');
-          await expect.poll(screen, { timeout: 20_000 }).toContain('[image #1]');
+          await until(() => expect(screen()).toContain('[image #1]'), { timeout: 20_000 });
           write('\x7f');
-          await expect.poll(screen, { timeout: 20_000 }).not.toContain('[image #1]');
+          await until(() => expect(screen()).not.toContain('[image #1]'), { timeout: 20_000 });
           writeFileSync(clipboard, pngs[1]?.toString('base64') ?? '');
           write('smoke ');
-          await expect.poll(screen, { timeout: 20_000 }).toContain('smoke');
+          await until(() => expect(screen()).toContain('smoke'), { timeout: 20_000 });
           write('\x16');
-          await expect.poll(screen, { timeout: 20_000 }).toContain('smoke [image #1]');
+          await until(() => expect(screen()).toContain('smoke [image #1]'), { timeout: 20_000 });
           if (kind !== 'pasted image') {
             write('\x7f');
-            await expect.poll(screen, { timeout: 20_000 }).not.toContain('[image #1]');
+            await until(() => expect(screen()).not.toContain('[image #1]'), { timeout: 20_000 });
             symlinkSync(kept, join(fixture.projectDir, "Sam's.png"));
             const lines = jsonPrompt ? [jsonPrompt, legacyPrompt] : [legacyPrompt];
             if (kind === 'truncated history backup') {
@@ -399,7 +400,7 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
               );
             }
           } else {
-            await submit(screen, write);
+            await submit(screen, write, until);
           }
         });
         expect(existsSync(kept), 'clipboard image referenced by history was removed').toBe(true);
@@ -419,16 +420,20 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
           writeFileSync(history, restoredHistory);
           unlinkSync(backup);
         }
-        await runComposerScenario(undefined, async (screen, write) => {
+        await runComposerScenario(undefined, async (screen, write, until) => {
           write('\x1b[A');
           if (jsonPrompt) {
-            await expect.poll(screen, { timeout: 4_000 }).toContain(jsonPrompt);
+            await until(() => expect(screen()).toContain(jsonPrompt), { timeout: 4_000 });
             write('\x1b[A');
           }
-          await expect
-            .poll(screen, { timeout: 20_000 })
-            .toContain(kind === 'pasted image' ? 'smoke [image #1]' : legacyPrompt);
-          await submit(screen, write);
+          await until(
+            () =>
+              expect(screen()).toContain(
+                kind === 'pasted image' ? 'smoke [image #1]' : legacyPrompt,
+              ),
+            { timeout: 20_000 },
+          );
+          await submit(screen, write, until);
           const sessionId = readActive(fixture.projectDir);
           if (sessionId === null) throw new Error('Recalled image did not start a run');
           const replay = await readRunEvents({ projectDir: fixture.projectDir, sessionId });
@@ -436,13 +441,13 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
             attachedInputs: [{ kind: 'image', path: realpathSync(kept) }],
           });
           write('/end');
-          await expect.poll(screen, { timeout: 20_000 }).toContain('› /end');
+          await until(() => expect(screen()).toContain('› /end'), { timeout: 20_000 });
           write(PTY_SUBMIT_INPUT);
-          await expect.poll(screen, { timeout: 20_000 }).toContain('Run closed');
+          await until(() => expect(screen()).toContain('Run closed'), { timeout: 20_000 });
           write('/scroll top');
-          await expect.poll(screen, { timeout: 20_000 }).toContain('› /scroll top');
+          await until(() => expect(screen()).toContain('› /scroll top'), { timeout: 20_000 });
           write(PTY_SUBMIT_INPUT);
-          await expect.poll(screen, { timeout: 20_000 }).toContain('Attached files · 1');
+          await until(() => expect(screen()).toContain('Attached files · 1'), { timeout: 20_000 });
         });
         if (kind === 'truncated history backup') {
           expect(existsSync(discarded), 'orphan survived backup removal').toBe(false);
@@ -478,10 +483,16 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
     writeFileSync(path, 'Keep the greeting argument optional.\n');
     const draft = 'smoke @retry-notes.md for the planner';
 
-    await runComposerScenario(draft, async (screen, write) => {
+    await runComposerScenario(draft, async (screen, write, until) => {
       const cause = 'Could not create the session folder';
-      await vi.waitFor(() => expect(screen()).toContain(cause), { timeout: 20_000 });
-      const failed = screen();
+      const failed = await until(
+        () => {
+          const shown = screen();
+          expect(shown).toContain(cause);
+          return shown;
+        },
+        { timeout: 20_000 },
+      );
       expect(failed).toContain('seats: /crew');
       expect(failed).toMatch(new RegExp(`✗ ${cause} +[│▐]\\n`));
       expect(failed).toMatch(/→ Check the folder/u);
@@ -494,7 +505,7 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
 
       unlinkSync(sessions);
       write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(() => expect(screen()).toContain('Approve plan and start the build'), {
+      await until(() => expect(screen()).toContain('Approve plan and start the build'), {
         timeout: 20_000,
       });
       const sessionId = readActive(fixture.projectDir);
@@ -517,7 +528,7 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
     const content = `Keep this outside attachment marker: ${fixture.tmpDir}.\n`;
     writeFileSync(path, content);
 
-    await runComposerScenario(`smoke @${path}`, async (visible) => {
+    await runComposerScenario(`smoke @${path}`, async (visible, _write, until) => {
       await vi.waitFor(
         () => {
           const prompt: string = JSON.parse(readFileSync(promptsPath, 'utf8'));
@@ -525,7 +536,7 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
         },
         { timeout: 20_000 },
       );
-      await vi.waitFor(() => expect(visible()).toContain('Approve plan and start the build'), {
+      await until(() => expect(visible()).toContain('Approve plan and start the build'), {
         timeout: 20_000,
       });
       await vi.waitFor(async () => {
@@ -550,15 +561,20 @@ console.log(JSON.stringify({ type: 'turn.completed' }));
       chmodSync(path, 0o000);
     }
     try {
-      await runComposerScenario(`smoke @${path}`, async (visible) => {
-        await vi.waitFor(() => {
-          const screen = visible();
-          expect(screen).toContain(`Cannot send: ${attachmentFailureText(reason)} File: ${name}.`);
-          const composer = screen.slice(screen.lastIndexOf('› smoke'));
-          expect(composer).toContain('› smoke');
-          expect(composer).toContain('@/');
-          expect(composer).toContain(name);
-        });
+      await runComposerScenario(`smoke @${path}`, async (visible, _write, until) => {
+        await until(
+          () => {
+            const screen = visible();
+            expect(screen).toContain(
+              `Cannot send: ${attachmentFailureText(reason)} File: ${name}.`,
+            );
+            const composer = screen.slice(screen.lastIndexOf('› smoke'));
+            expect(composer).toContain('› smoke');
+            expect(composer).toContain('@/');
+            expect(composer).toContain(name);
+          },
+          { timeout: 1_000 },
+        );
         expect(existsSync(promptsPath)).toBe(false);
         expect(existsSync(sessionsRoot(fixture.projectDir))).toBe(false);
       });

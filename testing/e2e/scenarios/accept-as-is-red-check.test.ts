@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -27,7 +26,7 @@ import {
   readState,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
 /** A terminal shorter than the whole summary of this run's closed screen. */
@@ -299,58 +298,67 @@ it('e2e: Accept as is at a final review that a red check blocks records the red 
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
-          frames.flush();
           outcome = event;
           exit.resolve(event);
         });
         const write = (keys: string) => child.write(keys);
         try {
-          await expect.poll(screen, { timeout: 60_000 }).toContain(`Question: ${QUESTION}`);
-          await expect.poll(screen).toMatch(/▌.*Review again/);
-          halted = screen();
+          await display.until(() => expect(screen()).toContain(`Question: ${QUESTION}`), {
+            timeout: 60_000,
+          });
+          halted = await display.until(
+            () => {
+              expect(screen()).toMatch(/▌.*Review again/);
+              return screen();
+            },
+            { timeout: 1_000 },
+          );
           expect(halted).toMatch(/Accept as is {2,}records the blockers/);
           expect(halted).toContain(RED_CHECK);
 
           await moveCursorTo(screen, write, '\x1b[B', /▌.*Accept as is/);
           write('\r');
-          await expect
-            .poll(screen, { timeout: 60_000 })
-            .toContain('Ready to apply as is · 1 red check');
+          await display.until(
+            () => expect(screen()).toContain('Ready to apply as is · 1 red check'),
+            { timeout: 60_000 },
+          );
           // The mark shows only while the menu holds the keyboard.
-          await expect.poll(screen).toContain('▌ Apply as is');
-          ready = screen();
+          ready = await display.until(
+            () => {
+              expect(screen()).toContain('▌ Apply as is');
+              return screen();
+            },
+            { timeout: 1_000 },
+          );
 
           write('\r');
-          await expect.poll(screen).toContain('Apply with 1 red check?');
-          await expect.poll(screen).toContain('▌ Apply as is');
-          confirm = screen().split('\n');
+          await display.until(() => expect(screen()).toContain('Apply with 1 red check?'), {
+            timeout: 1_000,
+          });
+          confirm = await display.until(
+            () => {
+              const shown = screen();
+              expect(shown).toContain('▌ Apply as is');
+              return shown.split('\n');
+            },
+            { timeout: 1_000 },
+          );
 
           write('\r');
           await expect
             .poll(() => readState(target, sessionId).closed?.as, { timeout: 60_000 })
             .toBe('applied');
-          await expect.poll(screen, { timeout: 30_000 }).toContain('Applied to your checkout');
+          await display.until(() => expect(screen()).toContain('Applied to your checkout'), {
+            timeout: 30_000,
+          });
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
