@@ -137,7 +137,7 @@ describe('e2e: the review tool refuses its input as too long', () => {
     );
     vi.stubEnv('NODE_OPTIONS', `--import=${offline}`);
 
-    const halted = await cli(target, ['start', 'smoke'], { timeoutMs: 120_000 });
+    const halted = await cli(target, ['start', 'smoke'], { timeoutMs: 100_000 });
     const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
     if (sessionId === undefined) throw new Error(`the run left no session: ${halted.stderr}`);
     const haltState = readState(target, sessionId);

@@ -23,7 +23,7 @@ import {
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
 
-const RUN_TIMEOUT_MS = 150_000;
+const RUN_TIMEOUT_MS = 100_000;
 
 let fixture: StopContinueFixture | undefined;
 let restorePath: (() => void) | undefined;

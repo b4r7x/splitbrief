@@ -829,7 +829,7 @@ else {
     });
     expect(parkedBylineText(open, [])).toBe('Stopped before T001');
 
-    const continued = await cli(target, ['continue', ref.sessionId], { timeoutMs: 120_000 });
+    const continued = await cli(target, ['continue', ref.sessionId], { timeoutMs: 100_000 });
 
     expect(continued.exitCode, continued.stderr).toBe(0);
     expect(readFileSync(join(target.tmpDir, 'calls.log'), 'utf8').trim().split('\n')).toEqual([
@@ -889,7 +889,7 @@ else {
     const { events } = await readRunEvents(ref);
     expect(events.filter((e) => e.type === 'recovery_resolved')).toEqual([]);
 
-    const continued = await cli(target, ['continue', ref.sessionId], { timeoutMs: 120_000 });
+    const continued = await cli(target, ['continue', ref.sessionId], { timeoutMs: 100_000 });
 
     expect(continued.exitCode, continued.stderr).toBe(0);
     expect(readFileSync(join(target.tmpDir, 'calls.log'), 'utf8').trim().split('\n')).toEqual([

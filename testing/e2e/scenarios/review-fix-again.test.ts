@@ -22,7 +22,7 @@ import {
 } from '../helpers/stop-continue-fixture.js';
 import { transcriptText } from '../helpers/transcript-text.js';
 
-const RUN_TIMEOUT_MS = 150_000;
+const RUN_TIMEOUT_MS = 100_000;
 
 const TOTAL_FILE = 'src/total.mjs';
 const TOTAL_TEST_FILE = 'src/total.test.mjs';

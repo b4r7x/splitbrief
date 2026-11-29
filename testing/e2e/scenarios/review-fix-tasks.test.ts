@@ -274,7 +274,7 @@ describe('e2e: a failed final review creates fix tasks', () => {
       },
     });
 
-    const run = await cli(target, ['start', 'smoke'], { timeoutMs: 180_000 });
+    const run = await cli(target, ['start', 'smoke'], { timeoutMs: 100_000 });
     expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
     const sessionId = readActive(target.projectDir);
     if (sessionId === null) throw new Error(`the run left no active session: ${run.stderr}`);
@@ -414,7 +414,7 @@ describe('e2e: a failed final review creates fix tasks', () => {
     });
 
     const applied = await cli(target, ['continue', sessionId, '--action', 'apply'], {
-      timeoutMs: 120_000,
+      timeoutMs: 100_000,
     });
     expect(applied.exitCode, `${applied.stdout}\n${applied.stderr}`).toBe(0);
     const closed = readState(target, sessionId);

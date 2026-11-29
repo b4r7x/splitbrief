@@ -36,7 +36,7 @@ const IDLE_WARN_MS = 1_000;
 /** How long the implementer stays quiet if the test never releases it; a backstop, not a pace. */
 const QUIET_HOLD_MS = 120_000;
 
-const RUN_TIMEOUT_MS = 180_000;
+const RUN_TIMEOUT_MS = 100_000;
 const QUIET_WAIT_MS = 90_000;
 const STALL_WAIT_MS = 30_000;
 

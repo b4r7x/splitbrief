@@ -387,7 +387,7 @@ child.on('exit', code => process.exit(code ?? 1));
     unlinkSync(join(plainTarget.tmpDir, 'hold'));
 
     const continued = await cli(plainTarget, ['continue', ...PLANNER_FLAG], {
-      timeoutMs: 120_000,
+      timeoutMs: 100_000,
     });
 
     expect(continued.exitCode, continued.stderr).toBe(0);

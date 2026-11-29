@@ -18,7 +18,7 @@ import {
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
 
-const RUN_TIMEOUT_MS = 150_000;
+const RUN_TIMEOUT_MS = 100_000;
 const HINT = 'consult-hint-plan-seat';
 const INSTRUCTIONS = `Export fixed as ${HINT}`;
 const DIAGNOSIS = 'The fix exports a placeholder instead of the value the finding asks for.';

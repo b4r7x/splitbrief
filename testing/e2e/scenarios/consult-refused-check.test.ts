@@ -16,7 +16,7 @@ import {
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
 
-const RUN_TIMEOUT_MS = 150_000;
+const RUN_TIMEOUT_MS = 100_000;
 const DIAGNOSIS = 'The brief does not say which value alpha must hold.';
 const REFUSED =
   'Check T001-K2 is refused: `grep -F alpha src/alpha.mjs` runs a program outside the allowlist (grep).';

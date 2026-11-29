@@ -130,7 +130,7 @@ describe('e2e: the resumed consult names the decision ledger', () => {
     );
     vi.stubEnv('NODE_OPTIONS', `--import=${offline}`);
 
-    const run = await cli(target, ['start', 'smoke'], { timeoutMs: 150_000 });
+    const run = await cli(target, ['start', 'smoke'], { timeoutMs: 100_000 });
     const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
     if (sessionId === undefined) throw new Error(`the run left no session: ${run.stderr}`);
     expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);

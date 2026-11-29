@@ -219,7 +219,7 @@ describe('e2e: a fix brief check that fails with output naming no file:line', ()
       },
     });
 
-    const run = await cli(target, ['start', 'smoke'], { timeoutMs: 180_000 });
+    const run = await cli(target, ['start', 'smoke'], { timeoutMs: 100_000 });
 
     const output = `${run.stdout}\n${run.stderr}`;
     expect(run.exitCode, output).toBe(0);

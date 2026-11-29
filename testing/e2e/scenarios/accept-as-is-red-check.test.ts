@@ -211,7 +211,7 @@ it('e2e: the halt after a fix cycle that left a red check names the check as its
     FIX_IMPLEMENTER_SCRIPT,
   );
   try {
-    const run = await cli(target, ['start', 'total'], { timeoutMs: 150_000 });
+    const run = await cli(target, ['start', 'total'], { timeoutMs: 100_000 });
     expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(1);
     expect(run.stderr).toContain(
       'Needs you (retry-exhausted): T002: the planner says it cannot be done',
@@ -219,7 +219,7 @@ it('e2e: the halt after a fix cycle that left a red check names the check as its
     const [sessionId] = readdirSync(sessionsRoot(target.projectDir));
     if (sessionId === undefined) throw new Error('Missing session');
     const skipped = await cli(target, ['continue', sessionId, '--action', 'skip'], {
-      timeoutMs: 150_000,
+      timeoutMs: 100_000,
     });
     expect(skipped.exitCode, `${skipped.stdout}\n${skipped.stderr}`).toBe(1);
     expect(skipped.stderr).toMatch(
@@ -248,7 +248,7 @@ it('e2e: Accept as is at a final review that a red check blocks records the red 
   let ready = '';
   let confirm: string[] = [];
   try {
-    const run = await cli(target, ['start', 'total'], { timeoutMs: 150_000 });
+    const run = await cli(target, ['start', 'total'], { timeoutMs: 100_000 });
     expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(1);
     const sessions = readdirSync(sessionsRoot(target.projectDir));
     expect(sessions).toHaveLength(1);

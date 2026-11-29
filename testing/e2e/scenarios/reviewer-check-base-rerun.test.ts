@@ -270,7 +270,7 @@ console.log('Implemented ${brief.id}');
     },
   });
 
-  const run = await cli(target, ['start', 'total'], { timeoutMs: 120_000 });
+  const run = await cli(target, ['start', 'total'], { timeoutMs: 100_000 });
   const sessions = readdirSync(sessionsRoot(target.projectDir));
   expect(sessions).toHaveLength(1);
   const sessionId = sessions[0];

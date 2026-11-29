@@ -27,7 +27,7 @@ import {
 } from '../helpers/stop-continue-fixture.js';
 import { transcriptText } from '../helpers/transcript-text.js';
 
-const RUN_TIMEOUT_MS = 150_000;
+const RUN_TIMEOUT_MS = 100_000;
 const PRIMARY_MODEL = 'gemini-3.1-pro-high';
 const FALLBACK_MODEL = 'gemini-3.8-flash-high';
 const MODEL_LISTING = readFileSync(

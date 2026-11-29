@@ -187,7 +187,7 @@ it.each([
     const run =
       command === 'start'
         ? await cli(target, ['start', 'Add a greeting helper'])
-        : await cli(target, ['continue'], { timeoutMs: 120_000, json: true });
+        : await cli(target, ['continue'], { timeoutMs: 100_000, json: true });
     expect(run.exitCode, run.stderr).toBe(0);
     const calls = invocations();
     expect(calls).toHaveLength(command === 'start' ? 1 : 2);
@@ -531,7 +531,7 @@ process.stdin.once('data', () => {
     await hydrateRun(readRunRecord(ref, false));
     expect(model()).toBe(reported);
 
-    const resumed = await cli(target, ['continue'], { timeoutMs: 120_000, json: true });
+    const resumed = await cli(target, ['continue'], { timeoutMs: 100_000, json: true });
     expect(resumed.exitCode, resumed.stderr).toBe(0);
     const events = resumed.stdout
       .trim()

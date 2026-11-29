@@ -234,7 +234,7 @@ async function startRun(planner: (callsPath: string) => string) {
     validation: { ...config.validation, testCommand: undefined, endChecks: false },
   });
 
-  const run = await cli(target, ['start', 'smoke'], { timeoutMs: 180_000 });
+  const run = await cli(target, ['start', 'smoke'], { timeoutMs: 100_000 });
   const output = `${run.stdout}\n${run.stderr}`;
   const sessions = readdirSync(sessionsRoot(target.projectDir));
   expect(sessions, output).toHaveLength(1);

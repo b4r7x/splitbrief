@@ -126,7 +126,7 @@ it('e2e: the halt names --action accept-as-is, which accepts a final review that
   });
   const checkoutBeforeRun = checkoutEntries(target.projectDir);
   try {
-    const run = await cli(target, ['start', 'total'], { json: true, timeoutMs: 150_000 });
+    const run = await cli(target, ['start', 'total'], { json: true, timeoutMs: 100_000 });
     expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(1);
     const sessions = readdirSync(sessionsRoot(target.projectDir));
     expect(sessions).toHaveLength(1);

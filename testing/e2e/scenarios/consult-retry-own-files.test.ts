@@ -20,7 +20,7 @@ import {
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
 
-const RUN_TIMEOUT_MS = 150_000;
+const RUN_TIMEOUT_MS = 100_000;
 const STALE_TEXT = 'inputs changed since the brief was compiled';
 
 const alpha = makeTaskSpec({

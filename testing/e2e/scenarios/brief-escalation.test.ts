@@ -30,7 +30,7 @@ import {
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
 
-const RUN_TIMEOUT_MS = 120_000;
+const RUN_TIMEOUT_MS = 100_000;
 
 const alpha = makeTaskSpec({
   id: 'T001',

@@ -29,7 +29,7 @@ const OLLAMA_MAXIMUM_CONTEXT = 262_144;
 const FEATURE = 'Add a greeting helper';
 const REVIEW_PROMPT = 'Final Implementation Review';
 const CLI_TIMEOUT_MS = 60_000;
-const START_TIMEOUT_MS = 150_000;
+const START_TIMEOUT_MS = 100_000;
 
 const PLAN_ANSWER = {
   result: makePlanProposal({

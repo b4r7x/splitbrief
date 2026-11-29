@@ -91,7 +91,7 @@ symlinkSync(${JSON.stringify(outside)}, '.splitbrief');
     );
     vi.stubEnv('NODE_OPTIONS', `--import=${offline}`);
 
-    const run = await cli(target, ['start', 'smoke'], { timeoutMs: 120_000 });
+    const run = await cli(target, ['start', 'smoke'], { timeoutMs: 100_000 });
 
     const sessionId = readdirSync(sessionsRoot(target.projectDir))[0];
     if (sessionId === undefined) throw new Error('the run saved no session');
