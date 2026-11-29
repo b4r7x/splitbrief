@@ -69,7 +69,7 @@ const cases = [
   },
 ];
 
-it.each(cases)('$name', async ({ stdout, stderr, reason }) => {
+it.each(cases.map((c) => [c.name, c] as const))('%s', async (_name, { stdout, stderr, reason }) => {
   const fixture = createStopContinueFixture(undefined, { builtCli: true });
   const stop = new AbortController();
   const { config } = loadConfig(fixture.projectDir);
