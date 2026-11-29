@@ -99,7 +99,7 @@ describe('e2e: the run screen at rest when its project folder goes away', () => 
           exit.resolve(event);
         });
         try {
-          await expect.poll(screen, { timeout: 120_000 }).toContain(MOVED_BYLINE);
+          await expect.poll(screen, { timeout: 30_000 }).toContain(MOVED_BYLINE);
           expect(await screen()).toContain(STARTED_IN);
 
           renameSync(movedDir, target.projectDir);

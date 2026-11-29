@@ -38,8 +38,8 @@ const VIEWPORT = { cols: 120, rows: 40 };
 const RETRY_SENTENCE = 'Network or server failure · retry 1 of 10 in 2s';
 const RETRY_PHRASE = 'Network or server failure';
 
-/** The same window the retry used to be polled through: one observation, not a longer timeout. */
-const OBSERVATION_TIMEOUT_MS = 120_000;
+/** The patience of one screen state, so a retry that never shows ends the watch, not the test. */
+const OBSERVATION_TIMEOUT_MS = 30_000;
 
 /**
  * A fake Command Code CLI whose first BUILD call drops its connection and whose second one writes
@@ -241,7 +241,7 @@ it('shows a seat retry on the status line and leaves no row', async () => {
           }
           expect(lastRow(retryFrame)).toContain(RETRY_SENTENCE);
           expect(retryFrame.match(/Network or server failure/gu) ?? []).toHaveLength(1);
-          await expect.poll(screen, { timeout: 120_000 }).toContain('Ready to apply');
+          await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
           child.write('\x11');
           await expect.poll(() => outcome, { timeout: 10_000 }).toBeDefined();
           expect(outcome?.exitCode, screen()).toBe(0);
