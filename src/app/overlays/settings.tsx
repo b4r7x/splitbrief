@@ -181,7 +181,7 @@ export function SettingsOverlay() {
               detectedContextLength,
             });
           });
-          const entries = planListEntries(models, width);
+          const entries = planListEntries(models, { width });
           return (_item, { isCursor, globalIndex }) => (
             <ListEntry lines={entries.get(globalIndex) ?? []} selected={isCursor} width={width} />
           );

@@ -14,7 +14,7 @@ import {
 import { FACT_INDENT, recoveryPromptSummaryRows } from '../recovery/prompt-text.js';
 import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
-import { planListRows, type ListLine } from '../../../components/list-row/plan.js';
+import { markEnd, planListRows, type ListLine } from '../../../components/list-row/plan.js';
 import { recoveryMenuActionLabel, recoveryMenuRows } from '../recovery/menu-label.js';
 import { computeListDisplayWindow } from '../../../components/pickers/scroll-window.js';
 import { fitKeyLegend } from '../../../components/key-legend.js';
@@ -234,7 +234,10 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
   if (arrows && (selectedOnly || window.inlineIndicator !== undefined)) {
     for (const [index, slot] of window.visibleSlots.entries()) {
       if (slot.kind !== 'item') continue;
-      const mark = fitKeyLegend([listMark], actionMeasure - slot.item.cells - 1).text;
+      const mark = fitKeyLegend(
+        [listMark],
+        actionMeasure - slot.item.cells - 1 - markEnd(slot.item),
+      ).text;
       if (mark) {
         markSlot = index;
         actionMark = mark;
@@ -246,20 +249,26 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
     }
   }
   const actionMarkCells = markCells(actionMark);
+  const inlineMarkCells =
+    actionMarkCells + (actionMark && inlineAction !== undefined ? markEnd(inlineAction) : 0);
   const inlineClipped =
     inlineAction !== undefined &&
-    (inlineActions.length > 1 || inlineAction.cells + actionMarkCells > actionMeasure);
+    (inlineActions.length > 1 || inlineAction.cells + inlineMarkCells > actionMeasure);
   const inlineCutCells = Number(inlineClipped);
-  const inlineRoom = Math.max(1, actionMeasure - actionMarkCells - inlineCutCells);
+  const inlineRoom = Math.max(1, actionMeasure - inlineMarkCells - inlineCutCells);
   const fittedInlineAction = inlineClipped ? planInlineAction(inlineRoom)[0] : inlineAction;
   const inlineWidth = Math.min(fittedInlineAction?.cells ?? 0, inlineRoom) + inlineCutCells;
-  const inlineCells = inlineWidth + actionMarkCells;
+  const inlineCells = inlineWidth + inlineMarkCells;
   const summaryRoom = Math.max(0, width - inlineCells);
   const divided =
     !inline && (summaryBudget > fullSummary.length || (!asked && !question && summaryBudget >= 5));
   const actionTails = window.visibleSlots.flatMap((slot, index) => {
     if (slot.kind !== 'item' || inline) return [];
-    const room = innerWidth - slot.item.cells - (index === markSlot ? actionMarkCells : 0);
+    const room =
+      innerWidth -
+      slot.item.cells -
+      markEnd(slot.item) -
+      (index === markSlot ? actionMarkCells : 0);
     const badgeCells = slot.item.trailing
       ? getTerminalCellWidth(slot.item.trailingGap + slot.item.trailing)
       : 0;
@@ -322,17 +331,18 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
           item = {
             ...slot.item,
             cells:
-              slot.item.cells - getTerminalCellWidth(slot.item.trailingGap + slot.item.trailing),
+              slot.item.cells -
+              getTerminalCellWidth(slot.item.trailingGap + slot.item.trailing) -
+              slot.item.end,
             trailing: '',
+            trailingGap: '',
           };
         }
         return {
           ...slot,
           item,
           ...(inlineClipped && { clippedRows: 1 }),
-          width: inline
-            ? inlineWidth
-            : innerWidth - markCells(scrollMark) - getTerminalCellWidth(cutMark),
+          width: inline ? inlineCells : innerWidth,
           scrollMark,
           cutMark,
         };

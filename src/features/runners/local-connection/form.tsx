@@ -80,7 +80,7 @@ export function LocalConnectionForm(props: LocalConnectionFormProps) {
             : undefined,
       })),
     ],
-    innerWidth,
+    { width: innerWidth },
   );
   return (
     <OverlayPanel

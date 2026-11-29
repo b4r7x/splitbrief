@@ -26,6 +26,7 @@
 - `start`, `spec`, `resume`, and `continue` show shorter lists of runner options in help.
 - Set API call Timeout and Compaction format in your project configuration.
 - `/sidebar` no longer shows a "Sidebar shown" or "Sidebar hidden" message, and `/tasks` no longer shows "Brief list shown". The key hints above the input stay in place.
+- In Settings, Skills, Sessions, the command lists and recovery, the values on the right of each row now end two columns before the edge of the highlight, the same space as on the left. A description that continues below a value uses the full width of the row. The command palette shows an attached skill's status on the right of its row, also on small terminals.
 
 ### Fixed
 

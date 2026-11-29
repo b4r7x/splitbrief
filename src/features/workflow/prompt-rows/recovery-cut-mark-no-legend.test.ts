@@ -4,7 +4,8 @@ import { renderToString } from 'ink';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { RecoveryMenuPanel } from '../components/recovery-menu.js';
 import { makeKey } from '#testing/helpers/factories/key.js';
-import { planListRows } from '../../../components/list-row/plan.js';
+import { markEnd, planListRows } from '../../../components/list-row/plan.js';
+import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { buildDependencyBlockedRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/brief-blocked.js';
 import { buildPlanSessionHaltRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/planner.js';
 import { PLAN_CORRECTION_GOES_AGAIN } from '../../../core/recovery/causes.js';
@@ -414,7 +415,19 @@ it.each(
             frame.listMarks.includes('↑') === (!detailsOnly && first > 0) &&
               frame.listMarks.includes('↓') === (!detailsOnly && last < actions.length - 1),
           );
-          check('I4', detailsOnly || fullPicked.length > bodyRows || fullPickPainted);
+          // A mark cuts the selected action only on a row with no room for both.
+          const markCut = picked.some(
+            ({ slot }) =>
+              slot.clippedRows !== undefined ||
+              ((slot.scrollMark !== '' || slot.cutMark !== '') &&
+                slot.item.cells +
+                  markEnd(slot.item) +
+                  getTerminalCellWidth(
+                    (slot.scrollMark ? ` ${slot.scrollMark}` : '') + slot.cutMark,
+                  ) >
+                  slot.width),
+          );
+          check('I4', detailsOnly || fullPicked.length > bodyRows || fullPickPainted || markCut);
 
           const actionsCut = actions.some(
             (item, index) =>

@@ -26,17 +26,18 @@ import { planModelRows } from './model-catalog/row-plan.js';
 import { modelRowModel, toolRowModel } from './tool-row.js';
 import { ListRowFixture } from '#testing/helpers/list-row.js';
 
+// The picker draws its scroll gutter after each row, so it plans its rows with that gutter.
 function renderToolRow({
   maxWidth,
   ...props
 }: Parameters<typeof toolRowModel>[0] & { maxWidth: number }) {
-  return <ListRowFixture {...toolRowModel(props)} width={maxWidth} />;
+  return <ListRowFixture {...toolRowModel(props)} width={maxWidth} scrollGutter />;
 }
 function renderModelRow({
   maxWidth,
   ...props
 }: Parameters<typeof modelRowModel>[0] & { maxWidth: number }) {
-  return <ListRowFixture {...modelRowModel(props)} width={maxWidth} />;
+  return <ListRowFixture {...modelRowModel(props)} width={maxWidth} scrollGutter />;
 }
 
 const AUTH = { tool: undefined, providerAuth: undefined, catalog: undefined };

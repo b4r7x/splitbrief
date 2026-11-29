@@ -47,7 +47,7 @@ export function ListRow({
         </Text>
       </Box>
       {line.trailing && (
-        <Box flexShrink={0}>
+        <Box flexShrink={0} paddingRight={line.end}>
           <Text color={t.textDim} wrap="truncate-end">
             {line.trailingGap}
             {line.trailingParts ? (

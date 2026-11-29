@@ -4,9 +4,11 @@ import { Box } from 'ink';
 import { render } from 'ink-testing-library';
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { renderFeature } from '#testing/helpers/ink.js';
 import { glyph } from '../../lib/glyphs.js';
 import { ELLIPSIS } from '../../utils/display-text/truncate.js';
-import { ListGroupHeader } from './row.js';
+import { ListGroupHeader, ListRow } from './row.js';
+import { planListRows, type ListRowModel } from './plan.js';
 import { listRowLead } from './lead.js';
 import { defaultTheme, ThemeProvider } from '../theme.js';
 import { resolveTheme } from '../../core/theme/resolve.js';
@@ -482,10 +484,10 @@ describe('ListRowFixture keepWhole', () => {
         name="Command Code CLI"
         metadata="Unavailable"
         checked={false}
-        width={23}
+        width={25}
         keepWhole="metadata"
       />,
-      23,
+      25,
     );
 
     expect(line).toContain(`Command${ELLIPSIS}  Unavailable`);
@@ -497,10 +499,10 @@ describe('ListRowFixture keepWhole', () => {
         name="OpenAI Codex CLI"
         metadata="1.2.0"
         checked
-        width={22}
+        width={24}
         keepWhole="label"
       />,
-      22,
+      24,
     );
 
     expect(line).toContain('OpenAI Codex CLI');
@@ -516,6 +518,110 @@ describe('ListRowFixture keepWhole', () => {
 
     expect(line).toContain(`output${ELLIPSIS}`);
     expect(line).not.toContain(`·${ELLIPSIS}`);
+  });
+});
+
+describe('a right-side value ends two cells before the row edge', () => {
+  beforeEach(() => {
+    forceUnicodeGlyphs();
+  });
+
+  function linesOf(rows: ListRowModel[], width: number): string[] {
+    const lines = planListRows(rows, { width });
+    const ui = renderFeature(
+      <Box flexDirection="column" width={width}>
+        {lines.map((line) => (
+          <ListRow
+            key={`${line.row}:${line.part}`}
+            line={line}
+            selected={line.row === 0}
+            width={width}
+          />
+        ))}
+      </Box>,
+      { cols: width, rows: 10 },
+    );
+    const frame = ui.lastFrame() ?? '';
+    ui.unmount();
+    return stripAnsiStyles(frame).split('\n');
+  }
+
+  it.each([60, 80, 120])(
+    'ends a value, a check, a key and a badge two cells before the edge at %i columns',
+    (width) => {
+      const lines = linesOf(
+        [
+          { name: 'Context length', metadata: '32768', metadataTone: 'text' },
+          { name: 'Isolation', metadata: 'worktree', metadataTone: 'text' },
+          { name: 'End-of-run checks', checked: true },
+          { name: '/quit', description: 'Exit application', trailing: 'ctrl+q' },
+          { name: 'Try again', badge: 'recommended' },
+        ],
+        width,
+      );
+
+      expect(lines.map((line) => line.trimEnd().length)).toEqual(Array(5).fill(width - 2));
+      expect(
+        lines.map((line) =>
+          line
+            .trimEnd()
+            .split(/\s{2,}/u)
+            .at(-1),
+        ),
+      ).toEqual(['32768', 'worktree', glyph('check'), 'ctrl+q', 'recommended']);
+      expect(lines[0]).toMatch(/^▌ Context length {2}/u);
+      expect(lines[1]).toMatch(/^ {2}Isolation {2}/u);
+    },
+  );
+
+  it.each([
+    [60, `Claude Code CLI · Claude Sonnet 4.5 with${ELLIPSIS}`],
+    [80, `Claude Code CLI · Claude Sonnet 4.5 with a long name for the${ELLIPSIS}`],
+    [120, 'Claude Code CLI · Claude Sonnet 4.5 with a long name for the fallback seat'],
+  ])('cuts the label first and keeps the value whole at %i columns', (width, label) => {
+    const [line = ''] = linesOf(
+      [
+        {
+          name: 'Claude Code CLI · Claude Sonnet 4.5 with a long name for the fallback seat',
+          metadata: 'Needs sign-in',
+        },
+      ],
+      width,
+    );
+
+    expect(line.trimEnd()).toBe(
+      `▌ ${label}${' '.repeat(width - 2 - 2 - label.length - 2 - 13)}  Needs sign-in`,
+    );
+  });
+
+  it.each([60, 80, 120])(
+    'cuts the value only after the label is down to its floor at %i columns',
+    (width) => {
+      const [line = ''] = linesOf([{ name: 'Context length', metadata: 'x'.repeat(200) }], width);
+
+      expect(line.trimEnd()).toBe(`▌ Context${ELLIPSIS}  ${'x'.repeat(width - 15)}${ELLIPSIS}`);
+    },
+  );
+
+  it('keeps a badge beside a wrapped description and wraps the lines below it at the full width', () => {
+    const lines = linesOf(
+      [
+        {
+          key: 'r',
+          name: 'Re-run Apply',
+          description: 'after you resolve the files in the workspace',
+          badge: 'recommended',
+        },
+        { key: 'a', name: 'End run', description: 'closes this run, keeps its changes' },
+      ],
+      54,
+    );
+
+    expect(lines.map((line) => line.trimEnd())).toEqual([
+      '▌ r  Re-run Apply  after you resolve     recommended',
+      '                   the files in the workspace',
+      '  a  End run       closes this run, keeps its changes',
+    ]);
   });
 });
 

@@ -108,15 +108,20 @@ export function CommandPaletteOverlay({ commands, onRuntimeCommand }: CommandPal
 
   const { innerRows, innerWidth } = overlayRect({ cols, rows, density: PANEL_DENSITY });
   const listBudget = overlayListRows(innerRows, PROMPT_ROWS);
-  const models = results.map((result) => ({
-    section: sectionLabel(result),
-    name: result.label,
-    description: result.source === 'task' || result.source === 'session' ? '' : result.description,
-    hint: result.hint,
-    trailing: result.source === 'task' || result.source === 'session' ? result.description : null,
-    badge: getAvailableShortcutKey(result.shortcutId, shortcutContext),
-    group: result.source,
-  }));
+  const models = results.map((result) => {
+    const describedRight = result.source === 'task' || result.source === 'session';
+    // A skill's hint is its status, a value on the right; a command's hint is its argument grammar.
+    const statusRight = result.source === 'skill';
+    return {
+      section: sectionLabel(result),
+      name: result.label,
+      description: describedRight ? '' : result.description,
+      hint: statusRight ? null : result.hint,
+      trailing: describedRight ? result.description : statusRight ? result.hint : null,
+      badge: getAvailableShortcutKey(result.shortcutId, shortcutContext),
+      group: result.source,
+    };
+  });
   const section =
     listBudget >= SECTION_HEADER_MIN_ROWS
       ? (index: number) => models[index]?.section ?? ''

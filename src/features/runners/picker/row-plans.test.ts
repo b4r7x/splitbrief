@@ -97,7 +97,7 @@ describe('rowPlansFor', () => {
             showStatus: plans.statusesFitAt(width),
           });
           expect(
-            planListRows([row], { width })[0]?.name,
+            planListRows([row], { width, scrollGutter: true })[0]?.name,
             `${item.id}, split width ${splitWidth}`,
           ).toBe(row.name);
         }

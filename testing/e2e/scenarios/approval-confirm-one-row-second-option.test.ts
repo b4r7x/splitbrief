@@ -28,7 +28,7 @@ import {
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 80;
 const ROWS = 8;
-const WARNING = 'Change a package manifest:';
+const WARNING = 'Change a package…';
 const ARROW_DOWN = '\u001b[B';
 const PAGE_DOWN = '\u001b[6~';
 const PAGE_KEY = /\bpg(?:up|dn)\b/u;

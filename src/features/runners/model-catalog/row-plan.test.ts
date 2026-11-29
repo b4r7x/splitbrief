@@ -288,7 +288,7 @@ describe('planModelRows on the captured listings', () => {
           if (row.kind !== 'model' || planned?.metadata === undefined || planned.path) continue;
           for (const currentModel of [undefined, row.model.id]) {
             const model = modelRowModel({ row, isCursor: false, currentModel, auth: AUTH, plan });
-            const [line] = planListRows([model], { width });
+            const [line] = planListRows([model], { width, scrollGutter: true });
             const value = line?.trailingParts?.[0]?.text ?? '';
             if (line?.name !== planned.label || value !== planned.metadata) {
               recut.push(`${toolId} ${width} ${row.model.id}: ${line?.name}  ${value}`);

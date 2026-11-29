@@ -250,10 +250,10 @@ describe('fitConfirmPanel', () => {
           'write',
           'src/features/',
           'workflow/',
-          'components/',
-          'approval-prompt/',
-          'confirm-panel-lo',
-          'ng-name.tsx',
+          'components/app',
+          'roval-prompt/c',
+          'onfirm-panel-l',
+          'ong-name.tsx',
           'confirm file',
           'write',
         ],
@@ -429,7 +429,7 @@ describe('a confirm panel in one row', () => {
       boxRows: 1,
     });
 
-  // Confirm with a reason leaves 25 cells at 80 columns and 5 at 60: the pages fit there too, so
+  // Confirm with a reason leaves 23 cells at 80 columns and 3 at 60: the pages fit there too, so
   // that row keeps a shorter title, or none.
   it.each([
     {
@@ -440,17 +440,17 @@ describe('a confirm panel in one row', () => {
     {
       actionClass: 'sensitive_change',
       cols: 80,
-      rowTitles: ['Change a CI or secret file: ', 'Change a CI… ', 'Change a CI or secret file: '],
+      rowTitles: ['Change a CI or secret… ', 'Change… ', 'Change a CI or secret… '],
     },
     {
       actionClass: 'runner_trust',
       cols: 80,
-      rowTitles: ['Trust and run a configured… ', 'Trust and run a configured… '],
+      rowTitles: ['Trust and run a… ', 'Trust and run a… '],
     },
     {
       actionClass: 'write_out_of_scope',
       cols: 80,
-      rowTitles: ["Write outside the brief's… ", 'Write… ', "Write outside the brief's… "],
+      rowTitles: ['Write outside the… ', '', 'Write outside the… '],
     },
     { actionClass: 'package_change', cols: 60, rowTitles: ['Change a… ', '', 'Change a… '] },
     { actionClass: 'destructive', cols: 60, rowTitles: ['Destructive… ', '', 'Destructive… '] },
@@ -475,7 +475,7 @@ describe('a confirm panel in one row', () => {
     ] as const
   ).flatMap((actionClass) =>
     [60, 80]
-      // At 60 columns Confirm with a reason leaves five cells beside it, and every page fits there.
+      // At 60 columns Confirm with a reason leaves three cells beside it, and every page fits there.
       .filter((cols) => cols === 80 || actionClass === 'runner_trust')
       .map((cols) => ({ actionClass, cols })),
   );

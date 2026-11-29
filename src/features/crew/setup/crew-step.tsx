@@ -215,7 +215,7 @@ export function CrewStep({
                 nameParts: [{ text: name, color: active ? t.accent : t.textDim, bold: active }],
               },
             ],
-            width,
+            { width },
           );
           return (item, { globalIndex, isCursor, clippedRows }) => (
             <ListEntry

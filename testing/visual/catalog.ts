@@ -7814,6 +7814,11 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
           marker: 'Skill · verify',
         },
         {
+          id: 'overlay-command-palette-attached-skill',
+          title: 'Overlay · command palette with an attached and a detached skill typed',
+          marker: 'attached',
+        },
+        {
           id: 'overlay-command-palette-typed-activity',
           title: 'Overlay · command palette with /activity typed on the workflow screen',
           marker: 'Expand',

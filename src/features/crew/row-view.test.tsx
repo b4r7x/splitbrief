@@ -29,7 +29,7 @@ function CrewBlock({ config, width, cursor }: BlockProps) {
   const theme = useTheme();
   const lines = planListEntries(
     rows.map((row) => crewRowModel(row, width, theme)),
-    width,
+    { width },
   );
   return (
     <Box flexDirection="column">

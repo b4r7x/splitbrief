@@ -1137,6 +1137,58 @@ describe('CommandPaletteOverlay', () => {
     expect(command).toContain('/sessions  Browse past sessions');
   });
 
+  function valueEnd(row: string, value: string): number {
+    const plain = stripAnsiStyles(row);
+    expect(plain).toContain(value);
+    return plain.lastIndexOf(value) + value.length;
+  }
+
+  it.each([
+    [60, 18],
+    [80, 24],
+    [120, 40],
+  ])(
+    'ends the attached status of a skill, selected or not, in the column of the shortcut keys at %ix%i',
+    async (cols, rows) => {
+      skillsStore.setAvailable(
+        ['Grid layout', 'Row layout'].map((name) => ({
+          id: name.toLowerCase().replace(' ', '-'),
+          name,
+          description: 'Help with spacing and terminal width',
+          path: `fixtures/skills/${name}/SKILL.md`,
+          scope: 'project' as const,
+          projectDir,
+        })),
+      );
+      skillsStore.setSelected(new Set(['grid-layout', 'row-layout']));
+      terminalSizeStore.__testReset({ cols, rows, isSmall: cols < 80 });
+      const instance = renderCommandPalette();
+      onTestFinished(instance.unmount);
+      await flushEffects();
+
+      await write(instance, 'help');
+      await vi.waitFor(() => expect(promptLine(instance.lastFrame() ?? '')).toContain('help'));
+      const listed = paletteResultRows(instance.lastFrame() ?? '');
+      const keys = valueEnd(rowContaining(listed, `${glyph('liveBar')} /help`), 'ctrl+/');
+      expect([
+        valueEnd(rowContaining(listed, 'Skill · Grid layout'), 'attached'),
+        valueEnd(rowContaining(listed, 'Skill · Row layout'), 'attached'),
+      ]).toEqual([keys, keys]);
+
+      await write(instance, DOWN);
+      const selected = `${glyph('liveBar')} Skill · Grid layout`;
+      await vi.waitFor(() =>
+        expect(paletteResultRows(instance.lastFrame() ?? '').join('\n')).toContain(selected),
+      );
+      const moved = paletteResultRows(instance.lastFrame() ?? '');
+      expect([
+        valueEnd(rowContaining(moved, '/help'), 'ctrl+/'),
+        valueEnd(rowContaining(moved, selected), 'attached'),
+        valueEnd(rowContaining(moved, 'Skill · Row layout'), 'attached'),
+      ]).toEqual([keys, keys, keys]);
+    },
+  );
+
   it('puts a typed skill under its own Skills header', async () => {
     skillsStore.setAvailable([
       {

@@ -1,4 +1,4 @@
-import { planListRows } from '../../../components/list-row/plan.js';
+import { markEnd, planListRows } from '../../../components/list-row/plan.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { fitKeyLegend, legendSegments } from '../../../components/key-legend.js';
@@ -65,6 +65,8 @@ interface ConfirmPanelRows {
   opening: number;
   /** The cells of the opening option with its whole name. */
   openingCells: number;
+  /** The cells the list's mark takes beside the opening option, for the rows it hides. */
+  openingMarkCells: number;
   /** The rows the reason step takes beyond the option rows, for its question and optional line. */
   reasonExtra: number;
   /** The taller legend: the choose step's or the reason step's. */
@@ -76,6 +78,7 @@ interface ConfirmPanelRows {
 function confirmPanelRows(actionClass: ActionClass, width: number): ConfirmPanelRows {
   const options = getConfirmOptions(actionClass);
   const lines = planListRows(options, { width });
+  const [whole] = planListRows(options, { width: Number.POSITIVE_INFINITY });
   const optionRows = options.map((_, i) => lines.filter((line) => line.row === i).length);
   const chooseLegend = Math.max(
     ...chooseLegends(actionClass).map((legend) =>
@@ -96,7 +99,8 @@ function confirmPanelRows(actionClass: ActionClass, width: number): ConfirmPanel
       : [],
     options: optionRows,
     opening: lines.filter((line) => line.row === 0).length,
-    openingCells: planListRows(options, { width: Number.POSITIVE_INFINITY })[0]?.cells ?? 0,
+    openingCells: whole?.cells ?? 0,
+    openingMarkCells: whole ? getTerminalCellWidth(LIST_MORE_MARK) + markEnd(whole) : 0,
     reasonExtra: Math.max(0, reasonAnswer - chooseAnswer),
     legend: Math.max(chooseLegend, reasonLegend),
     core: Math.max(chooseAnswer + chooseLegend, reasonAnswer + reasonLegend),
@@ -276,7 +280,7 @@ export function fitConfirmPanel(input: {
   if (title) room -= rows.title;
   const options = room >= otherRows ? rows.options.length : 1;
   // One option row in view carries the list's mark for the rows it hides.
-  if (options === 1 && frame.width < rows.openingCells + getTerminalCellWidth(LIST_MORE_MARK)) {
+  if (options === 1 && frame.width < rows.openingCells + rows.openingMarkCells) {
     return NO_ROWS;
   }
   if (options > 1) room -= otherRows;
@@ -356,7 +360,11 @@ export function fitConfirmPanel(input: {
     const optionLines = planListRows(getConfirmOptions(input.actionClass), frame);
     const roomBeside = (row: number, listMark: string) =>
       frame.width -
-      Math.max(...optionLines.filter((line) => line.row === row).map((line) => line.cells)) -
+      Math.max(
+        ...optionLines
+          .filter((line) => line.row === row)
+          .map((line) => line.cells + (listMark ? markEnd(line) : 0)),
+      ) -
       getTerminalCellWidth(SOFT_SEP + listMark) -
       (title ? 0 : getTerminalCellWidth(FACT_INDENT) + OPTION_MARK_WIDTH);
     const listed = options > 1;

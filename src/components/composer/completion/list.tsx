@@ -21,7 +21,7 @@ export function CompletionList({
   let lines = planListRows(rows, { width: room });
   if (lines.length > maxVisible) {
     const gutter = String(rows.length).length + 4;
-    lines = planListRows(rows, { width: Math.max(1, room - gutter) });
+    lines = planListRows(rows, { width: Math.max(1, room - gutter), scrollGutter: true });
   }
   if (lines.length === 0) return null;
   return (

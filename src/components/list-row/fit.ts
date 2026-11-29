@@ -14,6 +14,8 @@ import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 export const LIST_ROW_LABEL_FLOOR = 8;
 /** The marker column a row opens with. */
 export const LIST_ROW_LEAD = 2;
+/** The blank cells after a row's right side, the mirror of the lead. */
+export const LIST_ROW_END = LIST_ROW_LEAD;
 /** The blank cells between a row's name and what it draws beside it. */
 export const LIST_ROW_GAP = 2;
 /** A check mark and the blank before it; a row that can be checked keeps them blank. */
@@ -120,8 +122,11 @@ export function listRowChrome(row: Pick<ListRowModel, 'trailing' | 'checked'>): 
   );
 }
 
-/** Fit the right-aligned value and its marks before laying out the name column. */
-export function fitRowValue(row: ListRowModel, room: number): ListRowModel {
+/**
+ * Fit the right-aligned value and its marks before laying out the name column. A row with
+ * anything on its right side keeps `end` blank cells after it.
+ */
+export function fitRowValue(row: ListRowModel, room: number, end: number): ListRowModel {
   const name = stripTerminalControls(row.name);
   const prefix = stripTerminalControls(row.treeLead ?? '');
   const metadata = stripTerminalControls(row.metadata ?? '');
@@ -130,7 +135,8 @@ export function fitRowValue(row: ListRowModel, room: number): ListRowModel {
   const checkWidth = checkCells(row.checked);
   const blankMark = mark.trim() ? 0 : markWidth;
   const blankCheck = row.checked === false ? checkWidth : 0;
-  const available = room - getTerminalCellWidth(prefix) - markWidth - checkWidth;
+  const rightEnd = metadata || markWidth || checkWidth ? end : 0;
+  const available = room - getTerminalCellWidth(prefix) - markWidth - checkWidth - rightEnd;
   const whole =
     row.keepWhole &&
     fitWholeWords({

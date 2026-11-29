@@ -5,7 +5,7 @@ import {
 import { getTerminalCellWidth } from '../../utils/display-text/width.js';
 import { stripTerminalControls } from '../../utils/display-text/sanitize.js';
 import { wrapPathAware } from '../../utils/display-text/wrap.js';
-import { fitRowValue, LIST_ROW_GAP, LIST_ROW_LEAD } from './fit.js';
+import { fitRowValue, LIST_ROW_END, LIST_ROW_GAP, LIST_ROW_LEAD } from './fit.js';
 import { fitKeyLegend } from '../key-legend.js';
 import type { TextTone } from '../../core/theme/tone-color.js';
 import type { TextSpan } from '../text-spans.js';
@@ -47,13 +47,28 @@ export interface ListLine {
   trailing: string;
   trailingGap: string;
   trailingParts: ListRowModel['trailingParts'];
+  /** The blank cells after the trailing text, the mirror of the lead. */
+  end: number;
   cells: number;
 }
 
-export function planListRows(
-  rows: readonly ListRowModel[],
-  frame: { width: number; marker?: boolean; nameColumnLimit?: number },
-): ListLine[] {
+/**
+ * The cells a mark drawn on the right side of the line keeps free after it. A line with trailing
+ * text already counts them in `cells`.
+ */
+export function markEnd(line: ListLine): number {
+  return line.trailing ? 0 : line.end;
+}
+
+export interface ListFrame {
+  width: number;
+  marker?: boolean;
+  nameColumnLimit?: number;
+  /** The list draws a scroll gutter in its highlight after each row: the gutter is the row's end. */
+  scrollGutter?: boolean;
+}
+
+export function planListRows(rows: readonly ListRowModel[], frame: ListFrame): ListLine[] {
   const width = Math.max(1, frame.width);
   const names = new Map<string, number>();
   let keyWidth = 0;
@@ -63,6 +78,7 @@ export function planListRows(
     keyWidth = Math.max(keyWidth, getTerminalCellWidth(row.key ?? ''));
   }
   const lead = (frame.marker === false ? 0 : LIST_ROW_LEAD) + (keyWidth ? keyWidth + 2 : 0);
+  const end = frame.scrollGutter ? 0 : LIST_ROW_END;
   return rows.flatMap((row, index) => {
     const groupWidth = names.get(row.group ?? '') ?? 0;
     const keyCell = keyWidth ? padTerminalDisplayTextEnd(row.key ?? '', keyWidth + 2) : '';
@@ -73,14 +89,14 @@ export function planListRows(
       row.treeLead ||
       (row.keepWhole && !row.description) ||
       row.nameTruncate === 'path'
-        ? fitRowValue(row, rowWidth - lead)
+        ? fitRowValue(row, rowWidth - lead, end)
         : row;
     const plan = (trailing: string) =>
       planRow(
         fitted,
         index,
         groupWidth,
-        { width: rowWidth, keyCell, lead, nameColumnLimit: frame.nameColumnLimit },
+        { width: rowWidth, keyCell, lead, end, nameColumnLimit: frame.nameColumnLimit },
         trailing,
       );
     if (!row.badge) return plan(fitted.trailing ?? '');
@@ -98,18 +114,24 @@ function planRow(
   row: ListRowModel,
   index: number,
   groupWidth: number,
-  frame: { width: number; keyCell: string; lead: number; nameColumnLimit: number | undefined },
+  frame: {
+    width: number;
+    keyCell: string;
+    lead: number;
+    end: number;
+    nameColumnLimit: number | undefined;
+  },
   suffixText: string,
 ): ListLine[] {
-  const { width, keyCell, lead, nameColumnLimit } = frame;
+  const { width, keyCell, lead, end, nameColumnLimit } = frame;
   const room = Math.max(1, width - lead);
   const name = stripTerminalControls(row.name, { preserveLineBreaks: row.wrapName }).trimEnd();
   const trailingGap = suffixText.trim() ? ' '.repeat(LIST_ROW_GAP) : '';
   const trailing = truncateTerminalDisplayText(
     suffixText,
-    Math.max(0, room - 1 - trailingGap.length),
+    Math.max(0, room - 1 - trailingGap.length - end),
   );
-  const tail = trailing ? getTerminalCellWidth(trailing) + trailingGap.length : 0;
+  const tail = trailing ? getTerminalCellWidth(trailing) + trailingGap.length + end : 0;
   const hasDescription = Boolean(row.description || row.hint);
   const labelRoom = Math.max(1, room - tail);
   const cap = nameColumnLimit ?? width * 0.4;
@@ -136,7 +158,19 @@ function planRow(
   const detail = stripTerminalControls(row.description ?? '');
   const withHint = row.hint ? [detail, row.hint].filter(Boolean).join('  ') : detail;
   const description = getTerminalCellWidth(withHint) <= detailWidth ? withHint : detail;
-  const wrapped = description ? wrapPathAware(description, detailWidth).split('\n') : [];
+  const lines = description ? wrapPathAware(description, detailWidth).split('\n') : [];
+  const head = lines[0] ?? '';
+  // Only the first line carries the trailing text, so the lines below it wrap at the full width.
+  const wrapped =
+    below || !trailing || lines.length < 2
+      ? lines
+      : [
+          head,
+          ...wrapPathAware(
+            description.slice(head.length).replace(/^[ \n]/u, ''),
+            room - column,
+          ).split('\n'),
+        ];
   const trailingOnLast = row.wrapName && !hasDescription;
   const nameLines = row.wrapName
     ? wrapPathAware(name, trailingOnLast ? room : nameWidth).split('\n')
@@ -162,8 +196,9 @@ function planRow(
       nameParts: first ? row.nameParts : undefined,
       description: padding + line,
       trailing: suffix,
-      trailingGap,
+      trailingGap: suffix ? trailingGap : '',
       trailingParts: suffix ? row.trailingParts : undefined,
+      end,
       cells: lead + getTerminalCellWidth(text + padding + line) + (suffix ? tail : 0),
     };
   });

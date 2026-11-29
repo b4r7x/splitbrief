@@ -859,7 +859,7 @@ describe('SettingsOverlay', () => {
       await flushEffects();
       const lines = frameLines(ui);
       const row = lines.find((line) => line.includes(`${listRowLead('active')}Test co…`));
-      expect(row).toMatch(/npm run test -- …/u);
+      expect(row).toMatch(/npm run test -…/u);
       expect(lines.filter((line) => line.includes('npm run test'))).toHaveLength(1);
       expect(lines.join('\n')).not.toContain('--reporter verbose');
       expect(lines.join('\n')).toContain('esc close');

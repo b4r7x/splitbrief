@@ -47,7 +47,7 @@ export function ModelsColumn<L extends FilterableItem, R extends { id: string }>
           maxWidth,
         }),
   );
-  const lines = planListEntries(models, maxWidth);
+  const lines = planListEntries(models, { width: maxWidth, scrollGutter: true });
 
   return terminalPane !== undefined ? (
     <TerminalPaneCard pane={terminalPane} contentWidth={rightContentWidth} height={columnHeight} />

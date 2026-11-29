@@ -31,7 +31,7 @@ describe('computeListDisplayWindow', () => {
         },
         { name: 'Third' },
       ],
-      50,
+      { width: 50 },
     );
     const input = {
       items: [...entries.values()],

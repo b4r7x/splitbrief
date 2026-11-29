@@ -18,6 +18,7 @@ import { completionStore } from '../../../stores/ui/completion.js';
 import { ListRow } from '../../../components/list-row/row.js';
 import { PanelRow } from '../../../components/overlays/row.js';
 import { ScrollIndicator } from '../../../components/scroll-indicator.js';
+import type { TextSpan } from '../../../components/text-spans.js';
 
 interface RecoveryMenuProps {
   issue: RecoveryIssue;
@@ -158,22 +159,27 @@ export function RecoveryMenuPanel({
             if (slot.kind !== 'item') return null;
             const { item } = slot;
             const active = focused && item.row === selected;
+            const right: TextSpan[] = [
+              ...(item.trailing
+                ? (item.trailingParts ?? [{ text: item.trailing, tone: 'textDim' as const }])
+                : []),
+              ...(slot.scrollMark
+                ? [{ text: ` ${slot.scrollMark}`, color: t.scrollIndicator }]
+                : []),
+              ...(slot.cutMark ? [{ text: slot.cutMark, tone: 'textDim' as const }] : []),
+            ];
             return (
               <PanelRow key={`${item.row}:${item.part}`} active={active}>
                 <ListRow
-                  line={item}
+                  line={{
+                    ...item,
+                    trailing: right.map(({ text }) => text).join(''),
+                    trailingParts: right.length > 0 ? right : undefined,
+                  }}
                   selected={active}
                   width={slot.width}
                   clipped={slot.clippedRows !== undefined}
                 />
-                {(slot.scrollMark || slot.cutMark) && (
-                  <Box flexShrink={0}>
-                    {slot.scrollMark && (
-                      <Text color={t.scrollIndicator}>{` ${slot.scrollMark}`}</Text>
-                    )}
-                    {slot.cutMark && <Text color={t.textDim}>{slot.cutMark}</Text>}
-                  </Box>
-                )}
               </PanelRow>
             );
           })}

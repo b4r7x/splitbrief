@@ -372,7 +372,7 @@ it('keeps the recovery key beside the seat change while the composer has focus',
   }
 });
 
-it('aligns the recommendation at the right edge of the selected row', async () => {
+it('ends the recommendation two cells before the right edge of the selected row', async () => {
   const issue = makeRecoveryIssue({
     reason: 'dependency-blocked',
     availableActions: ['skip-current-task', 'end-run'],
@@ -384,7 +384,7 @@ it('aligns the recommendation at the right edge of the selected row', async () =
     .split('\n')
     .find((line) => line.includes('End run'));
   expect(row).toContain(`${listRowLead('active')}a  End run`);
-  expect(row).toMatch(/End run {2,}recommended [|│]$/u);
+  expect(row).toMatch(/End run {2,}recommended {3}[|│]$/u);
   ui.unmount();
 });
 
@@ -400,7 +400,7 @@ it('keeps the recommendation beside the consequence', async () => {
     .split('\n')
     .find((line) => line.includes('Review again'));
   expect(row).toContain(`${listRowLead('active')}v  Review again  sends your note to the reviewer`);
-  expect(row).toMatch(/reviewer {2,}recommended [|│]$/u);
+  expect(row).toMatch(/reviewer {2,}recommended {3}[|│]$/u);
   ui.unmount();
 });
 

@@ -1038,6 +1038,10 @@ const createPaletteTypedSkillFixture: FixtureFactory = () => ({
   }),
   afterMount: (write) => write('verify'),
 });
+const createPaletteAttachedSkillFixture: FixtureFactory = () => ({
+  ...createPaletteFixture(),
+  afterMount: (write) => write('check'),
+});
 const createPaletteTypedActivityFixture: FixtureFactory = () => ({
   ...createOverlayFixture({ overlay: 'command-palette', underlyingScreen: 'workflow' }),
   afterMount: (write) => write('activity'),
@@ -2764,6 +2768,7 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
     createPaletteTypedNameFixture(false),
   ],
   [scenarioId('overlay-command-palette-typed-skill'), createPaletteTypedSkillFixture],
+  [scenarioId('overlay-command-palette-attached-skill'), createPaletteAttachedSkillFixture],
   [scenarioId('overlay-command-palette-typed-activity'), createPaletteTypedActivityFixture],
   [scenarioId('overlay-skills'), createSkillsEmptyFixture],
   [scenarioId('overlay-skills-list'), createSkillsFixture],

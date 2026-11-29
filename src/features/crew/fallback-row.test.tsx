@@ -13,7 +13,7 @@ import { ListEntry, planListEntries } from '../../components/list-row/rows.js';
 async function rowLines(row: FallbackRow, width: number, isCursor = false): Promise<string[]> {
   const ui = renderFeature(
     <ListEntry
-      lines={planListEntries([fallbackRowModel(row, width)], width).get(0) ?? []}
+      lines={planListEntries([fallbackRowModel(row, width)], { width }).get(0) ?? []}
       width={width}
       selected={isCursor}
     />,

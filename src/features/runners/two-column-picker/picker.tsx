@@ -193,7 +193,7 @@ export function TwoColumnPicker<L extends FilterableItem, R extends { id: string
       leftProps.getKey(item) === leftProps.getKey(nav.left.currentItem);
     return leftProps.rowModel(item, { isCursor, isSelected, isContext, maxWidth: leftRowWidth });
   });
-  const leftLines = planListEntries(leftModels, leftRowWidth);
+  const leftLines = planListEntries(leftModels, { width: leftRowWidth, scrollGutter: true });
 
   return (
     <Box
