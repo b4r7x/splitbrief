@@ -114,4 +114,4 @@ appendFileSync('.gitignore', 'notes.local\\n');
   expect([...patch.matchAll(/^diff --git a\/(.+) b\/\1$/gm)].map(([, path]) => path)).toEqual(
     written,
   );
-}, 180_000);
+});

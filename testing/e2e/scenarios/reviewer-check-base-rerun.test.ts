@@ -281,7 +281,7 @@ console.log('Implemented ${brief.id}');
   return { target, run, sessionId, ref, events: replay.events, calls: readCalls(callsPath) };
 }
 
-describe('e2e: reviewer check base re-run', { timeout: 240_000 }, () => {
+describe('e2e: reviewer check base re-run', () => {
   it('releases the base check listener before a brief check needs the same port', async () => {
     const check = 'legacy/listener.mjs';
     const listener = createServer();

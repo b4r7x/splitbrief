@@ -40,9 +40,7 @@ afterEach(() => {
 });
 
 describe('e2e: a brief that links .splitbrief out of the run workspace', () => {
-  it('stops the final review before the reviewer reads the change, and writes no change outside', {
-    timeout: 240_000,
-  }, async () => {
+  it('stops the final review before the reviewer reads the change, and writes no change outside', async () => {
     let outside = '';
     fixture = createStopContinueFixture((projectDir) => {
       outside = join(projectDir, '..', 'outside');

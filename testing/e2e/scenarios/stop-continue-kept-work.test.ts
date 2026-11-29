@@ -202,7 +202,7 @@ function settledStopLead(target: StopContinueFixture, sessionId: string): string
 const KEPT_GREET = '+export function greet(name: string): string {';
 const KEPT_MARKER = "+export const RUN_MARKER = 'implementer-started';";
 
-describe('stop after the brief wrote its files → continue', { timeout: 240_000 }, () => {
+describe('stop after the brief wrote its files → continue', () => {
   it('passes the brief on the kept work when the resumed call changes nothing', async () => {
     fixture = createStopContinueFixture(
       implementerCalls([
@@ -472,7 +472,7 @@ async function appliedGreet(target: StopContinueFixture, sessionId: string): Pro
   return readFileSync(target.greetPath, 'utf8');
 }
 
-describe('a correction on a stopped run reaches the review', { timeout: 240_000 }, () => {
+describe('a correction on a stopped run reaches the review', () => {
   it('records the decision the correction caused without a consult, a question or a retry', async () => {
     fixture = createStopContinueFixture(
       implementerCalls([{ writes: BOTH_FILES, holds: true }, CORRECTED_CALL, IDLE_CALL]),

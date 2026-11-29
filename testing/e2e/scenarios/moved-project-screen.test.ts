@@ -55,7 +55,7 @@ afterEach(async () => {
   trustHome = undefined;
 });
 
-describe('e2e: the run screen of a run whose project folder moved', { timeout: 240_000 }, () => {
+describe('e2e: the run screen of a run whose project folder moved', () => {
   it.each(['shop', 'acme-internal-billing-and-invoicing-service-v2-monorepo-workspace'])(
     'offers only End run and shows one refusal when Skip finds that %s moved',
     async (folder) => {

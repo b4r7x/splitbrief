@@ -209,7 +209,7 @@ console.log('Implemented ${brief.id}');
   return { target, run, sessionId, events: replay.events, calls: readCalls(callsPath) };
 }
 
-describe('e2e: the reviewer decides a red reviewer check', { timeout: 300_000 }, () => {
+describe('e2e: the reviewer decides a red reviewer check', () => {
   it('passes the review and applies the run when the reviewer rejects the red input', async () => {
     const { target, run, sessionId, events, calls } = await startRun('reject');
     expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);

@@ -48,7 +48,7 @@ async function stoppedStagedRun() {
   return { target, temp, sessionId: parked.sessionId, workspace: workspace.path, kept };
 }
 
-describe('e2e: End run of a stopped staged-copy run', { timeout: 240_000 }, () => {
+describe('e2e: End run of a stopped staged-copy run', () => {
   it('removes the temp folders that the stop kept for the sandboxes of the staged copy', async () => {
     const { target, temp, sessionId, workspace, kept } = await stoppedStagedRun();
 

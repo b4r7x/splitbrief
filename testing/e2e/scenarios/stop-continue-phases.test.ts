@@ -32,9 +32,7 @@ afterEach(async () => {
   fixture = undefined;
 });
 
-it('counts planning and the whole brief in the closed stage rows after a stop and a Continue, and their times add up to Ran', {
-  timeout: 240_000,
-}, async () => {
+it('counts planning and the whole brief in the closed stage rows after a stop and a Continue, and their times add up to Ran', async () => {
   fixture = createStopContinueFixture(undefined, { isolation: 'none' });
   const target = fixture;
   const stopped = await startAndSignal(target, 'SIGINT', target.projectDir);

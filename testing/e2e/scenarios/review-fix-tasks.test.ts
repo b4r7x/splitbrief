@@ -236,7 +236,7 @@ console.log('Implemented ' + entry.task.id);
 `;
 }
 
-describe('e2e: a failed final review creates fix tasks', { timeout: 300_000 }, () => {
+describe('e2e: a failed final review creates fix tasks', () => {
   it('inserts a fix task carrying its failure keys, passes its gate on its own keys and applies the run', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'worktree' });
     const target = fixture;

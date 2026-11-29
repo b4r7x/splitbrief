@@ -72,9 +72,7 @@ writeFileSync(
 
 // The pre_task hook holds T002 after the run marked it started and before its first call, the
 // call whose prompt carries the queued words.
-it('a message queued while a pre_task hook holds the next brief is read when its call starts', {
-  timeout: 200_000,
-}, async () => {
+it('a message queued while a pre_task hook holds the next brief is read when its call starts', async () => {
   const target = createStopContinueFixture(() => '', { isolation: 'none' });
   const { tmpDir, projectDir, stateHome } = target;
   const home = createTrustHome('pre-task-hook-queued-words');

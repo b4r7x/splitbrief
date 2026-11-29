@@ -300,9 +300,7 @@ async function inTui(
   );
 }
 
-it('e2e: REVIEW None runs the briefs and ends on one row, and Apply lands the result', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: REVIEW None runs the briefs and ends on one row, and Apply lands the result', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none');
   const hold = join(target.tmpDir, 'hold');
@@ -367,9 +365,7 @@ it('e2e: REVIEW None runs the briefs and ends on one row, and Apply lands the re
   }
 });
 
-it('e2e: a move to REVIEW None after a seat reviewed halts Apply on a text conflict and writes no conflict markers', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a move to REVIEW None after a seat reviewed halts Apply on a text conflict and writes no conflict markers', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-apply');
   mkdirSync(join(target.projectDir, 'src'), { recursive: true });
@@ -434,9 +430,7 @@ it('e2e: a move to REVIEW None after a seat reviewed halts Apply on a text confl
   }
 });
 
-it('e2e: REVIEW None sends a changed merge back to its checks under Apply, and the recheck takes no words', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: REVIEW None sends a changed merge back to its checks under Apply, and the recheck takes no words', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-recheck');
   const { callsPath, offlinePath, hold, release, checkoutSource } = prepareChangedMerge(
@@ -527,9 +521,7 @@ it('e2e: REVIEW None sends a changed merge back to its checks under Apply, and t
   }
 });
 
-it('e2e: a move to REVIEW None at rest stops the run at Apply, refuses words, and runs no new review', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a move to REVIEW None at rest stops the run at Apply, refuses words, and runs no new review', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-move-to-none');
   const { callsPath, offlinePath, hold, release, checkoutSource } = prepareChangedMerge(
@@ -604,9 +596,7 @@ it('e2e: a move to REVIEW None at rest stops the run at Apply, refuses words, an
   }
 });
 
-it('e2e: a move from REVIEW None to a seat at rest stops the run at the review, and the seat reads the typed words', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a move from REVIEW None to a seat at rest stops the run at the review, and the seat reads the typed words', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-move-to-seat');
   const { callsPath, reviewPromptsPath, offlinePath, checkoutSource } = prepareChangedMerge(
@@ -857,9 +847,7 @@ async function stopInTaskReview(
   return sessionId;
 }
 
-it('e2e: a task review stopped after the last brief ends on a move to REVIEW None, and the run reaches Apply', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a task review stopped after the last brief ends on a move to REVIEW None, and the run reaches Apply', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-task-review-last');
   const run = prepareHeldTaskReview(target, plan);
@@ -910,9 +898,7 @@ it('e2e: a task review stopped after the last brief ends on a move to REVIEW Non
   }
 });
 
-it('e2e: a task review stopped before the next brief ends on a move to REVIEW None, and the next brief runs', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a task review stopped before the next brief ends on a move to REVIEW None, and the next brief runs', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-task-review-next');
   const run = prepareHeldTaskReview(target, twoBriefPlan);
@@ -965,9 +951,7 @@ it('e2e: a task review stopped before the next brief ends on a move to REVIEW No
   }
 });
 
-it('e2e: a correction typed at rest after a cut task review and a move to REVIEW None reaches the next brief', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a correction typed at rest after a cut task review and a move to REVIEW None reaches the next brief', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-task-review-words');
   const run = prepareHeldTaskReview(target, twoBriefPlan);
@@ -1036,9 +1020,7 @@ it('e2e: a correction typed at rest after a cut task review and a move to REVIEW
   }
 });
 
-it('e2e: a message queued in a task review names no seat after a move to REVIEW None with no brief left', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a message queued in a task review names no seat after a move to REVIEW None with no brief left', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-task-review-queued');
   const run = prepareHeldTaskReview(target, plan);
@@ -1075,9 +1057,7 @@ it('e2e: a message queued in a task review names no seat after a move to REVIEW 
   }
 });
 
-it('e2e: a correction typed on a failed task review after a move to REVIEW None reaches the next brief', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a correction typed on a failed task review after a move to REVIEW None reaches the next brief', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-failed-task-review');
   const run = prepareHeldTaskReview(target, twoBriefPlan);
@@ -1234,7 +1214,6 @@ async function expectWordsRefused(
 
 it.each(['task', 'end'] as const)(
   'e2e: a move to REVIEW None over a failed %s review with no brief left turns the row to Continue and refuses words',
-  { timeout: 300_000 },
   async (review) => {
     const target = createStopContinueFixture(() => '');
     const trustHome = useTrustHome(`review-none-panel-${review}`);
@@ -1260,9 +1239,7 @@ it.each(['task', 'end'] as const)(
   },
 );
 
-it('e2e: a failed review refuses Accept as is while the composer holds words, keeps them, and hands the keys to the composer', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a failed review refuses Accept as is while the composer holds words, keeps them, and hands the keys to the composer', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-accept-refused');
   const run = prepareFailedReview(target, plan, 'end');
@@ -1311,9 +1288,7 @@ it('e2e: a failed review refuses Accept as is while the composer holds words, ke
   }
 });
 
-it('e2e: a move to REVIEW None over a failed task review with a brief left sends the words to the next brief', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a move to REVIEW None over a failed task review with a brief left sends the words to the next brief', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-panel-brief-left');
   const run = prepareFailedReview(target, twoBriefPlan, 'task');
@@ -1355,9 +1330,7 @@ it('e2e: a move to REVIEW None over a failed task review with a brief left sends
   }
 });
 
-it('e2e: a move to REVIEW None at the note question with no brief left shows the panel again and refuses words', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a move to REVIEW None at the note question with no brief left shows the panel again and refuses words', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-note-question');
   const run = prepareFailedReview(target, plan, 'task');
@@ -1380,9 +1353,7 @@ it('e2e: a move to REVIEW None at the note question with no brief left shows the
   }
 });
 
-it('e2e: a move to REVIEW None at the note question with a brief left sends the words to the next brief', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a move to REVIEW None at the note question with a brief left sends the words to the next brief', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-note-question-brief-left');
   const run = prepareFailedReview(target, twoBriefPlan, 'task');
@@ -1422,9 +1393,7 @@ it('e2e: a move to REVIEW None at the note question with a brief left sends the 
   }
 });
 
-it('e2e: a config file that does not load refuses words on the failed-review panel and keeps them, and End run still ends the run', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: a config file that does not load refuses words on the failed-review panel and keeps them, and End run still ends the run', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-bad-config');
   const run = prepareFailedReview(target, plan, 'task');
@@ -1472,9 +1441,7 @@ it('e2e: a config file that does not load refuses words on the failed-review pan
   }
 });
 
-it('e2e: continue --plain after a move to REVIEW None over a failed review names Continue', {
-  timeout: 300_000,
-}, async () => {
+it('e2e: continue --plain after a move to REVIEW None over a failed review names Continue', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-none-continue-line');
   const run = prepareFailedReview(target, plan, 'task');
@@ -1545,9 +1512,7 @@ process.stdout.write(JSON.stringify(answer));`,
     );
 }
 
-it('a message queued in a failed task review names BUILD on the next brief after a move to REVIEW None over its panel', {
-  timeout: 300_000,
-}, async () => {
+it('a message queued in a failed task review names BUILD on the next brief after a move to REVIEW None over its panel', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('rr-fxpr-b-f1');
   const run = prepareFailedReview(target, twoBriefPlan, 'task');

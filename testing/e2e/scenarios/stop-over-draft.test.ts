@@ -345,9 +345,7 @@ async function whileReviewStops(
   }
 }
 
-describe('e2e: a stop that settles under text typed in the composer', {
-  timeout: 180_000,
-}, () => {
+describe('e2e: a stop that settles under text typed in the composer', () => {
   let trustHome: ReturnType<typeof useTrustHome>;
 
   beforeEach(() => {

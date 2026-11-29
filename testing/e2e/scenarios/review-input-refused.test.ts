@@ -103,7 +103,7 @@ if (args.includes('--input-format')) {
   );
 }
 
-describe('e2e: the review tool refuses its input as too long', { timeout: 240_000 }, () => {
+describe('e2e: the review tool refuses its input as too long', () => {
   it('halts with Skip review and End run, no Try again, Skip review makes the run ready to apply, and the ended run says its review got no verdict', async () => {
     fixture = createStopContinueFixture(() => IMPLEMENTER_SCRIPT, { isolation: 'worktree' });
     const target = fixture;

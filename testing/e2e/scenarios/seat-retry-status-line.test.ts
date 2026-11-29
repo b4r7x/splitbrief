@@ -102,7 +102,7 @@ function readIfPresent(path: string): string {
   }
 }
 
-it('shows a seat retry on the status line and leaves no row', { timeout: 300_000 }, async () => {
+it('shows a seat retry on the status line and leaves no row', async () => {
   const target = createStopContinueFixture();
   const trustHome = createTrustHome('seat-retry-status-line');
   const shims = join(target.tmpDir, 'bin');

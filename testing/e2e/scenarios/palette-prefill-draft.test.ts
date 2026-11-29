@@ -325,9 +325,7 @@ describe('e2e: a command refused after the palette filled it in over a typed / d
   });
 });
 
-describe('e2e: a typed home draft while a run is opened from the recent sessions', {
-  timeout: 180_000,
-}, () => {
+describe('e2e: a typed home draft while a run is opened from the recent sessions', () => {
   const viewport = { cols: 100, rows: 30 };
   let fixture: StopContinueFixture | undefined;
 

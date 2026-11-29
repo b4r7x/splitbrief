@@ -148,7 +148,7 @@ function progressAt(now: number) {
   });
 }
 
-describe('e2e: seat silence warning', { timeout: 240_000 }, () => {
+describe('e2e: seat silence warning', () => {
   it('warns on a silent implementer call, never ends it, and clears the warning when output returns', async () => {
     fixture = createStopContinueFixture(() => '', { isolation: 'none' });
     const target = fixture;

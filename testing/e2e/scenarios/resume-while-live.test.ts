@@ -203,43 +203,35 @@ afterEach(() => {
 it.each<[string, HeldCall]>([
   ['the build call', 'build'],
   ['the planner call', 'plan'],
-])(
-  'refuses /resume while %s runs, stops nothing, and the run goes on',
-  {
-    timeout: 200_000,
-  },
-  async (_, held) => {
-    const run = setup(held);
-    const heldCall = held === 'build' ? 'implement' : 'plan';
-    try {
-      await inTui(run, trustHome.home, async ({ screen, write }) => {
-        await expect.poll(screen, RUN).toContain('Describe your feature');
-        write('add a total helper');
-        await expect.poll(screen, PAINT).toContain('› add a total helper');
-        write(PTY_SUBMIT_INPUT);
-        await vi.waitFor(() => expect(callsMade(run)).toContain(heldCall), RUN);
+])('refuses /resume while %s runs, stops nothing, and the run goes on', async (_, held) => {
+  const run = setup(held);
+  const heldCall = held === 'build' ? 'implement' : 'plan';
+  try {
+    await inTui(run, trustHome.home, async ({ screen, write }) => {
+      await expect.poll(screen, RUN).toContain('Describe your feature');
+      write('add a total helper');
+      await expect.poll(screen, PAINT).toContain('› add a total helper');
+      write(PTY_SUBMIT_INPUT);
+      await vi.waitFor(() => expect(callsMade(run)).toContain(heldCall), RUN);
 
-        write('/resume');
-        await expect.poll(screen, PAINT).toContain('› /resume');
-        write(PTY_SUBMIT_INPUT);
-        await expect.poll(screen, PAINT).toContain(REFUSAL);
-        await expect.poll(screen, PAINT).toContain('› /resume');
-        expect(callsMade(run)).not.toContain(`${heldCall}-sigterm`);
+      write('/resume');
+      await expect.poll(screen, PAINT).toContain('› /resume');
+      write(PTY_SUBMIT_INPUT);
+      await expect.poll(screen, PAINT).toContain(REFUSAL);
+      await expect.poll(screen, PAINT).toContain('› /resume');
+      expect(callsMade(run)).not.toContain(`${heldCall}-sigterm`);
 
-        unlinkSync(run.hold);
-        await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), RUN);
-        expect(callsMade(run)).toEqual(['plan', 'implement', 'final-review']);
-      });
-    } finally {
-      if (existsSync(run.hold)) unlinkSync(run.hold);
-      cleanupTempDir(run.target.tmpDir);
-    }
-  },
-);
+      unlinkSync(run.hold);
+      await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), RUN);
+      expect(callsMade(run)).toEqual(['plan', 'implement', 'final-review']);
+    });
+  } finally {
+    if (existsSync(run.hold)) unlinkSync(run.hold);
+    cleanupTempDir(run.target.tmpDir);
+  }
+});
 
-it('refuses /resume with words by its usage, and the run goes on', {
-  timeout: 200_000,
-}, async () => {
+it('refuses /resume with words by its usage, and the run goes on', async () => {
   const run = setup('build');
   try {
     await inTui(run, trustHome.home, async ({ screen, write, foregroundAt }) => {

@@ -194,4 +194,4 @@ it('counts the run time after a ctrl+⏎ interrupt-and-send in Ran', async () =>
       expect(outcome()?.exitCode, terminal()).toBe(0);
     },
   );
-}, 240_000);
+});

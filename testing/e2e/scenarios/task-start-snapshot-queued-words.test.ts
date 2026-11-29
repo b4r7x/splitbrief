@@ -93,9 +93,7 @@ exec "${git}" "$@"
 
 // The pre_task hook of T002 arms the git shim, which then holds T002's task-start snapshot: the
 // brief has not started, and its first call reads the queued words.
-it('a message queued while the task-start snapshot holds the next brief says in the row and the composer that its call starts', {
-  timeout: 200_000,
-}, async () => {
+it('a message queued while the task-start snapshot holds the next brief says in the row and the composer that its call starts', async () => {
   const target = createStopContinueFixture(() => '', { isolation: 'none' });
   const { tmpDir, projectDir, stateHome } = target;
   const home = createTrustHome('task-start-snapshot-queued-words');

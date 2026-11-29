@@ -195,7 +195,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('e2e: a reviewer question survives a stop and a crash', { timeout: 240_000 }, () => {
+describe('e2e: a reviewer question survives a stop and a crash', () => {
   it.each<{ signal: 'SIGINT' | 'SIGKILL'; isolation: IsolationStrategy | undefined }>([
     { signal: 'SIGINT', isolation: undefined },
     { signal: 'SIGKILL', isolation: 'none' },

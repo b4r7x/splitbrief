@@ -168,9 +168,7 @@ afterEach(() => {
   trustHome.restore();
 });
 
-it('gives a /steer line back to the composer when the run is ready to apply', {
-  timeout: 200_000,
-}, async () => {
+it('gives a /steer line back to the composer when the run is ready to apply', async () => {
   const run = setup();
   try {
     await inTui(run, trustHome.home, async ({ screen, write }) => {

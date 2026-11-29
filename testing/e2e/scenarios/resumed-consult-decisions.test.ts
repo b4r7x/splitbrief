@@ -84,7 +84,7 @@ console.log(JSON.stringify({
 `;
 }
 
-describe('e2e: the resumed consult names the decision ledger', { timeout: 240_000 }, () => {
+describe('e2e: the resumed consult names the decision ledger', () => {
   it('sends the plan decisions under Decisions and the limits of ask-user and cannot when the consult resumes the planning session', async () => {
     fixture = createStopContinueFixture(
       (projectDir) => implementerScript(join(projectDir, '..', 'attempts')),

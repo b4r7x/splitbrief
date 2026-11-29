@@ -125,7 +125,7 @@ emit({ type: 'result', result: 'Implemented the greeting.' });
 const foldStages = ['live activity', 'review-check group'] as const;
 const scenarioName = 'moves the draft caret independently of the last fold: %s';
 
-it.for(foldStages)(scenarioName, { timeout: 200_000 }, async (stage) => {
+it.for(foldStages)(scenarioName, async (stage) => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('review-checks-fold');
   const plannerPath = join(target.tmpDir, 'planner.mjs');

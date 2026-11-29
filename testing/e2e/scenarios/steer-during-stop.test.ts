@@ -209,9 +209,7 @@ afterEach(() => {
   trustHome.restore();
 });
 
-it('names the stop as the reason when /steer runs before the run stopped, and steers after it', {
-  timeout: 200_000,
-}, async () => {
+it('names the stop as the reason when /steer runs before the run stopped, and steers after it', async () => {
   const run = setup();
   try {
     await inTui(run, trustHome.home, async ({ screen, paintedFrames, write, foregroundAt }) => {
@@ -262,9 +260,7 @@ const queueNotice = (text: string) =>
     .map((line) => acrossNoticeEdges(line).trim())
     .find((line) => line.startsWith('Queued for BUILD on T001') && !line.includes('· read'));
 
-it('names no key in the queue notice when ⏎ sends words before the run stopped', {
-  timeout: 200_000,
-}, async () => {
+it('names no key in the queue notice when ⏎ sends words before the run stopped', async () => {
   const run = setup();
   try {
     await inTui(run, trustHome.home, async ({ screen, write }) => {

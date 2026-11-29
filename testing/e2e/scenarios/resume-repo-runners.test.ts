@@ -192,7 +192,6 @@ it.for<[string, Continue]>([
   ['/sessions', continueFromSessions],
 ])(
   'continues a run started with --allow-repo-runners after a stop, through %s',
-  { timeout: 240_000 },
   async ([, continueRun], context) => {
     await withStoppedRun(context, async (child, screen, output) => {
       await continueRun(child, screen);
@@ -213,9 +212,7 @@ it.for<[string, Continue]>([
   },
 );
 
-it('shows a blocked Continue in the workflow footer with the transcript still visible', {
-  timeout: 240_000,
-}, async (context) => {
+it('shows a blocked Continue in the workflow footer with the transcript still visible', async (context) => {
   await withStoppedRun(context, async (child, screen) => {
     await openSessionToContinue(child, screen);
     const before = screen().split('\n');
@@ -253,9 +250,7 @@ it('shows a blocked Continue in the workflow footer with the transcript still vi
   });
 });
 
-it('drops ctrl+p commands from the legend while the tools check to continue the run', {
-  timeout: 240_000,
-}, async (context) => {
+it('drops ctrl+p commands from the legend while the tools check to continue the run', async (context) => {
   const home = join(fixture.tmpDir, 'home');
   const bin = join(fixture.tmpDir, 'bin');
   const armed = join(fixture.tmpDir, 'hang-armed');

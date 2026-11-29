@@ -311,7 +311,7 @@ async function eventTypes(ref: { projectDir: string; sessionId: string }): Promi
   return events.map((event) => event.type);
 }
 
-describe('e2e: a BUILD route with no credential', { timeout: 240_000 }, () => {
+describe('e2e: a BUILD route with no credential', () => {
   it('warns at start, then halts at once as Seat down with the sign-in step and a seat switch', async () => {
     const { target, opencodeCalls, claudeCalls } = await routeFixture();
     const { run, ref, state } = await startRun(target);
@@ -434,7 +434,7 @@ describe('e2e: a BUILD route with no credential', { timeout: 240_000 }, () => {
   });
 });
 
-describe('e2e: a REVIEW route refused by OpenCode', { timeout: 240_000 }, () => {
+describe('e2e: a REVIEW route refused by OpenCode', () => {
   it('halts the review as Seat down with the sign-in step when the route has no credential', async () => {
     const { target, opencodeCalls, claudeCalls } = await routeFixture({ seat: 'review' });
     const { run, state } = await startRun(target);
@@ -481,7 +481,7 @@ describe('e2e: a REVIEW route refused by OpenCode', { timeout: 240_000 }, () => 
   });
 });
 
-describe('e2e: a local-only OpenCode that stores no credential', { timeout: 240_000 }, () => {
+describe('e2e: a local-only OpenCode that stores no credential', () => {
   it('doctor reports the documented tool sign-in blocker for a listed gateway model', async () => {
     const { target, cliTools } = await routeFixture({ localOnly: true });
     const model = 'opencode/big-pickle';
@@ -589,7 +589,7 @@ describe('e2e: a local-only OpenCode that stores no credential', { timeout: 240_
   );
 });
 
-describe('e2e: OpenCode signed in with opencode auth login', { timeout: 240_000 }, () => {
+describe('e2e: OpenCode signed in with opencode auth login', () => {
   it('reads the OpenCode gateway route as signed in from opencode.db alone, and start calls it', async () => {
     const { target, opencodeCalls, cliTools } = await routeFixture({
       databaseSignIn: true,

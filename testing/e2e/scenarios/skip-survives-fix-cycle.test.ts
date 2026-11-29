@@ -177,7 +177,7 @@ console.log(JSON.stringify(calls === 0
   return { target, sessionId };
 }
 
-describe('e2e: a skipped brief through a review fix cycle', { timeout: 240_000 }, () => {
+describe('e2e: a skipped brief through a review fix cycle', () => {
   it('builds the independent and fix briefs, and the closed Briefs block keeps the skipped brief skipped', async () => {
     const { target, sessionId } = await haltOnFailedConsult();
     expect(readState(target, sessionId).pendingRecovery).toMatchObject({

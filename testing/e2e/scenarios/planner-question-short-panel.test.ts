@@ -48,9 +48,7 @@ function askingReview(): string {
 }`;
 }
 
-it('keeps the question next to the empty answer of a one-row planner question panel', {
-  timeout: 240_000,
-}, async () => {
+it('keeps the question next to the empty answer of a one-row planner question panel', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER, { consult: askingReview });
   const trustHome = useTrustHome('e2e-planner-question-short-panel');
   try {

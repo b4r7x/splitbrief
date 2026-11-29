@@ -86,9 +86,7 @@ writeFileSync(
 
 // With a task review after each brief, T001's review passed before the pre_task hook holds T002:
 // no review is due, so BUILD reads the message when T002's first call starts.
-it('a message queued after a passing task review, while a pre_task hook holds the next brief, goes to BUILD in every surface', {
-  timeout: 200_000,
-}, async () => {
+it('a message queued after a passing task review, while a pre_task hook holds the next brief, goes to BUILD in every surface', async () => {
   const target = createStopContinueFixture(() => '', { isolation: 'none' });
   const { tmpDir, projectDir, stateHome } = target;
   const home = createTrustHome('task-review-hook-queued-words');

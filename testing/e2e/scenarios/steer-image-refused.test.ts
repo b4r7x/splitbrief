@@ -48,9 +48,7 @@ const PNG =
 const LINE = '/steer fix the layout';
 const REFUSAL = 'A command sends no image. Remove the image.';
 
-it('refuses a command line that holds an image and keeps the line and the image', {
-  timeout: 200_000,
-}, async () => {
+it('refuses a command line that holds an image and keeps the line and the image', async () => {
   const target = createStopContinueFixture(() => '', { isolation: 'none' });
   const home = useTrustHome('e2e-steer-image-refused-home');
   const started = join(target.tmpDir, 'build-started');

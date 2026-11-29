@@ -145,9 +145,7 @@ function callCount(path: string): number {
   return existsSync(path) ? Number(readFileSync(path, 'utf8')) : 0;
 }
 
-it('runs the review again on the REVIEW seat that the user saved while the first review ran', {
-  timeout: 240_000,
-}, async () => {
+it('runs the review again on the REVIEW seat that the user saved while the first review ran', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER_SCRIPT, { isolation: 'none' });
   const trustHome = createTrustHome('e2e-review-seat-change-home');
   const files: ReviewFiles = {
@@ -342,9 +340,7 @@ it('runs the review again on the REVIEW seat that the user saved while the first
   }
 });
 
-it('keeps the review on the REVIEW seat of the run when the user saves another seat and then saves it back', {
-  timeout: 240_000,
-}, async () => {
+it('keeps the review on the REVIEW seat of the run when the user saves another seat and then saves it back', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER_SCRIPT, { isolation: 'none' });
   const trustHome = createTrustHome('e2e-review-seat-saved-back-home');
   const files: ReviewFiles = {

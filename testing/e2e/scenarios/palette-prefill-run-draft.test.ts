@@ -34,9 +34,7 @@ afterEach(() => {
   fixture = undefined;
 });
 
-describe('e2e: a command taken from the palette over a typed run draft', {
-  timeout: 180_000,
-}, () => {
+describe('e2e: a command taken from the palette over a typed run draft', () => {
   it.for([
     {
       title: 'keeps the text typed after /crew under the draft',

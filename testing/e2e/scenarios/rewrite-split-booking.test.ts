@@ -161,7 +161,7 @@ const check = {
   value: 'node --test src/alpha.test.mjs',
 };
 
-describe('e2e: the booking of a brief the planner rewrote or split', { timeout: 400_000 }, () => {
+describe('e2e: the booking of a brief the planner rewrote or split', () => {
   it('counts the earlier attempts of a rewritten brief that a verify passes with no new change', async () => {
     const target = startFixture();
     const alpha = makeTaskSpec({

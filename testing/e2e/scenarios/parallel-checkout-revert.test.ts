@@ -75,4 +75,4 @@ it('keeps both direct builds in the checkout and preserves the second run’s wr
     await first;
     cleanupTempDir(fixture.tmpDir);
   }
-}, 180_000);
+});

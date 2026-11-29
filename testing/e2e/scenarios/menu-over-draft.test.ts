@@ -22,7 +22,6 @@ import { createStopContinueFixture, readState } from '../helpers/stop-continue-f
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const PATIENCE = { timeout: 60_000 };
-const SCENARIO_TIMEOUT = { timeout: 200_000 };
 const DRAFT = 'also fix the typo';
 
 const TOTAL_FILE = 'src/total.mjs';
@@ -239,199 +238,167 @@ async function typeDraftWhileHeld({ screen, write }: Tui) {
   await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT}`);
 }
 
-it(
-  'leaves the keys in the composer when the result menu opens over a draft',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario('final-review', async (run, tui) => {
-      const { screen, write } = tui;
-      await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
-      await typeDraftWhileHeld(tui);
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Ready to apply');
+it('leaves the keys in the composer when the result menu opens over a draft', async () => {
+  await scenario('final-review', async (run, tui) => {
+    const { screen, write } = tui;
+    await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
+    await typeDraftWhileHeld(tui);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain('Ready to apply');
 
-      // The ⏎ that ends the sentence lands the moment the menu paints.
-      write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toMatch(/Only \/commands here|Applied/);
-      expect(screen()).not.toContain('Applied');
-      expect(checkoutHasTotal(run)).toBe(false);
-      expect(screen()).not.toContain('goes home');
-      expect(screen()).toContain('tab back to the actions');
+    // The ⏎ that ends the sentence lands the moment the menu paints.
+    write(PTY_SUBMIT_INPUT);
+    await expect.poll(screen, PATIENCE).toMatch(/Only \/commands here|Applied/);
+    expect(screen()).not.toContain('Applied');
+    expect(checkoutHasTotal(run)).toBe(false);
+    expect(screen()).not.toContain('goes home');
+    expect(screen()).toContain('tab back to the actions');
 
-      write(' in the second helper');
-      await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT} in the second helper`);
-      write(PTY_SUBMIT_INPUT);
-      write('\t');
-      await expect.poll(screen, PATIENCE).toContain('▌ Apply');
-      expect(screen()).not.toContain('Applied');
-      expect(checkoutHasTotal(run)).toBe(false);
-    });
-  },
-);
+    write(' in the second helper');
+    await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT} in the second helper`);
+    write(PTY_SUBMIT_INPUT);
+    write('\t');
+    await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+    expect(screen()).not.toContain('Applied');
+    expect(checkoutHasTotal(run)).toBe(false);
+  });
+});
 
-it(
-  'leaves the keys in the composer when Seat down opens over a draft',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario('seat-down', async (run, tui) => {
-      const { screen, write } = tui;
-      await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
-      await typeDraftWhileHeld(tui);
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Try again');
-      writeFileSync(run.hold, '');
+it('leaves the keys in the composer when Seat down opens over a draft', async () => {
+  await scenario('seat-down', async (run, tui) => {
+    const { screen, write } = tui;
+    await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
+    await typeDraftWhileHeld(tui);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain('Try again');
+    writeFileSync(run.hold, '');
 
-      let typed = DRAFT;
-      for (const letter of ' second and more') {
-        typed += letter;
-        write(letter);
-        const echo = `› ${typed.trimEnd()}`;
-        await expect
-          .poll(() => (screen().includes(echo) ? 'echoed' : screen()), PATIENCE)
-          .toMatch(/^echoed$|skipped|Ended/);
-        const saved = savedRun(run);
-        expect(saved.tasks.map((task) => `${task.id}:${task.status}`)).not.toContain(
-          'T001:skipped',
-        );
-        expect(saved.pendingRecovery?.reason).toBe('runner-usage-limit');
-      }
-      expect(implementerCalls(run)).toBe(1);
-      expect(screen()).toContain('tab back to the actions');
+    let typed = DRAFT;
+    for (const letter of ' second and more') {
+      typed += letter;
+      write(letter);
+      const echo = `› ${typed.trimEnd()}`;
+      await expect
+        .poll(() => (screen().includes(echo) ? 'echoed' : screen()), PATIENCE)
+        .toMatch(/^echoed$|skipped|Ended/);
+      const saved = savedRun(run);
+      expect(saved.tasks.map((task) => `${task.id}:${task.status}`)).not.toContain('T001:skipped');
+      expect(saved.pendingRecovery?.reason).toBe('runner-usage-limit');
+    }
+    expect(implementerCalls(run)).toBe(1);
+    expect(screen()).toContain('tab back to the actions');
 
-      write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(() => expect(implementerCalls(run)).toBe(2), PATIENCE);
-      expect(readFileSync(join(run.target.tmpDir, 'prompt-2.txt'), 'utf8')).toContain(
-        `The user says: ${DRAFT} second and more`,
-      );
-    });
-  },
-);
+    write(PTY_SUBMIT_INPUT);
+    await vi.waitFor(() => expect(implementerCalls(run)).toBe(2), PATIENCE);
+    expect(readFileSync(join(run.target.tmpDir, 'prompt-2.txt'), 'utf8')).toContain(
+      `The user says: ${DRAFT} second and more`,
+    );
+  });
+});
 
-it(
-  'sends the words of /steer to the retry when ⏎ runs it over Seat down, and stops nothing',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario('seat-down', async (run, { screen, write }) => {
-      await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Try again');
-      await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
-      writeFileSync(run.hold, '');
+it('sends the words of /steer to the retry when ⏎ runs it over Seat down, and stops nothing', async () => {
+  await scenario('seat-down', async (run, { screen, write }) => {
+    await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain('Try again');
+    await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+    writeFileSync(run.hold, '');
 
-      write(`/steer ${DRAFT}`);
-      await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
-      write(PTY_SUBMIT_INPUT);
+    write(`/steer ${DRAFT}`);
+    await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
+    write(PTY_SUBMIT_INPUT);
 
-      await vi.waitFor(() => expect(implementerCalls(run)).toBe(2), PATIENCE);
-      expect(readFileSync(join(run.target.tmpDir, 'prompt-2.txt'), 'utf8')).toContain(
-        `The user says: ${DRAFT}`,
-      );
-      expect(savedRun(run).pendingRecovery).toBeUndefined();
-      await expect.poll(screen, PATIENCE).not.toContain('tab back to the actions');
-      expect(screen()).not.toContain('⏎ confirm');
-      expect(screen()).not.toContain('Choose an action above');
-    });
-  },
-);
+    await vi.waitFor(() => expect(implementerCalls(run)).toBe(2), PATIENCE);
+    expect(readFileSync(join(run.target.tmpDir, 'prompt-2.txt'), 'utf8')).toContain(
+      `The user says: ${DRAFT}`,
+    );
+    expect(savedRun(run).pendingRecovery).toBeUndefined();
+    await expect.poll(screen, PATIENCE).not.toContain('tab back to the actions');
+    expect(screen()).not.toContain('⏎ confirm');
+    expect(screen()).not.toContain('Choose an action above');
+  });
+});
 
-it(
-  'gives the result menu the keys when it opens over an empty composer',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario('final-review', async (run, { screen, write }) => {
-      await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Ready to apply');
-      await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+it('gives the result menu the keys when it opens over an empty composer', async () => {
+  await scenario('final-review', async (run, { screen, write }) => {
+    await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain('Ready to apply');
+    await expect.poll(screen, PATIENCE).toContain('▌ Apply');
 
-      write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain('Applied');
-      expect(checkoutHasTotal(run)).toBe(true);
-    });
-  },
-);
+    write(PTY_SUBMIT_INPUT);
+    await expect.poll(screen, PATIENCE).toContain('Applied');
+    expect(checkoutHasTotal(run)).toBe(true);
+  });
+});
 
-it(
-  'gives the recovery menu the keys when it opens over an empty composer',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario('seat-down', async (run, { screen, write }) => {
-      await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Try again');
-      await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
-      writeFileSync(run.hold, '');
+it('gives the recovery menu the keys when it opens over an empty composer', async () => {
+  await scenario('seat-down', async (run, { screen, write }) => {
+    await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain('Try again');
+    await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+    writeFileSync(run.hold, '');
 
-      write('r');
-      await vi.waitFor(() => expect(implementerCalls(run)).toBe(2), PATIENCE);
-    });
-  },
-);
+    write('r');
+    await vi.waitFor(() => expect(implementerCalls(run)).toBe(2), PATIENCE);
+  });
+});
 
 // A word names no action: the ⏎ of the same read takes no row and says how to choose one.
-it(
-  'keeps the Seat down halt open on skip and ⏎ of one read and says how to choose',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(
-      'seat-down',
-      async (run, { screen, write }) => {
-        await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
-        unlinkSync(run.hold);
-        await expect.poll(screen, PATIENCE).toContain('Try again');
-        await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
-        writeFileSync(run.hold, '');
+it('keeps the Seat down halt open on skip and ⏎ of one read and says how to choose', async () => {
+  await scenario(
+    'seat-down',
+    async (run, { screen, write }) => {
+      await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
+      unlinkSync(run.hold);
+      await expect.poll(screen, PATIENCE).toContain('Try again');
+      await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+      writeFileSync(run.hold, '');
 
-        write('skip\r');
-        const outcome = () => {
-          if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
-          const acted = implementerCalls(run) > 1 || savedRun(run).pendingRecovery === undefined;
-          return acted ? 'acted' : 'open';
-        };
-        await expect.poll(outcome, PATIENCE).not.toBe('open');
-        const seen = outcome();
-        await waitForStdinRead(run.target.projectDir, 'skip\r');
-        expect(seen).toBe('refused');
-        const saved = savedRun(run);
-        expect(saved.pendingRecovery?.reason).toBe('runner-usage-limit');
-        expect(saved.tasks.map((task) => `${task.id}:${task.status}`)).not.toContain(
-          'T001:skipped',
-        );
-        expect(implementerCalls(run)).toBe(1);
-      },
-      { SPLITBRIEF_DEBUG_KEYS: '1' },
-    );
-  },
-);
+      write('skip\r');
+      const outcome = () => {
+        if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
+        const acted = implementerCalls(run) > 1 || savedRun(run).pendingRecovery === undefined;
+        return acted ? 'acted' : 'open';
+      };
+      await expect.poll(outcome, PATIENCE).not.toBe('open');
+      const seen = outcome();
+      await waitForStdinRead(run.target.projectDir, 'skip\r');
+      expect(seen).toBe('refused');
+      const saved = savedRun(run);
+      expect(saved.pendingRecovery?.reason).toBe('runner-usage-limit');
+      expect(saved.tasks.map((task) => `${task.id}:${task.status}`)).not.toContain('T001:skipped');
+      expect(implementerCalls(run)).toBe(1);
+    },
+    { SPLITBRIEF_DEBUG_KEYS: '1' },
+  );
+});
 
-it(
-  'keeps a ready run out of the checkout on discard and ⏎ of one read and says how to choose',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(
-      'final-review',
-      async (run, { screen, write }) => {
-        await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
-        unlinkSync(run.hold);
-        await expect.poll(screen, PATIENCE).toContain('Ready to apply');
-        await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+it('keeps a ready run out of the checkout on discard and ⏎ of one read and says how to choose', async () => {
+  await scenario(
+    'final-review',
+    async (run, { screen, write }) => {
+      await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
+      unlinkSync(run.hold);
+      await expect.poll(screen, PATIENCE).toContain('Ready to apply');
+      await expect.poll(screen, PATIENCE).toContain('▌ Apply');
 
-        write('discard\r');
-        const outcome = () => {
-          if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
-          return screen().includes('Applied') || checkoutHasTotal(run) ? 'applied' : 'open';
-        };
-        await expect.poll(outcome, PATIENCE).not.toBe('open');
-        const seen = outcome();
-        await waitForStdinRead(run.target.projectDir, 'discard\r');
-        expect(seen).toBe('refused');
-        expect(screen()).toContain('Ready to apply');
-        expect(checkoutHasTotal(run)).toBe(false);
-      },
-      { SPLITBRIEF_DEBUG_KEYS: '1' },
-    );
-  },
-);
+      write('discard\r');
+      const outcome = () => {
+        if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
+        return screen().includes('Applied') || checkoutHasTotal(run) ? 'applied' : 'open';
+      };
+      await expect.poll(outcome, PATIENCE).not.toBe('open');
+      const seen = outcome();
+      await waitForStdinRead(run.target.projectDir, 'discard\r');
+      expect(seen).toBe('refused');
+      expect(screen()).toContain('Ready to apply');
+      expect(checkoutHasTotal(run)).toBe(false);
+    },
+    { SPLITBRIEF_DEBUG_KEYS: '1' },
+  );
+});
 
 /** Types `keys` one key per read: each key waits until the key log shows its own read. */
 async function typeKeyPerRead(run: Run, write: (keys: string) => void, keys: readonly string[]) {
@@ -442,89 +409,77 @@ async function typeKeyPerRead(run: Run, write: (keys: string) => void, keys: rea
 }
 
 // A letter that is the key of no action names no row, as a word does.
-it(
-  'keeps the Seat down halt open on n, o and ⏎ typed one key per read and says how to choose',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(
-      'seat-down',
-      async (run, { screen, write }) => {
-        await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
-        unlinkSync(run.hold);
-        await expect.poll(screen, PATIENCE).toContain('Try again');
-        await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
-        writeFileSync(run.hold, '');
+it('keeps the Seat down halt open on n, o and ⏎ typed one key per read and says how to choose', async () => {
+  await scenario(
+    'seat-down',
+    async (run, { screen, write }) => {
+      await vi.waitFor(() => expect(implementerCalls(run)).toBe(1), PATIENCE);
+      unlinkSync(run.hold);
+      await expect.poll(screen, PATIENCE).toContain('Try again');
+      await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+      writeFileSync(run.hold, '');
 
-        await typeKeyPerRead(run, write, ['n', 'o', '\r']);
-        const outcome = () => {
-          if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
-          const acted = implementerCalls(run) > 1 || savedRun(run).pendingRecovery === undefined;
-          return acted ? 'acted' : 'open';
-        };
-        await expect.poll(outcome, PATIENCE).not.toBe('open');
-        expect(outcome()).toBe('refused');
-        expect(savedRun(run).pendingRecovery?.reason).toBe('runner-usage-limit');
-        expect(implementerCalls(run)).toBe(1);
-      },
-      { SPLITBRIEF_DEBUG_KEYS: '1' },
-    );
-  },
-);
+      await typeKeyPerRead(run, write, ['n', 'o', '\r']);
+      const outcome = () => {
+        if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
+        const acted = implementerCalls(run) > 1 || savedRun(run).pendingRecovery === undefined;
+        return acted ? 'acted' : 'open';
+      };
+      await expect.poll(outcome, PATIENCE).not.toBe('open');
+      expect(outcome()).toBe('refused');
+      expect(savedRun(run).pendingRecovery?.reason).toBe('runner-usage-limit');
+      expect(implementerCalls(run)).toBe(1);
+    },
+    { SPLITBRIEF_DEBUG_KEYS: '1' },
+  );
+});
 
 // The rows of the result menu have no letter keys, so each typed letter names no row.
-it(
-  'keeps a ready run out of the checkout on discard and ⏎ typed one key per read and says how to choose',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(
-      'final-review',
-      async (run, { screen, write }) => {
-        await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
-        unlinkSync(run.hold);
-        await expect.poll(screen, PATIENCE).toContain('Ready to apply');
-        await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+it('keeps a ready run out of the checkout on discard and ⏎ typed one key per read and says how to choose', async () => {
+  await scenario(
+    'final-review',
+    async (run, { screen, write }) => {
+      await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
+      unlinkSync(run.hold);
+      await expect.poll(screen, PATIENCE).toContain('Ready to apply');
+      await expect.poll(screen, PATIENCE).toContain('▌ Apply');
 
-        await typeKeyPerRead(run, write, [...'discard', '\r']);
-        const outcome = () => {
-          if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
-          return screen().includes('Applied') || checkoutHasTotal(run) ? 'applied' : 'open';
-        };
-        await expect.poll(outcome, PATIENCE).not.toBe('open');
-        expect(outcome()).toBe('refused');
-        expect(screen()).toContain('Ready to apply');
-        expect(checkoutHasTotal(run)).toBe(false);
-      },
-      { SPLITBRIEF_DEBUG_KEYS: '1' },
-    );
-  },
-);
+      await typeKeyPerRead(run, write, [...'discard', '\r']);
+      const outcome = () => {
+        if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
+        return screen().includes('Applied') || checkoutHasTotal(run) ? 'applied' : 'open';
+      };
+      await expect.poll(outcome, PATIENCE).not.toBe('open');
+      expect(outcome()).toBe('refused');
+      expect(screen()).toContain('Ready to apply');
+      expect(checkoutHasTotal(run)).toBe(false);
+    },
+    { SPLITBRIEF_DEBUG_KEYS: '1' },
+  );
+});
 
 // Two Tab keys of one read hold no typed words, so the ⏎ after them takes the highlighted row.
-it(
-  'applies a ready run on ⏎ after two Tab keys of one read, with no line about typed words',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(
-      'final-review',
-      async (run, { screen, write }) => {
-        await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
-        unlinkSync(run.hold);
-        await expect.poll(screen, PATIENCE).toContain('Ready to apply');
-        await expect.poll(screen, PATIENCE).toContain('▌ Apply');
+it('applies a ready run on ⏎ after two Tab keys of one read, with no line about typed words', async () => {
+  await scenario(
+    'final-review',
+    async (run, { screen, write }) => {
+      await vi.waitFor(() => expect(callsMade(run)).toContain('final-review'), PATIENCE);
+      unlinkSync(run.hold);
+      await expect.poll(screen, PATIENCE).toContain('Ready to apply');
+      await expect.poll(screen, PATIENCE).toContain('▌ Apply');
 
-        write('\t\t');
-        await waitForStdinRead(run.target.projectDir, '\t\t');
-        write(PTY_SUBMIT_INPUT);
-        const outcome = () => {
-          if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
-          return screen().includes('Applied') || checkoutHasTotal(run) ? 'applied' : 'open';
-        };
-        await expect.poll(outcome, PATIENCE).not.toBe('open');
-        expect(outcome()).toBe('applied');
-        await expect.poll(screen, PATIENCE).toContain('Applied');
-        expect(checkoutHasTotal(run)).toBe(true);
-      },
-      { SPLITBRIEF_DEBUG_KEYS: '1' },
-    );
-  },
-);
+      write('\t\t');
+      await waitForStdinRead(run.target.projectDir, '\t\t');
+      write(PTY_SUBMIT_INPUT);
+      const outcome = () => {
+        if (screen().includes(UNREAD_WORDS_MESSAGE)) return 'refused';
+        return screen().includes('Applied') || checkoutHasTotal(run) ? 'applied' : 'open';
+      };
+      await expect.poll(outcome, PATIENCE).not.toBe('open');
+      expect(outcome()).toBe('applied');
+      await expect.poll(screen, PATIENCE).toContain('Applied');
+      expect(checkoutHasTotal(run)).toBe(true);
+    },
+    { SPLITBRIEF_DEBUG_KEYS: '1' },
+  );
+});

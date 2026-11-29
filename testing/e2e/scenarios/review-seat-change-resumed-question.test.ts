@@ -204,9 +204,7 @@ const quit = async ({ write, outcome }: Terminal) => {
   expect(outcome()?.exitCode).toBe(0);
 };
 
-it('runs the review after the answer on the REVIEW seat saved while a continued run asks its question again', {
-  timeout: 240_000,
-}, async () => {
+it('runs the review after the answer on the REVIEW seat saved while a continued run asks its question again', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER_SCRIPT, { isolation: 'none' });
   const trustHome = createTrustHome('e2e-review-seat-change-resumed-home');
   const files: ReviewFiles = {
@@ -329,9 +327,7 @@ it('runs the review after the answer on the REVIEW seat saved while a continued 
   }
 });
 
-it('runs the first fix on the newly saved seat after a resumed task review', {
-  timeout: 240_000,
-}, async () => {
+it('runs the first fix on the newly saved seat after a resumed task review', async () => {
   const fixedGreeting = 'export const greet = () => "Hello";\n';
   const target = createStopContinueFixture(
     () => `import { writeFileSync } from 'node:fs';

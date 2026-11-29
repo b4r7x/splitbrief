@@ -30,7 +30,7 @@ afterEach(async () => {
   fixture = undefined;
 });
 
-describe('a run continued from a moved project folder', { timeout: 240_000 }, () => {
+describe('a run continued from a moved project folder', () => {
   it.each([
     ['a run', 'worktree'],
     ['an in-place run', 'none'],

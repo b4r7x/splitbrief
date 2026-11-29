@@ -102,5 +102,5 @@ describe('e2e: a checkout holding an untracked symlink that stays inside the pro
     expect(readFileSync(fixture.greetPath, 'utf-8')).toBe(GREET_SOURCE);
     expect(lstatSync(join(fixture.projectDir, LINK)).isSymbolicLink()).toBe(true);
     expect(readlinkSync(join(fixture.projectDir, LINK))).toBe(LINK_TARGET);
-  }, 150_000);
+  });
 });

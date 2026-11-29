@@ -182,9 +182,7 @@ console.log('Implemented ' + title);
 `;
 }
 
-describe('e2e: continue after a stop in the stuck-review planner call', {
-  timeout: 300_000,
-}, () => {
+describe('e2e: continue after a stop in the stuck-review planner call', () => {
   it('asks the planner again on continue and builds its rewritten fix brief before the next review', async () => {
     fixture = createStopContinueFixture(() => '');
     const target = fixture;

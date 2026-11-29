@@ -85,9 +85,7 @@ console.log('Implemented T001');
 
 // A consult rewrites T001, and the run starts the rewritten brief again: its pre_task hook holds it
 // before its first call, the call whose prompt carries the queued words.
-it('a message queued while a pre_task hook holds a rewritten brief says in the row and the composer that its call starts', {
-  timeout: 300_000,
-}, async () => {
+it('a message queued while a pre_task hook holds a rewritten brief says in the row and the composer that its call starts', async () => {
   const target = createStopContinueFixture(() => '', { isolation: 'none' });
   const { tmpDir, projectDir, stateHome } = target;
   const home = createTrustHome('rewritten-brief-hook-queued-words');

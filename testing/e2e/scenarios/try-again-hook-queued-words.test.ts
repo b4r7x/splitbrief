@@ -49,9 +49,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 
 // Try again runs the dispatched T001 again: the pre_task hook holds its second start, before the
 // call whose prompt carries the queued words.
-it('a message queued while a pre_task hook holds the brief that Try again runs again says in the row and the composer that its call starts', {
-  timeout: 200_000,
-}, async () => {
+it('a message queued while a pre_task hook holds the brief that Try again runs again says in the row and the composer that its call starts', async () => {
   const target = createStopContinueFixture(implementer);
   const { tmpDir, projectDir, stateHome } = target;
   const home = createTrustHome('try-again-hook-queued-words');

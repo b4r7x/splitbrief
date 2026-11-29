@@ -19,7 +19,6 @@ import { createStopContinueFixture, readState } from '../helpers/stop-continue-f
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const PATIENCE = { timeout: 60_000 };
-const SCENARIO_TIMEOUT = { timeout: 200_000 };
 const DOWN = '\x1b[B';
 const UP = '\x1b[A';
 const APPROVE_ACTIVE = '▌ Approve plan and start the build';
@@ -240,118 +239,102 @@ async function requestChanges({ screen, write }: Tui, correction: string) {
   write(PTY_SUBMIT_INPUT);
 }
 
-it(
-  'shows the plan card again with all 7 gate commands when a correction asks for 7',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(sevenGatePlan, async (run, tui) => {
-      const { screen } = tui;
-      await requestChanges(tui, SEVEN_GATE_CORRECTION);
+it('shows the plan card again with all 7 gate commands when a correction asks for 7', async () => {
+  await scenario(sevenGatePlan, async (run, tui) => {
+    const { screen } = tui;
+    await requestChanges(tui, SEVEN_GATE_CORRECTION);
 
-      const gate = SEVEN_GATE_COMMANDS.map((command, index) => `V${index + 1}: ${command}`).join(
-        ' • ',
-      );
-      await vi.waitFor(() => {
-        const frame = screen();
-        const content = words(frame);
-        expect(frame).not.toContain('Seat down');
-        expect(content).not.toContain('did not match its contract');
-        expect(frame).toContain(APPROVE_ACTIVE);
-        expect(content).toContain('a project gate of 7 commands');
-        expect(content).toContain(gate);
-      }, PATIENCE);
-      const state = savedRun(run);
-      expect(state.plan?.gate).toEqual(SEVEN_GATE_COMMANDS);
-      expect(state.phase).toBe('reviewing-plan');
-    });
-  },
-);
+    const gate = SEVEN_GATE_COMMANDS.map((command, index) => `V${index + 1}: ${command}`).join(
+      ' • ',
+    );
+    await vi.waitFor(() => {
+      const frame = screen();
+      const content = words(frame);
+      expect(frame).not.toContain('Seat down');
+      expect(content).not.toContain('did not match its contract');
+      expect(frame).toContain(APPROVE_ACTIVE);
+      expect(content).toContain('a project gate of 7 commands');
+      expect(content).toContain(gate);
+    }, PATIENCE);
+    const state = savedRun(run);
+    expect(state.plan?.gate).toEqual(SEVEN_GATE_COMMANDS);
+    expect(state.phase).toBe('reviewing-plan');
+  });
+});
 
-it(
-  'says on the Seat down panel that the plan correction goes again, and Try again sends it again',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(renamedPlan, async (run, tui) => {
-      const { screen, write } = tui;
-      writeFileSync(run.fail, '');
-      await requestChanges(tui, RENAME_CORRECTION);
+it('says on the Seat down panel that the plan correction goes again, and Try again sends it again', async () => {
+  await scenario(renamedPlan, async (run, tui) => {
+    const { screen, write } = tui;
+    writeFileSync(run.fail, '');
+    await requestChanges(tui, RENAME_CORRECTION);
 
-      await expect.poll(screen, PATIENCE).toContain('Seat down');
-      await expect.poll(screen, PATIENCE).toContain('Try again');
-      await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
-      expect.soft(words(screen())).toContain(CORRECTION_GOES_AGAIN);
-      expect.soft(words(screen())).not.toContain('Words that you type here');
-      expect(savedRun(run).rewindPending?.comment).toBe(RENAME_CORRECTION);
+    await expect.poll(screen, PATIENCE).toContain('Seat down');
+    await expect.poll(screen, PATIENCE).toContain('Try again');
+    await expect.poll(screen, PATIENCE).toContain('⏎ confirm');
+    expect.soft(words(screen())).toContain(CORRECTION_GOES_AGAIN);
+    expect.soft(words(screen())).not.toContain('Words that you type here');
+    expect(savedRun(run).rewindPending?.comment).toBe(RENAME_CORRECTION);
 
-      const failed = plannerCalls(run);
-      unlinkSync(run.fail);
-      write('r');
-      await vi.waitFor(() => expect(plannerCalls(run)).toBe(failed + 1), PATIENCE);
-      expect(planPrompt(run, failed + 1)).toContain(
-        `The user asked for changes to the plan:\n\n${RENAME_CORRECTION}`,
-      );
+    const failed = plannerCalls(run);
+    unlinkSync(run.fail);
+    write('r');
+    await vi.waitFor(() => expect(plannerCalls(run)).toBe(failed + 1), PATIENCE);
+    expect(planPrompt(run, failed + 1)).toContain(
+      `The user asked for changes to the plan:\n\n${RENAME_CORRECTION}`,
+    );
 
-      await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
-      await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
-      expect(screen()).not.toContain('Seat down');
-      expect(savedRun(run).rewindPending).toBeUndefined();
-      expect(savedRun(run).phase).toBe('reviewing-plan');
-    });
-  },
-);
+    await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
+    await expect.poll(screen, PATIENCE).toContain(APPROVE_ACTIVE);
+    expect(screen()).not.toContain('Seat down');
+    expect(savedRun(run).rewindPending).toBeUndefined();
+    expect(savedRun(run).phase).toBe('reviewing-plan');
+  });
+});
 
-it(
-  'recalls the plan correction with ↑ while the planner revises the plan',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(renamedPlan, async (run, tui) => {
-      const { screen, write } = tui;
-      writeFileSync(run.hold, '');
-      await requestChanges(tui, RENAME_CORRECTION);
-      await vi.waitFor(() => expect(plannerCalls(run)).toBe(2), PATIENCE);
-      await expect.poll(screen, PATIENCE).not.toContain('⏎ send');
+it('recalls the plan correction with ↑ while the planner revises the plan', async () => {
+  await scenario(renamedPlan, async (run, tui) => {
+    const { screen, write } = tui;
+    writeFileSync(run.hold, '');
+    await requestChanges(tui, RENAME_CORRECTION);
+    await vi.waitFor(() => expect(plannerCalls(run)).toBe(2), PATIENCE);
+    await expect.poll(screen, PATIENCE).not.toContain('⏎ send');
 
-      write(UP);
-      const composerRow = () =>
-        screen()
-          .split('\n')
-          .filter((line) => line.includes('› '))
-          .at(-1) ?? '';
-      await expect
-        .poll(
-          () =>
-            [RENAME_CORRECTION, 'add a total helper'].some((line) => composerRow().includes(line)),
-          PATIENCE,
-        )
-        .toBe(true);
-      expect(composerRow()).toContain(RENAME_CORRECTION);
+    write(UP);
+    const composerRow = () =>
+      screen()
+        .split('\n')
+        .filter((line) => line.includes('› '))
+        .at(-1) ?? '';
+    await expect
+      .poll(
+        () =>
+          [RENAME_CORRECTION, 'add a total helper'].some((line) => composerRow().includes(line)),
+        PATIENCE,
+      )
+      .toBe(true);
+    expect(composerRow()).toContain(RENAME_CORRECTION);
 
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
-    });
-  },
-);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
+  });
+});
 
-it(
-  'sends the correction typed right after Enter on the empty change request',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(renamedPlan, async (run, { screen, write }) => {
-      write(DOWN);
-      await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
-      write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain('⏎ send');
-      write(PTY_SUBMIT_INPUT);
-      write('no');
-      await expect.poll(screen, PATIENCE).toContain('› no');
-      write(PTY_SUBMIT_INPUT);
+it('sends the correction typed right after Enter on the empty change request', async () => {
+  await scenario(renamedPlan, async (run, { screen, write }) => {
+    write(DOWN);
+    await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
+    write(PTY_SUBMIT_INPUT);
+    await expect.poll(screen, PATIENCE).toContain('⏎ send');
+    write(PTY_SUBMIT_INPUT);
+    write('no');
+    await expect.poll(screen, PATIENCE).toContain('› no');
+    write(PTY_SUBMIT_INPUT);
 
-      await vi.waitFor(() => expect(plannerCalls(run)).toBe(2), PATIENCE);
-      expect(planPrompt(run, 2)).toContain('The user asked for changes to the plan:\n\nno');
-      await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
-    });
-  },
-);
+    await vi.waitFor(() => expect(plannerCalls(run)).toBe(2), PATIENCE);
+    expect(planPrompt(run, 2)).toContain('The user asked for changes to the plan:\n\nno');
+    await expect.poll(screen, PATIENCE).toContain('Add a sum helper with its test.');
+  });
+});
 
 // A normal terminal sends Backspace as DEL and Enter as CR. The input bridge splits one read at
 // each Backspace byte, so the Enter of the same read is its own key.
@@ -370,31 +353,23 @@ async function expectRevisedFor(run: Run, screen: () => string, correction: stri
   expect(savedRun(run).tasks.map((task) => task.status)).toEqual(['pending']);
 }
 
-it(
-  'takes a change request that one write types and corrects on the plan card, and starts no build',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(renamedPlan, async (run, { screen, write }) => {
-      write(`use sumx${BACKSPACE}${ENTER}`);
-      await expectRevisedFor(run, screen, 'use sum');
-    });
-  },
-);
+it('takes a change request that one write types and corrects on the plan card, and starts no build', async () => {
+  await scenario(renamedPlan, async (run, { screen, write }) => {
+    write(`use sumx${BACKSPACE}${ENTER}`);
+    await expectRevisedFor(run, screen, 'use sum');
+  });
+});
 
-it(
-  'sends an open change request without the letter that the same write deleted',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(renamedPlan, async (run, tui) => {
-      const { screen, write } = tui;
-      write(DOWN);
-      await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
-      write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain('⏎ send');
-      write('use sumx');
-      await expect.poll(screen, PATIENCE).toContain('› use sumx');
-      write(`${BACKSPACE}${ENTER}`);
-      await expectRevisedFor(run, screen, 'use sum');
-    });
-  },
-);
+it('sends an open change request without the letter that the same write deleted', async () => {
+  await scenario(renamedPlan, async (run, tui) => {
+    const { screen, write } = tui;
+    write(DOWN);
+    await expect.poll(screen, PATIENCE).toContain(REQUEST_ACTIVE);
+    write(PTY_SUBMIT_INPUT);
+    await expect.poll(screen, PATIENCE).toContain('⏎ send');
+    write('use sumx');
+    await expect.poll(screen, PATIENCE).toContain('› use sumx');
+    write(`${BACKSPACE}${ENTER}`);
+    await expectRevisedFor(run, screen, 'use sum');
+  });
+});

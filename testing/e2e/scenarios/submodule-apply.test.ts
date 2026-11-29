@@ -110,5 +110,5 @@ describe('e2e: a project with a git submodule', () => {
     expect(readFileSync(join(target.projectDir, SUBMODULE_FILE), 'utf-8')).toBe(SUBMODULE_SOURCE);
     expect(readState(target, sessionId).closed?.as).toBe('applied');
     expect(existsSync(workspace.path)).toBe(false);
-  }, 180_000);
+  });
 });

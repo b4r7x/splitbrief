@@ -20,7 +20,6 @@ import { readForegroundAtText } from '../helpers/terminal-cells.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const PATIENCE = { timeout: 60_000 };
-const SCENARIO_TIMEOUT = { timeout: 200_000 };
 const DRAFT = 'also fix the typo';
 const QUESTION_PANEL = 'Question 1 of 1';
 const DEFAULT_ANSWER = 'Integers only';
@@ -225,44 +224,36 @@ async function pastGrace() {
   );
 }
 
-it(
-  'leaves the keys in the composer when a planner question opens over a draft',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(async (run, { screen, write }) => {
-      write(DRAFT);
-      await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT}`);
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
-      await expect.poll(screen, PATIENCE).toMatch(/Questions paused|send answers/);
-      expect(screen()).toContain('Questions paused · tab to return · esc type a reply');
+it('leaves the keys in the composer when a planner question opens over a draft', async () => {
+  await scenario(async (run, { screen, write }) => {
+    write(DRAFT);
+    await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT}`);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
+    await expect.poll(screen, PATIENCE).toMatch(/Questions paused|send answers/);
+    expect(screen()).toContain('Questions paused · tab to return · esc type a reply');
 
-      write(' in the second helper');
-      await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT} in the second helper`);
-      write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(() => expect(planCalls(run)).toBe(2), PATIENCE);
-      const prompt = planPrompt(run, 2);
-      expect(prompt).toContain(`${DRAFT} in the second helper`);
-      expect(prompt).not.toMatch(new RegExp(`^${DEFAULT_ANSWER}$`, 'm'));
-    });
-  },
-);
+    write(' in the second helper');
+    await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT} in the second helper`);
+    write(PTY_SUBMIT_INPUT);
+    await vi.waitFor(() => expect(planCalls(run)).toBe(2), PATIENCE);
+    const prompt = planPrompt(run, 2);
+    expect(prompt).toContain(`${DRAFT} in the second helper`);
+    expect(prompt).not.toMatch(new RegExp(`^${DEFAULT_ANSWER}$`, 'm'));
+  });
+});
 
-it(
-  'gives a planner question the keys when it opens over an empty composer',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(async (run, { screen, write }) => {
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
-      await pastGrace();
+it('gives a planner question the keys when it opens over an empty composer', async () => {
+  await scenario(async (run, { screen, write }) => {
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
+    await pastGrace();
 
-      write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(() => expect(planCalls(run)).toBe(2), PATIENCE);
-      expect(planPrompt(run, 2)).toMatch(new RegExp(`^${DEFAULT_ANSWER}$`, 'm'));
-    });
-  },
-);
+    write(PTY_SUBMIT_INPUT);
+    await vi.waitFor(() => expect(planCalls(run)).toBe(2), PATIENCE);
+    expect(planPrompt(run, 2)).toMatch(new RegExp(`^${DEFAULT_ANSWER}$`, 'm'));
+  });
+});
 
 // ⏎ runs the /steer line that the composer holds over the waiting question.
 async function steerAnswersQuestion(run: Run, { screen, write }: Tui) {
@@ -288,68 +279,56 @@ async function steerAnswersQuestion(run: Run, { screen, write }: Tui) {
   expect(screen()).not.toContain(STOPPED);
 }
 
-it(
-  'sends the words of /steer as the answer when the question opens over the typed line',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(async (run, tui) => {
-      const { screen, write } = tui;
-      write(`/steer ${DRAFT}`);
-      await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
-      await expect.poll(screen, PATIENCE).toContain('Questions paused');
+it('sends the words of /steer as the answer when the question opens over the typed line', async () => {
+  await scenario(async (run, tui) => {
+    const { screen, write } = tui;
+    write(`/steer ${DRAFT}`);
+    await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
+    await expect.poll(screen, PATIENCE).toContain('Questions paused');
 
-      await steerAnswersQuestion(run, tui);
-    });
-  },
-);
+    await steerAnswersQuestion(run, tui);
+  });
+});
 
-it(
-  'sends the words of /steer as the answer when the line is typed over the open question',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(async (run, tui) => {
-      const { screen, write } = tui;
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
-      await pastGrace();
-      write(`/steer ${DRAFT}`);
-      await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
-      await expect.poll(screen, PATIENCE).toContain('Questions paused');
+it('sends the words of /steer as the answer when the line is typed over the open question', async () => {
+  await scenario(async (run, tui) => {
+    const { screen, write } = tui;
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
+    await pastGrace();
+    write(`/steer ${DRAFT}`);
+    await expect.poll(screen, PATIENCE).toContain(`› /steer ${DRAFT}`);
+    await expect.poll(screen, PATIENCE).toContain('Questions paused');
 
-      await steerAnswersQuestion(run, tui);
-    });
-  },
-);
+    await steerAnswersQuestion(run, tui);
+  });
+});
 
-it(
-  'keeps a command that SPLITBRIEF refuses in the answer field, over a composer draft',
-  SCENARIO_TIMEOUT,
-  async () => {
-    await scenario(async (run, { screen, write, foregroundAt }) => {
-      write(DRAFT);
-      await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT}`);
-      unlinkSync(run.hold);
-      await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
-      await expect.poll(screen, PATIENCE).toContain('Questions paused');
-      await pastGrace();
-      write('\t');
-      await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
-      write('\t');
-      await expect.poll(screen, PATIENCE).toContain('↑/tab menu');
-      write(MISTYPED);
-      await expect.poll(screen, PATIENCE).toContain(`› ${MISTYPED}`);
+it('keeps a command that SPLITBRIEF refuses in the answer field, over a composer draft', async () => {
+  await scenario(async (run, { screen, write, foregroundAt }) => {
+    write(DRAFT);
+    await expect.poll(screen, PATIENCE).toContain(`› ${DRAFT}`);
+    unlinkSync(run.hold);
+    await expect.poll(screen, PATIENCE).toContain(QUESTION_PANEL);
+    await expect.poll(screen, PATIENCE).toContain('Questions paused');
+    await pastGrace();
+    write('\t');
+    await expect.poll(screen, PATIENCE).toContain(`▌ ${DEFAULT_ANSWER}`);
+    write('\t');
+    await expect.poll(screen, PATIENCE).toContain('↑/tab menu');
+    write(MISTYPED);
+    await expect.poll(screen, PATIENCE).toContain(`› ${MISTYPED}`);
 
-      const theme = resolveTheme({ variant: 'dark', level: 3, terminalBackground: undefined });
-      expect(foregroundAt(MISTYPED)).toEqual({ mode: 'rgb', color: theme.text });
+    const theme = resolveTheme({ variant: 'dark', level: 3, terminalBackground: undefined });
+    expect(foregroundAt(MISTYPED)).toEqual({ mode: 'rgb', color: theme.text });
 
-      write(PTY_SUBMIT_INPUT);
-      await expect.poll(screen, PATIENCE).toContain('Unknown command: /ster. Did you mean /steer?');
-      await expect.poll(screen, { timeout: 15_000 }).toContain(`› ${MISTYPED}`);
-      expect(screen()).toContain('↑/tab menu');
-      expect(screen()).toContain(`› ${DRAFT}`);
-      expect(planCalls(run)).toBe(1);
-    });
-  },
-);
+    write(PTY_SUBMIT_INPUT);
+    await expect.poll(screen, PATIENCE).toContain('Unknown command: /ster. Did you mean /steer?');
+    await expect.poll(screen, { timeout: 15_000 }).toContain(`› ${MISTYPED}`);
+    expect(screen()).toContain('↑/tab menu');
+    expect(screen()).toContain(`› ${DRAFT}`);
+    expect(planCalls(run)).toBe(1);
+  });
+});

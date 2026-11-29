@@ -132,9 +132,7 @@ console.log('Implemented ' + title);
 `;
 }
 
-it('shows the planner note once in the transcript and all open findings in the Apply confirmation', {
-  timeout: 300_000,
-}, async () => {
+it('shows the planner note once in the transcript and all open findings in the Apply confirmation', async () => {
   const target = createStopContinueFixture(() => '');
   const trustHome = useTrustHome('planner-accept-confirm');
   const callsPath = join(target.tmpDir, 'calls.txt');

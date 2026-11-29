@@ -252,7 +252,7 @@ async function startRun(planner: (callsPath: string) => string) {
   return { run, output, calls, state: readState(target, sessionId), unrunnable };
 }
 
-describe('e2e: a review fix task with a test check', { timeout: 300_000 }, () => {
+describe('e2e: a review fix task with a test check', () => {
   it('sends a test check that holds a command back to the reviewer, and runs the repaired check', async () => {
     const { run, output, calls, state, unrunnable } = await startRun(plannerScript);
     const repair = calls.find((call) => call.kind === 'final-review-repair');

@@ -292,9 +292,7 @@ async function finishesWithoutAReview(tui: Tui, run: Run, sessionId: string): Pr
     .toEqual(['complete', 'none']);
 }
 
-it('a REVIEW None run on the project checkout reads no words once its last brief is done', {
-  timeout: 300_000,
-}, async () => {
+it('a REVIEW None run on the project checkout reads no words once its last brief is done', async () => {
   const run = setup('none', 'none');
   const trustHome = useTrustHome('review-none-co-last-brief');
   try {
@@ -325,9 +323,7 @@ it('a REVIEW None run on the project checkout reads no words once its last brief
   }
 });
 
-it('Continue sends the correction to the reviewer enabled on disk during a checkout pause', {
-  timeout: 300_000,
-}, async () => {
+it('Continue sends the correction to the reviewer enabled on disk during a checkout pause', async () => {
   const run = setup('none', 'none');
   const trustHome = useTrustHome('review-none-co-repair');
   try {
@@ -357,9 +353,7 @@ it('Continue sends the correction to the reviewer enabled on disk during a check
   }
 });
 
-it('a seat run on the project checkout stopped in its review and moved to None reads no words', {
-  timeout: 300_000,
-}, async () => {
+it('a seat run on the project checkout stopped in its review and moved to None reads no words', async () => {
   const run = setup('none', 'seat');
   const trustHome = useTrustHome('review-none-co-moved');
   const configPath = join(run.target.projectDir, SPLITBRIEF_DIR, 'config.yaml');
@@ -409,9 +403,7 @@ it('a seat run on the project checkout stopped in its review and moved to None r
   }
 });
 
-it('a seat run on the project checkout halted in its review and moved to None shows no Apply stage', {
-  timeout: 300_000,
-}, async () => {
+it('a seat run on the project checkout halted in its review and moved to None shows no Apply stage', async () => {
   const run = setup('none', 'seat', 'this is no verdict');
   const trustHome = useTrustHome('review-none-co-halted');
   const configPath = join(run.target.projectDir, SPLITBRIEF_DIR, 'config.yaml');
@@ -443,9 +435,7 @@ it('a seat run on the project checkout halted in its review and moved to None sh
   }
 });
 
-it('a REVIEW None run on a worktree names Apply at the stop after its last brief and reads no words', {
-  timeout: 300_000,
-}, async () => {
+it('a REVIEW None run on a worktree names Apply at the stop after its last brief and reads no words', async () => {
   const run = setup('worktree', 'none');
   const trustHome = useTrustHome('review-none-co-worktree');
   try {

@@ -254,9 +254,7 @@ async function duringBriefCheck(
   }
 }
 
-it('continues the run with the words when ctrl+⏎ sends them while a brief check runs', {
-  timeout: 200_000,
-}, async () => {
+it('continues the run with the words when ctrl+⏎ sends them while a brief check runs', async () => {
   await duringBriefCheck(async (run, { screen, write }) => {
     write(WORDS);
     await expect.poll(screen, PATIENCE).toContain(`› ${WORDS}`);
@@ -271,9 +269,7 @@ it('continues the run with the words when ctrl+⏎ sends them while a brief chec
   });
 });
 
-it('the BUILD transcript counts only the delivered screenshot path', {
-  timeout: 200_000,
-}, async () => {
+it('the BUILD transcript counts only the delivered screenshot path', async () => {
   await duringBriefCheck(async (run, { screen, write }) => {
     const { projectDir, tmpDir } = run.target;
     const sessionId = readdirSync(sessionsRoot(projectDir))[0];
@@ -303,9 +299,7 @@ it('the BUILD transcript counts only the delivered screenshot path', {
   }, 'claude-code');
 });
 
-it('continues the run with the words when /steer sends them while a brief check runs', {
-  timeout: 200_000,
-}, async () => {
+it('continues the run with the words when /steer sends them while a brief check runs', async () => {
   await duringBriefCheck(async (run, { screen, write }) => {
     const refusal = 'No run to steer in this phase';
     write(`/steer ${WORDS}`);
@@ -325,9 +319,7 @@ it('continues the run with the words when /steer sends them while a brief check 
   });
 });
 
-it('BUILD receives the complete saved prompt attached as text', {
-  timeout: 200_000,
-}, async () => {
+it('BUILD receives the complete saved prompt attached as text', async () => {
   await duringBriefCheck(async (run, { screen, write }) => {
     const { projectDir, tmpDir } = run.target;
     const sessionId = readdirSync(sessionsRoot(projectDir))[0];

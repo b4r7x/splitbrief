@@ -193,7 +193,7 @@ console.log('Implemented ' + title);
 `;
 }
 
-describe('e2e: Review again after a failed final review', { timeout: 300_000 }, () => {
+describe('e2e: Review again after a failed final review', () => {
   it('sends the note to the reviewer, builds the fix brief it answers with, and records Review again', async () => {
     fixture = createStopContinueFixture(() => '');
     const target = fixture;

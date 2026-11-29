@@ -84,7 +84,7 @@ async function expectAppliedOnce(
   expect(readFileSync(target.greetPath, 'utf-8')).toBe(GREET_SOURCE);
 }
 
-describe('stop → continue → finish', { timeout: 240_000 }, () => {
+describe('stop → continue → finish', () => {
   it.each([
     ['SIGINT', 130],
     ['SIGTERM', 143],

@@ -91,9 +91,7 @@ afterEach(() => {
   trustHome.restore();
 });
 
-it('links each whole path of a wrapped end-of-run check on the plan card and no cut fragment', {
-  timeout: 200_000,
-}, async () => {
+it('links each whole path of a wrapped end-of-run check on the plan card and no cut fragment', async () => {
   const { target, offlinePath } = setup();
   const env: Readonly<Record<string, string>> = {
     ...safeChildEnvironment(trustHome.home),

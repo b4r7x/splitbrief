@@ -95,4 +95,4 @@ it('counts the stretch a steer continued in process when the brief later stops a
       expect(readEvidenceLedger(ref)?.tasks[0]?.durationMs).toBe(done.duration);
     },
   );
-}, 240_000);
+});
