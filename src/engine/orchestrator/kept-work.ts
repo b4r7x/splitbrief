@@ -8,7 +8,7 @@ import { orderChangedFiles } from '../change-detection.js';
 import { getChangedFilesSinceSnapshot } from './approval/file-snapshots/changed-since.js';
 import { snapshotEntry } from './approval/file-snapshots/restore.js';
 import { checkoutFingerprint } from './isolation/checkout-entries.js';
-import { restorableFiles } from './isolation/entry-snapshot.js';
+import { restorableFiles, restorableFilesSince } from './isolation/entry-snapshot.js';
 import type { AttemptBrief } from './isolation/types.js';
 import type { ImplementerOptions } from '../implementers/types.js';
 
@@ -66,16 +66,9 @@ export function attemptBrief(
   return { task, taskStartSnapshot, replacedStarts: replaced.map(({ snapshot }) => snapshot) };
 }
 
-/** Each start of the brief with its writes still changed since then, its own task start first. */
-async function startWrites(
-  codeDir: string,
-  brief: AttemptBrief,
-): Promise<{ start: ChangedFilesSnapshot; files: string[] }[]> {
-  const writes: { start: ChangedFilesSnapshot; files: string[] }[] = [];
-  for (const start of [brief.taskStartSnapshot, ...(brief.replacedStarts ?? [])]) {
-    writes.push({ start, files: await restorableFiles(codeDir, start) });
-  }
-  return writes;
+/** Each start of the brief, its own task start first. */
+function briefStarts(brief: AttemptBrief): ChangedFilesSnapshot[] {
+  return [brief.taskStartSnapshot, ...(brief.replacedStarts ?? [])];
 }
 
 /** The entry of `file` that a put-back to `snapshot` writes. */
@@ -103,9 +96,13 @@ export async function keptAtAttemptStart(
   attemptSnapshot: ChangedFilesSnapshot | undefined,
 ): Promise<{ kept: number; afterPutBack: number } | undefined> {
   try {
-    const writes = await startWrites(codeDir, brief);
-    const restored =
-      attemptSnapshot === undefined ? [] : await restorableFiles(codeDir, attemptSnapshot);
+    const starts = briefStarts(brief);
+    const restorable = await restorableFilesSince(
+      codeDir,
+      attemptSnapshot === undefined ? starts : [...starts, attemptSnapshot],
+    );
+    const writes = restorable.slice(0, starts.length);
+    const restored = restorable.slice(starts.length).flatMap(({ files }) => files);
     const kept = new Set([...writes.flatMap(({ files }) => files), ...restored]);
     if (attemptSnapshot === undefined) return { kept: kept.size, afterPutBack: kept.size };
     let afterPutBack = 0;
@@ -115,8 +112,8 @@ export async function keptAtAttemptStart(
         continue;
       }
       const back = await entryAt(codeDir, attemptSnapshot, file);
-      for (const { start, files } of writes) {
-        if (files.includes(file) && (await entryAt(codeDir, start, file)) !== back) {
+      for (const { snapshot, files } of writes) {
+        if (files.includes(file) && (await entryAt(codeDir, snapshot, file)) !== back) {
           afterPutBack += 1;
           break;
         }
@@ -144,7 +141,10 @@ export async function keptBriefFiles(
   const taskStart = state.changedFilesBaseline?.activeTaskSnapshot;
   if (task?.id !== step.taskId || taskStart === undefined) return [];
   try {
-    const writes = await startWrites(codeDir, attemptBrief(state, task, taskStart));
+    const writes = await restorableFilesSince(
+      codeDir,
+      briefStarts(attemptBrief(state, task, taskStart)),
+    );
     const kept = [...new Set(writes.flatMap(({ files }) => files))];
     return orderChangedFiles(kept, task.suggestedFiles);
   } catch {

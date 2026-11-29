@@ -17,9 +17,9 @@ import { transitionAndSave } from '../state-ops/transition.js';
 import { isInDeclaredSet, taskDeclaredPatterns } from '../../../core/scope/declared-set.js';
 import { isTaskCompleted } from '../../../core/schemas/task.js';
 import { readBriefWorkedMs } from './worked-time.js';
-import { lineageRemainder } from './booking.js';
+import { lineageBooking, lineageStart } from './booking.js';
 import { recordRoutedBrief } from './record-settlement.js';
-import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
+import { getChangedFilesSinceSnapshots } from '../approval/file-snapshots/changed-since.js';
 
 type ValidateCommitOptions = {
   task: Task;
@@ -91,17 +91,23 @@ export async function validateCommitAndAdvance(opts: ValidateCommitOptions): Pro
   }
 
   const durationMs = await readBriefWorkedMs({ projectDir, sessionId }, task.id);
+  const ownStart = opts.taskStartSnapshot === null ? [] : [opts.taskStartSnapshot];
   // Read before the transition: the pass that closes the lineage drops its start.
-  const lineage = await lineageRemainder({
-    ref: { projectDir, sessionId },
-    workspaceDir: opts.workspaceDir,
-    state,
-    task,
-  });
-  const ownFiles =
-    opts.taskStartSnapshot === null
-      ? []
-      : await getChangedFilesSinceSnapshot(opts.workspaceDir, opts.taskStartSnapshot);
+  const lineageSince = lineageStart(state, task);
+  const changed = await getChangedFilesSinceSnapshots(opts.workspaceDir, [
+    ...ownStart,
+    ...(lineageSince === undefined ? [] : [lineageSince]),
+  ]);
+  const ownFiles = changed.slice(0, ownStart.length).flatMap(({ files }) => files);
+  const [lineage] = changed.slice(ownStart.length).map(({ snapshot, files }) =>
+    lineageBooking({
+      ref: { projectDir, sessionId },
+      state,
+      task,
+      since: snapshot,
+      changed: files,
+    }),
+  );
   const since = lineage?.since ?? opts.taskStartSnapshot;
   const observedFiles = [...new Set([...ownFiles, ...(lineage?.files ?? [])])];
   const bookedFiles =

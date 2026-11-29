@@ -22,16 +22,37 @@ export async function lineageRemainder(opts: {
   workspaceDir: string;
   state: WorkflowState;
   task: Task;
-}): Promise<{ since: ChangedFilesSnapshot; files: string[]; closes: boolean } | undefined> {
-  const { state, task } = opts;
-  const key = lineageIdOf(task);
-  const since = state.lineages?.[key]?.startSnapshot;
+}): Promise<LineageRemainder | undefined> {
+  const { ref, state, task } = opts;
+  const since = lineageStart(state, task);
   if (since === undefined) return undefined;
   const changed = await getChangedFilesSinceSnapshot(opts.workspaceDir, since);
-  const closes = !lineageHasOpenBrief(state.tasks, key, task.id);
+  return lineageBooking({ ref, state, task, since, changed });
+}
+
+type LineageRemainder = { since: ChangedFilesSnapshot; files: string[]; closes: boolean };
+
+/** Where the brief's lineage started; a state that recorded no lineage start has none. */
+export function lineageStart(
+  state: Pick<WorkflowState, 'lineages'>,
+  task: Task,
+): ChangedFilesSnapshot | undefined {
+  return state.lineages?.[lineageIdOf(task)]?.startSnapshot;
+}
+
+/** The `lineageRemainder` of the files `changed` since the lineage started at `since`. */
+export function lineageBooking(opts: {
+  ref: SessionRef;
+  state: WorkflowState;
+  task: Task;
+  since: ChangedFilesSnapshot;
+  changed: readonly string[];
+}): LineageRemainder {
+  const { state, task } = opts;
+  const closes = !lineageHasOpenBrief(state.tasks, lineageIdOf(task), task.id);
   return {
-    since,
-    files: lineageFilesToBook(task, closes, unbookedFiles(opts.ref, task, changed)),
+    since: opts.since,
+    files: lineageFilesToBook(task, closes, unbookedFiles(opts.ref, task, opts.changed)),
     closes,
   };
 }

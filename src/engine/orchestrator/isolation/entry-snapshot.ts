@@ -20,6 +20,7 @@ import { withStagedDirectoryAccess } from '../../snapshots/staged-directory-acce
 import { getChangedFilesSnapshot, storeEntryBlob } from '../approval/file-snapshots/capture.js';
 import {
   getChangedFilesSinceSnapshot,
+  getChangedFilesSinceSnapshots,
   getEntrySnapshotWrites,
 } from '../approval/file-snapshots/changed-since.js';
 import {
@@ -200,14 +201,38 @@ export async function restorableFiles(
   dir: string,
   snapshot: ChangedFilesSnapshot,
 ): Promise<string[]> {
-  const restoreFiles = snapshot.restoreFiles ?? [];
-  if (restoreFiles.length === 0) return [];
-  if (snapshot.baselineFileHashes !== undefined) {
-    return getEntrySnapshotWrites(dir, snapshot, restoreFiles);
-  }
-  return (await getChangedFilesSinceSnapshot(dir, snapshot)).filter((file) =>
-    restoreFiles.includes(file),
+  const restorable = await restorableFilesSince(dir, [snapshot]);
+  return restorable.flatMap(({ files }) => files);
+}
+
+/** `restorableFiles` of each of `snapshots`, in their order, with one scan of the git snapshots. */
+export async function restorableFilesSince(
+  dir: string,
+  snapshots: readonly ChangedFilesSnapshot[],
+): Promise<{ snapshot: ChangedFilesSnapshot; files: string[] }[]> {
+  const gitWrites = snapshots.filter(
+    (snapshot) =>
+      snapshot.baselineFileHashes === undefined && (snapshot.restoreFiles ?? []).length > 0,
   );
+  const scanned = new Map(
+    (await getChangedFilesSinceSnapshots(dir, gitWrites)).map(({ snapshot, files }) => [
+      snapshot,
+      files,
+    ]),
+  );
+  const restorable: { snapshot: ChangedFilesSnapshot; files: string[] }[] = [];
+  for (const snapshot of snapshots) {
+    const restoreFiles = snapshot.restoreFiles ?? [];
+    const changed = scanned.get(snapshot);
+    let files: string[] = [];
+    if (changed !== undefined) {
+      files = changed.filter((file) => restoreFiles.includes(file));
+    } else if (restoreFiles.length > 0) {
+      files = await getEntrySnapshotWrites(dir, snapshot, restoreFiles);
+    }
+    restorable.push({ snapshot, files });
+  }
+  return restorable;
 }
 
 /**

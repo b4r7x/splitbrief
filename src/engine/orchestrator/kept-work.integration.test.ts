@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -9,11 +10,76 @@ import {
 } from '#testing/helpers/orchestrator-task-context.js';
 import { getChangedFilesSnapshot } from './approval/file-snapshots/capture.js';
 import { captureWorkspaceSnapshot } from './isolation/entry-snapshot.js';
-import { changedDeclaredFiles, keptBriefFiles } from './kept-work.js';
+import { changedDeclaredFiles, keptAtAttemptStart, keptBriefFiles } from './kept-work.js';
 import { withAttemptRestoreScope } from './task/restore-scope.js';
 import { briefKeptOutsideARun } from '#testing/helpers/brief-kept.js';
+import { childProcessArgs } from '#testing/helpers/child-processes.js';
+import type { SessionRef } from '../../core/types/session-ref.js';
 
 afterEach(cleanupTaskProjects);
+
+/** A start of the brief in `ref`'s checkout that records a write of `file`, then the write. */
+async function startThatWrote(ref: SessionRef, file: string) {
+  const start = await captureWorkspaceSnapshot(ref.projectDir, ref);
+  start.restoreFiles = [file];
+  writeFileSync(join(ref.projectDir, file), `export const changed = '${file}';\n`);
+  return start;
+}
+
+describe('keptAtAttemptStart', () => {
+  it('reads git status once for a brief with two replaced starts', async () => {
+    const ref = setupProject({ 'src/a.ts': '', 'src/b.ts': '', 'src/c.ts': '' });
+    const replacedStarts = [
+      await startThatWrote(ref, 'src/a.ts'),
+      await startThatWrote(ref, 'src/b.ts'),
+    ];
+    const taskStartSnapshot = await startThatWrote(ref, 'src/c.ts');
+    const brief = { task: makeTask(), taskStartSnapshot, replacedStarts };
+
+    const { result, args } = await childProcessArgs(() =>
+      keptAtAttemptStart(ref.projectDir, brief, undefined),
+    );
+
+    expect(result).toEqual({ kept: 3, afterPutBack: 3 });
+    expect(args.filter((command) => command.includes('status'))).toHaveLength(1);
+  });
+
+  it('reads git status once for the replaced starts and the attempt together', async () => {
+    const ref = setupProject({ 'src/a.ts': '', 'src/b.ts': '', 'src/c.ts': '' });
+    const replacedStarts = [
+      await startThatWrote(ref, 'src/a.ts'),
+      await startThatWrote(ref, 'src/b.ts'),
+    ];
+    const taskStartSnapshot = await startThatWrote(ref, 'src/c.ts');
+    const attempt = await startThatWrote(ref, 'src/d.ts');
+    const brief = { task: makeTask(), taskStartSnapshot, replacedStarts };
+
+    const { result, args } = await childProcessArgs(() =>
+      keptAtAttemptStart(ref.projectDir, brief, attempt),
+    );
+
+    expect(result).toEqual({ kept: 4, afterPutBack: 3 });
+    expect(args.filter((command) => command.includes('status'))).toHaveLength(1);
+  });
+
+  it('reads the committed files once for starts on the head that HEAD moved from', async () => {
+    const ref = setupProject({ 'src/a.ts': '', 'src/b.ts': '', 'src/c.ts': '' });
+    const replacedStarts = [
+      await startThatWrote(ref, 'src/a.ts'),
+      await startThatWrote(ref, 'src/b.ts'),
+    ];
+    const taskStartSnapshot = await startThatWrote(ref, 'src/c.ts');
+    execSync('git commit -qam briefs', { cwd: ref.projectDir, stdio: 'pipe' });
+    const brief = { task: makeTask(), taskStartSnapshot, replacedStarts };
+
+    const { result, args } = await childProcessArgs(() =>
+      keptAtAttemptStart(ref.projectDir, brief, undefined),
+    );
+
+    expect(result).toEqual({ kept: 3, afterPutBack: 3 });
+    expect(args.filter((command) => command.includes('diff'))).toHaveLength(1);
+  });
+});
 
 describe('keptBriefFiles', () => {
   it('keeps every file the brief wrote, its own files first, and no change it did not write', async () => {

@@ -111,20 +111,78 @@ export async function getChangedFilesSinceSnapshot(
   projectDir: string,
   snapshot: ChangedFilesSnapshot,
 ): Promise<string[]> {
-  if (snapshot.baselineFileHashes !== undefined) {
-    const base = snapshotPaths(snapshot);
-    if (snapshot.unfilteredEntries) {
-      const { files, ignored } = await listWorkspaceChangePaths(projectDir, base, {
-        ignoreProjectDir: snapshot.ignoreProjectDir,
-      });
-      const paths = [...new Set([...base, ...files])].filter((path) => !ignored.has(path));
-      return compareEntryPaths(projectDir, snapshot, paths, files);
+  const changed = await getChangedFilesSinceSnapshots(projectDir, [snapshot]);
+  return changed.flatMap(({ files }) => files);
+}
+
+/**
+ * The files changed since each of `snapshots`, in their order. git status and HEAD are read once
+ * for all the git snapshots, and the committed files once for each snapshot head that HEAD moved from.
+ */
+export async function getChangedFilesSinceSnapshots(
+  projectDir: string,
+  snapshots: readonly ChangedFilesSnapshot[],
+): Promise<{ snapshot: ChangedFilesSnapshot; files: string[] }[]> {
+  let git: { currentFiles: string[]; head: string | null } | undefined;
+  const committedSince = new Map<string, string[]>();
+  const changed: { snapshot: ChangedFilesSnapshot; files: string[] }[] = [];
+  for (const snapshot of snapshots) {
+    if (snapshot.baselineFileHashes !== undefined) {
+      changed.push({ snapshot, files: await entriesChangedSince(projectDir, snapshot) });
+      continue;
     }
-    const visible = new Set(
-      await listWorkspaceEntries(projectDir, { ignoreProjectDir: snapshot.ignoreProjectDir }),
-    );
-    return compareEntryPaths(projectDir, snapshot, new Set([...base, ...visible]), visible);
+    git ??= await readGitChanges(projectDir);
+    let committed = committedSince.get(snapshot.head);
+    if (committed === undefined) {
+      committed =
+        git.head === null || git.head === snapshot.head
+          ? []
+          : uniqueProjectFiles(await getCommittedFilesSince(projectDir, snapshot.head));
+      committedSince.set(snapshot.head, committed);
+    }
+    changed.push({
+      snapshot,
+      files: await gitFilesChangedSince(projectDir, snapshot, git.currentFiles, committed),
+    });
   }
+  return changed;
+}
+
+async function entriesChangedSince(
+  projectDir: string,
+  snapshot: ChangedFilesSnapshot,
+): Promise<string[]> {
+  const base = snapshotPaths(snapshot);
+  if (snapshot.unfilteredEntries) {
+    const { files, ignored } = await listWorkspaceChangePaths(projectDir, base, {
+      ignoreProjectDir: snapshot.ignoreProjectDir,
+    });
+    const paths = [...new Set([...base, ...files])].filter((path) => !ignored.has(path));
+    return compareEntryPaths(projectDir, snapshot, paths, files);
+  }
+  const visible = new Set(
+    await listWorkspaceEntries(projectDir, { ignoreProjectDir: snapshot.ignoreProjectDir }),
+  );
+  return compareEntryPaths(projectDir, snapshot, new Set([...base, ...visible]), visible);
+}
+
+// HEAD is read after the status: a commit between the two reads leaves its files in one of them.
+async function readGitChanges(
+  projectDir: string,
+): Promise<{ currentFiles: string[]; head: string | null }> {
+  const { files } = await expandChangedDirEntries(
+    projectDir,
+    await getCurrentChangedFiles(projectDir),
+  );
+  return { currentFiles: uniqueProjectFiles(files), head: await readHeadSha(projectDir) };
+}
+
+async function gitFilesChangedSince(
+  projectDir: string,
+  snapshot: ChangedFilesSnapshot,
+  currentFiles: readonly string[],
+  committedFiles: readonly string[],
+): Promise<string[]> {
   // A recorded project symlink changed once it no longer holds its target:
   // deleted, pointed elsewhere, or replaced by something that is not that link.
   // Neither the content hashes nor git status alone report every such change.
@@ -134,12 +192,6 @@ export async function getChangedFilesSinceSnapshot(
   }
 
   const baseline = new Set(snapshot.files);
-  const { files: expandedChanged } = await expandChangedDirEntries(
-    projectDir,
-    await getCurrentChangedFiles(projectDir),
-  );
-  const currentFiles = uniqueProjectFiles(expandedChanged);
-
   const newChanges = currentFiles.filter((file) => !baseline.has(file));
 
   // A file that was dirty at acquisition can leave git status altogether: an
@@ -192,11 +244,6 @@ export async function getChangedFilesSinceSnapshot(
   );
   const modifiedDirtyFiles = modifiedDirtyResults.filter((f): f is string => f !== null);
 
-  const head = await readHeadSha(projectDir);
-  const committedFiles =
-    head === null || head === snapshot.head
-      ? []
-      : uniqueProjectFiles(await getCommittedFilesSince(projectDir, snapshot.head));
   const changed = uniqueInOrder([
     ...newChanges,
     ...modifiedDirtyFiles,
