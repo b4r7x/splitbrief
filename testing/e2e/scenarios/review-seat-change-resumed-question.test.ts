@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { saveState } from '#testing/helpers/state-ops.js';
@@ -34,6 +33,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   GREET_FILE,
@@ -125,7 +125,7 @@ function callCount(path: string): number {
 }
 
 type Terminal = Readonly<{
-  screen: () => string;
+  display: ReturnType<typeof ptyScreen>;
   write: (keys: string) => void;
   shows: (expected: string | RegExp) => Promise<void>;
   outcome: () => PtyExitEvent | undefined;
@@ -154,35 +154,23 @@ function terminalDriver(
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const shows = (expected: string | RegExp) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(screen()).toContain(expected)
                 : expect(screen()).toMatch(expected),
             WAIT,
           );
-        const dataListener = child.onData((data) => terminal.write(data));
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
         try {
           await steps({
-            screen,
+            display,
             write: (keys) => child.write(keys),
             shows,
             outcome: () => outcome,
@@ -190,9 +178,8 @@ function terminalDriver(
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
@@ -268,7 +255,8 @@ it('runs the review after the answer on the REVIEW seat saved while a continued 
     if (sessionId === undefined) throw new Error('CLI started without a run');
     let lastScreen = '';
     await drive(['continue', sessionId], async (terminal) => {
-      const { screen, write, shows } = terminal;
+      const { display, write, shows } = terminal;
+      const { screen } = display;
       await shows(QUESTION);
       await delay(PROMPT_TYPEAHEAD_GRACE_MS * 2);
       write('/crew review');
@@ -282,7 +270,10 @@ it('runs the review after the answer on the REVIEW seat saved while a continued 
       await expect
         .poll(() => loadConfig(target.projectDir).config.reviewer, WAIT)
         .toMatchObject({ kind: 'cli', tool: 'codex' });
-      await vi.waitFor(() => expect(screen()).not.toContain('REVIEW · tool, model, effort'), WAIT);
+      await display.until(
+        () => expect(screen()).not.toContain('REVIEW · tool, model, effort'),
+        WAIT,
+      );
 
       await shows(QUESTION);
       await delay(PROMPT_TYPEAHEAD_GRACE_MS * 2);
@@ -468,7 +459,8 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, 
       env,
       offline,
     )(['continue', ref.sessionId], async (terminal) => {
-      const { screen, write, shows } = terminal;
+      const { display, write, shows } = terminal;
+      const { screen } = display;
       await expect.poll(() => existsSync(reviewEntered), WAIT).toBe(true);
       expect(loadState(ref)?.pendingScheduledReview).toEqual({ afterTaskId: task.id });
       write('/crew build');
@@ -482,7 +474,10 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, 
       await expect
         .poll(() => loadConfig(ref.projectDir).config.implementer, WAIT)
         .toMatchObject({ kind: 'cli', tool: 'codex' });
-      await expect.poll(screen, WAIT).not.toContain('BUILD · tool, model, effort');
+      await display.until(
+        () => expect(screen()).not.toContain('BUILD · tool, model, effort'),
+        WAIT,
+      );
       writeFileSync(target.releaseHoldPath, '');
       await expect
         .poll(

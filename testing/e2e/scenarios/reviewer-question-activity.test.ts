@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -16,6 +15,7 @@ import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -32,8 +32,8 @@ import {
  */
 async function answerReviewerQuestion(input: {
   answer: string;
-  type: (child: PtyProcess, screen: () => string) => Promise<void>;
-  check?: (screen: () => string) => Promise<void>;
+  type: (child: PtyProcess, display: ReturnType<typeof ptyScreen>) => Promise<void>;
+  check?: (display: ReturnType<typeof ptyScreen>) => Promise<void>;
 }): Promise<string> {
   const target = createStopContinueFixture(
     () => `import { mkdirSync, writeFileSync } from 'node:fs';
@@ -108,35 +108,27 @@ if (!prompt.includes(${JSON.stringify(input.answer)})) {
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: 120,
-          rows: 40,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: 40 },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
-        const dataListener = child.onData((data) => terminal.write(data));
+        const display = ptyScreen(child, { cols: 120, rows: 40 });
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
         try {
-          await expect.poll(screen, { timeout: 45_000 }).toContain(question);
+          await display.until(() => expect(screen()).toContain(question), { timeout: 45_000 });
           expect(screen()).toContain('End-of-run checks · none in the plan');
           await delay(PROMPT_TYPEAHEAD_GRACE_MS * 2);
-          await input.type(child, screen);
+          await input.type(child, display);
           child.write('\r');
           await expect.poll(() => existsSync(started), { timeout: 45_000 }).toBe(true);
-          await expect.poll(screen).toContain('reviewing changes');
-          await input.check?.(screen);
+          await display.until(() => expect(screen()).toContain('reviewing changes'), {
+            timeout: 1_000,
+          });
+          await input.check?.(display);
           writeFileSync(release, '');
-          await expect.poll(screen, { timeout: 45_000 }).toContain('Final review re-run passed');
+          await display.until(() => expect(screen()).toContain('Final review re-run passed'), {
+            timeout: 45_000,
+          });
           child.write('\x11');
           await expect.poll(() => outcome, { timeout: 10_000 }).toBeDefined();
           expect(outcome?.exitCode, screen()).toBe(0);
@@ -144,9 +136,8 @@ if (!prompt.includes(${JSON.stringify(input.answer)})) {
           writeFileSync(release, '');
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
@@ -172,9 +163,10 @@ it('shows reviewing changes during the verdict-only call after a reviewer questi
   const answer = 'KEEP_LOWERCASE';
   await answerReviewerQuestion({
     answer,
-    type: async (child, screen) => {
+    type: async (child, display) => {
+      const { screen } = display;
       child.write(answer);
-      await expect.poll(screen).toContain(answer);
+      await display.until(() => expect(screen()).toContain(answer), { timeout: 1_000 });
     },
   });
 });
@@ -183,15 +175,19 @@ it('paints no blank row when a later answer line starts with a space and its fir
   const answer = 'Pin it';
   const prompt = await answerReviewerQuestion({
     answer,
-    type: async (child, screen) => {
+    type: async (child, display) => {
+      const { screen } = display;
       child.write(answer);
-      await expect.poll(screen).toContain(answer);
+      await display.until(() => expect(screen()).toContain(answer), { timeout: 1_000 });
       child.write('\x1b[13;2u');
       child.write(` ${'a'.repeat(113)} now`);
-      await expect.poll(screen).toContain(' now');
+      await display.until(() => expect(screen()).toContain(' now'), { timeout: 1_000 });
     },
-    check: async (screen) => {
-      await expect.poll(() => screen().includes('You → Pin it'), { timeout: 10_000 }).toBe(true);
+    check: async (display) => {
+      const { screen } = display;
+      await display.until(() => expect(screen().includes('You → Pin it')).toBe(true), {
+        timeout: 10_000,
+      });
       const answered = screen()
         .split('\n')
         .map((line) => line.trim());

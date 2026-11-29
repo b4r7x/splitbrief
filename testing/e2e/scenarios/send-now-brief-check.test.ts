@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -30,6 +29,7 @@ import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { installPlannerClaude } from '../helpers/claude-plan-seat.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { readSteeringLog } from '../helpers/steer-e2e-workflow.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
@@ -55,7 +55,10 @@ const plan = makePlanProposal({
   tasks: [brief],
 });
 
-type Tui = Readonly<{ screen: () => string; write: (keys: string) => void }>;
+type Tui = Readonly<{
+  display: ReturnType<typeof ptyScreen>;
+  write: (keys: string) => void;
+}>;
 
 function plannerScript(): string {
   return `for await (const chunk of process.stdin) void chunk;
@@ -159,31 +162,18 @@ async function inTui(
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const dataListener = child.onData((data) => terminal.write(data));
+      const display = ptyScreen(child, VIEWPORT);
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
       });
       try {
-        await drive({ screen, write: (keys) => child.write(keys) });
+        await drive({ display, write: (keys) => child.write(keys) });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -237,13 +227,14 @@ async function duringBriefCheck(
       run,
       trustHome.home,
       async (tui) => {
-        const { screen, write } = tui;
-        await expect.poll(screen, PATIENCE).toContain('Describe your feature');
+        const { display, write } = tui;
+        const { screen } = display;
+        await display.until(() => expect(screen()).toContain('Describe your feature'), PATIENCE);
         write('add a total helper');
-        await expect.poll(screen, PATIENCE).toContain('› add a total helper');
+        await display.until(() => expect(screen()).toContain('› add a total helper'), PATIENCE);
         write(PTY_SUBMIT_INPUT);
         await expect.poll(() => existsSync(run.started), PATIENCE).toBe(true);
-        await expect.poll(screen, PATIENCE).toContain('Check T001-K1');
+        await display.until(() => expect(screen()).toContain('Check T001-K1'), PATIENCE);
         await drive(run, tui);
       },
       shimPaths,
@@ -255,9 +246,10 @@ async function duringBriefCheck(
 }
 
 it('continues the run with the words when ctrl+⏎ sends them while a brief check runs', async () => {
-  await duringBriefCheck(async (run, { screen, write }) => {
+  await duringBriefCheck(async (run, { display, write }) => {
+    const { screen } = display;
     write(WORDS);
-    await expect.poll(screen, PATIENCE).toContain(`› ${WORDS}`);
+    await display.until(() => expect(screen()).toContain(`› ${WORDS}`), PATIENCE);
 
     write(CTRL_ENTER);
     await vi.waitFor(
@@ -270,7 +262,8 @@ it('continues the run with the words when ctrl+⏎ sends them while a brief chec
 });
 
 it('the BUILD transcript counts only the delivered screenshot path', async () => {
-  await duringBriefCheck(async (run, { screen, write }) => {
+  await duringBriefCheck(async (run, { display, write }) => {
+    const { screen } = display;
     const { projectDir, tmpDir } = run.target;
     const sessionId = readdirSync(sessionsRoot(projectDir))[0];
     if (sessionId === undefined) throw new Error('The brief check needs an active run');
@@ -279,7 +272,7 @@ it('the BUILD transcript counts only the delivered screenshot path', async () =>
     writeFileSync(readable, 'image');
     writeFileSync(missing, 'image');
     write(`Compare @${readable} @${missing} for the layout`);
-    await expect.poll(screen, PATIENCE).toContain('› Compare');
+    await display.until(() => expect(screen()).toContain('› Compare'), PATIENCE);
     write('\r');
     await vi.waitFor(() => {
       expect(loadState({ projectDir, sessionId })?.messageQueue.length, screen()).toBe(1);
@@ -300,10 +293,11 @@ it('the BUILD transcript counts only the delivered screenshot path', async () =>
 });
 
 it('continues the run with the words when /steer sends them while a brief check runs', async () => {
-  await duringBriefCheck(async (run, { screen, write }) => {
+  await duringBriefCheck(async (run, { display, write }) => {
+    const { screen } = display;
     const refusal = 'No run to steer in this phase';
     write(`/steer ${WORDS}`);
-    await expect.poll(screen, PATIENCE).toContain(`› /steer ${WORDS}`);
+    await display.until(() => expect(screen()).toContain(`› /steer ${WORDS}`), PATIENCE);
 
     write(PTY_SUBMIT_INPUT);
     await vi.waitFor(
@@ -320,7 +314,8 @@ it('continues the run with the words when /steer sends them while a brief check 
 });
 
 it('BUILD receives the complete saved prompt attached as text', async () => {
-  await duringBriefCheck(async (run, { screen, write }) => {
+  await duringBriefCheck(async (run, { display, write }) => {
+    const { screen } = display;
     const { projectDir, tmpDir } = run.target;
     const sessionId = readdirSync(sessionsRoot(projectDir))[0];
     if (sessionId === undefined) throw new Error('The brief check needs an active run');
@@ -328,7 +323,7 @@ it('BUILD receives the complete saved prompt attached as text', async () => {
     const screenshot = join(tmpDir, 'layout.png');
     writeFileSync(screenshot, 'image');
     write(`Compare @${screenshot} for the layout`);
-    await expect.poll(screen, PATIENCE).toContain('› Compare');
+    await display.until(() => expect(screen()).toContain('› Compare'), PATIENCE);
     write('\r');
     await vi.waitFor(() => expect(loadState(ref)?.messageQueue.length, screen()).toBe(1), PATIENCE);
     const first = loadState(ref)?.messageQueue[0];
@@ -337,7 +332,7 @@ it('BUILD receives the complete saved prompt attached as text', async () => {
     const savedPrompt = join(tmpDir, 'saved-prompt.md');
     writeFileSync(savedPrompt, example);
     write(`Check @${savedPrompt} verbatim`);
-    await expect.poll(screen, PATIENCE).toContain('› Check');
+    await display.until(() => expect(screen()).toContain('› Check'), PATIENCE);
     write('\r');
     await expect.poll(() => loadState(ref)?.messageQueue.length, PATIENCE).toBe(2);
     unlinkSync(screenshot);

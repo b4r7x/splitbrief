@@ -7,7 +7,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -26,6 +25,7 @@ import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
 import {
   createStopContinueFixture,
@@ -335,36 +335,36 @@ async function runTui(
     },
     async (child) => {
       const exited = Promise.withResolvers<PtyExitEvent>();
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exitListener = child.onExit(exited.resolve);
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-      });
-      const onData = child.onData((data) => terminal.write(data));
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
       try {
-        await expect.poll(screen, WAIT).toContain('Describe your feature');
+        await display.until(() => expect(screen()).toContain('Describe your feature'), WAIT);
         child.write('/skills');
-        await expect.poll(screen, WAIT).toContain('› /skills');
+        await display.until(() => expect(screen()).toContain('› /skills'), WAIT);
         child.write(PTY_SUBMIT_INPUT);
-        await expect.poll(screen, WAIT).toContain('Skills for every seat · 0 selected');
-        await expect.poll(screen, WAIT).toContain('AGENTS.md');
-        await expect.poll(screen, WAIT).toContain('House style');
+        await display.until(
+          () => expect(screen()).toContain('Skills for every seat · 0 selected'),
+          WAIT,
+        );
+        await display.until(() => expect(screen()).toContain('AGENTS.md'), WAIT);
+        await display.until(() => expect(screen()).toContain('House style'), WAIT);
         child.write('\x01');
-        await expect.poll(screen, WAIT).toContain('Skills for every seat · 2 selected');
+        await display.until(
+          () => expect(screen()).toContain('Skills for every seat · 2 selected'),
+          WAIT,
+        );
         child.write('\r');
-        await expect.poll(screen, WAIT).toContain('skills: House style, AGENTS.md');
+        await display.until(
+          () => expect(screen()).toContain('skills: House style, AGENTS.md'),
+          WAIT,
+        );
         child.write(FEATURE);
-        await expect.poll(screen, WAIT).toContain(`› ${FEATURE}`);
+        await display.until(() => expect(screen()).toContain(`› ${FEATURE}`), WAIT);
         child.write(PTY_SUBMIT_INPUT);
         if (planQuestion) {
-          await expect.poll(screen, WAIT).toContain(PLAN_QUESTION);
-          await expect.poll(screen, WAIT).toContain('send answers');
+          await display.until(() => expect(screen()).toContain(PLAN_QUESTION), WAIT);
+          await display.until(() => expect(screen()).toContain('send answers'), WAIT);
           const sessionId = sessionOf(target);
           writeFileSync(join(target.projectDir, 'AGENTS.md'), EDITED_ROOT);
           const planCalls = join(target.tmpDir, 'plan-calls.jsonl');
@@ -381,21 +381,20 @@ async function runTui(
         }
         await expect.poll(() => existsSync(capture) || screen(), WAIT).toBe(true);
         child.write('\x1b');
-        await expect.poll(screen, WAIT).toContain('Stop options');
+        await display.until(() => expect(screen()).toContain('Stop options'), WAIT);
         child.write('\x1b');
-        await expect.poll(screen, WAIT).toContain('Back to sessions');
+        await display.until(() => expect(screen()).toContain('Back to sessions'), WAIT);
         const sessionId = sessionOf(target);
         expect(readState(target, sessionId).selectedSkills).toEqual(['house-style', 'agents-root']);
         child.write('\t');
-        await expect.poll(screen, WAIT).not.toContain('Back to sessions');
+        await display.until(() => expect(screen()).not.toContain('Back to sessions'), WAIT);
         child.write('\r');
         await expect.poll(() => readState(target, sessionId).phase, WAIT).toBe('complete');
         return sessionId;
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
-        onData.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -492,51 +491,48 @@ async function runTuiToggledSkill(
     },
     async (child) => {
       const exited = Promise.withResolvers<PtyExitEvent>();
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exitListener = child.onExit(exited.resolve);
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-      });
-      const onData = child.onData((data) => terminal.write(data));
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
       try {
-        await expect.poll(screen, WAIT).toContain('Describe your feature');
+        await display.until(() => expect(screen()).toContain('Describe your feature'), WAIT);
         child.write('/skills agents-root');
-        await expect.poll(screen, WAIT).toContain('› /skills agents-root');
+        await display.until(() => expect(screen()).toContain('› /skills agents-root'), WAIT);
         child.write(PTY_SUBMIT_INPUT);
-        await expect.poll(screen, WAIT).toContain('skills: AGENTS.md');
+        await display.until(() => expect(screen()).toContain('skills: AGENTS.md'), WAIT);
         if (startWithBoth) {
           child.write('/skills house-style');
-          await expect.poll(screen, WAIT).toContain('› /skills house-style');
+          await display.until(() => expect(screen()).toContain('› /skills house-style'), WAIT);
           child.write(PTY_SUBMIT_INPUT);
-          await expect.poll(screen, WAIT).toContain('House style');
-          await expect
-            .poll(() => screen().includes('skills:') && /skills:.*House style/.test(screen()), WAIT)
-            .toBe(true);
+          await display.until(() => expect(screen()).toContain('House style'), WAIT);
+          await display.until(
+            () =>
+              expect(screen().includes('skills:') && /skills:.*House style/.test(screen())).toBe(
+                true,
+              ),
+            WAIT,
+          );
         }
         child.write(FEATURE);
-        await expect.poll(screen, WAIT).toContain(`› ${FEATURE}`);
+        await display.until(() => expect(screen()).toContain(`› ${FEATURE}`), WAIT);
         child.write(PTY_SUBMIT_INPUT);
-        await expect.poll(screen, WAIT).toContain(PLAN_QUESTION);
-        await expect.poll(screen, WAIT).toContain('send answers');
+        await display.until(() => expect(screen()).toContain(PLAN_QUESTION), WAIT);
+        await display.until(() => expect(screen()).toContain('send answers'), WAIT);
         const sessionId = sessionOf(target);
         writeFileSync(join(target.projectDir, 'AGENTS.md'), EDITED_ROOT);
         const toggle = startWithBoth ? 'agents-root' : 'house-style';
         for (const word of startWithBoth ? ['Detached', 'Attached'] : ['Attached', 'Detached']) {
           child.write(`/skills ${toggle}`);
-          await expect.poll(screen, WAIT).toContain(`/skills ${toggle}`);
+          await display.until(() => expect(screen()).toContain(`/skills ${toggle}`), WAIT);
           child.write(PTY_SUBMIT_INPUT);
-          await expect
-            .poll(screen, WAIT)
-            .toContain(`${word}: ${startWithBoth ? 'AGENTS.md' : 'House style'}`);
+          await display.until(
+            () =>
+              expect(screen()).toContain(`${word}: ${startWithBoth ? 'AGENTS.md' : 'House style'}`),
+            WAIT,
+          );
         }
         child.write('\t');
-        await expect.poll(screen, WAIT).not.toContain('Questions paused');
+        await display.until(() => expect(screen()).not.toContain('Questions paused'), WAIT);
         const planCalls = join(target.tmpDir, 'plan-calls.jsonl');
         await expect
           .poll(() => {
@@ -549,9 +545,8 @@ async function runTuiToggledSkill(
           .toBe(true);
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
-        onData.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );

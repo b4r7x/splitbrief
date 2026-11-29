@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
 import { describe, expect, it, vi } from 'vitest';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -13,6 +12,7 @@ import { withTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
 // `kilo auth list` on kilo 7.0.49: a Copilot sign-in and an OpenAI key.
@@ -136,31 +136,19 @@ process.exit(1);`,
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const text = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
+        const { screen: text } = display;
         const write = (keys: string) => child.write(keys);
         const shows = (expected: string | RegExp, timeout = 10_000) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(text()).toContain(expected)
                 : expect(text()).toMatch(expected),
             { timeout },
           );
-        const dataListener = child.onData((data) => terminal.write(data));
         const exitListener = child.onExit((event) => {
           didExit = true;
           exited.resolve(event);
@@ -172,9 +160,8 @@ process.exit(1);`,
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

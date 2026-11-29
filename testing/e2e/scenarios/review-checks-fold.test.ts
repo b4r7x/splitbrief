@@ -1,7 +1,6 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
@@ -17,6 +16,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   GREET_FILE,
@@ -186,19 +186,8 @@ it.for(foldStages)(scenarioName, async (stage) => {
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
-        const dataListener = child.onData((data) => terminal.write(data));
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
@@ -207,9 +196,11 @@ it.for(foldStages)(scenarioName, async (stage) => {
           const review = stage === 'review-check group';
           const pendingLabel = review ? '+6 checks' : '+1 earlier';
           const hiddenLine = review ? 'Plan check K1 ·' : 'build-fixture-0.ts';
-          await expect
-            .poll(screen, RUN)
-            .toContain(review ? 'End-of-run checks · off' : 'build-fixture-3.ts');
+          await display.until(
+            () =>
+              expect(screen()).toContain(review ? 'End-of-run checks · off' : 'build-fixture-3.ts'),
+            RUN,
+          );
           const earlierRow = () => {
             const lines = screen().split('\n');
             const planActivity = lines.findIndex((line) => line.includes('PLAN activity'));
@@ -219,44 +210,42 @@ it.for(foldStages)(scenarioName, async (stage) => {
           };
           earlierRow();
           child.write('draft');
-          await expect.poll(screen, PAINT).toContain('› draft');
+          await display.until(() => expect(screen()).toContain('› draft'), PAINT);
           child.write('\x1b[D\x1b[DX');
-          await expect.poll(screen, PAINT).toContain('› draX ft');
+          await display.until(() => expect(screen()).toContain('› draX ft'), PAINT);
           child.write(CTRL_A);
-          await expect.poll(screen, PAINT).toContain('›  draXft');
+          await display.until(() => expect(screen()).toContain('›  draXft'), PAINT);
           expect(screen()).not.toContain(hiddenLine);
           child.write('Y');
-          await expect.poll(screen, PAINT).toContain('› Y draXft');
+          await display.until(() => expect(screen()).toContain('› Y draXft'), PAINT);
           expect(screen()).not.toContain(hiddenLine);
           earlierRow();
           expect(screen()).toContain(`${pendingLabel} · ctrl+o`);
           expect(screen().match(/ctrl\+o/gu)).toHaveLength(1);
 
           child.write(CTRL_O);
-          await vi.waitFor(() => {
+          await display.until(() => {
             expect(screen()).toContain('├ collapse · ctrl+o');
             expect(screen()).toContain(hiddenLine);
             expect(screen()).toContain('› Y draXft');
           }, PAINT);
           earlierRow();
           child.write('Z');
-          await expect.poll(screen, PAINT).toContain('› YZ draXft');
+          await display.until(() => expect(screen()).toContain('› YZ draXft'), PAINT);
           if (review) {
-            await expect
-              .poll(() => {
-                const lines = screen().split('\n');
-                return CHECKS.map(
-                  ([id, command]) =>
-                    lines.filter((line) =>
-                      line.includes(`Plan check ${id} · ${command} · passed · `),
-                    ).length,
-                );
-              }, PAINT)
-              .toEqual(CHECKS.map(() => 1));
+            await display.until(() => {
+              const lines = screen().split('\n');
+              const counts = CHECKS.map(
+                ([id, command]) =>
+                  lines.filter((line) => line.includes(`Plan check ${id} · ${command} · passed · `))
+                    .length,
+              );
+              expect(counts).toEqual(CHECKS.map(() => 1));
+            }, PAINT);
           }
 
           child.write(CTRL_O);
-          await vi.waitFor(() => {
+          await display.until(() => {
             expect(screen()).toContain(`${pendingLabel} · ctrl+o`);
             expect(screen()).not.toContain(hiddenLine);
             expect(screen()).toContain('› YZ draXft');
@@ -264,20 +253,23 @@ it.for(foldStages)(scenarioName, async (stage) => {
 
           const y = earlierRow();
           child.write(`\x1b[<0;8;${y}M\x1b[<0;8;${y}m`);
-          await vi.waitFor(() => {
+          await display.until(() => {
             expect(screen()).toContain('plan-fixture-0.ts');
             expect(screen()).toContain(`${pendingLabel} · ctrl+o`);
             expect(screen()).toContain('› YZ draXft');
           }, PAINT);
 
           child.write('\x05');
-          await expect.poll(screen, PAINT).toContain('› YZdraXft');
+          await display.until(() => expect(screen()).toContain('› YZdraXft'), PAINT);
           child.write('\x17');
-          await expect.poll(screen, PAINT).toContain(`│ ›  Message ${review ? 'REVIEW' : 'BUILD'}`);
+          await display.until(
+            () => expect(screen()).toContain(`│ ›  Message ${review ? 'REVIEW' : 'BUILD'}`),
+            PAINT,
+          );
           child.write('/activity');
-          await expect.poll(screen, PAINT).toContain('› /activity');
+          await display.until(() => expect(screen()).toContain('› /activity'), PAINT);
           child.write(PTY_SUBMIT_INPUT);
-          await vi.waitFor(() => {
+          await display.until(() => {
             expect(screen()).toContain(hiddenLine);
             expect(screen()).toContain('├ collapse · ctrl+o');
             expect(screen()).toContain('plan-fixture-0.ts');
@@ -285,13 +277,16 @@ it.for(foldStages)(scenarioName, async (stage) => {
 
           if (review) {
             child.write(CTRL_O);
-            await expect.poll(screen, PAINT).toContain('└ +6 checks · ctrl+o');
+            await display.until(() => expect(screen()).toContain('└ +6 checks · ctrl+o'), PAINT);
           }
           if (!review) writeFileSync(releaseBuild, '');
           writeFileSync(releaseReview, '');
-          await expect.poll(screen, RUN).toContain('● Final review passed');
-          await expect.poll(screen, PAINT).toContain('▌ Apply');
-          const finalFrame = screen();
+          await display.until(() => expect(screen()).toContain('● Final review passed'), RUN);
+          const finalFrame = await display.until(() => {
+            const shown = screen();
+            expect(shown).toContain('▌ Apply');
+            return shown;
+          }, PAINT);
           expect(finalFrame).toMatch(HEADER);
           header = HEADER.exec(finalFrame)?.[0];
           if (review) {
@@ -299,14 +294,14 @@ it.for(foldStages)(scenarioName, async (stage) => {
             expect(finalFrame).not.toContain(hiddenLine);
 
             child.write(CTRL_O);
-            await vi.waitFor(() => {
+            await display.until(() => {
               expect(screen()).toContain('├ collapse · ctrl+o');
               expect(screen()).toContain(hiddenLine);
               expect(screen()).toContain('▌ Apply');
             }, PAINT);
 
             child.write(CTRL_O);
-            await vi.waitFor(() => {
+            await display.until(() => {
               expect(screen()).toContain('└ +6 checks · ctrl+o');
               expect(screen()).not.toContain(hiddenLine);
               expect(screen()).toContain('▌ Apply');
@@ -320,9 +315,8 @@ it.for(foldStages)(scenarioName, async (stage) => {
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

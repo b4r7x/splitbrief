@@ -1,6 +1,5 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -15,6 +14,7 @@ import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js'
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { transcriptText } from '../helpers/transcript-text.js';
 import {
   createStopContinueFixture,
@@ -155,18 +155,6 @@ it('shows a seat retry on the status line and leaves no row', async () => {
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
         // The observation is armed before any listener, so the first frame that carries the
         // sentence is recorded even if it is repainted before the test body resumes.
         const observation = Promise.withResolvers<string | null>();
@@ -185,9 +173,9 @@ it('shows a seat retry on the status line and leaves no row', async () => {
         };
         watchdog = setTimeout(() => finishObservation(null), OBSERVATION_TIMEOUT_MS);
         watchdog.unref();
-        const dataListener = child.onData((data) => {
-          terminal.write(data, () => observeFrame(screen()));
-        });
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen } = display;
+        display.onFrame(observeFrame);
         const exitListener = child.onExit((event) => {
           outcome = event;
           finishObservation(null);
@@ -241,16 +229,17 @@ it('shows a seat retry on the status line and leaves no row', async () => {
           }
           expect(lastRow(retryFrame)).toContain(RETRY_SENTENCE);
           expect(retryFrame.match(/Network or server failure/gu) ?? []).toHaveLength(1);
-          await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+          await display.until(() => expect(screen()).toContain('Ready to apply'), {
+            timeout: 30_000,
+          });
           child.write('\x11');
           await expect.poll(() => outcome, { timeout: 10_000 }).toBeDefined();
           expect(outcome?.exitCode, screen()).toBe(0);
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

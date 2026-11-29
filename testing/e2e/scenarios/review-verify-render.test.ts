@@ -6,7 +6,6 @@ import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -23,6 +22,7 @@ import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   GREET_FILE,
@@ -277,36 +277,27 @@ if (commandCode) {
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
-        const dataListener = child.onData((data) => terminal.write(data));
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen } = display;
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
         try {
-          await expect
-            .poll(screen, { timeout: 45_000 })
-            .toContain('Waiting for your answer · Review');
+          await display.until(
+            () => expect(screen()).toContain('Waiting for your answer · Review'),
+            { timeout: 45_000 },
+          );
           expect(screen()).toContain(QUESTION);
           const inputReadyAt = performance.now() + PROMPT_TYPEAHEAD_GRACE_MS;
           await expect.poll(() => performance.now()).toBeGreaterThanOrEqual(inputReadyAt);
           child.write(ANSWER);
-          await expect.poll(screen).toContain(ANSWER);
+          await display.until(() => expect(screen()).toContain(ANSWER), { timeout: 1_000 });
           child.write('\r');
-          await expect
-            .poll(screen, { timeout: 45_000 })
-            .toMatch(/Final review re-run (passed|failed)/);
+          await display.until(
+            () => expect(screen()).toMatch(/Final review re-run (passed|failed)/),
+            { timeout: 45_000 },
+          );
           expect(screen()).toContain(
             reads ? 'Final review re-run passed' : 'Final review re-run failed',
           );
@@ -317,9 +308,8 @@ if (commandCode) {
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

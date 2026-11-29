@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -19,6 +18,7 @@ import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
   applyRun,
@@ -106,7 +106,7 @@ function readReviewPrompts(callsPath: string): string[] {
 
 type CliSession = Readonly<{
   child: PtyProcess;
-  screen: () => string;
+  display: ReturnType<typeof ptyScreen>;
   outcome: () => PtyExitEvent | undefined;
 }>;
 
@@ -147,28 +147,14 @@ async function withCli(
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        cols: COLS,
-        rows: ROWS,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: ROWS },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
+      const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+      const { screen } = display;
       const exitListener = child.onExit((event) => {
         outcome = event;
         exit.resolve(event);
       });
-      const dataListener = child.onData((data) => {
-        terminal.write(data);
-      });
       try {
-        await observe({ child, screen, outcome: () => outcome });
+        await observe({ child, display, outcome: () => outcome });
       } catch (cause) {
         throw new Error(
           `Reviewer question E2E failed (${args[0]}); CLI exit: ${outcome?.exitCode}\n${screen()}`,
@@ -179,9 +165,8 @@ async function withCli(
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
         } finally {
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
@@ -246,7 +231,8 @@ describe('e2e: a reviewer question survives a stop and a crash', () => {
         const scenario: Scenario = { target, env, offlinePath, callsPath };
         let sessionId = '';
 
-        await withCli(scenario, ['start', 'smoke'], async ({ child, screen, outcome }) => {
+        await withCli(scenario, ['start', 'smoke'], async ({ child, display, outcome }) => {
+          const { screen } = display;
           await expect.poll(() => readReviewPrompts(callsPath).length, STEERING_WAIT).toBe(1);
           const found = readdirSync(sessionsRoot(target.projectDir))[0];
           if (found === undefined) throw new Error('REVIEW ran without a run session');
@@ -255,7 +241,7 @@ describe('e2e: a reviewer question survives a stop and a crash', () => {
           await expect
             .poll(() => loadState(ref)?.pendingTriage?.question?.question, STEERING_WAIT)
             .toBe(QUESTION);
-          await expect.poll(screen, STEERING_WAIT).toContain(QUESTION_PROMPT);
+          await display.until(() => expect(screen()).toContain(QUESTION_PROMPT), STEERING_WAIT);
           expect(screen()).toContain(QUESTION);
 
           process.kill(-child.pid, signal);
@@ -282,8 +268,9 @@ describe('e2e: a reviewer question survives a stop and a crash', () => {
         expect(readReviewPrompts(callsPath)).toHaveLength(1);
         expect(asked).not.toContain(ANSWER);
 
-        await withCli(scenario, ['continue', sessionId], async ({ child, screen, outcome }) => {
-          await expect.poll(screen, STEERING_WAIT).toContain(QUESTION_PROMPT);
+        await withCli(scenario, ['continue', sessionId], async ({ child, display, outcome }) => {
+          const { screen } = display;
+          await display.until(() => expect(screen()).toContain(QUESTION_PROMPT), STEERING_WAIT);
           expect(screen()).toContain(QUESTION);
           // The question came back from the saved state, not from another review call.
           expect(readReviewPrompts(callsPath)).toHaveLength(1);
@@ -292,7 +279,7 @@ describe('e2e: a reviewer question survives a stop and a crash', () => {
           // The prompt drops keys typed within its grace window after it opens.
           await delay(PROMPT_TYPEAHEAD_GRACE_MS * 2);
           child.write(ANSWER);
-          await expect.poll(screen, STEERING_WAIT).toContain(ANSWER);
+          await display.until(() => expect(screen()).toContain(ANSWER), STEERING_WAIT);
           child.write('\r');
 
           await expect.poll(() => readReviewPrompts(callsPath).length, STEERING_WAIT).toBe(2);

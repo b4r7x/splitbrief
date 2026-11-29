@@ -1,7 +1,6 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -16,6 +15,7 @@ import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   GREET_FILE,
@@ -209,36 +209,23 @@ globalThis.fetch = async (input, options) => {
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: 120,
-          rows: 40,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: 40 },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: 120, rows: 40 });
+        const { screen } = display;
         let answeringAgainFrame: string | undefined;
         let stoppingBriefFrame: string | undefined;
-        const dataListener = child.onData((data) =>
-          terminal.write(data, () => {
-            if (screen().includes('answering again')) answeringAgainFrame = screen();
-            if (/Stopping T\d/.test(screen())) stoppingBriefFrame = screen();
-          }),
-        );
+        display.onFrame((shown) => {
+          if (shown.includes('answering again')) answeringAgainFrame = shown;
+          if (/Stopping T\d/.test(shown)) stoppingBriefFrame = shown;
+        });
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
         });
         const stopAndResume = async () => {
           child.write('\x1b');
-          await expect.poll(screen, WAIT).toContain('Stop options');
+          await display.until(() => expect(screen()).toContain('Stop options'), WAIT);
           child.write('\x1b');
-          await expect.poll(screen, WAIT).toContain('Back to sessions');
+          await display.until(() => expect(screen()).toContain('Back to sessions'), WAIT);
           child.write('\r');
         };
         try {
@@ -255,23 +242,24 @@ globalThis.fetch = async (input, options) => {
             .toBe(true);
           // The byline paints last and only a running call waits for its response, so this one
           // sample is a whole frame of the third call. The row before the call also names the seat.
-          let frame = '';
-          await expect
-            .poll(
-              () => {
-                frame = screen();
-                return frame;
-              },
-              { timeout: 10_000 },
-            )
-            .toContain('Waiting for response');
+          const frame = await display.until(
+            () => {
+              const shown = screen();
+              expect(shown).toContain('Waiting for response');
+              return shown;
+            },
+            { timeout: 10_000 },
+          );
           expect(frame).toContain('Review · LM Studio · Fixture Review · reviewing changes');
           expect(frame).not.toContain('answering again');
           expect(frame).not.toContain('did not match its contract');
           expect(frame).not.toContain('Wrong or missing value in tasks');
           expect(frame).not.toContain('Asking the seat again.');
           releaseThird.resolve();
-          await expect.poll(screen, WAIT).toContain('Complete  1/1 briefs passed');
+          await display.until(
+            () => expect(screen()).toContain('Complete  1/1 briefs passed'),
+            WAIT,
+          );
           child.write('\x11');
           await expect.poll(() => outcome, { timeout: 10_000 }).toBeDefined();
           expect(outcome?.exitCode, screen()).toBe(0);
@@ -281,9 +269,8 @@ globalThis.fetch = async (input, options) => {
           releaseThird.resolve();
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
