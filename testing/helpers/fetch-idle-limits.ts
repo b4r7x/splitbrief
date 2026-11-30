@@ -51,12 +51,11 @@ export async function passFetchLimit(kind: 'headers' | 'body'): Promise<void> {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
-  const witness = fetch(`http://127.0.0.1:${port}/`).then(
-    (response) => response.text(),
-    () => undefined,
-  );
+  const witness = fetch(`http://127.0.0.1:${port}/`)
+    .then((response) => response.text())
+    .catch(() => undefined);
   await connectionCut;
-  await witness.catch(() => undefined);
+  await witness;
   server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 }
