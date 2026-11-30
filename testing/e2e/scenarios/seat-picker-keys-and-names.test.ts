@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
@@ -12,11 +11,12 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const CLAUDE_SEAT = { kind: 'cli', tool: 'claude-code', model: 'sonnet' } as const;
 
 interface Screen {
+  readonly until: ReturnType<typeof ptyScreen>['until'];
   readonly text: () => string;
   readonly write: (keys: string) => void;
   readonly shows: (expected: string | RegExp) => Promise<void>;
@@ -68,22 +68,11 @@ else process.exit(1);`,
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
-        const text = () =>
-          Array.from(
-            { length: viewport.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, viewport);
+        const { screen: text } = display;
         const write = (keys: string) => child.write(keys);
         const shows = (expected: string | RegExp, timeout = 10_000) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(text()).toContain(expected)
@@ -91,11 +80,8 @@ else process.exit(1);`,
             { timeout },
           );
         const exited = Promise.withResolvers<PtyExitEvent>();
-        const frames = wholeFrames((data) => terminal.write(data));
-        const replies = forwardTerminalReplies(terminal, child);
-        const data = child.onData(frames.feed);
+        const replies = forwardTerminalReplies(display.terminal, child);
         const exit = child.onExit((event) => {
-          frames.flush();
           exited.resolve(event);
         });
         try {
@@ -106,15 +92,14 @@ else process.exit(1);`,
           await shows(/▌ PLAN\b/);
           write('\r');
           await shows('PLAN · tool, model, effort');
-          await check({ text, write, shows });
+          await check({ text, until: display.until, write, shows });
         } finally {
           try {
             await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            data.dispose();
             exit.dispose();
             replies.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -135,11 +120,15 @@ describe('e2e: the seat picker names only the keys that act and cuts model names
       expect(legend(screen.text())).not.toContain('→');
 
       screen.write('\x1b[D');
-      await vi.waitFor(() => expect(legend(screen.text())).toContain('→ models'));
+      await screen.until(() => expect(legend(screen.text())).toContain('→ models'), {
+        timeout: 1_000,
+      });
       expect(legend(screen.text())).not.toContain('←');
 
       screen.write('\x1b[C');
-      await vi.waitFor(() => expect(legend(screen.text())).toContain('← tools'));
+      await screen.until(() => expect(legend(screen.text())).toContain('← tools'), {
+        timeout: 1_000,
+      });
     });
     if (skipped) context.skip(skipped);
   });
@@ -148,12 +137,16 @@ describe('e2e: the seat picker names only the keys that act and cuts model names
     const skipped = await inPlanPicker({ cols: 140, rows: 45 }, async (screen) => {
       await screen.shows('esc collapse');
       screen.write('\x1b[D');
-      await vi.waitFor(() => expect(legend(screen.text())).toContain('→ models'));
+      await screen.until(() => expect(legend(screen.text())).toContain('→ models'), {
+        timeout: 1_000,
+      });
       expect(legend(screen.text())).toContain('⏎ models');
       expect(legend(screen.text())).not.toContain('⏎ confirm');
 
       screen.write('\r');
-      await vi.waitFor(() => expect(legend(screen.text())).toContain('← tools'));
+      await screen.until(() => expect(legend(screen.text())).toContain('← tools'), {
+        timeout: 1_000,
+      });
       expect(screen.text()).toContain('PLAN · tool, model, effort');
     });
     if (skipped) context.skip(skipped);

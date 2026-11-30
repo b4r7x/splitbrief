@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { installCompatibleCliShim } from '#testing/helpers/compatible-cli-shim.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
@@ -9,8 +8,8 @@ import { loadConfig } from '../../../src/core/config/load/io.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const viewport = { cols: 120, rows: 40 };
 const contextLength = '8192';
@@ -65,27 +64,13 @@ implementer:
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
-        const text = () =>
-          Array.from(
-            { length: viewport.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, viewport);
+        const { screen: text } = display;
         const shows = (line: RegExp) =>
-          vi.waitFor(() => expect(text()).toMatch(line), { timeout: 10_000 });
+          display.until(() => expect(text()).toMatch(line), { timeout: 10_000 });
         const exited = Promise.withResolvers<PtyExitEvent>();
-        const frames = wholeFrames((data) => terminal.write(data));
-        const replies = forwardTerminalReplies(terminal, child);
-        const data = child.onData(frames.feed);
+        const replies = forwardTerminalReplies(display.terminal, child);
         const exit = child.onExit((event) => {
-          frames.flush();
           exited.resolve(event);
         });
         try {
@@ -138,7 +123,7 @@ implementer:
           await shows(/Context length +\[[^\d\n]?\]/);
           child.write('\r');
 
-          await vi.waitFor(
+          await display.until(
             () => expect(text()).toMatch(/Context length +auto\b|Invalid Context length/),
             { timeout: 10_000 },
           );
@@ -148,10 +133,9 @@ implementer:
           try {
             await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            data.dispose();
             exit.dispose();
             replies.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

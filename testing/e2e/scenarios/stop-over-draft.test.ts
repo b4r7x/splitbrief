@@ -1,6 +1,5 @@
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -25,9 +24,9 @@ import { viewport } from '../../visual/contracts/geometry.js';
 import { mountGalleryScenario } from '../../visual/gallery/mount.js';
 import { createFrameGrid, requireCheckpoint } from '../../visual/locators/scenario-locators.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { readForegroundAtText, type TerminalForeground } from '../helpers/terminal-cells.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const PAINT = { timeout: 15_000 };
@@ -230,6 +229,7 @@ function prepareRun() {
 
 type Run = ReturnType<typeof prepareRun>;
 type Tui = Readonly<{
+  until: ReturnType<typeof ptyScreen>['until'];
   screen: () => string;
   write: (keys: string) => void;
   foregroundAt: (phrase: string, offset?: number) => TerminalForeground;
@@ -270,39 +270,26 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const frames = wholeFrames((data) => terminal.write(data));
-      const dataListener = child.onData(frames.feed);
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exitListener = child.onExit((event) => {
-        frames.flush();
         outcome = event;
         exit.resolve(event);
       });
       try {
         await drive({
           screen,
+          until: display.until,
           write: (keys) => child.write(keys),
           foregroundAt: (phrase, offset) =>
-            readForegroundAtText(terminal.buffer.active, phrase, offset),
+            readForegroundAtText(display.terminal.buffer.active, phrase, offset),
           exit: exit.promise,
         });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -320,24 +307,24 @@ async function whileReviewStops(
   const run = prepareRun();
   try {
     await inTui(run, home, async (tui) => {
-      const { screen, write } = tui;
-      await expect.poll(screen, RUN).toContain('Describe your feature');
+      const { screen, until, write } = tui;
+      await until(() => expect(screen()).toContain('Describe your feature'), RUN);
       write('add a total helper');
-      await expect.poll(screen, PAINT).toContain('› add a total helper');
+      await until(() => expect(screen()).toContain('› add a total helper'), PAINT);
       write(PTY_SUBMIT_INPUT);
       await vi.waitFor(() => expect(run.reviewCalls()).toBe(1), RUN);
       if (draft !== undefined) {
         for (const [index, line] of draft.entries()) {
           if (index > 0) write(SHIFT_ENTER);
           write(line);
-          await expect.poll(screen, PAINT).toContain(index === 0 ? `› ${line}` : line);
+          await until(() => expect(screen()).toContain(index === 0 ? `› ${line}` : line), PAINT);
         }
       }
       write('\x1b');
-      await expect.poll(screen, PAINT).toContain('Stop now');
+      await until(() => expect(screen()).toContain('Stop now'), PAINT);
       await moveCursorTo(screen, write, '\x1b[B', /▌ Stop now/);
       write(ENTER);
-      await expect.poll(screen, PAINT).toContain('esc back after stop');
+      await until(() => expect(screen()).toContain('esc back after stop'), PAINT);
       await drive(tui, run);
     });
   } finally {
@@ -359,10 +346,10 @@ describe('e2e: a stop that settles under text typed in the composer', () => {
   it('leaves a sentence typed before the stop in the composer, and ⏎ continues the run with the words', async () => {
     await whileReviewStops(
       trustHome.home,
-      async ({ screen, write }, run) => {
+      async ({ screen, until, write }, run) => {
         expect(screen()).toContain(`› ${WORDS}`);
         run.release();
-        await expect.poll(screen, PAINT).toContain(STOPPED);
+        await until(() => expect(screen()).toContain(STOPPED), PAINT);
         expect(screen()).not.toContain('Session options');
         expect(screen()).toContain('⏎ to continue');
         expect(screen()).toContain(`› ${WORDS}`);
@@ -376,11 +363,11 @@ describe('e2e: a stop that settles under text typed in the composer', () => {
   });
 
   it('runs a command typed during the stop and leaves the run stopped', async () => {
-    await whileReviewStops(trustHome.home, async ({ screen, write }, run) => {
+    await whileReviewStops(trustHome.home, async ({ screen, until, write }, run) => {
       write('/crew');
-      await expect.poll(screen, PAINT).toContain('▌ /crew  Who fills each seat');
+      await until(() => expect(screen()).toContain('▌ /crew  Who fills each seat'), PAINT);
       run.release();
-      await expect.poll(screen, PAINT).toContain(STOPPED);
+      await until(() => expect(screen()).toContain(STOPPED), PAINT);
 
       write(ENTER);
       await vi.waitFor(() => expect(/▌ PLAN/.test(screen()) || run.reviewCalls() > 1).toBe(true), {
@@ -393,12 +380,12 @@ describe('e2e: a stop that settles under text typed in the composer', () => {
 
   it('shows the documented stop message after /quit and exits after the stop', async () => {
     const status = 'Waiting for processes to exit';
-    await whileReviewStops(trustHome.home, async ({ screen, write, exit }, run) => {
-      await expect.poll(screen, PAINT).toContain(status);
+    await whileReviewStops(trustHome.home, async ({ screen, until, write, exit }, run) => {
+      await until(() => expect(screen()).toContain(status), PAINT);
       write('/quit');
-      await expect.poll(screen, PAINT).toContain('▌ /quit');
+      await until(() => expect(screen()).toContain('▌ /quit'), PAINT);
       write(ENTER);
-      await expect.poll(screen, PAINT).not.toContain('› /quit');
+      await until(() => expect(screen()).not.toContain('› /quit'), PAINT);
       expect(screen()).toContain(status);
       run.release();
       await expect(exit).resolves.toMatchObject({ exitCode: 0 });
@@ -415,14 +402,14 @@ describe('e2e: a stop that settles under text typed in the composer', () => {
   it('keeps the sentence and the sheet closed when the stop fails, and the byline names the failure', async () => {
     await whileReviewStops(
       trustHome.home,
-      async ({ screen }, run) => {
+      async ({ screen, until }, run) => {
         const sessionId = readActive(run.target.projectDir);
         if (sessionId === null) throw new Error('no active session');
         const dir = sessionDir(run.target.projectDir, sessionId);
         chmodSync(dir, 0o555);
         try {
           run.release();
-          await expect.poll(screen, PAINT).toMatch(/Stop failed|Retry stop/);
+          await until(() => expect(screen()).toMatch(/Stop failed|Retry stop/), PAINT);
           expect(screen()).not.toContain('Stop options');
           expect(screen()).toContain('Stop failed · ');
           expect(screen()).toContain(`› ${WORDS}`);
@@ -437,18 +424,20 @@ describe('e2e: a stop that settles under text typed in the composer', () => {
   it('shows both draft lines on their own rows under the parked session options', async () => {
     await whileReviewStops(
       trustHome.home,
-      async ({ screen, write }, run) => {
+      async ({ screen, until, write }, run) => {
         run.release();
-        await expect.poll(screen, PAINT).toContain(STOPPED);
+        await until(() => expect(screen()).toContain(STOPPED), PAINT);
         write('\x10');
-        await expect.poll(screen, PAINT).toContain('Type a command…');
+        await until(() => expect(screen()).toContain('Type a command…'), PAINT);
         write('stop');
-        await expect.poll(screen, PAINT).toMatch(/▌ \/stop/);
+        await until(() => expect(screen()).toMatch(/▌ \/stop/), PAINT);
         write(ENTER);
-        await expect.poll(screen, PAINT).toContain('Session options');
-        await expect.poll(screen, PAINT).toContain(TWO_LINE_DRAFT[1]);
-
-        const parked = screen();
+        await until(() => expect(screen()).toContain('Session options'), PAINT);
+        const parked = await until(() => {
+          const shown = screen();
+          expect(shown).toContain(TWO_LINE_DRAFT[1]);
+          return shown;
+        }, PAINT);
         expect(parked).toContain('Session options');
         expect(parked).toContain('Resume');
         expect(parked).toContain('End run');
@@ -467,7 +456,7 @@ describe('e2e: a stop that settles under text typed in the composer', () => {
   });
 
   it('marks a draft that cannot be saved with the failed mark', async () => {
-    await whileReviewStops(trustHome.home, async ({ screen, write, foregroundAt }, run) => {
+    await whileReviewStops(trustHome.home, async ({ screen, until, write, foregroundAt }, run) => {
       const sessionId = readActive(run.target.projectDir);
       if (sessionId === null) throw new Error('no active session');
       const dir = sessionDir(run.target.projectDir, sessionId);
@@ -475,7 +464,7 @@ describe('e2e: a stop that settles under text typed in the composer', () => {
       try {
         write('!');
         const row = `${glyph('statusFailed', 'unicode')} Draft not saved`;
-        await expect.poll(screen, PAINT).toContain(row);
+        await until(() => expect(screen()).toContain(row), PAINT);
         const mark = foregroundAt(row);
         const firstLetter = foregroundAt(row, row.indexOf('Draft not saved'));
         expect(mark).not.toEqual(firstLetter);
@@ -488,9 +477,9 @@ describe('e2e: a stop that settles under text typed in the composer', () => {
   });
 
   it('opens the sheet over an empty composer, and ⏎ takes Resume', async () => {
-    await whileReviewStops(trustHome.home, async ({ screen, write }, run) => {
+    await whileReviewStops(trustHome.home, async ({ screen, until, write }, run) => {
       run.release();
-      await expect.poll(screen, PAINT).toContain('Session options');
+      await until(() => expect(screen()).toContain('Session options'), PAINT);
       expect(screen()).toMatch(/▌ Resume/);
 
       write(ENTER);

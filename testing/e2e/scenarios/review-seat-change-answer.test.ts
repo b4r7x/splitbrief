@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
@@ -25,6 +24,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   GREET_FILE,
@@ -32,7 +32,6 @@ import {
   MARKER_FILE,
   MARKER_SOURCE,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 120;
@@ -220,22 +219,11 @@ it('runs the review again on the REVIEW seat that the user saved while the first
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const write = (keys: string) => child.write(keys);
         const shows = (expected: string | RegExp) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(screen()).toContain(expected)
@@ -248,7 +236,7 @@ it('runs the review again on the REVIEW seat that the user saved while the first
          */
         const showsSeatChange = (subject: string, expected: string) => {
           let seen: string | undefined;
-          return vi.waitFor(() => {
+          return display.until(() => {
             const row = screen()
               .split('\n')
               .find((line) => line.includes(`${subject} changes `));
@@ -256,8 +244,6 @@ it('runs the review again on the REVIEW seat that the user saved while the first
             expect(seen ?? screen()).toContain(expected);
           }, WAIT);
         };
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
@@ -307,9 +293,8 @@ it('runs the review again on the REVIEW seat that the user saved while the first
           writeFileSync(files.release, '');
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
@@ -408,22 +393,11 @@ it('keeps the review on the REVIEW seat of the run when the user saves another s
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const write = (keys: string) => child.write(keys);
         const shows = (expected: string | RegExp) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(screen()).toContain(expected)
@@ -436,7 +410,7 @@ it('keeps the review on the REVIEW seat of the run when the user saves another s
          */
         const showsSeatChange = (subject: string, expected: string) => {
           let seen: string | undefined;
-          return vi.waitFor(() => {
+          return display.until(() => {
             const row = screen()
               .split('\n')
               .find((line) => line.includes(`${subject} changes `));
@@ -444,8 +418,6 @@ it('keeps the review on the REVIEW seat of the run when the user saves another s
             expect(seen ?? screen()).toContain(expected);
           }, WAIT);
         };
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
@@ -473,7 +445,7 @@ it('keeps the review on the REVIEW seat of the run when the user saves another s
           await shows(/▌ auto +tool decides/);
           write('\r');
           await shows(/Saved REVIEW · OpenAI Codex CLI/);
-          await vi.waitFor(() => expect(screen()).not.toContain(LEGEND_TEXT), WAIT);
+          await display.until(() => expect(screen()).not.toContain(LEGEND_TEXT), WAIT);
 
           writeFileSync(files.release, '');
           const runSession = readdirSync(sessionsRoot(target.projectDir))[0];
@@ -497,9 +469,8 @@ it('keeps the review on the REVIEW seat of the run when the user saves another s
           writeFileSync(files.release, '');
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

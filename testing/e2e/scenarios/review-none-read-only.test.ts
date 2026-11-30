@@ -2,7 +2,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -17,12 +16,13 @@ import {
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 
 type Screen = Readonly<{
+  until: ReturnType<typeof ptyScreen>['until'];
   text: () => string;
   write: (keys: string) => void;
   shows: (expected: string | RegExp, timeout?: number) => Promise<unknown>;
@@ -106,21 +106,10 @@ async function underReviewNone(
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...input.viewport,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, input.viewport);
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const text = () =>
-          Array.from(
-            { length: input.viewport.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
+        const { screen: text } = display;
         const enterAcks = (): number => {
           const lines = readFileSync(enterAcksPath, 'utf8').split('\n');
           return lines.filter((line) => line !== '').length;
@@ -131,7 +120,7 @@ async function underReviewNone(
           child.write(keys);
         };
         const shows = (expected: string | RegExp, timeout = 10_000) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(text()).toContain(expected)
@@ -143,24 +132,20 @@ async function underReviewNone(
             timeout: 10_000,
           });
         };
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
-          frames.flush();
           didExit = true;
           exited.resolve(event);
         });
         try {
           await shows('Describe your feature', 30_000);
           await delay(PROMPT_TYPEAHEAD_GRACE_MS);
-          await input.steps({ text, write, shows, awaitsEnter }, projectDir);
+          await input.steps({ text, until: display.until, write, shows, awaitsEnter }, projectDir);
         } finally {
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -189,7 +174,7 @@ describe('e2e: a key on what REVIEW None holds names the reason and changes noth
 
         screen.write('\r');
 
-        await vi.waitFor(() => expect(acrossNoticeEdges(screen.text())).toContain(reason), {
+        await screen.until(() => expect(acrossNoticeEdges(screen.text())).toContain(reason), {
           timeout: 10_000,
         });
         expect(loadConfig(projectDir).config.validation.endChecks).toBe(true);

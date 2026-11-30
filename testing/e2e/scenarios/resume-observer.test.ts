@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -25,7 +24,7 @@ import { PTY_EXIT_INPUT, PTY_SUBMIT_INPUT } from '../../integration/cli/pty/cont
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   type StopContinueFixture,
@@ -70,21 +69,13 @@ async function inTerminal(
     },
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, VIEWPORT);
       let output = '';
       let exited = false;
-      const frames = wholeFrames((data) => terminal.write(data));
       const dataListener = child.onData((data) => {
         output += data;
-        frames.feed(data);
       });
       const exitListener = child.onExit((event) => {
-        frames.flush();
         exited = true;
         exit.resolve(event);
       });
@@ -93,10 +84,7 @@ async function inTerminal(
           screen: () => {
             if (exited)
               throw new Error(`SPLITBRIEF exited before rendering the expected screen.\n${output}`);
-            return Array.from(
-              { length: VIEWPORT.rows },
-              (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-            ).join('\n');
+            return display.screen();
           },
           write: (keys) => child.write(keys),
           exit: exit.promise,
@@ -105,7 +93,7 @@ async function inTerminal(
         if (!exited) await terminatePtyProcessGroup(child, exit.promise);
         dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );

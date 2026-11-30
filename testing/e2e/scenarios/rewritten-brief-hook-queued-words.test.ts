@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import type { Config } from '../../../src/core/schemas/config.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
@@ -13,9 +12,9 @@ import { useTrustHome as createTrustHome } from '#testing/helpers/trust-home.js'
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const WAIT = { timeout: 90_000, interval: 20 };
@@ -153,24 +152,12 @@ if (runs === 2) {
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
         const exit = Promise.withResolvers<PtyExitEvent>();
         const exitListener = child.onExit(exit.resolve);
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
-        const replyListener = forwardTerminalReplies(terminal, child);
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
-        const shows = (text: string) => vi.waitFor(() => expect(screen()).toContain(text), WAIT);
+        const replyListener = forwardTerminalReplies(display.terminal, child);
+        const { screen } = display;
+        const shows = (text: string) => display.until(() => expect(screen()).toContain(text), WAIT);
         try {
           await expect.poll(() => existsSync(join(tmpDir, 'before-rewritten')), WAIT).toBe(true);
           await shows('Message BUILD on T001');
@@ -199,9 +186,8 @@ if (runs === 2) {
           await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(projectDir);
           replyListener.dispose();
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

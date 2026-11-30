@@ -1,6 +1,5 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -18,7 +17,7 @@ import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
 import { createStopContinueFixture, readState } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const NONE_ROW = 'Review · none · no seat reviewed this run';
@@ -80,6 +79,7 @@ console.log('Implemented');
 }
 
 type Tui = Readonly<{
+  until: ReturnType<typeof ptyScreen>['until'];
   screen: () => string;
   write: (keys: string) => void;
   resize: (size: typeof VIEWPORT) => void;
@@ -153,54 +153,43 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      let rows = VIEWPORT.rows;
-      const screen = () =>
-        Array.from(
-          { length: rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const frames = wholeFrames((data) => terminal.write(data));
-      const dataListener = child.onData(frames.feed);
+      const display = ptyScreen(child, VIEWPORT);
+      const { screen } = display;
       const exitListener = child.onExit((event) => {
-        frames.flush();
         outcome = event;
         exit.resolve(event);
       });
       try {
         await drive({
           screen,
+          until: display.until,
           write: (keys) => child.write(keys),
           resize: ({ cols, rows: nextRows }) => {
             if (!('resize' in child) || typeof child.resize !== 'function') {
               throw new Error('PTY does not support resize');
             }
-            terminal.resize(cols, nextRows);
+            display.terminal.resize(cols, nextRows);
             child.resize(cols, nextRows);
-            rows = nextRows;
           },
         });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
 }
 
-async function startRun({ screen, write }: Pick<Tui, 'screen' | 'write'>): Promise<void> {
-  await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+async function startRun({
+  screen,
+  until,
+  write,
+}: Pick<Tui, 'screen' | 'until' | 'write'>): Promise<void> {
+  await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
   write('add a total helper');
-  await expect.poll(screen).toContain('› add a total helper');
+  await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
   write(PTY_SUBMIT_INPUT);
 }
 
@@ -210,66 +199,73 @@ async function pauseAfterLastBrief(
   stopPoint: string,
   viewport = VIEWPORT,
 ): Promise<void> {
-  const { screen, write } = tui;
+  const { screen, until, write } = tui;
   writeFileSync(run.hold, '');
   await startRun(tui);
   await vi.waitFor(() => expect(run.callsMade()).toContain('implement'), { timeout: 120_000 });
   if (viewport !== VIEWPORT) tui.resize(viewport);
   write('\x1b');
   const sheet = () => screen().replace(/[│|]/gu, ' ').replace(/\s+/gu, ' ');
-  await expect.poll(sheet, { timeout: 30_000 }).toContain('Pause after this brief');
+  await until(() => expect(sheet()).toContain('Pause after this brief'), { timeout: 30_000 });
   await moveCursorTo(sheet, write, '\x1b[B', /▌ Pause after this brief/);
   write('\r');
   if (viewport !== VIEWPORT) tui.resize(VIEWPORT);
-  await expect.poll(screen, { timeout: 30_000 }).toContain('Pause requested');
+  await until(() => expect(screen()).toContain('Pause requested'), { timeout: 30_000 });
   rmSync(run.hold);
-  await expect.poll(screen, { timeout: 60_000 }).toContain(`${stopPoint} · 1/1 briefs passed`);
+  await until(() => expect(screen()).toContain(`${stopPoint} · 1/1 briefs passed`), {
+    timeout: 60_000,
+  });
 }
 
-async function refusesWords({ screen, write }: Tui, refusal: string): Promise<void> {
+async function refusesWords({ screen, until, write }: Tui, refusal: string): Promise<void> {
   write(WORDS);
-  await expect.poll(screen).toContain(`› ${WORDS}`);
+  await until(() => expect(screen()).toContain(`› ${WORDS}`), { timeout: 1_000 });
   write(PTY_SUBMIT_INPUT);
-  await expect
-    .poll(() => {
+  await until(
+    () => {
       const shown = screen();
-      return shown.includes(refusal) && shown.includes(`› ${WORDS}`);
-    })
-    .toBe(true);
+      expect(shown.includes(refusal) && shown.includes(`› ${WORDS}`)).toBe(true);
+    },
+    { timeout: 1_000 },
+  );
   for (let i = 0; i < WORDS.length; i++) write('\x7f');
-  await expect.poll(screen).not.toContain(`› ${WORDS}`);
+  await until(() => expect(screen()).not.toContain(`› ${WORDS}`), { timeout: 1_000 });
 }
 
 async function reopenAtRest(tui: Tui): Promise<void> {
   tui.write('\x1b');
-  await expect.poll(tui.screen, { timeout: 60_000 }).toContain('Describe your feature');
+  await tui.until(() => expect(tui.screen()).toContain('Describe your feature'), {
+    timeout: 60_000,
+  });
   await openFromHome(tui);
 }
 
-async function openFromHome({ screen, write }: Tui): Promise<void> {
+async function openFromHome({ screen, until, write }: Tui): Promise<void> {
   write('/sessions');
-  await expect.poll(screen).toContain('▌ /sessions');
+  await until(() => expect(screen()).toContain('▌ /sessions'), { timeout: 1_000 });
   write('\r');
-  await expect.poll(screen, { timeout: 30_000 }).toMatch(/Sessions · 1/);
-  await expect.poll(screen).toMatch(/▌/);
+  await until(() => expect(screen()).toMatch(/Sessions · 1/), { timeout: 30_000 });
+  await until(() => expect(screen()).toMatch(/▌/), { timeout: 1_000 });
   write('\r');
-  await expect.poll(screen, { timeout: 30_000 }).not.toMatch(/Sessions · 1/);
+  await until(() => expect(screen()).not.toMatch(/Sessions · 1/), { timeout: 30_000 });
 }
 
-async function moveReviewToNone({ screen, write }: Tui, configPath: string): Promise<void> {
+async function moveReviewToNone({ screen, until, write }: Tui, configPath: string): Promise<void> {
   write('/crew');
-  await expect.poll(screen).toContain('▌ /crew');
+  await until(() => expect(screen()).toContain('▌ /crew'), { timeout: 1_000 });
   write('\r');
-  await expect.poll(screen).toMatch(/^\W*Settings\W*$/m);
+  await until(() => expect(screen()).toMatch(/^\W*Settings\W*$/m), { timeout: 1_000 });
   await moveCursorTo(screen, write, '\x1b[B', /▌ REVIEW/);
   write('\r');
-  await expect.poll(screen).toContain('REVIEW · tool, model, effort');
+  await until(() => expect(screen()).toContain('REVIEW · tool, model, effort'), { timeout: 1_000 });
   await moveCursorTo(screen, write, '\x1b[B', /▌ None/);
   write('\r');
   await vi.waitFor(() => expect(readFileSync(configPath, 'utf8')).toMatch(/^reviewer: none$/m), {
     timeout: 10_000,
   });
-  await expect.poll(screen).not.toContain('REVIEW · tool, model, effort');
+  await until(() => expect(screen()).not.toContain('REVIEW · tool, model, effort'), {
+    timeout: 1_000,
+  });
 }
 
 function sessionOf(run: Run): string {
@@ -280,7 +276,7 @@ function sessionOf(run: Run): string {
 
 async function finishesWithoutAReview(tui: Tui, run: Run, sessionId: string): Promise<void> {
   tui.write('\r');
-  await expect.poll(tui.screen, { timeout: 60_000 }).toContain(NONE_ROW);
+  await tui.until(() => expect(tui.screen()).toContain(NONE_ROW), { timeout: 60_000 });
   await expect
     .poll(
       () => {
@@ -306,9 +302,10 @@ it('a REVIEW None run on the project checkout reads no words once its last brief
       });
 
       await reopenAtRest(tui);
-      await expect
-        .poll(tui.screen, { timeout: 30_000 })
-        .toContain('Stopped before completion · ⏎ to continue');
+      await tui.until(
+        () => expect(tui.screen()).toContain('Stopped before completion · ⏎ to continue'),
+        { timeout: 30_000 },
+      );
       expect(tui.screen()).toContain(NO_WORDS_PLACEHOLDER);
       expect(tui.screen()).not.toContain('Type a correction');
       await refusesWords(tui, COMPLETION_REFUSAL);
@@ -333,7 +330,7 @@ it('Continue sends the correction to the reviewer enabled on disk during a check
       writeConfig(run.target.projectDir, { ...config, reviewer: config.planner });
 
       tui.write(WORDS);
-      await expect.poll(tui.screen).toContain(`› ${WORDS}`);
+      await tui.until(() => expect(tui.screen()).toContain(`› ${WORDS}`), { timeout: 1_000 });
       tui.write(PTY_SUBMIT_INPUT);
       await expect
         .poll(
@@ -359,17 +356,17 @@ it('a seat run on the project checkout stopped in its review and moved to None r
   const configPath = join(run.target.projectDir, SPLITBRIEF_DIR, 'config.yaml');
   try {
     await inTui(run, trustHome.home, async (tui) => {
-      const { screen, write } = tui;
+      const { screen, until, write } = tui;
       writeFileSync(run.reviewHold, '');
       await startRun(tui);
       await vi.waitFor(() => expect(run.callsMade()).toContain('final-review'), {
         timeout: 120_000,
       });
       write('\x1b');
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Stop now');
+      await until(() => expect(screen()).toContain('Stop now'), { timeout: 30_000 });
       await moveCursorTo(screen, write, '\x1b[B', /▌ Stop now/);
       write('\r');
-      await expect.poll(screen, { timeout: 60_000 }).toContain('Stopped at the review');
+      await until(() => expect(screen()).toContain('Stopped at the review'), { timeout: 60_000 });
       const sessionId = sessionOf(run);
       await vi.waitFor(
         () =>
@@ -379,17 +376,17 @@ it('a seat run on the project checkout stopped in its review and moved to None r
           }),
         { timeout: 30_000 },
       );
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Session options');
+      await until(() => expect(screen()).toContain('Session options'), { timeout: 30_000 });
 
       await moveReviewToNone(tui, configPath);
       write('\x1b');
-      await expect.poll(screen, { timeout: 30_000 }).toContain(NO_WORDS_PLACEHOLDER);
+      await until(() => expect(screen()).toContain(NO_WORDS_PLACEHOLDER), { timeout: 30_000 });
       await refusesWords(tui, COMPLETION_REFUSAL);
 
       await reopenAtRest(tui);
-      await expect
-        .poll(screen, { timeout: 30_000 })
-        .toContain('Stopped at completion · ⏎ to continue');
+      await until(() => expect(screen()).toContain('Stopped at completion · ⏎ to continue'), {
+        timeout: 30_000,
+      });
       expect(screen()).toContain(NO_WORDS_PLACEHOLDER);
       expect(screen()).not.toContain('Type a correction');
       await refusesWords(tui, COMPLETION_REFUSAL);
@@ -409,24 +406,24 @@ it('a seat run on the project checkout halted in its review and moved to None sh
   const configPath = join(run.target.projectDir, SPLITBRIEF_DIR, 'config.yaml');
   try {
     await inTui(run, trustHome.home, async (tui) => {
-      const { screen, write } = tui;
+      const { screen, until, write } = tui;
       await startRun(tui);
-      await expect.poll(screen, { timeout: 120_000 }).toContain('Seat down');
+      await until(() => expect(screen()).toContain('Seat down'), { timeout: 120_000 });
       write('\x1b');
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Stop options');
+      await until(() => expect(screen()).toContain('Stop options'), { timeout: 30_000 });
       write('\x1b');
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Session options');
+      await until(() => expect(screen()).toContain('Session options'), { timeout: 30_000 });
       write('\x1b');
-      await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+      await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
       await moveReviewToNone(tui, configPath);
       write('\x1b');
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Describe your feature');
+      await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 30_000 });
       await openFromHome(tui);
-      await expect.poll(screen, { timeout: 30_000 }).toContain('⏎ to decide');
+      await until(() => expect(screen()).toContain('⏎ to decide'), { timeout: 30_000 });
 
       write('\r');
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Choose how to continue');
-      await expect.poll(screen).toMatch(/● Build → ✗ Review(?! → )/);
+      await until(() => expect(screen()).toContain('Choose how to continue'), { timeout: 30_000 });
+      await until(() => expect(screen()).toMatch(/● Build → ✗ Review(?! → )/), { timeout: 1_000 });
       expect(screen()).not.toMatch(/→ . Apply/);
     });
   } finally {
@@ -440,7 +437,7 @@ it('a REVIEW None run on a worktree names Apply at the stop after its last brief
   const trustHome = useTrustHome('review-none-co-worktree');
   try {
     await inTui(run, trustHome.home, async (tui) => {
-      const { screen } = tui;
+      const { screen, until } = tui;
       await pauseAfterLastBrief(tui, run, 'Stopped at Apply');
       expect(screen()).toContain('│ Stopped at Apply');
       expect(screen()).not.toContain('Stopped before the review');
@@ -455,7 +452,7 @@ it('a REVIEW None run on a worktree names Apply at the stop after its last brief
       await expect
         .poll(() => readState(run.target, sessionId).phase, { timeout: 60_000 })
         .toBe('complete');
-      await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+      await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
     });
     expect(run.callsMade()).toEqual(['plan', 'implement']);
   } finally {

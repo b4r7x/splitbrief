@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, type TestContext, vi } from 'vitest';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -15,6 +14,7 @@ import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   endImplementerHold,
@@ -22,7 +22,6 @@ import {
   readState,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 160, rows: 40 };
@@ -67,31 +66,33 @@ afterEach(async () => {
   cleanupTempDir(fixture.tmpDir);
 });
 
-type Continue = (child: PtyProcess, screen: () => string) => Promise<void>;
+type Display = Pick<ReturnType<typeof ptyScreen>, 'screen' | 'until'>;
+
+type Continue = (child: PtyProcess, display: Display) => Promise<void>;
 
 const continueFromStopMenu: Continue = async (child) => {
   child.write('\r');
 };
 
-const continueWithEnter: Continue = async (child, screen) => {
+const continueWithEnter: Continue = async (child, { screen, until }) => {
   child.write('\t');
-  await vi.waitFor(() => expect(screen()).not.toContain('Back to sessions'), { timeout: 10_000 });
+  await until(() => expect(screen()).not.toContain('Back to sessions'), { timeout: 10_000 });
   child.write('\r');
 };
 
-async function openSessionToContinue(child: PtyProcess, screen: () => string): Promise<void> {
+async function openSessionToContinue(child: PtyProcess, { screen, until }: Display): Promise<void> {
   child.write('\x1b');
-  await vi.waitFor(() => expect(screen()).toContain('Recent sessions'), { timeout: 10_000 });
+  await until(() => expect(screen()).toContain('Recent sessions'), { timeout: 10_000 });
   child.write('/sessions');
-  await vi.waitFor(() => expect(screen()).toContain('Browse past sessions'), { timeout: 10_000 });
+  await until(() => expect(screen()).toContain('Browse past sessions'), { timeout: 10_000 });
   child.write('\r');
-  await vi.waitFor(() => expect(screen()).toContain('Sessions · 1'), { timeout: 10_000 });
+  await until(() => expect(screen()).toContain('Sessions · 1'), { timeout: 10_000 });
   child.write('\r');
-  await vi.waitFor(() => expect(screen()).toContain('⏎ to continue'), { timeout: 10_000 });
+  await until(() => expect(screen()).toContain('⏎ to continue'), { timeout: 10_000 });
 }
 
-const continueFromSessions: Continue = async (child, screen) => {
-  await openSessionToContinue(child, screen);
+const continueFromSessions: Continue = async (child, display) => {
+  await openSessionToContinue(child, display);
   child.write('\r');
 };
 
@@ -101,7 +102,7 @@ const continueFromSessions: Continue = async (child, screen) => {
  */
 async function withStoppedRun(
   context: TestContext,
-  body: (child: PtyProcess, screen: () => string, output: () => string) => Promise<void>,
+  body: (child: PtyProcess, display: Display, output: () => string) => Promise<void>,
 ): Promise<void> {
   const result = await runWithPtyChild(
     {
@@ -126,29 +127,15 @@ async function withStoppedRun(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, VIEWPORT);
       const exited = Promise.withResolvers<PtyExitEvent>();
       let didExit = false;
       let output = '';
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
-      const frames = wholeFrames((data) => terminal.write(data));
+      const { screen } = display;
       const dataListener = child.onData((data) => {
         output += data;
-        frames.feed(data);
       });
       const exitListener = child.onExit((event) => {
-        frames.flush();
         didExit = true;
         exited.resolve(event);
       });
@@ -158,17 +145,19 @@ async function withStoppedRun(
           { timeout: 75_000, interval: 100 },
         );
         child.write('\x1b');
-        await vi.waitFor(() => expect(screen()).toContain('Stop options'), { timeout: 10_000 });
+        await display.until(() => expect(screen()).toContain('Stop options'), { timeout: 10_000 });
         child.write('\x1b');
-        await vi.waitFor(() => expect(screen()).toContain('Resume'), { timeout: 15_000 });
-        await vi.waitFor(() => expect(screen()).toContain('Back to sessions'), {
+        await display.until(() => expect(screen()).toContain('Resume'), { timeout: 15_000 });
+        await display.until(() => expect(screen()).toContain('Back to sessions'), {
           timeout: 15_000,
         });
 
-        await body(child, screen, () => output);
+        await body(child, display, () => output);
 
         child.write('\x03');
-        await vi.waitFor(() => expect(screen()).toContain('Press ctrl+c again to quit'));
+        await display.until(() => expect(screen()).toContain('Press ctrl+c again to quit'), {
+          timeout: 1_000,
+        });
         child.write('\x03');
         await vi.waitFor(() => expect(didExit).toBe(true), { timeout: 10_000 });
         expect(await exited.promise).toMatchObject({ exitCode: 0 });
@@ -178,7 +167,7 @@ async function withStoppedRun(
         } finally {
           dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
@@ -193,8 +182,9 @@ it.for<[string, Continue]>([
 ])(
   'continues a run started with --allow-repo-runners after a stop, through %s',
   async ([, continueRun], context) => {
-    await withStoppedRun(context, async (child, screen, output) => {
-      await continueRun(child, screen);
+    await withStoppedRun(context, async (child, display, output) => {
+      const { screen } = display;
+      await continueRun(child, display);
       const projectDir = await canonicalizeProjectDir({ project: fixture.projectDir });
       const sessionId = readActive(projectDir);
       if (sessionId === null)
@@ -213,8 +203,9 @@ it.for<[string, Continue]>([
 );
 
 it('shows a blocked Continue in the workflow footer with the transcript still visible', async (context) => {
-  await withStoppedRun(context, async (child, screen) => {
-    await openSessionToContinue(child, screen);
+  await withStoppedRun(context, async (child, display) => {
+    const { screen, until } = display;
+    await openSessionToContinue(child, display);
     const before = screen().split('\n');
     const footerRule = (row: string) => row.startsWith('─') && row.endsWith('─');
     const footer = before.findLastIndex(footerRule);
@@ -232,10 +223,14 @@ it('shows a blocked Continue in the workflow footer with the transcript still vi
       planner: { kind: 'shell', command: join(fixture.tmpDir, 'missing-planner') },
     });
     child.write('\r');
-    await vi.waitFor(() => expect(screen()).toContain('PLAN could not start.'), {
-      timeout: 20_000,
-    });
-    const visible = screen();
+    const visible = await until(
+      () => {
+        const shown = screen();
+        expect(shown).toContain('PLAN could not start.');
+        return shown;
+      },
+      { timeout: 20_000 },
+    );
     const rows = visible.split('\n');
     const cause = rows.findIndex((row) => row.includes('PLAN could not start.'));
     const composer = rows.findIndex((row) => row.includes('Type a correction'));
@@ -291,15 +286,16 @@ if (args[0] === 'auth' && args[1] === 'list') {
     stateDir: join(home, SPLITBRIEF_DIR, 'trust'),
   });
 
-  await withStoppedRun(context, async (child, screen) => {
+  await withStoppedRun(context, async (child, display) => {
+    const { screen, until } = display;
     const legendRow = () =>
       screen()
         .split('\n')
         .find((row) => row.includes('/sessions · /help')) ?? '';
     let signInPid: number | undefined;
     try {
-      await openSessionToContinue(child, screen);
-      await vi.waitFor(() => expect(legendRow(), screen()).toContain(AT_REST_LEGEND), {
+      await openSessionToContinue(child, display);
+      await until(() => expect(legendRow(), screen()).toContain(AT_REST_LEGEND), {
         timeout: 10_000,
       });
 
@@ -307,8 +303,8 @@ if (args[0] === 'auth' && args[1] === 'list') {
       child.write('\r');
       await expect.poll(() => existsSync(pidFile), { timeout: 15_000 }).toBe(true);
       signInPid = Number(readFileSync(pidFile, 'utf8'));
-      await vi.waitFor(() => expect(screen()).toContain('Checking tools'), { timeout: 15_000 });
-      await vi.waitFor(
+      await until(() => expect(screen()).toContain('Checking tools'), { timeout: 15_000 });
+      await until(
         () => {
           expect(legendRow(), screen()).toContain('shift+↑ scroll · /sessions · /help');
           expect(legendRow()).not.toContain('esc home');
@@ -318,10 +314,10 @@ if (args[0] === 'auth' && args[1] === 'list') {
       expect(legendRow()).not.toContain('ctrl+p commands');
 
       child.write('\x1b');
-      await vi.waitFor(() => expect(screen()).not.toContain('Checking tools'), {
+      await until(() => expect(screen()).not.toContain('Checking tools'), {
         timeout: 20_000,
       });
-      await vi.waitFor(() => expect(legendRow(), screen()).toContain(AT_REST_LEGEND), {
+      await until(() => expect(legendRow(), screen()).toContain(AT_REST_LEGEND), {
         timeout: 10_000,
       });
     } finally {
