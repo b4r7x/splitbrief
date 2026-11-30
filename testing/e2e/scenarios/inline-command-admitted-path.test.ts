@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -24,6 +23,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   endImplementerHold,
@@ -32,7 +32,6 @@ import {
   readState,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const cwd = resolve(import.meta.dirname, '../../..');
 const viewport = { cols: 160, rows: 40 };
@@ -211,31 +210,21 @@ it.each(['outside', 'inside'] as const)(
         spawnOptions: { ...viewport, name: 'xterm-256color', cwd, env: setup.env },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({ ...viewport, allowProposedApi: true });
+        const display = ptyScreen(child, viewport);
+        const { screen } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const frames = wholeFrames((data) => terminal.write(data));
-        const onData = child.onData(frames.feed);
         const onExit = child.onExit((event) => {
-          frames.flush();
           didExit = true;
           exited.resolve(event);
         });
-        const screen = () =>
-          Array.from(
-            { length: viewport.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
         const wait = { timeout: 12_000 };
         try {
           for (const [index, name] of [
             'splitbrief-replay-plan',
             'splitbrief-replay-build',
           ].entries()) {
-            await vi.waitFor(() => {
+            await display.until(() => {
               expect(screen()).toContain('Trust and run a configured runner');
               expect(screen()).toContain(name);
             }, wait);
@@ -245,12 +234,12 @@ it.each(['outside', 'inside'] as const)(
           }
           await vi.waitFor(() => expect(workspaceMarker(setup), screen()).not.toBeNull(), wait);
           child.write('\x1b');
-          await vi.waitFor(() => expect(screen()).toContain('Stop options'), wait);
+          await display.until(() => expect(screen()).toContain('Stop options'), wait);
           child.write('\x1b');
-          await vi.waitFor(() => expect(screen()).toContain('Back to sessions'), wait);
+          await display.until(() => expect(screen()).toContain('Back to sessions'), wait);
           if (location === 'inside') {
             child.write('\t');
-            await vi.waitFor(() => expect(screen()).toContain('Type a correction'), wait);
+            await display.until(() => expect(screen()).toContain('Type a correction'), wait);
             child.write('\r');
             await vi.waitFor(
               () => expect(readFileSync(setup.implementerInvocations, 'utf8')).toBe('2'),
@@ -264,7 +253,7 @@ it.each(['outside', 'inside'] as const)(
             return session(setup);
           }
           child.write('\x03');
-          await vi.waitFor(() => expect(screen()).toContain('Press ctrl+c again to quit'), wait);
+          await display.until(() => expect(screen()).toContain('Press ctrl+c again to quit'), wait);
           child.write('\x03');
           await vi.waitFor(() => expect(didExit).toBe(true), wait);
           expect(await exited.promise).toMatchObject({ exitCode: 0 });
@@ -273,9 +262,8 @@ it.each(['outside', 'inside'] as const)(
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            onData.dispose();
             onExit.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

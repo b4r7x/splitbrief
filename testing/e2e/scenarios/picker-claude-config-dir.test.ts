@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -12,8 +11,8 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const VIEWPORT = { cols: 140, rows: 45 };
 const OVERRIDE_MODEL = { value: 'claude-override-canary', label: 'Override Canary' };
@@ -92,22 +91,11 @@ else process.exit(1);`,
             },
           },
           async (child) => {
-            const terminal = new XtermHeadless.Terminal({
-              ...VIEWPORT,
-              allowProposedApi: true,
-              logLevel: 'off',
-            });
-            const text = () =>
-              Array.from(
-                { length: VIEWPORT.rows },
-                (_, row) =>
-                  terminal.buffer.active
-                    .getLine(terminal.buffer.active.viewportY + row)
-                    ?.translateToString(true) ?? '',
-              ).join('\n');
+            const display = ptyScreen(child, VIEWPORT);
+            const { terminal, screen: text } = display;
             const write = (keys: string) => child.write(keys);
             const shows = (expected: string | RegExp, timeout = 10_000) =>
-              vi.waitFor(
+              display.until(
                 () =>
                   typeof expected === 'string'
                     ? expect(text()).toContain(expected)
@@ -115,11 +103,8 @@ else process.exit(1);`,
                 { timeout },
               );
             const exited = Promise.withResolvers<PtyExitEvent>();
-            const frames = wholeFrames((data) => terminal.write(data));
             const replies = forwardTerminalReplies(terminal, child);
-            const data = child.onData(frames.feed);
             const exit = child.onExit((event) => {
-              frames.flush();
               exited.resolve(event);
             });
             const openPicker = async () => {
@@ -140,8 +125,13 @@ else process.exit(1);`,
                 await shows(/▌ Claude Code CLI/);
               }
               await shows('│ Models');
-              await shows(/Sonnet [\d.]+/);
-              const picker = text();
+              const picker = await display.until(
+                () => {
+                  expect(text()).toMatch(/Sonnet [\d.]+/);
+                  return text();
+                },
+                { timeout: 10_000 },
+              );
               if (missingAccount) {
                 expect(picker).not.toContain(OVERRIDE_MODEL.label);
               } else {
@@ -178,10 +168,9 @@ else process.exit(1);`,
               try {
                 await terminatePtyProcessGroup(child, exited.promise);
               } finally {
-                data.dispose();
                 exit.dispose();
                 replies.dispose();
-                terminal.dispose();
+                display.dispose();
               }
             }
           },

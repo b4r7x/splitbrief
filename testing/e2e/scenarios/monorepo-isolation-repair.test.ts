@@ -7,7 +7,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -28,6 +27,7 @@ import type { PtyExitEvent, PtyProcess } from '../../integration/cli/pty/capabil
 import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   applyRun,
   cli,
@@ -40,7 +40,6 @@ import {
   readState,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 80, rows: 25 };
@@ -155,6 +154,7 @@ async function withTerminal(
   read: (input: {
     child: PtyProcess;
     screen: () => string;
+    until: ReturnType<typeof ptyScreen>['until'];
     output: () => string;
     exited: Promise<PtyExitEvent>;
   }) => Promise<void>,
@@ -180,37 +180,29 @@ async function withTerminal(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
       let didExit = false;
       let output = '';
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
-      const frames = wholeFrames((data) => terminal.write(data));
       const dataListener = child.onData((data) => {
         output += data;
-        frames.feed(data);
       });
       const exitListener = child.onExit((event) => {
-        frames.flush();
         didExit = true;
         exited.resolve(event);
       });
       try {
-        await read({ child, screen, output: () => output, exited: exited.promise });
+        await read({
+          child,
+          screen,
+          until: display.until,
+          output: () => output,
+          exited: exited.promise,
+        });
         if (!didExit) {
           child.write('/quit');
-          await expect.poll(screen).toContain('/quit');
+          await display.until(() => expect(screen()).toContain('/quit'), { timeout: 1_000 });
           child.write(PTY_SUBMIT_INPUT);
           await expect.poll(() => didExit, { timeout: 10_000 }).toBe(true);
         }
@@ -221,7 +213,7 @@ async function withTerminal(
         } finally {
           dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       }
     },
@@ -238,9 +230,9 @@ it.for([
     let completedSession: string | undefined;
     const result = await withTerminal(
       ['start', FEATURE],
-      async ({ child, screen, output, exited }) => {
+      async ({ child, screen, until, output, exited }) => {
         await Promise.race([
-          expect.poll(screen, { timeout: 30_000 }).toContain('use your checkout'),
+          until(() => expect(screen()).toContain('use your checkout'), { timeout: 30_000 }),
           exited.then(({ exitCode }) => {
             throw new Error(
               `Terminal exited with ${exitCode} before showing the choice.\n${output()}`,
@@ -252,7 +244,7 @@ it.for([
         expect(configuredChoice()).toBeUndefined();
         expect(existsSync(fixture.markerPath)).toBe(false);
         child.write(key);
-        await expect.poll(screen, { timeout: 30_000 }).not.toContain(shownKey);
+        await until(() => expect(screen()).not.toContain(shownKey), { timeout: 30_000 });
         expect(configuredChoice(), screen()).toBe(choice);
         await vi.waitFor(
           () => {
@@ -270,10 +262,10 @@ it.for([
         );
         if (choice === 'none') {
           expect(readFileSync(fixture.greetPath, 'utf8')).toBe(GREET_SOURCE);
-          await expect.poll(screen).toContain('Complete');
+          await until(() => expect(screen()).toContain('Complete'), { timeout: 1_000 });
           expect(screen()).not.toContain('Ready to apply');
         } else {
-          await expect.poll(screen, { timeout: 10_000 }).toContain('Ready to apply');
+          await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 10_000 });
           expect(findMarker(fixture.isolationTreesDir)).not.toBeNull();
           expect(existsSync(fixture.greetPath)).toBe(false);
         }
@@ -305,9 +297,9 @@ it('a workspace user on a 60-column Home opens the cut repair note with ctrl+d',
 }, async (context) => {
   const result = await withTerminal(
     ['start', FEATURE],
-    async ({ child, screen, output, exited }) => {
+    async ({ child, screen, until, output, exited }) => {
       await Promise.race([
-        expect.poll(screen, { timeout: 30_000 }).toMatch(REPAIR_OFFER),
+        until(() => expect(screen()).toMatch(REPAIR_OFFER), { timeout: 30_000 }),
         exited.then(({ exitCode }) => {
           throw new Error(
             `Terminal exited with ${exitCode} before showing the choice.\n${output()}`,
@@ -318,10 +310,16 @@ it('a workspace user on a 60-column Home opens the cut repair note with ctrl+d',
       expect(screen()).toMatch(/… \d+ more lines/u);
       expect(screen()).toContain('alt+c checkout · alt+w worktree · ctrl+d details');
       child.write('\x04');
-      await expect.poll(screen).toContain('Tool preparation · Details');
-      await expect.poll(screen).toContain('workflow.isolation: worktree');
+      await until(() => expect(screen()).toContain('Tool preparation · Details'), {
+        timeout: 1_000,
+      });
+      await until(() => expect(screen()).toContain('workflow.isolation: worktree'), {
+        timeout: 1_000,
+      });
       child.write('\x1b');
-      await expect.poll(screen).not.toContain('Tool preparation · Details');
+      await until(() => expect(screen()).not.toContain('Tool preparation · Details'), {
+        timeout: 1_000,
+      });
       expect(screen()).toContain('ctrl+d details');
       expect(configuredChoice()).toBeUndefined();
     },
@@ -350,28 +348,34 @@ esac
   );
   const result = await withTerminal(
     ['start', FEATURE],
-    async ({ child, screen, output, exited }) => {
+    async ({ child, screen, until, output, exited }) => {
       await Promise.race([
-        expect.poll(screen, { timeout: 30_000 }).toContain('Set up your crew'),
+        until(() => expect(screen()).toContain('Set up your crew'), { timeout: 30_000 }),
         exited.then(({ exitCode }) => {
           throw new Error(`Terminal exited with ${exitCode} before Setup.\n${output()}`);
         }),
       ]);
       child.write('\x1b[F');
-      await expect.poll(screen).toContain('▌ Continue');
+      await until(() => expect(screen()).toContain('▌ Continue'), { timeout: 1_000 });
       child.write('\r');
-      await expect.poll(screen, { timeout: 30_000 }).toMatch(REPAIR_OFFER);
+      await until(() => expect(screen()).toMatch(REPAIR_OFFER), { timeout: 30_000 });
       expect(screen()).toContain('The project links workspace packages');
       expect(screen()).toContain('alt+c checkout · alt+w worktree · ctrl+d details');
       child.write('\x04');
-      await expect.poll(screen).toContain('Tool preparation · Details');
-      await expect.poll(screen).toContain('workflow.isolation: worktree');
+      await until(() => expect(screen()).toContain('Tool preparation · Details'), {
+        timeout: 1_000,
+      });
+      await until(() => expect(screen()).toContain('workflow.isolation: worktree'), {
+        timeout: 1_000,
+      });
       child.write('\x1b');
-      await expect.poll(screen).not.toContain('Tool preparation · Details');
+      await until(() => expect(screen()).not.toContain('Tool preparation · Details'), {
+        timeout: 1_000,
+      });
       expect(screen()).toContain('ctrl+d details');
       expect(configuredChoice()).toBeUndefined();
       child.write('\x1b');
-      await expect.poll(screen).toContain('esc quit');
+      await until(() => expect(screen()).toContain('esc quit'), { timeout: 1_000 });
       child.write('\x1b');
       await exited;
     },
@@ -409,31 +413,35 @@ it.for([
 
   const result = await withTerminal(
     ['continue', SESSION],
-    async ({ child, screen }) => {
-      await expect.poll(screen, { timeout: 30_000 }).toMatch(REPAIR_OFFER);
+    async ({ child, screen, until }) => {
+      await until(() => expect(screen()).toMatch(REPAIR_OFFER), { timeout: 30_000 });
       if (scenario === 'preserves another operator’s isolation choice') {
         const { document } = readConfigDocument(fixture.projectDir);
         document.setIn(['workflow', 'isolation'], 'staged-copy');
         writeFileSync(configPath(fixture.projectDir), document.toString());
         child.write(CHECKOUT_KEY);
-        await expect.poll(screen).not.toMatch(/alt\+[cw]/u);
+        await until(() => expect(screen()).not.toMatch(/alt\+[cw]/u), { timeout: 1_000 });
         expect(configuredChoice()).toBe('staged-copy');
       } else if (scenario === 'keeps both choices visible with a queued message') {
         expect(screen()).toMatch(REPAIR_OFFER);
         expect(screen()).not.toContain('1 queued');
         expect(screen()).toContain('ctrl+d details');
         child.write('\x04');
-        await expect.poll(screen).toContain('Tool preparation · Details');
-        await expect.poll(screen).toContain('workflow.isolation: worktree');
+        await until(() => expect(screen()).toContain('Tool preparation · Details'), {
+          timeout: 1_000,
+        });
+        await until(() => expect(screen()).toContain('workflow.isolation: worktree'), {
+          timeout: 1_000,
+        });
         child.write('\x1b');
-        await expect.poll(screen).toMatch(REPAIR_OFFER);
+        await until(() => expect(screen()).toMatch(REPAIR_OFFER), { timeout: 1_000 });
       } else {
         saveState(ref, {
           ...state,
           phase: 'planning',
           closed: { as: 'ended', at: '2026-08-04T00:00:00.000Z' },
         });
-        await expect.poll(screen).not.toMatch(/alt\+[cw]/u);
+        await until(() => expect(screen()).not.toMatch(/alt\+[cw]/u), { timeout: 1_000 });
         child.write(CHECKOUT_KEY);
       }
     },
@@ -459,15 +467,19 @@ it.for(['retry'] as const)(
     });
     const result = await withTerminal(
       ['continue', SESSION, '--action', action],
-      async ({ child, screen }) => {
-        await expect.poll(screen, { timeout: 30_000 }).toContain('alt+c use your checkout');
+      async ({ child, screen, until }) => {
+        await until(() => expect(screen()).toContain('alt+c use your checkout'), {
+          timeout: 30_000,
+        });
         const { document } = readConfigDocument(fixture.projectDir);
         document.setIn(['planner', 'command'], 'missing-updated-plan');
         writeFileSync(configPath(fixture.projectDir), document.toString());
         child.write(CHECKOUT_KEY);
-        await expect.poll(screen).toContain('Config changed on disk.');
+        await until(() => expect(screen()).toContain('Config changed on disk.'), {
+          timeout: 1_000,
+        });
         child.write(CHECKOUT_KEY);
-        await expect.poll(screen, { timeout: 10_000 }).toContain('PLAN could not start');
+        await until(() => expect(screen()).toContain('PLAN could not start'), { timeout: 10_000 });
         expect(configuredChoice()).toBe('none');
         expect(readState(fixture, SESSION).feature).toBe(FEATURE);
       },
@@ -521,8 +533,8 @@ it('stops an oversized brief at the saved budget when recovery replaces --implem
   );
   const result = await withTerminal(
     ['continue', SESSION, '--implementer', 'codex', '--action', 'switch-seat:claude-code'],
-    async ({ child, screen }) => {
-      await expect.poll(screen, { timeout: 30_000 }).toContain('alt+c use your checkout');
+    async ({ child, screen, until }) => {
+      await until(() => expect(screen()).toContain('alt+c use your checkout'), { timeout: 30_000 });
       const budget = 1024;
       const { document } = readConfigDocument(projectDir);
       expect(document.getIn(['implementer', 'kind'])).toBe('agent');
@@ -530,7 +542,7 @@ it('stops an oversized brief at the saved budget when recovery replaces --implem
       document.set('implementer', { kind: 'cli', tool: 'claude-code', context_length: budget });
       writeFileSync(configPath(projectDir), document.toString());
       child.write(CHECKOUT_KEY);
-      await expect.poll(screen).toContain('Config changed on disk.');
+      await until(() => expect(screen()).toContain('Config changed on disk.'), { timeout: 1_000 });
       child.write(CHECKOUT_KEY);
       await vi.waitFor(
         () => {
@@ -543,9 +555,11 @@ it('stops an oversized brief at the saved budget when recovery replaces --implem
         },
         { timeout: 20_000 },
       );
-      await expect
-        .poll(screen)
-        .toContain('Seat down · T001 does not fit a capable implementer context');
+      await until(
+        () =>
+          expect(screen()).toContain('Seat down · T001 does not fit a capable implementer context'),
+        { timeout: 1_000 },
+      );
     },
   );
   if (result) context.skip(result.reason);

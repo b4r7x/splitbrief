@@ -2,8 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
-import { describe, expect, it, type TestContext, vi } from 'vitest';
+import { describe, expect, it, type TestContext } from 'vitest';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
@@ -13,7 +12,7 @@ import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -29,6 +28,7 @@ const AUTH_LIST =
 interface BuildPicker {
   readonly projectDir: string;
   readonly text: () => string;
+  readonly until: ReturnType<typeof ptyScreen>['until'];
   readonly write: (keys: string) => void;
   readonly shows: (expected: string | RegExp, timeout?: number) => Promise<void>;
 }
@@ -121,34 +121,20 @@ if (args.startsWith('models --verbose')) {
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen: text } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const text = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
         const write = (keys: string) => child.write(keys);
         const shows = (expected: string | RegExp, timeout = 10_000) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(text()).toContain(expected)
                 : expect(text()).toMatch(expected),
             { timeout },
           );
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
-          frames.flush();
           didExit = true;
           exited.resolve(event);
         });
@@ -173,14 +159,13 @@ if (args.startsWith('models --verbose')) {
           await shows(
             held ? /▌ GPT-5\.5 +2 providers/ : /▌ (GPT-5\.5 +2 providers|[│ ] +└─ effort)/,
           );
-          await steps({ projectDir, text, write, shows });
+          await steps({ projectDir, text, write, shows, until: display.until });
         } finally {
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -212,11 +197,11 @@ describe('e2e: a Kilo Code seat names the route it runs through', { timeout: 120
     });
 
     it('keeps the BUILD seat on its own route when Enter takes the row the picker opens on', async (context) => {
-      await onBuildPicker(context, held, async ({ projectDir, text, write }) => {
+      await onBuildPicker(context, held, async ({ projectDir, text, write, until }) => {
         write('\r');
 
         // The panel notice wraps the save message over its rows, so its words are read across them.
-        await vi.waitFor(
+        await until(
           () =>
             expect(acrossNoticeEdges(text())).toContain(
               'Saved BUILD · Kilo Code CLI · GPT-5.5 · via openai',
@@ -224,7 +209,7 @@ describe('e2e: a Kilo Code seat names the route it runs through', { timeout: 120
           { timeout: 10_000 },
         );
         // The picker saved the seat and closed: Settings holds the cursor on the BUILD row again.
-        await vi.waitFor(
+        await until(
           () => {
             expect(text()).not.toContain('BUILD · tool, model, effort');
             expect(text()).toMatch(/▌ BUILD +Kilo Code CLI · GPT-5\.5 · via /);

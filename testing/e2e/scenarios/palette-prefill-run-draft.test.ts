@@ -1,8 +1,7 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionsRoot, SPLITBRIEF_DIR } from '../../../src/core/paths.js';
@@ -14,13 +13,13 @@ import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   cli,
   createStopContinueFixture,
   escapingImplementerScript,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 100, rows: 30 };
@@ -115,23 +114,12 @@ describe('e2e: a command taken from the palette over a typed run draft', () => {
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen: text } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const text = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
         const shows = (expected: string | RegExp, timeout = 10_000) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(text()).toContain(expected)
@@ -149,10 +137,7 @@ describe('e2e: a command taken from the palette over a typed run draft', () => {
           await shows('Needs you');
           await delay(PROMPT_TYPEAHEAD_GRACE_MS);
         };
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
-          frames.flush();
           didExit = true;
           exited.resolve(event);
         });
@@ -231,7 +216,10 @@ describe('e2e: a command taken from the palette over a typed run draft', () => {
           await shows(`› /${step.command} ${step.typed}`);
           if (step.erased) {
             for (let i = 0; i < step.typed.length; i++) child.write('\x7f');
-            await vi.waitFor(() => expect(text()).not.toContain(`/${step.command} ${step.typed}`));
+            await display.until(
+              () => expect(text()).not.toContain(`/${step.command} ${step.typed}`),
+              { timeout: 1_000 },
+            );
             await shows(`› /${step.command} `);
           }
 
@@ -250,9 +238,8 @@ describe('e2e: a command taken from the palette over a typed run draft', () => {
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

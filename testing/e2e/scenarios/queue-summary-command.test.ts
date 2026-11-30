@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
@@ -12,10 +11,10 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import { createStopContinueFixture, endImplementerHold } from '../helpers/stop-continue-fixture.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 120, rows: 40 };
@@ -61,25 +60,11 @@ it('reads a nonempty queue from the composer and palette before explicitly clear
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, VIEWPORT);
+        const { terminal, screen } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
-        const frames = wholeFrames((data) => terminal.write(data));
         const replies = forwardTerminalReplies(terminal, child);
-        const data = child.onData(frames.feed);
         const exit = child.onExit((event) => {
-          frames.flush();
           exited.resolve(event);
         });
         try {
@@ -91,52 +76,68 @@ it('reads a nonempty queue from the composer and palette before explicitly clear
             loadState(ref)?.messageQueue.filter(isQueuedMessagePendingFirstDelivery);
           const summaryCount = () => screen().split(SUMMARY).length - 1;
 
-          await expect.poll(screen, STEERING_WAIT).toContain('Message BUILD on T001');
+          await display.until(
+            () => expect(screen()).toContain('Message BUILD on T001'),
+            STEERING_WAIT,
+          );
           child.write(MESSAGE);
-          await expect.poll(screen, STEERING_WAIT).toContain(MESSAGE);
+          await display.until(() => expect(screen()).toContain(MESSAGE), STEERING_WAIT);
           child.write('\r');
-          await expect.poll(summaryCount, STEERING_WAIT).toBe(1);
+          await display.until(() => expect(summaryCount()).toBe(1), STEERING_WAIT);
           const queued = pending();
           expect(queued).toHaveLength(1);
 
           child.write('/queue');
-          await expect.poll(screen, STEERING_WAIT).toContain('Show or clear the message queue');
+          await display.until(
+            () => expect(screen()).toContain('Show or clear the message queue'),
+            STEERING_WAIT,
+          );
           child.write('\r');
-          await expect.poll(summaryCount, STEERING_WAIT).toBe(2);
+          await display.until(() => expect(summaryCount()).toBe(2), STEERING_WAIT);
           expect(pending()).toEqual(queued);
-          await expect.poll(summaryCount, STEERING_WAIT).toBe(1);
+          await display.until(() => expect(summaryCount()).toBe(1), STEERING_WAIT);
 
           child.write('/palette');
-          await expect.poll(screen, STEERING_WAIT).toContain('/palette');
+          await display.until(() => expect(screen()).toContain('/palette'), STEERING_WAIT);
           child.write('\r');
-          await expect.poll(screen, STEERING_WAIT).toContain('Type a command…');
+          await display.until(() => expect(screen()).toContain('Type a command…'), STEERING_WAIT);
           child.write('queue');
-          await expect.poll(screen, STEERING_WAIT).toMatch(/▌\s+\/queue\s+Show or clear/u);
+          await display.until(
+            () => expect(screen()).toMatch(/▌\s+\/queue\s+Show or clear/u),
+            STEERING_WAIT,
+          );
           child.write('\r');
-          await expect.poll(screen, STEERING_WAIT).toContain('› /queue');
-          await expect.poll(screen, STEERING_WAIT).not.toContain('Type a command…');
+          await display.until(() => expect(screen()).toContain('› /queue'), STEERING_WAIT);
+          await display.until(
+            () => expect(screen()).not.toContain('Type a command…'),
+            STEERING_WAIT,
+          );
           child.write('\r');
-          await expect
-            .poll(
-              () => summaryCount() === 2 || screen().includes('Cleared 1 queued message'),
-              STEERING_WAIT,
-            )
-            .toBe(true);
+          await display.until(
+            () =>
+              expect(summaryCount() === 2 || screen().includes('Cleared 1 queued message')).toBe(
+                true,
+              ),
+            STEERING_WAIT,
+          );
           expect(pending()).toEqual(queued);
           expect(summaryCount()).toBe(2);
-          await expect.poll(summaryCount, STEERING_WAIT).toBe(1);
+          await display.until(() => expect(summaryCount()).toBe(1), STEERING_WAIT);
 
           child.write('/queue ');
           const rows = () =>
             screen()
               .split('\n')
               .map((row) => row.replace(/[│|▌]/gu, '').trim());
-          await expect.poll(rows, STEERING_WAIT).toContain('clear');
+          await display.until(() => expect(rows()).toContain('clear'), STEERING_WAIT);
           expect(rows()).not.toContain('show');
           child.write('clear');
-          await expect.poll(screen, STEERING_WAIT).toContain('/queue clear');
+          await display.until(() => expect(screen()).toContain('/queue clear'), STEERING_WAIT);
           child.write('\r');
-          await expect.poll(screen, STEERING_WAIT).toContain('Cleared 1 queued message');
+          await display.until(
+            () => expect(screen()).toContain('Cleared 1 queued message'),
+            STEERING_WAIT,
+          );
           expect(pending()).toEqual([]);
         } catch (cause) {
           throw new Error(`Queue command replay failed\n${screen()}`, { cause });
@@ -144,10 +145,9 @@ it('reads a nonempty queue from the composer and palette before explicitly clear
           try {
             await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            data.dispose();
             exit.dispose();
             replies.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

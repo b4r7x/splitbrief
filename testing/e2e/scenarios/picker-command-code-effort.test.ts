@@ -2,8 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
@@ -16,7 +15,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { seedSignInFile } from '#testing/helpers/sign-in-home.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -51,6 +50,7 @@ const CURSOR_LISTING = readFileSync(
 
 type Screen = Readonly<{
   text: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   write: (keys: string) => void;
   shows: (expected: string | RegExp, timeout?: number) => Promise<unknown>;
 }>;
@@ -122,34 +122,20 @@ async function inBuildSeatPicker(
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
+        const { screen: text } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const text = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
         const write = (keys: string) => child.write(keys);
         const shows = (expected: string | RegExp, timeout = 10_000) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(text()).toContain(expected)
                 : expect(text()).toMatch(expected),
             { timeout },
           );
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
-          frames.flush();
           didExit = true;
           exited.resolve(event);
         });
@@ -163,14 +149,13 @@ async function inBuildSeatPicker(
           await moveCursorTo(text, write, '\x1b[B', /▌ BUILD/);
           write('\r');
           await shows('BUILD · tool, model, effort');
-          await input.steps({ text, write, shows }, projectDir);
+          await input.steps({ text, write, shows, until: display.until }, projectDir);
         } finally {
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -350,7 +335,7 @@ process.exit(1);`,
         expect(screen.text()).toContain('⏎ confirm · esc cancel');
         screen.write('\r');
         // The panel notice may wrap the save message over its rows, so its words are read across them.
-        await vi.waitFor(() => expect(acrossNoticeEdges(screen.text())).toMatch(SAVED_BUILD), {
+        await screen.until(() => expect(acrossNoticeEdges(screen.text())).toMatch(SAVED_BUILD), {
           timeout: 10_000,
         });
       },

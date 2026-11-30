@@ -4,8 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
@@ -16,8 +15,8 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { terminalCellAtText } from '../helpers/terminal-cells.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -42,6 +41,7 @@ interface OpencodeAccount {
 
 type Screen = {
   readonly text: () => string;
+  readonly until: ReturnType<typeof ptyScreen>['until'];
   /** The screen as one line: box borders dropped and wrapped rows joined, so a wrapped sentence reads whole. */
   readonly prose: () => string;
   readonly background: (phrase: string, offset?: number) => number | undefined;
@@ -171,25 +171,11 @@ if (args[0] !== '--version' || !${account.rememberedModel !== undefined}) proces
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, viewport);
+        const { terminal, screen: text } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const text = () =>
-          Array.from(
-            { length: terminal.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
         const exitListener = child.onExit((event) => {
-          frames.flush();
           didExit = true;
           exited.resolve(event);
         });
@@ -202,6 +188,7 @@ if (args[0] !== '--version' || !${account.rememberedModel !== undefined}) proces
           ).trim();
         const screen: Screen = {
           text,
+          until: display.until,
           prose,
           background: (phrase, offset = 0) => {
             const cell = terminalCellAtText(terminal.buffer.active, phrase, offset);
@@ -232,7 +219,7 @@ if (args[0] !== '--version' || !${account.rememberedModel !== undefined}) proces
             return run;
           },
           shows: (expected, timeout = 10_000) =>
-            vi.waitFor(
+            display.until(
               () =>
                 typeof expected === 'string'
                   ? expect(text()).toContain(expected)
@@ -248,9 +235,8 @@ if (args[0] !== '--version' || !${account.rememberedModel !== undefined}) proces
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -424,11 +410,14 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
         expect(filters).not.toContain('› opencode');
         expect(screen.text()).toMatch(/▌ DeepSeek V4\.1 Flash/);
         screen.resize(80, 24);
-        await vi.waitFor(() => {
-          expect(screen.text()).not.toMatch(columns);
-          expect(screen.text()).toContain('› deepseek');
-          expect(screen.text()).toMatch(/▌ DeepSeek V4\.1 Flash/);
-        });
+        await screen.until(
+          () => {
+            expect(screen.text()).not.toMatch(columns);
+            expect(screen.text()).toContain('› deepseek');
+            expect(screen.text()).toMatch(/▌ DeepSeek V4\.1 Flash/);
+          },
+          { timeout: 1_000 },
+        );
         screen.write('\x1b[D');
         await screen.shows('› opencode');
         expect(screen.text()).not.toContain('› deepseek');
@@ -449,7 +438,7 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
       },
       async (screen) => {
         await addCustomModel(screen);
-        await vi.waitFor(() => expect(screen.prose()).toContain('Saved BUILD · OpenCode CLI'), {
+        await screen.until(() => expect(screen.prose()).toContain('Saved BUILD · OpenCode CLI'), {
           timeout: 10_000,
         });
         await openBuildPicker(screen);
@@ -478,7 +467,7 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
       },
       async (screen) => {
         await addCustomModel(screen);
-        await vi.waitFor(() => expect(screen.prose()).toContain('Saved BUILD · OpenCode CLI'), {
+        await screen.until(() => expect(screen.prose()).toContain('Saved BUILD · OpenCode CLI'), {
           timeout: 10_000,
         });
         await openBuildPicker(screen);
@@ -486,7 +475,7 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
 
         // The Models cursor leaves its row once the Tools column holds the keys.
         screen.write('\x1b[D');
-        await vi.waitFor(() => expect(screen.text()).not.toMatch(/▌ Claude Haiku 4\.5/), {
+        await screen.until(() => expect(screen.text()).not.toMatch(/▌ Claude Haiku 4\.5/), {
           timeout: 10_000,
         });
         screen.write('antigravity');
@@ -535,7 +524,7 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
         await screen.shows('esc collapse');
 
         screen.write('\x1b');
-        await vi.waitFor(() => expect(screen.text()).not.toMatch(/└─ openrouter/), {
+        await screen.until(() => expect(screen.text()).not.toMatch(/└─ openrouter/), {
           timeout: 10_000,
         });
         expect(screen.text()).toContain('› deepseek');
@@ -647,7 +636,7 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
 
         screen.write('\x1b[A\r');
         // The wait ends on either outcome: the row above opens its form, or `auto` is saved.
-        await vi.waitFor(
+        await screen.until(
           () =>
             expect(screen.text()).toMatch(/Model id for OpenCode CLI|BUILD +OpenCode CLI · auto/),
           { timeout: 10_000 },
@@ -671,7 +660,7 @@ describe('e2e: the BUILD picker on an OpenCode seat', { timeout: 120_000 }, () =
         async (screen, projectDir) => {
           await addCustomModel(screen);
 
-          await vi.waitFor(() => expect(screen.prose()).toContain(CUSTOM_SIGN_IN), {
+          await screen.until(() => expect(screen.prose()).toContain(CUSTOM_SIGN_IN), {
             timeout: 10_000,
           });
           expect(screen.prose()).toContain('Saved BUILD · OpenCode CLI');
