@@ -1,8 +1,7 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
 import { loadState } from '../../../src/core/state/persistence.js';
@@ -15,6 +14,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { readSteeringLog as readLog } from '../helpers/steer-e2e-workflow.js';
 import {
   createStopContinueFixture,
@@ -195,6 +195,7 @@ globalThis.fetch = async (input, options) => {
       observe: (session: {
         child: Parameters<Parameters<typeof runWithPtyChild>[1]>[0];
         screen: () => string;
+        until: ReturnType<typeof ptyScreen>['until'];
         outcome: () => PtyExitEvent | undefined;
       }) => Promise<void>,
     ) =>
@@ -213,35 +214,23 @@ globalThis.fetch = async (input, options) => {
           spawnOptions: { name: 'xterm-256color', ...VIEWPORT, cwd: REPO_ROOT, env },
         },
         async (child) => {
-          const terminal = new XtermHeadless.Terminal({
-            ...VIEWPORT,
-            allowProposedApi: true,
-            convertEol: true,
-            scrollback: 0,
-            logLevel: 'off',
-          });
+          const display = ptyScreen(child, VIEWPORT);
+          const { screen, until } = display;
           const exit = Promise.withResolvers<PtyExitEvent>();
           let outcome: PtyExitEvent | undefined;
           const exitListener = child.onExit((event) => {
             outcome = event;
             exit.resolve(event);
           });
-          const dataListener = child.onData((data) => terminal.write(data));
-          const screen = () =>
-            Array.from(
-              { length: VIEWPORT.rows },
-              (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-            ).join('\n');
           try {
-            await observe({ child, screen, outcome: () => outcome });
+            await observe({ child, screen, until, outcome: () => outcome });
           } catch (cause) {
             throw new Error(screen(), { cause });
           } finally {
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(projectDir);
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         },
       );
@@ -261,19 +250,22 @@ globalThis.fetch = async (input, options) => {
     expect(killed?.interruptedStep).toBeUndefined();
 
     resumed = true;
-    await withCli(['continue', sessionId], async ({ child, screen }) => {
-      const shows = (text: string) => vi.waitFor(() => expect(screen()).toContain(text), WAIT);
+    await withCli(['continue', sessionId], async ({ child, screen, until }) => {
+      const shows = (text: string) =>
+        until(() => {
+          const shown = screen();
+          expect(shown).toContain(text);
+          return shown;
+        }, WAIT);
       await expect.poll(() => existsSync(probeHeld), WAIT).toBe(true);
       expect(loadState(ref)?.tasks[0]?.status).toBe('pending');
       // The screen paints who reads a message in the frame after the probe starts.
-      await shows('Message BUILD on T001 · read when its call starts');
-      const before = screen();
+      const before = await shows('Message BUILD on T001 · read when its call starts');
 
       child.write(WORDS);
       await shows(`› ${WORDS}`);
       child.write('\r');
-      await shows('Queued for BUILD on T001 · read when its call');
-      const after = screen();
+      const after = await shows('Queued for BUILD on T001 · read when its call');
       expect({
         composer: before.includes('Message BUILD on T001 · read when its call starts'),
         row: after.includes('Queued for BUILD on T001 · read when its call starts'),

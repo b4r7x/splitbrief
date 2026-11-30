@@ -1,6 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -17,9 +16,9 @@ import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { readForegroundAtText, type TerminalForeground } from '../helpers/terminal-cells.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const VIEWPORT = { cols: 120, rows: 40 };
 const PAINT = { timeout: 15_000 };
@@ -55,6 +54,7 @@ const REVIEW_REPLY = JSON.stringify(
 
 type Tui = Readonly<{
   screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   paintedFrames: readonly string[];
   write: (keys: string) => void;
   foregroundAt: (phrase: string, offset?: number) => TerminalForeground;
@@ -158,42 +158,27 @@ async function inTui(run: Run, home: string, drive: (tui: Tui) => Promise<void>)
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
+      const display = ptyScreen(child, VIEWPORT);
       const paintedFrames: string[] = [];
-      const frames = wholeFrames((data) =>
-        terminal.write(data, () => paintedFrames.push(screen())),
-      );
-      const dataListener = child.onData(frames.feed);
+      display.onFrame((frame) => paintedFrames.push(frame));
       const exitListener = child.onExit((event) => {
-        frames.flush();
         outcome = event;
         exit.resolve(event);
       });
       try {
         await drive({
-          screen,
+          screen: display.screen,
+          until: display.until,
           paintedFrames,
           write: (keys) => child.write(keys),
           foregroundAt: (phrase, offset) =>
-            readForegroundAtText(terminal.buffer.active, phrase, offset),
+            readForegroundAtText(display.terminal.buffer.active, phrase, offset),
         });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -212,42 +197,47 @@ afterEach(() => {
 it('names the stop as the reason when /steer runs before the run stopped, and steers after it', async () => {
   const run = setup();
   try {
-    await inTui(run, trustHome.home, async ({ screen, paintedFrames, write, foregroundAt }) => {
-      await expect.poll(screen, RUN).toContain('Describe your feature');
-      write('add a total helper');
-      await expect.poll(screen, PAINT).toContain('› add a total helper');
-      write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(() => expect(buildCalls(run)).toBe(1), RUN);
+    await inTui(
+      run,
+      trustHome.home,
+      async ({ screen, until, paintedFrames, write, foregroundAt }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), RUN);
+        write('add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), PAINT);
+        write(PTY_SUBMIT_INPUT);
+        await vi.waitFor(() => expect(buildCalls(run)).toBe(1), RUN);
 
-      // The line is typed before Esc: the kill timer of the stop starts only after Stop now.
-      write(LINE);
-      await expect.poll(screen, PAINT).toContain(`› ${LINE}`);
-      write('\x1b');
-      await expect.poll(screen, PAINT).toContain('Stop now');
-      await moveCursorTo(screen, write, '\x1b[B', /▌ Stop now/);
-      write('\r');
-      await expect.poll(screen, PAINT).toContain('esc back after stop');
+        // The line is typed before Esc: the kill timer of the stop starts only after Stop now.
+        write(LINE);
+        await until(() => expect(screen()).toContain(`› ${LINE}`), PAINT);
+        write('\x1b');
+        await until(() => expect(screen()).toContain('Stop now'), PAINT);
+        await moveCursorTo(screen, write, '\x1b[B', /▌ Stop now/);
+        write('\r');
+        await until(() => expect(screen()).toContain('esc back after stop'), PAINT);
 
-      write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(
-        () => expect(screen().includes(STOP_REASON) || screen().includes(NO_RUN_REASON)).toBe(true),
-        PAINT,
-      );
-      expect(screen()).not.toContain(NO_RUN_REASON);
-      expect(screen()).toContain(STOP_REASON);
-      const firstLetter = foregroundAt(STOP_REASON, 0);
-      expect(firstLetter).toEqual(foregroundAt(STOP_REASON, 'Finish '.length));
-      expect(firstLetter).toEqual({ mode: 'rgb', color: SCREEN_THEME.text });
-      expect(paintedFrames.find((frame) => frame.includes(STOP_REASON))).toContain(`› ${LINE}`);
+        write(PTY_SUBMIT_INPUT);
+        await until(
+          () =>
+            expect(screen().includes(STOP_REASON) || screen().includes(NO_RUN_REASON)).toBe(true),
+          PAINT,
+        );
+        expect(screen()).not.toContain(NO_RUN_REASON);
+        expect(screen()).toContain(STOP_REASON);
+        const firstLetter = foregroundAt(STOP_REASON, 0);
+        expect(firstLetter).toEqual(foregroundAt(STOP_REASON, 'Finish '.length));
+        expect(firstLetter).toEqual({ mode: 'rgb', color: SCREEN_THEME.text });
+        expect(paintedFrames.find((frame) => frame.includes(STOP_REASON))).toContain(`› ${LINE}`);
 
-      await expect.poll(screen, PAINT).toContain('○ Stopped at T001');
-      expect(screen()).not.toContain(NO_RUN_REASON);
-      expect(screen()).toContain(`› ${LINE}`);
-      write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(() => expect(buildCalls(run)).toBe(2), RUN);
-      expect(buildPrompt(run, 2)).toContain(WORDS);
-      expect(screen()).not.toContain(NO_RUN_REASON);
-    });
+        await until(() => expect(screen()).toContain('○ Stopped at T001'), PAINT);
+        expect(screen()).not.toContain(NO_RUN_REASON);
+        expect(screen()).toContain(`› ${LINE}`);
+        write(PTY_SUBMIT_INPUT);
+        await vi.waitFor(() => expect(buildCalls(run)).toBe(2), RUN);
+        expect(buildPrompt(run, 2)).toContain(WORDS);
+        expect(screen()).not.toContain(NO_RUN_REASON);
+      },
+    );
   } finally {
     cleanupTempDir(run.target.tmpDir);
   }
@@ -263,29 +253,29 @@ const queueNotice = (text: string) =>
 it('names no key in the queue notice when ⏎ sends words before the run stopped', async () => {
   const run = setup();
   try {
-    await inTui(run, trustHome.home, async ({ screen, write }) => {
-      await expect.poll(screen, RUN).toContain('Describe your feature');
+    await inTui(run, trustHome.home, async ({ screen, until, write }) => {
+      await until(() => expect(screen()).toContain('Describe your feature'), RUN);
       write('add a total helper');
-      await expect.poll(screen, PAINT).toContain('› add a total helper');
+      await until(() => expect(screen()).toContain('› add a total helper'), PAINT);
       write(PTY_SUBMIT_INPUT);
       await vi.waitFor(() => expect(buildCalls(run)).toBe(1), RUN);
 
       // The words are typed before Esc: the kill timer of the stop starts only after Stop now.
       write(WORDS);
-      await expect.poll(screen, PAINT).toContain(`› ${WORDS}`);
+      await until(() => expect(screen()).toContain(`› ${WORDS}`), PAINT);
       write('\x1b');
-      await expect.poll(screen, PAINT).toContain('Stop now');
+      await until(() => expect(screen()).toContain('Stop now'), PAINT);
       await moveCursorTo(screen, write, '\x1b[B', /▌ Stop now/);
       write('\r');
-      await expect.poll(screen, PAINT).toContain('esc back after stop');
+      await until(() => expect(screen()).toContain('esc back after stop'), PAINT);
 
       write(PTY_SUBMIT_INPUT);
-      await vi.waitFor(() => expect(queueNotice(screen())).toBeDefined(), PAINT);
+      await until(() => expect(queueNotice(screen())).toBeDefined(), PAINT);
       expect(screen()).toContain('Stopping T001');
       expect(queueNotice(screen())).toBe('Queued for BUILD on T001');
       expect(screen()).not.toMatch(/ctrl\+(?:⏎|enter)/u);
 
-      await expect.poll(screen, PAINT).toContain('○ Stopped at T001');
+      await until(() => expect(screen()).toContain('○ Stopped at T001'), PAINT);
       write(PTY_SUBMIT_INPUT);
       await vi.waitFor(() => expect(buildCalls(run)).toBe(2), RUN);
       expect(buildPrompt(run, 2)).toContain(WORDS);

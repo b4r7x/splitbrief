@@ -1,6 +1,5 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
@@ -11,11 +10,11 @@ import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { seedApplyingRun } from '../helpers/applying-run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const HEADING = 'Needs you · Apply stopped part way';
 const RUN_FILES = [
@@ -77,45 +76,29 @@ it('paints the halt of an Apply cut off with 1499 files left and answers ↓ at 
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
       const exited = Promise.withResolvers<PtyExitEvent>();
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
       let panelAt: number | undefined;
       let pressedAt: number | undefined;
       let movedAt: number | undefined;
-      const frames = wholeFrames((chunk) =>
-        terminal.write(chunk, () => {
-          const frame = screen();
-          const selected = frame.split('\n').find((line) => line.includes('▌'));
-          if (
-            panelAt === undefined &&
-            frame.includes(HEADING) &&
-            frame.includes('+1492 more') &&
-            selected?.includes('Re-run Apply')
-          ) {
-            panelAt = Date.now();
-          }
-          if (
-            pressedAt !== undefined &&
-            movedAt === undefined &&
-            selected?.includes('Restore backup')
-          ) {
-            movedAt = Date.now();
-          }
-        }),
-      );
-      const data = child.onData(frames.feed);
+      display.onFrame((frame) => {
+        const selected = frame.split('\n').find((line) => line.includes('▌'));
+        if (
+          panelAt === undefined &&
+          frame.includes(HEADING) &&
+          frame.includes('+1492 more') &&
+          selected?.includes('Re-run Apply')
+        ) {
+          panelAt = Date.now();
+        }
+        if (
+          pressedAt !== undefined &&
+          movedAt === undefined &&
+          selected?.includes('Restore backup')
+        ) {
+          movedAt = Date.now();
+        }
+      });
       const exit = child.onExit((event) => exited.resolve(event));
       try {
         await vi.waitFor(() => expect(panelAt).toBeDefined(), { timeout: 60_000 });
@@ -125,9 +108,8 @@ it('paints the halt of an Apply cut off with 1499 files left and answers ↓ at 
         return { panelAt, pressedAt, movedAt };
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
-        data.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );

@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -20,7 +19,7 @@ import { PTY_SUBMIT_INPUT } from '../../integration/cli/pty/contract.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   readState,
@@ -128,6 +127,7 @@ test('total adds two numbers', async () => {
 
 type Tui = Readonly<{
   screen: () => string;
+  until: ReturnType<typeof ptyScreen>['until'];
   write: (keys: string) => void;
   foregroundAt: (phrase: string, offset?: number) => TerminalForeground;
 }>;
@@ -198,18 +198,18 @@ const REVIEW_MOVE = {
 
 /** Moves REVIEW in Settings › Crew, waits for the saved config, and closes Settings. */
 async function moveReview(
-  { screen, write }: Pick<Tui, 'screen' | 'write'>,
+  { screen, until, write }: Pick<Tui, 'screen' | 'until' | 'write'>,
   target: StopContinueFixture,
   to: keyof typeof REVIEW_MOVE,
 ): Promise<void> {
   const configPath = join(target.projectDir, SPLITBRIEF_DIR, 'config.yaml');
   write('/crew');
-  await expect.poll(screen).toContain('▌ /crew  Who fills each seat');
+  await until(() => expect(screen()).toContain('▌ /crew  Who fills each seat'), { timeout: 1_000 });
   write('\r');
-  await expect.poll(screen).toMatch(/^\W*Settings\W*$/m);
+  await until(() => expect(screen()).toMatch(/^\W*Settings\W*$/m), { timeout: 1_000 });
   await moveCursorTo(screen, write, '\x1b[B', /▌ REVIEW/);
   write('\r');
-  await expect.poll(screen).toContain('REVIEW · tool, model, effort');
+  await until(() => expect(screen()).toContain('REVIEW · tool, model, effort'), { timeout: 1_000 });
   await moveCursorTo(screen, write, REVIEW_MOVE[to].key, REVIEW_MOVE[to].row);
   write('\r');
   await vi.waitFor(
@@ -219,7 +219,9 @@ async function moveReview(
       ),
     { timeout: 10_000 },
   );
-  await expect.poll(screen).not.toContain('REVIEW · tool, model, effort');
+  await until(() => expect(screen()).not.toContain('REVIEW · tool, model, effort'), {
+    timeout: 1_000,
+  });
   write('\x1b');
 }
 
@@ -263,38 +265,25 @@ async function inTui(
     async (child) => {
       const exit = Promise.withResolvers<PtyExitEvent>();
       let outcome: PtyExitEvent | undefined;
-      const terminal = new XtermHeadless.Terminal({
-        ...VIEWPORT,
-        allowProposedApi: true,
-        convertEol: true,
-        scrollback: 0,
-        logLevel: 'off',
-      });
-      const screen = () =>
-        Array.from(
-          { length: VIEWPORT.rows },
-          (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-        ).join('\n');
-      const frames = wholeFrames((data) => terminal.write(data, () => watch(screen())));
-      const dataListener = child.onData(frames.feed);
+      const display = ptyScreen(child, VIEWPORT);
+      display.onFrame(watch);
       const exitListener = child.onExit((event) => {
-        frames.flush();
         outcome = event;
         exit.resolve(event);
       });
       try {
         await drive({
-          screen,
+          screen: display.screen,
+          until: display.until,
           write: (keys) => child.write(keys),
           foregroundAt: (phrase, offset) =>
-            readForegroundAtText(terminal.buffer.active, phrase, offset),
+            readForegroundAtText(display.terminal.buffer.active, phrase, offset),
         });
       } finally {
         if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
         await reapOrphanRunners(target.projectDir);
-        dataListener.dispose();
         exitListener.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );
@@ -318,33 +307,37 @@ it('e2e: REVIEW None runs the briefs and ends on one row, and Apply lands the re
       (screen) => {
         if (/review passed/i.test(screen)) reviewPassedShown = true;
       },
-      async ({ screen, write }) => {
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
-        await moveReview({ screen, write }, target, 'none');
-        await expect.poll(screen).toContain('Describe your feature');
+      async ({ screen, until, write }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
+        await moveReview({ screen, until, write }, target, 'none');
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 1_000 });
 
         writeFileSync(hold, '');
         write('add a total helper');
-        await expect.poll(screen).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
 
         await vi.waitFor(() => expect(readFileSync(callsPath, 'utf8')).toContain('implement'), {
           timeout: 120_000,
         });
         write('\x1b');
-        await expect
-          .poll(screen, { timeout: 30_000 })
-          .toMatch(
-            /Pause after this brief {2,}finish T001 including checks; do not start another brief/,
-          );
+        await until(
+          () =>
+            expect(screen()).toMatch(
+              /Pause after this brief {2,}finish T001 including checks; do not start another brief/,
+            ),
+          { timeout: 30_000 },
+        );
         expect(screen()).not.toContain('including checks and review');
         write('\t');
-        await expect.poll(screen).not.toContain('Pause after this brief');
+        await until(() => expect(screen()).not.toContain('Pause after this brief'), {
+          timeout: 1_000,
+        });
         writeFileSync(release, '');
 
-        await expect.poll(screen, { timeout: 120_000 }).toContain(NONE_ROW);
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('▌ Apply');
+        await until(() => expect(screen()).toContain(NONE_ROW), { timeout: 120_000 });
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
+        await until(() => expect(screen()).toContain('▌ Apply'), { timeout: 30_000 });
         const sessionId = readActive(target.projectDir);
         if (sessionId === null) throw new Error('no active session');
         write('\r');
@@ -384,14 +377,14 @@ it('e2e: a move to REVIEW None after a seat reviewed halts Apply on a text confl
       (screen) => {
         if (screen.includes('Apply wrote conflict markers')) markersShown = true;
       },
-      async ({ screen, write }) => {
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+      async ({ screen, until, write }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
         write('add a total helper');
-        await expect.poll(screen).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
 
-        await expect.poll(screen, { timeout: 120_000 }).toContain('Ready to apply');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('▌ Apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 120_000 });
+        await until(() => expect(screen()).toContain('▌ Apply'), { timeout: 30_000 });
         const sessionId = readActive(target.projectDir);
         if (sessionId === null) throw new Error('no active session');
         writeFileSync(join(target.projectDir, TOTAL_FILE), TOTAL_CHECKOUT_SOURCE);
@@ -409,7 +402,9 @@ it('e2e: a move to REVIEW None after a seat reviewed halts Apply on a text confl
             { timeout: 60_000 },
           )
           .toBe('apply-conflict');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Apply found 1 conflicting file');
+        await until(() => expect(screen()).toContain('Apply found 1 conflicting file'), {
+          timeout: 30_000,
+        });
         const { workspace } = readState(target, sessionId);
         if (workspace === undefined || workspace.kind === 'checkout') {
           throw new Error('no run workspace');
@@ -446,48 +441,55 @@ it('e2e: REVIEW None sends a changed merge back to its checks under Apply, and t
       trustHome.home,
       offlinePath,
       () => {},
-      async ({ screen, write, foregroundAt }) => {
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+      async ({ screen, until, write, foregroundAt }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
         write('add a total helper');
-        await expect.poll(screen).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
 
-        await expect.poll(screen, { timeout: 120_000 }).toContain(NONE_ROW);
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('▌ Apply');
+        await until(() => expect(screen()).toContain(NONE_ROW), { timeout: 120_000 });
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
+        await until(() => expect(screen()).toContain('▌ Apply'), { timeout: 30_000 });
         const sessionId = readActive(target.projectDir);
         if (sessionId === null) throw new Error('no active session');
         const fixCycles = fixCyclesOf(readState(target, sessionId)).used;
         writeFileSync(join(target.projectDir, TOTAL_FILE), checkoutSource);
         write('/run accept');
-        await expect.poll(screen).toContain('/run accept');
+        await until(() => expect(screen()).toContain('/run accept'), { timeout: 1_000 });
         write('\r');
 
-        await expect.poll(screen, { timeout: 30_000 }).toContain('needs its checks again');
-        await expect.poll(screen).toContain('○ Review → × Apply');
-        await expect.poll(screen).toContain('Stopped at Apply · ⏎ to continue');
-        await expect.poll(screen).toContain('/ for a command…');
+        await until(() => expect(screen()).toContain('needs its checks again'), {
+          timeout: 30_000,
+        });
+        await until(() => expect(screen()).toContain('○ Review → × Apply'), { timeout: 1_000 });
+        await until(() => expect(screen()).toContain('Stopped at Apply · ⏎ to continue'), {
+          timeout: 1_000,
+        });
+        await until(() => expect(screen()).toContain('/ for a command…'), { timeout: 1_000 });
 
         writeFileSync(hold, '');
         write('\r');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Checking the merged result');
-        await expect.poll(screen).toContain('○ Review → ● Apply');
+        await until(() => expect(screen()).toContain('Checking the merged result'), {
+          timeout: 30_000,
+        });
+        await until(() => expect(screen()).toContain('○ Review → ● Apply'), { timeout: 1_000 });
         expect(screen()).not.toContain('Message REVIEW');
         expect(screen()).toContain('/ for a command…');
         expect(screen()).not.toContain('Describe a change…');
 
         write(draft);
-        await expect.poll(screen).toContain(`› ${draft}`);
+        await until(() => expect(screen()).toContain(`› ${draft}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
-        await expect
-          .poll(() => {
+        await until(
+          () => {
             const shown = screen();
-            return (
+            expect(
               shown.split('\n').filter((row) => row.includes(refusal)).length === 1 &&
-              shown.includes(`› ${draft}`)
-            );
-          })
-          .toBe(true);
+                shown.includes(`› ${draft}`),
+            ).toBe(true);
+          },
+          { timeout: 1_000 },
+        );
         const firstWord = foregroundAt(refusal, 0);
         expect(firstWord).toEqual(foregroundAt(refusal, 'Cannot '.length));
         expect(firstWord).toEqual({ mode: 'rgb', color: SCREEN_THEME.textDim });
@@ -504,7 +506,7 @@ it('e2e: REVIEW None sends a changed merge back to its checks under Apply, and t
             { timeout: 60_000 },
           )
           .toEqual(['complete', 'none']);
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
         expect(screen()).toContain(NONE_ROW);
         expect(fixCyclesOf(readState(target, sessionId)).used).toBe(fixCycles);
       },
@@ -535,53 +537,58 @@ it('e2e: a move to REVIEW None at rest stops the run at Apply, refuses words, an
       trustHome.home,
       offlinePath,
       () => {},
-      async ({ screen, write }) => {
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+      async ({ screen, until, write }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
         write('add a total helper');
-        await expect.poll(screen).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
 
-        await expect.poll(screen, { timeout: 120_000 }).toContain('Ready to apply');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('▌ Apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 120_000 });
+        await until(() => expect(screen()).toContain('▌ Apply'), { timeout: 30_000 });
         const sessionId = readActive(target.projectDir);
         if (sessionId === null) throw new Error('no active session');
         writeFileSync(join(target.projectDir, TOTAL_FILE), checkoutSource);
         write('/run accept');
-        await expect.poll(screen).toContain('/run accept');
+        await until(() => expect(screen()).toContain('/run accept'), { timeout: 1_000 });
         write('\r');
-        await expect
-          .poll(screen, { timeout: 30_000 })
-          .toContain('Stopped at the review · ⏎ to continue');
+        await until(() => expect(screen()).toContain('Stopped at the review · ⏎ to continue'), {
+          timeout: 30_000,
+        });
 
-        await moveReview({ screen, write }, target, 'none');
-        await expect.poll(screen).toContain('Stopped at Apply · ⏎ to continue');
-        await expect.poll(screen).toContain('/ for a command…');
+        await moveReview({ screen, until, write }, target, 'none');
+        await until(() => expect(screen()).toContain('Stopped at Apply · ⏎ to continue'), {
+          timeout: 1_000,
+        });
+        await until(() => expect(screen()).toContain('/ for a command…'), { timeout: 1_000 });
 
         write(draft);
-        await expect.poll(screen).toContain(`› ${draft}`);
+        await until(() => expect(screen()).toContain(`› ${draft}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
-        await expect
-          .poll(() => {
+        await until(
+          () => {
             const shown = screen();
-            return (
+            expect(
               shown.includes('Apply takes no message. Clear the input first.') &&
-              shown.includes(`› ${draft}`)
-            );
-          })
-          .toBe(true);
+                shown.includes(`› ${draft}`),
+            ).toBe(true);
+          },
+          { timeout: 1_000 },
+        );
 
         for (let i = 0; i < draft.length; i++) write('\x7f');
-        await expect.poll(screen).toContain('/ for a command…');
+        await until(() => expect(screen()).toContain('/ for a command…'), { timeout: 1_000 });
 
         writeFileSync(hold, '');
         write('\r');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Checking the merged result');
-        await expect.poll(screen).toContain('○ Review → ● Apply');
+        await until(() => expect(screen()).toContain('Checking the merged result'), {
+          timeout: 30_000,
+        });
+        await until(() => expect(screen()).toContain('○ Review → ● Apply'), { timeout: 1_000 });
         writeFileSync(release, '');
         await expect
           .poll(() => readState(target, sessionId).phase, { timeout: 60_000 })
           .toBe('complete');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
       },
     );
     expect(readFileSync(callsPath, 'utf8').split('\n').filter(Boolean)).toEqual([
@@ -611,31 +618,33 @@ it('e2e: a move from REVIEW None to a seat at rest stops the run at the review, 
       trustHome.home,
       offlinePath,
       () => {},
-      async ({ screen, write }) => {
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+      async ({ screen, until, write }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
         write('add a total helper');
-        await expect.poll(screen).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
 
-        await expect.poll(screen, { timeout: 120_000 }).toContain(NONE_ROW);
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('▌ Apply');
+        await until(() => expect(screen()).toContain(NONE_ROW), { timeout: 120_000 });
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
+        await until(() => expect(screen()).toContain('▌ Apply'), { timeout: 30_000 });
         const sessionId = readActive(target.projectDir);
         if (sessionId === null) throw new Error('no active session');
         writeFileSync(join(target.projectDir, TOTAL_FILE), checkoutSource);
         write('/run accept');
-        await expect.poll(screen).toContain('/run accept');
+        await until(() => expect(screen()).toContain('/run accept'), { timeout: 1_000 });
         write('\r');
-        await expect
-          .poll(screen, { timeout: 30_000 })
-          .toContain('Stopped at Apply · ⏎ to continue');
+        await until(() => expect(screen()).toContain('Stopped at Apply · ⏎ to continue'), {
+          timeout: 30_000,
+        });
 
-        await moveReview({ screen, write }, target, 'plan');
-        await expect.poll(screen).toContain('Stopped at the review · ⏎ to continue');
-        await expect.poll(screen).toContain('Type a correction…');
+        await moveReview({ screen, until, write }, target, 'plan');
+        await until(() => expect(screen()).toContain('Stopped at the review · ⏎ to continue'), {
+          timeout: 1_000,
+        });
+        await until(() => expect(screen()).toContain('Type a correction…'), { timeout: 1_000 });
 
         write(words);
-        await expect.poll(screen).toContain(`› ${words}`);
+        await until(() => expect(screen()).toContain(`› ${words}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
         await expect
           .poll(() => readFileSync(reviewPromptsPath, 'utf8'), { timeout: 60_000 })
@@ -810,29 +819,29 @@ function prepareHeldTaskReview(target: StopContinueFixture, proposal: typeof pla
 
 /** Starts the run, stops it during its first task review, and returns the session. `queued` is sent while that review runs. */
 async function stopInTaskReview(
-  { screen, write }: Pick<Tui, 'screen' | 'write'>,
+  { screen, until, write }: Pick<Tui, 'screen' | 'until' | 'write'>,
   target: StopContinueFixture,
   run: ReturnType<typeof prepareHeldTaskReview>,
   queued?: string,
 ): Promise<string> {
-  await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+  await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
   writeFileSync(run.reviewHold, '');
   write('add a total helper');
-  await expect.poll(screen).toContain('› add a total helper');
+  await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
   write(PTY_SUBMIT_INPUT);
   await vi.waitFor(() => expect(run.calls()).toContain('task-review'), { timeout: 120_000 });
   const sessionId = readActive(target.projectDir);
   if (sessionId === null) throw new Error('no active session');
   if (queued !== undefined) {
     write(queued);
-    await expect.poll(screen).toContain(`› ${queued}`);
+    await until(() => expect(screen()).toContain(`› ${queued}`), { timeout: 1_000 });
     write(PTY_SUBMIT_INPUT);
     await vi.waitFor(() => expect(readState(target, sessionId).messageQueue).toHaveLength(1), {
       timeout: 30_000,
     });
   }
   write('\x1b');
-  await expect.poll(screen, { timeout: 30_000 }).toContain('Stop now');
+  await until(() => expect(screen()).toContain('Stop now'), { timeout: 30_000 });
   await moveCursorTo(screen, write, '\x1b[B', /▌ Stop now/);
   write('\r');
   await vi.waitFor(
@@ -843,7 +852,7 @@ async function stopInTaskReview(
     },
     { timeout: 60_000 },
   );
-  await expect.poll(screen, { timeout: 30_000 }).toContain('Session options');
+  await until(() => expect(screen()).toContain('Session options'), { timeout: 30_000 });
   return sessionId;
 }
 
@@ -863,13 +872,13 @@ it('e2e: a task review stopped after the last brief ends on a move to REVIEW Non
         if (shown.includes(NO_SEAT_ERROR)) noSeatShown = true;
         if (moved && shown.includes(MESSAGE_REVIEW)) reviewNamed = true;
       },
-      async ({ screen, write }) => {
-        const sessionId = await stopInTaskReview({ screen, write }, target, run);
-        await expect.poll(screen).toContain('Stopped at the review');
+      async ({ screen, until, write }) => {
+        const sessionId = await stopInTaskReview({ screen, until, write }, target, run);
+        await until(() => expect(screen()).toContain('Stopped at the review'), { timeout: 1_000 });
 
-        await moveReview({ screen, write }, target, 'none');
-        await expect.poll(screen).toContain('○ Stopped at Apply');
-        await expect.poll(screen).toContain('/ for a command…');
+        await moveReview({ screen, until, write }, target, 'none');
+        await until(() => expect(screen()).toContain('○ Stopped at Apply'), { timeout: 1_000 });
+        await until(() => expect(screen()).toContain('/ for a command…'), { timeout: 1_000 });
         moved = true;
 
         write('\r');
@@ -882,8 +891,8 @@ it('e2e: a task review stopped after the last brief ends on a move to REVIEW Non
             { timeout: 60_000 },
           )
           .toBe('complete');
-        await expect.poll(screen, { timeout: 30_000 }).toContain(NONE_ROW);
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain(NONE_ROW), { timeout: 30_000 });
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
         expect(readState(target, sessionId).pendingScheduledReview).toBeUndefined();
         expect(readState(target, sessionId).reviewStatus).toBe('none');
       },
@@ -914,11 +923,11 @@ it('e2e: a task review stopped before the next brief ends on a move to REVIEW No
         if (shown.includes(NO_SEAT_ERROR)) noSeatShown = true;
         if (moved && shown.includes(MESSAGE_REVIEW)) reviewNamed = true;
       },
-      async ({ screen, write }) => {
-        const sessionId = await stopInTaskReview({ screen, write }, target, run);
+      async ({ screen, until, write }) => {
+        const sessionId = await stopInTaskReview({ screen, until, write }, target, run);
 
-        await moveReview({ screen, write }, target, 'none');
-        await expect.poll(screen).toContain('○ Stopped at T002');
+        await moveReview({ screen, until, write }, target, 'none');
+        await until(() => expect(screen()).toContain('○ Stopped at T002'), { timeout: 1_000 });
         moved = true;
 
         write('\r');
@@ -931,8 +940,8 @@ it('e2e: a task review stopped before the next brief ends on a move to REVIEW No
             { timeout: 60_000 },
           )
           .toBe('complete');
-        await expect.poll(screen, { timeout: 30_000 }).toContain(NONE_ROW);
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain(NONE_ROW), { timeout: 30_000 });
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
         expect(readState(target, sessionId).pendingScheduledReview).toBeUndefined();
       },
     );
@@ -968,11 +977,11 @@ it('e2e: a correction typed at rest after a cut task review and a move to REVIEW
       trustHome.home,
       run.offlinePath,
       () => {},
-      async ({ screen, write }) => {
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+      async ({ screen, until, write }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
         writeFileSync(run.reviewHold, '');
         write('add a total helper');
-        await expect.poll(screen).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
         await vi.waitFor(() => expect(run.calls()).toContain('task-review'), { timeout: 120_000 });
         const sessionId = readActive(target.projectDir);
@@ -981,29 +990,29 @@ it('e2e: a correction typed at rest after a cut task review and a move to REVIEW
           () => expect(readState(target, sessionId).interruptedStep?.step.kind).toBe('review'),
           { timeout: 60_000 },
         );
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Stopped at the review');
+        await until(() => expect(screen()).toContain('Stopped at the review'), { timeout: 30_000 });
 
         write('\x1b');
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
-        await moveReview({ screen, write }, target, 'none');
-        await expect.poll(screen).toContain('Describe your feature');
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
+        await moveReview({ screen, until, write }, target, 'none');
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 1_000 });
         write('/sessions');
-        await expect.poll(screen).toContain('▌ /sessions');
+        await until(() => expect(screen()).toContain('▌ /sessions'), { timeout: 1_000 });
         write('\r');
-        await expect.poll(screen, { timeout: 30_000 }).toMatch(/Sessions · 1/);
-        await expect.poll(screen).toMatch(/▌/);
+        await until(() => expect(screen()).toMatch(/Sessions · 1/), { timeout: 30_000 });
+        await until(() => expect(screen()).toMatch(/▌/), { timeout: 1_000 });
         write('\r');
-        await expect
-          .poll(screen, { timeout: 30_000 })
-          .toContain('Stopped at T002 · type a correction');
+        await until(() => expect(screen()).toContain('Stopped at T002 · type a correction'), {
+          timeout: 30_000,
+        });
 
         write(words);
-        await expect.poll(screen).toContain(`› ${words}`);
+        await until(() => expect(screen()).toContain(`› ${words}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
         await expect
           .poll(() => readState(target, sessionId).phase, { timeout: 60_000 })
           .toBe('complete');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
       },
     );
     expect(run.calls()).toEqual([
@@ -1031,19 +1040,19 @@ it('e2e: a message queued in a task review names no seat after a move to REVIEW 
       trustHome.home,
       run.offlinePath,
       () => {},
-      async ({ screen, write }) => {
-        const sessionId = await stopInTaskReview({ screen, write }, target, run, words);
+      async ({ screen, until, write }) => {
+        const sessionId = await stopInTaskReview({ screen, until, write }, target, run, words);
 
-        await moveReview({ screen, write }, target, 'none');
-        await expect.poll(screen).toContain('○ Stopped at Apply');
-        await expect.poll(screen).toContain('1 queued');
+        await moveReview({ screen, until, write }, target, 'none');
+        await until(() => expect(screen()).toContain('○ Stopped at Apply'), { timeout: 1_000 });
+        await until(() => expect(screen()).toContain('1 queued'), { timeout: 1_000 });
         expect(screen()).not.toContain('queued for BUILD');
 
         write('\r');
         await expect
           .poll(() => readState(target, sessionId).phase, { timeout: 60_000 })
           .toBe('complete');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
         expect(readState(target, sessionId).messageQueue.map((message) => message.text)).toEqual([
           words,
         ]);
@@ -1072,41 +1081,41 @@ it('e2e: a correction typed on a failed task review after a move to REVIEW None 
       trustHome.home,
       run.offlinePath,
       () => {},
-      async ({ screen, write }) => {
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+      async ({ screen, until, write }) => {
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
         write('add a total helper');
-        await expect.poll(screen).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
-        await expect.poll(screen, { timeout: 120_000 }).toContain('Review again');
+        await until(() => expect(screen()).toContain('Review again'), { timeout: 120_000 });
         const sessionId = readActive(target.projectDir);
         if (sessionId === null) throw new Error('no active session');
 
         write('\x1b');
-        await expect.poll(screen).toContain('Stop options');
+        await until(() => expect(screen()).toContain('Stop options'), { timeout: 1_000 });
         write('\x1b');
-        await expect.poll(screen).toContain('Back to sessions');
+        await until(() => expect(screen()).toContain('Back to sessions'), { timeout: 1_000 });
         await moveCursorTo(screen, write, '\x1b[B', /▌ Back to sessions/);
         write('\r');
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
-        await moveReview({ screen, write }, target, 'none');
-        await expect.poll(screen).toContain('Describe your feature');
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
+        await moveReview({ screen, until, write }, target, 'none');
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 1_000 });
         write('/sessions');
-        await expect.poll(screen).toContain('▌ /sessions');
+        await until(() => expect(screen()).toContain('▌ /sessions'), { timeout: 1_000 });
         write('\r');
-        await expect.poll(screen, { timeout: 30_000 }).toMatch(/Sessions · 1/);
-        await expect.poll(screen).toMatch(/▌/);
+        await until(() => expect(screen()).toMatch(/Sessions · 1/), { timeout: 30_000 });
+        await until(() => expect(screen()).toMatch(/▌/), { timeout: 1_000 });
         write('\r');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Type a correction');
+        await until(() => expect(screen()).toContain('Type a correction'), { timeout: 30_000 });
 
         write(words);
-        await expect.poll(screen).toContain(`› ${words}`);
+        await until(() => expect(screen()).toContain(`› ${words}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Recovery  Continue');
+        await until(() => expect(screen()).toContain('Recovery  Continue'), { timeout: 30_000 });
         expect(screen()).not.toContain('Review again');
         await expect
           .poll(() => readState(target, sessionId).phase, { timeout: 60_000 })
           .toBe('complete');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
       },
     );
     expect(run.calls()).toEqual([
@@ -1148,12 +1157,12 @@ function prepareFailedReview(
 
 /** Starts the run and waits for the failed-review panel. */
 async function reachFailedReview(tui: Tui, target: StopContinueFixture): Promise<string> {
-  const { screen, write } = tui;
-  await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+  const { screen, until, write } = tui;
+  await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
   write('add a total helper');
-  await expect.poll(screen).toContain('› add a total helper');
+  await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
   write(PTY_SUBMIT_INPUT);
-  await expect.poll(screen, { timeout: 120_000 }).toContain('Review again');
+  await until(() => expect(screen()).toContain('Review again'), { timeout: 120_000 });
   const sessionId = readActive(target.projectDir);
   if (sessionId === null) throw new Error('no active session');
   return sessionId;
@@ -1163,7 +1172,7 @@ async function reachFailedReview(tui: Tui, target: StopContinueFixture): Promise
 async function moveToNoneOverFailedReview(tui: Tui, target: StopContinueFixture): Promise<string> {
   const sessionId = await reachFailedReview(tui, target);
   await moveReview(tui, target, 'none');
-  await expect.poll(tui.screen).not.toContain('Settings');
+  await tui.until(() => expect(tui.screen()).not.toContain('Settings'), { timeout: 1_000 });
   return sessionId;
 }
 
@@ -1175,22 +1184,22 @@ const NOTE_QUESTION = 'What should the fix change';
  * focuses its actions, so Tab hands the keys to the composer.
  */
 async function moveToNoneAtNoteQuestion(tui: Tui, target: StopContinueFixture): Promise<string> {
-  const { screen, write } = tui;
+  const { screen, until, write } = tui;
   const sessionId = await reachFailedReview(tui, target);
   write('\r');
-  await expect.poll(screen, { timeout: 30_000 }).toContain(NOTE_QUESTION);
+  await until(() => expect(screen()).toContain(NOTE_QUESTION), { timeout: 30_000 });
   await moveReview(tui, target, 'none');
-  await expect.poll(screen).not.toContain('Settings');
-  await expect.poll(screen, { timeout: 10_000 }).toMatch(CONTINUE_ROW);
+  await until(() => expect(screen()).not.toContain('Settings'), { timeout: 1_000 });
+  await until(() => expect(screen()).toMatch(CONTINUE_ROW), { timeout: 10_000 });
   expect(screen()).not.toContain(NOTE_QUESTION);
   write('\t');
-  await expect.poll(screen).toContain('tab back to the actions');
+  await until(() => expect(screen()).toContain('tab back to the actions'), { timeout: 1_000 });
   return sessionId;
 }
 
 /** Sends words on the waiting panel: the halt refuses them, keeps them, and the run stays on it. */
 async function expectWordsRefused(
-  { screen, write }: Tui,
+  { screen, until, write }: Tui,
   target: StopContinueFixture,
   sessionId: string,
   run: ReturnType<typeof prepareFailedReview>,
@@ -1198,16 +1207,21 @@ async function expectWordsRefused(
   const calls = run.calls();
   const halt = readState(target, sessionId).pendingRecovery;
   write(NOTE_WORDS);
-  await expect.poll(screen).toContain(`› ${NOTE_WORDS}`);
+  await until(() => expect(screen()).toContain(`› ${NOTE_WORDS}`), { timeout: 1_000 });
   write(PTY_SUBMIT_INPUT);
-  await expect.poll(screen, { timeout: 30_000 }).toContain(NO_CORRECTION);
-  const refusalRow = screen()
-    .split('\n')
-    .find((row) => row.includes(NO_CORRECTION));
+  const shown = await until(
+    () => {
+      const frame = screen();
+      expect(frame).toContain(NO_CORRECTION);
+      return frame;
+    },
+    { timeout: 30_000 },
+  );
+  const refusalRow = shown.split('\n').find((row) => row.includes(NO_CORRECTION));
   if (refusalRow === undefined) throw new Error('the refusal is not on screen');
   expect(refusalRow).not.toContain(`✗ ${NO_CORRECTION}`);
   expect(refusalRow).not.toContain(`x ${NO_CORRECTION}`);
-  await expect.poll(screen).toContain(`› ${NOTE_WORDS}`);
+  await until(() => expect(screen()).toContain(`› ${NOTE_WORDS}`), { timeout: 1_000 });
   expect(readState(target, sessionId).pendingRecovery).toEqual(halt);
   expect(run.calls()).toEqual(calls);
 }
@@ -1226,7 +1240,7 @@ it.each(['task', 'end'] as const)(
         () => {},
         async (tui) => {
           const sessionId = await moveToNoneOverFailedReview(tui, target);
-          await expect.poll(tui.screen, { timeout: 10_000 }).toMatch(CONTINUE_ROW);
+          await tui.until(() => expect(tui.screen()).toMatch(CONTINUE_ROW), { timeout: 10_000 });
           expect(tui.screen()).not.toContain('Review again');
           await expectWordsRefused(tui, target, sessionId, run);
         },
@@ -1251,34 +1265,45 @@ it('e2e: a failed review refuses Accept as is while the composer holds words, ke
       run.offlinePath,
       () => {},
       async (tui) => {
-        const { screen, write } = tui;
+        const { screen, until, write } = tui;
         const sessionId = await reachFailedReview(tui, target);
-        await expect.poll(screen, { timeout: 10_000 }).toContain('Accept as is');
+        await until(() => expect(screen()).toContain('Accept as is'), { timeout: 10_000 });
         write('\t');
-        await expect.poll(screen, { timeout: 10_000 }).toContain('tab back to the actions');
+        await until(() => expect(screen()).toContain('tab back to the actions'), {
+          timeout: 10_000,
+        });
         write(NOTE_WORDS);
-        await expect.poll(screen).toContain(`› ${NOTE_WORDS}`);
+        await until(() => expect(screen()).toContain(`› ${NOTE_WORDS}`), { timeout: 1_000 });
         write('\t');
-        await expect.poll(screen, { timeout: 10_000 }).not.toContain('tab back to the actions');
+        await until(() => expect(screen()).not.toContain('tab back to the actions'), {
+          timeout: 10_000,
+        });
         const halt = readState(target, sessionId).pendingRecovery;
         const calls = run.calls();
 
         await moveCursorTo(screen, write, '\x1b[B', /▌.*Accept as is/);
         write('\r');
-        await expect.poll(screen, { timeout: 30_000 }).toContain(refusal);
-        const refusalRow = screen()
-          .split('\n')
-          .find((row) => row.includes(refusal));
+        const shown = await until(
+          () => {
+            const frame = screen();
+            expect(frame).toContain(refusal);
+            return frame;
+          },
+          { timeout: 30_000 },
+        );
+        const refusalRow = shown.split('\n').find((row) => row.includes(refusal));
         if (refusalRow === undefined) throw new Error('the refusal is not on screen');
         expect(refusalRow).not.toContain(`✗ ${refusal}`);
         expect(refusalRow).not.toContain(`x ${refusal}`);
-        await expect.poll(screen).toContain(`› ${NOTE_WORDS}`);
-        await expect.poll(screen, { timeout: 10_000 }).toContain('tab back to the actions');
+        await until(() => expect(screen()).toContain(`› ${NOTE_WORDS}`), { timeout: 1_000 });
+        await until(() => expect(screen()).toContain('tab back to the actions'), {
+          timeout: 10_000,
+        });
         expect(readState(target, sessionId).pendingRecovery).toEqual(halt);
         expect(run.calls()).toEqual(calls);
 
         write(' now');
-        await expect.poll(screen).toContain(`› ${NOTE_WORDS} now`);
+        await until(() => expect(screen()).toContain(`› ${NOTE_WORDS} now`), { timeout: 1_000 });
       },
     );
   } finally {
@@ -1299,18 +1324,18 @@ it('e2e: a move to REVIEW None over a failed task review with a brief left sends
       run.offlinePath,
       () => {},
       async (tui) => {
-        const { screen, write } = tui;
+        const { screen, until, write } = tui;
         const sessionId = await moveToNoneOverFailedReview(tui, target);
-        await expect.poll(screen, { timeout: 10_000 }).toMatch(CONTINUE_ROW);
+        await until(() => expect(screen()).toMatch(CONTINUE_ROW), { timeout: 10_000 });
         expect(screen()).not.toContain('Review again');
 
         write(NOTE_WORDS);
-        await expect.poll(screen).toContain(`› ${NOTE_WORDS}`);
+        await until(() => expect(screen()).toContain(`› ${NOTE_WORDS}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
         await expect
           .poll(() => readState(target, sessionId).phase, { timeout: 60_000 })
           .toBe('complete');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
       },
     );
     expect(run.calls()).toEqual([
@@ -1364,16 +1389,16 @@ it('e2e: a move to REVIEW None at the note question with a brief left sends the 
       run.offlinePath,
       () => {},
       async (tui) => {
-        const { screen, write } = tui;
+        const { screen, until, write } = tui;
         const sessionId = await moveToNoneAtNoteQuestion(tui, target);
 
         write(NOTE_WORDS);
-        await expect.poll(screen).toContain(`› ${NOTE_WORDS}`);
+        await until(() => expect(screen()).toContain(`› ${NOTE_WORDS}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
         await expect
           .poll(() => readState(target, sessionId).phase, { timeout: 60_000 })
           .toBe('complete');
-        await expect.poll(screen, { timeout: 30_000 }).toContain('Ready to apply');
+        await until(() => expect(screen()).toContain('Ready to apply'), { timeout: 30_000 });
       },
     );
     expect(run.calls()).toEqual([
@@ -1404,33 +1429,35 @@ it('e2e: a config file that does not load refuses words on the failed-review pan
       run.offlinePath,
       () => {},
       async (tui) => {
-        const { screen, write } = tui;
+        const { screen, until, write } = tui;
         const sessionId = await reachFailedReview(tui, target);
         const calls = run.calls();
         const halt = readState(target, sessionId).pendingRecovery;
         writeFileSync(join(target.projectDir, SPLITBRIEF_DIR, 'config.yaml'), 'reviewer: [\n');
 
         write('\t');
-        await expect.poll(screen).toContain('Type a correction');
+        await until(() => expect(screen()).toContain('Type a correction'), { timeout: 1_000 });
         write(NOTE_WORDS);
-        await expect.poll(screen).toContain(`› ${NOTE_WORDS}`);
+        await until(() => expect(screen()).toContain(`› ${NOTE_WORDS}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
-        await expect
-          .poll(screen, { timeout: 30_000 })
-          .toContain('Malformed YAML in .splitbrief/config.yaml');
-        await expect.poll(screen).toContain(`› ${NOTE_WORDS}`);
+        await until(() => expect(screen()).toContain('Malformed YAML in .splitbrief/config.yaml'), {
+          timeout: 30_000,
+        });
+        await until(() => expect(screen()).toContain(`› ${NOTE_WORDS}`), { timeout: 1_000 });
         expect(readState(target, sessionId).pendingRecovery).toEqual(halt);
         expect(run.calls()).toEqual(calls);
 
-        await expect.poll(screen).toContain('tab back to the actions');
+        await until(() => expect(screen()).toContain('tab back to the actions'), {
+          timeout: 1_000,
+        });
         write('\t');
-        await expect.poll(screen).toContain('▌');
+        await until(() => expect(screen()).toContain('▌'), { timeout: 1_000 });
         await moveCursorTo(screen, write, '\x1b[B', /▌.*End run/);
         write('\r');
         await expect
           .poll(() => readState(target, sessionId).closed?.as, { timeout: 60_000 })
           .toBe('ended');
-        await expect.poll(screen).toContain('Run ended.');
+        await until(() => expect(screen()).toContain('Run ended.'), { timeout: 1_000 });
         expect(run.calls()).toEqual(calls);
       },
     );
@@ -1529,10 +1556,10 @@ it('a message queued in a failed task review names BUILD on the next brief after
       run.offlinePath,
       () => {},
       async (tui) => {
-        const { screen, write } = tui;
-        await expect.poll(screen, { timeout: 60_000 }).toContain('Describe your feature');
+        const { screen, until, write } = tui;
+        await until(() => expect(screen()).toContain('Describe your feature'), { timeout: 60_000 });
         write('add a total helper');
-        await expect.poll(screen).toContain('› add a total helper');
+        await until(() => expect(screen()).toContain('› add a total helper'), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
         await vi.waitFor(
           () => expect(run.calls().filter((call) => call === 'task-review')).toHaveLength(2),
@@ -1541,19 +1568,21 @@ it('a message queued in a failed task review names BUILD on the next brief after
         const sessionId = readActive(target.projectDir);
         if (sessionId === null) throw new Error('no active session');
         write(words);
-        await expect.poll(screen).toContain(`› ${words}`);
+        await until(() => expect(screen()).toContain(`› ${words}`), { timeout: 1_000 });
         write(PTY_SUBMIT_INPUT);
         await vi.waitFor(() => expect(readState(target, sessionId).messageQueue).toHaveLength(1), {
           timeout: 30_000,
         });
         writeFileSync(release, '');
-        await expect.poll(screen, { timeout: 120_000 }).toContain('Review again');
-        await expect.poll(screen).toContain('1 queued for REVIEW');
+        await until(() => expect(screen()).toContain('Review again'), { timeout: 120_000 });
+        await until(() => expect(screen()).toContain('1 queued for REVIEW'), { timeout: 1_000 });
 
         await moveReview(tui, target, 'none');
-        await expect.poll(screen).not.toContain('Settings');
-        await expect.poll(screen, { timeout: 10_000 }).toMatch(CONTINUE_ROW);
-        await expect.poll(screen, { timeout: 10_000 }).toContain('1 queued for BUILD on T002');
+        await until(() => expect(screen()).not.toContain('Settings'), { timeout: 1_000 });
+        await until(() => expect(screen()).toMatch(CONTINUE_ROW), { timeout: 10_000 });
+        await until(() => expect(screen()).toContain('1 queued for BUILD on T002'), {
+          timeout: 10_000,
+        });
       },
     );
   } finally {

@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { detectAvailableCliTools } from '../../../src/engine/detection/detect.js';
@@ -21,6 +20,7 @@ import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { moveCursorTo } from '../helpers/move-cursor.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   GREET_FILE,
@@ -28,7 +28,6 @@ import {
   MARKER_FILE,
   MARKER_SOURCE,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 120;
@@ -156,22 +155,11 @@ it('a run closed by a passing final review shows no REVIEW seat change notice', 
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const write = (keys: string) => child.write(keys);
         const shows = (expected: string | RegExp) =>
-          vi.waitFor(
+          display.until(
             () =>
               typeof expected === 'string'
                 ? expect(screen()).toContain(expected)
@@ -181,22 +169,18 @@ it('a run closed by a passing final review shows no REVIEW seat change notice', 
         // Every whole frame after the save, so a notice that the closed screen shows only for its
         // hold is seen.
         let saved = false;
-        const frames = wholeFrames((data) =>
-          terminal.write(data, () => {
-            if (!saved) return;
-            const now = screen();
-            const mark = {
-              notice: now.includes(NOTICE),
-              legend: now.includes(LEGEND),
-              closed: now.includes('Run closed'),
-            };
-            marks.push(mark);
-            if (mark.closed && (mark.notice || mark.legend) && closedFrame === '') {
-              closedFrame = now;
-            }
-          }),
-        );
-        const dataListener = child.onData(frames.feed);
+        display.onFrame((now) => {
+          if (!saved) return;
+          const mark = {
+            notice: now.includes(NOTICE),
+            legend: now.includes(LEGEND),
+            closed: now.includes('Run closed'),
+          };
+          marks.push(mark);
+          if (mark.closed && (mark.notice || mark.legend) && closedFrame === '') {
+            closedFrame = now;
+          }
+        });
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
@@ -218,14 +202,13 @@ it('a run closed by a passing final review shows no REVIEW seat change notice', 
           writeFileSync(join(root, 'release'), '');
 
           await shows('Run closed');
-          await vi.waitFor(() => expect(screen()).not.toContain(NOTICE), WAIT);
+          await display.until(() => expect(screen()).not.toContain(NOTICE), WAIT);
         } finally {
           writeFileSync(join(root, 'release'), '');
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
