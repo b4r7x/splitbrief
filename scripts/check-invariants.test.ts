@@ -51,6 +51,14 @@ describe('check-invariants', () => {
     expect(readFileSync('docs/INVARIANTS.md', 'utf8')).toContain(`| 62 | \`${command}\` | 0 |`);
   });
 
+  it('registers and documents the test time limit gate 63', () => {
+    const gates = gatesWithId('63');
+    expect(gates).toHaveLength(1);
+    expect(gates[0]?.command).toBe('tsx scripts/test-time-limits.ts | wc -l');
+    expect(gates[0]?.expected).toBe(0);
+    expect(readFileSync('docs/INVARIANTS.md', 'utf8')).toContain('| 63 |');
+  });
+
   it('fails closed when a gate command fails', () => {
     const gate: Gate = {
       id: 'broken',

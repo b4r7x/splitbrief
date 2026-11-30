@@ -376,4 +376,10 @@ export const gates: readonly Gate[] = [
     command: String.raw`{ { rg -nU '\bnew\s+XtermHeadless\s*\.\s*Terminal\s*\(' testing/e2e || true; rg -l0F '@xterm/headless' testing/e2e | xargs -0 -r rg -nUH '\bnew\s+Terminal\s*\(' || true; } | rg -v '^testing/e2e/helpers/(pty-screen|whole-frames\.test)\.ts:' || true; } | wc -l`,
     expected: 0,
   },
+  {
+    id: '63',
+    description: 'Vitest tests and hooks stay within their project time limits',
+    command: 'tsx scripts/test-time-limits.ts | wc -l',
+    expected: 0,
+  },
 ];

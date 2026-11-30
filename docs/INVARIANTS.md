@@ -64,8 +64,9 @@ The runner fails closed: a broken gate command is a failed gate, not a zero-coun
 | 60 | `rg "spawnAndCollect\(" src --glob '!**/*.test.ts' \| rg -v "^src/engine/runners/command-based.ts:" \| rg -v "function spawnAndCollect\("` | 0 matches | Every `shell` and `agent` runner, on every seat, spawns its command through the one call in `src/engine/runners/command-based.ts`, which sends the prompt on stdin — [PLANNERS-AND-IMPLEMENTERS.md](./PLANNERS-AND-IMPLEMENTERS.md) |
 | 61 | `rg -lU '\b(cliDetectionState\|deriveCliReadinessStatus)\s*\(' src --glob '!src/core/**'` | 0 matches | Raw CLI readiness calls live in core. Tool labels use `cliToolReadiness`, which also reads provider facts and the saved model list. |
 | 62 | `{ { rg -nU '\bnew\s+XtermHeadless\s*\.\s*Terminal\s*\(' testing/e2e \|\| true; rg -l0F '@xterm/headless' testing/e2e \| xargs -0 -r rg -nUH '\bnew\s+Terminal\s*\(' \|\| true; } \| rg -v '^testing/e2e/helpers/(pty-screen\|whole-frames\.test)\.ts:' \|\| true; } \| wc -l` | 0 | E2E tests use `ptyScreen` to read whole frames. The helper creates the xterm terminal, and `whole-frames.test.ts` creates its own terminal to test raw chunks. |
+| 63 | `tsx scripts/test-time-limits.ts \| wc -l` | 0 | Vitest tests and hooks cannot set a time limit above their project default. |
 
-Gates are consolidated here; full rationale for each lives in the linked doc. The runner registers 53 gates, with ids up to `'62'`.
+Gates are consolidated here; full rationale for each lives in the linked doc. The runner registers 54 gates, with ids up to `'63'`.
 
 ### Gate 18 production exclusions
 
