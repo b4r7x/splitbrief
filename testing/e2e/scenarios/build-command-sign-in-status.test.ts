@@ -115,7 +115,7 @@ describe.each([
     const active = readActive(fixture.projectDir);
     if (active === null) throw new Error(halted.stderr);
     sessionId = active;
-  }, 90_000);
+  });
 
   afterAll(() => {
     if (fixture !== undefined) cleanupTempDir(fixture.tmpDir);
