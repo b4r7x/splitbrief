@@ -92,7 +92,6 @@ describe('a catalog listing that exits non-zero', () => {
         cause: 'Server at http://127.0.0.1:49374 did not provide a compatible V2 health response',
       });
     },
-    60_000,
   );
 
   it.runIf(process.platform !== 'win32')(
@@ -105,7 +104,6 @@ describe('a catalog listing that exits non-zero', () => {
 
       expect(outcome).toEqual({ kind: 'command-failed', cause: 'not logged in to any provider' });
     },
-    60_000,
   );
 
   it.runIf(process.platform !== 'win32')(
@@ -124,7 +122,6 @@ describe('a catalog listing that exits non-zero', () => {
           'Please sign in to view available models. Launch the CLI without arguments to sign in.',
       });
     },
-    60_000,
   );
 
   it.runIf(process.platform !== 'win32')(
@@ -137,7 +134,6 @@ describe('a catalog listing that exits non-zero', () => {
 
       expect(outcome).toEqual({ kind: 'command-failed', cause: 'exit code 2' });
     },
-    60_000,
   );
 
   it.runIf(process.platform !== 'win32')(
@@ -155,7 +151,6 @@ describe('a catalog listing that exits non-zero', () => {
       expect(outcome.cause.startsWith('xxx')).toBe(true);
       expect(outcome.cause.length).toBeLessThanOrEqual(MAX_CAUSE_CHARS);
     },
-    60_000,
   );
 
   it.runIf(process.platform !== 'win32')(
@@ -169,7 +164,6 @@ describe('a catalog listing that exits non-zero', () => {
 
       expect(outcome).toEqual({ kind: 'command-failed', cause: 'catalog request failed' });
     },
-    60_000,
   );
 });
 
@@ -185,7 +179,6 @@ describe('a catalog listing that exits zero', () => {
 
       expect(outcome).toEqual({ kind: 'malformed' });
     },
-    60_000,
   );
 });
 
