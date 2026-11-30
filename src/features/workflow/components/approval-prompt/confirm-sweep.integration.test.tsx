@@ -29,6 +29,7 @@ import {
   fitConfirmPanel,
   getConfirmPanelRows,
   ownConfirmFrame,
+  ROW_PAGE_CELLS,
 } from '../../prompt-rows/confirm-panel.js';
 import { PAGE_PAIR } from '../../../../core/keybindings/scroll.js';
 import { ELLIPSIS } from '../../../../utils/display-text/truncate.js';
@@ -101,15 +102,20 @@ interface Sweep {
   mounts: number;
 }
 
-/** The pager the component builds at this size: how many pgup and pgdn presses reach each end. */
-function pageKeyCounts(request: TieredApprovalRequest, cols: number, rows: number) {
+/** The fit the component builds at this size. */
+function fitAt(request: TieredApprovalRequest, cols: number, rows: number) {
   const frame = ownConfirmFrame(getChromeContentWidth(cols));
-  const scroll = fitConfirmPanel({
+  return fitConfirmPanel({
     actionClass: request.actionClass,
     actionDescription: request.actionDescription,
     frame,
     boxRows: Math.min(getConfirmPanelRows(request, frame), rows),
-  }).scroll;
+  });
+}
+
+/** The pager the component builds at this size: how many pgup and pgdn presses reach each end. */
+function pageKeyCounts(request: TieredApprovalRequest, cols: number, rows: number) {
+  const { scroll } = fitAt(request, cols, rows);
   if (scroll === undefined) return { up: 0, down: 0 };
   const last = Math.max(0, scroll.lines.length - scroll.height);
   return {
@@ -119,9 +125,10 @@ function pageKeyCounts(request: TieredApprovalRequest, cols: number, rows: numbe
 }
 
 /**
- * The region holds the title, the Confirm row and the Deny row: the title with its warning word
- * whole, beside both page keys when the region cuts a fact, the Confirm row with its whole name,
- * and every option row.
+ * The region holds the title, the Confirm row, the Deny row and the facts: the title with its
+ * warning word whole, beside both page keys when the region cuts a fact, the Confirm row with its
+ * whole name, every option row, and a row for a fact or a page of `ROW_PAGE_CELLS` cells beside
+ * the Confirm row.
  */
 function holdsDeny(request: TieredApprovalRequest, cols: number, rows: number, word: string) {
   const frame = ownConfirmFrame(getChromeContentWidth(cols));
@@ -131,11 +138,16 @@ function holdsDeny(request: TieredApprovalRequest, cols: number, rows: number, w
   const markBeside =
     width - getTerminalCellWidth(`${FACT_INDENT}${PAGE_PAIR}`) >=
     getTerminalCellWidth(word + ELLIPSIS);
+  const confirmCells = Math.max(
+    ...lines.filter((line) => line.row === 0).map((line) => line.cells),
+  );
+  const pageBeside = width - confirmCells - getTerminalCellWidth(SOFT_SEP) >= ROW_PAGE_CELLS;
   return (
     width >= getTerminalCellWidth(word) &&
     lines[0]?.name === options[0]?.name &&
     (markBeside || rows >= confirmPanelMinRows(request, frame)) &&
-    rows >= wrappedRows(approvalTitle(request.actionClass), width) + lines.length
+    rows >=
+      wrappedRows(approvalTitle(request.actionClass), width) + lines.length + (pageBeside ? 0 : 1)
   );
 }
 
@@ -196,6 +208,24 @@ async function visit(sweep: Sweep, rows: number): Promise<void> {
   };
   const opening = linesOf();
   const titleAt = opening.findIndex((line) => line.replace(LEAD, '').startsWith(word));
+  // I4: while an option is hidden every row the fit counts paints, so the only blank rows are the
+  // ones the fit keeps. With every option in view the choose step keeps the reason step's rows.
+  const fit = fitAt(request, cols, rows);
+  if (
+    step === 'choose' &&
+    fit.options > 0 &&
+    fit.options < getConfirmOptions(request.actionClass).length
+  ) {
+    const kept =
+      Number(fit.gaps.title) +
+      Number(fit.gaps.options) +
+      Number(fit.gaps.legend) +
+      fit.subject.filter((row) => row.trim() === '').length;
+    const blank = opening.filter((line) => line.replace(LEAD, '') === '').length;
+    if (blank !== kept) {
+      problems.push(`${at}: ${blank} blank rows, the fit keeps ${kept}:\n${opening.join('\n')}`);
+    }
+  }
 
   /** Asserts I1-I3 on the frame in view; false once a key answered the prompt. */
   const check = async (page: string): Promise<boolean> => {
@@ -270,7 +300,7 @@ describe('a confirm key acts only with its row and the whole warning word in vie
 
   describe.each(CASES)('$name', ({ request, step }) => {
     it.each(COLS)(
-      'keeps the warning, the title row and the Deny row on every page at %i columns',
+      'keeps the warning, the title row and the Deny row on every page, and no blank row while an option is hidden, at %i columns',
       async (cols) => {
         const sweep: Sweep = {
           ui: renderFeature(<ApprovalPrompt clampedBoxRows={0} />, TERMINAL),

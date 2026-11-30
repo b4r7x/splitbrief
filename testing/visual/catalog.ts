@@ -2838,8 +2838,13 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'workflow-approval-confirm-no-room',
       title: 'Workflow · destructive confirm gate with no room for its Confirm row',
       surface: screenSurface('workflow'),
-      // One panel row cannot hold Confirm beside the whole warning word and its page keys.
-      viewports: [viewport({ cols: 44, rows: 10 }), viewport({ cols: 48, rows: 10 })],
+      // One panel row cannot hold Confirm beside the whole warning word and its page keys, and two
+      // panel rows leave no readable page of the facts beside Confirm.
+      viewports: [
+        viewport({ cols: 44, rows: 10 }),
+        viewport({ cols: 48, rows: 10 }),
+        viewport({ cols: 31, rows: 14 }),
+      ],
       checkpoint: {
         id: 'approval-confirm-no-room',
         title: 'Confirm gate that shows no option row',
@@ -2859,6 +2864,9 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         viewport({ cols: 60, rows: 15 }),
         viewport({ cols: 60, rows: 16 }),
         viewport({ cols: 80, rows: 12 }),
+        // Three panel rows: the title cut to one row, the first line of the path and Confirm,
+        // with r and Deny out of view.
+        viewport({ cols: 37, rows: 14 }),
       ],
       checkpoint: {
         id: 'approval-confirm-long-path',

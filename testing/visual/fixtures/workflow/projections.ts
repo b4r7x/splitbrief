@@ -3227,7 +3227,7 @@ const approvalConfirmLongPathProjection: WorkflowFixtureProjection = {
   ...approvalConfirmProjection,
   scenarioId: scenarioId('workflow-approval-confirm-long-path'),
   approval: {
-    actionClass: 'sensitive_change',
+    actionClass: 'write_out_of_scope',
     actionDescription:
       'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.key',
     answer: WORKFLOW_FIXTURE_TEXT.reviewAnswer,

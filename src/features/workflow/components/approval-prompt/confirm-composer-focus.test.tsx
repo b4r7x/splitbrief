@@ -32,9 +32,16 @@ describe('a short confirm panel that leaves the keys in the composer', () => {
     { actionClass: 'destructive', actionDescription: '.splitbrief/state.json' },
     { actionClass: 'package_change', actionDescription: 'write package.json' },
   ] as const;
-  const cases = actions.flatMap((action) =>
-    [60, 80].flatMap((cols) => [1, 2, 3].map((height) => ({ ...action, cols, height }))),
-  );
+  const cases = actions
+    .flatMap((action) =>
+      [62, 80].flatMap((cols) => [1, 2, 3].map((height) => ({ ...action, cols, height }))),
+    )
+    // One row at 62 columns leaves no readable page beside Confirm and the warning word of a
+    // destructive action, so that panel paints no option row.
+    .filter(
+      ({ actionClass, cols, height }) =>
+        !(actionClass === 'destructive' && cols === 62 && height === 1),
+    );
 
   it.each(cases)(
     '$actionClass at $cols columns in $height rows names the key that leads to its cut facts',
@@ -65,7 +72,12 @@ describe('a short confirm panel that leaves the keys in the composer', () => {
 });
 
 describe('a short confirm panel in its reason step', () => {
-  it.each([60, 80].flatMap((cols) => [1, 2, 3].map((height) => ({ cols, height }))))(
+  it.each(
+    [62, 80]
+      .flatMap((cols) => [1, 2, 3].map((height) => ({ cols, height })))
+      // A destructive action in one row at 62 columns paints no option row, as above.
+      .filter(({ cols, height }) => !(cols === 62 && height === 1)),
+  )(
     'at $cols columns in $height rows names the key that leads to its cut facts before ⏎ confirms',
     async ({ cols, height }) => {
       terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });

@@ -19,6 +19,7 @@ import { completionStore } from '../../src/stores/ui/completion.js';
 import { controlsStore } from '../../src/stores/ui/controls.js';
 import { overlayStore } from '../../src/stores/ui/overlay.js';
 import { runViewStore } from '../../src/stores/workflow/run-view.js';
+import { findVisualScenario } from './catalog.js';
 import type { CheckpointDefinition, ScenarioDefinition } from './contracts/catalog.js';
 import type { Viewport } from './contracts/geometry.js';
 import { mountGalleryScenario } from './gallery/mount.js';
@@ -476,6 +477,21 @@ function approvalRows(lines: readonly string[], cols: number): string[] {
 }
 
 /**
+ * The warning is on screen whole, or on a title row with no room for it, cut with `…` after its
+ * whole first word.
+ */
+function showsWarning(rows: readonly string[], warning: string): boolean {
+  const word = warning.split(' ')[0] ?? warning;
+  return (
+    solid(rows.join('')).includes(solid(warning)) ||
+    rows.some((row) => {
+      const cut = row.indexOf('…');
+      return cut >= word.length && warning.startsWith(row.slice(0, cut));
+    })
+  );
+}
+
+/**
  * The confirm panel keeps its warning on screen, and a fact it has no room for is counted by a
  * mark that names the page key, in every focus and step.
  */
@@ -486,7 +502,7 @@ function approvalProblems(rows: readonly string[]): string[] {
   const shown = solid(rows.join(''));
   const problems: string[] = [];
   const warning = approvalTitle(actionClass);
-  if (!shown.includes(solid(warning))) problems.push(`the warning "${warning}" is not on screen`);
+  if (!showsWarning(rows, warning)) problems.push(`the warning "${warning}" is not on screen`);
   const facts = [
     getApprovalConfirmLabel(actionClass),
     ...formatApprovalActionDescription(actionDescription).split('\n'),
@@ -521,7 +537,7 @@ export async function checkApprovalKeys(
       );
     const state = approvalPromptStore.get();
     if (state.status !== 'pending' || overlayStore.get().active !== 'none') return [];
-    const warning = solid(approvalTitle(state.request.actionClass));
+    const warning = approvalTitle(state.request.actionClass);
     const problems: string[] = [];
     let before = rows();
     const mark = before.find((row) => APPROVAL_MARK.test(row)) ?? '';
@@ -539,7 +555,7 @@ export async function checkApprovalKeys(
         if (after.join('\n') === before.join('\n')) {
           problems.push(`the mark "${mark}" names ${key}, but ${key} left the panel unchanged`);
         }
-        if (!solid(after.join('')).includes(warning)) {
+        if (!showsWarning(after, warning)) {
           problems.push(`after ${key} the warning is not on screen:\n${after.join('\n')}`);
         }
         before = after;
@@ -579,9 +595,13 @@ export async function checkFrame(
       problems.push('the clipped Stop now action loses its ellipsis or the scroll mark');
     }
     const onScreen = overlayStore.get().active === 'none' && !completionStore.get().open;
-    // One row with no room for Confirm and the whole warning word shows no option row.
+    // At the sizes it declares, the no-room scenario has no room for Confirm beside the whole
+    // warning word and its facts, so it shows no option row. The required sizes give it its rows.
     const confirmFloor =
-      scenario.id === 'workflow-approval-confirm-no-room' && viewport.rows === 10;
+      scenario.id === 'workflow-approval-confirm-no-room' &&
+      findVisualScenario(scenario.id)?.viewports.some(
+        ({ cols, rows }) => cols === viewport.cols && rows === viewport.rows,
+      ) === true;
     if (panel === 'recovery' && controlsStore.get().inputMode !== 'question') {
       problems.push(`the panel's halt shows input mode ${controlsStore.get().inputMode}`);
     } else if (panel === 'recovery' && onScreen) {

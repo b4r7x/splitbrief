@@ -910,9 +910,9 @@ describe('a confirm prompt in a short terminal', () => {
   });
 
   it('keeps the warning and the path beside the reason input in a panel of one row', async () => {
-    terminalSizeStore.__testReset({ cols: 60, rows: 12, isSmall: true });
+    terminalSizeStore.__testReset({ cols: 62, rows: 12, isSmall: true });
     const pending = openApprovalPrompt(makeConfirmRequest(longPath, 'write_out_of_scope'));
-    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols: 60, rows: 12 });
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols: 62, rows: 12 });
     await tick(PAST_GRACE);
 
     ui.stdin.write('r');
@@ -921,8 +921,8 @@ describe('a confirm prompt in a short terminal', () => {
     await vi.waitFor(() => {
       const rows = stripColor(ui.lastFrame()).replace(/\n$/, '').split('\n');
       const reasonRow = rows.find((row) => row.includes(glyph('prompt')));
-      // One row at 60 columns keeps the longest title that leaves a page beside every option.
-      expect(reasonRow).toContain('· Write outside… write src/features');
+      // One row at 62 columns keeps the longest title that leaves a readable page beside Confirm.
+      expect(reasonRow).toContain('· Write… write src/features');
     });
 
     await flushEffects();
@@ -931,45 +931,41 @@ describe('a confirm prompt in a short terminal', () => {
     ui.unmount();
   });
 
-  it.each([
-    { cols: 60, warning: 'Destructive…' },
-    { cols: 80, warning: 'Destructive action:' },
-  ])(
-    'keeps the warning on the reason row of one row at $cols columns while a long reason is typed',
-    async ({ cols, warning }) => {
-      terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
-      const pending = openApprovalPrompt(makeConfirmRequest('.splitbrief/state.json'));
-      const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols, rows: 12 });
-      try {
-        await tick(PAST_GRACE);
-        ui.stdin.write('r');
-        await tick(20);
-        ui.stdin.write('r');
-        await tick(20);
-        for (const word of 'the state file is stale and must be rewritten after the migration ran'.split(
-          ' ',
-        )) {
-          ui.stdin.write(`${word} `);
-          await flushEffects();
-        }
-        await vi.waitFor(() => {
-          const reasonRow = stripColor(ui.lastFrame())
-            .split('\n')
-            .find((row) => row.includes(glyph('liveBar')));
-          // From the word "stale" on, the row shows the same cut reason.
-          expect(reasonRow).toContain('the state file is s');
-          expect(reasonRow).toContain(`· ${warning}`);
-          // The mark of the cut facts and its key stay at the end of the row.
-          expect(reasonRow?.trimEnd().endsWith('  … pgdn')).toBe(true);
-        });
+  // A destructive action in one row at 62 columns paints no option row, so its reason step opens
+  // only at 80 columns.
+  it('keeps the warning on the reason row of one row at 80 columns while a long reason is typed', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 12, isSmall: true });
+    const pending = openApprovalPrompt(makeConfirmRequest('.splitbrief/state.json'));
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols: 80, rows: 12 });
+    try {
+      await tick(PAST_GRACE);
+      ui.stdin.write('r');
+      await tick(20);
+      ui.stdin.write('r');
+      await tick(20);
+      for (const word of 'the state file is stale and must be rewritten after the migration ran'.split(
+        ' ',
+      )) {
+        ui.stdin.write(`${word} `);
         await flushEffects();
-        ui.stdin.write(ESC);
-        await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
-      } finally {
-        ui.unmount();
       }
-    },
-  );
+      await vi.waitFor(() => {
+        const reasonRow = stripColor(ui.lastFrame())
+          .split('\n')
+          .find((row) => row.includes(glyph('liveBar')));
+        // From the word "stale" on, the row shows the same cut reason.
+        expect(reasonRow).toContain('the state file is s');
+        expect(reasonRow).toContain('· Destructive action:');
+        // The mark of the cut facts and its key stay at the end of the row.
+        expect(reasonRow?.trimEnd().endsWith('  … pgdn')).toBe(true);
+      });
+      await flushEffects();
+      ui.stdin.write(ESC);
+      await expect(pending).resolves.toEqual({ decision: 'deny', reason: 'user_denied' });
+    } finally {
+      ui.unmount();
+    }
+  });
 });
 
 describe('a write approval in a short terminal keeps its warning on screen', () => {
@@ -1143,7 +1139,13 @@ describe('a confirm panel in one row', () => {
       'write_out_of_scope',
       'runner_trust',
     ] as const
-  ).flatMap((actionClass) => [60, 80].map((cols) => ({ actionClass, cols })));
+  ).flatMap((actionClass) =>
+    [62, 80]
+      // At 62 columns a destructive action paints no option row: Confirm and the warning word leave
+      // no readable page.
+      .filter((cols) => cols === 80 || actionClass !== 'destructive')
+      .map((cols) => ({ actionClass, cols })),
+  );
 
   it.each(cases)(
     '$actionClass at $cols columns keeps its warning word and shows each page of the facts whole beside the title',

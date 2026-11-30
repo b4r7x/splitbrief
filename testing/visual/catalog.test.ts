@@ -327,8 +327,11 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
     'workflow-approval-confirm-short',
     ['120x40', '80x24', '60x18', '80x11', '80x10', '80x9', '80x8', '60x10', '40x20'],
   ],
-  ['workflow-approval-confirm-no-room', ['44x10', '48x10']],
-  ['workflow-approval-confirm-long-path', ['60x10', '60x12', '60x14', '60x15', '60x16', '80x12']],
+  ['workflow-approval-confirm-no-room', ['44x10', '48x10', '31x14']],
+  [
+    'workflow-approval-confirm-long-path',
+    ['60x10', '60x12', '60x14', '60x15', '60x16', '80x12', '37x14'],
+  ],
   [
     'workflow-approval-confirm-over-draft',
     [

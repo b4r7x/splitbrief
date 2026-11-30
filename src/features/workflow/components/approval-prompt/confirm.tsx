@@ -93,12 +93,16 @@ export function ConfirmApprovalPrompt({
   const last = scroll ? Math.max(0, scroll.lines.length - scroll.height) : 0;
   const positionAt = (offset: number | null) =>
     scroll ? Math.min(offset ?? scroll.start, last) : 0;
+  // In a list of one row the pages ride beside the highlighted option, and the reason row takes
+  // the opening option's place, so a page is in view only beside a row that carries one.
+  const besideRow = keys.step === 'choose' && fit.options === 1 ? keys.selectedIndex : 0;
+  const pageInView = fit.beside === undefined || fit.beside.rows[besideRow] === true;
   // The page keys turn the facts in both steps, and also while the composer keeps the keys, where
   // nothing else reads them; the mark names them, the reader takes them and the rows show the page
   // they turn to, all from this one object.
   const pageKeysAt = (offset: number | null) =>
     inlineMenuPageKeys(
-      pagesActive && scroll
+      pagesActive && pageInView && scroll
         ? { kind: 'inline', start: positionAt(offset), pageSize: scroll.height, last }
         : undefined,
       isActive,
@@ -107,8 +111,7 @@ export function ConfirmApprovalPrompt({
   const position = positionAt(scrollOffset);
   const page =
     scroll && scrollOffset !== null ? scroll.lines.slice(position, position + scroll.height) : null;
-  const inlineFacts = fit.subject.length === 0;
-  const shownFacts = (inlineFacts ? null : page) ?? fit.subject;
+  const shownFacts = (fit.beside ? null : page) ?? fit.subject;
   const titleTone = irreversible ? 'error' : 'warning';
   const tone = t[titleTone];
   const title = approvalTitle(request.actionClass);
@@ -121,6 +124,7 @@ export function ConfirmApprovalPrompt({
         paged: page !== null,
         key: pageKeys.label,
         width: fit.mark.width,
+        room: fit.mark.room,
       }),
     };
   const optionMark = mark?.slot === 'option' ? `${FACT_INDENT}${mark.text}` : '';
@@ -130,32 +134,29 @@ export function ConfirmApprovalPrompt({
     (page && mark?.slot === 'option'
       ? getTerminalCellWidth(FACT_INDENT) + mark.width
       : getTerminalCellWidth(optionMark));
-  // One row holds the action and the selected option together, so the panel never asks blind, and
-  // a title with no row of its own rides on it in its tone. With every option row in view, only the
-  // opening one holds them.
-  const rowAction = inlineFacts ? (page?.[0] ?? textOfFirstFact(request)) : undefined;
+  // An option row that the fit pages beside holds the action with the option, and a title with no
+  // row of its own rides on its option row in its tone.
+  const rowAction = page?.[0] ?? textOfFirstFact(request);
   const lines = planListRows(
-    rowAction === undefined
-      ? options
-      : options.map((option, index) => {
-          if (index > 0 && fit.options > 1) return option;
-          const rowTitle = fit.rowTitles[index] ?? '';
-          return {
-            ...option,
-            name: option.name + SOFT_SEP + rowTitle + rowAction,
-            nameParts: [
-              { text: option.name + SOFT_SEP, tone: 'text' },
-              { text: rowTitle, tone: titleTone },
-              { text: rowAction, tone: 'text' },
-            ],
-          };
-        }),
+    options.map((option, index) => {
+      const rowTitle = fit.rowTitles[index] ?? '';
+      const action = fit.beside?.rows[index] ? rowAction : '';
+      if (rowTitle === '' && action === '') return option;
+      return {
+        ...option,
+        name: option.name + SOFT_SEP + rowTitle + action,
+        nameParts: [
+          { text: option.name + SOFT_SEP, tone: 'text' },
+          { text: rowTitle, tone: titleTone },
+          { text: action, tone: 'text' },
+        ],
+      };
+    }),
     { width: listWidth },
   );
   // The reason row takes the opening option's place and its title, and the typed reason gives way
   // before a page of the facts.
   const reasonTitle = fit.rowTitles[0] ?? '';
-  const pageCells = Math.max(0, ...(scroll?.lines ?? []).map((line) => getTerminalCellWidth(line)));
 
   const apply = (result: ConfirmKeyResult): void => {
     if (result.kind === 'answer') closeApprovalPrompt(result.answer);
@@ -202,19 +203,15 @@ export function ConfirmApprovalPrompt({
       overflow="hidden"
       flexShrink={0}
     >
-      {fit.title &&
-        (mark?.slot === 'title' ? (
-          withMark(
-            <Text wrap="truncate" color={tone}>
-              {title}
-            </Text>,
-            mark.text,
-            'title',
-            t,
-          )
-        ) : (
-          <Text color={tone}>{title}</Text>
-        ))}
+      {fit.titleRows > 0 &&
+        withMark(
+          <Text wrap={fit.titleRows === 1 ? 'truncate' : 'wrap'} color={tone}>
+            {title}
+          </Text>,
+          mark?.slot === 'title' ? mark.text : undefined,
+          'title',
+          t,
+        )}
       {fit.gaps.title && <Text> </Text>}
       {!page && fit.label && (
         <Text color={t.text}>{getApprovalConfirmLabel(request.actionClass)}</Text>
@@ -287,7 +284,7 @@ export function ConfirmApprovalPrompt({
             <Box flexShrink={0}>
               <Text color={t.text}>{glyph('liveBar')}</Text>
             </Box>
-            {rowAction !== undefined && reasonTitle && (
+            {reasonTitle && (
               <Box flexShrink={0}>
                 <Text color={t.textDim}>
                   {SOFT_SEP}
@@ -295,11 +292,11 @@ export function ConfirmApprovalPrompt({
                 </Text>
               </Box>
             )}
-            {rowAction !== undefined && (
+            {fit.beside && (
               <Box
                 flexGrow={1}
                 flexShrink={0}
-                flexBasis={(reasonTitle ? 0 : getTerminalCellWidth(SOFT_SEP)) + pageCells}
+                flexBasis={(reasonTitle ? 0 : getTerminalCellWidth(SOFT_SEP)) + fit.beside.width}
                 overflow="hidden"
               >
                 <Text color={t.textDim} wrap="truncate-end">

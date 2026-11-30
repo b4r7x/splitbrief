@@ -74,8 +74,13 @@ describe('the page keys of a short confirm panel while the composer holds the ke
     { actionClass: 'destructive', actionDescription: STATE_FILE },
     { actionClass: 'package_change', actionDescription: 'write package.json' },
   ] as const;
+  // At 62 columns in one row a destructive action paints no option row, so no key pages its facts.
   const cases = actions.flatMap((action) =>
-    [60, 80].flatMap((cols) => [1, 2, 3, 5].map((height) => ({ ...action, cols, height }))),
+    [62, 80].flatMap((cols) =>
+      [1, 2, 3, 5]
+        .filter((height) => action.actionClass !== 'destructive' || cols !== 62 || height !== 1)
+        .map((height) => ({ ...action, cols, height })),
+    ),
   );
 
   it.each(cases)(
@@ -153,7 +158,12 @@ describe('the page keys of a short confirm panel while the composer holds the ke
 });
 
 describe('the page keys of a short confirm panel in its reason step', () => {
-  it.each([60, 80].flatMap((cols) => [1, 2, 3].map((height) => ({ cols, height }))))(
+  // At 60 columns in one row a destructive action paints no option row, so no key pages its facts.
+  const sizes = [60, 80].flatMap((cols) =>
+    [1, 2, 3].filter((height) => cols !== 60 || height !== 1).map((height) => ({ cols, height })),
+  );
+
+  it.each(sizes)(
     'at $cols columns in $height rows pages the cut facts on pgdn under the warning, and the letters still go to the reason',
     async ({ cols, height }) => {
       terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
@@ -178,13 +188,16 @@ describe('the page keys of a short confirm panel in its reason step', () => {
     },
   );
 
-  it.each([60, 80])(
-    'at %i columns in one row keeps the page whole beside a long typed reason',
-    async (cols) => {
+  it.each([
+    { actionClass: 'destructive', cols: 80 },
+    { actionClass: 'package_change', cols: 62 },
+  ] as const)(
+    '$actionClass at $cols columns in one row keeps the page whole beside a long typed reason',
+    async ({ actionClass, cols }) => {
       terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
-      const pending = openApprovalPrompt(request('destructive'));
+      const pending = openApprovalPrompt(request(actionClass));
       const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols, rows: 12 });
-      const fit = oneRowFit('destructive', cols);
+      const fit = oneRowFit(actionClass, cols);
       const reason = 'the state file is stale and must be rewritten after the migration ran';
       try {
         await openReasonStep(ui);
@@ -215,16 +228,21 @@ describe('a one-row confirm panel', () => {
     'write_out_of_scope',
     'runner_trust',
   ] as const;
+  // At 62 columns Confirm with a reason leaves no room for a readable page and its mark, so that
+  // row carries no page, and a destructive action paints no option row.
   const cases = classes.flatMap((actionClass) =>
-    [60, 80].flatMap((cols) =>
-      getConfirmOptions(actionClass).map((option, index) => ({
-        actionClass,
-        cols,
-        index,
-        name: option.name,
-      })),
+    [62, 80].flatMap((cols) =>
+      getConfirmOptions(actionClass).flatMap((option, index) =>
+        cols === 80 || (actionClass !== 'destructive' && option.key !== 'r')
+          ? [{ actionClass, cols, index, name: option.name }]
+          : [],
+      ),
     ),
   );
+  const reasonRows = classes.flatMap((actionClass) => {
+    const index = getConfirmOptions(actionClass).findIndex((option) => option.key === 'r');
+    return index < 0 || actionClass === 'destructive' ? [] : [{ actionClass, index }];
+  });
 
   it.each(cases)(
     '$actionClass at $cols columns shows each page of the facts whole beside option $index',
@@ -257,13 +275,42 @@ describe('a one-row confirm panel', () => {
     },
   );
 
-  it.each([60, 80])(
-    'at %i columns keeps the title on the reason row that the second option opens',
-    async (cols) => {
+  it.each(reasonRows)(
+    '$actionClass at 62 columns shows no page and names no page key beside option $index',
+    async ({ actionClass, index }) => {
+      terminalSizeStore.__testReset({ cols: 62, rows: 12, isSmall: true });
+      void openApprovalPrompt(request(actionClass));
+      const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols: 62, rows: 12 });
+      try {
+        await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
+        for (let step = 0; step < index; step += 1) {
+          ui.stdin.write(DOWN);
+          await flushEffects();
+        }
+        const first = frameOf(ui);
+        expect(first).toContain(getConfirmOptions(actionClass)[index]?.name);
+        // The title can still ride on the row, but no part of the path does.
+        expect(first).not.toContain(STATE_FILE.slice(0, 4));
+        expect(first).not.toMatch(/\bpg(?:up|dn)\b/u);
+        ui.stdin.write(PAGE_DOWN);
+        await flushEffects();
+        expect(frameOf(ui)).toBe(first);
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+
+  it.each([
+    { actionClass: 'package_change', cols: 62 },
+    { actionClass: 'destructive', cols: 80 },
+  ] as const)(
+    '$actionClass at $cols columns keeps the title on the reason row that the second option opens',
+    async ({ actionClass, cols }) => {
       terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
-      const pending = openApprovalPrompt(request('destructive'));
+      const pending = openApprovalPrompt(request(actionClass));
       const ui = renderFeature(<ApprovalPrompt clampedBoxRows={1} />, { cols, rows: 12 });
-      const fit = oneRowFit('destructive', cols);
+      const fit = oneRowFit(actionClass, cols);
       try {
         await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
         ui.stdin.write(DOWN);
@@ -273,7 +320,8 @@ describe('a one-row confirm panel', () => {
         const row = frameOf(ui)
           .split('\n')
           .find((line) => line.includes(glyph('liveBar')));
-        expect(row).toContain(`${SOFT_SEP}${fit.rowTitles[0]}`);
+        // With no page after it, the title ends the row.
+        expect(row).toContain(`${SOFT_SEP}${fit.rowTitles[0]?.trimEnd()}`);
         ui.stdin.write(ENTER);
         await expect(pending).resolves.toMatchObject({ decision: 'confirm' });
       } finally {
@@ -281,4 +329,59 @@ describe('a one-row confirm panel', () => {
       }
     },
   );
+});
+
+describe('a confirm panel with a title row over one option row', () => {
+  const PAGE_KEY = /\bpg(?:up|dn)\b/u;
+  const rowsOf = (ui: { lastFrame: () => string }) => frameOf(ui).replace(/\n$/u, '').split('\n');
+
+  it('names its page key only while the highlighted row keeps a readable page beside it', async () => {
+    terminalSizeStore.__testReset({ cols: 50, rows: 12, isSmall: true });
+    void openApprovalPrompt(request('destructive'));
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={2} />, { cols: 50, rows: 12 });
+    try {
+      await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
+      expect(rowsOf(ui)[0]).toMatch(PAGE_KEY);
+      expect(rowsOf(ui)[1]).toContain(`Confirm${SOFT_SEP}.splitbrief/`);
+      ui.stdin.write(DOWN);
+      await flushEffects();
+      const reasonRow = rowsOf(ui);
+      expect(reasonRow[1]).toContain('Confirm with a reason');
+      expect(reasonRow[1]).not.toContain(SOFT_SEP);
+      expect(reasonRow[0]).not.toMatch(PAGE_KEY);
+      ui.stdin.write(PAGE_DOWN);
+      await flushEffects();
+      expect(rowsOf(ui)).toEqual(reasonRow);
+      ui.stdin.write(DOWN);
+      await flushEffects();
+      expect(rowsOf(ui)[1]).toContain(`Deny${SOFT_SEP}.splitbrief/`);
+      expect(rowsOf(ui)[0]).toMatch(PAGE_KEY);
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('keeps the title on one row, with the first line and Confirm under it, while the command list covers its mark', async () => {
+    terminalSizeStore.__testReset({ cols: 37, rows: 14, isSmall: true });
+    composerLiveStore.setDraft(createDraftDocument('/'));
+    void openApprovalPrompt(
+      request('write_out_of_scope', 'write src/features/workflow/prompt-rows/confirm-panel.ts'),
+    );
+    const ui = renderFeature(<ApprovalPrompt clampedBoxRows={3} focused={false} queues />, {
+      cols: 37,
+      rows: 14,
+    });
+    try {
+      await flushEffects();
+      completionStore.setOpen(true);
+      await flushEffects();
+      const rows = rowsOf(ui).map((row) => row.trim());
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatch(/^Write outside the brief's .*…$/u);
+      expect(rows[1]).toBe('write src/features/workflow/pr…');
+      expect(rows[2]).toMatch(/\by {2}Confirm\b/u);
+    } finally {
+      ui.unmount();
+    }
+  });
 });

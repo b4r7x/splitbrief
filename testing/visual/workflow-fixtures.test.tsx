@@ -950,6 +950,33 @@ describe('workflow visual fixtures', () => {
     }
   });
 
+  // The title rides its mark on one row and gives the row it leaves to the path.
+  it('paints the long path gate at 37x14 with the path and Confirm under one title row', async () => {
+    const scenario = findVisualScenario('workflow-approval-confirm-long-path');
+    const checkpoint = scenario?.checkpoints[0];
+    const renderViewport = scenario?.viewports.find(
+      (value) => value.cols === 37 && value.rows === 14,
+    );
+    if (!scenario || !checkpoint || !renderViewport) throw new Error('Missing the 37x14 long path');
+    const ui = await mountGalleryScenario({ scenario, checkpoint, viewport: renderViewport });
+    try {
+      const lines = stripTerminalControls(await ui.waitForCheckpoint(), {
+        preserveLineBreaks: true,
+      }).split('\n');
+      const titleAt = lines.findIndex((line) => line.trim().startsWith('Write outside'));
+      expect(titleAt, lines.join('\n')).toBeGreaterThanOrEqual(0);
+      expect(
+        lines.slice(titleAt + 1, titleAt + 3).map((line) => line.trim()),
+        lines.join('\n'),
+      ).toEqual([
+        expect.stringMatching(/^write src\/features\/workflow\/co…$/u),
+        expect.stringMatching(/\by {2}Confirm {2,}↓ more$/u),
+      ]);
+    } finally {
+      await ui.unmount();
+    }
+  });
+
   it("shows the planner's cannot answer on the skipped brief as cannot be done", async () => {
     const scenario = findVisualScenario('workflow-closed-decided-skip');
     const checkpoint = scenario?.checkpoints[0];

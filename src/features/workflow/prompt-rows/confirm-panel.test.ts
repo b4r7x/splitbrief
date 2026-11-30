@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  confirmMark,
   confirmPanelMinRows,
   fitConfirmPanel,
   getApprovalPromptRows,
   ownConfirmFrame,
+  ROW_PAGE_CELLS,
 } from './confirm-panel.js';
 import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import { SOFT_SEP } from '../../../core/separators.js';
 import { planListRows } from '../../../components/list-row/plan.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import {
-  approvalTitle,
   CARD_PADDING_ROWS,
   CONFIRM_QUESTION,
   CONFIRM_REASON_OPTIONAL,
@@ -61,7 +62,7 @@ describe('fitConfirmPanel', () => {
   it('then drops the border, before any text', () => {
     expect(fitIn(fullRows - 5)).toMatchObject({
       framed: false,
-      title: true,
+      titleRows: 1,
       gaps: { title: false, options: false, legend: false },
       label: true,
       subject: expect.arrayContaining(['A: one', 'C: three']),
@@ -159,7 +160,7 @@ describe('fitConfirmPanel', () => {
 
   it('cuts whole lines from the bottom, counts them on a row under them, and keeps a blank row above the options', () => {
     expect(fitIn(8)).toMatchObject({
-      title: true,
+      titleRows: 1,
       label: true,
       subject: ['A: one'],
       hidden: 4,
@@ -189,7 +190,7 @@ describe('fitConfirmPanel', () => {
       legend: true,
     });
     expect(fitIn(4)).toMatchObject({
-      title: true,
+      titleRows: 1,
       label: false,
       subject: ['A: one'],
       hidden: 5,
@@ -198,7 +199,7 @@ describe('fitConfirmPanel', () => {
       legend: false,
     });
     expect(fitIn(3)).toMatchObject({
-      title: true,
+      titleRows: 1,
       subject: [],
       options: 2,
       legend: false,
@@ -208,15 +209,23 @@ describe('fitConfirmPanel', () => {
 
   it('keeps the title over the first line, and in one row puts the facts and the title beside the first option', () => {
     expect(fitIn(2)).toMatchObject({
-      title: true,
+      titleRows: 1,
       subject: [],
       options: 1,
       legend: false,
       mark: { slot: 'title' },
       scroll: { start: 0, height: 1 },
     });
-    expect(fitIn(1)).toMatchObject({
-      title: false,
+    // At 60 columns one row leaves no readable page beside Confirm and its list mark.
+    expect(
+      fitConfirmPanel({
+        actionClass: 'runner_trust',
+        actionDescription,
+        frame: ownConfirmFrame(getChromeContentWidth(61)),
+        boxRows: 1,
+      }),
+    ).toMatchObject({
+      titleRows: 0,
       subject: [],
       options: 1,
       legend: false,
@@ -244,7 +253,7 @@ describe('fitConfirmPanel', () => {
 
   it('pages the path in parts that fit beside the widest option in a panel of 2 rows', () => {
     expect(fitLongPath(2)).toMatchObject({
-      title: true,
+      titleRows: 1,
       subject: [],
       scroll: {
         lines: [
@@ -315,7 +324,13 @@ describe('a confirm panel in a short region', () => {
     '$actionClass at $cols columns in $boxRows rows keeps the warning and marks and pages every cut line',
     ({ actionClass, actionDescription, boxRows, frame }) => {
       const fit = fitConfirmPanel({ actionClass, actionDescription, frame, boxRows });
-      if (boxRows >= 2) expect(fit.title).toBe(true);
+      // A region with no readable page beside the warning word and Confirm paints no option row.
+      if (fit.options === 0) {
+        expect(fit.scroll).toBeUndefined();
+        expect(fit.mark).toBeUndefined();
+        return;
+      }
+      if (boxRows >= 2) expect(fit.titleRows).toBeGreaterThan(0);
       const facts = [
         getApprovalConfirmLabel(actionClass),
         ...actionDescription.split('\n'),
@@ -387,35 +402,43 @@ describe('the option rows of a short confirm panel', () => {
         : 0,
     );
   const listed = regions.filter(
-    ({ actionClass, frame, boxRows }) =>
-      boxRows ===
-      wrappedRows(approvalTitle(actionClass), frame.width) + answerRows(actionClass, frame.width),
+    ({ actionClass, frame, boxRows }) => boxRows === 1 + answerRows(actionClass, frame.width),
   );
 
-  // The other options come before a row of its own for the first line, so a region that holds the
-  // title and every option paints Deny under the warning, and the facts page beside Confirm.
+  // The other options come before a row of its own for the first line, so a region that holds one
+  // title row and every option paints Deny under the warning, with a readable page of the facts
+  // beside Confirm. Where none fits there, the facts take rows: those of the reason step's
+  // question, or those of the other options.
   it.each(listed)(
-    '$actionClass at $cols columns in $boxRows rows keeps the title and every option, and pages the facts beside the first',
+    '$actionClass at $cols columns in $boxRows rows keeps one title row and asks with the facts: every option beside a readable page, or the facts on rows',
     ({ actionClass, actionDescription, boxRows, frame }) => {
       const fit = fitConfirmPanel({ actionClass, actionDescription, frame, boxRows });
-      expect(fit).toMatchObject({
-        title: true,
-        subject: [],
-        options: getConfirmOptions(actionClass).length,
-        mark: { slot: 'title' },
-      });
+      expect(fit.titleRows).toBe(1);
       const opening = Math.max(
         ...planListRows(getConfirmOptions(actionClass), frame)
           .filter((line) => line.row === 0)
           .map((line) => line.cells),
       );
+      const besideConfirm = frame.width - opening - getTerminalCellWidth(SOFT_SEP);
+      if (besideConfirm < ROW_PAGE_CELLS) {
+        expect(fit.beside).toBeUndefined();
+        // Every option leaves a row for the facts under the title, or the opening option paints alone.
+        const optionRows = planListRows(getConfirmOptions(actionClass), frame).length;
+        expect(fit.options).toBe(
+          1 + optionRows < boxRows ? getConfirmOptions(actionClass).length : 1,
+        );
+        expect(fit.subject.length).toBeGreaterThan(0);
+        expect(fit.hidden === 0 || fit.mark?.slot === 'title').toBe(true);
+        return;
+      }
+      expect(fit.options).toBe(getConfirmOptions(actionClass).length);
+      expect(fit.subject).toEqual([]);
+      expect(fit.mark).toMatchObject({ slot: 'title' });
       const pages = fit.scroll?.lines ?? [];
       const solid = (text: string) => text.replace(/\s+/gu, '');
       expect(solid(pages.join(''))).toContain(solid(actionDescription.split('\n')[0] ?? ''));
       for (const page of pages) {
-        expect(getTerminalCellWidth(page)).toBeLessThanOrEqual(
-          frame.width - opening - getTerminalCellWidth(SOFT_SEP),
-        );
+        expect(getTerminalCellWidth(page)).toBeLessThanOrEqual(besideConfirm);
       }
     },
   );
@@ -430,8 +453,10 @@ describe('a confirm panel in one row', () => {
       boxRows: 1,
     });
 
-  // Confirm with a reason leaves 23 cells at 80 columns and 3 at 60: the pages fit there too, so
-  // that row keeps a shorter title, or none.
+  // At 80 columns the pages fit beside Confirm with a reason too, so that row keeps a shorter
+  // title, or none. At 62 that row has no room for the mark of the pages and a readable page, so it
+  // carries neither and keeps the longest title that fits it. The other rows page at
+  // `ROW_PAGE_CELLS` cells or more.
   it.each([
     {
       actionClass: 'destructive',
@@ -453,13 +478,16 @@ describe('a confirm panel in one row', () => {
       cols: 80,
       rowTitles: ['Write outside the… ', '', 'Write outside the… '],
     },
-    { actionClass: 'package_change', cols: 60, rowTitles: ['Change a… ', '', 'Change a… '] },
-    { actionClass: 'destructive', cols: 60, rowTitles: ['Destructive… ', '', 'Destructive… '] },
+    {
+      actionClass: 'package_change',
+      cols: 62,
+      rowTitles: ['Change… ', 'Change a… ', 'Change a… '],
+    },
   ] as const)(
     'rides $actionClass at $cols columns as $rowTitles: cut at a word for a whole page beside each option, down to the warning word beside the first',
     ({ actionClass, cols, rowTitles }) => {
       expect(fitInOneRow(actionClass, cols)).toMatchObject({
-        title: false,
+        titleRows: 0,
         rowTitles,
         mark: { slot: 'option' },
       });
@@ -474,11 +502,31 @@ describe('a confirm panel in one row', () => {
       'write_out_of_scope',
       'runner_trust',
     ] as const
-  ).flatMap((actionClass) =>
-    [60, 80]
-      // At 60 columns Confirm with a reason leaves three cells beside it, and every page fits there.
-      .filter((cols) => cols === 80 || actionClass === 'runner_trust')
-      .map((cols) => ({ actionClass, cols })),
+  ).flatMap((actionClass) => [68, 80].map((cols) => ({ actionClass, cols })));
+
+  // Beside Confirm, its list mark and the mark of the pages leave fewer than `ROW_PAGE_CELLS`
+  // cells, so no key may confirm there; a destructive action keeps its warning word there too.
+  it.each([
+    ['destructive', 66],
+    ['sensitive_change', 61],
+    ['package_change', 61],
+    ['write_out_of_scope', 60],
+    ['runner_trust', 60],
+  ] as const)(
+    'paints no option row for %s at %i columns, where Confirm leaves no readable page',
+    (actionClass, cols) => {
+      const fit = fitInOneRow(actionClass, cols);
+      expect(fit).toMatchObject({
+        titleRows: 0,
+        rowTitles: [],
+        subject: [],
+        hidden: 0,
+        options: 0,
+      });
+      expect(fit.scroll).toBeUndefined();
+      expect(fit.mark).toBeUndefined();
+      expect(fit.beside).toBeUndefined();
+    },
   );
 
   it.each(PAGED)(
@@ -487,6 +535,120 @@ describe('a confirm panel in one row', () => {
       expect(
         fitInOneRow(actionClass, cols).scroll?.lines.some((page) => page.includes('src/app.ts')),
       ).toBe(true);
+    },
+  );
+});
+
+describe('the facts beside an option of a clipped confirm panel', () => {
+  const fitAt = (
+    actionClass: ActionClass,
+    actionDescription: string,
+    cols: number,
+    boxRows: number,
+  ) =>
+    fitConfirmPanel({
+      actionClass,
+      actionDescription,
+      frame: ownConfirmFrame(getChromeContentWidth(cols)),
+      boxRows,
+    });
+
+  it('leave no option row beside an opening option that leaves no readable page', () => {
+    const fit = fitAt('destructive', '.splitbrief/state.json', 31, 2);
+    expect(fit).toMatchObject({ titleRows: 0, subject: [], options: 0 });
+    expect(fit.scroll).toBeUndefined();
+    expect(fit.mark).toBeUndefined();
+    expect(fit.beside).toBeUndefined();
+  });
+
+  it("take the rows of the reason step's question before those of the other options", () => {
+    const fit = fitAt('package_change', 'write package.json', 30, 6);
+    expect(fit).toMatchObject({
+      titleRows: 1,
+      subject: ['write package.json'],
+      options: 3,
+      question: false,
+    });
+    expect(fit.beside).toBeUndefined();
+  });
+
+  // Confirm and the mark leave fewer than `ROW_PAGE_CELLS` cells beside the warning word, so the
+  // facts take rows. First the mark on the title row drops its `…`, which would cut the warning
+  // word, and names both page keys alone.
+  it('take a row under a title whose mark drops its `…` when no readable page fits beside the first', () => {
+    const fit = fitAt('destructive', 'delete src/legacy/old-module.ts', 29, 6);
+    expect(fit).toMatchObject({
+      titleRows: 1,
+      subject: ['delete src/legacy/old-…'],
+      options: 3,
+      legend: true,
+      hidden: 4,
+      scroll: { start: 2, height: 1 },
+      mark: { slot: 'title' },
+    });
+    expect(fit.beside).toBeUndefined();
+    const mark = fit.mark ?? { width: 0, room: 0 };
+    expect(confirmMark({ hidden: fit.hidden, paged: false, key: 'pgup/pgdn', ...mark })).toBe(
+      'pgup/pgdn',
+    );
+  });
+
+  // With no room for any mark beside the warning word, the facts take rows only whole, and the
+  // legend gives way to them next.
+  it('take the rows of the legend when no mark fits beside the warning word', () => {
+    const fit = fitAt('destructive', '.splitbrief/state.json', 18, 11);
+    expect(fit).toMatchObject({
+      titleRows: 1,
+      label: true,
+      subject: ['.splitbrief/', 'state.json'],
+      note: true,
+      hidden: 0,
+      options: 3,
+      legend: false,
+    });
+    expect(fit.mark).toBeUndefined();
+    expect(fit.beside).toBeUndefined();
+  });
+
+  // With no room for the facts beside the other option rows either, those rows give way, and the
+  // opening option carries the list's mark for them.
+  it('take the rows of the other options when the legend leaves them too few', () => {
+    const fit = fitAt('destructive', '.splitbrief/state.json', 28, 4);
+    expect(fit).toMatchObject({
+      titleRows: 1,
+      subject: ['.splitbrief/state.json'],
+      options: 1,
+      legend: false,
+      hidden: 2,
+      mark: { slot: 'title' },
+    });
+    expect(fit.scroll?.lines).toContain(IRREVERSIBLE_NOTE);
+    expect(fit.beside).toBeUndefined();
+  });
+
+  it('page at the width of the opening option, beside every row that keeps a readable page only', () => {
+    const fit = fitAt('destructive', '.splitbrief/state.json', 50, 2);
+    expect(fit.beside?.rows).toEqual([true, false, true]);
+    expect(fit.beside?.width).toBeGreaterThanOrEqual(ROW_PAGE_CELLS);
+    expect(fit.scroll?.lines.slice(0, 2)).toEqual(['.splitbrief/', 'state.json']);
+  });
+
+  it.each([
+    ['write src/features/workflow/prompt-rows/confirm-panel.ts', 'write src/features/workflow/pr…'],
+    [
+      'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.key',
+      'write src/features/workflow/co…',
+    ],
+  ])(
+    'take the row a wrapped title leaves when its mark rides on one row: %s at 37 columns in 3 rows',
+    (actionDescription, firstLine) => {
+      expect(fitAt('write_out_of_scope', actionDescription, 37, 3)).toMatchObject({
+        titleRows: 1,
+        subject: [firstLine],
+        options: 1,
+        mark: { slot: 'title' },
+        gaps: { title: false, options: false, legend: false },
+      });
     },
   );
 });

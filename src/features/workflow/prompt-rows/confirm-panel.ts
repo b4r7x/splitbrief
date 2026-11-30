@@ -36,8 +36,13 @@ const LIST_MORE_MARK = '  ↓ more';
 const LIST_SCROLL_MARK = '  ↑↓ more';
 /** A mark beside the option row keeps the cells of its widest form: both page keys of a page. */
 const OPTION_MARK_WIDTH = getTerminalCellWidth(PAGE_PAIR);
-/** A page beside the option narrower than this breaks most path parts, so the title gives way. */
-const ROW_PAGE_CELLS = 12;
+/**
+ * A page beside an option narrower than this breaks most path parts, such as `.splitbrief/` or
+ * `package.json`, into unreadable pieces. So the title gives way first, then an option row other
+ * than the first carries no page. Beside a first row with less room, the facts take rows, or the
+ * panel paints no option row.
+ */
+export const ROW_PAGE_CELLS = 12;
 
 /**
  * The title as it rides on an option row, with the space after it: whole while a page of `page`
@@ -150,12 +155,18 @@ export interface ConfirmPanelFit {
   card: CardSpacing;
   /** The rows the panel's own box takes: the region less the card's rows around it. */
   bodyRows: number;
-  title: boolean;
+  /** The rows the title paints, none when it rides on the option rows. */
+  titleRows: number;
   /**
    * With no row for the title, the title as it rides on each option row, empty on a row where it
    * leaves no whole page; with a title row, none.
    */
   rowTitles: string[];
+  /**
+   * With the facts paging beside the options: the cells of a page, and the option rows that carry
+   * it, from the first. A row with fewer cells than `ROW_PAGE_CELLS` carries none.
+   */
+  beside?: { width: number; rows: boolean[] };
   /** The blank rows kept: under the title, above the options, above the legend. */
   gaps: { title: boolean; options: boolean; legend: boolean };
   label: boolean;
@@ -163,8 +174,11 @@ export interface ConfirmPanelFit {
   /** The cut rows of text, or in the one-row pager the pages not in view. */
   hidden: number;
   scroll?: { lines: string[]; start: number; height: number };
-  /** Where the cut mark paints, and the cells it has there: set with every pager. */
-  mark?: { slot: 'title' | 'row' | 'option'; width: number };
+  /**
+   * Where the cut mark paints, the cells its longer forms have there, and the cells any form may
+   * take: on the title row, those the whole warning word leaves. Set with every pager.
+   */
+  mark?: { slot: 'title' | 'row' | 'option'; width: number; room: number };
   note: boolean;
   /** How many option rows paint, from the first. */
   options: number;
@@ -173,12 +187,17 @@ export interface ConfirmPanelFit {
   legend: boolean;
 }
 
-/** A region that cannot show the first option row with the whole warning word paints nothing. */
+/**
+ * A region that cannot show the first option row with the whole warning word paints nothing. So
+ * does a region that shows the facts neither on rows, under a title row that keeps the whole
+ * warning word beside every form of their mark, nor in a page of `ROW_PAGE_CELLS` cells or more
+ * beside the first option.
+ */
 const NO_ROWS: ConfirmPanelFit = {
   framed: false,
   card: NO_CARD_SPACING,
   bodyRows: 0,
-  title: false,
+  titleRows: 0,
   rowTitles: [],
   gaps: { title: false, options: false, legend: false },
   label: false,
@@ -199,13 +218,21 @@ const NO_ROWS: ConfirmPanelFit = {
  * has no blank row. A region too short for the framed panel without its blank rows drops the border
  * and is filled in this order: the first option row, the title, the other option rows (all of them
  * or none, because the list marks the options it cannot show), the rows the reason step's question
- * and optional line take beyond the option rows, the first line of the action cut to one row with
- * `…` at the cut, the legend, the disclosure, the label, the irreversible note, the blank row above
- * the options, the blank row above the legend. So the panel never asks without its warning: the
- * facts take rows only under a title row that keeps the whole warning word beside every form of the
- * mark their cut brings. Otherwise the facts page one row at a time beside the first option, and
- * with no row for the title, the title rides on that row too, cut at a word when the facts need the
- * cells, down to its first word beside the first option. The first option row
+ * and optional line take beyond the option rows. When the facts then keep neither a row nor a
+ * readable page beside the first option, the question gives way to them. Then come the first line
+ * of the action cut to one row with `…` at the cut, the legend, the disclosure, the label, the
+ * irreversible note, the blank row above the options, the blank row above the legend. When the
+ * facts keep neither under the title at its own rows or at one row, the mark on the title row
+ * first drops its `…` where it would cut the warning word, then the legend takes only the rows the
+ * facts leave, and after it the opening option paints alone, with the list's mark for the rows it
+ * hides; a region where they still keep neither paints nothing. So the panel never asks without
+ * its warning or its facts: the facts take rows only under a title row that keeps the whole warning
+ * word beside every form of the mark their cut brings. Otherwise the facts page one row at a time
+ * beside the first option, and with no row for the title, the title rides on that row too, cut at
+ * a word when the facts need the cells, down to its first word beside the first option. A page
+ * there keeps `ROW_PAGE_CELLS` cells or more. A title that wraps keeps its rows while its mark does
+ * not ride on it. Otherwise it paints one row, cut with `…` at its end, and the rows it leaves go
+ * to the fill. The first option row
  * confirms, so it paints only with its whole name and the whole warning word in view: on the title
  * row beside every form its mark takes, or beside that option with a page. A region that cannot
  * show both paints nothing, so no key confirms there. The label restates the title, so it gives
@@ -262,7 +289,7 @@ export function fitConfirmPanel(input: {
         frame.kind === 'card'
           ? input.boxRows - cardRows(frame, card)
           : minRows + Math.min(spare, PANEL_GAP_ROWS),
-      title: true,
+      titleRows: rows.title,
       rowTitles: [],
       gaps: { title: spare >= PANEL_GAP_ROWS, options: spare >= 1, legend: spare >= 2 },
       label: true,
@@ -274,23 +301,71 @@ export function fitConfirmPanel(input: {
       legend: true,
     };
   }
+  for (const givesWay of GIVE_WAY_TO_FACTS) {
+    const fill = (title: number) => {
+      const fillWith = (parts: GiveWay[]) =>
+        fitClippedPanel(input, { ...rows, title }, { descriptionLines, lines }, parts);
+      const withQuestion = fillWith(givesWay);
+      return withQuestion.options > 0 ? withQuestion : fillWith(['question', ...givesWay]);
+    };
+    const whole = fill(rows.title);
+    const fit =
+      rows.title > 1 && (whole.titleRows === 0 || whole.mark?.slot === 'title') ? fill(1) : whole;
+    if (fit.options > 0) return fit;
+  }
+  return NO_ROWS;
+}
+
+type GiveWay = 'question' | 'ellipsis' | 'legend' | 'options';
+
+/**
+ * The parts that give way to the facts while the facts keep neither rows nor a page under the
+ * title at either height, one more at each step: none, then the `…` of the mark on the title row,
+ * then the legend, then the other option rows.
+ */
+const GIVE_WAY_TO_FACTS: GiveWay[][] = [
+  [],
+  ['ellipsis'],
+  ['ellipsis', 'legend'],
+  ['ellipsis', 'legend', 'options'],
+];
+
+/**
+ * The fill of a region too short for the framed panel, with the title at `rows.title` rows, as
+ * `fitConfirmPanel` orders it. With `question` in `givesWay` the question does not paint, with
+ * `ellipsis` the mark on the title row drops its `…` where it would cut the warning word, with
+ * `options` only the opening option paints, and with `legend` the legend takes only the rows the
+ * facts leave.
+ */
+function fitClippedPanel(
+  input: Parameters<typeof fitConfirmPanel>[0],
+  rows: ConfirmPanelRows,
+  facts: { descriptionLines: string[]; lines: string[][] },
+  givesWay: GiveWay[],
+): ConfirmPanelFit {
+  const { frame } = input;
+  const { descriptionLines, lines } = facts;
+  const subjectRows = lines.flat();
+  const warning = approvalTitle(input.actionClass);
+  const warningWord = warning.split(' ')[0] ?? warning;
   const otherRows = rows.options.slice(1).reduce((total, optionRow) => total + optionRow, 0);
   const bodyRows = input.boxRows - cardRows(frame, NO_CARD_SPACING);
   if (bodyRows < rows.opening) return NO_ROWS;
   let room = bodyRows - rows.opening;
   const title = room >= rows.title;
   if (title) room -= rows.title;
-  const options = room >= otherRows ? rows.options.length : 1;
+  const options = !givesWay.includes('options') && room >= otherRows ? rows.options.length : 1;
   // One option row in view carries the list's mark for the rows it hides.
   if (options === 1 && frame.width < rows.openingCells + rows.openingMarkCells) {
     return NO_ROWS;
   }
   if (options > 1) room -= otherRows;
-  const question = options > 1 && room >= rows.reasonExtra;
+  const question = !givesWay.includes('question') && options > 1 && room >= rows.reasonExtra;
   if (question) room -= rows.reasonExtra;
+  const legendFirst = !givesWay.includes('legend');
   const actionRows = title && room >= 1 ? 1 : 0;
   room -= actionRows;
-  const legend = room >= rows.legend;
+  let legend = legendFirst && room >= rows.legend;
   if (legend) room -= rows.legend;
   room += actionRows;
   const textRoom = Math.max(0, room);
@@ -332,21 +407,26 @@ export function fitConfirmPanel(input: {
     start: label ? 0 : rows.label.length,
     height: factRows + (note ? rows.note.length : 0),
   };
-  const titleMarkWidth = frame.width - getTerminalCellWidth(warning + FACT_INDENT);
-  const keepsWord = (marks: string[]) =>
-    marks.every(
-      (mark) =>
-        frame.width - getTerminalCellWidth(FACT_INDENT + mark) >=
-        getTerminalCellWidth(warningWord + ELLIPSIS),
-    );
+  // A mark on the title row takes its longer forms beside the whole warning, and any form only
+  // beside the whole warning word.
+  const titleMark = {
+    width: frame.width - getTerminalCellWidth(warning + FACT_INDENT),
+    room: frame.width - getTerminalCellWidth(FACT_INDENT + warningWord + ELLIPSIS),
+  };
+  // Every form the mark of `scroll` takes on the title row keeps the warning word whole.
+  const keepsWord = (scroll: NonNullable<ConfirmPanelFit['scroll']>, hidden: number) =>
+    pageMarks(
+      scroll,
+      hidden,
+      givesWay.includes('ellipsis') ? titleMark : { ...titleMark, room: Number.POSITIVE_INFINITY },
+    ).every((mark) => getTerminalCellWidth(mark) <= titleMark.room);
   // The facts take rows only under a title row that keeps the whole warning word beside every
   // form of the mark their cut brings; otherwise they page beside the opening option.
   const onRows =
-    title &&
-    subject.length > 0 &&
-    (markRow || rowHidden === 0 || keepsWord(pageMarks(rowScroll, rowHidden, titleMarkWidth)));
+    title && subject.length > 0 && (markRow || rowHidden === 0 || keepsWord(rowScroll, rowHidden));
   let hidden = rowHidden;
   let scroll: ConfirmPanelFit['scroll'];
+  let beside: ConfirmPanelFit['beside'];
   let rowTitles: string[] = [];
   if (onRows) {
     room -= factRows + (markRow ? 1 : 0) + (note ? rows.note.length : 0);
@@ -354,11 +434,13 @@ export function fitConfirmPanel(input: {
   } else {
     // The facts page beside the option in view. With every option row in view, only the opening
     // option, the one that confirms, carries them, beside a list with no mark. In a list of one
-    // row, every page fits beside every option row and its list mark. With the title and the mark
-    // on the row too, the opening option sets the page by the title it keeps whole beside
+    // row, every page fits beside every option row that keeps `ROW_PAGE_CELLS` cells for it and
+    // its list mark; a row with fewer carries no page and no mark. With the title and the mark on
+    // the row too, the opening option sets the page by the title it keeps whole beside
     // `ROW_PAGE_CELLS`, and each option row then keeps the longest title that leaves a whole page,
-    // down to none beside an option too wide for it. The opening option keeps its name and a page,
-    // and with no title row at least the warning word, or the panel paints nothing.
+    // down to none beside an option too wide for it. The opening option keeps its name and a page
+    // of `ROW_PAGE_CELLS` cells or more, and with no title row at least the warning word, or the
+    // panel paints nothing.
     const optionLines = planListRows(getConfirmOptions(input.actionClass), frame);
     const roomBeside = (row: number, listMark: string) =>
       frame.width -
@@ -367,22 +449,32 @@ export function fitConfirmPanel(input: {
           .filter((line) => line.row === row)
           .map((line) => line.cells + (listMark ? markEnd(line) : 0)),
       ) -
-      getTerminalCellWidth(SOFT_SEP + listMark) -
-      (title ? 0 : getTerminalCellWidth(FACT_INDENT) + OPTION_MARK_WIDTH);
+      getTerminalCellWidth(SOFT_SEP + listMark);
     const listed = options > 1;
-    const opening = roomBeside(0, listed ? '' : title ? LIST_SCROLL_MARK : LIST_MORE_MARK);
-    const others = listed
-      ? []
-      : rows.options.slice(1).map((_, index) => roomBeside(index + 1, LIST_SCROLL_MARK));
+    const openingRoom = roomBeside(0, listed ? '' : title ? LIST_SCROLL_MARK : LIST_MORE_MARK);
+    const rooms = [
+      openingRoom,
+      ...(listed
+        ? []
+        : rows.options.slice(1).map((_, index) => roomBeside(index + 1, LIST_SCROLL_MARK))),
+    ];
+    // With no title row, the mark of the pages rides on the option row that carries a page.
+    const pageMark = title ? 0 : getTerminalCellWidth(FACT_INDENT) + OPTION_MARK_WIDTH;
+    const opening = openingRoom - pageMark;
     const openingPage = title
       ? opening
       : opening - getTerminalCellWidth(titleBesideOption(warning, opening, ROW_PAGE_CELLS));
-    if (openingPage < 1) return NO_ROWS;
-    const factWidth = Math.max(1, Math.min(openingPage, ...others));
+    if (openingPage < ROW_PAGE_CELLS) return NO_ROWS;
+    const carries = rooms.map((room, row) => row === 0 || room - pageMark >= ROW_PAGE_CELLS);
+    const factWidth = Math.min(
+      openingPage,
+      ...rooms.slice(1).flatMap((room, index) => (carries[index + 1] ? [room - pageMark] : [])),
+    );
     if (!title) {
-      rowTitles = [opening, ...others].map((room, row) => {
-        const rowTitle = titleBesideOption(warning, room, factWidth);
-        return row === 0 || getTerminalCellWidth(rowTitle) + factWidth <= room ? rowTitle : '';
+      rowTitles = rooms.map((room, row) => {
+        const page = carries[row] ? pageMark + factWidth : 0;
+        const rowTitle = titleBesideOption(warning, room, page);
+        return row === 0 || getTerminalCellWidth(rowTitle) + page <= room ? rowTitle : '';
       });
     }
     const pages = [
@@ -392,28 +484,38 @@ export function fitConfirmPanel(input: {
     ].flatMap((fact) => wrapPathAwareText(fact, factWidth).split('\n'));
     scroll = { lines: pages, start: 0, height: 1 };
     hidden = pages.length - 1;
+    beside = { width: factWidth, rows: carries };
+  }
+  if (!legendFirst) {
+    legend = room >= rows.legend;
+    if (legend) room -= rows.legend;
   }
   const markSlot = onRows && markRow ? 'row' : title ? 'title' : 'option';
-  const markWidth =
-    markSlot === 'row' ? frame.width : markSlot === 'title' ? titleMarkWidth : OPTION_MARK_WIDTH;
+  const markCells =
+    markSlot === 'row'
+      ? { width: frame.width, room: frame.width }
+      : markSlot === 'title'
+        ? titleMark
+        : { width: OPTION_MARK_WIDTH, room: OPTION_MARK_WIDTH };
   // The warning word is whole on the title row, beside every form a mark there takes, or beside
   // the opening option, or the panel paints nothing.
-  if (scroll && markSlot === 'title' && !keepsWord(pageMarks(scroll, hidden, markWidth))) {
+  if (scroll && markSlot === 'title' && !keepsWord(scroll, hidden)) {
     return NO_ROWS;
   }
   return {
     framed: false,
     card: NO_CARD_SPACING,
     bodyRows,
-    title,
+    titleRows: title ? rows.title : 0,
     rowTitles,
+    ...(beside && { beside }),
     gaps: { title: false, options: room >= 1, legend: room >= 2 },
     label: onRows && label,
     subject: onRows ? subject : [],
     hidden,
     ...(scroll && {
       scroll,
-      mark: { slot: markSlot, width: markWidth },
+      mark: { slot: markSlot, ...markCells },
     }),
     note: onRows && note,
     options,
@@ -429,7 +531,7 @@ export function fitConfirmPanel(input: {
 function pageMarks(
   scroll: NonNullable<ConfirmPanelFit['scroll']>,
   hidden: number,
-  width: number,
+  cells: { width: number; room: number },
 ): string[] {
   const last = Math.max(0, scroll.lines.length - scroll.height);
   const keyAt = (start: number) =>
@@ -445,28 +547,31 @@ function pageMarks(
     ...[0, last, ...between].map((start) => ({ start, paged: true })),
   ].flatMap(({ start, paged }) => {
     const key = keyAt(start);
-    return key === undefined ? [] : [confirmMark({ hidden, paged, key, width })];
+    return key === undefined ? [] : [confirmMark({ hidden, paged, key, ...cells })];
   });
 }
 
 /**
  * The cut mark in the longest form that fits its slot: the count with the page key and its verb,
- * the count with the key, then the key alone. A page in view drops the count, which no longer
- * holds.
+ * the count with the key in `width` cells, then `…` with the key in `room` cells, then the key
+ * alone. A page in view drops the count, which no longer holds.
  */
 export function confirmMark(input: {
   hidden: number;
   paged: boolean;
   key: string;
   width: number;
+  room: number;
 }): string {
   const { key, width } = input;
   const fits = (form: string) => getTerminalCellWidth(form) <= width;
   const count = `${ELLIPSIS} ${countNoun(input.hidden, 'more line')}`;
   const scroll = `${key} scroll`;
   if (input.paged) return fits(scroll) ? scroll : key;
+  const cut = `${ELLIPSIS} ${key}`;
   return (
-    [`${count}${SOFT_SEP}${scroll}`, `${count}${SOFT_SEP}${key}`].find(fits) ?? `${ELLIPSIS} ${key}`
+    [`${count}${SOFT_SEP}${scroll}`, `${count}${SOFT_SEP}${key}`].find(fits) ??
+    (getTerminalCellWidth(cut) <= input.room ? cut : key)
   );
 }
 
