@@ -1,5 +1,4 @@
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
@@ -10,12 +9,12 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   endImplementerHold,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const SIDEBAR_TITLE = 'Briefs 0/1';
@@ -70,30 +69,14 @@ describe('e2e: /sidebar and /tasks on the run screen', () => {
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const rows = () =>
-          Array.from(
-            { length: viewport.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
-        const screen = () => new Promise<string>((done) => terminal.write('', () => done(rows())));
+        const display = ptyScreen(child, viewport);
+        const { screen } = display;
         // Every whole frame the app paints is read, so a notice that clears itself still counts.
         const noticesSeen = new Set<string>();
-        const frames = wholeFrames((data) =>
-          terminal.write(data, () => {
-            const text = rows();
-            for (const notice of NOTICES) if (text.includes(notice)) noticesSeen.add(notice);
-          }),
-        );
-        const dataListener = child.onData(frames.feed);
+        display.onFrame((shown) => {
+          for (const notice of NOTICES) if (shown.includes(notice)) noticesSeen.add(notice);
+        });
         const exitListener = child.onExit((event) => {
-          frames.flush();
           outcome = event;
           exit.resolve(event);
         });
@@ -102,11 +85,11 @@ describe('e2e: /sidebar and /tasks on the run screen', () => {
           sidebarShown: boolean,
         ): Promise<string> => {
           child.write(command);
-          await expect.poll(screen).toContain(`› ${command}`);
+          await display.until(() => expect(screen()).toContain(`› ${command}`), { timeout: 1_000 });
           child.write('\r');
           return vi.waitFor(
-            async () => {
-              const text = await screen();
+            () => {
+              const text = screen();
               expect(text.includes(SIDEBAR_TITLE)).toBe(sidebarShown);
               expect(text).not.toContain(COMMAND_MENU_KEYS);
               expect(text).not.toContain(`› ${command}`);
@@ -118,10 +101,12 @@ describe('e2e: /sidebar and /tasks on the run screen', () => {
         try {
           // The implementer holds its first call, so the run stays on the running screen.
           await expect
-            .poll(async () => rowAboveComposer(await screen()), { timeout: 30_000 })
+            .poll(() => rowAboveComposer(screen()), { timeout: 30_000 })
             .toContain(RUNNING_LEGEND);
-          await expect.poll(screen, { timeout: 60_000 }).toContain('Implementing');
-          expect(await screen()).toContain(SIDEBAR_TITLE);
+          await display.until(() => expect(screen()).toContain('Implementing'), {
+            timeout: 60_000,
+          });
+          expect(screen()).toContain(SIDEBAR_TITLE);
 
           const hidden = await runCommand('/sidebar', false);
           expect(rowAboveComposer(hidden)).toContain(RUNNING_LEGEND);
@@ -141,9 +126,8 @@ describe('e2e: /sidebar and /tasks on the run screen', () => {
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
