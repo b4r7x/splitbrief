@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -22,6 +21,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { readSteeringLog, STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 
@@ -108,49 +108,42 @@ setInterval(() => {}, 1000);
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const byline = () => screen().split('\n').at(-1)?.trim() ?? '';
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
-        });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
         });
         try {
           await expect.poll(() => existsSync(started), STEERING_WAIT).toBe(true);
           const sessionId = readdirSync(sessionsRoot(target.projectDir))[0];
           if (sessionId === undefined) throw new Error('BUILD started without a run session');
           const ref = { projectDir: target.projectDir, sessionId };
-          await expect.poll(screen, STEERING_WAIT).toContain('Message BUILD on T001');
+          await display.until(
+            () => expect(screen()).toContain('Message BUILD on T001'),
+            STEERING_WAIT,
+          );
           child.write(MESSAGE);
-          await expect.poll(screen, STEERING_WAIT).toContain(MESSAGE);
+          await display.until(() => expect(screen()).toContain(MESSAGE), STEERING_WAIT);
           child.write('\r');
-          await expect.poll(screen, STEERING_WAIT).toContain('1 queued for BUILD on T001');
+          await display.until(
+            () => expect(screen()).toContain('1 queued for BUILD on T001'),
+            STEERING_WAIT,
+          );
           const queued = loadState(ref)?.messageQueue;
           expect(queued?.filter(isQueuedMessagePendingFirstDelivery)).toHaveLength(1);
 
           child.write('/end');
-          await expect.poll(screen, STEERING_WAIT).toContain('/end');
+          await display.until(() => expect(screen()).toContain('/end'), STEERING_WAIT);
           child.write('\r');
           await expect.poll(() => loadState(ref)?.closed?.as, STEERING_WAIT).toBe('ended');
-          await expect.poll(screen, STEERING_WAIT).toContain('Run closed · ');
+          await display.until(() => expect(screen()).toContain('Run closed · '), STEERING_WAIT);
           expect(byline()).toBe('');
-          await expect
-            .poll(screen, STEERING_WAIT)
-            .toMatch(new RegExp(`Not delivered\\n +${MESSAGE}`));
+          await display.until(
+            () => expect(screen()).toMatch(new RegExp(`Not delivered\\n +${MESSAGE}`)),
+            STEERING_WAIT,
+          );
           expect(screen()).not.toContain('Queued for BUILD');
           expect(loadState(ref)?.messageQueue).toEqual(queued);
           expect(
@@ -159,16 +152,19 @@ setInterval(() => {}, 1000);
             ),
           ).toMatchObject([{ data: { id: queued?.[0]?.id, preview: MESSAGE, seat: 'build' } }]);
 
-          await expect.poll(screen, STEERING_WAIT).toContain('Session options');
+          await display.until(() => expect(screen()).toContain('Session options'), STEERING_WAIT);
           child.write('\t');
-          await expect.poll(screen, STEERING_WAIT).toContain('/ for a command…');
+          await display.until(() => expect(screen()).toContain('/ for a command…'), STEERING_WAIT);
           expect(screen()).not.toContain('Session options');
           expect(screen()).toContain('Run closed · ');
           expect(byline()).toBe('');
           child.write('/queue');
-          await expect.poll(screen, STEERING_WAIT).toContain('/queue');
+          await display.until(() => expect(screen()).toContain('/queue'), STEERING_WAIT);
           child.write('\r');
-          await expect.poll(screen, STEERING_WAIT).toContain('1 queued for BUILD');
+          await display.until(
+            () => expect(screen()).toContain('1 queued for BUILD'),
+            STEERING_WAIT,
+          );
           expect(screen()).toContain('Run closed · ');
           expect(byline()).toBe('');
           expect(loadState(ref)?.messageQueue).toEqual(queued);
@@ -184,9 +180,8 @@ setInterval(() => {}, 1000);
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

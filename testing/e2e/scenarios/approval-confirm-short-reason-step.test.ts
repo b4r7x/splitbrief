@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -16,6 +15,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
   createStopContinueFixture,
@@ -85,19 +85,8 @@ it('pages the hidden facts of a write approval with pgdn while a reason is typed
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         // The panel fills the rows between the rule under the header and the rule above the input.
         const panel = () => {
           const lines = screen().split('\n');
@@ -108,32 +97,35 @@ it('pages the hidden facts of a write approval with pgdn while a reason is typed
           outcome = event;
           exit.resolve(event);
         });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
-        });
         try {
           await expect.poll(approvalEvents, STEERING_WAIT).toContain('approval_prompted');
-          await expect.poll(panel, STEERING_WAIT).toContain('package.json');
+          await display.until(() => expect(panel()).toContain('package.json'), STEERING_WAIT);
           expect(panel()).toContain(WARNING);
 
           // The panel drops the keys of its first moments, which began before it was on screen.
           await delay(PROMPT_TYPEAHEAD_GRACE_MS);
           // The first r selects the reason row, which the short panel does not show; the next opens it.
           child.write('r');
-          await expect.poll(panel, STEERING_WAIT).toContain('Confirm with a reason');
+          await display.until(
+            () => expect(panel()).toContain('Confirm with a reason'),
+            STEERING_WAIT,
+          );
           child.write('r');
-          await expect.poll(panel, STEERING_WAIT).toContain(REASON_ROW);
-          const asked = panel();
+          const asked = await display.until(() => {
+            const frame = panel();
+            expect(frame).toContain(REASON_ROW);
+            return frame;
+          }, STEERING_WAIT);
           expect(asked).toContain(WARNING);
           expect(asked).toMatch(PAGE_KEY_MARK);
 
           child.write(PAGE_DOWN);
-          await expect.poll(panel, STEERING_WAIT).not.toBe(asked);
+          await display.until(() => expect(panel()).not.toBe(asked), STEERING_WAIT);
           expect(panel()).toContain(WARNING);
           expect(panel()).toContain(REASON_ROW);
 
           child.write('pin');
-          await expect.poll(panel, STEERING_WAIT).toContain('› pin▌');
+          await display.until(() => expect(panel()).toContain('› pin▌'), STEERING_WAIT);
           expect(approvalEvents()).toEqual(['approval_prompted']);
         } catch (cause) {
           throw new Error(
@@ -145,9 +137,8 @@ it('pages the hidden facts of a write approval with pgdn while a reason is typed
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

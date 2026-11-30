@@ -1,8 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { writeEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
 import { saveSummary } from '../../../src/core/sessions/io.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
@@ -13,6 +12,7 @@ import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   type StopContinueFixture,
@@ -86,25 +86,19 @@ it('keeps the lines of an earlier failed review finding apart in the closed reco
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
-      const data = child.onData((chunk) => terminal.write(chunk));
       const exit = child.onExit((event) => exited.resolve(event));
-      const waitForText = async (text: string) => {
-        await vi.waitFor(() => expect(screen()).toContain(text), { timeout: 30_000 });
-      };
+      const waitForText = (text: string) =>
+        display.until(
+          () => {
+            const frame = screen();
+            expect(frame).toContain(text);
+            return frame;
+          },
+          { timeout: 30_000 },
+        );
       try {
         await waitForText('Describe your feature');
         child.write('/sessions');
@@ -118,13 +112,11 @@ it('keeps the lines of an earlier failed review finding apart in the closed reco
         await waitForText('1 earlier review failed (1 blocking)');
         await waitForText('+1 review · ctrl+o');
         child.write(CTRL_O);
-        await waitForText('P1 No task changed it.');
-        return { value: screen() };
+        return { value: await waitForText('P1 No task changed it.') };
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
-        data.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );

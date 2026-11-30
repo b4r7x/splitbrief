@@ -1,6 +1,5 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -15,6 +14,7 @@ import { guidanceConsult } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { readSteeringLog, STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import { createStopContinueFixture } from '../helpers/stop-continue-fixture.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
@@ -166,21 +166,11 @@ globalThis.fetch = async () => { throw new Error('Network disabled'); };
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
+        const { terminal, screen } = display;
         const exit = Promise.withResolvers<PtyExitEvent>();
         const exitListener = child.onExit(exit.resolve);
-        const dataListener = child.onData((data) => terminal.write(data));
         const replyListener = forwardTerminalReplies(terminal, child);
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
         const byline = () => screen().split('\n').at(-1)?.trim() ?? '';
         const started = () => {
           const sessionId = readActive(projectDir);
@@ -192,29 +182,48 @@ globalThis.fetch = async () => { throw new Error('Network disabled'); };
         try {
           await expect.poll(started, STEERING_WAIT).toEqual(['T001']);
           writeFileSync(firstTick, '');
-          await expect.poll(byline, STEERING_WAIT).toMatch(/Implementing…\s+0:12/u);
+          await display.until(
+            () => expect(byline()).toMatch(/Implementing…\s+0:12/u),
+            STEERING_WAIT,
+          );
           writeFileSync(join(tmpDir, 'finish-first'), '');
 
           await expect.poll(() => existsSync(between), STEERING_WAIT).toBe(true);
-          await expect.poll(screen, STEERING_WAIT).toContain('Message BUILD on T002');
+          await display.until(
+            () => expect(screen()).toContain('Message BUILD on T002'),
+            STEERING_WAIT,
+          );
           expect(started()).toEqual(['T001']);
-          await expect.poll(byline, { timeout: 5_000 }).toMatch(/Implementing…$/u);
+          await display.until(() => expect(byline()).toMatch(/Implementing…$/u), {
+            timeout: 5_000,
+          });
 
           writeFileSync(release, '');
           await expect.poll(started, STEERING_WAIT).toEqual(['T001', 'T002']);
-          await expect.poll(byline, STEERING_WAIT).toMatch(/Implementing…\s+0:00/u);
+          await display.until(
+            () => expect(byline()).toMatch(/Implementing…\s+0:00/u),
+            STEERING_WAIT,
+          );
           writeFileSync(nextTick, '');
-          await expect.poll(byline, STEERING_WAIT).toMatch(/Implementing…\s+0:07/u);
+          await display.until(
+            () => expect(byline()).toMatch(/Implementing…\s+0:07/u),
+            STEERING_WAIT,
+          );
           writeFileSync(join(tmpDir, 'finish-next'), '');
 
-          await expect.poll(byline, { timeout: 10_000 }).toMatch(/Answering the consult…\s+0:00/u);
+          await display.until(() => expect(byline()).toMatch(/Answering the consult…\s+0:00/u), {
+            timeout: 10_000,
+          });
           writeFileSync(consultTick, '');
-          await expect.poll(byline, STEERING_WAIT).toMatch(/Answering the consult…\s+0:05/u);
+          await display.until(
+            () => expect(byline()).toMatch(/Answering the consult…\s+0:05/u),
+            STEERING_WAIT,
+          );
           writeFileSync(finishConsult, '');
           await expect
             .poll(() => existsSync(join(tmpDir, 'retry-started')), STEERING_WAIT)
             .toBe(true);
-          await expect.poll(byline, STEERING_WAIT).toMatch(/\s+0:12$/u);
+          await display.until(() => expect(byline()).toMatch(/\s+0:12$/u), STEERING_WAIT);
           writeFileSync(join(tmpDir, 'finish-retry'), '');
         } catch (cause) {
           throw new Error(screen(), { cause });
@@ -222,9 +231,8 @@ globalThis.fetch = async () => { throw new Error('Network disabled'); };
           await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(projectDir);
           replyListener.dispose();
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );

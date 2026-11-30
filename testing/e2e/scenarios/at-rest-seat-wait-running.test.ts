@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { SESSION_LOG_FILE, sessionDir } from '../../../src/core/paths.js';
 import type { SeatWait } from '../../../src/core/schemas/workflow/seat.js';
 import {
@@ -17,6 +16,7 @@ import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { RUN_CREW } from '#testing/helpers/factories/workflow-state.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   createStopContinueFixture,
   type StopContinueFixture,
@@ -61,25 +61,19 @@ describe('e2e: the run screen of a run another process holds, while that run wai
           },
         },
         async (child) => {
-          const terminal = new XtermHeadless.Terminal({
-            ...viewport,
-            allowProposedApi: true,
-            logLevel: 'off',
-          });
+          const display = ptyScreen(child, viewport);
+          const { screen } = display;
           const exited = Promise.withResolvers<PtyExitEvent>();
-          const screen = () =>
-            Array.from(
-              { length: viewport.rows },
-              (_, row) =>
-                terminal.buffer.active
-                  .getLine(terminal.buffer.active.viewportY + row)
-                  ?.translateToString(true) ?? '',
-            ).join('\n');
-          const data = child.onData((chunk) => terminal.write(chunk));
           const exit = child.onExit((event) => exited.resolve(event));
-          const waitForText = async (text: string) => {
-            await vi.waitFor(() => expect(screen()).toContain(text), { timeout: 30_000 });
-          };
+          const waitForText = (text: string) =>
+            display.until(
+              () => {
+                const frame = screen();
+                expect(frame).toContain(text);
+                return frame;
+              },
+              { timeout: 30_000 },
+            );
           try {
             await waitForText('Describe your feature');
             child.write('/sessions');
@@ -107,9 +101,8 @@ describe('e2e: the run screen of a run another process holds, while that run wai
                 wait,
               }),
             );
-            await waitForText('Waiting for OpenAI Codex CLI');
-            const waiting = screen();
-            await vi.waitFor(
+            const waiting = await waitForText('Waiting for OpenAI Codex CLI');
+            await display.until(
               () => {
                 const frame = screen();
                 expect(frame).toContain(LIVE_VIEW);
@@ -120,9 +113,8 @@ describe('e2e: the run screen of a run another process holds, while that run wai
             return { value: { waiting, passedAt: Date.now(), resetAt: wait.resetAt } };
           } finally {
             await terminatePtyProcessGroup(child, exited.promise);
-            data.dispose();
             exit.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         },
       );

@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -17,6 +16,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { waitForShortApprovalReasonFrame } from '../helpers/short-approval-reason-frame.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
@@ -27,7 +27,6 @@ import {
   MARKER_SOURCE,
 } from '../helpers/stop-continue-fixture.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 80;
@@ -88,19 +87,8 @@ it('confirms no write on ⏎ in the reason step while an 80 x 7 terminal shows n
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: TALL_ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: terminal.rows },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: TALL_ROWS });
+        const { terminal, screen } = display;
         const resize = (rows: number) => {
           terminal.resize(COLS, rows);
           if (!('resize' in child) || typeof child.resize !== 'function') {
@@ -110,24 +98,24 @@ it('confirms no write on ⏎ in the reason step while an 80 x 7 terminal shows n
         };
         // The terminal's word that it brackets a paste makes each typed key its own key.
         const replies = forwardTerminalReplies(terminal, child);
-        const frames = wholeFrames((data) => terminal.write(data));
         const exitListener = child.onExit((event) => {
-          frames.flush();
           outcome = event;
           exit.resolve(event);
         });
-        const dataListener = child.onData(frames.feed);
         try {
           await expect.poll(approvalEvents, STEERING_WAIT).toContain('approval_prompted');
-          await expect.poll(screen, STEERING_WAIT).toContain('Confirm with a reason');
+          await display.until(
+            () => expect(screen()).toContain('Confirm with a reason'),
+            STEERING_WAIT,
+          );
           expect(screen()).toContain(WARNING);
 
           // The panel drops the keys of its first moments, which began before it was on screen.
           await delay(PROMPT_TYPEAHEAD_GRACE_MS);
           child.write('r');
-          await expect.poll(screen, STEERING_WAIT).toContain(CONFIRM_QUESTION);
+          await display.until(() => expect(screen()).toContain(CONFIRM_QUESTION), STEERING_WAIT);
           child.write('ok');
-          await expect.poll(screen, STEERING_WAIT).toContain('› ok▌');
+          await display.until(() => expect(screen()).toContain('› ok▌'), STEERING_WAIT);
 
           resize(SHORT_ROWS);
           await waitForShortApprovalReasonFrame(screen);
@@ -150,9 +138,8 @@ it('confirms no write on ⏎ in the reason step while an 80 x 7 terminal shows n
             await reapOrphanRunners(target.projectDir);
           } finally {
             replies.dispose();
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

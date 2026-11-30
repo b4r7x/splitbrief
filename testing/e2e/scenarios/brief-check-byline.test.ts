@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -13,6 +12,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { readSteeringLog, STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
   createStopContinueFixture,
@@ -114,26 +114,12 @@ it('names the brief check it runs and offers no running BUILD call while it runs
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          cols: COLS,
-          rows: ROWS,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          Array.from(
-            { length: ROWS },
-            (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-          ).join('\n');
+        const display = ptyScreen(child, { cols: COLS, rows: ROWS });
+        const { screen } = display;
         const byline = () => screen().split('\n').at(-1)?.trim() ?? '';
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);
-        });
-        const dataListener = child.onData((data) => {
-          terminal.write(data);
         });
         try {
           await expect.poll(() => existsSync(started), STEERING_WAIT).toBe(true);
@@ -144,7 +130,10 @@ it('names the brief check it runs and offers no running BUILD call while it runs
               (entry) => entry.kind === 'event' && entry.type === type,
             );
 
-          await expect.poll(byline, STEERING_WAIT).toContain(`Check T001-K1 · ${command}`);
+          await display.until(
+            () => expect(byline()).toContain(`Check T001-K1 · ${command}`),
+            STEERING_WAIT,
+          );
           expect(screen()).toContain('Message BUILD on T001 · read after its checks…');
           expect(screen()).not.toContain('read when its call ends');
           expect(screen()).not.toContain('Implementing…');
@@ -178,9 +167,8 @@ it('names the brief check it runs and offers no running BUILD call while it runs
             if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
             await reapOrphanRunners(target.projectDir);
           } finally {
-            dataListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },

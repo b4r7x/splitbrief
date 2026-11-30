@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import XtermHeadless from '@xterm/headless';
 import { expect, it, vi } from 'vitest';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -12,6 +11,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { waitForStdinRead } from '../helpers/key-log.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
@@ -28,6 +28,7 @@ interface Home {
   /** True while the app has bracketed paste on. */
   readonly pasteMode: () => boolean;
   readonly screen: () => string;
+  readonly until: ReturnType<typeof ptyScreen>['until'];
   /** The rows of the composer box, joined. */
   readonly box: () => string;
   /** Waits until the key log shows that the CLI got `bytes` in one stdin read. */
@@ -114,35 +115,23 @@ async function withHome(
         },
       },
       async (child) => {
-        const terminal = new XtermHeadless.Terminal({
-          ...VIEWPORT,
-          allowProposedApi: true,
-          logLevel: 'off',
-        });
+        const display = ptyScreen(child, VIEWPORT);
+        const { terminal, screen } = display;
         const exited = Promise.withResolvers<PtyExitEvent>();
         let didExit = false;
-        const screen = () =>
-          Array.from(
-            { length: VIEWPORT.rows },
-            (_, row) =>
-              terminal.buffer.active
-                .getLine(terminal.buffer.active.viewportY + row)
-                ?.translateToString(true) ?? '',
-          ).join('\n');
         const box = () =>
           screen()
             .split('\n')
             .filter((row) => row.includes('›'))
             .map((row) => row.replace(/[│]/g, '').trim())
             .join(' / ');
-        const dataListener = child.onData((data) => terminal.write(data));
         const replyListener = forwardTerminalReplies(terminal, child, pasteWord);
         const exitListener = child.onExit((event) => {
           didExit = true;
           exited.resolve(event);
         });
         try {
-          await vi.waitFor(
+          await display.until(
             () => {
               expect(screen()).toContain('Describe your feature');
               expect(terminal.modes.bracketedPasteMode).toBe(true);
@@ -157,6 +146,7 @@ async function withHome(
               child.write(terminal.modes.bracketedPasteMode ? `\x1b[200~${text}\x1b[201~` : text),
             pasteMode: () => terminal.modes.bracketedPasteMode,
             screen,
+            until: display.until,
             box,
             waitForOneRead: (bytes) => waitForStdinRead(projectDir, bytes),
             signal: (signal) => process.kill(child.pid, signal),
@@ -170,10 +160,9 @@ async function withHome(
           try {
             if (!didExit) await terminatePtyProcessGroup(child, exited.promise);
           } finally {
-            dataListener.dispose();
             replyListener.dispose();
             exitListener.dispose();
-            terminal.dispose();
+            display.dispose();
           }
         }
       },
@@ -188,9 +177,9 @@ it.for([true, false])(
     await withHome(
       'composer-backspace-run',
       fullscreen,
-      async ({ write, screen }) => {
+      async ({ write, screen, until }) => {
         const showsDraft = async (draft: string) => {
-          await vi.waitFor(
+          await until(
             () => {
               const line = screen()
                 .split('\n')
@@ -207,20 +196,24 @@ it.for([true, false])(
         write('\x7f\x7fQ');
         await showsDraft('draftQ');
         write(' one two');
-        await vi.waitFor(() => expect(screen()).toContain('draftQ one two'), {
+        await until(() => expect(screen()).toContain('draftQ one two'), {
           timeout: 10_000,
         });
         for (let step = 0; step < ' one two'.length; step++) write('\x1b[D');
         write('\x1b[3;5~\x05');
-        await vi.waitFor(() => expect(screen()).toContain('draftQ two'), { timeout: 10_000 });
+        await until(() => expect(screen()).toContain('draftQ two'), { timeout: 10_000 });
       },
       (reason) => context.skip(reason),
     );
   },
 );
 
-function shows(screen: () => string, expected: string | RegExp): Promise<void> {
-  return vi.waitFor(
+function shows(
+  until: Home['until'],
+  screen: () => string,
+  expected: string | RegExp,
+): Promise<void> {
+  return until(
     () =>
       typeof expected === 'string'
         ? expect(screen()).toContain(expected)
@@ -235,22 +228,22 @@ it.for([true, false])(
     await withHome(
       'composer-recall-one-read',
       fullscreen,
-      async ({ write, screen, box }) => {
+      async ({ write, screen, box, until }) => {
         write('/help');
-        await shows(screen, '/help  Show help');
+        await shows(until, screen, '/help  Show help');
         write('\r');
-        await shows(screen, 'Help · commands & shortcuts');
+        await shows(until, screen, 'Help · commands & shortcuts');
         write('\x1b');
-        await vi.waitFor(() => expect(screen()).not.toContain('Help · commands & shortcuts'), {
+        await until(() => expect(screen()).not.toContain('Help · commands & shortcuts'), {
           timeout: 10_000,
         });
         write('draft');
-        await vi.waitFor(() => expect(box()).toBe('› draft'), { timeout: 10_000 });
+        await until(() => expect(box()).toBe('› draft'), { timeout: 10_000 });
 
         write('-new\x1b[A');
-        await vi.waitFor(() => expect(box()).toBe('› /help'), { timeout: 10_000 });
+        await until(() => expect(box()).toBe('› /help'), { timeout: 10_000 });
         write('\x1b[B');
-        await vi.waitFor(() => expect(box()).toBe('› draft-new'), { timeout: 10_000 });
+        await until(() => expect(box()).toBe('› draft-new'), { timeout: 10_000 });
       },
       (reason) => context.skip(reason),
     );
@@ -263,18 +256,18 @@ it.for([true, false])(
     await withHome(
       'composer-deleted-command-one-read',
       fullscreen,
-      async ({ write, screen, box, waitForOneRead }) => {
+      async ({ write, screen, box, waitForOneRead, until }) => {
         write('/he');
-        await shows(screen, '/help  Show help');
+        await shows(until, screen, '/help  Show help');
 
         write('\x7f\x7f\x7f\rok');
         await waitForOneRead('\x7f\x7f\x7f\rok');
-        await shows(screen, /› ok|Help · commands & shortcuts/);
+        await shows(until, screen, /› ok|Help · commands & shortcuts/);
 
         expect(screen()).not.toContain('Help · commands & shortcuts');
         expect(box()).toBe('› ok');
         write('\x7f'.repeat('ok'.length));
-        await vi.waitFor(() => expect(box()).toMatch(EMPTY_BOX), { timeout: 10_000 });
+        await until(() => expect(box()).toMatch(EMPTY_BOX), { timeout: 10_000 });
       },
       (reason) => context.skip(reason),
     );
@@ -287,16 +280,16 @@ it.for([true, false])(
     await withHome(
       'composer-selected-command-one-read',
       fullscreen,
-      async ({ write, screen }) => {
+      async ({ write, screen, until }) => {
         write('/se');
-        await shows(screen, '/settings');
+        await shows(until, screen, '/settings');
 
         write('\x1b[B\r');
-        await shows(screen, /Settings|Sessions · \d/);
+        await shows(until, screen, /Settings|Sessions · \d/);
 
         expect(screen()).not.toMatch(/Sessions · \d/);
         write('\x1b');
-        await shows(screen, 'Describe your feature');
+        await shows(until, screen, 'Describe your feature');
       },
       (reason) => context.skip(reason),
     );
@@ -309,13 +302,13 @@ it.for([true, false])(
     await withHome(
       'composer-text-enter-one-read',
       fullscreen,
-      async ({ write, screen, waitForOneRead }) => {
+      async ({ write, screen, waitForOneRead, until }) => {
         write('hello\r');
         await waitForOneRead('hello\r');
         // The project has no commit, so the start that the sent text asks for stops at its check.
-        await shows(screen, PREPARATION_BLOCKED);
+        await shows(until, screen, PREPARATION_BLOCKED);
         write('\x1b');
-        await vi.waitFor(() => expect(screen()).not.toContain(PREPARATION_BLOCKED), {
+        await until(() => expect(screen()).not.toContain(PREPARATION_BLOCKED), {
           timeout: 10_000,
         });
       },
@@ -332,11 +325,11 @@ it.for([true, false])(
     await withHome(
       'composer-no-word-one-read',
       fullscreen,
-      async ({ write, screen, rows, pasteMode, waitForOneRead }) => {
-        await vi.waitFor(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
+      async ({ write, screen, rows, pasteMode, waitForOneRead, until }) => {
+        await until(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
         write('ok\r');
         await waitForOneRead('ok\r');
-        await vi.waitFor(
+        await until(
           () => {
             const all = rows();
             const first = all.findIndex((row) => row.includes('› ok'));
@@ -348,9 +341,9 @@ it.for([true, false])(
         expect(screen()).not.toContain(PREPARATION_BLOCKED);
 
         write('\r');
-        await shows(screen, PREPARATION_BLOCKED);
+        await shows(until, screen, PREPARATION_BLOCKED);
         write('\x1b');
-        await vi.waitFor(() => expect(screen()).not.toContain(PREPARATION_BLOCKED), {
+        await until(() => expect(screen()).not.toContain(PREPARATION_BLOCKED), {
           timeout: 10_000,
         });
       },
@@ -433,12 +426,12 @@ it.for([
   await withHome(
     'composer-history-recall',
     true,
-    async ({ write, box }) => {
+    async ({ write, box, until }) => {
       write('\x1b[A');
-      await vi.waitFor(() => expect(box()).toBe('› ' + prompt), { timeout: 5_000 });
+      await until(() => expect(box()).toBe('› ' + prompt), { timeout: 5_000 });
       if (olderPrompt !== undefined) {
         write('\x1b[A');
-        await vi.waitFor(() => expect(box()).toBe('› ' + olderPrompt), { timeout: 5_000 });
+        await until(() => expect(box()).toBe('› ' + olderPrompt), { timeout: 5_000 });
       }
     },
     (reason) => context.skip(reason),
@@ -454,17 +447,17 @@ it.for([true, false])(
     await withHome(
       'composer-stop-fg',
       fullscreen,
-      async ({ write, box, pasteMode, signal }) => {
-        await vi.waitFor(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
+      async ({ write, box, pasteMode, signal, until }) => {
+        await until(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
         write('before');
-        await vi.waitFor(() => expect(box()).toBe('› before'), { timeout: 10_000 });
+        await until(() => expect(box()).toBe('› before'), { timeout: 10_000 });
 
         signal('SIGTSTP');
-        await vi.waitFor(() => expect(pasteMode()).toBe(false), { timeout: 10_000 });
+        await until(() => expect(pasteMode()).toBe(false), { timeout: 10_000 });
         signal('SIGCONT');
-        await vi.waitFor(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
+        await until(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
         write(' after');
-        await vi.waitFor(() => expect(box()).toBe('› before after'), { timeout: 10_000 });
+        await until(() => expect(box()).toBe('› before after'), { timeout: 10_000 });
       },
       (reason) => context.skip(reason),
     );
@@ -477,10 +470,10 @@ it.for([true, false])(
     await withHome(
       'composer-paste-three-lines',
       fullscreen,
-      async ({ paste, pasteMode, screen }) => {
-        await vi.waitFor(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
+      async ({ paste, pasteMode, screen, until }) => {
+        await until(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
         paste('line one\rline two\rline three');
-        await vi.waitFor(
+        await until(
           () => {
             const rows = screen().split('\n');
             const first = rows.findIndex((row) => row.includes('› line one'));
@@ -503,10 +496,10 @@ it.for([true, false])(
     await withHome(
       'composer-paste-four-lines',
       fullscreen,
-      async ({ paste, pasteMode, screen, box }) => {
-        await vi.waitFor(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
+      async ({ paste, pasteMode, screen, box, until }) => {
+        await until(() => expect(pasteMode()).toBe(true), { timeout: 10_000 });
         paste('line one\rline two\rline three\rline four');
-        await vi.waitFor(() => expect(box(), screen()).toContain('› [Pasted #1 +4 lines]'), {
+        await until(() => expect(box(), screen()).toContain('› [Pasted #1 +4 lines]'), {
           timeout: 10_000,
         });
         expect(screen()).not.toContain(PREPARATION_BLOCKED);

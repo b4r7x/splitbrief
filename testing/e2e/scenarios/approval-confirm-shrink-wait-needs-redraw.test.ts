@@ -1,5 +1,8 @@
-import XtermHeadless from '@xterm/headless';
+import { EventEmitter } from 'node:events';
+import { setImmediate } from 'node:timers/promises';
 import { expect, it } from 'vitest';
+import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import { waitForShortApprovalReasonFrame } from '../helpers/short-approval-reason-frame.js';
 
 const DIVIDER = '──────────────────────────────── 24 lines above ────────────────────────────────';
@@ -35,23 +38,29 @@ const TALL_FRAME = [
 const SHORT_FRAME = [DIVIDER, ...FOOTER];
 
 it('waits for the app redraw after xterm crops the approval reason step', async () => {
-  const terminal = new XtermHeadless.Terminal({
-    cols: 80,
-    rows: 24,
-    allowProposedApi: true,
-    convertEol: true,
-    scrollback: 0,
-  });
+  const events = new EventEmitter<{ data: [string]; exit: [PtyExitEvent] }>();
+  const child = {
+    onData: (listener: (chunk: string) => void) => {
+      events.on('data', listener);
+      return { dispose: () => events.off('data', listener) };
+    },
+    onExit: (listener: (event: PtyExitEvent) => void) => {
+      events.on('exit', listener);
+      return { dispose: () => events.off('exit', listener) };
+    },
+  };
+  const display = ptyScreen(child, { cols: 80, rows: 24 });
+  const { screen } = display;
+  let written = Promise.withResolvers<void>();
+  display.onFrame(() => written.resolve());
+  const write = async (data: string) => {
+    events.emit('data', `\x1b[?2026h${data}\x1b[?2026l`);
+    await written.promise;
+    written = Promise.withResolvers<void>();
+  };
   try {
-    const write = (data: string) => new Promise<void>((done) => terminal.write(data, done));
-    const screen = () =>
-      Array.from(
-        { length: terminal.rows },
-        (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-      ).join('\n');
-
-    await write(TALL_FRAME.join('\n'));
-    terminal.resize(80, 7);
+    await write(TALL_FRAME.join('\r\n'));
+    display.terminal.resize(80, 7);
     const cut = screen();
     expect(cut).not.toContain('Why are you making this change?');
     expect(cut).not.toContain('Change a package manifest:');
@@ -61,13 +70,13 @@ it('waits for the app redraw after xterm crops the approval reason step', async 
     const wait = waitForShortApprovalReasonFrame(screen).then(() => {
       resolved = true;
     });
-    await write('');
+    await setImmediate();
     const resolvedOnCut = resolved;
-    await write(`\x1b[H\x1b[2J${SHORT_FRAME.join('\n')}`);
+    await write(`\x1b[H\x1b[2J${SHORT_FRAME.join('\r\n')}`);
     await wait;
 
     expect(resolvedOnCut, `The wait resolved on xterm's local cut:\n${cut}`).toBe(false);
   } finally {
-    terminal.dispose();
+    display.dispose();
   }
 });
