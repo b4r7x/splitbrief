@@ -314,7 +314,6 @@ describe('a confirm key acts only with its row and the whole warning word in vie
         sweep.ui.unmount();
         expect(sweep.problems).toEqual([]);
       },
-      120_000,
     );
   });
 });
