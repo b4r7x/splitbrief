@@ -115,7 +115,6 @@ describe('catalog probe output budget', () => {
         });
       });
     },
-    60_000,
   );
 
   it.runIf(process.platform !== 'win32')(
@@ -137,7 +136,6 @@ describe('catalog probe output budget', () => {
         expect(evidence.catalog).toEqual({ kind: 'malformed' });
       });
     },
-    60_000,
   );
 
   it.runIf(process.platform !== 'win32')(
@@ -197,6 +195,5 @@ describe('catalog probe output budget', () => {
         expect(evidence.modelRun.kind).toBe('listed-unverified');
       });
     },
-    60_000,
   );
 });
