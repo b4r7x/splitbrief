@@ -3,6 +3,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
+import {
+  BOOT_MANIFEST_TITLE,
+  DETECTING_TOOLS_STATUS,
+  REFRESHING_TOOLS_TITLE,
+} from '../../../src/core/discovery/copy.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
@@ -40,7 +45,7 @@ interface Home {
 }
 
 /**
- * Opens SPLITBRIEF home in a PTY, runs `drive`, then quits with Ctrl+C twice. With
+ * Opens SPLITBRIEF home in a PTY, runs `drive`, then quits with Ctrl+Q. With
  * `pasteWord: false` the terminal gives no word on bracketed paste.
  */
 async function withHome(
@@ -133,7 +138,12 @@ async function withHome(
         try {
           await display.until(
             () => {
-              expect(screen()).toContain('Describe your feature');
+              const frame = screen();
+              expect(frame).toContain('Describe your feature');
+              // Finish the startup tool check before the replay so quit has no probes to drain.
+              expect(frame).not.toContain(DETECTING_TOOLS_STATUS);
+              expect(frame).not.toContain(BOOT_MANIFEST_TITLE);
+              expect(frame).not.toContain(REFRESHING_TOOLS_TITLE);
               expect(terminal.modes.bracketedPasteMode).toBe(true);
             },
             { timeout: 30_000 },
