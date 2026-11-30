@@ -8,6 +8,7 @@ const NARROW_FOOTER_COLS = 50;
 export interface CommandCompletionRow {
   name: string;
   description: string;
+  oneRow?: boolean;
   trailing?: string | null;
 }
 

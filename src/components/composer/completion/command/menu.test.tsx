@@ -38,7 +38,8 @@ const SCROLLED_COMMANDS: CommandCompletionRow[] = [
 ];
 
 // The shape `/skills <id>` really produces: ids longer than the 18-cell cap, descriptions that
-// overflow any window, one pseudo-entry whose name differs from its id, and a tail of short ids.
+// overflow any window and stay on one row, one pseudo-entry whose name differs from its id, and a
+// tail of short ids.
 const LONG_SKILL_DESCRIPTION =
   'Sprites, tilemaps, physics, camera, input and the game loop, with the pitfalls each one hides';
 
@@ -55,7 +56,7 @@ const SKILL_ROWS: CommandCompletionRow[] = [
   { name: 'react-guard', description: LONG_SKILL_DESCRIPTION },
   { name: 'hono', description: LONG_SKILL_DESCRIPTION },
   { name: 'typescript', description: LONG_SKILL_DESCRIPTION },
-];
+].map((row) => ({ ...row, oneRow: true }));
 
 const FUZZY_COMMAND: RuntimeCommandDef = {
   kind: 'noarg',
@@ -234,7 +235,7 @@ describe('CommandCompletionMenu', () => {
     ui.unmount();
   });
 
-  it('wraps skill descriptions inside the shared column and keeps the scrollbar clear', () => {
+  it('cuts skill descriptions to one row in the shared column and keeps the scrollbar clear', () => {
     const ui = render(
       <Box width={60}>
         <CommandCompletionMenu width={60} filtered={SKILL_ROWS} selectedIndex={0} maxVisible={4} />
@@ -242,21 +243,42 @@ describe('CommandCompletionMenu', () => {
     );
     const rows = panelLines(ui.lastFrame() ?? '');
     const first = rowContaining(rows, 'splitbrief-add');
-    const column = first.indexOf('Sprites');
-    expect(first).toMatch(/splitbrief-add[^ ]*… {2}Sprites/);
-    expect(column).toBeGreaterThan(0);
-    const continuation = rows[rows.indexOf(first) + 1] ?? '';
-    expect(continuation.slice(1, column).trim()).toBe('');
-    expect(continuation.slice(column)).toMatch(/^\S/);
+    expect(first).toMatch(/splitbrief-add[^ ]*… {2}Sprites[^…]*…/);
+    expect(rows[rows.indexOf(first) + 1]).toContain('splitbrief-imp');
     expect(rows.join('\n')).not.toMatch(/\S↓\d/);
     ui.unmount();
   });
 
-  it('bands every visible line of the selected skill', () => {
+  it('keeps each attached skill on one row in a menu of 30 columns', () => {
+    const attached = SKILL_ROWS.slice(0, 3).map((row) => ({ ...row, trailing: 'attached' }));
+    const ui = render(
+      <Box width={30}>
+        <CommandCompletionMenu width={30} filtered={attached} selectedIndex={0} maxVisible={4} />
+      </Box>,
+    );
+    const rows = panelLines(ui.lastFrame() ?? '');
+    ui.unmount();
+
+    const first = rows.findIndex((row) => row.includes('attached'));
+    const skills = rows.slice(first, first + 3);
+    expect(
+      skills.every((row) => row.includes('attached')),
+      rows.join('\n'),
+    ).toBe(true);
+    expect(rows[first + 3]).toMatch(/[─-]{3,}/u);
+    // No room is left beside a cut name, so the row shows no description, not a lone `…`.
+    expect(skills.filter((row) => /… +…/u.test(row))).toEqual([]);
+  });
+
+  it('bands every visible line of a selected entry that wraps', () => {
     const previous = chalk.level;
     chalk.level = 3;
+    const wrapped = ['/files', '/recent'].map((name) => ({
+      name,
+      description: LONG_SKILL_DESCRIPTION,
+    }));
     const ui = render(
-      <CommandCompletionMenu width={60} filtered={SKILL_ROWS} selectedIndex={0} maxVisible={2} />,
+      <CommandCompletionMenu width={60} filtered={wrapped} selectedIndex={0} maxVisible={2} />,
     );
     try {
       const lines = (ui.lastFrame() ?? '').split('\n');
@@ -271,7 +293,7 @@ describe('CommandCompletionMenu', () => {
     }
   });
 
-  it('counts hidden entries when only part of a skill description is visible', () => {
+  it('counts hidden entries when only part of a wrapped description is visible', () => {
     const rows = ['alpha', 'beta', 'gamma'].map((name) => ({
       name,
       description: 'one two three four five six seven eight nine ten '.repeat(4),

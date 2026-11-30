@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { ThemeText as Text, useTheme } from '../../components/theme.js';
 import { Box } from 'ink';
 import { OverlayPanel } from '../../components/overlays/panel.js';
-import { overlayDetailRows } from '../../components/overlays/detail.js';
+import { detailFits, overlayDetailRows } from '../../components/overlays/detail.js';
 import { configStore } from '../../stores/project/config.js';
 import { detectionStore } from '../../stores/discovery/detection.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
@@ -125,7 +125,8 @@ export function SettingsOverlay() {
     },
     pageSize: listWindow.pageSize,
     canActOnIndex: listWindow.canActOnIndex,
-    showDescription: detailRows > 0,
+    // The help of a read-only row is its reason, and a key or click selects the row it acts on.
+    helpShows: (reason) => detailFits([reason], rect.innerWidth, detailRows - 1),
   });
 
   const actionable =

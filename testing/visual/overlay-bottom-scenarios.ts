@@ -17,10 +17,16 @@ const OVERLAYS = new Set([
   'overlay-help',
   'overlay-sessions',
   'overlay-skills-list',
+  'overlay-skills-long',
   'setup-initial',
 ]);
 /** Scenarios whose overlay shows a detail block, so a sweep that reads no block fails. */
-const DETAIL_BLOCKS = new Set(['overlay-settings', 'overlay-settings-end-checks']);
+const DETAIL_BLOCKS = new Set([
+  'overlay-settings',
+  'overlay-settings-end-checks',
+  'overlay-skills-list',
+  'overlay-skills-long',
+]);
 
 async function overlayBottoms(scenario: ScenarioDefinition) {
   const failures: string[] = [];

@@ -229,9 +229,10 @@ describe('OverlayPanel detail block', () => {
   it.each([
     [120, 40, 4],
     [80, 24, 4],
-    [60, 18, 0],
+    [60, 18, 3],
+    [60, 15, 2],
   ])(
-    'caps the block at %i × %i at a rule and three text rows, and drops it where it takes more than a third of the rows it shares with the list: %i rows',
+    'caps the block at %i × %i at a rule and three text rows, and at a third of the rows it shares with the list: %i rows',
     (cols, rows, expected) => {
       expect(detailRowsAt(cols, rows, [SHORT, LONG])).toBe(expected);
     },
@@ -258,11 +259,47 @@ describe('OverlayPanel detail block', () => {
     }
   });
 
-  it('keeps only the legend at the bottom at 60 × 18, where the block does not fit', () => {
-    const { lines, rule, legend } = panelWith(60, 18, LONG);
+  function panelFrame(label: string, text: readonly string[]): string {
+    terminalSizeStore.__testReset({ cols: 80, rows: 24 });
+    const ui = render(
+      <OverlayPanel hint="↑↓ select · esc close" density="roomy" detail={{ label, text, rows: 2 }}>
+        <Text>row 1</Text>
+      </OverlayPanel>,
+    );
+    const frame = ui.lastFrame() ?? '';
+    ui.unmount();
+    return frame;
+  }
+
+  it('shows a label and a text read from a file without their terminal controls', () => {
+    const BLINK = '\u001b[5m';
+    const LINK = '\u001b]8;;https://example.com\u0007';
+    const TITLE = '\u001b]0;renamed window\u0007';
+    const frame = panelFrame(`Pi${LINK}c${BLINK}k`, [`Read ${BLINK}this${TITLE} skill`]);
+
+    expect(frame).not.toContain(BLINK);
+    expect(frame).not.toContain(LINK);
+    const lines = stripAnsiStyles(frame).split('\n').map(inner);
+    expect(lines).toContain('Read this skill');
+    expect(lines.some((line) => /^Pick [─-]{3,}$/u.test(line))).toBe(true);
+  });
+
+  it('cuts a label wider than the panel with …', () => {
+    const label = 'a-skill-name-that-runs-wider-than-the-whole-panel-'.repeat(2);
+    const { innerWidth } = overlayRect({ cols: 80, rows: 24, density: 'roomy' });
+    const lines = stripAnsiStyles(panelFrame(label, ['Read this skill']))
+      .split('\n')
+      .map(inner);
+
+    const cut = `${label.slice(0, innerWidth - 3)}…`;
+    expect(lines).toContainEqual(expect.stringMatching(new RegExp(`^${cut} [─-]$`, 'u')));
+  });
+
+  it('keeps only the legend at the bottom at 60 × 12, where the block does not fit', () => {
+    const { lines, rule, legend } = panelWith(60, 12, LONG);
 
     expect(rule).toBe(-1);
-    expect(legend).toBe(18 - 3);
+    expect(legend).toBe(12 - 3);
     expect(lines.some((line) => line.includes('This help runs on'))).toBe(false);
   });
 });

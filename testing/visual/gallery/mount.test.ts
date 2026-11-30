@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { feedbackStore } from '../../../src/stores/ui/feedback.js';
 import { findVisualScenario } from '../catalog.js';
@@ -31,15 +30,10 @@ describe('a gallery capture of a settings row REVIEW None holds', () => {
       });
       try {
         const frame = stripAnsiStyles(await capture.waitForCheckpoint());
-        // A notice may wrap the reason, so its words are read across the panel and notice edges.
-        expect(acrossNoticeEdges(frame).split(REASON)).toHaveLength(2);
+        expect(frame.split(REASON)).toHaveLength(2);
         expect(configStore.get().config?.reviewer).toBe('none');
         expect(configStore.get().config?.validation.endChecks).toBeUndefined();
-        expect(feedbackStore.get()).toEqual(
-          renderViewport.rows >= 19
-            ? { message: null, severity: 'info' }
-            : { message: REASON, severity: 'error' },
-        );
+        expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
       } finally {
         await capture.unmount();
       }

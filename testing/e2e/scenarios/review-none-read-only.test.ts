@@ -157,66 +157,78 @@ async function underReviewNone(
 describe('e2e: a key on what REVIEW None holds names the reason and changes nothing', {
   timeout: 120_000,
 }, () => {
-  it('names the reason at 60x18 when the user presses Enter on End-of-run checks', async (context) => {
-    const reason = 'Read-only while REVIEW is None: no review runs.';
-    const skipped = await underReviewNone({
-      prefix: 'review-none-locked-row',
-      viewport: { cols: 60, rows: 18 },
-      steps: async (screen, projectDir) => {
-        screen.write('/settings');
-        await screen.shows('▌ /settings');
-        screen.write('\r');
-        await screen.shows('Settings');
-        screen.write('end-of-run');
-        await screen.shows(/▌.*End-of-run checks/);
-        // The panel notice wraps the reason over its bar rows at 60 columns; its words read across them.
-        expect(acrossNoticeEdges(screen.text())).not.toContain(reason);
+  it.for([
+    { cols: 60, rows: 12 },
+    { cols: 56, rows: 15 },
+  ])(
+    'names the reason at $cols x $rows when the user presses Enter on End-of-run checks',
+    async (viewport, context) => {
+      const reason = 'Read-only while REVIEW is None: no review runs.';
+      const skipped = await underReviewNone({
+        prefix: 'review-none-locked-row',
+        viewport,
+        steps: async (screen, projectDir) => {
+          screen.write('/settings');
+          await screen.shows('▌ /settings');
+          screen.write('\r');
+          await screen.shows('Settings');
+          screen.write('end-of-run');
+          await screen.shows(/▌.*End-of-run checks/);
+          // The panel notice wraps the reason over its bar rows; its words read across them.
+          expect(acrossNoticeEdges(screen.text())).not.toContain(reason);
 
-        screen.write('\r');
+          screen.write('\r');
 
-        await screen.until(() => expect(acrossNoticeEdges(screen.text())).toContain(reason), {
-          timeout: 10_000,
-        });
-        expect(loadConfig(projectDir).config.validation.endChecks).toBe(true);
-      },
-    });
-    if (skipped !== undefined) context.skip(skipped);
-  });
+          await screen.until(() => expect(acrossNoticeEdges(screen.text())).toContain(reason), {
+            timeout: 10_000,
+          });
+          expect(loadConfig(projectDir).config.validation.endChecks).toBe(true);
+        },
+      });
+      if (skipped !== undefined) context.skip(skipped);
+    },
+  );
 
-  it('shows the reason once at 80x24, before and after Enter on End-of-run checks', async (context) => {
-    const reason = 'Read-only while REVIEW is None: no review runs.';
-    const reasonRows = (screen: Screen): number => {
-      const lines = screen.text().split('\n');
-      return lines.filter((line) => line.includes(reason)).length;
-    };
-    const skipped = await underReviewNone({
-      prefix: 'review-none-locked-row-help',
-      viewport: { cols: 80, rows: 24 },
-      steps: async (screen, projectDir) => {
-        screen.write('/settings');
-        await screen.shows('▌ /settings');
-        screen.write('\r');
-        await screen.shows('Settings');
-        screen.write('end-of-run');
-        await screen.shows(/▌.*End-of-run checks/);
-        await screen.shows(reason);
-        expect(reasonRows(screen)).toBe(1);
-        expect(screen.text()).not.toContain('SPLITBRIEF runs the end-of-run checks');
+  it.for([
+    { cols: 60, rows: 18 },
+    { cols: 80, rows: 24 },
+  ])(
+    'shows the reason once at $cols x $rows, before and after Enter on End-of-run checks',
+    async (viewport, context) => {
+      const reason = 'Read-only while REVIEW is None: no review runs.';
+      const reasonRows = (screen: Screen): number => {
+        const lines = screen.text().split('\n');
+        return lines.filter((line) => line.includes(reason)).length;
+      };
+      const skipped = await underReviewNone({
+        prefix: 'review-none-locked-row-help',
+        viewport,
+        steps: async (screen, projectDir) => {
+          screen.write('/settings');
+          await screen.shows('▌ /settings');
+          screen.write('\r');
+          await screen.shows('Settings');
+          screen.write('end-of-run');
+          await screen.shows(/▌.*End-of-run checks/);
+          await screen.shows(reason);
+          expect(reasonRows(screen)).toBe(1);
+          expect(screen.text()).not.toContain('SPLITBRIEF runs the end-of-run checks');
 
-        screen.write('\r');
-        // The child acknowledges an Enter only once it has drained the render and effects that
-        // consume the select commit, so this Backspace lands after the list stops dropping keys.
-        // Its shortened echo still leaves `End-of-run checks` the selected row.
-        await screen.awaitsEnter();
-        screen.write('\x7f');
-        await screen.shows(/end-of-ru[^n]/);
+          screen.write('\r');
+          // The child acknowledges an Enter only once it has drained the render and effects that
+          // consume the select commit, so this Backspace lands after the list stops dropping keys.
+          // Its shortened echo still leaves `End-of-run checks` the selected row.
+          await screen.awaitsEnter();
+          screen.write('\x7f');
+          await screen.shows(/end-of-ru[^n]/);
 
-        expect(reasonRows(screen)).toBe(1);
-        expect(loadConfig(projectDir).config.validation.endChecks).toBe(true);
-      },
-    });
-    if (skipped !== undefined) context.skip(skipped);
-  });
+          expect(reasonRows(screen)).toBe(1);
+          expect(loadConfig(projectDir).config.validation.endChecks).toBe(true);
+        },
+      });
+      if (skipped !== undefined) context.skip(skipped);
+    },
+  );
 
   it('refuses a delete of the planner custom model in the REVIEW picker and keeps None', async (context) => {
     const skipped = await underReviewNone({

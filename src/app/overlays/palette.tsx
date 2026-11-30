@@ -116,6 +116,7 @@ export function CommandPaletteOverlay({ commands, onRuntimeCommand }: CommandPal
       section: sectionLabel(result),
       name: result.label,
       description: describedRight ? '' : result.description,
+      oneRow: result.source === 'skill',
       hint: statusRight ? null : result.hint,
       trailing: describedRight ? result.description : statusRight ? result.hint : null,
       badge: getAvailableShortcutKey(result.shortcutId, shortcutContext),

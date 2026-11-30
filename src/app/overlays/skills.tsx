@@ -148,9 +148,13 @@ export function SkillsPicker() {
       rowModel={(skill) => ({
         name: skill.name,
         description: skill.description,
+        oneRow: true,
         trailing: checked.has(skill.id) ? glyph('check') : '',
         trailingParts: [{ text: glyph('check'), tone: 'success' }],
       })}
+      detail={(skill) =>
+        skill.description ? { label: skill.name, text: [skill.description] } : undefined
+      }
     />
   );
 }

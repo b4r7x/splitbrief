@@ -19,7 +19,7 @@ const BAR = glyph('liveBar', 'unicode');
 const CHECK = glyph('check', 'unicode');
 const SCROLL_GLYPHS = new Set([glyph('scrollThumb', 'unicode'), glyph('scrollTrack', 'unicode')]);
 /** The blank cells a value keeps before the edge of its highlight. */
-const END = 2;
+export const END = 2;
 /**
  * The cells of a check column that no row in view checks: the values of such a list end that much
  * earlier. A right column is exact only where two values end in it from different starts; equal
@@ -53,7 +53,7 @@ interface RightValue {
   readonly kind: 'mark' | 'apart' | 'tail' | 'gap';
 }
 
-interface Highlight {
+export interface Highlight {
   readonly rows: readonly number[];
   readonly start: number;
   readonly end: number;
@@ -80,7 +80,7 @@ const selected = (cell: Cell | undefined): boolean =>
   cell !== undefined && hexOf(cell) === SELECTION;
 
 /** Each run of selected cells that opens with the bar, with the rows below it that share it. */
-function highlights(grid: readonly (readonly Cell[])[]): Highlight[] {
+export function highlights(grid: readonly (readonly Cell[])[]): Highlight[] {
   const found: Highlight[] = [];
   for (const [y, row] of grid.entries()) {
     let x = 0;

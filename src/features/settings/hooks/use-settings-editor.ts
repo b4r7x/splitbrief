@@ -22,7 +22,8 @@ interface UseSettingsEditorParams {
   onActivateFallback: (item: FallbackSettingsItem) => void;
   pageSize: PageSize<SettingsItem>;
   canActOnIndex: (filtered: SettingsItem[], index: number) => boolean;
-  showDescription: boolean;
+  /** Whether the help block shows `reason` whole. */
+  helpShows: (reason: string) => boolean;
 }
 
 interface SettingsEditorState {
@@ -36,10 +37,14 @@ interface SettingsEditorState {
   activate: (index: number) => void;
 }
 
-/** A read-only row refuses its key and names why only where the help does not show it. */
-function refuseLocked(def: SettingDef, config: Config, showDescription: boolean): boolean {
+/** A read-only row refuses its key and names why only where the help does not show it whole. */
+function refuseLocked(
+  def: SettingDef,
+  config: Config,
+  helpShows: (reason: string) => boolean,
+): boolean {
   const reason = def.lockedBy?.(config);
-  if (reason !== undefined && !showDescription) feedbackStore.setTransientError(reason);
+  if (reason !== undefined && !helpShows(reason)) feedbackStore.setTransientError(reason);
   return reason !== undefined;
 }
 
@@ -58,7 +63,7 @@ export function useSettingsEditor({
   onActivateFallback,
   pageSize,
   canActOnIndex,
-  showDescription,
+  helpShows,
 }: UseSettingsEditorParams): SettingsEditorState {
   const getValue = (def: SettingDef, source = config): unknown =>
     def.readValue ? def.readValue(source) : getConfigValue(source, def.id);
@@ -71,7 +76,7 @@ export function useSettingsEditor({
 
   const toggleSetting = (def: SettingDef) => {
     void saveSetting(def, (currentConfig) => {
-      if (refuseLocked(def, currentConfig, showDescription)) return;
+      if (refuseLocked(def, currentConfig, helpShows)) return;
       if (def.kind === 'boolean') return { value: !getValue(def, currentConfig) };
       if (def.kind === 'enum' && def.options) {
         const firstOption = def.options[0];
@@ -98,7 +103,7 @@ export function useSettingsEditor({
       return;
     }
     const def = item.def;
-    if (refuseLocked(def, config, showDescription)) return;
+    if (refuseLocked(def, config, helpShows)) return;
     if (def.kind === 'string' || def.kind === 'number') {
       const current = getValue(def);
       editor.startEditing(def.id, current != null ? String(current) : '');

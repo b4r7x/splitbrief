@@ -60,3 +60,35 @@ it('keeps the Settings legend on the bottom row and the help block over it as th
   );
   if (result?.status === 'skipped') context.skip(result.reason);
 });
+
+it('cuts a help that runs past the block on its own line, so the options of the row stay off it, at 60x18', async (context) => {
+  const result = await withHelpTerminal(
+    {
+      name: 'settings-detail-cut-line',
+      viewport: { cols: 60, rows: 18 },
+      requirement: process.env.SPLITBRIEF_REQUIRE_PTY === '1' ? 'required' : 'optional',
+    },
+    async (child, text) => {
+      const write = (keys: string) => child.write(keys);
+      const shows = (line: RegExp, timeout = 10_000) =>
+        vi.waitFor(() => expect(text()).toMatch(line), { timeout });
+      await shows(/Describe your feature/, 30_000);
+      write('/settings');
+      await shows(/▌ \/settings/);
+      write('\r');
+      await shows(/│\s+Settings\s+│/);
+      write('isolation');
+      await shows(/▌ Isolation/);
+      await shows(/Isolation ─{3,}/);
+
+      const rows = text().split('\n');
+      const rule = rows.findIndex((row) => /Isolation ─{3,}/.test(row));
+      const legend = rows.findIndex((row) => row.includes('esc close'));
+      const help = rows
+        .slice(rule + 1, legend)
+        .map((row) => row.slice(row.indexOf('│') + 1, row.lastIndexOf('│')).trim());
+      expect(help).toEqual(['Where the build seat writes its changes; worktree', 'by default…']);
+    },
+  );
+  if (result?.status === 'skipped') context.skip(result.reason);
+});

@@ -27,7 +27,8 @@
 - Set API call Timeout and Compaction format in your project configuration.
 - `/sidebar` no longer shows a "Sidebar shown" or "Sidebar hidden" message, and `/tasks` no longer shows "Brief list shown". The key hints above the input stay in place.
 - In Settings, Skills, Sessions, the command lists and the recovery list, the values on the right of each row now end two columns before the edge of the highlight, the same space as on the left. A description that continues below a value uses the full width of the row. The command palette shows an attached skill's status on the right of its row, also on small terminals.
-- In Settings, the help for the selected row now appears directly above the key hints at the bottom of the panel and keeps a fixed height, so the layout stays put as you move through the list. The trust question for a configured runner shows its key hints at the bottom of the panel too.
+- In Settings, the help for the selected row now appears directly above the key hints at the bottom of the panel and keeps a fixed height, so the layout stays put as you move through the list; a very short terminal shows the list alone. The trust question for a configured runner shows its key hints at the bottom of the panel too.
+- Every skill in the Skills panel, the `/skills` suggestions and the command palette now takes one row, with a long description cut with `…`, so the list no longer jumps as you scroll. The Skills panel shows the description of the selected skill above the key hints, at a fixed height that fits the terminal; a very short terminal shows the list alone.
 
 ### Fixed
 

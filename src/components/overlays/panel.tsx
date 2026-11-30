@@ -9,6 +9,7 @@ import { type OverlayDensity, overlayRect } from '../../core/navigation/overlay-
 import { useStores } from '../../stores/use-many.js';
 import { RuleHeader } from '../rule-header.js';
 import { detailTextRows } from './detail.js';
+import { truncateTerminalDisplayText } from '../../utils/display-text/truncate.js';
 
 /** The card a page asks a body to paint itself in, so the body can budget the card's rows. */
 export interface OverlayCard {
@@ -58,7 +59,11 @@ export function OverlayPanel({
 
   const detailNode = detail && (
     <Box flexDirection="column" width={rect.innerWidth} height={detail.rows} flexShrink={0}>
-      <RuleHeader label={detail.label} width={rect.innerWidth} />
+      {/* The label leaves the rule its blank and one cell of divider. */}
+      <RuleHeader
+        label={truncateTerminalDisplayText(detail.label, rect.innerWidth - 2)}
+        width={rect.innerWidth}
+      />
       {detailTextRows(detail.text, rect.innerWidth, detail.rows - 1).map((row, index) => (
         <Box key={`detail-${index}`} height={1} flexShrink={0} overflow="hidden">
           <Text color={t.textDim}>{row}</Text>

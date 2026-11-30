@@ -56,6 +56,7 @@ import { pickerViewStore } from '../../../src/stores/ui/picker-view.js';
 import { detectionStore } from '../../../src/stores/discovery/detection.js';
 import { sessionsStore } from '../../../src/stores/project/sessions.js';
 import { skillsStore } from '../../../src/stores/project/skills.js';
+import type { SkillMeta } from '../../../src/core/skills/types.js';
 import { modelCacheStore } from '../../../src/stores/discovery/model-cache/state.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { makeImplementerGenerate } from '#testing/helpers/events/implementer.js';
@@ -280,6 +281,73 @@ function seedSkills(): void {
     },
   ]);
   skillsStore.setSelected(new Set(['terminal-layout']));
+}
+
+/**
+ * Global skills whose descriptions run past a row, the first past the three rows of the detail
+ * block, and one with no description. At 80x24 and 60x18 the list scrolls.
+ */
+const LONG_SKILL_TEXTS: readonly (readonly [id: string, description: string])[] = [
+  [
+    'brief-discipline',
+    'Use when a Task Brief is drafted or reviewed. Keep every brief to one slice: the files it may touch, the gates it must pass and the evidence it leaves. Split a brief that names two behaviours, and name the tests that prove each one before the build starts.',
+  ],
+  [
+    'repo-conventions',
+    'House idiom for this repository: layering, file naming, import style, error handling at the boundaries and the rules a review checks. Read it before a change moves a file, adds a folder or brings in a new kind of module.',
+  ],
+  [
+    'release-notes',
+    'Write the changelog lines of a release in plain words for the user, grouped as Added, Changed, Fixed and Removed.',
+  ],
+  ['scratch-notes', ''],
+  [
+    'frontend-design',
+    'Distinctive, intentional visual design for new UI or a reshaped one: typography, spacing, colour and motion that never read as defaults. Use it when a screen must look designed rather than generated.',
+  ],
+  [
+    'web-performance-optimization',
+    'Make the web app fast: bundle budgets, rendering work, network waterfalls and measured regressions. Profile first, change one thing at a time and keep the numbers that prove each gain.',
+  ],
+  [
+    'api-security-best-practices',
+    'Secure an HTTP API: authentication, authorization, input validation, rate limits and audit trails. Parse every request once at the boundary and keep secrets out of the logs.',
+  ],
+  [
+    '2d-games',
+    '2D game development principles. Sprites, tilemaps, physics, camera, input and the game loop.',
+  ],
+  [
+    'ai-agents-architect',
+    'Design agent systems: tool contracts, memory, delegation, evaluation harnesses and recovery from a failed step, with the cost of each call kept in view.',
+  ],
+  [
+    'database-design',
+    'Schema design, indexing strategy and migrations that run without downtime, with the queries that prove each index pays for itself.',
+  ],
+  [
+    'accessibility-review',
+    'Check a screen for keyboard paths, focus order, contrast and the names a screen reader announces, and fix each gap at the component that owns it.',
+  ],
+  [
+    'test-strategy',
+    'Choose the tests a change needs: the behaviour each one pins, the boundary it mocks and the failure it must show on the old code before the fix.',
+  ],
+];
+
+const LONG_SKILLS = LONG_SKILL_TEXTS.map(
+  ([id, description]): SkillMeta => ({
+    id,
+    name: id,
+    description,
+    path: `fixtures/skills/${id}/SKILL.md`,
+    scope: 'global',
+  }),
+);
+
+function seedLongSkills(): void {
+  skillsStore.setAvailable([...LONG_SKILLS]);
+  skillsStore.setSelected(new Set(['brief-discipline', 'frontend-design']));
 }
 
 export function seedSessions(): void {
@@ -1037,6 +1105,8 @@ const createPaletteTypedActivityFixture: FixtureFactory = () => ({
 });
 const createSkillsFixture: FixtureFactory = () =>
   createOverlayFixture({ overlay: 'skills', seed: seedSkills });
+const createSkillsLongFixture: FixtureFactory = () =>
+  createOverlayFixture({ overlay: 'skills', seed: seedLongSkills });
 const createSkillsEmptyFixture: FixtureFactory = () => createOverlayFixture({ overlay: 'skills' });
 const createSettingsFixture: FixtureFactory = () =>
   createOverlayFixture({
@@ -2761,6 +2831,7 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('overlay-command-palette-typed-activity'), createPaletteTypedActivityFixture],
   [scenarioId('overlay-skills'), createSkillsEmptyFixture],
   [scenarioId('overlay-skills-list'), createSkillsFixture],
+  [scenarioId('overlay-skills-long'), createSkillsLongFixture],
   [scenarioId('overlay-settings'), createSettingsFixture],
   [
     scenarioId('overlay-settings-opencode-routes'),

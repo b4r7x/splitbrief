@@ -139,6 +139,7 @@ export function useCommandCompletion({
           (option): CommandCompletionRow => ({
             name: option,
             description: closedArgs.optionDescriptions?.[option] ?? '',
+            oneRow: true,
             trailing: closedArgs.optionHints?.[option] ?? null,
           }),
         )

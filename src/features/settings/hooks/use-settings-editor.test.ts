@@ -33,7 +33,7 @@ function Harness(props: {
   initialKey: string | undefined;
   activated: CrewSettingsItem[];
   activatedFallbacks?: FallbackSettingsItem[];
-  showDescription?: boolean;
+  helpShows?: (reason: string) => boolean;
 }) {
   const state = useSettingsEditor({
     config: props.config,
@@ -49,7 +49,7 @@ function Harness(props: {
     },
     pageSize: 20,
     canActOnIndex: () => true,
-    showDescription: props.showDescription ?? true,
+    helpShows: props.helpShows ?? (() => true),
   });
   return createElement(
     Text,
@@ -192,7 +192,7 @@ describe('useSettingsEditor', () => {
         items,
         initialKey: 'validation.endChecks',
         activated: [],
-        showDescription: true,
+        helpShows: () => true,
       }),
     );
     await flushEffects();
@@ -205,7 +205,7 @@ describe('useSettingsEditor', () => {
     ui.unmount();
   });
 
-  it('names the reason in a notice while the help is hidden and keeps the value', async () => {
+  it('names the reason in a notice while the help does not show it whole and keeps the value', async () => {
     const config = makeConfig({ reviewer: 'none', validation: { endChecks: true } });
     seed(config);
     const items = buildSettingsItems({ config, defs: SETTINGS_DEFS, cliTools: [] });
@@ -218,7 +218,7 @@ describe('useSettingsEditor', () => {
         items,
         initialKey: 'validation.endChecks',
         activated: [],
-        showDescription: false,
+        helpShows: () => false,
       }),
     );
     await flushEffects();

@@ -596,27 +596,33 @@ describe('SettingsOverlay', () => {
     });
 
     it.each([
-      ['Enter', ENTER],
-      ['Space', ' '],
-    ])('names the reason at 60x18 when the user presses %s on it', async (_key, input) => {
-      seed({ reviewer: 'none', validation: { endChecks: true } });
-      overlayStore.open('settings', 'validation.endChecks');
-      const ui = renderAt(60, 18);
-      await flushEffects();
-      expect(reasonCount(ui)).toBe(0);
+      [60, 12, 'Enter', 'drops', ENTER],
+      [60, 12, 'Space', 'drops', ' '],
+      [56, 15, 'Enter', 'cuts', ENTER],
+      [56, 15, 'Space', 'cuts', ' '],
+    ])(
+      'names the reason at %ix%i when the user presses %s on a read-only row whose help the block %s',
+      async (cols, rows, _key, _block, input) => {
+        seed({ reviewer: 'none', validation: { endChecks: true } });
+        overlayStore.open('settings', 'validation.endChecks');
+        const ui = renderAt(cols, rows);
+        await flushEffects();
+        expect(reasonCount(ui)).toBe(0);
 
-      ui.stdin.write(input);
+        ui.stdin.write(input);
 
-      await vi.waitFor(() => {
-        expect(reasonCount(ui)).toBe(1);
-      });
-      expect(feedbackStore.get()).toEqual({ message: REASON, severity: 'error' });
-      expect(configStore.get().config?.validation.endChecks).toBe(true);
+        await vi.waitFor(() => {
+          expect(reasonCount(ui)).toBe(1);
+        });
+        expect(feedbackStore.get()).toEqual({ message: REASON, severity: 'error' });
+        expect(configStore.get().config?.validation.endChecks).toBe(true);
 
-      ui.unmount();
-    });
+        ui.unmount();
+      },
+    );
 
     it.each([
+      [60, 18],
       [80, 24],
       [120, 40],
     ])('shows the lock reason once after ⏎ on a read-only row at %ix%i', async (cols, rows) => {
@@ -1019,18 +1025,36 @@ describe('SettingsOverlay', () => {
   );
 
   it.each([
-    { cols: 60, rows: 18, footer: '↑↓ select' },
-    { cols: 80, rows: 24, footer: 'help' },
-  ])('fills the list up to its footer at $cols×$rows', async ({ cols, rows, footer }) => {
+    { cols: 60, rows: 18 },
+    { cols: 80, rows: 24 },
+  ])('fills the list up to the help block at $cols×$rows', async ({ cols, rows }) => {
     const ui = renderAt(cols, rows);
     try {
       await flushEffects();
       const lines = frameLines(ui);
-      const end =
-        footer === 'help'
-          ? lines.findIndex((line) => RULE_ROW.test(line))
-          : indexOfLine(lines, footer);
+      const end = lines.findIndex((line) => RULE_ROW.test(line));
       expect(lines[end - 1]).toContain('↓ more');
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('cuts a help that runs past the block on its own line, so the options of the row stay off it, at 60x18', async () => {
+    seed();
+    overlayStore.open('settings', 'workflow.isolation');
+    const ui = renderAt(60, 18);
+    try {
+      await flushEffects();
+      const lines = frameLines(ui);
+      const rule = lines.findIndex((line) => /Isolation [─-]{3,}/u.test(line));
+      const legend = indexOfLine(lines, 'esc close');
+
+      expect(
+        lines
+          .slice(rule + 1, legend)
+          .map(panelText)
+          .map((line) => line.trim()),
+      ).toEqual(['Where the build seat writes its changes; worktree', 'by default…']);
     } finally {
       ui.unmount();
     }

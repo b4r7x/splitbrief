@@ -11,6 +11,7 @@ import { useStores } from '../../stores/use-many.js';
 import { type OverlayDensity, overlayRect } from '../../core/navigation/overlay-rect.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
 import { overlayListRows } from './scroll-offset.js';
+import { overlayDetailRows } from '../overlays/detail.js';
 import { ListRows, planViewportRows } from '../list-row/rows.js';
 import type { ListRowModel } from '../list-row/plan.js';
 import type { ListSectionConfig } from './list-viewport.js';
@@ -20,6 +21,8 @@ interface FilterableListProps<T> {
   filterFn: (item: T, query: string) => boolean;
   getKey: (item: T) => string;
   rowModel: (item: T) => ListRowModel;
+  /** What the detail block on the legend tells about the selected item. */
+  detail?: (item: T) => { label: string; text: readonly string[] } | undefined;
   onConfirm?: (item: T) => void;
   onActivate?: (item: T) => void;
   title: string;
@@ -38,6 +41,7 @@ export function FilterableList<T>({
   filterFn,
   getKey,
   rowModel,
+  detail,
   onConfirm,
   onActivate,
   title,
@@ -53,7 +57,16 @@ export function FilterableList<T>({
   const [{ cols, rows }] = useStores(terminalSizeStore);
   const { innerWidth, innerRows } = overlayRect({ cols, rows, density });
   // Both the title and the filter use one line and one row of spacing.
-  const listRoom = overlayListRows(innerRows, 4);
+  const headerRows = 4;
+  // One detail height for every item, so the block does not move as the selection moves.
+  const detailRows = detail
+    ? overlayDetailRows(
+        items.map((item) => detail(item)?.text ?? []),
+        innerWidth,
+        overlayListRows(innerRows, headerRows),
+      )
+    : 0;
+  const listRoom = overlayListRows(innerRows, headerRows, detailRows);
   const warning = layoutPanelNotice(
     { message: notice ?? null, severity: 'warning' },
     { width: innerWidth, maxRows: Math.min(PANEL_NOTICE_ROWS, listRoom - 4) },
@@ -77,8 +90,15 @@ export function FilterableList<T>({
   const sectionOf = section
     ? (i: number) => (filtered[i] === undefined ? '' : section.by(filtered[i]))
     : undefined;
+  const selected = filtered[selectedIndex];
+  const shown = detailRows > 0 && selected !== undefined ? detail?.(selected) : undefined;
   return (
-    <OverlayPanel title={title} hint={hint(filtered.length)} density={density}>
+    <OverlayPanel
+      title={title}
+      hint={hint(filtered.length)}
+      detail={shown && { ...shown, rows: detailRows }}
+      density={density}
+    >
       <Box marginBottom={1}>
         <FilterInput
           filter={filter}

@@ -230,7 +230,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'home-skills-completion',
       title: 'Home · /skills completion menu',
       surface: screenSurface('home'),
-      // At 60x14 the first skill is taller than the list, so the menu shows its cut.
+      // At 60x14 the menu has room for three skills, each cut to one row.
       viewports: [...WIDE_VIEWPORTS, viewport({ cols: 60, rows: 14 })],
       checkpoint: {
         id: 'ready',
@@ -7890,6 +7890,11 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         title: 'Overlay · skills',
         marker: 'Skills',
         viewports: WIDE_VIEWPORTS,
+      },
+      {
+        id: 'overlay-skills-long',
+        title: 'Overlay · skills with descriptions longer than a row',
+        marker: 'Skills',
       },
     ],
   }),

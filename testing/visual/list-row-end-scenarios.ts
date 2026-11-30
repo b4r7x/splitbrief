@@ -19,6 +19,7 @@ const LISTS_WITH_VALUES = new Set([
   'overlay-settings',
   'overlay-settings-end-checks',
   'overlay-skills-list',
+  'overlay-skills-long',
   'setup-signed-out-tools',
   'setup-first-run-signed-out',
   'setup-crew-reason-states',

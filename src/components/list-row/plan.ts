@@ -23,6 +23,8 @@ interface ListRowFields {
   trailingParts?: readonly TextSpan[] | undefined;
   description?: string | null | undefined;
   descriptionBelow?: boolean;
+  /** The description stays on the name's row, cut with `…` where it runs past the row's end. */
+  oneRow?: boolean;
   hint?: string | null | undefined;
   trailing?: string | null | undefined;
   /** A shortcut or recommendation that yields to the name and description. */
@@ -147,7 +149,7 @@ function planRow(
     nameColumnLimit === undefined
       ? 20
       : Math.min(20, getTerminalCellWidth(row.description ?? row.hint ?? ''));
-  const below = hasDescription && (row.descriptionBelow || beside < minimumDetail);
+  const below = hasDescription && !row.oneRow && (row.descriptionBelow || beside < minimumDetail);
   const useColumn = hasDescription && !row.descriptionBelow && !(below && keepLabel);
   const nameWidth = useColumn ? Math.min(columnWidth, labelRoom) : labelRoom;
   const label =
@@ -161,7 +163,18 @@ function planRow(
   const detail = stripTerminalControls(row.description ?? '');
   const withHint = row.hint ? [detail, row.hint].filter(Boolean).join('  ') : detail;
   const description = getTerminalCellWidth(withHint) <= detailWidth ? withHint : detail;
-  const lines = description ? wrapPathAware(description, detailWidth).split('\n') : [];
+  // A cut ends where a value on the right of the row ends, so the row's end stays blank. A row
+  // with no room for one cell of the text before the `…` shows no description.
+  const cutWidth = trailing ? beside : beside - end;
+  const lines = !description
+    ? []
+    : !row.oneRow
+      ? wrapPathAware(description, detailWidth).split('\n')
+      : getTerminalCellWidth(description) <= beside
+        ? [description]
+        : cutWidth > 1
+          ? [truncateTerminalDisplayText(description, cutWidth)]
+          : [];
   const head = lines[0] ?? '';
   // Only the first line carries the trailing text, so the lines below it wrap at the full width.
   const wrapped =
