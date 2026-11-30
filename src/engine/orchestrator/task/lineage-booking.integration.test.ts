@@ -305,7 +305,7 @@ function split(
   };
 }
 
-describe('the booking of a lineage after a rewrite or a split', { timeout: 90_000 }, () => {
+describe('the booking of a lineage after a rewrite or a split', () => {
   it('books the files of the replaced attempts on the rewritten brief', async () => {
     const { ref, result } = await runLineage({
       answers: [(failing) => rewrite(failing, true)],
