@@ -2,12 +2,19 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { makeRunnerCallActivity } from '#testing/helpers/events/runner-call.js';
+import { makePlannerHeartbeat } from '#testing/helpers/events/planner.js';
+import {
+  makeRunnerCallActivity,
+  makeRunnerCallHeartbeat,
+} from '#testing/helpers/events/runner-call.js';
 import { sessionDir } from '../../../src/core/paths.js';
 import { ensureSplitbriefDir, ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
 import { SessionLogEventEntrySchema } from '../../../src/core/schemas/session-log.js';
 import type { EngineEvent, EngineEventOf } from '../../../src/engine/events/types.js';
-import { createJsonlSink } from '../../../src/engine/events/sinks/jsonl.js';
+import {
+  createJsonlSink,
+  isExcludedFromSessionLog,
+} from '../../../src/engine/events/sinks/jsonl.js';
 import { createStdoutJsonSink } from '../../../src/engine/events/sinks/stdout-json.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 
@@ -93,6 +100,19 @@ describe.skipIf(process.env.SPLITBRIEF_PERF !== '1')('event sinks throughput per
     withTempProject('splitbrief-jsonl-perf-', (projectDir) => {
       const sink = createJsonlSink({ projectDir, sessionId });
       const events = protectedPublicEvents(700);
+      events.push(makePlannerHeartbeat({ ts: 4_000 }), makeRunnerCallHeartbeat({ ts: 4_001 }), {
+        type: 'runner_call_tool_use',
+        ts: 4_002,
+        phase: 'planning',
+        callId: 'call-0',
+        role: 'planner',
+        backendKind: 'cli',
+        sequence: 1,
+        stage: 'delta',
+        toolUseId: 'tool-1',
+        name: 'Bash',
+        inputDelta: '{"command":',
+      });
 
       forceGc();
       const startedAt = performance.now();
@@ -105,10 +125,17 @@ describe.skipIf(process.env.SPLITBRIEF_PERF !== '1')('event sinks throughput per
         .split('\n')
         .filter(Boolean)
         .map((line) => SessionLogEventEntrySchema.parse(JSON.parse(line)));
-      expect(records.map((record) => record.type)).toEqual(events.map((event) => event.type));
+      const recordTypes = records.map((record) => record.type);
+      expect(recordTypes).toEqual(
+        events.filter((event) => !isExcludedFromSessionLog(event)).map((event) => event.type),
+      );
+      expect(recordTypes).not.toContain('runner_call_text_delta');
+      expect(recordTypes).not.toContain('planner_heartbeat');
+      expect(recordTypes).not.toContain('runner_call_heartbeat');
+      expect(recordTypes).not.toContain('runner_call_tool_use');
       expect(log).not.toContain(sentinel);
       expect(log).not.toContain('sk-abcdefghijklmnopqrst');
-      expect(log).toContain('assistant sk-***REDACTED*** 0');
+      expect(log).toContain('warning sk-***REDACTED*** sk-***REDACTED*** 0');
       expect(log).toContain('running echo sk-***REDACTED***');
       expect(elapsedMs).toBeLessThan(4_000);
     });
