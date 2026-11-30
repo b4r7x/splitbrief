@@ -41,8 +41,12 @@ import { useSeatAvailability } from './use-seat-availability.js';
 export const CREW_PANEL_DENSITY: OverlayDensity = 'wide';
 /** The title with the blank line under it, and the hint with the blank line above it. */
 const PANEL_CHROME_ROWS = 4;
-/** The note line and the blank line under it. */
-const NOTE_BLOCK_ROWS = 2;
+const NO_CONFIG_NOTE = 'No config. Setup saves .splitbrief/config.yaml.';
+
+/** The lines of a note and the blank line under it. */
+function noteRows(text: string): number {
+  return text.split('\n').length + 1;
+}
 
 interface CrewStepProps {
   noConfig: boolean;
@@ -85,25 +89,38 @@ export function CrewStep({
       ? undefined
       : wrapPathAware(cliSignInStep(signedOut.join(', '), 'setup'), innerWidth);
   const signInRows = signIn === undefined ? 0 : signIn.split('\n').length;
-  const listRoom =
-    innerRows -
-    PANEL_CHROME_ROWS -
-    (noConfig ? NOTE_BLOCK_ROWS : 0) -
-    (note === undefined ? 0 : NOTE_BLOCK_ROWS) -
-    signInRows;
-  // The notice takes only the rows the seats and Continue leave, past the blank row above it:
-  // a message never pushes a seat off the panel.
+  const noConfigNote = noConfig ? wrapPathAware(NO_CONFIG_NOTE, innerWidth) : undefined;
   const standingNotice = preparation ? preparationNotice(preparation) : undefined;
-  const notice = layoutPanelNotice(
-    feedback.message === null && standingNotice ? standingNotice : feedback,
-    {
-      width: innerWidth,
-      maxRows: standingNotice
-        ? PANEL_NOTICE_ROWS
-        : Math.min(PANEL_NOTICE_ROWS, listRoom - (crewRows.length + 1) - 1),
-    },
+  const layoutUnder = (notesRows: number) => {
+    const listRoom = innerRows - PANEL_CHROME_ROWS - notesRows - signInRows;
+    // The notice takes only the rows the seats and Continue leave, past the blank row above it:
+    // a message never pushes a seat off the panel.
+    const notice = layoutPanelNotice(
+      feedback.message === null && standingNotice ? standingNotice : feedback,
+      {
+        width: innerWidth,
+        maxRows: standingNotice
+          ? PANEL_NOTICE_ROWS
+          : Math.min(PANEL_NOTICE_ROWS, listRoom - (crewRows.length + 1) - 1),
+      },
+    );
+    return { notice, budget: listRoom - panelNoticeRows(notice) };
+  };
+  const listInput = { crewRows, verdict, presets, signIn: signIn !== undefined, innerWidth };
+  // A note keeps its rows only while the whole list fits under it, so it never pushes a seat or
+  // Continue out of view. The No config note gives way first.
+  const fitsUnder = (notesRows: number) =>
+    planSetupList({
+      ...listInput,
+      focusedPresetId: undefined,
+      budget: layoutUnder(notesRows).budget,
+    }).fits;
+  const keptNoteRows = note !== undefined && fitsUnder(noteRows(note)) ? noteRows(note) : 0;
+  const keepNoConfig =
+    noConfigNote !== undefined && fitsUnder(keptNoteRows + noteRows(noConfigNote));
+  const { notice, budget } = layoutUnder(
+    keptNoteRows + (keepNoConfig ? noteRows(noConfigNote) : 0),
   );
-  const budget = listRoom - panelNoticeRows(notice);
   const items: SetupItem[] = [
     ...presets.map((preset): SetupItem => ({ kind: 'preset', preset, key: `preset:${preset.id}` })),
     ...crewRows.map((row): SetupItem => ({ kind: 'crew', row, key: crewRowKey(row) })),
@@ -130,12 +147,8 @@ export function CrewStep({
   });
   const focusedItem = list.filtered[list.selectedIndex];
   const { layout, presetPlan, showHeaders, showGaps } = planSetupList({
-    crewRows,
-    verdict,
-    presets,
+    ...listInput,
     focusedPresetId: focusedItem?.kind === 'preset' ? focusedItem.preset.id : undefined,
-    signIn: signIn !== undefined,
-    innerWidth,
     budget,
   });
   const presetEntries = Map.groupBy(presetPlan.lines, (line) => line.row);
@@ -156,12 +169,12 @@ export function CrewStep({
 
   return (
     <OverlayPanel title="Set up your crew" density={CREW_PANEL_DENSITY} hint={hint}>
-      {noConfig && (
+      {keepNoConfig && (
         <Box marginBottom={1}>
-          <Text color={t.textDim}>No config. Setup saves .splitbrief/config.yaml.</Text>
+          <Text color={t.textDim}>{noConfigNote}</Text>
         </Box>
       )}
-      {note !== undefined && (
+      {keptNoteRows > 0 && (
         <Box marginBottom={1}>
           <Text color={t.textDim} wrap="truncate-end">
             {note}

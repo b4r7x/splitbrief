@@ -1,4 +1,5 @@
 import { ThemeText as Text, useTheme } from '../../components/theme.js';
+import { LIST_ROW_END } from '../../components/list-row/fit.js';
 import type { ListRowModel } from '../../components/list-row/plan.js';
 import type { Theme } from '../../core/theme/palette.js';
 import type { CrewLabVerdict } from '../../core/crew/labs.js';
@@ -23,7 +24,8 @@ export function crewRowModel(
   theme: Theme,
   status?: string,
 ): ListRowModel {
-  const statusWidth = status ? getTerminalCellWidth(CREW_COLUMN_GAP + status) : 0;
+  // The list row keeps its end cells after a status, so the identity fits left of both.
+  const statusWidth = status ? getTerminalCellWidth(CREW_COLUMN_GAP + status) + LIST_ROW_END : 0;
   const formatted = formatCrewRow({
     row,
     layout: { identityWidth: width - CREW_IDENTITY_COLUMN - statusWidth },

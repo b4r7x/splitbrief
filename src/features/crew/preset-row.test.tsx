@@ -122,10 +122,10 @@ function crewStates(): (readonly CrewPreset[])[] {
   ];
 }
 
-/** The widths Setup plans its crews at, from a 60-column terminal to a 120-column one. */
-function setupListWidths(): number[] {
+/** The widths Setup plans its crews at in the terminals from `first` to `last` columns. */
+function setupListWidths(first: number, last: number): number[] {
   const widths = new Set<number>();
-  for (let cols = 60; cols <= 120; cols++) {
+  for (let cols = first; cols <= last; cols++) {
     const { innerWidth } = overlayRect({ cols, rows: 40, density: CREW_PANEL_DENSITY });
     widths.add(innerWidth);
     widths.add(getScrollViewportContentWidth(innerWidth, 'padding'));
@@ -159,28 +159,55 @@ function reasonWith(notReady: readonly NotReady[], shown: number): string {
     .join(SOFT_SEP);
 }
 
+/** The first `shown` state words in reading order, then a count of the states left out. */
+function statesWith(notReady: readonly NotReady[], shown: number): string {
+  const labels = reasonGroups(notReady).map(({ label }) => label);
+  const hidden = labels.length - shown;
+  return [...labels.slice(0, shown), ...(hidden > 0 ? [`+${hidden} more`] : [])].join(SOFT_SEP);
+}
+
 /**
  * The reason in `room` cells: whole when it fits; else the most tool names in reading order that
- * fit, at least one; else the states alone.
+ * fit, at least one; else the most state words that fit with a count of the rest; else the count.
  */
 function expectedReason(notReady: readonly NotReady[], room: number): string {
   for (let shown = notReady.length; shown > 0; shown--) {
     const row = reasonWith(notReady, shown);
     if (getTerminalCellWidth(row) <= room) return row;
   }
-  return reasonGroups(notReady)
-    .map(({ label }) => label)
-    .join(SOFT_SEP);
+  for (let shown = reasonGroups(notReady).length; shown > 0; shown--) {
+    const row = statesWith(notReady, shown);
+    if (getTerminalCellWidth(row) <= room) return row;
+  }
+  return statesWith(notReady, 0);
+}
+
+/**
+ * What breaks the state-word rule in `row`: a state word cut short, or a state that is neither
+ * named nor counted. A row cut at its end counts nothing, so only its cut is checked.
+ */
+function stateWordProblem(row: string, notReady: readonly NotReady[]) {
+  const parts = row.split(SOFT_SEP);
+  const groups = reasonGroups(notReady);
+  for (const part of parts) {
+    const kept = part.endsWith(ELLIPSIS) ? part.slice(0, -ELLIPSIS.length) : '';
+    if (kept !== '' && groups.some(({ label }) => label.startsWith(kept))) return `cut "${part}"`;
+  }
+  if (row.includes(ELLIPSIS)) return undefined;
+  const named = groups.filter(({ state, label }) =>
+    parts.some((part) => part === label || (state === 'unavailable' && part.startsWith('needs '))),
+  );
+  if (named.some((group, index) => group !== groups[index])) return 'states out of order';
+  const hidden = groups.length - named.length;
+  return hidden === 0 || parts.at(-1) === `+${hidden} more` ? undefined : `${hidden} not counted`;
 }
 
 /** What is wrong with `row` as the one-row reason of `notReady` in `room` cells. */
 function reasonProblem(row: string, notReady: readonly NotReady[], room: number) {
   if (getTerminalCellWidth(row) > room) return 'too wide';
   if (row.includes(ELLIPSIS)) return 'cut';
-  for (const { state, label } of reasonGroups(notReady)) {
-    const word = state === 'unavailable' && row.includes('needs ') ? 'needs ' : label;
-    if (!row.split(SOFT_SEP).some((part) => part.startsWith(word))) return `no "${label}"`;
-  }
+  const problem = stateWordProblem(row, notReady);
+  if (problem !== undefined) return problem;
   const expected = expectedReason(notReady, room);
   return row === expected ? undefined : `not "${expected}"`;
 }
@@ -282,6 +309,40 @@ describe('crew preset row', () => {
     }
   });
 
+  it.each([
+    [28, 'Needs sign-in · +1 more', 'Needs sign-in · +1 more'],
+    [29, 'Needs sign-in · +1 more', 'Needs sign-in · +1 more'],
+    [30, 'Needs sign-in · Incompatible', 'Needs sign-in · +1 more'],
+    [31, 'Needs sign-in · Incompatible', 'Needs sign-in · +1 more'],
+  ])(
+    'keeps each state word of a focused two-state crew reason whole at %i cells',
+    (width, incompatible, modelRequired) => {
+      const reasonOf = (preset: CrewPreset) =>
+        planPresetRows([preset], width, { focusedId: preset.id }).lines.at(-1)?.name.trim();
+
+      expect(
+        reasonOf({
+          ...PRESET,
+          notReady: [
+            { tool: 'claude-code', state: 'unauthenticated' },
+            { tool: 'codex', state: 'incompatible' },
+          ],
+        }),
+      ).toBe(incompatible);
+      expect(
+        reasonOf({
+          ...PRESET,
+          id: 'claude-plan-opencode-build',
+          label: 'Claude plan, OpenCode build',
+          notReady: [
+            { tool: 'claude-code', state: 'unauthenticated' },
+            { tool: 'opencode', state: 'model-required' },
+          ],
+        }),
+      ).toBe(modelRequired);
+    },
+  );
+
   it('paints the reason row dim under the highlight', async () => {
     const originalLevel = chalk.level;
     chalk.level = 1;
@@ -300,7 +361,7 @@ describe('crew preset row', () => {
     }
   });
 
-  it.each(setupListWidths())(
+  it.each(setupListWidths(60, 120))(
     'keeps the focused crew reason on one row of whole words at %i cells for every readiness and focus',
     (width) => {
       const room = width - getTerminalCellWidth(listRowLead('default'));
@@ -356,6 +417,44 @@ describe('crew preset row', () => {
               stacked ? room : Number.POSITIVE_INFINITY,
             );
             if (problem !== undefined) problems.push(`${problem}: ${at}`);
+          }
+        }
+      }
+
+      expect({ count: problems.length, first: problems.slice(0, 4) }).toEqual({
+        count: 0,
+        first: [],
+      });
+    },
+  );
+
+  it.each(setupListWidths(1, 160))(
+    'never cuts a state word of a focused crew reason at %i cells for every readiness',
+    (width) => {
+      const problems: string[] = [];
+      for (const presets of crewStates()) {
+        for (const compact of [false, true]) {
+          const crews = planPresetRows(presets, width, { focusedId: undefined, compact }).lines;
+          for (const [index, focus] of presets.entries()) {
+            if (focus.notReady.length === 0) continue;
+            const own = planPresetRows(presets, width, {
+              focusedId: focus.id,
+              compact,
+            }).lines.filter((line) => line.row === index);
+            const crewRows = crews.filter((line) => line.row === index).length;
+            const reason =
+              own.length > crewRows
+                ? own
+                    .slice(crewRows)
+                    .map((line) => line.name.trim())
+                    .join(' ')
+                : (own[0]?.description.trim().replace(UNAVAILABLE + SOFT_SEP, '') ?? '');
+            const problem = stateWordProblem(reason, focus.notReady);
+            if (problem !== undefined) {
+              problems.push(
+                `${problem}: ${focus.label} ${focus.notReady.map(({ tool, state }) => `${tool} ${state}`).join(', ')}${compact ? ' compact' : ''} → "${reason}"`,
+              );
+            }
           }
         }
       }

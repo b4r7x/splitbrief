@@ -202,6 +202,7 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['home-preparing-slow-long', ['60x18', '68x20', '80x24']],
   ['home-starting-slow-long', ['60x18', '68x20', '80x24', '120x40']],
   ['setup-starting-slow-long', ['60x18', '68x20', '80x24', '120x40']],
+  ['setup-crew-reason-states', ['39x24']],
   ['workflow-continuing-slow-long', ['60x18', '68x20', '80x24', '120x40']],
   ['home-cold-failed', ['120x40', '80x24', '60x18', '160x45']],
   ['home-recent-check-failed', ['120x40', '80x24', '60x18', '160x45']],

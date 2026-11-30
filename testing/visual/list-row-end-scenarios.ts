@@ -20,6 +20,8 @@ const LISTS_WITH_VALUES = new Set([
   'overlay-settings-end-checks',
   'overlay-skills-list',
   'setup-signed-out-tools',
+  'setup-first-run-signed-out',
+  'setup-crew-reason-states',
   'workflow-approval-confirm-short',
   'workflow-question-overflow',
   'workflow-recovery-apply-conflict',

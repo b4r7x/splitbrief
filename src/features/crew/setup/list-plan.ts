@@ -18,7 +18,8 @@ export type SetupItem =
 /**
  * The panel yields in one order until it fits: the cross-lab verdict first (inside
  * `planSeatBlock`), then the section headers, then the blank rows between blocks and under the
- * sign-in step, then ready-made crew descriptions. The list scrolls when the items exceed the budget.
+ * sign-in step, then ready-made crew descriptions. The list scrolls when the items exceed the budget;
+ * `fits` says it does not, so a standing note above it can keep its rows.
  */
 const LADDER = [
   { headers: true, gaps: true },
@@ -73,13 +74,14 @@ export function planSetupList(input: SetupListInput) {
   let presetPlan = planPresetRows(input.presets, input.innerWidth, { focusedId });
   let staged = planStage(input, LADDER[0], presetPlan);
   for (const stage of LADDER.slice(1)) {
-    if (staged.rows <= input.budget) return { ...staged.plan, presetPlan };
+    if (staged.rows <= input.budget) return { ...staged.plan, presetPlan, fits: true };
     if ('compact' in stage) {
       presetPlan = planPresetRows(input.presets, input.innerWidth, { focusedId, compact: true });
     }
     staged = planStage(input, stage, presetPlan);
   }
-  if (staged.rows > input.budget) {
+  const fits = staged.rows <= input.budget;
+  if (!fits) {
     // A full list already sets the panel height. Use its last row for a focused reason only.
     if (staged.rows - presetPlan.spareRows > input.budget) {
       presetPlan = planPresetRows(
@@ -90,7 +92,7 @@ export function planSetupList(input: SetupListInput) {
     }
     presetPlan = { ...presetPlan, spareRows: 0 };
   }
-  return { ...staged.plan, presetPlan };
+  return { ...staged.plan, presetPlan, fits };
 }
 
 export function sectionOf(item: SetupItem): string {

@@ -7588,6 +7588,37 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'setup-first-run-signed-out',
+      title: 'Setup · first run with tools not signed in',
+      surface: screenSurface('setup'),
+      checkpoint: {
+        id: 'ready',
+        title: 'Seats and Continue in view',
+        kind: 'ready',
+        marker: 'Sign in to',
+      },
+      elements: [
+        { id: 'header', title: 'Setup header' },
+        { id: 'setup-panel', title: 'Setup panel' },
+      ],
+    }),
+    defineScenario({
+      id: 'setup-crew-reason-states',
+      title: 'Setup · a crew whose tools need two different steps',
+      surface: screenSurface('setup'),
+      checkpoint: {
+        id: 'focused-preset',
+        title: 'The focused crew counts the state that does not fit',
+        kind: 'ready',
+        marker: 'Needs sign-in · +1 more',
+      },
+      viewports: [viewport({ cols: 39, rows: 24 })],
+      elements: [
+        { id: 'header', title: 'Setup header' },
+        { id: 'setup-panel', title: 'Setup panel' },
+      ],
+    }),
+    defineScenario({
       id: 'setup-api-endpoint-override',
       title: 'Setup · ready endpoint override',
       surface: screenSurface('setup'),

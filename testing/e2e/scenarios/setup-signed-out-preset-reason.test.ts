@@ -82,9 +82,10 @@ it('keeps the reason of a focused signed-out crew on one row in a 60x18 terminal
               /^ {2}(\S) {4}Claude Code CLI, \+1 more · Needs sign-in +\1 *$/u,
             );
             expect(shown[at + 2]).toContain('Codex crew, Claude review');
-            expect(shown.some((row) => row.includes('BUILD     Ollama · Qwen2.5 Coder 7B'))).toBe(
-              true,
-            );
+            // The model does not fit beside the status and the 2 end cells, so the identity drops it whole.
+            expect(
+              shown.some((row) => /^ {2}\S {4}BUILD {5}Ollama {2,}Unavailable /u.test(row)),
+            ).toBe(true);
             expect(shown.some((row) => /^ {2}\S {4}REVIEW /u.test(row))).toBe(true);
             expect(shown.some((row) => row.includes('Continue · choose ready seats'))).toBe(true);
             expect(shown.filter((row) => row.includes(' more'))).toEqual([shown[at + 1]]);

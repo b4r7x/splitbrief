@@ -1316,7 +1316,7 @@ describe('SetupScreen', () => {
     });
   });
 
-  it('keeps the presets and seats reachable and the save error on one line at the smallest supported viewport', async () => {
+  it('keeps the presets and seats reachable and the whole save error at the smallest supported viewport', async () => {
     terminalSizeStore.__testReset({ cols: 60, rows: 18 });
     freshDiscovery(beginDiscovery(), 1);
     const ui = renderFeature(<SetupScreen prepare={async (input) => preparedOutcome(input)} />, {
@@ -1346,9 +1346,10 @@ describe('SetupScreen', () => {
     expect(unbroken(lines.at(0))).toBe(true);
     expect(unbroken(lines.at(-1))).toBe(true);
     expect(lines.filter((line) => line.includes('Failed to save config'))).toHaveLength(1);
-    expect(lines.join('\n')).not.toContain('splitbrief.yaml');
+    expect(lines.join('\n')).toContain('splitbrief.yaml in this project');
     expect(lines.length).toBeLessThanOrEqual(18);
-    expect(lines.join('\n')).toContain('No config. Setup saves .splitbrief/config.yaml.');
+    // The list scrolls under the message, so the standing notes give up their rows.
+    expect(lines.join('\n')).not.toContain('No config.');
     await focusRow(ui, UP, 'Claude crew, Codex review');
     for (const label of ['PLAN', 'BUILD', 'REVIEW', 'Continue']) await focusRow(ui, DOWN, label);
     ui.unmount();

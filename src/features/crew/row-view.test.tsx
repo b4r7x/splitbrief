@@ -1,5 +1,10 @@
-import { useTheme } from '../../components/theme.js';
+import { defaultTheme, useTheme } from '../../components/theme.js';
 import { ListEntry, planListEntries } from '../../components/list-row/rows.js';
+import { getScrollViewportContentWidth } from '../../components/scrollbar.js';
+import { NON_READY_CLI_READINESS_STATES } from '../../core/discovery/detection/tool.js';
+import { overlayRect } from '../../core/navigation/overlay-rect.js';
+import { formatPickerStatusLabel } from '../../core/readiness/cli-remediation.js';
+import { CREW_PANEL_DENSITY } from './setup/crew-step.js';
 import { Box } from 'ink';
 import type { ReactElement } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -127,6 +132,47 @@ describe('crew row view', () => {
         expect(frame).not.toContain(glyph(name, tier));
       }
     }
+  });
+
+  it('plans a seat identity beside each status as the row model fit it, from 39 to 160 columns', () => {
+    const configs = [
+      makeConfig(),
+      makeConfig({
+        planner: { kind: 'cli', tool: 'claude-code', model: 'claude-sonnet-4' },
+        implementer: {
+          kind: 'api',
+          provider: 'ollama',
+          service: 'ollama',
+          offering: 'local',
+          model: 'qwen2.5-coder:7b',
+          apiBase: 'http://127.0.0.1:11434/v1',
+        },
+        reviewer: { kind: 'cli', tool: 'codex', model: 'gpt-5.1-codex' },
+      }),
+    ];
+    const statuses = [...NON_READY_CLI_READINESS_STATES, 'model-required' as const].map((state) =>
+      formatPickerStatusLabel({ state }),
+    );
+    const widths = new Set<number>();
+    for (let cols = 39; cols <= 160; cols++) {
+      const { innerWidth } = overlayRect({ cols, rows: 40, density: CREW_PANEL_DENSITY });
+      widths.add(innerWidth);
+      widths.add(getScrollViewportContentWidth(innerWidth, 'padding'));
+    }
+    const cut: string[] = [];
+    for (const config of configs) {
+      for (const row of deriveCrewRows({ config })) {
+        for (const status of statuses) {
+          for (const width of widths) {
+            const model = crewRowModel(row, width, defaultTheme, status);
+            const [line] = planListEntries([model], { width }).get(0) ?? [];
+            if (line?.name !== model.name.trimEnd()) cut.push(`${width}: ${line?.name} ${status}`);
+          }
+        }
+      }
+    }
+
+    expect(cut).toEqual([]);
   });
 
   it('hangs the verdict line off the identity column', async () => {

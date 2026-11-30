@@ -32,14 +32,27 @@ function reasonText(groups: readonly ReasonGroup[], shown = Number.POSITIVE_INFI
     .join(SOFT_SEP);
 }
 
-/** One row: the whole reason, else the most tools that fit (at least one), else the states alone. */
+/**
+ * One row: the whole reason, else the most tools that fit (at least one), else the most states
+ * that fit with the rest counted as `+N more`, else that count alone. A state word is never cut.
+ */
 function fitReason(groups: readonly ReasonGroup[], room: number): string {
   const total = groups.reduce((sum, { names }) => sum + names.length, 0);
   for (let shown = total; shown > 0; shown--) {
     const text = reasonText(groups, shown);
     if (getTerminalCellWidth(text) <= room) return text;
   }
-  return groups.map(({ state }) => formatPickerStatusLabel({ state })).join(SOFT_SEP);
+  const states = groups.map(({ state }) => formatPickerStatusLabel({ state }));
+  const statesText = (shown: number) =>
+    [
+      ...states.slice(0, shown),
+      ...(shown < states.length ? [`+${states.length - shown} more`] : []),
+    ].join(SOFT_SEP);
+  for (let shown = states.length; shown > 0; shown--) {
+    const text = statesText(shown);
+    if (getTerminalCellWidth(text) <= room) return text;
+  }
+  return statesText(0);
 }
 
 export function planPresetRows(

@@ -531,6 +531,8 @@ export function createSetupFixture(
     | 'saved-ignore-rule'
     | 'unavailable'
     | 'signed-out'
+    | 'first-run-signed-out'
+    | 'signed-out-incompatible'
     | 'config-only'
     | 'detecting'
     | 'cancelled'
@@ -567,7 +569,12 @@ export function createSetupFixture(
         '.gitignore':
           state === 'saved-ignore-rule' ? 'node_modules/\n' : 'node_modules/\n.splitbrief/\n',
       });
-      if (state !== 'unavailable' && state !== 'signed-out' && state !== 'config-only') {
+      if (
+        state !== 'unavailable' &&
+        state !== 'signed-out' &&
+        state !== 'signed-out-incompatible' &&
+        state !== 'config-only'
+      ) {
         loadVisualProjectWithoutConfig();
       }
       if (state === 'config-only') {
@@ -640,12 +647,22 @@ export function createSetupFixture(
         detectionStore.beginRefresh({ contexts: VISUAL_DETECTION_CONTEXTS });
       else if (state === 'cancelled') publishColdCheck('cancelled');
       // A new machine: three tools installed but not signed in, one ready.
-      else if (state === 'signed-out')
+      else if (state === 'signed-out' || state === 'first-run-signed-out')
         publishVisualDiscovery({
           cliTools: [
             cliDetectionFor('unauthenticated', 'claude-code'),
             cliDetectionFor('unauthenticated', 'codex'),
             cliDetectionFor('unauthenticated', 'antigravity'),
+            cliDetectionFor('ready', 'opencode'),
+          ],
+          modelsDev: { catalog: {} },
+        });
+      // Claude Code not signed in and a Codex version this release does not run: two states.
+      else if (state === 'signed-out-incompatible')
+        publishVisualDiscovery({
+          cliTools: [
+            cliDetectionFor('unauthenticated', 'claude-code'),
+            cliDetectionFor('incompatible', 'codex'),
             cliDetectionFor('ready', 'opencode'),
           ],
           modelsDev: { catalog: {} },
@@ -714,7 +731,7 @@ export function createSetupFixture(
         for (const key of ['\x1b[A', '\x1b[A', '\x1b[A', '\r']) await write.press(key);
       },
     }),
-    ...(state === 'signed-out' && {
+    ...((state === 'signed-out' || state === 'signed-out-incompatible') && {
       afterMount: async (write) => {
         if (focusPreset) await write.press('\x1b[H');
       },
@@ -2050,6 +2067,8 @@ export const screenFixtureRegistry: FixtureRegistry = new Map([
   [scenarioId('setup-saved-ignore-rule'), () => createSetupFixture('saved-ignore-rule')],
   [scenarioId('setup-unavailable-seat'), () => createSetupFixture('unavailable')],
   [scenarioId('setup-signed-out-tools'), () => createSetupFixture('signed-out')],
+  [scenarioId('setup-first-run-signed-out'), () => createSetupFixture('first-run-signed-out')],
+  [scenarioId('setup-crew-reason-states'), () => createSetupFixture('signed-out-incompatible')],
   [scenarioId('setup-config-only-tool'), () => createSetupFixture('config-only')],
   [scenarioId('setup-api-endpoint-override'), () => createSetupFixture('api-override')],
   [scenarioId('setup-custom-api'), () => createSetupFixture('custom-api')],
