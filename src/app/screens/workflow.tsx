@@ -27,16 +27,21 @@ import {
 } from '../../features/workflow/hooks/workflow-screen/use-panels.js';
 import { useWorkflowKeys } from '../../features/workflow/hooks/use-keys.js';
 import { useAtRestByline } from '../../features/workflow/hooks/workflow-screen/use-at-rest-byline.js';
+import { useConversationViewport } from '../../features/workflow/hooks/workflow-screen/use-conversation-viewport.js';
 import { closedBlockKey } from '../../features/workflow/closed/block.js';
 import { transcriptTail } from '../../features/workflow/conversation-rows/blocks/tail.js';
 import { recordedCrewHeader } from '../../features/workflow/closed/header.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { useSessionPreparationTakesPage } from '../session-preparation.js';
 import { controlsStore } from '../../stores/ui/controls.js';
-import { inputHeightStore } from '../../stores/ui/input-height.js';
+import { composerDockRows } from '../../components/composer/dock-rows.js';
 import { reviewStore } from '../../stores/workflow/review.js';
 import { useStores } from '../../stores/use-many.js';
-import { getReviewPanelBudget, WORKFLOW_SIDEBAR_GAP } from '../../features/workflow/layout/rect.js';
+import {
+  getReviewPanelBudget,
+  showsReviewDocument,
+  WORKFLOW_SIDEBAR_GAP,
+} from '../../features/workflow/layout/rect.js';
 import {
   clearWorkflowFrame,
   publishWorkflowFrame,
@@ -97,17 +102,16 @@ export function WorkflowScreen({
   readClipboardImage,
   listProjectFiles,
 }: WorkflowScreenProps) {
-  const [input, terminal] = useStores(inputHeightStore, terminalSizeStore);
+  const [terminal] = useStores(terminalSizeStore);
   const { cols, rows } = terminal;
   useStores(stopStore, runViewStore);
   const stopMenuOpen = overlayStore.use((state) => state.active === 'stop-sheet');
   const stopMenu = useStopMenuRows();
   const parked = stopStore.use((state) => state.phase === 'parked');
-  const inputRows = input.rows;
+  // Start from the composer's resting height (one input row, no hint row); it reports each change.
+  const [inputRows, setInputRows] = useState(composerDockRows(0, 1));
   const sidebarVisible = controlsStore.use((s) => s.sidebarVisible);
   const [frameOwner] = useState(() => Symbol());
-  const [scrollAboveLabel, setScrollAboveLabel] = useState('');
-  const [scrollBelowLabel, setScrollBelowLabel] = useState('');
   const reviewConfirms = reviewStore.use((state) => state.confirms);
   const recoveryIssue = runViewStore.use((view) => view.halt?.issue ?? null);
   const recoveryStepReadsNone = runViewStore.use(haltReadsNoWords);
@@ -289,35 +293,6 @@ export function WorkflowScreen({
   const left =
     1 +
     (layout.sidebarWidth > 0 ? WORKFLOW_GUTTER_X + layout.sidebarWidth + WORKFLOW_SIDEBAR_GAP : 0);
-  const frame: WorkflowFrameDraft = {
-    owner: frameOwner,
-    selection: routerStore.currentSelection(),
-    visible: !covered && (!model.hasOverlay || stopMenuOpen),
-    contentRect: {
-      top,
-      left,
-      width: layout.contentWidth,
-      height: contentHeight,
-      right: left + Math.max(0, layout.contentWidth - 1),
-      bottom: top + Math.max(0, contentHeight - 1),
-    },
-    railZones: getRailStageZones({
-      form: railForm,
-      short: railChoice.short,
-      phase: model.phase,
-      cols,
-      fraction,
-      stages: railStages,
-      leftCol: WORKFLOW_GUTTER_X + 1,
-    }),
-    viewport: null,
-  };
-  // Layout effects run from the viewport up to the screen. A viewport-only commit updates the
-  // same frame, while a screen commit replaces the chrome and viewport together.
-  useLayoutEffect(() => {
-    publishWorkflowFrame(frame);
-  });
-  useLayoutEffect(() => () => clearWorkflowFrame(frameOwner), [frameOwner]);
   const seatLine =
     crewChrome?.seatLine ?? (railChoice.line === 'none' ? [] : displayedSeatLines[railChoice.line]);
 
@@ -351,6 +326,43 @@ export function WorkflowScreen({
     width: layout.contentWidth,
     viewportRows: contentHeight,
   });
+  const conversation = useConversationViewport({
+    height: contentHeight,
+    conversationWidth: layout.contentWidth,
+    sidebarShowsTasks: layout.sidebarWidth > 0,
+    showReview: showsReviewDocument(model.inputMode.mode, model.reviewFilePath, contentHeight),
+    tail,
+  });
+  const frame: WorkflowFrameDraft = {
+    owner: frameOwner,
+    selection: routerStore.currentSelection(),
+    visible: !covered && (!model.hasOverlay || stopMenuOpen),
+    contentRect: {
+      top,
+      left,
+      width: layout.contentWidth,
+      height: contentHeight,
+      right: left + Math.max(0, layout.contentWidth - 1),
+      bottom: top + Math.max(0, contentHeight - 1),
+    },
+    railZones: getRailStageZones({
+      form: railForm,
+      short: railChoice.short,
+      phase: model.phase,
+      cols,
+      fraction,
+      stages: railStages,
+      leftCol: WORKFLOW_GUTTER_X + 1,
+    }),
+    viewport: conversation?.viewport ?? null,
+  };
+  useLayoutEffect(() => {
+    publishWorkflowFrame(frame);
+  });
+  useLayoutEffect(() => () => clearWorkflowFrame(frameOwner), [frameOwner]);
+  const conversationView = conversation?.view ?? null;
+  const scrollAboveLabel = conversationView?.above ?? '';
+  const scrollBelowLabel = conversationView?.below ?? '';
   const chrome = useAtRestByline({
     model,
     cols,
@@ -423,6 +435,7 @@ export function WorkflowScreen({
             }
             readClipboardImage={readClipboardImage}
             listProjectFiles={listProjectFiles}
+            onDockRowsChange={setInputRows}
             emptyAnswerNotice={recoveryPromptOpen ? RECOVERY_EMPTY_ENTER_NOTICE : undefined}
             onRuntimeCommand={model.handleRuntimeCommand}
             commands={commands}
@@ -473,14 +486,10 @@ export function WorkflowScreen({
         frame={frame}
         showSidebar={layout.sidebarWidth > 0}
         sidebarWidth={layout.sidebarWidth}
-        inputMode={model.inputMode}
-        reviewFilePath={model.reviewFilePath}
         reviewKeysActive={workflowKeysActive}
         contentHeight={contentHeight}
         contentWidth={layout.contentWidth}
-        onScrollAbove={setScrollAboveLabel}
-        onScrollBelow={setScrollBelowLabel}
-        {...(tail.length > 0 && { transcriptTail: tail })}
+        conversation={conversationView}
         {...(crewChrome !== null && { recordedCrew: crewChrome.seats })}
       />
       <Box height={panelBelow ? 0 : layout.promptBoxRows} flexDirection="column" flexShrink={0}>

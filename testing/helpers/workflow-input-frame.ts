@@ -3,7 +3,7 @@ import { onTestFinished } from 'vitest';
 import { routeClosedAtRest, routeRunRef, routerStore } from '../../src/stores/navigation/router.js';
 import { controlsStore } from '../../src/stores/ui/controls.js';
 import { terminalSizeStore } from '../../src/stores/ui/terminal-size.js';
-import { inputHeightStore } from '../../src/stores/ui/input-height.js';
+import { composerDockRows } from '../../src/components/composer/dock-rows.js';
 import { conversationScrollStore } from '../../src/stores/workflow/conversation-scroll.js';
 import { lifecycleStore } from '../../src/stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../src/stores/workflow/run-view.js';
@@ -50,7 +50,6 @@ export function workflowInputFrame(
   const { cancelled, status } = lifecycleStore.get();
   const review = reviewStore.get();
   const question = questionPromptStore.get();
-  const inputRows = inputHeightStore.get().rows;
   const atRest = route.screen === 'workflow' && route.execution.kind === 'at-rest';
   const requestedPromptRows =
     inputMode === 'review' && phase === 'reviewing-plan'
@@ -61,7 +60,7 @@ export function workflowInputFrame(
   const layout = workflowScreenLayout({
     cols,
     rows,
-    inputRows,
+    inputRows: composerDockRows(0, 1),
     feedbackRows: 1,
     sidebarVisible,
     requestedPromptRows,
@@ -146,7 +145,6 @@ export function useWorkflowInputFrame() {
   useStores(
     controlsStore,
     terminalSizeStore,
-    inputHeightStore,
     conversationScrollStore,
     lifecycleStore,
     runViewStore,

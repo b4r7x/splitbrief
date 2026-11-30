@@ -28,7 +28,10 @@ interface ShowDiffEditorOptions {
 }
 
 const WAIT = { timeout: 30_000 };
-/** The OSC the preload writes after the redraw, with the count of resize listeners it reached. */
+/**
+ * The OSC the preload writes around the redraw: first the count of resize listeners it will reach,
+ * then `done`. Ink repaints inside the `resize` emit, so that repaint comes between the two.
+ */
 const REDRAW_MARK = 5379;
 
 export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
@@ -73,9 +76,11 @@ export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
         const frames: string[] = [];
         display.onFrame((frame) => frames.push(frame));
         let redrawListeners: number | undefined;
+        let redrawDone = false;
         let repainted = false;
-        terminal.parser.registerOscHandler(REDRAW_MARK, (listeners) => {
-          redrawListeners = Number(listeners);
+        terminal.parser.registerOscHandler(REDRAW_MARK, (data) => {
+          if (data === 'done') redrawDone = true;
+          else redrawListeners = Number(data);
           return true;
         });
         terminal.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
@@ -109,9 +114,9 @@ export async function mountShowDiffEditor(options: ShowDiffEditorOptions) {
           waitForText,
           waitForRedraw: async () => {
             await display.until(() => {
-              if (redrawListeners === undefined) throw new Error('The editor redraw did not run');
+              if (!redrawDone) throw new Error('The editor redraw did not run');
               // A GUI editor leaves the TUI on screen, and the TUI repaints for the resize after
-              // the mark. A terminal editor holds the TUI's output, so nothing follows the mark.
+              // the first mark. A terminal editor holds the TUI's output, so nothing follows it.
               if (gui && !repainted) throw new Error('The TUI did not repaint after the redraw');
             }, WAIT);
             if (redrawListeners === 0) {
@@ -256,8 +261,9 @@ const redraw = setInterval(() => {
   if (!existsSync(${JSON.stringify(startedPath)})) return;
   clearInterval(redraw);
   const listeners = process.stdout.listenerCount('resize');
-  process.stdout.emit('resize');
   process.stdout.write('\\x1b]${REDRAW_MARK};' + listeners + '\\x07');
+  process.stdout.emit('resize');
+  process.stdout.write('\\x1b]${REDRAW_MARK};done\\x07');
 }, 20);
 redraw.unref();
 `,

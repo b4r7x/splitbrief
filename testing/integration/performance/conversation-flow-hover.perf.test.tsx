@@ -3,7 +3,7 @@ import { renderFeature, tick } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { makePlannerText } from '#testing/helpers/events/planner.js';
 import type { EngineEvent } from '../../../src/engine/events/types.js';
-import { ConversationFlow } from '../../../src/features/workflow/components/conversation-flow/flow.js';
+import { WorkflowConversation } from '#testing/helpers/workflow-conversation.js';
 import { conversationScrollStore } from '../../../src/stores/workflow/conversation-scroll.js';
 import { eventsStore } from '../../../src/stores/workflow/events/state.js';
 import { lifecycleStore } from '../../../src/stores/workflow/lifecycle/state.js';
@@ -49,9 +49,7 @@ describe.skipIf(process.env.SPLITBRIEF_PERF !== '1')('conversation flow hover pe
     const events = largeConversation(4_000);
     eventsStore.__testReset({ events });
 
-    const ui = renderFeature(
-      <ConversationFlow height={24} conversationWidth={96} contentWidth={96} />,
-    );
+    const ui = renderFeature(<WorkflowConversation height={24} width={96} />);
     await tick(30);
 
     const baseline = stripAnsiStyles(ui.lastFrame() ?? '');

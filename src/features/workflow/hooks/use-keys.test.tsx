@@ -15,7 +15,6 @@ import { eventsStore } from '../../../stores/workflow/events/state.js';
 import { reviewStore } from '../../../stores/workflow/review.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
-import { inputHeightStore } from '../../../stores/ui/input-height.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { activityBatchKey } from '../conversation-rows/activity/batch-key.js';
 import {
@@ -519,7 +518,6 @@ describe('useWorkflowKeys', () => {
 
   it('PageDown, End, and the wheel reach the final markdown row at reviewing-briefs', async () => {
     terminalSizeStore.__testReset({ cols: 80, rows: 25, isSmall: false });
-    inputHeightStore.__testReset({ rows: 3 });
     runViewStore.__testReset({ phase: 'reviewing-briefs' });
     lifecycleStore.__testReset({ status: 'running' });
     reviewStore.setReviewFile(resolve('docs/WORKFLOW-CONVERSATION-SCROLL.md'));
@@ -606,7 +604,6 @@ describe('useWorkflowKeys', () => {
     '$label keys start from canonical clamped offsets and keep the sibling pane fixed',
     async ({ cols, rows }) => {
       terminalSizeStore.__testReset({ cols, rows });
-      inputHeightStore.__testReset({ rows: 3 });
       seedLongConversation();
 
       const initialConversation = readConversationScrollSnapshot();
@@ -645,7 +642,6 @@ describe('useWorkflowKeys', () => {
 
   it('question ownership scrolls through resize and resumes from the visible offset', async () => {
     terminalSizeStore.__testReset({ cols: 60, rows: 18 });
-    inputHeightStore.__testReset({ rows: 3 });
     seedLongConversation();
     const narrow = readConversationScrollSnapshot();
     conversationScrollStore.__testReset({ scrollOffset: narrow.maxOffset });
@@ -681,7 +677,6 @@ describe('useWorkflowKeys', () => {
 
   it('question ownership pages the transcript and leaves Ctrl+B to the answer composer', async () => {
     terminalSizeStore.__testReset({ cols: 120, rows: 40 });
-    inputHeightStore.__testReset({ rows: 3 });
     seedLongConversation();
     questionPromptStore.setHint('Question 1/1: Which boundary should own this behavior?');
     controlsStore.setInputMode('question');

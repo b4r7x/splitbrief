@@ -29,7 +29,7 @@ import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { WORKFLOW_GUTTER_X } from '../layout/chrome-rows.js';
 import { MARK_SLOT_CELLS } from '../../../components/row-leading.js';
 import { WorkflowFooter, WorkflowHeader } from './chrome.js';
-import { ConversationFlow } from './conversation-flow/flow.js';
+import { WorkflowConversation } from '#testing/helpers/workflow-conversation.js';
 import type { RouteData } from '../../../stores/navigation/router.js';
 
 const RAIL_STAGES = ['Plan', 'Build', 'Review'];
@@ -97,7 +97,7 @@ describe('WorkflowHeader', () => {
     const ui = renderFeature(
       <>
         <WorkflowHeader crewRows={[]} />
-        <ConversationFlow height={6} conversationWidth={80} contentWidth={80} />
+        <WorkflowConversation height={6} width={80} />
       </>,
     );
     await tick();

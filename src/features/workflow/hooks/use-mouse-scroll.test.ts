@@ -14,7 +14,6 @@ import { controlsStore } from '../../../stores/ui/controls.js';
 import { completionStore } from '../../../stores/ui/completion.js';
 import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
 import { eventsStore } from '../../../stores/workflow/events/state.js';
-import { inputHeightStore } from '../../../stores/ui/input-height.js';
 import {
   commitWorkflowInputFrame,
   workflowInputFrame,
@@ -68,7 +67,6 @@ describe('handleWorkflowMouseWheel', () => {
     resetAllStores();
     completionStore.reset();
     terminalSizeStore.__testReset({ cols: 80, rows: 24 });
-    inputHeightStore.__testReset({ rows: 3 });
   });
 
   it('scrolls the review pane when review mode is open', () => {
@@ -101,7 +99,6 @@ describe('handleWorkflowMouseWheel', () => {
     '$label wheel input starts from canonical clamped offsets',
     ({ cols, rows }) => {
       terminalSizeStore.__testReset({ cols, rows });
-      inputHeightStore.__testReset({ rows: 3 });
       seedLongConversation();
 
       const initialConversation = readConversationScrollSnapshot();

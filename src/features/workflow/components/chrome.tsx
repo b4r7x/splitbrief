@@ -102,6 +102,7 @@ export function WorkflowFooter({
   onReturnToQuestion,
   readClipboardImage,
   listProjectFiles,
+  onDockRowsChange,
 }: {
   handleInput: (submission: Extract<DraftSubmission, { ok: true }>) => void;
   onEmptySubmit?: (() => void) | undefined;
@@ -142,6 +143,7 @@ export function WorkflowFooter({
   keepPlaceholderWhileFocused?: boolean | undefined;
   readClipboardImage?: typeof readSystemClipboardImage | undefined;
   listProjectFiles?: typeof listFiles | undefined;
+  onDockRowsChange?: ((rows: number) => void) | undefined;
 }) {
   const boxHints: ComposerBoxHints = { keys: boxHintOverride?.keys ?? '' };
   const composerSession = mode === 'review' ? `review:${reviewEpoch ?? 0}` : 'non-review';
@@ -196,6 +198,7 @@ export function WorkflowFooter({
         }}
         readClipboardImage={readClipboardImage}
         listProjectFiles={listProjectFiles}
+        onDockRowsChange={onDockRowsChange}
         onEmptySubmit={onEmptySubmit}
         emptyAnswerNotice={emptyAnswerNotice}
         onRuntimeCommand={onRuntimeCommand}

@@ -1,6 +1,7 @@
 import { overlayWidth } from '../../core/navigation/overlay-rect.js';
 import { wrapHard } from '../../utils/display-text/wrap.js';
 import { MARK_SLOT_CELLS } from '../../components/row-leading.js';
+import { composerDockRows } from '../../components/composer/dock-rows.js';
 import { getLogoTier, getLogoHeight, getLogoWidth, type LogoTier } from './logo.js';
 import type { HomeToolCheck } from './tool-check.js';
 
@@ -52,7 +53,7 @@ const FOCUSED_FILTER_BLOCK_ROWS = 4;
 const COMPACT_CONFIG_BLOCK_ROWS = 2;
 const HOME_MAX_WIDTH = 108;
 // The home row over a one-row input box.
-export const RESTING_DOCK_ROWS = 4;
+export const RESTING_DOCK_ROWS = composerDockRows(1, 1);
 // The blank rows at the foot of a resting body: its spare row and the session list's bottom
 // margin. A taller dock and the No config notice take these before they take any content.
 const BODY_SLACK_ROWS = 2;

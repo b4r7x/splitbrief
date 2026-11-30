@@ -300,6 +300,16 @@ it('keeps Session at the seven-row boundary when the closed header shows the cre
   expect(frame).toContain('└ Session  closed-summary');
 });
 
+it('keeps the crew row of the summary in every frame from the sessions list on, one row above that boundary', async () => {
+  const frames = await openAppliedRun({ cols: 80, rows: 16 }, async (run) => [...run.frames()]);
+  const summaries = frames.filter(
+    (frame) => frame.includes('● Applied to your checkout') && frame.includes('Run closed'),
+  );
+
+  expect(summaries.length).toBeGreaterThan(0);
+  expect(summaries.filter((frame) => !/├ Crew {5}PLAN /u.test(frame))).toEqual([]);
+});
+
 it('shows a short draft-removal notice and the full transcript message when you open another run', async () => {
   const draft = createDraftDocument('old unsent words');
   await openAppliedRun(

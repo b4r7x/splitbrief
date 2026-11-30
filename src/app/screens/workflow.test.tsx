@@ -97,7 +97,6 @@ const { terminalSizeStore } = await import('../../stores/ui/terminal-size.js');
 const { controlsStore } = await import('../../stores/ui/controls.js');
 const { routerStore } = await import('../../stores/navigation/router.js');
 const { overlayStore } = await import('../../stores/ui/overlay.js');
-const { inputHeightStore } = await import('../../stores/ui/input-height.js');
 const { inputHistoryStore } = await import('../../stores/ui/input-history.js');
 const { feedbackStore } = await import('../../stores/ui/feedback.js');
 const { composerLiveStore } = await import('../../stores/ui/composer-live.js');
@@ -256,10 +255,8 @@ describe('WorkflowScreen chrome calibration', () => {
   it('paints the body on the row the committed frame uses for pointer top', async () => {
     const cols = 120;
     const rows = 40;
-    const inputRows = 2;
     configStore.__testReset({ config: makeConfig(), projectDir });
     terminalSizeStore.__testReset({ cols, rows, isSmall: false });
-    inputHeightStore.__testReset({ rows: inputRows });
     navigatePreparedWorkflow(projectDir, 'chrome calibration');
 
     const ui = renderFeature(
@@ -926,7 +923,6 @@ describe('WorkflowScreen chrome calibration', () => {
     const brief = taskId('T001');
     configStore.__testReset({ config: makeConfig(), projectDir });
     terminalSizeStore.__testReset({ cols: 120, rows: 40 });
-    inputHeightStore.__testReset({ rows: 2 });
     navigatePreparedWorkflow(projectDir, 'parked stand-down');
     runWorkflow.mockImplementation(async (opts) => {
       publishEvent(opts, {

@@ -4620,7 +4620,8 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'workflow-closed-summary',
       title: 'Workflow · a long applied run as a summary',
       surface: screenSurface('workflow'),
-      viewports: WIDE_VIEWPORTS,
+      // At 80x16 the summary keeps its Crew row one row above the boundary that drops it.
+      viewports: [...WIDE_VIEWPORTS, viewport({ cols: 80, rows: 16 })],
       checkpoint: [
         {
           id: 'closed-summary',

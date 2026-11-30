@@ -22,7 +22,6 @@ import { eventsStore } from '../../../stores/workflow/events/state.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { resetWorkflow } from '../../../stores/workflow/actions/reset.js';
-import { inputHeightStore } from '../../../stores/ui/input-height.js';
 import { _resetMouseZones, registerMouseZone } from '../../../lib/terminal/mouse-zones.js';
 import {
   commitWorkflowInputFrame,
@@ -288,7 +287,6 @@ describe('workflow pointer handling', () => {
     terminalSizeStore.__testReset({ rows: 30, cols: 80 });
     conversationScrollStore.reset();
     resetWorkflow();
-    inputHeightStore.reset();
     lifecycleStore.__testReset();
     _resetMouseZones();
     _resetHoverThrottle();

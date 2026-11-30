@@ -47,7 +47,7 @@ import {
   commitWorkflowInputFrame,
   useWorkflowInputFrame,
 } from '#testing/helpers/workflow-input-frame.js';
-import { ConversationFlow } from '../features/workflow/components/conversation-flow/flow.js';
+import { WorkflowConversation } from '#testing/helpers/workflow-conversation.js';
 import { buildPromptCallbacks } from '../features/workflow/run-loop/prompt-callbacks.js';
 import { plainAnswer, type QuestionAnswer } from '../features/workflow/hooks/use-input-mode.js';
 import { configStore } from '../stores/project/config.js';
@@ -590,10 +590,9 @@ function RuntimeCommandsHarness({
   const model = useRuntimeCommands({ exit: () => {}, phase });
   onModel(model);
   const { contentRect } = useWorkflowInputFrame();
-  return createElement(ConversationFlow, {
+  return createElement(WorkflowConversation, {
     height: contentRect.height,
-    conversationWidth: contentRect.width,
-    contentWidth: contentRect.width,
+    width: contentRect.width,
   });
 }
 

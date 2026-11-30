@@ -36,7 +36,7 @@ it('opens another saved run at its tail with its own collapsed diffs', async () 
     fullscreen: true,
     viewport: { cols: 100, rows: 30 },
   });
-  const { child, projectDir, sessionId, screen, waitForText } = fixture;
+  const { child, projectDir, sessionId, frames, waitForText } = fixture;
   const openSessions = async (count: number) => {
     child.write('/sessions');
     await waitForText('Browse past sessions');
@@ -80,10 +80,12 @@ it('opens another saved run at its tail with its own collapsed diffs', async () 
     await openSessions(2);
     child.write('saved second');
     await waitForText('saved second');
+    const firstFrame = frames.length;
     child.write(PTY_SUBMIT_INPUT);
     await waitForText('Stopped at the review');
 
-    const frame = screen();
+    const frame = frames.slice(firstFrame).find((shown) => shown.includes('Stopped at the review'));
+    expect(frame).toBeDefined();
     expect.soft(frame).toContain('Second run final transcript line');
     expect.soft(frame).toMatch(/second-tail\.ts .*ctrl\+d/u);
     expect.soft(frame).not.toContain('second diff details');

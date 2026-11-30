@@ -9,7 +9,7 @@ import { CompletionOverlay } from './completion/overlay.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { useTerminalKeyboardActive } from '../../stores/ui/terminal-output.js';
 import { inputHistoryStore } from '../../stores/ui/input-history.js';
-import { inputHeightStore } from '../../stores/ui/input-height.js';
+import { composerDockRows } from './dock-rows.js';
 import { completionStore } from '../../stores/ui/completion.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
 import { configStore } from '../../stores/project/config.js';
@@ -95,6 +95,8 @@ interface ComposerProps {
   inputPaddingX?: number | undefined;
   readClipboardImage?: typeof readSystemClipboardImage | undefined;
   listProjectFiles?: typeof listProjectFiles | undefined;
+  /** The screen lays its body out around the rows the composer paints. */
+  onDockRowsChange?: ((rows: number) => void) | undefined;
 }
 
 function sessionDraftOwner(route: RouteData): SessionRef | null {
@@ -155,6 +157,7 @@ function ComposerInput({
   inputPaddingX = 1,
   readClipboardImage = readSystemClipboardImage,
   listProjectFiles,
+  onDockRowsChange,
 }: ComposerProps & { sessionRef: SessionRef | null }) {
   const theme = useTheme();
   const { stdout } = useStdout();
@@ -381,11 +384,11 @@ function ComposerInput({
   });
   const hintRows = Math.max(1, (notice?.layout.height ?? 0) + (homeHintLine === null ? 0 : 1));
   // Home plans its body around this height, so it counts the home row and its message rows.
-  const dockRows = (reserveHomeHint ? hintRows : 0) + visibleRows + 2;
+  const dockRows = composerDockRows(reserveHomeHint ? hintRows : 0, visibleRows);
 
   useEffect(() => {
-    inputHeightStore.setRows(dockRows);
-  }, [dockRows]);
+    onDockRowsChange?.(dockRows);
+  }, [dockRows, onDockRowsChange]);
 
   // The app-level esc ladder decides between the stop sheet and a protected draft, and it reads
   // keys outside this component, so what is typed here has to be published. It is a layout

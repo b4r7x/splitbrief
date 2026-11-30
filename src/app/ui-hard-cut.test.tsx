@@ -9,7 +9,7 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { Composer } from '../components/composer/view.js';
 import { getHomeLayout, RESTING_DOCK_ROWS } from '../features/home/layout.js';
 import { getLogo } from '../features/home/logo.js';
-import { ConversationFlow } from '../features/workflow/components/conversation-flow/flow.js';
+import { WorkflowConversation } from '#testing/helpers/workflow-conversation.js';
 import { InputFooter } from '../features/workflow/components/input-footer.js';
 import { configStore } from '../stores/project/config.js';
 import { routerStore, type RouteData } from '../stores/navigation/router.js';
@@ -160,9 +160,7 @@ const cases: ReadonlyArray<{
       });
       lifecycleStore.__testReset({ status: 'running', startedAt: Date.now() - 1_000 });
 
-      const transcript = renderFeature(
-        <ConversationFlow height={8} conversationWidth={80} contentWidth={80} />,
-      );
+      const transcript = renderFeature(<WorkflowConversation height={8} width={80} />);
       const byline = renderFeature(<InputFooter width={80} />);
 
       expect(transcript.lastFrame() ?? '').toContain(

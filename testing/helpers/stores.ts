@@ -12,7 +12,6 @@ import { overlayStore } from '../../src/stores/ui/overlay.js';
 import { feedbackStore } from '../../src/stores/ui/feedback.js';
 import { hoverStore } from '../../src/stores/ui/hover.js';
 import { inputHistoryStore } from '../../src/stores/ui/input-history.js';
-import { inputHeightStore } from '../../src/stores/ui/input-height.js';
 import { routerStore } from '../../src/stores/navigation/router.js';
 import { preparationStore } from '../../src/stores/navigation/preparation.js';
 import { sessionSelectStore } from '../../src/stores/navigation/session-select.js';
@@ -58,7 +57,6 @@ export function resetAllStores(): void {
   feedbackStore.reset();
   hoverStore.reset();
   inputHistoryStore.reset();
-  inputHeightStore.reset();
   routerStore.reset();
   preparationStore.reset();
   sessionSelectStore.reset();

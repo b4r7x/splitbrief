@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -13,10 +14,13 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { TASKS_FILE } from '../../../core/paths.js';
 import { formatTasks } from '../../../engine/spec/formatter.js';
-import { REVIEW_MIN_ROWS } from '../layout/rect.js';
+import { REVIEW_MIN_ROWS, showsReviewDocument } from '../layout/rect.js';
 import { WORKFLOW_GUTTER_X } from '../layout/chrome-rows.js';
 import { MARK_SLOT_CELLS } from '../../../components/row-leading.js';
-import { WorkflowBody } from './body.js';
+import { Divider } from '../../../components/divider.js';
+import { conversationScrollStore } from '../../../stores/workflow/conversation-scroll.js';
+import { useConversationViewport } from '../hooks/workflow-screen/use-conversation-viewport.js';
+import { WorkflowBody as WorkflowBodyView } from './body.js';
 import type { UseInputModeResult } from '../hooks/use-input-mode.js';
 
 let tmpDir: string;
@@ -24,9 +28,36 @@ let tmpDir: string;
 beforeEach(async () => {
   tmpDir = await mkdtemp(join(tmpdir(), 'workflow-body-test-'));
   eventsStore.__testReset();
+  conversationScrollStore.reset();
   reviewStore.clearReview();
   configStore.__testReset({ config: makeConfig(), projectDir: tmpDir });
 });
+
+function WorkflowBody({
+  inputMode,
+  reviewFilePath,
+  showScrollLabels,
+  ...body
+}: Omit<ComponentProps<typeof WorkflowBodyView>, 'conversation'> & {
+  inputMode: UseInputModeResult;
+  reviewFilePath: string | null;
+  showScrollLabels?: boolean;
+}) {
+  const { contentHeight, contentWidth, showSidebar } = body;
+  const conversation = useConversationViewport({
+    height: contentHeight,
+    conversationWidth: contentWidth,
+    sidebarShowsTasks: showSidebar,
+    showReview: showsReviewDocument(inputMode.mode, reviewFilePath, contentHeight),
+  });
+  return (
+    <>
+      {showScrollLabels && <Divider width={contentWidth} label={conversation?.view.above ?? ''} />}
+      <WorkflowBodyView {...body} conversation={conversation?.view ?? null} />
+      {showScrollLabels && <Divider width={contentWidth} label={conversation?.view.below ?? ''} />}
+    </>
+  );
+}
 
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -406,8 +437,10 @@ describe('WorkflowBody brief review rendering', () => {
   });
 
   it('clears the scroll labels when conversation mode is replaced by a review', () => {
-    const onScrollAbove = vi.fn();
-    const onScrollBelow = vi.fn();
+    eventsStore.__testReset({
+      events: Array.from({ length: 10 }, (_, ts) => makePlannerText({ ts, text: `Line ${ts}` })),
+    });
+    conversationScrollStore.__testReset({ scrollOffset: 3 });
     const ui = renderFeature(
       <WorkflowBody
         showSidebar={false}
@@ -417,13 +450,12 @@ describe('WorkflowBody brief review rendering', () => {
         reviewKeysActive
         contentHeight={REVIEW_MIN_ROWS}
         contentWidth={40}
-        onScrollAbove={onScrollAbove}
-        onScrollBelow={onScrollBelow}
+        showScrollLabels
       />,
     );
 
-    onScrollAbove.mockClear();
-    onScrollBelow.mockClear();
+    expect(ui.lastFrame()).toContain('lines above');
+    expect(ui.lastFrame()).toContain('lines below');
     ui.rerender(
       <WorkflowBody
         showSidebar={false}
@@ -433,13 +465,12 @@ describe('WorkflowBody brief review rendering', () => {
         reviewKeysActive
         contentHeight={REVIEW_MIN_ROWS}
         contentWidth={40}
-        onScrollAbove={onScrollAbove}
-        onScrollBelow={onScrollBelow}
+        showScrollLabels
       />,
     );
 
-    expect(onScrollAbove).toHaveBeenCalledWith('');
-    expect(onScrollBelow).toHaveBeenCalledWith('');
+    expect(ui.lastFrame()).not.toContain('lines above');
+    expect(ui.lastFrame()).not.toContain('lines below');
     ui.unmount();
   });
 });

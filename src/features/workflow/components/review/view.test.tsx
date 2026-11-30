@@ -12,22 +12,9 @@ import { TASKS_FILE } from '../../../../core/paths.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { getReviewColumnWidth } from '../../layout/rect.js';
 import { glyph } from '../../../../lib/glyphs.js';
-import type { UseInputModeResult } from '../../hooks/use-input-mode.js';
 import { WorkflowBody } from '../body.js';
 import { reviewStore } from '../../../../stores/workflow/review.js';
 import { ReviewView } from './view.js';
-
-function reviewInputMode(): UseInputModeResult {
-  return {
-    mode: 'review',
-    hint: '',
-    questionEpoch: 0,
-    setReviewMode: vi.fn(),
-    setQuestionMode: vi.fn(),
-    resolve: vi.fn(),
-    resetMode: vi.fn(),
-  };
-}
 
 describe('ReviewView', () => {
   let tmp: string;
@@ -325,8 +312,7 @@ describe('ReviewView', () => {
       <WorkflowBody
         showSidebar={false}
         sidebarWidth={0}
-        inputMode={reviewInputMode()}
-        reviewFilePath={file}
+        conversation={null}
         reviewKeysActive
         contentHeight={16}
         contentWidth={80}

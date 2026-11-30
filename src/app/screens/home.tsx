@@ -12,7 +12,6 @@ import { RecentSessions } from '../../features/home/recent-sessions/panel.js';
 import { useSpinnerFrame } from '../../hooks/use-spinner-frame.js';
 import { useSlowProbeText } from '../../hooks/use-slow-probe-text.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
-import { inputHeightStore } from '../../stores/ui/input-height.js';
 import { detectionStore } from '../../stores/discovery/detection.js';
 import { overlayStore, selectHasOverlay } from '../../stores/ui/overlay.js';
 import { routerStore } from '../../stores/navigation/router.js';
@@ -35,7 +34,12 @@ import {
   type SessionSelectDeps,
 } from '../../stores/navigation/session-select.js';
 import { MARK_SLOT_CELLS } from '../../components/row-leading.js';
-import { deriveHomeLayoutState, homeWidth, NO_CONFIG_NOTICE } from '../../features/home/layout.js';
+import {
+  deriveHomeLayoutState,
+  homeWidth,
+  NO_CONFIG_NOTICE,
+  RESTING_DOCK_ROWS,
+} from '../../features/home/layout.js';
 import { deriveHomeComposerHint } from '../../features/home/hint.js';
 import { getLogo } from '../../features/home/logo.js';
 import { deriveHomeToolCheck } from '../../features/home/tool-check.js';
@@ -90,12 +94,13 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const theme = useTheme();
   const hasOverlay = overlayStore.use(selectHasOverlay);
-  const [{ cols, rows }, { sessions, totalCount }, { projectDir }, dock] = useStores(
+  const [{ cols, rows }, { sessions, totalCount }, { projectDir }] = useStores(
     terminalSizeStore,
     sessionsStore,
     configStore,
-    inputHeightStore,
   );
+  // Start from the composer's resting height; the composer reports each change.
+  const [dockRows, setDockRows] = useState(RESTING_DOCK_ROWS);
   const config = configStore.useConfig();
   const noConfig = configStore.use((state) => state.revision === null);
   const approvalPending = approvalPromptStore.use((state) => state.status === 'pending');
@@ -158,7 +163,7 @@ export function HomeScreen({
     listedSessions: sessions.length,
     minimumSeatRows: minimumHomeSeatRows(config, homeWidth(cols), rows),
     sessionsFocused,
-    dockRows: dock.rows,
+    dockRows,
     noConfig,
     toolCheck,
   });
@@ -314,6 +319,7 @@ export function HomeScreen({
                 homePreparation={problem && !sessionsActive ? problem : undefined}
                 readClipboardImage={readClipboardImage}
                 listProjectFiles={listProjectFiles}
+                onDockRowsChange={setDockRows}
               />
             </Box>
           </Box>

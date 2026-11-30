@@ -12,6 +12,8 @@ export interface ClosedRunScreen {
   write: (keys: string) => void;
   waitForText: (...texts: string[]) => Promise<void>;
   waitForNoText: (text: string) => Promise<void>;
+  /** Every whole frame the CLI painted from the Enter that opened the run. */
+  frames: () => readonly string[];
 }
 
 export type ClosedRunLaunch = Readonly<{
@@ -67,6 +69,8 @@ export async function openClosedRun<T>(
         child.write('\r');
         await waitForText('Sessions · 1');
         await delay(PROMPT_TYPEAHEAD_GRACE_MS);
+        const frames: string[] = [];
+        display.onFrame((shown) => frames.push(shown));
         child.write('\r');
         // The first frame comes before the run's history: the summary settles once the transcript
         // holds the lines above it.
@@ -77,6 +81,7 @@ export async function openClosedRun<T>(
             write: (keys) => child.write(keys),
             waitForText,
             waitForNoText,
+            frames: () => frames,
           }),
         };
       } finally {

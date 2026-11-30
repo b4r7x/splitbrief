@@ -6,7 +6,6 @@ import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { paint } from '../../core/theme/paint.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
-import { inputHeightStore } from '../../stores/ui/input-height.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { defaultTheme } from '../theme.js';
@@ -67,6 +66,7 @@ function barred(rows: readonly string[], lead: string, width: number): string[] 
 // Home renders the composer in its body column; the column is the composer's own width.
 function renderHome(cols: number, rows: number, width: number) {
   terminalSizeStore.__testReset({ cols, rows });
+  const dock = { rows: 0 };
   const ui = renderFeature(
     <Box flexDirection="column" width={width}>
       <Composer
@@ -78,12 +78,15 @@ function renderHome(cols: number, rows: number, width: number) {
         width={width}
         onSubmit={() => {}}
         onRuntimeCommand={() => {}}
+        onDockRowsChange={(next) => {
+          dock.rows = next;
+        }}
       />
     </Box>,
     { cols, rows },
   );
   onTestFinished(ui.unmount);
-  return ui;
+  return { ...ui, dockRows: () => dock.rows };
 }
 
 function plainRows(frame: string | undefined): string[] {
@@ -125,7 +128,7 @@ describe('Home notice above the composer', () => {
 
     expect(plainRows(ui.lastFrame()).some((row) => row.includes('Draft not saved'))).toBe(true);
     // Five notice rows over a one-row input box and its two borders.
-    expect(inputHeightStore.get().rows).toBe(8);
+    expect(ui.dockRows()).toBe(8);
   });
 
   it('paints an error frame and glyph in the error ink and its words in the text ink', async () => {
@@ -186,7 +189,7 @@ describe('Home notice above the composer', () => {
     expect(rows[first]?.indexOf('▌')).toBe(1);
     expect(rows[first + 5]).toBe(`╭${'─'.repeat(54)}╮`);
     expect(rows.join('\n')).not.toContain('details');
-    expect(inputHeightStore.get().rows).toBe(8);
+    expect(ui.dockRows()).toBe(8);
 
     ui.stdin.write('\x04');
     await flushEffects();
@@ -205,7 +208,7 @@ describe('Home notice above the composer', () => {
     expect(rows.slice(first, first + 5).every((row) => row.trimStart().startsWith('▌'))).toBe(true);
     expect(rows[first + 4]).toMatch(/^ *▌ {3}… \d+ more lines +▐$/u);
     expect(rows[first + 5]).toBe(`╭${'─'.repeat(54)}╮`);
-    expect(inputHeightStore.get().rows).toBe(9);
+    expect(ui.dockRows()).toBe(9);
 
     ui.stdin.write('\x04');
     await flushEffects();

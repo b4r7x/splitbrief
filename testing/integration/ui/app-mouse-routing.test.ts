@@ -13,7 +13,6 @@ import { editorStore } from '../../../src/stores/ui/editor.js';
 import { hoverStore } from '../../../src/stores/ui/hover.js';
 import { controlsStore } from '../../../src/stores/ui/controls.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
-import { inputHeightStore } from '../../../src/stores/ui/input-height.js';
 import { approvalPromptStore } from '../../../src/stores/prompts/approval.js';
 import { reviewStore } from '../../../src/stores/workflow/review.js';
 import { conversationScrollStore } from '../../../src/stores/workflow/conversation-scroll.js';
@@ -74,7 +73,6 @@ describe('wireAppMouse', () => {
     terminalSizeStore.__testReset({ rows: 30, cols: 80, isSmall: false });
     conversationScrollStore.reset();
     resetWorkflow();
-    inputHeightStore.reset();
     lifecycleStore.__testReset();
     controlsStore.__testReset();
     approvalPromptStore.__testReset();

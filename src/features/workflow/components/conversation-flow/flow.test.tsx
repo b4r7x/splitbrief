@@ -19,7 +19,7 @@ import { CREW_SEAT_LABELS } from '../../../../core/crew/identity.js';
 import type { EngineEvent } from '../../../../engine/events/types.js';
 import { glyph } from '../../../../lib/glyphs.js';
 import { displayActivityLabel } from '../../conversation-rows/activity/rows.js';
-import { ConversationFlow } from './flow.js';
+import { WorkflowConversation } from '#testing/helpers/workflow-conversation.js';
 import { hoverStore } from '../../../../stores/ui/hover.js';
 import { controlsStore } from '../../../../stores/ui/controls.js';
 import { terminalSizeStore } from '../../../../stores/ui/terminal-size.js';
@@ -194,6 +194,11 @@ function frameRowCount(frame: string): number {
   return frame.length === 0 ? 0 : frame.split('\n').length;
 }
 
+function dividerLabel(frame: string, index = -1): string {
+  const row = stripAnsiStyles(frame).split('\n').at(index) ?? '';
+  return row.replaceAll(glyph('divider'), '').trim();
+}
+
 function normalizedRows(frame: string): string[] {
   return windowRows(frame).filter((line) => line !== '');
 }
@@ -220,15 +225,14 @@ function renderConversation(
   events: EngineEvent[],
   height: number,
   conversationWidth: number,
-  onScrollBelow?: (label: string) => void,
+  scrollLabel?: 'below',
 ) {
   eventsStore.__testReset({ events });
   return renderFeature(
-    <ConversationFlow
+    <WorkflowConversation
       height={height}
-      conversationWidth={conversationWidth}
-      contentWidth={conversationWidth}
-      {...(onScrollBelow ? { onScrollBelow } : {})}
+      width={conversationWidth}
+      {...(scrollLabel && { scrollLabel })}
     />,
   );
 }
@@ -281,7 +285,7 @@ describe('ConversationFlow', () => {
       for (const status of ['running', 'paused'] as const) {
         runViewStore.__testReset({ phase: 'implementing' });
         lifecycleStore.__testReset({ status });
-        ui.rerender(<ConversationFlow height={20} conversationWidth={120} contentWidth={120} />);
+        ui.rerender(<WorkflowConversation height={20} width={120} />);
         const lines = stripAnsiStyles(ui.lastFrame() ?? '').split('\n');
         expect(lines.find((line) => line.includes('Abandoned brief'))).toContain(
           `${STOPPED_MARK} T001`,
@@ -316,7 +320,7 @@ describe('ConversationFlow', () => {
       );
       runViewStore.__testReset({ phase: 'implementing' });
       lifecycleStore.__testReset({ status });
-      ui.rerender(<ConversationFlow height={20} conversationWidth={120} contentWidth={120} />);
+      ui.rerender(<WorkflowConversation height={20} width={120} />);
       const headers = stripAnsiStyles(ui.lastFrame() ?? '')
         .split('\n')
         .filter((line) => line.includes('Restarted brief'));
@@ -358,7 +362,7 @@ describe('ConversationFlow', () => {
       );
       runViewStore.__testReset({ phase: 'implementing' });
       lifecycleStore.__testReset({ status });
-      ui.rerender(<ConversationFlow height={40} conversationWidth={120} contentWidth={120} />);
+      ui.rerender(<WorkflowConversation height={40} width={120} />);
       const headers = stripAnsiStyles(ui.lastFrame() ?? '')
         .split('\n')
         .filter((line) => line.includes('Second brief'));
@@ -386,9 +390,7 @@ describe('ConversationFlow', () => {
   });
 
   it('styles live researching Task Brief markdown through the workflow event path', async () => {
-    const ui = renderFeature(
-      <ConversationFlow height={20} conversationWidth={90} contentWidth={90} />,
-    );
+    const ui = renderFeature(<WorkflowConversation height={20} width={90} />);
 
     addEvent(makeLiveTaskBriefPlannerText());
     await tick();
@@ -438,7 +440,6 @@ describe('ConversationFlow', () => {
 
   it('lifts the below scroll label to the chrome divider and keeps the viewport fixed', () => {
     const events = Array.from({ length: 6 }, (_, index) => makePlannerText(index));
-    const belowCalls: string[] = [];
 
     conversationScrollStore.__testReset({
       scrollOffset: 1,
@@ -446,19 +447,18 @@ describe('ConversationFlow', () => {
       heightAtScroll: 11,
     });
 
-    const ui = renderConversation(events, 10, 80, (label) => belowCalls.push(label));
+    const ui = renderConversation(events, 10, 80, 'below');
     const frame = ui.lastFrame() ?? '';
 
-    expect(belowCalls.at(-1)).toBe('1 line below');
-    expect(frame).not.toContain('line below');
-    expect(frameRowCount(frame)).toBeLessThanOrEqual(10);
+    expect(dividerLabel(frame)).toBe('1 line below');
+    expect(frame.split('\n').slice(0, -1).join('\n')).not.toContain('line below');
+    expect(frameRowCount(frame) - 1).toBeLessThanOrEqual(10);
 
     ui.unmount();
   });
 
   it('combines lines below and new events into one chrome label', () => {
     const events = Array.from({ length: 7 }, (_, index) => makePlannerText(index));
-    const belowCalls: string[] = [];
 
     conversationScrollStore.__testReset({
       scrollOffset: 1,
@@ -466,12 +466,12 @@ describe('ConversationFlow', () => {
       heightAtScroll: 11,
     });
 
-    const ui = renderConversation(events, 10, 80, (label) => belowCalls.push(label));
+    const ui = renderConversation(events, 10, 80, 'below');
     const frame = ui.lastFrame() ?? '';
 
-    expect(belowCalls.at(-1)).toBe('3 lines below · ↓ 1 new event');
-    expect(frame).not.toContain('new event');
-    expect(frameRowCount(frame)).toBeLessThanOrEqual(10);
+    expect(dividerLabel(frame)).toBe('3 lines below · ↓ 1 new event');
+    expect(frame.split('\n').slice(0, -1).join('\n')).not.toContain('new event');
+    expect(frameRowCount(frame) - 1).toBeLessThanOrEqual(10);
 
     ui.unmount();
   });
@@ -488,13 +488,12 @@ describe('ConversationFlow', () => {
     const bottomFrame = bottom.lastFrame() ?? '';
     bottom.unmount();
 
-    const belowCalls: string[] = [];
     conversationScrollStore.__testReset({
       scrollOffset: 1,
       renderableCountAtScroll: 1,
       heightAtScroll: 12,
     });
-    const scrolled = renderConversation(events, 6, 80, (label) => belowCalls.push(label));
+    const scrolled = renderConversation(events, 6, 80, 'below');
     const scrolledFrame = scrolled.lastFrame() ?? '';
 
     expect(contentRows(bottomFrame)).toEqual([
@@ -513,8 +512,8 @@ describe('ConversationFlow', () => {
       'line-10',
       'line-11',
     ]);
-    expect(belowCalls.at(-1)).toBe('1 line below');
-    expect(frameRowCount(scrolledFrame)).toBeLessThanOrEqual(6);
+    expect(dividerLabel(scrolledFrame)).toBe('1 line below');
+    expect(frameRowCount(scrolledFrame) - 1).toBeLessThanOrEqual(6);
 
     scrolled.unmount();
   });
@@ -531,19 +530,18 @@ describe('ConversationFlow', () => {
     const bottomRows = windowRows(bottom.lastFrame() ?? '');
     bottom.unmount();
 
-    const belowCalls: string[] = [];
     conversationScrollStore.__testReset({
       scrollOffset: 5,
       renderableCountAtScroll: 2,
       heightAtScroll: 13,
     });
-    const scrolled = renderConversation(events, 7, 72, (label) => belowCalls.push(label));
+    const scrolled = renderConversation(events, 7, 72, 'below');
     const scrolledFrame = scrolled.lastFrame() ?? '';
     const scrolledRows = windowRows(scrolledFrame);
 
     expect(scrolledRows.slice(1)).toEqual(bottomRows.slice(0, -1));
-    expect(belowCalls.at(-1)).toBe('4 lines below');
-    expect(frameRowCount(scrolledFrame)).toBeLessThanOrEqual(7);
+    expect(dividerLabel(scrolledFrame)).toBe('4 lines below');
+    expect(frameRowCount(scrolledFrame) - 1).toBeLessThanOrEqual(7);
 
     scrolled.unmount();
   });
@@ -565,13 +563,12 @@ describe('ConversationFlow', () => {
     const bottomRows = normalizedRows(bottom.lastFrame() ?? '');
     bottom.unmount();
 
-    const belowCalls: string[] = [];
     conversationScrollStore.__testReset({
       scrollOffset: 1,
       renderableCountAtScroll: 1,
       heightAtScroll: 6,
     });
-    const scrolled = renderConversation(events, 5, 80, (label) => belowCalls.push(label));
+    const scrolled = renderConversation(events, 5, 80, 'below');
     const scrolledFrame = scrolled.lastFrame() ?? '';
     const scrolledRows = normalizedRows(scrolledFrame);
 
@@ -584,8 +581,8 @@ describe('ConversationFlow', () => {
       'stream-4',
     ]);
     expect(scrolledFrame).not.toMatch(/[│┆]/);
-    expect(belowCalls.at(-1)).toBe('1 line below');
-    expect(frameRowCount(scrolledFrame)).toBeLessThanOrEqual(5);
+    expect(dividerLabel(scrolledFrame)).toBe('1 line below');
+    expect(frameRowCount(scrolledFrame) - 1).toBeLessThanOrEqual(5);
 
     scrolled.unmount();
   });
@@ -1065,9 +1062,8 @@ describe('ConversationFlow', () => {
     expect(wideRows).toBeGreaterThan(narrowRows);
   });
 
-  it('lifts the above scroll label to the chrome divider via onScrollAbove', async () => {
+  it('lifts the above scroll label to the chrome divider', async () => {
     const events = Array.from({ length: 6 }, (_, index) => makePlannerText(index));
-    const calls: string[] = [];
 
     eventsStore.__testReset({ events });
     conversationScrollStore.__testReset({
@@ -1076,29 +1072,19 @@ describe('ConversationFlow', () => {
       heightAtScroll: 11,
     });
 
-    const ui = renderFeature(
-      <ConversationFlow
-        height={10}
-        conversationWidth={80}
-        contentWidth={80}
-        onScrollAbove={(label) => {
-          calls.push(label);
-        }}
-      />,
-    );
+    const ui = renderFeature(<WorkflowConversation height={10} width={80} scrollLabel="above" />);
     await tick();
 
-    expect(calls.at(-1)).toBe('1 line above');
-    expect(ui.lastFrame() ?? '').not.toContain('line above');
+    const frame = ui.lastFrame() ?? '';
+    expect(dividerLabel(frame, 0)).toBe('1 line above');
+    expect(frame.split('\n').slice(1).join('\n')).not.toContain('line above');
 
     ui.unmount();
   });
 
   it('renders a user message only in the conversation row surface', () => {
     const userText = 'unique user prompt should appear exactly once';
-    const ui = renderFeature(
-      <ConversationFlow height={8} conversationWidth={90} contentWidth={90} />,
-    );
+    const ui = renderFeature(<WorkflowConversation height={8} width={90} />);
     eventsStore.__testReset({
       events: [
         {
@@ -1109,7 +1095,7 @@ describe('ConversationFlow', () => {
         },
       ],
     });
-    ui.rerender(<ConversationFlow height={8} conversationWidth={90} contentWidth={90} />);
+    ui.rerender(<WorkflowConversation height={8} width={90} />);
 
     const frame = ui.lastFrame() ?? '';
     expect(frame.match(new RegExp(userText, 'g')) ?? []).toHaveLength(1);

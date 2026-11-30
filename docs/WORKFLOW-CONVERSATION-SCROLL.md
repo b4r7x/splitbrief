@@ -33,7 +33,7 @@ The invariant is simple: `totalDynamicHeight === projection.totalRows`. The scro
 
 ## Rendering Path
 
-`ConversationFlow` reads scroll state and streaming output, then calls `conversationViewportWindow()`. That function splits the viewport and calls `computeConversationRowScroll()`, which builds a cached row projection, asks `getScrollWindowState()` for the visible row window, and materializes only that window.
+`useConversationViewport()` reads scroll state and streaming output, then calls `conversationViewportWindow()`. That function splits the viewport and calls `computeConversationRowScroll()`, which builds a cached row projection, asks `getScrollWindowState()` for the visible row window, and materializes only that window. `WorkflowScreen` uses that result for the transcript, the scroll labels, and the frame that handles input.
 
 The current projection path is:
 
@@ -94,7 +94,7 @@ An older run parked at `reviewing-briefs` displays its review document as markdo
 Keyboard and wheel scrolling use the markdown frame and overflow rows, as for every other review document.
 Saved brief-load errors reserve no rows in this pane.
 
-`queuedBriefs` supplies queued tasks to `ConversationFlow`. It excludes the running brief, even when recovery resets it to `pending`. It returns no queued tasks while the sidebar shows tasks or a closed run's summary occupies the transcript tail. `ConversationFlow` passes the queue and tail blocks to `conversationViewportWindow()`. The committed frame carries the resulting queue height, transcript window, and tail blocks for input.
+`queuedBriefs` supplies queued tasks to `useConversationViewport()`. It excludes the running brief, even when recovery resets it to `pending`. It returns no queued tasks while the sidebar shows tasks or a closed run's summary occupies the transcript tail. The hook passes the queue and tail blocks to `conversationViewportWindow()`. The committed frame carries the resulting queue height, transcript window, and tail blocks for input.
 
 ## Projection Performance
 

@@ -10,7 +10,10 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { saveState } from '#testing/helpers/state-ops.js';
+import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { FIX_CYCLE_RUN_FEATURE, fixCycleRun } from '#testing/helpers/factories/fix-cycle-run.js';
 import { saveSummary } from '../../../src/core/sessions/io.js';
+import { writeEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { sessionsStore } from '../../../src/stores/project/sessions.js';
@@ -179,6 +182,46 @@ describe('home navigation flow (through real App)', () => {
     await vi.waitFor(() => {
       expect(routerStore.get().screen).toBe('home');
     });
+
+    ui.unmount();
+  });
+
+  it('lays the first frame of a run opened from home out for the run screen composer, 80x16', async () => {
+    const ref = { projectDir, sessionId: 'long-applied' };
+    const run = fixCycleRun(ref.sessionId);
+    saveState(ref, run.state);
+    saveSummary(ref, {
+      id: ref.sessionId,
+      feature: FIX_CYCLE_RUN_FEATURE,
+      startedAt: 1_700_000_700,
+      completedAt: 1_700_000_800,
+      stateVersion: 1,
+      status: 'complete',
+      summary: run.summary,
+    });
+    writeEvidenceLedger(ref, run.ledger);
+    terminalSizeStore.__testReset({ cols: 80, rows: 16, isSmall: true });
+
+    sessionsStore.load(projectDir);
+    const ui = renderFeature(<App workflowDeps={workflowDeps} />, seededViewport());
+    await tick(20);
+    await focusRecentSessions(ui);
+    await flushEffects();
+    const homeFrames = ui.frames.length;
+    ui.stdin.write(ENTER);
+    await vi.waitFor(() => {
+      expect(routerStore.get().screen).toBe('workflow');
+    });
+    await flushEffects();
+
+    const first = ui.frames
+      .slice(homeFrames)
+      .map((frame) => stripAnsiStyles(frame).split('\n'))
+      .find((lines) => lines.some((line) => line.includes('Run closed')));
+    if (first === undefined) throw new Error('expected a frame of the closed run');
+    const rule = first.findIndex((line) => line.includes('Run closed'));
+    expect(first.join('\n')).toMatch(/├ Crew {5}PLAN /u);
+    expect(first[rule - 1]).toContain('└ Session  long-applied');
 
     ui.unmount();
   });
