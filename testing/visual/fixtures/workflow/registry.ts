@@ -545,6 +545,24 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
       },
     });
   }
+  if (projection.scenarioId === 'workflow-recovery-short') {
+    return () => {
+      const fixture = base();
+      let skipBrief = false;
+      return {
+        ...fixture,
+        setup: async (context) => {
+          await fixture.setup(context);
+          skipBrief = context.checkpoint.id === 'recovery-short-skip-brief';
+        },
+        afterMount: async (write) => {
+          if (!skipBrief) return;
+          await write.press('\u001b[B');
+          await write.press('\u001b[B');
+        },
+      };
+    };
+  }
   if (projection.scenarioId === 'workflow-recovery-empty-enter') {
     return () => ({
       ...base(),
@@ -1905,6 +1923,10 @@ const checkpointPredicates = [
     includesAll('Which file or module do you want refactored?'),
   ],
   [checkpointId('recovery-short'), includesAll('Try again')],
+  [
+    checkpointId('recovery-short-skip-brief'),
+    ({ output }) => output.includes(`${listRowLead('active')}s  Skip brief`),
+  ],
   [checkpointId('plan-card'), planCardReady],
   [
     checkpointId('plan-card-commenting'),

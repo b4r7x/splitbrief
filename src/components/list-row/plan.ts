@@ -64,8 +64,11 @@ export interface ListFrame {
   width: number;
   marker?: boolean;
   nameColumnLimit?: number;
-  /** The list draws a scroll gutter in its highlight after each row: the gutter is the row's end. */
-  scrollGutter?: boolean;
+  /**
+   * False when no blank cells follow a row's right side: the list draws a scroll gutter in its
+   * highlight after each row, or a row's highlight ends at its text.
+   */
+  end?: boolean;
 }
 
 export function planListRows(rows: readonly ListRowModel[], frame: ListFrame): ListLine[] {
@@ -78,7 +81,7 @@ export function planListRows(rows: readonly ListRowModel[], frame: ListFrame): L
     keyWidth = Math.max(keyWidth, getTerminalCellWidth(row.key ?? ''));
   }
   const lead = (frame.marker === false ? 0 : LIST_ROW_LEAD) + (keyWidth ? keyWidth + 2 : 0);
-  const end = frame.scrollGutter ? 0 : LIST_ROW_END;
+  const end = frame.end === false ? 0 : LIST_ROW_END;
   return rows.flatMap((row, index) => {
     const groupWidth = names.get(row.group ?? '') ?? 0;
     const keyCell = keyWidth ? padTerminalDisplayTextEnd(row.key ?? '', keyWidth + 2) : '';

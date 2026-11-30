@@ -30,7 +30,7 @@ afterEach(() => {
 const solid = (value: string): string => value.replace(/[\s│▌|]+/gu, '');
 
 /** A saved question halt the CLI reads back at the requested size. */
-async function openHalt(compact = false) {
+async function openHalt(compactRows?: number) {
   const projectDir = createTempDir('halt-one-row-actions');
   onTestFinished(() => cleanupTempDir(projectDir));
   const ref = { projectDir, sessionId: 'saved-halt' };
@@ -55,11 +55,12 @@ async function openHalt(compact = false) {
   const status = await cli(target, ['status']);
   expect(status.exitCode, status.stderr).toBe(0);
   const opened = await openHaltedRun(target, {
-    heading: compact ? 'Question:' : 'Needs you',
-    draft: compact ? undefined : 'Read the locales from src/locales.ts',
-    viewport: compact
-      ? { cols: 80, rows: 8, isSmall: true }
-      : { cols: 60, rows: 18, isSmall: true },
+    heading: compactRows === undefined ? 'Needs you' : 'Question:',
+    draft: compactRows === undefined ? 'Read the locales from src/locales.ts' : undefined,
+    viewport:
+      compactRows === undefined
+        ? { cols: 60, rows: 18, isSmall: true }
+        : { cols: 80, rows: compactRows, isSmall: true },
   });
   ui = opened.screen;
   return opened.screen;
@@ -82,7 +83,7 @@ describe('e2e: a halt panel with one action row', () => {
   });
 
   it('shows a live page key beside the whole Skip brief consequence at 80x8', async () => {
-    const screen = await openHalt(true);
+    const screen = await openHalt(8);
     screen.stdin.write(DOWN);
     await flushEffects();
     screen.stdin.write(DOWN);
@@ -99,6 +100,26 @@ describe('e2e: a halt panel with one action row', () => {
     screen.stdin.write('\u001b[5~');
     await flushEffects();
     expect(stripAnsiStyles(screen.lastFrame())).toContain(row.trim());
+  });
+
+  it('wraps the selected Skip brief to keep its whole consequence and its ↑↓ mark at 80x9', async () => {
+    const screen = await openHalt(9);
+    screen.stdin.write(DOWN);
+    await flushEffects();
+    screen.stdin.write(DOWN);
+    await flushEffects();
+    const frame = stripAnsiStyles(screen.lastFrame());
+    const lines = frame.split('\n');
+    const at = lines.findIndex((line) => line.includes('Skip brief'));
+    const end = lines.findIndex((line, index) => index > at && /[─-]{10}/u.test(line));
+    const block = lines.slice(at, end);
+    const summaryMark = / {2}…[^│|]*?\bpgdn\b/u;
+    expect(at, frame).toBeGreaterThan(0);
+    expect(frame).toMatch(summaryMark);
+    expect(solid(block.map((line) => line.replace(summaryMark, '')).join('')), frame).toContain(
+      solid('undoes brief file changes and ends with nothing built'),
+    );
+    expect(block.at(-1), frame).toMatch(/built\b.*↑↓/u);
   });
 
   it('shows the whole consequence of Decide for me in a one-row action window', async () => {

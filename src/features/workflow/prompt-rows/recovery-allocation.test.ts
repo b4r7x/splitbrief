@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { makeKey } from '#testing/helpers/factories/key.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
+import { aloneActionLines } from '#testing/helpers/recovery-action-rows.js';
 import { planListRows } from '../../../components/list-row/plan.js';
 import { EMPTY_BRIEFS } from '../../../core/run-view/briefs.js';
 import { buildRetryExhaustedRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/retry.js';
@@ -95,13 +96,19 @@ it.each(cases)(
       slot.kind === 'item' && slot.item.row === selected ? [slot] : [],
     );
     const fullPicked = fullActions.filter((line) => line.row === selected);
+    const shownAlone = fit.actionWindow.every(
+      (slot) => slot.kind !== 'item' || slot.item.row === selected,
+    );
+    const selectedLines = shownAlone
+      ? aloneActionLines(actions, selected, innerWidth, bodyRows)
+      : fullPicked;
     const words = (lines: typeof fullActions) =>
       compact(lines.map((line) => line.name + line.description).join(''));
     expect.soft(words(picked.map((slot) => slot.item))).toBe(words(fullPicked));
     expect.soft(picked.every((slot) => slot.clippedRows === undefined)).toBe(true);
     expect
       .soft(picked.map((slot) => slot.item.trailing))
-      .toEqual(fullPicked.map((line) => line.trailing));
+      .toEqual(selectedLines.map((line) => line.trailing));
 
     const summary = fit.summary.rows.map(text);
     const firstQuestion = fullSummary.find((row) => text(row).trimStart().startsWith('Question:'));
@@ -112,7 +119,7 @@ it.each(cases)(
       .findIndex(
         (row, index) => index > 0 && (row.kind !== 'facts-line' || row.continuation !== true),
       );
-    if (bodyRows >= 2) {
+    if (bodyRows - selectedLines.length >= 2) {
       expect.soft(summary).toContain('Needs you · T001 needs your answer');
       const cutRow = (summary.at(-1) ?? '').trim();
       expect
@@ -125,7 +132,7 @@ it.each(cases)(
         )
         .toBe(true);
     }
-    if (1 + questionRows + fullPicked.length <= bodyRows) {
+    if (1 + questionRows + selectedLines.length <= bodyRows) {
       expect.soft(compact(summary.join(''))).toContain(compact(`Question: ${question}`));
     }
 

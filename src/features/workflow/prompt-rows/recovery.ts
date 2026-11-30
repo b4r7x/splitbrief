@@ -14,7 +14,13 @@ import {
 import { FACT_INDENT, recoveryPromptSummaryRows } from '../recovery/prompt-text.js';
 import { getChromeContentWidth } from '../layout/chrome-rows.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
-import { markEnd, planListRows, type ListLine } from '../../../components/list-row/plan.js';
+import {
+  markEnd,
+  planListRows,
+  type ListLine,
+  type ListRowModel,
+} from '../../../components/list-row/plan.js';
+import { LIST_ROW_END } from '../../../components/list-row/fit.js';
 import { recoveryMenuActionLabel, recoveryMenuRows } from '../recovery/menu-label.js';
 import { computeListDisplayWindow } from '../../../components/pickers/scroll-window.js';
 import { fitKeyLegend } from '../../../components/key-legend.js';
@@ -89,6 +95,42 @@ function isQuestionRow(row: PromptBodyLine, issue: RecoveryIssue): boolean {
     row.kind === 'facts-line' &&
     (isRecoveryQuestion(row.text.trimStart()) || issue.reason === 'plan-questions-exhausted')
   );
+}
+
+/**
+ * The lines of the selected action that the panel shows alone. The first plan that fits the body
+ * and leaves room for the list mark beside a line wins: its full-width lines (its lines in the full
+ * list when those take fewer rows), then its lines wrapped to keep the mark cells and the end cells,
+ * then its full-width lines without end cells, then its lines wrapped to keep the mark cells
+ * without end cells. With none, the full-width lines stay.
+ */
+export function planSelectedAction(
+  actions: readonly ListRowModel[],
+  selected: number,
+  picked: ListLine[],
+  width: number,
+  bodyRows: number,
+): ListLine[] {
+  const action = actions[selected];
+  if (action === undefined) return picked;
+  const alone = (measure: number, end = true) =>
+    planListRows([action], { width: measure, end }).map((line) => ({ ...line, row: selected }));
+  const ungrouped = alone(width);
+  const lines = ungrouped.length <= picked.length ? ungrouped : picked;
+  const arrows = (selected > 0 ? '↑' : '') + (selected < actions.length - 1 ? '↓' : '');
+  const markCells = 1 + getTerminalCellWidth(arrows);
+  const holdsMark = (plan: ListLine[]) =>
+    plan.length <= bodyRows && plan.some((line) => line.cells + markEnd(line) + markCells <= width);
+  if (holdsMark(lines)) return lines;
+  for (const [measure, end] of [
+    [width - markCells - LIST_ROW_END, true],
+    [width, false],
+    [width - markCells, false],
+  ] as const) {
+    const plan = alone(measure, end);
+    if (holdsMark(plan)) return plan;
+  }
+  return lines;
 }
 
 /** The panel's content, chrome and key hints share one row budget. */
@@ -166,6 +208,7 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
       ? planListRows([{ ...action, badge: undefined }], {
           width: measure,
           nameColumnLimit: width,
+          end: false,
         })
       : [];
   const inlineActions = inline ? planInlineAction(width - summaryKeyCells) : [];
@@ -184,16 +227,10 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
         picked.length + 1 >= preferredListRows &&
         bodyRows - picked.length <= summaryContentRows) ||
       listLimit <= picked.length);
-  const ungrouped =
-    selectedOnly && !inline && action !== undefined
-      ? planListRows([action], { width: innerWidth }).map((line) => ({ ...line, row: selected }))
-      : picked;
   const entries =
     inlineAction === undefined
       ? selectedOnly
-        ? ungrouped.length <= picked.length
-          ? ungrouped
-          : picked
+        ? planSelectedAction(actions, selected, picked, innerWidth, bodyRows)
         : fullActions
       : [{ ...inlineAction, row: selected }];
   const listBudget = selectedOnly
@@ -224,24 +261,27 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
   const hiddenActions = hiddenAbove || hiddenBelow || window.contentRows < fullActions.length;
   const arrows = (hiddenAbove ? '↑' : '') + (hiddenBelow ? '↓' : '');
   const backToActions = actionKeys.tab.owner === 'composer' && !legendRows;
+  const moreMark = `${arrows} more`;
   const listMark = {
-    text: arrows ? `${arrows} more${backToActions ? SOFT_SEP + 'tab' : ''}` : '',
+    text: arrows ? `${moreMark}${backToActions ? SOFT_SEP + 'tab' : ''}` : '',
     short: arrows,
   };
   const markCells = (text: string) => (text ? 1 + getTerminalCellWidth(text) : 0);
   let markSlot = -1;
   let actionMark = '';
   if (arrows && (selectedOnly || window.inlineIndicator !== undefined)) {
-    for (const [index, slot] of window.visibleSlots.entries()) {
-      if (slot.kind !== 'item') continue;
-      const mark = fitKeyLegend(
-        [listMark],
-        actionMeasure - slot.item.cells - 1 - markEnd(slot.item),
-      ).text;
-      if (mark) {
-        markSlot = index;
-        actionMark = mark;
+    // A row's end cells give way before the mark is forced onto the last row.
+    for (const endGivesWay of [false, true]) {
+      for (const [index, slot] of window.visibleSlots.entries()) {
+        if (slot.kind !== 'item') continue;
+        const room = actionMeasure - slot.item.cells - 1 - markEnd(slot.item);
+        const mark = fitKeyLegend([listMark], endGivesWay ? room + slot.item.end : room).text;
+        if (mark) {
+          markSlot = index;
+          actionMark = mark;
+        }
       }
+      if (markSlot >= 0) break;
     }
     if (markSlot < 0) {
       markSlot = window.visibleSlots.findLastIndex((slot) => slot.kind === 'item');
@@ -249,16 +289,14 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
     }
   }
   const actionMarkCells = markCells(actionMark);
-  const inlineMarkCells =
-    actionMarkCells + (actionMark && inlineAction !== undefined ? markEnd(inlineAction) : 0);
   const inlineClipped =
     inlineAction !== undefined &&
-    (inlineActions.length > 1 || inlineAction.cells + inlineMarkCells > actionMeasure);
+    (inlineActions.length > 1 || inlineAction.cells + actionMarkCells > actionMeasure);
   const inlineCutCells = Number(inlineClipped);
-  const inlineRoom = Math.max(1, actionMeasure - inlineMarkCells - inlineCutCells);
+  const inlineRoom = Math.max(1, actionMeasure - actionMarkCells - inlineCutCells);
   const fittedInlineAction = inlineClipped ? planInlineAction(inlineRoom)[0] : inlineAction;
   const inlineWidth = Math.min(fittedInlineAction?.cells ?? 0, inlineRoom) + inlineCutCells;
-  const inlineCells = inlineWidth + inlineMarkCells;
+  const inlineCells = inlineWidth + actionMarkCells;
   const summaryRoom = Math.max(0, width - inlineCells);
   const divided =
     !inline && (summaryBudget > fullSummary.length || (!asked && !question && summaryBudget >= 5));
@@ -273,13 +311,12 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
       ? getTerminalCellWidth(slot.item.trailingGap + slot.item.trailing)
       : 0;
     const shortListMark =
-      backToActions && index === markSlot && actionMark.includes('tab')
-        ? `${arrows} more`
-        : undefined;
+      backToActions && index === markSlot && actionMark.includes('tab') ? moreMark : undefined;
     return [
       {
         index,
         room,
+        end: slot.item.end,
         badgeCells,
         shortListMark,
         listMarkCells: shortListMark === undefined ? 0 : actionMarkCells - markCells(shortListMark),
@@ -317,7 +354,7 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
   const legend = legendRows
     ? fitKeyLegend([...pageLegend, ...inlineMenuLegend(keys)], innerWidth).text
     : undefined;
-  const actionWindow = reading
+  const markedWindow = reading
     ? []
     : window.visibleSlots.map((slot, index) => {
         if (slot.kind !== 'item') return slot;
@@ -347,6 +384,43 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
           cutMark,
         };
       });
+  /** The cells a marked row leaves for its list mark after its words, end cells and cut mark. */
+  const markRoom = (slot: Extract<(typeof markedWindow)[number], { kind: 'item' }>) =>
+    slot.width -
+    slot.item.cells -
+    markEnd(slot.item) -
+    Number(slot.clippedRows !== undefined) -
+    getTerminalCellWidth(slot.cutMark);
+  // The end cells after the marks give way before a row's words, on every marked row at once, so
+  // the panel's marks end in one column. Each list mark then grows to the longest of its forms that
+  // fits its row's mark room; the end cells never give way for a longer form.
+  const endGivesWay = markedWindow.some(
+    (slot) =>
+      slot.kind === 'item' &&
+      (slot.scrollMark || slot.cutMark) &&
+      markRoom(slot) < markCells(slot.scrollMark),
+  );
+  const actionWindow = markedWindow.map((slot) => {
+    if (slot.kind !== 'item' || !(slot.scrollMark || slot.cutMark)) return slot;
+    const painted = endGivesWay
+      ? {
+          ...slot,
+          item: {
+            ...slot.item,
+            cells: slot.item.cells - slot.item.end + markEnd(slot.item),
+            end: 0,
+          },
+        }
+      : slot;
+    const longest =
+      slot.scrollMark &&
+      [listMark.text, moreMark, listMark.short].find(
+        (mark) => markCells(mark) <= markRoom(painted),
+      );
+    return longest && getTerminalCellWidth(longest) > getTerminalCellWidth(slot.scrollMark)
+      ? { ...painted, scrollMark: longest }
+      : painted;
+  });
 
   return {
     framed,
@@ -357,7 +431,6 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
     legend,
     keys,
     actionWindow,
-    actionMark,
     pageOffset,
     detailsPager,
   };
@@ -366,6 +439,7 @@ export function fitRecoveryMenu(input: RecoveryMenuInput) {
 type ActionTail = {
   index: number;
   room: number;
+  end: number;
   badgeCells: number;
   shortListMark: string | undefined;
   listMarkCells: number;
@@ -396,14 +470,18 @@ function actionCutMark(tails: ActionTail[], text: string): ActionCut | undefined
   const cells = getTerminalCellWidth(mark);
   const tail =
     tails.find(({ room }) => room >= cells) ??
-    tails.find(({ room, listMarkCells }) => room + listMarkCells >= cells) ??
-    tails.find(({ room, listMarkCells, badgeCells }) => room + listMarkCells + badgeCells >= cells);
+    tails.find(({ room, end }) => room + end >= cells) ??
+    tails.find(({ room, end, listMarkCells }) => room + end + listMarkCells >= cells) ??
+    tails.find(
+      ({ room, end, listMarkCells, badgeCells }) =>
+        room + end + listMarkCells + badgeCells >= cells,
+    );
   if (tail === undefined) return undefined;
   return {
     index: tail.index,
     text: mark,
-    dropBadge: tail.room + tail.listMarkCells < cells,
-    listMark: tail.room < cells ? tail.shortListMark : undefined,
+    dropBadge: tail.room + tail.end + tail.listMarkCells < cells,
+    listMark: tail.room + tail.end < cells ? tail.shortListMark : undefined,
   };
 }
 

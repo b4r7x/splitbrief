@@ -4,8 +4,8 @@ import { renderToString } from 'ink';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { RecoveryMenuPanel } from '../components/recovery-menu.js';
 import { makeKey } from '#testing/helpers/factories/key.js';
-import { markEnd, planListRows } from '../../../components/list-row/plan.js';
-import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
+import { aloneActionLines } from '#testing/helpers/recovery-action-rows.js';
+import { planListRows } from '../../../components/list-row/plan.js';
 import { buildDependencyBlockedRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/brief-blocked.js';
 import { buildPlanSessionHaltRecoveryIssue } from '../../../engine/orchestrator/recovery/builders/planner.js';
 import { PLAN_CORRECTION_GOES_AGAIN } from '../../../core/recovery/causes.js';
@@ -21,6 +21,7 @@ import { recoveryMenuRows } from '../recovery/menu-label.js';
 import { correctionActionFor } from '../recovery/actions.js';
 import { fitRecoveryMenu, getRecoveryPromptRows } from './recovery.js';
 import { navigateIndex } from '../../../utils/indexing.js';
+import { PAGE_DOWN } from '../../../core/keybindings/scroll.js';
 
 const PLANNER_QUESTIONS = [
   'Which store keeps the greeting?',
@@ -221,9 +222,9 @@ const sweepHalts = [
   { name: 'plan questions', issue: planQuestionsHalt, actionCount: 3 },
 ];
 
-it.each(
-  sweepHalts.flatMap((halt) => [40, 60, 80, 100, 120, 160].map((cols) => ({ ...halt, cols }))),
-)(
+const sweepWidths = [...Array.from({ length: 31 }, (_, index) => 40 + index), 80, 100, 120, 160];
+
+it.each(sweepHalts.flatMap((halt) => sweepWidths.map((cols) => ({ ...halt, cols }))))(
   'sweeps recovery panel marks, selection and row use on every reachable page of the $name halt at $cols columns',
   async ({ name, issue, actionCount, cols }) => {
     const heights = Array.from({ length: 13 }, (_, index) => index + 6);
@@ -329,6 +330,12 @@ it.each(
           const effectiveOffset = fit.pageOffset;
           const fullPicked = fullActions.filter((line) => line.row === selected);
           const picked = frame.items.filter(({ slot }) => slot.item.row === selected);
+          const shownAlone = frame.items.every(({ slot }) => slot.item.row === selected);
+          const selectedRows = shownAlone
+            ? aloneActionLines(actions, selected, innerWidth, bodyRows).length
+            : fullPicked.length;
+          // The rows of the first plan that holds the list mark when the body limit is left out.
+          const rowsWithMark = aloneActionLines(actions, selected, innerWidth, Infinity).length;
           const words = (item: typeof action) => compact(item.name + (item.description ?? ''));
           const fullPickPainted =
             picked.map(({ row }) => actionContent(row)).join('') === words(action);
@@ -387,9 +394,13 @@ it.each(
             frame.body.some((row) => /\bpg(?:up|dn)\b/u.test(row)) ||
             (/\bpg(?:up|dn)\b/u.test(frame.legend) &&
               frame.body.some((row) => /… (?:\d+ more lines?|saved folder)/u.test(row)));
+          const fillsBody =
+            shownAlone &&
+            (rowsWithMark > bodyRows || (fullPickPainted && selectedRows === bodyRows));
           check(
             'I1',
             (!summaryCut ||
+              fillsBody ||
               (summaryMarked &&
                 pageActs &&
                 pageTargets.every(({ next, named }) => !acts(next) || named))) &&
@@ -415,19 +426,15 @@ it.each(
             frame.listMarks.includes('↑') === (!detailsOnly && first > 0) &&
               frame.listMarks.includes('↓') === (!detailsOnly && last < actions.length - 1),
           );
-          // A mark cuts the selected action only on a row with no room for both.
-          const markCut = picked.some(
-            ({ slot }) =>
-              slot.clippedRows !== undefined ||
-              ((slot.scrollMark !== '' || slot.cutMark !== '') &&
-                slot.item.cells +
-                  markEnd(slot.item) +
-                  getTerminalCellWidth(
-                    (slot.scrollMark ? ` ${slot.scrollMark}` : '') + slot.cutMark,
-                  ) >
-                  slot.width),
-          );
-          check('I4', detailsOnly || fullPicked.length > bodyRows || fullPickPainted || markCut);
+          const arrows = (selected > 0 ? '↑' : '') + (selected < actions.length - 1 ? '↓' : '');
+          const actionRows = fit.inline
+            ? planListRows([{ ...action, badge: undefined }], {
+                width: width - PAGE_DOWN.length - 1 - (arrows ? 1 + arrows.length : 0),
+                nameColumnLimit: width,
+                end: false,
+              }).length
+            : fullPicked.length;
+          check('I4', detailsOnly || actionRows > bodyRows || fullPickPainted);
 
           const actionsCut = actions.some(
             (item, index) =>
@@ -445,7 +452,7 @@ it.each(
             'I6',
             effectiveOffset !== 0 ||
               firstQuestion === undefined ||
-              bodyRows - fullPicked.length < 2 ||
+              bodyRows - selectedRows < 2 ||
               (headlines
                 .slice(0, fit.summary.height > headlines.length ? headlines.length : 1)
                 .every((line, index) => frame.body[index]?.includes(line)) &&

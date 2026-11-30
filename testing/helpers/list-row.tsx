@@ -6,11 +6,11 @@ import type { ListRowState } from '../../src/components/list-row/lead.js';
 export function ListRowFixture({
   width,
   state,
-  scrollGutter = false,
+  end = true,
   ...model
-}: ListRowModel & { width?: number; state?: ListRowState; scrollGutter?: boolean }) {
+}: ListRowModel & { width?: number; state?: ListRowState; end?: boolean }) {
   const { stdout } = useStdout();
-  const [line] = planListRows([model], { width: width ?? stdout.columns, scrollGutter });
+  const [line] = planListRows([model], { width: width ?? stdout.columns, end });
   return (
     line && (
       <ListRow

@@ -31,13 +31,13 @@ function renderToolRow({
   maxWidth,
   ...props
 }: Parameters<typeof toolRowModel>[0] & { maxWidth: number }) {
-  return <ListRowFixture {...toolRowModel(props)} width={maxWidth} scrollGutter />;
+  return <ListRowFixture {...toolRowModel(props)} width={maxWidth} end={false} />;
 }
 function renderModelRow({
   maxWidth,
   ...props
 }: Parameters<typeof modelRowModel>[0] & { maxWidth: number }) {
-  return <ListRowFixture {...modelRowModel(props)} width={maxWidth} scrollGutter />;
+  return <ListRowFixture {...modelRowModel(props)} width={maxWidth} end={false} />;
 }
 
 const AUTH = { tool: undefined, providerAuth: undefined, catalog: undefined };

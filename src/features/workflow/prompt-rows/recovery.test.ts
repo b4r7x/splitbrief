@@ -190,7 +190,9 @@ describe('fitRecoveryMenu', () => {
       if (visible.size < recoveryMenuRows(issue, EMPTY_BRIEFS, false).length) {
         expect(fit.framed).toBe(false);
         expect(
-          fit.actionMark !== '' || fit.actionWindow.some((slot) => slot.kind === 'indicator'),
+          fit.actionWindow.some(
+            (slot) => slot.kind === 'indicator' || (slot.kind === 'item' && slot.scrollMark !== ''),
+          ),
         ).toBe(true);
       }
     },

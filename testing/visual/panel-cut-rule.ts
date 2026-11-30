@@ -14,6 +14,7 @@ import { getRecoveryPromptRows } from '../../src/features/workflow/prompt-rows/r
 import { recoveryMenuRows } from '../../src/features/workflow/recovery/menu-label.js';
 import { recoveryPromptSummaryRows } from '../../src/features/workflow/recovery/prompt-text.js';
 import { stripTerminalControls } from '../../src/utils/display-text/sanitize.js';
+import { getTerminalCellWidth } from '../../src/utils/display-text/width.js';
 import { completionStore } from '../../src/stores/ui/completion.js';
 import { controlsStore } from '../../src/stores/ui/controls.js';
 import { overlayStore } from '../../src/stores/ui/overlay.js';
@@ -27,7 +28,9 @@ import { flushEffects } from '#testing/helpers/ink.js';
  * The rule: a panel or a notice never hides words without saying so. A row is whole: it wraps and
  * never ends on `…`. The border gives way before an action hides. A fact or an action that the
  * panel has no row for is marked on screen (`… N more lines`, `… pgdn` on a row with little room,
- * `↓ more`), and the screen names the key that shows it.
+ * `↓ more`), and the screen names the key that shows it. On a one-row panel whose row has no free
+ * cell and shows the selected action whole, a bare page key and a bare `↑↓` at the row's end count
+ * as these marks, because there the whole consequence of the selected action wins over their words.
  */
 
 const FRAMED_HORIZONTAL_CHROME = 4;
@@ -36,6 +39,7 @@ const SCROLL_MARK = /[↑↓] more/u;
 const LIST_MARK_ROW = /^[↑↓] more(?: · [↑↓] more)?$/u;
 const PANEL_LEGEND = /↑↓ select|⏎ |tab back to the actions|typing goes to the composer|pgup\/pgdn/u;
 const PAGER_KEY = /pgup\/pgdn|pgdn|pgup/u;
+const BARE_MARKS_ROW = new RegExp(`^(?:${PAGER_KEY.source}) +▌.*\\S ↑↓$`, 'u');
 const NOTICE_KEY = /(?:ctrl|alt)\+[a-z] (?:details|show|expand)/iu;
 
 function isDivider(line: string): boolean {
@@ -122,18 +126,46 @@ function expectedFacts(cols: number): string[] {
   return [headline, ...facts].map((fact) => fact.trim()).filter((fact) => fact !== '');
 }
 
-function panelProblems(lines: readonly string[], cols: number): string[] {
+/**
+ * The one row of a panel that reads `<page key> ▌<action> ↑↓`, has no free cell and shows its
+ * selected action whole. The blanks before the bar but one are free cells.
+ */
+function bareMarksRow(
+  rows: readonly string[],
+  room: number,
+  actions: readonly { words: string; pattern: RegExp }[],
+): string | undefined {
+  const row = rows.find((line) => BARE_MARKS_ROW.test(line));
+  if (row === undefined) return undefined;
+  const selected = actions.find(({ pattern }) => pattern.test(row));
+  return rows.length === 1 &&
+    getTerminalCellWidth(row.replace(/ +▌/u, ' ▌')) === room &&
+    selected !== undefined &&
+    solid(row).includes(selected.words)
+    ? row
+    : undefined;
+}
+
+/** The composer's top border: the composer box spans the room of every row in the body. */
+function composerTop(lines: readonly string[], footer: number): number {
+  return lines.findLastIndex((line, y) => y > footer && [...line][1] === '╭');
+}
+
+export function panelProblems(lines: readonly string[], cols: number): string[] {
   const issue = runViewStore.get().halt?.issue;
   if (issue === undefined) return ['no halt on screen'];
   const { rows, framed } = panelRows(lines, cols);
   const view = runViewStore.get();
-  const actions = recoveryMenuRows(issue, view.briefs, view.reviewNone).map(({ key, name }) => ({
-    label: `${key} ${name}`,
-    pattern: new RegExp(
-      `(?:^|[\\s▌])${key}\\s{2,}${name.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}`,
-      'u',
-    ),
-  }));
+  const actions = recoveryMenuRows(issue, view.briefs, view.reviewNone).map(
+    ({ key, name, description }) => ({
+      label: `${key} ${name}`,
+      words: solid(`${key}${name}${description ?? ''}`),
+      pattern: new RegExp(
+        `(?:^|[\\s▌])${key}\\s{2,}${name.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}`,
+        'u',
+      ),
+    }),
+  );
   const firstAction = rows.findIndex((row) => actions.some(({ pattern }) => pattern.test(row)));
   if (firstAction < 0) return [`no action of the panel is on screen:\n${rows.join('\n')}`];
   const listStart = LIST_MARK_ROW.test(rows[firstAction - 1] ?? '') ? firstAction - 1 : firstAction;
@@ -153,9 +185,13 @@ function panelProblems(lines: readonly string[], cols: number): string[] {
   const hiddenFacts = facts.filter(
     (fact) => !shown.includes(solid(fact)) && !shownToItsCut(fact, rows),
   );
-  const summaryMark = [...summary, rows[firstAction] ?? ''].find(
-    (row) => FOLD_MARK.test(row) || SCROLL_MARK.test(row),
-  );
+  const composer = lines[composerTop(lines, lines.findLastIndex(isDivider))] ?? '';
+  const bareMarks = bareMarksRow(rows, getTerminalCellWidth(composer.trim()), actions);
+  const summaryMark =
+    bareMarks ??
+    [...summary, rows[firstAction] ?? ''].find(
+      (row) => FOLD_MARK.test(row) || SCROLL_MARK.test(row),
+    );
   if (hiddenFacts.length > 0 && summaryMark === undefined) {
     problems.push(
       `facts hidden with no mark: ${hiddenFacts.map((fact) => `"${fact}"`).join(', ')}`,
@@ -166,7 +202,11 @@ function panelProblems(lines: readonly string[], cols: number): string[] {
   }
   const hiddenActions = actions.filter(({ pattern }) => !rows.some((row) => pattern.test(row)));
   const hidden = hiddenActions.map(({ label }) => `"${label}"`).join(', ');
-  if (hiddenActions.length > 0 && !list.some((row) => SCROLL_MARK.test(row))) {
+  if (
+    hiddenActions.length > 0 &&
+    bareMarks === undefined &&
+    !list.some((row) => SCROLL_MARK.test(row))
+  ) {
     problems.push(`actions hidden with no ↓ more: ${hidden}`);
   }
   if (hiddenActions.length > 0 && framed) {
@@ -178,16 +218,10 @@ function panelProblems(lines: readonly string[], cols: number): string[] {
 /** The notice sits between the footer divider and the composer, the composer's keys under it. */
 function noticeProblems(lines: readonly string[], allowedMenuCut?: RegExp): string[] {
   const footer = lines.findLastIndex(isDivider);
-  let composerTop = -1;
-  for (let y = lines.length - 1; y > footer; y--) {
-    if ([...(lines[y] ?? '')][1] === '╭') {
-      composerTop = y;
-      break;
-    }
-  }
-  if (footer < 0 || composerTop < 0) return [];
+  const composer = composerTop(lines, footer);
+  if (footer < 0 || composer < 0) return [];
   const cut = lines
-    .slice(footer + 1, composerTop)
+    .slice(footer + 1, composer)
     .map((line) => line.replace(/^[\s▌│╭╰]+|[\s▐│╮╯]+$/gu, ''))
     .filter((row) => row.endsWith('…') && !allowedMenuCut?.test(row));
   if (cut.length === 0 || lines.slice(footer + 1).some((line) => NOTICE_KEY.test(line))) return [];

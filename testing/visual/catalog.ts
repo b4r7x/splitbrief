@@ -5733,12 +5733,20 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         viewport({ cols: 80, rows: 8 }),
         viewport({ cols: 60, rows: 12 }),
       ],
-      checkpoint: {
-        id: 'recovery-short',
-        title: 'Halt menu with the marked row in view',
-        kind: 'question',
-        marker: 'Try again',
-      },
+      checkpoint: [
+        {
+          id: 'recovery-short',
+          title: 'Halt menu with the marked row in view',
+          kind: 'question',
+          marker: 'Try again',
+        },
+        {
+          id: 'recovery-short-skip-brief',
+          title: 'Halt menu with Skip brief selected',
+          kind: 'question',
+          marker: 'Skip brief',
+        },
+      ],
       elements: [{ id: 'header', title: 'Workflow header' }],
     }),
     defineScenario({

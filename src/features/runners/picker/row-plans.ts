@@ -20,7 +20,7 @@ export function rowPlansFor(catalog: Pick<PickerCatalog, 'items' | 'rightRows' |
   );
   const fullRows = planListRows(toolRows, {
     width: Number.POSITIVE_INFINITY,
-    scrollGutter: true,
+    end: false,
   });
   const statusRows = toolRows.filter((row) => row.metadata !== undefined);
   let rowPlan: ModelRowPlan | undefined;
@@ -39,7 +39,7 @@ export function rowPlansFor(catalog: Pick<PickerCatalog, 'items' | 'rightRows' |
     statusesFitAt: (width: number): boolean => {
       if (statusPlan?.width !== width) {
         // Show statuses only when each one fits beside a name.
-        const fits = planListRows(statusRows, { width, scrollGutter: true }).every(
+        const fits = planListRows(statusRows, { width, end: false }).every(
           (line) =>
             line.name !== '' && line.trailingParts?.[0]?.text === statusRows[line.row]?.metadata,
         );
