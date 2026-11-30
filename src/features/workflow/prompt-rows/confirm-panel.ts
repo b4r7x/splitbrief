@@ -118,7 +118,7 @@ export type ConfirmFrame =
 
 type ConfirmSubject = Pick<TieredApprovalRequest, 'actionClass' | 'actionDescription'>;
 
-export function ownConfirmFrame(paintWidth: number): ConfirmFrame {
+export function ownConfirmFrame(paintWidth: number): Extract<ConfirmFrame, { kind: 'box' }> {
   return { width: approvalBoxTextWidth(paintWidth), kind: 'box' };
 }
 
@@ -133,7 +133,6 @@ export interface CardSpacing {
 }
 
 const NO_CARD_SPACING: CardSpacing = { padding: false, titleGap: false };
-const FULL_CARD_SPACING: CardSpacing = { padding: true, titleGap: true };
 
 /** The rows an overlay card keeps around its body: its border, its title and the blank rows kept. */
 function cardRows(frame: ConfirmFrame, spacing: CardSpacing): number {
@@ -257,9 +256,12 @@ export function fitConfirmPanel(input: {
     return {
       framed: frame.kind === 'box',
       card,
-      // The body holds its own blank rows only. A row the card's padding cannot take as a pair stays
-      // outside the card, where the panel centres it like any odd row.
-      bodyRows: minRows - cardRows(frame, NO_CARD_SPACING) + Math.min(spare, PANEL_GAP_ROWS),
+      // A card's body takes every row the card leaves, so its legend stands on the card's last
+      // row. A box holds its own blank rows only.
+      bodyRows:
+        frame.kind === 'card'
+          ? input.boxRows - cardRows(frame, card)
+          : minRows + Math.min(spare, PANEL_GAP_ROWS),
       title: true,
       rowTitles: [],
       gaps: { title: spare >= PANEL_GAP_ROWS, options: spare >= 1, legend: spare >= 2 },
@@ -501,14 +503,12 @@ export function confirmCardFits(
   );
 }
 
-/** The rows the whole panel takes, every blank row and disclosure line in view. */
-export function getConfirmPanelRows(request: TieredApprovalRequest, frame: ConfirmFrame): number {
-  return (
-    confirmPanelMinRows(request, frame) +
-    PANEL_GAP_ROWS +
-    cardRows(frame, FULL_CARD_SPACING) -
-    cardRows(frame, NO_CARD_SPACING)
-  );
+/** The rows the panel's own box takes, every blank row and disclosure line in view. */
+export function getConfirmPanelRows(
+  request: TieredApprovalRequest,
+  frame: Extract<ConfirmFrame, { kind: 'box' }>,
+): number {
+  return confirmPanelMinRows(request, frame) + PANEL_GAP_ROWS;
 }
 
 export function getApprovalPromptRows(state: ApprovalPromptState, cols: number): number {

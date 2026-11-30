@@ -947,21 +947,76 @@ describe('SettingsOverlay', () => {
     ui.unmount();
   });
 
-  it('leaves blank rows between the help block and the bottom legend', async () => {
+  it('leaves the blank rows above the help block and stands the block on the bottom legend', async () => {
     overlayStore.open('settings', 'workflow.isolation');
     const ui = renderAt(100, 40);
     await tick(20);
     const lines = stripAnsiStyles(ui.lastFrame()).split('\n');
+    const rule = lines.findIndex((line) => RULE_ROW.test(line));
     const options = indexOfLine(lines, 'worktree · staged copy · your checkout');
-
-    expect(options).toBeGreaterThan(indexOfLine(lines, 'Where the build seat writes its changes'));
-    expect(panelText(lines[options + 1] ?? '')).toBe('');
     const legend = indexOfLine(lines, '↑↓ select');
-    expect(legend).toBeGreaterThan(options + 1);
-    expect(lines.slice(options + 1, legend).every((line) => panelText(line) === '')).toBe(true);
+
+    expect(indexOfLine(lines, 'Where the build seat writes its changes')).toBe(rule + 1);
+    expect(options).toBe(rule + 2);
+    expect(legend).toBe(40 - 3);
+    expect(legend - rule).toBeLessThanOrEqual(4);
+    expect(panelText(lines[rule - 1] ?? '')).toBe('');
+    expect(panelText(lines[rule - 2] ?? '')).toBe('');
 
     ui.unmount();
   });
+
+  it.each([
+    [120, 40],
+    [80, 24],
+  ])(
+    'keeps the list, the help block and the legend on their rows as the selection walks every row at %ix%i',
+    async (cols, rows) => {
+      const ui = renderAt(cols, rows);
+      try {
+        await flushEffects();
+        const labels: string[] = [];
+        const places = new Set<string>();
+        let lowestText = -1;
+        for (let step = 0; step < 60; step += 1) {
+          const lines = stripAnsiStyles(ui.lastFrame()).split('\n');
+          const filter = indexOfLine(lines, 'Type to filter');
+          const rule = lines.findIndex((line) => RULE_ROW.test(line));
+          const legend = indexOfLine(lines, '↑↓ select');
+          const label = panelText(lines[rule] ?? '')
+            .trim()
+            .replace(/ [─-]+$/u, '');
+          // The last row loses no selection to ↓, and a list that wraps comes back to its first row.
+          if (labels.includes(label)) break;
+          labels.push(label);
+          places.add(
+            JSON.stringify({
+              list: lines.findIndex((line, y) => y > filter && panelText(line).trim() !== ''),
+              rule,
+              text: panelText(lines[rule + 1] ?? '').trim() !== '',
+              legend,
+            }),
+          );
+          for (let y = rule + 1; y < legend; y += 1) {
+            if (panelText(lines[y] ?? '').trim() !== '') lowestText = Math.max(lowestText, y);
+          }
+          ui.stdin.write('\u001b[B');
+          await flushEffects();
+        }
+        const lines = stripAnsiStyles(ui.lastFrame()).split('\n');
+        const legend = indexOfLine(lines, '↑↓ select');
+
+        expect(labels).toContain('End-of-run checks');
+        expect(labels.length).toBeGreaterThan(10);
+        expect([...places]).toHaveLength(1);
+        expect(legend).toBe(rows - 3);
+        // The tallest help of all the rows fills the block down to the row above the legend.
+        expect(lowestText).toBe(legend - 1);
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
 
   it.each([
     { cols: 60, rows: 18, footer: '↑↓ select' },

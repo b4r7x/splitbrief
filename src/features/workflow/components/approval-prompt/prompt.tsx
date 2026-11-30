@@ -107,13 +107,16 @@ export function ApprovalPrompt({
       ? cardFrame
       : // The box can use the page's whole width when the facts need it.
         ownConfirmFrame(paintWidth);
+  // A card is the page tall, so the panel fills it; its own box takes only the rows it needs.
+  const promptRows =
+    frame.kind === 'card' ? (clampedBoxRows ?? rows) : getConfirmPanelRows(state.request, frame);
 
   return (
     <ConfirmApprovalPrompt
       key={generation}
       request={state.request}
       frame={frame}
-      promptRows={getConfirmPanelRows(state.request, frame)}
+      promptRows={promptRows}
       clampedBoxRows={clampedBoxRows}
       isActive={isActive}
       pagesActive={!hasOverlay && (focused || !completing)}

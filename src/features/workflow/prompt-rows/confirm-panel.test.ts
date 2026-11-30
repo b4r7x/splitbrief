@@ -3,7 +3,6 @@ import {
   confirmPanelMinRows,
   fitConfirmPanel,
   getApprovalPromptRows,
-  getConfirmPanelRows,
   ownConfirmFrame,
 } from './confirm-panel.js';
 import { getChromeContentWidth } from '../layout/chrome-rows.js';
@@ -12,12 +11,14 @@ import { planListRows } from '../../../components/list-row/plan.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import {
   approvalTitle,
+  CARD_PADDING_ROWS,
   CONFIRM_QUESTION,
   CONFIRM_REASON_OPTIONAL,
   getApprovalConfirmLabel,
   getConfirmOptions,
   IRREVERSIBLE_NOTE,
   isIrreversibleActionClass,
+  PANEL_GAP_ROWS,
 } from './approval.js';
 import { wrappedRows } from './measure.js';
 import type { ActionClass } from '../../../core/schemas/enums.js';
@@ -76,7 +77,8 @@ describe('fitConfirmPanel', () => {
       kind: 'card',
       card: { title: `Tool preparation${SOFT_SEP}Needs you`, density: 'roomy' },
     } as const;
-    const cardRows = getConfirmPanelRows(request, frame);
+    // Every blank row in view: the panel's own, the card's padding rows and its title gap.
+    const cardRows = confirmPanelMinRows(request, frame) + PANEL_GAP_ROWS + CARD_PADDING_ROWS + 1;
     const fitCard = (boxRows: number) =>
       fitConfirmPanel({ actionClass: 'runner_trust', actionDescription, frame, boxRows });
     expect(fitCard(cardRows)).toMatchObject({
@@ -112,7 +114,6 @@ describe('fitConfirmPanel', () => {
     const short = card('Needs you');
     const wrapping = card(`Tool preparation${SOFT_SEP}Needs you${SOFT_SEP}runner trust`);
     expect(confirmPanelMinRows(request, wrapping)).toBe(confirmPanelMinRows(request, short) + 1);
-    expect(getConfirmPanelRows(request, wrapping)).toBe(getConfirmPanelRows(request, short) + 1);
     const boxRows = confirmPanelMinRows(request, wrapping);
     // The border and both title rows stay the card's; the panel takes the rest.
     expect(

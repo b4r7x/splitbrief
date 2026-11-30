@@ -3,7 +3,8 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { SETTINGS_DEFS } from '../../core/settings/catalog.js';
 import { REMOVED_COMMANDS } from '../../core/runtime/commands/types.js';
 import { buildSettingsItems, type SettingsItem } from './items.js';
-import { helpTextRows, settingsHelpLines } from './help.js';
+import { detailTextRows } from '../../components/overlays/detail.js';
+import { settingsHelpLines } from './help.js';
 
 function itemAt(items: readonly SettingsItem[], key: string): SettingsItem {
   const item = items.find((candidate) => candidate.key === key);
@@ -68,7 +69,13 @@ describe('settingsHelpLines', () => {
           text: 'Takes the seat once per run when its tool is signed out or out of quota. None pauses the run and asks.',
         },
       ]);
-      expect(helpTextRows(lines, 60).length).toBeLessThanOrEqual(2);
+      expect(
+        detailTextRows(
+          lines.map((line) => line.text),
+          60,
+          3,
+        ).length,
+      ).toBeLessThanOrEqual(2);
     },
   );
 

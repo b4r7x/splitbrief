@@ -623,7 +623,7 @@ describe('StartPreparationPanel', () => {
   );
 
   it.each([{ cols: 120 }, { cols: 80 }])(
-    'keeps one blank row above the runner trust legend at every height the card adds, at $cols columns',
+    'stands the runner trust legend on the last row of the card, a blank row above it, at every height the card adds, at $cols columns',
     async ({ cols }) => {
       const request = {
         actionClass: 'runner_trust',
@@ -649,10 +649,16 @@ describe('StartPreparationPanel', () => {
           .split('\n')
           .map((row) => row.replace(/^\s*[|│]|[|│]\s*$/g, '').trim());
         const legend = inner.findIndex((row) => row.includes('esc deny'));
-        expect({ rows, above: inner.slice(legend - 2, legend) }).toEqual({
+        const top = inner.findIndex((row) => /^[╭+]/u.test(row));
+        const bottom = inner.findLastIndex((row) => /^[╰+]/u.test(row));
+        const title = inner.findIndex((row) => row.includes(card.title));
+        // The card pads its bottom as it pads its top, so the legend stands on its last row.
+        expect({
           rows,
-          above: [expect.stringContaining('Deny'), ''],
-        });
+          under: bottom - legend,
+          above: inner[legend - 1],
+          deny: inner.slice(0, legend).some((row) => row.includes('Deny')),
+        }).toEqual({ rows, under: title - top, above: '', deny: true });
         ui.unmount();
         approvalPromptStore.__testReset();
       }

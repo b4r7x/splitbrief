@@ -5,6 +5,8 @@ import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { defaultTheme, ThemeText as Text } from '../theme.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { overlayRect } from '../../core/navigation/overlay-rect.js';
+import { overlayListRows } from '../pickers/scroll-offset.js';
+import { overlayDetailRows } from './detail.js';
 import { OverlayPanel } from './panel.js';
 
 // ink-testing-library's stdout mock resolves chalk color level 0 unless FORCE_COLOR is set before
@@ -163,5 +165,104 @@ describe('OverlayPanel hint', () => {
       ?.replace(/[│|]/gu, '')
       .trim();
     expect(hintRow).toBe('↑↓ select · type filter');
+  });
+});
+
+describe('OverlayPanel detail block', () => {
+  const SHORT = ['One row of help.'];
+  const LONG = [`${'This help runs on over more rows than the block keeps. '.repeat(6).trim()}`];
+  /** The title row and the filter row above the list. */
+  const HEADER_ROWS = 2;
+  const LIST = ['row 1', 'row 2', 'row 3', 'row 4'];
+
+  const inner = (line: string) =>
+    line
+      .replace(/^[^│|]*[│|]/u, '')
+      .replace(/[│|][^│|]*$/u, '')
+      .trim();
+
+  function detailRowsAt(cols: number, rows: number, details: readonly (readonly string[])[]) {
+    const rect = overlayRect({ cols, rows, density: 'roomy' });
+    return overlayDetailRows(
+      details,
+      rect.innerWidth,
+      overlayListRows(rect.innerRows, HEADER_ROWS),
+    );
+  }
+
+  function panelWith(cols: number, rows: number, text: readonly string[]) {
+    terminalSizeStore.__testReset({ cols, rows });
+    const detailRows = detailRowsAt(cols, rows, [SHORT, LONG]);
+    const lines = renderPanelLines(
+      <OverlayPanel
+        title="Picks"
+        hint="↑↓ select · esc close"
+        titleSpacing="tight"
+        density="roomy"
+        detail={detailRows > 0 ? { label: 'Pick', text, rows: detailRows } : undefined}
+      >
+        <Text>› filter</Text>
+        {LIST.map((row) => (
+          <Text key={row}>{row}</Text>
+        ))}
+      </OverlayPanel>,
+    ).map(inner);
+    return {
+      lines,
+      rule: lines.findIndex((line) => /^Pick [─-]{3,}$/u.test(line)),
+      legend: lines.indexOf('↑↓ select · esc close'),
+      lastRow: lines.indexOf(LIST.at(-1) ?? ''),
+    };
+  }
+
+  it.each([
+    [120, 40, 2],
+    [80, 24, 2],
+    [60, 18, 2],
+  ])(
+    'sizes the block at %i × %i from its tallest detail: %i rows for one short row',
+    (cols, rows, expected) => {
+      expect(detailRowsAt(cols, rows, [SHORT])).toBe(expected);
+    },
+  );
+
+  it.each([
+    [120, 40, 4],
+    [80, 24, 4],
+    [60, 18, 0],
+  ])(
+    'caps the block at %i × %i at a rule and three text rows, and drops it where it takes more than a third of the rows it shares with the list: %i rows',
+    (cols, rows, expected) => {
+      expect(detailRowsAt(cols, rows, [SHORT, LONG])).toBe(expected);
+    },
+  );
+
+  it.each([
+    [120, 40],
+    [80, 24],
+  ])('stands the block on the legend at %i × %i, at one height for every detail', (cols, rows) => {
+    const short = panelWith(cols, rows, SHORT);
+    const long = panelWith(cols, rows, LONG);
+
+    expect(short.legend).toBe(rows - 3);
+    expect(long.legend).toBe(short.legend);
+    expect(short.rule).toBe(short.legend - 4);
+    expect(long.rule).toBe(short.rule);
+    expect(short.lines.slice(short.rule + 1, short.legend)).toEqual(['One row of help.', '', '']);
+    const longText = long.lines.slice(long.rule + 1, long.legend);
+    expect(longText.every((line) => line !== '')).toBe(true);
+    expect(longText.at(-1)).toMatch(/…$/u);
+    expect(longText.join(' ').startsWith('This help runs on over more rows')).toBe(true);
+    for (const { lines, lastRow, rule } of [short, long]) {
+      expect(lines.slice(lastRow + 1, rule).every((line) => line === '')).toBe(true);
+    }
+  });
+
+  it('keeps only the legend at the bottom at 60 × 18, where the block does not fit', () => {
+    const { lines, rule, legend } = panelWith(60, 18, LONG);
+
+    expect(rule).toBe(-1);
+    expect(legend).toBe(18 - 3);
+    expect(lines.some((line) => line.includes('This help runs on'))).toBe(false);
   });
 });

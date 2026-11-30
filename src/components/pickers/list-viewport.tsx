@@ -162,6 +162,12 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
     lineCount: totalSlots,
     visibleHeight: contentRows,
   });
+  // Keep an indivisible section heading with its first row. The rows it leaves stand above the
+  // bottom scroll marker, so the first row stays on the viewport's top edge as the selection moves.
+  const spareRows =
+    totalSlots > resolvedRows && (section !== undefined || decorations !== undefined)
+      ? resolvedRows - height
+      : 0;
 
   const content = (
     <Box flexDirection="column" width={contentWidth} flexShrink={0}>
@@ -169,14 +175,18 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
         switch (slot.kind) {
           case 'indicator':
             return (
-              <ScrollIndicator
+              <Box
                 key={`indicator-${slot.direction}-${i}`}
-                show
-                direction={slot.direction}
-                {...(showRemainingCount && remainingBelow > 0 && slot.direction !== 'up'
-                  ? { count: remainingBelow }
-                  : {})}
-              />
+                marginTop={slot.direction === 'down' ? spareRows : 0}
+              >
+                <ScrollIndicator
+                  show
+                  direction={slot.direction}
+                  {...(showRemainingCount && remainingBelow > 0 && slot.direction !== 'up'
+                    ? { count: remainingBelow }
+                    : {})}
+                />
+              </Box>
             );
           case 'header':
             return (
@@ -243,16 +253,11 @@ export function ListViewport<T>(props: ListViewportProps<T>) {
     </Box>
   );
 
-  // Keep an indivisible section heading with its first row and the scroll marker at the viewport edge.
-  const headroom =
-    totalSlots > resolvedRows && (section !== undefined || decorations !== undefined)
-      ? resolvedRows - height
-      : 0;
   return (
     <Box
       flexDirection="row"
       flexShrink={0}
-      marginTop={headroom}
+      height={spareRows > 0 ? resolvedRows : undefined}
       width={overflows && barColumn === 'padding' && width !== undefined ? width + 1 : undefined}
     >
       {content}

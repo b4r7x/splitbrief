@@ -303,7 +303,7 @@ Run `/sessions` or select a recent session from Home. The list shows whether the
 
 ### Settings overlay
 
-Use `/settings` to edit Crew, Fallback and workflow defaults. Changes save to `.splitbrief/config.yaml`. Read the help under the selected row. Use **Context length** to set a prompt budget.
+Use `/settings` to edit Crew, Fallback and workflow defaults. Changes save to `.splitbrief/config.yaml`. Read the help of the selected row at the bottom of the panel. Use **Context length** to set a prompt budget.
 
 Use **Isolation** to set where the next run writes files. Use **Review cadence** to choose review after each brief or at the end. See [Configuration](./CONFIGURATION.md#5-workflow).
 

@@ -1,7 +1,6 @@
 import type { CrewSeatId } from '../../core/crew/identity.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
 import type { Config } from '../../core/schemas/config.js';
-import { wrapPathAware } from '../../utils/display-text/wrap.js';
 import type { SettingsItem } from './items.js';
 
 export interface HelpLine {
@@ -46,20 +45,4 @@ export function settingsHelpLines(item: SettingsItem, config: Config): HelpLine[
     ];
   }
   return [{ text: def.description }];
-}
-
-export const HELP_TEXT_ROWS = 3;
-
-/**
- * One terminal row per entry, so the block above them can be sized before it is painted: a line
- * spends as many rows as it wraps to.
- */
-export function helpTextRows(lines: readonly HelpLine[], width: number): HelpLine[] {
-  return lines
-    .flatMap((line) =>
-      wrapPathAware(line.text, width)
-        .split('\n')
-        .map((text) => ({ text })),
-    )
-    .slice(0, HELP_TEXT_ROWS);
 }

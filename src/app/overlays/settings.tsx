@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { ThemeText as Text, useTheme } from '../../components/theme.js';
 import { Box } from 'ink';
 import { OverlayPanel } from '../../components/overlays/panel.js';
+import { overlayDetailRows } from '../../components/overlays/detail.js';
 import { configStore } from '../../stores/project/config.js';
 import { detectionStore } from '../../stores/discovery/detection.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
@@ -10,10 +11,9 @@ import { overlayListRows } from '../../components/pickers/scroll-offset.js';
 import { ListViewport } from '../../components/pickers/list-viewport.js';
 import { SETTINGS_DEFS } from '../../core/settings/catalog.js';
 import { buildSettingsItems, type SettingsItem } from '../../features/settings/items.js';
-import { helpTextRows, settingsHelpLines } from '../../features/settings/help.js';
+import { settingsHelpLines } from '../../features/settings/help.js';
 import { settingsListWindow } from '../../features/settings/list-window.js';
 import { settingRowModel } from '../../features/settings/components/setting-row.js';
-import { HelpBlock } from '../../features/settings/components/help-block.js';
 import { parseSettingsFocus } from '../../features/settings/focus.js';
 import { useCrewDisplayNames } from '../../hooks/use-crew-display-names.js';
 import { resolveSeatDisplayName } from '../../engine/providers/model/display-names.js';
@@ -40,7 +40,6 @@ import {
   selectHint,
 } from '../../components/key-legend.js';
 
-const DESCRIPTION_MIN_TERMINAL_ROWS = 19;
 const HEADER_ROWS = 2;
 const FORM_DENSITY: OverlayDensity = 'roomy';
 /** The `Crew` header above the block and the scroll indicator under it. */
@@ -63,7 +62,6 @@ export function SettingsOverlay() {
   useEffect(() => configStore.reloadShownConfig(), []);
 
   const { initialKey, initialFilter } = parseSettingsFocus(focus);
-  const showDescription = rows >= DESCRIPTION_MIN_TERMINAL_ROWS;
   const rect = overlayRect({ cols, rows, density: FORM_DENSITY });
   // The list scrolls, so the notice takes its whole budget.
   const notice = layoutPanelNotice(feedback, {
@@ -80,28 +78,29 @@ export function SettingsOverlay() {
   });
   const crewRows = items.filter((item) => item.kind === 'crew').map((item) => item.row);
   const verdict = crewVerdict(crewRows);
-  function layoutFor(item: SettingsItem | undefined) {
-    const helpLines =
-      showDescription && item ? helpTextRows(settingsHelpLines(item, config), rect.innerWidth) : [];
-    const detailRows = helpLines.length > 0 ? 1 + helpLines.length : 0;
-    const listBudget = overlayListRows(
-      rect.innerRows,
-      HEADER_ROWS,
-      detailRows + (notice?.height ?? 0),
-    );
-    const layout = planSeatBlock({
-      rows: crewRows,
-      verdict,
-      innerWidth: rect.innerWidth,
-      rowBudget: listBudget - CREW_BLOCK_RESERVED_ROWS,
-    });
-    const listWindow = settingsListWindow({
-      items,
-      rowBudget: listBudget,
-      verdict: layout.verdict,
-    });
-    return { listBudget, listWindow, helpLines };
-  }
+  const helpOf = (item: SettingsItem) => settingsHelpLines(item, config).map((line) => line.text);
+  // One help height for every row, so the help block does not move as the selection moves.
+  const detailRows = overlayDetailRows(
+    items.map(helpOf),
+    rect.innerWidth,
+    overlayListRows(rect.innerRows, HEADER_ROWS),
+  );
+  const listBudget = overlayListRows(
+    rect.innerRows,
+    HEADER_ROWS,
+    detailRows + (notice?.height ?? 0),
+  );
+  const layout = planSeatBlock({
+    rows: crewRows,
+    verdict,
+    innerWidth: rect.innerWidth,
+    rowBudget: listBudget - CREW_BLOCK_RESERVED_ROWS,
+  });
+  const listWindow = settingsListWindow({
+    items,
+    rowBudget: listBudget,
+    verdict: layout.verdict,
+  });
 
   const {
     filter,
@@ -124,12 +123,11 @@ export function SettingsOverlay() {
     onActivateFallback: (item) => {
       fallbackActivate({ row: item.row, config });
     },
-    pageSize: (ctx) => layoutFor(ctx.filtered[ctx.selectedIndex]).listWindow.pageSize(ctx),
-    canActOnIndex: (list, index) => layoutFor(list[index]).listWindow.canActOnIndex(list, index),
-    showDescription,
+    pageSize: listWindow.pageSize,
+    canActOnIndex: listWindow.canActOnIndex,
+    showDescription: detailRows > 0,
   });
 
-  const { listBudget, listWindow, helpLines } = layoutFor(selectedItem);
   const actionable =
     selectedItem !== undefined &&
     listWindow.canActOnIndex(filtered, effectiveIndex) &&
@@ -150,6 +148,10 @@ export function SettingsOverlay() {
       : selectedItem?.kind === 'fallback'
         ? `${CREW_SEAT_LABELS[selectedItem.row.id]} fallback`
         : selectedItem && (selectedItem.def.readLabel?.(config) ?? selectedItem.def.label);
+  const detail =
+    detailRows > 0 && selectedItem !== undefined && helpLabel !== undefined
+      ? { label: helpLabel, text: helpOf(selectedItem), rows: detailRows }
+      : undefined;
 
   const listBody = (
     <>
@@ -193,20 +195,19 @@ export function SettingsOverlay() {
   );
 
   return (
-    <OverlayPanel title="Settings" hint={hintText} titleSpacing="tight" density={FORM_DENSITY}>
+    <OverlayPanel
+      title="Settings"
+      hint={hintText}
+      detail={detail}
+      titleSpacing="tight"
+      density={FORM_DENSITY}
+    >
       <Box flexShrink={0}>
         <FilterInput filter={filter} />
       </Box>
       <Box height={1} flexShrink={1} />
 
       {listBody}
-
-      {helpLines.length > 0 && helpLabel && (
-        <>
-          <Box height={1} flexShrink={1} />
-          <HelpBlock label={helpLabel} lines={helpLines} width={rect.innerWidth} />
-        </>
-      )}
 
       {notice !== null && <Notice layout={notice} />}
     </OverlayPanel>

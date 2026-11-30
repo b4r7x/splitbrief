@@ -7,6 +7,8 @@ import { fitKeyLegend, legendSegments } from '../key-legend.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { type OverlayDensity, overlayRect } from '../../core/navigation/overlay-rect.js';
 import { useStores } from '../../stores/use-many.js';
+import { RuleHeader } from '../rule-header.js';
+import { detailTextRows } from './detail.js';
 
 /** The card a page asks a body to paint itself in, so the body can budget the card's rows. */
 export interface OverlayCard {
@@ -14,9 +16,18 @@ export interface OverlayCard {
   density: OverlayDensity;
 }
 
+/** What the panel tells about the selected row, in a block of the `rows` `overlayDetailRows` gives. */
+interface OverlayDetail {
+  label: string;
+  text: readonly string[];
+  rows: number;
+}
+
 interface OverlayPanelProps {
   title?: string | undefined;
   hint?: string | undefined;
+  /** Stands on the legend at one height, so the rows the body leaves free stay above it. */
+  detail?: OverlayDetail | undefined;
   /** `tight` buys back the blank row under the title for panels that budget their own body rows. */
   titleSpacing?: 'gap' | 'tight' | undefined;
   /** `0` buys back the blank rows inside the border, for a body that budgets its own rows. */
@@ -28,6 +39,7 @@ interface OverlayPanelProps {
 export function OverlayPanel({
   title,
   hint,
+  detail,
   titleSpacing = 'gap',
   paddingY = 1,
   density,
@@ -41,6 +53,17 @@ export function OverlayPanel({
   const titleNode = title && (
     <Box flexShrink={0} marginBottom={titleSpacing === 'tight' ? 0 : 1}>
       <Text color={t.textDim}>{title}</Text>
+    </Box>
+  );
+
+  const detailNode = detail && (
+    <Box flexDirection="column" width={rect.innerWidth} height={detail.rows} flexShrink={0}>
+      <RuleHeader label={detail.label} width={rect.innerWidth} />
+      {detailTextRows(detail.text, rect.innerWidth, detail.rows - 1).map((row, index) => (
+        <Box key={`detail-${index}`} height={1} flexShrink={0} overflow="hidden">
+          <Text color={t.textDim}>{row}</Text>
+        </Box>
+      ))}
     </Box>
   );
 
@@ -63,7 +86,8 @@ export function OverlayPanel({
       >
         {titleNode}
         {children}
-        {hint && <Box flexGrow={1} />}
+        {(hint || detail) && <Box flexGrow={1} />}
+        {detailNode}
         {hintNode}
       </PanelSurface>
     </Box>

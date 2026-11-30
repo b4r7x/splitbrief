@@ -100,7 +100,7 @@ describe('ListViewport', () => {
     ui.unmount();
   });
 
-  it('keeps the scroll marker on the last row when the next section needs two rows', () => {
+  it('keeps the first row and the scroll marker on the edges when the next section needs two rows', () => {
     const ui = renderFeature(
       <ListViewport
         items={['alpha', 'bravo', 'charlie', 'delta']}
@@ -113,8 +113,7 @@ describe('ListViewport', () => {
     );
     try {
       const lines = ui.lastFrame().split('\n');
-      expect(lines[4]?.trim()).toBe('↓ more');
-      expect(lines.join('\n')).not.toContain('Global');
+      expect(lines.map((line) => line.trim())).toEqual(['Project', 'alpha', 'bravo', '', '↓ more']);
     } finally {
       ui.unmount();
     }
@@ -456,12 +455,11 @@ describe('ListViewport scrollbar', () => {
 
 const TRACK_WIDTH = 30;
 
-// One cell per row below any headroom: `m` a mark row, `t` a list row on the track, `T` a list row
-// on the thumb, `.` a list row with no bar, `M` a mark row with a bar.
+// One cell per row: `m` a mark row, `t` a list row on the track, `T` a list row on the thumb, `.` a
+// list row with no bar, `M` a mark row with a bar, `_` a spare row a sectioned list leaves blank.
 function barPicture(frame: string): string {
-  const lines = frame.split('\n');
-  return lines
-    .slice(lines.findIndex((line) => line.trim() !== ''))
+  return frame
+    .split('\n')
     .map((line) => {
       const cells = Array.from(line);
       const bar = cells[TRACK_WIDTH - 1];
@@ -471,6 +469,7 @@ function barPicture(frame: string): string {
         .join('')
         .trim();
       if (/^[↑↓]/u.test(text)) return onBar ? 'M' : 'm';
+      if (text === '' && !onBar) return '_';
       return bar === SCROLL_THUMB ? 'T' : onBar ? 't' : '.';
     })
     .join('');
@@ -546,9 +545,9 @@ function sectionedList(options: {
   );
 }
 
-const FIRST = /^T[tT]*m$/u;
+const FIRST = /^T[tT]*_*m$/u;
 const MIDDLE = /^mt+T+t+m$/u;
-const LAST = /^m[tT]*T$/u;
+const LAST = /^m[tT]*T_*$/u;
 
 describe('ListViewport scrollbar track', () => {
   beforeEach(() => {
