@@ -370,4 +370,10 @@ export const gates: readonly Gate[] = [
     command: String.raw`{ rg -lU '\b(cliDetectionState|deriveCliReadinessStatus)\s*\(' src --glob '!src/core/**' || true; } | wc -l`,
     expected: 0,
   },
+  {
+    id: '62',
+    description: 'E2E tests create xterm terminals through ptyScreen',
+    command: String.raw`{ { rg -nU '\bnew\s+XtermHeadless\s*\.\s*Terminal\s*\(' testing/e2e || true; rg -l0F '@xterm/headless' testing/e2e | xargs -0 -r rg -nUH '\bnew\s+Terminal\s*\(' || true; } | rg -v '^testing/e2e/helpers/(pty-screen|whole-frames\.test)\.ts:' || true; } | wc -l`,
+    expected: 0,
+  },
 ];

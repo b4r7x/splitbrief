@@ -40,6 +40,17 @@ describe('check-invariants', () => {
     expect(readFileSync('docs/INVARIANTS.md', 'utf8')).toContain('| 58 |');
   });
 
+  it('registers and documents the e2e terminal gate 62', () => {
+    const gates = gatesWithId('62');
+    expect(gates).toHaveLength(1);
+    const [gate] = gates;
+    if (gate === undefined) throw new Error('gate 62 is not registered');
+
+    expect(gate.expected).toBe(0);
+    const command = gate.command.replaceAll('|', '\\|');
+    expect(readFileSync('docs/INVARIANTS.md', 'utf8')).toContain(`| 62 | \`${command}\` | 0 |`);
+  });
+
   it('fails closed when a gate command fails', () => {
     const gate: Gate = {
       id: 'broken',
