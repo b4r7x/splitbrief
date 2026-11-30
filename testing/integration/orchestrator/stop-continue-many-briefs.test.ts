@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadState } from '../../../src/core/state/persistence.js';
 import { readSession } from '../../../src/core/sessions/io.js';
@@ -31,6 +31,7 @@ import {
 
 const BRIEF_COUNT = 13;
 const STOP_AFTER = 'T005';
+const MODULE_PATH = 'briefs.ts';
 
 const TASK_IDS = Array.from(
   { length: BRIEF_COUNT },
@@ -40,11 +41,11 @@ const TASK_IDS = Array.from(
 const TASKS = TASK_IDS.map((id, i) =>
   makeTask({
     id,
-    title: `Create module ${id}`,
-    suggestedFiles: [`src/${id.toLowerCase()}.ts`],
+    title: `Add export ${id}`,
+    suggestedFiles: [MODULE_PATH],
     dependsOn: i === 0 ? [] : [TASK_IDS[i - 1] ?? ''],
-    scope: { inBounds: [`src/${id.toLowerCase()}.ts`], outOfBounds: ['every other file'] },
-    evidence: [`src/${id.toLowerCase()}.ts exports ${id.toLowerCase()}`],
+    scope: { inBounds: [MODULE_PATH], outOfBounds: ['every other file'] },
+    evidence: [`${MODULE_PATH} exports ${id.toLowerCase()}`],
     typeDefs: `export const ${id.toLowerCase()}: boolean`,
   }),
 );
@@ -89,8 +90,7 @@ describe('a thirteen-brief run stopped between briefs and continued', () => {
         builds.push(opts.task.id);
         continuations.push(opts.continuation);
         const path = join(opts.projectDir, opts.task.suggestedFiles[0]);
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, `export const ${opts.task.id.toLowerCase()} = true;\n`);
+        appendFileSync(path, `export const ${opts.task.id.toLowerCase()} = true;\n`);
         return { success: true, output: 'written', usage: { inputTokens: 10, outputTokens: 5 } };
       }),
       retry: vi.fn(async () => {
