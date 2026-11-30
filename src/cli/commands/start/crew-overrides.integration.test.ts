@@ -241,9 +241,23 @@ describe('first-run seat override parity', () => {
     expect(flags).toContain('--model');
   });
 
-  it.each(roles.flatMap((role) => [true, false].map((claudeReady) => ({ role, claudeReady }))))(
-    'matches Setup and headless for every $role field subset, Claude ready=$claudeReady',
-    async ({ role, claudeReady }) => {
+  const masksPerChunk = 128;
+  const fieldSubsetCases = roles.flatMap((role) => {
+    const fields = fieldsFor(role);
+    const masks = Array.from({ length: 2 ** fields.length }, (_, mask) => mask);
+    const chunks = Array.from({ length: Math.ceil(masks.length / masksPerChunk) }, (_, index) => {
+      const start = index * masksPerChunk;
+      const end = Math.min(start + masksPerChunk, masks.length);
+      return { firstMask: start, lastMask: end - 1, masks: masks.slice(start, end) };
+    });
+    return [true, false].flatMap((claudeReady) =>
+      chunks.map((chunk) => ({ role, claudeReady, fields, ...chunk })),
+    );
+  });
+
+  it.each(fieldSubsetCases)(
+    'matches Setup and headless for $role masks $firstMask-$lastMask, Claude ready=$claudeReady',
+    async ({ role, claudeReady, fields, masks }) => {
       await withTempDir('seat-override-parity', async (projectDir) => {
         createTestGitRepo(projectDir);
         vi.stubEnv('SEAT_TEST_KEY', 'test-key');
@@ -269,11 +283,10 @@ describe('first-run seat override parity', () => {
         boundary.detectAll.mockResolvedValue(detection);
         const persisted = selectDefaultCrew(detection);
         if (persisted === null) throw new Error('Expected a ready default crew');
-        const fields = fieldsFor(role);
         const restoreDiagnostics = installDiagnosticSink(() => {});
         const silence = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
-          for (let mask = 0; mask < 2 ** fields.length; mask += 1) {
+          for (const mask of masks) {
             if (existsSync(configPath(projectDir))) unlinkSync(configPath(projectDir));
             const flags = fields.flatMap(([suffix, value], bit) =>
               mask & (1 << bit) ? [`--${role}${suffix}`, value] : [],
@@ -337,7 +350,6 @@ describe('first-run seat override parity', () => {
         }
       });
     },
-    120_000,
   );
 
   it.each([
