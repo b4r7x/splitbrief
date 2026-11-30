@@ -1,6 +1,5 @@
 import { existsSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import XtermHeadless from '@xterm/headless';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-reaper.js';
@@ -10,6 +9,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from '../helpers/pty-screen.js';
 import {
   continueRun,
   createStopContinueFixture,
@@ -18,7 +18,6 @@ import {
   startAndSignal,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { wholeFrames } from '../helpers/whole-frames.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const STARTED_IN = 'This run started in';
@@ -73,59 +72,49 @@ describe('e2e: the run screen at rest when its project folder goes away', () => 
       async (child) => {
         const exit = Promise.withResolvers<PtyExitEvent>();
         let outcome: PtyExitEvent | undefined;
-        const terminal = new XtermHeadless.Terminal({
-          ...viewport,
-          allowProposedApi: true,
-          convertEol: true,
-          scrollback: 0,
-          logLevel: 'off',
-        });
-        const screen = () =>
-          new Promise<string>((done) =>
-            terminal.write('', () =>
-              done(
-                Array.from(
-                  { length: viewport.rows },
-                  (_, row) => terminal.buffer.active.getLine(row)?.translateToString(true) ?? '',
-                ).join('\n'),
-              ),
-            ),
-          );
-        const frames = wholeFrames((data) => terminal.write(data));
-        const dataListener = child.onData(frames.feed);
+        const display = ptyScreen(child, viewport);
         const exitListener = child.onExit((event) => {
-          frames.flush();
           outcome = event;
           exit.resolve(event);
         });
         try {
-          await expect.poll(screen, { timeout: 30_000 }).toContain(MOVED_BYLINE);
-          expect(await screen()).toContain(STARTED_IN);
+          await display.until(() => expect(display.screen()).toContain(MOVED_BYLINE), {
+            timeout: 30_000,
+          });
+          expect(display.screen()).toContain(STARTED_IN);
 
           renameSync(movedDir, target.projectDir);
 
-          await expect
-            .poll(
-              async () => {
-                const text = await screen();
-                return text.includes(GONE) || text.includes('Saved state unreadable');
-              },
-              { timeout: 30_000 },
-            )
-            .toBe(true);
-          const moved = await screen();
+          const moved = await display.until(
+            () => {
+              const text = display.screen();
+              expect(text.includes(GONE) || text.includes('Saved state unreadable')).toBe(true);
+              return text;
+            },
+            { timeout: 30_000 },
+          );
           expect(moved).not.toContain('Saved state unreadable');
           expect(moved).not.toContain('no events yet');
           expect(moved).toContain(STARTED_IN);
           expect(moved).toContain(MOVED_BYLINE);
 
           // /end answers with the same sentence, and the run stays on the screen.
-          await expect.poll(screen, { timeout: 60_000 }).not.toContain(GONE);
+          await display.until(() => expect(display.screen()).not.toContain(GONE), {
+            timeout: 60_000,
+          });
           child.write('/end');
-          await expect.poll(screen).toContain('› /end');
+          await display.until(() => expect(display.screen()).toContain('› /end'), {
+            timeout: 1_000,
+          });
           child.write('\r');
-          await expect.poll(screen, { timeout: 30_000 }).toContain(GONE);
-          const ended = await screen();
+          const ended = await display.until(
+            () => {
+              const text = display.screen();
+              expect(text).toContain(GONE);
+              return text;
+            },
+            { timeout: 30_000 },
+          );
           expect(ended).not.toContain('No active run to end.');
           expect(ended).toContain(STARTED_IN);
           expect(ended).toContain(MOVED_BYLINE);
@@ -133,33 +122,46 @@ describe('e2e: the run screen at rest when its project folder goes away', () => 
           expect(existsSync(movedDir)).toBe(false);
 
           // The sidebar command still works while the project folder is unavailable.
-          await expect.poll(screen, { timeout: 60_000 }).not.toContain(GONE);
-          expect(await screen()).toContain(SIDEBAR_TITLE);
+          await display.until(() => expect(display.screen()).not.toContain(GONE), {
+            timeout: 60_000,
+          });
+          expect(display.screen()).toContain(SIDEBAR_TITLE);
           child.write('/sidebar');
-          await expect.poll(screen).toContain('› /sidebar');
+          await display.until(() => expect(display.screen()).toContain('› /sidebar'), {
+            timeout: 1_000,
+          });
           child.write('\r');
-          await expect.poll(screen, { timeout: 30_000 }).not.toContain(SIDEBAR_TITLE);
+          await display.until(() => expect(display.screen()).not.toContain(SIDEBAR_TITLE), {
+            timeout: 30_000,
+          });
           expect(existsSync(movedDir)).toBe(false);
           child.write('\n');
-          await expect.poll(screen).toContain('Only /commands here');
+          await display.until(() => expect(display.screen()).toContain('Only /commands here'), {
+            timeout: 1_000,
+          });
           // The refused line shows the same notice. When this notice is gone, the next one proves
           // that the composer read the line, so the Enter after it comes in a read of its own.
-          await expect.poll(screen, { timeout: 30_000 }).not.toContain('Only /commands here');
+          await display.until(() => expect(display.screen()).not.toContain('Only /commands here'), {
+            timeout: 30_000,
+          });
           child.write(CORRECTION);
-          await expect.poll(screen, { timeout: 30_000 }).toContain('Only /commands here');
-          expect(await screen()).not.toContain(CORRECTION);
-          expect(await screen()).toContain(STARTED_IN);
+          await display.until(() => expect(display.screen()).toContain('Only /commands here'), {
+            timeout: 30_000,
+          });
+          expect(display.screen()).not.toContain(CORRECTION);
+          expect(display.screen()).toContain(STARTED_IN);
           expect(existsSync(movedDir)).toBe(false);
 
           child.write('\r');
-          await expect.poll(screen, { timeout: 30_000 }).toContain('Describe your feature');
+          await display.until(() => expect(display.screen()).toContain('Describe your feature'), {
+            timeout: 30_000,
+          });
           expect(existsSync(movedDir)).toBe(false);
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
-          dataListener.dispose();
           exitListener.dispose();
-          terminal.dispose();
+          display.dispose();
         }
       },
     );
