@@ -127,7 +127,11 @@ process.stdout.write(JSON.stringify({ result: ${JSON.stringify(questions)} }));
           expect(existsSync(first)).toBe(false);
           child.write('\r');
 
-          await display.until(() => expect(screen()).toContain(question), wait);
+          await display.until(() => {
+            const frame = screen();
+            expect(frame).toContain(question);
+            expect(frame).toContain('tab write');
+          }, wait);
           expect(readFileSync(first, 'utf8')).toContain(requests.join('\n\n'));
           writeFileSync(advanceClock, '');
           child.write('\t');
