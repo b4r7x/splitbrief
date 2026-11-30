@@ -872,20 +872,20 @@ describe('a confirm prompt in a short terminal', () => {
   const longPath =
     'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.tsx';
 
-  // One row keeps the warning's first words beside a whole page of the action.
+  // One row gives the warning its place before the end of the action.
   it.each([
-    { height: 1, warning: 'Change a package…', action: 'write package.json' },
-    { height: 2, warning: approvalTitle('package_change'), action: 'write package.json' },
-    { height: 3, warning: approvalTitle('package_change'), action: 'write package.json' },
-    { height: 4, warning: approvalTitle('package_change'), action: 'write package.json' },
-    { height: 5, warning: approvalTitle('package_change'), action: 'write package.json' },
-  ])('names the action under its warning in $height rows', async ({ height, warning, action }) => {
+    { height: 1, action: 'write pack' },
+    { height: 2, action: 'write package.json' },
+    { height: 3, action: 'write package.json' },
+    { height: 4, action: 'write package.json' },
+    { height: 5, action: 'write package.json' },
+  ])('names the action under its warning in $height rows', async ({ height, action }) => {
     terminalSizeStore.__testReset({ cols: 80, rows: 12, isSmall: true });
     void openApprovalPrompt(makeConfirmRequest('write package.json', 'package_change'));
     const ui = renderFeature(<ApprovalPrompt clampedBoxRows={height} />);
     await flushEffects();
     const frame = stripColor(ui.lastFrame());
-    expect(frame).toContain(warning);
+    expect(frame).toContain(approvalTitle('package_change'));
     expect(frame).toContain(action);
     expect(frame).toContain('Confirm');
     ui.unmount();
@@ -974,22 +974,19 @@ describe('a write approval in a short terminal keeps its warning on screen', () 
   const PAGE_KEY_MARK = /…[^\n]*\bpg(?:up|dn)\b/u;
   const longPath =
     'write src/features/workflow/components/approval-prompt/confirm-panel-long-name.key';
-  // One row at 80 columns holds the option, the warning's first words and the mark before a cut
-  // head.
+  // One row at 80 columns holds the option, the warning and the mark before a cut head.
   const actions = [
     {
       actionClass: 'destructive',
       actionDescription: '.splitbrief/state.json',
       head: '.splitbrief/st',
       oneRowHead: '.splitbrief/st',
-      oneRowWarning: approvalTitle('destructive'),
     },
     {
       actionClass: 'sensitive_change',
       actionDescription: longPath,
       head: 'write src/features',
       oneRowHead: 'write src',
-      oneRowWarning: 'Change a CI or secret…',
     },
   ] as const;
   const sizes = [
@@ -1002,13 +999,13 @@ describe('a write approval in a short terminal keeps its warning on screen', () 
 
   it.each(cases)(
     '$actionClass at $cols columns in $height rows shows the warning and a mark with its page key, and pages under the warning',
-    async ({ cols, height, actionClass, actionDescription, head, oneRowHead, oneRowWarning }) => {
+    async ({ cols, height, actionClass, actionDescription, head, oneRowHead }) => {
       terminalSizeStore.__testReset({ cols, rows: 12, isSmall: true });
       const pending = openApprovalPrompt(makeConfirmRequest(actionDescription, actionClass));
       const ui = renderFeature(<ApprovalPrompt clampedBoxRows={height} />, { cols, rows: 12 });
       try {
         await tick(PAST_GRACE);
-        const warning = height === 1 ? oneRowWarning : approvalTitle(actionClass);
+        const warning = approvalTitle(actionClass);
         const first = stripColor(ui.lastFrame());
         expect(first).toContain(warning);
         expect(first).toContain(height === 1 ? oneRowHead : head);

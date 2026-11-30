@@ -9,6 +9,9 @@ import type { Cell } from './contracts/cells.js';
  * of the list that are not selected keep the same end, and a check ends exactly there. A scrollbar
  * glyph that a list draws inside its highlight is not a value. On the left, the bar takes the lead
  * column and the text of the selected row starts in a column where the other rows start text.
+ * When a list's only row is directly between the panel dividers and ends with its own inline mark,
+ * the mark ends exactly at the highlight edge. The panel reserves end cells only when it has a
+ * title row, so the inline row gives those cells to the selected action.
  */
 
 const SELECTION = PALETTES.dark.swatches.selectionBg.truecolor;
@@ -34,6 +37,9 @@ const LABEL_GAP = 2;
 const BOX_CORNER = /[╭╮╰╯]/u;
 /** The line under or over a list that counts the rows out of view. */
 const SCROLL_NOTE = /^[↑↓](?: \d+)? more$/u;
+/** The mark of the rows out of view that a list with no row left for it draws at a row's end. */
+const ROW_END_MARK = /^(?:↑↓|↑|↓)(?: more)?$/u;
+const PANEL_DIVIDER = /^[─━].*[─━]$/u;
 
 interface Segment {
   readonly start: number;
@@ -225,6 +231,27 @@ function rightValues(
   );
 }
 
+function oneRowPanelMark(
+  grid: readonly (readonly Cell[])[],
+  rows: readonly number[],
+  span: Highlight,
+  lead: number,
+): Segment | undefined {
+  const [y] = rows;
+  if (rows.length !== 1 || y === undefined) return undefined;
+  const betweenDividers = [grid[y - 1], grid[y + 1]].every((row) =>
+    PANEL_DIVIDER.test(
+      row
+        ?.map((cell) => cell.grapheme)
+        .join('')
+        .trim() ?? '',
+    ),
+  );
+  if (!betweenDividers) return undefined;
+  const mark = segments(grid[y] ?? [], span.start + lead, span.end).at(-1);
+  return mark !== undefined && ROW_END_MARK.test(mark.text) ? mark : undefined;
+}
+
 export function checkListRowEnds(grid: readonly (readonly Cell[])[]): ListRowEndResult {
   const failures: string[] = [];
   let lists = 0;
@@ -233,7 +260,9 @@ export function checkListRowEnds(grid: readonly (readonly Cell[])[]): ListRowEnd
     const first = grid[span.rows[0] ?? 0] ?? [];
     const lead = isBlank(first[span.start + 1]) ? 2 : 1;
     const rows = listRows(grid, span, lead);
-    const found = rightValues(grid, rows, span, lead);
+    const mark = oneRowPanelMark(grid, rows, span, lead);
+    const found =
+      mark === undefined ? rightValues(grid, rows, span, lead) : [{ y: rows[0] ?? 0, value: mark }];
     if (found.length === 0) continue;
     lists += 1;
     values += found.length;
@@ -253,7 +282,7 @@ export function checkListRowEnds(grid: readonly (readonly Cell[])[]): ListRowEnd
         `row ${top}: "${textOf(first, span)}" starts ${opening - span.start} cells after the bar, where no other row of its list starts`,
       );
     }
-    const edge = span.end - 1 - END;
+    const edge = span.end - 1 - (mark === undefined ? END : 0);
     const column = Math.max(...found.map(({ value }) => value.end));
     const starts = new Set(
       found.flatMap(({ value }) => (value.end === column ? [value.start] : [])),
@@ -262,7 +291,7 @@ export function checkListRowEnds(grid: readonly (readonly Cell[])[]): ListRowEnd
     for (const { y, value } of found) {
       if (
         value.end > edge ||
-        (value.text === CHECK && value.end !== edge) ||
+        ((value.text === CHECK || value === mark) && value.end !== edge) ||
         (offColumn && value.end === column)
       ) {
         failures.push(

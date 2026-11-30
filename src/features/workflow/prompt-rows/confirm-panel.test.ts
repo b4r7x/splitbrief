@@ -466,22 +466,22 @@ describe('a confirm panel in one row', () => {
     {
       actionClass: 'sensitive_change',
       cols: 80,
-      rowTitles: ['Change a CI or secret… ', 'Change… ', 'Change a CI or secret… '],
+      rowTitles: ['Change a CI or secret file: ', 'Change a CI… ', 'Change a CI or secret file: '],
     },
     {
       actionClass: 'runner_trust',
       cols: 80,
-      rowTitles: ['Trust and run a… ', 'Trust and run a… '],
+      rowTitles: ['Trust and run a configured… ', 'Trust and run a configured… '],
     },
     {
       actionClass: 'write_out_of_scope',
       cols: 80,
-      rowTitles: ['Write outside the… ', '', 'Write outside the… '],
+      rowTitles: ["Write outside the brief's… ", 'Write… ', "Write outside the brief's… "],
     },
     {
       actionClass: 'package_change',
       cols: 62,
-      rowTitles: ['Change… ', 'Change a… ', 'Change a… '],
+      rowTitles: ['Change a… ', 'Change a package… ', 'Change a… '],
     },
   ] as const)(
     'rides $actionClass at $cols columns as $rowTitles: cut at a word for a whole page beside each option, down to the warning word beside the first',
@@ -506,12 +506,13 @@ describe('a confirm panel in one row', () => {
 
   // Beside Confirm, its list mark and the mark of the pages leave fewer than `ROW_PAGE_CELLS`
   // cells, so no key may confirm there; a destructive action keeps its warning word there too.
+  // One column more paints the option row.
   it.each([
-    ['destructive', 66],
-    ['sensitive_change', 61],
-    ['package_change', 61],
-    ['write_out_of_scope', 60],
-    ['runner_trust', 60],
+    ['destructive', 64],
+    ['sensitive_change', 59],
+    ['package_change', 59],
+    ['write_out_of_scope', 58],
+    ['runner_trust', 58],
   ] as const)(
     'paints no option row for %s at %i columns, where Confirm leaves no readable page',
     (actionClass, cols) => {
@@ -526,6 +527,7 @@ describe('a confirm panel in one row', () => {
       expect(fit.scroll).toBeUndefined();
       expect(fit.mark).toBeUndefined();
       expect(fit.beside).toBeUndefined();
+      expect(fitInOneRow(actionClass, cols + 1).options).toBe(1);
     },
   );
 

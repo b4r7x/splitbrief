@@ -135,7 +135,7 @@ export function ConfirmApprovalPrompt({
       ? getTerminalCellWidth(FACT_INDENT) + mark.width
       : getTerminalCellWidth(optionMark));
   // An option row that the fit pages beside holds the action with the option, and a title with no
-  // row of its own rides on its option row in its tone.
+  // row of its own rides on its option row in its tone; that row ends at its list mark.
   const rowAction = page?.[0] ?? textOfFirstFact(request);
   const lines = planListRows(
     options.map((option, index) => {
@@ -152,7 +152,7 @@ export function ConfirmApprovalPrompt({
         ],
       };
     }),
-    { width: listWidth },
+    { width: listWidth, end: fit.titleRows > 0 },
   );
   // The reason row takes the opening option's place and its title, and the typed reason gives way
   // before a page of the facts.

@@ -440,8 +440,11 @@ function fitClippedPanel(
     // `ROW_PAGE_CELLS`, and each option row then keeps the longest title that leaves a whole page,
     // down to none beside an option too wide for it. The opening option keeps its name and a page
     // of `ROW_PAGE_CELLS` cells or more, and with no title row at least the warning word, or the
-    // panel paints nothing.
-    const optionLines = planListRows(getConfirmOptions(input.actionClass), frame);
+    // panel paints nothing. With no title row, the option row ends at its list mark.
+    const optionLines = planListRows(getConfirmOptions(input.actionClass), {
+      width: frame.width,
+      end: title,
+    });
     const roomBeside = (row: number, listMark: string) =>
       frame.width -
       Math.max(
