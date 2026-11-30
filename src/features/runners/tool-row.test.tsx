@@ -23,7 +23,7 @@ import { AUTO_ROW_METADATA, BROWSE_CATALOG_TEXT } from './model-catalog/rows.js'
 import type { RightAxisName, RightRow, TreeLead } from './model-catalog/types.js';
 import type { RouteAuthState } from '../../core/runners/route-auth.js';
 import { planModelRows } from './model-catalog/row-plan.js';
-import { modelRowModel, toolRowModel } from './tool-row.js';
+import { modelRowMarks, modelRowModel, toolRowModel } from './tool-row.js';
 import { ListRowFixture } from '#testing/helpers/list-row.js';
 
 // The picker draws its scroll gutter after each row, so it plans its rows with that gutter.
@@ -46,7 +46,12 @@ const AUTH = { tool: undefined, providerAuth: undefined, catalog: undefined };
 function renderModelRowAlone(params: Omit<Parameters<typeof renderModelRow>[0], 'plan'>) {
   return renderModelRow({
     ...params,
-    plan: planModelRows({ rows: [params.row], width: params.maxWidth, providerId: undefined }),
+    plan: planModelRows({
+      rows: [params.row],
+      width: params.maxWidth,
+      providerId: undefined,
+      marks: (row) => modelRowMarks(row, params.auth, params.currentModel),
+    }),
   });
 }
 

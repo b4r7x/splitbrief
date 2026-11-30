@@ -34,7 +34,7 @@ import { formatModelCatalogGuidance } from './catalog-guidance.js';
 import { isAutomaticModel } from '../../../core/providers/automatic-model.js';
 import { CLI_TOOL_CATALOG, isCliToolId } from '../../../core/runners/cli-tool/catalog.js';
 import { glyph } from '../../../lib/glyphs.js';
-import { modelRowModel } from '../tool-row.js';
+import { modelRowMarks, modelRowModel } from '../tool-row.js';
 import { ListRowFixture } from '#testing/helpers/list-row.js';
 
 /** The models behind the rows the picker actually renders. */
@@ -414,6 +414,12 @@ describe('usePickerCatalog', () => {
       function SeatProbe({ toolId }: { toolId?: string }) {
         const currentCatalog = usePickerCatalog('planner', 'seat', 0, toolId);
         catalog = currentCatalog;
+        const { currentModel } = currentCatalog;
+        const auth = {
+          providerAuth: currentCatalog.providerAuth,
+          catalog: currentCatalog.toolCatalog,
+          tool: undefined,
+        };
         return (
           <Box flexDirection="column">
             {currentCatalog.rightRows
@@ -425,13 +431,14 @@ describe('usePickerCatalog', () => {
                     {...modelRowModel({
                       row,
                       isCursor: false,
-                      currentModel: currentCatalog.currentModel,
-                      auth: {
-                        providerAuth: currentCatalog.providerAuth,
-                        catalog: currentCatalog.toolCatalog,
-                        tool: undefined,
-                      },
-                      plan: planModelRows({ rows: [row], width: 80, providerId: undefined }),
+                      currentModel,
+                      auth,
+                      plan: planModelRows({
+                        rows: [row],
+                        width: 80,
+                        providerId: undefined,
+                        marks: (model) => modelRowMarks(model, auth, currentModel),
+                      }),
                     })}
                   />
                 </Box>
@@ -501,6 +508,12 @@ describe('usePickerCatalog', () => {
     pickerViewStore.expand('opus');
     function SeatProbe() {
       const catalog = usePickerCatalog('planner', 'seat', 0, 'claude-code');
+      const { currentModel } = catalog;
+      const auth = {
+        providerAuth: catalog.providerAuth,
+        catalog: catalog.toolCatalog,
+        tool: undefined,
+      };
       return (
         <Box flexDirection="column">
           {catalog.rightRows.map((row) => (
@@ -510,13 +523,14 @@ describe('usePickerCatalog', () => {
                 {...modelRowModel({
                   row,
                   isCursor: false,
-                  currentModel: catalog.currentModel,
-                  auth: {
-                    providerAuth: catalog.providerAuth,
-                    catalog: catalog.toolCatalog,
-                    tool: undefined,
-                  },
-                  plan: planModelRows({ rows: [row], width: 80, providerId: undefined }),
+                  currentModel,
+                  auth,
+                  plan: planModelRows({
+                    rows: [row],
+                    width: 80,
+                    providerId: undefined,
+                    marks: (model) => modelRowMarks(model, auth, currentModel),
+                  }),
                 })}
               />
             </Box>

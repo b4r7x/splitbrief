@@ -103,7 +103,7 @@ export function PickerView({
     (modelCacheStore.getCliCatalogRuntime({ tool: item.id })?.models?.length ?? 0) > 0;
   const readOnly = catalog.currentItem !== undefined && canBrowse(catalog.currentItem);
   const rightRows = keyRows(catalog.rightRows);
-  const { rowPlanAt, statusesFitAt, toolRowWidth } = rowPlansFor(catalog);
+  const { rowPlanAt, statusesFitAt, toolRowWidth } = rowPlansFor(catalog, authContext);
 
   return (
     <TwoColumnPicker<PickerOption, KeyedRightRow>

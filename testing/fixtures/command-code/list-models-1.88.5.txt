@@ -1,0 +1,13 @@
+cmd --list-models
+# version: 1.88.5
+Available models  ·  2 models
+
+Open Source
+
+deepseek/deepseek-v4.1-flash-fast       High throughput V4.1 Flash
+
+Anthropic
+
+claude-haiku-4-5                        prev Haiku, still fast for quick tasks
+
+Docs:  https://commandcode.ai/docs/reference/cli/models

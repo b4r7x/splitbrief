@@ -185,27 +185,16 @@ function commandCodeListModels(): readonly DetectedModel[] {
 }
 
 // `cmd --list-models` on cmd 1.88.5, cut to two of its rows, read with the catalog cache it writes.
-const COMMAND_CODE_CACHED_LISTING = [
-  'Available models  ·  2 models',
-  '',
-  'Open Source',
-  '',
-  'deepseek/deepseek-v4.1-flash-fast       High throughput V4.1 Flash',
-  '',
-  'Anthropic',
-  '',
-  'claude-haiku-4-5                        prev Haiku, still fast for quick tasks',
-  '',
-  'Docs:  https://commandcode.ai/docs/reference/cli/models',
-  '',
-].join('\n');
-
 function commandCodeCachedModels(): readonly DetectedModel[] {
+  const listing = readFileSync(
+    join(import.meta.dirname, '../../fixtures/command-code/list-models-1.88.5.txt'),
+    'utf8',
+  );
   const cache = readFileSync(
     join(import.meta.dirname, '../../fixtures/command-code/model-catalog-cache-1.88.5.json'),
     'utf8',
   );
-  const catalog = parseCommandCodeNativeModelCatalog(COMMAND_CODE_CACHED_LISTING, [cache]);
+  const catalog = parseCommandCodeNativeModelCatalog(listing, [cache]);
   if (catalog === null) throw new Error('the cmd 1.88.5 listing did not parse');
   return nativeCliCatalogToDetectedModels(catalog);
 }

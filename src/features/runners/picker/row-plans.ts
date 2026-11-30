@@ -1,14 +1,19 @@
 import { planListRows } from '../../../components/list-row/plan.js';
 import { type ModelRowPlan, planModelRows } from '../model-catalog/row-plan.js';
-import { toolRowModel } from '../tool-row.js';
+import type { RouteAuthContext } from '../right-column/policy.js';
+import { modelRowMarks, toolRowModel } from '../tool-row.js';
 import type { PickerCatalog } from './use-catalog.js';
 
 /**
  * The width plans of the two columns, made again on each render. Every row of a column is drawn
  * at one width and each plan answers for the whole list, so a plan is made once, at the width the
  * first row asks for. The tool column plans its status words over every tool, not the filtered few.
+ * The model rows are planned with the chevrons and the check they draw, read against `auth`.
  */
-export function rowPlansFor(catalog: Pick<PickerCatalog, 'items' | 'rightRows' | 'currentItem'>) {
+export function rowPlansFor(
+  catalog: Pick<PickerCatalog, 'items' | 'rightRows' | 'currentItem' | 'currentModel'>,
+  auth: RouteAuthContext,
+) {
   // Versions can yield to the name. A split must have room for the name and readiness status.
   const toolRows = catalog.items.map((item) =>
     toolRowModel({
@@ -33,6 +38,7 @@ export function rowPlansFor(catalog: Pick<PickerCatalog, 'items' | 'rightRows' |
           rows: catalog.rightRows,
           width,
           providerId: catalog.currentItem?.id,
+          marks: (row) => modelRowMarks(row, auth, catalog.currentModel),
         });
       return rowPlan;
     },

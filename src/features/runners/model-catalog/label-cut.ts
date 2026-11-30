@@ -54,18 +54,19 @@ export function roomCut(label: string, room: number): string {
 const WORD_RE = /[^\s-]+[\s-]*/g;
 
 /**
- * A cut reads as its own row only while no other name starts with what it kept before the
- * ellipsis and ends with what it kept after it: `claude-fable-5…` beside `claude-fable-5` could be
- * either, `Ling 3.0 Flash…` three times is all three, and `…(free)` is every free route in the list.
+ * A cut reads as its own row only while no other name starts with what it kept before the first
+ * ellipsis, ends with what it kept after the last and holds what it kept between them:
+ * `claude-fable-5…` beside `claude-fable-5` could be either, `Ling 3.0 Flash…` three times is all
+ * three, `…(free)` is every free route in the list and `…Spark 1.3…` is two Muse Spark rows.
  */
 function isAmbiguousCut(label: string, id: string, bases: ReadonlyMap<string, LabelBase>): boolean {
-  const at = label.indexOf(ELLIPSIS);
-  if (at < 0) return false;
-  const head = label.slice(0, at);
-  const tail = label.slice(at + ELLIPSIS.length);
+  const [head = '', ...rest] = label.split(ELLIPSIS);
+  const tail = rest.pop();
+  if (tail === undefined) return false;
   for (const [other, { base }] of bases) {
     if (other === id) continue;
-    if (base.startsWith(head) && base.endsWith(tail)) return true;
+    if (base.startsWith(head) && base.endsWith(tail) && rest.every((kept) => base.includes(kept)))
+      return true;
   }
   return false;
 }
@@ -119,7 +120,7 @@ export function twinFloorOf(id: string, bases: ReadonlyMap<string, LabelBase>): 
  * `…Sante (free)`, `…VL (free)`, `…fable-5.1`). Telling rows apart outranks whole words: where no
  * whole-word form does, the head is cut inside a word (`Nemotron 3.5 L…` beside
  * `…Safety (free)`), and where two tails still read alike, each keeps as much of its end as the
- * room holds.
+ * room holds, or where even those ends read alike, a window of the cells that tell it apart.
  */
 export function separateCollisions(
   labels: Map<string, string>,
@@ -143,10 +144,31 @@ export function separateCollisions(
   for (const [id, label] of labels) idsByLabel.set(label, [...(idsByLabel.get(label) ?? []), id]);
   for (const ids of idsByLabel.values()) {
     if (ids.length < 2) continue;
+    const ends = new Map<string, string>();
     for (const id of ids) {
       const entry = bases.get(id);
       if (entry !== undefined)
-        labels.set(id, truncateTerminalDisplayTextStart(entry.base, entry.room));
+        ends.set(id, truncateTerminalDisplayTextStart(entry.base, entry.room));
+    }
+    const endsAlike = [...ends.values()].filter((end, index, all) => all.indexOf(end) !== index);
+    for (const [id, end] of ends) {
+      const window = endsAlike.includes(end) ? windowCut(id, bases) : undefined;
+      labels.set(id, window ?? end);
     }
   }
+}
+
+/**
+ * Where even the ends of two names read alike, each keeps the cells nearest its end that no other
+ * name holds, cut at both sides: `…3 Contribut…` beside `…2 Contribut…`.
+ */
+function windowCut(id: string, bases: ReadonlyMap<string, LabelBase>): string | undefined {
+  const entry = bases.get(id);
+  if (entry === undefined) return undefined;
+  const { base, room } = entry;
+  for (let reach = room + 1; reach < getTerminalCellWidth(base); reach++) {
+    const window = truncateTerminalDisplayText(truncateTerminalDisplayTextStart(base, reach), room);
+    if (!isAmbiguousCut(window, id, bases)) return window;
+  }
+  return undefined;
 }

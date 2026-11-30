@@ -4,7 +4,7 @@ import { sanitizeTerminalDisplayText } from '../../utils/display-text/sanitize.j
 import { modelRowMatchesId } from './model-catalog/catalog.js';
 import type { PickerOption } from './model-catalog/options.js';
 import type { RightRow, TreeLead } from './model-catalog/types.js';
-import type { ModelRowPlan } from './model-catalog/row-plan.js';
+import type { ModelRowMarks, ModelRowPlan } from './model-catalog/row-plan.js';
 import { formatRouteAuth } from './picker/route-auth.js';
 import { formatPickerStatusLabel } from '../../core/readiness/cli-remediation.js';
 import { isExpandableRow, type RouteAuthContext } from './right-column/policy.js';
@@ -66,6 +66,20 @@ interface ModelRowParams {
   plan: ModelRowPlan;
 }
 
+/** The chevron a row Enter opens draws, or a blank mark, and the check of the current model. */
+export function modelRowMarks(
+  row: Extract<RightRow, { kind: 'model' }>,
+  auth: RouteAuthContext,
+  currentModel: string | undefined,
+): ModelRowMarks {
+  return {
+    trailing: isExpandableRow(row, auth)
+      ? glyph(row.expanded ? 'disclosureOpen' : 'disclosureClosed')
+      : ' ',
+    checked: currentModel !== undefined && modelRowMatchesId(row.model, currentModel),
+  };
+}
+
 export function modelRowModel({
   row,
   isCursor,
@@ -108,9 +122,6 @@ export function modelRowModel({
     state,
     nameTruncate: planned?.path ? 'path' : undefined,
     metadata: planned?.metadata,
-    trailing: isExpandableRow(row, auth)
-      ? glyph(row.expanded ? 'disclosureOpen' : 'disclosureClosed')
-      : ' ',
-    checked: currentModel !== undefined && modelRowMatchesId(row.model, currentModel),
+    ...modelRowMarks(row, auth, currentModel),
   };
 }

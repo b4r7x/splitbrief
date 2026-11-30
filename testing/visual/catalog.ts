@@ -8172,6 +8172,8 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
         id: 'overlay-planner-picker-kilo',
         title: 'Overlay · planner picker · Kilo Code catalog sections',
         marker: PICKER_TITLE_MARKER,
+        // At 105 columns the longest free model name needs a few cells more than its row has.
+        viewports: [...REQUIRED_VIEWPORTS, viewport({ cols: 105, rows: 40 })],
       },
       {
         id: 'overlay-planner-picker-kilo-free',

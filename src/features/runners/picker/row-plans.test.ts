@@ -13,7 +13,7 @@ import { NON_READY_CLI_READINESS_STATES } from '../../../core/discovery/detectio
 import { SEAT_PICKER_ROLES } from '../../../core/runners/seat-roles.js';
 import { getTerminalCellWidth } from '../../../utils/display-text/width.js';
 import { formatPickerStatusLabel } from '../../../core/readiness/cli-remediation.js';
-import { toolRowModel } from '../tool-row.js';
+import { modelRowMarks, toolRowModel } from '../tool-row.js';
 import { pickerLayout } from '../two-column-picker/layout.js';
 import { rowPlansFor } from './row-plans.js';
 
@@ -61,7 +61,9 @@ const rightRows: RightRow[] = [
     expanded: false,
   },
 ];
-const catalog = { items, rightRows, currentItem: items[2] };
+const catalog = { items, rightRows, currentItem: items[2], currentModel: undefined };
+const AUTH = { tool: undefined, providerAuth: undefined, catalog: undefined };
+const marks = (row: Extract<RightRow, { kind: 'model' }>) => modelRowMarks(row, AUTH, undefined);
 
 describe('rowPlansFor', () => {
   it.each(['ready', ...NON_READY_CLI_READINESS_STATES, 'checking', 'unchecked'] as const)(
@@ -86,7 +88,10 @@ describe('rowPlansFor', () => {
 
       for (const item of tools.values()) {
         const option = { ...item, status, available: state === 'ready', isCurrent: true };
-        const plans = rowPlansFor({ items: [option], rightRows: [], currentItem: option });
+        const plans = rowPlansFor(
+          { items: [option], rightRows: [], currentItem: option, currentModel: undefined },
+          AUTH,
+        );
         for (const [splitWidth, viewport] of viewports) {
           const layout = pickerLayout({ ...viewport, minRowWidth: plans.toolRowWidth });
           const width = getScrollViewportContentWidth(layout.leftContentWidth);
@@ -106,18 +111,18 @@ describe('rowPlansFor', () => {
   );
 
   it('plans the model rows once for each width the rows ask at', () => {
-    const plans = rowPlansFor(catalog);
+    const plans = rowPlansFor(catalog, AUTH);
     const at31 = plans.rowPlanAt(31);
-    expect(at31).toEqual(planModelRows({ rows: rightRows, width: 31, providerId: 'codex' }));
+    expect(at31).toEqual(planModelRows({ rows: rightRows, width: 31, providerId: 'codex', marks }));
     expect(plans.rowPlanAt(31)).toBe(at31);
     const at47 = plans.rowPlanAt(47);
     expect(at47).not.toBe(at31);
-    expect(at47).toEqual(planModelRows({ rows: rightRows, width: 47, providerId: 'codex' }));
+    expect(at47).toEqual(planModelRows({ rows: rightRows, width: 47, providerId: 'codex', marks }));
   });
 
   it('plans again on the next render, for the rows that render has', () => {
-    const first = rowPlansFor(catalog).rowPlanAt(31);
-    const fewer = rowPlansFor({ ...catalog, rightRows: rightRows.slice(0, 1) }).rowPlanAt(31);
+    const first = rowPlansFor(catalog, AUTH).rowPlanAt(31);
+    const fewer = rowPlansFor({ ...catalog, rightRows: rightRows.slice(0, 1) }, AUTH).rowPlanAt(31);
     expect(fewer).not.toBe(first);
     expect(fewer.rows.size).toBe(1);
     expect(first.rows.size).toBe(2);
@@ -134,18 +139,25 @@ describe('rowPlansFor', () => {
         expanded: false,
       },
     ];
-    const plan = rowPlansFor({ items, rightRows: legacy, currentItem: claude }).rowPlanAt(31);
-    expect(plan).toEqual(planModelRows({ rows: legacy, width: 31, providerId: 'claude-code' }));
-    expect(plan).not.toEqual(planModelRows({ rows: legacy, width: 31, providerId: undefined }));
+    const plan = rowPlansFor(
+      { items, rightRows: legacy, currentItem: claude, currentModel: undefined },
+      AUTH,
+    ).rowPlanAt(31);
+    expect(plan).toEqual(
+      planModelRows({ rows: legacy, width: 31, providerId: 'claude-code', marks }),
+    );
+    expect(plan).not.toEqual(
+      planModelRows({ rows: legacy, width: 31, providerId: undefined, marks }),
+    );
   });
 
   // 20 cells is the tool column's row at a 60x18 terminal, 32 at 80x24.
   it('fits the status words of every tool or of none, at each width it is asked', () => {
-    const plans = rowPlansFor(catalog);
+    const plans = rowPlansFor(catalog, AUTH);
     expect(plans.statusesFitAt(20)).toBe(false);
     expect(plans.statusesFitAt(32)).toBe(true);
     expect(plans.statusesFitAt(20)).toBe(false);
-    expect(rowPlansFor({ ...catalog, items: items.slice(2) }).statusesFitAt(20)).toBe(true);
+    expect(rowPlansFor({ ...catalog, items: items.slice(2) }, AUTH).statusesFitAt(20)).toBe(true);
   });
 
   it('fits a status beside the first word of its tool, not only beside its whole name', () => {
@@ -154,6 +166,6 @@ describe('rowPlansFor', () => {
     const status = formatPickerStatusLabel(longest.status) ?? '';
     // One cell short of the whole name, its status and the four cells of row chrome.
     const width = getTerminalCellWidth(`${longest.displayName} ${status}`) + 4 - 1;
-    expect(rowPlansFor(catalog).statusesFitAt(width)).toBe(true);
+    expect(rowPlansFor(catalog, AUTH).statusesFitAt(width)).toBe(true);
   });
 });
