@@ -172,7 +172,7 @@ describe.each(seats)('$seat sign-out', (seat) => {
       run = await startRefusal(seat, stderr, (fn) => {
         cleanup = fn;
       });
-    }, 90_000);
+    });
 
     afterAll(() => cleanup?.());
 
