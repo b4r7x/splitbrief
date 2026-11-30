@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import XtermHeadless from '@xterm/headless';
-import { expect, vi } from 'vitest';
+import { expect } from 'vitest';
 import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild } from '../../integration/cli/pty/run.js';
+import { ptyScreen } from './pty-screen.js';
 
 export interface ClosedRunScreen {
   screen: () => string;
@@ -44,24 +44,12 @@ export async function openClosedRun<T>(
       },
     },
     async (child) => {
-      const terminal = new XtermHeadless.Terminal({
-        ...viewport,
-        allowProposedApi: true,
-        logLevel: 'off',
-      });
+      const display = ptyScreen(child, viewport);
+      const { screen } = display;
       const exited = Promise.withResolvers<PtyExitEvent>();
-      const screen = () =>
-        Array.from(
-          { length: viewport.rows },
-          (_, row) =>
-            terminal.buffer.active
-              .getLine(terminal.buffer.active.viewportY + row)
-              ?.translateToString(true) ?? '',
-        ).join('\n');
-      const data = child.onData((chunk) => terminal.write(chunk));
       const exit = child.onExit((event) => exited.resolve(event));
       const waitForText = async (...texts: string[]) => {
-        await vi.waitFor(
+        await display.until(
           () => {
             for (const text of texts) expect(screen()).toContain(text);
           },
@@ -69,7 +57,7 @@ export async function openClosedRun<T>(
         );
       };
       const waitForNoText = async (text: string) => {
-        await vi.waitFor(() => expect(screen()).not.toContain(text), { timeout: 30_000 });
+        await display.until(() => expect(screen()).not.toContain(text), { timeout: 30_000 });
       };
       try {
         await waitForText('Describe your feature');
@@ -93,9 +81,8 @@ export async function openClosedRun<T>(
         };
       } finally {
         await terminatePtyProcessGroup(child, exited.promise);
-        data.dispose();
         exit.dispose();
-        terminal.dispose();
+        display.dispose();
       }
     },
   );

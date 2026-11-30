@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createDraftDocument } from '../../../src/core/composer/document.js';
+import { createDraftDocument, draftLength } from '../../../src/core/composer/document.js';
 import { writeEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
 import {
   SESSION_LOG_FILE,
@@ -36,7 +36,9 @@ import {
 const AT = '2026-09-14T09:41:00.000Z';
 const SESSION = 'closed-summary';
 const CTRL_A = '\u0001';
+const CTRL_K = '\x0b';
 const CTRL_O = '\u000f';
+const LEFT_ARROW = '\x1b[D';
 const WHEEL_UP = '\u001b[<64;40;20M';
 const WHEEL_DOWN = '\u001b[<65;40;20M';
 const SHIFT_UP = '\u001b[1;2A';
@@ -308,9 +310,11 @@ it('shows a short draft-removal notice and the full transcript message when you 
       const dir = sessionDir(ref.projectDir, ref.sessionId);
       seedAppliedRun(fixture, 'other-run', 'Open another run');
       await waitForText('old unsent words');
+      write(LEFT_ARROW.repeat(draftLength(draft)));
+      await waitForText('›  old unsent words');
       chmodSync(dir, 0o555);
       try {
-        write('\x15');
+        write(CTRL_K);
         await waitForNoText('old unsent words');
         write('/sessions');
         await waitForText('Browse past sessions');
