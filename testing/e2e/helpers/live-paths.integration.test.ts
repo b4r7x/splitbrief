@@ -176,7 +176,7 @@ describe('hidden retry acceptance', () => {
   );
 });
 
-describe('hidden retry acceptance in a run', { timeout: 90_000 }, () => {
+describe('hidden retry acceptance in a run', () => {
   const dirs: string[] = [];
 
   beforeEach(() => {
