@@ -21,7 +21,7 @@ import { ApprovalPrompt } from './prompt.js';
 
 const DOWN = '\u001b[B';
 const BAR = listRowLead('active');
-const LIST_MARK = /(?:↑↓|↑|↓) more/u;
+const LIST_MARK = /(?:↑↓|↑|↓)(?: more)?/u;
 /** The blank cells between a row's text and the list's mark, as the list draws them. */
 const MARK_GAP = 2;
 

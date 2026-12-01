@@ -141,6 +141,7 @@ export function DocumentReviewPrompt({
         cursor={draft !== null ? 'draft' : focused ? 'focused' : 'none'}
         rowBudget={fit.listRows}
         width={width}
+        end={form.confirmsText !== null && fit.confirms}
       />
       {form.framed ? <Text> </Text> : null}
       {/* Stripped of its frame the legend is bare text, so it opens on the text column rather than

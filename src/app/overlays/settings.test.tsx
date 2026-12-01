@@ -16,6 +16,7 @@ import { detectionStore } from '../../stores/discovery/detection.js';
 import { CREW_SEAT_LABELS, PLANNER_INHERITANCE } from '../../core/crew/identity.js';
 import { SETTINGS_DEFS } from '../../core/settings/catalog.js';
 import { glyph } from '../../lib/glyphs.js';
+import { escapeRegExp } from '../../utils/regexp.js';
 import { listRowLead } from '../../components/list-row/lead.js';
 import { defaultTheme } from '../../components/theme.js';
 import { paint } from '../../core/theme/paint.js';
@@ -140,6 +141,77 @@ describe('SettingsOverlay', () => {
     }
 
     ui.unmount();
+  });
+
+  it('marks the rows a one-row list hides at the end of the row it shows', async () => {
+    const ui = renderAt(80, 8);
+    await flushEffects();
+    const lines = frameLines(ui);
+
+    expect(lineWith(lines, 'BUILD')).toBeUndefined();
+    expect(panelText(lineWith(lines, 'PLAN') ?? '')).toMatch(/PLAN .*\S {2,}↓ more$/u);
+
+    ui.unmount();
+  });
+
+  describe('a one-row list keeps the value of the row it shows beside its mark', () => {
+    /** The value, the list gap, then the mark at the end of the row. */
+    const markedAfter = (value: string) =>
+      new RegExp(`${escapeRegExp(value)} {2}(?:↑↓|↑|↓)(?: more)?$`, 'u');
+
+    it.each([
+      ['validation.testCommand', 'Test command', 'npm test'],
+      ['workflow.isolation', 'Isolation', 'worktree'],
+      ['validation.endChecks', 'End-of-run checks', glyph('check')],
+    ])('shows the value of %s', async (focus, label, value) => {
+      seed({ validation: { testCommand: 'npm test', endChecks: true } });
+      overlayStore.open('settings', focus);
+      const ui = renderAt(80, 8);
+      await flushEffects();
+      const lines = frameLines(ui);
+      const row = panelText(lineWith(lines, label) ?? '');
+
+      expect(lineWith(lines, 'PLAN')).toBeUndefined();
+      expect(row, row).toMatch(markedAfter(value));
+
+      ui.unmount();
+    });
+
+    it('shows the text typed into the row it edits', async () => {
+      seed({ validation: { testCommand: 'npm test' } });
+      overlayStore.open('settings', 'validation.testCommand');
+      const ui = renderAt(80, 8);
+      await flushEffects();
+      ui.stdin.write(ENTER);
+      await vi.waitFor(() => expect(lineWith(frameLines(ui), '⏎ confirm')).toBeDefined());
+      const row = panelText(lineWith(frameLines(ui), 'Test command') ?? '');
+
+      expect(row, row).toMatch(markedAfter(`[npm test${glyph('editCursor')}]`));
+
+      ui.unmount();
+    });
+
+    it('keeps the arrows after typed text that fills the row', async () => {
+      const command = 'npm run test -- --reporter=dot --run src/features/settings';
+      seed({ validation: { testCommand: command } });
+      overlayStore.open('settings', 'validation.testCommand');
+      const ui = renderAt(48, 8);
+      await flushEffects();
+      ui.stdin.write(ENTER);
+      await vi.waitFor(() => expect(lineWith(frameLines(ui), '⏎ confirm')).toBeDefined());
+      const line = lineWith(frameLines(ui), '[npm run') ?? '';
+
+      expect(panelText(line), line).toMatch(
+        new RegExp(
+          `${escapeRegExp(listRowLead('active'))}… {2}\\[npm run test -- \\S.*… {2}↑$`,
+          'u',
+        ),
+      );
+      // The row's two blank end cells and the panel's two cells of padding stay after the arrow.
+      expect(line, line).toMatch(/↑ {4}[|│]$/u);
+
+      ui.unmount();
+    });
   });
 
   it('paints a BUILD fallback with the same identity as a seat', async () => {

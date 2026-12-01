@@ -1,4 +1,4 @@
-import { planListRows } from '../../../components/list-row/plan.js';
+import { planListRows, withScrollMark } from '../../../components/list-row/plan.js';
 import { useSharedClock } from '../../../hooks/use-shared-clock.js';
 import { ThemeText as Text, useTheme } from '../../../components/theme.js';
 import { Box } from 'ink';
@@ -100,9 +100,16 @@ export function RecentSessionsList({
               filtered.map((session) => sessionRowModel(session, now, theme)),
               { width: contentWidth, marker: false },
             );
-            return (_session, { globalIndex, isCursor }) => {
+            return (_session, { globalIndex, isCursor, inlineIndicator }) => {
               const line = lines[globalIndex];
-              return line && <SessionRow line={line} cursor={{ kind: 'outdent', isCursor }} />;
+              return (
+                line && (
+                  <SessionRow
+                    line={withScrollMark(line, inlineIndicator, contentWidth, false)}
+                    cursor={{ kind: 'outdent', isCursor }}
+                  />
+                )
+              );
             };
           }}
         />

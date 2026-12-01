@@ -2,13 +2,14 @@ import {
   padTerminalDisplayTextEnd,
   truncateTerminalDisplayText,
 } from '../../utils/display-text/truncate.js';
-import { getTerminalCellWidth } from '../../utils/display-text/width.js';
+import { getTerminalCellWidth, segmentsForRowText } from '../../utils/display-text/width.js';
 import { stripTerminalControls } from '../../utils/display-text/sanitize.js';
 import { wrapPathAware } from '../../utils/display-text/wrap.js';
 import { fitRowValue, LIST_ROW_END, LIST_ROW_GAP, LIST_ROW_LEAD } from './fit.js';
 import { fitKeyLegend } from '../key-legend.js';
 import type { TextTone } from '../../core/theme/tone-color.js';
 import type { TextSpan } from '../text-spans.js';
+import type { ScrollDirection } from '../pickers/scroll-window.js';
 
 interface ListRowFields {
   name: string;
@@ -60,6 +61,52 @@ export interface ListLine {
  */
 export function markEnd(line: ListLine): number {
   return line.trailing ? 0 : line.end;
+}
+
+/**
+ * The mark of the rows a list with no row left for a scroll line hides, drawn after a row that
+ * takes `cells` of `width`: its words where the cells left after the gap hold them, else its arrows.
+ */
+export function scrollMark(direction: ScrollDirection, width: number, cells: number): string {
+  const arrows = direction === 'both' ? '↑↓' : direction === 'up' ? '↑' : '↓';
+  const words = `${arrows} more`;
+  return getTerminalCellWidth(words) <= width - cells - LIST_ROW_GAP ? words : arrows;
+}
+
+/**
+ * The line with that mark after its trailing text. The name and description give up their cells
+ * to the mark first; the trailing text is cut only where the row keeps no other cell for them.
+ */
+export function withScrollMark(
+  line: ListLine,
+  direction: ScrollDirection | undefined,
+  width: number,
+  clipped: boolean,
+): ListLine {
+  if (direction === undefined) return line;
+  const gap = ' '.repeat(LIST_ROW_GAP);
+  const mark = scrollMark(direction, width, line.cells + markEnd(line) + Number(clipped));
+  if (!line.trailing)
+    return { ...line, trailing: mark, trailingGap: gap, trailingParts: undefined };
+  // The cells the gap and the mark need past the row's end once its text keeps one cell, if any.
+  const over =
+    line.cells +
+    LIST_ROW_GAP +
+    getTerminalCellWidth(mark) -
+    width -
+    Math.max(0, getTerminalCellWidth(line.name + line.description) - 1);
+  const trailing =
+    over > 0
+      ? truncateTerminalDisplayText(line.trailing, getTerminalCellWidth(line.trailing) - over)
+      : line.trailing;
+  return {
+    ...line,
+    trailing: trailing + gap + mark,
+    trailingParts: line.trailingParts && [
+      ...segmentsForRowText(line.trailingParts, trailing),
+      { text: gap + mark, tone: 'textDim' },
+    ],
+  };
 }
 
 export interface ListFrame {

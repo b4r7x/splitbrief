@@ -928,7 +928,7 @@ describe('workflow visual fixtures', () => {
   it.each([
     // Two rows keep the warning on one and put the path beside the first option on the other, and
     // four rows keep every option, so the path rides beside the first one there too.
-    [60, 9, 'Confirm · write src/features/workflow/…'],
+    [60, 9, 'Confirm · write src/features/workflow/compo…'],
     [60, 11, 'Confirm · write src/features/workflow/components…'],
     [80, 11, 'Confirm · write src/features/workflow/components/approval-prompt/con…'],
   ])('marks the cut path of the confirm gate at %ix%i', async (cols, rows, subject) => {

@@ -7,6 +7,7 @@ import {
   restoreClipboardExecFixture,
 } from '#testing/helpers/clipboard-exec-fixture.js';
 import { Box } from 'ink';
+import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { forceUnicodeGlyphs } from '#testing/helpers/glyphs.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { makeSession } from '#testing/helpers/factories/session.js';
@@ -162,6 +163,24 @@ describe('RecentSessionsList', () => {
     expect(prefixLines.every((line) => line !== undefined)).toBe(true);
     expect(new Set(prefixLines).size).toBe(3);
     expect(lines.length).toBeLessThanOrEqual(7);
+    ui.unmount();
+  });
+
+  it('marks the sessions a one-row list hides at the end of the row it shows', async () => {
+    const ui = renderList(makeSessions(['alpha', 'bravo']), { maxVisible: 1 });
+    const focusedRow = () =>
+      stripAnsiStyles(ui.lastFrame() ?? '')
+        .split('\n')
+        .find((line) => line.includes(FOCUS_BAR))
+        ?.trimEnd() ?? '';
+    await flushEffects();
+
+    expect(focusedRow()).toMatch(/alpha {2,}\S+ ago · stopped {2}↓ more$/u);
+
+    ui.stdin.write(ARROW_DOWN);
+    await flushEffects();
+
+    expect(focusedRow()).toMatch(/bravo {2,}\S+ ago · stopped {2}↑ more$/u);
     ui.unmount();
   });
 

@@ -120,6 +120,26 @@ const SETUP_SIZES = new Set(
 afterEach(resetAllStores);
 
 describe('crew step', () => {
+  it('marks the rows a one-row list hides at the end of the row it shows', async () => {
+    const frame = await frameOf({ cols: 80, rows: 9, tools: TOOLS.ready, noConfig: false });
+
+    expect(inView(frame, 'BUILD')).toBe(false);
+    expect(frame).toMatch(/PLAN .*\S {2,}↑↓ more {2,}[|│]$/mu);
+  });
+
+  it('keeps the status of the seat a one-row list shows beside its mark', async () => {
+    const frame = await frameOf({
+      cols: 80,
+      rows: 11,
+      tools: TOOLS['signed-out'],
+      noConfig: false,
+    });
+    const row = frame.split('\n').find((line) => /[|│] +▌? *PLAN /u.test(line)) ?? '';
+
+    expect(inView(frame, 'BUILD')).toBe(false);
+    expect(row, frame).toMatch(/Needs sign-in {2}(?:↑↓|↑|↓)(?: more)? +[|│]/u);
+  });
+
   it('keeps the 3 seats and Continue in view on a first run with signed-out tools at 60x18', async () => {
     const frame = await frameOf({
       cols: 60,

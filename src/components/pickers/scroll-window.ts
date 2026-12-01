@@ -1,6 +1,6 @@
 import { normalizeCount, availableRows, computeScrollOffset } from './scroll-offset.js';
 
-type ScrollDirection = 'up' | 'down' | 'both';
+export type ScrollDirection = 'up' | 'down' | 'both';
 
 export type ListDisplaySlot<T> =
   | { kind: 'indicator'; direction: ScrollDirection }

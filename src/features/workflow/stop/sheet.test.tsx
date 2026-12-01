@@ -227,7 +227,7 @@ describe('StopSheet', () => {
 
     ui.stdin.write(ARROW_DOWN);
     await flushEffects();
-    expect(frame()).toMatch(/Pause after this brief.*↑↓ more/u);
+    expect(frame()).toMatch(/Pause after this brief {2}finish .*… {2}↑↓$/mu);
 
     ui.stdin.write(ARROW_DOWN);
     await flushEffects();

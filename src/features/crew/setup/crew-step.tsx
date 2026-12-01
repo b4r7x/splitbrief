@@ -248,7 +248,7 @@ export function CrewStep({
             ],
             { width },
           );
-          return (item, { globalIndex, isCursor, clippedRows }) => (
+          return (item, { globalIndex, isCursor, clippedRows, inlineIndicator }) => (
             <ListEntry
               lines={
                 item.kind === 'preset'
@@ -259,6 +259,7 @@ export function CrewStep({
               }
               selected={isCursor}
               clippedRows={clippedRows}
+              inlineIndicator={inlineIndicator}
               width={width}
             />
           );

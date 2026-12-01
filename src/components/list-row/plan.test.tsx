@@ -12,7 +12,7 @@ import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { ELLIPSIS } from '../../utils/display-text/truncate.js';
 import { CommandCompletionMenu } from '../composer/completion/command/menu.js';
 import { LIST_ROW_GAP, LIST_ROW_LEAD } from './fit.js';
-import { type ListLine, markEnd, planListRows } from './plan.js';
+import { type ListLine, markEnd, planListRows, withScrollMark } from './plan.js';
 
 const viewport = { cols: 120, rows: 40 };
 const commands: RuntimeCommandDef[] = ['/files', '/recent-project-files'].map((name) => ({
@@ -149,6 +149,19 @@ it.each(Array.from({ length: 33 }, (_, index) => 8 + index))(
     }
   },
 );
+
+it.each([
+  [28, 'Needs sign-in  ↑↓ more'],
+  [23, 'Needs sign-in  ↑↓'],
+])('keeps a status on its own row whole beside a mark that fills %i cells', (width, shown) => {
+  const status = planListRows(
+    [{ name: 'PLAN      Claude Code', wrapName: true, trailing: 'Needs sign-in' }],
+    { width },
+  ).at(-1);
+
+  expect(status?.name).toBe('');
+  expect(status && withScrollMark(status, 'both', width, false).trailing).toBe(shown);
+});
 
 it('puts a description under its name when fewer than twenty cells remain beside it', () => {
   const narrow = { cols: 28, rows: 18 };

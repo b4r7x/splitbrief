@@ -4911,6 +4911,29 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     ui.unmount();
   });
 
+  it.each([
+    // The row keeps its whole action, so the mark shortens to its arrow.
+    [8, /^ *\| Approve plan and start the build · confirms 2 protected operations {2,}↓$/mu],
+    [9, /^ *\| Approve plan and start the build {2,}↓ more$/mu],
+  ])('marks the actions a one-row plan gate hides at 80x%i', async (rows, row) => {
+    terminalSizeStore.__testReset({ cols: 80, rows });
+    reachPlanGate(() => undefined, ['delete generated files', 'rewrite the lockfile']);
+    const ui = renderFeature(
+      <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
+      { cols: 80, rows },
+    );
+    await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
+    await flushEffects();
+
+    const frame = stripAnsiStyles(ui.lastFrame() ?? '')
+      .split('\n')
+      .map((line) => line.trimEnd())
+      .join('\n');
+    expect(frame).not.toContain('Request changes');
+    expect(frame).toMatch(row);
+    ui.unmount();
+  });
+
   it('cuts the count in a one-row plan gate instead of wrapping it', async () => {
     terminalSizeStore.__testReset({ cols: 48, rows: 8 });
     reachPlanGate(() => undefined, ['delete generated files', 'rewrite the lockfile']);
@@ -4922,7 +4945,7 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     await flushEffects();
 
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
-    expect(frame).toMatch(/\| Approve plan and start the build · c.*…/);
+    expect(frame).toMatch(/\| Approve plan and start the build · c.*… {2}↓$/mu);
     expect(frame).not.toContain('operations');
     ui.unmount();
   });

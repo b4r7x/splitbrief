@@ -185,8 +185,13 @@ export function SettingsOverlay() {
             });
           });
           const entries = planListEntries(models, { width });
-          return (_item, { isCursor, globalIndex }) => (
-            <ListEntry lines={entries.get(globalIndex) ?? []} selected={isCursor} width={width} />
+          return (_item, { isCursor, globalIndex, inlineIndicator }) => (
+            <ListEntry
+              lines={entries.get(globalIndex) ?? []}
+              selected={isCursor}
+              width={width}
+              inlineIndicator={inlineIndicator}
+            />
           );
         }}
       />

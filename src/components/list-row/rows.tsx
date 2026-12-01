@@ -4,9 +4,18 @@ import type { ListRowState } from './lead.js';
 import { ListRow } from './row.js';
 import { ListViewport } from '../pickers/list-viewport.js';
 import { PanelRow } from '../overlays/row.js';
-import { planListRows, type ListFrame, type ListLine, type ListRowModel } from './plan.js';
-import { computeListDisplayWindow, type ListDisplayWindow } from '../pickers/scroll-window.js';
-import { fitKeyLegend } from '../key-legend.js';
+import {
+  planListRows,
+  withScrollMark,
+  type ListFrame,
+  type ListLine,
+  type ListRowModel,
+} from './plan.js';
+import {
+  computeListDisplayWindow,
+  type ListDisplayWindow,
+  type ScrollDirection,
+} from '../pickers/scroll-window.js';
 import { getScrollViewportContentWidth } from '../scrollbar.js';
 
 /** Lists with their own sections, input fields or selection markers still plan all entries together. */
@@ -20,25 +29,34 @@ export function ListEntry({
   width,
   state,
   clippedRows,
+  inlineIndicator,
 }: {
   lines: readonly ListLine[];
   selected: boolean;
   width: number;
   state?: ListRowState | undefined;
   clippedRows?: number | undefined;
+  inlineIndicator?: ScrollDirection | undefined;
 }) {
   return (
     <Box flexDirection="column" width={width}>
-      {lines.slice(0, clippedRows).map((line, index) => (
-        <ListRow
-          key={line.part}
-          line={line}
-          selected={selected}
-          state={state}
-          width={width}
-          clipped={clippedRows === index + 1}
-        />
-      ))}
+      {lines.slice(0, clippedRows).map((line, index, shown) => {
+        const clipped = clippedRows === index + 1;
+        return (
+          <ListRow
+            key={line.part}
+            line={
+              index === shown.length - 1
+                ? withScrollMark(line, inlineIndicator, width, clipped)
+                : line
+            }
+            selected={selected}
+            state={state}
+            width={width}
+            clipped={clipped}
+          />
+        );
+      })}
     </Box>
   );
 }
@@ -121,24 +139,14 @@ export function ListRows({
       })}
       renderItem={(line, ctx) => {
         const selected = focused && line.row === selectedIndex;
-        const arrow =
-          ctx.inlineIndicator === 'both' ? '↑↓' : ctx.inlineIndicator === 'up' ? '↑' : '↓';
-        const trailing =
-          ctx.inlineIndicator === undefined
-            ? ''
-            : fitKeyLegend(
-                [{ text: `${arrow} more`, short: arrow }],
-                ctx.contentWidth - 5 - line.end,
-              ).text;
+        const clipped = ctx.clippedRows !== undefined;
         return (
           <PanelRow active={selected} width="100%">
             <ListRow
-              line={
-                trailing ? { ...line, trailing, trailingGap: '  ', trailingParts: undefined } : line
-              }
+              line={withScrollMark(line, ctx.inlineIndicator, ctx.contentWidth, clipped)}
               selected={selected}
               width={ctx.contentWidth}
-              clipped={ctx.clippedRows !== undefined}
+              clipped={clipped}
             />
           </PanelRow>
         );
