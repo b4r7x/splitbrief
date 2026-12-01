@@ -9,7 +9,7 @@ describe('inlineMenuChrome', () => {
     [2, 3, false, false, false, 2, 0],
     [3, 3, false, false, false, 3, 0],
     [4, 3, false, true, false, 3, 0],
-    [5, 3, false, true, false, 3, 0],
+    [5, 3, false, true, true, 3, 0],
     [6, 3, true, true, false, 3, 0],
     [7, 3, true, true, true, 3, 0],
     [8, 3, true, true, true, 3, 1],
@@ -19,6 +19,12 @@ describe('inlineMenuChrome', () => {
       expect(inlineMenuChrome(box, body)).toEqual({ framed, titled, legend, listRows, extraRows });
     },
   );
+
+  it.each([0, 1, 2, 3, 4, 5])('gives each of %i spare rows to the panel', (spare) => {
+    const chrome = inlineMenuChrome(3 + spare, 3);
+    const border = chrome.framed ? 2 : 0;
+    expect(border + Number(chrome.titled) + Number(chrome.legend) + chrome.extraRows).toBe(spare);
+  });
 });
 
 describe('inlineMenuLayout', () => {

@@ -73,16 +73,19 @@ export function fitInlineMenuFrame(
 }
 
 /**
- * What a box of `boxHeight` rows paints around `bodyRows` action rows. The actions go first: a
- * shorter box drops the legend, then the border, then the title, and then the list scrolls.
+ * What a box of `boxHeight` rows paints around `bodyRows` action rows. The actions go first. The
+ * border needs 3 spare rows, and the rows inside it go to the title, the legend and then the extra
+ * rows, so no spare row stays empty. When the actions do not fit, the list scrolls.
  */
 export function inlineMenuChrome(boxHeight: number, bodyRows: number) {
   const spareRows = boxHeight - bodyRows;
+  const framed = spareRows >= 3;
+  const innerRows = spareRows - (framed ? 2 : 0);
   return {
-    framed: spareRows >= 3,
-    titled: spareRows >= 1,
-    legend: spareRows >= 4,
+    framed,
+    titled: innerRows >= 1,
+    legend: innerRows >= 2,
     listRows: Math.min(bodyRows, boxHeight),
-    extraRows: Math.max(0, spareRows - 4),
+    extraRows: Math.max(0, innerRows - 2),
   };
 }

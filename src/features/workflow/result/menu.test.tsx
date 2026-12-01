@@ -282,6 +282,31 @@ describe('ResultMenu', () => {
     expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('Show diff');
   });
 
+  it('paints the keys under Back when the confirmation is two rows taller than its actions', async () => {
+    const { ui } = renderMenu({
+      override: true,
+      findings: [
+        'src/form.ts re-validates on every keystroke',
+        'docs/validation-errors.md names a retired code',
+      ],
+      height: 4,
+    });
+    onTestFinished(() => ui.unmount());
+    const rows = () =>
+      stripAnsiStyles(ui.lastFrame() ?? '')
+        .split('\n')
+        .map((row) => row.trim());
+    await flushEffects();
+    ui.stdin.write('\r');
+    await vi.waitFor(() => expect(rows()[0]).toBe('Apply with 2 open findings?'));
+
+    expect(rows()).toHaveLength(4);
+    expect(rows()[2]).toMatch(/^Back {2,}return to the result menu$/u);
+    expect(rows()[3]).toBe('↑↓ select · ⏎ confirm · tab type a command');
+    ui.stdin.write('\x1b[6~');
+    await vi.waitFor(() => expect(rows()[0]).toBe('- src/form.ts re-validates on every keystroke'));
+  });
+
   it('keeps the title in view when a finding carries a line break', async () => {
     const { ui } = renderMenu({
       override: true,

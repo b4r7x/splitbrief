@@ -46,7 +46,11 @@ it('the stop sheet at 40x12 names the actions and words it hides', async () => {
   }
 });
 
-it('keeps the selected stop action and its scroll mark in the built CLI at 40x12', async () => {
+/** Opens the stop sheet in the built CLI over a running brief and waits until `check` passes. */
+async function openStopSheet(
+  viewport: { cols: number; rows: number },
+  check: (frame: string) => void,
+): Promise<void> {
   const fixture = createStopContinueFixture(undefined, { isolation: 'none', builtCli: true });
   const env = safeChildEnvironment(fixture.tmpDir);
   const offline = join(fixture.tmpDir, 'offline.mjs');
@@ -60,7 +64,7 @@ it('keeps the selected stop action and its scroll mark in the built CLI at 40x12
     });
     await withBuiltCliTerminal(
       {
-        viewport: { cols: 40, rows: 12 },
+        viewport,
         requirement: 'required',
         argv: [
           '--import',
@@ -79,19 +83,32 @@ it('keeps the selected stop action and its scroll mark in the built CLI at 40x12
           timeout: 75_000,
         });
         child.write('\x1b');
-        await vi.waitFor(
-          () => {
-            const frame = screen();
-            expect(frame, frame).toMatch(/▌ Stop now/u);
-            expect(solid(frame), frame).toContain(solid('stop execution; keep partial changes'));
-            expect(frame, frame).toContain('↓ more');
-          },
-          { timeout: 10_000 },
-        );
+        await vi.waitFor(() => check(screen()), { timeout: 10_000 });
       },
     );
   } finally {
     await endImplementerHold(fixture);
     cleanupTempDir(fixture.tmpDir);
   }
-});
+}
+
+it('keeps the selected stop action and its scroll mark in the built CLI at 40x12', () =>
+  openStopSheet({ cols: 40, rows: 12 }, (frame) => {
+    expect(frame, frame).toMatch(/▌ Stop now/u);
+    expect(solid(frame), frame).toContain(solid('stop execution; keep partial changes'));
+    expect(frame, frame).toContain('↓ more');
+  }));
+
+it('fills the row under End run with the keys in the built CLI at 80x12', () =>
+  openStopSheet({ cols: 80, rows: 12 }, (frame) => {
+    const lines = frame.split('\n');
+    const endRun = lines.findIndex((line) => line.includes('End run'));
+    const composer = lines.findIndex((line, index) => index > endRun && /^\s*╭/u.test(line));
+    expect(endRun, frame).toBeGreaterThan(0);
+    expect(composer, frame).toBeGreaterThan(endRun);
+    expect(
+      lines.slice(endRun + 1, composer).filter((line) => line.trim() === ''),
+      frame,
+    ).toEqual([]);
+    expect(lines[composer - 1]?.trim(), frame).toBe('↑↓ select · ⏎ confirm · esc stop · tab close');
+  }));

@@ -834,6 +834,33 @@ it('starts an unframed row on the composer text column', async () => {
   ui.unmount();
 });
 
+it.each([
+  {
+    height: 3,
+    question: { id: 'seat', type: 'choice', text: 'Which seat?', options: ['Planner', 'Builder'] },
+    legend: '↑↓ select · ⏎ send answers · esc type a reply · tab write',
+  },
+  {
+    height: 5,
+    question: { id: 'note', type: 'input', text: 'Anything to add?' },
+    legend: '⏎ send answers · ↑/tab menu · esc type a reply · ↓ instruction',
+  },
+] satisfies { height: number; question: ClarificationQuestion; legend: string }[])(
+  'gives the keys the last row of an unframed $question.type panel of $height rows',
+  async ({ height, question, legend }) => {
+    store.setQuestions([question]);
+    const ui = renderQuestion(80, height);
+    await flushEffects();
+    const lines = stripAnsiStyles(ui.lastFrame() ?? '')
+      .split('\n')
+      .map((line) => line.trim());
+    expect(lines).toHaveLength(height);
+    expect(lines[0]).toMatch(/^Question 1 of 1 · /u);
+    expect(lines.at(-1)).toBe(legend);
+    ui.unmount();
+  },
+);
+
 it('leaves half of a one-row panel to the question beside a long option', async () => {
   store.setQuestions([
     {

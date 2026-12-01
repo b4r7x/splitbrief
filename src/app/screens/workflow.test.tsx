@@ -2844,7 +2844,7 @@ describe('WorkflowScreen showing a run at rest', () => {
     { rows: 13, title: true, legend: true },
     { rows: 12, title: true, legend: true },
     { rows: 11, title: true, legend: false },
-    { rows: 10, title: true, legend: false },
+    { rows: 10, title: true, legend: true },
     { rows: 9, title: true, legend: false },
   ])(
     'keeps both actions of the confirmation at $rows rows, with no row painted over another',
