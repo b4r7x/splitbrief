@@ -1,6 +1,6 @@
 import { clamp } from '../../../utils/math.js';
 import type { InputMode } from '../../../core/navigation/types.js';
-import { getChromeHeight, WORKFLOW_GUTTER_X } from './chrome-rows.js';
+import { getChromeHeight, WORKFLOW_CHROME_ROWS, WORKFLOW_GUTTER_X } from './chrome-rows.js';
 
 export const WORKFLOW_SIDEBAR_GAP = 2;
 
@@ -186,17 +186,25 @@ export function showsReviewDocument(
 // more plan rows and the "N more" footer under them. Short of that the plan takes their rows.
 export const REVIEW_DECORATION_ROWS = 5 + REVIEW_FOOTER_ROWS;
 
+// The rows between the header rule and the feedback row. The panel, the transcript and the rule
+// under the transcript share them, so the rule's row is spent with the transcript's.
 function getWorkflowMiddleRows(
   rows: number,
   inputRows: number,
   feedbackRows: number,
   progressRows: number,
 ): number {
-  return Math.max(0, rows - getChromeHeight(inputRows, feedbackRows, progressRows));
+  return Math.max(
+    0,
+    rows -
+      getChromeHeight(inputRows, feedbackRows, progressRows) +
+      WORKFLOW_CHROME_ROWS.footerDivider,
+  );
 }
 
-// The rows the plan card's panel may take and still leave its document REVIEW_MIN_ROWS. No build
-// block paints while a gate is open, so the panel and the document share the whole middle.
+// The rows the plan card's panel may take and still leave its document REVIEW_MIN_ROWS and the rule
+// under it. No build block paints while a gate is open, so the panel and the document share the
+// whole middle.
 export function getReviewPanelBudget(input: {
   rows: number;
   inputRows: number;
@@ -204,7 +212,9 @@ export function getReviewPanelBudget(input: {
 }): number {
   return Math.max(
     0,
-    getWorkflowMiddleRows(input.rows, input.inputRows, input.feedbackRows, 0) - REVIEW_MIN_ROWS,
+    getWorkflowMiddleRows(input.rows, input.inputRows, input.feedbackRows, 0) -
+      WORKFLOW_CHROME_ROWS.footerDivider -
+      REVIEW_MIN_ROWS,
   );
 }
 
@@ -219,7 +229,8 @@ export function clampWorkflowPromptRows(input: {
   return clamp(promptRows, 0, getWorkflowMiddleRows(rows, inputRows, feedbackRows, progressRows));
 }
 
-export function getWorkflowViewportHeight(input: {
+// The rows the transcript and the rule under it share once the panel takes `promptRows`.
+export function getWorkflowTranscriptRoom(input: {
   rows: number;
   inputRows: number;
   feedbackRows: number;
@@ -227,11 +238,18 @@ export function getWorkflowViewportHeight(input: {
   progressRows?: number;
 }): number {
   const { rows, inputRows, feedbackRows, promptRows = 0, progressRows = 0 } = input;
-  return Math.max(
-    0,
+  return (
     getWorkflowMiddleRows(rows, inputRows, feedbackRows, progressRows) -
-      clampWorkflowPromptRows({ rows, inputRows, feedbackRows, promptRows, progressRows }),
+    clampWorkflowPromptRows({ rows, inputRows, feedbackRows, promptRows, progressRows })
   );
+}
+
+// The rule under the transcript draws only over a transcript row, so the screen never stacks it
+// on the header rule. A room of one row is the transcript's: the panel was given every row it
+// asked for before the room was left.
+export function getWorkflowTranscript(room: number): { height: number; footerRule: boolean } {
+  const footerRule = room > WORKFLOW_CHROME_ROWS.footerDivider;
+  return { height: footerRule ? room - WORKFLOW_CHROME_ROWS.footerDivider : room, footerRule };
 }
 
 export interface ReviewContentLayout {

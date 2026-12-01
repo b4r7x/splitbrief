@@ -15,6 +15,7 @@ import { findVisualScenario } from './catalog.js';
 import { viewport } from './contracts/geometry.js';
 import { mountGalleryScenario } from './gallery/mount.js';
 import { flushEffects } from '#testing/helpers/ink.js';
+import { readWorkflowFrame } from '../../src/features/workflow/layout/frame.js';
 
 afterAll(() => {
   Date.now = realClock.now;
@@ -25,13 +26,12 @@ afterAll(() => {
 const plain = (frame: string): string[] =>
   stripTerminalControls(frame, { preserveLineBreaks: true }).split('\n');
 
-function transcriptRows(frame: string): number {
-  const lines = plain(frame);
-  const above = lines.findIndex((row) => /\b\d+ lines? above\b/u.test(row));
-  const divider = lines.findIndex((row) => /^─+$/u.test(row));
-  expect(above, frame).toBeGreaterThanOrEqual(0);
-  expect(divider, frame).toBeGreaterThan(above);
-  return divider - above - 1;
+// The rows the screen gave the transcript. With none, no rule closes it, so the frame alone does not
+// count them.
+function transcriptRows(): number {
+  const rows = readWorkflowFrame()?.contentRect.height;
+  if (rows === undefined) throw new Error('No workflow frame');
+  return rows;
 }
 
 it.each([
@@ -63,7 +63,7 @@ it.each([
       await handle.waitForCheckpoint();
       const frame = () => handle.lastFrame() ?? '';
       expect(plain(frame()).join('\n')).toMatch(initial);
-      const initialCount = transcriptRows(frame());
+      const initialCount = transcriptRows();
       const counts = [initialCount];
       for (const action of nextActions) {
         handle.stdin.write('\u001B[B');
@@ -71,7 +71,7 @@ it.each([
           await flushEffects();
           expect(plain(frame()).join('\n')).toMatch(action);
         });
-        counts.push(transcriptRows(frame()));
+        counts.push(transcriptRows());
       }
       expect(counts).toEqual(Array<number>(counts.length).fill(initialCount));
     } finally {

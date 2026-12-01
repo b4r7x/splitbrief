@@ -16,6 +16,7 @@ import { conversationScrollStore } from '../../../src/stores/workflow/conversati
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
 import { glyph } from '../../../src/lib/glyphs.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { ruleRows } from '#testing/helpers/rule-rows.js';
 import { flushEffects, type renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
@@ -222,9 +223,9 @@ describe('e2e: a halt panel too short for its text', () => {
       expect(text).toContain(`${action}${consequence}`.replace(/\s/gu, ''));
       if (cols === 60 && rows === 18) {
         const lines = frame.split('\n');
-        const divider = lines.findLastIndex((line) => /^[-─]{60}$/u.test(line));
-        expect(divider, frame).toBeGreaterThan(-1);
-        expect(lines[divider + 1], frame).toMatch(/^\s*[+╭]/u);
+        const composer = lines.findIndex((line) => /^\s*[+╭]/u.test(line));
+        expect(ruleRows(lines, 60), frame).toHaveLength(1);
+        expect(lines[composer - 1], frame).toMatch(/↑↓ select/u);
         expect(frame).toContain('Needs you · T001 needs your answer');
         expect(frame).toContain('the brief names no locale source. Which file holds');
       }

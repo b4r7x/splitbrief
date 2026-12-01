@@ -63,8 +63,8 @@ async function openHalt(cols: number, rows: number) {
 }
 
 describe('e2e: the page key beside the whole action on a two-row halt panel', () => {
-  it('names pgdn beside the whole Decide for me consequence at 46x11', async () => {
-    const screen = await openHalt(46, 11);
+  it('names pgdn beside the whole Decide for me consequence at 46x10', async () => {
+    const screen = await openHalt(46, 10);
     screen.stdin.write(DOWN);
     await flushEffects();
     const frame = stripAnsiStyles(screen.lastFrame());

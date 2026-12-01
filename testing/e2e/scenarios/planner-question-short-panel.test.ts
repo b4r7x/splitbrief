@@ -24,7 +24,7 @@ import {
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 80;
-const ROWS = 9;
+const ROWS = 8;
 const QUESTION = 'Which file or module do you want refactored?';
 const MARK = '· ↓ more';
 

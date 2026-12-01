@@ -23,7 +23,10 @@ import { findVisualScenario } from './catalog.js';
 import type { CheckpointDefinition, ScenarioDefinition } from './contracts/catalog.js';
 import type { Viewport } from './contracts/geometry.js';
 import { mountGalleryScenario } from './gallery/mount.js';
+import { fixtureHalt, fixturePanelInBody } from './fixtures/workflow/projections.js';
+import { workflowFixtureProjectionFor } from './fixtures/workflow/registry.js';
 import { flushEffects } from '#testing/helpers/ink.js';
+import { feedbackRowsOver } from '#testing/helpers/rule-rows.js';
 
 /**
  * The rule: a panel or a notice never hides words without saying so. A row is whole: it wraps and
@@ -99,7 +102,7 @@ const BORDER_ROW = /^\s*[┌└]/u;
 function panelRows(lines: readonly string[], cols: number) {
   const issue = runViewStore.get().halt?.issue;
   const header = lines.findIndex(isDivider);
-  const footer = lines.findLastIndex(isDivider);
+  const footer = bodyEnd(lines, { inBody: true, ownsLegend: true });
   if (issue === undefined || header < 0 || footer <= header) return { rows: [], framed: false };
   const height = Math.min(getRecoveryPromptRows(issue, cols), footer - header - 1);
   const panel = lines.slice(footer - height, footer);
@@ -150,6 +153,20 @@ function bareMarksRow(
 /** The composer's top border: the composer box spans the room of every row in the body. */
 function composerTop(lines: readonly string[], footer: number): number {
   return lines.findLastIndex((line, y) => y > footer && [...line][1] === '╭');
+}
+
+/**
+ * The first row under the body: the rule under the transcript, which draws only over a transcript
+ * row. Without it, a panel in the body stands on the feedback row, which a halt's panel owns for its
+ * legend. A menu under the transcript leaves it at most one row, read here with the footer's.
+ */
+function bodyEnd(lines: readonly string[], panel: { inBody: boolean; ownsLegend: boolean }) {
+  const header = lines.findIndex(isDivider);
+  const rule = lines.findLastIndex(isDivider);
+  if (header < 0 || rule > header) return rule;
+  if (!panel.inBody) return header + 1;
+  const composer = composerTop(lines, header);
+  return composer - feedbackRowsOver(lines, composer, panel.ownsLegend);
 }
 
 export function panelProblems(lines: readonly string[], cols: number): string[] {
@@ -216,16 +233,16 @@ export function panelProblems(lines: readonly string[], cols: number): string[] 
   return problems;
 }
 
-/** The notice sits between the footer divider and the composer, the composer's keys under it. */
-function noticeProblems(lines: readonly string[], allowedMenuCut?: RegExp): string[] {
-  const footer = lines.findLastIndex(isDivider);
+/** The notice sits between the body and the composer, the composer's keys under it. */
+function noticeProblems(lines: readonly string[], footer: number, allowedMenuCut?: RegExp) {
   const composer = composerTop(lines, footer);
   if (footer < 0 || composer < 0) return [];
+  const first = isDivider(lines[footer] ?? '') ? footer + 1 : footer;
   const cut = lines
-    .slice(footer + 1, composer)
+    .slice(first, composer)
     .map((line) => line.replace(/^[\s▌│╭╰]+|[\s▐│╮╯]+$/gu, ''))
     .filter((row) => row.endsWith('…') && !allowedMenuCut?.test(row));
-  if (cut.length === 0 || lines.slice(footer + 1).some((line) => NOTICE_KEY.test(line))) return [];
+  if (cut.length === 0 || lines.slice(first).some((line) => NOTICE_KEY.test(line))) return [];
   return cut.map((row) => `row under the transcript ends on … and no key shows the rest: "${row}"`);
 }
 
@@ -462,7 +479,7 @@ const APPROVAL_MARK = /… (?:\d+ more lines?|pg(?:up|dn)\b)/u;
 function approvalRows(lines: readonly string[], cols: number): string[] {
   const state = approvalPromptStore.get();
   const header = lines.findIndex(isDivider);
-  const footer = lines.findLastIndex(isDivider);
+  const footer = bodyEnd(lines, { inBody: true, ownsLegend: false });
   if (state.status !== 'pending' || header < 0 || footer <= header) return [];
   const height = Math.min(getApprovalPromptRows(state, cols), footer - header - 1);
   return lines
@@ -585,10 +602,15 @@ export async function checkFrame(
       preserveLineBreaks: true,
     });
     const lines = frame.split('\n');
+    const projection = workflowFixtureProjectionFor(scenario.id, checkpoint.id);
+    const footer = bodyEnd(lines, {
+      inBody: projection !== undefined && fixturePanelInBody(projection, viewport.cols),
+      ownsLegend: projection !== undefined && fixtureHalt(projection) !== undefined,
+    });
     const stopFloor =
-      scenario.id === 'workflow-stop-sheet-short' && viewport.cols === 40 && viewport.rows === 11;
+      scenario.id === 'workflow-stop-sheet-short' && viewport.cols === 40 && viewport.rows === 10;
     const problems = [
-      ...noticeProblems(lines, stopFloor ? /^Stop now\b/u : undefined),
+      ...noticeProblems(lines, footer, stopFloor ? /^Stop now\b/u : undefined),
       ...menuProblems(lines, scenario, checkpoint, viewport),
     ];
     if (stopFloor && !/Stop now.*….*\n.*↓ more/u.test(frame)) {
@@ -608,7 +630,7 @@ export async function checkFrame(
       problems.push(...panelProblems(lines, viewport.cols));
     } else if (panel === 'confirm' && onScreen && confirmFloor) {
       const painted = lines
-        .slice(lines.findIndex(isDivider) + 1, lines.findLastIndex(isDivider))
+        .slice(lines.findIndex(isDivider) + 1, footer)
         .filter((line) => line.trim() !== '');
       if (painted.length > 0)
         problems.push(`the panel with no room paints: ${painted.join(' / ')}`);

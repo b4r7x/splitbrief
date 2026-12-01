@@ -1,10 +1,10 @@
 import type { Phase } from '../../../core/schemas/enums.js';
-import { getChromeHeight, getProgressRows } from './chrome-rows.js';
+import { getChromeHeight, getProgressRows, WORKFLOW_CHROME_ROWS } from './chrome-rows.js';
 import {
   clampWorkflowPromptRows,
   getWorkflowContentWidth,
   getWorkflowSidebarWidth,
-  getWorkflowViewportHeight,
+  getWorkflowTranscriptRoom,
 } from './rect.js';
 
 export function workflowScreenLayout(input: {
@@ -40,16 +40,19 @@ export function workflowScreenLayout(input: {
     progressRows,
     promptRows: requestedPromptRows,
   });
-  // An open panel keeps a row while the chrome fits; the header gives its row up first.
+  // An open panel keeps a row while the chrome fits; the header gives its row up first. The rule
+  // under the transcript is not chrome: it goes with the transcript's last row.
   const promptBoxRows =
-    input.panelBelow || rows < getChromeHeight(inputRows, feedbackRows, progressRows)
+    input.panelBelow ||
+    rows <
+      getChromeHeight(inputRows, feedbackRows, progressRows) - WORKFLOW_CHROME_ROWS.footerDivider
       ? promptRows
       : Math.max(Math.min(1, requestedPromptRows), promptRows);
   return {
     sidebarWidth: getWorkflowSidebarWidth({ cols, sidebarVisible }),
     progressRows,
     promptBoxRows,
-    contentHeight: getWorkflowViewportHeight({
+    transcriptRoom: getWorkflowTranscriptRoom({
       rows,
       inputRows,
       feedbackRows,

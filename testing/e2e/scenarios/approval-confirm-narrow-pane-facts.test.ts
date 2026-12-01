@@ -13,6 +13,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { bodyRows } from '#testing/helpers/rule-rows.js';
 import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
@@ -50,7 +51,7 @@ afterEach(() => {
 
 interface AskedTerminal {
   screen: () => string;
-  /** The rows between the rule under the header and the rule above the input. */
+  /** The rows under the header rule that the panel fills. */
   panel: () => string[];
   until: ReturnType<typeof ptyScreen>['until'];
   resize: (size: { cols: number; rows: number }) => void;
@@ -107,11 +108,7 @@ async function askAt(
         let outcome: PtyExitEvent | undefined;
         const display = ptyScreen(child, size);
         const { terminal, screen, until } = display;
-        const panel = () => {
-          const lines = screen().split('\n');
-          const rule = (line: string) => line.trimStart().startsWith('─');
-          return lines.slice(lines.findIndex(rule) + 1, lines.findLastIndex(rule));
-        };
+        const panel = () => bodyRows(screen().split('\n'), size.cols);
         // The terminal's word that it brackets a paste makes each typed key its own key.
         const replies = forwardTerminalReplies(terminal, child);
         const exitListener = child.onExit((event) => {
@@ -152,8 +149,8 @@ async function askAt(
 }
 
 // Two panel rows: the title and Confirm, with too few cells beside Confirm for a readable page.
-it('asks about a package manifest write on a 40 x 13 terminal only once the terminal shows its facts', async () => {
-  await askAt({ cols: 40, rows: 13 }, async ({ screen, panel, until, resize }) => {
+it('asks about a package manifest write on a 40 x 12 terminal only once the terminal shows its facts', async () => {
+  await askAt({ cols: 40, rows: 12 }, async ({ screen, panel, until, resize }) => {
     const waiting = await until(() => {
       const shown = screen();
       expect(shown).toContain(WAITING);
@@ -172,8 +169,8 @@ it('asks about a package manifest write on a 40 x 13 terminal only once the term
 });
 
 // Three panel rows under a title that wraps at this width.
-it('fills every panel row of a package manifest write under its title on a 31 x 15 terminal', async () => {
-  await askAt({ cols: 31, rows: 15 }, async ({ panel, until }) => {
+it('fills every panel row of a package manifest write under its title on a 31 x 14 terminal', async () => {
+  await askAt({ cols: 31, rows: 14 }, async ({ panel, until }) => {
     await until(() => {
       const shown = panel();
       expect(

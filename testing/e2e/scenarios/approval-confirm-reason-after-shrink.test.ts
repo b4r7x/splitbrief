@@ -30,7 +30,7 @@ import { forwardTerminalReplies } from '../helpers/terminal-replies.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 80;
-const SHORT_ROWS = 7;
+const SHORT_ROWS = 6;
 const TALL_ROWS = 24;
 const WARNING = 'Change a package manifest:';
 const WAITING = 'Waiting for your answer';
@@ -44,7 +44,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync('package.json', '{ "name": "greet", "dependencies": { "left-pad": "1.3.0" } }\\n');
 `;
 
-it('confirms no write on ⏎ in the reason step while an 80 x 7 terminal shows no row of the panel, and esc still denies it', async () => {
+it('confirms no write on ⏎ in the reason step while an 80 x 6 terminal shows no row of the panel, and esc still denies it', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER);
   const trustHome = useTrustHome('e2e-approval-confirm-reason-after-shrink');
   try {

@@ -11,6 +11,7 @@ import {
 import { getHomeLayout, RESTING_DOCK_ROWS } from '../../../src/features/home/layout.js';
 import {
   fixtureHalt,
+  fixturePanelInBody,
   getWorkflowFixturePromptRows,
   type WorkflowFixtureProjection,
 } from '../fixtures/workflow/projections.js';
@@ -19,6 +20,7 @@ import type { CellGrid } from '../contracts/cells.js';
 import { CellRectSchema, type CellRect } from '../contracts/geometry.js';
 import type { LocatorContext, LocatorDefinition } from './types.js';
 import { resolveMarkerRect } from './markers.js';
+import { feedbackRowsOver } from '#testing/helpers/rule-rows.js';
 
 const DEFAULT_INPUT_ROWS = 3;
 
@@ -242,7 +244,24 @@ function workflowFooterRows(context: LocatorContext): number {
     );
     if (top >= bodyTopRow(context)) return grid.rect.height - top;
   }
-  return grid.rect.height - composer.y;
+  // The rule under the transcript draws only over a transcript row. Without it, a gate, a question
+  // or a halt's panel stands on the feedback row.
+  const projection = projectionFor(context);
+  if (fixturePanelInBody(projection, grid.identity.provenance.viewport.cols)) {
+    const lines = grid.cells.map((row) => row.map((cell) => cell.grapheme).join(''));
+    const panelOwnsLegend = fixtureHalt(projection) !== undefined;
+    return grid.rect.height - composer.y + feedbackRowsOver(lines, composer.y, panelOwnsLegend);
+  }
+  // A menu under the transcript (the stop sheet, the result menu) leaves it at most the row under
+  // the header rule. The menu stands on its ground, and its confirm step in a box.
+  const top = bodyTopRow(context);
+  const lead = grid.cells[top]?.[WORKFLOW_GUTTER_X];
+  const menuStarts =
+    lead === undefined ||
+    lead.background.kind !== 'default' ||
+    lead.grapheme === '┌' ||
+    lead.grapheme === '+';
+  return grid.rect.height - top - (menuStarts ? 0 : 1);
 }
 
 function resolveWorkflowSidebar(context: LocatorContext): CellRect {

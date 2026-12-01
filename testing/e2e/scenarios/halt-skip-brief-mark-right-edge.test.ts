@@ -79,13 +79,13 @@ async function openHalt(
 
 describe('e2e: the marks beside a cut Skip brief end in one column', () => {
   it.each([
-    { halt: 'question' as const, cols: 46, rows: 12, downs: 2, panelRows: 3, mark: '↑↓ more' },
-    { halt: 'dependency' as const, cols: 44, rows: 10, downs: 0, panelRows: 2, mark: '↓' },
-    { halt: 'dependency' as const, cols: 42, rows: 12, downs: 0, panelRows: 3, mark: '↓ more' },
+    { halt: 'question' as const, cols: 46, rows: 11, downs: 2, panelRows: 3, mark: '↑↓ more' },
+    { halt: 'dependency' as const, cols: 44, rows: 9, downs: 0, panelRows: 2, mark: '↓' },
+    { halt: 'dependency' as const, cols: 42, rows: 11, downs: 0, panelRows: 3, mark: '↓ more' },
     {
       halt: 'short question' as const,
       cols: 42,
-      rows: 15,
+      rows: 14,
       downs: 2,
       panelRows: 5,
       mark: '↑↓ more',

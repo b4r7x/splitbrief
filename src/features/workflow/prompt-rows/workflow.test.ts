@@ -4,7 +4,8 @@ import {
   REVIEW_MIN_ROWS,
   getReviewContentLayout,
   getReviewPanelBudget,
-  getWorkflowViewportHeight,
+  getWorkflowTranscript,
+  getWorkflowTranscriptRoom,
 } from '../layout/rect.js';
 import { getWorkflowPromptRows } from './workflow.js';
 
@@ -30,7 +31,9 @@ describe('the plan card on a short terminal', () => {
     });
 
     expect(
-      getWorkflowViewportHeight({ rows, inputRows: INPUT_ROWS, feedbackRows: 1, promptRows }),
+      getWorkflowTranscript(
+        getWorkflowTranscriptRoom({ rows, inputRows: INPUT_ROWS, feedbackRows: 1, promptRows }),
+      ).height,
     ).toBeGreaterThanOrEqual(REVIEW_MIN_ROWS);
   });
 });
@@ -48,12 +51,9 @@ describe('the plan card on a standard terminal', () => {
       },
       cols: 80,
     });
-    const documentRows = getWorkflowViewportHeight({
-      rows,
-      inputRows: INPUT_ROWS,
-      feedbackRows: 1,
-      promptRows,
-    });
+    const documentRows = getWorkflowTranscript(
+      getWorkflowTranscriptRoom({ rows, inputRows: INPUT_ROWS, feedbackRows: 1, promptRows }),
+    ).height;
 
     expect(getReviewContentLayout(documentRows - REVIEW_FRAME_ROWS, 33).contentHeight).toBe(5);
   });

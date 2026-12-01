@@ -14,6 +14,7 @@ import { stripTerminalControls } from '../../src/utils/display-text/sanitize.js'
 import { findVisualScenario } from './catalog.js';
 import { viewport } from './contracts/geometry.js';
 import { mountGalleryScenario } from './gallery/mount.js';
+import { ruleRows } from '#testing/helpers/rule-rows.js';
 
 afterAll(() => {
   Date.now = realClock.now;
@@ -23,12 +24,13 @@ afterAll(() => {
 
 const solid = (value: string): string => value.replace(/[\s│▌█]+/gu, '');
 
-/** The stop sheet rows: under the footer divider, above the composer box. */
-function sheetRows(frame: string): string[] {
+/** The sheet rows: under the last rule, above the composer box. */
+function sheetRows(frame: string, cols: number): string[] {
   const lines = stripTerminalControls(frame, { preserveLineBreaks: true }).split('\n');
-  const footer = lines.findLastIndex((line) => /^─{2,}$/u.test(line.trim()));
-  const composer = lines.findIndex((line, index) => index > footer && /^\s*╭/u.test(line));
-  return lines.slice(footer + 1, composer);
+  const rule = ruleRows(lines, cols).at(-1);
+  if (rule === undefined) throw new Error(`No rule over the sheet:\n${lines.join('\n')}`);
+  const composer = lines.findIndex((line, index) => index > rule && /^\s*╭/u.test(line));
+  return lines.slice(rule + 1, composer);
 }
 
 it('the 40x12 stop sheet never cuts the selected action or hides actions without a mark', async () => {
@@ -41,7 +43,7 @@ it('the 40x12 stop sheet never cuts the selected action or hides actions without
     viewport: viewport({ cols: 40, rows: 12 }),
   });
   try {
-    const rows = sheetRows(await handle.waitForCheckpoint());
+    const rows = sheetRows(await handle.waitForCheckpoint(), 40);
     const shown = solid(rows.join(''));
     const marked = rows.some((row) => /[↑↓] more/u.test(row));
     expect(rows.join('\n')).toMatch(/▌ Stop now/u);
@@ -59,19 +61,18 @@ it('the 40x12 stop sheet never cuts the selected action or hides actions without
 });
 
 it.each([
-  { rows: 12, consequence: /stop execution;\s+keep\s+partial\s+changes/u, clipped: false },
-  { rows: 11, consequence: /…$/u, clipped: true },
+  { rows: 11, consequence: /stop execution;\s+keep\s+partial\s+changes/u, clipped: false },
+  { rows: 10, consequence: /…$/u, clipped: true },
 ])('fits Stop now and its mark at 40x$rows', async ({ rows, consequence, clipped }) => {
-  const scenario = findVisualScenario('workflow-stop-sheet-short');
-  const checkpoint = scenario?.checkpoints[0];
-  if (scenario === undefined || checkpoint === undefined) throw new Error('No short stop sheet');
-  const handle = await mountGalleryScenario({
-    scenario,
-    checkpoint,
-    viewport: viewport({ cols: 40, rows }),
-  });
+  const catalogued = findVisualScenario('workflow-stop-sheet-short');
+  const checkpoint = catalogued?.checkpoints[0];
+  if (catalogued === undefined || checkpoint === undefined) throw new Error('No short stop sheet');
+  const size = viewport({ cols: 40, rows });
+  // The fit is read on both sides of the cut, and the catalog renders only the cut side.
+  const scenario = { ...catalogued, viewports: [size] };
+  const handle = await mountGalleryScenario({ scenario, checkpoint, viewport: size });
   try {
-    const sheet = sheetRows(await handle.waitForCheckpoint());
+    const sheet = sheetRows(await handle.waitForCheckpoint(), 40);
     const action = sheet
       .filter((line) => !line.includes('↓ more'))
       .map((line) => line.replace(/[│█░]+\s*$/u, '').trim())
@@ -96,7 +97,7 @@ it('keeps all three result actions and their consequences at 60x12', async () =>
     viewport: viewport({ cols: 60, rows: 12 }),
   });
   try {
-    const rows = sheetRows(await handle.waitForCheckpoint());
+    const rows = sheetRows(await handle.waitForCheckpoint(), 60);
     const menu = solid(rows.join(''));
     expect(menu).toContain(solid('write the run’s changes into your checkout; close the run'));
     expect(menu).toContain(solid('Show diff open the run’s changes as a patch'));

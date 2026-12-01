@@ -59,7 +59,7 @@ async function openHalt(compactRows?: number) {
     draft: compactRows === undefined ? 'Read the locales from src/locales.ts' : undefined,
     viewport:
       compactRows === undefined
-        ? { cols: 60, rows: 18, isSmall: true }
+        ? { cols: 60, rows: 17, isSmall: true }
         : { cols: 80, rows: compactRows, isSmall: true },
   });
   ui = opened.screen;
@@ -82,8 +82,8 @@ describe('e2e: a halt panel with one action row', () => {
     ).toBe(false);
   });
 
-  it('shows a live page key beside the whole Skip brief consequence at 80x8', async () => {
-    const screen = await openHalt(8);
+  it('shows a live page key beside the whole Skip brief consequence at 80x7', async () => {
+    const screen = await openHalt(7);
     screen.stdin.write(DOWN);
     await flushEffects();
     screen.stdin.write(DOWN);

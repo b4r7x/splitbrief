@@ -78,14 +78,14 @@ it('a one-row action window shows the whole consequence of Decide for me', async
   }
 });
 
-it.each(['', ' '])('omits Try again on Enter for a blank draft %j at 60x12', async (draft) => {
+it.each(['', ' '])('omits Try again on Enter for a blank draft %j at 60x11', async (draft) => {
   const scenario = findVisualScenario('workflow-recovery-short');
   const checkpoint = scenario?.checkpoints[0];
   if (scenario === undefined || checkpoint === undefined) throw new Error('No short halt');
   const handle = await mountGalleryScenario({
     scenario,
     checkpoint,
-    viewport: viewport({ cols: 60, rows: 12 }),
+    viewport: viewport({ cols: 60, rows: 11 }),
   });
   try {
     await handle.waitForCheckpoint();

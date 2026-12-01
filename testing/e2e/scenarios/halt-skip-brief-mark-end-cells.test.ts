@@ -64,9 +64,9 @@ async function openHalt(cols: number, rows: number) {
 
 describe('e2e: the list mark beside a cut Skip brief on a two-row halt panel', () => {
   it.each([
-    [43, 12, 's  Skip brief  undoes brief file changes and ends'],
-    [44, 11, 's  Skip brief  undoes brief file changes and ends wit'],
-    [49, 11, 's  Skip brief  undoes brief file changes and ends with nothing'],
+    [43, 11, 's  Skip brief  undoes brief file changes and ends'],
+    [44, 10, 's  Skip brief  undoes brief file changes and ends wit'],
+    [49, 10, 's  Skip brief  undoes brief file changes and ends with nothing'],
   ])('keeps the list mark and the words of Skip brief at %ix%i: %s', async (cols, rows, words) => {
     const screen = await openHalt(cols, rows);
     screen.stdin.write(DOWN);

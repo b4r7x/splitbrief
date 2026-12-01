@@ -741,7 +741,7 @@ it("gives the divider's row to the whole question at 80 columns", async () => {
     <RecoveryMenu
       issue={issue}
       width={getChromeContentWidth(80)}
-      clampedBoxRows={panelBoxRows(24) - 3}
+      clampedBoxRows={panelBoxRows(23) - 3}
       focused
       onFocusChange={() => {}}
       onResolve={() => {}}
@@ -764,7 +764,7 @@ it('shows the whole question at 80 columns, and the rows after it give way', asy
     <RecoveryMenu
       issue={askedIssue(asked, FOUR_ACTIONS, 'retry-same-worker')}
       width={getChromeContentWidth(80)}
-      clampedBoxRows={panelBoxRows(24) - 3}
+      clampedBoxRows={panelBoxRows(23) - 3}
       focused
       onFocusChange={() => {}}
       onResolve={() => {}}
@@ -843,7 +843,7 @@ it.each([8, 9, 10])(
   },
 );
 
-it('gives the blank row to a cut reason at 60x18', async () => {
+it('gives the blank row to a cut reason at 60x17', async () => {
   // The reason is the panel's only fact, so its cut rows take the blank row under the headline.
   const issue = makeRecoveryIssue({
     taskId: undefined,
@@ -854,7 +854,7 @@ it('gives the blank row to a cut reason at 60x18', async () => {
     availableActions: THREE_ACTIONS,
     recommendedAction: 'retry-same-worker',
   });
-  const ui = mountBox(issue, panelBoxRows(18));
+  const ui = mountBox(issue, panelBoxRows(17));
   await flushEffects();
   const rows = frameRows(ui);
   const headline = rows.findIndex((row) => row.includes('Needs you'));
@@ -1486,7 +1486,7 @@ it.each([12, 13, 14, 15, 16])(
   },
 );
 
-it('counts one cut line in the singular at 140x12', async () => {
+it('counts one cut line in the singular at 140x11', async () => {
   const issue = makeRecoveryIssue({
     reason: 'seat-protocol-error',
     seat: 'plan',
@@ -1499,7 +1499,7 @@ it('counts one cut line in the singular at 140x12', async () => {
     taskId: undefined,
     taskTitle: undefined,
   });
-  const ui = await mountPanel(issue, 12);
+  const ui = await mountPanel(issue, 11);
   const frame = frameRows(ui).join('\n');
   expect(frame).toContain('… 1 more line');
   expect(frame).not.toContain('1 more lines');

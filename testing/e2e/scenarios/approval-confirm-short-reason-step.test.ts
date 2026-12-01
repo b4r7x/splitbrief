@@ -15,6 +15,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { bodyRows } from '#testing/helpers/rule-rows.js';
 import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
@@ -27,7 +28,7 @@ import {
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const COLS = 60;
-const ROWS = 10;
+const ROWS = 9;
 const WARNING = 'Change a package manifest:';
 const PAGE_DOWN = '\u001b[6~';
 const REASON_ROW = '› ▌';
@@ -42,7 +43,7 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync('package.json', '{ "name": "greet", "dependencies": { "left-pad": "1.3.0" } }\\n');
 `;
 
-it('pages the hidden facts of a write approval with pgdn while a reason is typed on a 60 x 10 terminal', async () => {
+it('pages the hidden facts of a write approval with pgdn while a reason is typed on a 60 x 9 terminal', async () => {
   const target = createStopContinueFixture(() => IMPLEMENTER);
   const trustHome = useTrustHome('e2e-approval-confirm-short-reason-step');
   try {
@@ -87,12 +88,7 @@ it('pages the hidden facts of a write approval with pgdn while a reason is typed
         let outcome: PtyExitEvent | undefined;
         const display = ptyScreen(child, { cols: COLS, rows: ROWS });
         const { screen } = display;
-        // The panel fills the rows between the rule under the header and the rule above the input.
-        const panel = () => {
-          const lines = screen().split('\n');
-          const rule = (line: string) => line.trimStart().startsWith('─');
-          return lines.slice(lines.findIndex(rule) + 1, lines.findLastIndex(rule)).join('\n');
-        };
+        const panel = () => bodyRows(screen().split('\n'), COLS).join('\n');
         const exitListener = child.onExit((event) => {
           outcome = event;
           exit.resolve(event);

@@ -13,6 +13,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { bodyRows } from '#testing/helpers/rule-rows.js';
 import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
@@ -48,7 +49,7 @@ afterEach(() => {
 });
 
 interface AskedTerminal {
-  /** The rows between the rule under the header and the rule above the input. */
+  /** The rows under the header rule that the panel fills. */
   panel: () => string[];
   until: ReturnType<typeof ptyScreen>['until'];
   write: (data: string) => void;
@@ -105,11 +106,7 @@ async function askAt(
         let outcome: PtyExitEvent | undefined;
         const display = ptyScreen(child, size);
         const { terminal, screen, until } = display;
-        const panel = () => {
-          const lines = screen().split('\n');
-          const rule = (line: string) => line.trimStart().startsWith('─');
-          return lines.slice(lines.findIndex(rule) + 1, lines.findLastIndex(rule));
-        };
+        const panel = () => bodyRows(screen().split('\n'), size.cols);
         // The terminal's word that it brackets a paste makes each typed key its own key.
         const replies = forwardTerminalReplies(terminal, child);
         const exitListener = child.onExit((event) => {
@@ -165,8 +162,8 @@ async function reaches({ panel, until, write }: AskedTerminal, text: string): Pr
 
 // Four panel rows: the title and every option row would leave too few cells beside Confirm for a
 // readable page of the facts.
-it('asks about a package manifest write on a 28 x 16 terminal with the file name in view or a page key that reaches it', async () => {
-  await askAt({ cols: 28, rows: 16 }, async (terminal) => {
+it('asks about a package manifest write on a 28 x 15 terminal with the file name in view or a page key that reaches it', async () => {
+  await askAt({ cols: 28, rows: 15 }, async (terminal) => {
     const rows = await terminal.until(() => {
       const shown = terminal.panel();
       expect(

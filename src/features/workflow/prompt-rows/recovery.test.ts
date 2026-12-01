@@ -108,7 +108,7 @@ describe('fitRecoveryMenu', () => {
     },
   );
 
-  it('keeps the headline, the first fact, the cut count and selection at 60×18', async () => {
+  it('keeps the headline, the first fact, the cut count and selection at 60×17', async () => {
     const { ui, summary, issue, onResolve } = contractMenu(
       'reviewer',
       [
@@ -116,7 +116,7 @@ describe('fitRecoveryMenu', () => {
         ...Array.from({ length: 4 }, (_, i) => `Error ${i + 2}.`),
       ],
       60,
-      18,
+      17,
     );
     try {
       expect.soft(summary.slice(1, 3).join(' ')).toBe(`Seat down · ${issue.message}`);

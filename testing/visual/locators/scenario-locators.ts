@@ -9,6 +9,9 @@ import { mountGalleryScenario } from '../gallery/mount.js';
 import { parseTerminalFrame } from '../terminal/parse.js';
 import { createFrameIdentity } from '../visual-contract-fixtures.js';
 import { resolveElementLocator, tryResolveElementLocator } from './resolve.js';
+import { readWorkflowFrame } from '../../../src/features/workflow/layout/frame.js';
+import { fixturePanelInBody } from '../fixtures/workflow/projections.js';
+import { workflowFixtureProjectionFor } from '../fixtures/workflow/registry.js';
 
 /**
  * Mounting the App for every scenario at every viewport is the heaviest CPU
@@ -63,9 +66,11 @@ async function resolveScenarioLocators(scenario: ScenarioDefinition): Promise<vo
     const viewportLabel = `${scenario.id}/${frameViewport.cols}x${frameViewport.rows}`;
     const handle = await mountGalleryScenario({ scenario, checkpoint, viewport: frameViewport });
     let frame: string;
+    let transcriptRows: number | undefined;
     try {
       try {
         frame = await handle.waitForCheckpoint();
+        transcriptRows = readWorkflowFrame()?.contentRect.height;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'checkpoint wait failed';
         throw new Error(`${message}\nLast frame:\n${handle.lastFrame() ?? '<empty>'}`);
@@ -121,9 +126,12 @@ async function resolveScenarioLocators(scenario: ScenarioDefinition): Promise<vo
       const rows = grid.cells.map((row) => row.map((cell) => cell.grapheme).join(''));
       const divider = rows.findIndex((row) => /^(?:─.*─|-.*-)$/u.test(row));
       expect(divider, viewportLabel).toBeGreaterThanOrEqual(0);
-      // With adjacent dividers the scroll count is all that remains of the transcript.
-      const hidden =
-        /lines? above/u.test(rows[divider] ?? '') && /^(?:─+|-+)$/u.test(rows[divider + 1] ?? '');
+      expect(transcriptRows, viewportLabel).toBeDefined();
+      const projection = workflowFixtureProjectionFor(scenario.id, checkpoint.id);
+      const panelInBody =
+        projection !== undefined && fixturePanelInBody(projection, frameViewport.cols);
+      // With no body row, the scroll count on the header rule is all that remains of the transcript.
+      const hidden = transcriptRows === 0 && !panelInBody;
       expect(transcript.rect.y, viewportLabel).toBe(hidden ? divider : divider + 1);
     }
   }

@@ -2843,7 +2843,7 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       viewports: [
         viewport({ cols: 44, rows: 10 }),
         viewport({ cols: 48, rows: 10 }),
-        viewport({ cols: 31, rows: 14 }),
+        viewport({ cols: 31, rows: 13 }),
       ],
       checkpoint: {
         id: 'approval-confirm-no-room',
@@ -2858,15 +2858,15 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       title: 'Workflow · confirm gate for a long path in a short terminal',
       surface: screenSurface('workflow'),
       viewports: [
-        viewport({ cols: 60, rows: 10 }),
-        viewport({ cols: 60, rows: 12 }),
+        viewport({ cols: 60, rows: 9 }),
+        viewport({ cols: 60, rows: 11 }),
+        viewport({ cols: 60, rows: 13 }),
         viewport({ cols: 60, rows: 14 }),
         viewport({ cols: 60, rows: 15 }),
-        viewport({ cols: 60, rows: 16 }),
-        viewport({ cols: 80, rows: 12 }),
+        viewport({ cols: 80, rows: 11 }),
         // Three panel rows: the title cut to one row, the first line of the path and Confirm,
         // with r and Deny out of view.
-        viewport({ cols: 37, rows: 14 }),
+        viewport({ cols: 37, rows: 13 }),
       ],
       checkpoint: {
         id: 'approval-confirm-long-path',
@@ -5750,13 +5750,13 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       title: 'Workflow · halt menu with four actions in a short terminal',
       surface: screenSurface('workflow'),
       viewports: [
-        viewport({ cols: 80, rows: 16 }),
-        viewport({ cols: 80, rows: 14 }),
-        viewport({ cols: 80, rows: 12 }),
+        viewport({ cols: 80, rows: 15 }),
+        viewport({ cols: 80, rows: 13 }),
         viewport({ cols: 80, rows: 11 }),
-        viewport({ cols: 80, rows: 9 }),
+        viewport({ cols: 80, rows: 10 }),
         viewport({ cols: 80, rows: 8 }),
-        viewport({ cols: 60, rows: 12 }),
+        viewport({ cols: 80, rows: 7 }),
+        viewport({ cols: 60, rows: 11 }),
       ],
       checkpoint: [
         {
@@ -8601,7 +8601,7 @@ const OVERLAY_SCENARIOS: Record<OverlaySurface, readonly ScenarioDefinition[]> =
           viewport({ cols: 80, rows: 9 }),
           viewport({ cols: 60, rows: 12 }),
           viewport({ cols: 40, rows: 12 }),
-          viewport({ cols: 40, rows: 11 }),
+          viewport({ cols: 40, rows: 10 }),
           viewport({ cols: 60, rows: 18 }),
         ],
       },

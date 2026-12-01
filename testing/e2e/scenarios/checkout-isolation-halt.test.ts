@@ -109,10 +109,10 @@ describe('e2e: a checkout whose git state changes during an in-place implementer
     expect(existsSync(join(reverted, stamp, 'scratch.txt'))).toBe(false);
 
     const opened = await openHaltedRun(fixture, { heading: 'Needs you' });
-    terminalSizeStore.__testReset({ cols: 80, rows: 18, isSmall: true });
+    terminalSizeStore.__testReset({ cols: 80, rows: 17, isSmall: true });
     await flushEffects();
     expect(stripAnsiStyles(opened.screen.lastFrame())).toMatch(/… saved folder/);
-    terminalSizeStore.__testReset({ cols: 60, rows: 18, isSmall: true });
+    terminalSizeStore.__testReset({ cols: 60, rows: 17, isSmall: true });
     await flushEffects();
     expect(stripAnsiStyles(opened.screen.lastFrame())).toMatch(/… saved folder/);
     opened.screen.unmount();

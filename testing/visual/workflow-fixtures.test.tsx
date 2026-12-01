@@ -928,9 +928,9 @@ describe('workflow visual fixtures', () => {
   it.each([
     // Two rows keep the warning on one and put the path beside the first option on the other, and
     // four rows keep every option, so the path rides beside the first one there too.
-    [60, 10, 'Confirm · write src/features/workflow/…'],
-    [60, 12, 'Confirm · write src/features/workflow/components…'],
-    [80, 12, 'Confirm · write src/features/workflow/components/approval-prompt/con…'],
+    [60, 9, 'Confirm · write src/features/workflow/…'],
+    [60, 11, 'Confirm · write src/features/workflow/components…'],
+    [80, 11, 'Confirm · write src/features/workflow/components/approval-prompt/con…'],
   ])('marks the cut path of the confirm gate at %ix%i', async (cols, rows, subject) => {
     const scenario = findVisualScenario('workflow-approval-confirm-long-path');
     const checkpoint = scenario?.checkpoints[0];
@@ -951,13 +951,13 @@ describe('workflow visual fixtures', () => {
   });
 
   // The title rides its mark on one row and gives the row it leaves to the path.
-  it('paints the long path gate at 37x14 with the path and Confirm under one title row', async () => {
+  it('paints the long path gate at 37x13 with the path and Confirm under one title row', async () => {
     const scenario = findVisualScenario('workflow-approval-confirm-long-path');
     const checkpoint = scenario?.checkpoints[0];
     const renderViewport = scenario?.viewports.find(
-      (value) => value.cols === 37 && value.rows === 14,
+      (value) => value.cols === 37 && value.rows === 13,
     );
-    if (!scenario || !checkpoint || !renderViewport) throw new Error('Missing the 37x14 long path');
+    if (!scenario || !checkpoint || !renderViewport) throw new Error('Missing the 37x13 long path');
     const ui = await mountGalleryScenario({ scenario, checkpoint, viewport: renderViewport });
     try {
       const lines = stripTerminalControls(await ui.waitForCheckpoint(), {

@@ -72,9 +72,9 @@ it('Try again at 60x10 names the page key while the saved question is cut', asyn
   expect(before, before).toContain('pgdn');
 });
 
-it('opens the summary from the whole Skip brief action at 60x9 and returns to it', async () => {
+it('opens the summary from the whole Skip brief action at 60x8 and returns to it', async () => {
   const { screen } = await openSavedConsultHalt();
-  terminalSizeStore.__testReset({ cols: 60, rows: 9, isSmall: true });
+  terminalSizeStore.__testReset({ cols: 60, rows: 8, isSmall: true });
   await flushEffects();
   const press = async (key: string) => {
     screen.stdin.write(key);

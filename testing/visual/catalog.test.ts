@@ -322,16 +322,16 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-stop-sheet', ['120x40', '80x24', '60x18', '160x45']],
   [
     'workflow-stop-sheet-short',
-    ['80x15', '80x14', '80x12', '80x10', '80x9', '60x12', '40x12', '40x11', '60x18'],
+    ['80x15', '80x14', '80x12', '80x10', '80x9', '60x12', '40x12', '40x10', '60x18'],
   ],
   [
     'workflow-approval-confirm-short',
     ['120x40', '80x24', '60x18', '80x11', '80x10', '80x9', '80x8', '60x10', '40x20'],
   ],
-  ['workflow-approval-confirm-no-room', ['44x10', '48x10', '31x14']],
+  ['workflow-approval-confirm-no-room', ['44x10', '48x10', '31x13']],
   [
     'workflow-approval-confirm-long-path',
-    ['60x10', '60x12', '60x14', '60x15', '60x16', '80x12', '37x14'],
+    ['60x9', '60x11', '60x13', '60x14', '60x15', '80x11', '37x13'],
   ],
   [
     'workflow-approval-confirm-over-draft',
@@ -376,7 +376,7 @@ const SCENARIO_VIEWPORT_EXCEPTIONS: ReadonlyMap<string, readonly string[]> = new
   ['workflow-question-short', ['80x13', '80x11', '80x10', '60x12']],
   ['workflow-planner-question-short', ['80x12', '80x10', '80x9']],
   ['workflow-planner-question-free-short', ['80x10', '80x9', '80x8']],
-  ['workflow-recovery-short', ['80x16', '80x14', '80x12', '80x11', '80x9', '80x8', '60x12']],
+  ['workflow-recovery-short', ['80x15', '80x13', '80x11', '80x10', '80x8', '80x7', '60x11']],
   ['workflow-ready-planner-accept-short', ['80x14', '80x12', '80x10', '60x12']],
   ['workflow-stop-menu-pause', ['120x40', '80x24', '60x18', '160x45']],
   ['workflow-run-lock-not-released', ['120x40', '80x24', '60x18', '140x40']],

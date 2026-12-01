@@ -75,7 +75,7 @@ The scroll-window helpers own row-window math:
 - `computeScrollMaxOffset()` computes the maximum offset from content height and viewport height.
 - `getScrollWindowState()` returns `windowStart`, `windowEnd`, and the visible above/below line counts.
 
-Scroll banners ride the chrome dividers: the above-count label renders on the header divider, and the below-count and new-events labels render on the footer divider (`N lines below · ↓ N new events`). The transcript window owns every viewport row and reserves nothing for in-flow banners.
+Scroll banners ride the chrome dividers: the above-count label renders on the header divider, and the below-count and new-events labels render on the footer divider (`N lines below · ↓ N new events`). The footer divider needs two rows of room: a transcript row and its own row. With one row of room, the transcript takes the row; with no room, the panel takes it. Without the footer divider, the header divider carries both labels. The transcript window owns every viewport row and reserves nothing for in-flow banners.
 
 Each scroll step uses the current offset after adjusting for the transcript height. The scroll store records the height after each step. It keeps the event count from the start of the scroll for the new-events label and clears the anchor at the bottom.
 

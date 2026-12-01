@@ -1928,8 +1928,8 @@ describe('WorkflowScreen showing a run at rest', () => {
       ui.unmount();
     });
 
-    it('runs nothing on Enter with no row for the menu at 80 x 6', async () => {
-      const ui = await openHalt(6);
+    it('runs nothing on Enter with no row for the menu at 80 x 5', async () => {
+      const ui = await openHalt(5);
       const before = runWorkflow.mock.calls.length;
       expect(stripAnsiStyles(ui.lastFrame() ?? '')).not.toContain('Skip brief');
       ui.stdin.write('\r');
@@ -1939,7 +1939,7 @@ describe('WorkflowScreen showing a run at rest', () => {
       ui.unmount();
     });
 
-    it.each([8, 9])('ends no run on the letter of a row out of view at %i rows', async (rows) => {
+    it.each([7, 8])('ends no run on the letter of a row out of view at %i rows', async (rows) => {
       const ui = await openHalt(rows);
       const frame = stripAnsiStyles(ui.lastFrame() ?? '');
       expect(frame).toContain('Skip brief');
@@ -1987,8 +1987,8 @@ describe('WorkflowScreen showing a run at rest', () => {
       ui.unmount();
     });
 
-    it('keeps the mark of the cut rows over the key legend at 80 x 10', async () => {
-      const ui = await openHalt(10, fourActions);
+    it('keeps the mark of the cut rows over the key legend at 80 x 9', async () => {
+      const ui = await openHalt(9, fourActions);
       const frame = stripAnsiStyles(ui.lastFrame() ?? '');
       expect(frame).toMatch(/^\s*↓ more\s*$/m);
       expect(frame).not.toContain('⏎ confirm');
@@ -2841,11 +2841,11 @@ describe('WorkflowScreen showing a run at rest', () => {
   });
 
   it.each([
-    { rows: 14, title: true, legend: true },
     { rows: 13, title: true, legend: true },
-    { rows: 12, title: true, legend: false },
+    { rows: 12, title: true, legend: true },
     { rows: 11, title: true, legend: false },
     { rows: 10, title: true, legend: false },
+    { rows: 9, title: true, legend: false },
   ])(
     'keeps both actions of the confirmation at $rows rows, with no row painted over another',
     async ({ rows, title, legend }) => {
@@ -2973,8 +2973,8 @@ describe('WorkflowScreen showing a run at rest', () => {
     },
   );
 
-  it('runs no row of the result menu at 80 x 7, and the composer still runs a command', async () => {
-    terminalSizeStore.__testReset({ cols: 80, rows: 7 });
+  it('runs no row of the result menu at 80 x 6, and the composer still runs a command', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 6 });
     readyRun(
       true,
       Array.from({ length: 6 }, (_, index) => `Open finding ${index + 1} needs a fix`),
@@ -2982,7 +2982,7 @@ describe('WorkflowScreen showing a run at rest', () => {
     const onRuntimeCommand = vi.fn();
     const ui = renderFeature(<WorkflowScreen commands={[]} onRuntimeCommand={onRuntimeCommand} />, {
       cols: 80,
-      rows: 7,
+      rows: 6,
     });
     await flushEffects();
 
@@ -3000,14 +3000,14 @@ describe('WorkflowScreen showing a run at rest', () => {
     ui.unmount();
   });
 
-  it('leaves for home on Esc at 80 x 7, with no row of the result menu in view', async () => {
-    terminalSizeStore.__testReset({ cols: 80, rows: 7 });
+  it('leaves for home on Esc at 80 x 6, with no row of the result menu in view', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 6 });
     readyRun(true, ['Open finding 1 needs a fix']);
     const ui = renderFeature(
       <AppKeysWith>
         <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} />
       </AppKeysWith>,
-      { cols: 80, rows: 7 },
+      { cols: 80, rows: 6 },
     );
     await flushEffects();
 
@@ -3016,7 +3016,7 @@ describe('WorkflowScreen showing a run at rest', () => {
     ui.unmount();
   });
 
-  it('runs no row of the confirmation when a resize to 80 x 7 takes the rows from view', async () => {
+  it('runs no row of the confirmation when a resize to 80 x 6 takes the rows from view', async () => {
     terminalSizeStore.__testReset({ cols: 80, rows: 24 });
     readyRun(
       true,
@@ -3032,7 +3032,7 @@ describe('WorkflowScreen showing a run at rest', () => {
     await flushEffects();
     expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('pick Apply as is or Back');
 
-    terminalSizeStore.__testReset({ cols: 80, rows: 7 });
+    terminalSizeStore.__testReset({ cols: 80, rows: 6 });
     await flushEffects();
     ui.stdin.write('\r');
     await flushEffects();
@@ -4595,8 +4595,8 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     await flushEffects();
   }
 
-  it('runs no row of the stop sheet at 80 x 7, and tab still closes it', async () => {
-    terminalSizeStore.__testReset({ cols: 80, rows: 7 });
+  it('runs no row of the stop sheet at 80 x 6, and tab still closes it', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 6 });
     navigatePreparedWorkflow(projectDir, 'panel slash');
     runWorkflow.mockImplementation(async (opts) => {
       startBrief(opts);
@@ -4604,7 +4604,7 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     });
     const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
-      { cols: 80, rows: 7 },
+      { cols: 80, rows: 6 },
     );
     await openShortStopSheet(ui);
 
@@ -4617,8 +4617,8 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     ui.unmount();
   });
 
-  it('stops on Esc at 80 x 7, with no row of the stop sheet in view', async () => {
-    terminalSizeStore.__testReset({ cols: 80, rows: 7 });
+  it('stops on Esc at 80 x 6, with no row of the stop sheet in view', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 6 });
     navigatePreparedWorkflow(projectDir, 'panel slash');
     runWorkflow.mockImplementation(async (opts) => {
       startBrief(opts);
@@ -4628,7 +4628,7 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
       <AppKeysWith>
         <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />
       </AppKeysWith>,
-      { cols: 80, rows: 7 },
+      { cols: 80, rows: 6 },
     );
     await openShortStopSheet(ui);
 
@@ -4810,8 +4810,8 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
       ui.unmount();
     });
 
-    it('answers nothing at 80 x 7, where no row of the prompt is in view', async () => {
-      const { ui, answered, frame } = await openConfirm(7, 'Waiting for your answer');
+    it('answers nothing at 80 x 6, where no row of the prompt is in view', async () => {
+      const { ui, answered, frame } = await openConfirm(6, 'Waiting for your answer');
       expect(frame()).not.toContain('Confirm');
       await pressKeys(ui, ['\r', 'y']);
       await tick(30);
@@ -4820,13 +4820,13 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     });
   });
 
-  it('answers nothing at 80 x 7, where no row of a planner question is in view', async () => {
-    terminalSizeStore.__testReset({ cols: 80, rows: 7 });
+  it('answers nothing at 80 x 6, where no row of a planner question is in view', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 6 });
     const replies: unknown[] = [];
     askPlannerQuestion(replies);
     const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
-      { cols: 80, rows: 7 },
+      { cols: 80, rows: 6 },
     );
     await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
     await flushEffects();
@@ -4858,13 +4858,13 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
   }
 
   it.each([
-    { cols: 80, rows: 12 },
     { cols: 80, rows: 11 },
     { cols: 80, rows: 10 },
     { cols: 80, rows: 9 },
-    { cols: 60, rows: 12 },
+    { cols: 80, rows: 8 },
     { cols: 60, rows: 11 },
     { cols: 60, rows: 10 },
+    { cols: 60, rows: 9 },
   ])(
     'keeps every row of the plan gate in view at $cols x $rows, and Enter takes the marked row',
     async ({ cols, rows }) => {
@@ -4896,11 +4896,11 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
   );
 
   it('says what approving confirms in a one-row plan gate', async () => {
-    terminalSizeStore.__testReset({ cols: 80, rows: 9 });
+    terminalSizeStore.__testReset({ cols: 80, rows: 8 });
     reachPlanGate(() => undefined, ['delete generated files', 'rewrite the lockfile']);
     const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
-      { cols: 80, rows: 9 },
+      { cols: 80, rows: 8 },
     );
     await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
     await flushEffects();
@@ -4912,11 +4912,11 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
   });
 
   it('cuts the count in a one-row plan gate instead of wrapping it', async () => {
-    terminalSizeStore.__testReset({ cols: 48, rows: 9 });
+    terminalSizeStore.__testReset({ cols: 48, rows: 8 });
     reachPlanGate(() => undefined, ['delete generated files', 'rewrite the lockfile']);
     const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
-      { cols: 48, rows: 9 },
+      { cols: 48, rows: 8 },
     );
     await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
     await flushEffects();
@@ -4927,15 +4927,15 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     ui.unmount();
   });
 
-  it('runs no row of the plan gate at 80 x 7, and a typed comment still goes to the planner', async () => {
-    terminalSizeStore.__testReset({ cols: 80, rows: 7 });
+  it('runs no row of the plan gate at 80 x 6, and a typed comment still goes to the planner', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 6 });
     let outcome: ApprovalReviewResult | undefined;
     reachPlanGate((result) => {
       outcome = result;
     });
     const ui = renderFeature(
       <WorkflowScreen commands={[]} onRuntimeCommand={vi.fn()} deps={workflowDeps} />,
-      { cols: 80, rows: 7 },
+      { cols: 80, rows: 6 },
     );
     await tick(PROMPT_TYPEAHEAD_GRACE_MS + 30);
     await flushEffects();
@@ -5086,7 +5086,7 @@ describe('WorkflowScreen handing a slash command from a live panel to the compos
     });
 
     it('names the question on the row of the choice in a one-row box', async () => {
-      const ui = await openQuestion(9, []);
+      const ui = await openQuestion(8, []);
       expect(stripAnsiStyles(ui.lastFrame() ?? '')).toMatch(
         /\| src\/auth\.ts.*Which module should change\?/,
       );

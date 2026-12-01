@@ -1,4 +1,5 @@
 import { plainUserMessage } from '../../core/types/user-input.js';
+import { SOFT_SEP } from '../../core/separators.js';
 import { useLayoutEffect, useState } from 'react';
 import { Box } from 'ink';
 import { resultMenuFrame, resultMenuLayout } from '../../features/workflow/result/options.js';
@@ -45,6 +46,7 @@ import { reviewStore } from '../../stores/workflow/review.js';
 import { useStores } from '../../stores/use-many.js';
 import {
   getReviewPanelBudget,
+  getWorkflowTranscript,
   showsReviewDocument,
   WORKFLOW_SIDEBAR_GAP,
 } from '../../features/workflow/layout/rect.js';
@@ -282,8 +284,9 @@ export function WorkflowScreen({
           },
         );
   const occupiedMenuRows = stop?.frame.height ?? resultFrame?.height ?? 0;
-  const contentHeight =
-    layout.contentHeight + (panelBelow ? layout.promptBoxRows - occupiedMenuRows : 0);
+  const { height: contentHeight, footerRule } = getWorkflowTranscript(
+    layout.transcriptRoom + (panelBelow ? layout.promptBoxRows - occupiedMenuRows : 0),
+  );
   const workflowKeysActive = useWorkflowKeys({
     isActive: !model.promptPending && !(panels.recovery.focused && contentHeight === 0),
     feedbackDetails: notice?.details,
@@ -422,7 +425,11 @@ export function WorkflowScreen({
     <ScreenShell
       header={
         <WorkflowHeader
-          scrollAboveLabel={scrollAboveLabel}
+          scrollAboveLabel={
+            footerRule
+              ? scrollAboveLabel
+              : [scrollAboveLabel, chrome.ruleLabel].filter((part) => part !== '').join(SOFT_SEP)
+          }
           crewRows={crewRows}
           selected={{
             railCells,
@@ -442,7 +449,7 @@ export function WorkflowScreen({
       }
       footer={
         <Box flexDirection="column" width="100%" flexShrink={0}>
-          <Divider width={cols} tone="textDim" label={chrome.ruleLabel} />
+          {footerRule && <Divider width={cols} tone="textDim" label={chrome.ruleLabel} />}
           <WorkflowFooter
             editor={editor}
             inputRows={inputRows}

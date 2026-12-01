@@ -9,9 +9,10 @@ import type { Cell } from './contracts/cells.js';
  * of the list that are not selected keep the same end, and a check ends exactly there. A scrollbar
  * glyph that a list draws inside its highlight is not a value. On the left, the bar takes the lead
  * column and the text of the selected row starts in a column where the other rows start text.
- * When a list's only row is directly between the panel dividers and ends with its own inline mark,
- * the mark ends exactly at the highlight edge. The panel reserves end cells only when it has a
- * title row, so the inline row gives those cells to the selected action.
+ * When a list's only row is directly under a divider, over a divider or the blank feedback row, and
+ * ends with its own inline mark, the mark ends exactly at the highlight edge. The panel reserves
+ * end cells only when it has a title row, so the inline row gives those cells to the selected
+ * action.
  */
 
 const SELECTION = PALETTES.dark.swatches.selectionBg.truecolor;
@@ -239,15 +240,18 @@ function oneRowPanelMark(
 ): Segment | undefined {
   const [y] = rows;
   if (rows.length !== 1 || y === undefined) return undefined;
-  const betweenDividers = [grid[y - 1], grid[y + 1]].every((row) =>
-    PANEL_DIVIDER.test(
+  const [above, below] = [grid[y - 1], grid[y + 1]].map(
+    (row) =>
       row
         ?.map((cell) => cell.grapheme)
         .join('')
         .trim() ?? '',
-    ),
   );
-  if (!betweenDividers) return undefined;
+  // A panel that leaves the transcript no row stands on the blank feedback row: the rule under the
+  // transcript does not draw.
+  const alone =
+    PANEL_DIVIDER.test(above ?? '') && (below === '' || PANEL_DIVIDER.test(below ?? ''));
+  if (!alone) return undefined;
   const mark = segments(grid[y] ?? [], span.start + lead, span.end).at(-1);
   return mark !== undefined && ROW_END_MARK.test(mark.text) ? mark : undefined;
 }

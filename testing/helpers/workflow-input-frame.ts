@@ -27,6 +27,7 @@ import type { RailStageZone } from '../../src/features/workflow/layout/hit-test.
 import { workflowScreenLayout } from '../../src/features/workflow/layout/screen.js';
 import {
   getReviewContentLayout,
+  getWorkflowTranscript,
   REVIEW_FRAME_ROWS,
   showsReviewDocument,
   WORKFLOW_SIDEBAR_GAP,
@@ -70,6 +71,7 @@ export function workflowInputFrame(
     atRest,
     parked: false,
   });
+  const contentHeight = getWorkflowTranscript(layout.transcriptRoom).height;
   const top = getContentTopRow() + layout.progressRows;
   const left =
     1 +
@@ -77,16 +79,16 @@ export function workflowInputFrame(
   const contentRect = {
     top,
     left,
-    height: layout.contentHeight,
+    height: contentHeight,
     width: layout.contentWidth,
     right: left + Math.max(0, layout.contentWidth - 1),
-    bottom: top + Math.max(0, layout.contentHeight - 1),
+    bottom: top + Math.max(0, contentHeight - 1),
   };
   const scroll = conversationScrollStore.get();
   const inputs = {
     runRef: routeRunRef(route),
     closed: routeClosedAtRest(route),
-    height: layout.contentHeight,
+    height: contentHeight,
     pendingTasks: [],
     isRunning: status === 'running',
     sections: readWorkflowSections(),
@@ -110,7 +112,7 @@ export function workflowInputFrame(
       buildConversationRowActions({ ...inputs, viewportHeight: view.viewportHeight }),
   };
   const reviewHeight = getReviewContentLayout(
-    Math.max(0, layout.contentHeight - REVIEW_FRAME_ROWS),
+    Math.max(0, contentHeight - REVIEW_FRAME_ROWS),
     review.renderedLineCount,
   ).contentHeight;
   const draft: WorkflowFrameDraft = {
@@ -119,7 +121,7 @@ export function workflowInputFrame(
     visible: true,
     contentRect,
     railZones,
-    viewport: showsReviewDocument(inputMode, review.filePath, layout.contentHeight)
+    viewport: showsReviewDocument(inputMode, review.filePath, contentHeight)
       ? {
           kind: 'review',
           ownerToken: review.ownerToken,

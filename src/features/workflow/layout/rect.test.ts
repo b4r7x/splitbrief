@@ -10,10 +10,14 @@ import {
   getSidebarTaskWindow,
   getWorkflowContentWidth,
   getWorkflowSidebarWidth,
-  getWorkflowViewportHeight,
+  getWorkflowTranscript,
+  getWorkflowTranscriptRoom,
   SIDEBAR_BREAKPOINT_COLS,
   WORKFLOW_SIDEBAR_GAP,
 } from './rect.js';
+
+const transcriptHeight = (input: Parameters<typeof getWorkflowTranscriptRoom>[0]) =>
+  getWorkflowTranscript(getWorkflowTranscriptRoom(input)).height;
 
 describe('workflow viewport layout', () => {
   it('keeps the sidebar status reservation explicit at the call boundary', () => {
@@ -76,15 +80,15 @@ describe('workflow viewport layout', () => {
   });
 
   it('subtracts chrome + input rows from viewport height and clamps at zero', () => {
-    expect(getWorkflowViewportHeight({ rows: 24, inputRows: 2, feedbackRows: 1 })).toBe(17);
+    expect(transcriptHeight({ rows: 24, inputRows: 2, feedbackRows: 1 })).toBe(17);
 
-    const tall = getWorkflowViewportHeight({ rows: 30, inputRows: 4, feedbackRows: 1 });
+    const tall = transcriptHeight({ rows: 30, inputRows: 4, feedbackRows: 1 });
     expect(tall).toBeGreaterThan(0);
 
-    expect(getWorkflowViewportHeight({ rows: 5, inputRows: 20, feedbackRows: 1 })).toBe(0);
+    expect(transcriptHeight({ rows: 5, inputRows: 20, feedbackRows: 1 })).toBe(0);
 
-    const base = getWorkflowViewportHeight({ rows: 30, inputRows: 2, feedbackRows: 1 });
-    const withExtraInput = getWorkflowViewportHeight({ rows: 30, inputRows: 5, feedbackRows: 1 });
+    const base = transcriptHeight({ rows: 30, inputRows: 2, feedbackRows: 1 });
+    const withExtraInput = transcriptHeight({ rows: 30, inputRows: 5, feedbackRows: 1 });
     expect(withExtraInput).toBeLessThan(base);
     expect(base - withExtraInput).toBe(3);
   });
@@ -92,7 +96,7 @@ describe('workflow viewport layout', () => {
   it('reserves the footer divider so the body is not too tall', () => {
     const rows = 24;
     const inputRows = 2;
-    const viewport = getWorkflowViewportHeight({ rows, inputRows, feedbackRows: 1 });
+    const viewport = transcriptHeight({ rows, inputRows, feedbackRows: 1 });
 
     expect(viewport).toBe(rows - getChromeHeight(inputRows, 1));
 
@@ -108,9 +112,7 @@ describe('workflow viewport layout', () => {
     expect(
       clampWorkflowPromptRows({ rows: 10, inputRows: 3, feedbackRows: 1, promptRows: 999 }),
     ).toBeLessThan(10);
-    expect(
-      getWorkflowViewportHeight({ rows: 10, inputRows: 3, feedbackRows: 1, promptRows: 999 }),
-    ).toBe(0);
+    expect(transcriptHeight({ rows: 10, inputRows: 3, feedbackRows: 1, promptRows: 999 })).toBe(0);
   });
 
   it('uses one exact sidebar breakpoint across all required widths', () => {
@@ -291,8 +293,6 @@ describe('sidebar task list geometry', () => {
 describe('progress rows', () => {
   it('takes its rows from the body', () => {
     const layout = { rows: 40, inputRows: 3, feedbackRows: 1 };
-    expect(getWorkflowViewportHeight({ ...layout, progressRows: 2 })).toBe(
-      getWorkflowViewportHeight(layout) - 2,
-    );
+    expect(transcriptHeight({ ...layout, progressRows: 2 })).toBe(transcriptHeight(layout) - 2);
   });
 });

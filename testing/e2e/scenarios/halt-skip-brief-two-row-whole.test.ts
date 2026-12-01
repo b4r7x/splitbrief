@@ -63,8 +63,8 @@ async function openHalt(cols: number, rows: number) {
 }
 
 describe('e2e: the whole Skip brief consequence on a two-row halt panel', () => {
-  it('shows the whole Skip brief consequence beside its list mark at 51x11', async () => {
-    const screen = await openHalt(51, 11);
+  it('shows the whole Skip brief consequence beside its list mark at 51x10', async () => {
+    const screen = await openHalt(51, 10);
     screen.stdin.write(DOWN);
     await flushEffects();
     screen.stdin.write(DOWN);

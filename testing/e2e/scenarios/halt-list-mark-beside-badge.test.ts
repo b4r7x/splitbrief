@@ -60,8 +60,8 @@ async function openDependencyHalt(cols: number, rows: number) {
 }
 
 describe('e2e: the list mark beside the recommended badge of a short recovery panel while the input has focus', () => {
-  it('shows the longest list mark its row holds beside the recommended badge of Skip brief on the 2-row panel of the dependency halt at 102 x 9', async () => {
-    const screen = await openDependencyHalt(102, 9);
+  it('shows the longest list mark its row holds beside the recommended badge of Skip brief on the 2-row panel of the dependency halt at 102 x 8', async () => {
+    const screen = await openDependencyHalt(102, 8);
     screen.stdin.write('\t');
     await flushEffects();
     const frame = stripAnsiStyles(screen.lastFrame());

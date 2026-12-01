@@ -14,6 +14,7 @@ import { useTrustHome } from '#testing/helpers/trust-home.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
 import { runWithPtyChild, safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { bodyRows } from '#testing/helpers/rule-rows.js';
 import { ptyScreen } from '../helpers/pty-screen.js';
 import { STEERING_WAIT } from '../helpers/steer-e2e-workflow.js';
 import {
@@ -53,7 +54,7 @@ afterEach(() => {
 });
 
 interface AskedTerminal {
-  /** The rows between the rule under the header and the rule above the input. */
+  /** The rows under the header rule that the panel fills. */
   panel: () => string[];
   until: ReturnType<typeof ptyScreen>['until'];
   write: (data: string) => void;
@@ -110,11 +111,7 @@ async function askAt(
         let outcome: PtyExitEvent | undefined;
         const display = ptyScreen(child, size);
         const { terminal, screen, until } = display;
-        const panel = () => {
-          const lines = screen().split('\n');
-          const rule = (line: string) => line.trimStart().startsWith('─');
-          return lines.slice(lines.findIndex(rule) + 1, lines.findLastIndex(rule));
-        };
+        const panel = () => bodyRows(screen().split('\n'), size.cols);
         // The terminal's word that it brackets a paste makes each typed key its own key.
         const replies = forwardTerminalReplies(terminal, child);
         const exitListener = child.onExit((event) => {
@@ -182,8 +179,8 @@ function warningAndFile(rows: readonly string[]) {
 
 // Seven panel rows: the title cut to one row with its page mark, the file name on two rows and
 // every option row, in both steps.
-it('shows the file name under a one-row warning, every option row and the page key to the label of a package manifest write on a 22 x 21 terminal', async () => {
-  await askAt({ cols: 22, rows: 21 }, async (terminal) => {
+it('shows the file name under a one-row warning, every option row and the page key to the label of a package manifest write on a 22 x 20 terminal', async () => {
+  await askAt({ cols: 22, rows: 20 }, async (terminal) => {
     const { panel, until, write } = terminal;
     const choose = await until(() => {
       const shown = panel();

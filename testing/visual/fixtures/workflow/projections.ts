@@ -11260,6 +11260,16 @@ export function fixtureHalt(projection: WorkflowFixtureProjection): RecoveryIssu
   return projection.resumeState?.pendingRecovery ?? projection.resumedRun?.halt;
 }
 
+/**
+ * A gate, a question or a halt's panel stands in the body over the feedback row. The stop sheet and
+ * the result menu stand under it, in the footer.
+ */
+export function fixturePanelInBody(projection: WorkflowFixtureProjection, cols: number): boolean {
+  return (
+    fixtureHalt(projection) !== undefined || getWorkflowFixturePromptRows(projection, cols) > 0
+  );
+}
+
 /** The text the question panel prints: a clarification prompt, or the halt on screen. */
 export function fixtureQuestionHint(projection: WorkflowFixtureProjection): string | null {
   if (projection.question !== undefined) return projection.question.prompt;

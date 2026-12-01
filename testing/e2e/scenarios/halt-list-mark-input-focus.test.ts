@@ -74,8 +74,8 @@ async function openHalt(halt: 'question' | 'dependency', cols: number, rows: num
 
 describe('e2e: the list mark of a short recovery panel while the input has focus', () => {
   it.each([
-    { halt: 'question' as const, action: 'Decide for me', cols: 67, rows: 9, downs: 1 },
-    { halt: 'dependency' as const, action: 'Skip brief', cols: 58, rows: 9, downs: 0 },
+    { halt: 'question' as const, action: 'Decide for me', cols: 67, rows: 8, downs: 1 },
+    { halt: 'dependency' as const, action: 'Skip brief', cols: 58, rows: 8, downs: 0 },
   ])(
     'shows the longest list mark its row holds beside $action on the 2-row panel of the $halt halt at $cols x $rows',
     async ({ halt, action, cols, rows, downs }) => {

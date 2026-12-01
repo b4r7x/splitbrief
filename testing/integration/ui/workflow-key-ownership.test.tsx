@@ -35,6 +35,7 @@ import { listRowLead } from '../../../src/components/list-row/lead.js';
 import { setStopHandler } from '../../../src/features/workflow/run-requests/registry.js';
 import { mountWorkflowScreen, prepareWorkflowExecution } from '#testing/helpers/workflow-screen.js';
 import { createMockFilteredStdin, pointerEvent } from '#testing/helpers/mouse-zones.js';
+import { bodyRows, ruleRows } from '#testing/helpers/rule-rows.js';
 import { wireAppMouse } from '../../../src/app/mouse.js';
 
 const runWorkflow = vi.fn<(opts: RunWorkflowOptions) => Promise<Summary>>();
@@ -491,11 +492,11 @@ describe('WorkflowScreen key ownership', () => {
       // Every confirm panel paints its Deny row, so a click lands only once the panel is drawn.
       await vi.waitFor(() => expect(rowOf('x  Deny')).toBeGreaterThan(0));
       await flushEffects();
-      // The panel sits between the header rule and the rule above the composer.
+      // The panel fills the run screen's body, the rows under the header rule.
       const panelRows = () => {
-        const rules = lines().flatMap((line, index) => (/^-{40,}$/.test(line) ? [index] : []));
-        const [top = 0, bottom = 0] = rules;
-        return Array.from({ length: bottom - top - 1 }, (_, offset) => top + offset + 2);
+        const { cols } = terminalSizeStore.get();
+        const [top = -1] = ruleRows(lines(), cols);
+        return bodyRows(lines(), cols).map((_, offset) => top + offset + 2);
       };
       return {
         ui,
@@ -559,7 +560,7 @@ describe('WorkflowScreen key ownership', () => {
       panel.close();
     });
 
-    describe.each([12, 14, 16])('in a 120x%i terminal', (rows) => {
+    describe.each([11, 13, 15])('in a 120x%i terminal', (rows) => {
       const cases = [
         ['runner trust', trustRequest, ['y  Confirm', 'x  Deny']],
         [
@@ -579,7 +580,11 @@ describe('WorkflowScreen key ownership', () => {
             formatApprovalActionDescription(request.actionDescription).split('\n')[0] ?? '',
           );
           expect(panel.panelRows()).toContain(actionRow);
-          // At 12 rows the action rides on the Confirm row, so only a row of its own is clicked.
+          // The panel ends on its legend, or on Deny where the legend gives way.
+          expect([panel.rowOf('x  Deny'), panel.rowOf('↑↓ select')]).toContain(
+            panel.panelRows().at(-1),
+          );
+          // At 11 rows the action rides on the Confirm row, so only a row of its own is clicked.
           for (const row of panel.panelRows()) {
             if (!optionRows.includes(row)) panel.click(row);
           }
