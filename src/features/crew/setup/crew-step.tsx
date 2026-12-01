@@ -27,7 +27,8 @@ import { wrapPathAware } from '../../../utils/display-text/wrap.js';
 import { crewActivate } from '../rows.js';
 import { crewRowModel, CrewVerdictLine } from '../row-view.js';
 import { useCrew } from '../use-rows.js';
-import { ListEntry, planListEntries } from '../../../components/list-row/rows.js';
+import { ListEntry } from '../../../components/list-row/rows.js';
+import { planListRows } from '../../../components/list-row/plan.js';
 import { formatPickerStatusLabel } from '../../../core/readiness/cli-remediation.js';
 import {
   CONTINUE_SECTION,
@@ -39,8 +40,9 @@ import {
 import { useSeatAvailability } from './use-seat-availability.js';
 
 export const CREW_PANEL_DENSITY: OverlayDensity = 'wide';
-/** The title with the blank line under it, and the hint with the blank line above it. */
-const PANEL_CHROME_ROWS = 4;
+/** The hint with the blank line above it. */
+const HINT_ROWS = 2;
+const TITLE = 'Set up your crew';
 const NO_CONFIG_NOTE = 'No config. Setup saves .splitbrief/config.yaml.';
 
 /** The lines of a note and the blank line under it. */
@@ -83,6 +85,19 @@ export function CrewStep({
     rows: terminalRows,
     density: CREW_PANEL_DENSITY,
   });
+  const seatLines = (width: number) =>
+    planListRows(
+      crewRows.map((row) =>
+        crewRowModel(
+          row,
+          width,
+          t,
+          formatPickerStatusLabel({ state: seatStatuses.get(row.id) ?? 'ready' }),
+        ),
+      ),
+      { width },
+    );
+  const title = wrapPathAware(TITLE, innerWidth);
   // One sentence names the signed-out tools and their step, so the ready-made crews keep their rows.
   const signIn =
     signedOut.length === 0
@@ -92,21 +107,21 @@ export function CrewStep({
   const noConfigNote = noConfig ? wrapPathAware(NO_CONFIG_NOTE, innerWidth) : undefined;
   const standingNotice = preparation ? preparationNotice(preparation) : undefined;
   const layoutUnder = (notesRows: number) => {
-    const listRoom = innerRows - PANEL_CHROME_ROWS - notesRows - signInRows;
-    // The notice takes only the rows the seats and Continue leave, past the blank row above it:
-    // a message never pushes a seat off the panel.
+    const listRoom = innerRows - noteRows(title) - HINT_ROWS - notesRows - signInRows;
+    // The notice takes only the rows the seat lines and Continue leave, past the blank row above
+    // it: the list keeps a row for each of them.
     const notice = layoutPanelNotice(
       feedback.message === null && standingNotice ? standingNotice : feedback,
       {
         width: innerWidth,
         maxRows: standingNotice
           ? PANEL_NOTICE_ROWS
-          : Math.min(PANEL_NOTICE_ROWS, listRoom - (crewRows.length + 1) - 1),
+          : Math.min(PANEL_NOTICE_ROWS, listRoom - (seatLines(innerWidth).length + 1) - 1),
       },
     );
     return { notice, budget: listRoom - panelNoticeRows(notice) };
   };
-  const listInput = { crewRows, verdict, presets, signIn: signIn !== undefined, innerWidth };
+  const listInput = { seatLines, verdict, presets, signIn: signIn !== undefined, innerWidth };
   // A note keeps its rows only while the whole list fits under it, so it never pushes a seat or
   // Continue out of view. The No config note gives way first.
   const fitsUnder = (notesRows: number) =>
@@ -146,12 +161,19 @@ export function CrewStep({
     },
   });
   const focusedItem = list.filtered[list.selectedIndex];
-  const { layout, presetPlan, showHeaders, showGaps } = planSetupList({
+  const {
+    layout,
+    presetPlan,
+    seatLines: seats,
+    showHeaders,
+    showGaps,
+  } = planSetupList({
     ...listInput,
     focusedPresetId: focusedItem?.kind === 'preset' ? focusedItem.preset.id : undefined,
     budget,
   });
   const presetEntries = Map.groupBy(presetPlan.lines, (line) => line.row);
+  const seatEntries = Map.groupBy(seats, (line) => line.row);
   const listBudget = budget - presetPlan.spareRows;
 
   const keys =
@@ -168,7 +190,7 @@ export function CrewStep({
     : (status ?? `↑↓ select${SOFT_SEP}${keys}${SOFT_SEP}esc quit`);
 
   return (
-    <OverlayPanel title="Set up your crew" density={CREW_PANEL_DENSITY} hint={hint}>
+    <OverlayPanel title={title} density={CREW_PANEL_DENSITY} hint={hint}>
       {keepNoConfig && (
         <Box marginBottom={1}>
           <Text color={t.textDim}>{noConfigNote}</Text>
@@ -194,7 +216,11 @@ export function CrewStep({
         selectedIndex={list.selectedIndex}
         getKey={(item) => item.key}
         itemHeight={(item, index) =>
-          item.kind === 'preset' ? (presetEntries.get(index)?.length ?? 1) : 1
+          item.kind === 'preset'
+            ? (presetEntries.get(index)?.length ?? 1)
+            : item.kind === 'crew'
+              ? (seatEntries.get(index - presets.length)?.length ?? 1)
+              : 1
         }
         rowBudget={listBudget}
         section={{
@@ -213,16 +239,8 @@ export function CrewStep({
         prepareItems={(width) => {
           const name = 'Continue' + (canContinue ? '' : SOFT_SEP + 'choose ready seats');
           const active = focusedItem?.kind === 'continue' && canContinue;
-          const actions = planListEntries(
+          const continueLines = planListRows(
             [
-              ...crewRows.map((row) =>
-                crewRowModel(
-                  row,
-                  width,
-                  t,
-                  formatPickerStatusLabel({ state: seatStatuses.get(row.id) ?? 'ready' }),
-                ),
-              ),
               {
                 name,
                 nameParts: [{ text: name, color: active ? t.accent : t.textDim, bold: active }],
@@ -233,9 +251,11 @@ export function CrewStep({
           return (item, { globalIndex, isCursor, clippedRows }) => (
             <ListEntry
               lines={
-                (item.kind === 'preset'
-                  ? presetEntries.get(globalIndex)
-                  : actions.get(globalIndex - presets.length)) ?? []
+                item.kind === 'preset'
+                  ? (presetEntries.get(globalIndex) ?? [])
+                  : item.kind === 'crew'
+                    ? (seatEntries.get(globalIndex - presets.length) ?? [])
+                    : continueLines
               }
               selected={isCursor}
               clippedRows={clippedRows}

@@ -10,10 +10,12 @@ import { listVisualScenarios } from '#testing/visual/catalog.js';
 import type { CliToolDetection } from '../../../core/discovery/detection/tool.js';
 import { detectionStore } from '../../../stores/discovery/detection.js';
 import { configStore } from '../../../stores/project/config.js';
+import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
 import { CrewStep } from './crew-step.js';
 
 const HOME = '\u001B[H';
+const DOWN = '\u001B[B';
 const NO_CONFIG_NOTE = 'No config.';
 const REMEMBERED_NOTE = 'Refresh failed · remembered results';
 const LIST_ENDS = ['PLAN', 'BUILD', 'REVIEW', 'Continue'];
@@ -43,10 +45,22 @@ interface StepState {
   readonly noConfig: boolean;
   readonly note?: string | undefined;
   readonly focusCrew?: boolean;
+  /** The items the cursor moves down from PLAN. */
+  readonly down?: number;
+  readonly message?: string;
 }
 
 /** The frame of the crew step, with its cursor on PLAN or, with `focusCrew`, on the first crew. */
-async function frameOf({ cols, rows, tools, noConfig, note, focusCrew = false }: StepState) {
+async function frameOf({
+  cols,
+  rows,
+  tools,
+  noConfig,
+  note,
+  focusCrew = false,
+  down = 0,
+  message,
+}: StepState) {
   return withTempDir('crew-step', async (projectDir) => {
     resetAllStores();
     if (!noConfig) writeConfig(projectDir, makeConfig());
@@ -61,6 +75,14 @@ async function frameOf({ cols, rows, tools, noConfig, note, focusCrew = false }:
       await flushEffects();
       if (focusCrew) {
         ui.stdin.write(HOME);
+        await flushEffects();
+      }
+      for (let step = 0; step < down; step++) {
+        ui.stdin.write(DOWN);
+        await flushEffects();
+      }
+      if (message !== undefined) {
+        feedbackStore.holdInfo(message);
         await flushEffects();
       }
       return stripAnsiStyles(ui.lastFrame() ?? '');
@@ -112,6 +134,73 @@ describe('crew step', () => {
     ).toEqual([]);
     expect(frame).toContain('Sign in to');
     expect(frame).not.toContain(NO_CONFIG_NOTE);
+  });
+
+  it('names the tool of each seat and puts its status whole on the row under it at 39x24', async () => {
+    const frame = await frameOf({
+      cols: 39,
+      rows: 24,
+      tools: TOOLS['signed-out'],
+      noConfig: false,
+    });
+    const inner = frame.split('\n').map((row) => row.replace(/^ *[|│]|[|│] *$/gu, '').trim());
+    const seats = [
+      ['PLAN', 'Claude Code CLI', 'Needs sign-in'],
+      ['BUILD', 'Ollama', 'Unavailable'],
+      ['REVIEW', '= PLAN', 'Needs sign-in'],
+    ];
+
+    expect(
+      seats.map(([label = '']) => {
+        const at = inner.findIndex((row) => new RegExp(`(^|\\s)${label} +`, 'u').test(row));
+        return [inner[at]?.replace(/^\|\s/u, ''), inner[at + 1]];
+      }),
+      frame,
+    ).toEqual(seats.map(([label = '', tool, status]) => [`${label.padEnd(10)}${tool}`, status]));
+    expect(
+      LIST_ENDS.filter((word) => !inView(frame, word)),
+      frame,
+    ).toEqual([]);
+    expect(scrolls(frame), frame).toBe(false);
+  });
+
+  it('keeps the sign-in step whole and a blank row over the hint while two-row seats scroll at 39 columns', async () => {
+    const problems: string[] = [];
+    for (let rows = 14; rows <= 24; rows++) {
+      for (const focusCrew of [false, true]) {
+        const frame = await frameOf({
+          cols: 39,
+          rows,
+          tools: TOOLS['signed-out'],
+          noConfig: false,
+          focusCrew,
+        });
+        const state = `39x${rows}${focusCrew ? ', crew focused' : ''}\n${frame}`;
+        if (!frame.includes('seat and ctrl+r.')) problems.push(`sign-in step cut: ${state}`);
+        if (!BLANK_PANEL_ROW.test(aboveHint(frame) ?? '')) {
+          problems.push(`the list reaches the hint: ${state}`);
+        }
+      }
+    }
+
+    expect(problems).toEqual([]);
+  });
+
+  it('gives a notice only the rows the two-row seats and Continue leave at 39x20', async () => {
+    const frame = await frameOf({
+      cols: 39,
+      rows: 20,
+      tools: TOOLS['signed-out'],
+      noConfig: false,
+      down: 3,
+      message: 'Sign-in checks run again when you press ctrl+r on a seat.',
+    });
+
+    expect(
+      ['BUILD', 'REVIEW', 'Continue'].filter((word) => !inView(frame, word)),
+      frame,
+    ).toEqual([]);
+    expect(frame).toContain('Sign-in checks run');
   });
 
   it('counts each line of a wrapped No config note at 50x24', async () => {

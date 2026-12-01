@@ -192,7 +192,8 @@ const textOf = (row: readonly Cell[], span: Highlight): string =>
  * after a whole label (a list cuts its label before its value), or when it stands at the label gap
  * and ends in a column no other row ends in. A segment at the gap after a description is the tail
  * of that description, such as an argument hint, unless it ends where a value apart from its text
- * ends. A check and a scroll count are always values.
+ * ends. A check and a scroll count are always values. A row's only segment is a value when it
+ * starts right of the text column, in a column where no segment of another length starts.
  */
 function rightValues(
   grid: readonly (readonly Cell[])[],
@@ -213,7 +214,13 @@ function rightValues(
   const found = split.flatMap(({ y, parts }): RightValue[] => {
     const value = parts.at(-1);
     const before = parts.at(-2);
-    if (value === undefined || before === undefined) return [];
+    if (value === undefined) return [];
+    if (before === undefined) {
+      // A value the list moves to its own row, under a name it does not fit beside.
+      return value.start > span.start + lead && ends.get(value.start)?.size === 1
+        ? [{ y, value, kind: 'apart' }]
+        : [];
+    }
     if (OWN_MARK.test(value.text)) return [{ y, value, kind: 'mark' }];
     if ((ends.get(value.start)?.size ?? 0) > 1) return [];
     if (value.text.endsWith(ELLIPSIS) && !before.text.endsWith(ELLIPSIS)) return [];

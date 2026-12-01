@@ -45,7 +45,7 @@ function blockRows(
 describe('planSeatBlock', () => {
   it('fits every identity in the one block budget', () => {
     const layout = planSeatBlock({
-      rows: FULL_CREW,
+      seatRows: FULL_CREW.length,
       verdict: undefined,
       innerWidth: 78,
       rowBudget: 12,
@@ -59,7 +59,7 @@ describe('planSeatBlock', () => {
   it('reserves 12 columns for the cursor gutter, label and gap', () => {
     expect(CREW_IDENTITY_COLUMN).toBe(12);
     const layout = planSeatBlock({
-      rows: FULL_CREW,
+      seatRows: FULL_CREW.length,
       verdict: undefined,
       innerWidth: 78,
       rowBudget: 12,
@@ -69,7 +69,7 @@ describe('planSeatBlock', () => {
 
   it('yields the verdict when rows overflow the budget', () => {
     const layout = planSeatBlock({
-      rows: DEEP_CREW,
+      seatRows: DEEP_CREW.length,
       verdict: 'cross-lab',
       innerWidth: 50,
       rowBudget: 3,
@@ -80,7 +80,7 @@ describe('planSeatBlock', () => {
 
   it('keeps the verdict while the budget allows it', () => {
     const layout = planSeatBlock({
-      rows: FULL_CREW,
+      seatRows: FULL_CREW.length,
       verdict: 'cross-lab',
       innerWidth: 78,
       rowBudget: 12,
@@ -94,14 +94,17 @@ describe('planSeatBlock', () => {
       planner: { kind: 'cli', tool: 'claude-code', fallback: { tool: 'codex' } },
     });
     const layout = planSeatBlock({
-      rows,
+      seatRows: rows.length,
       verdict: 'cross-lab',
       innerWidth: 78,
       rowBudget: 4,
     });
 
     expect(layout).toMatchObject({ verdict: true, rows: 4 });
-    expect(planSeatBlock({ rows, verdict: undefined, innerWidth: 78, rowBudget: 3 }).rows).toBe(3);
+    expect(
+      planSeatBlock({ seatRows: rows.length, verdict: undefined, innerWidth: 78, rowBudget: 3 })
+        .rows,
+    ).toBe(3);
   });
 });
 
@@ -112,7 +115,12 @@ describe('formatCrewRow', () => {
     });
     const row = rows.find((candidate) => candidate.id === 'plan');
     if (row === undefined) throw new Error('no plan seat');
-    const layout = planSeatBlock({ rows, verdict: undefined, innerWidth: 78, rowBudget: 3 });
+    const layout = planSeatBlock({
+      seatRows: rows.length,
+      verdict: undefined,
+      innerWidth: 78,
+      rowBudget: 3,
+    });
 
     expect(formatCrewRow({ row, layout })).not.toHaveProperty('fallback');
   });
@@ -123,7 +131,12 @@ describe('formatCrewRow', () => {
       const rows = crewOf({ planner: { kind: 'cli', tool: 'claude-code', model: HOSTILE_MODEL } });
       const row = rows.find((candidate) => candidate.id === 'plan');
       if (row === undefined) throw new Error('no plan seat');
-      const layout = planSeatBlock({ rows, verdict: undefined, innerWidth, rowBudget: 12 });
+      const layout = planSeatBlock({
+        seatRows: rows.length,
+        verdict: undefined,
+        innerWidth,
+        rowBudget: 12,
+      });
       const formatted = formatCrewRow({ row, layout });
 
       expect(formatted.content).not.toContain(ESCAPE);
@@ -139,8 +152,18 @@ describe('formatCrewRow', () => {
     });
     const row = rows.find((candidate) => candidate.id === 'plan');
     if (row === undefined) throw new Error('no plan seat');
-    const wide = planSeatBlock({ rows, verdict: undefined, innerWidth: 120, rowBudget: 12 });
-    const narrow = planSeatBlock({ rows, verdict: undefined, innerWidth: 46, rowBudget: 12 });
+    const wide = planSeatBlock({
+      seatRows: rows.length,
+      verdict: undefined,
+      innerWidth: 120,
+      rowBudget: 12,
+    });
+    const narrow = planSeatBlock({
+      seatRows: rows.length,
+      verdict: undefined,
+      innerWidth: 46,
+      rowBudget: 12,
+    });
 
     expect(formatCrewRow({ row, layout: wide }).content).toBe(
       'Claude Code CLI · Claude Sonnet 4 · high',
@@ -154,7 +177,7 @@ describe('formatCrewRow', () => {
     const row = CATALOGUED_CREW.find((candidate) => candidate.id === 'review');
     if (row === undefined) throw new Error('no review seat');
     const layout = planSeatBlock({
-      rows: CATALOGUED_CREW,
+      seatRows: CATALOGUED_CREW.length,
       verdict: undefined,
       innerWidth: 78,
       rowBudget: 12,
@@ -170,7 +193,7 @@ describe('formatCrewRow', () => {
     const row = CATALOGUED_CREW.find((candidate) => candidate.id === 'review');
     if (row === undefined) throw new Error('no review seat');
     const layout = planSeatBlock({
-      rows: CATALOGUED_CREW,
+      seatRows: CATALOGUED_CREW.length,
       verdict: undefined,
       innerWidth: 56,
       rowBudget: 12,
@@ -185,7 +208,7 @@ describe('formatCrewRow', () => {
     const row = CATALOGUED_CREW.find((candidate) => candidate.id === 'build');
     if (row === undefined) throw new Error('no build seat');
     const layout = planSeatBlock({
-      rows: CATALOGUED_CREW,
+      seatRows: CATALOGUED_CREW.length,
       verdict: undefined,
       innerWidth: 78,
       rowBudget: 12,

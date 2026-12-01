@@ -91,7 +91,7 @@ export function SettingsOverlay() {
     detailRows + (notice?.height ?? 0),
   );
   const layout = planSeatBlock({
-    rows: crewRows,
+    seatRows: crewRows.length,
     verdict,
     innerWidth: rect.innerWidth,
     rowBudget: listBudget - CREW_BLOCK_RESERVED_ROWS,

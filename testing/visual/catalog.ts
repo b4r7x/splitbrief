@@ -7631,12 +7631,20 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       id: 'setup-crew-reason-states',
       title: 'Setup · a crew whose tools need two different steps',
       surface: screenSurface('setup'),
-      checkpoint: {
-        id: 'focused-preset',
-        title: 'The focused crew counts the state that does not fit',
-        kind: 'ready',
-        marker: 'Needs sign-in · +1 more',
-      },
+      checkpoint: [
+        {
+          id: 'ready',
+          title: 'Each seat names its tool, with its status on the row under it',
+          kind: 'ready',
+          marker: '⏎ change seat',
+        },
+        {
+          id: 'focused-preset',
+          title: 'The focused crew counts the state that does not fit',
+          kind: 'ready',
+          marker: 'Needs sign-in · +1 more',
+        },
+      ],
       viewports: [viewport({ cols: 39, rows: 24 })],
       elements: [
         { id: 'header', title: 'Setup header' },

@@ -18,7 +18,8 @@ export const CREW_IDENTITY_COLUMN = CREW_MARKER_GUTTER + CREW_LABEL_WIDTH + CREW
 
 export function planSeatBlock(
   input: Readonly<{
-    rows: readonly CrewRow[];
+    /** The rows the seats take: a seat whose status goes under its identity takes two. */
+    seatRows: number;
     verdict: CrewLabVerdict | undefined;
     innerWidth: number;
     rowBudget: number;
@@ -27,7 +28,7 @@ export function planSeatBlock(
   const identityWidth = input.innerWidth - CREW_IDENTITY_COLUMN;
 
   let verdict = input.verdict !== undefined;
-  const rowCount = (): number => input.rows.length + (verdict ? 1 : 0);
+  const rowCount = (): number => input.seatRows + (verdict ? 1 : 0);
 
   if (rowCount() > input.rowBudget && verdict) verdict = false;
 

@@ -234,6 +234,7 @@
 - When a graphical editor opens your plan or a run diff, the note that tells you to close the file or quit the app now stays until you do, or until you answer the plan card. Before, it went after about 3 seconds while the editor was still open.
 - On a short terminal, a message above the input that has only one row on the plan card now shows its first words, such as "plan.json open in cursor. Close the file to apply …", and ctrl+d still shows all of it. Before, the row showed only the count of hidden lines, such as "… 2 more lines".
 - On a short terminal, the run screen no longer draws two lines one above the other when a panel or a message leaves no room for the transcript. It draws one line and gives the free row to the panel or to one transcript line. That one line shows the scroll counts or the closed-run label.
+- In a narrow Setup panel, a seat row no longer cuts its tool name to make room for its status, such as "Needs sign-in". When both do not fit on one row, the status goes on the row under the seat. Before, the tool name was cut, sometimes to nothing.
 
 ### Removed
 
