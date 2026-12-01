@@ -1960,12 +1960,15 @@ const checkpointPredicates = [
   ],
   [
     checkpointId('plan-card-external-editor'),
-    // At 60x18 the card leaves the notice one row: it shows cut, with the key that opens it whole.
+    // At 60x18 the card leaves the notice one row: its first words show cut, with the key that
+    // opens it whole.
     (context) =>
       planCardReady(context) &&
       (includesAll('plan.json open in cursor. Close the file to apply changes.')(context) ||
-        (includesAll('ctrl+d details')(context) &&
-          /… \d+ more lines?/u.test(panelText(context.output)))),
+        includesAll(
+          'plan.json open in cursor. Close the file to apply …',
+          'ctrl+d details',
+        )(context)),
   ],
   [
     checkpointId('plan-card-over-draft'),

@@ -44,7 +44,8 @@ function leadOf(severity: FeedbackSeverity): string {
 /**
  * The one notice above an input, in at most `maxRows` rows of at most `maxWidth` cells. It is a box
  * as wide as its widest row while its text rows and the frame fit the rows; then the frame drops to
- * tone bars on both edges, and only text past the last row is cut.
+ * tone bars on both edges, and only text past the last row is cut. With `markOmitted`, a notice of
+ * two rows or more gives its last row to `… N more lines`; a one-row notice keeps its first words.
  */
 export function layoutNotice(
   message: FeedbackMessageInput,
@@ -63,14 +64,14 @@ export function layoutNotice(
   let omittedRows = 0;
   if (fitted.clipped) {
     const full = fitFeedbackRows(message, { width, maxRows: Infinity }).rows;
-    if (!markOmitted) {
-      omittedRows = Math.max(1, full.length - maxRows);
-    } else if (full.length <= maxRows) {
+    if (markOmitted && full.length <= maxRows) {
       rows = full;
-    } else {
-      const shownRows = Math.max(0, maxRows - 1);
+    } else if (markOmitted && maxRows > 1) {
+      const shownRows = maxRows - 1;
       omittedRows = full.length - shownRows;
       rows = [...full.slice(0, shownRows), { text: `… ${countNoun(omittedRows, 'more line')}` }];
+    } else {
+      omittedRows = Math.max(1, full.length - maxRows);
     }
   }
   const form = frame && rows.length + FRAME_ROWS <= maxRows ? 'framed' : 'bars';

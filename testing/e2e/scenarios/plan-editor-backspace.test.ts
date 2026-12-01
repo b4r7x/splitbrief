@@ -22,16 +22,24 @@ import {
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 const VIEWPORT = { cols: 160, rows: 40 };
-/** The typed plan with a task that reads a file of the project, which no task writes. */
-const CONTEXT_PLAN = JSON.stringify({
+/** The tasks of the typed plan, each reading a file of the project that no task writes. */
+const CONTEXT_TASKS = PLAN_ANSWER.result.tasks.map((task) => ({
+  ...task,
+  contextFiles: ['tools/planner.mjs'],
+}));
+const CONTEXT_PLAN = JSON.stringify({ result: { ...PLAN_ANSWER.result, tasks: CONTEXT_TASKS } });
+/** The same plan with a protected write, so the plan card names it in its confirms line. */
+const CONFIRMS_PLAN = JSON.stringify({
   result: {
     ...PLAN_ANSWER.result,
-    tasks: PLAN_ANSWER.result.tasks.map((task) => ({
+    tasks: CONTEXT_TASKS.map((task) => ({
       ...task,
-      contextFiles: ['tools/planner.mjs'],
+      suggestedFiles: [...task.suggestedFiles, 'package.json'],
+      protectedOperations: [{ path: 'package.json', operation: 'write' }],
     })),
   },
 });
+const PLAN_REPLY_FILE = 'plan-reply.json';
 let fixture: StopContinueFixture;
 let environment: Readonly<Record<string, string>>;
 let offlinePath: string;
@@ -39,9 +47,15 @@ let offlinePath: string;
 beforeEach(async () => {
   fixture = createStopContinueFixture(
     () => "throw new Error('BUILD must not start in the plan editor E2E');\n",
-    // The build never starts, so the plan call is the one planner call.
-    { isolation: 'none', consult: () => `() => ${JSON.stringify(CONTEXT_PLAN)}` },
+    // The build never starts, so the plan call is the one planner call: it replies with the plan
+    // that the test wrote last.
+    {
+      isolation: 'none',
+      consult: (tmpDir) =>
+        `() => fs.readFileSync(${JSON.stringify(join(tmpDir, PLAN_REPLY_FILE))}, 'utf8')`,
+    },
   );
+  writeFileSync(join(fixture.tmpDir, PLAN_REPLY_FILE), CONTEXT_PLAN);
   const home = join(fixture.tmpDir, 'home');
   const bin = join(fixture.tmpDir, 'bin');
   mkdirSync(home);
@@ -167,7 +181,11 @@ it('deletes the character before the caret on Backspace in the plan.json editor'
   });
 });
 
-it('keeps the notice of a graphical editor on the plan card until the editor closes', async (context) => {
+/**
+ * Sets VISUAL to a `cursor --wait` that writes its arguments to `startedPath` and stays open until
+ * the test writes `releasePath`.
+ */
+function graphicalEditor(): { startedPath: string; releasePath: string } {
   const guiBin = join(fixture.tmpDir, 'gui-bin');
   const startedPath = join(fixture.tmpDir, 'gui-editor-started');
   const releasePath = join(fixture.tmpDir, 'gui-editor-release');
@@ -187,6 +205,11 @@ const timer = setInterval(() => {
 setTimeout(() => process.exit(4), 30000).unref();`,
   );
   environment = { ...environment, VISUAL: `${shellQuoteArg(cursor)} --wait` };
+  return { startedPath, releasePath };
+}
+
+it('keeps the notice of a graphical editor on the plan card until the editor closes', async (context) => {
+  const { startedPath, releasePath } = graphicalEditor();
   await atPlanEditor(context, { cols: 80, rows: 24 }, async ({ child, screen, until }) => {
     const notice = 'plan.json open in cursor. Close the file to apply changes.';
     child.write('\x0f');
@@ -211,6 +234,32 @@ setTimeout(() => process.exit(4), 30000).unref();`,
     });
     expect(screen()).not.toContain(notice);
     expect(screen()).toContain('Approve plan and start the build');
+  });
+});
+
+// At 60x18 a plan card with a confirms line leaves the notice one row.
+it('shows the first words of the graphical editor notice and its details key on a short plan card that confirms a write', async (context) => {
+  writeFileSync(join(fixture.tmpDir, PLAN_REPLY_FILE), CONFIRMS_PLAN);
+  const { startedPath, releasePath } = graphicalEditor();
+  await atPlanEditor(context, { cols: 60, rows: 18 }, async ({ child, screen, until }) => {
+    child.write('\x0f');
+    await vi.waitFor(() => expect(existsSync(startedPath), screen()).toBe(true), {
+      timeout: 10_000,
+    });
+    await until(
+      () => {
+        expect(screen()).toContain('Approving also confirms: write package.json');
+        expect(screen()).toMatch(/▌ plan\.json open in cursor\. Close the file to apply … +▐/u);
+        expect(screen().trimEnd().split('\n').at(-1)).toContain('ctrl+d details');
+      },
+      { timeout: 1_000 },
+    );
+    expect(screen()).not.toMatch(/more lines?\b/u);
+
+    writeFileSync(releasePath, 'close');
+    await until(() => expect(screen()).toContain('Editor closed — no changes to plan.json'), {
+      timeout: 10_000,
+    });
   });
 });
 

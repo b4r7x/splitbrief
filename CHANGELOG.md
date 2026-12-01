@@ -230,6 +230,7 @@
 - On the plan card and in the transcript, every file path that fits on one line is a link, also when it starts a wrapped line. A path that wraps across lines is plain text, also in a table cell or an indented code line. Before, a part of it could link to a file that does not exist.
 - After you press Esc while Apply writes to your checkout, the key legend no longer offers `esc home`. The screen goes home when Apply finishes, and another Esc changes nothing.
 - When a graphical editor opens your plan or a run diff, the note that tells you to close the file or quit the app now stays until you do, or until you answer the plan card. Before, it went after about 3 seconds while the editor was still open.
+- On a short terminal, a message above the input that has only one row on the plan card now shows its first words, such as "plan.json open in cursor. Close the file to apply …", and ctrl+d still shows all of it. Before, the row showed only the count of hidden lines, such as "… 2 more lines".
 
 ### Removed
 

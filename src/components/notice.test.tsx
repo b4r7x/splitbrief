@@ -126,6 +126,25 @@ function shapeOf(layout: NoticeLayout, tier: Tier): string[] {
   ];
 }
 
+describe('layoutNotice', () => {
+  // The notice of a graphical editor in the 58 cells of a 60-column run screen, on a plan card that
+  // leaves it one row.
+  it('keeps the first words of a marked notice cut to one row and counts the rows it hides', () => {
+    const layout = layoutNotice(
+      'plan.json open in cursor. Close the file to apply changes.',
+      'info',
+      {
+        maxWidth: 58,
+        maxRows: 1,
+        markOmitted: true,
+      },
+    );
+
+    expect(layout.rows).toEqual([{ text: 'plan.json open in cursor. Close the file to apply …' }]);
+    expect(layout.omittedRows).toBe(1);
+  });
+});
+
 describe('Notice ground', () => {
   it('paints the frame of a saved-setting notice in the panel colour, as the panel around it', async () => {
     forceUnicodeGlyphs();
