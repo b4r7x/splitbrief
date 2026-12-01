@@ -113,6 +113,8 @@ async function startComposer(): Promise<void> {
     { createElement, useEffect },
     { renderApp },
     { Composer },
+    { useComposerEditor },
+    { useComposerInputRows },
     { configStore },
     { makeConfig },
     { terminalSizeStore },
@@ -121,6 +123,8 @@ async function startComposer(): Promise<void> {
     import('react'),
     import('../../../../src/cli/render/app.js'),
     import('../../../../src/components/composer/view.js'),
+    import('../../../../src/components/composer/use-editor.js'),
+    import('../../../../src/components/composer/use-input-rows.js'),
     import('../../../../src/stores/project/config.js'),
     import('../../../helpers/factories/config.js'),
     import('../../../../src/stores/ui/terminal-size.js'),
@@ -136,12 +140,14 @@ async function startComposer(): Promise<void> {
   closeComposer = () => abort.abort();
   function FixtureComposer() {
     useEffect(setReady, []);
+    const input = { mode: 'normal', hint: 'Headless browser input', width: 116 } as const;
+    const editor = useComposerEditor({ currentScreen: 'home', mode: input.mode });
     return createElement(Composer, {
+      ...input,
+      editor,
+      inputRows: useComposerInputRows(editor, input),
       commands: [],
-      mode: 'normal',
       currentScreen: 'home',
-      hint: 'Headless browser input',
-      width: 116,
       listProjectFiles: async () => [],
       onRuntimeCommand: () => undefined,
       onSubmit: (submission) => {

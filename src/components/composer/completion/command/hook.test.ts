@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { Box, Text } from 'ink';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Composer } from '../../view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 import { renderFeature, flushEffects, tick } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { inputHistoryStore } from '../../../../stores/ui/input-history.js';
@@ -178,7 +178,7 @@ function renderComposer(
     createElement(
       Box,
       { flexDirection: 'column', height: 12, justifyContent: 'flex-end' },
-      createElement(Composer, {
+      createElement(TestComposer, {
         commands,
         currentScreen,
         mode: 'normal',

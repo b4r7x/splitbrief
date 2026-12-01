@@ -116,7 +116,7 @@ it.each([
               if (index > 0) ui.stdin.write(ALT_ENTER);
               await flushEffects();
               ui.stdin.write(line);
-              // The dock grows one effect after the line paints, so both are read together.
+              // The dock grows in the render that paints the line, so both are read in one frame.
               await vi.waitFor(() => {
                 const frame = screen();
                 expect(frame).toContain(line);

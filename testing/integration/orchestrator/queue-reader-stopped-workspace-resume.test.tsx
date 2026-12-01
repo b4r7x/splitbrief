@@ -6,7 +6,7 @@ import { loadState } from '../../../src/core/state/persistence.js';
 import { createEventBus } from '../../../src/engine/events/bus.js';
 import type { EngineEvent, EventBus } from '../../../src/engine/events/types.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
-import { WorkflowFooter } from '../../../src/features/workflow/components/chrome.js';
+import { TestWorkflowFooter } from '#testing/helpers/workflow-footer.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
@@ -76,7 +76,7 @@ afterEach(() => {
 
 async function composerLine(): Promise<string> {
   const ui = renderFeature(
-    <WorkflowFooter
+    <TestWorkflowFooter
       handleInput={() => {}}
       onRuntimeCommand={() => {}}
       commands={[]}

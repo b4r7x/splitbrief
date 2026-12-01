@@ -10,7 +10,7 @@ import type { EngineEvent, EventBus } from '../../../src/engine/events/types.js'
 import type { ImplementerOptions } from '../../../src/engine/implementers/types.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import type { QueueHandler } from '../../../src/engine/orchestrator/types.js';
-import { WorkflowFooter } from '../../../src/features/workflow/components/chrome.js';
+import { TestWorkflowFooter } from '#testing/helpers/workflow-footer.js';
 import { queueRowBlock } from '../../../src/features/workflow/conversation-rows/event-rows/queue.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { configStore } from '../../../src/stores/project/config.js';
@@ -85,7 +85,7 @@ afterEach(() => {
 
 async function composerLine(): Promise<string> {
   const ui = renderFeature(
-    <WorkflowFooter
+    <TestWorkflowFooter
       handleInput={() => {}}
       onRuntimeCommand={() => {}}
       commands={[]}

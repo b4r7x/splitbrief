@@ -15,7 +15,7 @@ import { rejectCheckoutRun } from '../../../src/engine/orchestrator/run/close.js
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import type { QueueHandler } from '../../../src/engine/orchestrator/types.js';
 import type { Planner } from '../../../src/engine/planners/types.js';
-import { WorkflowFooter } from '../../../src/features/workflow/components/chrome.js';
+import { TestWorkflowFooter } from '#testing/helpers/workflow-footer.js';
 import { queueRowBlock } from '../../../src/features/workflow/conversation-rows/event-rows/queue.js';
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { configStore } from '../../../src/stores/project/config.js';
@@ -522,7 +522,7 @@ function implementerFor(setup: Setup, firstCall: () => void) {
 /** The composer as the run screen paints it now. */
 async function composerLine(): Promise<string> {
   const ui = renderFeature(
-    <WorkflowFooter
+    <TestWorkflowFooter
       handleInput={() => {}}
       onRuntimeCommand={() => {}}
       commands={[]}

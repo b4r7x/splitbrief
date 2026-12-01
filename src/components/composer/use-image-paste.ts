@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useStdin } from 'ink';
 import type {
   ClipboardImageResult,
@@ -31,7 +31,7 @@ interface UseImagePasteParams {
   questionEpoch: number | undefined;
   disabled: boolean | undefined;
   commandsOnly: boolean | undefined;
-  caretRef: RefObject<number>;
+  currentCaret: () => number;
   canAttachImage: () => boolean;
   /**
    * Each insert below starts the next input epoch, once: the pastes still in the queue move to it.
@@ -53,7 +53,7 @@ export function useImagePaste({
   questionEpoch,
   disabled,
   commandsOnly,
-  caretRef,
+  currentCaret,
   canAttachImage,
   attachImage,
   insertText,
@@ -171,7 +171,7 @@ export function useImagePaste({
         return;
       }
       if (!canAttachImage()) return;
-      enqueue(caretRef.current);
+      enqueue(currentCaret());
     },
     enqueue,
     followEdit: (edit) => {

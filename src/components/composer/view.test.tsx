@@ -9,7 +9,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 
 import { flushEffects, renderFeature, type RenderFeatureResult } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
-import { renderDockedComposer } from '#testing/helpers/composer.js';
+import { renderDockedComposer, TestComposer } from '#testing/helpers/composer.js';
 import { cleanupTempDir, createTempDir, normalizeMacTmpPath } from '#testing/helpers/temp-dir.js';
 import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
 import type { InputMode } from '../../core/navigation/types.js';
@@ -35,7 +35,6 @@ import { completionStore } from '../../stores/ui/completion.js';
 import { MAX_ATTACHMENT_BYTES } from '../../core/schemas/attachment.js';
 import type { DraftSubmission } from '../../core/composer/submission.js';
 import { COMMANDS_ONLY_NOTICE } from './key-gate.js';
-import { Composer } from './view.js';
 
 // The composer lists the project files with a git child. Each test deletes its project folder at
 // the end, and a git child that reads its working folder after that scans the whole temp folder.
@@ -86,7 +85,7 @@ describe('Composer send now', () => {
       const queued: string[] = [];
       const sent: string[] = [];
       const ui = mountFeature(
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="workflow"
           mode="normal"
@@ -117,7 +116,7 @@ describe('Composer send now', () => {
     const sent: string[] = [];
     let accepted = false;
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -161,7 +160,7 @@ describe('Composer send now', () => {
     const queued: string[] = [];
     const sent: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -186,7 +185,7 @@ describe('Composer send now', () => {
   it('treats ctrl+enter as Enter without onSendNow', async () => {
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -209,7 +208,7 @@ describe('Composer send now', () => {
     const submissions: string[] = [];
     const empty: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -282,7 +281,7 @@ describe('Composer send now', () => {
     const queued: string[] = [];
     const dispatched: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -342,7 +341,7 @@ describe('Composer file submission', () => {
       ).toHaveLength(1);
     });
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -371,7 +370,7 @@ describe('Composer file submission', () => {
       let accepted = false;
       const onSendNow = vi.fn(() => accepted);
       const ui = mountFeature(
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="workflow"
           mode="normal"
@@ -453,7 +452,7 @@ describe('Composer file submission', () => {
       const pending = attachmentsStore.get();
       const onSubmit = vi.fn();
       const ui = mountFeature(
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="home"
           mode="normal"
@@ -494,7 +493,7 @@ describe('Composer file submission', () => {
       symlinkSync('loop', join(projectDir, 'loop'));
       const onSubmit = vi.fn();
       const ui = mountFeature(
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="home"
           mode="normal"
@@ -528,7 +527,7 @@ describe('Composer file submission', () => {
     symlinkSync('loop', join(projectDir, 'loop'));
     const onSubmit = vi.fn();
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -559,7 +558,7 @@ describe('Composer file submission', () => {
     writeFileSync(join(projectDir, 'shot.png'), 'image');
     const submissions: Array<Extract<DraftSubmission, { ok: true }>> = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -603,7 +602,7 @@ describe('Composer file submission', () => {
       writeFileSync(path, 'image');
       const onSubmit = vi.fn();
       const ui = mountFeature(
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="home"
           mode="normal"
@@ -652,7 +651,7 @@ describe('Composer file submission', () => {
     const pending = attachmentsStore.get();
     const onSubmit = vi.fn();
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -687,7 +686,7 @@ describe('Composer file submission', () => {
     writeFileSync(path, 'image');
     const onSubmit = vi.fn();
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -730,7 +729,7 @@ describe('Composer blocking-question isolation', () => {
     inputHistoryStore.hydrate(['NORMAL_HISTORY_SENTINEL']);
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="question"
@@ -756,7 +755,7 @@ describe('Composer blocking-question isolation', () => {
   it('keeps an unfinished answer as the unsent draft when the mode flips back to normal', async () => {
     const submissions: string[] = [];
     const composer = (mode: 'normal' | 'question') => (
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode={mode}
@@ -847,7 +846,7 @@ describe('Composer blocking-question isolation', () => {
   it('paints no command list while the composer cannot take keys', async () => {
     const composer = (disabled: boolean) => (
       <Box flexDirection="column" height={20} justifyContent="flex-end">
-        <Composer
+        <TestComposer
           commands={[SCROLL]}
           currentScreen="workflow"
           mode="question"
@@ -934,7 +933,7 @@ describe('Composer input history on each send path', () => {
   };
   const docked = (mode: InputMode) => (
     <Box flexDirection="column" height={20} justifyContent="flex-end">
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode={mode}
@@ -1040,7 +1039,7 @@ describe('Composer submit draft retention', () => {
   it('preserves a burst of separate character events before submitting', async () => {
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1062,7 +1061,7 @@ describe('Composer submit draft retention', () => {
   it('clears the submitted draft by default', async () => {
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1084,7 +1083,7 @@ describe('Composer submit draft retention', () => {
   it('keeps the submitted draft when submitKeepsDraft is set', async () => {
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1107,7 +1106,7 @@ describe('Composer submit draft retention', () => {
   it('still clears a runtime command when submitKeepsDraft is set', async () => {
     const dispatched: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={COMMANDS}
         currentScreen="home"
         mode="normal"
@@ -1132,7 +1131,7 @@ describe('Composer submit draft retention', () => {
     const dispatched = vi.fn(async () => pending.promise);
     const onEmptySubmit = vi.fn();
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={COMMANDS}
         currentScreen="home"
         mode="normal"
@@ -1170,7 +1169,7 @@ describe('Composer submit draft retention', () => {
 
   it('renders the supplied prompt glyph in place of the default marker', async () => {
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1195,7 +1194,7 @@ describe('Composer submit trimming', () => {
   it('trims leading and trailing whitespace from a submitted draft', async () => {
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1219,7 +1218,7 @@ describe('Composer submit trimming', () => {
   it('trims a question answer at the submit boundary', async () => {
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="question"
@@ -1240,7 +1239,7 @@ describe('Composer submit trimming', () => {
   it('keeps interior blank lines while trimming the ends', async () => {
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1281,7 +1280,7 @@ describe('Composer image attach gate', () => {
 
   function renderComposer() {
     return mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1329,7 +1328,7 @@ describe('Composer image attach gate', () => {
     });
     terminalSizeStore.__testReset({ cols: 60, rows: 18 });
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1354,7 +1353,7 @@ describe('Composer image attach gate', () => {
     configStore.__testReset({ projectDir, config: makeConfig() });
     const submitted: string[] = [];
     const ui = mountThroughFilteredStdin(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1410,7 +1409,7 @@ describe('Composer image attach gate', () => {
       const submissions: string[] = [];
       const sends = vi.fn(() => true);
       const ui = mountFeature(
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="home"
           mode="normal"
@@ -1460,7 +1459,7 @@ describe('Composer image attach gate', () => {
     const submissions = vi.fn();
     const sends = vi.fn(() => true);
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -1556,7 +1555,7 @@ describe('Composer image attach gate', () => {
     });
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1598,7 +1597,7 @@ describe('Composer image attach gate', () => {
     const submissions: string[] = [];
     const dispatched: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1643,7 +1642,7 @@ describe('Composer image attach gate', () => {
     writeFileSync(second, 'png-bytes');
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1757,7 +1756,7 @@ describe('Composer image attach gate', () => {
     });
     const submissions: string[] = [];
     const home = () => (
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1782,7 +1781,7 @@ describe('Composer image attach gate', () => {
 
     // The workflow screen takes over and the home composer is unmounted with it.
     const away = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -1837,7 +1836,7 @@ describe('Composer image attach gate', () => {
     });
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="question"
@@ -1889,7 +1888,7 @@ describe('Composer image attach gate', () => {
     });
     const submissions: string[] = [];
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1961,7 +1960,7 @@ describe('Composer image attach gate', () => {
     // 12 repeats of a 12-cell segment is 144 cells — well past the 60-cell floor,
     // so an untruncated hint would spill onto further rows.
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -1995,7 +1994,7 @@ describe('Composer attachment affordances', () => {
 
   function renderComposer(mode: 'normal' | 'review') {
     return mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode={mode}
@@ -2010,7 +2009,7 @@ describe('Composer attachment affordances', () => {
   // placeholder is observable here — the hint line is what the screen actually paints.
   function renderHomeComposer({ disabled }: { disabled: boolean }) {
     return mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -2057,7 +2056,7 @@ describe('Composer attachment affordances', () => {
     });
     terminalSizeStore.__testReset({ cols: 50, rows: 18 });
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -2141,7 +2140,7 @@ describe('Composer home message', () => {
   function renderHome() {
     return mountFeature(
       <Box flexDirection="column" width={76}>
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="home"
           mode="normal"
@@ -2440,7 +2439,7 @@ describe('Composer draft requests', () => {
 
   it('keeps the lists closed over the held / draft that a new question brings back, until an edit', async () => {
     const composer = (questionEpoch: number) => (
-      <Composer
+      <TestComposer
         commands={[COPY, HELP]}
         currentScreen="workflow"
         mode="question"
@@ -2531,7 +2530,7 @@ describe('Composer workflow width', () => {
     async (cols) => {
       terminalSizeStore.__testReset({ cols, rows: 24 });
       const composer = (mode: 'normal' | 'review') => (
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="workflow"
           mode={mode}
@@ -2608,7 +2607,7 @@ describe('Composer commands-only input', () => {
     ['bracketed paste starting with a letter', '\x1b[200~words\x1b[201~'],
   ])('refuses %s and the next letter in an empty commands-only composer', async (_name, bytes) => {
     const ui = mountThroughFilteredStdin(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -2687,7 +2686,7 @@ describe('Composer commands-only input', () => {
       config: makeConfig({ planner: { kind: 'cli', tool: 'claude-code' } }),
     });
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -2750,7 +2749,7 @@ describe('Composer in-box hints', () => {
 
   it('paints the keys hint and no money or token total beside the caret', async () => {
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -2773,7 +2772,7 @@ describe('Composer in-box hints', () => {
   it('leaves the hint zone unclaimed when the box carries no keys', async () => {
     async function promptRowFor(boxHints: { keys: string } | undefined): Promise<string> {
       const ui = mountFeature(
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="workflow"
           mode="normal"
@@ -2831,7 +2830,7 @@ describe('Composer long draft wrap', () => {
   async function renderDraft(cols: number, draft: string, keys?: string) {
     terminalSizeStore.__testReset({ cols, rows: 30 });
     const ui = mountFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -2883,7 +2882,7 @@ describe('Composer long draft wrap', () => {
     terminalSizeStore.__testReset({ cols: 40, rows: 30 });
     const submitted: string[] = [];
     const ui = mountThroughFilteredStdin(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"
@@ -2942,7 +2941,7 @@ describe('Composer keys typed right after the input starts again', () => {
   });
 
   const composer = (mode: InputMode, submissions: string[], questionEpoch?: number) => (
-    <Composer
+    <TestComposer
       commands={[SAMPLE]}
       currentScreen="workflow"
       mode={mode}
@@ -3101,7 +3100,7 @@ describe('Composer Enter in the same read as an edit', () => {
   });
 
   const composer = (mode: InputMode, submissions: string[]) => (
-    <Composer
+    <TestComposer
       commands={[]}
       currentScreen="workflow"
       mode={mode}
@@ -3254,7 +3253,7 @@ describe('Composer keys read together with the key before them', () => {
     'recalls the history after $id in $way',
     async ({ sent, typed, reads, shows }) => {
       const ui = mountThroughFilteredStdin(
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="workflow"
           mode="normal"
@@ -3352,7 +3351,7 @@ describe('Composer keys read together with the key before them', () => {
     const sends: string[] = [];
     let empty = 0;
     const ui = mountThroughFilteredStdin(
-      <Composer
+      <TestComposer
         commands={COMMANDS}
         currentScreen="workflow"
         mode="normal"
@@ -3384,7 +3383,7 @@ describe('Composer keys read together with the key before them', () => {
       configStore.__testReset({ projectDir: '/at-list-project', config: null });
       const ui = mountThroughFilteredStdin(
         <Box flexDirection="column" height={20} justifyContent="flex-end">
-          <Composer
+          <TestComposer
             commands={[]}
             currentScreen="workflow"
             mode="normal"

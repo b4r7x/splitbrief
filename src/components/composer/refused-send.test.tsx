@@ -14,7 +14,7 @@ import { composerLiveStore } from '../../stores/ui/composer-live.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
 import { flushSessionDrafts } from '../../stores/ui/session-drafts.js';
 import { addEvent } from '../../stores/workflow/actions/event.js';
-import { Composer } from './view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 
 const DRAFT = 'keep this draft';
 const REFUSED: QueueSubmissionResult = {
@@ -68,7 +68,7 @@ describe('a send the queue refuses', () => {
       enqueue,
     });
     return renderFeature(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""

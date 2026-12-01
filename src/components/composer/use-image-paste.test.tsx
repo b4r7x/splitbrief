@@ -1,5 +1,5 @@
 import { Text } from 'ink';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
@@ -20,7 +20,6 @@ interface HarnessProps {
 // The composer's attach starts a new input epoch, as each insert into the draft does.
 function Harness({ read, attached, expose }: HarnessProps) {
   const [inputEpoch, setInputEpoch] = useState(0);
-  const caretRef = useRef(0);
   expose(
     useImagePaste({
       readClipboardImage: read,
@@ -29,7 +28,7 @@ function Harness({ read, attached, expose }: HarnessProps) {
       questionEpoch: undefined,
       disabled: false,
       commandsOnly: false,
-      caretRef,
+      currentCaret: () => 0,
       canAttachImage: () => true,
       attachImage: (path, at) => {
         attached.push({ path, at });

@@ -6,7 +6,7 @@ import { setupFetchMock } from '#testing/helpers/fetch-mock.js';
 import { writeEmptyDetectionCache } from '#testing/helpers/write-empty-detection-cache.js';
 import { flushEffects, renderFeature, type RenderFeatureResult } from '#testing/helpers/ink.js';
 import type { ReactElement } from 'react';
-import type { Composer } from '../../../src/components/composer/view.js';
+import type { TestComposer } from '#testing/helpers/composer.js';
 import type { RuntimeCommandDef } from '../../../src/core/runtime/commands/types.js';
 
 const ENTER = '\r';
@@ -15,12 +15,12 @@ const UP = '\u001b[A';
 async function loadRuntime() {
   const React = await import('react');
   const { Box } = await import('ink');
-  const { Composer: ComposerComponent } = await import('../../../src/components/composer/view.js');
+  const { TestComposer: ComposerComponent } = await import('#testing/helpers/composer.js');
   const { initStores, teardownStores } = await import('../../../src/cli/bootstrap/init.js');
   const { observeBackgroundDiscovery } = await import('#testing/helpers/discovery-observer.js');
   const { resetAllStores } = await import('#testing/helpers/stores.js');
 
-  const renderComposer = (props: React.ComponentProps<typeof Composer>): RenderFeatureResult =>
+  const renderComposer = (props: React.ComponentProps<typeof TestComposer>): RenderFeatureResult =>
     renderFeature(
       React.createElement(
         Box,

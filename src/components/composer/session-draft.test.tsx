@@ -34,7 +34,7 @@ import {
 import { createAbortHandlerScope } from '../../features/workflow/run-requests/registry.js';
 import type { RunStatus } from '../../core/sessions/run/status.js';
 import { sessionDir } from '../../core/paths.js';
-import { Composer } from './view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 
 // The composer lists the project files with a git child. Each test deletes its project folder at
 // the end, and a git child that reads its working folder after that scans the whole temp folder.
@@ -49,7 +49,7 @@ const QUIT_HINT = 'Press ctrl+c again to quit';
 function DraftKeys({ currentScreen }: { currentScreen: 'home' | 'workflow' }) {
   useAppKeys({ exit: () => {} });
   return (
-    <Composer
+    <TestComposer
       currentScreen={currentScreen}
       mode="normal"
       hint=""
@@ -284,7 +284,7 @@ describe('unsent session composer draft', () => {
       applying: () => false,
     });
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""
@@ -312,7 +312,7 @@ describe('unsent session composer draft', () => {
     open('one');
     const onSubmit = vi.fn();
     const composer = (mode: 'normal' | 'question' = 'normal') => (
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode={mode}
         questionEpoch={1}
@@ -357,7 +357,7 @@ describe('unsent session composer draft', () => {
   it('keeps the draft behind a filled-in command when the session is left', async () => {
     open('one');
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""
@@ -381,7 +381,7 @@ describe('unsent session composer draft', () => {
   it('keeps the text typed after a filled-in command, under the draft, when the session is left', async () => {
     open('one');
     const composer = () => (
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""
@@ -421,7 +421,7 @@ describe('unsent session composer draft', () => {
   it('keeps only the draft behind a command edited back to its prefill when the session is left', async () => {
     open('one');
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""
@@ -450,7 +450,7 @@ describe('unsent session composer draft', () => {
   it('keeps typed edits with their session when switching a mounted composer', async () => {
     open('one');
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""
@@ -487,7 +487,7 @@ describe('unsent session composer draft', () => {
     open('one');
     const onSubmit = vi.fn();
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""
@@ -512,7 +512,7 @@ describe('unsent session composer draft', () => {
     open('one');
     const onSubmit = vi.fn();
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="question"
         questionEpoch={1}
@@ -538,7 +538,7 @@ describe('unsent session composer draft', () => {
     open('one');
     const onSubmit = vi.fn();
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="question"
         questionEpoch={1}
@@ -563,7 +563,7 @@ describe('unsent session composer draft', () => {
     open('one');
     const onSubmit = vi.fn();
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""
@@ -596,7 +596,7 @@ describe('unsent session composer draft', () => {
       expect(readSessionDraft(ref)).toBeNull();
     });
     const ui = mountComposer(
-      <Composer
+      <TestComposer
         currentScreen="workflow"
         mode="normal"
         hint=""
@@ -618,7 +618,7 @@ describe('unsent session composer draft', () => {
     try {
       open('one');
       const ui = mountComposer(
-        <Composer
+        <TestComposer
           currentScreen="workflow"
           mode="normal"
           hint=""
@@ -670,7 +670,7 @@ describe('an emptied composer over an old draft that cannot be removed', () => {
     });
   }
   const composer = () => (
-    <Composer
+    <TestComposer
       currentScreen="workflow"
       mode="normal"
       hint=""
@@ -786,7 +786,7 @@ describe('unsent home composer draft', () => {
   });
 
   const home = () => (
-    <Composer
+    <TestComposer
       currentScreen="home"
       mode="normal"
       hint=""

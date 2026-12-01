@@ -6,7 +6,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePreparedExecution } from '#testing/helpers/factories/prepared-execution.js';
 import { makePlannerText } from '#testing/helpers/events/planner.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
-import { Composer } from '../components/composer/view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 import { getHomeLayout, RESTING_DOCK_ROWS } from '../features/home/layout.js';
 import { getLogo } from '../features/home/logo.js';
 import { WorkflowConversation } from '#testing/helpers/workflow-conversation.js';
@@ -46,7 +46,7 @@ function NavigationReturnHarness() {
     <Layout
       screen={
         <Box flexDirection="column" flexGrow={1} height={12} justifyContent="flex-end">
-          <Composer
+          <TestComposer
             commands={[]}
             currentScreen={route.screen}
             mode="normal"
@@ -108,7 +108,7 @@ const cases: ReadonlyArray<{
       const prompts: string[] = [];
       const ui = renderFeature(
         <Box flexDirection="column" height={12} justifyContent="flex-end">
-          <Composer
+          <TestComposer
             commands={[
               {
                 kind: 'noarg',

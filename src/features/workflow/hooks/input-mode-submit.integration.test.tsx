@@ -3,7 +3,7 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, onTestFinished } from 'vitest';
 import { useRuntimeCommands } from '../../../app/command-context.js';
-import { Composer } from '../../../components/composer/view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 import type { PlannerConversation } from '../../../core/schemas/workflow/state.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { WORKFLOW_USER_CANCELLED_ABORT_REASON } from '../../../engine/events/workflow-cancel.js';
@@ -49,7 +49,7 @@ function Probe({
   });
   useLayoutEffect(() => onCommit(inputMode));
   return (
-    <Composer
+    <TestComposer
       currentScreen="workflow"
       mode={inputMode.mode}
       hint={inputMode.hint}

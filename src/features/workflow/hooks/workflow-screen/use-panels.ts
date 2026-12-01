@@ -116,7 +116,6 @@ export function usePanelKeys(input: {
   readyToApply: boolean;
   /** The preparation page covers this screen. */
   covered: boolean;
-  promptBoxRows: number;
 }) {
   const { model, panels, review, question, stopMenuOpen, recoveryPromptOpen } = input;
   const { resultMenuOpen } = panels;
@@ -158,7 +157,12 @@ export function usePanelKeys(input: {
     if (commandRequest !== null) takeKeys?.();
   }, [commandRequest]);
 
-  const handleInput = (submission: Extract<DraftSubmission, { ok: true }>): void => {
+  // The prompt box rows come from the layout, which counts the composer's rows that these keys
+  // focus, so the screen gives them at the submission.
+  const submit = (
+    submission: Extract<DraftSubmission, { ok: true }>,
+    promptBoxRows: number,
+  ): void => {
     const { message } = submission;
     composerLiveStore.setDraft(submission.document);
     // The plan card can open before the footer commits. The current prompt owns the draft.
@@ -182,7 +186,7 @@ export function usePanelKeys(input: {
     if (review.artifact !== null && message.displayText.trim() === '') {
       // An open change request takes ⏎ as `send`, and an empty one has nothing to send.
       // With no row in view there is no row for ⏎ to take.
-      if (review.draft !== null || input.promptBoxRows === 0) return;
+      if (review.draft !== null || promptBoxRows === 0) return;
       const row = reviewDocumentOptions(review.artifact)[review.latestSelected()];
       // The comment row hands the keyboard to the composer the same way a typed `c` does: one
       // empty change request, so there is one way into a review comment and not two.
@@ -198,8 +202,8 @@ export function usePanelKeys(input: {
 
   return {
     keysHeldAbove,
+    submit,
     footer: {
-      handleInput,
       onEmptySubmit: model.promptPending
         ? () => panels.gate.setMenu(true)
         : resultMenuOpen

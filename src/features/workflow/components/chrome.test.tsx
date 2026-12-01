@@ -28,7 +28,8 @@ import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { WORKFLOW_GUTTER_X } from '../layout/chrome-rows.js';
 import { MARK_SLOT_CELLS } from '../../../components/row-leading.js';
-import { WorkflowFooter, WorkflowHeader } from './chrome.js';
+import { WorkflowHeader } from './chrome.js';
+import { TestWorkflowFooter } from '#testing/helpers/workflow-footer.js';
 import { WorkflowConversation } from '#testing/helpers/workflow-conversation.js';
 import type { RouteData } from '../../../stores/navigation/router.js';
 
@@ -133,7 +134,7 @@ describe('WorkflowFooter', () => {
   ) {
     const { cols, rows } = terminalSizeStore.get();
     return renderFeature(
-      <WorkflowFooter
+      <TestWorkflowFooter
         handleInput={props.handleInput ?? (() => {})}
         onRuntimeCommand={() => {}}
         commands={[]}
@@ -278,7 +279,7 @@ describe('WorkflowFooter', () => {
   it('hands a slash typed over a panel to the composer, the whole chunk at once', async () => {
     const { cols, rows } = terminalSizeStore.get();
     const ui = renderFeature(
-      <WorkflowFooter
+      <TestWorkflowFooter
         handleInput={() => {}}
         onRuntimeCommand={() => {}}
         commands={[]}
@@ -455,7 +456,7 @@ describe('WorkflowFooter', () => {
     expect(ui.lastFrame()).toContain('stale answer');
 
     ui.rerender(
-      <WorkflowFooter
+      <TestWorkflowFooter
         handleInput={(submission) => submits.push(submission.message.displayText)}
         onRuntimeCommand={() => {}}
         commands={[]}
@@ -483,7 +484,7 @@ describe('WorkflowFooter', () => {
     expect(ui.lastFrame()).toContain('owner one draft');
 
     ui.rerender(
-      <WorkflowFooter
+      <TestWorkflowFooter
         handleInput={() => {}}
         onRuntimeCommand={() => {}}
         commands={[]}
@@ -497,7 +498,7 @@ describe('WorkflowFooter', () => {
     expect(ui.lastFrame()).toContain('owner one draft');
 
     ui.rerender(
-      <WorkflowFooter
+      <TestWorkflowFooter
         handleInput={() => {}}
         onRuntimeCommand={() => {}}
         commands={[]}
@@ -519,7 +520,7 @@ describe('WorkflowFooter', () => {
     lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
     controlsStore.setInputMode('question');
     const ui = renderFeature(
-      <WorkflowFooter
+      <TestWorkflowFooter
         handleInput={() => {}}
         onRuntimeCommand={() => {}}
         commands={[]}
@@ -544,7 +545,7 @@ describe('WorkflowFooter', () => {
     runViewStore.__testReset({ phase: 'implementing' });
     lifecycleStore.__testReset({ status: 'running', startedAt: 0 });
     const ui = renderFeature(
-      <WorkflowFooter
+      <TestWorkflowFooter
         handleInput={() => {}}
         onRuntimeCommand={() => {}}
         commands={[]}

@@ -10,7 +10,7 @@ import { PromptBody } from './prompt-body.js';
 import { recoveryMenuRows } from '../recovery/menu-label.js';
 import { fitRecoveryMenu } from '../prompt-rows/recovery.js';
 import { isCommandDraft } from '../../../core/composer/submission.js';
-import { isBlankDraft } from '../../../components/composer/use-paste-drafts.js';
+import { isBlankDraft } from '../../../components/composer/draft-view.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { runViewStore } from '../../../stores/workflow/run-view.js';
 import { haltReadsNoWords } from '../../../core/run-view/halt.js';

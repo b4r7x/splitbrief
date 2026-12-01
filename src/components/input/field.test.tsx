@@ -3,7 +3,7 @@ import { Box, Text } from 'ink';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DEFAULT_RENDER_VIEWPORT, flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
-import { COMMANDS } from '#testing/helpers/composer.js';
+import { COMMANDS, TestComposer } from '#testing/helpers/composer.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import type { InputMode } from '../../core/navigation/types.js';
 import { composerLiveStore } from '../../stores/ui/composer-live.js';
@@ -11,7 +11,6 @@ import { completionStore } from '../../stores/ui/completion.js';
 import { inputHistoryStore } from '../../stores/ui/input-history.js';
 import { configStore } from '../../stores/project/config.js';
 import { lifecycleStore } from '../../stores/workflow/lifecycle/state.js';
-import { Composer } from '../composer/view.js';
 import { MultilineInput } from './field.js';
 import type { InputEdit } from './atoms.js';
 import type { InputAtom } from './atoms.js';
@@ -93,7 +92,7 @@ function mountComposer({
   const onRuntimeCommand = vi.fn<(text: string) => void>();
   const ui = renderFeature(
     <Box flexDirection="column" height={20} justifyContent="flex-end">
-      <Composer
+      <TestComposer
         currentScreen={currentScreen}
         mode={mode}
         disabled={disabled}
@@ -370,6 +369,7 @@ describe('Ctrl+K removes only the suffix of the current line', () => {
     const onChange = vi.fn();
     function Field() {
       const [value, setValue] = useState(before + suffix + after);
+      const [caret, setCaret] = useState(before.length);
       return (
         <MultilineInput
           value={value}
@@ -377,7 +377,8 @@ describe('Ctrl+K removes only the suffix of the current line', () => {
             onChange(text, edit);
             setValue(text);
           }}
-          initialCursorIndex={before.length}
+          cursorIndex={caret}
+          onCursorChange={setCaret}
           columns={columns}
           rows={1}
           maxRows={6}
@@ -413,15 +414,20 @@ describe('Ctrl+K removes only the suffix of the current line', () => {
     { position: 'in an empty field', before: '', after: '' },
   ])('publishes no edit $position', async ({ before, after }) => {
     const onChange = vi.fn();
-    const ui = renderFeature(
-      <MultilineInput
-        value={before + after}
-        onChange={onChange}
-        initialCursorIndex={before.length}
-        columns={DEFAULT_RENDER_VIEWPORT.cols}
-        rows={1}
-      />,
-    );
+    function Field() {
+      const [caret, setCaret] = useState(before.length);
+      return (
+        <MultilineInput
+          value={before + after}
+          onChange={onChange}
+          cursorIndex={caret}
+          onCursorChange={setCaret}
+          columns={DEFAULT_RENDER_VIEWPORT.cols}
+          rows={1}
+        />
+      );
+    }
+    const ui = renderFeature(<Field />);
     onTestFinished(ui.unmount);
     await flushEffects();
 

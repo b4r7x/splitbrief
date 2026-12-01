@@ -1,4 +1,3 @@
-import type { RefObject } from 'react';
 import { formatAttachmentFailure } from '../../core/attachments/failure.js';
 import { attachmentShortName, resolveAttachment } from '../../core/attachments/resolve.js';
 import { formatSeatIdentity } from '../../core/crew/identity.js';
@@ -13,7 +12,7 @@ import { noVisionFeedbackMessage } from './home-hint.js';
 interface UseAttachImageParams {
   config: Config | null;
   projectDir: string;
-  caretRef: RefObject<number>;
+  currentCaret: () => number;
   onReviewInteraction: (() => void) | undefined;
   noteEdit: () => void;
   /** Puts the image in the draft at a view offset; the length it took in the view. */
@@ -25,7 +24,7 @@ interface UseAttachImageParams {
 export function useAttachImage({
   config,
   projectDir,
-  caretRef,
+  currentCaret,
   onReviewInteraction,
   noteEdit,
   insertImage,
@@ -55,7 +54,7 @@ export function useAttachImage({
     return true;
   };
 
-  const handleFileDrop = (path: string, at = caretRef.current) => {
+  const handleFileDrop = (path: string, at = currentCaret()) => {
     if (!canAttachImage()) return null;
     const result = resolveAttachment({ path, projectDir });
     if (!result.ok) {
@@ -65,9 +64,7 @@ export function useAttachImage({
       return null;
     }
     onReviewInteraction?.();
-    // The image is a part of the draft at the caret, so the caret has to land after it when the
-    // input starts again. The seed is spent by the epoch it was made for; a later new start puts
-    // the caret at the end as usual.
+    // The image is a part of the draft at the caret, so the caret lands after it.
     noteEdit();
     const inserted = insertImage(result.attachment, at);
     bumpEpoch();

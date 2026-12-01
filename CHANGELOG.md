@@ -33,7 +33,7 @@
 ### Fixed
 
 - Opening a saved run shows its own scroll indicators on the first frame.
-- Opening or starting a run no longer shows its content one row short for a moment: on a short terminal, a closed run's summary keeps its Crew row from the first frame, with no blank row under it.
+- Opening or starting a run, and typing a longer draft, no longer show the screen one row short for a moment. On a short terminal, a closed run's summary keeps its Crew row and its bottom edge from the first frame, with no blank row under it, also when the run opens with a saved draft of several lines. When a draft grows to a new line as you type, on a run or on Home, the screen makes room for it in the same frame.
 - The skills' `wait-attempt.sh --deadline` now stops the implementer and its child processes on Linux systems where `/bin/sh` is dash.
 - In recovery, a replacement tool that is ready now reads "Ready" in the panel and in headless text, also next to the time of an old check. A declared fallback that cannot take over reads "automatic switch blocked" with its reason, such as "(Unavailable)" or "(Needs sign-in)".
 - On Home, a message cut to fit above the input names the key that shows all of it and says how many lines it hides, as on the run screen. In Setup, the cut notice of a start that cannot go on keeps `ctrl+d details`, the key that shows all of it.

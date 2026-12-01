@@ -54,9 +54,9 @@ import { configStore } from '../stores/project/config.js';
 import { composerDraftStore } from '../stores/ui/composer-draft.js';
 import { composerLiveStore } from '../stores/ui/composer-live.js';
 import { inputHistoryStore } from '../stores/ui/input-history.js';
-import { WorkflowFooter } from '../features/workflow/components/chrome.js';
+import { TestWorkflowFooter } from '#testing/helpers/workflow-footer.js';
 import { layoutWorkflowFeedback } from '../features/workflow/components/feedback-row.js';
-import { Composer } from '../components/composer/view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 import { createDraftDocument } from '../core/composer/document.js';
 import { attachmentsStore } from '../stores/workflow/attachments.js';
 import { skillsStore } from '../stores/project/skills.js';
@@ -606,7 +606,7 @@ function CommandComposerHarness({ phase = 'implementing' }: { phase?: Phase }) {
     Box,
     { flexDirection: 'column' },
     createElement(Box, { height: 14 }),
-    createElement(WorkflowFooter, {
+    createElement(TestWorkflowFooter, {
       commands: model.commands,
       mode: 'normal',
       inputHint: '',
@@ -626,7 +626,7 @@ function HomeCommandComposerHarness() {
     Box,
     { flexDirection: 'column' },
     createElement(Box, { height: 14 }),
-    createElement(Composer, {
+    createElement(TestComposer, {
       commands: model.commands,
       currentScreen: 'home',
       mode: 'normal',

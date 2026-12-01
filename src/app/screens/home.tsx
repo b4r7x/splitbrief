@@ -5,6 +5,9 @@ import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
 import { prepareExecution } from '../../engine/runners/prepare-execution/prepare.js';
 import { LOCKFILE_PING_INTERVAL_MS } from '../../engine/orchestrator/run/heartbeat.js';
 import { Composer } from '../../components/composer/view.js';
+import { composerDockRows } from '../../components/composer/dock-rows.js';
+import { useComposerEditor } from '../../components/composer/use-editor.js';
+import { useComposerInputRows } from '../../components/composer/use-input-rows.js';
 import type { DraftSubmission } from '../../core/composer/submission.js';
 import { ScreenShell } from '../../components/screen-shell.js';
 import { HomeSeatBlock, minimumHomeSeatRows } from '../../features/home/components/seat-block.js';
@@ -34,12 +37,7 @@ import {
   type SessionSelectDeps,
 } from '../../stores/navigation/session-select.js';
 import { MARK_SLOT_CELLS } from '../../components/row-leading.js';
-import {
-  deriveHomeLayoutState,
-  homeWidth,
-  NO_CONFIG_NOTICE,
-  RESTING_DOCK_ROWS,
-} from '../../features/home/layout.js';
+import { deriveHomeLayoutState, homeWidth, NO_CONFIG_NOTICE } from '../../features/home/layout.js';
 import { deriveHomeComposerHint } from '../../features/home/hint.js';
 import { getLogo } from '../../features/home/logo.js';
 import { deriveHomeToolCheck } from '../../features/home/tool-check.js';
@@ -99,8 +97,10 @@ export function HomeScreen({
     sessionsStore,
     configStore,
   );
-  // Start from the composer's resting height; the composer reports each change.
-  const [dockRows, setDockRows] = useState(RESTING_DOCK_ROWS);
+  // The home row and its message rows read Home's own layout, so the composer reports them after
+  // each change; they start at the one home row.
+  const [hintRows, setHintRows] = useState(1);
+  const editor = useComposerEditor({ currentScreen: 'home', mode: 'normal' });
   const config = configStore.useConfig();
   const noConfig = configStore.use((state) => state.revision === null);
   const approvalPending = approvalPromptStore.use((state) => state.status === 'pending');
@@ -148,6 +148,18 @@ export function HomeScreen({
   const checkingStage = selectCheckingStage(currentAttempt);
   const problem = panelModel(preparationState);
   const showPreparationPanel = approvalPending;
+  const interactionBlocked = hasOverlay || showPreparationPanel;
+  // The box's rows come before the layout that decides whether a focused list fits. A focused list
+  // that no longer fits gives the keys back after this render, so the count takes its box as
+  // unfocused until then.
+  const composerInput = {
+    mode: 'normal',
+    hint: 'Describe your feature…',
+    width: homeWidth(cols),
+    disabled: interactionBlocked || sessionsFocused,
+    keepPlaceholderWhileFocused: true,
+  } as const;
+  const inputRows = useComposerInputRows(editor, composerInput);
   const {
     layout,
     listShown,
@@ -163,11 +175,10 @@ export function HomeScreen({
     listedSessions: sessions.length,
     minimumSeatRows: minimumHomeSeatRows(config, homeWidth(cols), rows),
     sessionsFocused,
-    dockRows,
+    dockRows: composerDockRows(hintRows, inputRows),
     noConfig,
     toolCheck,
   });
-  const interactionBlocked = hasOverlay || showPreparationPanel;
   const { frame: refreshFrame } = useSpinnerFrame(
     hintNotice && (toolCheck === 'cold' || toolCheck === 'warm'),
   );
@@ -301,17 +312,16 @@ export function HomeScreen({
 
             <Box flexDirection="column" marginBottom={layout.inputBottomMargin} flexShrink={0}>
               <Composer
+                {...composerInput}
+                editor={editor}
+                inputRows={inputRows}
                 disabled={interactionBlocked || sessionsActive}
                 submitKeepsDraft
                 onSubmit={onStartWorkflow}
                 onEmptySubmit={command && (() => observePreparationCleanup(command.retry()))}
                 onRuntimeCommand={onRuntimeCommand}
                 commands={commands}
-                mode="normal"
-                hint="Describe your feature…"
                 currentScreen="home"
-                width={layout.width}
-                keepPlaceholderWhileFocused
                 homeHint={homeHint}
                 homeStatus={preparationStatus}
                 homeNotice={homeNotice}
@@ -319,7 +329,7 @@ export function HomeScreen({
                 homePreparation={problem && !sessionsActive ? problem : undefined}
                 readClipboardImage={readClipboardImage}
                 listProjectFiles={listProjectFiles}
-                onDockRowsChange={setDockRows}
+                onHintRowsChange={setHintRows}
               />
             </Box>
           </Box>

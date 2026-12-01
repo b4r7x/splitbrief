@@ -25,7 +25,7 @@ import { MARK_SLOT_CELLS } from '../../../../components/row-leading.js';
 import { DocumentRows } from './document-rows.js';
 import { isCommandDraft } from '../../../../core/composer/submission.js';
 import { composerLiveStore } from '../../../../stores/ui/composer-live.js';
-import { isBlankDraft } from '../../../../components/composer/use-paste-drafts.js';
+import { isBlankDraft } from '../../../../components/composer/draft-view.js';
 
 // The word approve marks the Approve row over a waiting card, so ⏎ confirms that row.
 const CONFIRM_ROW_LEGEND = formatKeyHints([CONFIRM_HINT]);

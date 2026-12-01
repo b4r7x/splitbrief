@@ -1,9 +1,9 @@
 import { ThemeText as Text, useTheme } from '../theme.js';
 import { useEffect, useRef } from 'react';
 import { Box } from 'ink';
-import { buildSegments, type SegmentType } from './segments.js';
+import type { SegmentType } from './segments.js';
+import { layoutInputRows } from './rows.js';
 import { computeViewportScroll } from './viewport-scroll.js';
-import { wrapWordVisualLines } from '../../core/editor/grapheme-motions.js';
 import { truncateTerminalDisplayText } from '../../utils/display-text/truncate.js';
 import { segmentsForRowText } from '../../utils/display-text/width.js';
 
@@ -49,7 +49,12 @@ export function ControlledMultilineInput({
   const t = useTheme();
   const scrollOffsetRef = useRef(0);
 
-  const { preCursor, postCursor } = buildSegments({
+  const {
+    parts,
+    caretOffset,
+    visualRows,
+    visibleRows: effectiveVisibleRows,
+  } = layoutInputRows({
     value,
     cursorIndex,
     placeholder,
@@ -57,34 +62,15 @@ export function ControlledMultilineInput({
     keepPlaceholderWhileFocused,
     showCursor,
     mask,
-  });
-
-  // The paint wraps its own rows, so each row fits `columns` and Ink never wraps one. The caret
-  // model (findVisualLineStart, text-editing.ts) wraps the same painted text, tabs expanded,
-  // through the same function.
-  const parts = [...preCursor, ...postCursor].map((segment) => ({
-    text: segment.value,
-    type: segment.type,
-  }));
-  const cursorAt = preCursor.findIndex((segment) => segment.type === 'cursor');
-  const caretOffset = (cursorAt === -1 ? preCursor : preCursor.slice(0, cursorAt)).reduce(
-    (sum, segment) => sum + segment.value.length,
-    0,
-  );
-  const visualRows = wrapWordVisualLines(
-    parts.map((part) => part.text).join(''),
     columns,
-    preCursor[cursorAt]?.value ? caretOffset : -1,
-  );
+    rows,
+    maxRows,
+  });
   const contentHeight = visualRows.length;
   const placeholderAtTop = value === '' && !focus;
   const markerHeight = placeholderAtTop
     ? 1
     : visualRows.findLastIndex((row) => row.start <= caretOffset) + 1;
-
-  const minRows = rows ?? maxRows ?? 1;
-  const capRows = maxRows ?? rows ?? 1;
-  const effectiveVisibleRows = Math.max(minRows, Math.min(capRows, contentHeight));
 
   const clipped = placeholderAtTop && contentHeight > effectiveVisibleRows;
   const paintedParts = (clipped ? visualRows.slice(0, effectiveVisibleRows) : visualRows).flatMap(

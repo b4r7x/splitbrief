@@ -16,13 +16,13 @@ import {
 } from '../../features/workflow/prompt-rows/review-document.js';
 import { controlsStore } from '../../stores/ui/controls.js';
 import { composerLiveStore } from '../../stores/ui/composer-live.js';
-import { Composer } from './view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 
 const PAST_GRACE = PROMPT_TYPEAHEAD_GRACE_MS + 30;
 
 function reviewComposer(submissions: string[]) {
   return (
-    <Composer
+    <TestComposer
       commands={[]}
       currentScreen="workflow"
       mode="review"
@@ -116,7 +116,7 @@ describe('Composer review action keys', () => {
   it('keeps an empty Request changes as a comment until the review ends', async () => {
     const navigate = vi.fn();
     const ui = renderFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="review"
@@ -137,7 +137,7 @@ describe('Composer review action keys', () => {
     expect(navigate).not.toHaveBeenCalled();
 
     ui.rerender(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="workflow"
         mode="normal"

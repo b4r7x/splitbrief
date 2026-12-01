@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
-import { Composer } from './view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 
 let unmount: (() => void) | undefined;
 
@@ -26,7 +26,7 @@ describe('Composer backspace bytes that share one terminal read', () => {
   ])('deletes one character per byte for %s', async (_label, chunk, expected) => {
     const onSubmit = vi.fn();
     const ui = renderFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -49,7 +49,7 @@ describe('Composer backspace bytes that share one terminal read', () => {
   it('deletes the word before the caret for kitty Alt+Backspace', async () => {
     const onSubmit = vi.fn();
     const ui = renderFeature(
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"

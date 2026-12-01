@@ -1,7 +1,7 @@
 import type { ApprovalReviewResult } from '../../../core/approval/types.js';
 import type { DraftDocument } from '../../../core/schemas/draft-document.js';
 import { SOFT_SEP } from '../../../core/separators.js';
-import { trimDraftDocument } from '../../../components/composer/use-paste-drafts.js';
+import { trimDraftDocument } from '../../../components/composer/draft-view.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import type { ReviewDocumentCommand } from '../prompt-rows/review-document.js';
 

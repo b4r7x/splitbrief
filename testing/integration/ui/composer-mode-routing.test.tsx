@@ -5,8 +5,7 @@ import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
 import type { RuntimeCommandDef } from '../../../src/core/runtime/commands/types.js';
-import { Composer } from '../../../src/components/composer/view.js';
-import { COMMANDS, renderDockedComposer } from '#testing/helpers/composer.js';
+import { COMMANDS, renderDockedComposer, TestComposer } from '#testing/helpers/composer.js';
 
 const ENTER = '\r';
 const CTRL_B = '\x02';
@@ -172,7 +171,7 @@ describe('composer mode routing', () => {
 
     ui.rerender(
       <Box flexDirection="column" height={20} justifyContent="flex-end">
-        <Composer
+        <TestComposer
           commands={COMMANDS}
           currentScreen="workflow"
           mode="question"
@@ -206,7 +205,7 @@ describe('Composer question-mode transition', () => {
 
   it('keeps an unsent normal-mode draft through a flip into question mode, submitting it only on Enter', async () => {
     const submits: string[] = [];
-    const baseProps: Omit<ComponentProps<typeof Composer>, 'mode'> = {
+    const baseProps: Omit<ComponentProps<typeof TestComposer>, 'mode'> = {
       commands: [],
       currentScreen: 'workflow',
       hint: '',
@@ -214,13 +213,13 @@ describe('Composer question-mode transition', () => {
       onRuntimeCommand: () => {},
     };
 
-    const ui = renderFeature(<Composer {...baseProps} mode="normal" />);
+    const ui = renderFeature(<TestComposer {...baseProps} mode="normal" />);
     await flushEffects();
     ui.stdin.write('stale normal text');
     await tick(20);
     expect(ui.lastFrame()).toContain('stale normal text');
 
-    ui.rerender(<Composer {...baseProps} mode="question" />);
+    ui.rerender(<TestComposer {...baseProps} mode="question" />);
     await tick(20);
     // The flip neither clears the draft nor submits it as an answer: one unsent session draft spans
     // both modes, and only a new question (questionEpoch advance) discards text typed for the old one.

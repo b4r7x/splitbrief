@@ -5,7 +5,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
-import { Composer } from '../../components/composer/view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 import {
   readActive,
   readActiveRecord,
@@ -182,7 +182,7 @@ describe('preparationStore while the composer is edited', () => {
   it('typing and pasting never touch the attempt, and cancelling keeps the draft and grants nothing', async () => {
     const attempts: ReturnType<typeof heldAttempt>[] = [];
     const ui = renderFeature(
-      createElement(Composer, {
+      createElement(TestComposer, {
         commands: [],
         currentScreen: 'home',
         mode: 'normal',

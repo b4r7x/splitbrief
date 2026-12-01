@@ -73,14 +73,13 @@ interface MultilineInputProps extends ControlledMultilineInputProps {
   onPaste?: ((text: string, caret: number) => boolean) | undefined;
   /** Spans of `value` that are one unit to the caret and to every delete. */
   atoms?: readonly InputAtom[] | undefined;
-  /** Where the caret starts on a mount and on a new start; the end of the value when unset. */
-  initialCursorIndex?: number | undefined;
   /**
    * A new value starts the field again, as a mount does: the caret, the key suppression and the
    * scroll of the paint. The field keeps its key listener, so a key read before the next effects
-   * reaches the new start.
+   * reaches the new start. A caret the parent owns stays where the parent puts it.
    */
   resetKey?: string | number | undefined;
+  /** Each caret move, in the same update as the edit that made it; the parent that owns the caret sets `cursorIndex` from it. */
   onCursorChange?: ((index: number) => void) | undefined;
   keyBindings?: InputKeyBindings;
   onShortcut?: () => void;
@@ -99,8 +98,8 @@ export function MultilineInput({
   onPaste,
   onShortcut,
   atoms,
-  initialCursorIndex,
   resetKey,
+  cursorIndex: ownedCursorIndex,
   onCursorChange,
   columns,
   keyBindings,
@@ -113,7 +112,7 @@ export function MultilineInput({
   ...controlledProps
 }: MultilineInputProps) {
   const [startKey, setStartKey] = useState(resetKey);
-  const [rawCursorIndex, setCursorIndex] = useState(initialCursorIndex ?? value.length);
+  const [rawCursorIndex, setCursorIndex] = useState(value.length);
   // Suppress rapid-fire key events after delete-line-backward (Cmd+Backspace
   // in non-Kitty terminals sends multiple raw bytes parsed as separate events)
   const suppressUntilRef = useRef(0);
@@ -122,7 +121,7 @@ export function MultilineInput({
   const atomList = atoms ?? NO_ATOMS;
   const caretAt = (index: number) =>
     snapCaretOutOfAtoms(atomList, Math.min(index, value.length), 'backward');
-  const cursorIndex = caretAt(rawCursorIndex);
+  const cursorIndex = caretAt(ownedCursorIndex ?? rawCursorIndex);
   const valueRef = useRef(value);
   const propValueRef = useRef(value);
   const cursorRef = useRef(cursorIndex);
@@ -130,19 +129,23 @@ export function MultilineInput({
     propValueRef.current = value;
     if (valueRef.current !== value) valueRef.current = value;
   }
+  // A caret the parent owns has taken every key that reached the field before this render.
+  if (ownedCursorIndex !== undefined) cursorRef.current = cursorIndex;
   // A key read before the next effects runs the handler of the last render, which reads the value
   // and the caret from the refs, so the new start writes the refs in this render.
   if (startKey !== resetKey) {
     setStartKey(resetKey);
-    setCursorIndex(initialCursorIndex ?? value.length);
+    if (ownedCursorIndex === undefined) setCursorIndex(value.length);
     valueRef.current = value;
-    cursorRef.current = caretAt(initialCursorIndex ?? value.length);
+    cursorRef.current = caretAt(ownedCursorIndex ?? value.length);
     suppressUntilRef.current = 0;
   }
 
-  useEffect(() => {
-    onCursorChange?.(cursorIndex);
-  }, [cursorIndex]);
+  const placeCaret = (index: number) => {
+    cursorRef.current = index;
+    if (ownedCursorIndex === undefined) setCursorIndex(index);
+    onCursorChange?.(index);
+  };
 
   // One door out of every editing branch: the branch proposes a string, this turns it back into the
   // range it really changed, grows that range over any atom it touched, and reports both.
@@ -163,15 +166,12 @@ export function MultilineInput({
       caret < currentCursor ? 'backward' : 'forward',
     );
     valueRef.current = merged;
-    cursorRef.current = nextCursorIndex;
-    setCursorIndex(nextCursorIndex);
+    placeCaret(nextCursorIndex);
     onChange(merged, edit);
   };
 
   const moveCaret = (index: number, prefer: 'backward' | 'forward') => {
-    const nextCursorIndex = snapCaretOutOfAtoms(atomList, index, prefer);
-    cursorRef.current = nextCursorIndex;
-    setCursorIndex(nextCursorIndex);
+    placeCaret(snapCaretOutOfAtoms(atomList, index, prefer));
   };
 
   useEffect(() => {

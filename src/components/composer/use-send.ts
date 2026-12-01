@@ -16,7 +16,7 @@ import { attachmentsStore } from '../../stores/workflow/attachments.js';
 import { stopInProgress, stopStore } from '../../stores/workflow/stop.js';
 import { formatSubmissionFailure } from './home-hint.js';
 import { COMMANDS_ONLY_NOTICE } from './key-gate.js';
-import { isBlankDraft, trimDraftDocument } from './use-paste-drafts.js';
+import { isBlankDraft, trimDraftDocument } from './draft-view.js';
 
 type AcceptedSubmission = Extract<DraftSubmission, { ok: true }>;
 

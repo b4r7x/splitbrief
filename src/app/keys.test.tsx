@@ -46,7 +46,7 @@ import { preparationStore } from '../stores/navigation/preparation.js';
 import { configStore } from '../stores/project/config.js';
 import { skillsStore } from '../stores/project/skills.js';
 import { SessionPreparation } from './session-preparation.js';
-import { Composer } from '../components/composer/view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 import { composerDraftStore } from '../stores/ui/composer-draft.js';
 import { reviewKeysStore } from '../stores/ui/review-keys.js';
 import { recoveryNoticeStore } from '../stores/workflow/recovery-notice.js';
@@ -164,7 +164,7 @@ function DraftKeys({
     },
   });
   return (
-    <Composer
+    <TestComposer
       currentScreen={screen}
       commandsOnly={commandsOnly}
       readClipboardImage={readClipboardImage}
@@ -190,7 +190,7 @@ function RuntimeComposerKeys({ exit }: { exit: () => void }) {
   useAppKeys({ exit });
   const { commands, handleRuntimeCommand } = useRuntimeCommands({ exit, phase: 'idle' });
   return (
-    <Composer
+    <TestComposer
       currentScreen="workflow"
       mode="normal"
       hint=""
@@ -983,7 +983,7 @@ describe('useAppKeys: ESC stop ladder', () => {
     const ui = renderFeature(
       <>
         <Harness exit={exit} />
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="workflow"
           mode="review"
@@ -1023,7 +1023,7 @@ describe('useAppKeys: ESC stop ladder', () => {
     const ui = renderFeature(
       <>
         <Harness exit={vi.fn()} />
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="workflow"
           mode="review"
@@ -1060,7 +1060,7 @@ describe('useAppKeys: ESC stop ladder', () => {
       const ui = renderFeature(
         <>
           <Harness exit={vi.fn()} />
-          <Composer
+          <TestComposer
             commands={[]}
             currentScreen="workflow"
             mode="review"
@@ -1097,7 +1097,7 @@ describe('useAppKeys: ESC stop ladder', () => {
     const ui = renderFeature(
       <>
         <Harness exit={vi.fn()} />
-        <Composer
+        <TestComposer
           commands={[]}
           currentScreen="workflow"
           mode="review"

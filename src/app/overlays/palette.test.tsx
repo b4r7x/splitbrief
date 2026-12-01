@@ -43,7 +43,7 @@ import { stepBytes } from '#testing/helpers/input-steps.js';
 import { wireAppMouse } from '../mouse.js';
 import { _resetMouseZones } from '../../lib/terminal/mouse-zones.js';
 import { glyph } from '../../lib/glyphs.js';
-import { Composer } from '../../components/composer/view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 import { composerLiveStore } from '../../stores/ui/composer-live.js';
 import { CommandPaletteOverlay } from './palette.js';
 
@@ -135,7 +135,7 @@ function HomeUnderPalette({ commands }: { commands: RuntimeCommandDef[] }) {
   const active = overlayStore.use((s) => s.active);
   return (
     <Box flexDirection="column">
-      <Composer
+      <TestComposer
         commands={commands}
         currentScreen="home"
         mode="normal"

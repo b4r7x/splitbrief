@@ -1,5 +1,5 @@
 import { ThemeText as Text, useTheme } from '../theme.js';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { Box, type Key, useStdout } from 'ink';
 import { MultilineInput } from '../input/field.js';
 import type { InputEdit } from '../input/atoms.js';
@@ -9,36 +9,28 @@ import { CompletionOverlay } from './completion/overlay.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { useTerminalKeyboardActive } from '../../stores/ui/terminal-output.js';
 import { inputHistoryStore } from '../../stores/ui/input-history.js';
-import { composerDockRows } from './dock-rows.js';
 import { completionStore } from '../../stores/ui/completion.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
 import { configStore } from '../../stores/project/config.js';
 import { useStores } from '../../stores/use-many.js';
 import type { Screen } from '../../core/navigation/types.js';
-import type { InputMode } from '../../core/navigation/types.js';
 import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
 import { useHistory } from './use-history.js';
 import { createDraftDocument, draftLength } from '../../core/composer/document.js';
-import type { Attachment } from '../../core/schemas/attachment.js';
 import type { DraftSubmission } from '../../core/composer/submission.js';
 import { borderStyleFor, glyph } from '../../lib/glyphs.js';
 import { deriveHomeHintLine, layoutHomeNotice } from './home-hint.js';
-import { placeholderForMode, promptColorForMode } from './prompt-mode.js';
+import { promptColorForMode } from './prompt-mode.js';
 import { HomeHintRow } from './home-hint-row.js';
 import type { NoticeMessage } from '../notice.js';
 import { legendSegments } from '../key-legend.js';
 import { preparationHintSegments, type PreparationProblem } from '../preparation-problem.js';
 import { useFeedbackDetailsKey } from '../../hooks/use-feedback-details-key.js';
 import { useProjectFiles } from './use-project-files.js';
-import { usePasteDrafts } from './use-paste-drafts.js';
-import {
-  computeComposerHintBudget,
-  computeComposerInputColumns,
-  fitComposerHintKeys,
-} from './hint-zones.js';
+import { sessionDraftOwner, type ComposerEditor } from './use-editor.js';
+import { useComposerInputFrame, type ComposerInputProps } from './use-input-rows.js';
 import { useReviewKeys } from './use-review-keys.js';
 import { useDraftSync } from './use-draft-sync.js';
-import { useRestoredDraft } from './use-restored-draft.js';
 import { useAttachImage } from './use-attach-image.js';
 import { useImagePaste } from './use-image-paste.js';
 import { useSend } from './use-send.js';
@@ -48,31 +40,22 @@ import { composerLiveStore } from '../../stores/ui/composer-live.js';
 import { composerDraftStore } from '../../stores/ui/composer-draft.js';
 import { stopStore } from '../../stores/workflow/stop.js';
 import { readClipboardImage as readSystemClipboardImage } from '../../core/attachments/clipboard-image.js';
-import { routerStore, type RouteData } from '../../stores/navigation/router.js';
-import type { SessionRef } from '../../core/types/session-ref.js';
-import { isRunHeldElsewhere } from '../../core/sessions/run/record.js';
+import { routerStore } from '../../stores/navigation/router.js';
 import type { listProjectFiles } from '../../lib/fs/listing.js';
 
-export interface ComposerBoxHints {
-  keys: string;
-}
-
-interface ComposerProps {
+interface ComposerProps extends ComposerInputProps {
+  /** The screen's editor of the draft; its owner starts the composer again. */
+  editor: ComposerEditor;
+  /** The input rows the screen laid its body out around, from `useComposerInputRows`. */
+  inputRows: number;
   onSubmit?: ((submission: Extract<DraftSubmission, { ok: true }>) => void) | undefined;
   onSendNow?: ((submission: Extract<DraftSubmission, { ok: true }>) => boolean) | undefined;
   onRuntimeCommand: (command: string) => void;
   commands: RuntimeCommandDef[];
-  mode: InputMode;
-  hint: string;
   currentScreen: Screen;
-  width?: number;
-  maxRows?: number | undefined;
-  disabled?: boolean;
   submitKeepsDraft?: boolean;
   /** A record of a finished run takes commands, not work: plain text is refused, not queued. */
   commandsOnly?: boolean | undefined;
-  /** Home keeps its example under the caret; a chat input hides it the moment it is focused. */
-  keepPlaceholderWhileFocused?: boolean | undefined;
   promptGlyph?: string | undefined;
   homeHint?: string | undefined;
   /** What the screen is waiting on. It takes the reserved row for as long as it lasts. */
@@ -83,7 +66,6 @@ interface ComposerProps {
   homeStandingNotice?: NoticeMessage | undefined;
   /** A start that could not prepare: its notice stands over the others, its keys take the line. */
   homePreparation?: PreparationProblem | undefined;
-  boxHints?: ComposerBoxHints | undefined;
   onEmptySubmit?: (() => void) | undefined;
   /** A question mode whose empty answer means nothing refuses it here and keeps the focus. */
   emptyAnswerNotice?: string | undefined;
@@ -92,51 +74,25 @@ interface ComposerProps {
   onReviewBoundaryNavigate?: ((direction: 'up' | 'down') => boolean | undefined) | undefined;
   onReviewInteraction?: (() => void) | undefined;
   questionEpoch?: number | undefined;
-  inputPaddingX?: number | undefined;
   readClipboardImage?: typeof readSystemClipboardImage | undefined;
   listProjectFiles?: typeof listProjectFiles | undefined;
-  /** The screen lays its body out around the rows the composer paints. */
-  onDockRowsChange?: ((rows: number) => void) | undefined;
-}
-
-function sessionDraftOwner(route: RouteData): SessionRef | null {
-  if (route.screen !== 'workflow') return null;
-  if (route.execution.observing === true) return null;
-  if (route.execution.kind === 'at-rest' && isRunHeldElsewhere(route.run)) return null;
-  return route.run.ref;
+  /** Home lays its body out around the home row and its message rows, which the composer reports. */
+  onHintRowsChange?: ((rows: number) => void) | undefined;
 }
 
 export function Composer(props: ComposerProps) {
-  // The session draft belongs to the workflow's own composer. The review composer is a
-  // per-owner comment box: it neither restores the draft nor overwrites it with comment text,
-  // and the key keeps the two mounts apart so switching modes never carries text across.
-  const ownsSessionDraft = props.currentScreen === 'workflow' && props.mode !== 'review';
-  const ref = routerStore.use((route) => (ownsSessionDraft ? sessionDraftOwner(route) : null));
-  return (
-    <ComposerInput
-      key={
-        ref === null
-          ? `${props.currentScreen}:${props.mode === 'review' ? 'review' : 'root'}`
-          : JSON.stringify([ref.projectDir, ref.sessionId])
-      }
-      {...props}
-      sessionRef={ref}
-    />
-  );
+  return <ComposerInput key={props.editor.key} {...props} />;
 }
 
 function ComposerInput({
-  sessionRef,
+  editor,
+  inputRows,
   onSubmit,
   onSendNow,
   onRuntimeCommand,
   commands,
   mode,
-  hint,
   currentScreen,
-  keepPlaceholderWhileFocused,
-  width,
-  maxRows = 6,
   disabled,
   submitKeepsDraft,
   commandsOnly,
@@ -146,7 +102,6 @@ function ComposerInput({
   homeNotice,
   homeStandingNotice,
   homePreparation,
-  boxHints,
   onEmptySubmit,
   emptyAnswerNotice,
   onTab,
@@ -154,34 +109,25 @@ function ComposerInput({
   onReviewBoundaryNavigate,
   onReviewInteraction,
   questionEpoch,
-  inputPaddingX = 1,
   readClipboardImage = readSystemClipboardImage,
   listProjectFiles,
-  onDockRowsChange,
-}: ComposerProps & { sessionRef: SessionRef | null }) {
+  onHintRowsChange,
+  ...inputProps
+}: ComposerProps) {
   const theme = useTheme();
   const { stdout } = useStdout();
   const keyboardActive = useTerminalKeyboardActive(stdout);
   const shortcutContext = { screen: currentScreen, inputMode: mode, keyboardActive };
-  const [{ cols, rows }] = useStores(terminalSizeStore);
+  const rows = terminalSizeStore.use((state) => state.rows);
   const [{ projectDir, config }] = useStores(configStore);
   const [feedback] = useStores(feedbackStore);
-  const [caretSeed, setCaretSeed] = useState<{ epoch: number; index: number } | null>(null);
-  const caretRef = useRef(0);
-  const [visibleRows, setVisibleRows] = useState(1);
-
-  const restoredDraft = useRestoredDraft({ sessionRef, currentScreen, projectDir });
-  const savedDocument = useRef(restoredDraft.document);
-  const draft = usePasteDrafts({
-    initialDocument: () => restoredDraft.document,
-    onDocumentChange: (document) => {
-      savedDocument.current = document;
-      restoredDraft.save(document);
-    },
-    onDraftBack: () => holdMenus(),
-  });
-  const document = draft.document;
-  const view = draft.view;
+  const frame = useComposerInputFrame({ mode, disabled, ...inputProps });
+  const { document, view, sessionRef } = editor;
+  // The held draft is back in the box: the lists stay closed over it until an edit.
+  const holdIfBack = (back: boolean) => {
+    if (back) holdMenus();
+    return back;
+  };
   const {
     inputEpoch,
     bumpEpoch,
@@ -193,43 +139,31 @@ function ComposerInput({
   } = useHistory({
     disabled,
     document,
-    setDocument: draft.replaceDocument,
+    setDocument: (next) => holdIfBack(editor.replaceDocument(next)),
     currentScreen,
   });
-
-  const insertDraftImage = (attachment: Attachment, at = caretRef.current) => {
-    const index = draft.insertImage(attachment, at);
-    const nextCaret = caretRef.current < at ? caretRef.current : caretRef.current + index - at;
-    setCaretSeed({ epoch: inputEpoch + 1, index: nextCaret });
-    return index - at;
-  };
 
   const handleChange = (_value: string, edit: InputEdit) => {
     onReviewInteraction?.();
     imagePaste.followEdit(edit);
-    // The draft a command stood over is back. The caret goes to the side the delete moves away
-    // from, so a held Backspace or Delete stops at the draft's edge instead of eating into it.
-    if (draft.applyEdit(edit)) {
-      if (edit.caret >= edit.end) setCaretSeed({ epoch: inputEpoch + 1, index: 0 });
-      bumpEpoch();
-    }
+    if (holdIfBack(editor.applyEdit(edit))) bumpEpoch();
     // Last, so the lists open over a draft that this edit brought back, as after any edit.
     noteEdit();
   };
   const setText = (next: string) => {
     imagePaste.cancel();
     noteEdit();
-    if (draft.setText(next)) bumpEpoch();
+    if (holdIfBack(editor.setText(next))) bumpEpoch();
   };
   const { clearDraft } = useDraftSync({
     mode,
     questionEpoch,
     inputEpoch,
     actions: {
-      setDocument: draft.replaceDocument,
-      holdDocument: draft.holdDocument,
-      prependDocument: draft.prependDocument,
-      insertImage: insertDraftImage,
+      setDocument: (next) => holdIfBack(editor.replaceDocument(next)),
+      holdDocument: (front) => holdIfBack(editor.holdDocument(front)),
+      prependDocument: (front) => holdIfBack(editor.prependDocument(front)),
+      insertImage: editor.insertImage,
       resetHistory,
       holdMenus,
       bumpEpoch,
@@ -274,22 +208,18 @@ function ComposerInput({
   const { supportsImages, canAttachImage, handleFileDrop } = useAttachImage({
     config,
     projectDir,
-    caretRef,
+    currentCaret: editor.currentCaret,
     onReviewInteraction,
     noteEdit,
-    insertImage: insertDraftImage,
+    insertImage: editor.insertImage,
     bumpEpoch,
   });
 
   const insertPastedText = (text: string, at: number): number => {
     noteEdit();
-    draft.applyEdit({ start: at, end: at, text, kind: 'text' });
-    setCaretSeed({
-      epoch: inputEpoch + 1,
-      index: caretRef.current < at ? caretRef.current : caretRef.current + text.length,
-    });
+    const length = editor.insertText(text, at);
     bumpEpoch();
-    return text.length;
+    return length;
   };
 
   const imagePaste = useImagePaste({
@@ -299,7 +229,7 @@ function ComposerInput({
     questionEpoch,
     disabled,
     commandsOnly,
-    caretRef,
+    currentCaret: editor.currentCaret,
     canAttachImage,
     attachImage: handleFileDrop,
     insertText: insertPastedText,
@@ -307,7 +237,6 @@ function ComposerInput({
 
   const lifecycleRunning = lifecycleStore.use((state) => state.status === 'running');
   const parked = stopStore.use((state) => state.phase === 'parked');
-  const stopping = stopStore.use((state) => state.intent !== 'none');
   const runActive = lifecycleRunning || parked;
   const { submit, sendNow } = useSend({
     projectDir,
@@ -343,17 +272,6 @@ function ComposerInput({
     handleBoundaryNavigate(direction);
   };
 
-  const hintBoxWidth = width ?? cols;
-  const hintKeys = fitComposerHintKeys(
-    boxHints?.keys ?? '',
-    computeComposerHintBudget({ boxWidth: hintBoxWidth, paddingX: inputPaddingX }),
-  );
-  const inputColumns = computeComposerInputColumns({
-    boxWidth: hintBoxWidth,
-    paddingX: inputPaddingX,
-    hintKeys,
-  });
-
   const reserveHomeHint = currentScreen === 'home';
   const homeActive =
     reserveHomeHint &&
@@ -362,7 +280,7 @@ function ComposerInput({
     !showReferenceSuggestions;
   // Feedback shows over a standing notice while it lasts; then the standing notice comes back.
   const notice = homeActive
-    ? layoutHomeNotice(feedback, homeStandingNotice, homePreparation ?? null, width ?? cols)
+    ? layoutHomeNotice(feedback, homeStandingNotice, homePreparation ?? null, frame.boxWidth)
     : null;
   useFeedbackDetailsKey(notice?.details, homeActive);
   // An affordance never rides a status, so the drop invitation stands down while one shows.
@@ -379,16 +297,14 @@ function ComposerInput({
         : legendSegments(homeNotice),
     noticeShown: notice !== null,
     details: notice?.details ? `${notice.details.key}+d details` : undefined,
-    width: width ?? cols,
+    width: frame.boxWidth,
     dropEnabled: homeStatus === undefined && !disabled && supportsImages && commandsOnly !== true,
   });
   const hintRows = Math.max(1, (notice?.layout.height ?? 0) + (homeHintLine === null ? 0 : 1));
-  // Home plans its body around this height, so it counts the home row and its message rows.
-  const dockRows = composerDockRows(reserveHomeHint ? hintRows : 0, visibleRows);
 
   useEffect(() => {
-    onDockRowsChange?.(dockRows);
-  }, [dockRows, onDockRowsChange]);
+    onHintRowsChange?.(hintRows);
+  }, [hintRows, onHintRowsChange]);
 
   // The app-level esc ladder decides between the stop sheet and a protected draft, and it reads
   // keys outside this component, so what is typed here has to be published. It is a layout
@@ -417,7 +333,7 @@ function ComposerInput({
       imagePaste.cancel();
       clearDraft();
       // Clearing a prefilled command brings back the held draft. Discard that draft too.
-      if (draftLength(savedDocument.current) > 0) clearDraft();
+      if (draftLength(editor.keptDocument()) > 0) clearDraft();
       return true;
     });
   });
@@ -436,7 +352,7 @@ function ComposerInput({
         <Box
           borderStyle={borderStyleFor('round')}
           borderColor={!disabled ? theme.accent : theme.border}
-          paddingX={inputPaddingX}
+          paddingX={frame.paddingX}
           width="100%"
           minHeight={3}
           flexShrink={0}
@@ -449,10 +365,8 @@ function ComposerInput({
               resetKey={`${command.inputKey}:${reference.inputKey}:${inputEpoch}`}
               value={view.text}
               atoms={view.atoms}
-              {...(caretSeed?.epoch === inputEpoch ? { initialCursorIndex: caretSeed.index } : {})}
-              onCursorChange={(index) => {
-                caretRef.current = index;
-              }}
+              cursorIndex={editor.caret}
+              onCursorChange={editor.setCaret}
               onChange={handleChange}
               onSubmit={acceptCompletion ?? submit}
               onPaste={(text, at) => {
@@ -461,8 +375,8 @@ function ComposerInput({
                 return true;
               }}
               {...(commandsOnly === true ? {} : { onFileDrop: handleFileDrop })}
-              columns={inputColumns}
-              focus={!disabled}
+              columns={frame.columns}
+              focus={frame.focus}
               shouldHandleInput={(input, key) => {
                 const action = gateComposerKey(input, key, {
                   mode,
@@ -485,15 +399,10 @@ function ComposerInput({
                     }
                   : undefined
               }
-              placeholder={placeholderForMode({
-                mode,
-                stopping,
-                hint,
-              })}
-              keepPlaceholderWhileFocused={keepPlaceholderWhileFocused === true || lifecycleRunning}
-              rows={1}
-              maxRows={maxRows}
-              onVisibleRowsChange={setVisibleRows}
+              placeholder={frame.placeholder}
+              keepPlaceholderWhileFocused={frame.keepPlaceholderWhileFocused}
+              rows={inputRows}
+              maxRows={inputRows}
               keyBindings={{
                 submitOnEnter: true,
                 ...(onEditShortcut ? { shortcut: isEditShortcut } : {}),
@@ -502,20 +411,20 @@ function ComposerInput({
               onBoundaryNavigate={handleInputBoundaryNavigate}
             />
           </Box>
-          {hintKeys.length > 0 && (
+          {frame.hintKeys.length > 0 && (
             <Box flexShrink={0} marginLeft={2}>
-              <Text color={theme.textDim}>{hintKeys}</Text>
+              <Text color={theme.textDim}>{frame.hintKeys}</Text>
             </Box>
           )}
         </Box>
         <CompletionOverlay
-          width={hintBoxWidth}
+          width={frame.boxWidth}
           command={command}
           reference={reference}
           showCommand={showCommandSuggestions}
           showReference={showReferenceSuggestions}
           rows={rows}
-          visibleRows={visibleRows}
+          visibleRows={inputRows}
         />
       </Box>
     </Box>

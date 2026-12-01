@@ -424,10 +424,14 @@ text row, or tone bars for two or three; `getFeedbackRows` counts them), the var
 geometry; scroll banners ride the dividers and never consume body rows. The composer is outside the
 body rectangle and is always terminal-originated: `x = 0`, `width = cols`. Recovery status,
 help text, prompt text, sidebar visibility, and review content width may change the composer height
-or its hint, but never its x-coordinate or width. Home and the run screen each keep the height of
-their own composer: it starts at the composer's resting height (`composerDockRows`: one input row,
-and on Home the home row), and the composer reports each change through `onDockRowsChange`. The
-first frame of a screen therefore never uses the height of the composer of the screen before it.
+or its hint, but never its x-coordinate or width. Home and the run screen each own the draft and the
+caret of their composer (`useComposerEditor`) and count its input rows in the same render
+(`useComposerInputRows`, through `layoutInputRows`, which the input also paints with). The screen
+lays its body out around `composerDockRows(hintRows, inputRows)` and gives the composer the same
+`inputRows`, so a restored draft and a draft that wraps while the user types change the body and
+the box in one frame. Home's home row and message rows follow Home's own layout, so the composer
+reports them through `onHintRowsChange`; they start at the one home row. The first frame of a
+screen therefore never uses the height of the composer of the screen before it.
 
 The screen uses `resultMenuHeight` to reserve rows for the ready result menu and Apply confirmation. The committed frame carries the remaining viewport height. Resizing the terminal or closing the menu updates the frame. Replacing the run invalidates the old frame, and unmounting clears it.
 

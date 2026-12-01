@@ -11,8 +11,10 @@ import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { saveState } from '#testing/helpers/state-ops.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { composerBoxRows } from '#testing/helpers/composer-box.js';
 import { FIX_CYCLE_RUN_FEATURE, fixCycleRun } from '#testing/helpers/factories/fix-cycle-run.js';
 import { saveSummary } from '../../../src/core/sessions/io.js';
+import { writeSessionDraft } from '../../../src/core/sessions/draft.js';
 import { writeEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
 import { createInitialState } from '../../../src/core/state/machine.js';
 import { configStore } from '../../../src/stores/project/config.js';
@@ -186,7 +188,8 @@ describe('home navigation flow (through real App)', () => {
     ui.unmount();
   });
 
-  it('lays the first frame of a run opened from home out for the run screen composer, 80x16', async () => {
+  /** Seeds a long applied run and opens it from the recent sessions of an 80x16 Home. */
+  async function openLongAppliedRun(draft?: string) {
     const ref = { projectDir, sessionId: 'long-applied' };
     const run = fixCycleRun(ref.sessionId);
     saveState(ref, run.state);
@@ -200,11 +203,14 @@ describe('home navigation flow (through real App)', () => {
       summary: run.summary,
     });
     writeEvidenceLedger(ref, run.ledger);
+    if (draft !== undefined) writeSessionDraft(ref, createDraftDocument(draft));
     terminalSizeStore.__testReset({ cols: 80, rows: 16, isSmall: true });
 
     sessionsStore.load(projectDir);
     const ui = renderFeature(<App workflowDeps={workflowDeps} />, seededViewport());
-    await tick(20);
+    await vi.waitFor(() => {
+      expect(ui.lastFrame() ?? '').toContain('seats: /crew');
+    });
     await focusRecentSessions(ui);
     await flushEffects();
     const homeFrames = ui.frames.length;
@@ -213,15 +219,81 @@ describe('home navigation flow (through real App)', () => {
       expect(routerStore.get().screen).toBe('workflow');
     });
     await flushEffects();
+    return { ui, homeFrames };
+  }
 
-    const first = ui.frames
-      .slice(homeFrames)
-      .map((frame) => stripAnsiStyles(frame).split('\n'))
-      .find((lines) => lines.some((line) => line.includes('Run closed')));
-    if (first === undefined) throw new Error('expected a frame of the closed run');
-    const rule = first.findIndex((line) => line.includes('Run closed'));
-    expect(first.join('\n')).toMatch(/├ Crew {5}PLAN /u);
-    expect(first[rule - 1]).toContain('└ Session  long-applied');
+  /** The first frame from `start` on that meets `found`. */
+  function firstFrame(
+    ui: ReturnType<typeof renderFeature>,
+    start: number,
+    found: (frame: string) => boolean,
+  ): string {
+    const first = ui.frames.slice(start).map(stripAnsiStyles).find(found);
+    if (first === undefined) throw new Error('expected a frame that meets the condition');
+    return first;
+  }
+
+  /** The row right above the rule that closes the run. */
+  function rowAboveRule(frame: string): string | undefined {
+    const rows = frame.split('\n');
+    return rows[rows.findIndex((row) => row.includes('Run closed')) - 1];
+  }
+
+  it('lays the first frame of a run opened from home out for the run screen composer, 80x16', async () => {
+    const { ui, homeFrames } = await openLongAppliedRun();
+
+    const first = firstFrame(ui, homeFrames, (frame) => frame.includes('Run closed'));
+    expect(first).toMatch(/├ Crew {5}PLAN /u);
+    expect(rowAboveRule(first)).toContain('└ Session  long-applied');
+
+    ui.unmount();
+  });
+
+  it('lays the first frame of a run opened with a saved two-row draft out for that draft, 80x16', async () => {
+    const { ui, homeFrames } = await openLongAppliedRun(`${'note '.repeat(20)}draftend`);
+
+    const first = firstFrame(ui, homeFrames, (frame) => frame.includes('Run closed'));
+    expect(composerBoxRows(first)).toBe(2);
+    expect(rowAboveRule(first)).toMatch(/^ └ /u);
+
+    ui.unmount();
+  });
+
+  it('lays the first frame after a typed draft wraps out for two input rows, 80x16', async () => {
+    const { ui } = await openLongAppliedRun(`${'note '.repeat(12)}draftend`);
+    await vi.waitFor(() => {
+      expect(composerBoxRows(stripAnsiStyles(ui.lastFrame() ?? ''))).toBe(1);
+    });
+    const typing = ui.frames.length;
+    // Four keys push the last word past the 72 input columns of an 80-column terminal.
+    for (const key of 'xxxx') {
+      await flushEffects();
+      ui.stdin.write(key);
+    }
+    await flushEffects();
+
+    const wrapped = firstFrame(ui, typing, (frame) => composerBoxRows(frame) === 2);
+    expect(wrapped).toContain('draftendxxxx');
+    expect(rowAboveRule(wrapped)).toMatch(/^ └ /u);
+
+    ui.unmount();
+  });
+
+  it('lays the first frame after the Home draft wraps to six rows out for the taller composer, 80x16', async () => {
+    terminalSizeStore.__testReset({ cols: 80, rows: 16, isSmall: true });
+    const ui = renderFeature(<App workflowDeps={workflowDeps} />, seededViewport());
+    await vi.waitFor(() => {
+      expect(ui.lastFrame() ?? '').toContain('seats: /crew');
+    });
+    const typing = ui.frames.length;
+    for (let index = 0; composerBoxRows(stripAnsiStyles(ui.lastFrame() ?? '')) < 6; index += 1) {
+      await flushEffects();
+      ui.stdin.write(`w${String(index).padStart(2, '0')} `);
+      await flushEffects();
+    }
+
+    const wrapped = firstFrame(ui, typing, (frame) => composerBoxRows(frame) === 6);
+    expect(wrapped).toContain('seats: /crew');
 
     ui.unmount();
   });

@@ -1,6 +1,6 @@
 import { composerLiveStore } from '../../../../stores/ui/composer-live.js';
 import { isCommandDraft } from '../../../../core/composer/submission.js';
-import { isBlankDraft } from '../../../../components/composer/use-paste-drafts.js';
+import { isBlankDraft } from '../../../../components/composer/draft-view.js';
 import { unfocusedPromptLegend } from '../../prompt-rows/approval.js';
 import { approvalBoxTextWidth } from '../../prompt-rows/measure.js';
 import { useRef, useState } from 'react';

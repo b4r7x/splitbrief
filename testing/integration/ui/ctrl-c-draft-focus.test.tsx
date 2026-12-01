@@ -10,8 +10,8 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { HomeScreen } from '../../../src/app/screens/home.js';
 import { WorkflowScreen } from '../../../src/app/screens/workflow.js';
 import { useAppKeys } from '../../../src/app/keys.js';
-import { WorkflowFooter } from '../../../src/features/workflow/components/chrome.js';
-import { Composer } from '../../../src/components/composer/view.js';
+import { TestWorkflowFooter } from '#testing/helpers/workflow-footer.js';
+import { TestComposer } from '#testing/helpers/composer.js';
 import { taskId } from '../../../src/core/schemas/task.js';
 import { readSessionDraft, writeSessionDraft } from '../../../src/core/sessions/draft.js';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
@@ -190,7 +190,7 @@ it.each(['recovery', 'question'] as const)(
       execution: { kind: 'at-rest' },
     });
     const ui = mount(
-      <WorkflowFooter
+      <TestWorkflowFooter
         {...composerProps}
         handleInput={() => {}}
         mode="question"
@@ -228,7 +228,7 @@ it.each(['foreign session', 'review comment'] as const)(
       execution: { kind: 'at-rest' },
     });
     const ui = mount(
-      <Composer
+      <TestComposer
         {...composerProps}
         currentScreen="workflow"
         mode={owner === 'review comment' ? 'review' : 'normal'}

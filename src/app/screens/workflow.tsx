@@ -12,7 +12,13 @@ import type { RuntimeCommandDef } from '../../core/runtime/commands/types.js';
 import { ScreenShell } from '../../components/screen-shell.js';
 import { Divider } from '../../components/divider.js';
 import { WorkflowBody } from '../../features/workflow/components/body.js';
-import { WorkflowFooter, WorkflowHeader } from '../../features/workflow/components/chrome.js';
+import {
+  useWorkflowComposerInput,
+  WorkflowFooter,
+  WorkflowHeader,
+} from '../../features/workflow/components/chrome.js';
+import { useComposerEditor } from '../../components/composer/use-editor.js';
+import { useComposerInputRows } from '../../components/composer/use-input-rows.js';
 import { PanelSlot } from '../../features/workflow/components/panel-slot.js';
 import { PromptRegion } from '../../features/workflow/components/prompt-region.js';
 import {
@@ -108,8 +114,6 @@ export function WorkflowScreen({
   const stopMenuOpen = overlayStore.use((state) => state.active === 'stop-sheet');
   const stopMenu = useStopMenuRows();
   const parked = stopStore.use((state) => state.phase === 'parked');
-  // Start from the composer's resting height (one input row, no hint row); it reports each change.
-  const [inputRows, setInputRows] = useState(composerDockRows(0, 1));
   const sidebarVisible = controlsStore.use((s) => s.sidebarVisible);
   const [frameOwner] = useState(() => Symbol());
   const reviewConfirms = reviewStore.use((state) => state.confirms);
@@ -165,11 +169,59 @@ export function WorkflowScreen({
     displayedSeatLines,
     model.atRestRecord?.status.kind === 'closed',
   );
+  const covered = useSessionPreparationTakesPage();
+  const keys = usePanelKeys({
+    model,
+    panels,
+    review,
+    question: { structured: question.structured, focus: question.state.focus },
+    stopMenuOpen,
+    recoveryPromptOpen,
+    readyToApply: ready !== undefined,
+    covered,
+  });
+  const composerMode = review.waits ? 'normal' : model.inputMode.mode;
+  const keepComposerPlaceholder =
+    recoveryPromptOpen || model.atRestRecord !== undefined || model.applying;
+  const composerHint = {
+    stopMenuOpen,
+    recovery:
+      recoveryPromptOpen && recoveryIssue !== null
+        ? {
+            issue: recoveryIssue,
+            menuFocused: panels.recovery.focused,
+            stepReadsNone: recoveryStepReadsNone,
+          }
+        : null,
+    resultMenuFocused: panels.result.focused,
+    questionPanelFocused: question.panelFocused,
+    structuredQuestion: question.structured,
+    plannerAsked: plannerQuestions !== undefined,
+    inputModeHint: model.inputMode.hint,
+    inputHint: model.inputHint,
+  };
+  const editor = useComposerEditor({
+    currentScreen: 'workflow',
+    mode: composerMode,
+    reviewEpoch: model.inputMode.mode === 'review' ? review.ownerToken : undefined,
+  });
+  // The body is laid out around the composer's rows of this render. The result menu's details
+  // page, which the layout decides, changes only the hint of a box held to one row.
+  const composer = useWorkflowComposerInput({
+    ...keys.footer,
+    mode: composerMode,
+    inputHint: composerHintFor(composerHint),
+    compactInput: panelBelow,
+    questionPanelFocused: question.panelFocused,
+    keepPlaceholderWhileFocused: keepComposerPlaceholder,
+  });
+  const inputRows = useComposerInputRows(editor, composer.input, composer.maxRows);
+  const dockRows = composerDockRows(0, inputRows);
   const bodyRows = rows - crewRows.length;
   const noticeBudget = workflowNoticeBudget(
     cols,
     bodyRows,
-    inputRows,
+    dockRows,
     review.artifact,
     reviewConfirms,
   );
@@ -178,7 +230,11 @@ export function WorkflowScreen({
     notice: notice?.layout ?? null,
     panelOwnsLegend,
   });
-  const reviewBudgetRows = getReviewPanelBudget({ rows: bodyRows, inputRows, feedbackRows });
+  const reviewBudgetRows = getReviewPanelBudget({
+    rows: bodyRows,
+    inputRows: dockRows,
+    feedbackRows,
+  });
   const requestedPromptRows = panelBelow
     ? bodyRows
     : getWorkflowPromptRows({
@@ -198,7 +254,7 @@ export function WorkflowScreen({
   const layout = workflowScreenLayout({
     cols,
     rows: bodyRows,
-    inputRows,
+    inputRows: dockRows,
     feedbackRows,
     sidebarVisible,
     requestedPromptRows,
@@ -209,19 +265,7 @@ export function WorkflowScreen({
     atRest: model.atRestRecord !== undefined,
     parked,
   });
-  const covered = useSessionPreparationTakesPage();
   const retryPreparation = () => observePreparationCleanup(retrySessionPreparation());
-  const keys = usePanelKeys({
-    model,
-    panels,
-    review,
-    question: { structured: question.structured, focus: question.state.focus },
-    stopMenuOpen,
-    recoveryPromptOpen,
-    readyToApply: ready !== undefined,
-    covered,
-    promptBoxRows: layout.promptBoxRows,
-  });
   const stop = stopMenuOpen
     ? { ...stopMenu, frame: stopSheetFrame(stopMenu.rows, cols, layout.promptBoxRows) }
     : undefined;
@@ -400,6 +444,8 @@ export function WorkflowScreen({
         <Box flexDirection="column" width="100%" flexShrink={0}>
           <Divider width={cols} tone="textDim" label={chrome.ruleLabel} />
           <WorkflowFooter
+            editor={editor}
+            inputRows={inputRows}
             notice={notice?.layout}
             panelOwnsLegend={panelOwnsLegend}
             feedbackDetailsHint={notice?.details && `${notice.details.key}+d details`}
@@ -407,6 +453,7 @@ export function WorkflowScreen({
               feedback.message === null && (notice?.layout.omittedRows ?? 0) > 0
             }
             {...keys.footer}
+            handleInput={(submission) => keys.submit(submission, layout.promptBoxRows)}
             {...(problem && {
               handleInput: retryPreparation,
               onEmptySubmit: retryPreparation,
@@ -435,29 +482,11 @@ export function WorkflowScreen({
             }
             readClipboardImage={readClipboardImage}
             listProjectFiles={listProjectFiles}
-            onDockRowsChange={setInputRows}
             emptyAnswerNotice={recoveryPromptOpen ? RECOVERY_EMPTY_ENTER_NOTICE : undefined}
             onRuntimeCommand={model.handleRuntimeCommand}
             commands={commands}
-            mode={review.waits ? 'normal' : model.inputMode.mode}
-            inputHint={composerHintFor({
-              stopMenuOpen,
-              recovery:
-                recoveryPromptOpen && recoveryIssue !== null
-                  ? {
-                      issue: recoveryIssue,
-                      menuFocused: panels.recovery.focused,
-                      stepReadsNone: recoveryStepReadsNone,
-                    }
-                  : null,
-              resultMenuFocused: panels.result.focused,
-              resultDetailsPage: resultDetailsOpen,
-              questionPanelFocused: question.panelFocused,
-              structuredQuestion: question.structured,
-              plannerAsked: plannerQuestions !== undefined,
-              inputModeHint: model.inputMode.hint,
-              inputHint: model.inputHint,
-            })}
+            mode={composerMode}
+            inputHint={composerHintFor({ ...composerHint, resultDetailsPage: resultDetailsOpen })}
             questionPanelFocused={question.panelFocused}
             onReturnToQuestion={question.structured ? question.returnToQuestion : undefined}
             questionEpoch={model.questionEpoch}
@@ -465,9 +494,7 @@ export function WorkflowScreen({
             commandsOnly={model.commandsOnly}
             waitingForUser={model.inputMode.mode !== 'normal' || model.promptPending}
             buildBlockShown={layout.progressRows > 0}
-            keepPlaceholderWhileFocused={
-              recoveryPromptOpen || model.atRestRecord !== undefined || model.applying
-            }
+            keepPlaceholderWhileFocused={keepComposerPlaceholder}
             onReviewBoundaryNavigate={review.navigateBoundary}
             byline={resultFooter ? [{ text: resultFooter, tone: 'textDim' }] : chrome.byline}
             {...(review.artifact !== null
@@ -477,7 +504,6 @@ export function WorkflowScreen({
                   },
                 }
               : {})}
-            reviewEpoch={model.inputMode.mode === 'review' ? review.ownerToken : undefined}
           />
         </Box>
       }

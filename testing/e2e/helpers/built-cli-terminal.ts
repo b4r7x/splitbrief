@@ -24,6 +24,7 @@ export function withBuiltCliTerminal(
     screen: () => string,
     buffer: () => IBuffer,
     until: ReturnType<typeof ptyScreen>['until'],
+    onFrame: ReturnType<typeof ptyScreen>['onFrame'],
   ) => Promise<void>,
 ) {
   return runWithPtyChild(
@@ -43,7 +44,13 @@ export function withBuiltCliTerminal(
       const replies = forwardTerminalReplies(display.terminal, child);
       const exit = child.onExit(exited.resolve);
       try {
-        await observe(child, display.screen, () => display.terminal.buffer.active, display.until);
+        await observe(
+          child,
+          display.screen,
+          () => display.terminal.buffer.active,
+          display.until,
+          display.onFrame,
+        );
       } finally {
         try {
           await terminatePtyProcessGroup(child, exited.promise);

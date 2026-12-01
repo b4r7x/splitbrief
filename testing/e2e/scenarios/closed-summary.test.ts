@@ -1,5 +1,6 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createDraftDocument, draftLength } from '../../../src/core/composer/document.js';
 import { writeEvidenceLedger } from '../../../src/core/evidence/ledger-storage.js';
@@ -27,6 +28,7 @@ import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js'
 import { acrossNoticeEdges } from '#testing/helpers/notice-text.js';
 import { finding, makeVerdict } from '#testing/helpers/review-verdict.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { composerBoxRows } from '#testing/helpers/composer-box.js';
 import { openClosedRun, type ClosedRunScreen } from '../helpers/closed-run-screen.js';
 import {
   createStopContinueFixture,
@@ -43,6 +45,8 @@ const WHEEL_UP = '\u001b[<64;40;20M';
 const WHEEL_DOWN = '\u001b[<65;40;20M';
 const SHIFT_UP = '\u001b[1;2A';
 const SHIFT_DOWN = '\u001b[1;2B';
+const DRAFT_END = 'draftend';
+const TYPING_GAP_MS = 150;
 
 /** A click on column `x` of row `y`, both from 1. */
 function click(x: number, y: number): string {
@@ -308,6 +312,68 @@ it('keeps the crew row of the summary in every frame from the sessions list on, 
 
   expect(summaries.length).toBeGreaterThan(0);
   expect(summaries.filter((frame) => !/├ Crew {5}PLAN /u.test(frame))).toEqual([]);
+});
+
+function seedWithDraft(words: number): (target: StopContinueFixture) => void {
+  return (target) => {
+    seedAppliedRun(target);
+    writeSessionDraft(
+      { projectDir: target.projectDir, sessionId: SESSION },
+      createDraftDocument(`${'note '.repeat(words)}${DRAFT_END}`),
+    );
+  };
+}
+
+/** The frames that show the summary over its closing rule but not its last row, `└`. */
+function cutSummaries(frames: readonly string[]): string[] {
+  const summaries = frames.filter(
+    (frame) => frame.includes('● Applied to your checkout') && frame.includes('Run closed'),
+  );
+  expect(summaries.length).toBeGreaterThan(0);
+  return summaries.filter((frame) => !/^ └ /mu.test(frame));
+}
+
+it.each([
+  ['two', 20],
+  ['three', 40],
+])(
+  'closes the summary with its last row in every frame when the run opens with a saved draft of %s input rows',
+  async (_rows, words) => {
+    const frames = await openAppliedRun(
+      { cols: 80, rows: 16 },
+      async (run) => {
+        await run.waitForText(DRAFT_END, ' └ ');
+        return [...run.frames()];
+      },
+      seedWithDraft(words),
+    );
+
+    expect(cutSummaries(frames)).toEqual([]);
+  },
+);
+
+it('closes the summary with its last row in every frame while a typed draft wraps to a second row', async () => {
+  const frames = await openAppliedRun(
+    { cols: 80, rows: 16 },
+    async ({ screen, write, waitForText, frames }) => {
+      await waitForText(DRAFT_END, ' └ ');
+      expect(composerBoxRows(screen())).toBe(1);
+      const mark = frames().length;
+      // Four keys push the last word past the 72 input columns of an 80-column terminal.
+      for (const typed of ['x', 'xx', 'xxx', 'xxxx']) {
+        // A person types slower than one paint, so each key paints its own frames.
+        await delay(TYPING_GAP_MS);
+        write('x');
+        await waitForText(`${DRAFT_END}${typed}`);
+      }
+      await waitForText(' └ ');
+      expect(composerBoxRows(screen())).toBe(2);
+      return frames().slice(mark);
+    },
+    seedWithDraft(12),
+  );
+
+  expect(cutSummaries(frames)).toEqual([]);
 });
 
 it('shows a short draft-removal notice and the full transcript message when you open another run', async () => {

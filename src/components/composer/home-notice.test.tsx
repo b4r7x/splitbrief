@@ -9,7 +9,8 @@ import { feedbackStore } from '../../stores/ui/feedback.js';
 import { overlayStore } from '../../stores/ui/overlay.js';
 import { terminalSizeStore } from '../../stores/ui/terminal-size.js';
 import { defaultTheme } from '../theme.js';
-import { Composer } from './view.js';
+import { TestComposer } from '#testing/helpers/composer.js';
+import { composerDockRows } from './dock-rows.js';
 
 // The frames carry their SGR escapes only when chalk emits colour at all.
 const originalForceColor = vi.hoisted(() => {
@@ -66,10 +67,10 @@ function barred(rows: readonly string[], lead: string, width: number): string[] 
 // Home renders the composer in its body column; the column is the composer's own width.
 function renderHome(cols: number, rows: number, width: number) {
   terminalSizeStore.__testReset({ cols, rows });
-  const dock = { rows: 0 };
+  const dock = { hintRows: 0 };
   const ui = renderFeature(
     <Box flexDirection="column" width={width}>
-      <Composer
+      <TestComposer
         commands={[]}
         currentScreen="home"
         mode="normal"
@@ -78,15 +79,16 @@ function renderHome(cols: number, rows: number, width: number) {
         width={width}
         onSubmit={() => {}}
         onRuntimeCommand={() => {}}
-        onDockRowsChange={(next) => {
-          dock.rows = next;
+        onHintRowsChange={(next) => {
+          dock.hintRows = next;
         }}
       />
     </Box>,
     { cols, rows },
   );
   onTestFinished(ui.unmount);
-  return { ...ui, dockRows: () => dock.rows };
+  // Home lays its body out around the rows the composer reports and the empty draft's one row.
+  return { ...ui, dockRows: () => composerDockRows(dock.hintRows, 1) };
 }
 
 function plainRows(frame: string | undefined): string[] {
