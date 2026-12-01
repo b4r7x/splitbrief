@@ -118,7 +118,7 @@ describe('useImagePaste', () => {
 
     paste.queue().enqueue(5);
     await flushEffects();
-    paste.queue().followEdit({ start: 1, end: 3, text: 'xyz' });
+    paste.queue().followEdit({ start: 1, end: 3 }, 3);
     read.resolve({ ok: true, path: 'moved.png' });
     await vi.waitFor(() => expect(paste.attached).toHaveLength(1));
 

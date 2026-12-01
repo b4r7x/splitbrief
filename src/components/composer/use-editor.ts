@@ -5,6 +5,7 @@ import {
   draftLength,
   insertDraftImage,
   replaceDraftRange,
+  type DraftRange,
 } from '../../core/composer/document.js';
 import type { InputMode, Screen } from '../../core/navigation/types.js';
 import type { Attachment } from '../../core/schemas/attachment.js';
@@ -111,18 +112,22 @@ export interface ComposerEditor {
   document: DraftDocument;
   view: DraftView;
   caret: number;
-  /** The caret after every key read so far, for a read that lands after the render. */
+  /**
+   * The caret after every key read so far, as a document offset, for a read that lands after the
+   * render. A document offset stays put when a marker label in front of it grows.
+   */
   currentCaret: () => number;
   /** The draft the box leaves when its command goes. */
   keptDocument: () => DraftDocument;
   setCaret: (index: number) => void;
   /**
-   * An edit the box made, its caret already set. True when the edit emptied the box and the held
+   * An edit the box made, its caret already set, and the edit in the document: the range it
+   * replaced and the length it put there. `back` is true when the edit emptied the box and the held
    * draft came back in its place: the caret goes to the side the delete moves away from, so a held
    * Backspace or Delete stops at the draft's edge instead of eating into it.
    */
-  applyEdit: (edit: InputEdit) => boolean;
-  /** Text put in at a box offset, as a paste is; the length it took in the view. */
+  applyEdit: (edit: InputEdit) => { back: boolean; range: DraftRange; inserted: number };
+  /** Text put in at a document offset, as a paste is; the length it took in the document. */
   insertText: (text: string, at: number) => number;
   setText: (value: string) => boolean;
   /** A whole new draft — recall, restore, clear. Its markers belong to the draft they came from. */
@@ -135,7 +140,7 @@ export interface ComposerEditor {
   holdDocument: (front: DraftDocument) => boolean;
   /** Text put back in front of the draft, joined on a new line, so neither one is lost. */
   prependDocument: (front: DraftDocument) => boolean;
-  /** An image at a box offset, the caret by default; the length it took in the view. */
+  /** An image at a document offset, the caret by default; the length it took in the document. */
   insertImage: (attachment: Attachment, at?: number) => number;
 }
 
@@ -221,48 +226,40 @@ export function useComposerEditor({
     return back;
   };
   const toEnd = (view: DraftView) => view.text.length;
-  // `caret` counts the box's text with the change typed in. A fold puts its marker where the text
-  // was, so a caret past the change moves by the difference.
+  // A text edit of the draft, in document offsets: a marker label that grows in front of a place
+  // never moves a document offset. `place` puts the caret in the next view, given the document
+  // offset where the inserted text ends.
   const edit = (
-    change: Omit<InputEdit, 'caret'>,
-    caret: number,
-    placeBack: (view: DraftView) => number = toEnd,
-  ) => {
+    range: DraftRange,
+    { text, kind }: Pick<InputEdit, 'text' | 'kind'>,
+    place: (view: DraftView, back: boolean, insertEnd: number) => number,
+  ): { back: boolean; range: DraftRange; inserted: number } => {
     const current = currentRef.current;
-    const inserted = Array.from(change.text).length;
-    const lineCount = change.kind === 'newline' ? 0 : pasteLineCount(change.text);
+    const { start, end } = range;
+    const inserted = Array.from(text).length;
+    const lineCount = kind === 'newline' ? 0 : pasteLineCount(text);
     const folded = lineCount >= PASTE_LINE_THRESHOLD;
-    const currentView = buildDraftView(current.draft.document, current.draft.folds);
-    const start = draftOffsetAt(currentView, change.start);
-    const end = draftOffsetAt(currentView, change.end);
     const next = replaceDraftRange(
       current.draft.document,
-      { start, end },
-      change.text === '' ? [] : [{ kind: 'text', text: change.text }],
+      range,
+      text === '' ? [] : [{ kind: 'text', text }],
     );
-    const folds = shiftFolds(current.draft.folds, { start, end }, inserted - (end - start));
+    const folds = shiftFolds(current.draft.folds, range, inserted - (end - start));
     if (folded) {
       folds.push({ id: `paste-${current.folds}`, start, end: start + inserted, lineCount });
       folds.sort((a, b) => a.start - b.start);
     }
-    const typedLength = currentView.text.length - (change.end - change.start) + change.text.length;
-    return update(
+    const back = update(
       { document: next.document, folds },
-      (view, back) => {
-        if (back) return placeBack(view);
-        if (!folded || caret <= change.start) return caret;
-        return Math.max(caret, change.start + change.text.length) + view.text.length - typedLength;
-      },
+      (view, cameBack) => place(view, cameBack, start + inserted),
       folded ? current.folds + 1 : current.folds,
     );
+    return { back, range, inserted };
   };
   const currentCaret = () => {
     const { draft, caret } = currentRef.current;
-    return caretIn(buildDraftView(draft.document, draft.folds), caret);
-  };
-  const shifted = (at: number, length: number) => {
-    const caret = currentCaret();
-    return caret < at ? caret : caret + length;
+    const view = buildDraftView(draft.document, draft.folds);
+    return draftOffsetAt(view, caretIn(view, caret));
   };
 
   const view = buildDraftView(shown.draft.document, shown.draft.folds);
@@ -275,27 +272,42 @@ export function useComposerEditor({
     currentCaret,
     keptDocument: () => keptDraft(currentRef.current).document,
     setCaret: (index) => write({ ...currentRef.current, caret: index }),
-    applyEdit: (change) =>
-      edit(change, currentRef.current.caret, (next) =>
-        change.caret >= change.end ? 0 : next.text.length,
-      ),
-    insertText: (text, at) => {
-      edit({ start: at, end: at, text, kind: 'text' }, shifted(at, text.length));
-      return text.length;
-    },
-    setText: (value) => {
+    applyEdit: (change) => {
       const { draft } = currentRef.current;
       const shownView = buildDraftView(draft.document, draft.folds);
       return edit(
         {
-          ...expandEditOverAtoms(
-            shownView.atoms,
-            resolveInputEdit(shownView.text, value, value.length),
-          ),
-          kind: 'text',
+          start: draftOffsetAt(shownView, change.start),
+          end: draftOffsetAt(shownView, change.end),
         },
-        value.length,
+        change,
+        (next, back, insertEnd) => {
+          if (back) return change.caret >= change.end ? 0 : next.text.length;
+          return viewOffsetOf(next, insertEnd);
+        },
       );
+    },
+    insertText: (text, at) => {
+      const caret = currentCaret();
+      return edit({ start: at, end: at }, { text, kind: 'text' }, (next, _back, insertEnd) =>
+        viewOffsetOf(next, caret < at ? caret : caret + insertEnd - at),
+      ).inserted;
+    },
+    setText: (value) => {
+      const { draft } = currentRef.current;
+      const shownView = buildDraftView(draft.document, draft.folds);
+      const change = expandEditOverAtoms(
+        shownView.atoms,
+        resolveInputEdit(shownView.text, value, value.length),
+      );
+      return edit(
+        {
+          start: draftOffsetAt(shownView, change.start),
+          end: draftOffsetAt(shownView, change.end),
+        },
+        { text: change.text, kind: 'text' },
+        toEnd,
+      ).back;
     },
     replaceDocument: (document) => update({ document, folds: [] }, toEnd),
     holdDocument: (front) => {
@@ -307,15 +319,14 @@ export function useComposerEditor({
       update(joinDrafts({ document: front, folds: [] }, currentRef.current.draft), toEnd),
     insertImage: (attachment, at) => {
       const current = currentRef.current;
-      const currentView = buildDraftView(current.draft.document, current.draft.folds);
-      const from = at ?? currentCaret();
-      const offset = draftOffsetAt(currentView, from);
+      const caret = currentCaret();
+      const offset = at ?? caret;
       const next = insertDraftImage(current.draft.document, offset, attachment);
       const folds = shiftFolds(current.draft.folds, { start: offset, end: offset }, 1);
-      const length = viewOffsetOf(buildDraftView(next.document, folds), next.caret) - from;
-      const caret = shifted(from, length);
-      update({ document: next.document, folds }, () => caret);
-      return length;
+      update({ document: next.document, folds }, (view) =>
+        viewOffsetOf(view, caret < offset ? caret : caret + next.caret - offset),
+      );
+      return next.caret - offset;
     },
   };
 }

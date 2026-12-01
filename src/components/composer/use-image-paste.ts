@@ -4,9 +4,9 @@ import type {
   ClipboardImageResult,
   readClipboardImage as readSystemClipboardImage,
 } from '../../core/attachments/clipboard-image.js';
+import type { DraftRange } from '../../core/composer/document.js';
 import type { InputMode } from '../../core/navigation/types.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
-import type { InputRange } from '../input/atoms.js';
 import { COMMANDS_ONLY_NOTICE } from './key-gate.js';
 
 interface ImagePaste {
@@ -35,16 +35,17 @@ interface UseImagePasteParams {
   canAttachImage: () => boolean;
   /**
    * Each insert below starts the next input epoch, once: the pastes still in the queue move to it.
-   * The attach gives the length the image took in the view, or null when it refused the file.
+   * The attach gives the length the image took in the document, or null when it refused the file.
    */
   attachImage: (path: string, at: number) => number | null;
-  /** The length the text took in the view. */
+  /** The length the text took in the document. */
   insertText: (text: string, at: number) => number;
 }
 
 /**
  * The clipboard reads of ctrl+V and of a text paste, one at a time and in the order they came.
- * Each read lands where its paste was made, moved by every edit and insert in front of it.
+ * Each read lands where its paste was made, moved by every edit and insert in front of it. A place
+ * is a document offset, so a marker label that grows in front of it does not move it.
  */
 export function useImagePaste({
   readClipboardImage,
@@ -60,7 +61,7 @@ export function useImagePaste({
 }: UseImagePasteParams): {
   pasteImage: () => void;
   enqueue: (at: number, matchingText?: string) => void;
-  followEdit: (edit: InputRange) => void;
+  followEdit: (range: DraftRange, inserted: number) => void;
   cancel: () => void;
   refuseSubmit: () => boolean;
 } {
@@ -174,13 +175,11 @@ export function useImagePaste({
       enqueue(currentCaret());
     },
     enqueue,
-    followEdit: (edit) => {
+    followEdit: (range, inserted) => {
       for (const paste of pasteQueueRef.current) {
-        if (edit.start < paste.at) {
+        if (range.start < paste.at) {
           paste.at =
-            edit.end <= paste.at
-              ? paste.at + edit.text.length - (edit.end - edit.start)
-              : edit.start;
+            range.end <= paste.at ? paste.at + inserted - (range.end - range.start) : range.start;
         }
       }
     },

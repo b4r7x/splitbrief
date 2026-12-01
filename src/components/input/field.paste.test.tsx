@@ -10,7 +10,7 @@ function Input({
   active = true,
 }: {
   onSubmit: (value: string) => void;
-  onPaste?: ((text: string, caret: number) => boolean) | undefined;
+  onPaste?: ((text: string) => boolean) | undefined;
   onFileDrop?: (path: string) => void;
   active?: boolean;
 }) {
@@ -54,7 +54,7 @@ describe('bracketed paste into a mounted input', () => {
     },
   );
 
-  it('offers only framed paste before NFC at the current caret and lets the caller consume it', async () => {
+  it('offers only framed paste before NFC and lets the caller consume it', async () => {
     const onSubmit = vi.fn();
     const onPaste = vi.fn(() => true);
     const ui = renderFeature(<Input onSubmit={onSubmit} onPaste={onPaste} />);
@@ -64,7 +64,7 @@ describe('bracketed paste into a mounted input', () => {
     await flushEffects();
     ui.stdin.write('\u001b[200~e\u0301\u001b[201~');
     await flushEffects();
-    expect(onPaste).toHaveBeenCalledExactlyOnceWith('e\u0301', 4);
+    expect(onPaste).toHaveBeenCalledExactlyOnceWith('e\u0301');
     ui.stdin.write('ordinary');
     await flushEffects();
     expect(onPaste).toHaveBeenCalledTimes(1);
@@ -121,7 +121,7 @@ describe('bracketed paste into a mounted input', () => {
     ui.stdin.write(`\u001b[200~${text}\u001b[201~`);
     await flushEffects();
     expect(onFileDrop).not.toHaveBeenCalled();
-    expect(onPaste).toHaveBeenCalledExactlyOnceWith(text, 'draft'.length);
+    expect(onPaste).toHaveBeenCalledExactlyOnceWith(text);
     expect(onSubmit).not.toHaveBeenCalled();
     ui.stdin.write('\r');
     await flushEffects();

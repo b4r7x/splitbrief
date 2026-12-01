@@ -15,7 +15,7 @@ interface UseAttachImageParams {
   currentCaret: () => number;
   onReviewInteraction: (() => void) | undefined;
   noteEdit: () => void;
-  /** Puts the image in the draft at a view offset; the length it took in the view. */
+  /** Puts the image in the draft at a document offset; the length it took in the document. */
   insertImage: (attachment: Attachment, at: number) => number;
   bumpEpoch: () => void;
 }

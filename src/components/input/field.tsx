@@ -70,7 +70,7 @@ interface MultilineInputProps extends ControlledMultilineInputProps {
   onSubmit?: (value: string) => void;
   onFileDrop?: (path: string) => void;
   /** Only completed bracketed paste; true transfers insertion to the caller. */
-  onPaste?: ((text: string, caret: number) => boolean) | undefined;
+  onPaste?: ((text: string) => boolean) | undefined;
   /** Spans of `value` that are one unit to the caret and to every delete. */
   atoms?: readonly InputAtom[] | undefined;
   /**
@@ -182,7 +182,7 @@ export function MultilineInput({
         onFileDrop?.(droppedPath);
         return;
       }
-      if (onPaste?.(text, cursorRef.current)) return;
+      if (onPaste?.(text)) return;
       const normalized = normalizeLineEndings(text).normalize('NFC');
       const currentValue = valueRef.current;
       const currentCursor = cursorRef.current;

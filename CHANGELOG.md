@@ -176,6 +176,7 @@
 - Opening a different saved run shows the end of its transcript with diffs collapsed and no false new-event count.
 - Codex receives screenshots attached to planning replies, queued messages, and corrections when you continue a run.
 - Ctrl+C clears your focused draft on Home or in a run at rest. With the prompt empty, press Ctrl+C twice to quit. A paste cancels the quit confirmation even if the clipboard takes a moment to respond.
+- When you paste twice, one right after the other, and the first paste holds four or more lines, the second paste now lands right after the first. Before, it could land after the words that followed the cursor, or inside a word. An image pasted with Ctrl+V also keeps its place when you paste four or more lines in front of it while it loads. This also works in a draft with many pasted blocks or images, and the text you type after such a paste lands right after it.
 - Custom API seats find models at the configured base URL, including Gemini's OpenAI-compatible endpoint.
 - While Claude Code is planning, messages it cannot accept stay queued for the next call, and `/steer` interrupts a waiting planning call immediately.
 - Press Ctrl+O to open or close the last folded row on the run screen. Ctrl+A moves the cursor to the start of the draft line.

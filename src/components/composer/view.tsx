@@ -145,8 +145,9 @@ function ComposerInput({
 
   const handleChange = (_value: string, edit: InputEdit) => {
     onReviewInteraction?.();
-    imagePaste.followEdit(edit);
-    if (holdIfBack(editor.applyEdit(edit))) bumpEpoch();
+    const { back, range, inserted } = editor.applyEdit(edit);
+    imagePaste.followEdit(range, inserted);
+    if (holdIfBack(back)) bumpEpoch();
     // Last, so the lists open over a draft that this edit brought back, as after any edit.
     noteEdit();
   };
@@ -369,9 +370,9 @@ function ComposerInput({
               onCursorChange={editor.setCaret}
               onChange={handleChange}
               onSubmit={acceptCompletion ?? submit}
-              onPaste={(text, at) => {
+              onPaste={(text) => {
                 if (!supportsImages || commandsOnly === true) return false;
-                imagePaste.enqueue(at, text);
+                imagePaste.enqueue(editor.currentCaret(), text);
                 return true;
               }}
               {...(commandsOnly === true ? {} : { onFileDrop: handleFileDrop })}
