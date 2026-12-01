@@ -101,6 +101,8 @@ import { sessionRelativePath } from '../../../../src/core/sessions/ownership-mar
 import { pathConfinementError } from '../../../../src/lib/fs/confinement.js';
 import { seatMovedModelLineProjection } from './seat-moved-model-line.js';
 import { createWorkflowFixtureFactory } from './setup.js';
+import { runEditor } from '../../../../src/features/workflow/external-editor/spawn.js';
+import { reviewEditPath } from '../../../../src/features/workflow/review-gate/plan-editor.js';
 
 const PLAN_USAGE_LIMIT_FRAGMENT = "You've used 75%";
 
@@ -275,6 +277,24 @@ function createStopAwareFactory(projection: WorkflowFixtureProjection): FixtureF
   }
   if (projection.scenarioId === 'workflow-plan-card-request-empty') {
     return () => ({ ...base(), afterMount: () => reviewKeysStore.requestComment() });
+  }
+  // The editor never closes, so the card keeps waiting under the notice of the wait.
+  if (projection.scenarioId === 'workflow-plan-card-external-editor') {
+    return () => ({
+      ...base(),
+      afterMount: () => {
+        const filePath = reviewEditPath();
+        if (filePath === null) throw new Error('The editor fixture needs the plan card');
+        void runEditor({
+          command: 'cursor',
+          args: ['--wait'],
+          kind: 'editor',
+          filePath,
+          purpose: 'edit',
+          spawnEditor: () => ({ once: () => {} }),
+        });
+      },
+    });
   }
   // The correction is deleted again, so the composer is empty and the gate is back in charge.
   if (projection.scenarioId === 'workflow-approval-confirm-draft-deleted') {
@@ -1937,6 +1957,15 @@ const checkpointPredicates = [
   [
     checkpointId('plan-card-request-empty'),
     (context) => planCardReady(context) && includesAll(REVIEW_COMMENT_HINTS)(context),
+  ],
+  [
+    checkpointId('plan-card-external-editor'),
+    // At 60x18 the card leaves the notice one row: it shows cut, with the key that opens it whole.
+    (context) =>
+      planCardReady(context) &&
+      (includesAll('plan.json open in cursor. Close the file to apply changes.')(context) ||
+        (includesAll('ctrl+d details')(context) &&
+          /… \d+ more lines?/u.test(panelText(context.output)))),
   ],
   [
     checkpointId('plan-card-over-draft'),

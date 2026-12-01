@@ -10834,6 +10834,7 @@ const projections = [
   approvalConfirmLongPathProjection,
   planCardProjection,
   { ...planCardProjection, scenarioId: scenarioId('workflow-plan-card-short') },
+  { ...planCardProjection, scenarioId: scenarioId('workflow-plan-card-external-editor') },
   { ...planCardProjection, scenarioId: scenarioId('workflow-plan-card-commenting') },
   { ...planCardProjection, scenarioId: scenarioId('workflow-plan-card-typed-command') },
   { ...planCardProjection, scenarioId: scenarioId('workflow-plan-card-usage-refused') },

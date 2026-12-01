@@ -44,6 +44,8 @@ interface RunEditorOptions extends ViewerArgv {
   filePath: string;
   purpose: 'edit' | 'view';
   spawnEditor: SpawnEditor;
+  /** Aborts when the caller no longer waits on the file, such as a plan card answered in the TUI. */
+  settled?: AbortSignal;
 }
 
 export function runEditor({
@@ -53,6 +55,7 @@ export function runEditor({
   filePath,
   purpose,
   spawnEditor,
+  settled,
 }: RunEditorOptions): Promise<EditorExit> {
   const terminal = kind === 'pager' || !isGuiEditor(command);
   if (terminal) suspendTerminalForEditor();
@@ -65,9 +68,17 @@ export function runEditor({
     1,
     Math.ceil(getTerminalCellWidth(message) / process.stdout.columns),
   );
+  // The notice of a graphical editor goes when the editor closes or the caller settles, whichever
+  // comes first, and only while it is still the message on screen.
+  const clearNotice = () => {
+    if (feedbackStore.get().message === message) feedbackStore.setInfo(null);
+  };
   return new Promise<EditorExit>((resolve, reject) => {
     if (terminal) process.stdout.write(`\r\n${message}\n`);
-    else feedbackStore.setInfo(message);
+    else {
+      feedbackStore.holdInfo(message);
+      settled?.addEventListener('abort', clearNotice);
+    }
     const child = terminal
       ? spawnEditor(command, [...args, filePath])
       : spawnEditor(command, [...args, filePath], 'ignore');
@@ -75,7 +86,7 @@ export function runEditor({
     child.once('close', (code, signal) => resolve({ code, signal }));
   }).finally(() => {
     if (!terminal) {
-      if (feedbackStore.get().message === message) feedbackStore.setInfo(null);
+      clearNotice();
       return;
     }
     // A viewer that restores the screen leaves the cursor below the waiting line, so this erases

@@ -31,10 +31,10 @@ const scheduleAutoClear = (ms: number, msg: string) => {
   clearTimer = setTimeout(clearFeedback, Math.max(ms, msg.length * FEEDBACK_READ_MS_PER_CHAR));
 };
 
-const show = (msg: string | null, severity: FeedbackSeverity, holdMs: number) => {
+const show = (msg: string | null, severity: FeedbackSeverity, holdMs: number | null) => {
   clearTimeout(clearTimer);
   clearTimer = undefined;
-  if (msg) scheduleAutoClear(holdMs, msg);
+  if (msg && holdMs !== null) scheduleAutoClear(holdMs, msg);
   store.set(msg === null ? initial : { message: msg, severity });
 };
 
@@ -44,6 +44,10 @@ const setError = (msg: string | null) => show(msg, 'error', FEEDBACK_ERROR_AUTO_
 const setWarning = (msg: string | null) => show(msg, 'warning', FEEDBACK_ERROR_AUTO_CLEAR_MS);
 
 const setInfo = (msg: string | null) => show(msg, 'info', FEEDBACK_AUTO_CLEAR_MS);
+
+// The notice of a wait, such as an open editor, stays until its caller clears it when the wait
+// ends, or until a newer message replaces it.
+const holdInfo = (msg: string) => show(msg, 'info', null);
 
 const setTransientError = (msg: string) => show(msg, 'error', FEEDBACK_AUTO_CLEAR_MS);
 
@@ -97,6 +101,7 @@ export const feedbackStore = {
   setError,
   setWarning,
   setInfo,
+  holdInfo,
   setTransientError,
   reset,
   markLiveRunNotice,

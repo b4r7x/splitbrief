@@ -84,6 +84,21 @@ describe('feedbackStore', () => {
     expect(feedbackStore.get().message).toBeNull();
   });
 
+  it('holds an info message until its caller clears it or a newer message replaces it', () => {
+    const notice = 'plan.json open in cursor. Close the file to apply changes.';
+    feedbackStore.holdInfo(notice);
+    vi.advanceTimersByTime(600_000);
+    expect(feedbackStore.get()).toEqual({ message: notice, severity: 'info' });
+
+    feedbackStore.setInfo('Copied');
+    vi.advanceTimersByTime(3000);
+    expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
+
+    feedbackStore.holdInfo(notice);
+    feedbackStore.setInfo(null);
+    expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
+  });
+
   it('a later setError replaces a pending setInfo', () => {
     feedbackStore.setInfo('saved');
     feedbackStore.setError('Connection lost');

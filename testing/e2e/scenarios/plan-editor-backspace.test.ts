@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, type TestContext, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import { SPLITBRIEF_DIR } from '../../../src/core/paths.js';
 import { CLI_TOOL_CATALOG } from '../../../src/core/runners/cli-tool/catalog.js';
+import { shellQuoteArg } from '../../../src/utils/shell-quote.js';
 import { writeFakeNodeCli } from '#testing/helpers/command-shim.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -163,6 +164,53 @@ it('deletes the character before the caret on Backspace in the plan.json editor'
     child.write('\x03');
     await vi.waitFor(() => expect(didExit()).toBe(true), { timeout: 5_000 });
     expect(await exited).toMatchObject({ exitCode: 0 });
+  });
+});
+
+it('keeps the notice of a graphical editor on the plan card until the editor closes', async (context) => {
+  const guiBin = join(fixture.tmpDir, 'gui-bin');
+  const startedPath = join(fixture.tmpDir, 'gui-editor-started');
+  const releasePath = join(fixture.tmpDir, 'gui-editor-release');
+  mkdirSync(guiBin);
+  const cursor = writeFakeNodeCli(
+    guiBin,
+    'cursor',
+    `const fs = require('node:fs');
+fs.writeFileSync(${JSON.stringify(`${startedPath}.tmp`)}, JSON.stringify(process.argv.slice(2)));
+fs.renameSync(${JSON.stringify(`${startedPath}.tmp`)}, ${JSON.stringify(startedPath)});
+const timer = setInterval(() => {
+  if (fs.existsSync(${JSON.stringify(releasePath)})) {
+    clearInterval(timer);
+    process.exit(0);
+  }
+}, 20);
+setTimeout(() => process.exit(4), 30000).unref();`,
+  );
+  environment = { ...environment, VISUAL: `${shellQuoteArg(cursor)} --wait` };
+  await atPlanEditor(context, { cols: 80, rows: 24 }, async ({ child, screen, until }) => {
+    const notice = 'plan.json open in cursor. Close the file to apply changes.';
+    child.write('\x0f');
+    await vi.waitFor(() => expect(existsSync(startedPath), screen()).toBe(true), {
+      timeout: 10_000,
+    });
+    await until(
+      () => {
+        expect(screen()).toContain(notice);
+        expect(screen()).toContain('Approve plan and start the build');
+      },
+      { timeout: 1_000 },
+    );
+    expect(JSON.parse(readFileSync(startedPath, 'utf8'))).toEqual([
+      '--wait',
+      expect.stringMatching(/\/plan\.json$/u),
+    ]);
+
+    writeFileSync(releasePath, 'close');
+    await until(() => expect(screen()).toContain('Editor closed — no changes to plan.json'), {
+      timeout: 10_000,
+    });
+    expect(screen()).not.toContain(notice);
+    expect(screen()).toContain('Approve plan and start the build');
   });
 });
 

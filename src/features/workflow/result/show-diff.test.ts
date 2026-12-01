@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { holdTestDeadlines } from '#testing/helpers/fake-timers.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { setActiveTerminalHandover } from '../../../lib/terminal/editor-handover.js';
@@ -88,6 +89,43 @@ describe('showRunDiff', () => {
       await editing;
     }
     expect(terminal).toMatchObject({ isRaw: true, paused: false });
+  });
+
+  it('keeps the notice of a graphical editor until the editor closes', async () => {
+    holdTestDeadlines();
+    vi.stubEnv('VISUAL', 'cursor --wait');
+    const notice = 'result-run.patch open in cursor. Close the file to finish viewing.';
+    const child = new EventEmitter();
+    const spawnEditor = vi.fn<SpawnEditor>(() => child);
+    const viewing = showRunDiff(readyRecord(), spawnEditor);
+    try {
+      await vi.waitFor(() => expect(spawnEditor).toHaveBeenCalledOnce());
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(feedbackStore.get()).toEqual({ message: notice, severity: 'info' });
+    } finally {
+      child.emit('close', 0, null);
+      await viewing;
+    }
+    expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
+  });
+
+  it('lets a newer message replace the notice of a graphical editor for good', async () => {
+    holdTestDeadlines();
+    vi.stubEnv('VISUAL', 'cursor --wait');
+    const child = new EventEmitter();
+    const spawnEditor = vi.fn<SpawnEditor>(() => child);
+    const viewing = showRunDiff(readyRecord(), spawnEditor);
+    try {
+      await vi.waitFor(() => expect(spawnEditor).toHaveBeenCalledOnce());
+      feedbackStore.setInfo('Copied');
+      expect(feedbackStore.get()).toEqual({ message: 'Copied', severity: 'info' });
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
+    } finally {
+      child.emit('close', 0, null);
+      await viewing;
+    }
+    expect(feedbackStore.get()).toEqual({ message: null, severity: 'info' });
   });
 
   it('opens the written patch in the editor and restores the terminal', async () => {

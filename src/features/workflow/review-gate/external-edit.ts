@@ -84,6 +84,12 @@ export async function openReviewFileExternally(
       if (feedbackStore.get().message === openingMessage) feedbackStore.setInfo(null);
       return;
     }
+    // An answer to the card clears or replaces the review owner. Closing the file then applies
+    // nothing, so the notice that says it does goes with the answer.
+    const settled = new AbortController();
+    const stopWatchingCard = reviewStore.subscribe(() => {
+      if (reviewStore.get().ownerToken !== reviewOwner) settled.abort();
+    });
     let exit: EditorExit;
     try {
       exit = await runEditor({
@@ -93,6 +99,7 @@ export async function openReviewFileExternally(
         filePath,
         purpose: 'edit',
         spawnEditor,
+        settled: settled.signal,
       });
     } catch (err) {
       const failure = `Failed to open editor (${editorLabel}): ${toErrorMessage(err)}`;
@@ -104,6 +111,8 @@ export async function openReviewFileExternally(
       }
       setPostEditorFeedback(reviewOwner, failure, true);
       return;
+    } finally {
+      stopWatchingCard();
     }
     const after = await readReviewSnapshot(filePath);
     const readable = before !== null && after !== null;

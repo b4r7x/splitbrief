@@ -2955,6 +2955,22 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-plan-card-external-editor',
+      title: 'Workflow · plan.json open in a graphical editor',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'plan-card-external-editor',
+        title: 'The card waits for the editor to close',
+        kind: 'review',
+        marker: 'Waiting for your answer · Plan',
+      },
+      elements: [
+        { id: 'header', title: 'Workflow header' },
+        { id: 'approval-panel', title: 'Plan card panel' },
+        { id: 'composer', title: 'Workflow composer' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-plan-card-commenting',
       title: 'Workflow · plan card with a change request in the composer',
       surface: screenSurface('workflow'),

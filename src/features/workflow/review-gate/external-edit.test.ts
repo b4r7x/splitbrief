@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { holdTestDeadlines } from '#testing/helpers/fake-timers.js';
 import { makeInputMode } from '#testing/helpers/review-input-mode.js';
 import { terminalSequences } from '../../../lib/terminal/control.js';
 import { setActiveTerminalHandover } from '../../../lib/terminal/editor-handover.js';
@@ -191,6 +192,31 @@ describe('openReviewFileExternally stale-owner feedback', () => {
       expect(written).not.toContain(terminalSequences.eraseDown);
     },
   );
+
+  it('keeps the notice of a graphical editor on the card until the editor closes', async () => {
+    holdTestDeadlines();
+    vi.stubEnv('VISUAL', 'cursor --wait');
+    const planMd = join(tempDir, 'plan.md');
+    writeFileSync(planMd, 'Greet people by name\n');
+    writeFileSync(join(tempDir, 'plan.json'), '{"summary":"Greet people by name"}\n');
+    reviewStore.setReviewFile(planMd);
+    const notice = 'plan.json open in cursor. Close the file to apply changes.';
+    const child = new EventEmitter();
+    const spawnEditor = vi.fn<SpawnEditor>(() => child);
+    const editing = openReviewFileExternally(makeInputMode(), spawnEditor);
+    try {
+      await vi.waitFor(() => expect(spawnEditor).toHaveBeenCalledOnce());
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(feedbackStore.get()).toEqual({ message: notice, severity: 'info' });
+    } finally {
+      child.emit('close', 0, null);
+      await editing;
+    }
+    expect(feedbackStore.get()).toEqual({
+      message: 'Editor closed — no changes to plan.json',
+      severity: 'info',
+    });
+  });
 
   it('settles the card with the in-app edit when the external editor fails to start', async () => {
     const planMd = join(tempDir, 'plan.md');
