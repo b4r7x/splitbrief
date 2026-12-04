@@ -1,0 +1,7 @@
+# Directory pages end with a slash and never name index.html. These rules keep
+# the permanent 301; html_handling answers the other forms with a 307.
+/index.html / 301
+/docs /docs/ 301
+/docs/index.html /docs/ 301
+/docs/:slug/index.html /docs/:slug/ 301
+/docs/:slug /docs/:slug/ 301

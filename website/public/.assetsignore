@@ -1,0 +1,2 @@
+# Playwright builds test copies of the site here. They are not part of the site.
+/e2e-*

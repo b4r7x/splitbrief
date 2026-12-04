@@ -1,0 +1,24 @@
+# Rules match the request path, also when the answer is the 404 page or a
+# redirect, and apply in file order. Two rules that set one header are joined
+# with a comma, so each later rule detaches Cache-Control before it sets it.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  # The published docs embed no remote images, so img-src stays on the origin.
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=()
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Content-hashed build output: a changed file gets a new name.
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# The deploy workflow polls this file to prove which build is live.
+/build-id
+  ! Cache-Control
+  Cache-Control: no-store
+  Content-Type: text/plain; charset=utf-8
